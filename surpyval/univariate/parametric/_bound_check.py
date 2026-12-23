@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import minimize_scalar
 from scipy.special import erfc, ndtri
 
 from surpyval import plotting
@@ -461,13 +462,16 @@ def _number(value: float, spec: str) -> str:
 class _Held:
     """One held refit: its ``neg_ll`` (``inf`` where none was found), what
     it reached, what the fit said where it raised, the model, and whether
-    the likelihood is ``level`` along some direction from it."""
+    the likelihood is ``level`` along some direction from it. ``slid`` is
+    a refit that slid towards the first failure (:func:`_slid`): this one,
+    or one that this one was found in place of."""
 
     neg_ll: float
     maximum: str | None = None
     message: str = ""
     model: Any = None
     level: bool = False
+    slid: _Held | None = None
 
 
 @dataclass(frozen=True)
@@ -479,7 +483,9 @@ class _Problem:
     fitted model. ``starts`` are those the parameter is held from: none,
     and the model itself where its fit takes a start. ``others`` gives
     more, for a model whose held refit can have a second maximum, and
-    ``best`` is the ``neg_ll`` of the model's own fit."""
+    ``best`` is the ``neg_ll`` of the model's own fit. ``rise`` gives the
+    highest drop on the way to the first failure of a model whose offset is
+    free (:func:`_rise_before_the_first`)."""
 
     estimate: float
     low: float
@@ -488,6 +494,7 @@ class _Problem:
     starts: tuple
     others: Callable[[], list] = list
     best: float = -np.inf
+    rise: Callable[[], float] | None = None
 
 
 #: The steps from the estimate to a held value a refit is followed along
@@ -506,7 +513,8 @@ def _hold(problem: _Problem | FunctionProblem, value: float) -> _Held:
     then from the problem's ``others``, of which a verified maximum alone
     counts, and not one above the model's own (an offset run on to the
     first failure, where the likelihood is unbounded). One that counts
-    replaces such a run.
+    replaces such a run, and one that slid towards there (:func:`_slid`)
+    and is kept with it.
     A function's are :meth:`FunctionProblem.hold`'s."""
     if isinstance(problem, FunctionProblem):
         return _hold_function(problem, value)
@@ -517,6 +525,9 @@ def _hold(problem: _Problem | FunctionProblem, value: float) -> _Held:
         best = _to_its_level(best)
     if best.maximum in (None, "unverified"):
         best = _follow(problem, value, best)
+    # (one that slid past the model's own fit is ``ran_off`` below)
+    above = best.neg_ll >= problem.best - 1e-9 * max(1.0, abs(best.neg_ll))
+    slid = best if problem.rise and above and _slid(best) else None
     for start in problem.others():
         other = _best_of([lambda s=start: problem.fit(value, s)])
         near = 1e-9 * max(1.0, abs(other.neg_ll))
@@ -529,9 +540,116 @@ def _hold(problem: _Problem | FunctionProblem, value: float) -> _Held:
             best.maximum not in AT_A_MAXIMUM
             and best.neg_ll < problem.best - near
         )
-        if ran_off or other.neg_ll < best.neg_ll - near:
+        if ran_off or other.neg_ll < best.neg_ll - near or best is slid:
             best = other
+    best.slid = slid
     return best
+
+
+#: How near the first failure an offset next to it is, as a share of the
+#: data's spread.
+NEXT_TO = 0.01
+#: How many times the highest drop found on the way there
+#: (:func:`_rise_before_the_first`) the true one may be. Its peak can be
+#: narrow, and what was found was up to a third below it.
+NEAR_THE_RISE = 2.0
+
+
+def _to_the_first(model: Any) -> tuple[float, float]:
+    """The first time an offset cannot pass, and the data's spread."""
+    times = np.asarray(model.surv_data.x, dtype=float)
+    end = model.bounds[model.param_map["gamma"]][1]
+    return float(end), float(np.ptp(times[np.isfinite(times)]))
+
+
+def _slid(held: _Held) -> bool:
+    """Whether a refit stopped on its way to where the likelihood has no
+    upper limit: at no maximum, with the offset next to the first failure,
+    and a better fit with it ten times nearer. Its drop says how far it
+    slid, and nothing of the parameter held (#2106)."""
+    model = held.model
+    if model is None or held.maximum in AT_A_MAXIMUM:
+        return False
+    end, spread = _to_the_first(model)
+    gap = end - float(model.gamma)
+    if not 0 < gap < NEXT_TO * spread:
+        return False
+    nearer = model.dist._neg_ll_func(
+        model.surv_data,
+        *model.params,
+        end - gap / 10,
+        model.f0,
+        model.lfp_p,
+        hr=model.hr,
+    )
+    return bool(nearer < held.neg_ll)
+
+
+def _rise_before_the_first(
+    model: Any, held: dict, fit_held: Callable
+) -> Callable[[], float]:
+    """The highest drop of the best fits with the offset held between the
+    estimate's and the first failure, found when first asked for and kept.
+    A region whose drop is below it ends before the first failure, on every
+    parameter; one above it reaches there."""
+    kept: list = []
+
+    def drop(log_gap: float) -> float:
+        value = _to_the_first(model)[0] - float(np.exp(log_gap))
+        best = _best_of(
+            [
+                lambda: fit_held({**held, "gamma": value}),
+                lambda: fit_held({**held, "gamma": value}, start=model),
+            ]
+        )
+        return 2.0 * (best.neg_ll - float(model.neg_ll()))
+
+    def rise() -> float:
+        if not kept:
+            end, spread = _to_the_first(model)
+            far = min(end - float(model.gamma), spread)
+            gaps = np.log(np.geomspace(far, 1e-7 * spread, 15))
+            drops = np.array([drop(g) for g in gaps])
+            drops[~np.isfinite(drops)] = -np.inf
+            k = int(np.argmax(drops))
+            near = gaps[max(k - 1, 0)], gaps[min(k + 1, gaps.size - 1)]
+            top = minimize_scalar(
+                lambda g: -drop(g),
+                bounds=(near[1], near[0]),
+                method="bounded",
+                options={"maxiter": 8},
+            )
+            kept.append(max(float(drops[k]), -float(top.fun)))
+        return kept[0]
+
+    return rise
+
+
+@dataclass(frozen=True)
+class _TowardsTheFirst:
+    """What a refit that slid towards the first failure (:func:`_slid`)
+    shows of a region whose drop is ``expected``: ``rise`` is the
+    problem's, or ``None`` where no refit can slide or no drop is
+    expected."""
+
+    rise: Callable[[], float] | None
+    expected: float
+
+    def judged(self, held: _Held) -> _Held:
+        """The refit to judge: the one found in place of one that slid, or
+        that one, where the region reaches the first failure and holds
+        it."""
+        if self.rise is None or held.slid is None:
+            return held
+        return held if self.rise() > self.expected else held.slid
+
+    def shows_nothing(self, held: _Held) -> bool:
+        """Whether ``held`` slid, and the region ends before the first
+        failure or may do so (the highest drop found on the way there can
+        be too low)."""
+        if self.rise is None or not _slid(held):
+            return False
+        return NEAR_THE_RISE * self.rise() >= self.expected
 
 
 def _hold_function(
@@ -706,10 +824,10 @@ def _plain_problem(model: Any, x: str) -> _Problem:
     names = sorted(model.param_map, key=model.param_map.__getitem__)
     free = [n for n in names if n not in held and n != x]
 
-    def init(start: Any) -> list:
+    def init(start: Any, names: list) -> list:
         point = _bootstrap._point(start)
         out = []
-        for name in free:
+        for name in names:
             at = float(point[_bootstrap._point_index(start, name)])
             if name in ("lfp_p", "f0") and name not in model.dist.param_map:
                 # (on its edge the search's scale for it is infinite)
@@ -717,12 +835,13 @@ def _plain_problem(model: Any, x: str) -> _Problem:
             out.append(at)
         return out
 
-    def fit_held(fixed: dict, **more: Any) -> Any:
+    def fit_held(fixed: dict, start: Any = None) -> Any:
+        free = [n for n in names if n not in fixed]
+        more = {} if start is None else {"init": init(start, free)}
         return model.dist.fit(data["x"], fixed=fixed, **kwargs, **more)
 
     def fit(value: float, start: Any) -> Any:
-        more = {} if start is None else {"init": init(start)}
-        return fit_held({**held, x: value}, **more)
+        return fit_held({**held, x: value}, start)
 
     starts = (None, model) if free else (None,)
     others = _second_starts(model, free, held, fit_held)
@@ -734,6 +853,11 @@ def _plain_problem(model: Any, x: str) -> _Problem:
         starts,
         others,
         float(model.neg_ll()),
+        (
+            _rise_before_the_first(model, held, fit_held)
+            if "gamma" in free
+            else None
+        ),
     )
 
 
@@ -1461,6 +1585,9 @@ def bound_check(
     status: list[str] = []
     messages: list[str] = []
 
+    rise = problem.rise if is_lr and isinstance(problem, _Problem) else None
+    first = _TowardsTheFirst(rise, expected)
+
     def add(value: float, side: str) -> None:
         drop, state, held = np.nan, "", _Held(np.inf)
         if side != "value" and isinstance(problem, FunctionProblem):
@@ -1473,20 +1600,24 @@ def bound_check(
             known = isinstance(problem, FunctionProblem) and problem.known
             state = "not held" if near and not known else "open"
         else:
-            held = _hold(problem, value)
+            held = first.judged(_hold(problem, value))
             if np.isfinite(held.neg_ll):
                 drop = 2.0 * (held.neg_ll - base)
             target = expected if is_lr else np.nan
             state = _judge(held, drop, target, tol, model_at)
+            if first.shows_nothing(held):
+                state = "not confirmed"
             if (
                 side != "value"
                 and drop > target + tol
                 and held.maximum != "unverified"
             ):
                 # (that one was followed already)
-                held = _follow(problem, value, held)
-                drop = 2.0 * (held.neg_ll - base)
-                state = _judge(held, drop, target, tol, model_at)
+                followed = _follow(problem, value, held)
+                if not first.shows_nothing(followed):
+                    held = followed
+                    drop = 2.0 * (held.neg_ll - base)
+                    state = _judge(held, drop, target, tol, model_at)
             if not is_lr:
                 state = "" if state == "on" else state
             elif side == "value":
