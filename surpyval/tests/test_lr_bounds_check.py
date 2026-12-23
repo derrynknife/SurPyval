@@ -157,6 +157,26 @@ def test_an_expoweibull_whose_power_runs_off_leaves_the_region_open(lr):
     assert lr.is_right(beyond, end, 0.36, 1)
 
 
+def test_the_end_of_an_expoweibulls_curved_ridge(lr):
+    # The 99% lower end on alpha is far along a ridge at an angle to the
+    # scan's grid, where a climb stalled 0.1% short of it. The profile
+    # there, by another minimiser, is the critical value.
+    case = lr.draw_case(202652, 85)
+    assert (case.model, case.kind) == ("ExpoWeibull", "interval")
+    like = lr.Likelihood(case)
+    reference = lr.Reference(like, lr.estimates(case, lr.fit(case)))
+    c = float(chi2.ppf(0.99, 1))
+    end = reference.end(("param", "alpha"), c, -1)
+    assert not end.open
+
+    def deviance(g):
+        q = np.append(g, math.log(end.value))
+        return 2 * (reference.best - like(q)[0])
+
+    best = minimize(deviance, end.q[:2], method="BFGS")
+    assert best.fun == pytest.approx(c, abs=1e-4)
+
+
 def planted(lr, target, k, share, warn=None):
     """SurPyval's bounds, with one end moved by ``share`` of itself."""
 

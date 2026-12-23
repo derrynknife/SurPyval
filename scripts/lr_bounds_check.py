@@ -566,6 +566,19 @@ class Likelihood:
         w = -np.log(-np.expm1(np.where(small, -1.0, inner)))
         return np.where(small, inner, np.log(w))
 
+    def place(
+        self, target: tuple[str, Any], v: float, g: np.ndarray
+    ) -> np.ndarray:
+        """The ``log(alpha)`` of an ExpoWeibull at each row of ``g`` that
+        puts the target, not ``beta`` or ``mu``, at the scaled value
+        ``v``."""
+        if target[0] == "param":
+            return np.full(len(g), v)
+        if target[0] == "quantile":
+            return v - self._log_w(g, target[1]) / np.exp(g[:, 1])
+        p = -math.expm1(-math.exp(-v))
+        return math.log(target[1]) - self._log_w(g, p) / np.exp(g[:, 1])
+
     def signed(self, target: tuple[str, Any]) -> bool:
         """Whether the target is measured on a scale through 0, where a
         share of it can be next to nothing. An ExpoWeibull's ``mu`` is a
@@ -966,6 +979,8 @@ class Reference:
             q, top = self._tip(target, side, level, q, top, scale)
         if self.k == 3:
             q, top = self._face(target, side, level, g, q, top)
+        if like.model == "ExpoWeibull" and like.held(target, 0.0) is None:
+            q, top = self._along(target, side, level, q, top, scale)
         edge = (q[:-1] <= self.low[:-1] + 1e-6) | (
             q[:-1] >= self.high[:-1] - 1e-6
         )
@@ -1164,6 +1179,66 @@ class Reference:
                 break
             q, top, step = point, top + step, 2.0 * step
         while beyond is not None and beyond - top > 1e-10 * max(abs(top), 1):
+            middle = 0.5 * (top + beyond)
+            point = held(side * middle, q)
+            if point is None:
+                beyond = middle
+            else:
+                q, top = point, middle
+        return q, top
+
+    def _along(
+        self,
+        target: tuple[str, Any],
+        side: int,
+        level: float,
+        q: np.ndarray,
+        top: float,
+        scale: np.ndarray,
+    ) -> tuple[np.ndarray, float]:
+        """Further out along an ExpoWeibull's ridge, which is long, narrow
+        and at an angle to the coordinates, so that a climb on their grid
+        stalls: the target is held a little further out, the likelihood
+        maximised over the rest, for as long as that is in the region."""
+
+        def held(v: float, near: np.ndarray) -> np.ndarray | None:
+            def full(g: np.ndarray) -> np.ndarray:
+                return np.append(g, self.like.place(target, v, g[None])[0])
+
+            def loss(g: np.ndarray) -> float:
+                if (g < self.low[:2]).any() or (g > self.high[:2]).any():
+                    return math.inf
+                return -float(self.like(full(g))[0])
+
+            start = near[:-1] + np.array(
+                [[0.0, 0.0], [0.01 * scale[0], 0.0], [0.0, 0.01 * scale[1]]]
+            )
+            with np.errstate(all="ignore"):
+                found = minimize(
+                    loss,
+                    near[:-1],
+                    method="Nelder-Mead",
+                    options={
+                        "initial_simplex": np.clip(
+                            start, self.low[:2], self.high[:2]
+                        ),
+                        "xatol": 1e-9,
+                        "fatol": 1e-11,
+                    },
+                )
+            if not -found.fun >= level:
+                return None
+            point = full(found.x)
+            return point if self._joined(level, near, point) else None
+
+        step, beyond = 1e-6 * max(abs(top), 1.0), None
+        for _ in range(60):
+            point = held(side * (top + step), q)
+            if point is None:
+                beyond = top + step
+                break
+            q, top, step = point, top + step, 2.0 * step
+        while beyond is not None and beyond - top > 2e-6 * max(abs(top), 1):
             middle = 0.5 * (top + beyond)
             point = held(side * middle, q)
             if point is None:
