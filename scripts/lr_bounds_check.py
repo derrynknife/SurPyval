@@ -12,22 +12,24 @@ gates nothing (DECISIONS.md, 22 Dec 2026).
     python scripts/lr_bounds_check.py --seed 202652         # a given one
     python scripts/lr_bounds_check.py --seed 202652 --only 17
 
-**The reference** uses nothing of SurPyval's but the fit's estimate, the
-point the region is drawn around. The likelihoods are written below. The
-region ``{2 (l_max - l) <= c}`` is scanned on a grid over all parameters
-but one, and the last one's slice of it is worked out at each grid point:
-in closed form with Lambert's W where the likelihood allows (a Weibull's
-``log(alpha)`` on exact, right-censored and left-truncated data), else by
-bisection. Neighbouring grid points in the region are joined, and the piece
-that holds the estimate is kept: a bound is an end of that piece, or of
-another whose values overlap it (an ``ExpoWeibull``'s, #2091). ``sf``,
-``quantile`` and the parameters are monotone along a slice, so their
-extremes are at its ends. From the best few points of the grid the
-extreme is polished by a constrained search, then by ever smaller grids
-around the answer; a step that leaves the piece is not taken. A reference
-is always the value at a point of the piece, so a bound called short is
-short, whatever else the scan missed. An end that disagrees is worked out
-again on a grid twice as fine before it is reported.
+**The reference** uses nothing of SurPyval's but the fit's estimate, the point
+the region is drawn around. The likelihoods are written below. The region ``{2
+(l_max - l) <= c}`` is scanned on a grid over all parameters but one, and the
+last one's slice of it is worked out at each grid point: in closed form with
+Lambert's W where the likelihood allows (a Weibull's ``log(alpha)`` on exact,
+right-censored and left-truncated data), else by bisection. Neighbouring grid
+points in the region are joined, and the piece that holds the estimate is kept:
+a bound is an end of that piece, or of another whose values overlap it (an
+``ExpoWeibull``'s, #2091). ``sf``, ``quantile`` and the parameters are monotone
+along a slice, so their extremes are at its ends. From the best few points of
+the grid the extreme is polished by a constrained search, then by ever smaller
+grids around the answer; a step that leaves the piece is not taken. A reference
+is always the value at a point of the piece, so a bound called short is short,
+whatever else the scan missed, as long as ``l_max`` is right: it is the
+greatest likelihood of the family with its limits (an ``ExpoWeibull``'s are the
+Frechet and the power law), which a fit that ran off stops short of. Before a
+red end is called a fault, work it out by a second route. An end that disagrees
+is worked out again on a grid twice as fine before it is reported.
 
 **The verdicts.** An end is right within 0.1% of the region's end (of its
 distance from the estimate, if that is larger, for a value that can be
