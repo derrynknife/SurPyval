@@ -2087,7 +2087,7 @@ def quantile_cb_lr(
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
         warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
-    huge = _may_have_no_end(search, upper, unsettled + read)
+    huge = _may_have_no_end(search, upper, t_hat, unsettled + read)
     if huge:
         at = sorted({float(p[i]) for i in huge})
         _warn_may_have_no_end(f"on qf at p = {at}")
@@ -2115,26 +2115,30 @@ def quantile_cb_lr(
 
 
 def _may_have_no_end(
-    search: RegressionLikelihoodRatio, upper: npt.NDArray, told: list[int]
+    search: RegressionLikelihoodRatio,
+    upper: npt.NDArray,
+    at: npt.NDArray,
+    told: list[int],
 ) -> list[int]:
     """The positions of the bounds ``upper`` on a time, of truncated data,
-    that are finite but more than ``_HUGE`` times the largest in the data,
-    and not among those a warning was given for (``told``): the search can
+    that are finite but more than ``_HUGE`` times both the largest in the
+    data and the estimate ``at`` (which can be a far extrapolation), and
+    not among those a warning was given for (``told``): the search can
     stop there where the region has no end."""
     if not search._lr_truncated():
         return []
     x = np.abs(np.asarray(search.surv_data.x, dtype=float))
-    far = _HUGE * float(np.max(x[np.isfinite(x)]))
-    huge = np.isfinite(upper) & (upper > far)
+    size = np.maximum(float(np.max(x[np.isfinite(x)])), np.abs(at))
+    huge = np.isfinite(upper) & (upper > _HUGE * size)
     return [int(i) for i in np.flatnonzero(huge) if int(i) not in told]
 
 
 def _warn_may_have_no_end(where: str) -> None:
     warnings.warn(
         f"The likelihood-ratio upper bound {where} is more than {_HUGE:.0e} "
-        "times the largest value in the data. On truncated data a bound "
-        "that far out can stand for one with no end: read it as no upper "
-        "bound, or compare it with method='bootstrap'.",
+        "times both the estimate and the largest value in the data. On "
+        "truncated data a bound that far out can stand for one with no end: "
+        "read it as no upper bound, or compare it with method='bootstrap'.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -2404,7 +2408,7 @@ def mean_cb_lr(
             asked_alpha,
             asked,
         )
-    huge = _may_have_no_end(search, upper, unsettled)
+    huge = _may_have_no_end(search, upper, at, unsettled)
     if huge:
         _warn_may_have_no_end(f"on the mean at the covariate rows {huge}")
     if failed:

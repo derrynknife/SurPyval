@@ -480,3 +480,20 @@ def test_a_huge_end_of_a_truncated_regression_says_it_may_be_none():
     assert upper > 1e6 * max(x)
     # (an ordinary end says nothing)
     silent(lambda: model.quantile_cb(0.1, [-0.2], alpha_ci=0.2, method="lr"))
+
+
+def test_a_far_extrapolation_is_not_said_to_have_no_end():
+    # An accelerated test at z = 1 to 3, a factor of 50 a unit of z, asked
+    # for the median at z = -3: two million times the longest life, between
+    # ends that are within a factor of 6 of each other
+    r = np.random.default_rng(1)
+    z = np.repeat([1.0, 2.0, 3.0], 30)
+    x = sp.Weibull.random(90, 1.0, 2.0, random_state=1) * 5e5 / 50.0**z
+    tl = r.uniform(0.0, 0.5, 90) * x
+    model = sp.WeibullAFT.fit(x, z[:, None], tl=tl)
+    ask = {"alpha_ci": 0.05, "method": "lr"}
+    estimate = model.qf(0.5, [-3.0]).item()
+    assert estimate > 1e6 * max(x)
+    lower, upper = silent(lambda: model.quantile_cb(0.5, [-3.0], **ask))
+    assert estimate / 10 < lower < estimate < upper < 10 * estimate
+    silent(lambda: model.mean_cb([-3.0], **ask))

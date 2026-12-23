@@ -388,8 +388,8 @@ it can matter, unless its entry says otherwise:
   warning. With three parameters or more on truncated data (a regression's
   quantile, say) some such bounds on a function are infinity, or 0, instead.
   An upper bound on a quantile or the mean of a truncated regression that is
-  still a million times the largest value in the data says that it may be one
-  with no end.
+  still a million times the estimate, and the largest value in the data, says
+  that it may be one with no end.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
