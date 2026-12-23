@@ -90,9 +90,10 @@ as a warning about its bounds too.
 
 This was measured on random data, against a separate calculation of each range.
 Without truncation, none of 14,100 ends of bounds on 539 fits (13
-distributions, seven regression models) was wrong with no warning. On truncated
-data (``tl=``, ``tr=``) about one fit in 50 had such a bound, so truncated data
-are the first of the `Known limits`_.
+distributions, seven regression models) was found wrong with no warning, except
+that 23 were a huge number where there is no end. On truncated data (``tl=``,
+``tr=``) about one fit in 50 had a wrong one. Both are the first entries of the
+`Known limits`_.
 
 It stops at 99% for two reasons. That is where the tests are. And further out
 the method itself is a rough approximation at the sample sizes most people
@@ -358,15 +359,15 @@ it can matter, unless its entry says otherwise:
 - *Truncated data* (``tl=``, ``tr=``). A likelihood-ratio bound can stop short,
   with no warning, where the data also allow a simpler model that the family
   only tends to (a Pareto for a ``Weibull``, say). It takes few failures, as a
-  rule. Of 672 fits of 13 distributions to random truncated samples, 12 had
+  rule. Of 657 fits of 13 distributions to random truncated samples, 12 had
   such a bound: on 8 lives a 95% lower bound on ``sf`` was 0.126 where the range
   reaches 0.050. Of 82 regressions, two had one. ``bound_check`` shows most of
   them, not all: on truncated data its "agrees" can be wrong too. Compare the
   bound with ``method="bootstrap"`` (#2100).
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
-  limit on one side, the search can stop at a number like 1e10 or 1e307, or at
-  a tiny one such as 0.007 for a shape. Read these as no upper or no lower
-  bound. There is not always a warning.
+  limit on one side, the search can stop at a very large number (from a hundred
+  times the estimate to 1e307) or at a tiny one (0.007 for a shape). Read these
+  as no upper or no lower bound. There is not always a warning.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
