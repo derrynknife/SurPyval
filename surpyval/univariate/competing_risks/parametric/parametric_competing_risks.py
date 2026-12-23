@@ -865,7 +865,7 @@ class ParametricCompetingRisks(
         -------
         numpy array or float
             The cumulative incidence at each time, in the shape of ``x`` (a
-            float for a scalar ``x``).
+            numpy scalar for a scalar ``x``).
         """
         if event is None:
             return self.ff(x)
@@ -922,7 +922,7 @@ class ParametricCompetingRisks(
                 )
             out[todo] = value
         if np.ndim(x) == 0:
-            return float(out[0])
+            return np.float64(out[0])
         return out.reshape(x_arr.shape)
 
     def probability_of_cause(self, event: Any) -> Any:
@@ -1495,7 +1495,7 @@ class ParametricCompetingRisks(
         >>> e = ['a', 'b', 'a', None, 'a', 'b', 'a', 'b'] * 2
         >>> model = ParametricCompetingRisks.fit(x, e, dist=Weibull)
         >>> round(model.cif(5, 'a'), 4)
-        0.1598
+        np.float64(0.1598)
         >>> model.cb(5, 'a').round(4)
         array([0.0566, 0.3762])
         >>> model.cb(5, 'a', bound='upper').round(4)
@@ -2219,7 +2219,7 @@ class ParametricCompetingRisks(
         >>> model.cif([5, 10], 'a').round(4)
         array([0.323 , 0.4791])
         >>> round(model.probability_of_cause('a'), 4)
-        0.625
+        np.float64(0.625)
 
         With failures found at inspections -- a window ``[xl, xr]``
         flagged 2, or one found at the first inspection flagged -1 -- the
