@@ -26,7 +26,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import brentq, minimize
+from scipy.optimize import brentq, minimize, minimize_scalar
 
 #: A profile is followed no further once its deviance is above this: far
 #: past every level's critical value (39.8 at ``alpha_ci=1e-10``, 6.6 at
@@ -201,6 +201,71 @@ def stays_inside(w: list[float], d: list[float], crit: float) -> bool:
     return 2.0 * abs(d[-1] - half) < crit - d[-1]
 
 
+def _profile_slope(f: Callable[[float], float], eps: float) -> float:
+    """The slope at 0 of the deviance ``f`` along one parameter, the others
+    held at the least there, so the profile's; 0 where it is rounding, and
+    so another at a step four times as long."""
+    a, b = (float((f(e) - f(-e)) / (2.0 * e)) for e in (eps, 4.0 * eps))
+    return a if abs(a - b) <= 0.5 * max(abs(a), abs(b)) else 0.0
+
+
+def _may_rise(
+    a: tuple[float, float, float], b: tuple[float, float, float], crit: float
+) -> bool:
+    """Whether a profile may rise above ``crit`` between two neighbouring
+    points inside the region, ``a`` and ``b``, each ``(w, deviance,
+    slope)``: by where the tangents at the two meet, or else by the cubic
+    through both, with as much again to spare."""
+    (w0, d0, s0), (w1, d1, s1) = (a, b) if a[0] <= b[0] else (b, a)
+    size, high = w1 - w0, max(d0, d1)
+    if not (size > 0 and np.isfinite(s0) and np.isfinite(s1)):
+        return False
+    if s0 > 0 > s1:
+        top = d0 + s0 * (d1 - d0 - s1 * size) / (s0 - s1)
+    elif s0 * s1 > 0:
+        t = np.linspace(0.0, 1.0, 21)
+        cubic = (
+            (1 + 2 * t) * (1 - t) ** 2 * d0
+            + t**2 * (3 - 2 * t) * d1
+            + size * t * (1 - t) * ((1 - t) * s0 - t * s1)
+        )
+        top = float(np.max(cubic))
+    else:
+        return False
+    return bool(top > high and 2.0 * top - high > crit)
+
+
+def _top_between(
+    f: Callable[[float], float],
+    a: tuple[float, float, float],
+    b: tuple[float, float, float],
+    crit: float,
+) -> tuple[float, float] | None:
+    """A point ``w`` between the neighbours ``a`` and ``b`` of a profile
+    ``f`` (see ``_may_rise``) where it is above ``crit``, with its value;
+    ``None`` where its highest is not."""
+    if not _may_rise(a, b, crit):
+        return None
+    found: list[tuple[float, float]] = []
+
+    def down(w: float) -> float:
+        found.append((float(w), f(float(w))))
+        if found[-1][1] > crit:
+            raise StopIteration
+        return -found[-1][1]
+
+    try:
+        minimize_scalar(
+            down,
+            bounds=(min(a[0], b[0]), max(a[0], b[0])),
+            method="bounded",
+            options={"xatol": 1e-4 * abs(b[0] - a[0]), "maxiter": 25},
+        )
+    except StopIteration:
+        return found[-1]
+    return None
+
+
 class _Run:
     """Consecutive points of one parameter's profile inside the region:
     ``w`` its values, ``v`` the other parameter's there, and ``across`` the
@@ -250,6 +315,7 @@ class RegionOutline:
         # have lost their digits
         self.lost = False
         self._runs: dict[float, list[_Run]] = {}
+        self._seen: dict[float, list[list[Point]]] = {}
 
     # -- the likelihood ----------------------------------------------------
     def theta_of(self, u: Any) -> npt.NDArray:
@@ -399,12 +465,56 @@ class RegionOutline:
         return points[1:]
 
     # -- the region at a level ------------------------------------------------
+    def _with_gaps(self, crit: float) -> list[list[Point]]:
+        """The profiles with a point above ``crit`` added wherever one rises
+        above it between two neighbours inside the region (``_may_rise``):
+        the steps are long, and can pass over a gap."""
+        if crit not in self._seen:
+            self._seen[crit] = [
+                self._gaps_in(k, profile, crit)
+                for k, profile in enumerate(self.profiles())
+            ]
+        return self._seen[crit]
+
+    def _gaps_in(
+        self, k: int, profile: list[Point], crit: float
+    ) -> list[Point]:
+        h, eps = 0.2 * self.sd[1 - k], 1e-4 * self.sd[k]
+
+        def sloped(p: Point) -> tuple[float, float, float]:
+            # (the other parameter's own share of it is 0 at the least)
+            w, v, d = p
+            slope = _profile_slope(lambda e: self.deviance(k, w + e, v), eps)
+            return w, d, slope
+
+        out = profile[:1]
+        last = None
+        for a, b in zip(profile, profile[1:]):
+            now = None
+            if max(a[2], b[2]) <= crit:
+                last = last or sloped(a)
+                now = sloped(b)
+                across: dict[float, float] = {}
+
+                def f(w: float) -> float:
+                    share = (w - a[0]) / (b[0] - a[0])
+                    v = a[1] + share * (b[1] - a[1])
+                    across[w], d = self.least(k, w, v, h)
+                    return d
+
+                top = _top_between(f, last, now, crit)
+                if top is not None:
+                    out.append((top[0], across[top[0]], top[1]))
+            out.append(b)
+            last = now
+        return out
+
     def runs(self, crit: float) -> list[_Run]:
         """The stretches of the two profiles inside the region at ``crit``,
         with the region's slice at each point."""
         if crit not in self._runs:
             found = []
-            for k, profile in enumerate(self.profiles()):
+            for k, profile in enumerate(self._with_gaps(crit)):
                 inside = [i for i, p in enumerate(profile) if p[2] <= crit]
                 while inside:
                     n = 1
@@ -517,6 +627,14 @@ class RegionOutline:
         side = side if direction > 0 else side[::-1]
         side = [p for p in side if direction * (p[0] - self.u_hat[k]) >= 0]
         side = side[: self._out[k, direction]]
+        if not max(p[2] for p in side) < crit:
+            return False
+        last = direction * side[-1][0]
+        side = [
+            p
+            for p in self._with_gaps(crit)[k][:: 1 if direction > 0 else -1]
+            if direction * self.u_hat[k] <= direction * p[0] <= last
+        ]
         d = [p[2] for p in side]
         w = [abs(p[0] - self.u_hat[k]) for p in side]
         return max(d) < crit and stays_inside(w, d, crit)
@@ -775,6 +893,7 @@ class RegionValleys:
         self.cov = cov
         self.sd = np.sqrt(np.clip(np.diag(cov), 1e-12, None))
         self._profiles: list[list[tuple[npt.NDArray, float]]] | None = None
+        self._gaps: dict[float, list[list[bool]]] = {}
         # The sides (parameter, direction) whose profile reached the end of
         # a parameter's range or of the likelihood's digits (``at_an_end``,
         # ``lost_its_digits``), and how many points it had
@@ -919,15 +1038,63 @@ class RegionValleys:
             step = min(1.5 * step, max(8.0, 24.0 * self.sd[k], 0.3 * far))
         return points[1:]
 
+    def _gap_after(self, crit: float) -> list[list[bool]]:
+        """For each profile, whether it rises above ``crit`` between each
+        of its points and the one before (the estimate, for the first),
+        both inside the region: the steps can pass over a gap."""
+        if crit not in self._gaps:
+            self._gaps[crit] = [
+                self._gaps_in(n // 2, profile, crit)
+                for n, profile in enumerate(self.profiles())
+            ]
+        return self._gaps[crit]
+
+    def _gaps_in(
+        self, k: int, profile: list[tuple[npt.NDArray, float]], crit: float
+    ) -> list[bool]:
+        unit = np.eye(len(self.u_hat))[k]
+        H = np.eye(len(self.free) - 1)
+
+        def sloped(p: tuple[npt.NDArray, float]) -> tuple[float, float, float]:
+            u, d = p
+            slope = _profile_slope(
+                lambda e: self.deviance(u + e * unit), 1e-4 * self.sd[k]
+            )
+            return float(u[k]), d, slope
+
+        out = []
+        last = None
+        at = [(self.u_hat, 0.0), *profile]
+        for a, b in zip(at, profile):
+            now, gap = None, False
+            if max(a[1], b[1]) <= crit:
+                last = last or sloped(a)
+                now = sloped(b)
+
+                def f(w: float) -> float:
+                    share = (w - a[0][k]) / (b[0][k] - a[0][k])
+                    u = a[0] + share * (b[0] - a[0])
+                    return self.least(k, u, H)[1]
+
+                gap = _top_between(f, last, now, crit) is not None
+            out.append(gap)
+            last = now
+        return out
+
     def open_side(self, k: int, direction: float, crit: float) -> bool:
         """As ``RegionOutline.open_side``."""
-        side = self.profiles()[2 * k + (direction > 0)]
+        n = 2 * k + (direction > 0)
+        side = self.profiles()[n]
         if (k, direction) not in self._out:
             return False
         side = side[: self._out[k, direction] - 1]
         d = [0.0, *(p[1] for p in side)]
         w = [0.0, *(abs(p[0][k] - self.u_hat[k]) for p in side)]
-        return max(d) < crit and stays_inside(w, d, crit)
+        return (
+            max(d) < crit
+            and stays_inside(w, d, crit)
+            and not any(self._gap_after(crit)[n][: len(side)])
+        )
 
     def beyond(
         self,
@@ -943,9 +1110,10 @@ class RegionValleys:
         # (the function there, the point, whether it is past a rise, and
         # whether its profile ends at it)
         found: list[tuple[float, npt.NDArray, bool, bool]] = []
-        for profile in self.profiles():
+        for profile, gaps in zip(self.profiles(), self._gap_after(crit)):
             past = False
             for n, (u, d) in enumerate(profile):
+                past = past or gaps[n]
                 if d > crit:
                     past = True
                     continue
@@ -963,14 +1131,17 @@ class RegionValleys:
                 if not points:
                     continue
                 value, u, _, last = max(points, key=lambda q: sign * q[0])
-                best, converged = self._climb(psi, crit, sign, u)
                 now = bound if out[side] is None else out[side][0]
-                if not sign * (best - now) > slack:
-                    continue
-                if other:
+                if other and sign * (value - now) > slack:
+                    # (whether its values come back to the bound, before
+                    # its far end is looked for: out there a value of the
+                    # function can take a tenth of a second)
                     back, _ = self._climb(psi, crit, -sign, u)
                     if sign * (back - now) > slack:
                         continue
+                best, converged = self._climb(psi, crit, sign, u)
+                if not sign * (best - now) > slack:
+                    continue
                 closed = (
                     converged
                     and not last

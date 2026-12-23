@@ -225,6 +225,73 @@ def test_a_second_piece_counts_where_its_values_join(outline, further):
     assert np.isclose(lower[0], -root, rtol=1e-6)
 
 
+# One of 24 lives, each with its own right truncation: `alpha`'s profile
+# rises to 6.668 between two points of the outline at 6.622 and 6.444
+RIDGE = {
+    "x": [8.1012, 3.821, 8.0039, 7.4759, 10.0015, 16.4679, 9.084, 9.0767]
+    + [7.5872, 10.5351, 10.873, 6.5317, 5.1975, 6.1229, 6.119, 2.7061]
+    + [5.8342, 22.2923, 2.1076, 9.6627, 18.2703, 6.095, 11.6256, 6.275],
+    "tr": [23.0549, 21.9525, 22.9697, 21.7188, 25.2913, 27.9981, 19.866]
+    + [22.7444, 30.8583, 33.6141, 22.1846, 20.3925, 25.1251, 22.7196]
+    + [22.1686, 20.2304, 23.5346, 28.945, 31.8056, 30.2037, 29.1061]
+    + [28.2641, 21.1058, 28.8058],
+}
+
+
+def test_a_gap_between_two_points_of_a_profile_is_a_gap():
+    model = sp.BirnbaumSaunders.fit(**RIDGE)
+    level = {"alpha_ci": 0.01, "method": "lr"}
+    # (6.635 is allowed; the searches had these right, and the outline
+    # took them over the gap: 0.915, 3e124 and 3e247)
+    sf = silent(lambda: model.cb(9.0837, on="sf", **level))
+    assert np.isclose(np.ravel(sf)[1], 0.76076, rtol=1e-4)
+    beta = silent(lambda: model.param_cb("beta", **level))
+    assert np.isclose(beta[1], 23.8203, rtol=1e-4)
+    mean = silent(lambda: model.mean_cb(**level))
+    assert np.isclose(np.ravel(mean)[1], 47.922, rtol=1e-4)
+    # alpha's own interval ends where the gap begins, not at infinity
+    alpha = silent(lambda: model.param_cb("alpha", **level))
+    assert np.isclose(alpha[1], 1.4273, rtol=1e-4)
+
+    def least(value):
+        def drop(log_beta):
+            theta = value, np.exp(log_beta), 0.0, 0.0, 1.0
+            nll = model.dist._neg_ll_func(model.surv_data, *theta)
+            return 2.0 * (nll - model.neg_ll())
+
+        return min(drop(b) for b in np.linspace(1.5, 6.0, 2001))
+
+    assert least(1.42) < 6.635 < least(1.5)
+
+
+@pytest.mark.parametrize(
+    "outline, k", [(RegionOutline, 0), (RegionValleys, 1)]
+)
+@pytest.mark.parametrize("under, gap", [(0.01, True), (-0.01, False)])
+def test_a_rise_between_two_points_is_looked_for(outline, k, under, gap):
+    def neg_ll(theta):
+        # (along a, a rise to 5 at 2.5 and back to 0 at 5)
+        a, *rest = theta
+        return 2.5 * np.sin(np.pi * a / 5) ** 2 + sum(v**2 for v in rest)
+
+    p = 2 + k
+    names = ["a", "b", "c"][:p]
+    region = LikelihoodRegion(
+        neg_ll, np.zeros(p), names, [(None, None)] * p, set(), np.eye(p)
+    )
+    look = outline(region, list(range(p)))
+    if outline is RegionOutline:
+        points = [(w, 0.0, 5 * np.sin(np.pi * w / 5) ** 2) for w in (2.3, 2.9)]
+        found = len(look._gaps_in(0, points, 5.0 - under)) == 3
+    else:
+        points = [
+            (np.array([w, 0.0, 0.0]), 5 * np.sin(np.pi * w / 5) ** 2)
+            for w in (2.3, 2.9)
+        ]
+        found = look._gaps_in(0, points, 5.0 - under)[1]
+    assert found is gap
+
+
 def test_a_walk_that_stepped_over_a_gap_ends_before_it():
     look = RegionOutline(TwoPieces(), [0, 1])
     crit = 3.841458820694124
