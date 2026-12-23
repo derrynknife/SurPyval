@@ -1306,12 +1306,12 @@ class _GrowthFitter:
     def _starts(self, data: _Data) -> list[np.ndarray]:
         raise NotImplementedError
 
-    # Profile: the parameters with R(s) = r, from the other coordinates.
     def _other_peaks(self, data: _Data) -> list[np.ndarray]:
         """Starts at the peaks of the likelihood that ``_starts`` can miss
         (none where it has one peak)."""
         return []
 
+    # Profile: the parameters with R(s) = r, from the other coordinates.
     def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
         raise NotImplementedError
 
@@ -1932,7 +1932,7 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
     Where the data rise from one level to another between two stages, the
     best curve is a step, which no ``b`` a computer can hold quite reaches:
     the fit stops a little below its likelihood, and the likelihood-ratio
-    bounds, measured from the fit, can be too wide, never too narrow.
+    bounds, whose region is measured from the fit, can be too wide.
 
     Examples
     --------

@@ -1041,3 +1041,17 @@ def test_modified_gompertz_lr_bound_at_a_step_with_a_stage_part_way(
         out = np.ravel(model.reliability_cb(stage, **ask))
     assert abs(end - before) > 1e-3 * before
     assert out[side] == pytest.approx(end, abs=2e-6)
+
+
+def test_a_bound_reaches_the_peak_that_the_fit_left():
+    # The fit is at a rise between two stages, and the slow rise that bounds
+    # the last stage from above is another peak: a profile followed from the
+    # fit alone gave 0.4550.
+    failures = np.array([14, 10, 15, 13, 11, 14, 13])
+    model = GompertzGrowth.fit(failures, [20] * 7)
+    slow = 0.291 ** (0.9301 ** np.arange(1, 8))
+    ll = np.sum((20 - failures) * np.log(slow) + failures * np.log1p(-slow))
+    assert 2 * (model.log_likelihood - ll) < 3.2
+    upper = model.reliability_cb(7, method="lr")[1]
+    assert upper > slow[-1] > 0.475
+    assert upper == pytest.approx(0.491947, rel=1e-4)
