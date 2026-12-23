@@ -21,6 +21,7 @@ from surpyval import (
     Weibull,
 )
 from surpyval.tests._helpers import json_round_trip
+from surpyval.univariate._lr_edge_start import EdgeStartSearch
 from surpyval.univariate.parametric.distributions.hypoexponential import (
     Hypoexponential_,
     _slowest_first,
@@ -644,39 +645,49 @@ def test_issue_1993_what_a_search_asks_for_at_such_rates():
     assert mean(never) > 1e100
 
 
-def test_issue_1993_a_bound_on_a_function_with_equal_rates_warns():
-    # A sample whose fit has three equal rates gave a 99% lower bound on
-    # sf(5) 0.93% short of its region with nothing said; bound_check sees
-    # it. Every bound on a function says so there, none on a rate, nor any
-    # of a fit whose rates differ or that has two stages.
+def _zero_inflated():
+    _, x, c = _three_stages()
+    return Hypoexponential.fit(
+        np.r_[0.0, 0.0, x], np.r_[0, 0, c], stages=3, zi=True
+    )
+
+
+def test_issue_1993_a_function_with_equal_rates_warns_beyond_the_plain_model():
+    # The search of a plain model parts two equal rates; that of a model
+    # with an offset, a limited failure population or zero inflation does
+    # not, and its bounds on a function say so, not those on a rate.
     says = Hypoexponential._lr_function_can_be_short
     assert "equal rates" in says([0.355, 0.355, 0.355])
     assert "equal rates" in says([0.24, 2.4, 0.24001])
     assert says([0.2, 0.5, 1.4]) is None
     assert says([0.2, 0.2]) is None
 
-    model, _, _ = _three_stages()
     out = np.array([[0.6, 0.8]])
 
-    def said(**kwargs):
+    def said(model, **kwargs):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             model._warn_may_be_short(out, "on sf", 0.01, "two-sided", **kwargs)
         return [str(w.message) for w in caught]
 
-    (text,) = said()
+    model = _zero_inflated()
+    assert says(model.params) is not None
+    (text,) = said(model)
     assert "can be short of the region's extreme" in text
     assert "equal rates" in text
-    assert said(function=False) == []
+    assert said(model, function=False) == []
+    plain, _, _ = _three_stages()
+    assert says(plain.params) is not None
+    assert said(plain) == []
 
 
 def test_issue_1993_the_warning_reaches_the_user_with_bound_check(
     monkeypatch,
 ):
     # (the search's own answer given: it takes a minute)
-    model, _, _ = _three_stages()
+    model = _zero_inflated()
     monkeypatch.setattr(
-        type(model._lr_searches()),
+        type(model._lr_extended()),
         "_summary_cb_lr",
         lambda self, fns, *args, **kwargs: np.array([[7.1808, 11.5638]]),
     )
@@ -685,6 +696,53 @@ def test_issue_1993_the_warning_reaches_the_user_with_bound_check(
     assert len(caught) == 1
     assert "bound_check(on='mean', alpha_ci=0.05)" in str(caught[0].message)
     assert caught[0].filename == __file__
+
+
+def test_issue_1993_a_bound_search_parts_equal_rates(monkeypatch):
+    # A fit with three equal rates, where a 99% lower bound on sf(5) was
+    # 0.61429 with nothing said: the search stayed where all three are
+    # equal. The region reaches 0.60864, at rates 0.2893, 0.2893 and 3.076.
+    r = np.random.default_rng(3)
+    x = r.exponential([1, 2, 5], (60, 3)).sum(1)
+    end = r.uniform(3, 20, 60)
+    x, c = np.minimum(x, end).round(2), (x > end).astype(int)
+    model = Hypoexponential.fit(x, c, stages=3)
+    assert np.ptp(model.params) < 1e-4
+
+    def sf(theta):
+        return float(Hypoexponential.sf(5.0, *theta))
+
+    region = model._lr_searches()
+    crit = stats.chi2.ppf(0.99, 1)
+    search = region._psi_search_class(
+        region, sf, [0, 1, 2], crit, (0.0, 1.0), [(None, None)] * 3
+    )
+    # (the shared search's answer given, for the time it takes)
+    monkeypatch.setattr(
+        EdgeStartSearch, "solve_side", lambda self, side: 0.61429
+    )
+    lower = search.solve_side(-1.0)
+    assert lower == pytest.approx(0.60864, abs=1e-5)
+    at = np.exp(search.settled_at)
+    assert sf(at) == pytest.approx(lower, rel=1e-9)
+    dropped = 2 * (region._lr_raw_neg_ll(at) - model.neg_ll())
+    assert dropped == pytest.approx(crit, abs=1e-5)
+    # An answer the region does not reach past is kept
+    monkeypatch.setattr(EdgeStartSearch, "solve_side", lambda self, side: 0.6)
+    assert search.solve_side(-1.0) == 0.6
+
+
+def test_issue_1993_which_rates_a_bound_search_parts():
+    splits = Hypoexponential._lr_splits
+    assert splits(np.array([0.3, 0.3])) == []
+    assert splits(np.array([0.2, 0.5, 1.4])) == []
+    parted = splits(np.array([0.3, 2.0, 0.3]))
+    assert len(parted) == 2
+    for rates in parted:
+        assert rates[1] == 2.0
+        assert rates[0] < 0.3 < rates[2]
+        assert rates[0] * rates[2] == pytest.approx(0.09)
+    assert len(splits(np.array([0.3, 0.3, 0.3]))) == 4
 
 
 def test_issue_1993_the_search_leaves_out_a_stage_that_takes_no_time():

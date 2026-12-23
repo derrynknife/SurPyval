@@ -633,9 +633,10 @@ class LikelihoodRatioMixin:
         and on a fit that a limit of the family is better than, or that ran
         off to one (``_below_a_limit``): the check after a search looks
         near the bound and within the limits the search had, so it cannot
-        see it. A family whose bounds on a ``function`` alone can be short,
-        by the fit's parameters, and on which ``bound_check`` sees it, says
-        so by ``_lr_function_can_be_short``. An end at the edge of its space
+        see it. A family says by ``_lr_function_can_be_short`` where the
+        bounds on a ``function`` alone can be short, by the fit's
+        parameters, for a model with an offset, a limited failure
+        population or zero inflation. An end at the edge of its space
         (``_short_of_its_edge``) is not one that can be short, nor is a
         one-sided bound at one half, the estimate."""
         from ._bootstrap import _fixed
@@ -648,7 +649,13 @@ class LikelihoodRatioMixin:
         says = getattr(self.dist, "_lr_can_be_short", None)
         why = None if says is None else says(_fixed(self))
         says = getattr(self.dist, "_lr_function_can_be_short", None)
-        if why is None and function and says is not None:
+        if (
+            why is None
+            and function
+            and says is not None
+            # (a plain model's search parts them: ``SplitStartSearch``)
+            and self._lr_extended() is not None
+        ):
             why = says(self.params)
         if why is None:
             how, why = self._below_a_limit(alpha_ci, bound, how)
