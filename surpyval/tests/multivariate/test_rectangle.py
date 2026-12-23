@@ -504,3 +504,42 @@ def test_1900_t_rectangles_at_many_degrees_of_freedom():
     np.testing.assert_allclose(
         rectangle(lo, hi, corr, nu=1e4), rectangle(lo, hi, corr), atol=1e-3
     )
+
+
+# ``(limit, correlations, nu, mass)``: the probability that every coordinate
+# is below ``limit``. By mpmath at 25 digits, one coordinate integrated and
+# the others' probability given it in closed form (a second integral for
+# three coordinates).
+_SMALL_MASSES = [
+    (-4.0, (0.3,), None, 6.7736005953272958e-8),
+    (-3.0, (-0.6,), None, 5.5966222878363664e-13),
+    (-6.0, (0.2,), None, 5.6760476205466378e-16),
+    (-4.0, (-0.6,), None, 8.1298399204865356e-21),
+    (-2.5, (-0.9,), None, 4.1005987769036751e-31),
+    (-15.0, (0.3,), 12.0, 4.3780390698867321e-11),
+    (-8.0, (-0.6,), 30.0, 5.4706168206369027e-19),
+    (-20.0, (-0.6,), 30.0, 1.8090023165346631e-30),
+    (-2.0, (-0.3, -0.2, -0.4), None, 1.24612594664588e-10),
+    (-3.0, (-0.3, -0.2, -0.4), None, 2.30366237862416e-19),
+    (-4.0, (-0.3, -0.2, -0.4), None, 2.85371048762915e-31),
+]
+
+
+@pytest.mark.parametrize("limit, rhos, nu, mass", _SMALL_MASSES)
+def test_1900_a_small_mass_keeps_its_digits(limit, rhos, nu, mass):
+    """A mass below ``_SMALL_CDF`` is worked out again from refined
+    orthants: as a sum of plain ones it is 0 from about 1e-17 down, a
+    log-likelihood of minus infinity. In either tail, beside a row whose
+    mass is not small."""
+    k = 2 if len(rhos) == 1 else 3
+    corr = np.eye(k)
+    corr[np.triu_indices(k, 1)] = rhos
+    corr = corr + corr.T - np.eye(k)
+    lo = np.vstack([np.full(k, -INF), np.full(k, -limit), np.full(k, -INF)])
+    hi = np.vstack([np.full(k, limit), np.full(k, INF), np.zeros(k)])
+    got = rectangle(lo, hi, corr, nu)
+    # (the refined orthants' own accuracy: 1.5e-13 at worst down to 1e-18,
+    # and 1.8e-5 down to 1e-31, as before #1900)
+    rtol = 1e-12 if mass > 1e-18 else 1e-4
+    np.testing.assert_allclose(got[:2], mass, rtol=rtol, atol=0)
+    assert got[2] > 1e-3
