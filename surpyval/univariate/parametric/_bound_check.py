@@ -53,6 +53,7 @@ from ._function_check import (
     FunctionProblem,
     NotMet,
     Refit,
+    _at,
     plain_problem,
     regression_problem,
 )
@@ -700,6 +701,88 @@ def _wider(problem: FunctionProblem, value: float, best: _Held) -> _Held:
     return _held_function(wide)
 
 
+@dataclass(frozen=True)
+class _SecondLook:
+    """Whether a refit that has what is held outside the region, or on its
+    edge, is at the lower of two maxima: the one to judge, found by a look
+    elsewhere. ``over`` is the refit's drop less the one expected (``nan``
+    where none is), and ``tol`` how near the two are to agree."""
+
+    model: Any
+    x: Any
+    problem: _Problem | FunctionProblem
+    first: _TowardsTheFirst
+    tol: float
+
+    def __call__(
+        self, value: float, asked: bool, held: _Held, over: float
+    ) -> _Held:
+        """``asked`` says that ``value`` is the user's and not a bound."""
+        if not over >= -self.tol:
+            return held
+        plain = not _is_regression(self.model)
+        free = _free_parameters(self.model) if plain else 0
+        if free == 2 and _is_truncated(self.model):
+            found = _elsewhere(self.model, self.x, self.problem, value, held)
+            over += 2.0 * (found.neg_ll - held.neg_ll)
+            held = found
+        # (one unverified was followed already; and with two parameters none
+        # of the values asked for was found to be wrong)
+        if (
+            over > self.tol
+            and held.maximum != "unverified"
+            and (free > 2 or not asked)
+        ):
+            followed = _follow(self.problem, value, held)
+            if not self.first.shows_nothing(followed):
+                return followed
+        return held
+
+
+def _free_parameters(model: Any) -> int:
+    """How many parameters of a distribution were estimated."""
+    from . import _bootstrap
+
+    return len(set(model.param_map) - set(_bootstrap._fixed(model)))
+
+
+def _elsewhere(
+    model: Any,
+    x: Any,
+    problem: _Problem | FunctionProblem,
+    value: float,
+    best: _Held,
+) -> _Held:
+    """The better of ``best`` and the refits from the other places where
+    what is held is ``value``, for a distribution with two free parameters
+    (:meth:`FunctionProblem.hold_elsewhere`): a refit followed from the
+    estimate stays at the nearer of two maxima."""
+    if isinstance(problem, FunctionProblem):
+        found = problem.hold_elsewhere(value, best.neg_ll)
+        if found is None or not found.neg_ll < best.neg_ll - LEVEL:
+            return best
+        return _held_function(found)
+    if model.offset or model.lfp or model.zi:
+        return best
+    from . import _bootstrap
+
+    index = _bootstrap._point_index(model, x)
+    function = plain_problem(model, "sf", 0.0)
+    where = [c.index for c in function.surface.coordinates]
+    if index not in where:
+        return best
+    k = where.index(index)
+    at = function.surface.coordinates[k].to(value)
+    found = function.hold_elsewhere(value, best.neg_ll, lambda z: z[k] - at)
+    if found is None or not found.neg_ll < best.neg_ll - LEVEL:
+        return best
+    held = _held_function(found)
+    theta = function.surface.theta(found.z)
+    held.model = _at(model)
+    held.model.params = np.array(theta[1 : 1 + len(model.params)])
+    return held
+
+
 def _held_function(found: Refit) -> _Held:
     reached = "verified" if found.verified else "unverified"
     return _Held(found.neg_ll, reached, model=found.z, level=found.level)
@@ -980,6 +1063,12 @@ def _regression_problem(model: Any, x: str) -> _Problem:
 
     starts = (None, model) if takes_init and not nothing_free else (None,)
     return _Problem(estimate, _low(low), _high(high), fit, starts)
+
+
+def _is_truncated(model: Any) -> bool:
+    """Whether the distribution was fitted to truncated data, on which the
+    likelihood with something held has two maxima more often."""
+    return bool(np.isfinite(np.asarray(model.data["t"], dtype=float)).any())
 
 
 def _low(value: Any) -> float:
@@ -1599,6 +1688,7 @@ def bound_check(
 
     rise = problem.rise if is_lr and isinstance(problem, _Problem) else None
     first = _TowardsTheFirst(rise, expected)
+    again = _SecondLook(model, x, problem, first, tol)
 
     def add(value: float, side: str) -> None:
         drop, state, held = np.nan, "", _Held(np.inf)
@@ -1616,19 +1706,13 @@ def bound_check(
                 drop = 2.0 * (held.neg_ll - base)
             target = expected if is_lr else np.nan
             state = _judge(held, drop, target, tol, model_at)
+            looked = again(value, side == "value", held, drop - target)
+            if looked is not held:
+                held = looked
+                drop = 2.0 * (held.neg_ll - base)
+                state = _judge(held, drop, target, tol, model_at)
             if first.shows_nothing(held):
                 state = "not confirmed"
-            if (
-                side != "value"
-                and drop > target + tol
-                and held.maximum != "unverified"
-            ):
-                # (that one was followed already)
-                followed = _follow(problem, value, held)
-                if not first.shows_nothing(followed):
-                    held = followed
-                    drop = 2.0 * (held.neg_ll - base)
-                    state = _judge(held, drop, target, tol, model_at)
             if not is_lr:
                 state = "" if state == "on" else state
             elif side == "value":

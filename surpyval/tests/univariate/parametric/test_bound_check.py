@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.special import exp1
-from scipy.stats import chi2
+from scipy.stats import chi2, norm
 
 import surpyval as surv
 from surpyval._likelihood_ratio import check as after_search
@@ -836,3 +836,69 @@ def test_an_infinite_mean_of_a_family_known_for_it_says_it_can_be_finite(
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model.mean_cb(alpha_ci=0.05, method="lr")
+
+
+# -- a refit at the lower of two maxima ------------------------------------
+
+#: 8 lives, each with its own left truncation.
+X_EIGHT = [1.74615, 1.10631, 0.62432, 3.1228, 2.94021, 4.06795, 1.29778]
+X_EIGHT += [3.94442]
+TL_EIGHT = [0.08479, 0.30546, 0.55904, 0.35951, 1.94731, 0.12529, 0.28622]
+TL_EIGHT += [0.63189]
+
+
+#: 20 lives in one window.
+X_TWENTY = [3.882578, 5.550245, 8.208459, 6.049881, 6.175604, 6.566615]
+X_TWENTY += [4.509521, 3.923751, 9.969051, 8.312377, 5.520997, 6.771432]
+X_TWENTY += [8.967053, 6.663781, 8.239137, 6.948684, 9.238394, 7.88358]
+X_TWENTY += [6.938003, 8.598168]
+
+
+def _least_drop(model, sf):
+    """The least drop of a BirnbaumSaunders with ``sf(2.343177)`` held, over
+    a fine grid of its alpha (which then gives beta)."""
+    log_alpha = np.linspace(-1.5, 9.0, 4001)
+    # sqrt(x / beta) - sqrt(beta / x) = -alpha * qnorm(sf)
+    half = -0.5 * np.exp(log_alpha) * norm.ppf(sf)
+    beta = 2.343177 / (half + np.sqrt(half**2 + 1.0)) ** 2
+    neg_ll = [
+        model.dist._neg_ll_func(model.surv_data, a, b, 0.0, 0.0, 1.0)
+        for a, b in zip(np.exp(log_alpha), beta)
+    ]
+    return 2.0 * (np.nanmin(neg_ll) - model.neg_ll())
+
+
+def test_a_function_held_where_the_likelihood_has_two_maxima(monkeypatch):
+    # Followed from the estimate the refit is at the nearer maximum, whose
+    # drop is 4.52 at 0.113, where 3.84 is allowed; the other's is 2.81
+    model = surv.BirnbaumSaunders.fit(X_EIGHT, tl=TL_EIGHT)
+    # (the bound is planted, 3.8415 by the nearer maximum: it is short, and
+    # was "agrees")
+    monkeypatch.setattr(
+        model,
+        "cb",
+        lambda *a, **k: np.array([0.125995]),
+        raising=False,
+    )
+    check = model.bound_check(
+        2.343177, on="sf", bound="lower", alpha_ci=0.025, values=0.113
+    )
+    assert check.status == ["short", "inside, past the bound"], check
+    for held, drop in zip(check.held, check.drop):
+        assert drop == pytest.approx(_least_drop(model, held), abs=1e-4)
+
+
+def test_a_parameter_held_where_the_likelihood_has_two_maxima():
+    # With alpha held at 4.118 the refit from the estimate is at the nearer
+    # maximum over beta, whose drop is 1.99 where 1.64 is allowed: it said
+    # "outside". The other's is 0.22
+    model = surv.BirnbaumSaunders.fit(X_TWENTY, tl=3.651091, tr=10.18542)
+    check = model.bound_check("alpha", alpha_ci=0.2, values=4.118)
+    assert check.status == ["agrees", "open", "inside"], check
+    least = min(
+        model.dist._neg_ll_func(model.surv_data, 4.118, b, 0.0, 0.0, 1.0)
+        for b in np.geomspace(1e-3, 1e6, 8001)
+    )
+    assert check.drop[2] == pytest.approx(
+        2 * (least - model.neg_ll()), abs=1e-4
+    )
