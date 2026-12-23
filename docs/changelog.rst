@@ -723,6 +723,12 @@ v0.35 (unreleased)
   **gives an empty result of the shape a query has (#2043),** with no error and
   no warning. About a third of the models raised numpy's own error, or warned,
   in at least one of them.
+- **Fits of** ``GompertzGrowth`` **and** ``ModifiedGompertzGrowth`` **no longer
+  stop at a lower peak of the likelihood (#2043).** They did on 2.5% and 15% of
+  simulated tests, by up to 1.6 in log-likelihood, and now try the other peaks.
+  A fit that was at the greatest one is unchanged, and so are its bounds. Where
+  the fit moves, so do its bounds; most such fits are at the edge of ``b``,
+  where there are no Wald bounds: use ``method="lr"``.
 
 v0.34 (22 December 2026)
 ------------------------
