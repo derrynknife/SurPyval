@@ -813,6 +813,8 @@ class DiscreteGrowthModel(SerialisableMixin):
 
         from surpyval import plotting
 
+        check_alpha_ci(alpha_ci)
+
         if ax is None:
             _, ax = plt.subplots()
         plotting.style_axes(ax)

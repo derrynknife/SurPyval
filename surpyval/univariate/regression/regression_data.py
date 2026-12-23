@@ -43,6 +43,7 @@ from surpyval.utils.dataframe import (
     exact_or_range_frame,
     frame_column,
 )
+from surpyval.utils.shapes import one_value_per_row
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -266,7 +267,9 @@ class LinearPredictorMixin:
         Zp = prepare_Z(Z, self.feature_names, self._model_spec)
         if self._CHECKS_WIDTH:
             # One value per coefficient, said so (#657)
-            check_covariate_width(Zp, list(getattr(self, "parameter_names")))
+            names = list(getattr(self, "parameter_names"))
+            check_covariate_width(Zp, names)
+            return one_value_per_row(Zp, len(names))
         return Zp
 
     def _log_risk(self, Z: npt.NDArray) -> npt.NDArray:
