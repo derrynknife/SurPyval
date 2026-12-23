@@ -80,6 +80,16 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **A quantile of an** ``InverseGaussian`` **could end the Python process.**
+  ``InverseGaussian.qf(0.1, 2.3e-308, 11.67)`` stopped Python itself, with
+  nothing to catch, as scipy's ``invgauss`` does where ``mu / lam`` is below
+  about 2e-308. The search behind a likelihood-ratio bound could reach such a
+  value. ``qf`` and ``isf`` no longer ask scipy where ``mu / lam`` is below
+  1e-14: the quantile is worked out from the normal distribution that the
+  inverse Gaussian tends to there, which is exact to rounding. Some quantiles
+  at a ratio of 1e-17 or less were wrong and are now right:
+  ``InverseGaussian.qf(0.4, 1e-19, 1)`` was 1.35e-20 and is 1e-19. At a ratio
+  of 1e-14 or more nothing changes (#2094).
 - **Three more bounds of an additive hazards model warn where they can reach a
   negative failure rate.** The intervals of ``cs_cb`` (its default, Wald),
   ``rmst`` and ``rmst_diff`` now give the warning that ``cb``, ``quantile_cb``
