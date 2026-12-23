@@ -678,6 +678,15 @@ def _log_t_constant(nu: float) -> float:
     return float(onp.log(nu / 2.0) - 2.0 * onp.log(poch(nu / 2.0, 0.5)))
 
 
+def _crossing(y: Any, rho: float) -> Any:
+    """``y / rho``, where the conditional median of ``Y`` passes ``y``: no
+    finite point (an end of the range) for ``rho = 0``, whose conditional
+    median is 0 everywhere."""
+    if rho == 0.0:
+        return onp.where(y < 0, -onp.inf, onp.inf)
+    return y / rho
+
+
 class StudentTCopula(_AnyAxes):
     """Student-t copula: correlation ``rho in (-1, 1)`` and degrees of
     freedom ``nu > 0`` (symmetric tail dependence).
@@ -748,10 +757,12 @@ class StudentTCopula(_AnyAxes):
         """``T_nu^{-1}(p)`` given ``p`` and its complement ``q = 1 - p``,
         each used where it is the smaller (so that ``p`` near 1 keeps its
         accuracy)."""
+        lower, upper = onp.minimum(p, 0.5), onp.minimum(q, 0.5)
+        # (scipy's stdtrit at 0 is +inf)
         return onp.where(
             p <= 0.5,
-            stdtrit(nu, onp.minimum(p, 0.5)),
-            -stdtrit(nu, onp.minimum(q, 0.5)),
+            onp.where(lower == 0.0, -onp.inf, stdtrit(nu, lower)),
+            onp.where(upper == 0.0, onp.inf, -stdtrit(nu, upper)),
         )
 
     @staticmethod
@@ -877,8 +888,6 @@ class StudentTCopula(_AnyAxes):
         u, v, rho, nu = self._args(u, v, rho, nu)
         shape = u.shape
         u, v = u.ravel(), v.ravel()
-        if rho == 0.0:
-            return (u * v).reshape(shape)
         y = self._quantile(nu, v, 1.0 - v)
         # Above u = 1/2 the shorter integral is taken, over (u, 1):
         # C(u, v) = v - int_u^1 P(V <= v | U = s) ds.
@@ -899,7 +908,7 @@ class StudentTCopula(_AnyAxes):
         b = onp.where(upper, 1.0, u)
         # The split point, kept inside [a, b]: a piece of zero length
         # contributes nothing.
-        split = onp.clip(stdtr(nu, y / rho), a, b)
+        split = onp.clip(stdtr(nu, _crossing(y, rho)), a, b)
         total = onp.zeros_like(u)
         for lo, hi in ((a, split), (split, b)):
             width = (hi - lo)[:, None]
@@ -930,8 +939,7 @@ class StudentTCopula(_AnyAxes):
         b = onp.where(upper, 1.0, p_u)
         b_c = onp.where(upper, 0.0, q_u)
         # The split point, kept inside [a, b]
-        with onp.errstate(divide="ignore"):
-            p_s, q_s = _scale_cdf(m, y / rho)
+        p_s, q_s = _scale_cdf(m, _crossing(y, rho))
         below, above = p_s < a, p_s > b
         p_s = onp.where(below, a, onp.where(above, b, p_s))
         q_s = onp.where(below, a_c, onp.where(above, b_c, q_s))
