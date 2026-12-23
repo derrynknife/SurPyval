@@ -1099,10 +1099,16 @@ turnbull_estimator, hr, stages
     def _lr_function_can_be_short(self, rates: Any) -> str | None:
         """When a likelihood-ratio bound on a function (``cb``,
         ``quantile_cb``, ``mean_cb``, ...) can be short of its region:
-        three stages or more, two of them fitted equal. (Equal ones agree
-        to 5e-5 in the fits measured, and the others differ by over half.)
-        The bounds on a rate were not short in any."""
+        three stages or more, two of them fitted equal (equal ones agree
+        to 5e-5 in the fits measured, and the others differ by over half),
+        or a stage fitted to take next to no time. The bounds on a rate
+        were not short in any."""
         ordered = np.sort(np.asarray(rates, dtype=float))
+        if np.any(ordered[1:] > 1e3 * ordered[:-1]):
+            return (
+                "a stage of the fit takes next to no time, and the search "
+                "can stop where it takes none"
+            )
         if ordered.size < 3 or np.min(np.diff(ordered) / ordered[1:]) > 1e-3:
             return None
         return (
@@ -1112,12 +1118,20 @@ turnbull_estimator, hr, stages
 
     @staticmethod
     def _lr_splits(rates: npt.NDArray) -> list[npt.NDArray]:
-        """``rates`` of three stages or more with two next to each other
-        in size, and within 2%, parted: the starts of a bound search
-        (``SplitStartSearch``) where the slope between them is 0."""
+        """Where a bound search (``SplitStartSearch``) starts again from
+        ``rates``, as the slope can be 0 there and the region go on: with
+        two of three stages or more, next to each other in size and within
+        2%, parted; and with a stage that takes next to no time, its rate
+        over 1000 times the next, brought back to 10 and 100 times it."""
         order = np.argsort(rates)
         out = []
         for i, j in zip(order[:-1], order[1:]):
+            parted = np.array(rates, dtype=float)
+            if parted[j] > 1e3 * parted[i]:
+                for times in (10.0, 100.0):
+                    parted[j] = times * parted[i]
+                    out.append(parted.copy())
+                break
             if len(rates) < 3 or not rates[j] - rates[i] < 0.02 * rates[j]:
                 continue
             for apart in (0.1, 0.5):

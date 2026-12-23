@@ -14,7 +14,8 @@ _ROUNDS = 5
 
 class SplitStartSearch(EdgeStartSearch):
     """``EdgeStartSearch`` that starts again with parameters that are
-    alike parted, for a family that says how (``dist._lr_splits``).
+    alike parted, or one that has run off brought back, for a family that
+    says how (``dist._lr_splits``).
 
     The rates of a ``Hypoexponential``'s stages can be exchanged, so where
     two are equal the likelihood and every function of the life have no
@@ -22,7 +23,8 @@ class SplitStartSearch(EdgeStartSearch):
     point stays on it, and so does the check after it, though the region's
     extreme can be where the two differ: a three-stage fit with three equal
     rates gave a 99% lower bound on ``sf(5)`` of 0.61429 where the region
-    has 0.60864 (#1993).
+    has 0.60864 (#1993). There is no slope either where a stage takes no
+    time, its rate having run off, and the family says how to bring it back.
 
     Once a side has its answer, it is searched for again from the estimate
     and from that answer with the two parted, then from what that finds,

@@ -689,6 +689,8 @@ def test_issue_1993_a_function_with_equal_rates_warns_beyond_the_plain_model():
     assert "equal rates" in says([0.24, 2.4, 0.24001])
     assert says([0.2, 0.5, 1.4]) is None
     assert says([0.2, 0.2]) is None
+    assert "no time" in says([0.2, 0.2, 1e6])
+    assert "no time" in says([5e5, 0.2])
 
     out = np.array([[0.6, 0.8]])
 
@@ -771,6 +773,42 @@ def test_issue_1993_which_rates_a_bound_search_parts():
         assert rates[0] < 0.3 < rates[2]
         assert rates[0] * rates[2] == pytest.approx(0.09)
     assert len(splits(np.array([0.3, 0.3, 0.3]))) == 4
+    # A stage that takes no time is brought back, one at a time
+    back = splits(np.array([np.inf, 0.2]))
+    np.testing.assert_allclose(back, [[2.0, 0.2], [20.0, 0.2]])
+    back = splits(np.array([1e200, 0.2, 1e300]))
+    np.testing.assert_allclose(back, [[2.0, 0.2, 1e300], [20.0, 0.2, 1e300]])
+
+
+def test_issue_1993_a_bound_search_brings_a_stage_back(monkeypatch):
+    # A fit with a stage run off to a rate of 5e5: the search for the 95%
+    # upper bound on the mean stopped where that stage takes no time, at
+    # 10.98927, with nothing said. The region reaches 11.0222 (by a grid
+    # over the shares and a polish), at rates 0.1032, 0.795 and 12.70.
+    r = np.random.default_rng(29)
+    x = r.exponential([1, 2, 5], (60, 3)).sum(1)
+    end = r.uniform(3, 20, 60)
+    x, c = np.minimum(x, end).round(2), (x > end).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # (no maximum)
+        model = Hypoexponential.fit(x, c, stages=3)
+    assert np.max(model.params) > 1e5
+    region = model._lr_searches()
+    crit = stats.chi2.ppf(0.95, 1)
+    (mean,) = model._lr_plain_fns("mean", [None])
+    search = region._psi_search_class(
+        region, mean, [0, 1, 2], crit, (0.0, np.inf), [(None, None)] * 3
+    )
+    # (the shared search's answer given, for the time it takes)
+    monkeypatch.setattr(
+        EdgeStartSearch, "solve_side", lambda self, side: 10.98927
+    )
+    upper = search.solve_side(1.0)
+    assert upper == pytest.approx(11.0222, abs=1e-4)
+    rates = np.sort(np.exp(search.settled_at))
+    assert rates == pytest.approx([0.1032, 0.795, 12.70], rel=2e-3)
+    dropped = 2 * (region._lr_raw_neg_ll(rates) - model.neg_ll())
+    assert dropped == pytest.approx(crit, abs=1e-5)
 
 
 def test_issue_1993_the_search_leaves_out_a_stage_that_takes_no_time():
