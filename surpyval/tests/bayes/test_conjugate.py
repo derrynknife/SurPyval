@@ -10,6 +10,7 @@
   engine uses (a test case only).
 """
 
+import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -466,3 +467,24 @@ def test_issue_1906_bernoulli_with_a_hazard_ratio_prior():
         sp.Bernoulli.fit_bayes(
             [1, 0, 1], priors={"p": sp.Beta.from_params([2, 3], hr=2)}
         )
+
+
+def test_issue_2043_a_rate_too_loose_for_a_mean_says_so():
+    # No failure, and a prior of shape 0.8: 1 / rate has no finite mean
+    prior = sp.Gamma.from_params([0.8, 500.0])
+    model = sp.Exponential.fit_bayes(
+        [100.0, 200.0], c=[1, 1], priors={"failure_rate": prior}
+    )
+    for call in (model.mean, model.var, lambda: model.mrl([0.0, 50.0])):
+        with pytest.warns(UserWarning, match="is infinite") as said:
+            assert np.all(np.isposinf(call()))
+        assert len(said) == 1
+        assert "a Gamma of shape 0.8" in str(said[0].message)
+    # One failure more is enough for the mean, and says nothing
+    model = sp.Exponential.fit_bayes(
+        [100.0, 200.0], c=[0, 1], priors={"failure_rate": prior}
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert model.mean() == pytest.approx(800 / 0.8)
+        assert model.mrl(50.0) == pytest.approx(850 / 0.8)
