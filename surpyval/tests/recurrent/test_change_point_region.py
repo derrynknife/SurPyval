@@ -400,3 +400,33 @@ def test_an_estimate_that_ran_off_is_not_the_end_of_the_path():
     )
     out = model.iif_cb(55.0, method="lr")
     assert np.ravel(out)[1] == pytest.approx(0.14063, abs=1e-4)
+
+
+def test_a_second_place_past_a_flat_stretch_is_found():
+    # Rayleigh, with a scale at which the curve is a power law: the
+    # likelihood is flat from there on. The lower bound was 0.27039,
+    # silently.
+    events = [[1.93, 16.39, 25.0, 30.55, 34.5, 45.47]]
+    model = _of("RayleighDefects", 39.4, events, [60.0])
+    ask = {"method": "lr", "alpha_ci": 0.2}
+    out = np.ravel(_silent(lambda: model.cif_cb(10.0, **ask)))
+    np.testing.assert_allclose(out, [0.2589373, 1.2402625], rtol=1e-5)
+
+
+def test_an_interval_about_an_estimate_that_ran_off_holds_it():
+    # Musa-Okumoto, its first rate at 5.8e12: the shared search gives an
+    # upper end below the estimate, and each interval was 0 to 0, silently.
+    model = _of(
+        "MusaOkumoto",
+        33.1,
+        [
+            [3.41, 6.06, 9.8, 15.66, 33.02, 36.12, 53.59, 54.57],
+            [12.84, 17.33, 36.77, 39.17],
+        ],
+        [60.0, 60.0],
+        tl=[3.25, 10.37],
+    )
+    with pytest.warns(RuntimeWarning, match="not confirmed"):
+        out = np.ravel(model.iif_cb(55.0, method="lr"))
+    assert 0 < out[0] < model.iif(55.0) < out[1]
+    assert out[1] == pytest.approx(0.1213196, rel=1e-4)
