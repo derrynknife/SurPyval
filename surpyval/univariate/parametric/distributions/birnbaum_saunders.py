@@ -193,8 +193,8 @@ class BirnbaumSaunders_(OptimisedFitMixin, ParametricFitter):
         window the members with a large ``alpha`` tend to laws with one
         parameter (``birnbaum_saunders_limit``). On random truncated
         samples about one verified fit in 17 was below one, by up to 0.4
-        in log-likelihood. The estimates stay as they are, as no member of
-        the family reaches the limit."""
+        in log-likelihood. Where a member of the family is more likely
+        still, the fit has gone there already (``another_peak``)."""
         if (
             estimates_only_active()
             or results.get("hr", 1.0) != 1

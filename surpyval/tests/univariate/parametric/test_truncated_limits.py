@@ -12,6 +12,7 @@ from scipy.optimize import minimize_scalar
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters._truncated_limits import (
+    another_peak,
     birnbaum_saunders_limit,
     exponential_limit,
     past_the_family,
@@ -158,6 +159,30 @@ def test_a_birnbaum_saunders_below_a_limit_says_so(data, params, how):
     )
     np.testing.assert_allclose(limit, best.fun, atol=1e-5)
     assert best.fun < model.neg_ll() - 0.01
+
+
+def test_a_birnbaum_saunders_goes_to_the_maximum_above_the_limit():
+    # A search from the ordinary start stops at alpha 1.67, beta 48.3, 0.43
+    # below a limit, and the maximum is another 0.04 above that
+    x = sp.BirnbaumSaunders.qf(
+        np.random.default_rng(57).uniform(size=60), 2.2, 20.0
+    )
+    x = np.round(x[(x > 8) & (x < 90)], 2)
+    model, said = fitted(sp.BirnbaumSaunders, x=x, tl=8, tr=90)
+    assert model.maximum == "verified" and said == []
+    np.testing.assert_allclose(model.params, [5.166, 4.560], rtol=1e-3)
+    limit = birnbaum_saunders_limit(model.surv_data)[0]
+    assert model.neg_ll() < limit - 0.04
+    lower = model.dist._neg_ll_func(
+        model.surv_data, 1.6661, 48.276, 0.0, 0.0, 1.0
+    )
+    assert another_peak(model.dist, model.surv_data, lower, (1.6661, 48.276))[
+        0
+    ] == pytest.approx(5.2, abs=1.5)
+    # and at the maximum itself, or for another family, there is none
+    at = model.neg_ll(), model.params
+    assert another_peak(model.dist, model.surv_data, *at) is None
+    assert another_peak(sp.LogNormal, model.surv_data, *at) is None
 
 
 def test_the_birnbaum_saunders_limits_on_censored_rows():

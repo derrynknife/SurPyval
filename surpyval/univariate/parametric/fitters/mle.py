@@ -20,6 +20,7 @@ from surpyval.univariate.parametric.fitters import (
     search_floor,
 )
 from surpyval.univariate.parametric.fitters._truncated_limits import (
+    another_peak,
     past_the_family,
 )
 from surpyval.univariate.parametric.fitters.runaway import (
@@ -66,7 +67,8 @@ class _Search(NamedTuple):
     #: where none was found.
     runaway: tuple[int, ...] = ()
     #: A start off the bound of a parameter whose likelihood rises off it
-    #: (``_OnBounds.off``), for the caller to search from (#579).
+    #: (``_OnBounds.off``), or at a second peak (``another_peak``), for
+    #: the caller to search from (#579).
     off_bound: "npt.NDArray | None" = None
     #: Whether the runaway was found by the family's limit fitting the
     #: data at least as well as the answer (see ``_search``, #616, and
@@ -1325,11 +1327,12 @@ def _runaway_limits(
 
 
 def _beside_a_limit(
-    model: "Parametric", search: _Search, neg_ll: float
+    model: "Parametric", search: _Search, params: Any, neg_ll: float
 ) -> _Search:
-    """``search``, which verified a fit with ``neg_ll``, with the
-    parameters that are on their way to a limit of the family more likely
-    than the fit, on truncated data (``past_the_family``, #2043)."""
+    """``search``, which verified ``params``, with ``neg_ll``, with what a
+    limit of the family more likely than the fit says of it, on truncated
+    data (``_truncated_limits``, #2043): the parameters on their way there
+    (``falling``), or another peak to search from (``off_bound``)."""
     if (
         search.falling
         or model.offset
@@ -1340,7 +1343,10 @@ def _beside_a_limit(
     ):
         return search
     past = past_the_family(model.dist, model.surv_data, neg_ll)
-    return search._replace(falling=past, by_limit=True) if past else search
+    if past:
+        return search._replace(falling=past, by_limit=True)
+    start = another_peak(model.dist, model.surv_data, neg_ll, params)
+    return search if start is None else search._replace(off_bound=start)
 
 
 def mle(model: "Parametric") -> Any:
@@ -1401,7 +1407,7 @@ def mle(model: "Parametric") -> Any:
         results["res"] = res
         results["_verified"] = bool(search.verified) and not use_initial
         if results["_verified"]:
-            search = _beside_a_limit(model, search, neg_ll_val)
+            search = _beside_a_limit(model, search, params, neg_ll_val)
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)

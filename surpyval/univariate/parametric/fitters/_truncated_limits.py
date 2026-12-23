@@ -159,12 +159,22 @@ def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
 
 
 def _log_normal_window(low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
-    """``log(Phi(high) - Phi(low))``, for a ``high`` above 0."""
-    near = np.maximum(low, 0.0)
-    upper = log_ndtr(-near)
-    above = upper + np.log(-np.expm1(log_ndtr(-high) - upper))
-    # (a window that begins at the support's end holds all below it)
-    return np.where(np.isneginf(low), log_ndtr(high), above)
+    """``log(Phi(high) - Phi(low))``, from the tail the window is in."""
+    flip = low + high < 0
+    low, high = np.where(flip, -high, low), np.where(flip, -low, high)
+    upper = log_ndtr(-low)
+    return upper + np.log(-np.expm1(log_ndtr(-high) - upper))
+
+
+def _intervals(data: Any) -> tuple[npt.NDArray, ...]:
+    """``(low, high, n)`` of the censored units of positive ``data``, each
+    known to lie in an interval."""
+    low = np.concatenate([data.x_r, np.zeros(len(data.x_l)), data.x_il])
+    high = np.concatenate(
+        [np.full(len(data.x_r), np.inf), data.x_l, data.x_ir]
+    )
+    n = np.concatenate([data.n_r, data.n_l, data.n_i])
+    return low.astype(float), high.astype(float), n.astype(float)
 
 
 def birnbaum_saunders_limit(data: Any) -> tuple[float, str]:
@@ -185,18 +195,12 @@ def birnbaum_saunders_limit(data: Any) -> tuple[float, str]:
     x_o = np.asarray(data.x_o, dtype=float)
     n_o = np.asarray(data.n_o, dtype=float)
     count = float(np.sum(n_o))
-    n_c = np.concatenate([data.n_r, data.n_l, data.n_i]).astype(float)
+    low, high, n_c = _intervals(data)
     n_t = data.n_t_unique
     grid = np.linspace(-7.0, 7.0, 15)
     with np.errstate(all="ignore"):
         # Each interval and window by the square roots of its ends, in
         # units of the times' middle
-        low = np.concatenate(
-            [data.x_r, np.zeros(len(data.x_l)), data.x_il]
-        ).astype(float)
-        high = np.concatenate(
-            [np.full(len(data.x_r), np.inf), data.x_l, data.x_ir]
-        ).astype(float)
         seen = np.concatenate([x_o, low, high])
         seen = seen[(seen > 0) & np.isfinite(seen)]
         centre = float(np.exp(np.mean(np.log(seen))))
@@ -262,3 +266,79 @@ def birnbaum_saunders_limit(data: Any) -> tuple[float, str]:
                 )
             )
     return min(found)
+
+
+def _birnbaum_saunders_neg_ll(data: Any) -> Callable[[float, float], float]:
+    """The BirnbaumSaunders' negative log-likelihood of ``data`` at
+    ``(log alpha, log beta)``, mostly from sums taken once."""
+    x, n = np.asarray(data.x_o, dtype=float), np.asarray(data.n_o, dtype=float)
+    count, total, inverse = (
+        float(np.sum(v)) for v in (n, n * x, n / np.maximum(x, 1e-300))
+    )
+    fixed = 1.5 * float(np.sum(n * np.log(x)))
+    fixed += count * (np.log(2.0) + 0.5 * np.log(2.0 * np.pi))
+    low, high, n_c = _intervals(data)
+    tl, tr = np.maximum(data.tl_unique, 0.0), data.tr_unique
+
+    def window(ends: tuple, alpha: float, beta: float) -> npt.NDArray:
+        return _log_normal_window(
+            *(
+                np.sqrt(v / beta) / alpha - np.sqrt(beta / v) / alpha
+                for v in ends
+            )
+        )
+
+    def neg_ll(log_alpha: float, log_beta: float) -> float:
+        alpha, beta = np.exp(log_alpha), np.exp(log_beta)
+        squares = (total / beta + inverse * beta - 2.0 * count) / alpha**2
+        return float(
+            fixed
+            + 0.5 * squares
+            + count * (log_alpha + 0.5 * log_beta)
+            - np.sum(n * np.log(x + beta))
+            - np.sum(n_c * window((low, high), alpha, beta))
+            + np.sum(data.n_t_unique * window((tl, tr), alpha, beta))
+        )
+
+    return neg_ll
+
+
+def another_peak(
+    dist: Any, data: Any, neg_ll: float, params: npt.ArrayLike
+) -> "npt.NDArray | None":
+    """Where to search again for a BirnbaumSaunders whose search verified
+    ``params``, with ``neg_ll``, on truncated ``data`` where a limit of the
+    family is more likely: the best peak of the likelihood's profile in
+    ``alpha``, where that is higher than the limit; ``None`` where none is
+    (or for another family), and the limit is the most likely.
+
+    On the way to the limit there can be a second maximum, with an ``alpha``
+    from twice the fit's to thirty times. Of the fits below a limit one in
+    ten had one on random samples, and one in four with a true ``alpha`` of
+    2.2, up to 0.8 higher in log-likelihood."""
+    if type(dist).__name__ != "BirnbaumSaunders_":
+        return None
+    limit = birnbaum_saunders_limit(data)[0]
+    if not higher(limit, neg_ll):
+        return None
+    log_alpha, log_beta = np.log(np.asarray(params, dtype=float))
+    alphas = log_alpha + np.log(2.0) * np.arange(-3, 22) / 3.0
+    with np.errstate(all="ignore"):
+        value_at = _birnbaum_saunders_neg_ll(data)
+        # (the best beta can be a multiple of alpha squared from the times,
+        # either way)
+        found = [
+            _least(
+                lambda q: value_at(a, q),
+                log_beta
+                + np.linspace(-1.0, 1.0, 33) * (4 + 2 * np.logaddexp(0, a)),
+            )
+            for a in alphas
+        ]
+    value = np.array([f[0] for f in found])
+    inner = (value[1:-1] < value[:-2]) & (value[1:-1] < value[2:])
+    peaks = [k for k in np.flatnonzero(inner) + 1 if higher(value[k], limit)]
+    if not peaks:
+        return None
+    k = min(peaks, key=lambda k: value[k])
+    return np.exp([alphas[k], found[k][1]])
