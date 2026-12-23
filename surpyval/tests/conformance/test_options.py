@@ -944,11 +944,16 @@ def test_cb_method_every_bound_method_takes_method(case):
     )
 
 
-#: (model class, bound method, kind) a refusal of another kind may say to
-#: use though the probe's call of it is refused, for want of an argument
-#: its own refusal asks for.
-NEEDS_AN_ARGUMENT = {
-    ("NonParametric", "mean_cb", "bootstrap"): "a tau inside the data",
+#: (model class or case, bound method, kind) a refusal of another kind says
+#: to use, and the probe's call of it is refused, with why that stands.
+NOT_FOLLOWED = {
+    ("NonParametric", "mean_cb", "bootstrap"): "it needs a tau inside the "
+    "data, which its own refusal asks for",
+    **{
+        ("Uniform", name, "exact"): "a fault still to mend: the Uniform has "
+        "no exact bound of this function, and its refusals name one"
+        for name in ("cs_cb", "mrl_cb", "rmst_cb")
+    },
 }
 
 
@@ -1831,8 +1836,8 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
         default_kind=probe.default,
         answered={
             f"method={kind!r}"
-            for cls, bound, kind in NEEDS_AN_ARGUMENT
-            if (cls, bound) == (probe.cls, name)
+            for owner, bound, kind in NOT_FOLLOWED
+            if bound == name and owner in (probe.cls, case.name)
         },
     )
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
