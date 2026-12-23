@@ -8,7 +8,11 @@ import numpy as onp
 import numpy.typing as npt
 
 from surpyval.utils.shapes import keeps_query_shape
-from surpyval.utils.validation import check_alpha_ci, warn_past_tested
+from surpyval.utils.validation import (
+    check_alpha_ci,
+    no_covariance_error,
+    warn_past_tested,
+)
 
 from .copula_model import _U_CLIP, CopulaModel
 
@@ -84,6 +88,29 @@ class MultivariateCopulaModel(CopulaModel):
         return self.copula.describe(self.params)
 
     # -- internal ---------------------------------------------------------
+    def _joint_covariance(self) -> npt.NDArray:
+        """:meth:`CopulaModel._joint_covariance`, refused where the fit ran
+        to a singular correlation matrix (#1931): there is no maximum to
+        take the information at, and numpy's or scipy's error for a matrix
+        that is not positive definite was raised, or meaningless numbers
+        given."""
+        if (
+            self._covariance is None
+            and self.data is not None
+            and getattr(self, "maximum", None) == "no finite maximum"
+            and hasattr(self.copula, "_runs_to_singular")
+            and self.copula._runs_to_singular(
+                self.params, self.margins, self.data
+            )
+        ):
+            raise no_covariance_error(
+                "the fit ran to a singular correlation matrix, where the "
+                "likelihood has no maximum: one series is (nearly) a "
+                "function of the others, so model that relationship "
+                "directly, and fit the copula to the other series"
+            )
+        return super()._joint_covariance()
+
     def _columns(self, x: npt.ArrayLike) -> npt.NDArray:
         x = onp.atleast_2d(onp.asarray(x, dtype=float))
         if x.shape[1] != self.n_axes:
