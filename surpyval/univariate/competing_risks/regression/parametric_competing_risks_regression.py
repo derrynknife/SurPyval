@@ -1293,7 +1293,7 @@ class ParametricCompetingRisksRegression(
                 return float(np.ravel(m.Hf(t[j : j + 1], rows[j : j + 1]))[0])
 
         return lr_curve(
-            self.with_params,
+            self,
             region,
             on,
             est,

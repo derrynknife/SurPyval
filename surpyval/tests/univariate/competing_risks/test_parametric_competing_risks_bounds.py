@@ -564,11 +564,17 @@ def test_issue_2167_lr_curve_searches_all_but_the_scales_ends(monkeypatch):
         _free=lambda: [0],
     )
 
+    model = SimpleNamespace(
+        with_params=lambda theta: float(theta[0]),
+        covariance=lambda: region.hess_inv,
+        _fit_rows={},
+    )
+
     def curve(on, est, bound="two-sided", value_at=None):
         # (the values are known: they do not move with the parameter)
         known = np.array(est, dtype=float)
         return _bounds.lr_curve(
-            lambda theta: float(theta[0]),
+            model,
             region,
             on,
             known,
@@ -596,8 +602,32 @@ def test_issue_2167_lr_curve_searches_all_but_the_scales_ends(monkeypatch):
     with pytest.warns(RuntimeWarning, match="estimate itself at 1 of the 2"):
         curve("cif", [0.0, 0.4], value_at=lambda m, j: abs(m - 1) / 10)
     pair[:] = logit(0.4)
-    with pytest.warns(RuntimeWarning, match="could not leave the estimate"):
+    with pytest.warns(RuntimeWarning, match="narrow. Use method='bootstrap'"):
         curve("cif", [0.4], value_at=lambda m, j: 0.4 * m)
+    # A model with no rows to resample is told of a bound it has
+    model._fit_rows = None
+    with pytest.warns(RuntimeWarning, match="narrow. Use method='wald'"):
+        curve("cif", [0.4], value_at=lambda m, j: 0.4 * m)
+
+
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.Exponential])
+def test_issue_2167_a_bound_next_to_1_is_not_the_estimate(dist):
+    # With one cause the incidence nears 1, and so do its bounds, which are
+    # far from it as a share of what is left: no warning
+    x = 10 * np.random.default_rng(3).weibull(1.5, 60)
+    model = _fit(x, np.array(["a"] * 60, dtype=object), dist=dist)
+    for left in (1e-9, 1e-10, 1e-11):
+        t = float(model.models["a"].qf(1 - left))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got = model.cb(t, "a", method="lr")
+            sf = model.cb(t, on="sf", method="lr")
+        np.testing.assert_allclose(1 - got[::-1], sf, rtol=1e-3, atol=1e-15)
+        assert 1 - got[0] > 20 * left
+    # Past where it is 1 to rounding, the lower end is 1 to 0.1% too
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert np.all(model.cb([200.0, 400.0], "a", method="lr") > 0.999)
 
 
 def _ended_early(seed):

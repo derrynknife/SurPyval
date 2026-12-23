@@ -425,7 +425,7 @@ def profile(
 
 
 def lr_curve(
-    rebuild: Any,
+    model: Any,
     region: Any,
     on: str,
     est: npt.NDArray,
@@ -433,7 +433,7 @@ def lr_curve(
     alpha_ci: float,
     bound: str,
 ) -> npt.NDArray:
-    """The likelihood-ratio bound at each point ``j`` on a cumulative
+    """``model``'s likelihood-ratio bound at each point ``j`` on a cumulative
     incidence (``on="cif"``: ``value_at(m, j)`` is it, searched on its
     logit) or on ``sf``, ``ff`` or ``Hf`` (``value_at(m, j)`` is the
     cumulative hazard, searched on its log; each is a monotone function
@@ -447,6 +447,7 @@ def lr_curve(
     (:func:`moves`) is warned of."""
     # The side on the searched scale each asked side comes from: the
     # survival falls as the cumulative hazard rises.
+    rebuild = model.with_params
     side = bound
     if on == "sf" and bound != "two-sided":
         side = {"lower": "upper", "upper": "lower"}[bound]
@@ -463,23 +464,34 @@ def lr_curve(
         def value(m: Any, j: int = j) -> float:
             return float(value_at(m, j))
 
-        def psi(m: Any) -> float:
-            v = value(m)
+        def scaled(v: float) -> float:
             if on == "cif":
                 return float(np.log(v) - np.log1p(-v))
             return float(np.log(v))
+
+        def psi(m: Any) -> float:
+            return scaled(value(m))
+
+        def probability(m: Any) -> float:
+            v = value(m)
+            return v if on == "cif" else float(-np.expm1(-v))
 
         if 0 < est[j] < top:
             # (a warning names the side asked for on sf)
             with bound_as_asked(bound):
                 found = profile(rebuild, region, psi, alpha_ci, side)
             out[j] = expit(found) if on == "cif" else np.exp(found)
-        if level or not np.any(np.isclose(out[j], est[j], 1e-9, 0)):
-            continue
-        still += moves(rebuild, region, value, est[j], on)
+            # (on the searched scale: near 1 an end can be next to the
+            # estimate, and far from it as a share of what is left)
+            at = scaled(est[j])
+            stayed = not level and np.any(np.isclose(found, at, 1e-9, 1e-9))
+            still += bool(stayed) and moves(rebuild, region, psi, at, 1e-6)
+        elif not level:
+            end = est[j] if on == "cif" else float(-np.expm1(-est[j]))
+            still += share_missed(rebuild, region, probability, end)
     if still:
         warn_not_searched(
-            f"{still} of the {est.size} points" if est.size > 1 else "it"
+            model, f" at {still} of the {est.size} points" * (est.size > 1)
         )
     if on == "sf":
         out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))
@@ -488,21 +500,18 @@ def lr_curve(
     return out if bound == "two-sided" else out[:, 0]
 
 
-#: How far other parameters move a probability for a bound that is its
-#: estimate to be warned of: a bound that is off by less is no news.
-_MOVES = 1e-9
+def _missed(est: float) -> float:
+    """How far other parameters must move a probability estimated at 0 or 1
+    for a bound given as that estimate to be warned of: 0.1% of a 1, and
+    next to nothing beside a 0."""
+    return 1e-3 if est >= 1 else 1e-9
 
 
-def moves(rebuild: Any, region: Any, value: Any, est: float, on: str) -> bool:
-    """Whether the value (``value(m)`` of a model ``m``: a cumulative
-    incidence for ``on="cif"``, else a cumulative hazard) differs from its
-    estimate ``est``, as a probability, one standard error away in some
-    parameter that ``region`` leaves free. It does not where it is known,
-    as an incidence at time 0 is."""
-
-    def probability(v: float) -> float:
-        return v if on == "cif" else float(-np.expm1(-v))
-
+def moves(rebuild: Any, region: Any, of: Any, est: float, by: float) -> bool:
+    """Whether ``of(m)`` of a model ``m`` is more than ``by`` from ``est``,
+    its value at the estimates, one standard error away in some parameter
+    that ``region`` leaves free. It is not where it is known, as an
+    incidence at time 0 is."""
     theta = np.asarray(region.params, dtype=float)
     cov = region.hess_inv
     for i in region._free():
@@ -518,20 +527,36 @@ def moves(rebuild: Any, region: Any, value: Any, est: float, on: str) -> bool:
             ):
                 at[i] = theta[i] - step / 2
             with np.errstate(all="ignore"), ignoring_warnings():
-                v = value(rebuild(at))
-            if abs(probability(v) - probability(est)) > _MOVES:
+                v = float(of(rebuild(at)))
+            if abs(v - est) > by:
                 return True
     return False
 
 
-def warn_not_searched(where: str) -> None:
-    """Warn that a likelihood-ratio bound is the estimate itself though the
-    data do not fix it; ``where`` says at how many points."""
+def share_missed(rebuild: Any, region: Any, of: Any, est: float) -> bool:
+    """Whether a probability ``of(m)`` estimated at 0 or 1, ``est``, and so
+    not searched for its bounds, is one that the data do not fix
+    (:func:`moves`)."""
+    return moves(rebuild, region, of, est, _missed(est))
+
+
+def warn_not_searched(model: Any, where: str = "") -> None:
+    """Warn that a likelihood-ratio bound of ``model`` is the estimate
+    itself though the data do not fix it, naming a bound that the model
+    has; ``where`` says at how many points."""
+    use = "Refit the model to its data and use method='bootstrap'"
+    if getattr(model, "_fit_rows", None) is not None:
+        use = "Use method='bootstrap'"
+    else:
+        try:
+            model.covariance()
+            use = "Use method='wald'"
+        except ValueError:
+            pass
     warnings.warn(
-        f"The likelihood-ratio bound is the estimate itself at {where}, and "
-        "other parameters give another value there: the search could not "
-        "leave the estimate, so the bound is too narrow. Use "
-        "method='bootstrap' there.",
+        f"The likelihood-ratio bound is the estimate itself{where}, though "
+        "other parameters give another value: the search could not leave "
+        f"the estimate, so the bound is too narrow. {use}.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
     )

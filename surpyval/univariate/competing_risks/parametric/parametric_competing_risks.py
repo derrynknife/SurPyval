@@ -1607,7 +1607,7 @@ class ParametricCompetingRisks(
                 return float(np.ravel(of(m).Hf(t[j : j + 1]))[0])
 
         return _bounds.lr_curve(
-            self.with_params,
+            self,
             region,
             on,
             est,
@@ -1908,15 +1908,14 @@ class ParametricCompetingRisks(
             if (
                 method == "lr"
                 and tau > 0
-                and _bounds.moves(
+                and _bounds.share_missed(
                     self.with_params,
                     region,
                     lambda m: m._rmtl_at(event, tau) / tau,
                     mu / tau,
-                    "cif",
                 )
             ):
-                _bounds.warn_not_searched("it")
+                _bounds.warn_not_searched(self)
             return out
         if method == "lr":
 
