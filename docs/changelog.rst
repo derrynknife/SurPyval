@@ -690,6 +690,9 @@ v0.35 (unreleased)
 - **A ``GeneralizedF``'s quantiles, and its bounds on a quantile, are faster
   near the family's limits (#2043),** up to 40 times for one quantile: the
   solver went on after it had its answer. No number changes.
+- **A prediction from a formula no longer takes a number for text that the fit
+  coded as categories (#2043)** (``I(dose)`` of text): it went into the column
+  of every level, and is now refused.
 
 v0.34 (22 December 2026)
 ------------------------
