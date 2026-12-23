@@ -97,12 +97,12 @@ v0.35 (23 December 2026)
   bound on ``lfp_p`` was 0.533 where the region ends at 0.565, and an offset
   Weibull's 80% upper bound on ``alpha`` 0.764 for 0.780. The search now looks
   for a second fit at the end it finds, from a limited share of 1 and from the
-  share that failed, and goes on where there is one. That takes time: over 43
+  share that failed, and goes on where there is one. That takes time: over 100
   random fits with an offset, the bounds on a parameter took 1.5 times as long
-  as in 0.34, and seven of the 146 took 6 to 33 s more. Those on a function
-  took 0.7 times as long. ``bound_check`` looks for it too, and says "short" of
-  the old values. A bound that was ``nan`` because the best fit there has a
-  share of 1 is now a number.
+  as in 0.34, and a few took up to 33 s more. Those on a function took about as
+  long in all, and a few up to 35 s more. ``bound_check`` looks for it too, and
+  says "short" of the old values. A bound that was ``nan`` because the best fit
+  there has a share of 1 is now a number.
 - **Likelihood-ratio bounds of an offset model could come from where its
   likelihood is unbounded** (#2075). With a shape below 1 the likelihood grows
   without limit as the offset approaches the first failure. The search could
@@ -123,14 +123,15 @@ v0.35 (23 December 2026)
   has no lower end for it: the 80% upper bound on the ``sf`` of a LogNormal
   with a limited-failure proportion was 0.761 for 0.624. The search of a
   function now stops short of that, and starts near the data as well as from
-  the fit; a Weibull's lower bound on ``beta``, which could be in the thousands
-  for about 10, is searched along the way its parameters move together. The
-  bounds of the fit in #1926 whose offset runs off, which were 0.6% to 2.6%
-  short, are right too. A bound on a function of such a fit can take up to
-  about twice as long.
+  the fit; a Weibull's lower bound on ``beta``, which could be in the tens of
+  thousands, or 0, for about 5, is searched along the way its parameters move
+  together. The bounds of the fit in #1926 whose offset runs off, which were
+  0.6% to 2.6% short, are right too. A bound on a function of such a fit can
+  take up to about twice as long.
 - A bound on a parameter of a model with an offset and a limited-failure
   proportion that has no upper (or lower) end is now open. It could be a
-  number read from rounding, with no warning: 85,378 for a Weibull's ``beta``.
+  number read from rounding, with no warning: over 85,000 for a Weibull's
+  ``beta``.
 - The lower bound on a limited-failure proportion estimated at exactly 1 could
   be 1 as well, with no warning (seen on models that also have an offset): 1 at
   80% for a Gamma's where the region goes down to 0.929 (#2074).
@@ -141,7 +142,7 @@ v0.35 (23 December 2026)
 - The same bounds where the first failure is known only to an interval: the
   likelihood is bounded there, and the bounds are no longer the ends of the
   parameter's range (``alpha`` from 0 to infinity at 95%, on one data set,
-  where the region is 0.0000672 to 7.21), nor ``nan`` for a function.
+  where the region is 0.0000816 to 7.31), nor ``nan`` for a function.
 - **A fit to truncated data says when no estimate is best.** On truncated
   data some likelihoods keep rising as a rate, scale or shape falls to 0. The
   fit stopped at a tiny value, and ``maximum`` said ``"verified"`` with no
@@ -187,10 +188,9 @@ v0.35 (23 December 2026)
   power law ("No finite maximum"): on another 8 lives, the 95% upper bound on
   the time by which 99% fail is 16.4, where the region reaches 26.5. Past the
   last failure such a bound on ``sf`` can be 0 at both ends. ``bound_check``
-  cannot hold an upper bound of 0 itself. It called that side open, and now
-  says to hold values above it with ``values=``. ``fit_best`` sets a fit at a
-  local maximum aside, so its choice can change. See
-  :doc:`univariate/expo_weibull`.
+  cannot hold an upper bound of 0 itself, and says to hold values above it with
+  ``values=``. ``fit_best`` sets a fit at a local maximum aside, so its choice
+  can change. See :doc:`univariate/expo_weibull`.
 - **A likelihood-ratio bound on a function, at a level that rejects the fit
   itself** (#2083). Where a limit of the family fits better than the estimates
   (an ``ExpoWeibull`` or a ``GeneralizedF`` that warns so), the region is
@@ -266,7 +266,7 @@ v0.35 (23 December 2026)
   ``WeibullAH`` model of parameters 81.63, 2.271 and 0.00815 and
   ``CovariatePath.from_points([-50, 0, 200], [1, 1, -60])``,
   ``qf_tvc([0.0139, 0.01398], path)`` was ``[inf, inf]``, with a warning, and
-  is ``[3.20503155, 3.40307222]``. The search now finds where the hazard first
+  is ``[3.20895729, 3.41894589]``. The search now finds where the hazard first
   falls to 0, along a path or on a step of a schedule, before it says that a
   probability is never reached (#1858).
 - **An additive hazards model at time 0 and just after, at the covariate means
