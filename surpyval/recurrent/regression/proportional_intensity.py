@@ -632,6 +632,7 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("cif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._other_cb(
@@ -713,6 +714,7 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("iif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._other_cb(
@@ -870,8 +872,10 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("param_cb", method)
-        warn_past_tested(alpha_ci, method)
+        check_option("bound", bound, BOUNDS)
         names = self.parameter_names
+        if name in names:  # (any other is refused below)
+            warn_past_tested(alpha_ci, method)
         if name in names and self.aliased.size:
             k = names.index(name)
             if k >= len(self.params) and not self._estimated()[k]:

@@ -1109,11 +1109,11 @@ class RestrictedMeanMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "rmst_cb", method, bca=True)
-        warn_past_tested(alpha_ci, method)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         t, rows = self._rmst_pairs(tau, Z, "rmst_cb")
         undefined = self._rmst_checked(f"rmst_cb(method={method!r})", t, rows)
         if method == "lr":
@@ -2557,12 +2557,12 @@ class ConditionalBoundsMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "cs_cb", method, bca=True)
-        warn_past_tested(alpha_ci, method)
         check_option("on", on, ("sf", "ff", "Hf"))
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         xs, gs, rows, shape = self._window_pairs(x, given, Z)
         if np.any(xs < 0):
             raise ValueError(

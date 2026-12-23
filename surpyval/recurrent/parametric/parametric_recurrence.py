@@ -832,9 +832,9 @@ class ParametricRecurrenceModel(
             )
         self._check_inference()
         method = self._bound_kind("cif_cb", method, self._param_cb_methods())
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         x = np.atleast_1d(np.asarray(x, dtype=float))
         if method == "lr":
             # (the cumulative intensity is 0 at 0 for every parameter)
@@ -968,9 +968,9 @@ class ParametricRecurrenceModel(
         array([0.00188, 0.00591])
         """
         method = self._rate_method("iif_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
+        warn_past_tested(alpha_ci, method)
         if method == "exact" and self.dist.name == HPP_NAME:
             x = np.atleast_1d(np.asarray(x, dtype=float))
             return self._hpp_exact_cb(
@@ -1107,9 +1107,9 @@ class ParametricRecurrenceModel(
         205.9
         """
         method = self._rate_method("mtbf_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
+        warn_past_tested(alpha_ci, method)
         if method == "exact" and self.dist.name == HPP_NAME:
             x = np.atleast_1d(np.asarray(x, dtype=float))
             return self._hpp_exact_cb(
@@ -1359,7 +1359,6 @@ class ParametricRecurrenceModel(
             return super().param_cb(name, alpha_ci, bound, method)
         self._check_inference()
         method = self._bound_kind("param_cb", method, self._param_cb_methods())
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
@@ -1369,6 +1368,7 @@ class ParametricRecurrenceModel(
                     name, names
                 )
             )
+        warn_past_tested(alpha_ci, method)
         if method == "wald":
             return super().param_cb(name, alpha_ci, bound)
         from . import _bounds
