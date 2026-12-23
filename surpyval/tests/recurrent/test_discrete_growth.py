@@ -850,3 +850,53 @@ def test_percentiles_of_fewer_than_two_replicates_are_nan_with_a_warning():
     with pytest.warns(UserWarning, match="need 2 or more"):
         out = _percentiles(np.empty((0, 3)), 0.05)
     assert out.shape == (3, 2) and np.isnan(out).all()
+
+
+@pytest.mark.parametrize(
+    "fitter, failures, curve, before",
+    [
+        (
+            GompertzGrowth,
+            [9, 7, 4, 8, 4, 4, 2, 9, 9, 5],
+            [0.55] + [0.6888889] * 9,
+            -122.925039,
+        ),
+        (
+            GompertzGrowth,
+            [8, 4, 2, 4, 1, 5, 7, 6, 5],
+            [0.6] + [0.7875] * 8,
+            -97.789101,
+        ),
+        (
+            ModifiedGompertzGrowth,
+            [4, 8, 6, 10, 4, 3, 3, 6],
+            [0.65] * 4 + [0.8] * 4,
+            -93.447349,
+        ),
+    ],
+)
+def test_gompertz_fit_finds_the_higher_peak(fitter, failures, curve, before):
+    # A curve that rises between two stages and is level on both sides of it.
+    # The fit stopped at a slow rise, at the log-likelihood ``before``.
+    model = fitter.fit(failures, [20] * len(failures))
+    failures = np.array(failures)
+    curve = np.array(curve)
+    step = np.sum(
+        (20 - failures) * np.log(curve) + failures * np.log1p(-curve)
+    )
+    assert step > before + 0.5
+    # (the step itself is a limit of these curves: a fit has a ``b`` that is
+    # a double, and comes this near it)
+    assert model.log_likelihood > max(before + 0.5, step - 0.6)
+
+
+def test_gompertz_peaks_are_peaks_of_the_likelihood():
+    model = ModifiedGompertzGrowth.fit([12, 10, 7, 5, 4, 3, 3], [20] * 7)
+    fitter, data = model._fitter, model._d
+    peaks = fitter._other_peaks(data)
+    assert 1 <= len(peaks) <= 3
+    values = [-float(fitter._nll_u(u, data)) for u in peaks]
+    assert values == sorted(values, reverse=True)
+    assert max(values) <= model.log_likelihood + 1e-9
+    # (this one's highest is the fit's own)
+    assert max(values) > model.log_likelihood - 0.05

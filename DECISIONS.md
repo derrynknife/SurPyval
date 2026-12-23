@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Gompertz growth curves: a fit at the higher of two peaks (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| After its own search, a maximum likelihood fit of `GompertzGrowth` or `ModifiedGompertzGrowth` tries the highest three peaks of the likelihood over a grid of when the curve rises and how fast (`_gompertz_peaks`), and moves only where one is better by more than 1e-6 in log-likelihood. | proposed | The likelihood has several peaks, one a rise between two stages, and the fixed starts are all slow rises. On 600 simulated tests each, 15 Gompertz and 89 modified Gompertz fits were short, by up to 1.59; none and 6 are now, by at most 0.0002. Most that move end at the edge of `b`, where there are no Wald bounds, and say so. At a given time and speed the best floor and top are weighted least squares, so the whole grid takes 16 ms. A fit that was right stays the same to the last bit. | done |
+| Lloyd-Lipow and the discrete Crow-AMSAA are as they were. | proposed | None of 400 fits of each was short by 1e-6. | done |
+| A fit whose greatest likelihood is a step stays at the edge of what `b` can be, 5.6e-309. | proposed | The step itself is a limit no `b` that is a double reaches: the log-likelihood there is over 0.01 greater on 44% of 600 simulated modified Gompertz fits (at most 1.47), and on 0.7% of the Gompertz ones. | gap |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |
