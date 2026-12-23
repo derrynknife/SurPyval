@@ -887,6 +887,9 @@ v0.35 (unreleased)
 - **A one-sided bound at a single time is a number in every model (#2043).** It
   was an array of no dimensions from ``AalenAdditive``, ``CoxAalen``,
   ``LandmarkCox``, ``GammaProcess``, the Bayesian regressions and a few others.
+- **``CompetingRisksProportionalHazards`` with one covariate reads a 1-D ``Z``
+  as a value a row (#2043)**, as ``CoxPH`` does. ``sf``, ``ff``, ``df``, ``hf``
+  and ``Hf`` gave numpy's matmul error, and ``cif`` refused it.
 
 v0.34 (22 December 2026)
 ------------------------
