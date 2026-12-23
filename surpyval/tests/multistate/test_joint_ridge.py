@@ -125,3 +125,34 @@ def test_visits_with_moves_timed_exactly(alive):
         model=sp.WeibullAH,
     )
     assert model.maximum == ("verified" if alive else "local maximum")
+
+
+def _right_truncated(none_added):
+    """30 units seen only because they left "a" by 20."""
+    rng = np.random.default_rng(2)
+    z = rng.uniform(0.2, 1.5, 34)
+    if none_added:
+        z[:8] = 0.0
+    x = _lives(rng, z, 12, 0.06) + 0.05
+    x, z = x[x <= 20][:30], z[x <= 20][:30, None]
+    model = quietly(
+        sp.ParametricMultiStateRegression.fit,
+        x,
+        z,
+        np.full(30, "b"),
+        np.full(30, "a"),
+        i=np.arange(30),
+        tr=np.full(30, 20.0),
+        transitions=[("a", "b")],
+        model=sp.WeibullAH,
+    )
+    return model, quietly(sp.WeibullAH.fit, x, z, tr=20.0)
+
+
+@pytest.mark.parametrize("none_added", [False, True])
+def test_right_truncated_units(none_added):
+    # Two states are the univariate model, which judges its own fit
+    joint, alone = _right_truncated(none_added)
+    assert joint.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-6)
+    assert joint.maximum == alone.maximum
+    assert alone.maximum == ("verified" if none_added else "local maximum")

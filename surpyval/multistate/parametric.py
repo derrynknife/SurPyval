@@ -399,6 +399,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             lik = _interval.IntervalLikelihood(
                 data, clock, cls._row_hazard(Z), _lows(fitters)
             )
+            untruncated = lik.neg_ll
             start = _interval.midpoint_data(data, lik.succ)
             models = cls._fit_transitions(start, Z, fitters, clock)
             starts = [models[k] for k in data.tm.transitions]
@@ -446,9 +447,12 @@ class _ParametricMultiStateBase(SerialisableMixin):
             if cls._regression:
                 from surpyval.multistate._ridge import flag_ridge, spell_moves
 
+                # (truncation divides each unit's likelihood by a chance, at
+                # most 1: where it has no highest point without it, it has
+                # none with it)
                 rows = np.asarray(Z, dtype=float)
                 joint = flag_ridge(
-                    joint, spell_moves(data, rows, clock), lik.neg_ll
+                    joint, spell_moves(data, rows, clock), untruncated
                 )
             models = dict(zip(data.tm.transitions, joint.models))
         else:
