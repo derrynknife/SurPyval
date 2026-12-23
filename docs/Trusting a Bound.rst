@@ -122,8 +122,8 @@ likelihood-ratio bound is the end of it.
        too close to the estimate; the warning does not say by how much.
      - Do the check the warning names: a ``bound_check`` call, wherever it
        takes the bound. Elsewhere, compare the bound with the method named.
-   * - ... *can be short*, or *can be infinite where the region's extreme is
-       not*
+   * - ... *can be short of the region's extreme*, or *can be infinite where the
+       region's extreme is not*
      - The search is known to go wrong at times on this model, and nothing showed
        whether it did here.
      - The same.

@@ -695,6 +695,37 @@ def test_a_short_beta4_bound_is_shown(beta4, monkeypatch):
     assert check.status == ["short"], check
 
 
+@pytest.mark.parametrize("top, says", [(3.4, True), (np.inf, False)])
+def test_a_family_that_can_be_short_says_so_on_finite_bounds(
+    top, says, monkeypatch
+):
+    # (no family of the package has this now: the Beta4 had, #1872)
+    model = surv.Weibull.fit([12.0, 20.0, 31.0, 38.0, 44.0])
+    monkeypatch.setattr(
+        type(model.dist),
+        "_lr_can_be_short",
+        lambda self, fixed: "a reason",
+        raising=False,
+    )
+    out = np.array([[0.0, top]])
+    for name in ("_param_cb_lr", "_cb_lr", "_summary_cb_lr"):
+        monkeypatch.setattr(ParametricSearches, name, lambda *a, **k: out)
+    for call in (
+        lambda: model.param_cb("alpha", method="lr"),
+        lambda: model.cb([0.5], method="lr"),
+        lambda: model.quantile_cb(0.5, method="lr"),
+        lambda: model.mean_cb(method="lr"),
+    ):
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            call()
+        assert len(said) == says
+        if says:
+            assert "can be short of the region's extreme: a reason" in str(
+                said[0].message
+            )
+
+
 def test_a_beta4_with_its_ends_held_is_a_beta_and_says_nothing():
     x = np.array([0.12, 0.2, 0.31, 0.38, 0.44, 0.5, 0.57, 0.63, 0.72, 0.85])
     both = surv.Beta4.fit(x, fixed={"a": 0.0, "b": 1.0})

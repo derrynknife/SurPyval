@@ -798,7 +798,9 @@ class LikelihoodRatioMixin:
         if own is not None:
             return np.ravel(own)
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
-            return self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
+            out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
+            self._warn_may_be_short(out, f"on '{name}'", alpha_ci, bound)
+        return out
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         """The family's own bounds (``_lr_closed_form``), or
@@ -812,7 +814,9 @@ class LikelihoodRatioMixin:
                 return own
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
-            return self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            self._warn_may_be_short(out, f"on {on}", alpha_ci, bound)
+        return out
 
     def _summary_cb_lr(
         self,
@@ -824,9 +828,37 @@ class LikelihoodRatioMixin:
         **kwargs: Any,
     ) -> Any:
         """``LikelihoodRatioSearches._summary_cb_lr``."""
-        return self._lr_searches()._summary_cb_lr(
+        out = self._lr_searches()._summary_cb_lr(
             fns, alpha_ci, bound, what, *args, **kwargs
         )
+        self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
+        return out
+
+    def _warn_may_be_short(
+        self, out: Any, where: str, alpha_ci: float, bound: str
+    ) -> None:
+        """Warn that the likelihood-ratio bound ``where``, ``out``, can be
+        short of its region with nothing else to say so, and how to check
+        it, on a family known for it (its ``_lr_can_be_short`` says when):
+        the check after a search looks near the bound and within the limits
+        the search had, so it cannot see it. A bound that is infinite, 0 or
+        ``nan`` is not one that can be short, nor is a one-sided bound at
+        one half, the estimate."""
+        from ._bootstrap import _fixed
+
+        says = getattr(self.dist, "_lr_can_be_short", None)
+        out = np.asarray(out, dtype=float)
+        if (
+            says is None
+            or (alpha_ci == 0.5 and bound != "two-sided")
+            or not np.any(np.isfinite(out) & (out != 0))
+        ):
+            return
+        why = says(_fixed(self))
+        if why is not None:
+            self._warn_doubt(
+                where, alpha_ci, bound, "short of the region's extreme", why
+            )
 
     def _warn_may_be_finite(
         self, out: Any, where: str, alpha_ci: float, bound: str
