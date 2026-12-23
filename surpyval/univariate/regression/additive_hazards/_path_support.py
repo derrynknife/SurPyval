@@ -135,6 +135,50 @@ def least_hazard(
     return out + model._covariate_rounding(rows_c, size, center)
 
 
+def least_between(
+    model: Any,
+    rows: npt.NDArray,
+    last: npt.NDArray,
+    start: float | None,
+    params: npt.NDArray,
+    center: Any,
+    cov: npt.NDArray,
+    z: float,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The least, over the times from ``start`` (the support's by default)
+    to ``last[i]``, of the hazard at each covariate row ``rows[i]``: the
+    lower end of its interval (:func:`least_hazard`), and its value at
+    ``params``. ``inf`` where there is no time between them; ``-inf``, which
+    leaves the check over all times to decide, where one of them is not
+    finite."""
+    lower = float(model.distribution.support[0])
+    first = lower if start is None else max(lower, start)
+    last = np.asarray(last, dtype=float)
+    low, own = np.full((2, last.size), np.inf)
+    if not np.isfinite(first):
+        # From -inf, where the baseline's hazard has died away
+        any_time = last > first
+        rows_c = np.asarray(model._centred(rows, center), dtype=float)
+        effect = rows_c @ np.nan_to_num(params[int(model.k_dist) :])
+        low[any_time], own[any_time] = -np.inf, effect[any_time]
+        return low, own
+    unknown = np.isnan(last) | np.isposinf(last)
+    low[unknown], own[unknown] = -np.inf, np.nan
+    at = np.flatnonzero(~unknown & (last > first))
+    if not at.size:
+        return low, own
+    if baseline_kind(model.distribution) in LEAST_AT_ENDS:
+        share = np.array([0.0, _JUST_AFTER, 1.0])
+    else:
+        share = np.append(_JUST_AFTER, np.linspace(0.0, 1.0, _STRETCHES + 1))
+    t = (first + (last[at] - first)[:, None] * share).ravel()
+    each = np.repeat(rows[at], share.size, axis=0)
+    for out, sided in ((low, z), (own, 0.0)):
+        found = least_hazard(model, t, each, params, center, cov, sided)
+        out[at] = np.min(found.reshape(at.size, -1), axis=1)
+    return low, own
+
+
 def warn_path_past_support(
     model: Any,
     x: npt.NDArray,

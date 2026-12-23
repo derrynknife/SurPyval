@@ -206,7 +206,8 @@ judgement: try two and compare. Where the old data are at hand,
 (a *power prior*), which is exact, and better with few old failures. A
 model known only by its numbers (a handbook, a data sheet) is
 ``prior.from_params(sp.Weibull, [9000, 1.8], within=0.2)``: each within
-about 20%.
+about 20%. Neither ``from_model`` nor ``from_params`` carries an offset
+``gamma``: give it a prior of its own beside theirs, or use the old data.
 
 Is the new design's B10 longer than the old one's?
 
