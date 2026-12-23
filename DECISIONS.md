@@ -320,9 +320,14 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | A bound on a function is the end of the connected range of its values, not rejected, that holds the estimate. Where the level also allows the power law, not joined to the fit in the parameters, and the function's values there overlap the interval's, the bound goes to the end of both. The page had called this two pieces. | coordinator | The rule as the docs state it for a function's values. On the issue's own fit no value from 0.1305 to 1.548 is rejected, and the lower bound was 0.208. | done |
 | No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit that ran off to the Frechet limit. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
-| Where the two ranges do not overlap, the bound stays, and one warning a call gives the second range and the `bound_check` call that shows it. Not on a fit that is a local maximum, whose bounds warn already. | coordinator (the warning), proposed (the details) | Values between the two are rejected, or not shown to be allowed. | done |
-| No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit with no finite maximum. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
 | Where the two ranges do not overlap, the bound stays, and one warning a call gives the second range and the `bound_check` call that shows it, which holds a value well inside the range: on its edge the refit can stop short, and rounding step over it. There is no call where six digits hold no such value. Where the function is 0, 1 or infinite all over that range, which no refit can hold, and for `cs_cb`, whose search is in the cumulative hazard, it says only that there is one. Not on a fit that is a local maximum, whose bounds warn already. | coordinator (the warning), proposed (the details) | Values between the two are rejected, or not shown to be allowed. | done |
+
+### An offset fit that runs off names the limit it runs to (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The warning of an offset fit with no finite maximum names the family's limit as `gamma` runs to -inf, and advises fitting it, only where that limit has a verified fit no worse than the point reached. Elsewhere it gives the general advice, and says that likelihood-ratio bounds are measured from this fit. That those on a function can be short is said either way, and that every bound is meaningless of a family with no such limit. | coordinator (the rule), proposed (the words) | On truncated data the limit can have no maximum of its own, and was then named without being compared: a `Logistic` 0.0071 below the `LogLogistic` it was to replace. | done |
+| Parameters that fall to 0 (`_Judge.falling_to_0`) are said to fall to 0, not to run on, with an offset or without; a `LogLogistic`'s `alpha` on truncated data, towards a power law on the window. | proposed | The direction was known and not given. On 41 random fits of the kind the power law's best is 1e-9 to 2e-5 above the fit's log-likelihood. | done |
 
 ### An ExpoWeibull fit goes on along the ridge to its Frechet limit (23 Dec 2026, #2043)
 
@@ -344,6 +349,13 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | A likelihood-ratio bound on a quantile or the mean of an offset model of lives truncated from the left, whose lower end is more than 10,000 ranges of the data below them, warns that it is where the search stopped and may be minus infinity. The number stays. | coordinator (a warning is enough), proposed (how it is read) | The likelihood can level off, or be level, as the offset falls, and the quantile of all lives falls with it: an `Exponential`'s does not depend on the offset at all. 17 of 18 `Rayleigh` fits gave about -3e7 in silence. | done |
+### An ExpoWeibull's parameter interval stops at a gap (23 Dec 2026, #2091)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bound on a parameter that went over values the level rejects, to a second range near the power law, is brought back to the first of them, and a warning gives a value in the second range. | coordinator (the rule: the connected range that holds the estimate), proposed (how) | The walk goes in steps: on 185 lives the 80% upper bound on `alpha` was 203.94 for 198.66, and on 15 the lower one on `mu` 0 for 0.0631, in silence. | done |
+| Whether there is a gap is read from the peak, between the fit and the law, of the least deviance at each `beta`: above the critical value, it cuts the region in two. The parameter's own profile at the peak then says whether its values are cut too, and crosses the level between there and the estimate. Only where the level allows the law, on a fit with a maximum. The shared search is not changed. | proposed | On 120 random samples (1440 intervals), 1437 are the same to the last bit and the other three had gone over a gap; a scanned profile, by a likelihood written separately, found no other, and no more time was measured. | done |
+| A walk that stopped at the gap itself is left as it was, and gives no warning of the second range. | proposed | A bound that was right stays as it is and gets no new warning; the page says that an interval is one piece. | done |
 
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 

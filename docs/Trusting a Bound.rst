@@ -257,7 +257,8 @@ says less.
   behind them are far apart. An ``ExpoWeibull`` fitted to few lives can have a
   second range near a simpler model, a power law. Where the two overlap, the
   bound goes to the end of both; where values between them are rejected, a
-  warning says that there is a second, and gives its ends where it can (#2091).
+  warning says that there is a second, and gives its ends where it can. A bound
+  on one of its parameters ends at the first value rejected as well (#2091).
   On truncated data the same is said where the search had stepped over the
   rejected values into a second range and was brought back. That finds about
   half of such cases. A search that stops at the gap by itself has not seen a
@@ -448,6 +449,10 @@ it can matter, unless its entry says otherwise:
   end, so it is stopped after it has tried 20,000 sets of parameter values a
   side, which takes some minutes. The bound is then the furthest point it had
   found, and may be short: compare it with ``method="bootstrap"``.
+- *ModifiedGompertzGrowth.* A likelihood-ratio bound on a stage's reliability
+  can stop short of its region, with no warning: on 48 simulated tests 3 of 576
+  ends did, by 0.3% to 4%. Compare it with ``method="parametric_bootstrap"``
+  (#1831).
 - *Cure regressions.* At a probability that the fitted share of units that ever
   fail does not reach, the quantile is infinite, and so is its upper bound. The
   likelihood-ratio lower bound is then ``nan``, with a warning, even where the
