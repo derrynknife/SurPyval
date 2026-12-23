@@ -951,6 +951,10 @@ v0.35 (unreleased)
   99% bound). With an offset, a limited failure population or zero inflation it
   does neither, and a bound on a function then warns and names ``bound_check``.
   These bounds take about 1.5 times as long as before where they did not raise.
+- **A Student-t copula of three or more series at a ``nu`` below 0.5: the
+  probability of three censored series is far more accurate (#2043),** and no
+  longer depends on the order of the series. It was up to 1.3% off at ``nu`` =
+  0.1. From 0.5 up nothing changes.
 
 v0.34 (22 December 2026)
 ------------------------

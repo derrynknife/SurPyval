@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Student-t copulas: a small nu, and values far in a tail (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Below `nu` = 0.5 the probability of three censored series is integrated over more panels, split at the size of every limit (`_rect3`). From 0.5 up it is unchanged to the last bit. | proposed | It was off by up to 1.3% at `nu` = 0.1 and 6e-5 at 0.3, and depended on the series' order. Fits reach such a `nu`: 0.30 where one shock ends most units. No fit tried moved. | done |
+| A copula's values stay clipped at their 1e-10 quantiles (`_U_CLIP`). | proposed | A value gets there only as an outlier: one life 20 to 100 times too early among 200 or more, on a Weibull margin whose shape is 6 or more. Without the clip `nu` moved by 0.1 to 5 there, and once ran off to 4e25 where it is 10 with it. Every family shares the clip. | closed (23 Dec 2026) |
+
 ### ChangePoint: likelihood-ratio bounds on a function (23 Dec 2026, #1922)
 
 | Decision | By | Reason | Status |
