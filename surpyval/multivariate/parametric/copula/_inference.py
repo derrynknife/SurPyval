@@ -139,6 +139,9 @@ class ParameterLayout:
         self.bounds = bounds
         self.names = names
         self.estimated = onp.asarray(estimated, dtype=bool)
+        # The copula's parameters the likelihood no longer depends on
+        self.run_off = onp.zeros(self.size, dtype=bool)
+        self.run_off[: self.n_cop] = copula._run_off(self.values[: self.n_cop])
         # The map from the copula's entries to its parameters, where the
         # entries are not the parameters (``in_search_space``)
         self.to_bounded: Callable[..., npt.NDArray] | None = None
@@ -188,12 +191,20 @@ class ParameterLayout:
         return self.values.size
 
     def on_bound(self) -> npt.NDArray:
-        """Whether each entry is on (or beyond) a bound of its space."""
+        """Whether each entry is on (or beyond) a bound of its space, or
+        is a copula's at an end of its family (``Copula._at_an_end``):
+        inside it by so little no difference can be taken, and steps of
+        1e-14 gave a Gumbel's ``theta = 1 + 1.5e-9`` a standard error of
+        7e-10 and could spoil the other entries' (#2043)."""
         out = onp.zeros(self.size, dtype=bool)
         for i, (low, high) in enumerate(self.bounds):
             v = self.values[i]
             out[i] = (low is not None and v <= low) or (
                 high is not None and v >= high
+            )
+        if self.to_bounded is None:
+            out[: self.n_cop] |= self.copula._at_an_end(
+                self.values[: self.n_cop]
             )
         return out
 
@@ -342,16 +353,31 @@ def joint_covariance(
 ) -> tuple[npt.NDArray, bool]:
     """``(covariance, ok)``: the covariance of every entry of ``layout``
     (see the module docstring), and whether the information could be
-    evaluated and inverted (where not, the estimated block is ``nan``)."""
+    evaluated and inverted (where not, the estimated block is ``nan``).
+    A parameter that has run off (``ParameterLayout.run_off``) is held at
+    its value for the others' block and has none itself: ``nan`` row and
+    column."""
     searched = layout.in_search_space()
     if searched is not None:
         inner, change = searched
-        cov, ok = joint_covariance(inner, data, how)
-        return change @ cov @ change.T, ok
+        cov, ok = _covariance_held(inner, data, how)
+        cov = change @ cov @ change.T
+    else:
+        cov, ok = _covariance_held(layout, data, how)
+    cov[layout.run_off, :] = onp.nan
+    cov[:, layout.run_off] = onp.nan
+    return cov, ok
+
+
+def _covariance_held(
+    layout: ParameterLayout, data: Any, how: str
+) -> tuple[npt.NDArray, bool]:
+    """:func:`joint_covariance` in the coordinates of ``layout``, with a
+    zero row and column for a parameter that has run off."""
     n_all = layout.size
     cov = onp.zeros((n_all, n_all))
     boundary = layout.on_bound() & layout.estimated
-    free = onp.flatnonzero(layout.estimated & ~boundary)
+    free = onp.flatnonzero(layout.estimated & ~boundary & ~layout.run_off)
     cov[boundary, :] = onp.nan
     cov[:, boundary] = onp.nan
     if free.size == 0:
@@ -600,7 +626,7 @@ def pseudo_likelihood_covariance(
     copula = layout.copula
     size = layout.size
     cov = onp.zeros((size, size))
-    boundary = layout.on_bound()
+    boundary = layout.on_bound() | layout.run_off
     free = onp.flatnonzero(~boundary)
     cov[boundary, :] = onp.nan
     cov[:, boundary] = onp.nan

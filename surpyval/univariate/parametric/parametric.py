@@ -349,13 +349,46 @@ def _rmst_lognormal(y: float, mu: float, sigma: float) -> float:
         )
 
 
-#: The restricted means ``int_0^y S(u) du`` in closed form, by
-#: distribution name; every other distribution's is a quadrature of ``sf``.
+def _rmst_expo_weibull(
+    y: float, alpha: float, beta: float, mu: float
+) -> float:
+    """``int_0^y S(u) du`` of an ExpoWeibull, by a fixed rule."""
+    from .distributions.expo_weibull import restricted_mean
+
+    return restricted_mean(y, alpha, beta, mu) if y > 0 else 0.0
+
+
+def _rmst_beta4(
+    y: float, alpha: float, beta: float, a: float, b: float
+) -> float:
+    """``E[min(T, y)]`` of a four-parameter Beta: ``y S(y) + a F(y) + (b -
+    a) alpha / (alpha + beta) I_z(alpha + 1, beta)``, ``z`` being ``y`` on
+    the unit scale. Every term is from ``log_sf``, which holds ``b - y``:
+    near the end of the support ``z`` has rounded it away, and the terms
+    would no longer fit together."""
+    from .distributions.beta4 import Beta4
+
+    params = (alpha, beta, a, b)
+    with onp.errstate(all="ignore"):
+        log_sf = Beta4.log_sf(y, *params)
+        below = -onp.expm1(Beta4.log_sf(y, alpha + 1.0, beta, a, b))
+        return float(
+            y * onp.exp(log_sf)
+            - a * onp.expm1(log_sf)
+            + (b - a) * alpha / (alpha + beta) * below
+        )
+
+
+#: The restricted means ``int_0^y S(u) du`` in closed form (or by a rule
+#: as exact), by distribution name; every other distribution's is a
+#: quadrature of ``sf``.
 _RMST_CLOSED_FORM: dict[str, Callable[..., float]] = {
     "Exponential": _rmst_exponential,
     "Weibull": _rmst_weibull,
     "Gamma": _rmst_gamma,
     "LogNormal": _rmst_lognormal,
+    "ExpoWeibull": _rmst_expo_weibull,
+    "Beta4": _rmst_beta4,
 }
 
 
@@ -369,7 +402,8 @@ def _sf_area(
     """``int_a^b S(u) du`` of the distribution ``dist`` at the parameters
     ``core``, with ``S = 1`` below its support and 0 above it: by the
     closed form ``closed`` (``int_0^y S``) for a distribution whose
-    support starts at 0, otherwise by adaptive quadrature."""
+    support starts at 0 (or at a parameter not before ``a``, where it is
+    ``E[min(T, y)]``), otherwise by adaptive quadrature."""
     from scipy.integrate import quad
 
     if not b > a:
@@ -384,6 +418,9 @@ def _sf_area(
     if not b > a:
         return area
     core = [float(v) for v in core]
+    # (from inside the support a Beta4's is a small difference of two)
+    if onp.isnan(s0) and closed is not None:
+        s0 = 0.0 if a <= core[dist.support_param_index[0]] else s0
     if closed is not None and s0 == 0.0:
         return area + closed(b, *core) - closed(a, *core)
 
@@ -2166,6 +2203,7 @@ class Parametric(
         >>> check.coverage
         array([0.95, 0.9 ])
         """
+        check_alpha_ci(alpha_ci)
         from . import _coverage_check
 
         return _coverage_check.coverage_check(
@@ -2332,6 +2370,7 @@ class Parametric(
         >>> model.bound_check("beta", values=[4, 6]).status
         ['agrees', 'agrees', 'outside', 'outside']
         """
+        check_alpha_ci(alpha_ci)
         from . import _bound_check
 
         return _bound_check.bound_check(
@@ -2892,6 +2931,7 @@ class Parametric(
         >>> bool(abs(contour.critical_value - 4.60517) < 1e-5)
         True
         """
+        check_alpha_ci(alpha_ci)
         from .likelihood_contour import likelihood_contour
 
         return likelihood_contour(self, alpha_ci, n_points)
@@ -4013,10 +4053,12 @@ class Parametric(
                 return 0.0
             return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
 
-        return [
-            lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
-            for a, g in zip(xs, gs)
-        ]
+        return self._lr_off_the_edge(
+            [
+                lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
+                for a, g in zip(xs, gs)
+            ]
+        )
 
     @positional_option(
         "a",
@@ -5823,6 +5865,21 @@ class Parametric(
         with no extra parameters: the quantiles ``qf(args)``, the mean
         (``args`` ``[None]``), the restricted means or the mean residual
         lives at ``args`` (``kind``)."""
+        return self._lr_off_the_edge(self._lr_fitted_fns(kind, args))
+
+    def _lr_off_the_edge(self, fns: list) -> list[Callable[..., Any]]:
+        """Functions of the core parameters for a likelihood-ratio search,
+        which can reach one the distribution's functions refuse (a
+        Hypoexponential's rate rounded to 0 or infinity): there, at the
+        nearest they take (``dist._lr_off_the_edge``)."""
+        inside = getattr(self.dist, "_lr_off_the_edge", None)
+        if inside is None:
+            return fns
+        return [lambda theta, f=f: f(inside(tuple(theta))) for f in fns]
+
+    def _lr_fitted_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
+        """:meth:`_lr_plain_fns`' functions, as the distribution gives
+        them."""
         if kind == "qf":
             return [
                 lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]

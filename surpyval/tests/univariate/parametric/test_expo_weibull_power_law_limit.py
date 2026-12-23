@@ -511,12 +511,22 @@ def test_a_bound_of_such_a_fit_says_how_to_check_it(bound, check):
     assert f"Check it with {check}" in said[0]
 
 
-def test_the_check_finds_one_that_is_short():
+def test_the_check_finds_one_that_is_short(monkeypatch):
     # The 95% upper bound on the time by which 80% fail was 28.759 with no
-    # warning. The region reaches 29.8758 (a grid of every ExpoWeibull)
+    # warning. The region reaches 29.8758 (a grid of every ExpoWeibull),
+    # and the bound does now; it still says that it can be short
     model = _quietly(EIGHT)
     with pytest.warns(RuntimeWarning, match="can be short"):
-        check = model.bound_check(0.8, on="quantile", values=[29.8, 29.9])
+        right = model.bound_check(0.8, on="quantile", values=[29.8, 29.9])
+    assert right.status == ["agrees", "agrees", "inside", "outside"]
+    bounds = _quietly(EIGHT).quantile_cb(0.8, method="lr")
+    assert np.ravel(bounds)[1] == pytest.approx(29.8758, rel=1e-5)
+    monkeypatch.setattr(
+        type(model),
+        "quantile_cb",
+        lambda *a, **k: np.array([np.ravel(bounds)[0], 28.759]),
+    )
+    check = model.bound_check(0.8, on="quantile", values=[29.8, 29.9])
     assert check.status[:2] == ["agrees", "short"]
     assert check.status[2:] == ["inside, past the bound", "outside"]
 
@@ -540,9 +550,10 @@ def test_a_bound_measured_from_the_fit_says_so(rows):
         assert "can be too wide, or short of the region's" in said[0]
 
 
-def test_another_familys_bound_there_says_it_can_be_short():
-    # A GeneralizedF has no start inside the region: its lower bound is
-    # 0.299756, and the region reaches 0.295907
+def test_another_familys_bound_there_says_it_can_be_short(monkeypatch):
+    # A family with no start inside the region: without its own, a
+    # GeneralizedF's lower bound is 0.299756, and the region reaches 0.295907
+    monkeypatch.delattr(type(sp.GeneralizedF), "_lr_inside")
     rng = np.random.default_rng(5)
     x = np.round(np.exp(rng.laplace(1, 0.5, 25)), 3)
     with warnings.catch_warnings():

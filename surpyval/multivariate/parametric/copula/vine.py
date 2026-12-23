@@ -118,6 +118,11 @@ from .copula import (
 STRUCTURES = ("d", "c")
 # Above this many series the best path of a D-vine is found greedily
 _EXHAUSTIVE_ORDER = 8
+# How far inside an end of a pair-copula's family a search that
+# stopped there is tried again (``VineCopula._off_its_ends``), and the
+# least gain in log-likelihood that starts one
+_OFF_THE_END = (1e-4, 1e-3, 3e-3, 0.01, 0.03, 0.1, 0.3)
+_GAIN = 1e-6
 
 #: The most censored series away from the vine's ends that one row may
 #: have: each is a dimension of the row's quadrature
@@ -1302,6 +1307,13 @@ class VineCopula(Copula):
 
         return MultivariateCopulaModel
 
+    def _run_off(self, params: Any) -> npt.NDArray:
+        out = super()._run_off(params)
+        for edge in self.edges:
+            if not edge.independent:
+                out[edge.slice] = edge.family._run_off(params[edge.slice])
+        return out
+
     def _saved(self) -> dict:
         return {
             "copula": "Vine",
@@ -1998,12 +2010,76 @@ class VineCopula(Copula):
 
         return convert(0), convert(1)
 
+    def _at_an_end(self, params: Any) -> npt.NDArray:
+        out = onp.zeros(len(self.parameter_names), dtype=bool)
+        for edge in self.edges:
+            if not edge.independent:
+                out[edge.slice] = edge.family._at_an_end(params[edge.slice])
+        return out
+
     def _just_inside(self, theta: npt.NDArray) -> npt.NDArray:
         out = onp.array(theta, dtype=float)
         for edge in self.edges:
             if not edge.independent:
                 out[edge.slice] = edge.family._just_inside(out[edge.slice])
         return out
+
+    def _search_theta(
+        self,
+        margin_models: list,
+        data: Any,
+        init: npt.NDArray | None = None,
+    ) -> tuple[npt.NDArray, bool]:
+        """:meth:`Copula._search_theta`, searched again from inside where
+        it stopped, unverified, with a pair at an end of its family
+        (a Gumbel's independence, ``theta = 1``): :meth:`_off_its_ends`.
+        The search starts from each pair's own fit, and a pair found at
+        its end there starts ``1e-9`` inside it, where the search's map is
+        so flat that the pair can stay there though the likelihood of the
+        whole vine rises off the end."""
+        theta, verified = super()._search_theta(margin_models, data, init)
+        if verified or not onp.all(onp.isfinite(theta)):
+            return theta, verified
+        dims = [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+        # Each search takes at least one pair off its end
+        for _ in range(len(self.edges)):
+            inside = self._off_its_ends(theta, dims, data.n)
+            if inside is None:
+                break
+            further, ok = super()._search_theta(margin_models, data, inside)
+            if not self.neg_ll(further, dims, data.n) < self.neg_ll(
+                theta, dims, data.n
+            ):
+                break
+            theta, verified = further, ok
+            if verified:
+                break
+        return theta, verified
+
+    def _off_its_ends(
+        self, theta: npt.NDArray, dims: list, weights: npt.NDArray
+    ) -> npt.NDArray | None:
+        """``theta`` with each parameter at an end of its family moved
+        to where the likelihood is highest on a coarse grid inside it, or
+        ``None`` where the likelihood rises off none of the ends."""
+        out = self._just_inside(theta)
+        best = float(self.neg_ll(out, dims, weights))
+        moved = False
+        for i in onp.flatnonzero(self._at_an_end(theta)):
+            for end, inwards in zip(self.bounds[i], (1.0, -1.0)):
+                if end is None or abs(theta[i] - end) > 1.0:
+                    continue
+                for gap in _OFF_THE_END:
+                    trial = out.copy()
+                    trial[i] = end + inwards * gap
+                    with onp.errstate(all="ignore"):
+                        value = float(self.neg_ll(trial, dims, weights))
+                    if value < best - _GAIN:
+                        best, out, moved = value, trial, True
+        return out if moved else None
 
     def _init_theta(self, dims: list) -> npt.NDArray:
         weights = onp.ones(len(dims[0]["u"]))

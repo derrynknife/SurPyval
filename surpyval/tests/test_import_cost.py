@@ -188,3 +188,55 @@ def test_470_autograd_scipy_imported_later_shares_the_special_functions():
         check=True,
     )
     assert out.stdout.split() == ["True", "True", "0.922784", "-0.5"]
+
+
+def test_issue_2043_bounds_on_a_life_do_not_load_the_regressions():
+    # A likelihood-ratio bound asked whether its model is a regression's by
+    # importing the class, and pandas and formulaic with it: a second, and
+    # twice the memory, for the first such bound of a process.
+    code = (
+        "import sys, surpyval; "
+        "m = surpyval.Weibull.fit([1.0, 2.0, 4.0, 7.0, 9.0]); "
+        "m.quantile_cb(0.1); m.quantile_cb(0.1, method='lr'); "
+        "m.param_cb('beta', method='lr'); m.cb(3.0, on='sf', method='lr'); "
+        "print(m.bound_check('beta').agrees); "
+        "print(m.bound_check(0.1, on='quantile').agrees); "
+        "print(sorted(m for m in ('pandas', 'formulaic', "
+        "'surpyval.univariate.regression') if m in sys.modules))"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout.splitlines() == ["True", "True", "[]"]
+
+
+def test_issue_2043_a_regression_is_still_known_for_one():
+    import copy
+    import pickle
+
+    import surpyval
+    from surpyval.univariate.parametric._bound_check import _is_regression
+
+    x, Z = [1.0, 2.0, 4.0, 7.0, 9.0, 12.0], [[0], [1], [0], [1], [0], [1]]
+    model = surpyval.WeibullPH.fit(x, Z)
+    for one in (model, copy.copy(model), copy.deepcopy(model)):
+        assert _is_regression(one)
+    assert not _is_regression(surpyval.Weibull.fit(x))
+    # Read back by a process that has loaded no regression
+    code = (
+        "import sys, pickle, surpyval; "
+        "from surpyval.univariate.parametric._bound_check import "
+        "_is_regression; "
+        "m = pickle.loads(sys.stdin.buffer.read()); "
+        "print(_is_regression(m), m.bound_check('beta').agrees)"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        input=pickle.dumps(model),
+        capture_output=True,
+        check=True,
+    )
+    assert out.stdout.split() == [b"True", b"True"]
