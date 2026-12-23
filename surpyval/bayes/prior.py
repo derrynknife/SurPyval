@@ -1426,6 +1426,28 @@ def _model_transforms(model: Any) -> tuple[list[str], list[Transform]]:
     return names, [Transform.for_bounds(b) for b in bounds]
 
 
+def _left_out(model: Any) -> list[tuple[str, float]]:
+    """The name and value of each parameter a fitted distribution has
+    besides the distribution's own: its offset, limited-failure
+    proportion and zero-inflation fraction."""
+    return [
+        (name, float(getattr(model, name)))
+        for flag, name in (("offset", "gamma"), ("lfp", "lfp_p"), ("zi", "f0"))
+        if getattr(model, flag, False)
+    ]
+
+
+def _own_priors(left: list[tuple[str, float]]) -> str:
+    """What to do about the parameters ``left`` out of a prior."""
+    named = " and ".join(f"{name} ({fmt(v)})" for name, v in left)
+    entries = ", ".join(
+        f"'{name}': prior.around({fmt(v)}, between=(low, high))"
+        for name, v in left
+    )
+    each = "a prior of its own" if len(left) == 1 else "priors of their own"
+    return f"give {named} {each}, {{{entries}}}"
+
+
 def from_model(
     model: Any,
     param: str | list[str] | None = None,
@@ -1447,6 +1469,13 @@ def from_model(
     are those of the lives without the ratio. If the new lives have the
     same ratio, fit the old data without ``hr=`` and pass that fit; if they
     do not, give the fit's parameters with :func:`from_params`.
+
+    A maximum-likelihood fit with an offset is refused too: its covariance
+    holds the offset ``gamma`` at its estimate, so there is nothing to say
+    how sure it was. Give the old data with :func:`from_data`, which keeps
+    the offset, or name the other parameters with ``param=`` and give
+    ``gamma`` a prior of its own. Theirs is then as sure as if ``gamma``
+    were known.
 
     Parameters
     ----------
@@ -1527,7 +1556,10 @@ def from_model(
             "with prior.from_params(dist, params, within=...) instead."
         ) from None
     hr = float(getattr(model, "hr", 1))
+    left = _left_out(model) if target is None else []
     if hr != 1:
+        own = " and ".join(model.dist.parameter_names)
+        rest = f" That covers {own} only: {_own_priors(left)}." if left else ""
         raise ValueError(
             f"The earlier fit has a hazard ratio (hr = {hr:g}), and its "
             "parameters are those of the lives without it, so the prior "
@@ -1537,7 +1569,20 @@ def from_model(
             f"surpyval.{model.dist.name}, "
             f"[{', '.join(f'{v:.4g}' for v in np.atleast_1d(model.params))}]"
             ", within=...), with within= how far off they may be (0.1 for "
-            "10%)."
+            f"10%).{rest}"
+        )
+    wants = [param] if isinstance(param, str) else param
+    if any(name == "gamma" for name, _ in left) and (
+        wants is None or "gamma" in wants
+    ):
+        others = _model_transforms(model)[0]
+        raise ValueError(
+            f"The earlier fit has an offset (gamma = {fmt(model.gamma)}), "
+            "which this prior does not carry: the fit's covariance holds "
+            "gamma at its estimate. Give the old data, which keep it: "
+            "prior.from_data(x_old, c_old, ...), with offset=True in the new "
+            f"fit. Or take the other parameters, param={others}, and "
+            f"{_own_priors([('gamma', float(model.gamma))])}."
         )
     if target is not None:
         names = list(target.names)
@@ -1673,6 +1718,10 @@ def from_params(
     ``value / 1.2`` and ``value * 1.2``; for one on the real line a Normal
     with 90% within ``0.2 * |value|``.
 
+    ``params`` are the distribution's own parameters. An offset ``gamma``,
+    a limited-failure proportion ``lfp_p`` or a zero-inflation fraction
+    ``f0`` needs a prior of its own beside them.
+
     Returns
     -------
     dict
@@ -1688,6 +1737,18 @@ def from_params(
     within = float(within)
     if not within > 0:
         raise ValueError(f"within must be a positive fraction; got {within}.")
+    left = _left_out(dist)
+    if left:
+        # A fitted model in place of its distribution
+        base = dist.dist
+        raise ValueError(
+            f"prior.from_params covers {base.name}'s own parameters "
+            f"({', '.join(base.parameter_names)}) only, and this fit has "
+            f"more. Pass the distribution, prior.from_params(surpyval."
+            f"{base.name}, "
+            f"[{', '.join(f'{v:.4g}' for v in np.atleast_1d(dist.params))}]"
+            f", within=...), and {_own_priors(left)}."
+        )
     values = np.atleast_1d(np.asarray(params, dtype=float))
     if values.size != dist.k:
         raise ValueError(
