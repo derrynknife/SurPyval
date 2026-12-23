@@ -1096,6 +1096,11 @@ v0.35 (unreleased)
   data that were 0 are found (#2043).** A lower end of ``beta`` of a ``Gamma``
   or a ``LogLogistic`` was 0 where the region ends before it (at 0.00415 on one
   fit).
+- **``bound_check`` of a regression no longer takes lost digits for a better
+  fit (#2043).** On rows with ``tl`` and ``tr``, or known to an interval, a
+  value held far from the estimate could be a "better fit" by thousands in the
+  drop. The refit now stays where the likelihood can be computed, and where
+  that shows nothing the check says so.
 
 v0.34 (22 December 2026)
 ------------------------
