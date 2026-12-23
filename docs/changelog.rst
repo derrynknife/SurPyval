@@ -395,6 +395,17 @@ v0.35 (unreleased)
   the same without it. Where the fit needs the column (the failure rate at
   covariates of 0 would be negative), or is not a verified maximum, it is kept
   and the bounds still warn; ``center=True`` never needs it.
+- **A copula fit that ends on a closed bound of its family** (an AMH's
+  ``theta`` of -1 or 1, a Gumbel's or a Joe's of 1, or such a pair of a vine)
+  has the right standard errors for its other parameters (#1814). Where the
+  search stopped just inside the bound they were all ``nan``, or, most often
+  with ``how="MLE"``, wrong: for a Joe at 1, the independence copula, the
+  margins' errors were up to three times those of the univariate fits. The
+  parameter is now the bound itself; it moves by at most 1e-8. A parameter on
+  the edge of its range has no standard error, so its own, ``param_cb``,
+  ``kendall_tau_cb`` and the Wald ``cb`` are ``nan`` there, with a warning,
+  where some fits gave numbers: use ``method="bootstrap"``, or
+  ``method="lr"`` on a ``how="MLE"`` fit.
 - **A likelihood-ratio bound on ``sf``, ``ff`` or ``Hf`` of a
   ``DiscreteTimeRegression`` is checked after its search** (#1962), and warns
   where it is not confirmed. On weak data under the probit link an upper bound
@@ -408,6 +419,22 @@ v0.35 (unreleased)
   (#1963), and take about a twentieth of the time there. Where it runs past
   100,000 the lower bound on ``phi`` could be slightly short (by 1.7% on one
   campaign of 6 failures).
+- **An ExpoWeibull's likelihood-ratio bounds on a function reach the end of
+  their region next to the family's limits** (#2084). Near a Frechet
+  distribution or a power law they could stop short with no warning, by 0.1%
+  to 0.2%; on fits that had run off, which warned, by up to 18%.
+- **An ExpoWeibull's mean is finite next to its Frechet limit** (#2047). It
+  overflowed there, which made the likelihood-ratio upper bound on the mean
+  infinite on some data where the right one is finite. An infinite bound no
+  longer warns that it may be wrong.
+- **A likelihood-ratio ``rmst_cb`` of an ``ExponentialAH`` finishes where the
+  data allow a failure rate of 0 at the row** (#2008), with an upper bound of
+  ``tau``. It is read from the bound on the failure rate, which is constant,
+  usually in a few seconds. Other bounds are unchanged.
+- **Likelihood-ratio bounds on a function of an ``Exponential`` with an offset
+  reach the end of their region** (#1926). Some stopped short, by 0.06% to 3.5%
+  on the fits measured, and warned that they were not confirmed. Such a side is
+  now searched again, and warns only where the answer is still not confirmed.
 
 v0.34 (22 December 2026)
 ------------------------

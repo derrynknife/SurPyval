@@ -1118,11 +1118,21 @@ class RestrictedMeanMixin:
         undefined = self._rmst_checked(f"rmst_cb(method={method!r})", t, rows)
         if method == "lr":
             from ._likelihood_ratio import rmst_cb_lr
+            from .additive_hazards._constant_hazard import (
+                constant_hazard_rmst_lr,
+            )
 
-            out = rmst_cb_lr(
+            # (an additive hazard on an Exponential baseline is constant:
+            # the restricted mean is a function of it alone)
+            constant = _baseline_kind(self.distribution) == "Exponential"
+            search = (
+                constant_hazard_rmst_lr
+                if constant and self._is_additive()
+                else rmst_cb_lr
+            )
+            return search(
                 self, t, np.asarray(rows, float), alpha_ci, bound, undefined
             )
-            return out
         if method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
