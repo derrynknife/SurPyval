@@ -79,6 +79,17 @@ def _infinite_mean_text(
     )
 
 
+def _held_for_good(path: Any) -> bool:
+    """Whether ``path`` is a schedule of one row, as ``mean`` asks for."""
+    from .tvc_schedule import StepSchedule
+
+    return (
+        isinstance(path, StepSchedule)
+        and path.period is None
+        and len(path.edges) == 2
+    )
+
+
 class TVCEvaluationMixin:
     """The time-varying-covariate evaluation of a
     :class:`ParametricRegressionModel`, which inherits this mixin.
@@ -1907,6 +1918,33 @@ class TVCEvaluationMixin:
             self._warn_negative_hazard(1, 1, stacklevel=4)
         return np.exp(-H)
 
+    def _edges_of_a_fall(
+        self,
+        steady: bool,
+        start: float,
+        zc: npt.NDArray,
+        params: Any,
+        below: bool = False,
+    ) -> Any:
+        """The panel edges over the fall of the survival past ``start`` at
+        the one row ``zc``, for :meth:`mean_tvc`'s integral, where the
+        lives are close together (``_knots_of_a_fall``): the panels' own
+        edges, at powers of 2, can step over it. ``below``, those over the
+        fall of ``F`` from 0 back. ``None`` for a wider fall, and along a
+        path that is not ``steady`` (held at one row for good)."""
+        from ._prediction import _knots_of_a_fall
+
+        if not steady:
+            return None
+
+        def at_the_row(t: npt.NDArray) -> npt.NDArray:
+            with np.errstate(all="ignore"):
+                if below:
+                    return _np.ravel(self.model.ff(-t, zc, *params))
+                return _np.ravel(self.model.sf(t, zc, *params))
+
+        return _knots_of_a_fall(at_the_row, start)
+
     def mean_tvc(
         self,
         Z: npt.ArrayLike | Any,
@@ -2041,6 +2079,7 @@ class TVCEvaluationMixin:
         # On a baseline defined below 0 a schedule is summed exactly, from
         # -inf as needed; elsewhere it is integrated as the matching path.
         schedule = None
+        steady = _held_for_good(path)
         if not isinstance(path, CovariatePath):
             if g is not None:
                 self._tvc_reach(path, np.array([g]))
@@ -2097,7 +2136,12 @@ class TVCEvaluationMixin:
             return path.breakpoints(t_max)
 
         value, tail = integrate_to_infinity(
-            sf_at, origin, scale, self._tvc_rtol, knots, settled=np.inf
+            sf_at,
+            origin,
+            scale,
+            self._tvc_rtol,
+            self._edges_of_a_fall(steady, origin, zc, params) or knots,
+            settled=np.inf,
         )
         if g is None and real_line:
             # Less the area under F before 0 along the path (for additive
@@ -2127,7 +2171,11 @@ class TVCEvaluationMixin:
                 return np.where(H < 0, 0.0, F)
 
             below, below_tail = integrate_to_infinity(
-                ff_below, 0.0, scale, self._tvc_rtol
+                ff_below,
+                0.0,
+                scale,
+                self._tvc_rtol,
+                self._edges_of_a_fall(steady, 0.0, zc, params, below=True),
             )
             value -= below
             if below_tail is not None:
