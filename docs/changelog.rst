@@ -191,6 +191,12 @@ v0.35 (unreleased)
   bounds (``rmst_cb``, ``mrl_cb``) take seconds where they took minutes. The
   bounds are the same, but for one of 44 compared: on a fit next to a power law
   the lower end was 6.8% short, with a warning, and is now the region's.
+- **Likelihood-ratio bounds on a regression's quantile are faster (#2043).**
+  ``quantile_cb(method="lr")`` of a proportional hazards, accelerated failure
+  time, proportional odds, accelerated life or distributional model uses the
+  quantile's closed form in its search, where it solved for it numerically at
+  each step: 12 s for 91 s on one truncated fit, 3 s for 39 s on another.
+  Ordinary bounds are the same.
 
 **Fixed.**
 
