@@ -23,6 +23,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.validation import (
     BOUNDS,
+    check_alpha_ci,
     check_option,
     warn_outside_unit_interval,
     warn_past_tested,
@@ -651,6 +652,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         array([[1.15, 1.67],
                [2.36, 3.39]])
         """
+        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         if name in (
             self.parameter_names

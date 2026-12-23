@@ -465,6 +465,17 @@ _LR_OFFSET_STARTS = (0.1, 0.5, 0.75)
 #: that search finds must be to be taken.
 _LR_FURTHER = 1e-7
 
+#: The gaps to the first failure, in ranges of the data, that a bound not
+#: confirmed is searched for again from, along the family's ridge
+#: (``FarFitSearch._along_the_ridge``).
+_LR_RIDGE_GAPS = (1.0, 16.0)
+
+#: How far past the critical value a point found there may be, as the
+#: searches allow (``settle`` takes it onto the boundary), and at how many
+#: points the way to it from the fit is read.
+_LR_RIDGE_NOISE = 1e-6
+_LR_RIDGE_POINTS = 32
+
 
 class FarFitSearch(EdgeStartSearch):
     """``EdgeStartSearch``, which for an offset fit that ran far below the
@@ -491,9 +502,28 @@ class FarFitSearch(EdgeStartSearch):
             self._along_the_offset(-1.0, first[0]),
             self._along_the_offset(1.0, first[1]),
         )
-        start = None
-        if onp.array_equal(self.u_hat, self._u_fit()):
-            start = self.model._lr_near_start(self.free, self.crit)
+        if not onp.array_equal(self.u_hat, self._u_fit()):
+            return first
+        lower, upper = self._from_near_start(
+            first, want_lower, want_upper, seeds, trace
+        )
+        return (
+            self._along_the_ridge(-1.0, lower),
+            self._along_the_ridge(1.0, upper),
+        )
+
+    def _from_near_start(
+        self,
+        first: tuple[float, float],
+        want_lower: bool,
+        want_upper: bool,
+        seeds: list[list[npt.NDArray]],
+        trace: list[npt.NDArray] | None,
+    ) -> tuple[float, float]:
+        """``first``, the bounds searched for from the fit, or on each side
+        the further one searched for from the point near the data
+        (``_lr_near_start``), where the fit has one."""
+        start = self.model._lr_near_start(self.free, self.crit)
         if start is None:
             return first
         again = type(self)(
@@ -588,6 +618,102 @@ class FarFitSearch(EdgeStartSearch):
         best = self.settle(side, best)
         if side_confirmed(self, side, best):
             self.unsettled_sides.discard(side)
+        return best
+
+    def _along_the_ridge(self, side: float, answer: float) -> float:
+        """``answer``, the bound on ``side``, or the one found with the
+        family's place, its spread and the log of the offset's gap moved
+        (``_RIDGES``), where the check after the search confirms that one
+        and did not confirm the answer; otherwise the answer as it is.
+
+        With the offset well below the data the scale and the shape follow
+        it along a narrow ridge, on which the likelihood is nearly level.
+        In the parameters' own coordinates the searches creep along it, and
+        stop short of the region's extreme or run past where it is: a
+        LogNormal's 99% lower bound on a quantile was 28.06107, found with
+        the offset 370,000 ranges of the data below them, where the region
+        reaches 28.06068 at 3.9 ranges. In the place and the spread the
+        region is round."""
+        from surpyval._likelihood_ratio.check import side_confirmed
+
+        model = self.model
+        at, core = model._gamma_idx, list(model._core_idx)
+        ridge = _RIDGES.get(model.dist.name)
+        if (
+            side not in self.unsettled_sides
+            or not onp.isfinite(answer)
+            or ridge is None
+            or not {at, *core} <= set(self.free)
+        ):
+            return answer
+        to_size, from_size, _ = ridge
+        fit = onp.array(self.theta_of(self.u_hat), dtype=float)
+        size, spread = to_size(*fit[core])
+        place = float(fit[at]) + size
+        hi = float(model._bounds[at][1])
+        x = onp.asarray(model.surv_data.x, dtype=float)
+        width = float(onp.ptp(x[onp.isfinite(x)]))
+        gap_hat = (hi - float(fit[at])) / width if width > 0 else 0.0
+        if not gap_hat > 0:
+            return answer
+        moved = [self.free.index(i) for i in (*core, at)]
+        others = [k for k in range(len(self.free)) if k not in moved]
+
+        def to_u(z: npt.NDArray) -> npt.NDArray:
+            offset = hi - width * onp.exp(z[2])
+            values = [
+                *from_size(
+                    place + spread * z[0] - offset, spread * onp.exp(z[1])
+                ),
+                offset,
+            ]
+            u = onp.array(self.u_hat, dtype=float)
+            for k, value in zip(moved, values, strict=True):
+                u[k] = self.free_coords[k].to_u(value)
+            u[others] += z[3:]
+            return model._lr_start(u, self.box)
+
+        z_hat = onp.zeros(3 + len(others))
+        z_hat[2] = onp.log(gap_hat)
+        most = self.crit + _LR_RIDGE_NOISE
+
+        def joined(z: npt.NDArray) -> bool:
+            # (``joined`` of the search, along the ridge, not across it)
+            return all(
+                self.dev_u(to_u(z_hat + f * (z - z_hat))) <= most
+                for f in onp.linspace(0.0, 1.0, _LR_RIDGE_POINTS + 1)
+            )
+
+        best, best_u = answer, None
+        for gap in _LR_RIDGE_GAPS:
+            start = z_hat.copy()
+            start[2] = onp.log(gap)
+            with onp.errstate(all="ignore"), ignoring_warnings():
+                found = minimize(
+                    lambda z: -side * self.psi_u(to_u(z)),
+                    start,
+                    method="SLSQP",
+                    constraints=[
+                        {
+                            "type": "ineq",
+                            "fun": lambda z: self.crit - self.dev_u(to_u(z)),
+                        }
+                    ],
+                    options={"ftol": 1e-14, "maxiter": 100},
+                )
+                u = to_u(found.x)
+                psi = self.psi_u(u)
+                if side * (psi - best) > 0 and joined(found.x):
+                    best, best_u = psi, u
+        if best_u is None:
+            return answer
+        self.known.append((best, best_u))
+        best = self.settle(side, best)
+        if not (
+            side * (best - answer) > 0 and side_confirmed(self, side, best)
+        ):
+            return answer
+        self.unsettled_sides.discard(side)
         return best
 
     def _u_fit(self) -> npt.NDArray:
@@ -2189,6 +2315,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         check_option("bound", bound, BOUNDS)
         check_option("on", on, CB_ON)
+        asked = alpha_ci, bound
         alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
         if self._lr_corner(crit):
@@ -2201,10 +2328,16 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if on == "df":
             # (the density is the share times the lives' own)
             return out
-        return self._lr_with_whole_share(out, t, on, alpha_ci, bound)
+        return self._lr_with_whole_share(out, t, on, alpha_ci, bound, asked)
 
     def _lr_with_whole_share(
-        self, out: npt.NDArray, t: Any, on: str, alpha_ci: float, bound: str
+        self,
+        out: npt.NDArray,
+        t: Any,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        asked: tuple[float, str],
     ) -> npt.NDArray:
         """The band ``out`` taken out to the one with a limited share of 1,
         where that is within the level.
@@ -2214,7 +2347,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         bound of 4.5e-10 was 1.45e-9. The models with ``p`` = 1 are those
         without a limited share, whose own band at what their best fit
         leaves of the critical value is the region's there. Asked only of
-        times at which their survival is small enough for it to show."""
+        times at which their survival is small enough for it to show. An end
+        of theirs that is not confirmed is taken where it is further out, and
+        warned of, at the level and side ``asked``."""
         whole = self._lr_whole_share()
         crit = critical_value(alpha_ci, bound)
         if whole is None or not whole[1] < crit:
@@ -2245,15 +2380,22 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         found = onp.reshape(found, (int(small.sum()), -1))
         signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(bound, (1.0,))
         moved = False
+        short: set[float] = set()
         for k, sign in enumerate(signs):
             a, b = rows[small, k], found[:, k]
             with np.errstate(invalid="ignore"):
                 further = sign * (b - a) > _LR_MOVED * onp.abs(a)
-            further &= ~onp.isin(
-                onp.arange(a.size), [i for i, side in unsure if side == sign]
-            )
+            short |= {
+                float(t[small][i])
+                for i, side in unsure
+                if side == sign and further[i]
+            }
             rows[small, k] = onp.where(further, b, a)
             moved = moved or bool(further.any())
+        if short:
+            warn_unsettled(
+                f"at t = {sorted(short)}", *asked, self._lr_instead()
+            )
         return ends if moved else out
 
     def _summary_with_whole_share(
