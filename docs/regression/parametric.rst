@@ -155,10 +155,13 @@ when everything does. If the covariate term alone can account for every
 earlier failure (some coefficients give a positive :math:`\beta'Z` at each),
 the log-likelihood then rises without limit, as the log of the baseline's
 hazard at the last failure. The same is known of a three-parameter Weibull
-whose threshold nears the first failure (Smith, 1985). It happens on the
-Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and Gompertz baselines;
-the Exponential's hazard is constant, and cannot. The other baselines
-``AH(dist)`` takes, one of your own included, are not checked for it.
+whose threshold nears the first failure (Smith, 1985). It happens on every
+baseline SurPyval has of two parameters or more. An Exponential's hazard is
+constant and a Rayleigh's a line, and cannot be squeezed so. A distribution of
+your own (``CustomDistribution``) and a ``Beta4`` are not checked for it. A
+multi-state model whose transitions are fitted together (moves known to lie
+between two times, right-truncated units, visits) is checked on its joint
+likelihood, except for visits on the reset clock.
 
 How remote the higher values are depends on the size of the sample: in
 simulations of complete data on a Weibull baseline of shape 2, the shape had
@@ -168,7 +171,7 @@ the likelihood to be above the fit's.
 To be rid of it, hold the parameter that runs off (``fixed={'beta': value}``
 on a Weibull, ``{'sigma': value}`` on a LogNormal, Normal, Gumbel or
 Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
-Gompertz), or fit a proportional hazards model, whose covariates cannot
+Gompertz, ``{'beta': value}`` on a LogLogistic), or fit a proportional hazards model, whose covariates cannot
 account for a failure where the baseline's hazard is 0.
 
 Likelihood-ratio bounds are offered on an Exponential baseline alone

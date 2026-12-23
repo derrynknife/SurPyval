@@ -443,6 +443,13 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 joint = _truncation.flag_boundary(
                     joint, data, cls._row_hazard(Z), _lows(fitters), lik.neg_ll
                 )
+            if cls._regression:
+                from surpyval.multistate._ridge import flag_ridge, spell_moves
+
+                rows = np.asarray(Z, dtype=float)
+                joint = flag_ridge(
+                    joint, spell_moves(data, rows, clock), lik.neg_ll
+                )
             models = dict(zip(data.tm.transitions, joint.models))
         else:
             models = cls._fit_transitions(data, Z, fitters, clock)

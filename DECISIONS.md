@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### More additive hazards fits on a likelihood with no highest point (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The baselines judged are now also LogLogistic, GumbelLEV, InverseGaussian, BirnbaumSaunders, Beta, ExpoWeibull, GeneralizedGamma and GeneralizedF (`RIDGE_PATHS`). This closes the `gap` row of "An additive hazards likelihood unbounded at the last failure" (22 Dec 2026). A family of three or four parameters is judged on the path of a member of two (a Weibull, a LogLogistic). Beta4, whose support is fitted, and a user's own distribution are still not judged. | coordinator; proposed (the paths) | Each concentrates at one time as the seven did, by the same rule on the data. | done |
+| A multi-state model fitted jointly (interval-censored moves, right truncation, visits with exactly timed moves) is judged by reading its own likelihood at two points on the way to the limit: it has no highest point where it rises between them as the log of the baseline's hazard does (`multistate/_ridge.py`). Visits on the reset clock are not judged, as the time a unit entered its state is not known. | proposed | The transitions share factors, so the limit cannot be written out for one of them. A rise that is seen is proof; one that is missed leaves `"verified"`, as before. | done |
+| The covariance and the Wald bounds of a competing-risks or multi-state model say nothing of a cause at a local maximum, whatever the others reached. | maintainer (22 Dec 2026: the printed model says it, and nothing warns) | A single fit's say nothing either. | closed (23 Dec 2026) |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |
