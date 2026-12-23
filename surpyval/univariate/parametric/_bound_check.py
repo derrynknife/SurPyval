@@ -86,9 +86,9 @@ WITHIN = 1e-3
 #: short by.
 PAST = 1e-5
 
-#: A function's bound below this is 0, as near as a double can hold it: no
-#: parameters the refit takes bring the function there.
-NEXT_TO_0 = 1e-300
+#: A function's bound below this is 0, as near as a double can hold it
+#: (the smallest normal one is 2.2e-308, where a search for 0 stops).
+NEXT_TO_0 = 1e-307
 
 #: What each status says (``BoundCheck.verdicts``), in the user's words.
 VERDICTS = {

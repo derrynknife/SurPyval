@@ -407,13 +407,21 @@ def test_a_function_that_is_0_past_the_data_is_not_held(weibull):
 
 
 def test_a_bound_at_the_smallest_double_is_0(weibull, monkeypatch):
-    # No parameters the refit takes bring sf there: a lower bound of it is
-    # the end of its space, as 0 is, and an upper one cannot be held
+    # A search for 0 stops there: a lower bound of it is the end of its
+    # space, as 0 is, and an upper one cannot be held
     _plant(monkeypatch, weibull, "sf", [2.3e-308, 2.3e-308])
     check = weibull.bound_check(8.0, on="sf")
     assert check.status == ["open", "not held"], check
     assert np.isnan(check.drop).all()
     assert check.held[0] == 2.3e-308
+
+
+def test_a_bound_just_above_the_smallest_doubles_is_held():
+    # The upper bound is 1.004e-304, the lower 0
+    x = 10 * np.random.default_rng(1).weibull(2, 40)
+    check = surv.Exponential.fit(x).bound_check(9609.91223514023, on="sf")
+    assert 0 < check.held[1] < 1e-303
+    assert check.status == ["open", "agrees"], check
 
 
 def test_an_end_on_the_data_is_open():
