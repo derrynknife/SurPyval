@@ -405,9 +405,9 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         }
 
     #: The budget of the searches from inside the region
-    #: (``InsideSearches``): about a minute. On random samples the region
-    #: took up to 50,000 and a side up to 107,000.
-    _LR_INSIDE_BUDGET = 120_000
+    #: (``InsideSearches``): two minutes or so. On eight random samples the
+    #: region took up to 62,000 and a side up to 125,000.
+    _LR_INSIDE_BUDGET = 160_000
 
     #: The largest ratio of the limit's two rates that ``_lr_inside``
     #: starts from.
