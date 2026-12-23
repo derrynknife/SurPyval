@@ -745,6 +745,7 @@ class BayesianCompetingRisks(SerialisableMixin):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided adds a last ``[lower, upper]`` axis.
         """
+        check_alpha_ci(alpha_ci)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("on", on, _CRI_ON)
         levels = _levels(alpha_ci, bound)
@@ -777,6 +778,7 @@ class BayesianCompetingRisks(SerialisableMixin):
         any cause, over the joint draws. ``point=True`` gives its
         posterior median, the best single guess at the B-life.
         """
+        check_alpha_ci(alpha_ci)
         u = np.atleast_1d(np.asarray(p, dtype=float)).ravel()
         levels = [0.5] if point else _levels(alpha_ci, bound)
         outside = warn_outside_unit_interval(u)
@@ -804,6 +806,7 @@ class BayesianCompetingRisks(SerialisableMixin):
     ) -> npt.NDArray:
         """A credible interval for a parameter of one cause's
         distribution."""
+        check_alpha_ci(alpha_ci)
         self._check_event(event)
         return np.asarray(
             self.models[event].param_cri(name, alpha_ci, bound), dtype=float
@@ -814,6 +817,7 @@ class BayesianCompetingRisks(SerialisableMixin):
     def summary(self, alpha_ci: float = 0.05) -> str:
         """Each cause's fit in words, one after another (with the causes
         fitted together, each cause's marginal posterior)."""
+        check_alpha_ci(alpha_ci)
         if self.joint:
             return self._joint_summary(alpha_ci)
         return "\n\n".join(

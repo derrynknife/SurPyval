@@ -24,6 +24,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    one_value_per_row,
 )
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
@@ -847,6 +848,9 @@ class ParametricRegressionModel(
         """
         Zp = prepare_Z(Z, self.feature_names, self._model_spec)
         self._check_covariate_width(Zp)
+        if self._is_linear_predictor():
+            # (every function reads several values as rows, as qf does)
+            return one_value_per_row(Zp, self._n_covariates())
         return Zp
 
     def _check_covariate_width(self, Z: Any) -> None:
@@ -1941,7 +1945,7 @@ class ParametricRegressionModel(
             u = np.tile(u, shape[0])
             rows = np.repeat(rows, shape[1], axis=0)
         else:
-            check_paired_rows(u.size, rows.shape[0])
+            check_paired_rows(u.size, rows.shape[0], at="probability")
             size = max(u.size, rows.shape[0])
             u = np.broadcast_to(u, (size,))
             rows = np.broadcast_to(rows, (size, rows.shape[1]))
@@ -2312,6 +2316,7 @@ class ParametricRegressionModel(
         >>> check.truth.round(3)
         array([0.61])
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.parametric._coverage_check import (
             coverage_check,
         )
@@ -2480,6 +2485,7 @@ class ParametricRegressionModel(
         >>> check.held.round(2), check.drop.round(4)
         (array([ 4.6 , 11.26]), array([3.8415, 3.8415]))
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.parametric._bound_check import bound_check
 
         return bound_check(

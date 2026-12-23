@@ -43,6 +43,7 @@ from surpyval.utils.dataframe import (
     exact_or_range_frame,
     frame_column,
 )
+from surpyval.utils.shapes import one_value_per_row
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -266,7 +267,9 @@ class LinearPredictorMixin:
         Zp = prepare_Z(Z, self.feature_names, self._model_spec)
         if self._CHECKS_WIDTH:
             # One value per coefficient, said so (#657)
-            check_covariate_width(Zp, list(getattr(self, "parameter_names")))
+            names = list(getattr(self, "parameter_names"))
+            check_covariate_width(Zp, names)
+            return one_value_per_row(Zp, len(names))
         return Zp
 
     def _log_risk(self, Z: npt.NDArray) -> npt.NDArray:
@@ -487,7 +490,9 @@ def design_matrix_from_df(
             if text is None:
                 raise
             raise text from error
-        joined = _joined_text(model_matrix, model_spec, df)
+        joined = _joined_text(model_matrix, model_spec, df) or _unread_text(
+            model_spec, df
+        )
         if joined is not None:
             raise _text_not_computed(*joined)
         return Z, list(model_matrix.columns), model_spec
@@ -797,7 +802,9 @@ def _formula_rows(model_spec: Any, Z: pd.DataFrame) -> npt.NDArray:
         model_matrix, spec = formula_model_matrix(model_spec, rows)
         materialised = True
         out = np.asarray(drop_intercept(model_matrix), dtype=float)
-        joined.append(_joined_text(model_matrix, spec, rows))
+        joined.append(
+            _joined_text(model_matrix, spec, rows) or _unread_text(spec, rows)
+        )
         return out
 
     joined: list[tuple[str, dict[str, str], str] | None] = []
@@ -911,6 +918,61 @@ def _joined_text(
     return None
 
 
+def _unread_text(
+    model_spec: Any, df: pd.DataFrame
+) -> tuple[str, dict[str, str], str] | None:
+    """The first term of a formula that compares text with a number, as
+    :func:`_joined_text` gives one that joins it; ``None`` if there is none.
+
+    ``dose == 4`` of the text ``"4"`` is false, at every row, and nothing
+    fails. Such a term gives the same whatever the text is, and something
+    else with the numbers that the text spells. One that looks at the text
+    (``dose == "4"``) changes with it, or gives the same with the numbers.
+    """
+    df = df.reset_index(drop=True)
+    for term, _, _ in model_spec.structure:
+        if not any(
+            f.eval_method is Factor.EvalMethod.PYTHON for f in term.factors
+        ):
+            continue
+        columns = _text_columns([str(f.expr) for f in term.factors], df)
+        # (the value kept is one that spells no number, if there is one)
+        if not columns or not all(map(_spells_number, columns.values())):
+            continue
+        rows = df.dropna(subset=list(columns))
+        frames = (
+            rows,
+            rows.assign(**{c: rows[c].astype(str) + _MARK for c in columns}),
+            rows.assign(**{c: rows[c].astype(float) for c in columns}),
+        )
+        try:
+            with ignoring_warnings():
+                given, other, meant = (
+                    Formula([term])
+                    .get_model_matrix(frame)
+                    .astype(float)
+                    .reindex(rows.index)
+                    for frame in frames
+                )
+        except Exception:
+            continue
+        if not given.equals(other) or given.shape != meant.shape:
+            continue
+        moved = np.flatnonzero(
+            ~np.isclose(given, meant, rtol=0, atol=0, equal_nan=True).all(1)
+        )
+        if len(moved):
+            first = next(iter(columns))
+            columns[first] = str(rows[first].iloc[moved[0]])
+            return (
+                str(term),
+                columns,
+                f"it compares text with a number, and {columns[first]!r} is "
+                "equal to none",
+            )
+    return None
+
+
 # Ends the text of a number in _joins: below every digit, so that marked
 # text sorts as it did
 _MARK = "\x1f"
@@ -991,15 +1053,19 @@ def _refuse_numbers_for_categories(model_spec: Any, Z: pd.DataFrame) -> None:
 
 
 def _columns_named(expressions: list[str], df: pd.DataFrame) -> list[str]:
-    """The columns of ``df`` that ``expressions`` name."""
+    """The columns of ``df`` that ``expressions`` name. (A name in
+    backticks, ``my dose``, is that column and not one called ``dose``.)"""
+    text = " ".join(expressions)
+    quoted = set(re.findall(r"`([^`]*)`", text))
+    bare = re.sub(r"`[^`]*`", " ", text)
     return [
         column
         for column in df.columns
         if isinstance(column, str)
         and df[column].ndim == 1
-        and any(
-            re.search(rf"(?<![\w.]){re.escape(column)}(?!\w)", e)
-            for e in expressions
+        and (
+            column in quoted
+            or re.search(rf"(?<![\w.]){re.escape(column)}(?!\w)", bare)
         )
     ]
 
