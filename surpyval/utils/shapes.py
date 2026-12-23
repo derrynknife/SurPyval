@@ -28,6 +28,8 @@ from typing import Any, TypeVar
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.warnings import ignoring_warnings
+
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -122,9 +124,14 @@ def flatten_query(
 
     refuse_time_values(x, name)
     arr = numeric_array(x, name)
-    if point_ndim:
+    if point_ndim and arr.shape == (0,):
+        # ``[]``: no points, not one point of no coordinates
+        shape, flat = arr.shape, arr.reshape((0,) * (point_ndim + 1))
+    elif point_ndim:
         shape = arr.shape[: arr.ndim - point_ndim]
-        flat = arr.reshape((-1,) + arr.shape[arr.ndim - point_ndim :])
+        # (not -1, which cannot be worked out with no coordinates)
+        count = int(np.prod(shape))
+        flat = arr.reshape((count,) + arr.shape[arr.ndim - point_ndim :])
     else:
         shape = arr.shape
         flat = arr.reshape(-1)
@@ -211,14 +218,47 @@ def keeps_query_shape(
                     f"{method.__name__}({point})."
                 )
             flat, restore = flatten_query(x, point_ndim, name)
-            if kwargs.get("grid"):
-                # A row-by-time grid: the points are on the last axis.
-                return restore(method(self, flat, *args, **kwargs), axis=-1)
-            return restore(method(self, flat, *args, **kwargs))
+            # A row-by-time grid has its points on the last axis.
+            axis = -1 if kwargs.get("grid") else 0
+
+            if flat.shape[0] == 0:
+
+                def call(points: npt.NDArray) -> Any:
+                    return method(self, points, *args, **kwargs)
+
+                return restore(_of_no_points(call, flat, axis), axis=axis)
+            # (called from here, so that a warning's stacklevel holds)
+            return restore(method(self, flat, *args, **kwargs), axis=axis)
 
         return wrapper  # type: ignore[return-value]
 
     return decorate if method is None else decorate(method)
+
+
+def _of_no_points(
+    call: Callable[[npt.NDArray], Any], none: npt.NDArray, axis: int
+) -> Any:
+    """``call(none)``, the result at no points: an empty array of the
+    shape a result has, with no warning, as there is no value to warn of.
+
+    A method that cannot be evaluated at none (one row of covariates is
+    paired with one time, or bounds are gathered from a list of them) is
+    asked for one missing point instead, and none of its result returned.
+    Its first error stands where that is refused too, or gives a value for
+    each of several covariate rows, which no times cannot be paired with.
+    """
+    with ignoring_warnings():
+        try:
+            return call(none)
+        except (ValueError, IndexError) as error:
+            one = np.full((1,) + (none.shape[1:] or ()), np.nan)
+            try:
+                out = np.asarray(call(one))
+            except Exception:
+                raise error from None
+            if out.ndim == 0 or out.shape[axis] > 1:
+                raise
+            return np.take(out, [], axis=axis)
 
 
 def check_paired_rows(

@@ -140,6 +140,7 @@ from surpyval.univariate.regression._fit_skeleton import (
 )
 from surpyval.univariate.regression._likelihood import regression_neg_ll
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import AT_A_MAXIMUM, quiet_maximum_warnings
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import (
@@ -1460,7 +1461,11 @@ def _refit(ctx: Context, fitter: Any) -> tuple[float, str, str]:
     if b.model._has_center():
         kwargs["center"] = True
     try:
-        with np.errstate(all="ignore"), ignoring_warnings():
+        with (
+            np.errstate(all="ignore"),
+            ignoring_warnings(),
+            quiet_maximum_warnings(),
+        ):
             if b.tvc:
                 # The same rows, as the model's fit_tvc was given them.
                 g = b.model._tvc_fit_rows
@@ -2164,7 +2169,7 @@ def _validate(model: Any) -> None:
             "separating covariate, or choose a baseline that the data "
             "determine, and refit."
         )
-    if model.maximum != "verified":
+    if model.maximum not in AT_A_MAXIMUM:
         raise ValueError(
             "diagnose() needs a fit at a verified maximum of its likelihood "
             "(its tests compare it with larger models), and this one's "
