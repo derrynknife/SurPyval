@@ -111,6 +111,21 @@ v0.35 (unreleased)
   is made of come from formulas for whole arrays, where scipy was asked for a
   point at a time. Log-likelihoods agree to 1e-12 and parameters to about 1e-7,
   the search's own tolerance; fits of complete data are identical.
+- **One value in, one value out, for** ``inv_cif`` **and the parametric
+  competing-risks** ``cif`` **(#2043).** These did not follow the rule every
+  other function does: the result has the query's shape. ``inv_cif`` of one
+  number and one covariate row, on ``ProportionalIntensityHPP`` and
+  ``ProportionalIntensityNHPP``, gives a numpy scalar, where it gave an array
+  of one: code that takes ``[0]`` of it should drop that, or ask with a list.
+  For a column of numbers with as many covariate rows (3 x 1 with 3 rows) it
+  gives 3 x 1, each number paired with its own row as ``cif`` pairs them,
+  where it gave a 3 x 3 table of every number at every row: ask one row at a
+  time for that. ``inv_cif`` of one number on ``CoxLewis``, ``GoelOkumoto``,
+  ``InflectionS``, ``YamadaDelayedS`` and ``RayleighDefects`` gives a numpy
+  scalar, where it gave a 0-d array. ``ParametricCompetingRisks.cif`` of one
+  time gives a numpy scalar, where it gave a Python float. The Bayesian
+  competing-risks ``quantile_cri`` of an empty list gives an empty result,
+  where it raised an error. No time or probability is computed differently.
 
 **Fixed.**
 

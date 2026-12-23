@@ -787,7 +787,8 @@ class BayesianCompetingRisks(SerialisableMixin):
             rows.append(
                 np.asarray(np.quantile(q, levels), dtype=float)[None, :]
             )
-        out = np.concatenate(rows, axis=0)
+        # (no probability asked for: no row, as cri gives for no time)
+        out = np.concatenate([np.empty((0, len(levels))), *rows], axis=0)
         if point or len(levels) == 1:
             return out[:, 0]
         return out
