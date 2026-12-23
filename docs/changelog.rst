@@ -782,6 +782,12 @@ v0.35 (unreleased)
   nonparametric ``cs_cb`` warn of few refits only of a bound they give.
   ``CoxPH`` and ``IntervalCoxPH`` on interval-censored data warn of their
   bootstrap refits on every call, not only the first with a seed.
+- **Limited-failure models: likelihood-ratio lower bounds of** ``cs_cb``
+  **and** ``quantile_cb`` **far in the tail (#2043).** They had the fault that
+  ``cb`` had, above: on one window the bound on ``cs`` was 9.96e-8 where it is
+  1.8e-14, and that on a quantile, at a probability within about 1e-6 of 1,
+  could be infinite where it is finite. Such a call takes up to about 1 s
+  longer, and an ``ExpoWeibull``'s up to about 80 s.
 
 v0.34 (22 December 2026)
 ------------------------
