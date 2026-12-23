@@ -3,16 +3,18 @@ from decimal import Decimal, localcontext
 
 import numpy as np
 import pytest
-from scipy.stats import kendalltau, kstest, spearmanr
+from scipy.stats import kendalltau, kstest, norm, spearmanr
 
 import surpyval as surv
 from surpyval.multivariate import (
+    AMH,
     Clayton,
     Copula,
     Frank,
     Gaussian,
     Gumbel,
     Independence,
+    Joe,
 )
 from surpyval.tests._helpers import WEIBULL_MARGINS
 
@@ -190,6 +192,60 @@ def test_frank_theta_zero_is_independence():
     np.testing.assert_allclose(Frank.cdf(u, v, 0.0), u * v)
     np.testing.assert_allclose(Frank.du(u, v, 0.0), v)
     np.testing.assert_allclose(Frank.pdf(u, v, 0.0), 1.0)
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize(
+    "family, theta",
+    [
+        (Clayton, 0.0),
+        (Clayton, 1e-310),  # (its reciprocal overflows)
+        (Frank, 0.0),
+        (Gumbel, 1.0),
+        (Joe, 1.0),
+        (AMH, 0.0),
+        (Gaussian, 0.0),
+    ],
+)
+def test_every_family_is_independent_at_its_independence(family, theta):
+    """Its functions, and those of the normal scores a vine's likelihood
+    is made of. The Clayton divided by its theta of 0 (a vine's search can
+    round to it): ``ZeroDivisionError``, or nan."""
+    from surpyval.multivariate.parametric.copula import _scores
+
+    u, v = np.meshgrid(
+        [1e-8, 0.01, 0.3, 0.5, 0.9, 1 - 1e-6], [1e-6, 0.2, 0.6, 0.99]
+    )
+    for got, exact in (
+        (family.cdf(u, v, theta), u * v),
+        (family.pdf(u, v, theta), 1.0),
+        (family.du(u, v, theta), v),
+        (family.dv(u, v, theta), u),
+        (family._survival(u, v, theta), (1 - u) * (1 - v)),
+        (family._below_above(u, v, theta), u * (1 - v)),
+        (family._du_upper(u, v, theta), 1 - v),
+        (
+            np.exp(_scores.log_pdf(family, norm.ppf(u), norm.ppf(v), [theta])),
+            1.0,
+        ),
+        (
+            norm.cdf(
+                _scores.second_given_first(
+                    family, norm.ppf(u), norm.ppf(v), [theta]
+                )
+            ),
+            v,
+        ),
+    ):
+        got = np.broadcast_to(np.squeeze(got), u.shape)
+        np.testing.assert_allclose(
+            got, np.broadcast_to(exact, u.shape), rtol=1e-9, atol=1e-13
+        )
+    assert family.kendall_tau(theta) == pytest.approx(0.0, abs=1e-12)
+    assert family.spearman_rho(theta) == pytest.approx(0.0, abs=1e-12)
+    assert family.tail_dependence(theta) == (0.0, 0.0)
+    draws = np.column_stack(family.sample_uv(2000, [theta], random_state=0))
+    assert abs(kendalltau(*draws.T).statistic) < 0.06
 
 
 def _clayton_cdf_exact(u, v, theta):

@@ -651,6 +651,19 @@ def test_a_function_at_time_0_is_known(rows):
     assert len(said) == 1
 
 
+def test_an_upper_bound_of_1_on_ff_cannot_be_short():
+    # It is the most ff can be, as 0 is the least sf can be
+    model = _quietly(RAN_OFF)
+    for on in ("ff", "F"):
+        found, said = _said(
+            lambda: model.cb(20.0, on=on, bound="upper", method="lr")
+        )
+        assert float(found) == 1 and said == [], on
+    # A lower bound of 1 is at the wrong end, and can be
+    found, said = _said(lambda: model.cb(20.0, on="ff", method="lr"))
+    assert found[1] == 1 and len(said) == 1
+
+
 def test_only_the_power_law_is_named_so():
     # Towards the family's other limit (as ``mu`` grows, a Frechet) the
     # bounds are right, or a little short (#2084)
@@ -680,14 +693,19 @@ def test_the_check_refits_the_limit_too():
     assert check.held == pytest.approx([3.8806, 6.88313], rel=1e-4)
 
 
-def test_the_check_says_a_bound_short_of_the_limits_is():
-    # At 80% the bounds end on the piece of the region round the fit, 3.466
-    # to 5.352. The limit alone allows 2.103 to 5.563, as the fit's warning
-    # says it can
+def test_the_check_says_a_bound_short_of_the_limits_is(monkeypatch):
+    # At 80% the bounds ended on the piece of the region round the fit,
+    # 3.466 to 5.352, until they went on over the limit's, which overlaps
+    # it (#2091): it alone allows 2.103 to 5.563
     model = _quietly(X, c=C)
-    check = model.bound_check(
-        0.1, on="quantile", alpha_ci=0.2, values=[2.2, 5.5]
+    ask = dict(on="quantile", alpha_ci=0.2)
+    right = model.bound_check(0.1, **ask)
+    assert right.held == pytest.approx([2.10298, 5.56285], rel=1e-5)
+    assert right.status == ["agrees", "agrees"]
+    monkeypatch.setattr(
+        type(model), "quantile_cb", lambda *a, **k: np.array([3.466, 5.352])
     )
+    check = model.bound_check(0.1, values=[2.2, 5.5], **ask)
     assert check.status[:2] == ["short", "short"]
     assert check.status[2:] == 2 * ["inside, past the bound"]
 

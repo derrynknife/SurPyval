@@ -664,9 +664,12 @@ class FunctionProblem:
         self._surface: _Surface | None = None
         #: The same function of the models the family tends to
         self.limits: list[FunctionProblem] = []
+        #: The parameters of members far from the fit to start from too,
+        #: found when first asked for
+        self.far: Callable[[], list] = list
         #: Whether it is the same whatever the parameters are: a function
         #: of a time before the lives start or after they end
-        #: (:func:`_known_ends`)
+        #: (:func:`_known_ends`), but for a share that was estimated
         self.known = False
 
     @property
@@ -703,10 +706,12 @@ class FunctionProblem:
             raise NotMet
         return best
 
-    def highest(self) -> Refit | None:
+    def highest(self, times: int = 1) -> Refit | None:
         """The likelihood's own maximum with nothing held, or the level it
         rises to on the way to a parameter's infinity, refitted from the
-        model's fit; ``None`` where a refit from it settles on neither."""
+        model's fit; ``None`` where a refit from it settles on neither. One
+        that stops on the way is gone on from while that finds a better, up
+        to ``times`` in all."""
         surface = self.surface
 
         def nothing_held(z: npt.NDArray) -> float:
@@ -718,6 +723,14 @@ class FunctionProblem:
                 nothing_held, surface.start, ITERATIONS, False
             )
             out = surface.settle(nothing_held, out)
+            for _ in range(times - 1):
+                if out.verified:
+                    break
+                more = surface.descend(nothing_held, out.z, ITERATIONS, False)
+                more = surface.settle(nothing_held, more)
+                if not more.neg_ll < out.neg_ll - SETTLED:
+                    break
+                out = more
         return out if out.verified and not surface.on_a_pole(out.z) else None
 
     def hold_wide(self, value: float) -> Refit | None:
@@ -760,6 +773,8 @@ class FunctionProblem:
         yield surface.start, None
         yield from surface.scan(gap)
         yield from surface.around(NEAR)
+        for theta in self.far():
+            yield surface.moved(theta), None
 
     def _follow(self, value: float) -> npt.NDArray | None:
         """The refit followed from the estimate to ``value``: in even
@@ -1013,6 +1028,11 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
         start, end = start + moved_by, end + moved_by
     if model.zi:
         start = 0.0
+        if i_0 not in fixed:
+            # (at 0 itself every function is of the share that fails there)
+            start = float(np.nextafter(0.0, -np.inf))
+    if model.lfp and i_p not in fixed and on in ("sf", "ff", "Hf"):
+        end = np.nan  # (the share that ever fails, from there on)
 
     def other_offsets() -> list:
         """The ordinary fits with the offset held at each of ``OFFSETS``."""

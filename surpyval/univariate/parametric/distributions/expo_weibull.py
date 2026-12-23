@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import functools
 from collections.abc import Callable
 from typing import Any
@@ -569,6 +570,52 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             _NextToALimit.follow(frechet, model, _to_the_frechet)
             out.append(LimitFit(frechet, (2, 1.0), ((0, -1.0), (1, -1.0))))
         return out
+
+    def _lr_second_range(
+        self, model: Any, ask: Callable, crit: float
+    ) -> npt.NDArray | None:
+        """The ranges (rows of ``[lower, upper]``) of functions of a fitted
+        ``model`` over the part of the region at ``crit`` that is near the
+        power law and not joined to the estimate's in the parameters;
+        ``None`` where there is none. ``ask(searches, crit)`` gives a
+        limit's bounds.
+
+        On few lives the level can allow the power law and the members
+        next to it, and none of those between them and the fit (#2091).
+        Each row is one range, with no value in it rejected. The power
+        law's own region is convex (without truncation its log-likelihood
+        is concave in ``(c, c log b)``), so a function takes every value
+        between its ends there. An end that a member takes is joined to
+        the limit's fit by a straight path tried at ``_CLOSE`` places,
+        each in the region: the likelihood along it is smooth on the scale
+        of its whole length."""
+        from surpyval._likelihood_ratio.search import LimitFit
+
+        if (
+            model.maximum == "no finite maximum"
+            or onp.isfinite(onp.asarray(model.surv_data.t, dtype=float)).any()
+        ):
+            return None
+        searches = model._lr_searches()
+        if searches._lr_leaves_fit_out(crit):
+            return None
+        law: list[LimitFit] = [
+            fit for fit in searches._lr_limit_fits() if fit.path == (1, 1.0)
+        ]
+        if not law:
+            return None
+        near = law[0].model._lr_searches()
+        deviance = max(
+            2.0 * (near._lr_reference_nll() - searches._lr_reference_nll()),
+            0.0,
+        )
+        if (
+            not deviance < crit
+            or searches._lr_limit_deviance(law[0], crit) is not None
+        ):
+            return None
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            return onp.asarray(ask(near.closely(), crit - deviance), float)
 
     def _lr_inside(
         self, neg_ll: Any, limits: list, most: float
@@ -1569,6 +1616,26 @@ def _to_the_power_law(limit: npt.NDArray, v: npt.NDArray) -> npt.NDArray:
     return onp.array([end * onp.exp(v[1] / beta), beta, v[2]])
 
 
+class _LimitAndMember:
+    """A limit's fitted model, as ``_NextToALimit`` gives it to be asked
+    for functions: it answers everything as the ``limit`` does, but that
+    each list of functions of the parameters (``Parametric``'s methods
+    named ``..._plain_fns``) comes with the ``member`` family's own, in
+    pairs."""
+
+    def __init__(self, limit: Any, member: Any) -> None:
+        self._limit, self._member = limit, member
+
+    def __getattr__(self, name: str) -> Any:
+        if name in ("_limit", "_member"):  # (not set yet: a copy)
+            raise AttributeError(name)
+        own = getattr(self._limit, name)
+        if not name.endswith("_plain_fns"):
+            return own
+        members = getattr(self._member, name)
+        return lambda *args: list(zip(own(*args), members(*args)))
+
+
 class _NextToALimit:
     """The likelihood-ratio searches of a limit of the ExpoWeibull
     (``limit``'s own, ``ParametricSearches``), whose bounds on a function
@@ -1595,6 +1662,9 @@ class _NextToALimit:
     }
     #: The most times it is started again from its own answer.
     _AGAIN = 6
+    #: At how many places the way to an answer is tried, and at how many
+    #: where a bound is taken out over it (``closely``).
+    _TRIED, _CLOSE = 9, 64
     #: An end is given this much (of its log, or its logit) short of the
     #: member's, so that one the family's search has found stays as it is.
     _HAIR = 1e-7
@@ -1608,6 +1678,14 @@ class _NextToALimit:
         self._own = ParametricSearches(limit)
         self._family = family
         self._place = place
+        self._tried = self._TRIED
+
+    def closely(self) -> _NextToALimit:
+        """These searches, with the way to each answer tried at more
+        places."""
+        out = copy.copy(self)
+        out._tried = self._CLOSE
+        return out
 
     @classmethod
     def follow(cls, limit: Any, family: Any, place: Callable) -> None:
@@ -1616,22 +1694,14 @@ class _NextToALimit:
         limit.__dict__["_lr_searches_kept"] = cls(limit, family, place)
 
     def __getattr__(self, name: str) -> Any:
+        if name.startswith("__") or "_own" not in self.__dict__:
+            raise AttributeError(name)
         return getattr(self.__dict__["_own"], name)
 
     @property
     def model(self) -> Any:
         """What a function's bounds are asked for with (``limit_fns``)."""
-        return self
-
-    def _lr_plain_fns(self, kind: str, args: Any) -> list:
-        """The functions of the limit's parameters, each with the same
-        function of the member's."""
-        return list(
-            zip(
-                self._limit._lr_plain_fns(kind, args),
-                self._family._lr_plain_fns(kind, args),
-            )
-        )
+        return _LimitAndMember(self._limit, self._family)
 
     def _cb_lr_at(
         self,
@@ -1757,6 +1827,7 @@ class _NextToALimit:
         limit = onp.asarray(self._limit.params, dtype=float)
         neg_ll = self._family._lr_searches()._lr_raw_neg_ll
         first, second, places = self._STARTS[self._place]
+        tried = self._tried
 
         def member(z: npt.NDArray) -> npt.NDArray:
             # (the search moves the log of w)
@@ -1776,7 +1847,7 @@ class _NextToALimit:
             limit for their parameters to be doubles."""
             if not (onp.isfinite(z).all() and room(z) >= -1e-8):
                 return False
-            for share in onp.linspace(0.1, 0.9, 9):
+            for share in onp.arange(1, tried + 1) / (tried + 1.0):
                 at = onp.array(
                     [
                         first + share * (z[0] - first),
