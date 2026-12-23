@@ -187,7 +187,11 @@ class LeanLikelihood:
         if not self._has_r:
             return 0.0
         xs = self._censored(self._x_r, gamma)
-        if self.lfp:
+        if self.zi and np.any(self._x_r < 0):
+            # (the mass at 0 is still ahead of a unit seen before 0)
+            F = self.dist.ff(xs, *dp)
+            terms = anp.log1p(-(f0 * (self._x_r >= 0) + (p - f0) * F))
+        elif self.lfp:
             terms = anp.log((1 - p) + (p - f0) * self.dist.sf(xs, *dp))
         elif self.zi:
             terms = anp.log1p(-f0) + self.dist.log_sf(xs, *dp)
@@ -200,7 +204,8 @@ class LeanLikelihood:
             return 0.0
         xs = self._censored(self._x_l, gamma)
         if self.zi:
-            terms = anp.log(f0 + (p - f0) * self.dist.ff(xs, *dp))
+            mass = f0 * (self._x_l >= 0)
+            terms = anp.log(mass + (p - f0) * self.dist.ff(xs, *dp))
         elif self.lfp:
             terms = self.dist.log_ff(xs, *dp) + anp.log(p)
         else:
@@ -430,7 +435,9 @@ def _distribution_prior_gradient(p: Any, t: Transform) -> Callable:
             return out
         log_s = model.dist.log_sf(theta - gamma, *params)
         if lfp_p != 1 or zero != 0:
-            log_s = anp.log(1 - lfp_p + (lfp_p - zero) * anp.exp(log_s))
+            # (before 0 the mass there is among the survivors)
+            ahead = 1 - lfp_p + zero * (getval(theta) < 0)
+            log_s = anp.log(ahead + (lfp_p - zero) * anp.exp(log_s))
         return out + (hr - 1) * log_s
 
     return log_density
@@ -735,16 +742,22 @@ def _quantity(dist: Any, spec: tuple, theta: dict) -> Any:
     if kind == "param":
         return theta[spec[1]]
     if kind == "q":
-        u = (spec[1] - f0) / (lfp - f0)
+        early = 0.0
+        if getval(f0) > 0 and getval(gamma) < 0:
+            early = (lfp - f0) * dist.ff(-gamma, *dp)
+        mass = f0 if spec[1] >= getval(early) else 0.0
+        u = (spec[1] - mass) / (lfp - f0)
         return gamma + dist.qf(u, *dp)
     s0 = getattr(dist, "support", (-np.inf, np.inf))[0]
     below = float(spec[1] - getval(gamma)) < s0
     if kind == "R":
         sf = 1.0 if below else dist.sf(spec[1] - gamma, *dp)
+        if spec[1] < 0:
+            return 1 - (lfp - f0) * (1 - sf)
         return 1 - lfp + (lfp - f0) * sf
     if kind == "F":
         ff = 0.0 if below else dist.ff(spec[1] - gamma, *dp)
-        return f0 + (lfp - f0) * ff
+        return f0 * (spec[1] >= 0) + (lfp - f0) * ff
     if kind == "mean":
         return gamma + lfp * dist.mean(*dp)
     raise ValueError(f"Unknown quantity {spec!r}.")

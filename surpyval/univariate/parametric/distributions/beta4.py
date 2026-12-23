@@ -103,7 +103,10 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        shapes, which leaves the fitted curve in place. The Wald bounds on
        its functions (``cb``, ``quantile_cb``, ``mean_cb``) covered 0.90
        to 0.96: use those. Its likelihood-ratio bounds on the parameters
-       were not studied. On a fit with no finite maximum (an end run onto
+       were not studied; the interval on an end of the support stops at
+       its extreme observation.
+
+       On a fit with no finite maximum (an end run onto
        its extreme observation) every bound is refused, whatever its
        ``method=`` (Wald, the default, likelihood-ratio, bootstrap or
        BCa), and ``likelihood_contour`` too: the fit is where the search
@@ -111,11 +114,20 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        (#1862). A plot of it draws no band. Refit with ``how="MPS"`` and
        use its bootstrap bounds, or fix the ends where they are known.
 
-       A likelihood-ratio bound can be short of its region, where the data
-       are interval-censored or allow a shape below 1 (#1872). Each one says
-       so unless both ends are held. ``bound_check`` can show that one is
-       short; it cannot confirm that one is not, and does not say so.
-       Compare with ``method="bootstrap"``.
+       A fit with a maximum can still have a likelihood-ratio region that
+       reaches an extreme observation, where the likelihood is unbounded.
+       The bounds that this concerns warn (#1872): each is then over the
+       fits on the estimate's side of that place, and the degenerate ones
+       are left out. Hold the ends if you know them, or use ``how="MPS"``
+       and its bootstrap bounds. On truncated data the searches do not
+       have this: the interval on an end can run past its observation, to
+       infinity.
+
+       Any other can still be short of its region, above all where the data
+       are interval-censored (#1872), and says so unless both ends are held.
+       ``bound_check`` can show that one is short; it cannot confirm that
+       one is not, and does not say so. Compare with
+       ``method="bootstrap"``.
     """
 
     # The Parameters entries the method docstrings below repeat. Edit them
@@ -134,6 +146,120 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
     # How the parameters move with the time (rescale_time): alpha and beta have
     # no unit; the ends a and b are times.
     _time_roles = ("shape", "shape", "time", "time")
+
+    #: What the likelihood-ratio interval on a parameter says where its
+    #: profile ran up to where the likelihood is unbounded
+    #: (``ParametricSearches._lr_side_warnings``).
+    _lr_unbounded = (
+        "The likelihood is unbounded where an end of the support meets its "
+        "extreme observation with a shape below 1 (Smith 1985), and the "
+        "profile ran there; fix the ends with fixed={'a': value, "
+        "'b': value} for a bound from a maximum, or fit with how='MPS' and "
+        "use its bootstrap bounds."
+    )
+
+    @staticmethod
+    def _lr_rounding(params: Any) -> float:
+        """About what rounding moves one observation's log-likelihood
+        (``ParametricProblem.full_neg_ll``): the shapes times the rounding
+        of its place in the support, ``(x - a) / (b - a)``. As an end of the
+        support runs off, to the gamma or the Normal that the family tends
+        to, its shape grows without limit."""
+        return 4.0 * float(np.finfo(float).eps) * float(params[0] + params[1])
+
+    @staticmethod
+    def _lr_far_neg_ll(
+        data: SurpyvalData, idx: int, value: float, near: float
+    ) -> float:
+        """The least negative log-likelihood with parameter ``idx`` held at
+        ``value`` and the end of the support on the other side at
+        infinity: with ``alpha`` or ``a`` held, ``b`` and ``beta`` there,
+        where the family is a gamma of shape ``alpha`` that starts at
+        ``a``; with ``beta`` or ``b`` held, that gamma reflected. The
+        members near it have shapes too large for double precision
+        (``_lr_rounding``). ``near`` is the least distance of the end
+        that stays from its extreme time. ``inf`` for truncated data, and
+        for a shape that rounding would decide here too."""
+        from scipy.optimize import minimize
+        from scipy.special import gammainc, gammaincc, gammaln
+
+        no_shape = idx < 2 and not 1e-300 < value < 1e300
+        if no_shape or np.any(np.isfinite(data.t)) or np.isinf(value):
+            return np.inf
+        flip = idx in (1, 3)
+        sign = -1.0 if flip else 1.0
+        exact, below, above = data.x_o, data.x_l, data.x_r
+        n_below, n_above = data.n_l, data.n_r
+        first, second = data.x_il, data.x_ir
+        if flip:
+            below, above, n_below, n_above = above, below, n_above, n_below
+            first, second = second, first
+        exact, below, above = sign * exact, sign * below, sign * above
+        first, second = sign * first, sign * second
+        times = np.concatenate([exact, below, above, first, second])
+        failed_by = np.concatenate([exact, below, second])
+        start = float(np.min(failed_by))
+        middle, spread = float(np.mean(times)), float(np.std(times))
+        if not spread > 0:
+            return np.inf
+
+        def neg_ll(v: npt.NDArray) -> float:
+            # (the mean, and the end or the shape: with the scale in place
+            # of the mean they are all but one at a large shape)
+            mean = middle + spread * v[1]
+            if idx < 2:
+                shape, end = value, start - near - np.exp(v[0])
+            else:
+                shape, end = np.exp(v[0]), sign * value
+            scale = (mean - end) / shape
+            if not scale > 0:
+                return np.inf
+            if not 4.0 * np.finfo(float).eps * shape * data.n.sum() < 1e-7:
+                return np.inf
+            y = (exact - end) / scale
+            out = np.sum(
+                data.n_o
+                * (
+                    (shape - 1.0) * np.log(y)
+                    - y
+                    - gammaln(shape)
+                    - np.log(scale)
+                )
+            )
+
+            def at(x: npt.NDArray) -> npt.NDArray:
+                return np.maximum((x - end) / scale, 0.0)
+
+            out += np.sum(n_below * np.log(gammainc(shape, at(below))))
+            out += np.sum(n_above * np.log(gammaincc(shape, at(above))))
+            lo, hi = at(first), at(second)
+            inside = np.where(
+                lo > shape,
+                gammaincc(shape, lo) - gammaincc(shape, hi),
+                gammainc(shape, hi) - gammainc(shape, lo),
+            )
+            out += np.sum(data.n_i * np.log(inside))
+            return -float(out) if np.isfinite(out) else np.inf
+
+        if idx < 2:
+            gap = start - near - (middle - spread * np.sqrt(value))
+            v0 = [np.log(max(gap, 0.01 * spread)), 0.0]
+        else:
+            v0 = [2.0 * np.log(abs(middle - sign * value) / spread), 0.0]
+        with np.errstate(all="ignore"):
+            f, v = np.inf, np.array(v0, dtype=float)
+            for _ in range(3):
+                res = minimize(
+                    neg_ll,
+                    v,
+                    method="L-BFGS-B",
+                    jac="3-point",
+                    options={"ftol": 1e-14, "gtol": 1e-7},
+                )
+                gained, f, v = f - float(res.fun), float(res.fun), res.x
+                if not gained > 1e-9:
+                    break
+        return f
 
     def _lr_can_be_short(self, fixed: Any) -> str | None:
         """When a likelihood-ratio bound can be short of its region with

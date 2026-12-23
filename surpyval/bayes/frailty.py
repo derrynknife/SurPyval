@@ -65,6 +65,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
     paired_shape,
 )
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The Laplace engine's draws for a frailty regression.
@@ -771,6 +772,7 @@ class BayesianFrailty(BayesianResult):
         >>> model.cri([5.0, 10.0], on="Hf").shape
         (2, 2)
         """
+        check_alpha_ci(alpha_ci)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on not in _ON:
             raise ValueError(
@@ -819,6 +821,7 @@ class BayesianFrailty(BayesianResult):
         >>> bool(lo < model.qf(0.1) < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)

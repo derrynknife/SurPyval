@@ -172,6 +172,10 @@ class LogLikelihood:
         """The log-likelihood of each right-censored row at ``x``."""
         xs = self._censored_x(x, gamma)
         with np.errstate(divide="ignore", invalid="ignore"):
+            if self.zi and np.any(x < 0):
+                # (the mass at 0 is still ahead of a unit seen before 0)
+                F = self.dist.ff(xs, *dp)
+                return np.log1p(-(f0 * (x[None, :] >= 0) + (p - f0) * F))
             if not self.lfp:
                 return np.log1p(-f0) + self.dist.log_sf(xs, *dp)
             return np.log((1 - p) + (p - f0) * self.dist.sf(xs, *dp))
@@ -192,7 +196,8 @@ class LogLikelihood:
         with np.errstate(divide="ignore", invalid="ignore"):
             if not self.zi:
                 return self.dist.log_ff(xs, *dp) + np.log(p)
-            return np.log(f0 + (p - f0) * self.dist.ff(xs, *dp))
+            mass = f0 * (x[None, :] >= 0)
+            return np.log(mass + (p - f0) * self.dist.ff(xs, *dp))
 
     def _left(self, dp: list, gamma: Any, p: Any, f0: Any) -> Any:
         d = self.data

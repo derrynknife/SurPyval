@@ -91,12 +91,15 @@ def at(model: Any, core: Any, p: float = 1.0, f0: float = 0.0) -> Any:
     return out
 
 
-def same_family(model: Any) -> Any:
+def same_family(model: Any, from_0: bool = False) -> Any:
     """The model as one of its own family with ``hr = 1``, where the
     family is closed under a hazard ratio (Weibull, Exponential) and the
     model has no limited failure population (an offset and zero
     inflation carry across: ``f0`` becomes ``1 - (1 - f0) ** hr``);
-    ``None`` otherwise."""
+    ``None`` otherwise. With a negative offset and zero inflation the two
+    agree ``from_0`` on only: before 0 the mass is among the survivors."""
+    if model._fails_early() and not from_0:
+        return None
     if model.lfp_p != 1 or getattr(model.dist, "custom", False):
         return None
     rule = _SAME_FAMILY.get(canonical_name(model.dist))
@@ -120,8 +123,15 @@ def same_family(model: Any) -> Any:
 
 def zero_mass(model: Any) -> float:
     """The probability of failing at 0 of a zero-inflated model with its
-    hazard ratio, ``1 - (1 - f0) ** hr``."""
-    return float(-onp.expm1(model.hr * onp.log1p(-float(model.f0))))
+    hazard ratio, ``1 - (1 - f0) ** hr``, times the survival to 0."""
+    alive = 1.0 - float(model._early_share())
+    return float(alive**model.hr * _hazard_at_0(model, alive))
+
+
+def _hazard_at_0(model: Any, alive: float) -> float:
+    """The probability of failing at 0 given survival to it (``alive``
+    without the hazard ratio) of a zero-inflated model."""
+    return float(-onp.expm1(model.hr * onp.log1p(-float(model.f0) / alive)))
 
 
 def Hf(model: Any, x: Any) -> Any:
@@ -148,7 +158,9 @@ def hf(model: Any, x: Any) -> Any:
         out = model.hr * h0
         if model.f0 != 0:
             # The point mass at 0 is a discrete hazard there
-            out = onp.where(onp.asarray(x) == 0, zero_mass(model), out)
+            alive = 1.0 - float(model._early_share())
+            at_0 = _hazard_at_0(model, alive)
+            out = onp.where(onp.asarray(x) == 0, at_0, out)
     return onp.asarray(out)[()]
 
 
@@ -361,6 +373,28 @@ def _to_infinity(func: Any, origin: float, hazard: Any) -> float:
     return integrate_life(func, origin, hazard)
 
 
+def _from(func: Any, start: float, model: Any) -> float:
+    """``int_start^inf func(t) dt`` of a ``func`` of the model's survival,
+    in two parts where that falls at 0 past ``start`` (a zero-inflated
+    model with a negative offset)."""
+    if not (model._fails_early() and start < 0):
+        return _to_infinity(func, start, model.Hf)
+    from scipy.integrate import quad
+
+    from surpyval.utils.warnings import ignoring_warnings
+
+    with ignoring_warnings():
+        before, _ = quad(
+            lambda t: float(func(t)),
+            start,
+            0.0,
+            epsabs=0.0,
+            epsrel=1e-11,
+            limit=200,
+        )
+    return float(before) + _to_infinity(func, 0.0, model.Hf)
+
+
 def raw_moment(model: Any, n: int) -> float:
     r"""``E[T ** n]`` of a model with a hazard ratio and no limited
     failure population, by quadrature over its survival function about a
@@ -372,7 +406,7 @@ def raw_moment(model: Any, n: int) -> float:
         return discrete_raw_moment(model, n)
     lo = float(getattr(model, "support", (-onp.inf, onp.inf))[0])
     c = lo if onp.isfinite(lo) else float(model.qf(0.5))
-    above = _to_infinity(lambda t: n * t ** (n - 1) * model.sf(t), c, model.Hf)
+    above = _from(lambda t: n * t ** (n - 1) * model.sf(t), c, model)
     if onp.isfinite(lo) or not onp.isfinite(above):
         # (of a zero-inflated model, some failed at 0, before its offset)
         alive = float(model.sf(c)) if model.f0 > 0 else 1.0
@@ -507,7 +541,7 @@ def mrl(model: Any, x: Any) -> Any:
     t = onp.atleast_1d(onp.asarray(x, dtype=float))
     if model.lfp_p < 1:
         return onp.where(onp.isnan(t), onp.nan, onp.inf)
-    same = same_family(model)
+    same = same_family(model, from_0=not onp.any(t < 0))
     if same is not None:
         return onp.atleast_1d(onp.asarray(same.mrl(t), dtype=float))
     if model.dist.discrete:
@@ -526,15 +560,15 @@ def mrl(model: Any, x: Any) -> Any:
         # Nothing fails before the support starts
         start = max(float(ti), lo)
         # int R(s) / R(ti) ds, from the cumulative hazards
-        out.flat[i] = (start - ti) + _to_infinity(
-            lambda s, h_at=h_at: onp.exp(h_at - model.Hf(s)), start, model.Hf
+        out.flat[i] = (start - ti) + _from(
+            lambda s, h_at=h_at: onp.exp(h_at - model.Hf(s)), start, model
         )
     return out
 
 
 def rmst(model: Any, taus: Any) -> Any:
     """``int_0^tau R(t) dt`` at each ``tau``."""
-    same = same_family(model)
+    same = same_family(model, from_0=True)
     if same is not None:
         return same._rmst_values(taus)
     from scipy.integrate import quad

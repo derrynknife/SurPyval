@@ -1458,6 +1458,7 @@ class LandmarkCox(SerialisableMixin):
         Returns a DataFrame with the columns ``landmark``, ``profile``,
         ``probability``, ``lower`` and ``upper``.
         """
+        check_alpha_ci(alpha_ci)
         import pandas as pd
 
         w = self._check_window(window)
