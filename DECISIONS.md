@@ -353,6 +353,12 @@ Design decisions made while working on the open issues, with the reason for each
 | Each search far along the region is kept within a box about its start, and started again from its own answer. | proposed | Unboxed, SLSQP leapt over the steep side of the region and never came back, or stopped early and said that it had converged. An answer over the cliff is dropped and the search started again in a box 0.3 times as wide: without that, all the searches could fail on their first step (`sf` 0.1070 for 0.0683 on 13 lives, found in review). | done |
 | Such fits go on saying that a bound can be short. | proposed | A second study (in review) found one end of 546 short, an upper bound on a hazard, by 0.17%. | done |
 
+### A lower bound that ran off with the offset says so (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A likelihood-ratio bound on a quantile or the mean of an offset model of lives truncated from the left, whose lower end is more than 10,000 ranges of the data below them, warns that it is where the search stopped and may be minus infinity. The number stays. | coordinator (a warning is enough), proposed (how it is read) | The likelihood can level off, or be level, as the offset falls, and the quantile of all lives falls with it: an `Exponential`'s does not depend on the offset at all. 17 of 18 `Rayleigh` fits gave about -3e7 in silence. | done |
+
 ### An ExpoWeibull's parameter interval stops at a gap (23 Dec 2026, #2091)
 
 | Decision | By | Reason | Status |
