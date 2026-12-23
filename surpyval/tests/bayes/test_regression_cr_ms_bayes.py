@@ -19,6 +19,8 @@ import pytest
 import surpyval as sp
 from surpyval import ParametricCompetingRisksRegression as CRR
 from surpyval.multistate import ParametricMultiStateRegression as MSR
+from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.tests.conformance.registry import fitted as conformance_fit
 from surpyval.univariate.competing_risks.regression import bayes as crb
 
 
@@ -354,3 +356,17 @@ def test_ms_regression_from_df_names_coefficients_by_column():
                 model=sp.ExponentialPH,
                 priors={wrong: sp.Normal.from_params([0.0, 1.0])},
             )
+
+
+def test_2043_competing_risks_functions_say_what_takes_one_row():
+    # sf refused several rows as "at() takes one covariate row", and said
+    # to pass every row to the model's own functions, model.sf(x, Z).
+    model = conformance_fit(
+        CASE_BY_NAME["ParametricCompetingRisksRegression[bayes]"]
+    )
+    width = np.size(model.models[model.causes[0]].data.Z[0])
+    with pytest.raises(ValueError, match="got 2 rows") as refused:
+        model.sf([1.0, 2.0], np.zeros((2, width)))
+    said = str(refused.value)
+    assert "at()" not in said and "model.sf(x, Z)" not in said
+    assert "[model.sf(x, row) for row in Z]" in said

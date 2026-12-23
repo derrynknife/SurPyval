@@ -253,6 +253,8 @@ def test_no_raw_numpy_warning(model):
     q = np.append(q, [np.inf, np.nan])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        # (so few refits warn that they are few)
+        warnings.filterwarnings("ignore", message=".*refits are few")
         for interp in INTERPS:
             for fname in FUNCTIONS:
                 getattr(bounded, fname)(q, interp=interp)

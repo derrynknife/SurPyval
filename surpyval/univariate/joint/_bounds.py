@@ -60,6 +60,9 @@ if TYPE_CHECKING:
 
 #: What to use in place of a refused likelihood-ratio bound.
 LR_USE = "method='bootstrap'"
+#: What a warning of a likelihood-ratio bound that is not confirmed says to
+#: do about it.
+_LR_CHECK = "Check it with method='bootstrap'"
 
 #: Why a two-stage fit has no likelihood-ratio bound.
 TWO_STAGE_WHY = (
@@ -370,7 +373,8 @@ def lr_param_cb(
 ) -> npt.NDArray:
     """``param_cb(name, method='lr')``: the parameter's profile interval,
     ``nan`` for an aliased coefficient."""
-    return profile_bounds(region(model), name, alpha_ci, bound)
+    with bound_as_asked(instead=_LR_CHECK):
+        return profile_bounds(region(model), name, alpha_ci, bound)
 
 
 def lr_cb(
@@ -400,7 +404,7 @@ def lr_cb(
     side = bound
     if on in ("sf", "R") and bound != "two-sided":
         side = {"lower": "upper", "upper": "lower"}[bound]
-    with bound_as_asked(bound):
+    with bound_as_asked(bound, instead=_LR_CHECK):
         ends = profile_bounds(region(model), psi, alpha_ci, side)
     H = np.exp(ends)
     if on == "cif" or on in ("ff", "F"):

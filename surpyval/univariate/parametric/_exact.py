@@ -104,6 +104,25 @@ def offers(model: Any) -> bool:
     return model.dist.name in FAMILIES and refusal(model) is None
 
 
+def data_allow(model: Any) -> bool:
+    """Whether the data of a fit that has exact intervals
+    (:func:`offers`) allow one: complete, or type II censored where the
+    family's takes that. A refusal of another ``method`` lists
+    ``'exact'`` only where they do."""
+    try:
+        if _is_lawless(model):
+            _lawless_rows(model, "")
+        elif model.dist.name in TWO_PARAMETER:
+            _complete(model, "")
+        elif model.dist.name == "Poisson":
+            _poisson_design(model, "")
+        else:
+            _chi2_design(model, "")
+    except ValueError:
+        return False
+    return True
+
+
 def _refuse(what: str, reason: str, use: str = USE) -> ValueError:
     """``what`` is ``"<model>.<bound method>"``."""
     return ValueError(
@@ -468,6 +487,20 @@ def _sides(ends: Any, alpha_ci: float, bound: str) -> np.ndarray:
     return np.stack([lower, upper], axis=-1)
 
 
+def built_for(model: Any, name: str) -> bool:
+    """Whether the bound method ``name`` has an exact interval, on a fit
+    that has them (:func:`offers`): every one of a family of one
+    parameter; a parameter, a probability and a quantile of one of two, and
+    the mean where it is the median (the others refuse it,
+    :func:`two_parameter_refusal`)."""
+    lawless = _is_lawless(model)
+    if not (lawless or model.dist.name in TWO_PARAMETER):
+        return True
+    if name == "mean_cb":
+        return not lawless and model.dist.name != "LogNormal"
+    return name in ("param_cb", "cb", "quantile_cb")
+
+
 def two_parameter_refusal(model: Any, what: str, why: str) -> ValueError:
     use = "method='lr'"
     if model.dist.name != "Uniform":
@@ -631,13 +664,9 @@ def _is_lawless(model: Any) -> bool:
     return model.dist.name == "Weibull" and not model._user_fixed_idx()
 
 
-def _lawless(model: Any, what: str) -> tuple:
-    """``(law, u_hat, b_hat)``: the conditional law of the pivots given
-    the ancillaries (:class:`._lawless.Conditional`) and the estimates of
-    the extreme value location and scale (of ``log x`` for a Weibull),
-    for complete or type II censored data; else a refusal."""
-    from ._lawless import Conditional
-
+def _lawless_rows(model: Any, what: str) -> tuple:
+    """``(x, n, failed)`` of complete or type II censored data; else a
+    refusal."""
     what = f"{model.dist.name}.{what}"
     x, c, n = _rows(model, what)
     failed = c == 0
@@ -650,6 +679,17 @@ def _lawless(model: Any, what: str) -> tuple:
             "and these are censored at other times (with type I censoring "
             "it is approximate, Lawless 2003, section 5.2.3, and not built)",
         )
+    return x, n, failed
+
+
+def _lawless(model: Any, what: str) -> tuple:
+    """``(law, u_hat, b_hat)``: the conditional law of the pivots given
+    the ancillaries (:class:`._lawless.Conditional`) and the estimates of
+    the extreme value location and scale (of ``log x`` for a Weibull),
+    for complete or type II censored data; else a refusal."""
+    from ._lawless import Conditional
+
+    x, n, failed = _lawless_rows(model, what)
     if model.dist.name == "Weibull":
         y = np.log(x)
         u_hat = float(np.log(model.params[model.param_map["alpha"]]))

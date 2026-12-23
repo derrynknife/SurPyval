@@ -19,8 +19,7 @@ In short
 --------
 
 - **From 80% to 99%, a likelihood-ratio bound is right to within 0.1%, or it
-  comes with a warning.** The exceptions are under `Known limits`_, and
-  truncated data are the main one. Past 99% you still get the bound, with a
+  comes with a warning.** The exceptions are under `Known limits`_. Past 99% you still get the bound, with a
   warning to check it: see `What is tested`_.
 - **With few failures (under about 20), use** ``method="lr"``. The default,
   ``method="wald"``, is quick, and at its weakest there.
@@ -91,9 +90,11 @@ as a warning about its bounds too.
 This was measured on random data, against a separate calculation of each range.
 Without truncation, none of 14,100 ends of bounds on 539 fits (13
 distributions, seven regression models) was found wrong with no warning, except
-that 23 were a huge number where there is no end. On truncated data (``tl=``,
-``tr=``) about one fit in 50 had a wrong one. Both are the first entries of the
-`Known limits`_.
+that 23 were a huge number where there is no end. Truncated data (``tl=``,
+``tr=``) are searched a second time. On 593 fits of nine distributions to random
+truncated samples, 32 had a wrong end with no warning before that search was
+added, and none since, except for tiny or huge numbers where there is no end.
+Both are the first entries of the `Known limits`_.
 
 It stops at 99% for two reasons. That is where the tests are. And further out
 the method itself is a rough approximation at the sample sizes most people
@@ -151,6 +152,13 @@ likelihood-ratio bound is the end of it.
      - The search is known to go wrong at times on this model, or on a fit like
        this one, and nothing showed whether it did here.
      - The same.
+   * - ... *this level also allows a separate range further out* (an
+       ``ExpoWeibull``)
+     - The bound is the end of the range around the estimate, as it should be.
+       Values past a gap are not rejected either: a simpler model that the
+       family tends to fits the data about as well.
+     - Where it gives a ``bound_check`` call, do it to see the range. If the
+       further values matter to your decision, plan for them too.
    * - ... *are tested up to 99%, and this one is at* ...
      - You asked for a level past 99%. The bound may well be right, but nothing
        has checked it so far out.
@@ -200,7 +208,13 @@ likelihood-ratio bound is the end of it.
      - Fit the simpler model that the warning describes, or one with fewer
        parameters, and compare. A Wald or a bootstrap bound describes the
        reported fit only. A likelihood-ratio bound says that it can be short:
-       check it with ``bound_check``.
+       check it with ``bound_check``. A regression on truncated data says
+       this where its likelihood is higher from another start, and names that
+       start. All its bounds are measured from the fit reported, and none of
+       them says so: fit it with that ``init=`` too, and compare. Such a fit
+       may not settle, as the likelihood can go on rising from there. Not
+       every higher place is found (8 of the 12 known were), so a fit that
+       does not say this can still have one.
    * - *The Wald bound on the quantile is not to be trusted at every p*
      - The model says that only a share of the units ever fails, or that a
        share failed at 0, and the ``p`` asked for is within that share's own
@@ -235,13 +249,14 @@ says less.
   is found by walking out from the estimate to the first value that is rejected
   on each side, as R's ``profile`` and ``confint`` report it. A Kijima-II fit's
   ``alpha`` on a small data set has the 90% set [2.8, 6.9] and [11.25, 17.92],
-  and the interval [11.25, 17.92]. An ExpoWeibull fitted to few lives can have
-  a second range near a simpler model: on 15 lives, the 80% bounds on the time
-  by which 10% fail were 0.208 and 1.55, and the second range went down to
-  0.130 (#2091). ``bound_check`` calls that lower bound short. Finding every
-  piece would need a global search, which is not done. A bound on a function
-  (``cb``, ``quantile_cb``, ``mean_cb``) is one piece of that function's values
-  in the same way.
+  and the interval [11.25, 17.92]. Finding every piece would need a global
+  search, which is not done. A bound on a function (``cb``, ``quantile_cb``,
+  ``mean_cb``) is one piece of that function's values in the same way: two
+  ranges that overlap in those values are one piece, though the parameters
+  behind them are far apart. An ``ExpoWeibull`` fitted to few lives can have a
+  second range near a simpler model, a power law. Where the two overlap, the
+  bound goes to the end of both; where values between them are rejected, a
+  warning says that there is a second, and gives its ends where it can (#2091).
 - **It looks outwards only.** A bound that is too far from the estimate is not
   noticed. (``bound_check``, below, does notice.)
 - **It says nothing about coverage.** A bound can be exactly what its method
@@ -355,14 +370,17 @@ These are the shortfalls known today, and the exceptions to what is said under
 **The number can be short, or meaningless.** Each of these gives a warning when
 it can matter, unless its entry says otherwise:
 
-- *Truncated data* (``tl=``, ``tr=``). A likelihood-ratio bound can stop short,
-  with no warning, where the data also allow a simpler model that the family
-  only tends to (a Pareto for a ``Weibull``, say). It takes few failures, as a
-  rule. Of 657 fits of 13 distributions to random truncated samples, 12 had
-  such a bound: on 8 lives a 95% lower bound on ``sf`` was 0.126 where the range
-  reaches 0.050. Of 82 regressions, two had one. ``bound_check`` shows most of
-  them, not all: on truncated data its "agrees" can be wrong too. Compare the
-  bound with ``method="bootstrap"`` (#2100).
+- *Truncated data* (``tl=``, ``tr=``). The data can also allow a simpler model
+  that the family only tends to (a Pareto for a ``Weibull``, say), and the
+  values it adds can lie far from the estimate, or in a second piece of the
+  region. The search used to stop short of them, with no warning, on about one
+  fit in 50. On a distribution, or a regression other than additive hazards,
+  the likelihood is now followed out to there, and a bound that is short is
+  taken out to where it belongs. Where the likelihood can no longer be computed
+  on the way, the bound is as far as it could be followed, with a warning, or
+  with none where it is a tiny number in place of 0. That second look is not
+  taken with an offset, a limited-failure proportion or zero inflation: compare
+  those bounds with ``method="bootstrap"`` (#2100).
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
@@ -397,13 +415,15 @@ it can matter, unless its entry says otherwise:
   another; at a higher level it is still that refit, and stops growing. Every
   such bound says so, and names the ``n_boot`` to ask for: 2000 at 99%, which
   leaves about ten refits beyond each end, and ten times as many at 99.9%.
+  Below 99% a bound says so where the refits you ask for are so few that it
+  is the most extreme one: a two-sided 95% bound from fewer than 40.
 - *Panel multi-state models.* A likelihood-ratio bound on a function (``cb``,
   ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
   one that took a search says that it may. Without covariates this is rare: two
   ends were found, 1.4% short at 99% and 0.8% at 80%, besides 696 that were not
-  short. With covariates and few subjects it is not: in 30 simulated studies of
-  25 to 45 subjects, 16 of 1,080 ends were short, the worst at 0.189 where the
-  region reaches 0.079. Compare the bound with ``method="bootstrap"`` (#2029).
+  short. With covariates and few subjects it is more common: in 42 simulated studies
+  of 25 to 45 subjects, 5 of 1,512 ends were short, one of them 0.540 where the
+  region reaches 0.572. Compare the bound with ``method="bootstrap"`` (#2029).
 - *ChangePoint.* The likelihood-ratio upper bound on ``expected_events`` at 99%
   can be a fifth too small (#1922).
 - *A distribution with an offset, at a level whose likelihood-ratio region
@@ -438,9 +458,7 @@ it can matter, unless its entry says otherwise:
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
   maximum"). The search for a likelihood-ratio bound starts at the fit, and can
   miss a part of what the level allows. On 8 lives, the 95% upper bound on the
-  time by which 80% fail was 28.76, where the region reaches 29.88; on 23 units,
-  the 80% bounds on the time by which 10% fail were 3.47 and 5.35, where the
-  power law alone allows 2.10 to 5.56. A fit that ran all the way to the power
+  time by which 80% fail was 28.76, where the region reaches 29.88. A fit that ran all the way to the power
   law ("No finite maximum") has the same fault from the other side: on another 8
   lives, the 95% upper bound on the time by which 99% fail is 16.4, where the
   region reaches 26.5. Every such bound says that it can be short, and

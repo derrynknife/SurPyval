@@ -901,8 +901,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
 
         so ``mrl(0)`` of a lifetime is its mean, and below the support's
         start ``mrl(x) = mean - x``. It is in closed form for the
-        Exponential (``1 / failure_rate``, memoryless) and the Weibull
-        (an upper incomplete gamma function); otherwise it is the
+        Exponential (``1 / failure_rate``, memoryless), the Weibull (an
+        upper incomplete gamma function) and the LogLogistic (an
+        incomplete beta function); otherwise it is the
         integral of the conditional survival :meth:`cs`, finite far in
         the tail where ``R(x)`` underflows, or for a discrete
         distribution the sum over the integers. Infinite where the mean

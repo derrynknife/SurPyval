@@ -65,13 +65,19 @@ censored range from 1e-3 to 1e-12, correlations to 0.95), within
 1.1e-12; 192 rows with values from 1e-9 to 1 - 1e-9, within 1.0e-11;
 two censored series away from the ends next to a partial correlation
 within 1e-3 to 1e-9 of 1 (Kendall's tau 0.97 to 0.99997), within 2e-8
-(3e-11 relative on rows far in the tails); vines of the other families against
-``scipy.integrate``, within 3.4e-13 (36 rows of three-series vines of
-every built-in family and rotation, Kendall's tau to 0.95, one or two
-censored series). The quadrature's own tolerance, 1e-8 of a row's
-integral on each panel, is the accuracy stated. For a row with two
-censored series away from the ends next to a nearly degenerate
-pair-copula of another family there is no exact reference, only the
+on ordinary rows and, on rows whose log-likelihood is below -100,
+within 1e-6 (4e-10 relative); with two or three partial correlations
+that near 1 at once no accuracy is claimed (10 of 208 rows were beyond
+2e-8, by up to 2e-3, and a row was seen off by about 1); vines of the
+other families against ``scipy.integrate``, within
+3.4e-13 (36 rows of three-series vines of every built-in family and
+rotation, Kendall's tau to 0.95, one or two censored series); Clayton
+vines with the parameters of the multivariate Clayton copula against
+its closed form, two censored series away from the ends, within 1e-9 to
+a Kendall's tau of 0.9999. The quadrature's own tolerance, 1e-8 of a
+row's integral on each panel, is the accuracy stated. For a row with
+two censored series away from the ends next to a nearly degenerate
+pair-copula in any other vine there is no exact reference, only the
 agreement of the two orders of nesting, which bounds neither: within
 4e-8 to a Kendall's tau of 0.995, up to 0.2 apart at 0.999 (a Clayton
 and a Gaussian pair-copula in the last tree with an interval-censored
@@ -453,7 +459,12 @@ def _log_diff_ndtr(a: Any, b: Any) -> Any:
 
 
 def _quad_log(
-    evaluate: Any, lo: Any, hi: Any, breaks: Any, peaks: bool = True
+    evaluate: Any,
+    lo: Any,
+    hi: Any,
+    breaks: Any,
+    peaks: bool = True,
+    drops: bool = False,
 ) -> Any:
     """The log of each row's integral of ``exp(evaluate(rows, z))`` over
     ``z`` in ``[lo, hi]`` (either end may be infinite), by the 15-point
@@ -471,7 +482,11 @@ def _quad_log(
     pass scaled by the larger of the row's sum so far and its largest new
     node, so that a sharp peak found only by halving neither overflows nor
     loses the rest, and a row whose integral is below the smallest double
-    keeps a finite log."""
+    keeps a finite log.
+
+    ``drops`` looks for a fall too sharp for the panels at the ends of the
+    range (:func:`_drop_at_ends`). A missing value at a node makes the
+    row's integral missing."""
     lo = onp.asarray(lo, dtype=float)
     hi = onp.asarray(hi, dtype=float)
     size = lo.size
@@ -502,6 +517,8 @@ def _quad_log(
     scale = onp.ones(row.size)
     # the log of each row's sum of its panels accepted so far
     log_total = onp.full(size, -onp.inf)
+    # the rows with a missing value at a node
+    missing = onp.zeros(size, dtype=bool)
     result_again: Any = None
     s = nodes / (1.0 - nodes)
     log_jac_tail = -2.0 * onp.log1p(-nodes)
@@ -524,7 +541,11 @@ def _quad_log(
         value = onp.asarray(
             evaluate(onp.repeat(row, nodes.size), z.ravel()), dtype=float
         ).reshape(z.shape)
-        value = onp.where(onp.isnan(value), -onp.inf, value)
+        absent = onp.isnan(value)
+        if absent.any():
+            # (no density there, not a density of 0: the row has none)
+            missing[row[absent.any(axis=1)]] = True
+            value = onp.where(absent, -onp.inf, value)
         if depth == 0 and peaks:
             # (rows whose peak the first pass's nodes show to need panels
             # of their own are integrated again with them: _peaks)
@@ -539,6 +560,7 @@ def _quad_log(
                     hi[pick],
                     onp.concatenate([breaks[pick], extra], axis=1),
                     peaks=False,
+                    drops=drops,
                 )
                 keep = ~need[row]
                 row, left, right = row[keep], left[keep], right[keep]
@@ -580,6 +602,12 @@ def _quad_log(
             evaluate, row, left, right, kind, raw, done, floor
         )
         done &= steep == 0
+        if drops:
+            dropped = _drop_at_ends(
+                evaluate, row, left, right, kind, raw, done, floor, lo, hi
+            )
+            done &= dropped == 0
+            steep = onp.where(steep != 0, steep, dropped)
         if depth == _DEPTH:
             done[:] = True
         with onp.errstate(divide="ignore"):
@@ -627,6 +655,7 @@ def _quad_log(
         row, left, right, kind, scale = (
             onp.concatenate([p, q]) for p, q in zip(first, second)
         )
+    log_total[missing] = onp.nan
     if result_again is not None:
         log_total[result_again[0]] = result_again[1]
     return log_total
@@ -637,6 +666,12 @@ def _quad_log(
 # from the nearest node to the next
 _LAYER = 0.02
 _RISE = 0.5
+# The ends of panels looked at for a drop (``_drop_at_ends``): those this
+# near an end of the range (a step wide enough to pass it is resolved by
+# the panels' nodes)
+_CLOSE = 0.1
+# ... in a vine with a pair-copula whose Kendall's tau is beyond this
+_TAU_STEP = 0.99
 
 
 def _steep_at_ends(
@@ -692,6 +727,91 @@ def _steep_at_ends(
     )
     out[pick[hit]] = side[hit]
     return out
+
+
+def _drop_at_ends(
+    evaluate: Any,
+    row: Any,
+    left: Any,
+    right: Any,
+    kind: Any,
+    value: Any,
+    look: Any,
+    floor: Any,
+    lo: Any,
+    hi: Any,
+) -> Any:
+    """Each panel's end at, or within ``_CLOSE`` of, a finite end of its
+    row's range (``lo``, ``hi``) at which the integrand is not what its
+    three nearest nodes lead to: -1 its left end, 1 its right, 0
+    neither.
+
+    Two series next to a pair-copula within about 1e-6 of degenerate are
+    censored at nearly the same place, so the outer integrand falls from
+    its full height to 0 over ``sqrt(1 - rho^2)`` at the end of its range,
+    nearer to it than the panel's outermost node: both rules miss it
+    alike (by up to 1e-3 of the row; #1870). An end counts where the
+    difference, over the distance of its nearest node, is more than
+    ``_RTOL`` of the row (over ``floor``). ``look`` says which panels the
+    rules would accept."""
+    out = onp.zeros(row.size, dtype=int)
+    nodes = _KRONROD[0]
+    s = nodes / (1.0 - nodes)
+    for side, end in ((-1, left), (1, right)):
+        with onp.errstate(invalid="ignore"):
+            close = onp.minimum(end - lo[row], hi[row] - end) <= _CLOSE
+        pick = onp.flatnonzero(
+            look
+            & onp.isfinite(end)
+            & close
+            # (the nearest node could hold more than the tolerance)
+            & (_nearest(value, kind, side)[0] > floor)
+            & (out == 0)
+        )
+        if pick.size == 0:
+            continue
+        near, second, third = (v[pick] for v in _nearest(value, kind, side))
+        at = onp.asarray(evaluate(row[pick], end[pick]), dtype=float)
+        # the parabola through the log at the three nearest nodes, at the
+        # end (its distances: a finite panel's or an unbounded one's)
+        weights = onp.where(
+            (kind[pick] == 0)[:, None], _to_end(nodes), _to_end(s)
+        )
+        with onp.errstate(all="ignore"):
+            expected = weights[:, 1] * (second - near) + weights[:, 2] * (
+                third - near
+            )
+            off = onp.abs(
+                onp.exp(onp.where(onp.isnan(at), -onp.inf, at) - near)
+                - onp.exp(expected)
+            )
+            hit = onp.isfinite(expected) & (onp.log(off) + near > floor[pick])
+        out[pick[hit]] = side
+    return out
+
+
+def _nearest(value: Any, kind: Any, side: int) -> tuple:
+    """The values at the three nodes nearest each panel's left (``side``
+    -1) or right end; an unbounded panel's first node is the one nearest
+    its finite end."""
+    last = value.shape[1] - 1
+    first = (side == -1) | (kind != 0)
+    return tuple(
+        onp.where(first, value[:, k], value[:, last - k]) for k in range(3)
+    )
+
+
+def _to_end(x: Any) -> npt.NDArray:
+    """The weights that extrapolate from the three smallest distances of
+    ``x`` to 0 (Lagrange's)."""
+    a, b, c = x[:3]
+    return onp.array(
+        [
+            b * c / ((a - b) * (a - c)),
+            a * c / ((b - a) * (b - c)),
+            a * b / ((c - a) * (c - b)),
+        ]
+    )
 
 
 # Locating a row's peak (``_peaks``): the zoom's points a step and its
@@ -1655,8 +1775,38 @@ class VineCopula(Copula):
             return value - 0.5 * z**2 - 0.5 * onp.log(2 * onp.pi)
 
         return _quad_log(
-            evaluate, a["lo"], a["hi"], onp.concatenate(breaks, axis=1)
+            evaluate,
+            a["lo"],
+            a["hi"],
+            onp.concatenate(breaks, axis=1),
+            # (only what is left censored inside makes the integrand a
+            # probability, which falls through a step)
+            drops=(len(turn) > 1 or closed)
+            and self._nearly_degenerate(params),
         )
+
+    def _nearly_degenerate(self, params: Any) -> bool:
+        """Whether a pair-copula's Kendall's tau is beyond ``_TAU_STEP`` in
+        size (from there the ends of a range can hide a step: errors were
+        seen from 0.998). A difference step of the covariance's can leave a
+        family's range, where its tau is refused (a Clayton's ``theta``
+        below 0): the tau is that just inside it."""
+        for edge in self.edges:
+            if edge.independent:
+                continue
+            theta = [
+                onp.clip(
+                    value,
+                    -onp.inf if low is None else low + 1e-9,
+                    onp.inf if high is None else high - 1e-9,
+                )
+                for value, (low, high) in zip(
+                    params[edge.slice], edge.family.bounds
+                )
+            ]
+            if abs(float(edge.family.kendall_tau(*theta))) > _TAU_STEP:
+                return True
+        return False
 
     def _censored_log_density(self, args: list, params: Any) -> Any:
         """The log of the vine's density integrated over the censored
@@ -2291,9 +2441,13 @@ def _warn_if_near_degenerate(vine: VineCopula, params: Any, data: Any) -> None:
         "is a quadrature in two dimensions. Its accuracy next to a nearly "
         "degenerate pair-copula was measured two ways. For vines of "
         "Gaussian pair-copulas, against the exact Gaussian copula: within "
-        "2e-8 (3e-11 relative on rows far in the tails) at partial "
-        "correlations from 1 - 1e-3 to 1 - 1e-9 (Kendall's tau 0.97 to "
-        "0.99997). For other families, only by how closely the two orders "
+        "2e-8 on ordinary rows, and 1e-6 (4e-10 relative) on rows whose "
+        "log-likelihood is below -100, at partial correlations from "
+        "1 - 1e-3 to 1 - 1e-9 (Kendall's tau 0.97 to 0.99997); with two or "
+        "three of them that near 1 at once no accuracy is claimed (a row "
+        "was seen off by about 1); Clayton "
+        "vines that are a multivariate Clayton copula agree with it to "
+        "1e-9. For others, only by how closely the two orders "
         "of nesting agree, which bounds neither: within 4e-8 to a "
         "Kendall's tau of 0.995, up to 0.2 apart at 0.999. Beyond 0.995 "
         "those rows' log-likelihood may be off by more than the 1e-8 "
@@ -2536,8 +2690,9 @@ class VineFitter:
             0.995 and rows have two censored series away from the ends,
             the fit warns: those rows' likelihood was checked there
             only for Gaussian pair-copulas, against the exact Gaussian
-            copula (within 2e-8), and may be off by more than the stated
-            accuracy for other families. A row may have
+            copula (within 2e-8 on ordinary rows), and for the multivariate
+            Clayton, and may be off by more than the stated accuracy for
+            others. A row may have
             up to two censored series away from the ends (four censored
             series with both ends); more is refused, saying to put the
             series censored together at the ends or to fit a Gaussian or
