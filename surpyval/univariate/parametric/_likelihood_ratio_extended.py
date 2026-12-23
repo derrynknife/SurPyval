@@ -1254,8 +1254,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                     if was is None:
                         was = problem._neg_ll_at(back, gamma, p, f0)
                     nlls.append(was)
+                # (a point whose own likelihood is lost says nothing here)
                 before, last = nlls[0] - nlls[1], nlls[1] - nll
-                if not (last <= 1e-6 or last**2 < 1e-4 * (before - last)):
+                level = not onp.isfinite(last) or last <= 1e-6
+                if not level and not (
+                    before > last and last < 1e-4 * (before / last - 1.0)
+                ):
                     return True
         if p <= 1.0 - _LR_SHARE_FELT:
             return False

@@ -292,3 +292,28 @@ def test_a_fit_part_of_the_way_out_has_no_end_beyond():
         with pytest.warns(RuntimeWarning, match="has no .* end .*short of"):
             ends = model.param_cb(name, alpha_ci=0.2, method="lr")
         assert ends[side] == edge and np.isfinite(ends[1 - side])
+
+
+@pytest.mark.parametrize(
+    "on_the_way, there, lost",
+    [
+        ((1e250, 1e240), 1e160, True),
+        ((np.inf, np.inf), 1e160, False),
+        ((100.0, 99.0), np.inf, False),
+        ((100.0, 90.0), 80.0, True),
+        ((100.0, 99.0), 99.0 - 1e-7, False),
+    ],
+)
+def test_a_likelihood_past_the_doubles_stops_no_search(
+    monkeypatch, on_the_way, there, lost
+):
+    # An InverseGaussian's search comes by points whose penalty is past
+    # 1e154, and its square raised an OverflowError out of quantile_cb
+    x, c, entry = _data(WEIBULL, 3.89, 25.191, 40)
+    model = quietly(surv.Weibull.fit, x, c=c, tl=entry, lfp=True)
+    searches = model._lr_extended()
+    values = iter(on_the_way)
+    problem = type(searches._lr_problem())
+    monkeypatch.setattr(problem, "_neg_ll_at", lambda *_: next(values))
+    core = np.array([1e-305, 0.5])
+    assert searches._lr_off_the_doubles(core, 0.0, 0.9, 0.0, there) is lost
