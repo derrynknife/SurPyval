@@ -11,6 +11,7 @@ power series is used there now. The references are mpmath's, at 400
 digits.
 """
 
+import math
 import os
 import signal
 
@@ -460,3 +461,87 @@ def test_issue_1947_a_fork_while_another_thread_holds_the_lock():
     if status is None:
         pytest.fail("the forked child deadlocked on the memo's lock")
     assert os.waitstatus_to_exitcode(status) == 0
+
+
+def _sum_step_by_step(a, b, y):
+    """The sum of ``beta_b_sum_parts`` for one row, a term at a time: its
+    value, and whether the terms died out."""
+    beta, term, total = b - 1.0, 1.0, 1.0
+    for _ in range(20000):
+        if not beta >= 1.0:
+            return total, False
+        term *= beta / (y * (a + beta - 1.0))
+        beta -= 1.0
+        total += term
+        if term <= 1e-17 * total:
+            return total, True
+    return total, False
+
+
+# (a, b, standard deviations below the mean): sums of a few terms and of
+# thousands, two past the most terms, which are nan, and two that end with
+# the shape (a whole b, and not)
+_SUMS = [
+    (5e3, 1e3, 40.0),
+    (1e6, 3e5, 6.0),
+    (1e7, 1e7, 6.0),
+    (1e10, 1e10, 7.1),
+    (1e18, 1e18, 5.0),
+    (1e3, 4.0, 1.0),
+    (1e3, 30.7, 1.0),
+]
+
+
+@pytest.mark.parametrize("rows", [1, 300])
+@pytest.mark.parametrize("a, b, sds", _SUMS)
+def test_issue_2043_the_sum_down_the_second_shape_to_the_last_bit(
+    a, b, sds, rows
+):
+    x = a / (a + b) - sds * math.sqrt(a * b / (a + b) ** 3)
+    total, died = _sum_step_by_step(a, b, 1.0 - x)
+    one = [np.full(rows, v) for v in (a, b, x, 1.0 - x)]
+    log_t0, got = ag.beta_b_sum_parts(*one)
+    if not died and b > 1e4:
+        assert np.isnan(got).all()
+        return
+    if not died and b % 1:
+        # (the shape left over, below 1, is the continued fraction's)
+        rest = ag._beta_cf_log(one[0], one[1] - 30.0, one[2], one[3], 1000)
+        expected = np.logaddexp(np.log(total), rest - log_t0)
+    else:
+        expected = np.full(rows, np.log(total))
+    np.testing.assert_array_equal(got, expected)
+
+
+def test_issue_2043_rows_that_stop_at_different_terms():
+    a, b, sds = (np.array(v) for v in zip(*_SUMS, strict=True))
+    x = a / (a + b) - sds * np.sqrt(a * b / (a + b) ** 3)
+    together = ag.beta_b_sum_parts(a, b, x, 1.0 - x)
+    alone = [
+        ag.beta_b_sum_parts(*(v[k : k + 1] for v in (a, b, x, 1.0 - x)))
+        for k in range(a.size)
+    ]
+    for part in (0, 1):
+        np.testing.assert_array_equal(
+            together[part], np.concatenate([v[part] for v in alone])
+        )
+
+
+def test_issue_2043_a_long_sum_is_not_stepped_through(monkeypatch):
+    # Thousands of terms, each four calls of ``where``: 0.2 s a call, and a
+    # GeneralizedF quantile near P = 0 made up to 73 of them.
+    calls = []
+
+    class Counting:
+        def __getattr__(self, name):
+            if name == "where":
+                calls.append(name)
+            return getattr(np, name)
+
+    a = b = np.array([1e7])
+    x = np.array([0.5 - 6.0 * math.sqrt(1.0 / 8e7)])
+    expected = np.log(_sum_step_by_step(1e7, 1e7, 1.0 - x[0])[0])
+    monkeypatch.setattr(ag, "np", Counting())
+    _, total = ag.beta_b_sum_parts(a, b, x, 1.0 - x)
+    assert total == expected
+    assert len(calls) < 200
