@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### What a bootstrap bound says of few refits, and where it points (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Below 99% a bootstrap or BCa bound warns, in the words used at 99%, only where its level is as fine as its refits resolve or finer, `(n + 1) tail <= 1`: the bound is then the most extreme refit (two-sided at 95%, fewer than 40 refits). A BCa bound must also be read there by its own corrected levels. At 99% and above the rule is unchanged, `(n + 1) tail < 2`. | coordinator (the rule); proposed (the details) | The rule for 99% would warn below 79 refits at 95%, where a bound is between two refits. The default of 200 at 95% never warns. | done |
+| A Kaplan-Meier (or other step estimate's) bootstrap bound at a time before the first or past the last is not warned of. | principle | Principle 22: every refit is at 1 there, or the bound is `nan`, and neither rests on a refit. | done |
+| A resample with no failure enters a discrete-time regression's bootstrap with a hazard of 0 (an intercept of `-inf`) on a constant or log baseline, as on a free one. Its coefficients stay at 0, the value of one a refit cannot estimate. | coordinator (the hazard); proposed (the coefficients) | The likelihood's limit; at every coefficient 0 the hazard was 0.632. | done |
+| A bootstrap's warning names only what the same call takes on that fit. A `Uniform` by another method is told to refit by maximum likelihood, where its data allow that. | principle | Principle 22, #1949, #2010. | done |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |
@@ -178,6 +187,8 @@ Design decisions made while working on the open issues, with the reason for each
 | A density or hazard bound that is the function's own highest value is "open": nothing past it can be held. | proposed | An Exponential's density at a time is at most `1 / (e x)` whatever the rate, and the region holds it, so its drop is right to be smaller. | proposed |
 | An offset is also held at ten distances from the first failure, and the refit goes on from each that is better than its neighbours. A point where the likelihood is unbounded (an offset a hair from the first failure) is not counted. | proposed | On the data set of #1926 the likelihood with the median held has two maxima over the offset; the refit from the estimate found only the far one, and called the short bound right. | proposed |
 | Where the family says that its likelihood-ratio bounds can be short (`_lr_can_be_short`: a `Beta4` with an end not held), `bound_check` gives "not confirmed" in place of "agrees", for a parameter and a function, with the family's reason; and the warning on such a bound names the bootstrap, not `bound_check`. | proposed (in review) | The refit can miss the part of the region that the search missed: a bound 4% short was called right, and the warning had sent the user there. "Short" still holds: a point inside the region shows it. | proposed |
+| A refit with a parameter held that stops short of a maximum, because the best fit is as another parameter runs off (a `GeneralizedGamma`'s `lambda`, a truncated `Gamma`'s shape at 0), is gone on from by the refit that holds a function, which knows a level it creeps up to (`_to_its_level`). Not with an offset to fit, nor on a regression. | proposed | It was "not confirmed" for a bound that is right. A drop there is still of parameters that were reached, so it is never below the true one. | done |
+| A bound on a function below 1e-307 is taken as 0. | proposed | The search for a bound of 0 stops at the smallest normal double, 2.2e-308, and it was called "past". Not chosen: 1e-300, as a right upper bound of 1e-304 can be held and confirmed. | done |
 | A quantile of a discrete distribution is refused, with `ff` at the count to check instead; `rmst_cb`, `mrl_cb`, `cs_cb` and `cb_tvc` are left for later. | proposed | It moves in steps, so it cannot be held at a value. | proposed |
 
 ### `bound_check` sets a refit that slid to the first failure aside (23 Dec 2026, #2106)

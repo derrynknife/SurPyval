@@ -296,6 +296,10 @@ class _Curve:
         #: What the fit reached (a bootstrap refit may have no finite
         #: maximum).
         self.maximum = "verified"
+        #: Whether its hazards are at the limit itself, 0 or 1 at every
+        #: count, and not near it: no unit failed, or a free baseline has
+        #: no count left to estimate.
+        self.at_limit = design.failures == 0 or design.y.size == 0
 
     def rows(self, k: npt.NDArray, zs: npt.NDArray) -> npt.NDArray:
         """The design rows at counts ``k`` with scaled covariates ``zs``."""
@@ -555,12 +559,17 @@ def _solve(
 ) -> tuple[_Design, npt.NDArray, bool]:
     """The design and the maximising coefficients (the fit's own
     coordinates). ``strict`` refuses a likelihood with no finite maximum,
-    as a fit does; a bootstrap refit keeps it at its limits."""
+    as a fit does; a bootstrap refit keeps it at its limits (with no
+    failure at all, a hazard of 0: an intercept of ``-inf``)."""
     design = _Design(x, c, n, tl, Z, baseline, kept)
     if design.failures == 0:
         if strict:
             raise ValueError(_no_failures(design))
-        return design, np.zeros(design.X.shape[1]), False
+        bs = np.zeros(design.X.shape[1])
+        if baseline != "free":
+            # (a free baseline's counts are each at their limit already)
+            bs[0] = -np.inf
+        return design, bs, False
     if design.y.size == 0:
         if strict:
             raise ValueError(
@@ -1230,7 +1239,8 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 curve,
                 tail,
                 method,
-                bound,
+                # (the side of ``log H``, as ``sides`` has it)
+                bound if len(sides) == 2 else ("lower", "upper")[sides[0]],
                 n_boot,
                 random_state,
                 on_curve=True,
@@ -1363,52 +1373,62 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         n_boot: int,
         random_state: Any,
         on_curve: bool = False,
+        limits: bool = True,
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The ``tail`` and ``1 - tail`` ends of ``value(curve)`` over the
         case bootstrap's refits: the percentile ones (``"bootstrap"``), or
         Efron's BCa ones (``"bca"``, about the fit's own ``curve``, the
         acceleration from the jackknife over the same units: each row of
         count ``n`` left out once, standing for its ``n`` units).
-        ``bound`` is the one asked for, for the warning of too few;
-        ``on_curve`` as :meth:`_resampling`'s."""
+        ``bound`` is the side of ``value`` asked for: a one-sided one is
+        returned as both ends. ``on_curve`` as :meth:`_resampling`'s,
+        ``limits`` as :meth:`_boot`'s."""
         from surpyval._bootstrap import warn_end_refits
 
         alpha_ci = 2.0 * tail if bound == "two-sided" else tail
         rs = self._resampling(on_curve)
         if method == "bootstrap":
-            values = self._boot(rs, value, n_boot, random_state)
+            values = self._boot(rs, value, n_boot, random_state, limits)
             warn_end_refits(values, alpha_ci, bound, default_rule=True)
             return _percentiles(values, tail)
-        from surpyval._bootstrap import jackknife_draws, one_end_warning
+        from surpyval._bootstrap import jackknife_draws
         from surpyval.univariate._refit_bounds import bca_bounds
 
-        values = self._boot(rs, value, n_boot, random_state)
+        values = self._boot(rs, value, n_boot, random_state, limits)
         jack, weights = jackknife_draws(rs, value)
-        with one_end_warning():
-            # (both ends are read below, whichever was asked for)
-            warn_end_refits(values, alpha_ci, bound)
-            ends = bca_bounds(
-                values,
-                value(curve),
-                jack,
-                weights,
-                2.0 * tail,
-                "two-sided",
-                alternative="method='lr'",
-            )
+        ends = bca_bounds(
+            values,
+            value(curve),
+            jack,
+            weights,
+            alpha_ci,
+            bound,
+            alternative="method='lr'",
+        )
+        if bound != "two-sided":
+            return ends, ends
         return ends[..., 0], ends[..., 1]
 
     def _boot(
-        self, rs: Any, value: Any, n_boot: int, random_state: Any
+        self,
+        rs: Any,
+        value: Any,
+        n_boot: int,
+        random_state: Any,
+        limits: bool,
     ) -> Any:
         """``value(curve)`` for each of ``n_boot`` refits of the case
-        bootstrap ``rs``, stacked."""
+        bootstrap ``rs``, stacked. ``limits`` is whether ``value`` of a
+        refit at its limit (:attr:`_Curve.at_limit`) is that limit, for
+        the warning's text: a coefficient of one is not, as such a refit
+        does not estimate it."""
         from surpyval._bootstrap import bootstrap_draws
 
         fits = bootstrap_draws(rs, value, n_boot, random_state)
         fits.warn(
             advice="a bound may be 0 or 1; with so few failures, "
-            "method='lr' is the bound to use"
+            "method='lr' is the bound to use",
+            at_limit=limits and sum(fit.at_limit for fit in fits.fits),
         )
         return fits.values
 
@@ -1564,6 +1584,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 bound,
                 n_boot,
                 random_state,
+                limits=index < q_ and self.parameter_names[index] != "gamma",
             )
             lo, hi = float(ends[0][0]), float(ends[1][0])
         return _pick((np.float64(lo), np.float64(hi)), bound)
@@ -1762,8 +1783,11 @@ def _named(
     """The parameter ``index`` of ``model`` (by its name) in a refit's
     curve: an ``alpha_k`` is the refit's linear predictor at ``k`` with
     every covariate 0 (``-inf`` if no unit failed there), a coefficient
-    its value (0 if the refit could not estimate it)."""
+    its value (0 if the refit could not estimate it, as with no failure
+    at all)."""
     d = curve.d
+    if d.failures == 0 and model.baseline != "free":
+        return -np.inf if index == 0 else 0.0
     T = d.T()
     b = T @ curve.bs
     name = model.parameter_names[index]
