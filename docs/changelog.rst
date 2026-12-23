@@ -374,6 +374,13 @@ v0.35 (unreleased)
   at a time. ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc``
   now warn, with the estimated error and what to do, where that stops at its
   limit before the target is met. No value changes.
+- **A Student-t copula with a correlation of exactly 0 is no longer taken as
+  independent** (#1900). Its lives still tend to be extreme together, but its
+  CDF, and with it the joint ``sf`` and ``ff``, was ``u * v``:
+  ``StudentT.cdf(0.1, 0.3, 0, 4)`` gave 0.0300 and is 0.0349. At a probability
+  of exactly 1 the CDF was 0 and is now the other margin's. Fits of three or
+  more series could meet both, in rows with two or three censored series.
+  Values at any other correlation and probability are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
