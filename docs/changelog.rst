@@ -723,7 +723,12 @@ v0.35 (unreleased)
   is everything on data without truncation; the first bound of a truncated fit
   takes longer (0.9 s for 0.3 s on a small regression). Not covered yet:
   additive hazards models, an offset, a limited-failure proportion and zero
-  inflation. See :doc:`Trusting a Bound`.
+  inflation. A bound on a function (``cb``, ``quantile_cb``, ``mean_cb``) of a
+  distribution with two parameters that the search had carried over rejected
+  values, into another piece of the region, ends before them in about half of
+  the cases, where it was past them with no warning; in the others it can still
+  be past them. A warning says that the level also allows a separate range
+  further out, on a parameter's bound too. See :doc:`Trusting a Bound`.
 - **A ``GeneralizedF``'s quantiles, and its bounds on a quantile, are faster
   near the family's limits (#2043),** up to 40 times for one quantile: the
   solver went on after it had its answer. No number changes.
