@@ -22,10 +22,12 @@ solved here by ``brentq``; there the curvature in ``rho`` is ``N'(rho) /
 """
 
 import numpy as np
+import pytest
 from scipy.optimize import brentq
 
 import surpyval as sp
 from surpyval import multivariate as mv
+from surpyval.multivariate import AMH, Gaussian
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 
 
@@ -75,3 +77,36 @@ def test_the_ifm_copula_stage_is_verified_to_the_package_tolerance():
     h /= n
     np.testing.assert_allclose(gap, n * statistic**2 / (2 * h), rtol=1e-3)
     assert gap < n * OPTIMUM_GTOL**2 / (2 * h)
+
+
+@pytest.mark.parametrize("seed", [24, 101, 1313])
+def test_1814_a_fit_a_rounding_inside_a_closed_bound_is_on_it(seed):
+    """The likelihood of these pairs is highest at the AMH's theta = 1,
+    and the search stops a few units in the last place inside it, where
+    rounding makes the likelihood no lower than on it. No difference can
+    be taken there: every standard error was nan, the margins' too."""
+    rng = np.random.default_rng(seed)
+    z = rng.multivariate_normal([0, 0], [[1, 0.5], [0.5, 1]], size=30)
+    model = AMH.fit(np.exp(z), margins=[sp.LogNormal] * 2)
+    assert model.params[0] == 1.0
+    assert model.maximum == "verified"
+    errors = model.standard_errors(margins=True)
+    assert np.isnan(errors[0]) and np.all(errors[1:] > 0)
+
+
+def test_1814_only_a_bound_as_likely_is_moved_to():
+    def rounding(theta):  # as likely at 1, but for the rounding
+        return 80.0 + (1e-13 if theta[0] == 1.0 else 0.0)
+
+    def lower(theta):  # less likely at 1
+        return 80.0 + (1e-9 if theta[0] == 1.0 else 0.0)
+
+    for inside in (1 - 4.4e-16, 1 - 1e-14, 1 - 1e-9):
+        theta = np.array([inside])
+        assert AMH._onto_closed_bounds(theta, rounding)[0] == 1.0
+        assert AMH._onto_closed_bounds(theta, lower)[0] == inside
+    # further inside it is left where it is
+    assert AMH._onto_closed_bounds(np.array([1 - 1e-7]), rounding)[0] < 1
+    # and an open bound is not moved to
+    near = np.array([1 - 1e-12])
+    assert Gaussian._onto_closed_bounds(near, rounding)[0] == near[0]
