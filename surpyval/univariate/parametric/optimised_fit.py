@@ -1549,7 +1549,7 @@ turnbull_estimator, hr
             # broadcast error (#261).
             if init is None or len(np.atleast_1d(init)) == 0:
                 init = self._initial_guess(
-                    surv_data, offset, zi, lfp, heuristic
+                    surv_data, offset, zi, lfp, heuristic, how
                 )
                 if how == "MPS" and offset and not fixed:
                     # One at which the spacings are not all 0 (#616)

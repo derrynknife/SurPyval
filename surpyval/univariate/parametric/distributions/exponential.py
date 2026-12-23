@@ -127,6 +127,21 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
             return None
         return np.array([events / exposure])
 
+    def _start_that_matters(
+        self, start: float, x: npt.NDArray, t: npt.NDArray
+    ) -> float:
+        """Midway between the earliest left-truncation time and the
+        smallest value, where ``start`` is not above that time: every life
+        is then truncated past the offset, and what is left of a life past
+        its truncation does not depend on where the family starts. The
+        likelihood is the same at every such offset, and a search from one
+        stayed there and called it a maximum."""
+        earliest = float(np.min(t[:, 0]))
+        smallest = float(np.min(x[np.isfinite(x)]))
+        if start <= earliest < smallest:
+            return earliest + 0.5 * (smallest - earliest)
+        return start
+
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
     ) -> npt.NDArray:

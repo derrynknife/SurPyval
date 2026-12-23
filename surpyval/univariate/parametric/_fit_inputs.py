@@ -951,6 +951,7 @@ class FitInputsMixin:
         zi: bool,
         lfp: bool,
         heuristic: str,
+        how: str = "MLE",
     ) -> npt.NDArray:
         """Derive an initial parameter vector for the iterative fitters.
 
@@ -1049,6 +1050,10 @@ class FitInputsMixin:
                     lowest = float(np.min(x_init)) if x_init.size else start
                     if lowest <= start:
                         start = lowest - offset_step(x_nonzero)
+                    if how == "MLE":
+                        start = self._start_that_matters(
+                            start, x_nonzero, data.t
+                        )
                     init = self._offset_seed(imputed, start)
                 else:
                     init = np.array(self._parameter_initialiser(imputed))
@@ -1080,6 +1085,14 @@ class FitInputsMixin:
             init = np.concatenate([init, [np.clip(f_0_init, 1e-3, 0.999)]])
 
         return init
+
+    def _start_that_matters(
+        self, start: float, x: npt.NDArray, t: npt.NDArray
+    ) -> float:
+        """The starting offset ``start`` for the data ``x`` truncated by
+        ``t``, moved where the likelihood does not depend on the offset
+        there (the Exponential's)."""
+        return start
 
     def _offset_seed(
         self, data: SurpyvalData, gamma: float | None = None
