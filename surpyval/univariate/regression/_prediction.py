@@ -283,7 +283,9 @@ def paired_probabilities(
         u = np.tile(u, shape[0])
         rows = np.repeat(rows, shape[1], axis=0)
     else:
-        check_paired_rows(u.size, rows.shape[0], grid=grid is not None)
+        check_paired_rows(
+            u.size, rows.shape[0], grid=grid is not None, at="probability"
+        )
         size = u.size if rows.shape[0] == 1 else max(u.size, rows.shape[0])
         u = np.broadcast_to(u, (size,))
         rows = np.broadcast_to(rows, (size, rows.shape[1]))

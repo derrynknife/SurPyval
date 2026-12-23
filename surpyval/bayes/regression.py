@@ -63,7 +63,6 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
-from surpyval.univariate.regression.kinds import ACCELERATED_LIFE
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -1905,26 +1904,7 @@ class BayesianRegression(BayesianResult):
 
         return values
 
-    def _refuse_flat_rows(self, Z: Any) -> None:
-        """Refuse several values of one covariate as a 1-D array, which
-        numpy cannot align with the coefficients. The other kinds of model
-        (accelerated life, distributional) read it as one row per value,
-        and a wrong number of covariates is refused by the fitted model."""
-        kind = self._point.kind
-        if kind not in COVERED or kind == ACCELERATED_LIFE:
-            return
-        shape = np.shape(self._point._prepare_Z(Z))
-        if len(shape) == 1 and shape[0] > 1 and self._n_covariates() == 1:
-            raise ValueError(
-                "Z must be one covariate row, or a 2-D array with a row per "
-                f"prediction; got an array of shape {shape}. For {shape[0]} "
-                "rows of one covariate, give Z the shape "
-                f"({shape[0]}, 1): numpy.reshape(Z, (-1, 1))."
-            )
-
     def _predict(self, fname: str, x: Any, Z: Any, grid: bool) -> Any:
-        if not grid:
-            self._refuse_flat_rows(Z)
         per_draw = self._per_draw("sf" if fname in ("Hf", "hf") else fname)
         below = 1.0 if fname == "sf" else 0.0
 
@@ -2052,14 +2032,14 @@ class BayesianRegression(BayesianResult):
         return self._predict("Hf", x, Z, grid)
 
     def _paired(
-        self, values: npt.NDArray, Z: Any
+        self, values: npt.NDArray, Z: Any, at: str = "time"
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The flat times (or probabilities) and the covariate rows of a
         query, a single value being every row's (#1997), as a single row
         is every value's. For the methods with no ``grid``, which the
         refusal of rows that do not pair does not name (#2002)."""
         rows = covariate_rows(self._point._prepare_Z(Z), self._n_covariates())
-        check_paired_rows(values.size, len(rows), grid=False)
+        check_paired_rows(values.size, len(rows), grid=False, at=at)
         if values.size == 1:
             values = np.broadcast_to(values, (len(rows),))
         return values, rows
@@ -2116,7 +2096,7 @@ class BayesianRegression(BayesianResult):
 
         p = np.atleast_1d(np.asarray(p, dtype=float))
         warn_outside_unit_interval(p)
-        p, rows = self._paired(p, Z)
+        p, rows = self._paired(p, Z, "probability")
         per_draw = self._draw_quantiles(p, rows)
         rows = np.broadcast_to(rows, (len(p), rows.shape[1]))
         out = np.full(len(p), np.nan)
@@ -2317,7 +2297,7 @@ class BayesianRegression(BayesianResult):
         levels = interval_levels(alpha_ci, bound)
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
-        flat, rows = self._paired(flat, Z)
+        flat, rows = self._paired(flat, Z, "probability")
         shape = paired_shape(p, flat.size)
         per_draw = self._draw_quantiles(flat, rows)
         out = [

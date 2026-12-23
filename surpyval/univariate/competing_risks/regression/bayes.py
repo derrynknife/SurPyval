@@ -140,7 +140,12 @@ class BayesianCompetingRisksAt(BayesianCompetingRisks):
     def __init__(self, regression: Any, Z: Any) -> None:
         self.regression = regression
         first = regression.models[regression.causes[0]]
-        self.Z = life_at_one_row(first.at_params(), Z)
+        self.Z = life_at_one_row(
+            first.at_params(),
+            Z,
+            takes="Each function of this model takes one covariate row",
+            several="[model.sf(x, row) for row in Z]",
+        )
         super().__init__(
             {k: _CauseAt(m, self.Z) for k, m in regression.models.items()},
             regression.mle,

@@ -690,3 +690,149 @@ def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
             )
         )
     )
+
+
+def _recurrent_and_copula_bounds():
+    crow = fitted(CASE_BY_NAME["CrowAMSAA"])
+    mcf = fitted(CASE_BY_NAME["NonParametricCounting"])
+    regression = fitted(CASE_BY_NAME["ProportionalIntensityNHPP"])
+    row = np.zeros((1, np.size(regression.coeffs)))
+    copula = fitted(CASE_BY_NAME["GaussianCopula[D=3]"])
+    point = [[float(m.qf(0.5)) for m in copula.margins]]
+    return {
+        "CrowAMSAA.cif_cb": lambda a: crow.cif_cb(3.0, alpha_ci=a),
+        "CrowAMSAA.param_cb": lambda a: crow.param_cb("beta", alpha_ci=a),
+        "mcf_cb": lambda a: mcf.mcf_cb([3.0], alpha_ci=a),
+        "regression.cif_cb": lambda a: regression.cif_cb(
+            [3.0], row, alpha_ci=a
+        ),
+        "copula.cb": lambda a: copula.cb(point, alpha_ci=a),
+    }
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "CrowAMSAA.cif_cb",
+        "CrowAMSAA.param_cb",
+        "mcf_cb",
+        "regression.cif_cb",
+        "copula.cb",
+    ],
+)
+def test_2043_a_level_above_one_half_warns_in_every_family(name):
+    # The recurrent models, and cb of a copula of three or more series,
+    # gave the 5% interval for alpha_ci=0.95 with no word.
+    import warnings
+
+    bound = _recurrent_and_copula_bounds()[name]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bound(0.95)
+    level = [w for w in caught if "significance level" in str(w.message)]
+    assert len(level) == 1 and level[0].filename == __file__
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bound(0.5)
+    assert not [w for w in caught if "significance level" in str(w.message)]
+
+
+#: The public methods whose ``alpha_ci`` is no interval's: a test's own
+#: level, or a fit's target or warning called by the package alone.
+_NO_INTERVAL = {
+    "trend_test",
+    "repair_test",
+    "diagnose",
+    "rejected",
+    "oc_curve",
+    "demonstration_probability",
+    "mle_interval",
+    "_BandWarnings.give",
+    "RefitBounds.interval",
+    "ConfidenceBounds.wrap",
+}
+
+
+def test_2043_every_public_method_checks_the_level_itself():
+    # check_alpha_ci warns only in the method the user calls, so one that
+    # leaves the check to a helper, or to the method it calls on some of its
+    # ways out, says nothing there: it comes before anything can return.
+    import ast
+    import pathlib
+
+    def returns(statement):
+        return any(
+            isinstance(node, ast.Return) for node in ast.walk(statement)
+        )
+
+    def checks(statement):
+        if isinstance(statement, ast.If):  # (plot's None: no band)
+            return ast.unparse(statement.test) == "alpha_ci is not None" and (
+                checks(statement.body[0])
+            )
+        return (
+            isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Call)
+            and getattr(statement.value.func, "id", None) == "check_alpha_ci"
+        )
+
+    package = pathlib.Path(sp.__file__).parent
+    seen, missing = 0, []
+    for path in sorted(package.rglob("*.py")):
+        if "tests" in path.relative_to(package).parts:
+            continue
+        for owner in ast.parse(path.read_text()).body:
+            if not isinstance(owner, ast.ClassDef):
+                continue
+            for f in owner.body:
+                if not isinstance(f, ast.FunctionDef):
+                    continue
+                name = f"{owner.name}.{f.name}"
+                names = [a.arg for a in f.args.args + f.args.kwonlyargs]
+                if f.name.startswith("_") or "alpha_ci" not in names:
+                    continue
+                if {f.name, name} & _NO_INTERVAL:
+                    continue
+                seen += 1
+                ways_out = [k for k, x in enumerate(f.body) if returns(x)]
+                first = min(ways_out, default=len(f.body))
+                if not any(checks(x) for x in f.body[:first]):
+                    missing.append(name)
+    assert seen > 250 and missing == []
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda m, a: m["cure"].param_cb("alpha", alpha_ci=a),
+        lambda m, a: m["states"].cb([2.0], "ill", alpha_ci=a),
+        lambda m, a: m["additive"].summary(alpha_ci=a),
+        lambda m, a: m["curve"].median_cb(alpha_ci=a),
+    ],
+    ids=["MixtureCure.param_cb", "MultiState.cb", "summary", "median_cb"],
+)
+def test_2043_a_level_above_one_half_warns_once_in_the_others(
+    ask, others_at_a_level
+):
+    import warnings
+
+    for level, times in ((0.95, 1), (0.5, 0)):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ask(others_at_a_level, level)
+        said = [w for w in caught if "significance level" in str(w.message)]
+        assert len(said) == times
+        assert all(w.filename == __file__ for w in said)
+
+
+@pytest.fixture(scope="module")
+def others_at_a_level():
+    names = ("WeibullMixtureCure", "ParametricMultiState", "AdditiveHazards")
+    cure, states, additive = (fitted(CASE_BY_NAME[n]) for n in names)
+    curve = sp.KaplanMeier.fit([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
+    return {
+        "cure": cure,
+        "states": states,
+        "additive": additive,
+        "curve": curve,
+    }

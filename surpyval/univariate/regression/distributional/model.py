@@ -1073,7 +1073,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             u = np.tile(u.reshape(-1), shape[0])
             rows = np.repeat(rows, shape[1], axis=0)
         else:
-            check_paired_rows(u.size, rows.shape[0])
+            check_paired_rows(u.size, rows.shape[0], at="probability")
             size = max(u.size, rows.shape[0])
             u = np.broadcast_to(u.reshape(-1), (size,))
             rows = np.broadcast_to(rows, (size, rows.shape[1]))

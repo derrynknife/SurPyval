@@ -4,9 +4,7 @@ Poisson counts with a rate, where the gamma prior's posterior is known
 in closed form, and a log-linear rate, where the engines are checked
 against each other."""
 
-import ast
 import json
-import pathlib
 import warnings
 from types import SimpleNamespace
 
@@ -560,33 +558,3 @@ def test_2043_a_level_above_one_half_is_warned_of_once(ask, alpha_ci):
     level = [w for w in rec if "significance level" in str(w.message)]
     assert len(level) == (alpha_ci > 0.5)
     assert all(w.filename == __file__ for w in level)
-
-
-def test_2043_every_credible_interval_checks_the_level_itself():
-    # check_alpha_ci warns only in the method the user calls, so one that
-    # leaves the check to a helper, or to the method it calls, says nothing
-    package = pathlib.Path(sp.__file__).parent
-    paths = sorted((package / "bayes").glob("*.py"))
-    paths += [p for p in package.rglob("bayes.py") if "tests" not in p.parts]
-    seen, missing = 0, []
-    for path in paths:
-        for owner in ast.parse(path.read_text()).body:
-            if not isinstance(owner, ast.ClassDef):
-                continue
-            if owner.name.startswith("_") or owner.name.endswith("Target"):
-                continue
-            for f in owner.body:
-                if not isinstance(f, ast.FunctionDef):
-                    continue
-                names = [a.arg for a in f.args.args + f.args.kwonlyargs]
-                if f.name.startswith("_") or "alpha_ci" not in names:
-                    continue
-                seen += 1
-                called = {
-                    getattr(node.func, "id", None)
-                    for node in ast.walk(f)
-                    if isinstance(node, ast.Call)
-                }
-                if "check_alpha_ci" not in called:
-                    missing.append(f"{owner.name}.{f.name}")
-    assert seen > 50 and missing == []

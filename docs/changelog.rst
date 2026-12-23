@@ -619,8 +619,7 @@ v0.35 (unreleased)
   is infinite, with the probability of an infinite mean, as ``mean()`` does,
   and takes ``x`` of any shape. The warning of a Wald bound on a quantile near
   an estimated share no longer suggests ``method="lr"`` on an offset fit that
-  refuses it. Several rows of one covariate given to a Bayesian regression as a
-  1-D array are refused with the shape wanted, not numpy's alignment error.
+  refuses it.
 - **Cure regressions, ``quantile_cb`` past the share of units estimated to fail
   (#2043).** The Wald bound is infinite, as the estimate is, and the
   likelihood-ratio bound is found; both were ``nan``. So is the
