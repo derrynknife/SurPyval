@@ -372,12 +372,9 @@ it can matter, unless its entry says otherwise:
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
-  ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` and
-  ``rmst_diff`` say so; ``cb_tvc``, along a covariate path, does not. Compare
-  with ``method="bootstrap"`` (#1987).
-- *Additive hazards regressions,* ``direct_adjustment``. The adjusted survival
-  can be above 1 where some of the rows averaged over have a negative cumulative
-  hazard. The curve and its bounds say how many do (#2007).
+  ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst``,
+  ``rmst_diff`` and, along a covariate path, ``cb_tvc`` say so. Compare with
+  ``method="bootstrap"``.
 - *A covariate path given as a function,* with a jump away and back that is very
   brief. Such a pulse can be missed whole, and its share of the cumulative
   hazard with it: on one example the 95% bounds moved by up to 0.9%. A
@@ -385,13 +382,16 @@ it can matter, unless its entry says otherwise:
   pulse is briefer than about 1/2,500 of the time asked. A fit on such a path,
   and a multi-state model along one, do not say so. Give the times at which the
   path jumps (``CovariatePath.from_callable(..., breakpoints=...)``).
-- *ExponentialAH with a constant among its covariates:* an intercept, say, or an
-  indicator for every group. The baseline's rate is a constant too, and the
-  search for a likelihood-ratio bound can stop short: on one data set 0.0071
-  where the region of a parameter reaches 0.0086, and on another [0.239, 0.463]
-  for a survival whose bounds are [0.223, 0.479]. Every likelihood-ratio bound
-  of such a fit says so. Leave the column out: the model is the same without it
-  (#2049).
+- *ExponentialAH with a constant among its covariates* (an intercept, say, or an
+  indicator for every group) *that the fit needs.* The baseline's rate is a
+  constant too, so the column is left out of the fit, with a warning, wherever
+  the best fit is the same without it, and the bounds are right: those of the
+  model with the constant, which can be wider than those of a fit you make
+  without the column. The best fit is not the same where the failure rate at
+  covariates of 0 would be negative: a covariate that runs from 5 to 10, say.
+  The column is kept there, and where the fit is not a verified maximum, and the
+  search for a likelihood-ratio bound can stop short. Every such bound says so.
+  Fit with ``center=True``, which never needs the column (#2049).
 - *Bootstrap bounds at 99% and above.* Many models make 200 refits unless you
   ask for more. A two-sided 99% bound then rests on the single most extreme
   refit at each end, and moves a good deal from one ``random_state`` to
@@ -423,10 +423,6 @@ it can matter, unless its entry says otherwise:
   end, so it is stopped after it has tried 20,000 sets of parameter values a
   side, which takes some minutes. The bound is then the furthest point it had
   found, and may be short: compare it with ``method="bootstrap"``.
-- *Zero-inflated regressions.* The likelihood-ratio lower bound on a quantile
-  can stop short of 0 where 0 is right: the data allow so many zeros at that row
-  that the quantile is one of them. On one data set the 99% lower bound on the
-  median was 0.03 (#2082).
 - *Cure regressions.* At a probability that the fitted share of units that ever
   fail does not reach, the quantile is infinite, and so is its upper bound. The
   likelihood-ratio lower bound is then ``nan``, with a warning, even where the
@@ -471,14 +467,6 @@ it can matter, unless its entry says otherwise:
 - *RoystonParmarPO.* A likelihood-ratio ``mean_cb`` takes minutes: about four
   for 20 lives, and on one data set it was not back after an hour. A bound on
   a function at a time, or on a quantile, takes seconds.
-
-**Not checked after the search,** though no wrong number is known:
-
-- *DiscreteTimeRegression.* The likelihood-ratio bounds on ``sf``, ``ff`` and
-  ``Hf`` (#1962).
-- *JelinskiMoranda.* The likelihood-ratio bounds on ``N`` and the remaining
-  faults; and those on ``phi``, the current rate and the MTBF, where the bound
-  on ``N`` runs more than 100,000 past its lowest value (#1963).
 
 **Refused,** because the bound was found wrong, or could not be checked against
 an independent answer: see the entries marked refused in :doc:`Bounds Matrix`.
