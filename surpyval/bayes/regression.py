@@ -63,7 +63,6 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
-from surpyval.univariate.regression.kinds import ACCELERATED_LIFE
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -72,6 +71,7 @@ from surpyval.utils.shapes import (
     paired_shape,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The default prior on a coefficient of ``exp(beta'Z)`` is
@@ -1904,26 +1904,7 @@ class BayesianRegression(BayesianResult):
 
         return values
 
-    def _refuse_flat_rows(self, Z: Any) -> None:
-        """Refuse several values of one covariate as a 1-D array, which
-        numpy cannot align with the coefficients. The other kinds of model
-        (accelerated life, distributional) read it as one row per value,
-        and a wrong number of covariates is refused by the fitted model."""
-        kind = self._point.kind
-        if kind not in COVERED or kind == ACCELERATED_LIFE:
-            return
-        shape = np.shape(self._point._prepare_Z(Z))
-        if len(shape) == 1 and shape[0] > 1 and self._n_covariates() == 1:
-            raise ValueError(
-                "Z must be one covariate row, or a 2-D array with a row per "
-                f"prediction; got an array of shape {shape}. For {shape[0]} "
-                "rows of one covariate, give Z the shape "
-                f"({shape[0]}, 1): numpy.reshape(Z, (-1, 1))."
-            )
-
     def _predict(self, fname: str, x: Any, Z: Any, grid: bool) -> Any:
-        if not grid:
-            self._refuse_flat_rows(Z)
         per_draw = self._per_draw("sf" if fname in ("Hf", "hf") else fname)
         below = 1.0 if fname == "sf" else 0.0
 
@@ -2051,14 +2032,14 @@ class BayesianRegression(BayesianResult):
         return self._predict("Hf", x, Z, grid)
 
     def _paired(
-        self, values: npt.NDArray, Z: Any
+        self, values: npt.NDArray, Z: Any, at: str = "time"
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The flat times (or probabilities) and the covariate rows of a
         query, a single value being every row's (#1997), as a single row
         is every value's. For the methods with no ``grid``, which the
         refusal of rows that do not pair does not name (#2002)."""
         rows = covariate_rows(self._point._prepare_Z(Z), self._n_covariates())
-        check_paired_rows(values.size, len(rows), grid=False)
+        check_paired_rows(values.size, len(rows), grid=False, at=at)
         if values.size == 1:
             values = np.broadcast_to(values, (len(rows),))
         return values, rows
@@ -2115,7 +2096,7 @@ class BayesianRegression(BayesianResult):
 
         p = np.atleast_1d(np.asarray(p, dtype=float))
         warn_outside_unit_interval(p)
-        p, rows = self._paired(p, Z)
+        p, rows = self._paired(p, Z, "probability")
         per_draw = self._draw_quantiles(p, rows)
         rows = np.broadcast_to(rows, (len(p), rows.shape[1]))
         out = np.full(len(p), np.nan)
@@ -2246,6 +2227,7 @@ class BayesianRegression(BayesianResult):
         >>> bool(lo < model.sf(40.0, [[0.0]]) < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         # ``'R'`` and ``'F'`` are ``'sf'`` and ``'ff'``, as for every model
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on not in _ON:
@@ -2283,7 +2265,7 @@ class BayesianRegression(BayesianResult):
             else:
                 value = self._point._eval(at_level, flat, rows, below)
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def quantile_cri(
         self,
@@ -2309,12 +2291,13 @@ class BayesianRegression(BayesianResult):
         >>> bool(lo < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
-        flat, rows = self._paired(flat, Z)
+        flat, rows = self._paired(flat, Z, "probability")
         shape = paired_shape(p, flat.size)
         per_draw = self._draw_quantiles(flat, rows)
         out = [
@@ -2323,7 +2306,7 @@ class BayesianRegression(BayesianResult):
             )
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"
@@ -2343,6 +2326,7 @@ class BayesianRegression(BayesianResult):
         >>> model.param_cri("coef_0").shape
         (2,)
         """
+        check_alpha_ci(alpha_ci)
         return super().param_cri(name, alpha_ci, bound)
 
     def _refuse_cb(self, what: str, instead: str) -> Any:
@@ -2479,6 +2463,7 @@ class BayesianRegression(BayesianResult):
         >>> sorted(model.compare().table)
         ['alpha', 'beta', 'coef_0']
         """
+        check_alpha_ci(alpha_ci)
         return super().compare(alpha_ci)
 
     def summary(self, alpha_ci: float = 0.05) -> str:
@@ -2496,6 +2481,7 @@ class BayesianRegression(BayesianResult):
         >>> "coef_0: default: Normal(0," in model.summary()
         True
         """
+        check_alpha_ci(alpha_ci)
         return super().summary(alpha_ci)
 
     # ------------------------------------------------------------------
@@ -2607,6 +2593,7 @@ class BayesianMixtureCure(BayesianRegression):
     ) -> npt.NDArray:
         """A credible interval for the cured fraction at covariates ``Z``
         (one row): the posterior's quantiles of it."""
+        check_alpha_ci(alpha_ci)
         return _probability_cri(self, self._cure_draws(Z), alpha_ci, bound)
 
 
@@ -2683,4 +2670,5 @@ class BayesianZeroInflated(BayesianRegression):
         """A credible interval for the probability of a failure at time
         0 at covariates ``Z`` (one row): the posterior's quantiles of
         it."""
+        check_alpha_ci(alpha_ci)
         return _probability_cri(self, self._doa_draws(Z), alpha_ci, bound)

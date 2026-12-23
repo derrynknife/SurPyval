@@ -175,3 +175,15 @@ def test_issue_1602_predictions_check_the_covariates_shape():
         # sequence by non-int of type 'float'")
         with pytest.raises(ValueError, match="'Z' must be numbers"):
             f([1.0, 2.0], np.array([["a"], ["a"]], dtype=object))
+
+
+def test_2043_a_1d_z_of_one_covariate_is_one_value_per_row():
+    # It gave numpy's "matmul: Input operand 1 has a mismatch"
+    x = [1, 2, 3, 4, 5, 2, 4, 6, 7, 9]
+    i, z = np.repeat([1, 2], 5), np.repeat([0.0, 1.0], 5)
+    model = ProportionalIntensityHPP.fit(x, z, i=i, c=[0, 0, 0, 0, 1] * 2)
+    rows = [[0.0], [1.0]]
+    for f in (model.cif, model.iif, model.cif_cb):
+        np.testing.assert_array_equal(
+            f([1.0, 2.0], [0.0, 1.0]), f([1.0, 2.0], rows)
+        )

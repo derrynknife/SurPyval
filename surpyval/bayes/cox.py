@@ -112,6 +112,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
     paired_shape,
 )
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The seed of the joint draws of the coefficients and the heights that
@@ -543,7 +544,7 @@ class PiecewiseExponentialPH:
         cuts, heights = self._baseline(stratum)
         p = np.atleast_1d(np.asarray(p, dtype=float))
         log_risk = self._risk(Z)
-        check_paired_rows(p.size, log_risk.size, grid=False)
+        check_paired_rows(p.size, log_risk.size, grid=False, at="probability")
         p, log_risk = np.broadcast_arrays(p, log_risk)
         cum = np.concatenate([[0.0], np.cumsum(heights * np.diff(cuts))])
         with np.errstate(all="ignore"):
@@ -1731,7 +1732,7 @@ class BayesianCox(BayesianResult):
         p = np.atleast_1d(np.asarray(p, dtype=float))
         warn_outside_unit_interval(p)
         rows = self._rows(Z)
-        check_paired_rows(p.size, len(rows), grid=False)
+        check_paired_rows(p.size, len(rows), grid=False, at="probability")
         out = np.full(max(p.size, len(rows)), np.nan)
         k = self._stratum(stratum)
         if k is None:
@@ -1915,6 +1916,7 @@ class BayesianCox(BayesianResult):
         ...             == model.cri(x.max(), [[0.0]])))
         True
         """
+        check_alpha_ci(alpha_ci)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on not in _ON:
             raise ValueError(
@@ -1941,7 +1943,7 @@ class BayesianCox(BayesianResult):
                     else (1.0 - sf if on == "ff" else 0.0 - np.log(sf))
                 )
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     @keeps_query_shape
     def quantile_cri(
@@ -1971,13 +1973,14 @@ class BayesianCox(BayesianResult):
         >>> bool(lo < model.qf(0.25, [[0.0]]) < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
         rows = self._rows(Z)
-        check_paired_rows(flat.size, len(rows), grid=False)
+        check_paired_rows(flat.size, len(rows), grid=False, at="probability")
         size = max(flat.size, len(rows))
         flat = np.broadcast_to(flat, (size,))
         rows = np.broadcast_to(rows, (size, rows.shape[1]))
@@ -1991,7 +1994,7 @@ class BayesianCox(BayesianResult):
             np.reshape(_draw_quantile(per_draw, level), shape)
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"
@@ -2011,6 +2014,7 @@ class BayesianCox(BayesianResult):
         >>> model.param_cri("coef_0").shape
         (2,)
         """
+        check_alpha_ci(alpha_ci)
         return super().param_cri(name, alpha_ci, bound)
 
     def hazard_ratios(self, alpha_ci: float = 0.05) -> dict:
@@ -2031,6 +2035,7 @@ class BayesianCox(BayesianResult):
         >>> bool(lo < median < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         out = {}
         for i, name in enumerate(self.parameter_names):
             lo, hi = self.param_cri(name, alpha_ci)
@@ -2078,6 +2083,7 @@ class BayesianCox(BayesianResult):
         >>> bool(np.all(np.diff(base["H0"]) >= 0))
         True
         """
+        check_alpha_ci(alpha_ci)
         lo_level, hi_level = interval_levels(alpha_ci, "two-sided")
         k = self._stratum(stratum)
         if k is None:
@@ -2333,6 +2339,7 @@ class BayesianCox(BayesianResult):
         >>> "a cut at every distinct time" in model.summary()
         True
         """
+        check_alpha_ci(alpha_ci)
         lines = [
             (
                 line.replace("max. lik.", "max. partial lik. (Breslow)")

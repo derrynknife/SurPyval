@@ -89,6 +89,7 @@ from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
 from .probability_plotting import (
     adjust_heuristic,
+    check_heuristic,
     curve_plot_data,
     draw_probability_plot,
     probability_plot_data,
@@ -348,13 +349,46 @@ def _rmst_lognormal(y: float, mu: float, sigma: float) -> float:
         )
 
 
-#: The restricted means ``int_0^y S(u) du`` in closed form, by
-#: distribution name; every other distribution's is a quadrature of ``sf``.
+def _rmst_expo_weibull(
+    y: float, alpha: float, beta: float, mu: float
+) -> float:
+    """``int_0^y S(u) du`` of an ExpoWeibull, by a fixed rule."""
+    from .distributions.expo_weibull import restricted_mean
+
+    return restricted_mean(y, alpha, beta, mu) if y > 0 else 0.0
+
+
+def _rmst_beta4(
+    y: float, alpha: float, beta: float, a: float, b: float
+) -> float:
+    """``E[min(T, y)]`` of a four-parameter Beta: ``y S(y) + a F(y) + (b -
+    a) alpha / (alpha + beta) I_z(alpha + 1, beta)``, ``z`` being ``y`` on
+    the unit scale. Every term is from ``log_sf``, which holds ``b - y``:
+    near the end of the support ``z`` has rounded it away, and the terms
+    would no longer fit together."""
+    from .distributions.beta4 import Beta4
+
+    params = (alpha, beta, a, b)
+    with onp.errstate(all="ignore"):
+        log_sf = Beta4.log_sf(y, *params)
+        below = -onp.expm1(Beta4.log_sf(y, alpha + 1.0, beta, a, b))
+        return float(
+            y * onp.exp(log_sf)
+            - a * onp.expm1(log_sf)
+            + (b - a) * alpha / (alpha + beta) * below
+        )
+
+
+#: The restricted means ``int_0^y S(u) du`` in closed form (or by a rule
+#: as exact), by distribution name; every other distribution's is a
+#: quadrature of ``sf``.
 _RMST_CLOSED_FORM: dict[str, Callable[..., float]] = {
     "Exponential": _rmst_exponential,
     "Weibull": _rmst_weibull,
     "Gamma": _rmst_gamma,
     "LogNormal": _rmst_lognormal,
+    "ExpoWeibull": _rmst_expo_weibull,
+    "Beta4": _rmst_beta4,
 }
 
 
@@ -368,7 +402,8 @@ def _sf_area(
     """``int_a^b S(u) du`` of the distribution ``dist`` at the parameters
     ``core``, with ``S = 1`` below its support and 0 above it: by the
     closed form ``closed`` (``int_0^y S``) for a distribution whose
-    support starts at 0, otherwise by adaptive quadrature."""
+    support starts at 0 (or at a parameter not before ``a``, where it is
+    ``E[min(T, y)]``), otherwise by adaptive quadrature."""
     from scipy.integrate import quad
 
     if not b > a:
@@ -383,6 +418,9 @@ def _sf_area(
     if not b > a:
         return area
     core = [float(v) for v in core]
+    # (from inside the support a Beta4's is a small difference of two)
+    if onp.isnan(s0) and closed is not None:
+        s0 = 0.0 if a <= core[dist.support_param_index[0]] else s0
     if closed is not None and s0 == 0.0:
         return area + closed(b, *core) - closed(a, *core)
 
@@ -729,6 +767,43 @@ def _check_drawn_extras(extras: dict) -> None:
             )
 
 
+def _crossing_out(
+    past: Callable[[float], float], middle: float, up: bool
+) -> tuple[float, bool]:
+    """``(t, met)``: the time on one side of 0 (above it with ``up``) at
+    which ``past``, which rises on the way out, reaches 0, searched on
+    ``log |t|`` from ``middle``; 0 where it is not below 0 beside 0, and
+    infinite where it never gets there. ``met`` is whether ``past`` is 0
+    at the answer: a band can have a jump, and the side of it that is still
+    in the region is then given."""
+    from scipy.optimize import brentq
+
+    if not past(0.0 if up else float(onp.nextafter(0.0, -1.0))) < 0:
+        return 0.0, True
+    way = 1.0 if up else -1.0
+
+    def at(y: float) -> float:
+        return past(way * float(np.exp(y)))
+
+    low = high = middle
+    step = 1.0
+    if at(middle) < 0:
+        while at(high) < 0:
+            low, high, step = high, high + step, 2 * step
+            if high > _LN_MAX:
+                return way * np.inf, True
+    else:
+        while not at(low) < 0:
+            low, high, step = low - step, low, 2 * step
+            if low < _LN_TINY:
+                return 0.0, False
+    y = brentq(at, low, high, xtol=1e-8)
+    met = abs(at(y)) < 1e-6
+    if not met and not at(y) < 0:
+        y -= 1e-7
+    return way * float(np.exp(y)), met
+
+
 class Parametric(
     ParameterBoundsMixin,
     LikelihoodRatioMixin,
@@ -758,8 +833,9 @@ class Parametric(
           Hessian), or exact (a closed form);
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
-          than an ExpoWeibull, and the fit warned so (an additive hazards
-          regression reports it where the likelihood is unbounded);
+          than an ExpoWeibull, or than a BirnbaumSaunders on truncated
+          data, and the fit warned so (an additive hazards regression
+          reports it where the likelihood is unbounded);
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           reach a verified maximum; the parameters are the best point it
           found, and the fit warned so;
@@ -2127,6 +2203,7 @@ class Parametric(
         >>> check.coverage
         array([0.95, 0.9 ])
         """
+        check_alpha_ci(alpha_ci)
         from . import _coverage_check
 
         return _coverage_check.coverage_check(
@@ -2239,6 +2316,11 @@ class Parametric(
         followed there in steps and started from points around the
         estimate too, and is a verified maximum where no step along the
         parameters that keep the function at its value finds a better fit.
+        With something held the likelihood can have two maxima, so a refit
+        whose drop is too large is made again, followed there or started
+        further out, and the better kept. On truncated data and with two
+        parameters to fit, one whose drop agrees is questioned too, and
+        everywhere else that the likelihood is as high is looked at.
 
         A drop agrees within 1e-4 of the one expected (and 1e-6 beyond
         it). A bound short of its region, or past it, by 1% of its
@@ -2253,8 +2335,10 @@ class Parametric(
         or the least a function can be: an Exponential's density at a
         time has a highest value over its rate), which is not judged;
         ``"not held"``, an upper bound of 0, or a lower one with all of
-        its space below it: it cannot be held itself, so hold ``values``
-        past it, where one inside the region shows that it is short;
+        its space below it, or a quantile of 0 on the mass there of a
+        zero-inflated model with an offset: it cannot be held itself, so
+        hold ``values`` past it, where one inside the region shows that it
+        is short;
         ``"better fit"``, the held refit fits better than the model, so
         the model is not at its maximum;
         ``"not confirmed"``, the held refit reached no verified maximum.
@@ -2293,6 +2377,7 @@ class Parametric(
         >>> model.bound_check("beta", values=[4, 6]).status
         ['agrees', 'agrees', 'outside', 'outside']
         """
+        check_alpha_ci(alpha_ci)
         from . import _bound_check
 
         return _bound_check.bound_check(
@@ -2853,6 +2938,7 @@ class Parametric(
         >>> bool(abs(contour.critical_value - 4.60517) < 1e-5)
         True
         """
+        check_alpha_ci(alpha_ci)
         from .likelihood_contour import likelihood_contour
 
         return likelihood_contour(self, alpha_ci, n_points)
@@ -3950,6 +4036,15 @@ class Parametric(
             scale,
             lambda limit: limit._cs_plain_fns(xs, gs),
         )
+        if extended is not None:
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                "cs",
+                lambda m: np.asarray(m.sf(xs + gs)) < 0.05,
+                lambda m, at, a, side: m._cs_cb_lr(xs[at], gs[at], a, side),
+            )
         return np.reshape(out, (len(fns), -1))
 
     def _cs_plain_fns(
@@ -3965,10 +4060,12 @@ class Parametric(
                 return 0.0
             return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
 
-        return [
-            lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
-            for a, g in zip(xs, gs)
-        ]
+        return self._lr_off_the_edge(
+            [
+                lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
+                for a, g in zip(xs, gs)
+            ]
+        )
 
     @positional_option(
         "a",
@@ -5613,8 +5710,10 @@ class Parametric(
         functions of every fitted parameter (``ExtendedLikelihoodRatio``),
         the model's own: a quantile can then be 0 (below ``f0``) or
         infinite (above ``lfp_p``), and its bound is that edge where the
-        region reaches it. An offset model's quantile and mean are bounded
-        on their own scale (the offset moves the support's start). The
+        region reaches it (and past 0, where some fail before the mass
+        there: ``_lr_past_the_mass``). An offset model's quantile and mean
+        are bounded on their own scale (the offset moves the support's
+        start). The
         mean and the mean residual life of a limited-failure model are
         infinite wherever ``lfp_p < 1``, so with ``lfp_p`` estimated (at 1:
         the callers return ``inf`` below it) their upper bound is
@@ -5705,14 +5804,91 @@ class Parametric(
         out = extended._summary_cb_lr(
             fns, alpha_ci, bound, kind, scale, limit_fns
         )
+        if kind == "qf":
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                kind,
+                lambda m: np.asarray(args, dtype=float) > 0.95,
+                lambda m, at, a, side: m._lr_summary(
+                    kind, np.asarray(args, dtype=float)[at], a, side
+                ),
+            )
+            if self.zi and self.offset:
+                # (asked of the region, not of the fit: an offset fitted
+                # above 0 has some below it there)
+                out = self._lr_past_the_mass(out, args, alpha_ci, bound)
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
+
+    def _lr_past_the_mass(
+        self, out: npt.NDArray, probs: Any, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The likelihood-ratio bounds ``out`` on the quantiles at
+        ``probs`` of a model that can fail before 0 beside its mass there
+        (an offset and zero inflation), with the ends that stopped at 0
+        taken past it where the region goes past it.
+
+        The quantile is 0 all over the mass, so the search has nothing to
+        follow from there. The band on ``ff`` says where it goes: the
+        greatest quantile is above 0 where the least ``ff(0)`` is below
+        ``p``, and it is then the time at which the least ``ff`` reaches
+        ``p``; the least quantile is below 0 where the greatest ``ff``
+        just before 0 is above ``p``, and so on."""
+        from surpyval._likelihood_ratio.check import warn_unsettled
+
+        x = np.abs(onp.ravel(np.asarray(self.data["x"], dtype=float)))
+        x = x[np.isfinite(x) & (x > 0)]
+        middle = float(np.log(np.median(x))) if x.size else 0.0
+        ends = onp.array(out, dtype=float)
+        rows = ends.reshape(len(ends), -1)
+        signs = {"two-sided": (-1, 1), "lower": (-1,)}.get(bound, (1,))
+        side = {"upper": "lower", "lower": "upper"}.get(bound, bound)
+        unsure = []
+        for i, k in zip(*onp.nonzero(rows == 0.0)):
+            p, up = float(probs[i]), signs[k] > 0
+
+            def past(t: float, p: float = p, up: bool = up) -> float:
+                """How far ``p`` is past the band at ``t``, from 0 out:
+                below 0 while the quantile can be further out."""
+                band = onp.ravel(self._cb_lr([t], "ff", alpha_ci, side))
+                return float(band[0] - p if up else p - band[-1])
+
+            with collecting_warnings() as said:
+                found, met = _crossing_out(past, middle, up)
+            rows[i, k] = found
+            if said or not met:
+                unsure.append(p)
+        if unsure:
+            warn_unsettled(
+                f"on qf at p = {sorted(set(unsure))}",
+                alpha_ci,
+                bound,
+                self._lr_instead(),
+            )
+        return ends
 
     def _lr_plain_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
         """``_lr_summary``'s functions of the core parameters of a model
         with no extra parameters: the quantiles ``qf(args)``, the mean
         (``args`` ``[None]``), the restricted means or the mean residual
         lives at ``args`` (``kind``)."""
+        return self._lr_off_the_edge(self._lr_fitted_fns(kind, args))
+
+    def _lr_off_the_edge(self, fns: list) -> list[Callable[..., Any]]:
+        """Functions of the core parameters for a likelihood-ratio search,
+        which can reach one the distribution's functions refuse (a
+        Hypoexponential's rate rounded to 0 or infinity): there, at the
+        nearest they take (``dist._lr_off_the_edge``)."""
+        inside = getattr(self.dist, "_lr_off_the_edge", None)
+        if inside is None:
+            return fns
+        return [lambda theta, f=f: f(inside(tuple(theta))) for f in fns]
+
+    def _lr_fitted_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
+        """:meth:`_lr_plain_fns`' functions, as the distribution gives
+        them."""
         if kind == "qf":
             return [
                 lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]
@@ -5874,10 +6050,13 @@ class Parametric(
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
         elif bootstrap:
             offered += ("bootstrap", "bca")
+        asked = canonical_bound_method(method, (*offered, "exact"))
         if _exact.offers(self) and (
-            # (asked for where it is not built, it is refused with why)
-            _exact.built_for(self, name)
-            or canonical_bound_method(method, ("exact",)) == "exact"
+            # (asked for where it is not built, or the data do not allow
+            # it, it is refused with why)
+            asked == "exact"
+            or _exact.built_for(self, name)
+            and (asked in offered or _exact.data_allow(self))
         ):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
@@ -7162,6 +7341,7 @@ class Parametric(
             and self._has_core_covariance()
             and self._no_maximum() is None
         ):
+            check_heuristic(heuristic)
             warn_past_tested(alpha_ci, method)
 
             def _cb_func(x_model: npt.NDArray) -> Any:
@@ -7324,6 +7504,7 @@ class Parametric(
             heuristic = adjust_heuristic(
                 self.data["c"], self.data["t"], heuristic
             )
+            check_heuristic(heuristic)
             if plot_bounds:
                 warn_past_tested(alpha_ci, method)
             d = self.get_plot_data(

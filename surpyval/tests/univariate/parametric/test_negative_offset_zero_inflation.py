@@ -384,3 +384,295 @@ def test_with_no_negative_offset_every_bit_is_the_same(name, gamma):
     with np.errstate(all="ignore"):
         want = g + base.qf(np.clip((u - F0) / q, 0, 1), *core)
     np.testing.assert_array_equal(m.qf(u), np.where(u <= F0, 0.0, want))
+
+
+# 93 units, some before 0: the quantile's search stayed at 0, the quantile
+# all over the mass, where the region goes past it
+_PAST = dict(
+    x=[
+        -4.194,
+        3.88,
+        5.614,
+        3.323,
+        1.294,
+        0,
+        0.515,
+        2.816,
+        1.135,
+        6.783,
+        -4.343,
+        1.743,
+        0,
+        12.362,
+        9.064,
+        3.81,
+        8.237,
+        0,
+        0,
+        1.422,
+        13.033,
+        -3.77,
+        0,
+        -4.165,
+        2.541,
+        -0.056,
+        -1.246,
+        6.433,
+        3.305,
+        3.413,
+        0,
+        -2.505,
+        0.629,
+        11.484,
+        4.69,
+        8.406,
+        0.599,
+        -3.285,
+        1.203,
+        2.479,
+        -4.065,
+        8.549,
+        7.322,
+        -2.7,
+        -1.28,
+        1.186,
+        -3.008,
+        0,
+        3.2,
+        2.979,
+        0.042,
+        0,
+        -3.409,
+        0,
+        -0.119,
+        -0.174,
+        0.839,
+        -0.402,
+        8.438,
+        3.101,
+        0,
+        0.729,
+        0,
+        -2.908,
+        1.738,
+        -0.319,
+        -2.634,
+        0,
+        1.348,
+        -0.223,
+        2.447,
+        0,
+        1.409,
+        -0.845,
+        -0.136,
+        3.714,
+        10.28,
+        0,
+        4.785,
+        0,
+        2.041,
+        0,
+        2.022,
+        -0.528,
+        4.105,
+        -3.906,
+        9.932,
+        -3.318,
+        1.728,
+        4.244,
+        0,
+        -4.612,
+        -3.62,
+    ],
+    c=[
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        -1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        -1,
+        0,
+        -1,
+        -1,
+        1,
+        0,
+        -1,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -1,
+        -1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        -1,
+        0,
+        0,
+        0,
+    ],
+)
+
+
+def _past_deviance(model, t, p):
+    """The deviance of the best fit whose quantile at ``p`` is ``t``, by a
+    likelihood written here."""
+    x, c = np.array(_PAST["x"], dtype=float), np.array(_PAST["c"])
+
+    def neg_ll(v, f0=None):
+        a, b, g = np.exp(v[0]), np.exp(v[1]), v[2]
+        F = lambda s: -np.expm1(-((np.maximum(s - g, 0) / a) ** b))  # noqa
+        if f0 is None:
+            z = F(t)
+            f0 = (p - z) / (1 - z) if t >= 0 else 1 - p / z
+        if not (0 < f0 < 1 and g < 0):
+            return 1e10
+        u = np.maximum(x - g, 0) / a
+        dens = (1 - f0) * b / a * u ** (b - 1) * np.exp(-(u**b))
+        dens = np.where(x == 0, f0, dens)
+        ff = (1 - f0) * F(x) + f0 * (x >= 0)
+        out = -np.sum(
+            np.log(np.where(c == 0, dens, np.where(c == 1, 1 - ff, ff)))
+        )
+        return out if np.isfinite(out) else 1e10
+
+    start = np.array([*np.log(model.params), model.gamma])
+    options = {"xatol": 1e-9, "fatol": 1e-10, "maxiter": 5000}
+    with np.errstate(all="ignore"):
+        best = neg_ll(start, model.f0)
+        # (an offset further out brings the starts to where f0 > 0)
+        held = min(
+            minimize(
+                neg_ll,
+                start - [0, 0, further],
+                method="Nelder-Mead",
+                options=options,
+            ).fun
+            for further in (0.0, 0.5, 2.0)
+        )
+    return 2 * (held - best)
+
+
+def test_a_quantile_bound_goes_past_the_mass():
+    model = sp.Weibull.fit(**_PAST, zi=True, offset=True)
+    assert np.all(model.qf([0.25, 0.3, 0.35]) == 0.0)
+    alpha = 0.05
+    # p, and which end is past 0 (the band on ff says so too)
+    for p, past in ((0.35, 1), (0.25, 0), (0.3, None)):
+        ends = np.ravel(model.quantile_cb(p, alpha_ci=alpha, method="lr"))
+        least = np.ravel(model.cb(0.0, on="ff", alpha_ci=alpha, method="lr"))
+        most = np.ravel(model.cb(-1e-9, on="ff", alpha_ci=alpha, method="lr"))
+        assert (ends[1] > 0) == (least[0] < p) == (past == 1)
+        assert (ends[0] < 0) == (most[1] > p) == (past == 0)
+        if past is not None:
+            assert _past_deviance(model, ends[past], p) == pytest.approx(
+                chi2.ppf(1 - alpha, 1), rel=1e-3
+            )
+
+
+def test_the_way_out_from_the_mass():
+    from surpyval.univariate.parametric.parametric import _crossing_out
+
+    t, met = _crossing_out(lambda t: t - 40.0, 0.0, True)
+    assert t == pytest.approx(40.0, rel=1e-7) and met
+    t, met = _crossing_out(lambda t: -t - 1e-4, 3.0, False)
+    assert t == pytest.approx(-1e-4, rel=1e-7) and met
+    # not past 0, never reached, and a jump: the side still in the region
+    assert _crossing_out(lambda t: 0.1, 0.0, True) == (0.0, True)
+    assert _crossing_out(lambda t: -0.1, 0.0, True) == (np.inf, True)
+    t, met = _crossing_out(lambda t: -0.1 if t < 5 else 0.1, 0.0, True)
+    assert 4.999 < t < 5 and not met
+
+
+# 30 units whose offset is fitted above 0 (0.42), with some below it in the
+# region: a quantile there can be below 0
+_ABOVE = [0, 0, 0, 9.58, 6.2, 11.7, 10.06, 4.71, 1.76, 9.47, 9.67, 2.64,
+          10.18, 6.52, 11.03, 8.76, 8.15, 9.26, 3.81, 3.31, 3.57, 6.04, 8.39,
+          3.53, 4.63, 12.54, 6.02, 2.25, 13.73, 9.38]  # fmt: skip
+
+
+def test_a_quantile_bound_goes_below_an_offset_fitted_above_0():
+    model = sp.Weibull.fit(_ABOVE, zi=True, offset=True)
+    assert model.gamma > 0
+    # The end worked out by a likelihood apart, the quantile held and the
+    # rest refitted
+    lower = np.ravel(model.quantile_cb(0.0265, alpha_ci=0.2, method="lr"))[0]
+    assert lower == pytest.approx(-0.18763, abs=1e-5)
+    most = np.ravel(model.cb(-1e-9, on="ff", alpha_ci=0.2, method="lr"))
+    assert most[1] > 0.0265
+    check = quietly(
+        model.bound_check, 0.0265, on="quantile", alpha_ci=0.2, method="lr"
+    )
+    # (the upper bound is 0, on the mass: to hold it there is no constraint)
+    assert check.status == ["agrees", "not held"]
+    # One held at 0 or above has nothing before the mass
+    held = sp.Weibull.fit(_ABOVE, zi=True, offset=True, fixed={"gamma": 0.4})
+    assert np.ravel(held.quantile_cb(0.0265, 0.2, method="lr"))[0] == 0.0

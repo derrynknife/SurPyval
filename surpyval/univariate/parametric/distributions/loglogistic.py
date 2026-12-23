@@ -90,6 +90,13 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
 
         return Logistic
 
+    def _limit_at_0(self, falling: list[str]) -> str:
+        """As ``alpha`` falls to 0 the density over a window tends to that
+        of a power law (#2043)."""
+        if falling != ["alpha"]:
+            return ""
+        return ", a power law on the window the data are truncated to"
+
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
     ) -> npt.NDArray:

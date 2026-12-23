@@ -224,3 +224,33 @@ def test_quantile_cri_of_no_probability_is_empty(weibull_fit):
     assert model.quantile_cri([], bound="upper").shape == (0,)
     assert model.quantile_cri([], point=True).shape == (0,)
     assert model.quantile_cri([[0.1, 0.5]]).shape == (1, 2, 2)
+
+
+def test_several_rows_are_refused_with_a_call_that_works():
+    # The refusal was at()'s, which said to pass every row to sf(x, Z):
+    # the call refused
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(0, 1, (60, 1))
+    a, b = 10 * rng.weibull(1.5, 60), 12 * rng.weibull(1.5, 60)
+    model = sp.ParametricCompetingRisksRegression.fit_bayes(
+        np.minimum(a, b), Z, np.where(a < b, "a", "b")
+    )
+    x, p, event = [1.0, 2.0], 0.1, "a"
+    calls = {
+        "sf": lambda Z: model.sf(x, Z),
+        "ff": lambda Z: model.ff(x, Z),
+        "cif": lambda Z: model.cif(x, Z, event),
+        "qf": lambda Z: model.qf(p, Z),
+        "cri": lambda Z: model.cri(x, Z, event),
+        "quantile_cri": lambda Z: model.quantile_cri(p, Z),
+        "probability_of_cause": lambda Z: model.probability_of_cause(Z, event),
+    }
+    for name, call in calls.items():
+        # (one covariate: a list is a row for each value)
+        for rows in (Z[:3], [0.1, 0.2, 0.3]):
+            with pytest.raises(ValueError, match=f"^{name} takes .*3 rows"):
+                call(rows)
+        assert np.all(np.isfinite(call(Z[0])))
+    with pytest.raises(ValueError, match=r"\[model.sf\(x, row\) for row in"):
+        model.sf(x, Z[:3])
+    assert np.shape([model.sf(x, row) for row in Z[:3]]) == (3, 2)

@@ -37,6 +37,15 @@ def silent(ask):
         return np.ravel(ask())
 
 
+def past_a_gap(ask):
+    """The bounds, and that one warning says that there is a second range."""
+    with pytest.warns(RuntimeWarning) as caught:
+        found = np.ravel(ask())
+    (said,) = (str(w.message) for w in caught)
+    assert "also allows a separate range further out" in said
+    return found
+
+
 def test_issue_2100_a_weibull_quantile_past_the_nearer_extreme():
     x = [14.35938, 5.29379, 11.15654, 14.90296, 9.88154, 21.47183]
     model = sp.Weibull.fit(x, tr=28.95773)
@@ -101,7 +110,7 @@ def test_a_piece_with_a_rejected_value_before_it_does_not_count():
     # alpha between it and the estimate's piece are rejected, so the
     # interval on alpha ends at the first crossing.
     model = sp.BirnbaumSaunders.fit(LIVES, tl=STARTS)
-    bound = silent(lambda: model.param_cb("alpha", method="lr"))
+    bound = past_a_gap(lambda: model.param_cb("alpha", method="lr"))
     # (infinity, with a warning)
     assert np.allclose(bound, [0.433235, 1.582241], rtol=1e-6)
     crit = chi2.isf(0.05, 1)
@@ -122,7 +131,9 @@ def test_issue_2100_a_second_piece_on_sixty_lives():
     bound = silent(lambda: model.quantile_cb(0.1, alpha_ci=0.2, method="lr"))
     assert np.allclose(bound, [0.1880950, 0.4758933], rtol=1e-6)
     # Its values of beta start past others that are rejected (73.29)
-    bound = silent(lambda: model.param_cb("beta", alpha_ci=0.2, method="lr"))
+    bound = past_a_gap(
+        lambda: model.param_cb("beta", alpha_ci=0.2, method="lr")
+    )
     assert np.allclose(bound, [1.130551, 2.787356], rtol=1e-6)
 
 
@@ -250,7 +261,7 @@ def test_a_gap_between_two_points_of_a_profile_is_a_gap():
     mean = silent(lambda: model.mean_cb(**level))
     assert np.isclose(np.ravel(mean)[1], 47.922, rtol=1e-4)
     # alpha's own interval ends where the gap begins, not at infinity
-    alpha = silent(lambda: model.param_cb("alpha", **level))
+    alpha = past_a_gap(lambda: model.param_cb("alpha", **level))
     assert np.isclose(alpha[1], 1.4273, rtol=1e-4)
 
     def least(value):
@@ -304,3 +315,103 @@ def test_a_walk_that_stepped_over_a_gap_ends_before_it():
     assert look.before_a_gap(1, 1, 1 + other, crit) is None
     # and a bound that is where the near disc ends is let be
     assert look.before_a_gap(0, 1, root, crit) is None
+
+
+# 10 lives in one window. At this level `beta`'s profile rises to 1.755
+# between two pieces, where 1.735 is allowed
+TEN = [80.22521, 48.65821, 76.54869, 76.14525, 45.76515, 82.76776, 43.69887]
+TEN += [24.83593, 103.3286, 33.60549]
+
+
+def test_a_functions_bound_ends_before_a_gap_as_a_parameters_does():
+    # The search had stepped over the gap: 2.2e-308 for the median and 10.10
+    # for the mean, with no warning
+    model = sp.BirnbaumSaunders.fit(TEN, tl=24.31058)
+    level = {"alpha_ci": 0.1877957392485511, "method": "lr"}
+    beta = past_a_gap(lambda: model.param_cb("beta", **level))
+    median = past_a_gap(lambda: model.quantile_cb(0.5, **level))
+    # (kept from the first call, and said again; not of the side that the
+    # search ended itself)
+    np.testing.assert_array_equal(
+        past_a_gap(lambda: model.quantile_cb([0.5, 0.4], **level))[:2], median
+    )
+    one_sided = {**level, "alpha_ci": level["alpha_ci"] / 2}
+    silent(lambda: model.quantile_cb(0.5, bound="upper", **one_sided))
+    # (a parameter's too, two-sided or one side of it)
+    np.testing.assert_array_equal(
+        past_a_gap(lambda: model.param_cb("beta", **level)), beta
+    )
+    lower = past_a_gap(
+        lambda: model.param_cb("beta", bound="lower", **one_sided)
+    )
+    np.testing.assert_allclose(lower, beta[:1], rtol=1e-12)
+    np.testing.assert_allclose(median, beta, rtol=1e-5)
+    np.testing.assert_allclose(median[0], 17.5706, rtol=1e-4)
+    # (30.345 by a likelihood written separately)
+    mean = past_a_gap(lambda: model.mean_cb(**level))
+    np.testing.assert_allclose(mean[0], 30.3450, rtol=1e-4)
+    # A little past it no member with that mean is inside the region: with
+    # alpha given, beta is the mean over 1 + alpha^2 / 2
+    crit = chi2.isf(level["alpha_ci"], 1)
+    for value, inside in ((mean[0] * 0.999, False), (mean[0] * 1.001, True)):
+        least = min(
+            model.dist._neg_ll_func(
+                model.surv_data, a, value / (1 + a**2 / 2), 0.0, 0.0, 1.0
+            )
+            for a in np.exp(np.linspace(-3, 7, 4001))
+        )
+        assert (2 * (least - model.neg_ll()) < crit) == inside
+
+
+def test_a_gap_whose_far_piece_the_outline_lacks_ends_a_bound():
+    # The search went to a mean of 1.2e31, in a piece that no profile meets.
+    # The least drop with the mean held is over 0.9396, the level's, from
+    # 83.97 on, and falls back only past 1e6
+    x = [58.16215, 56.35857, 39.68157, 43.74536, 36.1632, 45.26057, 67.12439]
+    x += [39.03016, 50.28548, 82.74124]
+    model = sp.BirnbaumSaunders.fit(x, tl=30.68639, tr=85.25757)
+    level = 0.33239008525300495
+    mean = past_a_gap(lambda: model.mean_cb(alpha_ci=level, method="lr"))
+    np.testing.assert_allclose(mean, [39.93080, 83.96972], rtol=1e-5)
+
+
+def test_no_gap_is_claimed_where_the_likelihood_loses_its_digits():
+    # A piece left open where the doubles run out can go on to any value: a
+    # value past what the profiles met is not known to be rejected
+    look = RegionOutline(TwoPieces(), [0, 1])
+    crit = 3.841458820694124
+    far = (np.nan, 6 + np.sqrt(crit - 0.5))
+
+    def a(theta):
+        return theta[0]
+
+    assert look.function_before_a_gap(a, crit, far)[1] is not None
+    about = next(r for r in look.runs(crit) if r.w[0] < 0 < r.w[-1])
+    about.ends[0] = False
+    assert look.function_before_a_gap(a, crit, far) == (None, None)
+    about.ends[0] = True
+    # nor where the deviance is lost on the line of the value
+    look.deviance = lambda k, w, v: np.inf
+    assert not look._rejected_value(a, 2.5, crit)
+
+
+def test_a_function_that_stepped_over_a_gap_ends_before_it():
+    look = RegionOutline(TwoPieces(), [0, 1])
+    crit = 3.841458820694124
+    root, other = np.sqrt(crit), np.sqrt(crit - 0.5)
+    # as for the parameters themselves, on either side
+    for sign in (1.0, -1.0):
+        bounds = (np.nan, 6 + other) if sign > 0 else (-6 - other, np.nan)
+        ends = look.function_before_a_gap(
+            lambda theta, sign=sign: sign * theta[0], crit, bounds
+        )
+        k = 1 if sign > 0 else 0
+        assert np.isclose(ends[k], sign * root, rtol=1e-6)
+        assert ends[1 - k] is None
+    # where the pieces' values join, and at the near disc's end
+    assert look.function_before_a_gap(
+        lambda theta: theta[1], crit, (-root, 1 + other)
+    ) == (None, None)
+    assert look.function_before_a_gap(
+        lambda theta: theta[0], crit, (-root, root)
+    ) == (None, None)

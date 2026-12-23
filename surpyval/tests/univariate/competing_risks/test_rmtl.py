@@ -132,3 +132,72 @@ def test_rmtl_diff_of_identical_groups_is_zero():
     res = sp.rmtl_diff(a, a, "b", tau=8)
     assert res["difference"] == 0.0 and res["p_value"] == 1.0
     assert res["ratio"] == 1.0
+
+
+@pytest.mark.parametrize("tau", [1e-3, 5.0, 1e3, 1e6, 1e13])
+def test_the_time_lost_at_any_horizon_is_the_closed_form(tau):
+    # Exponential causes of rates a, b (L in all): a / L times
+    # tau - (1 - exp(-L tau)) / L. From about 1e5 lives on it was 0
+    a, b = 0.1, 0.03
+    model = sp.ParametricCompetingRisks.from_fitted(
+        {"a": sp.Exponential.from_params([a]),
+         "b": sp.Exponential.from_params([b])}
+    )  # fmt: skip
+    L = a + b
+    y = L * tau
+    lost = tau + np.expm1(-y) / L if y > 0.01 else tau * y * (0.5 - y / 6)
+    for event, rate in (("a", a), ("b", b)):
+        got = model._rmtl_at(event, tau)
+        assert got == pytest.approx(
+            rate / L * lost, rel=1e-8 if y < 1 else 1e-11
+        )
+
+
+@pytest.mark.parametrize("lives", [1, 100, 1e4, 1e8])
+@pytest.mark.parametrize("offset", [0.0, 5.0])
+def test_the_times_lost_and_the_restricted_mean_add_up(lives, offset):
+    # Every unit is lost to one of the causes or still alive
+    from surpyval.univariate.parametric import LogNormal, Weibull
+
+    causes = {
+        "a": Weibull.from_params([10.0, 1.5], gamma=offset),
+        "b": Weibull.from_params([8.0, 60.0]),
+        "c": LogNormal.from_params([3.0, 1.0]),
+    }
+    model = sp.ParametricCompetingRisks.from_fitted(causes)
+    tau = 10.0 * lives
+    cuts = np.unique(np.r_[np.linspace(0, min(tau, 12), 400), tau])
+    cuts = cuts[cuts <= tau]
+    nodes, weights = np.polynomial.legendre.leggauss(20)
+    half = np.diff(cuts)[:, None] / 2
+    x = cuts[:-1, None] + half * (1 + nodes)
+    alive = float(np.sum(np.asarray(model.sf(x.ravel())).reshape(x.shape)
+                         * half * weights))  # fmt: skip
+    lost = sum(model._rmtl_at(k, tau) for k in causes)
+    assert lost == pytest.approx(tau - alive, rel=1e-10)
+
+
+def test_the_time_lost_to_a_cause_on_counts_is_its_sum():
+    # It was an integral over the times between the counts: 14.565
+    a = sp.Geometric.from_params([0.1])
+    b = sp.Weibull.from_params([20.0, 1.2])
+    model = sp.ParametricCompetingRisks.from_fitted({"a": a, "b": b})
+    k = np.arange(1, 31)
+    want = np.sum((30 - k) * a.df(k) * b.sf(k))
+    assert model._rmtl_at("a", 30.0) == pytest.approx(want, rel=1e-12)
+    assert want == pytest.approx(16.016, abs=1e-3)
+
+
+def test_an_unknown_event_is_refused_alone():
+    x = np.arange(1.0, 17.0)
+    model = sp.ParametricCompetingRisks.fit(
+        x, np.array(["a", "b"] * 8), dist=sp.Exponential
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for method in ("wald", "lr"):
+            with pytest.raises(ValueError, match="Unknown cause 'c'"):
+                model.rmtl("c", alpha_ci=0.001, method=method)
+    # (and a known one says that the level is past those tested)
+    with pytest.warns(UserWarning, match="tested up to 99%"):
+        model.rmtl("a", tau=8.0, alpha_ci=0.005, method="lr")

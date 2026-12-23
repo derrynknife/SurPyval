@@ -65,6 +65,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
     paired_shape,
 )
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The Laplace engine's draws for a frailty regression.
@@ -771,6 +772,7 @@ class BayesianFrailty(BayesianResult):
         >>> model.cri([5.0, 10.0], on="Hf").shape
         (2, 2)
         """
+        check_alpha_ci(alpha_ci)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on not in _ON:
             raise ValueError(
@@ -791,7 +793,7 @@ class BayesianFrailty(BayesianResult):
                 with np.errstate(divide="ignore"):
                     value = 1.0 - value if on == "ff" else -np.log(value)
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def quantile_cri(
         self,
@@ -819,6 +821,7 @@ class BayesianFrailty(BayesianResult):
         >>> bool(lo < model.qf(0.1) < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)
@@ -832,7 +835,7 @@ class BayesianFrailty(BayesianResult):
             )
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def _refuse_cb(self, what: str, instead: str) -> Any:
         raise ValueError(
