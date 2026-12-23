@@ -784,6 +784,7 @@ class GrowthAnswersMixin:
         >>> model.time_to_intensity_cb(0.5).round(2)
         array([ 8.53, 20.99])
         """
+        check_alpha_ci(alpha_ci)
         level = self._positive(target, "target")
         self.time_to_intensity(level)
         return self._inverted(
@@ -1044,6 +1045,7 @@ class GrowthAnswersMixin:
         >>> model.time_to_reliability_cb(0.9, 0.5).round(2)
         array([10.31, 26.76])
         """
+        check_alpha_ci(alpha_ci)
         level, mission = self._mission(target, x)
         self.time_to_reliability(target, x)
         return self._inverted(

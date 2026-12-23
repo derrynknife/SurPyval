@@ -15,6 +15,24 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Panel multi-state regressions: likelihood-ratio bounds on a function start from the covariates' corners (23 Dec 2026, #2029)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| With covariates or periods, `cb` and `sojourn_cb` are searched again from each intensity near 0 at each corner the covariates' rows span (`_panel_bounds._corners`), besides the ends of the intensities' own profiles towards 0, as before. | proposed | The search vector's covariates are standardised, so an intensity near 0 in it is near 0 at their average. The ends that were short had an intensity near 0 at one extreme covariate value and ordinary at another, its coefficient as large as that takes. The profiles' ends stay: a fast exchange between two states is at no corner, and without them three ends of 756 came out nearer than before. | done |
+| Each bound is also searched from the ends those starts give for every state at the nearest of a ladder of times, each 4 times the last (`_ends`). | proposed | The furthest place for one state is often one only another state's search is led to: it cures most of what the corners leave, and both short `sojourn_cb` ends of the issue's fit. At every time asked it made a curve cost 2 to 3 times as much. Times a factor of 2 apart were no more accurate. Points carried from one time asked to the next would make a bound depend on the other times. | done |
+| The corners and the profiles' ends are kept on the model, and every state's ends by the time on the ladder. A bound does not depend on what was asked before. | proposed | The corners depend on the fit alone. Asking for every state then costs less than before; the first call on a fit costs more. | done |
+| Every such bound still warns that it may stop short (`warn_may_stop_short`). | proposed | On 42 simulated regressions of 25 to 45 subjects (1,512 `cb` ends) 52 were short by more than 0.1% before and 5 are now, so the search is still not known to find every end. None moved nearer the estimate. | done |
+| Fits without covariates or periods, and `ParametricPanelMultiState`, are as they were. | proposed | Two short ends are known there, in 696 that were not. | gap |
+
+### Gompertz growth curves: a fit at the higher of two peaks (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| After its own search, a maximum likelihood fit of `GompertzGrowth` or `ModifiedGompertzGrowth` tries the highest three peaks of the likelihood over a grid of when the curve rises and how fast (`_gompertz_peaks`), and moves only where one is better by more than 1e-6 in log-likelihood. | proposed | The likelihood has several peaks, one a rise between two stages, and the fixed starts are all slow rises. On 600 simulated tests each, 15 Gompertz and 89 modified Gompertz fits were short, by up to 1.59; none and 6 are now, by at most 0.0002. Most that move end at the edge of `b`, where there are no Wald bounds, and say so. At a given time and speed the best floor and top are weighted least squares, so the whole grid takes 16 ms. A fit that was right stays the same to the last bit. | done |
+| Lloyd-Lipow and the discrete Crow-AMSAA are as they were. | proposed | None of 400 fits of each was short by 1e-6. | done |
+| A fit whose greatest likelihood is a step stays at the edge of what `b` can be, 5.6e-309. | proposed | The step itself is a limit no `b` that is a double reaches: the log-likelihood there is over 0.01 greater on 44% of 600 simulated modified Gompertz fits (at most 1.47), and on 0.7% of the Gompertz ones. | gap |
+
 ### A regression on truncated data whose likelihood is higher elsewhere says so (23 Dec 2026, #2101)
 
 | Decision | By | Reason | Status |
@@ -26,6 +44,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `diagnose()` takes a fit at a local maximum, and refits its candidates without the second search, as a competing risks regression's bootstrap does. | coordinator (from the review) | It ran on these fits before, and they are what they were. | done |
 
 ### Gompertz growth curves: likelihood-ratio bounds on a stage's reliability (23 Dec 2026, #1831)
+| The likelihood-ratio bounds of a fit that moves need the search of #1831, which starts from every part of the region. | proposed | The profile is followed from the fit alone, and missed the other peak: an upper bound of 0.455 where the region reaches 0.492. With that search all 416 ends of the 104 fits that moved reach their region. | done |
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
@@ -223,6 +242,14 @@ Design decisions made while working on the open issues, with the reason for each
 | What it finds is given 1e-7 short, on the log or logit scale. | proposed | An end that the family's search has already found then stays as it is, to the last bit, and so does its warning. | done |
 | The moments are taken in logs where the expectation overflows or the scale's power underflows, and only there. The warning that an infinite bound on the mean can be wrong is gone. | proposed | That overflow made the infinite bounds. On 24 random fits the bound is now infinite just where the region holds a Frechet whose mean is. | done |
 
+### An ExpoWeibull's second range near the power law (23 Dec 2026, #2091)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bound on a function is the end of the connected range of its values, not rejected, that holds the estimate. Where the level also allows the power law, not joined to the fit in the parameters, and the function's values there overlap the interval's, the bound goes to the end of both. The page had called this two pieces. | coordinator | The rule as the docs state it for a function's values. On the issue's own fit no value from 0.1305 to 1.548 is rejected, and the lower bound was 0.208. | done |
+| No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit with no finite maximum. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
+| Where the two ranges do not overlap, the bound stays, and one warning a call gives the second range and the `bound_check` call that shows it, which holds a value well inside the range: on its edge the refit can stop short, and rounding step over it. There is no call where six digits hold no such value. Where the function is 0, 1 or infinite all over that range, which no refit can hold, and for `cs_cb`, whose search is in the cumulative hazard, it says only that there is one. Not on a fit that is a local maximum, whose bounds warn already. | coordinator (the warning), proposed (the details) | Values between the two are rejected, or not shown to be allowed. | done |
+
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
 | Decision | By | Reason | Status |
@@ -354,6 +381,7 @@ A closed form belongs to the model, and the shared search serves the rest. A dis
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | One value (a time, or a probability) with several covariate rows is that value for every row, in every function, bound and quantile that reads the two in pairs: one result a row, the same numbers as the value repeated. The value in an array of one is the same query. `utils.shapes.paired_shape` gives the shape. | principle 7 | "one row for every time, or one time for every row". The conformance suite calls every registered model both ways, and its list of models that fail is gone. The eight model classes that refuse such a query, naming the rows, stay listed (`ONE_TIME_REFUSED`): the Buckley-James and rank AFT models, Fine-Gray, the Cox competing risks and the multi-state regressions. | done |
+| No times (`[]`, an empty array) give an empty result of the shape a query has, with no error and no warning, in every function and bound (#2043). `keeps_query_shape` asks the method at none first; where it cannot be evaluated there it is asked for one missing point, and none of that is returned. Several covariate rows with no times stay refused. | proposed (principle 7) | One spot in place of an edit in some 25 methods, and a method added later has the rule. The conformance suite asks every registered model. | done |
 | `paired_probabilities`, which every regression's `qf` calls, takes `grid=None` where the method has no `grid`, and its refusal of rows that do not pair then names none. Each other caller of `check_paired_rows` says `grid=False` where its method has none. | proposed | The refusal told the user to pass an option that 39 methods do not have. For `qf` the default is the case of most models, so a new one is right without a word; for the functions `grid=True` stays the default, as most of them have it, and the conformance suite now checks each method's refusal against its signature. | done |
 
 ### A check of one bound on a parameter, by the ordinary fit (22 Dec 2026, #2004)
@@ -1279,7 +1307,7 @@ Steps 2c and 2d of "One likelihood-ratio search engine" (2 Dec 2026); #1629 call
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
-| A `Gumbel[complete]` case (`uni_exact_data`) sweeps Lawless's exact bounds (`param_cb`, `quantile_cb`, `cb` on `sf`, `ff`, `Hf`; marked slow, a quadrature each), and a `CauseSpecificNHPP[HPP]` case (every cause an HPP, the time-terminated `recurrent_data`) sweeps each cause's exact `cif_cb`, `iif_cb` and `mtbf_cb` besides the Wald bounds. No `Gumbel[type II]` case: on such a fixture (`uni_exact_data` stopped at its 10th failure) the rescale identity of `sf` to 1e-13 (`test_rescale_time.py`, which takes no registry exemption) failed at `t = 25`, `sf` = 1.3e-145, by a relative 2.84e-13 (2.8 times the tolerance): `exp(-e^z)` amplifies the rounding of `z` by `z e^z` there (`z` = 5.81), a limit of that check, not of the exact bounds. The shared type II path (`_lawless`, the same for both families) is checked by `Conditional`'s test against the two-dimensional integral and by the Weibull type II coverage study; the Gumbel's own mapping by `Gumbel[complete]`. A type II case with its query capped below the far tail (at 17) would pass, but choosing the query to avoid the check is left to the maintainer. | proposed | The issue's "add a Gumbel[type II] case if not covered", weighed against a fixture that trips an unrelated property; the finding is reported for its own issue rather than the check loosened here. | done |
+| A `Gumbel[complete]` case (`uni_exact_data`) sweeps Lawless's exact bounds (`param_cb`, `quantile_cb`, `cb` on `sf`, `ff`, `Hf`; marked slow, a quadrature each), and a `CauseSpecificNHPP[HPP]` case (every cause an HPP, the time-terminated `recurrent_data`) sweeps each cause's exact `cif_cb`, `iif_cb` and `mtbf_cb` besides the Wald bounds. No `Gumbel[type II]` case: on such a fixture (`uni_exact_data` stopped at its 10th failure) the rescale identity of `sf` to 1e-13 (`test_rescale_time.py`, which takes no registry exemption) failed at `t = 25`, `sf` = 1.3e-145, by a relative 2.84e-13 (2.8 times the tolerance): `exp(-e^z)` amplifies the rounding of `z` by `z e^z` there (`z` = 5.81), a limit of that check, not of the exact bounds. The shared type II path (`_lawless`, the same for both families) is checked by `Conditional`'s test against the two-dimensional integral and by the Weibull type II coverage study; the Gumbel's own mapping by `Gumbel[complete]`. A type II case with its query capped below the far tail (at 17) would pass, but choosing the query to avoid the check is left to the maintainer. (Settled on 23 December 2026: the maintainer accepted #2124, where that identity is held to 1e-13 or, where a function is steeper, to 4 units in the last place times its condition number, and the type II Gumbel is a test in `test_rescale_time.py` at the query that failed. The registry still has no such case.) | proposed | The issue's "add a Gumbel[type II] case if not covered", weighed against a fixture that trips an unrelated property; the finding is reported for its own issue rather than the check loosened here. | done |
 
 ### The (Log)Normal's exact sf and Hf in the upper tail (10 Dec 2026, #1671)
 
