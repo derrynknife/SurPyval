@@ -826,7 +826,10 @@ v0.35 (unreleased)
   ``alpha`` of 1.67 and a median of 48.3 to 5.17 and 4.56), and where there is
   none they stay and the fit says ``"local maximum"``. Its bootstrap refits are
   searched again too, so bootstrap bounds can move, and a bootstrap on such
-  data takes 2 to 5 times as long. No other family's estimates change.
+  data takes 2 to 5 times as long. A ``Gamma`` whose rate runs off to 0, seldom
+  called verified, warns so too: such a fit gave a variance of its shape 30
+  times too small. One that stopped short of a maximum just above that limit
+  goes to it. No other family's estimates change.
 - **The restricted mean time lost of a parametric competing-risks model is
   right at any horizon, and for a cause on counts (#2043).**
   ``ParametricCompetingRisks.rmtl`` came back as 0, or as a part of the answer,
