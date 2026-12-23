@@ -77,6 +77,11 @@ NEAR, FAR = (2.0,), (1.0, 4.0, 8.0)
 #: is (of a log, or of 1e4 scales of another), and how much worse a place may
 #: be than the refit it is to better.
 PLACES, FARTHEST, WORSE = 41, 14.0, 1.0
+#: What is no evidence of a better maximum there: a place whose likelihood is
+#: known no better than ``KNOWN`` (:func:`_window_error`), or that is more
+#: than ``BEYOND`` from the estimate in a coordinate that is a log (a factor
+#: of 1e43), where a family's own formulas can overflow.
+KNOWN, BEYOND = 1e-5, 100.0
 #: The finite-difference steps, in the same units: of a gradient and of a
 #: second derivative.
 FIRST, SECOND = 1e-4, 1e-2
@@ -717,6 +722,8 @@ class FunctionProblem:
         #: of a time before the lives start or after they end
         #: (:func:`_known_ends`), but for a share that was estimated
         self.known = False
+        #: How far off the likelihood can be at given parameters
+        self.error: Callable[[npt.NDArray], float] = lambda theta: 0.0
 
     @property
     def surface(self) -> _Surface:
@@ -793,12 +800,28 @@ class FunctionProblem:
         """The best of the refits started at the other places on the
         constraint, by a look along it (:meth:`_Surface.other_starts`), where
         the refit so far has the ``neg_ll`` ``than``. ``gap`` is another
-        constraint to hold in place of the function."""
+        constraint to hold in place of the function. A place where the
+        likelihood is not known (``KNOWN``, ``BEYOND``) counts as one with
+        none: far from the estimate the rounding of a window's probability
+        can pass for a better fit."""
+        surface = self.surface
+        plain = surface.neg_ll
+        logs = [c.log or c.logit for c in surface.coordinates]
+
+        def known(theta: npt.NDArray) -> float:
+            off = np.abs(surface.moved(theta) - surface.start)[logs]
+            if np.any(off > BEYOND) or not self.error(theta) <= KNOWN:
+                return np.inf
+            return plain(theta)
+
         with ignoring_warnings(), np.errstate(all="ignore"):
             gap = gap or self._gap(value)
-            self.surface.spent = 0
-            starts = self.surface.other_starts(gap, than)
-            return self._best(gap, [(z, None) for z in starts])
+            surface.spent, surface.neg_ll = 0, known
+            try:
+                starts = surface.other_starts(gap, than)
+                return self._best(gap, [(z, None) for z in starts])
+            finally:
+                surface.neg_ll = plain
 
     def _best(self, gap: Callable, starts: Any) -> Refit | None:
         """The best of the refits from each of ``starts``."""
@@ -989,6 +1012,36 @@ def _known_ends(
     return start, end
 
 
+def _window_error(
+    dist: Any, data: Any, theta: npt.NDArray, gamma: float
+) -> float:
+    """How far off the negative log-likelihood of ``data`` can be at the
+    distribution's parameters ``theta`` by rounding in the probabilities of
+    the windows the lives were seen in or are known to be in: each is the
+    difference of two values of ``ff``, or of ``sf``, whichever are the
+    smaller, and has lost the digits that the two share."""
+    total = 0.0
+    for low, high, n in (
+        (data.tl_unique, data.tr_unique, data.n_t_unique),
+        (data.x_il, data.x_ir, data.n_i),
+    ):
+        if not len(n):
+            continue
+        low, high = (np.asarray(v, dtype=float) - gamma for v in (low, high))
+        a, b = np.isfinite(low), np.isfinite(high)
+        # (an end that is missing: nothing before it, or after it)
+        F0, S0 = np.zeros(len(low)), np.ones(len(low))
+        F1, S1 = np.ones(len(low)), np.zeros(len(low))
+        F0[a], S0[a] = dist.ff(low[a], *theta), dist.sf(low[a], *theta)
+        F1[b], S1[b] = dist.ff(high[b], *theta), dist.sf(high[b], *theta)
+        by_sf = S0 < F1
+        size = np.where(by_sf, S0, F1)
+        apart = np.where(by_sf, S0 - S1, F1 - F0)
+        lost = 4.0 * np.finfo(float).eps * size / np.abs(apart)
+        total += float(np.sum(np.asarray(n) * np.where(a & b, lost, 0.0)))
+    return total
+
+
 def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     """The held refits of a function of a ``Parametric`` model, over every
     parameter that was estimated: the distribution's, the offset, the
@@ -1107,7 +1160,7 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
             out.append(np.array(_bootstrap._point(fit), dtype=float))
         return out
 
-    return _problem(
+    out = _problem(
         on,
         x,
         estimate,
@@ -1119,6 +1172,10 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
         call,
         other_offsets,
     )
+    out.error = lambda theta: _window_error(
+        dist, data, theta[1 : 1 + k], float(theta[0])
+    )
+    return out
 
 
 def _named(model: Any) -> Callable[[str, Any], Any]:

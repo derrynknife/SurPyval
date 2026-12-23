@@ -23,7 +23,11 @@ import surpyval as surv
 from surpyval._likelihood_ratio import check as after_search
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.tests.conformance.registry import CASE_BY_NAME
-from surpyval.univariate.parametric import BoundCheck, _bound_check
+from surpyval.univariate.parametric import (
+    BoundCheck,
+    _bound_check,
+    _function_check,
+)
 from surpyval.univariate.parametric._likelihood_ratio import (
     ParametricSearches,
 )
@@ -902,3 +906,35 @@ def test_a_parameter_held_where_the_likelihood_has_two_maxima():
     assert check.drop[2] == pytest.approx(
         2 * (least - model.neg_ll()), abs=1e-4
     )
+
+
+def test_a_likelihood_without_its_digits_is_no_better_maximum():
+    # In a window with 7% of the lives a LogNormal's probability of it, at a
+    # sigma of 2e13, is 8e-15: a difference with no digits left. The look
+    # for another maximum took the noise for one: a drop of 1.24, "short"
+    # (1.667 there in exact arithmetic), of a right bound
+    rng = np.random.default_rng(77001)
+    u = rng.uniform(0.9, 0.97, rng.integers(6, 25))
+    tl, tr = surv.LogNormal.qf([0.9, 0.97], 3.0, 0.7)
+    model = surv.LogNormal.fit(surv.LogNormal.qf(u, 3.0, 0.7), tl=tl, tr=tr)
+    check = model.bound_check("mu", alpha_ci=0.1, bound="upper")
+    assert check.status == ["agrees"], check
+
+
+def test_what_a_windows_probability_has_lost_is_worked_out():
+    data = surv.SurpyvalData([2.0, 3.0], tl=[1.0, -np.inf], tr=[4.0, 9.0])
+    # Exponential: exp(-r) - exp(-4 r) is about 3 r, of two numbers near 1;
+    # a window with one end has no difference
+    for rate in (1e-3, 1e-9):
+        found = _function_check._window_error(
+            surv.Exponential, data, np.array([rate]), 0.0
+        )
+        assert found == pytest.approx(
+            4 * np.finfo(float).eps * 4 * rate / (3 * rate), rel=0.01
+        )
+    for sigma in (1e3, 1e9):
+        found = _function_check._window_error(
+            surv.Normal, data, np.array([0.0, sigma]), 0.0
+        )
+        lost = 0.5 / (3 / sigma * norm.pdf(0))
+        assert found == pytest.approx(4 * np.finfo(float).eps * lost, rel=0.01)

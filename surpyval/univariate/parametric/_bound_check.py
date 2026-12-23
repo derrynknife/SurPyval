@@ -720,19 +720,19 @@ class _SecondLook:
         """``asked`` says that ``value`` is the user's and not a bound."""
         if not over >= -self.tol:
             return held
+        settled = held.maximum != "unverified"
         plain = not _is_regression(self.model)
         free = _free_parameters(self.model) if plain else 0
         if free == 2 and _is_truncated(self.model):
             found = _elsewhere(self.model, self.x, self.problem, value, held)
-            over += 2.0 * (found.neg_ll - held.neg_ll)
-            held = found
-        # (one unverified was followed already; and with two parameters none
-        # of the values asked for was found to be wrong)
-        if (
-            over > self.tol
-            and held.maximum != "unverified"
-            and (free > 2 or not asked)
-        ):
+            now = over + 2.0 * (found.neg_ll - held.neg_ll)
+            # (one that has not settled, and is outside as well, says less
+            # than one that has)
+            if not settled or found.maximum == "verified" or now <= self.tol:
+                held, over = found, now
+        # (one that came unverified was followed already; and with two
+        # parameters none of the values asked for was found to be wrong)
+        if over > self.tol and settled and (free > 2 or not asked):
             followed = _follow(self.problem, value, held)
             if not self.first.shows_nothing(followed):
                 return followed
