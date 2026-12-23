@@ -32,6 +32,7 @@ the failures come early enough in the test. (Littlewood and Verrall
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -67,8 +68,9 @@ from surpyval.utils.validation import (
 _FAR = 1e15
 
 #: How many whole numbers of faults the likelihood-ratio sets on ``phi``
-#: and the rate take one by one; past that, a geometric grid.
-_WHOLE = 100000
+#: and the rate take at a time: a longer stretch is narrowed to the pair
+#: around its extreme until it is no longer than this.
+_WHOLE = 1000
 
 #: Why a single campaign has no case bootstrap bound (DECISIONS, D2, 10
 #: Dec 2026), and what to use (#1730).
@@ -1053,6 +1055,12 @@ class JelinskiMorandaModel(SerialisableMixin):
         """The least and greatest whole ``N`` whose profile likelihood is
         within ``drop`` of the maximum (the greatest ``inf`` where the
         limit is)."""
+        # Each side has one crossing: the profile rises and then falls.
+        # Its slope in N, sum(1 / (N - i)) - n T / (N T - K), is above 0
+        # where N less the harmonic mean of the N - i (i from 0 to n - 1)
+        # is above K / T, and that difference falls as N grows: the
+        # harmonic mean's own slope is mean(a^2) / mean(a)^2 >= 1, a = 1 /
+        # (N - i).
         stats = self._stats("A bound")
         floor = float(stats.profile(self.N)) - drop
 
@@ -1099,9 +1107,24 @@ class JelinskiMorandaModel(SerialisableMixin):
 
         The union need not be an interval (the profile over whole ``N`` is
         a sawtooth, and the rate's point 0 stands apart from its positive
-        values), so its hull is returned: it is monotone in the level."""
-        from scipy.special import lambertw
+        values), so its hull is returned: it is monotone in the level.
 
+        Over a long run of ``N`` the hull's ends are found without taking
+        every ``N`` (:meth:`_furthest_N`), as each has one turning point
+        in ``N``. Where an end ``v(N)`` turns, the likelihood at ``v``
+        does not change with ``N``, which is ``v = v*(N)`` with
+
+        - ``v* = sum(1 / (N - i)) / T`` for ``phi`` (``i`` from 0 to ``n -
+          1``), which falls as ``N`` grows;
+        - ``v* = sum((n - i) (N - n) / (N - i)) / (n T - K)`` for the
+          rate, which rises.
+
+        The likelihood at ``v`` falls with ``N`` on one side of ``v*`` and
+        rises on the other, so ``v(N)`` moves one way while it is on one
+        side of ``v*`` and the other way after it crosses. Where they
+        cross ``v`` is level and ``v*`` is not, so they cross one way
+        only, and once: the upper end rises and then falls, and the lower
+        end falls and then rises."""
         from surpyval._likelihood_ratio.search import (
             critical_value,
             signed_side,
@@ -1112,64 +1135,90 @@ class JelinskiMorandaModel(SerialisableMixin):
         stats = self._stats(what)
         level, side = signed_side(alpha_ci, bound)
         crit = critical_value(level, side)
-        best = float(stats.profile(self.N))
+        floor = float(stats.profile(self.N)) - 0.5 * crit
         first, last = self._N_bounds(0.5 * crit)
         n = float(stats.n)
         zero = rate and first == n
-        start = n + 1.0 if rate else n
-        low = max(first, start)
-        if last - low <= _WHOLE:
-            N = np.arange(low, last + 1.0)
-        else:
-            # Every whole N to _WHOLE past the first, then a geometric grid
-            # out to the last (where N is unbounded, to where the
-            # likelihood is the limit's, _FAR)
-            near = np.arange(low, low + _WHOLE)
-            far = min(last, _FAR)
-            N = np.unique(
-                np.r_[near, np.round(np.geomspace(near[-1], far, 400))]
+        low = max(first, n + 1.0 if rate else n)
+        # (where N is unbounded, to where the likelihood is the limit's)
+        far = min(last, _FAR)
+
+        def ends(N: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            return self._ends_given(N, rate, floor)
+
+        pair = (np.inf, -np.inf)
+        if low <= far:
+            pair = (
+                self._furthest_N(lambda N: ends(N)[0], low, far, -1.0),
+                self._furthest_N(lambda N: ends(N)[1], low, far, 1.0),
             )
-        k = N - n if rate else np.ones_like(N)
-        c = stats.exposure(N) / k
-        # (in pieces, so that the n terms of each N are not all held at
-        # once)
-        step = max(1, 2**20 // stats.n)
-        d = np.concatenate(
-            [
-                _log_falling(N[j : j + step], stats.n)
-                for j in range(0, N.size, step)
-            ]
-            or [np.empty(0)]
-        ) - n * np.log(k)
         if rate and not np.isfinite(last):
             # The constant rate: n log r - r T
-            c, d, N = np.r_[c, stats.T], np.r_[d, 0.0], np.r_[N, np.inf]
-        floor = best - 0.5 * crit
-        h = floor - d
+            at = ends(np.array([np.inf]))
+            pair = (min(pair[0], at[0][0]), max(pair[1], at[1][0]))
+        if not np.isfinite(pair[1]):
+            # Only the rate's point 0 (N = n) is in the set.
+            pair = (0.0, 0.0)
+        elif zero or (not rate and not np.isfinite(last)):
+            pair = (0.0, pair[1])
+        if bound == "two-sided":
+            return np.array(pair)
+        return pair[0] if side == "lower" else pair[1]
+
+    def _ends_given(
+        self, N: np.ndarray, rate: bool, floor: float
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """The least and the greatest ``phi`` (or rate now, ``rate``) at
+        which the log-likelihood with ``N`` faults is ``floor`` or more
+        (``inf`` and ``-inf`` where it is at none), for each of ``N``; an
+        infinite ``N`` is the constant rate."""
+        from scipy.special import lambertw
+
+        stats = self._stats("A bound")
+        n = float(stats.n)
+        limit = np.isinf(N)
+        at = np.where(limit, n + 1.0, N)
+        k = at - n if rate else np.ones_like(at)
+        c = np.where(limit, stats.T, stats.exposure(at) / k)
+        d = np.where(limit, 0.0, _log_falling(at, stats.n) - n * np.log(k))
         # n u - c e^u = h at v = e^u = -(n / c) W(-(c / n) exp(h / n))
+        h = floor - d
         with np.errstate(over="ignore", under="ignore"):
             z = -np.exp(np.log(c / n) + h / n)
         # (N-hat is always in: its own maximum is the maximum, which the
         # comparison can miss by a rounding when crit is 0)
         inside = (n * np.log(n / c) - n + d >= floor) | (N == self.N)
-        z, scale = z[inside], n / c[inside]
-        if z.size:
-            # At the branch point, -1/e (the N whose maximum is on the
-            # floor), both crossings are that maximum, v = n / c (lambertw
-            # gives nan there).
-            peak = z <= -np.exp(-1.0)
-            z = np.where(peak, -0.25, z)
-            lows = np.where(peak, scale, -scale * lambertw(z, 0).real)
-            highs = np.where(peak, scale, -scale * lambertw(z, -1).real)
-            pair = (float(np.min(lows)), float(np.max(highs)))
-            if zero or (not rate and not np.isfinite(last)):
-                pair = (0.0, pair[1])
-        else:
-            # Only the rate's point 0 (N = n) is in the set.
-            pair = (0.0, 0.0)
-        if bound == "two-sided":
-            return np.array(pair)
-        return pair[0] if side == "lower" else pair[1]
+        # At the branch point, -1/e (the N whose maximum is on the floor),
+        # both crossings are that maximum, v = n / c (lambertw gives nan
+        # there).
+        peak = z <= -np.exp(-1.0)
+        z = np.where(peak, -0.25, z)
+        lows = np.where(peak, 1.0, -lambertw(z, 0).real) * n / c
+        highs = np.where(peak, 1.0, -lambertw(z, -1).real) * n / c
+        return (
+            np.where(inside, lows, np.inf),
+            np.where(inside, highs, -np.inf),
+        )
+
+    @staticmethod
+    def _furthest_N(
+        end: Callable[[np.ndarray], np.ndarray],
+        low: float,
+        high: float,
+        sign: float,
+    ) -> float:
+        """The greatest (``sign`` 1) or least (-1) ``end(N)`` over the
+        whole ``N`` from ``low`` to ``high``, for an ``end`` with one
+        turning point in ``N``: the extreme is then between the
+        neighbours of the most extreme of any points tried, and the
+        stretch is narrowed to them until every ``N`` in it is taken."""
+        while high - low >= _WHOLE:
+            N = np.unique(np.round(np.geomspace(low, high, _WHOLE)))
+            N[0], N[-1] = low, high
+            k = int(np.argmax(sign * end(N)))
+            low = float(N[max(k - 1, 0)])
+            high = float(N[min(k + 1, N.size - 1)])
+        return float(sign * np.max(sign * end(np.arange(low, high + 1.0))))
 
     def param_cb(
         self,
