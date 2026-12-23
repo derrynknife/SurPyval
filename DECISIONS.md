@@ -21,6 +21,7 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | No bound a user can ask for goes through the path #1831 found short (`profile_bounds` on a function of a discrete growth model): `param_cb` uses it for parameters only, whose ends were right. The two reliability bounds keep the model's own search. | proposed | That search is the shared one, which is not changed. | done |
 | For `GompertzGrowth` and `ModifiedGompertzGrowth` each end of that own search is taken further by a search of the region in the curve's own terms (`_GompertzCurve`: its floor and top, how far below the top it is at the first stage, and `c`). The best curve at given values of the last two is an easy (concave) problem, so a grid of them gives every part of the region a start. | proposed | The profile is searched on the logits of the parameters, which do not move where one is estimated at 0 or 1, as these often are, and near 0 the curve hardly depends on `b` and `c` apart. An upper bound was 0.0117 at 80%, 95% and 99% alike, where the region reaches 0.050, 0.133 and 0.224, with no warning. A direct search in the parameters themselves left 4 of 1,584 ends short. | done |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |
@@ -961,14 +962,12 @@ What `scripts/bounds_matrix.py` does to a call before the page (`docs/Bounds Mat
 | `DestructiveDegradationModel.cb` takes `method="wald"` and `"lr"`, for a location-scale response (Normal, Logistic, Gumbel, LogNormal): bounds on `z(t) = (h(D_f) - beta0 - beta1 phi(t)) / sigma`, mapped through the distribution (Meeker & Escobar 1998 §21.3, §21.5); the Wald one by the delta method from the inverse observed information in `(beta0, beta1, log sigma)`, the likelihood-ratio one through `profile_bounds`. Another family (LogLogistic) is refused, naming the bootstrap. The model's `sf` and `Hf` are formed from the distribution's own survival and log survival, as the bounds are, so both are exact in the tails. The bootstrap stays the default. | proposed | The failure probability is a function of `z` alone, the textbook bound's scale; the estimate and its bound had to round alike for the bound to hold it. | done |
 | `CoxFrailtyModel` and `CoxMixedEffectsModel` `param_cb(method="lr")` on a coefficient is refused (through `check_bound_method`, saying why and naming the bootstrap) until #1726 builds the coefficient's profile (the model's own fit with `x_j beta_j` held as an offset, through `profile_bounds`). The refusal names no issue (its test checks); the gap is in #1602's model x method table. | coordinator (11 Dec 2026) | An implementation gap, not a mathematical one. | done (#1726, 11 Dec 2026) |
 
-
 ### No Wald bound of the panel-count coefficients or mean function (11 Dec 2026, #1658)
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | `PanelCountRegression.param_cb(method="wald")` stays refused, now with the real reason: the coefficients are root-n normal (Wellner and Zhang 2007, *Ann. Statist.* 35, Theorem 3.3), but their variance `A^{-1} B A^{-T}` holds a least favourable projection with no closed form, and no consistent estimator of it is published for these step-function estimators (the isotonic pseudo-likelihood and the step-function likelihood). Wellner and Zhang use the bootstrap ("the asymptotic variances are difficult to estimate", Section 4.2). Lu, Zhang and Huang's (2009, *JASA* 104(487), 1060-1070; #1658 cited *Biometrika*) sandwich is for their monotone B-spline sieve estimators, and R spef offers only the bootstrap for these methods. The refusal names `method='bootstrap'`. | proposed (coordinator, 11 Dec 2026, by the maintainer's "only where proven" rule) | No variance is derived here. Lu, Zhang and Huang's sandwich could be revisited if the maintainer confirms it applies to the step-function estimators (their paper could not be read here). | gap |
 | `PanelCountMCF.mcf_cb` and `PanelCountRegression.mcf_cb` with `method="wald"` are refused with the reason: the mean function converges more slowly than root-n (n^(1/3) in L2: Wellner and Zhang 2000, and 2007, Theorem 3.2, with covariates), and where its limit at a point is known (the pseudo-likelihood estimate without covariates, Wellner and Zhang 2000) it is not normal; with a finite set of inspection times it is root-n at them, but no variance estimator is built. The refusal names `method='bootstrap'` with its caveat: with continuously distributed inspection times its validity is not established (Kosorok 2008), as the panel-count calibration row records. | proposed (coordinator, 11 Dec 2026) | The refusal said only that a variance "is not built". Worded to what the sources prove (the review found the first wording overstated it for the likelihood estimator and the regression). | done |
-
 
 ### `PanelCountRegression.param_cb`: `method='bootstrap'` (11 Dec 2026, #1637, D3)
 
@@ -1016,7 +1015,6 @@ What `scripts/bounds_matrix.py` does to a call before the page (`docs/Bounds Mat
 | Right-censored rows under right truncation, and left with right truncation (double truncation), are refused too: in reversed time the censoring is left censoring, and with double truncation the NPMLE has no closed form (Efron and Petrosian 1999); Keiding and Gill's product-limit theory covers neither. Several causes are refused. | proposed (coordinator, 11 Dec 2026) | The product-limit form, and so its variance, holds only for exact times. | gap |
 | `CoxNPMLEModel`'s refusals name `CoxPH`, the fitter that returns it (`_bound_label`). | proposed (coordinator, 11 Dec 2026; the follow-up to #1693) | Principle 2: a refusal names what the user called. | done |
 
-
 ### A Turnbull estimate's bands (11 Dec 2026, #1682)
 
 | Decision | By | Reason | Status |
@@ -1051,7 +1049,6 @@ What `scripts/bounds_matrix.py` does to a call before the page (`docs/Bounds Mat
 | The constrained maximum is found from the stationarity conditions, `w = 1 / (n - lam (g - theta) - sum 1/S)` in time order, solving for the `lam` at which the masses sum to 1 (which implies the constraint), not the root of `sum w (g - theta)`. | proposed (coordinator informed, 11 Dec 2026) | The likelihood is concave and the constraints linear, so the maximum is the one point meeting the stationarity conditions and both constraints. The root of `sum w (g - theta)` alone (emplik's `el.cen.kmc1d`) can have masses that do not sum to 1, far from the estimate (0.83 at theta = 1.5 in `test_far_from_the_estimate_it_is_the_constrained_maximum`); summing to 1 gives the constraint by the identity in `_mean_multiplier`'s docstring. Checked against `el.cen.EM2` run to convergence. | done |
 | Nelson-Aalen and Fleming-Harrington estimates, truncated or weighted data, and a model without its data refuse `method='lr'` on the mean, naming the Wald. | proposed | The empirical likelihood of a mean is of the masses of a distribution, maximised by the Kaplan-Meier; the right-censored statistic is not that of truncated data (emplik's `el.ltrc.EM` is another), and a weighted one is not defined. | done |
 
-
 ### A profile search that meets a zero likelihood (11 Dec 2026, #1697)
 
 | Decision | By | Reason | Status |
@@ -1085,7 +1082,6 @@ What `scripts/bounds_matrix.py` does to a call before the page (`docs/Bounds Mat
 | A fit with a non-parametric margin refuses `method='lr'`, naming the bootstrap. | maintainer (#1636) | It maximises a pseudo-likelihood of the ranks, whose likelihood-ratio statistic is not chi-squared (Genest, Ghoudi and Rivest 1995). | done |
 | A vine's `param_cb(method='lr')` is the one inherited from `CopulaModel` (its `_rows_loglik` in the joint likelihood), with nothing of its own, so it rebases onto #1616 (censoring in any series) unchanged. | proposed (coordinator, 11 Dec 2026) | #1616 is parked; the vine's copula stage is one joint search over every pair's parameter (the sequential fit is only its start), so its estimate is the maximum the profile needs. | done |
 | No coverage cells added; the copula calibration studies are not run on the branch. Their `MODULES` cover `copula_model.py`, so the release run re-runs them. | maintainer (11 Dec 2026, coverage does not gate a bounds merge) | The bounds are checked against their textbook definition. | done |
-
 
 ### The parametric models' missing bound kinds (11 Dec 2026, #1632)
 
