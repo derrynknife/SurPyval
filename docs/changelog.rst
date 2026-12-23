@@ -1126,6 +1126,11 @@ v0.35 (unreleased)
   that has no end is infinite, or has a warning (#2043).** It could be a huge
   number such as 2.1e162, with no warning, most of all on small samples
   truncated on the right.
+- **An ``Exponential`` or ``Rayleigh`` with an offset, fitted to values of 0 or
+  less, no longer warns that its likelihood has no finite maximum (#2043)**
+  where it has one and the fit is at it. A fit whose offset ran off to about
+  -1e16 is no longer called "verified", with no warning: it says that there is
+  no finite maximum.
 
 v0.34 (22 December 2026)
 ------------------------

@@ -17,6 +17,9 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric.optimised_fit import (
+    _offset_is_out_of_sight,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 
 NO_MAXIMUM = "No finite maximum: the offset gamma"
@@ -550,3 +553,93 @@ def test_issue_2043_an_ordinary_zero_inflated_offset_fit_is_verified():
         plain = sp.Weibull.fit(lives, offset=True)
     assert model.maximum == "verified"
     assert model.gamma == pytest.approx(plain.gamma, rel=1e-4)
+
+
+@pytest.mark.parametrize("dist", [sp.Exponential, sp.Rayleigh])
+@pytest.mark.parametrize("kind", ["exact", "censored", "truncated", "mixed"])
+def test_2043_an_offset_fits_verdict_does_not_depend_on_where_0_is(dist, kind):
+    # With an offset the family starts at the offset. Values that were all
+    # below 0 were read as left censored, and the fit, at its maximum, said
+    # that it had none.
+    x = 0.01 + np.round(4 * np.random.default_rng(4).weibull(1.5, 30), 3)
+    rows = {}
+    if kind == "censored":
+        rows["c"], x = (x > 5).astype(int), np.minimum(x, 5)
+    elif kind == "truncated":
+        rows["tl"] = np.full(30, -0.2)
+    elif kind == "mixed":
+        rows["c"] = np.where(np.arange(30) % 2, 1, -1)
+    fits = []
+    for shift in (0.0, -45.0):
+        moved = {k: v + shift if k == "tl" else v for k, v in rows.items()}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            fits.append(dist.fit(x + shift, offset=True, **moved))
+    assert [m.maximum for m in fits] == ["verified"] * 2
+    assert fits[1].gamma + 45 == pytest.approx(fits[0].gamma, abs=1e-4)
+
+
+@pytest.mark.parametrize("dist", [sp.Exponential, sp.Rayleigh])
+def test_2043_data_that_bound_no_failure_still_have_no_maximum(dist):
+    x = np.array([1.0, 2.0, 3.0, 4.0, 6.0])
+    for shift in (0.0, -20.0):
+        for c in (-1, 1):
+            with pytest.raises(ValueError, match="no maximum|only right"):
+                dist.fit(x + shift, c=[c] * 5, offset=True)
+    # (and without an offset, from the bottom of the window)
+    with pytest.warns(UserWarning, match="bounds a failure from below"):
+        model = dist.fit(xl=[0.5] * 5, xr=x, tl=0.5)
+    assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("shift", [0.0, 30.0, -30.0])
+def test_2043_an_offset_out_of_sight_of_the_data_is_no_maximum(shift):
+    # The likelihood rises all the way to a constant chance of failure (of
+    # 3 / 5 for the first rows) as gamma runs to -inf. Where the search got
+    # to -1e16, x - gamma had lost the data's digits, and what it saw flat
+    # was a verified maximum, in silence. (Where it stops short of that, by
+    # chance, the fit is "unverified", and warns too.)
+    for x, c in (
+        ([3.0, 6, 9, 10, 12], [-1, 1, -1, -1, 1]),
+        *(_mixed(seed) for seed in (2063, 1068, 3006, 3110, 3179)),
+    ):
+        with pytest.warns(UserWarning, match="axim"):
+            model = sp.Rayleigh.fit(np.array(x) + shift, c=c, offset=True)
+        out = _offset_is_out_of_sight(np.array(x) + shift, model.gamma)
+        assert model.maximum in ("no finite maximum", "unverified")
+        assert model.maximum == "no finite maximum" or not out
+
+
+def test_2043_which_offsets_are_out_of_sight():
+    x = np.array([3.0, 6.0, 12.0])
+    for shift in (0.0, -30.0, 1e6):
+        assert _offset_is_out_of_sight(x + shift, -9.8e15)
+        assert not _offset_is_out_of_sight(x + shift, shift - 1e10)
+        assert not _offset_is_out_of_sight(x + shift, shift + 2.9)
+    # Values with few digits of their own, and an offset beside them
+    far = 1.7e18 + 256.0 * np.array([0.0, 400.0, 1000.0])
+    assert not _offset_is_out_of_sight(far, 1.7e18 - 256.0)
+    # An interval's infinite end, and values with no range
+    ends = np.array([[1.0, np.inf], [2.0, 4.0]])
+    assert _offset_is_out_of_sight(ends, -1e16)
+    assert not _offset_is_out_of_sight([5.0, 5.0], -1e16)
+
+
+def _mixed(seed):
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(4, 14))
+    x = np.round(rng.weibull(1.5, n) * 10 + 0.01, 2)
+    return x, np.where(rng.random(n) < rng.uniform(0.2, 0.8), 1, -1)
+
+
+def test_2043_values_far_from_0_keep_their_offsets_maximum():
+    # A range of about 1000 spacings of the values themselves: the offset
+    # is beside them, and has as many digits as they have
+    x = 1.7e18 + 256.0 * np.round(
+        1000 * np.random.default_rng(0).exponential(1.0, 40)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Exponential.fit(x, offset=True)
+    assert x.min() - model.gamma < np.ptp(x)
+    assert model.maximum != "no finite maximum"
