@@ -57,7 +57,8 @@ def _log_parts(family, x, core):
         log_odds = core[1] * (np.log(x) - np.log(core[0]))
         log_sf = -np.logaddexp(0, log_odds)
         return np.log(core[1] / x) + log_odds + 2 * log_sf, log_sf
-    log_h = core[1] * (np.log(x) - np.log(core[0]))
+    # (a Weibull's alpha in its log: a double does not hold it out there)
+    log_h = core[1] * (np.log(x) - core[0])
     return np.log(core[1] / x) + log_h - np.exp(log_h), -np.exp(log_h)
 
 
@@ -67,7 +68,8 @@ def _held_deviance(family, data, model, spread):
     x, c, entry = data
 
     def neg_ll(v):
-        core = (v[0] if family == "LogNormal" else np.exp(v[0]), spread)
+        logged = family in ("LogNormal", "Weibull")
+        core = (v[0] if logged else np.exp(v[0]), spread)
         log_p, log_immune = -np.logaddexp(0, v[1]), -np.logaddexp(0, -v[1])
         log_f, log_s = _log_parts(family, x, core)
         at_entry = np.logaddexp(
@@ -164,14 +166,15 @@ def _log_logistic_lives(rng, size):
 
 
 @pytest.mark.parametrize(
-    "family, lives, seed",
+    "family, lives, seed, alpha_ci",
     [
-        ("Gamma", _gamma_lives, 37007),
-        ("LogLogistic", _log_logistic_lives, 37023),
+        ("Gamma", _gamma_lives, 37007, 0.05),
+        ("LogLogistic", _log_logistic_lives, 37023, 0.05),
+        ("LogLogistic", _log_logistic_lives, 37023, 0.01),
     ],
 )
 def test_an_end_out_where_the_survival_at_the_entry_is_lost(
-    family, lives, seed
+    family, lives, seed, alpha_ci
 ):
     # The best alpha goes to 0 on the way to the end of beta, and the
     # survival at the entry with it: the end is there all the same, and is
@@ -187,12 +190,38 @@ def test_an_end_out_where_the_survival_at_the_entry_is_lost(
     entry = round(float(entry), 2)
     data = x, c, entry = x[x > entry], c[x > entry], entry
     model = quietly(getattr(surv, family).fit, x, c=c, tl=entry, lfp=True)
-    beta = no_warnings(model.param_cb, "beta", method="lr")[0]
+    beta = no_warnings(model.param_cb, "beta", alpha_ci=alpha_ci, method="lr")[
+        0
+    ]
     np.testing.assert_allclose(
         _held_deviance(family, data, model, beta),
-        critical_value(0.05, "two-sided"),
+        critical_value(alpha_ci, "two-sided"),
         atol=2e-3,
     )
+
+
+@pytest.mark.parametrize("seed", [39000, 39016])
+def test_a_weibull_whose_share_is_estimated_next_to_1(seed):
+    # The way out to beta = 0 was read from an alpha held at the smallest
+    # double, and gave nan. On the second the first step is out there
+    rng = np.random.default_rng(seed)
+
+    def lives(size):
+        return 10 * rng.weibull(rng.uniform(0.7, 3.5), size)
+
+    n, share = int(rng.integers(20, 160)), rng.uniform(0.25, 1)
+    population, x = lives(4000), lives(n)
+    end = np.quantile(population, rng.uniform(0.5, 0.98))
+    x = np.where(rng.uniform(size=n) < share, x, 1e9)
+    c = (x > end).astype(int)
+    x = np.round(np.minimum(x, end), 4)
+    entry = round(float(np.quantile(population, rng.uniform(0.1, 0.5))), 2)
+    data = x, c, entry = x[x > entry], c[x > entry], entry
+    model = quietly(surv.Weibull.fit, x, c=c, tl=entry, lfp=True)
+    assert _held_deviance("Weibull", data, model, 0.003) < 1.0
+    with pytest.warns(RuntimeWarning, match="has no .* end .*short of the"):
+        ends = model.param_cb("beta", alpha_ci=0.2, method="lr")
+    assert ends[0] == 0.0 and np.isfinite(ends[1])
 
 
 def test_a_band_over_that_region_warns():

@@ -340,16 +340,21 @@ class ExtendedProblem(LikelihoodProblem):
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         e = self.searches
         core, gamma, p, f0 = e._split(np.asarray(theta, dtype=float))
-        if p > 1.0 - _LR_SHARE_FELT and e._lr_entries() is not None:
-            nll = e._lr_near_one(core, gamma, p)
-            if e._lr_off_the_doubles(core, gamma, p, nll) or (
-                nll is None and e._lr_share_guarded(core, gamma, p, f0)
-            ):
-                self._share_guarded = (
-                    self.__dict__.get("_share_guarded", 0) + 1
-                )
-            if nll is not None:
-                return nll
+        if e._lr_entries() is None:
+            return self._neg_ll_at(core, gamma, p, f0)
+        nll = e._lr_near_one(core, gamma, p)
+        lost = nll is None and e._lr_share_guarded(core, gamma, p, f0)
+        if nll is None:
+            nll = self._neg_ll_at(core, gamma, p, f0)
+        if lost or e._lr_off_the_doubles(core, gamma, p, f0, nll):
+            self._share_guarded = self.__dict__.get("_share_guarded", 0) + 1
+        return nll
+
+    def _neg_ll_at(
+        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any
+    ) -> float:
+        """The model's own negative log-likelihood."""
+        e = self.searches
         kept = self.__dict__.get("_quick")
         if kept is None or kept[0] is not e.surv_data:
             kept = (e.surv_data, _QuickLikelihood.of(e))
@@ -1148,8 +1153,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         closer to 1 than a double can step is the best of those from it to
         1: out where ``S(tl)`` goes to 0 the best ``q`` goes with it (a
         LogNormal's was 0.46 of an ``S(tl)`` of e^-53)."""
-        if not self._lr_logs() or not (
-            self._lr_least_at_entry(core, gamma) < _LR_SHARE_FELT
+        if (
+            p <= 1.0 - _LR_SHARE_FELT
+            or not self._lr_logs()
+            or not (self._lr_least_at_entry(core, gamma) < _LR_SHARE_FELT)
         ):
             return None
         data, dist = self.surv_data, self.dist
@@ -1192,23 +1199,33 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         return whole + min(float(found.fun), float(at[k]), 0.0)
 
     def _lr_off_the_doubles(
-        self, core: npt.NDArray, gamma: Any, p: Any, nll: float | None
+        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any, nll: float
     ) -> bool:
         """Whether a core parameter whose least value is 0 is at the
         smallest a double holds: a Weibull's ``alpha``, which goes as
         exp(-1 / beta) along the ridge, was held at 1e-308 there, and the
-        profile of ``beta`` crossed for that alone. (Not where the likelihood
-        ``nll`` is level by then, as a LogLogistic's is.) And whether the
-        survival at an entry is past where the searches follow the ridge: a
-        LogNormal's ``mu`` goes as the square of its ``sigma``, whose profile,
-        level from 200 on, was read to cross at 188,000."""
+        profile of ``beta`` crossed for that alone. (Not where what the
+        likelihood ``nll`` gains on the way dies out, as a LogLogistic's does.)
+        And whether the survival at an entry is past where the searches follow
+        the ridge: a LogNormal's ``mu`` goes as the square of its ``sigma``,
+        whose profile, level from 200 on, was read to cross at 188,000."""
+        problem = self._lr_problem()
         for k, j in enumerate(self._core_idx):
             if core[k] < _LR_LEAST and self._bounds[j][0] == 0:
+                # its log a third and two thirds of the way there
                 back = onp.array(core, dtype=float)
-                back[k] *= 1e10
-                was = self._lr_near_one(back, gamma, p)
-                if nll is None or was is None or not abs(was - nll) < 1e-4:
+                nlls = []
+                for share in (1 / 3, 2 / 3):
+                    back[k] = _LR_LEAST**share
+                    was = self._lr_near_one(back, gamma, p)
+                    if was is None:
+                        was = problem._neg_ll_at(back, gamma, p, f0)
+                    nlls.append(was)
+                before, last = nlls[0] - nlls[1], nlls[1] - nll
+                if not (last <= 1e-6 or last**2 < 1e-4 * (before - last)):
                     return True
+        if p <= 1.0 - _LR_SHARE_FELT:
+            return False
         tl, _ = cast(tuple, self._lr_entries())
         with onp.errstate(all="ignore"):
             log_sf = self.dist.log_sf(tl - float(gamma), *core)
@@ -1542,6 +1559,16 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             trace = [u for u in trace if u[k] >= floor]
         return box, seeds, trace
 
+    def _open_side(self, idx: int, crit: float, direction: Any) -> float:
+        """Side ``direction`` of parameter ``idx`` as open, with the search's
+        warning of one, from the estimate: the walk's first step was already
+        out where a double cannot follow the profile."""
+        edge = self._side_is_edge(idx, crit, direction)
+        self.__dict__.setdefault("_lr_open", {})[
+            self._lr_key(idx, crit, direction)
+        ] = float(self.params[idx]), float(self._lr_reference_deviance())
+        return edge
+
     def _lr_extended_side(
         self, idx: int, crit: float, direction: Any
     ) -> float:
@@ -1558,6 +1585,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             share_felt = self.__dict__.setdefault("_lr_share_felt", set())
             if self.__dict__.get("_lr_guard_met", 0) != met:
                 share_felt.add(self._lr_key(idx, crit, direction))
+                if onp.isnan(value):
+                    value = self._open_side(idx, crit, direction)
             value = self._offset_to_corner(idx, crit, direction, value)
             # An open side (no crossing found, ``_lr_param_side``) is
             # settled by the limit as one not found is: the edge, exactly,
