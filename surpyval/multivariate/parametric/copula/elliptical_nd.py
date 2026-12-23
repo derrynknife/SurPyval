@@ -43,6 +43,7 @@ from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
 from .elliptical import (
     _FAR_T,
     _GAUSSIAN_NU,
+    _NU_RUN_OFF,
     StudentT,
     StudentTCopula,
     _normal_score,
@@ -200,6 +201,12 @@ class EllipticalCopulaND(Copula):
         if nu is not None and nu > _GAUSSIAN_NU:
             nu = None
         return self.correlation(*params), nu
+
+    def _run_off(self, params: Any) -> npt.NDArray:
+        out = super()._run_off(params)
+        if self.student:
+            out[-1] = float(params[-1]) > _NU_RUN_OFF
+        return out
 
     def _at_edge(self, theta: npt.NDArray) -> bool:
         """Whether the correlation matrix of ``theta`` is at the edge of

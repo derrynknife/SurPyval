@@ -354,8 +354,8 @@ def test_issue_1944_cif_at_inf_is_its_limit():
 
 
 def test_issue_1944_lr_cif_band_of_an_additive_cause_is_an_interval():
-    # It was [est, est] with no warning: the ceiling cif(inf) was nan, so
-    # the point was skipped as if certain.
+    # It was [est, est] with no warning: the point was skipped as if
+    # certain, as cif(inf) was nan.
     model, *_ = _issue_1944_fit(WeibullPH)
     est = float(model.cif(4.0, [[0.5]], "b"))
     with warnings.catch_warnings():
@@ -418,3 +418,27 @@ def test_issue_1944_lr_cif_band_is_where_the_deviance_is_crit():
         )
         assert res.success, res.message
         assert 2.0 * (res.fun - nll_hat) == pytest.approx(CRIT, abs=1e-3)
+
+
+def test_issue_2167_an_incidence_that_has_levelled_off_has_its_bounds():
+    # Nearly every unit is ended by the other cause by about 4. After it
+    # the incidence is level, and its bounds came back as the estimate
+    rng = np.random.default_rng(20)
+    a, c = 100 * rng.weibull(1.3, 200), 3 * rng.weibull(6, 200)
+    Z = rng.uniform(0, 1, (200, 1))
+    e = np.where(a < c, "wear", "early").astype(object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisksRegression.fit(
+            np.minimum(a, c), Z, e, model=ExponentialPH
+        )
+    row = [[0.5]]
+    late = 1e3
+    est = float(model.cif(late, row, "wear"))
+    assert est == float(model.cif(np.inf, row, "wear"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = np.ravel(model.cb(late, row, "wear", on="cif", method="lr"))
+        near = np.ravel(model.cb(60.0, row, "wear", on="cif", method="lr"))
+    assert got[0] < 0.8 * est < est < 0.8 * got[1]
+    np.testing.assert_allclose(got, near, rtol=1e-5)
