@@ -1039,7 +1039,7 @@ class LandmarkCox(SerialisableMixin):
         ``Z`` is one row for every ``x`` or one row per ``x``.
         """
         H, _, _, shape, _, _ = self._Hf(x, Z, s)
-        return H.reshape(shape)
+        return H.reshape(shape)[()]
 
     def sf(self, x: npt.ArrayLike, Z: Any, s: float) -> npt.NDArray:
         """
@@ -1079,7 +1079,7 @@ class LandmarkCox(SerialisableMixin):
         for m, sv in enumerate(s_arr.ravel()):
             out[m] = self.ff(np.full(rows.shape[0], sv + w), rows, sv)
         shape = s_arr.shape if single else s_arr.shape + (rows.shape[0],)
-        return out.reshape(shape)
+        return out.reshape(shape)[()]
 
     def _check_window(self, window: Any) -> float:
         if window is None:
@@ -1313,7 +1313,7 @@ class LandmarkCox(SerialisableMixin):
                 n_boot,
                 random_state,
             )
-            return out.reshape(shape + out.shape[1:])
+            return out.reshape(shape + out.shape[1:])[()]
         se_log = self._log_H_se(X, tc, stratum, s)
         se = np.where(np.isnan(H), np.nan, se_log * np.nan_to_num(H))
         z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
@@ -1329,7 +1329,7 @@ class LandmarkCox(SerialisableMixin):
             lo, hi = -np.expm1(-H_lo), -np.expm1(-H_hi)
         if bound == "two-sided":
             return np.stack([lo, hi], axis=-1).reshape(shape + (2,))
-        return lo.reshape(shape)
+        return lo.reshape(shape)[()]
 
     def _resampling(self) -> Resampling:
         """The case bootstrap of the stacked rows (:mod:`surpyval._bootstrap`):
