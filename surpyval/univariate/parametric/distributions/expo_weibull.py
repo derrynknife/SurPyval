@@ -676,8 +676,43 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         with ignoring_warnings(), onp.errstate(all="ignore"):
             return onp.asarray(ask(near.closely(), crit - deviance), float)
 
+    def _lr_parameter_gap(
+        self, model: Any, idx: int, crit: float, way: float, end: float
+    ) -> tuple[float, float] | None:
+        """Where the values of parameter ``idx`` that the level allows
+        round the estimate of ``model`` end before a second range of them,
+        near the power law, that the search to side ``way`` (-1 or 1) went
+        over to: the first value rejected, and a value in the second range.
+        ``None`` where ``end``, the bound it found, is not over a gap.
+
+        Between the fit and the power law the least deviance at each
+        ``beta`` rises to a peak and falls again (``_NextToALimit._peak``).
+        Where the peak is past ``crit``, the region is in two parts, one on
+        each side of it. The parameter's value at the peak is then between
+        their values, or is allowed all the same; its own profile there
+        says which, and crosses ``crit`` between it and the estimate."""
+        searches = model._lr_searches()
+        if (
+            model.maximum == "no finite maximum"
+            or not crit > 0
+            or searches._lr_leaves_fit_out(crit)
+        ):
+            return None
+        law = [
+            fit for fit in searches._lr_limit_fits() if fit.path == (1, 1.0)
+        ]
+        most = searches._lr_reference_nll() + crit / 2.0
+        if (
+            not law
+            or not law[0].model._lr_searches()._lr_reference_nll() < most
+        ):
+            return None
+        near = law[0].model._lr_searches()
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            return near.gap(idx, most, way, end)
+
     def _lr_inside(
-        self, neg_ll: Any, limits: list, most: float
+        self, neg_ll: Any, limits: list, most: float, params: Any = None
     ) -> npt.NDArray | None:
         """The parameters of a member next to the power-law limit (among
         ``limits``, ``_lr_limit_fits``) whose negative log-likelihood is
@@ -921,6 +956,127 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         at = float(past.x[0]), float(past.x[1])
         found = min(found, (float(past.fun), *at))
         return limit(*found)
+
+    def _fit_numerically(
+        self,
+        model: Any,
+        fitting_info: Any,
+        surv_data: SurpyvalData,
+        tl: Any,
+        tr: Any,
+        how: str,
+        offset: bool,
+        zi: bool,
+        lfp: bool,
+        fixed: dict[str, float] | None,
+        heuristic: str,
+        init: Any,
+        rr: str,
+        on_d_is_0: bool,
+        turnbull_estimator: str,
+    ) -> dict:
+        """The base's; and where a maximum-likelihood search of the times
+        alone verified no maximum with ``mu`` above 1, one more from the
+        best member on the ridge to the Frechet limit
+        (``_best_on_the_ridge``). Its answer is taken where it is a
+        verified maximum, and no less likely."""
+
+        def search(info: dict, start: Any) -> dict:
+            return super(ExpoWeibull_, self)._fit_numerically(
+                model,
+                info,
+                surv_data,
+                tl,
+                tr,
+                how,
+                offset,
+                zi,
+                lfp,
+                fixed,
+                heuristic,
+                start,
+                rr,
+                on_d_is_0,
+                turnbull_estimator,
+            )
+
+        results = search(fitting_info, init)
+        neg_ll = float(results.get("_neg_ll", onp.nan))
+        if (
+            how != "MLE"
+            or offset
+            or zi
+            or lfp
+            or fixed
+            or results.get("_verified", True)
+            or not onp.isfinite(neg_ll)
+            or not results["params"][2] > 1.0
+        ):
+            return results
+        start = self._best_on_the_ridge(surv_data, float(model.hr), neg_ll)
+        if start is None:
+            return results
+        info: dict = {}
+        again = search(info, start)
+        better = again.get("_neg_ll", onp.inf) <= neg_ll
+        if again.get("_verified", False) and better:
+            fitting_info.clear()
+            fitting_info.update(info)
+            results = again
+        model.fitting_info = fitting_info
+        return results
+
+    def _best_on_the_ridge(
+        self, data: SurpyvalData, hr: float, reached: float
+    ) -> npt.NDArray | None:
+        """The parameters of the best member on the ridge to the Frechet
+        limit, at a hazard ratio ``hr``, or ``None`` where its negative
+        log-likelihood is no lower than ``reached``, a search's own, and
+        than the limit's.
+
+        A search that goes out along the ridge can have its maximum ahead
+        of it, at a ``mu`` of 1e4 to 1e30: the likelihood is so nearly
+        level in ``log(mu)`` that Newton's test on the way reads a
+        parameter running off, and the search ends (``_Judge.watch``). On
+        28 lives it stopped at ``mu`` = 8e5, 0.0018 below a maximum at
+        4.6e7 that the same search verifies when it starts beside it. In
+        the ridge's own coordinates (``_to_the_frechet``) the maximum is
+        an ordinary one."""
+        from scipy.optimize import minimize
+
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            try:
+                limit = _Frechet._fit_from_surpyval_data(data)
+            except (ValueError, ArithmeticError):
+                return None
+            at = onp.asarray(limit.params, dtype=float)
+            if hr == 1:
+                # (no lower than the limit itself, there is no maximum on
+                # the way to it)
+                reached = min(reached, float(limit._neg_ll))
+            if not onp.isfinite(at).all():
+                return None
+
+            def on_the_ridge(z: npt.NDArray) -> npt.NDArray:
+                return _to_the_frechet(at, onp.array([*z[:2], onp.exp(z[2])]))
+
+            def neg_ll(z: npt.NDArray) -> float:
+                theta = on_the_ridge(z)
+                value = float(
+                    self._neg_ll_func(data, *theta, 0.0, 0.0, 1.0, hr=hr)
+                )
+                return value if onp.isfinite(value) else 1e300
+
+            found = minimize(
+                neg_ll,
+                [0.0, 0.0, onp.log(0.04)],
+                method="Nelder-Mead",
+                options={"xatol": 1e-4, "fatol": 1e-8, "maxfev": 600},
+            )
+            if not found.fun < reached - 1e-9 * max(1.0, abs(reached)):
+                return None
+            best = on_the_ridge(found.x)
+        return best if onp.isfinite(best).all() and (best > 0).all() else None
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
@@ -1990,6 +2146,128 @@ class _NextToALimit:
                 z = onp.array([at[0], beta, at[1]])
                 self._kept.append((float(best.fun), z))
         return self._kept
+
+    def _along(self) -> list[tuple[float, npt.NDArray]]:
+        """The best members at each ``beta`` from next to the power law to
+        the fit's, as ``(nll, z)`` (``_member``), kept: those of
+        ``_away``, and before them five nearer the law, where the level can
+        begin to allow them."""
+        if "_way" not in self.__dict__:
+            fit = float(onp.log(self._family.params[1]))
+            far = self._away()
+            nearer: list[tuple[float, npt.NDArray]] = []
+            at = far[0][1] if far else onp.zeros(3)
+            for _ in range(5 if far else 0):
+                at = at + onp.log(5.0) * onp.array([0.0, 1.0, -1.0])
+                beta = float(onp.exp(at[1]))
+                nll, theta = self._least(1, beta, [onp.log(self._member(at))])
+                at = onp.log(theta)
+                at[0] = onp.log(float(self._family.dist.qf(0.5, *theta)))
+                nearer.insert(0, (nll, at))
+            self._way = nearer + [one for one in far if one[1][1] > fit]
+        return self._way
+
+    def _peak(self) -> tuple[float, npt.NDArray] | None:
+        """The member at the peak between the fit and the power law of the
+        least negative log-likelihood at each ``beta``, as ``(nll,
+        theta)``, kept; ``None`` where it only falls or only rises on the
+        way."""
+        if "_peaked" not in self.__dict__:
+            from scipy.optimize import minimize_scalar
+
+            self._peaked: tuple[float, npt.NDArray] | None = None
+            way = self._along()
+            top = max(range(len(way)), key=lambda k: way[k][0], default=0)
+            if 0 < top < len(way) - 1:
+                start = way[top][1]
+
+                def at(beta: float) -> tuple[float, npt.NDArray]:
+                    held = onp.array([start[0], beta, start[2]])
+                    held[2] -= beta - start[1]
+                    theta = onp.log(self._member(held))
+                    return self._least(1, float(onp.exp(beta)), [theta])
+
+                best = minimize_scalar(
+                    lambda beta: -at(beta)[0],
+                    bounds=(way[top + 1][1][1], way[top - 1][1][1]),
+                    method="bounded",
+                    options={"xatol": 1e-3},
+                )
+                self._peaked = at(float(best.x))
+        return self._peaked
+
+    def _least(
+        self, idx: int, value: float, starts: list[npt.NDArray]
+    ) -> tuple[float, npt.NDArray]:
+        """The least negative log-likelihood with parameter ``idx`` at
+        ``value``, and the parameters there, by a search from each of
+        ``starts`` (the logs of the parameters)."""
+        from scipy.optimize import minimize
+
+        neg_ll = self._family._lr_searches()._lr_raw_neg_ll
+
+        def cost(v: npt.NDArray) -> float:
+            if not (onp.abs(v) < 300).all():
+                return 1e10
+            got = float(neg_ll(onp.insert(onp.exp(v), idx, value)))
+            return got if onp.isfinite(got) else 1e10
+
+        found = []
+        for start in starts:
+            at = onp.delete(start, idx)
+            for _ in range(2):
+                best = minimize(
+                    cost,
+                    at,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-6, "fatol": 1e-9, "maxiter": 600},
+                )
+                at = best.x
+            found.append(
+                (float(best.fun), onp.insert(onp.exp(at), idx, value))
+            )
+        return min(found, key=lambda one: one[0])
+
+    def gap(
+        self, idx: int, most: float, way: float, end: float
+    ) -> tuple[float, float] | None:
+        """``ExpoWeibull_._lr_parameter_gap``, for a region of the members
+        with a negative log-likelihood of ``most`` or less."""
+        from scipy.optimize import brentq
+
+        peak = self._peak()
+        if peak is None or not peak[0] > most:
+            return None
+        past = onp.log(peak[1][1])
+        inside = [one for one in self._along() if one[1][1] > past]
+        # (the one nearest the fit that is well inside, not on its edge)
+        well = (min(nll for nll, _ in inside) + most) / 2 if inside else most
+        inside = [one for one in inside if one[0] <= well < most]
+        if not inside:
+            return None
+        fit = onp.asarray(self._family.params, dtype=float)
+        within = float(self._member(inside[-1][1])[idx])
+        top = float(peak[1][idx])
+        if not (
+            way * (top - fit[idx]) > 0
+            and way * (within - top) > 0
+            and way * (end - top) > 0
+        ):
+            return None
+        starts = [onp.log(peak[1]), onp.log(fit)]
+        if not self._least(idx, top, starts)[0] > most:
+            return None
+        last = [onp.log(fit)]
+
+        def over(v: float) -> float:
+            nll, theta = self._least(idx, float(onp.exp(v)), last)
+            if nll < most:
+                last[0] = onp.log(theta)
+            return nll - most
+
+        a, b = float(onp.log(fit[idx])), float(onp.log(top))
+        first = float(onp.exp(brentq(over, a, b, xtol=1e-10, rtol=1e-12)))
+        return first, within
 
     def _extreme_away(
         self, psi: Callable, side: float, most: float
