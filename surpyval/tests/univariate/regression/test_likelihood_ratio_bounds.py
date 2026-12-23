@@ -1011,6 +1011,35 @@ def test_a_hazard_that_falls_after_all_is_searched_as_before():
             )
 
 
+@pytest.mark.parametrize("name", ["WeibullPH", "LogNormalAFT", "WeibullPO"])
+def test_a_quantile_bound_uses_the_closed_form(name, monkeypatch):
+    # The quantile of these is solved for, not searched, at each point the
+    # bound tries, to the same bound.
+    from surpyval.univariate.regression import _likelihood_ratio
+
+    asked = []
+    at = _likelihood_ratio._HCrossing.at
+
+    def counted(self, s):
+        asked.append(s)
+        return at(self, s)
+
+    monkeypatch.setattr(_likelihood_ratio._HCrossing, "at", counted)
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(40, 1)).round(3)
+    x = (5 * rng.weibull(2, 40) * np.exp(-0.3 * Z[:, 0])).round(4)
+
+    def bound():
+        model = getattr(sp, name).fit(x, Z)
+        return np.ravel(model.quantile_cb(0.3, [0.4], method="lr"))
+
+    solved = bound()
+    assert not asked
+    monkeypatch.setattr(_likelihood_ratio, "has_closed_form", lambda m: False)
+    np.testing.assert_allclose(solved, bound(), rtol=1e-9)
+    assert asked
+
+
 def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
     # The 95% upper bound of the WeibullAH case's 5% quantile at its first
     # row: 4.840 and 4.866 were each the extreme of the part of the region

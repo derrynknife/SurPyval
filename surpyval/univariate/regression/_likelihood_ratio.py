@@ -50,6 +50,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._aliasing import constant_columns
+from ._closed_form_qf import closed_form_times, has_closed_form
 from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
@@ -1113,9 +1114,10 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         logged = np.isfinite(lower_edge)
         target = -np.log1p(-np.asarray(p, dtype=float))
         rising = not self.fitted._is_additive()
+        closed = rising and has_closed_form(model)
 
-        def psi_of(i: int, theta: npt.NDArray) -> float:
-            t = _invert_H(
+        def solved(i: int, theta: npt.NDArray) -> float:
+            return _invert_H(
                 lambda t: model.Hf(t, rows[i : i + 1], *theta),
                 lambda t: model.hf(t, rows[i : i + 1], *theta),
                 float(target[i]),
@@ -1123,6 +1125,17 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 lower_edge,
                 rising,
             )
+
+        def psi_of(i: int, theta: npt.NDArray) -> float:
+            t = np.nan
+            if closed:
+                times = closed_form_times(
+                    model, theta, rows[i : i + 1], target[i : i + 1]
+                )
+                t = np.nan if times is None else float(times[0])
+            if not t > lower_edge:
+                # (no closed form, or one past the doubles on the way)
+                t = solved(i, theta)
             if logged:
                 return float(np.log(t - lower_edge))
             return t
@@ -1606,8 +1619,9 @@ def _invert_H(
         return np.nan
     if rising:
         t = crossing.climb(s0, H0, h0)
-        if np.isfinite(t):
-            return t
+        if not np.isnan(t):
+            # (past the doubles there is no quantile)
+            return t if np.isfinite(t) else np.nan
     bracket = crossing.bracket(s0, H0, h0)
     if bracket is None:
         return np.nan
