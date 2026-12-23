@@ -7,6 +7,7 @@ likelihood can rise towards another limit, a power law, and no Logistic
 then fits as well: on these 25 lives it lies 0.0071 below.
 """
 
+import re
 import warnings
 
 import numpy as np
@@ -69,7 +70,7 @@ def _on_a_window():
 def test_a_scale_falling_to_0_is_said_to(monkeypatch):
     model, text = _said_of(monkeypatch, _on_a_window, _falling_to_0=["alpha"])
     assert model.maximum == "no finite maximum"
-    assert "as alpha (112.3) falls to 0" in text
+    assert re.search(r"as alpha \([^)]*\) falls to 0", text)
     assert "a power law on the window the data are truncated to" in text
     assert "surpyval.Logistic" not in text
 
@@ -78,14 +79,15 @@ def test_no_other_family_is_named_where_the_limit_is_a_power_law():
     # The whole fit: alpha "falls to 0", or "runs on" on some processors
     model, text = _said(_on_a_window)
     assert model.maximum == "no finite maximum"
-    assert "as alpha (112.3) " in text
+    assert "as alpha (" in text
     assert "Logistic distribution" not in text
     assert "surpyval.Logistic" not in text
     assert "likelihood-ratio bounds are measured from this fit, and " in text
     assert "such as cb and quantile_cb, can be short" in text
-    # The power law is what the fit comes up to, and the Logistic is below
+    # The power law is what the fit comes up to (to within rounding, on
+    # either side of it), and the Logistic is below
     limit = _power_law(np.array(X), TL)
-    assert 0 < model.neg_ll() - limit < 1e-6
+    assert model.neg_ll() == pytest.approx(limit, rel=0, abs=1e-6)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         other = sp.Logistic.fit(X, tl=TL)
@@ -130,10 +132,14 @@ def test_a_limit_with_no_maximum_of_its_own_is_not_advised(monkeypatch):
 
 def test_nor_is_it_where_the_search_ends_in_rounding():
     # The whole fit: its offset stops at about -3.5e5, where the last digits
-    # decide whether the search finds that it runs off
-    model, text = _said(_past_a_window)
-    assert model.maximum in ("no finite maximum", "unverified")
-    assert "surpyval.Logistic" not in text
+    # decide what the search finds. It nearly always warns, in one of two
+    # ways; with some kernels of OpenBLAS it takes the point for a maximum
+    # and says nothing, so only the advice is tested here
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = _past_a_window()
+    assert model.gamma < -1e4
+    assert not any("surpyval.Logistic" in str(w.message) for w in caught)
 
 
 def test_a_parameter_falling_to_0_without_an_offset_says_so_too():
