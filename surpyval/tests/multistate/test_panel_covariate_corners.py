@@ -216,3 +216,16 @@ def test_a_fast_exchange_is_still_a_start():
     np.testing.assert_allclose(out, 0.323016, rtol=1e-4)
     curve = _quiet(lambda: model.cb([5.0, 2.0], **ask))
     np.testing.assert_allclose(curve[1], out, rtol=1e-8)
+
+
+def test_a_curve_may_start_where_the_time_does():
+    # No time has passed: the share that starts in the state, whatever the
+    # intensities.
+    data = _study(101, 1, 25)
+    model = _fit(data)
+    first = [data[2][k] for k in range(len(data[0])) if data[0][k] == 0]
+    share = first.count("b") / len(first)
+    ask = {"Z": [[1.0]], "state": "b", "method": "lr"}
+    out = _quiet(lambda: model.cb([0.0, 1.0], **ask))
+    np.testing.assert_allclose(out[0], share, rtol=1e-6)
+    assert 0 < out[1, 0] < out[1, 1] < 1

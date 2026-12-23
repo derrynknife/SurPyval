@@ -607,7 +607,10 @@ def occupancy_lr(
         )
         return float(p[0]), G[0]
 
-    def anchor(j: int) -> float:
+    def anchor(j: int) -> float | None:
+        if not flat[j] > s:
+            # (nothing has moved yet: the starting shares)
+            return None
         # (of the time since s, in the mean gap between visits, so that it
         # is the same time in every unit)
         gap = model._scale
@@ -751,8 +754,8 @@ def _further(
         for row in np.flatnonzero((est > 0) & (est < 1)):
             j = int(row)
             places: list = []
-            if varied:
-                t = anchor(j)
+            t = anchor(j) if varied else None
+            if t is not None:
                 ends = _ends(
                     model,
                     starts + corners,
