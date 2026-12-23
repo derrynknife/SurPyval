@@ -173,13 +173,13 @@ v0.35 (unreleased)
   at a ratio of 1e-17 or less were wrong and are now right:
   ``InverseGaussian.qf(0.4, 1e-19, 1)`` was 1.35e-20 and is 1e-19. At a ratio
   of 1e-14 or more nothing changes (#2094).
-- **Three more bounds of an additive hazards model warn where they can reach a
-  negative failure rate.** The intervals of ``cs_cb`` (its default, Wald),
-  ``rmst`` and ``rmst_diff`` now give the warning that ``cb``, ``quantile_cb``
-  and ``rmst_cb`` give since 0.34, once a call, with the count of covariate
-  rows. No number changes. ``cb_tvc`` still says nothing: along a path a
-  covariate row is in force for part of the time only, and the check is of a
-  row at all times (#1987).
+- **Four more bounds of an additive hazards model warn where they can reach a
+  negative failure rate** (#1987). The intervals of ``cs_cb`` (its default,
+  Wald), ``rmst`` and ``rmst_diff`` now give the warning that ``cb``,
+  ``quantile_cb`` and ``rmst_cb`` give since 0.34, once a call, with the count
+  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it counts the
+  times, and takes each covariate row only while it is in force. No number
+  changes.
 - **An ExpoWeibull fit that is not the best says so (#2083).** As ``beta``
   grows and ``mu`` falls to 0 the family tends to a power law that ends,
   ``F(x) = (x / b)**c``. On some data that limit fits better than the
@@ -388,6 +388,26 @@ v0.35 (unreleased)
   of exactly 1 the CDF was 0 and is now the other margin's. Fits of three or
   more series could meet both, in rows with two or three censored series.
   Values at any other correlation and probability are unchanged.
+- **An ``ExponentialAH`` with a constant among its covariates** (an intercept,
+  or an indicator for every group) has right likelihood-ratio bounds (#2049):
+  those of the model with the constant. They could stop short, with a warning.
+  The column is aliased, as in the other regressions, wherever the best fit is
+  the same without it. Where the fit needs the column (the failure rate at
+  covariates of 0 would be negative), or is not a verified maximum, it is kept
+  and the bounds still warn; ``center=True`` never needs it.
+- **A likelihood-ratio bound on ``sf``, ``ff`` or ``Hf`` of a
+  ``DiscreteTimeRegression`` is checked after its search** (#1962), and warns
+  where it is not confirmed. On weak data under the probit link an upper bound
+  on ``Hf`` (a lower one on ``sf``) could be far short, sometimes with no
+  warning: on one fit of 42 lives 2.2127 at both 95% and 99%, where 2.9637 and
+  7.6826 are right. Such data no longer raise "f(a) and f(b) must have
+  different signs" or "Eigenvalues did not converge", and a one-sided bound at
+  ``alpha_ci=0.5`` is the estimate, where it could raise.
+- **``JelinskiMoranda``'s likelihood-ratio bounds on** ``phi``, **the failure
+  rate now and the MTBF are exact however far the bound on** ``N`` **runs**
+  (#1963), and take about a twentieth of the time there. Where it runs past
+  100,000 the lower bound on ``phi`` could be slightly short (by 1.7% on one
+  campaign of 6 failures).
 
 v0.34 (22 December 2026)
 ------------------------
