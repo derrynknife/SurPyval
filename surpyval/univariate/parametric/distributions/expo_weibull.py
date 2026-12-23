@@ -225,9 +225,7 @@ def _log_t_at(log_r: npt.NDArray) -> npt.NDArray:
     r""":math:`\ln t` where :math:`-\ln F = \mu e^{\ln r}`: the log of
     :math:`-\ln(1 - e^{-r})`."""
     r = onp.exp(log_r)
-    return onp.asarray(
-        _log_neg_log1mexp(r, _log1mexp(r, log_r, onp)[0], onp)
-    )
+    return onp.asarray(_log_neg_log1mexp(r, _log1mexp(r, log_r, onp)[0], onp))
 
 
 def restricted_mean(y: float, alpha: float, beta: float, mu: float) -> float:
