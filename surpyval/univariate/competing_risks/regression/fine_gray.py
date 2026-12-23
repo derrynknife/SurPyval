@@ -2797,6 +2797,7 @@ class FineGrayModel(
         :meth:`cif`."""
         return 1.0 - self.cif(x, Z, stratum=stratum)
 
+    @keeps_query_shape
     def cb(
         self,
         x: npt.ArrayLike,

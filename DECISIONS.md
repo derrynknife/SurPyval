@@ -15,6 +15,40 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Gompertz growth curves: a fit at the higher of two peaks (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| After its own search, a maximum likelihood fit of `GompertzGrowth` or `ModifiedGompertzGrowth` tries the highest three peaks of the likelihood over a grid of when the curve rises and how fast (`_gompertz_peaks`), and moves only where one is better by more than 1e-6 in log-likelihood. | proposed | The likelihood has several peaks, one a rise between two stages, and the fixed starts are all slow rises. On 600 simulated tests each, 15 Gompertz and 89 modified Gompertz fits were short, by up to 1.59; none and 6 are now, by at most 0.0002. Most that move end at the edge of `b`, where there are no Wald bounds, and say so. At a given time and speed the best floor and top are weighted least squares, so the whole grid takes 16 ms. A fit that was right stays the same to the last bit. | done |
+| Lloyd-Lipow and the discrete Crow-AMSAA are as they were. | proposed | None of 400 fits of each was short by 1e-6. | done |
+| A fit whose greatest likelihood is a step stays at the edge of what `b` can be, 5.6e-309. | proposed | The step itself is a limit no `b` that is a double reaches: the log-likelihood there is over 0.01 greater on 44% of 600 simulated modified Gompertz fits (at most 1.47), and on 0.7% of the Gompertz ones. | gap |
+
+### A regression on truncated data whose likelihood is higher elsewhere says so (23 Dec 2026, #2101)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A parametric PH, AFT or PO fit to truncated data that ends at a verified maximum is searched again from three starts, and where one ends higher by more than 0.01 it warns "A local maximum", with the `init=` it was found at; `maximum` is `"local maximum"`. The estimates stay. | the issue; proposed (the details) | The other peak often describes the data only inside the window they were seen in (a survival of 3e-13 for 0.51), so it is for the user to choose. | done |
+| The starts are 8 standard errors each way along the flattest direction of the likelihood at the fit, and the coefficients turned round and trebled. | proposed | Of 21 starts tried on 221 random truncated fits and on the cases known, these find the most for their cost. They find 8 of the 12 known: following each parameter's profile finds others, at 3 to 4 times the cost of the fit. | done |
+| Only where the standard error in the flattest direction is above 0.5 (of a log), and not for a refit whose warnings are held back. | proposed | Every second peak found was on such a fit, and a well determined fit, or a bootstrap, then costs what it did. | done |
+| The search reads the likelihood with the probability of a two-ended window taken in logs from the survival side (`in_logs`). The fit's own likelihood is left as it is. | coordinator (from the review) | The fit's is a difference of two values of `ff`, floored where that is 0 to rounding. The search went to such places and found 1,580 where the likelihood is 251 lower: with both `tl` and `tr` most warnings were false. | done |
+| `diagnose()` takes a fit at a local maximum, and refits its candidates without the second search, as a competing risks regression's bootstrap does. | coordinator (from the review) | It ran on these fits before, and they are what they were. | done |
+
+### Gompertz growth curves: likelihood-ratio bounds on a stage's reliability (23 Dec 2026, #1831)
+| The likelihood-ratio bounds of a fit that moves need the search of #1831, which starts from every part of the region. | proposed | The profile is followed from the fit alone, and missed the other peak: an upper bound of 0.455 where the region reaches 0.492. With that search all 416 ends of the 104 fits that moved reach their region. | done |
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| No bound a user can ask for goes through the path #1831 found short (`profile_bounds` on a function of a discrete growth model): `param_cb` uses it for parameters only, whose ends were right. The two reliability bounds keep the model's own search. | proposed | That search is the shared one, which is not changed. | done |
+| For `GompertzGrowth` and `ModifiedGompertzGrowth` each end of that own search is taken further by a search of the region in the curve's own terms (`_GompertzCurve`: its floor and top, how far below the top it is at the first stage, and `c`). The best curve at given values of the last two is an easy (concave) problem, so a grid of them gives the starts. | proposed | The profile is searched on the logits of the parameters, which do not move where one is estimated at 0 or 1, as these often are, and near 0 the curve hardly depends on `b` and `c` apart. An upper bound was 0.0117 at 80%, 95% and 99% alike, where the region reaches 0.050, 0.133 and 0.224, with no warning. A direct search in the parameters themselves left 4 of 1,584 ends short. On the issue's own data the region reaches 0.448494 to 0.813725, not 0.454258 to 0.808978: the curves out there have a `b` below the least double (1e-7559), which only the curve's own terms can say. | done |
+| The starts include, for each stage, steps with that stage 0.2, 0.5 and 0.8 of the way up. | proposed | The wider grids step over them: 4 of 280 ends of a review's random data were still 0.13% to 0.49% short, and 3 of 240 of another set, one by 32%; none is now, against the exact end over such steps. The time is the same to 5%. | done |
+
+### The likelihood-ratio bound on an incidence that has levelled off (23 Dec 2026, #2167)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `lr_curve` (`competing_risks/parametric/_bounds.py`) searches every estimate strictly between 0 and 1 (0 and `inf` for a cumulative hazard). It no longer takes the model's own `cif(inf)` as the most the value can be. | proposed | `cif(inf)`, a cause's share of the failures in the end, is an estimate like any other. Once the other causes have ended every unit the incidence equals it to rounding, and the bound came back as the estimate, in silence, on 16 of 36 random samples. | done |
+| A bound that is the estimate itself is warned of where one standard error in some free parameter moves the value (`moves`): where a search did not leave the estimate, on the scale it searched (the logit or the log); and at an end of the scale, by more than 1e-9 from a 0 or 1e-3 from a 1, as a probability, as many standard errors away as the bound is. With one cause, an incidence that is 1 to rounding takes the bounds of the all-cause `ff`, which it is. The warning names a bound that the model has. The restricted mean time lost does the same. | proposed | An incidence of 0 at time 0, or of 1 with one cause at `inf`, is known and stays silent; an estimate that is 0 or 1 by rounding alone is not. | done |
+
 ### Text that spells numbers, in a formula (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
@@ -198,6 +232,14 @@ Design decisions made while working on the open issues, with the reason for each
 | What it finds is given 1e-7 short, on the log or logit scale. | proposed | An end that the family's search has already found then stays as it is, to the last bit, and so does its warning. | done |
 | The moments are taken in logs where the expectation overflows or the scale's power underflows, and only there. The warning that an infinite bound on the mean can be wrong is gone. | proposed | That overflow made the infinite bounds. On 24 random fits the bound is now infinite just where the region holds a Frechet whose mean is. | done |
 
+### An ExpoWeibull's second range near the power law (23 Dec 2026, #2091)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bound on a function is the end of the connected range of its values, not rejected, that holds the estimate. Where the level also allows the power law, not joined to the fit in the parameters, and the function's values there overlap the interval's, the bound goes to the end of both. The page had called this two pieces. | coordinator | The rule as the docs state it for a function's values. On the issue's own fit no value from 0.1305 to 1.548 is rejected, and the lower bound was 0.208. | done |
+| No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit with no finite maximum. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
+| Where the two ranges do not overlap, the bound stays, and one warning a call gives the second range and the `bound_check` call that shows it, which holds a value well inside the range: on its edge the refit can stop short, and rounding step over it. There is no call where six digits hold no such value. Where the function is 0, 1 or infinite all over that range, which no refit can hold, and for `cs_cb`, whose search is in the cumulative hazard, it says only that there is one. Not on a fit that is a local maximum, whose bounds warn already. | coordinator (the warning), proposed (the details) | Values between the two are rejected, or not shown to be allowed. | done |
+
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
 | Decision | By | Reason | Status |
@@ -329,6 +371,7 @@ A closed form belongs to the model, and the shared search serves the rest. A dis
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | One value (a time, or a probability) with several covariate rows is that value for every row, in every function, bound and quantile that reads the two in pairs: one result a row, the same numbers as the value repeated. The value in an array of one is the same query. `utils.shapes.paired_shape` gives the shape. | principle 7 | "one row for every time, or one time for every row". The conformance suite calls every registered model both ways, and its list of models that fail is gone. The eight model classes that refuse such a query, naming the rows, stay listed (`ONE_TIME_REFUSED`): the Buckley-James and rank AFT models, Fine-Gray, the Cox competing risks and the multi-state regressions. | done |
+| No times (`[]`, an empty array) give an empty result of the shape a query has, with no error and no warning, in every function and bound (#2043). `keeps_query_shape` asks the method at none first; where it cannot be evaluated there it is asked for one missing point, and none of that is returned. Several covariate rows with no times stay refused. | proposed (principle 7) | One spot in place of an edit in some 25 methods, and a method added later has the rule. The conformance suite asks every registered model. | done |
 | `paired_probabilities`, which every regression's `qf` calls, takes `grid=None` where the method has no `grid`, and its refusal of rows that do not pair then names none. Each other caller of `check_paired_rows` says `grid=False` where its method has none. | proposed | The refusal told the user to pass an option that 39 methods do not have. For `qf` the default is the case of most models, so a new one is right without a word; for the functions `grid=True` stays the default, as most of them have it, and the conformance suite now checks each method's refusal against its signature. | done |
 
 ### A check of one bound on a parameter, by the ordinary fit (22 Dec 2026, #2004)
@@ -465,7 +508,7 @@ What `scripts/bounds_matrix.py` does to a call before the page (`docs/Bounds Mat
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | `AdditiveHazardsFitter.Hf` at `x = inf` is the limit of `H_0(x) + x beta'Z`: `H_0` grows like `x h_0(inf)`, so `H` grows like `x (h_0(inf) + beta'Z)`, with `h_0(inf)` the baseline's own `hf_dist(inf)`. It is `+inf` where that limiting hazard is positive, `-inf` where it is negative (outside the support, `nan` with the existing warning in a model's predictions), `H_0(inf)` where `beta'Z` is 0, and `nan` where the limiting hazard is exactly 0 and `beta'Z` is not (the limit then depends on more than the hazard). Finite `x` takes the old expression, bit for bit. | proposed | `inf - inf` gave `nan` for every row with `beta'Z < 0`, and `inf * 0` for every row with `beta'Z = 0` (any baseline at `Z = 0`), so `cif(inf)` and `probability_of_cause` of such a cause were `nan`, though the incidence has a finite limit. Fixed where the model computes it, not in its callers. | done |
-| `lr_curve` (`competing_risks/parametric/_bounds.py`) takes a ceiling that is not a number as the scale's own (1 on a cumulative incidence, `inf` on a cumulative hazard), and searches the point. No warning: the ceiling only tells a certain value (both bounds the estimate, as documented) from one with a band; the search on the logit or log scale needs no other, and every searched point goes through the likelihood-ratio check after its search. The skip for an estimate of exactly 0, or at a known ceiling, stays. | proposed | No likelihood-ratio bound is silent (19 Dec 2026): a `nan` ceiling made `0 < est < nan` false, so the point was given as `[est, est]` with no search and no check. A fix outside the shared search, which gets no change. | done |
+| `lr_curve` (`competing_risks/parametric/_bounds.py`) takes a ceiling that is not a number as the scale's own (1 on a cumulative incidence, `inf` on a cumulative hazard), and searches the point. No warning: the ceiling only tells a certain value (both bounds the estimate, as documented) from one with a band; the search on the logit or log scale needs no other, and every searched point goes through the likelihood-ratio check after its search. The skip for an estimate of exactly 0, or at a known ceiling, stays. | proposed | No likelihood-ratio bound is silent (19 Dec 2026): a `nan` ceiling made `0 < est < nan` false, so the point was given as `[est, est]` with no search and no check. A fix outside the shared search, which gets no change. | changed (23 Dec 2026): the ceiling is gone, see the entry on an incidence that has levelled off (#2167) |
 
 ## 2026-12-19
 
