@@ -1682,12 +1682,14 @@ class LifeAtUsage:
         >>> model.at_usage(0.5).cb(500).round(3)
         array([0.061, 0.14 ])
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model.cb_at_usage(x, self.rate, **kwargs)
 
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> Any:
         """Confidence bounds on the life ``qf(p)``:
         ``model.quantile_cb_at_usage(p, rate, **kwargs)`` (its
         ``method``, Wald by default, among them)."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model.quantile_cb_at_usage(p, self.rate, **kwargs)
 
     def __repr__(self) -> str:

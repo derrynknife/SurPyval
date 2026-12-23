@@ -750,6 +750,7 @@ _NO_INTERVAL = {
     "_BandWarnings.give",
     "RefitBounds.interval",
     "ConfidenceBounds.wrap",
+    "MixtureModel.plot",
 }
 
 
@@ -789,7 +790,19 @@ def test_2043_every_public_method_checks_the_level_itself():
                     continue
                 name = f"{owner.name}.{f.name}"
                 names = [a.arg for a in f.args.args + f.args.kwonlyargs]
-                if f.name.startswith("_") or "alpha_ci" not in names:
+                # One that passes its keywords on to a bound or a plot takes
+                # an alpha_ci among them (a refusal does not use them)
+                passed_on = (
+                    f.args.kwarg is not None
+                    and (f.name.endswith("cb") or "plot" in f.name)
+                    and any(
+                        isinstance(x, ast.Name) and x.id == f.args.kwarg.arg
+                        for x in ast.walk(f)
+                    )
+                )
+                if f.name.startswith("_") or not (
+                    "alpha_ci" in names or passed_on
+                ):
                     continue
                 if {f.name, name} & _NO_INTERVAL:
                     continue
@@ -808,8 +821,19 @@ def test_2043_every_public_method_checks_the_level_itself():
         lambda m, a: m["states"].cb([2.0], "ill", alpha_ci=a),
         lambda m, a: m["additive"].summary(alpha_ci=a),
         lambda m, a: m["curve"].median_cb(alpha_ci=a),
+        lambda m, a: m["curve"].get_plot_data(alpha_ci=a),
+        lambda m, a: m["regression"].at([[0.0]]).cb(3.0, alpha_ci=a),
+        lambda m, a: m["regression"].at([[0.0]]).quantile_cb(0.5, alpha_ci=a),
     ],
-    ids=["MixtureCure.param_cb", "MultiState.cb", "summary", "median_cb"],
+    ids=[
+        "MixtureCure.param_cb",
+        "MultiState.cb",
+        "summary",
+        "median_cb",
+        "get_plot_data",
+        "at.cb",
+        "at.quantile_cb",
+    ],
 )
 def test_2043_a_level_above_one_half_warns_once_in_the_others(
     ask, others_at_a_level
@@ -835,4 +859,8 @@ def others_at_a_level():
         "states": states,
         "additive": additive,
         "curve": curve,
+        "regression": sp.WeibullPH.fit(
+            [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+            Z=[[0.0], [1.0], [0.0], [1.0], [1.0], [0.0], [1.0], [0.0]],
+        ),
     }

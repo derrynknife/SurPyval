@@ -3300,6 +3300,7 @@ class NonParametric(
         has no ``d``, where ``F`` steps up), as in a parametric model's
         ``get_plot_data``. ``plot`` draws the curve through every row.
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         y_scale_min = 0
         y_scale_max = 1
 
@@ -3398,6 +3399,7 @@ class NonParametric(
         ['A', 'B']
         >>> plt.close(fig)
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         if ax is None:
             import matplotlib.pyplot as plt
 
