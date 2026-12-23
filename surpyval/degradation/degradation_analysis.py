@@ -706,7 +706,6 @@ class DegradationAnalysis_(FitterRepr):
         for idx, unit in enumerate(units):
             mask = i_arr == unit
             x_unit, y_unit = x_path[mask], y_arr[mask]
-            start = max(float(x_unit.min()), 0.0)
             if len(np.unique(x_unit)) < n_params:
                 raise ValueError(
                     "Unit {} needs measurements at {} or more distinct "
@@ -732,7 +731,7 @@ class DegradationAnalysis_(FitterRepr):
                     kept[key] = (params, crossing, rss, inv_jtj, jacobian)
             fits.path_params[idx] = params
             crossings.append(crossing)
-            fits.start[idx] = start
+            fits.start[idx] = max(float(x_unit.min()), 0.0)
             fits.last_time[idx] = x_unit.max()
 
             fits.rss_total += rss
