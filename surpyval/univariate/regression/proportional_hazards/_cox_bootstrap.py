@@ -215,6 +215,14 @@ def first_entry(fit: Any, stratum: Any) -> float:
     return float(np.min(tl))
 
 
+#: What a refused bootstrap bound points to on a recurrent-event model
+#: with an aliased column, whose robust Wald bound is refused.
+WITHOUT_ALIASED = (
+    "a fit without the aliased column(s) of Z, whose default (robust) "
+    "bound needs no refits"
+)
+
+
 def curve_draws(
     rs: Resampling,
     q: npt.NDArray,

@@ -37,9 +37,12 @@ from surpyval.utils.warnings import caller_stacklevel
 #: warns neither is ``"verified"``: its answer has a zero gradient and a
 #: positive-definite Hessian (or is exact, a closed form). ``"local
 #: maximum"`` is such an answer where the likelihood is known to be
-#: unbounded elsewhere (an additive hazards model whose baseline can
-#: concentrate at the last failure): the sensible, interior estimate, but
-#: not the highest point of the likelihood, which has none. ``"not
+#: higher elsewhere: the sensible, interior estimate, but not the highest
+#: point of the likelihood, which has none. It is unbounded for an
+#: additive hazards model whose baseline can concentrate at the last
+#: failure, which its printout says; a limit of the family fits better
+#: than an ExpoWeibull that has stopped below its power law, which the fit
+#: warns of (:func:`warn_local_maximum`). ``"not
 #: applicable"`` is a model whose parameters do not come from maximising a
 #: likelihood, and ``"unknown"`` one restored from a dictionary saved
 #: without it.
@@ -256,6 +259,42 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
         return
     warnings.warn(
         f"No finite maximum: {what}. {consequence}; {advice}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def warn_local_maximum(what: str, consequence: str, advice: str) -> None:
+    """Warn that a fit's answer is a maximum, but that a limit of the
+    family, which none of its members reaches, has a higher likelihood.
+
+    The message reads ``"A local maximum: <what>. <consequence>;
+    <advice>."``, as :func:`warn_no_maximum`'s does, with the same
+    category, attribution and :func:`quiet_maximum_warnings`.
+
+    Parameters
+    ----------
+    what : str
+        The limit that fits better, and by how much.
+    consequence : str
+        What the reported quantities are of.
+    advice : str
+        What to do instead.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import warn_local_maximum
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_local_maximum("the limit fits better", "Mind it", "look")
+    >>> print(caught[0].message)
+    A local maximum: the limit fits better. Mind it; look.
+    """
+    if _QUIET.get():
+        return
+    warnings.warn(
+        f"A local maximum: {what}. {consequence}; {advice}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

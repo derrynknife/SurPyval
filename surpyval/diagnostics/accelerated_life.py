@@ -85,6 +85,7 @@ import numpy as np
 from scipy.stats import chi2
 
 from surpyval.utils.aliases import canonical_life_model_name, canonical_name
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _fmt
@@ -238,7 +239,7 @@ def _separate(ctx: Context) -> dict:
                     sub, fixed=dist_fixed or None
                 )
             )
-            if fit is not None and fit.maximum == "verified":
+            if fit is not None and fit.maximum in AT_A_MAXIMUM:
                 out[int(i)] = fit
         return out
 

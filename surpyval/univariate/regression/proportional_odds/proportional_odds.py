@@ -1319,7 +1319,9 @@ class ProportionalOddsModel(
             bool(np.isnan(np.asarray(f.params, dtype=float)[idx]))
             for f in fits.fits
         ) - len(fits.fits) * bool(np.isnan(float(self.params[idx])))
-        warn_absent({self.parameter_names[idx]: absent}, len(fits.fits))
+        warn_absent(
+            {self.parameter_names[idx]: absent}, len(fits.fits), rb.alternative
+        )
 
         def value(m: Any) -> Any:
             return [np.asarray(m.params, dtype=float)[idx]]

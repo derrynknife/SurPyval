@@ -122,6 +122,8 @@ class _Design:
         kept: npt.NDArray,
     ) -> None:
         self.baseline = baseline
+        #: The columns of ``Z`` the design has.
+        self.kept = kept
         idx, k, failed = _person_period(x, c, n, tl)
         Zr = Z[idx][:, kept]
         keys = np.column_stack([k, Zr])
@@ -180,6 +182,12 @@ class _Design:
 
     def scaled(self, Zk: npt.NDArray) -> npt.NDArray:
         return (Zk - self.mean) / self.sd
+
+    def at(self, rows: npt.NDArray) -> npt.NDArray:
+        """Covariate rows (a value for every column of ``Z``) in this
+        design's coordinates: the columns it has, scaled as it scales
+        them."""
+        return self.scaled(rows[:, self.kept])
 
     def B(self, k: npt.NDArray) -> npt.NDArray:
         """The baseline's columns at counts ``k`` (estimated counts of a
@@ -587,16 +595,14 @@ def _no_failures(design: _Design) -> str:
     )
 
 
-def _aliased(
+def _undetermined(
     Z: npt.NDArray,
     x: npt.NDArray,
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
-    names: list[str] | None,
 ) -> npt.NDArray:
-    """The columns of ``Z`` the person-period rows do not determine, with
-    one warning naming them."""
+    """The columns of ``Z`` the person-period rows do not determine."""
     from surpyval.univariate.regression._aliasing import (
         aliased_columns,
         constant_columns,
@@ -609,7 +615,19 @@ def _aliased(
     Zr = Z[idx] if idx.size else Z
     centred = Zr - Zr.mean(axis=0)
     gram = centred.T @ centred
-    aliased = aliased_columns(gram, Zr.shape[0], constant_columns(Zr))
+    return aliased_columns(gram, Zr.shape[0], constant_columns(Zr))
+
+
+def _aliased(
+    Z: npt.NDArray,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    names: list[str] | None,
+) -> npt.NDArray:
+    """:func:`_undetermined`, with one warning naming the columns."""
+    aliased = _undetermined(Z, x, c, n, tl)
     if aliased.size:
         shown = ", ".join(
             f"{j} ({names[j]!r})" if names else str(j)
@@ -838,6 +856,11 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def _query(self, x: Any, Z: Any) -> tuple:
         """Counts and scaled covariate rows, paired, and a function giving
         a result the query's shape."""
+        xs, rows, shaped = self._query_rows(x, Z)
+        return xs, self._design.at(rows), shaped
+
+    def _query_rows(self, x: Any, Z: Any) -> tuple:
+        """:meth:`_query` with the covariate rows as they were given."""
         from surpyval.univariate.regression.regression_data import prepare_Z
         from surpyval.utils.shapes import check_paired_rows, flatten_query
 
@@ -869,13 +892,12 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         size = max(flat.size, rows.shape[0])
         xs = flat if flat.size == size else np.full(size, flat[0])
         zr = rows if rows.shape[0] == size else np.repeat(rows, size, 0)
-        zs = self._design.scaled(zr[:, self._kept])
 
         def shaped(values: Any) -> Any:
             # one count for several rows: a value per row
             return restore(values) if flat.size == size else values
 
-        return xs, zs, shaped
+        return xs, zr, shaped
 
     def _H(self, x: Any, Z: Any) -> tuple:
         k, zs, shaped = self._query(x, Z)
@@ -985,13 +1007,14 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
           the units resampled with replacement and refitted ``n_boot``
           times. A refit with no finite maximum (a covariate level left
           with no failure, say) is kept with its hazards at their limits,
-          and counted in one warning. With covariates these bounds are
-          approximate, and each call warns of it: a refit's curve is read
-          at the covariates scaled as the original fit scaled them, while
-          its coefficients are on the scale of its own resample. The other
-          two methods, and :meth:`param_cb`, are not affected.
-        - ``method="bca"`` is refused here, saying why; :meth:`param_cb`
-          has it.
+          and counted in one warning.
+        - ``method="bca"``: Efron's bias-corrected and accelerated (BCa)
+          interval of the same refits (Efron 1987; Efron & Tibshirani
+          1993, ch. 14), of :math:`\log H` and of the linear predictor as
+          above, its acceleration from the jackknife over the same units,
+          as :meth:`param_cb`'s. Where leaving one unit out puts that
+          quantity at a limit (the only failure up to count ``x``), the
+          acceleration is not defined and is taken as 0.
 
         A value fixed by the data (``sf`` 1 before the first failure, a
         free baseline's hazard of 0 at a count with no failure, or of 1
@@ -1013,7 +1036,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             ``"two-sided"`` (a last axis ``[lower, upper]``), ``"lower"``
             or ``"upper"``.
         method : str, optional
-            ``"wald"``, ``"lr"`` or ``"bootstrap"``.
+            ``"wald"``, ``"lr"``, ``"bootstrap"`` or ``"bca"``.
         n_boot : int, optional
             Keyword only: the bootstrap's refits, 1000 by default.
         random_state : None, int or numpy.random.Generator, optional
@@ -1047,35 +1070,22 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        method = check_bound_method(
-            self,
-            "cb",
-            method,
-            _CB_METHODS[:3],
-            bca=(
-                "not built for cb: its case bootstrap reads each refit's "
-                "curve at the covariates scaled as the fit scaled them, "
-                "where a refit scales them by its own resample, so its "
-                "jackknife would carry the same mismatch; param_cb has it",
-                "method='lr' or method='wald', or param_cb(method='bca') "
-                "for a coefficient",
-            ),
-        )
+        method = check_bound_method(self, "cb", method, _CB_METHODS)
         if method == "lr":
             # A one-sided bound above one half is the other side's.
             alpha_ci, bound = signed_side(alpha_ci, bound)
-        k, zs, shaped = self._query(x, Z)
+        k, rows, shaped = self._query_rows(x, Z)
         with np.errstate(invalid="ignore"):
             kk = np.where(np.isnan(k), np.nan, np.floor(k))
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         crit = critical_value(alpha_ci, bound)
         if on == "hf":
             lo, hi = self._hf_bounds(
-                k, zs, tail, crit, method, bound, n_boot, random_state
+                k, rows, tail, crit, method, bound, n_boot, random_state
             )
         else:
             lo, hi = self._logH_bounds(
-                kk, zs, tail, crit, method, bound, n_boot, random_state
+                kk, rows, tail, crit, method, bound, n_boot, random_state
             )
             with np.errstate(over="ignore"):
                 Hlo, Hhi = np.exp(lo), np.exp(hi)
@@ -1091,7 +1101,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def _hf_bounds(
         self,
         k: npt.NDArray,
-        zs: npt.NDArray,
+        rows: npt.NDArray,
         tail: float,
         crit: float,
         method: str,
@@ -1103,6 +1113,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
 
         q = float(stats.norm.ppf(1.0 - tail))
         curve = self._curve
+        zs = self._design.at(rows)
         h = curve.hazard(k, zs)
         lo, hi = h.copy(), h.copy()
         on = np.isfinite(k) & (k >= 1) & (k == np.floor(k))
@@ -1127,15 +1138,15 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 )
         else:
             e_lo, e_hi = self._boot_ends(
-                lambda c: c.eta(kk[idx], zs[idx]),
+                lambda c: c.eta(kk[idx], c.d.at(rows[idx])),
                 curve,
                 tail,
                 method,
                 bound,
                 n_boot,
                 random_state,
+                on_curve=True,
             )
-            self._warn_scaled_as_the_fit()
         lo[idx] = _hazard_of(self.link, e_lo)
         hi[idx] = _hazard_of(self.link, e_hi)
         return lo, hi
@@ -1143,7 +1154,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def _logH_bounds(
         self,
         kk: npt.NDArray,
-        zs: npt.NDArray,
+        rows: npt.NDArray,
         tail: float,
         crit: float,
         method: str,
@@ -1155,6 +1166,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
 
         q = float(stats.norm.ppf(1.0 - tail))
         curve = self._curve
+        zs = self._design.at(rows)
         H, G = curve.cumulative(kk, zs, grad=True)
         with np.errstate(divide="ignore", invalid="ignore"):
             L = np.log(H)
@@ -1173,15 +1185,15 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 lo[i], hi[i] = self._profile_logH(kk[i], zs[i], crit)
         else:
             lo[idx], hi[idx] = self._boot_ends(
-                lambda c: _log(c.cumulative(kk[idx], zs[idx])[0]),
+                lambda c: _log(c.cumulative(kk[idx], c.d.at(rows[idx]))[0]),
                 curve,
                 tail,
                 method,
                 bound,
                 n_boot,
                 random_state,
+                on_curve=True,
             )
-            self._warn_scaled_as_the_fit()
         return lo, hi
 
     def _profile_logH(
@@ -1233,24 +1245,6 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             )
         return ends[0], ends[1]
 
-    def _warn_scaled_as_the_fit(self) -> None:
-        """Warn that the bootstrap's bounds on a curve are approximate:
-        each refit's curve is read at covariates scaled by the original
-        fit's design, its coefficients being on its own resample's. Not
-        where no covariate is fitted: there is nothing to scale."""
-        if not self._kept.size:
-            return
-        warnings.warn(
-            "The bootstrap bounds of DiscreteTimeRegression's cb are "
-            "approximate: each refit's curve is read at the covariates "
-            "scaled as the original fit scaled them, while the refit's "
-            "coefficients are on the scale of its own resample. Compare "
-            "with method='lr' or method='wald' (the default), which are not "
-            "affected.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
-
     def _boot_ends(
         self,
         value: Any,
@@ -1260,25 +1254,28 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         bound: str,
         n_boot: int,
         random_state: Any,
+        on_curve: bool = False,
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The ``tail`` and ``1 - tail`` ends of ``value(curve)`` over the
         case bootstrap's refits: the percentile ones (``"bootstrap"``), or
         Efron's BCa ones (``"bca"``, about the fit's own ``curve``, the
         acceleration from the jackknife over the same units: each row of
         count ``n`` left out once, standing for its ``n`` units).
-        ``bound`` is the one asked for, for the warning of too few."""
+        ``bound`` is the one asked for, for the warning of too few;
+        ``on_curve`` as :meth:`_resampling`'s."""
         from surpyval._bootstrap import warn_end_refits
 
         alpha_ci = 2.0 * tail if bound == "two-sided" else tail
+        rs = self._resampling(on_curve)
         if method == "bootstrap":
-            values = self._boot(value, n_boot, random_state)
+            values = self._boot(rs, value, n_boot, random_state)
             warn_end_refits(values, alpha_ci, bound, default_rule=True)
             return _percentiles(values, tail)
         from surpyval._bootstrap import jackknife_draws, one_end_warning
         from surpyval.univariate._refit_bounds import bca_bounds
 
-        values = self._boot(value, n_boot, random_state)
-        jack, weights = jackknife_draws(self._resampling(), value)
+        values = self._boot(rs, value, n_boot, random_state)
+        jack, weights = jackknife_draws(rs, value)
         with one_end_warning():
             # (both ends are read below, whichever was asked for)
             warn_end_refits(values, alpha_ci, bound)
@@ -1293,35 +1290,51 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             )
         return ends[..., 0], ends[..., 1]
 
-    def _boot(self, value: Any, n_boot: int, random_state: Any) -> Any:
-        """``value(curve)`` for each of ``n_boot`` case-bootstrap refits,
-        stacked."""
+    def _boot(
+        self, rs: Any, value: Any, n_boot: int, random_state: Any
+    ) -> Any:
+        """``value(curve)`` for each of ``n_boot`` refits of the case
+        bootstrap ``rs``, stacked."""
         from surpyval._bootstrap import bootstrap_draws
 
-        fits = bootstrap_draws(self._resampling(), value, n_boot, random_state)
+        fits = bootstrap_draws(rs, value, n_boot, random_state)
         fits.warn(
             advice="a bound may be 0 or 1; with so few failures, "
             "method='lr' is the bound to use"
         )
         return fits.values
 
-    def _resampling(self) -> Any:
+    def _resampling(self, on_curve: bool = False) -> Any:
         """The case bootstrap's units (each row's ``n``, drawn as one
-        multinomial) and its refit."""
+        multinomial) and its refit. ``on_curve`` is for a value of the
+        refit's curve: a column its resample does not determine is then
+        left out of the refit, as :meth:`DiscreteTimeRegression.fit`
+        leaves it out. A coefficient's bounds read the refit with every
+        column the fit has."""
         from surpyval._bootstrap import Resample, Resampling
 
         def refit(resample: Resample) -> _Curve:
             counts = resample.counts.astype(float)
             use = counts > 0
-            design, bs, ok = _solve(
+            x, c, n, tl, Z = (
                 self.x[use],
                 self.c[use],
                 counts[use],
                 self.tl[use],
                 self.Z[use],
+            )
+            kept = self._kept
+            if on_curve:
+                kept = np.delete(kept, _undetermined(Z[:, kept], x, c, n, tl))
+            design, bs, ok = _solve(
+                x,
+                c,
+                n,
+                tl,
+                Z,
                 self.link,
                 self.baseline,
-                self._kept,
+                kept,
                 strict=False,
             )
             curve = _Curve(design, self.link, bs)
@@ -1505,7 +1518,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def _invert(self, target: npt.NDArray, row: npt.NDArray) -> npt.NDArray:
         """The smallest count at which ``H(k | row)`` reaches each
         target."""
-        zs = self._design.scaled(row[self._kept][None, :])
+        zs = self._design.at(row[None, :])
         if not np.all(np.isfinite(zs)):
             return np.full(target.size, np.nan)
         if target.size == 0:
@@ -1749,8 +1762,8 @@ class DiscreteTimeRegression_:
     likelihood on the person-period rows, R's ``glm(y ~ factor(period) +
     ., family = binomial(link))`` on the rows of ``discSurv::dataLong``;
     see :class:`DiscreteTimeRegressionModel` for what the fitted model
-    gives, and every bound (``"wald"``, ``"lr"`` and ``"bootstrap"``, and
-    ``"bca"`` on a parameter).
+    gives, and every bound (``"wald"``, ``"lr"``, ``"bootstrap"`` and
+    ``"bca"``).
 
     Without covariates a free baseline gives the Kaplan-Meier estimate,
     and a constant one :data:`surpyval.Geometric`'s fit; with the cloglog

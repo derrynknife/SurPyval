@@ -989,6 +989,15 @@ turnbull_estimator, hr
             warning = None
             unverified = False
             maximum = "no finite maximum"
+        # A maximum the search verified can be a lower one, with a limit
+        # of the family above it.
+        if (
+            how == "MLE"
+            and not fixed
+            and maximum == "verified"
+            and self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
+        ):
+            maximum = "local maximum"
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
         if unverified:
@@ -1140,6 +1149,15 @@ turnbull_estimator, hr
         one side (``_warn_if_one_sided``, #559). A family that contains
         another as a limit overrides this (see ``BetaGeometric``)."""
         return self._warn_if_one_sided(surv_data, results, zi, lfp)
+
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """Warn, and return ``True``, when the maximum a search verified
+        (``results``) is a local one: a limit of the family, which none of
+        its members reaches, has a higher likelihood. By default a family
+        has no such limit (see ``ExpoWeibull``)."""
+        return False
 
     def _at_unbounded_edge(
         self, surv_data: SurpyvalData, values: dict

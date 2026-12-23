@@ -277,7 +277,9 @@ Parametric`): ``"no finite maximum"`` (a Beta4 whose shape falls below
       1, say), whose likelihood has no maximum, so its value, and every
       criterion made from it, means nothing -- on ``[1, ..., 7]`` the
       Beta4 "won" with a log-likelihood of +24.8 against the Weibull's
-      -14.6 -- or ``"unverified"``, a search that did not reach a
+      -14.6 -- or ``"local maximum"``, below a limit of the family (an
+      ExpoWeibull's power law) -- or ``"unverified"``, a search that did
+      not reach a
       verified maximum (an ExpoWeibull running towards a limit of its
       shapes, say), whose value is only where the search stopped.
 
@@ -520,6 +522,8 @@ Parametric`): ``"no finite maximum"`` (a Beta4 whose shape falls below
         why = ""
         if maximum == "no finite maximum":
             why = "its likelihood has no finite maximum"
+        elif maximum == "local maximum":
+            why = "its fit is a local maximum: a limit of it fits better"
         elif maximum != "verified":
             why = "its fit is not a verified maximum"
         elif not regular_family:
