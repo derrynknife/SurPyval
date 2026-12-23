@@ -4995,7 +4995,8 @@ class Parametric(
         ``mrl(0)`` of a lifetime is its :meth:`mean`, and before the
         support starts ``mrl(x) = mean() - x``: no time has been used up.
         It is the distribution's own (``dist.mrl``): in closed form for the
-        Exponential (constant) and the Weibull, and otherwise the integral
+        Exponential (constant), the Weibull and the LogLogistic, and
+        otherwise the integral
         of the conditional survival, finite far in the tail where
         ``sf(x)`` underflows. A zero-inflated model's mass at 0 is behind
         any unit that has survived past 0, and an offset shifts the

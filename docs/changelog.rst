@@ -590,6 +590,11 @@ v0.35 (unreleased)
   before: along a path that repeats, ``Hf_tvc``, ``sf_tvc`` and ``cb_tvc`` ask
   for about a quarter as many or fewer, and a further call to the same time for
   few or none beyond its own.
+- **Limited-failure models: likelihood-ratio ``cb`` far in the tail (#2043).**
+  It stopped short, with no warning, where the level allows that every unit can
+  fail. On one fit with a share of 0.95, the 95% upper bound on ``hf`` at a
+  late time was 0.953 where it is 2.449, that on ``Hf`` 20.7 where it is 38.5,
+  and the lower bound on ``sf`` 1e-9 where it is 1.9e-17.
 
 v0.34 (22 December 2026)
 ------------------------
