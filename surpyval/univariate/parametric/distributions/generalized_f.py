@@ -404,6 +404,15 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             "Q_sides": sides,
         }
 
+    #: The budget of the searches from inside the region
+    #: (``InsideSearches``): about a minute. On random samples the region
+    #: took up to 50,000 and a side up to 107,000.
+    _LR_INSIDE_BUDGET = 120_000
+
+    #: The largest ratio of the limit's two rates that ``_lr_inside``
+    #: starts from.
+    _MOST_LOPSIDED = 1e6
+
     def _lr_inside(
         self, neg_ll: Any, limits: list, most: float, params: Any = None
     ) -> npt.NDArray | None:
@@ -417,19 +426,26 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         25 lives an 80% upper bound on ``sf`` was 0.378 where the region
         reaches 0.422. The one returned is the best at its ``c``, the
         largest of those tried: next to the limit the likelihood is flat
-        in ``c``, and a search does not leave it."""
+        in ``c``, and a search does not leave it.
+
+        ``None`` too where one of the limit's rates runs off (a power law
+        with an end): the ridge is level in that direction as well, and
+        the searches there took minutes."""
         from scipy.optimize import minimize
 
         found = self._ridge_limits(neg_ll, params)
         if found is None or not found["best"][0] <= most:
             return None
         mu, a, b = found["best"][1]
+        if not 1.0 / self._MOST_LOPSIDED < b / a < self._MOST_LOPSIDED:
+            return None
         at = onp.array([mu, onp.log(a), onp.log(b)])
         inside = None
         for c in onp.geomspace(1e-6, 10.0, 15):
 
             def member(v: Any) -> npt.NDArray:
-                return self._ridge_params(v[0], *onp.exp(v[1:]), c)
+                rates = onp.exp(v[1:])
+                return self._ridge_params(v[0], rates[0], rates[1], c)
 
             def nll(v: Any) -> float:
                 value = float(neg_ll(member(v)))

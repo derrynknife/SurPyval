@@ -22,6 +22,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import minimize
+from scipy.stats import norm
 
 from surpyval import GeneralizedF
 
@@ -357,10 +358,11 @@ def _least_sf_of_the_limit(x, at, crit):
     c, y = np.zeros(x.size), np.log(at)
 
     def nll(v):
-        return -_asymmetric_laplace_ll(v[0], *np.exp(v[1:]), x, c)
+        a, b = np.exp(v[1:])
+        return -_asymmetric_laplace_ll(v[0], a, b, x, c)
 
     def sf(v):
-        mu, a, b = v[0], *np.exp(v[1:])
+        mu, (a, b) = v[0], np.exp(v[1:])
         if y < mu:
             return 1 - b / (a + b) * np.exp(a * (y - mu))
         return a / (a + b) * np.exp(-b * (y - mu))
@@ -464,3 +466,49 @@ def test_no_gradient_where_a_life_is_censored():
     problem = model._lr_searches()._lr_problem()
     assert not problem.gives_gradient()
     assert problem.neg_ll_gradient(np.asarray(model.params)) is None
+
+
+def test_a_side_past_its_budget_is_not_found(outside, monkeypatch):
+    # counted in likelihoods and in steps of the quantile's solver, for each
+    # side on its own: the next bound has all of its budget
+    model = outside[0]
+    inside = model._lr_searches()._lr_inside(0.7083263008007940)
+    ask = dict(alpha_ci=0.2, bound="lower", method="lr")
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        monkeypatch.setattr(inside, "_budget", 300)
+        for bound in (
+            lambda: model.cb(3.0, on="sf", **ask),
+            lambda: model.quantile_cb(0.1, **ask),
+        ):
+            assert np.isnan(np.ravel(bound())).all()
+        monkeypatch.undo()
+        assert 0 < float(model.mean_cb(**ask)) < 5
+    said = [str(w.message) for w in said]
+    assert sum("could not be found" in m for m in said) == 2
+    assert sum("rejects the fit itself" in m for m in said) == 3
+
+
+def test_a_region_past_its_budget_is_searched_from_the_fit(
+    outside, monkeypatch
+):
+    monkeypatch.setattr(type(GeneralizedF), "_LR_INSIDE_BUDGET", 1000)
+    crit = 0.5
+    searches = outside[0]._lr_searches()
+    assert searches._lr_inside(crit) is None
+    assert searches._lr_asked(2 * norm.sf(crit**0.5), "two-sided") is searches
+
+
+def test_a_limit_with_an_end_is_not_searched_from():
+    # the limit's rate above mu runs off (a power law up to the longest
+    # life): from inside, a bound on a quantile took 22 minutes
+    rng = np.random.default_rng(0)
+    x = np.round(np.exp(rng.laplace(1, 0.5, 15)), 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedF.fit(x)
+    with pytest.warns(RuntimeWarning, match="nan where nothing was found"):
+        bound = model.quantile_cb(
+            0.1, alpha_ci=0.25, bound="lower", method="lr"
+        )
+    assert np.isnan(np.ravel(bound)).all()
