@@ -167,6 +167,7 @@ class PartialEffectsMixin:
         [0.8121, 0.7571, 0.6365]
         >>> plt.close(ax.figure)
         """
+        check_alpha_ci(alpha_ci)
         return draw_partial_effects(
             self,
             covariate,

@@ -153,10 +153,11 @@ likelihood-ratio bound is the end of it.
        this one, and nothing showed whether it did here.
      - The same.
    * - ... *this level also allows a separate range further out* (an
-       ``ExpoWeibull``)
+       ``ExpoWeibull``, or a model with two parameters on truncated data)
      - The bound is the end of the range around the estimate, as it should be.
        Values past a gap are not rejected either: a simpler model that the
-       family tends to fits the data about as well.
+       family tends to (or, on truncated data, another shape of the same
+       model) fits the data about as well.
      - Where it gives a ``bound_check`` call, do it to see the range. If the
        further values matter to your decision, plan for them too.
    * - ... *are tested up to 99%, and this one is at* ...
@@ -257,6 +258,10 @@ says less.
   second range near a simpler model, a power law. Where the two overlap, the
   bound goes to the end of both; where values between them are rejected, a
   warning says that there is a second, and gives its ends where it can (#2091).
+  On truncated data the same is said where the search had stepped over the
+  rejected values into a second range and was brought back. That finds about
+  half of such cases. A search that stops at the gap by itself has not seen a
+  second, and says nothing.
 - **It looks outwards only.** A bound that is too far from the estimate is not
   noticed. (``bound_check``, below, does notice.)
 - **It says nothing about coverage.** A bound can be exactly what its method
@@ -461,15 +466,16 @@ it can matter, unless its entry says otherwise:
   ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
   region: there is none. Hold the ends if you know them (#1872).
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
-  maximum"). The search for a likelihood-ratio bound starts at the fit, and can
-  miss a part of what the level allows. On 8 lives, the 95% upper bound on the
-  time by which 80% fail was 28.76, where the region reaches 29.88. A fit that ran all the way to the power
-  law ("No finite maximum") has the same fault from the other side: on another 8
-  lives, the 95% upper bound on the time by which 99% fail is 16.4, where the
-  region reaches 26.5. Every such bound says that it can be short, and
-  ``bound_check`` shows whether it is. It cannot hold an upper bound of 0 itself
-  (``sf`` past the last failure): there, hold values above it with ``values=``
-  (:doc:`univariate/expo_weibull`).
+  maximum", or "No finite maximum" where it ran all the way there). A
+  likelihood-ratio bound on a function is searched for near the power law and far
+  from it, and can still miss a part of what the level allows. On random samples
+  of few lives, none of 576 ends was found short, and in a second study one of
+  546 was, an upper bound on a hazard, by 0.17%. With failures at 0, a
+  limited-failure share, a known hazard ratio or truncated data, less is
+  searched, and more can be missed. Every such bound says that it can be short,
+  and ``bound_check`` shows whether it is. It cannot hold an upper bound of 0
+  itself (``sf`` past the last failure): there, hold values above it with
+  ``values=`` (:doc:`univariate/expo_weibull`).
 
 **Slow:**
 

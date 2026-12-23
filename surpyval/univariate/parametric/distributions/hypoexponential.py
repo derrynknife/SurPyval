@@ -206,12 +206,14 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     # state's)
     decay = np.append(rates, 0.0) if absorbing else rates - np.min(rates)
     with np.errstate(divide="ignore"):
-        steps = np.ceil(np.log2(2.0 * r_max * x))
+        # (the logs apart, and the steps scaled by ldexp: the product and
+        # the power of 2 can pass the largest double, though no step does)
+        steps = np.ceil(1.0 + np.log2(r_max) + np.log2(x))
     steps = np.maximum(steps, 0).astype(int)
     out = np.empty(x.shape + (size,))
     for s in np.unique(steps):
         chosen = steps == s
-        h = x[chosen] / 2.0**s
+        h = np.ldexp(x[chosen], -s)
         A = B * h[:, None, None]
         E = identity + A / _TAYLOR_TERMS
         for k in range(_TAYLOR_TERMS - 1, 0, -1):
@@ -219,8 +221,10 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
         E = E * np.exp(-shift * h)[:, None, None]
         for k in range(s):
             E = E @ E
-            step = h * 2.0 ** (k + 1)
-            E[:, diagonal, diagonal] = np.exp(-decay * step[:, None])
+            step = np.ldexp(h, k + 1)
+            with np.errstate(over="ignore"):
+                kept = np.exp(-decay * step[:, None])
+            E[:, diagonal, diagonal] = kept
         out[chosen] = E[:, 0, :]
     return out
 
@@ -472,6 +476,21 @@ def _moments(k: int, rates: npt.NDArray) -> Any:
     for _ in range(k):
         v = np.cumsum((v / rates)[::-1])[::-1]
     return factorial(k) * v[0]
+
+
+#: The rates a likelihood-ratio search's functions are read within
+#: (``_lr_off_the_edge``): past them a mean or a quantile can overflow.
+_OFF_EDGE = (1e-304, 1e304)
+
+
+def _least_gap(data: SurpyvalData, gamma: float) -> float:
+    """The least difference between two of ``data``'s times (the start, at
+    ``gamma``, among them) that are not equal."""
+    times = np.concatenate(
+        [np.ravel(v) for v in (data.x, data.tl, data.tr, gamma)]
+    ).astype(float)
+    gaps = np.diff(np.unique(times[np.isfinite(times)]))
+    return float(np.min(gaps)) if gaps.size else 1.0
 
 
 def _stage_count(stages: Any) -> int:
@@ -1072,6 +1091,114 @@ turnbull_estimator, hr, stages
         if _traced(x, rates):
             return -_traced_log(x, rates, "log_sf")
         return 0.0 - _pieces(x, rates)["log_sf"]
+
+    @staticmethod
+    def _lr_at_an_edge(rates: Any) -> bool:
+        """Whether a rate has rounded to 0 or infinity (or is ``nan``),
+        where a search far from the fit can go and no model is: the
+        likelihood has its limit there (:meth:`_neg_ll_func`)."""
+        at = np.array([float(getval(rate)) for rate in rates])
+        return not np.isfinite(at).all() or bool((at == 0).any())
+
+    def _lr_function_can_be_short(self, rates: Any) -> str | None:
+        """When a likelihood-ratio bound on a function (``cb``,
+        ``quantile_cb``, ``mean_cb``, ...) can be short of its region:
+        three stages or more, two of them fitted equal (equal ones agree
+        to 5e-5 in the fits measured, and the others differ by over half),
+        or a stage fitted to take next to no time. The bounds on a rate
+        were not short in any."""
+        ordered = np.sort(np.asarray(rates, dtype=float))
+        if np.any(ordered[1:] > 1e3 * ordered[:-1]):
+            return (
+                "a stage of the fit takes next to no time, and the search "
+                "can stop where it takes none"
+            )
+        if ordered.size < 3 or np.min(np.diff(ordered) / ordered[1:]) > 1e-3:
+            return None
+        return (
+            "two of the fit's three or more stages have equal rates, and the "
+            "search can stop where they part"
+        )
+
+    @staticmethod
+    def _lr_splits(rates: npt.NDArray) -> list[npt.NDArray]:
+        """Where a bound search (``SplitStartSearch``) starts again from
+        ``rates``, as the slope can be 0 there and the region go on: with
+        two of three stages or more, next to each other in size and within
+        2%, parted; and with a stage that takes next to no time, its rate
+        over 1000 times the next, brought back to 10 and 100 times it."""
+        order = np.argsort(rates)
+        out = []
+        for i, j in zip(order[:-1], order[1:]):
+            parted = np.array(rates, dtype=float)
+            if parted[j] > 1e3 * parted[i]:
+                for times in (10.0, 100.0):
+                    parted[j] = times * parted[i]
+                    out.append(parted.copy())
+                break
+            if len(rates) < 3 or not rates[j] - rates[i] < 0.02 * rates[j]:
+                continue
+            for apart in (0.1, 0.5):
+                parted = np.array(rates, dtype=float)
+                parted[[i, j]] *= np.exp([-apart, apart])
+                out.append(parted)
+        return out
+
+    def _lr_off_the_edge(self, rates: tuple) -> tuple:
+        """``rates`` for a search that asks for a function at 0, at
+        infinity or next to them (``_OFF_EDGE``). A stage of infinite rate
+        takes no time and is left out (of a sum with no other, one is
+        held at the largest rate); one of rate 0 never ends, and is held
+        at the smallest, whose mean and quantiles a bound gives as infinite
+        (``_ends_at_an_edge``)."""
+        least, most = _OFF_EDGE
+        at = np.array([float(getval(rate)) for rate in rates])
+        if ((at >= least) & (at <= most)).all():
+            return rates
+        kept = at[~(at > most)]
+        return tuple(np.maximum(kept, least)) if kept.size else (most,)
+
+    def _neg_ll_func(
+        self, data: SurpyvalData, *params: Any, hr: float = 1.0
+    ) -> Any:
+        """The negative log-likelihood, with its limit where a rate is 0 or
+        infinite (:meth:`_lr_at_an_edge`): a stage of infinite rate takes no
+        time, and one whose rate falls to 0 never ends."""
+        m = len(params) - 3  # (then the offset, f0 and p)
+        rates, extra = params[:m], params[m:]
+        if not self._lr_at_an_edge(rates):
+            return super()._neg_ll_func(data, *params, hr=hr)
+        at = np.array([float(getval(rate)) for rate in rates])
+        if np.isnan(at).any() or (at < 0).any():
+            return np.nan
+        at = at[at < np.inf]  # (the other stages take no time)
+        extra = tuple(float(getval(v)) for v in extra)
+        zeros = at == 0
+        if at.size == 0:
+            # Every unit fails at once: one stage, so short that nothing
+            # of it is left by the first time after 0, nor between two
+            # times that differ, and one half as long
+            near = 1e3 / _least_gap(data, extra[0])
+            pairs = [np.array([near]), np.array([2.0 * near])]
+        elif zeros.any():
+            # Two points on the way to 0. F and f are proportional to the
+            # product of the small rates, which these keep representable.
+            pairs = [
+                np.where(zeros, product ** (1.0 / zeros.sum()), at)
+                for product in (1e-200, 1e-250)
+            ]
+        else:
+            fewer = self._for_stages(at.size)
+            return fewer._neg_ll_func(data, *at, *extra, hr=hr)
+        fewer = self._for_stages(at.size or 1)
+        with np.errstate(all="ignore"):
+            first, last = (
+                float(fewer._neg_ll_func(data, *r, *extra, hr=hr))
+                for r in pairs
+            )
+        # The likelihood has levelled off, or falls to 0 without end (by
+        # e^115, a power of the rate, or e^1000 or more between the two)
+        return last if not last - first > 1.0 else np.inf
 
     def log_sf(self, x: Numeric, *rates: Boxable) -> Boxable:
         """Log of the survival function (see ``_pieces``)."""
