@@ -154,6 +154,10 @@ v0.35 (unreleased)
   recode of the text (``dose.replace('4', '3')``) fits as before. A model
   fitted to a ``string`` column of numbers by itself now predicts from such a
   column, which it refused.
+- **A one-sided bound at a single time is a number in three more models
+  (#2043):** ``cb`` of the interval Cox and Cox NPMLE models, and
+  ``quantile_cri`` at a single probability of a Bayesian Cox model, as in most
+  other models. It was a 0-d array.
 
 **Fixed.**
 
