@@ -41,6 +41,43 @@ _REACH = 20.0
 _HIGHER = 0.01
 
 
+def in_logs(fitter: Any, data: Any, *params: Any) -> Any:
+    """The negative log-likelihood of a regression ``fitter`` at ``params``
+    on ``data``, as ``regression_neg_ll`` but for the probability of a
+    window, or of a censoring interval, with two ends. That takes it as a
+    difference of two values of ``ff``, which is 0 to rounding far in the
+    upper tail, and a floor then stands for it: 1,580 too high on 16 lives
+    at a point that the searches here go to and the fits do not. Here it is
+    ``log sf(low) + log(1 - sf(high) / sf(low))``, exact at both ends of
+    the distribution as ``log_sf`` is."""
+
+    def window(low: Any, high: Any, Z: Any) -> Any:
+        # (an end that is missing stands in as another row's, so that
+        # autograd meets no infinity in a branch that is not taken)
+        has_low, has_high = np.isfinite(low), np.isfinite(high)
+        some = np.concatenate([low[has_low], high[has_high]])[0]
+        at_low = fitter.log_sf(np.where(has_low, low, some), Z, *params)
+        at_low = np.where(has_low, at_low, 0.0)
+        at_high = fitter.log_sf(np.where(has_high, high, some), Z, *params)
+        # (likewise the difference, where there is no upper end)
+        gap = np.where(has_high, at_low - at_high, 1.0)
+        inside = np.log(-np.expm1(-gap))
+        return at_low + np.where(has_high, inside, 0.0)
+
+    ll = 0.0
+    if data.x_o.size > 0:
+        ll = ll + np.sum(data.n_o * fitter.log_df(data.x_o, data.Z_o, *params))
+    if data.x_r.size > 0:
+        ll = ll + np.sum(data.n_r * fitter.log_sf(data.x_r, data.Z_r, *params))
+    if data.x_l.size > 0:
+        ll = ll + np.sum(data.n_l * fitter.log_ff(data.x_l, data.Z_l, *params))
+    if data.x_il.size > 0:
+        ll = ll + np.sum(data.n_i * window(data.x_il, data.x_ir, data.Z_i))
+    if data.x_tl.size > 0:
+        ll = ll - np.sum(data.n_t * window(data.x_tl, data.x_tr, data.Z_t))
+    return -ll
+
+
 class _Ended(Exception):
     """A search from another start has come back to the fit, or has gone
     further than ``_REACH``."""

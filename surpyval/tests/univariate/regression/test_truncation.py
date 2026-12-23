@@ -24,6 +24,7 @@ from surpyval import (
 )
 from surpyval.tests._helpers import weibull_ph_data
 from surpyval.univariate.regression import AFT, AcceleratedLife, _fit_skeleton
+from surpyval.univariate.regression._second_peak import in_logs
 from surpyval.univariate.regression.accelerated_life import Power
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 
@@ -414,3 +415,67 @@ def test_a_well_determined_truncated_fit_is_silent():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert WeibullPH.fit(x, Z, tl=tl).maximum == "verified"
+
+
+BOTH_X = [10.45, 6.24, 8.06, 6.43, 7.59, 10.46, 11.19, 11.74]
+BOTH_X += [11.61, 9.44, 7.06, 7.81, 7.41, 9.28, 7.31, 5.18]
+BOTH_Z = [-0.75, 1.33, -1.2, -0.51, -0.1, -0.85, 0.12, 0.67]
+BOTH_Z += [-0.09, 0.17, -1.57, -0.77, -0.41, 1.34, -0.4, 1.59]
+
+
+def test_a_window_lost_to_rounding_is_no_higher_peak():
+    # Where the survival at both ends is tiny, their difference in ff is
+    # floored, and the fit's likelihood read 1,555 for -279.29 (in exact
+    # arithmetic, at 60 digits): that place was called a higher peak
+    Z = np.array(BOTH_Z)[:, None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = WeibullPH.fit(BOTH_X, Z, tl=5.0, tr=12.0)
+    assert model.maximum == "verified"
+    there = in_logs(model.model, model.data, 25.0475, 2.81153, 6.1997)
+    assert np.isclose(there, 279.288310, rtol=1e-8)
+
+
+@pytest.mark.parametrize("fitter", [WeibullPH, LogNormalPO, AFT(Weibull)])
+def test_the_likelihood_in_logs_is_the_fits_where_it_has_its_digits(fitter):
+    x = [[4.0, 4.0], [5.0, 7.0], [6.0, 6.0], [3.0, 3.0], [8.0, 9.0]]
+    x += [[5.0, 5.0], [7.0, 7.0], [4.5, 4.5]]
+    c = [0, 2, 1, -1, 2, 0, 0, 0]
+    t = [[1.0, 12.0], [2.0, np.inf], [1.0, 10.0], [1.0, 9.0]]
+    t += [[-np.inf, 11.0], [-np.inf, np.inf], [2.0, np.inf], [1.0, 9.0]]
+    Z = np.array([0.1, -0.5, 0.7, 0.2, -1.0, 0.4, 0.9, -0.3])[:, None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(x, Z, c=c, t=t)
+    params = (1.6, 0.6, 0.3) if fitter is LogNormalPO else (6.0, 2.0, 0.3)
+    np.testing.assert_allclose(
+        in_logs(fitter, model.data, *params),
+        fitter.neg_ll(model.data, *params),
+        rtol=1e-12,
+    )
+
+
+def test_refits_whose_estimates_alone_are_used_are_not_searched_again(
+    monkeypatch,
+):
+    from surpyval import ParametricCompetingRisksRegression
+
+    Z = np.array(PEAKS_Z)[:, None]
+    model = LogNormalPH.fit(PEAKS_X, Z, c=PEAKS_C, tl=2.368952)
+    causes = [None if c else 1 + k % 2 for k, c in enumerate(PEAKS_C)]
+    risks = ParametricCompetingRisksRegression.fit(
+        PEAKS_X, Z, causes, tl=2.368952
+    )
+
+    # (counted: a refit that raises is only a failed one)
+    searched = []
+    monkeypatch.setattr(
+        _fit_skeleton, "higher_peak", lambda *args: searched.append(args)
+    )
+    model.maximum = "local maximum"
+    # it is diagnosed as a verified fit is
+    assert model.diagnose() is not None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        risks.cb(2.5, [0.0], 1, method="bootstrap", n_boot=3, random_state=1)
+    assert searched == []

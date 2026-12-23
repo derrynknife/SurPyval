@@ -48,6 +48,7 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.no_maximum import (
+    estimates_only_active,
     maximum_warnings_quiet,
     warn_local_maximum,
     warn_no_maximum,
@@ -67,7 +68,7 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
 from ._robust import note_source_rows
-from ._second_peak import higher_peak, is_truncated
+from ._second_peak import higher_peak, in_logs, is_truncated
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -2587,7 +2588,8 @@ def _is_stationary(g: "npt.NDArray | None", f: float) -> bool:
 
 def _say_higher_peak(
     model: ParametricRegressionModel,
-    fun: Callable,
+    fitter: Any,
+    data: SurpyvalData,
     verdict: SearchVerdict,
     coefs: "list[tuple[int, int]]",
     logs: "tuple[int, ...]",
@@ -2599,11 +2601,13 @@ def _say_higher_peak(
     so and call the fit's ``maximum`` ``"local maximum"`` (#2101). The
     estimates stay: the other peak can describe the data only inside the
     window they were seen in. Not looked for where no one is told
-    (``quiet_maximum_warnings``: a bootstrap's refits)."""
+    (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
+    refits)."""
     if (
         verdict.maximum != "verified"
         or verdict.derivatives is None
         or maximum_warnings_quiet()
+        or estimates_only_active()
         or not is_truncated(model.data, model.distribution.support)
     ):
         return
@@ -2614,7 +2618,11 @@ def _say_higher_peak(
         for k, j in coefs
     }
     found = higher_peak(
-        fun, verdict.res.x, verdict.derivatives[0], units, logs
+        lambda u: in_logs(fitter, data, *natural(u)),
+        verdict.res.x,
+        verdict.derivatives[0],
+        units,
+        logs,
     )
     if found is None:
         return
@@ -2633,8 +2641,8 @@ def _say_higher_peak(
         f"{gain:.3g} higher at the init below, and may be more beyond it)",
         "The estimates reported, their standard errors and their bounds are "
         "of the lower peak, near where the search starts",
-        f"fit it again with init=[{init}] and compare the two, or fit a "
-        "model with fewer parameters",
+        f"fit it again with init=[{init}] and compare the two (that fit may "
+        "not settle), or fit a model with fewer parameters",
     )
 
 
@@ -2769,7 +2777,8 @@ def fit_log_linear(
     model.maximum = verdict.maximum
     _say_higher_peak(
         model,
-        fun,
+        fitter,
+        data,
         verdict,
         coefs,
         one_sided_positions(bounds, free_parameters(fitter, fixed, pmap)),
