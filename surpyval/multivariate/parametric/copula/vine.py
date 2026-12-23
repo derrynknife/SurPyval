@@ -1795,13 +1795,25 @@ class VineCopula(Copula):
     def _nearly_degenerate(self, params: Any) -> bool:
         """Whether a pair-copula's Kendall's tau is beyond ``_TAU_STEP`` in
         size (from there the ends of a range can hide a step: errors were
-        seen from 0.998)."""
-        return any(
-            abs(float(edge.family.kendall_tau(*params[edge.slice])))
-            > _TAU_STEP
-            for edge in self.edges
-            if not edge.independent
-        )
+        seen from 0.998). A difference step of the covariance's can leave a
+        family's range, where its tau is refused (a Clayton's ``theta``
+        below 0): the tau is that just inside it."""
+        for edge in self.edges:
+            if edge.independent:
+                continue
+            theta = [
+                onp.clip(
+                    value,
+                    -onp.inf if low is None else low + 1e-9,
+                    onp.inf if high is None else high - 1e-9,
+                )
+                for value, (low, high) in zip(
+                    params[edge.slice], edge.family.bounds
+                )
+            ]
+            if abs(float(edge.family.kendall_tau(*theta))) > _TAU_STEP:
+                return True
+        return False
 
     def _censored_log_density(self, args: list, params: Any) -> Any:
         """The log of the vine's density integrated over the censored

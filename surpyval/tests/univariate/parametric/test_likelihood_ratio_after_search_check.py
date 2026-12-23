@@ -351,10 +351,10 @@ def _change_point_expected_events_upper(model, crit):
     raise AssertionError("the profile did not cross crit by 1.6")
 
 
-def test_change_point_expected_events_upper_at_99_percent_warns():
-    # #1922: 1.175126 at 0.01, 21% short of the profile's first crossing
-    # (1.4927655; an SLSQP search of 64 starts agrees, the review of
-    # #1879), and unwarned before the check.
+def test_change_point_expected_events_upper_at_99_percent():
+    # #1922: 1.175126 at 0.01 up to 0.34, 21% short of the profile's first
+    # crossing (1.4927655; an SLSQP search of 64 starts agrees, the review
+    # of #1879). The bound is now that crossing, and does not warn.
     model = fresh_conformance_fit("ChangePoint")
     out, messages = _call(
         lambda: model.expected_events_cb(60, 80, method="lr", alpha_ci=0.01)
@@ -364,12 +364,8 @@ def test_change_point_expected_events_upper_at_99_percent_warns():
     )
     assert reference == pytest.approx(1.4927655, rel=1e-6)
     upper = float(np.ravel(out)[1])
-    assert upper == pytest.approx(1.175126238, rel=1e-8)  # as on dev
-    found = _unconfirmed(messages)
-    assert len(found) == 1, messages
-    assert (
-        "alpha_ci=0.01 (one or both sides of the two-sided bound)" in found[0]
-    )
+    assert upper == pytest.approx(reference, rel=1e-6)
+    assert not messages
 
 
 def test_a_release_time_at_its_floor_is_confirmed():

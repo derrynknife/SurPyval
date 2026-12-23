@@ -44,7 +44,7 @@ from surpyval.univariate.competing_risks.parametric.bayes import (
     split_priors,
 )
 from surpyval.univariate.regression.life_at import life_at_one_row
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.validation import unknown_cause_error
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -137,7 +137,12 @@ class BayesianCompetingRisksAt(BayesianCompetingRisks):
     def __init__(self, regression: Any, Z: Any) -> None:
         self.regression = regression
         first = regression.models[regression.causes[0]]
-        self.Z = life_at_one_row(first.at_params(), Z)
+        self.Z = life_at_one_row(
+            first.at_params(),
+            Z,
+            takes="Each function of this model takes one covariate row",
+            several="[model.sf(x, row) for row in Z]",
+        )
         super().__init__(
             {k: _CauseAt(m, self.Z) for k, m in regression.models.items()},
             regression.mle,
@@ -356,6 +361,25 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
             cache[key] = out
         return out
 
+    def _row(self, Z: Any, call: str) -> BayesianCompetingRisksAt:
+        """:meth:`at` for the model's own functions: several rows are
+        refused with the ``call`` to make for each."""
+        try:
+            return self.at(Z)
+        except ValueError:
+            fit = self.models[self.causes[0]].at_params()
+            size = (
+                len(Z)
+                if type(Z).__name__ == "DataFrame"
+                else len(covariate_rows(Z, fit._n_covariates()))
+            )
+            if size == 1:
+                raise
+        raise ValueError(
+            f"{call.split('(')[0]} takes one covariate row a call; got {size} "
+            f"rows. Call it once for each: [model.{call} for row in Z]."
+        )
+
     def __getstate__(self) -> dict:
         state = self.__dict__.copy()
         state.pop("_at", None)
@@ -381,14 +405,14 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
         cause's net survival); see :meth:`at`."""
         if self._missing(Z):
             return self._nan(x)
-        return self.at(Z).sf(x, event)
+        return self._row(Z, "sf(x, row)").sf(x, event)
 
     @keeps_query_shape
     def ff(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> Any:
         """The predictive failure probability at the row ``Z``."""
         if self._missing(Z):
             return self._nan(x)
-        return self.at(Z).ff(x, event)
+        return self._row(Z, "ff(x, row)").ff(x, event)
 
     @keeps_query_shape
     def cif(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> Any:
@@ -397,21 +421,23 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
         failed from it by ``x``, the other causes acting."""
         if self._missing(Z):
             return self._nan(x)
-        return self.at(Z).cif(x, event)
+        return self._row(Z, "cif(x, row)").cif(x, event)
 
     def probability_of_cause(self, Z: Any, event: Any) -> float:
         """The predictive probability that a unit with the row ``Z``
         fails from ``event``."""
         if self._missing(Z):
             return float("nan")
-        return self.at(Z).probability_of_cause(event)
+        return self._row(
+            Z, "probability_of_cause(row, event)"
+        ).probability_of_cause(event)
 
     @keeps_query_shape
     def qf(self, p: npt.ArrayLike, Z: Any, event: Any = None) -> Any:
         """The predictive quantile at the row ``Z``."""
         if self._missing(Z):
             return self._nan(p)
-        return self.at(Z).qf(p, event)
+        return self._row(Z, "qf(p, row)").qf(p, event)
 
     @keeps_query_shape
     def cri(
@@ -429,7 +455,7 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
         """
         if self._missing(Z):
             return self._nan(x, (2,) if bound == "two-sided" else ())
-        return self.at(Z).cri(x, event, on, alpha_ci, bound)
+        return self._row(Z, "cri(x, row)").cri(x, event, on, alpha_ci, bound)
 
     @keeps_query_shape
     def quantile_cri(
@@ -445,7 +471,9 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
         if self._missing(Z):
             two = bound == "two-sided" and not point
             return self._nan(np.atleast_1d(p), (2,) if two else ())
-        return self.at(Z).quantile_cri(p, alpha_ci, bound, point)
+        return self._row(Z, "quantile_cri(p, row)").quantile_cri(
+            p, alpha_ci, bound, point
+        )
 
     def param_cri(
         self,

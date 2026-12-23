@@ -831,6 +831,7 @@ class ParametricRecurrenceModel(
         numpy array
             The confidence bounds on the CIF.
         """
+        check_alpha_ci(alpha_ci)
         if self._is_hpp_exact("cif_cb", method):
             x = np.atleast_1d(np.asarray(x, dtype=float))
             return self._hpp_exact_cb(
@@ -838,7 +839,6 @@ class ParametricRecurrenceModel(
             )
         self._check_inference()
         method = self._bound_kind("cif_cb", method, self._param_cb_methods())
-        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -1361,11 +1361,11 @@ class ParametricRecurrenceModel(
         >>> model.param_cb("beta", method="lr").round(3)
         array([0.334, 1.169])
         """
+        check_alpha_ci(alpha_ci)
         if self._is_hpp_exact("param_cb", method):
             return super().param_cb(name, alpha_ci, bound, method)
         self._check_inference()
         method = self._bound_kind("param_cb", method, self._param_cb_methods())
-        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:
