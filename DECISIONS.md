@@ -120,6 +120,14 @@ Design decisions made while working on the open issues, with the reason for each
 | Only at a verified point, and only in what the fit says: the checks inside the search are as they were, the answer still counts as a verified one where those of several starts are compared (`_better_fit`), and no estimate moves. | proposed (the comparison: in review) | Applied inside the search too, an earlier form of the rule ended two of the 701 searches sooner, at a likelihood lower by 0.003 and 0.05. Compared as one running off, a `LogLogistic` with a `beta` of 0.0012 lost to a start the user gave that led to an `alpha` of 1e21. | done |
 | A bootstrap refit whose parameter falls to 0 keeps its values, unlike one that runs to infinity (#1684). | proposed | Its limit is known, and the answer is at it to the search's tolerance. Left out, they moved an 11-value `Exponential`'s lower bound on the rate from 1e-6 to 0.0068, with a fifth of the refits at 0. | done |
 
+### ExpoWeibull bounds that end next to a limit of the family, and its mean there (23 Dec 2026, #2084, #2047)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The bound that each limit (`_lr_limit_fits`) gives on a function goes on from the limit to the members next to it (`_NextToALimit`), in coordinates in which the likelihood is smooth up to the limit. It is taken only where it is a point of the region joined to the limit's fit and further out than the family's own search. The shared search is not changed. | proposed | Such members can fit better than the limit and reach further: three ends were 0.1% to 0.2% short in silence, and on random fits that had run off to a Frechet up to 12%. It takes about 100 likelihoods an end. | done |
+| What it finds is given 1e-7 short, on the log or logit scale. | proposed | An end that the family's search has already found then stays as it is, to the last bit, and so does its warning. | done |
+| The moments are taken in logs where the expectation overflows or the scale's power underflows, and only there. The warning that an infinite bound on the mean can be wrong is gone. | proposed | That overflow made the infinite bounds. On 24 random fits the bound is now infinite just where the region holds a Frechet whose mean is. | done |
+
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
 | Decision | By | Reason | Status |
