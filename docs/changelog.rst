@@ -154,6 +154,10 @@ v0.35 (unreleased)
   recode of the text (``dose.replace('4', '3')``) fits as before. A model
   fitted to a ``string`` column of numbers by itself now predicts from such a
   column, which it refused.
+- **A one-sided bound at a single time is a number in three more models
+  (#2043):** ``cb`` of the interval Cox and Cox NPMLE models, and
+  ``quantile_cri`` at a single probability of a Bayesian Cox model, as in most
+  other models. It was a 0-d array.
 
 **Fixed.**
 
@@ -715,6 +719,16 @@ v0.35 (unreleased)
   "local maximum"``. The estimates are unchanged. Not every such peak is found
   (8 of the 12 known were), and a fit from the ``init=`` named may not settle,
   as the likelihood can go on rising from there.
+- **Every function and bound asked at no times** (``[]`` or an empty array)
+  **gives an empty result of the shape a query has (#2043),** with no error and
+  no warning. About a third of the models raised numpy's own error, or warned,
+  in at least one of them.
+- **Fits of** ``GompertzGrowth`` **and** ``ModifiedGompertzGrowth`` **no longer
+  stop at a lower peak of the likelihood (#2043).** They did on 2.5% and 15% of
+  simulated tests, by up to 1.6 in log-likelihood, and now try the other peaks.
+  A fit that was at the greatest one is unchanged, and so are its bounds. Where
+  the fit moves, so do its bounds; most such fits are at the edge of ``b``,
+  where there are no Wald bounds: use ``method="lr"``.
 
 v0.34 (22 December 2026)
 ------------------------
