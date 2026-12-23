@@ -420,10 +420,6 @@ it can matter, unless its entry says otherwise:
   end, so it is stopped after it has tried 20,000 sets of parameter values a
   side, which takes some minutes. The bound is then the furthest point it had
   found, and may be short: compare it with ``method="bootstrap"``.
-- *Zero-inflated regressions.* The likelihood-ratio lower bound on a quantile
-  can stop short of 0 where 0 is right: the data allow so many zeros at that row
-  that the quantile is one of them. On one data set the 99% lower bound on the
-  median was 0.03 (#2082).
 - *Cure regressions.* At a probability that the fitted share of units that ever
   fail does not reach, the quantile is infinite, and so is its upper bound. The
   likelihood-ratio lower bound is then ``nan``, with a warning, even where the
