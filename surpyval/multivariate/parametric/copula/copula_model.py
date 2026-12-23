@@ -1385,7 +1385,8 @@ class CopulaModel(
         size = 2 if bound == "two-sided" else 1
         if self.params.size == 0:
             return onp.full(size, estimate)
-        warn_past_tested(alpha_ci, method, depth=1)
+        # (kendall_tau_cb and spearman_rho_cb ask through _measure_cb)
+        warn_past_tested(alpha_ci, method, depth=2)
         if method == "bca":
             # The BCa interval of the measure itself (its acceleration is
             # the measure's jackknife, not the parameter's).

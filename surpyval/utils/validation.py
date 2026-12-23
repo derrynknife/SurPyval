@@ -542,12 +542,15 @@ def warn_past_tested(
     SurPyval's are tested up to, one-sided or two-sided (#2067). Each
     method that offers one calls it with the ``method`` asked for, and
     any other kind of bound says nothing: a Wald bound is a formula, and
-    the bootstrap has its own warning there.
+    the bootstrap has its own warning there. An interval that is always
+    by the likelihood ratio, with no ``method`` to ask for, gives
+    ``"lr"``.
 
     ``instead`` says how to check the bound, worked out only where the
     warning is given; by default, by another of the method's kinds. It
-    warns once per call, as :func:`check_alpha_ci` does; ``depth`` is 1
-    in a function that the methods share, called by each of them.
+    warns once per call, as :func:`check_alpha_ci` does; ``depth`` is how
+    many functions stand between the method the user calls and the one
+    that calls this: 1 in a function that the methods share.
 
     Examples
     --------

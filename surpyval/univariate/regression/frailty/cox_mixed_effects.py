@@ -69,6 +69,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    ask_for_99_percent,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -1575,6 +1576,7 @@ class CoxMixedEffectsModel(
                 "not keep. Refit it with CoxMixedEffects.fit and bound the "
                 "fit."
             )
+        warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
         crit = float(chi2.ppf(1 - alpha_ci, 1)) / 2.0
         psi_hat = np.asarray(self._psi, dtype=float)
         top = engine.ilik(psi_hat)

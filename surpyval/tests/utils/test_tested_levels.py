@@ -10,7 +10,14 @@ import pytest
 
 import surpyval as sp
 import surpyval.multivariate as mv
-from surpyval.recurrent import CrowAMSAADiscrete, GeneralizedRenewal
+from surpyval.recurrent import (
+    ChangePoint,
+    CrowAMSAADiscrete,
+    GeneralizedRenewal,
+    GoelOkumoto,
+    change_point_cb,
+    intervention_test,
+)
 
 X = [26.0, 48.0, 130.0, 93.0, 28.0, 73.0, 79.0, 38.0, 117.0, 31.0, 68.0]
 
@@ -70,6 +77,13 @@ def _three_series():
     return mv.Gaussian.fit(z, margins=margins)
 
 
+def _two_series():
+    rng = np.random.default_rng(1)
+    z = rng.multivariate_normal([5, 5], [[1, 0.6], [0.6, 1]], 40)
+    margins = [sp.Normal.fit(z[:, j]) for j in range(2)]
+    return mv.Gaussian.fit(z, margins=margins)
+
+
 _PATH = np.array([[0.0], [1.0]])
 CALLS = {
     "growth param_cb": (_growth, lambda m, **k: m.param_cb(**k)),
@@ -90,6 +104,8 @@ CALLS = {
         _three_series,
         lambda m, **k: m.cb([[5.0, 5.0, 5.0]], **k),
     ),
+    "kendall_tau_cb": (_two_series, lambda m, **k: m.kendall_tau_cb(**k)),
+    "spearman_rho_cb": (_two_series, lambda m, **k: m.spearman_rho_cb(**k)),
 }
 
 
@@ -188,18 +204,69 @@ def _starts_that_do_not_matter():
     return sp.WeibullEquivalence.fit(hours, starts)
 
 
+def _change_point():
+    truth = ChangePoint(GoelOkumoto, tau=30.0).from_params([80, 0.01, 4.0])
+    data = truth.time_terminated_simulation_data(100.0, random_state=1)
+    return ChangePoint(GoelOkumoto).fit(data.x, c=data.c)
+
+
+def _mixed_effects():
+    rng = np.random.default_rng(2)
+    site = np.repeat(np.arange(8), 6)
+    z = rng.normal(size=48)
+    rate = np.exp(0.5 * z + rng.normal(0, 0.6, 8)[site])
+    return sp.CoxMixedEffects.fit(
+        rng.exponential(1 / rate), z.reshape(-1, 1), groups=site
+    )
+
+
+def _firth(_, alpha):
+    x = np.arange(1, 11)
+    c = [0, 0, 1, 0, 1, 1, 0, 1, 1, 1]
+    z = [1, 1, 0, 1, 0, 1, 1, 0, 0, 1]
+    return sp.CoxPH.fit(x, z, c=c, firth=True, alpha_ci=alpha)
+
+
+def _pooled(_, alpha):
+    events, hours = [4, 1, 9, 0, 3, 7], [100, 90, 120, 60, 80, 110]
+    return sp.pooled_rate(
+        events, hours, method="MLE", alpha_ci=alpha, n_boot=5, random_state=1
+    )
+
+
+def _intervention(_, alpha):
+    x = [5, 11, 18, 26, 41, 4, 9, 13, 17, 22, 30, 52, 7, 33]
+    i = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3]
+    return intervention_test(
+        x, i, 60, intervention=25, model="power-law", alpha_ci=alpha
+    )
+
+
 @pytest.mark.parametrize(
     "fit, read",
     [
         (_renewal_at_its_edge, lambda m, a: m.summary(alpha_ci=a)),
         (_starts_that_do_not_matter, lambda m, a: m.reading(alpha_ci=a)),
+        (_change_point, change_point_cb),
+        (_mixed_effects, lambda m, a: m.variance_cb(a)),
+        (None, _firth),
+        (None, _pooled),
+        (None, _intervention),
     ],
-    ids=["renewal summary", "equivalence reading"],
+    ids=[
+        "renewal summary",
+        "equivalence reading",
+        "change point",
+        "variance_cb",
+        "Firth's penalty",
+        "pooled rate",
+        "intervention test",
+    ],
 )
-def test_a_summary_with_a_likelihood_ratio_interval_says_so(fit, read):
-    # (an estimate on the edge of its range has no Wald interval, so both
-    # give the likelihood-ratio one)
-    model = fit()
+def test_an_interval_with_no_other_method_says_so(fit, read):
+    # (the first two are of an estimate on the edge of its range, which has
+    # no Wald interval; the others are always by the likelihood ratio)
+    model = fit() if fit else None
     (said,) = _said(lambda: read(model, 0.001))
     assert said.endswith("Ask for alpha_ci=0.01, the furthest level tested.")
     assert _said(lambda: read(model, 0.01)) == []

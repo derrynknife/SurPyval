@@ -366,8 +366,9 @@ it can matter, unless its entry says otherwise:
   bound with ``method="bootstrap"`` (#2100).
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
-  times the estimate to 1e307) or at a tiny one (0.007 for a shape). Read these
-  as no upper or no lower bound. There is not always a warning.
+  times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
+  for a shape). Read these as no upper or no lower bound. There is not always a
+  warning.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
@@ -450,8 +451,8 @@ it can matter, unless its entry says otherwise:
   (:doc:`univariate/expo_weibull`).
 - *ExpoWeibull,* where the data allow one of its two limits, a Fréchet
   distribution or a power law that ends. A likelihood-ratio bound on a function
-  that ends there can be a little short, with no warning: by 0.2% of its value
-  at the most on the bounds measured (#2084).
+  that ends there can be a little short, with no warning: by up to 0.23% of its
+  value on the bounds measured (#2084).
 
 **Slow:**
 
