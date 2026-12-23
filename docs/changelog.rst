@@ -403,6 +403,11 @@ v0.35 (unreleased)
   7.6826 are right. Such data no longer raise "f(a) and f(b) must have
   different signs" or "Eigenvalues did not converge", and a one-sided bound at
   ``alpha_ci=0.5`` is the estimate, where it could raise.
+- **``JelinskiMoranda``'s likelihood-ratio bounds on** ``phi``, **the failure
+  rate now and the MTBF are exact however far the bound on** ``N`` **runs**
+  (#1963), and take about a twentieth of the time there. Where it runs past
+  100,000 the lower bound on ``phi`` could be slightly short (by 1.7% on one
+  campaign of 6 failures).
 
 v0.34 (22 December 2026)
 ------------------------
