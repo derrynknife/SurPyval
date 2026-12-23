@@ -436,10 +436,9 @@ it can matter, unless its entry says otherwise:
 - *The 4-parameter Beta,* where the data cannot rule out a shape below 1. The
   likelihood is then unbounded, with an end of the support on the smallest or
   the largest observation. A bound on a function (``cb``,
-  ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
-  region: there is none. A bound on a parameter that such a fit leaves free is
-  where the profile followed from the estimate ends, and values past it fit as
-  well. Each of them says so. Hold the ends if you know them, or fit with
+  ``quantile_cb``, ``mean_cb``) or on a parameter is then over the fits on the
+  estimate's side of that degenerate one, which is left out: values past the
+  bound can fit as well. Each of them says so. Hold the ends if you know them, or fit with
   ``how="MPS"`` and use its bootstrap bounds (#1872).
 - *ExpoWeibull,* the mean. The likelihood-ratio upper bound can be infinite
   where the right one is not: on one data set it is infinite at 96% and above,

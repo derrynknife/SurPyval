@@ -113,6 +113,12 @@ v0.35 (unreleased)
     observation, as the extreme of a function over it is not defined; and the
     bounds on the parameters that such a fit leaves free, as other values fit
     as well.
+    The number given is over the fits on the estimate's side of that
+    degenerate one. Before, a search could step across to it and return 0, or
+    infinity.
+  - A side whose best fits have the other end of the support at infinity is
+    solved at that limit, a gamma distribution, not at the nearest that
+    double precision reaches.
   - A bound on a function can still be short on interval-censored data, so
     every finite likelihood-ratio bound of a ``Beta4`` with an end not held
     still says that it can be. See "Known limits" in :doc:`Trusting a Bound`.

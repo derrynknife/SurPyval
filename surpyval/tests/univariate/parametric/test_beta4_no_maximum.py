@@ -19,6 +19,7 @@ from scipy.stats import beta as beta_dist
 from scipy.stats import chi2, gamma
 
 import surpyval as sp
+from surpyval.tests._helpers import PAST_TESTED
 from surpyval.tests.conformance.registry import CASE_BY_NAME
 
 NO_MAXIMUM = "No finite maximum: the Beta4 likelihood is unbounded"
@@ -431,7 +432,8 @@ def test_an_interval_on_an_end_stops_at_the_extreme_observation():
             warnings.simplefilter("always")
             got = model.param_cb(end, alpha_ci=0.05, method="lr")
         assert got[inner] == extreme
-        edge = f"on '{end}' is the edge of its space, {extreme}:"
+        which = "smallest" if end == "a" else "largest"
+        edge = f"on '{end}' is the {which} observation, {extreme:.6g}:"
         (said,) = [str(w.message) for w in rec if edge in str(w.message)]
         assert (
             "The likelihood is unbounded where an end of the support meets "
@@ -607,7 +609,12 @@ def _side(model, name, bound, alpha_ci):
             name, alpha_ci=alpha_ci, bound=bound, method="lr"
         )
     said = [str(w.message) for w in rec]
-    return got, [s for s in said if not re.match(_GENERAL, s)]
+    return got, [s for s in said if not _said_by_all(s)]
+
+
+def _said_by_all(message):
+    """The general warning, and that of a level past 99%."""
+    return bool(re.match(_GENERAL, message)) or PAST_TESTED in message
 
 
 def test_the_other_parameters_warn_where_the_region_reaches_an_observation():
@@ -703,3 +710,72 @@ def test_interval_censored_data_are_not_called_unbounded():
         _, said = _side(model, name, bound, 0.1)
         assert len(said) == 1 and "rose above the fitted" in said[0]
         assert "unbounded" not in said[0]
+
+
+@pytest.mark.parametrize(
+    "seed, p, q, n, alpha_ci, want",
+    [
+        (9, 4, 6, 100, 0.01, 1.384630),
+        (10, 3, 2, 100, 0.01, 1.027444),
+        (33, 4, 6, 100, 0.05, 1.502122),
+        (53, 6, 6, 60, 0.01, 1.235692),
+    ],
+)
+def test_a_search_does_not_step_over_the_ridge(seed, p, q, n, alpha_ci, want):
+    # The lower end on beta, where the least deviance with beta held is the
+    # critical value (0.34's too). With the ends free to come as near an
+    # observation as doubles go, the walk of beta stepped to the fits there,
+    # another piece of the region or none of it: 0.495 on the first, with no
+    # warning, and 0 on the others.
+    model, _ = _fit(x=np.random.default_rng([33, seed]).beta(p, q, n))
+    got, said = _side(model, "beta", "lower", alpha_ci / 2)
+    assert got == pytest.approx(want, rel=1e-5) and said == []
+
+
+def test_a_region_that_reaches_an_observation_is_said_so_on_every_bound():
+    # The profile of a peaks at 3.828, below the 95% critical value of 3.841,
+    # and falls without limit from there; at the last double before the
+    # smallest observation it is still above the fit.
+    x = 100 + 10 * np.random.default_rng([99, 8]).beta(1.5, 3, 200)
+    model, _ = _fit(x=x)
+    says = "observation, where the Beta4 likelihood is unbounded"
+    calls = [
+        lambda: model.param_cb("alpha", method="lr"),
+        lambda: model.param_cb("beta", method="lr"),
+        lambda: model.quantile_cb(0.1, method="lr"),
+        lambda: model.mean_cb(method="lr"),
+    ]
+    for call in calls:
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            got = np.ravel(call())
+        assert np.all(np.isfinite(got)) and got[0] > 0
+        assert [w for w in rec if says in str(w.message)]
+    got, said = _side(model, "a", "upper", 0.025)
+    assert got == x.min() and "is the smallest observation" in said[0]
+    # (at 80%, a critical value of 1.642, the region ends before it)
+    got, said = _side(model, "a", "upper", 0.1)
+    assert got < x.min() and said == []
+
+
+def test_a_bound_is_that_of_the_limit_the_best_fits_run_off_to():
+    # With b held near this bound the best a is at minus infinity, a
+    # reflected gamma: the shapes that doubles allow stop short of it, and
+    # the side was open.
+    from scipy.stats import gamma
+
+    x = np.random.default_rng([33, 5]).beta(6, 6, 60)
+    model, _ = _fit(x=x)
+    got, _ = _side(model, "b", "upper", 0.1)
+    least = minimize(
+        lambda v: -np.sum(
+            gamma.logpdf(got - x, np.exp(v[0]), scale=np.exp(v[1]))
+        ),
+        [np.log(((got - x.mean()) / x.std()) ** 2), -6.0],
+        method="Nelder-Mead",
+        options=dict(xatol=1e-10, fatol=1e-11, maxiter=20000),
+    )
+    assert got == pytest.approx(22.6873, rel=1e-5)
+    assert 2 * (least.fun - model.neg_ll()) == pytest.approx(
+        1.642374, abs=1e-5
+    )
