@@ -940,6 +940,7 @@ def coverage_check(
     """``Parametric.coverage_check`` and
     ``ParametricRegressionModel.coverage_check`` (see their docstrings):
     ``Z`` is the regression's covariate row."""
+    on = {"R": "sf", "F": "ff"}.get(on, on)
     check_option("on", on, ON)
     check_option("bound", bound, BOUNDS)
     check_alpha_ci(alpha_ci)
