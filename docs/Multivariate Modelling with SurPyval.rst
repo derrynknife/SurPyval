@@ -750,7 +750,10 @@ in a thin layer at the end of its range), the first pass of the
 quadrature shows it, and the row is integrated again with panels about
 its peak: Gaussian vines with a partial correlation within ``1e-3`` to
 ``1e-9`` of 1 (Kendall's tau 0.97 to 0.99997) next to two censored
-series are within ``2e-8`` of the exact. For other families next to a
+series are within ``2e-8`` of the exact on ordinary rows, and within
+``1e-6`` on rows whose log-likelihood is below -100. Clayton vines that
+are a multivariate Clayton copula are within ``5e-10`` of it to a
+Kendall's tau of 0.9999. For any other vine next to a
 nearly degenerate pair-copula there is no exact reference, only the
 agreement of the two orders of nesting, which bounds neither: within
 ``4e-8`` to a Kendall's tau of 0.995, up to 0.2 apart at 0.999. Beyond
