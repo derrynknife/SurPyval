@@ -7,7 +7,12 @@ import numpy as np
 import pytest
 from scipy.special import gammaln
 
-from surpyval.recurrent import ChangePoint, CoxLewis, RayleighDefects
+from surpyval.recurrent import (
+    ChangePoint,
+    CoxLewis,
+    RayleighDefects,
+    YamadaDelayedS,
+)
 
 
 def _counts(tau, counts):
@@ -74,3 +79,41 @@ def test_the_grid_has_the_likelihood_of_the_model():
         _cox_lewis(edges, 21.2, counts, *params), abs=1e-9
     )
     assert value < model.log_likelihood
+
+
+@pytest.mark.parametrize(
+    "base, tau, edges, counts, better, peak, before",
+    [
+        (
+            CoxLewis,
+            35.583106,
+            [0, 20, 35.583106, 40, 60],
+            [14, 6, 1, 1],
+            (0.0098, -0.0373, 0.3846),
+            -6.5066,
+            -6.5972,
+        ),
+        (
+            YamadaDelayedS,
+            447.898402,
+            [0, 200, 400, 447.898402, 600],
+            [7, 15, 1, 3],
+            (43.83, 0.003926, 0.3991),
+            -7.6925,
+            -9.1898,
+        ),
+    ],
+)
+def test_the_higher_peak_is_not_lost_again(
+    base, tau, edges, counts, better, peak, before
+):
+    # The grid had the higher peak, and the fit from there followed the
+    # least-squares curve back to the lower one (at ``before``).
+    model = ChangePoint(base, tau=tau).fit(
+        [list(pair) for pair in zip(edges[:-1], edges[1:])],
+        c=[2] * 4,
+        n=counts,
+    )
+    assert peak > before + 0.05
+    assert model.log_likelihood == pytest.approx(peak, abs=1e-3)
+    np.testing.assert_allclose(model.params, better, rtol=2e-2)

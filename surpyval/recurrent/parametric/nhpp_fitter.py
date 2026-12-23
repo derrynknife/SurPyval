@@ -284,18 +284,14 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             res = minimize(fun, to_search(np.asarray(start, dtype=float)))
             if how == "MLE":
                 res = minimize(search_ll, res.x / units, method="Nelder-Mead")
-                if not res.fun < 1e300:
-                    # The least-squares curve can be one under which the
-                    # failures cannot happen (it levels off before the last
-                    # of them): the likelihood is then searched from the
-                    # start itself
+                # The least-squares curve can be one under which the failures
+                # cannot happen (it levels off before the last of them), or
+                # near a lower peak than the start is: where the search
+                # ends below its start, it is run from there
+                begin = to_search(np.asarray(start, dtype=float)) / units
+                if not res.fun < 1e300 or search_ll(begin) < res.fun - 1e-6:
                     res = better_result(
-                        res,
-                        minimize(
-                            search_ll,
-                            to_search(np.asarray(start, dtype=float)) / units,
-                            method="Nelder-Mead",
-                        ),
+                        res, minimize(search_ll, begin, method="Nelder-Mead")
                     )
             elif not res.success:
                 # BFGS's finite-difference gradient can stop it at the
