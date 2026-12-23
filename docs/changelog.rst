@@ -969,6 +969,11 @@ v0.35 (unreleased)
   Fréchet limit (#2043).** It said "No finite maximum" of some data that have
   one, with a log-likelihood up to 0.1 below it. The search now goes on, and
   says "No finite maximum" only where none is found.
+- **Clayton, Gumbel and Joe copulas that end at independence have joint Wald
+  bounds (#2043).** ``cb`` holds ``theta`` there and gives the independence
+  copula's bound, with a warning that it takes the lives as independent and is
+  too narrow where they are not. In 0.34 it was, for most, a number with no
+  meaning. ``theta`` and Kendall's tau have no Wald bound there.
 
 v0.34 (22 December 2026)
 ------------------------
