@@ -48,6 +48,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, hessian
+from scipy.optimize import minimize
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -850,6 +851,10 @@ def _check_estimable(kinds: RowKinds, n: npt.NDArray) -> None:
 # -- the model ----------------------------------------------------------------
 
 
+class _InRegion(Exception):
+    """A search has found a point of the likelihood region."""
+
+
 class ZeroInflatedModel(DistributionalRegressionModel):
     r"""
     A fitted zero-inflated regression (:func:`ZeroInflated`).
@@ -1091,6 +1096,148 @@ class ZeroInflatedModel(DistributionalRegressionModel):
                 [self._latency_call("qf", u.reshape(-1), row) for row in rows]
             )
         return self._latency_call("qf", u, Z)
+
+    def _quantile_cb_rows(
+        self,
+        probs: npt.NDArray,
+        rows: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        *args: Any,
+        **kwargs: Any,
+    ) -> npt.NDArray:
+        """``quantile_cb``'s bounds (see the regressions' own). With
+        ``method="lr"`` the lower bound is 0 wherever the likelihood
+        region holds a share of zeros of ``p`` or more at the row
+        (:meth:`_zeros_reach`), as the quantile is 0 there. That side is
+        not searched (as the share rises to ``p`` the quantile falls to 0
+        ever more steeply, and a search stops short, #2082), and the other
+        is the one-sided bound at the same critical value."""
+        from surpyval._likelihood_ratio.check import bound_as_asked
+        from surpyval._likelihood_ratio.search import (
+            critical_value,
+            signed_side,
+        )
+        from surpyval.univariate.parametric._bound_check import function_advice
+
+        from .._likelihood_ratio import lr_search
+
+        sup = super()._quantile_cb_rows
+        side_alpha, side = signed_side(alpha_ci, bound)
+        zero = onp.zeros(probs.size, dtype=bool)
+        if method == "lr" and side != "upper":
+            search = lr_search(self, reported=False)
+            rows_c = onp.asarray(self._centred(rows, search.center), float)
+            crit = critical_value(side_alpha, side)
+            for i in range(probs.size):
+                zero[i] = self._zeros_reach(
+                    search, rows_c[i], float(probs[i]), crit
+                )
+        if not zero.any():
+            return sup(probs, rows, alpha_ci, bound, method, *args, **kwargs)
+        two = side == "two-sided"
+        out = onp.zeros((probs.size, 2) if two else probs.size)
+        instead = function_advice(
+            self, "quantile", probs, alpha_ci, bound, rows
+        )
+        with bound_as_asked(bound, instead, alpha_ci):
+            if not zero.all():
+                out[~zero] = sup(
+                    probs[~zero],
+                    rows[~zero],
+                    side_alpha,
+                    side,
+                    method,
+                    *args,
+                    **kwargs,
+                )
+            if two:
+                out[zero, 1] = sup(
+                    probs[zero],
+                    rows[zero],
+                    side_alpha / 2,
+                    "upper",
+                    method,
+                    *args,
+                    **kwargs,
+                )
+        return out
+
+    def _zeros_reach(
+        self, search: Any, row: npt.NDArray, p: float, crit: float
+    ) -> bool:
+        """Whether the likelihood region of ``search`` at ``crit`` holds
+        parameters whose ``f0`` at the covariate ``row`` (centred as the
+        search's are) is ``p`` or more: whether the fit with ``f0`` held
+        at ``p`` there lowers the log-likelihood by at most ``crit / 2``.
+
+        On the scale of its link ``f0`` at the row is linear in the
+        parameters, so the held fit is a search over the directions that
+        leave it as it is. It starts from the point the covariance gives,
+        and stops at the first point in the region: that shows the answer.
+        Where none is found the answer is no, and the bound is searched
+        for as any other is."""
+        params = onp.asarray(search.params, dtype=float)
+        free = search._free()
+        link, at = self.incidence_link, self.k_dist - 1
+        eta = float(_links.link(link, params[at]))
+
+        def theta_of(step: npt.NDArray) -> npt.NDArray:
+            theta = params.copy()
+            theta[free] += step
+            if at in free:
+                moved = eta + step[free.index(at)]
+                theta[at] = _links.inverse(link, moved)
+            return theta
+
+        def value(theta: npt.NDArray) -> float:
+            out = self._link_value(INCIDENCE, row.reshape(1, -1), theta)
+            return float(onp.ravel(onp.asarray(out, dtype=float))[0])
+
+        need = float(_links.link(link, p)) - value(params)
+        if not need > 0:
+            return bool(need <= 0)
+        # The slope of f0's link at the row in each parameter, f0 itself
+        # on its link's scale, and the covariance on those scales.
+        unit = onp.eye(len(free))
+        slope = onp.array([value(theta_of(u)) for u in unit]) - value(params)
+        scale = onp.ones(len(free))
+        if at in free:
+            scale[free.index(at)] = grad(lambda v: _links.link(link, v))(
+                params[at]
+            )
+        root = unit
+        if search.hess_inv is not None:
+            cov = search.hess_inv[onp.ix_(free, free)]
+            try:
+                root = onp.linalg.cholesky(cov * onp.outer(scale, scale))
+            except onp.linalg.LinAlgError:
+                pass
+        along = root.T @ slope
+        size = float(along @ along)
+        if not (onp.isfinite(size) and size > 0):
+            return False
+        start = root @ along * need / size
+        # (the directions at right angles to ``along`` leave f0 as it is)
+        others = root @ onp.linalg.svd(along.reshape(1, -1))[2][1:].T
+        least = search.neg_ll(params)
+
+        def drop(v: npt.NDArray) -> float:
+            with ignoring_warnings(), onp.errstate(all="ignore"):
+                worse = search.neg_ll(theta_of(start + others @ v)) - least
+            if 2.0 * worse <= crit:
+                raise _InRegion
+            return worse if onp.isfinite(worse) else 1e15
+
+        v0 = onp.zeros(others.shape[1])
+        try:
+            drop(v0)
+            if v0.size:
+                minimize(drop, v0, method="BFGS")
+        except _InRegion:
+            return True
+        return False
 
     def mean(self, Z: Any, *, susceptible: bool = False) -> Any:
         """
