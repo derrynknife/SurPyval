@@ -203,6 +203,71 @@ def test_the_log_of_a_q_that_is_small_for_its_shape(a, x, log_q, d_log_q_dx):
     assert slope == pytest.approx(d_log_q_dx, rel=1e-12)
 
 
+@pytest.mark.parametrize(
+    "a, x, d_log_q",
+    [
+        # mpmath, 400 digits
+        (9e-9, 0.1, 111111110.59925835),
+        (1e-12, 0.5, 1000000000000.5241),
+        (1e-14, 0.1, 99999999999999.488),
+        (1e-14, 1, 100000000000001.02),
+        (1e-16, 1e-20, 9999999999999977.5),
+        (1e-30, 0.99, 9.9999999999999992e29),
+        (1e-300, 1e-3, 9.9999999999999997e299),
+    ],
+)
+def test_the_shape_derivative_of_log_q_at_a_shape_next_to_0(a, x, d_log_q):
+    # Through 1 - P, which is 0 to rounding there: 2 to 7% off at a shape of
+    # 1e-14, and nan or 0 from 1e-16 down (#2043)
+    slope = grad(gammainccln, 0)
+    assert slope(a, x) == pytest.approx(d_log_q, rel=2e-15)
+    # (and among rows of ordinary shapes)
+    many = grad(lambda v: anp.sum(gammainccln(v, x)))(np.array([a, 0.7]))
+    assert many[0] == slope(a, x) and many[1] == slope(0.7, x)
+
+
+@pytest.mark.parametrize(
+    "a, x, in_shape, mixed",
+    [
+        # mpmath, 80 digits
+        (1e-12, 0.5, -1.0e24, 1.386994301377821),
+        (1e-7, 0.3, -100000000000001.31, 2.196637481276756),
+        (2.05e-7, 0.5, -23795359904819.973, 1.3869942231636367),
+        (1e-5, 2.0, -10000000001.585051, 0.40366458770777454),
+        (1e-3, 1e-6, -999986.27584122838, 502480.73274905855),
+        (1e-3, 0.8, -1000001.48715021, 0.91177350703883035),
+        (0.05, 30.0, -401.53142772049211, 0.032346000384522168),
+    ],
+)
+def test_the_second_shape_derivatives_of_log_q_at_a_small_shape(
+    a, x, in_shape, mixed
+):
+    # Differences with a step of 1e-7 or more: nan below 2e-7, and 1.2e14
+    # for -2.4e13 at 2.05e-7 (#2043)
+    first = grad(gammainccln, 0)
+    assert grad(first, 0)(a, x) == pytest.approx(in_shape, rel=1e-14)
+    assert grad(first, 1)(a, x) == pytest.approx(mixed, rel=1e-13)
+    # (and among rows of ordinary shapes)
+    many = grad(lambda v: anp.sum(first(v[0], x) + first(v[1], x)))
+    assert many(np.array([a, 0.7]))[0] == grad(first, 0)(a, x)
+
+
+@pytest.mark.parametrize(
+    "shape, curvature", [(1e-3, 1.5431496463789), (1e-5, 1.5425629679743)]
+)
+def test_a_truncated_gammas_curvature_at_a_small_shape(shape, curvature):
+    # What is left of the density's 10 / shape^2 when the truncation's are
+    # taken from it (mpmath): the differences left 1.42 at 1e-3, and a
+    # variance of the shape from 0.3 to 2.4 times its own, with no warning
+    x = [10.4, 18.0, 10.8, 7.5, 7.6, 7.3, 9.2, 14.4, 25.0, 8.1]
+    data = Gamma.fit(x, tl=6.5).surv_data
+
+    def neg_ll(a):
+        return Gamma._neg_ll_func(data, a, 0.124, 0.0, 0.0, 1.0)
+
+    assert grad(grad(neg_ll))(shape) == pytest.approx(curvature, abs=1e-5)
+
+
 def test_a_truncated_gammas_likelihood_is_level_as_its_shape_falls_to_0():
     # exp(-beta x) / x over E1(beta tl) in the limit
     model = Gamma.fit([10.4, 18.0, 10.8, 7.5, 7.6, 7.3, 9.2, 14.4], tl=6.9)

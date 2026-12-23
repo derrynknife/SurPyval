@@ -44,6 +44,7 @@ import numpy.typing as npt
 import pandas as pd
 from autograd import hessian, jacobian
 from scipy import optimize, stats
+from scipy.special import xlog1py, xlogy
 
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
@@ -62,7 +63,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: What a growth model's fit says when given a SurpyvalData.
 _COUNTS_NOT_ROWS = (
@@ -590,7 +591,16 @@ class DiscreteGrowthModel(SerialisableMixin):
         above one half is the other side's at ``1 - alpha_ci``
         (``signed_side``)."""
         level, side = signed_side(alpha_ci, bound)
-        out = self._lr(where, float(r_hat), critical_value(level, side))
+        crit = critical_value(level, side)
+        out = self._lr(where, float(r_hat), crit)
+        if crit > 0 and isinstance(
+            self._fitter, (GompertzGrowth_, ModifiedGompertzGrowth_)
+        ):
+            curve = self.__dict__.get("_lr_curve")
+            if curve is None:
+                curve = _GompertzCurve(self)
+                self.__dict__["_lr_curve"] = curve
+            out = curve.further(where, out, crit)
         return out[::-1] if side != bound else out
 
     def _bootstrap(
@@ -803,6 +813,8 @@ class DiscreteGrowthModel(SerialisableMixin):
 
         from surpyval import plotting
 
+        check_alpha_ci(alpha_ci)
+
         if ax is None:
             _, ax = plt.subplots()
         plotting.style_axes(ax)
@@ -850,6 +862,308 @@ class DiscreteGrowthModel(SerialisableMixin):
         lines.append(f"Stages : {len(self.data)}")
         lines.append(f"Next   : {self.next_reliability():.6g}")
         return "\n".join(lines)
+
+
+class _GompertzCurve:
+    """The likelihood-ratio region of a Gompertz (or modified Gompertz)
+    fit, searched in the curve's own terms, for the bounds on a stage's
+    reliability.
+
+    The model's profile is searched on the logits of ``b`` and ``c``, which
+    do not move from an estimate at 0 or 1, as these curves' often are: an
+    upper bound was 0.0117 at 80%, 95% and 99% alike, where the region
+    reaches 0.050, 0.133 and 0.224. And near 0 the curve hardly depends on
+    ``b`` and ``c`` apart. Here the curve is
+
+        R(s) = floor + (top - floor) exp(-exp(lag) c ** (s - s_1)),
+
+    ``lag`` being how far below the top it is at the first stage ``s_1``
+    (``log(-log(b) c ** s_1)``), ``top = a + d`` and ``floor = d`` (0 for
+    :class:`GompertzGrowth`). At a ``lag`` and a ``c`` it is linear in
+    ``floor`` and ``top``, in which the binomial log-likelihood is concave,
+    so the best curve there is one easy search, and a grid of the two gives
+    the starts. Its last starts
+    are steps with one stage part of the way up, which the wider grids step
+    over."""
+
+    LAGS = (-6.0, -3.0, -1.5, -0.5, 0.5, 1.5, 3.0, 6.0)
+    PACES = (0.001, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.97)
+    EDGE = 1e-9
+    #: How fast (``-log(c)``) a curve is that rises between two stages.
+    JUMPS = (0.7, 1.5, 3.0, 6.0)
+    #: How far a stage part of the way up a step has risen, and the step's
+    #: speed.
+    PARTS = (0.2, 0.5, 0.8)
+    STEP = 9.0
+    FARTHEST = 200.0
+    TRIES = 20
+
+    def __init__(self, model: DiscreteGrowthModel) -> None:
+        data = model._d
+        self.succ, self.fail = data.succ, data.failures
+        self.stage = np.asarray(data.stage, dtype=float)
+        self.first = float(self.stage.min())
+        self.lifted = isinstance(model._fitter, ModifiedGompertzGrowth_)
+        self.best = model.log_likelihood
+        a, b, c = (float(p) for p in model.params[:3])
+        floor = float(model.params[3]) if self.lifted else 0.0
+        self.box = [(0.0, 1.0 if self.lifted else 0.0), (0.0, 1.0)]
+        self.box += [(-self.FARTHEST, self.FARTHEST)]
+        self.box += [(self.EDGE, 1 - self.EDGE)]
+        with np.errstate(all="ignore"):
+            lag = np.nan_to_num(np.log(-np.log(b)) + self.first * np.log(c))
+        self.fit = np.clip(
+            np.array([floor, a + floor, lag, c]), *np.array(self.box).T
+        )
+        #: The best curve at each node of the grid and its deviance.
+        self.nodes: list[tuple[float, np.ndarray]] = []
+        with np.errstate(all="ignore"), ignoring_warnings():
+            slow = [(lag, c) for lag in self.LAGS for c in self.PACES]
+            halfway = np.linspace(self.first - 0.5, self.stage.max() + 0.5, 8)
+            fast = [
+                ((at - self.first) * jump, np.exp(-jump))
+                for at in halfway
+                for jump in self.JUMPS
+            ]
+            steps = [
+                (np.log(-np.log(part)) + (at - self.first) * self.STEP,)
+                + (np.exp(-self.STEP),)
+                for at in np.unique(self.stage)
+                for part in self.PARTS
+            ]
+            for lag, c in slow + fast + steps:
+                q = self._node(lag, float(c))
+                self.nodes.append((self.deviance(q), q))
+
+    def curve(self, q: np.ndarray, s: Any) -> tuple[Any, np.ndarray]:
+        """The reliability at the stages ``s`` and its derivatives by
+        ``q = (floor, top, lag, c)`` (on a last axis)."""
+        floor, top, lag, c = q
+        ahead = np.asarray(s, dtype=float) - self.first
+        fall = np.exp(lag + ahead * np.log(c))
+        up = np.exp(-fall)
+        span = top - floor
+        slopes = np.empty((*up.shape, 4))
+        slopes[..., 0] = 1 - up
+        slopes[..., 1] = up
+        slopes[..., 2] = -span * np.where(up > 0, up * fall, 0.0)
+        slopes[..., 3] = slopes[..., 2] * ahead / c
+        return floor + span * up, slopes
+
+    def ll(self, q: np.ndarray) -> tuple[float, np.ndarray]:
+        """The log-likelihood at ``q`` and its gradient."""
+        r, slopes = self.curve(q, self.stage)
+        up, d_up = self._log(r, self.succ)
+        down, d_down = self._log(1 - r, self.fail)
+        value = np.sum(self.succ * up + self.fail * down)
+        slope = self.succ * d_up - self.fail * d_down
+        return float(value), slope @ slopes
+
+    def _log(self, r: np.ndarray, seen: np.ndarray) -> tuple:
+        """``log(r)`` and its slope, carried on as its second-order
+        expansion below a thousandth of the share ``seen``: a search that
+        steps to a reliability of 0 or 1 finds its way back."""
+        t = 1e-3 * np.maximum(seen, 1) / (self.succ + self.fail)
+        x = np.maximum(r, t)
+        gap = np.minimum(r - t, 0.0) / t
+        return np.log(x) + gap - gap**2 / 2, (1 - gap) / x
+
+    def deviance(self, q: np.ndarray) -> float:
+        """The deviance at ``q``, by the likelihood itself."""
+        r = self.curve(q, self.stage)[0]
+        ll = float(np.sum(xlogy(self.succ, r) + xlog1py(self.fail, -r)))
+        return 2 * (self.best - ll) if np.isfinite(ll) else np.inf
+
+    def _node(self, lag: float, c: float) -> np.ndarray:
+        """The best curve with this ``lag`` and ``c``."""
+
+        def full(v: np.ndarray) -> np.ndarray:
+            return np.array([v[0], v[1], lag, c])
+
+        observed = self.succ / (self.succ + self.fail)
+        start = [0.5 * observed.min() if self.lifted else 0.0, 0.0]
+        start[1] = min(0.99, observed.max() + 0.01)
+        res = optimize.minimize(
+            lambda v: -self.ll(full(v))[0],
+            start,
+            jac=lambda v: -self.ll(full(v))[1][:2],
+            method="SLSQP",
+            bounds=self.box[:2],
+            constraints=[
+                {
+                    "type": "ineq",
+                    "fun": lambda v: v[1] - v[0],
+                    "jac": lambda v: np.array([-1.0, 1.0]),
+                }
+            ],
+            options={"ftol": 1e-9},
+        )
+        return full(res.x)
+
+    def _starts(self, stage: float, crit: float, sign: float) -> list:
+        """The fit, and of the nodes' own furthest curves inside the region
+        the peaks over the grid, the furthest three. (From a node's best
+        curve a search can go nowhere: where that is flat, neither ``lag``
+        nor ``c`` changes it.)"""
+        slow = len(self.LAGS) * len(self.PACES)
+        fast = slow + 8 * len(self.JUMPS)
+        grids = (
+            (self.nodes[:slow], (len(self.LAGS), len(self.PACES))),
+            (self.nodes[slow:fast], (-1, len(self.JUMPS))),
+            (self.nodes[fast:], (-1, len(self.PARTS))),
+        )
+        peaks = []
+        for nodes, shape in grids:
+            found = [
+                (
+                    self._furthest(q, stage, crit, sign, 2)
+                    if dev < crit
+                    else (-np.inf, q)
+                )
+                for dev, q in nodes
+            ]
+            far = np.reshape([value for value, _ in found], shape)
+            padded = np.pad(far, 1, constant_values=-np.inf)
+            for k, (value, q) in enumerate(found):
+                i, j = np.unravel_index(k, far.shape)
+                around = padded[i : i + 3, j : j + 3]
+                if np.isfinite(value) and value >= np.max(around) - 1e-12:
+                    peaks.append((value, q))
+        peaks.sort(key=lambda peak: -peak[0])
+        return [self.fit, *(q for _, q in peaks[:3])]
+
+    def _furthest(
+        self,
+        start: np.ndarray,
+        stage: float,
+        crit: float,
+        sign: float,
+        free: int = 4,
+    ) -> tuple[float, np.ndarray]:
+        """The furthest reliability at ``stage`` towards ``sign`` (times
+        ``sign``) in the region at ``crit`` that a search from ``start``
+        over the first ``free`` of ``q`` finds, and where: sequential
+        quadratic programming with exact gradients, gone on with from
+        where it stops for as long as that moves out. ``-inf`` where the
+        start is outside the region."""
+        held = start[free:]
+        box = np.array(self.box[:free]).T
+
+        def full(v: np.ndarray) -> np.ndarray:
+            return np.append(v, held)
+
+        def value(v: np.ndarray) -> float:
+            return sign * float(self.curve(full(v), stage)[0])
+
+        def allowed(v: np.ndarray) -> bool:
+            return v[1] >= v[0] and self.deviance(full(v)) <= crit
+
+        level = np.array([-1.0, 1.0, 0.0, 0.0])[:free]
+        holds = [
+            {
+                "type": "ineq",
+                "fun": lambda v: crit - 2 * (self.best - self.ll(full(v))[0]),
+                "jac": lambda v: 2 * self.ll(full(v))[1][:free],
+            },
+            {
+                "type": "ineq",
+                "fun": lambda v: v[1] - v[0],
+                "jac": lambda v: level,
+            },
+        ]
+        v = start[:free]
+        if not allowed(v):
+            return -np.inf, start
+        for _ in range(self.TRIES):
+            to = optimize.minimize(
+                lambda v: -value(v),
+                v,
+                jac=lambda v: -sign * self.curve(full(v), stage)[1][:free],
+                method="SLSQP",
+                bounds=self.box[:free],
+                constraints=holds,
+                options={"ftol": 1e-12, "maxiter": 50},
+            ).x
+            if not np.all(np.isfinite(to)):
+                break
+            to = np.clip(to, *box)
+            if not allowed(to):
+                # (back along the line to the start, which is inside)
+                low, high = 0.0, 1.0
+                for _ in range(40):
+                    mid = 0.5 * (low + high)
+                    if allowed(v + mid * (to - v)):
+                        low = mid
+                    else:
+                        high = mid
+                to = v + low * (to - v)
+            gain = value(to) - value(v)
+            if gain > 0:
+                v = to
+            if free == 2 or not gain > 1e-8:
+                break
+        return value(v), full(v)
+
+    def _nested(
+        self,
+        q: np.ndarray,
+        reached: float,
+        stage: float,
+        crit: float,
+        sign: float,
+    ) -> float:
+        """The furthest reliability (times ``sign``) that a simplex search
+        over ``lag`` and ``c`` from ``q`` finds, the best curve and then the
+        furthest worked out at each: it follows the region's curved edge,
+        along which a search over all four can stop. ``reached`` where that
+        is no further."""
+
+        def loss(v: np.ndarray) -> float:
+            lag, c = v[0], float(_expit(v[1]))
+            if not abs(lag) <= self.FARTHEST:
+                return np.inf
+            node = self._node(lag, np.clip(c, self.EDGE, 1 - self.EDGE))
+            return -self._furthest(node, stage, crit, sign, 2)[0]
+
+        v = np.array([q[2], float(_logit(q[3]))])
+        best = -reached
+        for size in (0.5, 0.1):
+            res = optimize.minimize(
+                loss,
+                v,
+                method="Nelder-Mead",
+                options={
+                    "initial_simplex": v
+                    + size * np.array([[0, 0], [1, 0], [0, 1]]),
+                    "xatol": 1e-4,
+                    "fatol": 1e-8,
+                    "maxfev": 80,
+                },
+            )
+            gain = best - float(res.fun)
+            v, best = res.x, min(best, float(res.fun))
+            if not gain > 1e-7:
+                break
+        return -best
+
+    def further(self, stage: float, out: np.ndarray, crit: float) -> Any:
+        """``out``, the bounds on the reliability at ``stage``, each
+        replaced by the furthest point of the region beyond it that a
+        search from one of ``_starts`` finds; none gets nearer."""
+        found = np.array(out, dtype=float)
+        # (a step outside the box, which the search clips, warns)
+        with np.errstate(all="ignore"), ignoring_warnings():
+            for side, sign in enumerate((-1.0, 1.0)):
+                ends = [
+                    self._furthest(start, stage, crit, sign)
+                    for start in self._starts(stage, crit, sign)
+                ]
+                far, q = max(ends, key=lambda end: end[0])
+                if np.isfinite(far):
+                    far = self._nested(q, far, stage, crit, sign)
+                if far - sign * found[side] > 1e-7:
+                    found[side] = sign * far
+        return found
 
 
 def _growth_region(model: DiscreteGrowthModel) -> Any:
@@ -993,6 +1307,11 @@ class _GrowthFitter:
 
     def _starts(self, data: _Data) -> list[np.ndarray]:
         raise NotImplementedError
+
+    def _other_peaks(self, data: _Data) -> list[np.ndarray]:
+        """Starts at the peaks of the likelihood that ``_starts`` can miss
+        (none where it has one peak)."""
+        return []
 
     # Profile: the parameters with R(s) = r, from the other coordinates.
     def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
@@ -1199,13 +1518,23 @@ class _GrowthFitter:
         return np.asarray(best.x)
 
     def _fit_mle(self, data: _Data) -> tuple[np.ndarray, np.ndarray]:
-        u = self._minimise(
-            lambda x: float(self._nll_u(x, data)), self._starts(data)
-        )
-        params = np.asarray(self._to_params(u, data), dtype=float)
-        info = np.asarray(
-            hessian(lambda p: self._nll_params(p, data))(params), dtype=float
-        )
+        def nll(u: np.ndarray) -> float:
+            return float(self._nll_u(u, data))
+
+        u = self._minimise(nll, self._starts(data))
+        others = self._other_peaks(data)
+        if others:
+            with np.errstate(all="ignore"):
+                found = min((_nelder_mead(nll, v) for v in others), key=nll)
+                if nll(found) < nll(u) - _BETTER:
+                    u = self._minimise(nll, [found, u])
+        # (at an edge the derivatives overflow: ``_inverse`` says so)
+        with np.errstate(all="ignore"):
+            params = np.asarray(self._to_params(u, data), dtype=float)
+            info = np.asarray(
+                hessian(lambda p: self._nll_params(p, data))(params),
+                dtype=float,
+            )
         cov = _inverse(info, self.name)
         return params, cov
 
@@ -1318,6 +1647,83 @@ class _GrowthFitter:
                 d[i] = sign * 0.5
                 steps.append(d)
         return steps
+
+
+#: How much greater the log-likelihood at another peak must be for a fit to
+#: move there.
+_BETTER = 1e-6
+
+
+def _shape_u(rise: float, pace: float) -> tuple[float, float]:
+    """The logits of ``b`` and ``c`` from ``log(-log(b))`` and ``log(c)``,
+    exact where ``b`` is near 0."""
+    log_b = -np.exp(rise)
+    return (
+        float(log_b - np.log(-np.expm1(log_b))),
+        float(pace - np.log(-np.expm1(pace))),
+    )
+
+
+def _gompertz_peaks(data: _Data, lifted: bool) -> list[tuple]:
+    """The highest three peaks of the binomial likelihood of a Gompertz
+    curve (``lifted`` for the modified one) over a grid of when it rises and
+    how fast: ``(floor, top, log(-log(b)), log(c))`` at each.
+
+    At given ``b`` and ``c`` the curve is linear in its floor and top, so
+    the best two there are a few steps of weighted least squares, worked
+    out over the whole grid at once."""
+    succ, stage = data.succ, np.asarray(data.stage, dtype=float)
+    first, last = float(stage[0]), float(stage[-1])
+    gap = (last - first) / (len(stage) - 1)
+    # (the stage at which the curve has 1/e of its rise, and its speed)
+    middle = first + gap * np.arange(-4.0, len(stage) + 2.0, 0.125)
+    speed = np.geomspace(0.02, 12.0, 40) / gap
+    M, S = (g.ravel() for g in np.meshgrid(middle, speed, indexing="ij"))
+    with np.errstate(all="ignore"):
+        up = np.exp(
+            -np.exp(np.minimum(S[:, None] * (M[:, None] - stage), 700))
+        )
+    down = 1.0 - up if lifted else np.zeros_like(up)
+    share = succ / data.trials
+    r = np.full(up.shape, float(np.sum(succ) / np.sum(data.trials)))
+    best = np.full(M.size, -np.inf)
+    levels = np.zeros((M.size, 2))
+    with np.errstate(all="ignore"):
+        for _ in range(8):
+            spread = np.clip(r, 0.005, 0.995)
+            w = data.trials / (spread * (1.0 - spread))
+            dd, du, uu = ((w * v).sum(1) for v in (down**2, down * up, up**2))
+            d1, u1 = ((w * v * share).sum(1) for v in (down, up))
+            det = dd * uu - du**2
+            floor = (uu * d1 - du * u1) / det
+            top = (dd * u1 - du * d1) / det
+            alone = ~(floor > 0)
+            floor = np.where(alone, 0.0, floor)
+            top = np.where(alone, u1 / uu, top)
+            floor = np.clip(floor, 1e-9, 1.0 - 2e-9)
+            top = np.clip(np.nan_to_num(top), floor + 1e-9, 1.0 - 1e-9)
+            r = floor[:, None] * down + top[:, None] * up
+            ll = np.sum(xlogy(succ, r) + xlog1py(data.failures, -r), axis=1)
+            higher = ll > best
+            best[higher] = ll[higher]
+            levels[higher] = np.stack([floor, top], axis=1)[higher]
+    # (``b`` a double: its logarithm is above -700)
+    held = S * M <= np.log(700.0)
+    grid = np.where(held, best, -np.inf).reshape(middle.size, speed.size)
+    around = np.pad(grid, 1, constant_values=-np.inf)
+    ring = np.max(
+        [
+            around[1 + i : 1 + i + middle.size, 1 + j : 1 + j + speed.size]
+            for i in (-1, 0, 1)
+            for j in (-1, 0, 1)
+        ],
+        axis=0,
+    )
+    peaks = np.flatnonzero((grid >= ring) & np.isfinite(grid))
+    # (a level curve is as high at many places: one of them is enough)
+    _, once = np.unique(np.round(-grid.ravel()[peaks], 8), return_index=True)
+    peaks = peaks[once][:3]
+    return [(*levels[k], S[k] * M[k], -S[k]) for k in peaks]
 
 
 def _nelder_mead(f: Callable[[np.ndarray], float], u0: np.ndarray) -> Any:
@@ -1495,6 +1901,12 @@ class GompertzGrowth_(_GrowthFitter):
                     out.append(_logit(np.array([a, b, c])))
         return out
 
+    def _other_peaks(self, data: _Data) -> list[np.ndarray]:
+        return [
+            np.array([_logit(_inside(top)), *_shape_u(rise, pace)])
+            for _, top, rise, pace in _gompertz_peaks(data, False)
+        ]
+
     def _from_params(self, params: Any, data: _Data) -> np.ndarray:
         return _logit(_inside(np.asarray(params, dtype=float)))
 
@@ -1518,6 +1930,11 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
     cannot bend to). It climbs from :math:`d + a b` at stage 0 to the
     ceiling :math:`a + d`; ``b`` and ``c`` are in (0, 1), and ``d`` in
     [0, 1) with :math:`a + d \\le 1`. Fitted as :class:`GompertzGrowth`.
+
+    Where the data rise from one level to another between two stages, the
+    best curve is a step, which no ``b`` a computer can hold quite reaches:
+    the fit stops a little below its likelihood, and the likelihood-ratio
+    bounds, whose region is measured from the fit, can be too wide.
 
     Examples
     --------
@@ -1571,6 +1988,15 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
                             [_logit(a_frac), _logit(b), _logit(c), _logit(d)]
                         )
                     )
+        return out
+
+    def _other_peaks(self, data: _Data) -> list[np.ndarray]:
+        out = []
+        for floor, top, rise, pace in _gompertz_peaks(data, True):
+            a = _inside((top - floor) / (1.0 - floor))
+            out.append(
+                np.array([_logit(a), *_shape_u(rise, pace), _logit(floor)])
+            )
         return out
 
     def _from_params(self, params: Any, data: _Data) -> np.ndarray:
