@@ -700,3 +700,24 @@ def test_a_fit_by_the_power_law_is_refitted_from_far_from_it():
         )
     assert check.status == ["agrees", "inside"], check
     assert check.drop[1] == pytest.approx(2 * drop, abs=1e-3)
+
+
+def test_a_bound_short_of_the_far_peaks_end_is_not_confirmed(monkeypatch):
+    # The 95% region of sf(9.18) goes down to 0.0683, by members far from
+    # the power law. A bound of 0.10702, where those by the law end, was
+    # confirmed: a drop of 3.841, where the best member's is 2.114
+    x = [8.647, 9.142, 7.965, 7.824, 9.337, 4.147, 10.21, 3.933, 8.193]
+    x += [6.038, 3.104, 1.886, 7.135]
+    model = _expo_weibull(x)
+    member = (9.556035781238133, 14.540501671984138, 0.13321101704172142)
+    assert surv.ExpoWeibull.sf(9.18, *member) == pytest.approx(0.10702)
+    logs = np.log(max(x) / np.array(x))
+    power = len(x) / logs.sum()
+    law = -(np.log(power / np.array(x)) - power * logs).sum()
+    drop = 2 * (_expo_weibull_neg_ll(x, *member) - law)
+    _plant(monkeypatch, model, "sf", [0.10702])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        check = model.bound_check(9.18, on="sf", bound="lower", alpha_ci=0.025)
+    assert check.drop[0] == pytest.approx(drop, abs=1e-3)
+    assert check.status == ["short"], check
