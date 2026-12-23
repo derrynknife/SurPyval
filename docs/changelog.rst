@@ -419,6 +419,10 @@ v0.35 (unreleased)
   (#1963), and take about a twentieth of the time there. Where it runs past
   100,000 the lower bound on ``phi`` could be slightly short (by 1.7% on one
   campaign of 6 failures).
+- **An ExpoWeibull's likelihood-ratio bounds on a function reach the end of
+  their region next to the family's limits** (#2084). Near a Frechet
+  distribution or a power law they could stop short with no warning, by 0.1%
+  to 0.2%; on fits that had run off, which warned, by up to 18%.
 
 v0.34 (22 December 2026)
 ------------------------
