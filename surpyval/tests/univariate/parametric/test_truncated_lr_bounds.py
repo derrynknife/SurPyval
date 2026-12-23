@@ -337,6 +337,38 @@ def test_a_functions_bound_ends_before_a_gap_as_a_parameters_does():
         assert (2 * (least - model.neg_ll()) < crit) == inside
 
 
+def test_a_gap_whose_far_piece_the_outline_lacks_ends_a_bound():
+    # The search went to a mean of 1.2e31, in a piece that no profile meets.
+    # The least drop with the mean held is over 0.9396, the level's, from
+    # 83.97 on, and falls back only past 1e6
+    x = [58.16215, 56.35857, 39.68157, 43.74536, 36.1632, 45.26057, 67.12439]
+    x += [39.03016, 50.28548, 82.74124]
+    model = sp.BirnbaumSaunders.fit(x, tl=30.68639, tr=85.25757)
+    level = 0.33239008525300495
+    mean = np.ravel(model.mean_cb(alpha_ci=level, method="lr"))
+    np.testing.assert_allclose(mean, [39.93080, 83.96972], rtol=1e-5)
+
+
+def test_no_gap_is_claimed_where_the_likelihood_loses_its_digits():
+    # A piece left open where the doubles run out can go on to any value: a
+    # value past what the profiles met is not known to be rejected
+    look = RegionOutline(TwoPieces(), [0, 1])
+    crit = 3.841458820694124
+    far = (np.nan, 6 + np.sqrt(crit - 0.5))
+
+    def a(theta):
+        return theta[0]
+
+    assert look.function_before_a_gap(a, crit, far)[1] is not None
+    about = next(r for r in look.runs(crit) if r.w[0] < 0 < r.w[-1])
+    about.ends[0] = False
+    assert look.function_before_a_gap(a, crit, far) == (None, None)
+    about.ends[0] = True
+    # nor where the deviance is lost on the line of the value
+    look.deviance = lambda k, w, v: np.inf
+    assert not look._rejected_value(a, 2.5, crit)
+
+
 def test_a_function_that_stepped_over_a_gap_ends_before_it():
     look = RegionOutline(TwoPieces(), [0, 1])
     crit = 3.841458820694124

@@ -777,8 +777,10 @@ class RegionOutline:
         """As ``before_a_gap``, for the ``bounds`` on a function: for each
         side, the furthest value of the pieces whose values join the
         estimate's, where the bound is past it in a piece whose values do
-        not, and a value just past it is rejected wherever the function has
-        it (``_rejected_value``); else ``None``."""
+        not, or as far past it again as it is from the estimate, and a value
+        just past it is rejected wherever the function has it
+        (``_rejected_value``); else ``None``. A run that goes from one piece
+        to another between two of its points hides the gap from it."""
 
         def at(k: int, w: float, v: float) -> float:
             return psi(self.theta_of((w, v) if k == 0 else (v, w)))
@@ -786,11 +788,17 @@ class RegionOutline:
         centre = psi(self.theta)
         joined, apart = self._joined(self._spans(at, crit), centre, centre)
         out: list = [None, None]
+        if not joined or not all(all(s[2].ends) for s in joined):
+            # (a profile that ended inside the region, where the likelihood
+            # has lost its digits, can go on to any value)
+            return None, None
         for side, (sign, bound) in enumerate(zip((-1.0, 1.0), bounds)):
-            if np.isnan(bound) or not joined:
+            if np.isnan(bound):
                 continue
             end = max(sign * s[side] for s in joined)
-            if not any(sign * s[1 - side] > end for s in apart):
+            # (or so far past it that the outline can lack the piece)
+            far = sign * bound > end + abs(end - sign * centre)
+            if not far and not any(sign * s[1 - side] > end for s in apart):
                 continue
             closed = True
             for _, _, run, values in joined:
@@ -818,7 +826,8 @@ class RegionOutline:
         """Whether the deviance is above ``crit`` wherever the function
         ``psi`` is ``value``: at its least along that line, found at each of
         many values of either parameter as far as the profiles went, and
-        between the lowest of them."""
+        between the lowest of them. ``False`` where it is not known at one of
+        them."""
         nodes = []
         for k in (0, 1):
             met = [p[k != j] for j in (0, 1) for p in self.profiles()[j]]
@@ -829,7 +838,7 @@ class RegionOutline:
             steps = np.sinh(np.linspace(low, high, _LINE))
             at = self.u_hat[k] + self.sd[k] * steps
             nodes.append(np.unique(at))
-        met_it = False
+        met_it, self.lost = False, False
 
         def over(a: float, b: float) -> float:
             return psi(self.theta_of((a, b))) - value
@@ -854,7 +863,9 @@ class RegionOutline:
                 for at_j in np.flatnonzero(row[:-1] * row[1:] < 0):
                     j = int(at_j)
                     d = on_line(w, across[j], across[j + 1])
-                    if d <= crit:
+                    if not crit < d < np.inf:
+                        # (inside; or the likelihood has lost its digits
+                        # there, and shows nothing)
                         return False
                     found.append((d, i, j))
             met_it = met_it or bool(found)
@@ -874,7 +885,7 @@ class RegionOutline:
                 if best.fun <= crit:
                     return False
         # (a value met nowhere is not shown to be rejected)
-        return met_it
+        return met_it and not self.lost
 
     def _extreme(
         self,
