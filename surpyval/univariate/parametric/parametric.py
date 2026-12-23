@@ -89,6 +89,7 @@ from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
 from .probability_plotting import (
     adjust_heuristic,
+    check_heuristic,
     curve_plot_data,
     draw_probability_plot,
     probability_plot_data,
@@ -5801,10 +5802,13 @@ class Parametric(
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
         elif bootstrap:
             offered += ("bootstrap", "bca")
+        asked = canonical_bound_method(method, (*offered, "exact"))
         if _exact.offers(self) and (
-            # (asked for where it is not built, it is refused with why)
-            _exact.built_for(self, name)
-            or canonical_bound_method(method, ("exact",)) == "exact"
+            # (asked for where it is not built, or the data do not allow
+            # it, it is refused with why)
+            asked == "exact"
+            or _exact.built_for(self, name)
+            and (asked in offered or _exact.data_allow(self))
         ):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
@@ -7044,6 +7048,7 @@ class Parametric(
             and self._has_core_covariance()
             and self._no_maximum() is None
         ):
+            check_heuristic(heuristic)
             warn_past_tested(alpha_ci, method)
 
             def _cb_func(x_model: npt.NDArray) -> Any:
@@ -7206,6 +7211,7 @@ class Parametric(
             heuristic = adjust_heuristic(
                 self.data["c"], self.data["t"], heuristic
             )
+            check_heuristic(heuristic)
             if plot_bounds:
                 warn_past_tested(alpha_ci, method)
             d = self.get_plot_data(
