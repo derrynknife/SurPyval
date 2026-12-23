@@ -1011,8 +1011,18 @@ def test_a_hazard_that_falls_after_all_is_searched_as_before():
             )
 
 
-@pytest.mark.parametrize("name", ["WeibullPH", "LogNormalAFT", "WeibullPO"])
-def test_a_quantile_bound_uses_the_closed_form(name, monkeypatch):
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        sp.WeibullPH,
+        sp.LogNormalAFT,
+        sp.WeibullPO,
+        sp.AcceleratedLife(sp.Gamma, sp.life_models.Linear),
+        sp.LogNormalDistributional,
+    ],
+    ids=str,
+)
+def test_a_quantile_bound_uses_the_closed_form(fitter, monkeypatch):
     # The quantile of these is solved for, not searched, at each point the
     # bound tries, to the same bound.
     from surpyval.univariate.regression import _likelihood_ratio
@@ -1026,18 +1036,44 @@ def test_a_quantile_bound_uses_the_closed_form(name, monkeypatch):
 
     monkeypatch.setattr(_likelihood_ratio._HCrossing, "at", counted)
     rng = np.random.default_rng(0)
-    Z = rng.normal(size=(40, 1)).round(3)
+    Z = np.repeat([1.0, 1.5, 2.0, 2.5], 10)[:, None]
     x = (5 * rng.weibull(2, 40) * np.exp(-0.3 * Z[:, 0])).round(4)
 
     def bound():
-        model = getattr(sp, name).fit(x, Z)
-        return np.ravel(model.quantile_cb(0.3, [0.4], method="lr"))
+        model = fitter.fit(x, Z)
+        return np.ravel(model.quantile_cb(0.3, [1.4], method="lr"))
 
     solved = bound()
     assert not asked
-    monkeypatch.setattr(_likelihood_ratio, "has_closed_form", lambda m: False)
+    monkeypatch.setattr(_likelihood_ratio, "_closed_quantile", lambda m: None)
     np.testing.assert_allclose(solved, bound(), rtol=1e-9)
     assert asked
+
+
+def test_a_quantiles_upper_end_far_out_says_it_did_not_settle(monkeypatch):
+    # Where the region has no upper end (a WeibullPH on 11 truncated units)
+    # the search came to rest at 7.8e180 and called it settled.
+    from surpyval.univariate.regression import _likelihood_ratio
+
+    x, Z = [3.0, 5.0, 4.0, 7.0, 6.0, 9.0], [[0], [1], [0], [1], [0], [1]]
+    model = sp.WeibullPH.fit(x, Z)
+
+    def ending_at(end):
+        def rows(*args):
+            return np.array([1.0]), np.array([end]), [], []
+
+        monkeypatch.setattr(
+            _likelihood_ratio.RegressionLikelihoodRatio, "_lr_band_rows", rows
+        )
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            bound = model.quantile_cb(0.5, [0.0], method="lr")
+        assert np.ravel(bound)[1] == end
+        return [str(w.message) for w in said]
+
+    assert "on qf at p" in ending_at(7.8e180)[0]
+    assert ending_at(1e90) == []
+    assert ending_at(np.inf) == []
 
 
 def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):

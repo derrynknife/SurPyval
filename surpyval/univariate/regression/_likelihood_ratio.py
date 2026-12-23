@@ -50,7 +50,11 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._aliasing import constant_columns
-from ._closed_form_qf import closed_form_times, has_closed_form
+from ._closed_form_qf import (
+    baseline_inverse,
+    closed_form_times,
+    has_closed_form,
+)
 from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
@@ -1114,7 +1118,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         logged = np.isfinite(lower_edge)
         target = -np.log1p(-np.asarray(p, dtype=float))
         rising = not self.fitted._is_additive()
-        closed = rising and has_closed_form(model)
+        closed = _closed_quantile(model) if rising else None
 
         def solved(i: int, theta: npt.NDArray) -> float:
             return _invert_H(
@@ -1128,11 +1132,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
         def psi_of(i: int, theta: npt.NDArray) -> float:
             t = np.nan
-            if closed:
-                times = closed_form_times(
-                    model, theta, rows[i : i + 1], target[i : i + 1]
-                )
-                t = np.nan if times is None else float(times[0])
+            if closed is not None:
+                t = closed(theta, rows[i : i + 1], target[i : i + 1])
             if not t > lower_edge:
                 # (no closed form, or one past the doubles on the way)
                 t = solved(i, theta)
@@ -1157,7 +1158,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
-        return self._lr_band_rows(
+        lower, upper, failed, unsettled = self._lr_band_rows(
             np.arange(n),
             np.argsort(p, kind="stable"),
             psi_of,
@@ -1169,6 +1170,14 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             value,
             want,
         )
+        if logged and want[1]:
+            # A search with no end can come to rest at any number on its
+            # way: one this far out says so
+            far = (upper - lower_edge) / _FAR_QUANTILE > t_hat - lower_edge
+            unsettled = sorted(
+                {*unsettled, *np.flatnonzero(far & np.isfinite(upper))}
+            )
+        return lower, upper, failed, unsettled
 
     def windows(
         self,
@@ -1568,6 +1577,62 @@ def _survival_scale(
             "Hf": lambda v: np.logaddexp(0.0, -v),
         }[on]
     return to_psi, (_LN_TINY, -_LN_TINY), value
+
+
+#: An upper bound on a quantile this many times the estimate is given with
+#: the warning that its search did not settle.
+_FAR_QUANTILE = 1e100
+
+
+def _closed_quantile(
+    model: Any,
+) -> Callable[[npt.NDArray, npt.NDArray, npt.NDArray], float] | None:
+    """The time at which the cumulative hazard of the covariate model
+    ``model`` reaches ``h``, as a function of its parameters, one covariate
+    row and ``h``, where it has a closed form: that of
+    :func:`._closed_form_qf.closed_form_times`, or, for an accelerated life
+    or a distributional model, which gives each row a distribution of its
+    own, that distribution's. ``None`` where there is none."""
+    if has_closed_form(model):
+
+        def of_the_family(
+            theta: npt.NDArray, row: npt.NDArray, h: npt.NDArray
+        ) -> float:
+            times = closed_form_times(model, theta, row, h)
+            return np.nan if times is None else float(times[0])
+
+        return of_the_family
+
+    from .accelerated_life.parameter_substitution import (
+        ParameterSubstitutionFitter,
+    )
+    from .distributional.fitter import DistributionalFitter
+
+    inverse = baseline_inverse(getattr(model, "dist", None))
+    if inverse is None:
+        return None
+    if type(model) is ParameterSubstitutionFitter:
+
+        def own_at(row: npt.NDArray, theta: tuple) -> list:
+            return model._dist_params_by_row(model._stress_matrix(row), theta)
+
+    elif type(model) is DistributionalFitter:
+        own_at = model._dist_params_at
+    else:
+        return None
+
+    def of_the_row(
+        theta: npt.NDArray, row: npt.NDArray, h: npt.NDArray
+    ) -> float:
+        own = [
+            float(np.asarray(v, dtype=float).reshape(-1)[0])
+            for v in own_at(row, tuple(theta))
+        ]
+        with np.errstate(all="ignore"):
+            t = float(np.asarray(inverse(np.log(h), *own))[0])
+        return t if np.isfinite(t) else np.nan
+
+    return of_the_row
 
 
 def _invert_H(
