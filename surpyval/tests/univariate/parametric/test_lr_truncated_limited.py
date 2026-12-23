@@ -134,7 +134,10 @@ def test_no_end_where_the_profile_levels_off(
     for spread in spreads:
         assert _held_deviance(family, data, model, spread) < crit - 0.1
     for name, (side, edge) in wanted.items():
-        with pytest.warns(RuntimeWarning, match="has no .* end short of"):
+        # ("no end short of the edge", or "no end that could be shown short of
+        # the edge" where a crossing at 1e-307 was not kept)
+        open_side = "has no .* end .*short of the edge"
+        with pytest.warns(RuntimeWarning, match=open_side):
             ends = model.param_cb(name, alpha_ci=alpha_ci, method="lr")
         assert ends[side] == edge
         assert np.isfinite(ends[1 - side])
