@@ -49,6 +49,40 @@ if TYPE_CHECKING:
 _SAME_END = 1e-6
 
 
+def _well_inside(kind: str, near: float, far: float) -> str | None:
+    """A value well inside a range from ``near`` to ``far`` of a function
+    (``kind``), written in six digits; ``None`` where there is none.
+
+    A refit that holds the function on the edge of the range can stop short
+    of its best there, and rounding can step over it (``bound_check`` said
+    "outside"). It is half-way on the log scale or, where the range is open,
+    at twice the end or at half of it; for a probability, those of the
+    cumulative hazard."""
+    if kind in ("ff", "F"):
+        near, far = 1.0 - near, 1.0 - far
+    probability = kind in ("sf", "ff", "R", "F")
+    with np.errstate(all="ignore"):
+        if probability:
+            near, far = -np.log(near), -np.log(far)
+        if 0 < near < np.inf and 0 < far < np.inf:
+            if max(near, far) < 1.05 * min(near, far):
+                return None  # (nowhere well inside)
+            value = np.sqrt(near * far)
+        else:
+            value = near * 2.0 if far > near else near / 2.0
+        if probability:
+            near, far, value = np.exp(-np.array([near, far, value]))
+        if kind in ("ff", "F"):
+            near, far, value = 1.0 - near, 1.0 - far, 1.0 - value
+    text = f"{value:.6g}"
+    # (a normal double, as far from the ends as what it is written with)
+    room = 1e-4 * abs(value) if kind not in ("ff", "F") else 1e-6
+    low, high = min(near, far), max(near, far)
+    if not (np.isfinite(value) and abs(value) > np.finfo(float).tiny):
+        return None
+    return text if low + room < float(text) < high - room else None
+
+
 def _unguarded(dist: Any, name: str) -> Callable[..., Any]:
     """The distribution's function ``name`` without the wrappers of
     ``parametric_fitter`` (``_array_inputs`` and ``_support_guarded``),
@@ -664,25 +698,25 @@ class LikelihoodRatioMixin:
         """Warn that the level allows values past a bound that are not
         joined to its range (``apart``: the place of each, and the nearest
         and the furthest of them). They are given in numbers where one of
-        them, as it is written, is a value that a refit can hold the
-        function at, and not for a window's (``cs``): those are cumulative
-        hazards, whatever ``cs_cb`` was asked for."""
+        them, as it is written, is not an edge of what the function can be,
+        and not for a window's (``cs``): those are cumulative hazards,
+        whatever ``cs_cb`` was asked for. The check it names holds a value
+        well inside the range (``_well_inside``), where there is one."""
         kind, at = what
-        # (the edges of a function's range, which no refit can hold it at)
         edges = {0.0, np.inf, -np.inf}
         if kind in ("sf", "ff", "R", "F"):
             edges.add(1.0)
 
-        def told(end: tuple[int, float, float]) -> str | None:
-            for value in (end[2], end[1]):
-                text = f"{value:.6g}"
-                if kind != "cs" and float(text) not in edges:
-                    return text
-            return None
+        def told(end: tuple[int, float, float]) -> bool:
+            written = {float(f"{value:.6g}") for value in end[1:]}
+            return kind != "cs" and not written <= edges
 
-        first_told = next((end for end in apart if told(end)), apart[0])
-        i, near, far = first_told
-        hold = told(first_told)
+        def held(end: tuple[int, float, float]) -> str | None:
+            return _well_inside(kind, *end[1:]) if told(end) else None
+
+        chosen = next(filter(held, apart), next(filter(told, apart), apart[0]))
+        i, near, far = chosen
+        hold = held(chosen)
         where = f"on {kind}"
         point = ""
         if at is not None:
@@ -702,7 +736,7 @@ class LikelihoodRatioMixin:
             and on in ("sf", "ff", "Hf", "hf", "df", "quantile", "mean")
             else ""
         )
-        ends = f" from {near:.6g} to {far:.6g}," if hold else ""
+        ends = f" from {near:.6g} to {far:.6g}," if told(chosen) else ""
         warnings.warn(
             f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
             "is the end of the range of values around the estimate, and this "

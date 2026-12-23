@@ -19,11 +19,13 @@ from scipy.optimize import minimize
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval.univariate.parametric._likelihood_ratio import _well_inside
 
 #: The 15 lives of the issue
 X = [0.174, 1.213, 1.447, 1.477, 2.158, 3.753, 4.05, 4.095, 5.482, 7.322]
 X += [7.392, 9.968, 12.694, 13.84, 20.352]
 CRIT = chi2.ppf(0.8, 1)
+PAST = "inside, past the bound"
 
 
 @pytest.fixture(scope="module")
@@ -151,7 +153,7 @@ def test_a_range_past_a_gap_is_said_and_not_taken(model):
         check = eval(f"model.{call}", {"model": model})
         # (a value in the gap)
         inside = model.bound_check(25.0, on="sf", alpha_ci=0.2, values=1e-9)
-    assert check.status == ["agrees", "agrees", "on the edge"], check
+    assert check.status == ["agrees", "agrees", PAST], check
     assert inside.drop[2] > CRIT
     ask = dict(on="Hf", alpha_ci=0.1, bound="upper", method="lr")
     (at_most,), said = _said(lambda: model.cb(25.0, **ask))
@@ -200,6 +202,38 @@ def test_the_range_told_is_one_that_can_be_checked():
     assert "values=[0]" not in text
     _, (text,) = _said(lambda: model.cb(25.0, **{**ask, "on": "Hf"}))
     assert "to inf" in text and "values=[inf]" not in text
+
+
+@pytest.mark.parametrize("on, t", [("Hf", 22.9939), ("hf", 23.67)])
+def test_the_check_holds_a_value_well_inside(on, t):
+    # It held the end of the range, where the refit stopped short of its
+    # best: "not confirmed", with a drop of 6.6 for 3.84
+    model = sp.ExpoWeibull.fit(LIVES)
+    _, (text,) = _said(lambda: model.cb(t, on=on, method="lr"))
+    call = re.search(r"bound_check\(.*?\]\)", text).group()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        check = eval(f"model.{call}", {"model": model})
+    assert check.status == ["agrees", "agrees", PAST], check
+
+
+@pytest.mark.parametrize(
+    "kind, near, far, value",
+    [
+        ("Hf", 9.0, np.inf, "18"),
+        ("Hf", 4.0, 9.0, "6"),
+        ("sf", 1e-4, 0.0, "1e-08"),
+        ("sf", np.exp(-4), np.exp(-9), "0.00247875"),
+        ("ff", 0.99, 1.0, "0.9999"),
+        ("hf", 3.0, 0.0, "1.5"),
+        ("ff", 0.9999, 1.0, None),
+        ("sf", 1e-200, 0.0, None),
+        ("quantile", 20.8, 20.6, None),
+        ("Hf", np.inf, np.inf, None),
+    ],
+)
+def test_a_value_well_inside_a_range(kind, near, far, value):
+    assert _well_inside(kind, near, far) == value
 
 
 def test_nothing_is_asked_where_the_level_allows_no_limit():
