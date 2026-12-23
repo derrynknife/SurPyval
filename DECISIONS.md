@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `rmst_cb(method="lr")` of an additive hazards model with an Exponential baseline is read from the likelihood-ratio interval of its hazard `h` at the same level, as `df` is: `(1 - exp(-h tau)) / h` at each end, and `tau` where the end is 0 or below. A side of `h` that its search does not confirm is searched for on the restricted mean itself, as before; it is `tau` where the region is found to hold a hazard of 0. | coordinator | At a row `h` does not change with time and the restricted mean only falls as it rises, so this is exact. The search on the restricted mean had nothing to cross where the region reaches a hazard of 0 and did not end. A negative hazard counts as 0, as before (a survival above 1 counts as 1). | done |
+
 ### Two likelihood-ratio searches outside the shared one (23 Dec 2026, #1962, #1963)
 
 | Decision | By | Reason | Status |

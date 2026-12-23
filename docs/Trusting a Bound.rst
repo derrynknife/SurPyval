@@ -454,8 +454,6 @@ it can matter, unless its entry says otherwise:
 
 **Slow:**
 
-- *ExponentialAH.* A likelihood-ratio ``rmst_cb`` may not finish in minutes
-  where the bound is the whole of the time restricted to (#2008).
 - *RoystonParmarPO.* A likelihood-ratio ``mean_cb`` takes minutes: about four
   for 20 lives, and on one data set it was not back after an hour. A bound on
   a function at a time, or on a quantile, takes seconds.
