@@ -724,3 +724,90 @@ def test_issue_2043_the_error_of_a_regressions_windows():
         assert true(alpha) <= error(alpha)
     assert error(0.13) > 1e-5 > error(0.4)
     assert not error(0.02) < np.inf
+
+
+# -- a likelihood with two peaks ----------------------------------------------
+
+#: 27 lives whose fit has a ``beta`` of 3.3
+BY_A_FEW_UNITS = [
+    4.781, 3.86, 9.842, 3.304, 3.191, 9.594, 3.286, 4.221, 2.425, 7.05,
+    3.849, 6.724, 6.512, 6.527, 6.43, 2.583, 3.695, 6.494, 8.143, 6.088,
+    0.59, 7.494, 8.088, 3.559, 2.482, 2.706, 2.011,
+]  # fmt: skip
+#: 29 lives whose fit runs off to the power law
+BY_THE_POWER_LAW = [
+    7.513, 0.38, 9.269, 9.128, 1.148, 5.208, 6.694, 6.443, 5.297, 2.083,
+    8.106, 3.585, 9.896, 6.848, 7.558, 8.713, 8.232, 6.164, 8.639, 9.397,
+    6.326, 5.713, 4.439, 8.723, 2.694, 3.504, 4.712, 7.565, 1.33,
+]  # fmt: skip
+
+
+def _expo_weibull(x):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return surv.ExpoWeibull.fit(x)
+
+
+def _expo_weibull_neg_ll(x, alpha, beta, mu):
+    x = np.array(x)
+    z = (x / alpha) ** beta
+    log_f = np.log(mu * beta / x * z) - z + (mu - 1) * np.log(-np.expm1(-z))
+    return -log_f.sum()
+
+
+def test_a_value_that_the_far_peak_allows_is_inside():
+    # The df at 10.1373 is 0.0026 for a member by the power law too, whose
+    # drop is 1.59 where the level allows 1.64. The refits stayed at a beta
+    # of 8.6, with a drop of 2.93: "outside"
+    model = _expo_weibull(BY_A_FEW_UNITS)
+    member = (9.954908614717146, 94.49646339644572, 0.012760128118508433)
+    value = surv.ExpoWeibull.df(10.1373, *member)
+    drop = _expo_weibull_neg_ll(BY_A_FEW_UNITS, *member) - model.neg_ll()
+    assert value == pytest.approx(0.00255419, rel=1e-8)
+    assert 2 * drop == pytest.approx(1.5902, abs=1e-3)
+    check = model.bound_check(
+        10.1373, on="df", alpha_ci=0.1, bound="lower", values=[value]
+    )
+    assert check.drop[1] == pytest.approx(2 * drop, abs=1e-4)
+    assert check.status == ["agrees", "inside, past the bound"], check
+
+
+def test_a_fit_by_the_power_law_is_refitted_from_far_from_it():
+    # No refit from next to the law brought the hazard up to its own upper
+    # bound: "refit failed"
+    x = np.array(BY_THE_POWER_LAW)
+    model = _expo_weibull(x)
+    member = (9.715716645776457, 36.90260079370088, 0.04109672270986353)
+    assert surv.ExpoWeibull.hf(9.1562, *member) == pytest.approx(1.62)
+    # (the drop is measured from the power law itself)
+    power = x.size / np.log(x.max() / x).sum()
+    law = -(np.log(power / x) + power * np.log(x / x.max())).sum()
+    drop = _expo_weibull_neg_ll(x, *member) - law
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        check = model.bound_check(
+            9.1562, on="hf", alpha_ci=0.1, bound="upper", values=[1.62]
+        )
+    assert check.status == ["agrees", "inside"], check
+    assert check.drop[1] == pytest.approx(2 * drop, abs=1e-3)
+
+
+def test_a_bound_short_of_the_far_peaks_end_is_not_confirmed(monkeypatch):
+    # The 95% region of sf(9.18) goes down to 0.0683, by members far from
+    # the power law. A bound of 0.10702, where those by the law end, was
+    # confirmed: a drop of 3.841, where the best member's is 2.114
+    x = [8.647, 9.142, 7.965, 7.824, 9.337, 4.147, 10.21, 3.933, 8.193]
+    x += [6.038, 3.104, 1.886, 7.135]
+    model = _expo_weibull(x)
+    member = (9.556035781238133, 14.540501671984138, 0.13321101704172142)
+    assert surv.ExpoWeibull.sf(9.18, *member) == pytest.approx(0.10702)
+    logs = np.log(max(x) / np.array(x))
+    power = len(x) / logs.sum()
+    law = -(np.log(power / np.array(x)) - power * logs).sum()
+    drop = 2 * (_expo_weibull_neg_ll(x, *member) - law)
+    _plant(monkeypatch, model, "sf", [0.10702])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        check = model.bound_check(9.18, on="sf", bound="lower", alpha_ci=0.025)
+    assert check.drop[0] == pytest.approx(drop, abs=1e-3)
+    assert check.status == ["short"], check

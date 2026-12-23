@@ -731,6 +731,9 @@ class FunctionProblem:
         self._surface: _Surface | None = None
         #: The same function of the models the family tends to
         self.limits: list[FunctionProblem] = []
+        #: The parameters of members far from the fit to start from too,
+        #: found when first asked for
+        self.far: Callable[[], list] = list
         #: Whether it is the same whatever the parameters are: a function
         #: of a time before the lives start or after they end
         #: (:func:`_known_ends`), but for a share that was estimated
@@ -915,6 +918,8 @@ class FunctionProblem:
         yield surface.start, None
         yield from surface.scan(gap)
         yield from surface.around(NEAR)
+        for theta in self.far():
+            yield surface.moved(theta), None
 
     def _follow(self, value: float) -> npt.NDArray | None:
         """The refit followed from the estimate to ``value``: in even

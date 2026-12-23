@@ -46,7 +46,13 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import ignoring_warnings
 
-from ._coverage_check import BOUND_METHOD, FUNCTIONS, ON, check_points
+from ._coverage_check import (
+    BOUND_METHOD,
+    FUNCTIONS,
+    ON,
+    _is_regression,
+    check_points,
+)
 from ._function_check import (
     KNOWN,
     LEVEL,
@@ -1106,14 +1112,6 @@ def _high(value: Any) -> float:
 # -- what can be checked ----------------------------------------------------
 
 
-def _is_regression(model: Any) -> bool:
-    from surpyval.univariate.regression.parametric_regression_model import (
-        ParametricRegressionModel,
-    )
-
-    return isinstance(model, ParametricRegressionModel)
-
-
 def _refuse_model(model: Any, regression: bool, on: str = "param") -> None:
     """Refuse a model the check cannot refit with a parameter, or a
     function (``on``), held."""
@@ -1612,9 +1610,53 @@ def _set_up(
     if row is None:
         problem = plain_problem(model, on, x)
         problem.limits = _limit_problems(model, on, x)
+        problem.far = _far_members(model)
     else:
         problem = regression_problem(_refitted_as(model, None), on, x, row)
     return problem, _check_values(values, on, problem), ends
+
+
+#: A family whose likelihood, with a function held, can have two peaks far
+#: apart along one parameter: that parameter, a place by each peak, and the
+#: estimate from which a fit is by the second.
+FAR = {"ExpoWeibull": ("beta", 3.0, 100.0, 30.0)}
+
+
+def _far_members(model: Any) -> Callable[[], list]:
+    """The best member at the peak that the fit is not by (``FAR``), as a
+    list of its parameters for a function's refits to start from, fitted
+    when first asked for and kept. An ExpoWeibull's likelihood has a peak
+    at a ``beta`` of a few units and one by the power law, at a ``beta`` of
+    a hundred and more: a refit from the one stayed there, with a drop of
+    2.93 where the other's is 1.59, or did not bring the function to the
+    value at all."""
+    from . import _bootstrap
+
+    name, near, far, between = FAR.get(
+        getattr(model.dist, "name", ""), ("", 0.0, 0.0, 0.0)
+    )
+    if not name or name in _bootstrap._fixed(model):
+        return list
+    kept: list = []
+
+    def members() -> list:
+        if not kept:
+            at = float(model.params[model.dist.param_map[name]])
+            held = _best_of(
+                [
+                    lambda: _plain_problem(model, name).fit(
+                        near if at > between else far, None
+                    )
+                ]
+            )
+            kept.append(
+                []
+                if held.model is None
+                else [np.array(_bootstrap._point(held.model), dtype=float)]
+            )
+        return kept[0]
+
+    return members
 
 
 def _limit_problems(model: Any, on: str, x: Any) -> list[FunctionProblem]:
