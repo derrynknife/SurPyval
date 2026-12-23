@@ -723,6 +723,16 @@ def test_input_validation(kwargs):
         DegradationAnalysis.fit(**kwargs)
 
 
+def test_a_missing_unit_label_is_refused_by_name():
+    # nan is not equal to itself, so the unit "nan" has no reading at all
+    x = np.tile([10.0, 20.0, 30.0, 40.0], 3)
+    y = [1, 2, 3, 4, 1.1, 2.3, 3.2, 4.4, 0.9, 1.8, 2.9, 3.7]
+    i = np.repeat([1.0, 2.0, 3.0], 4)
+    i[0] = np.nan
+    with pytest.raises(ValueError, match="Unit nan needs measurements at 2"):
+        DegradationAnalysis.fit(x, y, i, threshold=10)
+
+
 # -- accelerated degradation testing (ADT) --------------------------------
 
 
