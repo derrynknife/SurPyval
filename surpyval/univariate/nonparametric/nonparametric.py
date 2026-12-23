@@ -2143,6 +2143,7 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
+        check_alpha_ci(alpha_ci)
         method = self._check_method("median_cb", method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
@@ -2957,14 +2958,25 @@ class NonParametric(
         # ``_survival_cb`` gives them, for ``_cb``'s maps below).
         S = np.full((xs.size, 2) if two else xs.size, np.nan)
         with np.errstate(all="ignore"):
+            cs = np.asarray(self.cs(xs, gs), dtype=float)
             for g in np.unique(gs[np.isfinite(gs)]):
                 rows = gs == g
+                ends = g + xs[rows]
+                inside = (ends >= support[0]) & (ends <= support[1])
+                read = (inside & (ends >= first) & ~np.isnan(cs[rows]))[inside]
 
-                def window(q: npt.NDArray, g: float = g) -> npt.NDArray:
+                def window(
+                    q: npt.NDArray, g: float = g, read: npt.NDArray = read
+                ) -> npt.NDArray:
                     if method == "bootstrap":
-                        return self._cs_bootstrap(
-                            fits.fits, q, g, alpha_ci, side
-                        )
+                        # Only where the refits give the bound: its
+                        # warnings are not of one that is nan or known
+                        out = np.full(q.shape + ((2,) if two else ()), np.nan)
+                        if read.any():
+                            out[read] = self._cs_bootstrap(
+                                fits.fits, q[read], g, alpha_ci, side
+                            )
+                        return out
                     curve = self._window_curve(g, ladder)
                     if curve is None:
                         return np.full(q.shape + ((2,) if two else ()), np.nan)
@@ -2972,10 +2984,7 @@ class NonParametric(
                         q, side, "step", alpha_ci, bound_type, "z", curve=curve
                     )
 
-                S[rows] = on_support(
-                    support, first, last, g + xs[rows], window, 1.0
-                )
-            cs = np.asarray(self.cs(xs, gs), dtype=float)
+                S[rows] = on_support(support, first, last, ends, window, 1.0)
             S[np.isnan(cs)] = np.nan
             if on == "ff":
                 out = 1.0 - S
@@ -3299,6 +3308,7 @@ class NonParametric(
         has no ``d``, where ``F`` steps up), as in a parametric model's
         ``get_plot_data``. ``plot`` draws the curve through every row.
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         y_scale_min = 0
         y_scale_max = 1
 
@@ -3397,6 +3407,7 @@ class NonParametric(
         ['A', 'B']
         >>> plt.close(fig)
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         if ax is None:
             import matplotlib.pyplot as plt
 

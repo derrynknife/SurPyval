@@ -8,6 +8,10 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.tracer import getval
 
+from surpyval.univariate.parametric.fitters._truncated_limits import (
+    birnbaum_saunders_limit,
+    higher,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -15,6 +19,10 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
 )
 from surpyval.utils import normal as norm
+from surpyval.utils.no_maximum import (
+    estimates_only_active,
+    warn_local_maximum,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from ._quantile import broadcast_values
@@ -176,6 +184,43 @@ class BirnbaumSaunders_(OptimisedFitMixin, ParametricFitter):
             sigma = float(onp.std(onp.log(x))) if x.size > 1 else 1.0
             sigma = sigma if sigma > 0 else 1.0
         return onp.array([sigma, onp.exp(mu)])
+
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """Warn when the fit to truncated data is a local maximum, and the
+        likelihood is higher in a limit of the family (#2043): inside a
+        window the members with a large ``alpha`` tend to laws with one
+        parameter (``birnbaum_saunders_limit``). On random truncated
+        samples about one verified fit in 17 was below one, by up to 0.4
+        in log-likelihood. Where a member of the family is more likely
+        still, the fit has gone there already (``another_peak``), and so
+        has each refit of a bootstrap."""
+        if (
+            estimates_only_active()
+            or results.get("hr", 1.0) != 1
+            or (results.get("gamma") or 0.0) != 0.0
+            or results.get("f0", 0.0) != 0.0
+            or results.get("lfp_p", 1.0) != 1.0
+        ):
+            return False
+        neg_ll = float(results["_neg_ll"])
+        limit, what = birnbaum_saunders_limit(surv_data)
+        if not higher(limit, neg_ll):
+            return False
+        warn_local_maximum(
+            "on these truncated data the BirnbaumSaunders likelihood is "
+            f"higher in its limit as alpha grows without end and {what}, a "
+            f"limit no BirnbaumSaunders reaches (log-likelihood {-limit:.7g} "
+            f"against {-neg_ll:.7g})",
+            "The standard errors and the Wald bounds describe the "
+            "likelihood around the reported parameters only, and a "
+            "likelihood-ratio bound can leave out values that the limit "
+            "allows",
+            "check a bound with bound_check, or compare another family, "
+            "such as surpyval.LogNormal",
+        )
+        return True
 
     @staticmethod
     def _xi(x: Boxable, alpha: Boxable, beta: Boxable) -> Boxable:
