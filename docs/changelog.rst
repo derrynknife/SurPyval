@@ -438,6 +438,16 @@ v0.35 (unreleased)
   reach the end of their region** (#1926). Some stopped short, by 0.06% to 3.5%
   on the fits measured, and warned that they were not confirmed. Such a side is
   now searched again, and warns only where the answer is still not confirmed.
+- **Gaussian and Student-t copulas of three or more series, with one series
+  nearly fixed by the others** (#1931, a correlation within about 1e-6 of 1),
+  no longer call a maximum that the data identify "no finite maximum", and a
+  search that ended short of it goes on. Their standard errors were too small:
+  by 11% at a correlation of 1 - 1e-5, and 16 times at 1 - 1e-8. Where two
+  series are in one order in every row and their margins were fitted to the
+  same data, a warning says that the data cannot tell this from perfect
+  dependence. Where there is no finite maximum, the standard errors and Wald
+  bounds are refused with the reason, where a linear algebra error was raised.
+  Other fits are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
