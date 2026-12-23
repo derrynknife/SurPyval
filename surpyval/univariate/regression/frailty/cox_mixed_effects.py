@@ -1250,7 +1250,6 @@ class CoxMixedEffectsModel(
         method = check_bound_method(
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
-        warn_past_tested(alpha_ci, method)
         if name not in self.parameter_names:
             raise ValueError(
                 "Unknown parameter {!r}; expected one of {}. The variance "
@@ -1259,6 +1258,7 @@ class CoxMixedEffectsModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
