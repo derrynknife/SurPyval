@@ -3067,6 +3067,7 @@ class JointFrailtyModel(
         """
         self._check_inference()
         method = self._bound_kind("cif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "wald":
             return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
@@ -3113,6 +3114,7 @@ class JointFrailtyModel(
         """
         self._check_inference()
         method = self._bound_kind("iif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "wald":
             return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
@@ -3159,6 +3161,7 @@ class JointFrailtyModel(
         """
         self._check_inference()
         method = self._bound_kind("mcf_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "wald":
             return self._delta_cb("mcf", x, Z, alpha_ci, bound, frailty)
@@ -3208,6 +3211,7 @@ class JointFrailtyModel(
         """
         self._check_inference()
         method = self._bound_kind("sf_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "wald":
             return self._delta_cb("sf", x, Z, alpha_ci, bound, frailty)
