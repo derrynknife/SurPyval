@@ -628,7 +628,7 @@ def _over_the_flat(
     nearly its value: the other end of a stretch that is flat, where the
     furthest place can be (from the peak's own end a simplex sees no way to
     go)."""
-    out = []
+    out: list[int] = []
     for k in peaks:
         for j in (k - 1, k + 1):
             if (
