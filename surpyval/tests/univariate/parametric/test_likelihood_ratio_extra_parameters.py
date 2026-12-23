@@ -1090,3 +1090,86 @@ def test_a_lognormal_offset_fit_on_the_first_failure_is_always_unbounded():
     message = str(info.value)
     assert "Hill 1963" in message and "not the maximum" not in message
     assert "how='MPS'" in message and "fixed={'gamma'" in message
+
+
+# -- the likelihood without its checks ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "extra", [{"offset": True}, {"offset": True, "lfp": True}, {"lfp": True}]
+)
+@pytest.mark.parametrize(
+    "name",
+    ["Weibull", "LogNormal", "LogLogistic", "Gamma", "Exponential"]
+    + ["BirnbaumSaunders", "ExpoWeibull"],
+)
+def test_the_quick_likelihood_is_the_distributions_own_to_the_bit(name, extra):
+    # The searches evaluate the terms without the checks that cannot
+    # change them; where one could, the distribution's own is asked
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+        _QuickLikelihood,
+    )
+
+    rng = np.random.default_rng(3)
+    x = np.round(10 + 5 * rng.weibull(2, 25), 3)
+    c = np.where(x == x.min(), 0, rng.choice([0, 0, 0, 1, -1], 25))
+    dist = getattr(sp, name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = dist.fit(x, c=c, n=rng.integers(1, 4, 25), **extra)
+        searches = ExtendedLikelihoodRatio(model)
+    quick = _QuickLikelihood.of(searches)
+    assert quick is not None
+    asked = 0
+    with np.errstate(all="ignore"):
+        for k in range(120):
+            size = [0.01, 0.3, 2.0][k % 3]
+            at = (
+                searches.params
+                * np.exp(rng.normal(0, size, model.k + 3))[
+                    : searches.params.size
+                ]
+            )
+            if searches._gamma_idx is not None:
+                at[searches._gamma_idx] = x.min() - 10 ** rng.uniform(-14, 6)
+            if searches._p_idx is not None:
+                at[searches._p_idx] = [1.0, rng.random()][k % 2]
+            core, gamma, p, f0 = searches._split(at)
+            own = -dist._neg_ll_func(model.surv_data, *core, gamma, f0, p)
+            found = quick(core, gamma, p)
+            if found is not None:
+                asked += 1
+                np.testing.assert_array_equal(found, own)
+    assert asked > 100
+    if searches._gamma_idx is not None:
+        # past the first failure the checks matter
+        assert quick(core, x.min() + 1.0, p) is None
+
+
+def test_the_quick_likelihood_leaves_out_what_it_does_not_cover():
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+        _QuickLikelihood,
+    )
+
+    x = np.array([11.0, 12.5, 13.1, 14.0, 15.2, 16.8, 18.0, 21.0])
+
+    class Own(type(sp.Weibull)):
+        def ll_observed(self, x, n, *params):
+            return super().ll_observed(x, n, *params)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for model in (
+            sp.Weibull.fit(x, offset=True, tl=10.0),
+            sp.Weibull.fit(xl=x - 0.5, xr=x + 0.5, offset=True),
+            sp.Weibull.fit(np.r_[0.0, 0.0, x], zi=True),
+        ):
+            searches = ExtendedLikelihoodRatio(model)
+            assert _QuickLikelihood.of(searches) is None
+        model = sp.Weibull.fit(x, offset=True)
+    searches = ExtendedLikelihoodRatio(model)
+    assert _QuickLikelihood.of(searches) is not None
+    searches.dist = Own("Weibull")
+    assert _QuickLikelihood.of(searches) is None

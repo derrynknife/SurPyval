@@ -17,8 +17,15 @@ from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
-from scipy.special import log_ndtr, ndtr, ndtri, poch, stdtr, stdtrit
-from scipy.stats import multivariate_normal
+from scipy.special import (
+    log_ndtr,
+    ndtr,
+    ndtri,
+    owens_t,
+    poch,
+    stdtr,
+    stdtrit,
+)
 
 from surpyval.multivariate.parametric.copula.copula import _U_CLIP, Copula
 from surpyval.utils.no_maximum import warn_no_maximum
@@ -79,8 +86,8 @@ def _toward(rho: float) -> float:
 
 
 # Below this, the Gaussian copula's CDF is integrated (``_normal_orthant``):
-# scipy's bivariate normal CDF is accurate to about 1e-16 absolute, so a
-# value of 1e-3 keeps ~13 digits there, and 1e-20 none.
+# ``_normal_cdf2`` is accurate to about 3e-16 absolute, so a value of 1e-3
+# keeps ~13 digits there, and 1e-20 none.
 _SMALL_CDF = 1e-3
 # Gauss-Legendre rule of each piece of ``_normal_orthant``'s graded mesh
 _GL_X, _GL_W = onp.polynomial.legendre.leggauss(20)
@@ -91,6 +98,44 @@ _GRADED_PIECES = 40
 # concave with curvature at most -1, so beyond this it is below e^-72 of
 # the mode
 _ORTHANT_REACH = 12.0
+
+
+def _normal_cdf2(a: Any, b: Any, rho: float) -> Any:
+    """``P(X <= a, Y <= b)`` for standard normals with correlation ``rho``
+    in ``[-1, 1]``, for arrays of finite ``a`` and ``b`` of one shape:
+    Owen's (1956, "Tables for computing bivariate normal probabilities",
+    Annals of Mathematical Statistics 27) reduction to his T function,
+
+    .. math::
+        \\Phi_2(a, b; \\rho) = \\tfrac12 \\Phi(a) + \\tfrac12 \\Phi(b)
+        - T\\left(a, \\frac{b - \\rho a}{a \\sigma}\\right)
+        - T\\left(b, \\frac{a - \\rho b}{b \\sigma}\\right)
+        - \\tfrac12 [a, b \\text{ of opposite signs}],
+
+    :math:`\\sigma = \\sqrt{1 - \\rho^2}`, which scipy evaluates for
+    whole arrays (its ``multivariate_normal.cdf`` takes a point at a
+    time, about thirty times slower; #1900). Within 6e-16 absolute of
+    mpmath's integral, also for ``|rho|`` within 1e-12 of 1."""
+    s = _toward(rho)
+    gap = 1.0 - abs(rho)
+    sigma = onp.sqrt(_one_minus_rho2(rho))
+    # b - rho a and a - rho b, from b - s a and 1 - |rho|
+    d = b - s * a
+    with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        slope_a = (d + s * gap * a) / (a * sigma)
+        slope_b = (s * gap * b - s * d) / (b * sigma)
+    if sigma == 0.0:
+        # |rho| = 1 at a point on its line, where the slopes are 0 / 0
+        slope_a, slope_b = onp.where(d == 0, 0.0, (slope_a, slope_b))
+    # (at a = 0 the slope is infinite, with the sign of b)
+    slope_a = onp.where(a == 0, onp.where(b < 0, -onp.inf, onp.inf), slope_a)
+    slope_b = onp.where(b == 0, onp.where(a < 0, -onp.inf, onp.inf), slope_b)
+    out = 0.5 * (ndtr(a) + ndtr(b)) - owens_t(a, slope_a) - owens_t(b, slope_b)
+    low, high = onp.minimum(a, b), onp.maximum(a, b)
+    out = out - onp.where((low < 0) & (high >= 0), 0.5, 0.0)
+    centre = 0.25 + onp.arctan2(rho, sigma) / (2.0 * onp.pi)
+    out = onp.where((a == 0) & (b == 0), centre, out)
+    return onp.clip(out, 0.0, 1.0)
 
 
 def _normal_orthant(a: Any, b: Any, rho: float) -> Any:
@@ -445,25 +490,15 @@ class GaussianCopula(_AnyAxes):
         a = ndtri(onp.clip(onp.asarray(u, dtype=float), 1e-12, 1 - 1e-12))
         b = ndtri(onp.clip(onp.asarray(v, dtype=float), 1e-12, 1 - 1e-12))
         a, b = onp.broadcast_arrays(a, b)
-        # A missing coordinate gives a missing value (scipy's bivariate
-        # normal CDF read NaN as a point far below, 0; #382); the point is
+        # A missing coordinate gives a missing value (#382); the point is
         # evaluated at 0 and overwritten.
         missing = onp.isnan(a) | onp.isnan(b)
-        pts = onp.stack(
-            [
-                onp.ravel(onp.where(missing, 0.0, a)),
-                onp.ravel(onp.where(missing, 0.0, b)),
-            ],
-            axis=-1,
+        out = onp.asarray(
+            _normal_cdf2(
+                onp.where(missing, 0.0, a), onp.where(missing, 0.0, b), rho
+            )
         )
-        cov = [[1.0, rho], [rho, 1.0]]
-        # Within 1e-10 of |rho| = 1 scipy's check of the covariance calls
-        # it singular (it is only at 1); its CDF is accurate there.
-        out = multivariate_normal.cdf(
-            pts, mean=[0.0, 0.0], cov=cov, allow_singular=True
-        )
-        out = onp.array(out, dtype=float).reshape(a.shape)
-        # scipy's value is accurate in absolute terms only: a small one is
+        # That value is accurate in absolute terms only: a small one is
         # integrated instead, keeping its relative accuracy (#619).
         small = (out < _SMALL_CDF) & ~missing
         if small.any():
@@ -565,6 +600,56 @@ def _tanh_sinh(step: float = 1.0 / 16.0, reach: float = 3.25) -> tuple:
 
 
 _TS_Z, _TS_ZC, _TS_W = _tanh_sinh()
+
+
+# The rule of ``_t_cdf2`` (a step of 1/32: against 1/64, within 2e-12;
+# 1/24 was 6e-11 off), and how many points it takes at once
+_T2_Z, _, _T2_W = _tanh_sinh(step=1.0 / 32.0)
+_T2_BLOCK = 2048
+
+
+def _t_cdf2(a: Any, b: Any, rho: float, nu: float) -> Any:
+    """``P(X <= a, Y <= b)`` for a standard bivariate t pair with ``nu``
+    degrees of freedom and correlation ``rho`` in ``[-1, 1]``, for 1-D
+    arrays of ``a`` and ``b`` below 1e100 in size, to about 2e-12
+    absolute.
+
+    Its derivative in the correlation is elementary (Genz 2004, "Numerical
+    computation of rectangular bivariate and trivariate normal and t
+    probabilities", Statistics and Computing 14), so it is
+    the value at the comonotone pair, ``min(T(a), T(b))``, less the
+    integral of that derivative from ``rho`` to 1,
+
+    .. math::
+        \\frac{1}{2\\pi} \\int_0^{\\arccos\\rho} \\left(1 +
+        \\frac{(a - b)^2}{\\nu \\sin^2\\phi} + \\frac{a b}{\\nu
+        \\cos^2(\\phi / 2)}\\right)^{-\\nu / 2} d\\phi
+
+    (a negative ``rho`` through ``P(X <= a) - P(X <= a, -Y < -b)``). With
+    no t CDF at each node it takes about a tenth of the time of
+    :meth:`StudentTCopula.cdf` (#1900), which keeps the relative accuracy
+    of a small value, as this does not."""
+    if rho < 0:
+        b = -b
+        base = onp.maximum(stdtr(nu, a) - stdtr(nu, b), 0.0)
+    else:
+        base = stdtr(nu, onp.minimum(a, b))
+    top = float(onp.arctan2(onp.sqrt(_one_minus_rho2(rho)), abs(rho)))
+    if top == 0.0:
+        return base
+    phi = top * _T2_Z
+    apart = 1.0 / (nu * onp.sin(phi) ** 2)
+    along = 1.0 / (nu * onp.cos(0.5 * phi) ** 2)
+    between = onp.empty(a.shape)
+    for start in range(0, a.size, _T2_BLOCK):
+        x = a[start : start + _T2_BLOCK, None]
+        y = b[start : start + _T2_BLOCK, None]
+        q = onp.maximum((x - y) ** 2 * apart + x * y * along, 0.0)
+        between[start : start + _T2_BLOCK] = (
+            onp.exp(-0.5 * nu * onp.log1p(q)) @ _T2_W
+        )
+    between *= top / (2.0 * onp.pi)
+    return onp.clip(base + between if rho < 0 else base - between, 0.0, 1.0)
 
 
 def _log_t_pdf(nu: float, x: Any) -> Any:

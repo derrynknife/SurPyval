@@ -321,12 +321,18 @@ def _log_t_density(nu: float, log_t: Any) -> Any:
     ) / 2.0 * onp.logaddexp(0.0, 2.0 * log_t - onp.log(nu))
 
 
+#: The most Newton steps of ``_log_t_quantile``
+_T_NEWTON = 200
+
+
 def _log_t_quantile(nu: float, log_p: Any, lo: Any, hi: Any) -> Any:
     """``log t`` with ``log T_nu(-t) = log_p``, by Newton's method on
     ``log t`` kept within ``[lo, hi]`` (bisecting where a step leaves
-    it): the tail where ``stdtrit`` cannot reach it."""
+    it): the tail where ``stdtrit`` cannot reach it. ``nan`` where
+    ``_T_NEWTON`` steps do not find it (never seen, for scores to 1e6 and
+    ``nu`` from 0.05 to 1e8), so that it shows (#1870)."""
     s = 0.5 * (lo + hi)
-    for _ in range(200):
+    for _ in range(_T_NEWTON):
         f = _log_t_tail(nu, s) - log_p
         lo = onp.where(f > 0, s, lo)
         hi = onp.where(f > 0, hi, s)
@@ -338,7 +344,8 @@ def _log_t_quantile(nu: float, log_p: Any, lo: Any, hi: Any) -> Any:
         if onp.all(onp.abs(new - s) <= 1e-15 * onp.maximum(1.0, abs(s))):
             return new
         s = new
-    return s
+    missed = onp.abs(_log_t_tail(nu, s) - log_p) > 1e-9 * onp.abs(log_p)
+    return onp.where(missed, onp.nan, s)
 
 
 def _t_scores(z: Any, nu: float) -> tuple:

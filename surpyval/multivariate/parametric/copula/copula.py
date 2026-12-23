@@ -1041,13 +1041,18 @@ class Copula:
         # One warning per fit: perfect dependence explains any runaway,
         # and a likelihood with no maximum why the search was not
         # verified.
-        if self._warn_if_perfectly_dependent(
-            data, theta
-        ) or self._warn_if_no_maximum(margin_models, data, theta):
+        fitted = [how == "MLE" or hasattr(m, "fit") for m in margins]
+        if self._warn_if_perfectly_dependent(data, theta):
             maximum = "no finite maximum"
+        elif self._warn_if_no_maximum(margin_models, data, theta):
+            maximum = "no finite maximum"
+            self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif verified:
             maximum = "verified"
             self._warn_if_at_independence(data, theta)
+            self._warn_if_in_one_order(margin_models, data, theta, fitted)
+        elif self._warn_if_unverified_dependence(data, theta):
+            maximum = "no finite maximum"
         else:
             maximum = "unverified"
             warn_unverified(f"The {self.name} copula fit")
@@ -1082,6 +1087,26 @@ class Copula:
         that are not perfectly dependent checks for it here (the Student-t
         copula's degrees of freedom), and says whether it warned; by
         default there is nothing to check."""
+        return False
+
+    def _warn_if_in_one_order(
+        self,
+        margin_models: list,
+        data: Any,
+        theta: npt.NDArray,
+        fitted: list,
+    ) -> None:
+        """Warn of an estimate that perfect dependence could have given
+        too (``fitted``: whether the fit estimated each margin); a
+        family whose perfect-dependence check speaks first has nothing to
+        say."""
+
+    def _warn_if_unverified_dependence(
+        self, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Warn of a perfect dependence that ``_warn_if_perfectly_dependent``
+        left to the likelihood, where the fit is not a verified maximum;
+        a family that leaves none has nothing to say."""
         return False
 
     def _warn_if_perfectly_dependent(
