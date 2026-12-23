@@ -102,6 +102,9 @@ v0.35 (unreleased)
   under half a second and later ones under a tenth. The values agree with the
   old ones to about 1e-7 or better, and are now exact to the search's own
   tolerance (1e-8).
+- Likelihood-ratio bounds of models with an offset or a limited failure
+  population are faster (#2135): about a quarter less time for a parameter's,
+  on 58 random fits, and a sixth less for a function's. No bound changes.
 
 **Fixed.**
 
