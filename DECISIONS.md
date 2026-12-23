@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### What a bootstrap bound says of few refits, and where it points (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Below 99% a bootstrap or BCa bound warns, in the words used at 99%, only where its level is as fine as its refits resolve or finer, `(n + 1) tail <= 1`: the bound is then the most extreme refit (two-sided at 95%, fewer than 40 refits). A BCa bound must also be read there by its own corrected levels. At 99% and above the rule is unchanged, `(n + 1) tail < 2`. | coordinator (the rule); proposed (the details) | The rule for 99% would warn below 79 refits at 95%, where a bound is between two refits. The default of 200 at 95% never warns. | done |
+| A Kaplan-Meier (or other step estimate's) bootstrap bound at a time before the first or past the last is not warned of. | principle | Principle 22: every refit is at 1 there, or the bound is `nan`, and neither rests on a refit. | done |
+| A resample with no failure enters a discrete-time regression's bootstrap with a hazard of 0 (an intercept of `-inf`) on a constant or log baseline, as on a free one. Its coefficients stay at 0, the value of one a refit cannot estimate. | coordinator (the hazard); proposed (the coefficients) | The likelihood's limit; at every coefficient 0 the hazard was 0.632. | done |
+| A bootstrap's warning names only what the same call takes on that fit. A `Uniform` by another method is told to refit by maximum likelihood, where its data allow that. | principle | Principle 22, #1949, #2010. | done |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |
