@@ -397,9 +397,11 @@ it can matter, unless its entry says otherwise:
   miss a part of what the level allows. On 8 lives, the 95% upper bound on the
   time by which 80% fail was 28.76, where the region reaches 29.88; on 23 units,
   the 80% bounds on the time by which 10% fail were 3.47 and 5.35, where the
-  power law alone allows 2.10 to 5.56. Every such bound says that it can be
-  short, and ``bound_check`` shows whether it is
-  (:doc:`univariate/expo_weibull`).
+  power law alone allows 2.10 to 5.56. A fit that ran all the way to the power
+  law ("No finite maximum") has the same fault from the other side: on another 8
+  lives, the 95% upper bound on the time by which 99% fail is 16.4, where the
+  region reaches 26.5. Every such bound says that it can be short, and
+  ``bound_check`` shows whether it is (:doc:`univariate/expo_weibull`).
 - *ExpoWeibull,* where the data allow its other limit, a Fréchet distribution.
   A likelihood-ratio bound on a function that ends there is a little short,
   with no warning: by 0.14% of its value at the most on the bounds measured

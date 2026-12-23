@@ -39,6 +39,9 @@ and both log-likelihoods, and ``model.maximum`` is ``"local maximum"``.
 - **With failures at 0, a limited-failure share or a known hazard ratio,** the
   likelihood-ratio bounds are measured from the estimates, and can be too wide
   as well. Each says so; ``bound_check`` then says "model not at a maximum".
+- **Where the search runs all the way to the power law,** the fit warns "No
+  finite maximum" instead. Its likelihood-ratio bounds can be short as well,
+  those on a late life or past the last failure most, and say so.
 - **What to do:** fit a model with fewer parameters, such as the ``Weibull``.
   If the lives do end somewhere, fit one with an upper limit, such as the
   ``Beta4``.
