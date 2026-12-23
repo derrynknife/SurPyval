@@ -138,6 +138,13 @@ v0.35 (unreleased)
   s (1 to 3 s with zero inflation; 5 to 7 s with an offset, where they took
   about two minutes), and no longer warn that an integral did not settle at a
   shape near 1.
+- **A prior from a fit with more than the prior can hold is refused (#2043).**
+  ``prior.from_model`` refuses a maximum-likelihood fit with an offset, which
+  it dropped without saying so: use ``prior.from_data``, or name the other
+  parameters with ``param=`` and give ``gamma`` a prior of its own.
+  ``prior.from_params`` refuses a fitted model with an offset, a
+  limited-failure proportion or zero inflation, and
+  ``surpyval.pymc.prior_from_model`` one with a hazard ratio.
 
 **Fixed.**
 
