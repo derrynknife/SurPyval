@@ -154,6 +154,10 @@ v0.35 (unreleased)
   recode of the text (``dose.replace('4', '3')``) fits as before. A model
   fitted to a ``string`` column of numbers by itself now predicts from such a
   column, which it refused.
+- **A one-sided bound at a single time is a number in three more models
+  (#2043):** ``cb`` of the interval Cox and Cox NPMLE models, and
+  ``quantile_cri`` at a single probability of a Bayesian Cox model, as in most
+  other models. It was a 0-d array.
 
 **Fixed.**
 
@@ -693,6 +697,38 @@ v0.35 (unreleased)
 - **A prediction from a formula no longer takes a number for text that the fit
   coded as categories (#2043)** (``I(dose)`` of text): it went into the column
   of every level, and is now refused.
+- **A likelihood-ratio bound on a cumulative incidence that has levelled off is
+  no longer the estimate itself (#2167).** Once the other causes had ended
+  nearly every unit, ``cb(method="lr")`` of ``ParametricCompetingRisks`` and
+  ``ParametricCompetingRisksRegression`` could give the estimate as both
+  bounds, with no width and no warning. The bounds there are now the right
+  ones, and a bound that is the estimate where the data do not fix the value is
+  warned of.
+- **``GompertzGrowth`` and ``ModifiedGompertzGrowth``: the likelihood-ratio
+  bounds on a stage's reliability reach the end of their region (#1831).**
+  Where the fit has a parameter at or near 0 or 1, which is common,
+  ``reliability_cb`` and ``next_reliability_cb`` could stop short with no
+  warning: on one test an upper bound was 0.0117 at 80%, 95% and 99% alike,
+  where 0.050, 0.133 and 0.224 are right.
+- **A regression on truncated data says when its likelihood is higher somewhere
+  else (#2101).** With ``tl=`` or ``tr=`` the likelihood of a PH, AFT or PO
+  regression can have two peaks, and the fit could stop at the lower one and
+  say ``"verified"``. It now searches again from three more starts where the
+  data determine the fit poorly, and where one ends higher it warns "A local
+  maximum", names the ``init=`` it was found at, and has ``model.maximum ==
+  "local maximum"``. The estimates are unchanged. Not every such peak is found
+  (8 of the 12 known were), and a fit from the ``init=`` named may not settle,
+  as the likelihood can go on rising from there.
+- **Every function and bound asked at no times** (``[]`` or an empty array)
+  **gives an empty result of the shape a query has (#2043),** with no error and
+  no warning. About a third of the models raised numpy's own error, or warned,
+  in at least one of them.
+- **Fits of** ``GompertzGrowth`` **and** ``ModifiedGompertzGrowth`` **no longer
+  stop at a lower peak of the likelihood (#2043).** They did on 2.5% and 15% of
+  simulated tests, by up to 1.6 in log-likelihood, and now try the other peaks.
+  A fit that was at the greatest one is unchanged, and so are its bounds. Where
+  the fit moves, so do its bounds; most such fits are at the edge of ``b``,
+  where there are no Wald bounds: use ``method="lr"``.
 
 v0.34 (22 December 2026)
 ------------------------
