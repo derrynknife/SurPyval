@@ -1569,6 +1569,26 @@ def _to_the_power_law(limit: npt.NDArray, v: npt.NDArray) -> npt.NDArray:
     return onp.array([end * onp.exp(v[1] / beta), beta, v[2]])
 
 
+class _LimitAndMember:
+    """A limit's fitted model, as ``_NextToALimit`` gives it to be asked
+    for functions: it answers everything as the ``limit`` does, but that
+    each list of functions of the parameters (``Parametric``'s methods
+    named ``..._plain_fns``) comes with the ``member`` family's own, in
+    pairs."""
+
+    def __init__(self, limit: Any, member: Any) -> None:
+        self._limit, self._member = limit, member
+
+    def __getattr__(self, name: str) -> Any:
+        if name in ("_limit", "_member"):  # (not set yet: a copy)
+            raise AttributeError(name)
+        own = getattr(self._limit, name)
+        if not name.endswith("_plain_fns"):
+            return own
+        members = getattr(self._member, name)
+        return lambda *args: list(zip(own(*args), members(*args)))
+
+
 class _NextToALimit:
     """The likelihood-ratio searches of a limit of the ExpoWeibull
     (``limit``'s own, ``ParametricSearches``), whose bounds on a function
@@ -1621,20 +1641,7 @@ class _NextToALimit:
     @property
     def model(self) -> Any:
         """What a function's bounds are asked for with (``limit_fns``)."""
-        return self
-
-    def _lr_plain_fns(self, *args: Any) -> list:
-        """The functions of the limit's parameters, each with the same
-        function of the member's."""
-        return self._in_pairs("_lr_plain_fns", *args)
-
-    def _cs_plain_fns(self, *args: Any) -> list:
-        """``_lr_plain_fns``, of the hazard over a window (``cs_cb``)."""
-        return self._in_pairs("_cs_plain_fns", *args)
-
-    def _in_pairs(self, name: str, *args: Any) -> list:
-        models = self._limit, self._family
-        return list(zip(*(getattr(m, name)(*args) for m in models)))
+        return _LimitAndMember(self._limit, self._family)
 
     def _cb_lr_at(
         self,
