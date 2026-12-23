@@ -1360,6 +1360,21 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         with onp.errstate(all="ignore"):
             return float(onp.min(self.dist.sf(tl - float(gamma), *core)))
 
+    def _profile_neg_ll(
+        self, idx: int, value: float, *args: Any, **kwargs: Any
+    ) -> float:
+        # A parameter by the smallest double is held at ``_LR_LEAST``: past
+        # it the profile is rounding, and a walk spent most of its time on
+        # the crossings in that (28 s for 3 on a Weibull's ``alpha``)
+        if (
+            value < _LR_LEAST
+            and idx in self._core_idx
+            and self._bounds[idx][0] == 0
+            and self._lr_entries() is not None
+        ):
+            value = _LR_LEAST
+        return super()._profile_neg_ll(idx, value, *args, **kwargs)
+
     def _lr_minimum_guarded(
         self, idx: int, value: float, u: npt.NDArray | None
     ) -> bool:
@@ -1769,7 +1784,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             if self.__dict__.get("_lr_guard_met", 0) != met:
                 share_felt.add(self._lr_key(idx, crit, direction))
                 key = self._lr_key(idx, crit, direction)
-                if onp.isnan(value):
+                if onp.isnan(value) or (
+                    value == 0 and key not in self.__dict__.get("_lr_open", {})
+                ):
                     value = self._open_side(idx, crit, direction)
                 if key in self.__dict__.get("_lr_open", {}):
                     value = self._end_before_the_guard(
