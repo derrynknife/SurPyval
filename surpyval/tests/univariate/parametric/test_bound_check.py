@@ -736,13 +736,24 @@ def beta4():
     )
 
 
-def test_a_beta4s_short_bound_is_shown_here(beta4):
-    # Its search stops short on a shape or an end where the data are
-    # interval-censored, and the check after it does not see that (#1872).
-    # When that is mended, this is "agrees" and the warning can go.
+def test_a_beta4s_interval_censored_bound_is_the_regions(beta4):
+    # It was 1.4303, short of the region, as the start of the first interval
+    # was taken for a limit on "a" (#1872). The drop is the one expected; the
+    # check does not confirm it, as it can miss a part of a Beta4's region.
     with pytest.warns(RuntimeWarning, match="can be short of the region's"):
         check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
-    assert check.status == ["short"]
+    assert check.held[0] == pytest.approx(1.365734, rel=1e-5)
+    assert check.drop[0] == pytest.approx(check.expected, rel=1e-4)
+    assert check.status == ["not confirmed"], check
+
+
+def test_a_beta4s_short_bound_is_shown_here(beta4, monkeypatch):
+    monkeypatch.setattr(
+        ParametricSearches, "_param_cb_lr", lambda *a: np.array([1.43028])
+    )
+    with pytest.warns(RuntimeWarning, match="can be short of the region's"):
+        check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
+    assert check.status == ["short"], check
 
 
 def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):

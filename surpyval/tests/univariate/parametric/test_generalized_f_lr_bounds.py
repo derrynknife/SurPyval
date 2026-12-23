@@ -402,7 +402,9 @@ def test_a_level_that_leaves_the_fit_out_is_searched_from_inside(outside):
     with pytest.warns(RuntimeWarning, match="rejects the fit itself") as said:
         lower = float(model.cb(3.3912, bound="lower", **ask))
         upper = float(model.cb(3.3912, bound="upper", **ask))
-    assert not any("can be short" in str(w.message) for w in said)
+    # (the search starts at the best of the limit's peaks: on other samples
+    # the bound is reached from another)
+    assert all("so it can be short" in str(w.message) for w in said[:1])
     crit = 0.7083263  # chi-squared(1) at 0.6
     limit = _least_sf_of_the_limit(x, 3.3912, crit)
     assert lower == pytest.approx(limit, rel=2e-5)
@@ -468,25 +470,24 @@ def test_no_gradient_where_a_life_is_censored():
     assert problem.neg_ll_gradient(np.asarray(model.params)) is None
 
 
-def test_a_side_past_its_budget_is_not_found(outside, monkeypatch):
+def test_a_side_past_its_budget_is_searched_from_the_fit(outside, monkeypatch):
     # counted in likelihoods and in steps of the quantile's solver, for each
-    # side on its own: the next bound has all of its budget
+    # side on its own: the next bound has all of its budget. (It was nan,
+    # where the search from the fit finds a bound, if a short one.)
     model = outside[0]
-    inside = model._lr_searches()._lr_inside(0.7083263008007940)
+    searches = model._lr_searches()
+    crit = 0.7083263008007940
+    inside = searches._lr_inside(crit)
     ask = dict(alpha_ci=0.2, bound="lower", method="lr")
     with warnings.catch_warnings(record=True) as said:
         warnings.simplefilter("always")
         monkeypatch.setattr(inside, "_budget", 300)
-        for bound in (
-            lambda: model.cb(3.0, on="sf", **ask),
-            lambda: model.quantile_cb(0.1, **ask),
-        ):
-            assert np.isnan(np.ravel(bound())).all()
+        sf = float(model.cb(3.0, on="sf", **ask))
+        theirs = searches._cb_lr_at(3.0, "sf", crit, "lower")
+        assert sf == float(np.ravel(theirs)[0])
         monkeypatch.undo()
         assert 0 < float(model.mean_cb(**ask)) < 5
-    said = [str(w.message) for w in said]
-    assert sum("could not be found" in m for m in said) == 2
-    assert sum("rejects the fit itself" in m for m in said) == 3
+    assert sum("rejects the fit itself" in str(w.message) for w in said) == 2
 
 
 def test_a_region_past_its_budget_is_searched_from_the_fit(

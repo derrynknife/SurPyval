@@ -79,7 +79,8 @@ def _shift(offset):
 # negative (#376); QUERY's row [-1.2, 0] is one such for WeibullAH.
 NEGATIVE_HAZARD = r"The additive hazard h_0\(x\) \+ beta'Z is negative"
 # And that of a Wald bound which can reach parameters where it is negative
-# (#1987), at a row of QUERY below the covariate means.
+# (#1987), at a row of QUERY: the first, above both covariates' means, or
+# the second, below both.
 REACHES_NEGATIVE = r"cb\(method='wald'\): at 1 of the 1 covariate rows the"
 
 

@@ -813,6 +813,8 @@ class DiscreteGrowthModel(SerialisableMixin):
 
         from surpyval import plotting
 
+        check_alpha_ci(alpha_ci)
+
         if ax is None:
             _, ax = plt.subplots()
         plotting.style_axes(ax)
@@ -1306,6 +1308,11 @@ class _GrowthFitter:
     def _starts(self, data: _Data) -> list[np.ndarray]:
         raise NotImplementedError
 
+    def _other_peaks(self, data: _Data) -> list[np.ndarray]:
+        """Starts at the peaks of the likelihood that ``_starts`` can miss
+        (none where it has one peak)."""
+        return []
+
     # Profile: the parameters with R(s) = r, from the other coordinates.
     def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
         raise NotImplementedError
@@ -1511,13 +1518,23 @@ class _GrowthFitter:
         return np.asarray(best.x)
 
     def _fit_mle(self, data: _Data) -> tuple[np.ndarray, np.ndarray]:
-        u = self._minimise(
-            lambda x: float(self._nll_u(x, data)), self._starts(data)
-        )
-        params = np.asarray(self._to_params(u, data), dtype=float)
-        info = np.asarray(
-            hessian(lambda p: self._nll_params(p, data))(params), dtype=float
-        )
+        def nll(u: np.ndarray) -> float:
+            return float(self._nll_u(u, data))
+
+        u = self._minimise(nll, self._starts(data))
+        others = self._other_peaks(data)
+        if others:
+            with np.errstate(all="ignore"):
+                found = min((_nelder_mead(nll, v) for v in others), key=nll)
+                if nll(found) < nll(u) - _BETTER:
+                    u = self._minimise(nll, [found, u])
+        # (at an edge the derivatives overflow: ``_inverse`` says so)
+        with np.errstate(all="ignore"):
+            params = np.asarray(self._to_params(u, data), dtype=float)
+            info = np.asarray(
+                hessian(lambda p: self._nll_params(p, data))(params),
+                dtype=float,
+            )
         cov = _inverse(info, self.name)
         return params, cov
 
@@ -1630,6 +1647,83 @@ class _GrowthFitter:
                 d[i] = sign * 0.5
                 steps.append(d)
         return steps
+
+
+#: How much greater the log-likelihood at another peak must be for a fit to
+#: move there.
+_BETTER = 1e-6
+
+
+def _shape_u(rise: float, pace: float) -> tuple[float, float]:
+    """The logits of ``b`` and ``c`` from ``log(-log(b))`` and ``log(c)``,
+    exact where ``b`` is near 0."""
+    log_b = -np.exp(rise)
+    return (
+        float(log_b - np.log(-np.expm1(log_b))),
+        float(pace - np.log(-np.expm1(pace))),
+    )
+
+
+def _gompertz_peaks(data: _Data, lifted: bool) -> list[tuple]:
+    """The highest three peaks of the binomial likelihood of a Gompertz
+    curve (``lifted`` for the modified one) over a grid of when it rises and
+    how fast: ``(floor, top, log(-log(b)), log(c))`` at each.
+
+    At given ``b`` and ``c`` the curve is linear in its floor and top, so
+    the best two there are a few steps of weighted least squares, worked
+    out over the whole grid at once."""
+    succ, stage = data.succ, np.asarray(data.stage, dtype=float)
+    first, last = float(stage[0]), float(stage[-1])
+    gap = (last - first) / (len(stage) - 1)
+    # (the stage at which the curve has 1/e of its rise, and its speed)
+    middle = first + gap * np.arange(-4.0, len(stage) + 2.0, 0.125)
+    speed = np.geomspace(0.02, 12.0, 40) / gap
+    M, S = (g.ravel() for g in np.meshgrid(middle, speed, indexing="ij"))
+    with np.errstate(all="ignore"):
+        up = np.exp(
+            -np.exp(np.minimum(S[:, None] * (M[:, None] - stage), 700))
+        )
+    down = 1.0 - up if lifted else np.zeros_like(up)
+    share = succ / data.trials
+    r = np.full(up.shape, float(np.sum(succ) / np.sum(data.trials)))
+    best = np.full(M.size, -np.inf)
+    levels = np.zeros((M.size, 2))
+    with np.errstate(all="ignore"):
+        for _ in range(8):
+            spread = np.clip(r, 0.005, 0.995)
+            w = data.trials / (spread * (1.0 - spread))
+            dd, du, uu = ((w * v).sum(1) for v in (down**2, down * up, up**2))
+            d1, u1 = ((w * v * share).sum(1) for v in (down, up))
+            det = dd * uu - du**2
+            floor = (uu * d1 - du * u1) / det
+            top = (dd * u1 - du * d1) / det
+            alone = ~(floor > 0)
+            floor = np.where(alone, 0.0, floor)
+            top = np.where(alone, u1 / uu, top)
+            floor = np.clip(floor, 1e-9, 1.0 - 2e-9)
+            top = np.clip(np.nan_to_num(top), floor + 1e-9, 1.0 - 1e-9)
+            r = floor[:, None] * down + top[:, None] * up
+            ll = np.sum(xlogy(succ, r) + xlog1py(data.failures, -r), axis=1)
+            higher = ll > best
+            best[higher] = ll[higher]
+            levels[higher] = np.stack([floor, top], axis=1)[higher]
+    # (``b`` a double: its logarithm is above -700)
+    held = S * M <= np.log(700.0)
+    grid = np.where(held, best, -np.inf).reshape(middle.size, speed.size)
+    around = np.pad(grid, 1, constant_values=-np.inf)
+    ring = np.max(
+        [
+            around[1 + i : 1 + i + middle.size, 1 + j : 1 + j + speed.size]
+            for i in (-1, 0, 1)
+            for j in (-1, 0, 1)
+        ],
+        axis=0,
+    )
+    peaks = np.flatnonzero((grid >= ring) & np.isfinite(grid))
+    # (a level curve is as high at many places: one of them is enough)
+    _, once = np.unique(np.round(-grid.ravel()[peaks], 8), return_index=True)
+    peaks = peaks[once][:3]
+    return [(*levels[k], S[k] * M[k], -S[k]) for k in peaks]
 
 
 def _nelder_mead(f: Callable[[np.ndarray], float], u0: np.ndarray) -> Any:
@@ -1807,6 +1901,12 @@ class GompertzGrowth_(_GrowthFitter):
                     out.append(_logit(np.array([a, b, c])))
         return out
 
+    def _other_peaks(self, data: _Data) -> list[np.ndarray]:
+        return [
+            np.array([_logit(_inside(top)), *_shape_u(rise, pace)])
+            for _, top, rise, pace in _gompertz_peaks(data, False)
+        ]
+
     def _from_params(self, params: Any, data: _Data) -> np.ndarray:
         return _logit(_inside(np.asarray(params, dtype=float)))
 
@@ -1830,6 +1930,11 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
     cannot bend to). It climbs from :math:`d + a b` at stage 0 to the
     ceiling :math:`a + d`; ``b`` and ``c`` are in (0, 1), and ``d`` in
     [0, 1) with :math:`a + d \\le 1`. Fitted as :class:`GompertzGrowth`.
+
+    Where the data rise from one level to another between two stages, the
+    best curve is a step, which no ``b`` a computer can hold quite reaches:
+    the fit stops a little below its likelihood, and the likelihood-ratio
+    bounds, whose region is measured from the fit, can be too wide.
 
     Examples
     --------
@@ -1883,6 +1988,15 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
                             [_logit(a_frac), _logit(b), _logit(c), _logit(d)]
                         )
                     )
+        return out
+
+    def _other_peaks(self, data: _Data) -> list[np.ndarray]:
+        out = []
+        for floor, top, rise, pace in _gompertz_peaks(data, True):
+            a = _inside((top - floor) / (1.0 - floor))
+            out.append(
+                np.array([_logit(a), *_shape_u(rise, pace), _logit(floor)])
+            )
         return out
 
     def _from_params(self, params: Any, data: _Data) -> np.ndarray:

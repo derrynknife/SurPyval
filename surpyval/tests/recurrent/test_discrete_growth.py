@@ -856,6 +856,56 @@ def test_percentiles_of_fewer_than_two_replicates_are_nan_with_a_warning():
     assert out.shape == (3, 2) and np.isnan(out).all()
 
 
+@pytest.mark.parametrize(
+    "fitter, failures, curve, before",
+    [
+        (
+            GompertzGrowth,
+            [9, 7, 4, 8, 4, 4, 2, 9, 9, 5],
+            [0.55] + [0.6888889] * 9,
+            -122.925039,
+        ),
+        (
+            GompertzGrowth,
+            [8, 4, 2, 4, 1, 5, 7, 6, 5],
+            [0.6] + [0.7875] * 8,
+            -97.789101,
+        ),
+        (
+            ModifiedGompertzGrowth,
+            [4, 8, 6, 10, 4, 3, 3, 6],
+            [0.65] * 4 + [0.8] * 4,
+            -93.447349,
+        ),
+    ],
+)
+def test_gompertz_fit_finds_the_higher_peak(fitter, failures, curve, before):
+    # A curve that rises between two stages and is level on both sides of it.
+    # The fit stopped at a slow rise, at the log-likelihood ``before``.
+    model = fitter.fit(failures, [20] * len(failures))
+    failures = np.array(failures)
+    curve = np.array(curve)
+    step = np.sum(
+        (20 - failures) * np.log(curve) + failures * np.log1p(-curve)
+    )
+    assert step > before + 0.5
+    # (the step itself is a limit of these curves: a fit has a ``b`` that is
+    # a double, and comes this near it)
+    assert model.log_likelihood > max(before + 0.5, step - 0.6)
+
+
+def test_gompertz_peaks_are_peaks_of_the_likelihood():
+    model = ModifiedGompertzGrowth.fit([12, 10, 7, 5, 4, 3, 3], [20] * 7)
+    fitter, data = model._fitter, model._d
+    peaks = fitter._other_peaks(data)
+    assert 1 <= len(peaks) <= 3
+    values = [-float(fitter._nll_u(u, data)) for u in peaks]
+    assert values == sorted(values, reverse=True)
+    assert max(values) <= model.log_likelihood + 1e-9
+    # (this one's highest is the fit's own)
+    assert max(values) > model.log_likelihood - 0.05
+
+
 # -- likelihood-ratio bounds of the Gompertz curves (#1831) ----------------
 
 
@@ -973,7 +1023,9 @@ def test_gompertz_lr_bounds_widen_with_the_level():
         ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.05, 0.776388, 0.78016),
         ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.2, 0.756983, 0.759683),
         ([42, 46, 43, 32, 32, 27], 100, 7, 1, 0.01, 0.996522, 1.0),
-        ([30, 21, 24, 22, 26, 16, 16], 50, 3, 0, 0.05, 0.433005, 0.43245),
+        # (0.43245 from the fit at a slow rise, 0.17 of log-likelihood lower;
+        # the exact end over such steps from this fit is 0.4350273)
+        ([30, 21, 24, 22, 26, 16, 16], 50, 3, 0, 0.05, 0.433005, 0.435027),
     ],
 )
 def test_modified_gompertz_lr_bound_at_a_step_with_a_stage_part_way(
@@ -991,3 +1043,17 @@ def test_modified_gompertz_lr_bound_at_a_step_with_a_stage_part_way(
         out = np.ravel(model.reliability_cb(stage, **ask))
     assert abs(end - before) > 1e-3 * before
     assert out[side] == pytest.approx(end, abs=2e-6)
+
+
+def test_a_bound_reaches_the_peak_that_the_fit_left():
+    # The fit is at a rise between two stages, and the slow rise that bounds
+    # the last stage from above is another peak: a profile followed from the
+    # fit alone gave 0.4550.
+    failures = np.array([14, 10, 15, 13, 11, 14, 13])
+    model = GompertzGrowth.fit(failures, [20] * 7)
+    slow = 0.291 ** (0.9301 ** np.arange(1, 8))
+    ll = np.sum((20 - failures) * np.log(slow) + failures * np.log1p(-slow))
+    assert 2 * (model.log_likelihood - ll) < 3.2
+    upper = model.reliability_cb(7, method="lr")[1]
+    assert upper > slow[-1] > 0.475
+    assert upper == pytest.approx(0.491947, rel=1e-4)
