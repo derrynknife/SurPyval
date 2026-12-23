@@ -201,8 +201,9 @@ def test_a_correlation_running_to_one_stops_the_search_on_every_cpu_path():
     ran to its 20,000 iterations with numpy's AVX-512 kernels (an hour on
     some runners) and stopped after 1,968 evaluations without them. It
     now stops at the edge (``_at_edge``) on either path, in a few hundred
-    (488 with numpy 2.4 and 2.5)."""
+    (581 with numpy 2.5). The paths run side by side."""
     cap = 1000
+    running = {}
     for name, extra in _vector_paths().items():
         env = dict(os.environ, **extra)
         for var in (
@@ -211,16 +212,23 @@ def test_a_correlation_running_to_one_stops_the_search_on_every_cpu_path():
             "MKL_NUM_THREADS",
         ):
             env[var] = "1"
-        out = subprocess.run(
+        running[name] = subprocess.Popen(
             [sys.executable, "-c", _COUNT_SEARCH.format(cap=cap)],
             env=env,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=600,
         )
-        assert out.returncode == 0, out.stderr[-2000:]
-        used = int(out.stdout.split()[-1])
-        assert used <= cap, f"{name}: {used} evaluations"
+    try:
+        for name, process in running.items():
+            out, err = process.communicate(timeout=600)
+            assert process.returncode == 0, err[-2000:]
+            used = int(out.split()[-1])
+            assert used <= cap, f"{name}: {used} evaluations"
+    finally:
+        for process in running.values():
+            process.kill()
+            process.communicate()
 
 
 def test_a_collapsed_simplex_ends_the_search():
@@ -243,17 +251,65 @@ def test_a_collapsed_simplex_ends_the_search():
         watch.callback(SimpleNamespace(x=best))
     assert watch.stopped == "collapsed"
 
-    watch = _StalledSearch(lambda p: 0.0, 3, lambda t: False, lambda p: p)
-    for k in range(watch.keep):
-        watch.objective(best + 1e-12 * (k + 1))
-    watch.callback(SimpleNamespace(x=best))
-    assert watch.stopped is None
+    # (off in any one coordinate, the others on it)
+    for coordinate in range(3):
+        watch = _StalledSearch(lambda p: 0.0, 3, lambda t: False, lambda p: p)
+        for k in range(watch.keep):
+            off = best.copy()
+            off[coordinate] += 1e-12 * (k + 1)
+            watch.objective(off)
+        watch.callback(SimpleNamespace(x=best))
+        assert watch.stopped is None
+
+
+def _correlated(size=80):
+    L = np.linalg.cholesky([[1, 0.5, 0.2], [0.5, 1, 0.4], [0.2, 0.4, 1]])
+    return np.random.default_rng(1931).standard_normal((size, 3)) @ L.T
+
+
+def test_1931_an_answer_of_a_collapsed_simplex_is_verified(monkeypatch):
+    """The stop on a collapsed simplex says only that the search can go no
+    further: its answer is checked, and polished, like any other. Here it
+    stops the search after three iterations, far from the maximum."""
+    from surpyval.multivariate.parametric.copula.copula import _StalledSearch
+
+    margins = [sp.Normal.from_params([0.0, 1.0])] * 3
+    full = Gaussian.fit(_correlated(), margins=margins)
+    seen, stops = [], []
+
+    def collapse(self, intermediate_result):
+        seen.append(1)
+        if len(seen) == 3:
+            self.stopped = "collapsed"
+            stops.append(np.array(self.to_bounded(intermediate_result.x)))
+            raise StopIteration
+
+    monkeypatch.setattr(_StalledSearch, "callback", collapse)
+    model = Gaussian.fit(_correlated(), margins=margins)
+    assert len(stops) == 1
+    assert np.max(np.abs(stops[0] - full.params)) > 1e-3
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(model.params, full.params, atol=1e-5)
+
+
+def test_1931_the_search_is_given_its_evaluation_cap(monkeypatch):
+    # scipy sets no maxfev where maxiter is given: the search asks for one
+    from surpyval.multivariate.parametric.copula import copula
+
+    given, real = [], copula.minimize
+
+    def recorded(fun, x0, **options):
+        given.append(options["options"])
+        return real(fun, x0, **options)
+
+    monkeypatch.setattr(copula, "minimize", recorded)
+    Gaussian.fit(_correlated(), margins=[sp.Normal.from_params([0, 1])] * 3)
+    assert given and all(o["maxfev"] == 20000 for o in given)
 
 
 def test_the_edge_is_a_nearly_singular_correlation_matrix():
     """Where the search stops: a correlation matrix whose smallest
-    eigenvalue is below 1e-9, a thousandth of where the fit reports no
-    finite maximum."""
+    eigenvalue is below 1e-10."""
     from surpyval.multivariate.parametric.copula.elliptical_nd import (
         EllipticalCopulaND,
     )
@@ -262,8 +318,10 @@ def test_the_edge_is_a_nearly_singular_correlation_matrix():
     assert not nd._at_edge(np.array([0.5, 0.2, 0.4]))
     # rho_0_1 = 1 - 1e-13: smallest eigenvalue about 1e-13
     assert nd._at_edge(np.array([1 - 1e-13, 0.3, 0.3]))
-    # a smallest eigenvalue of 1e-6 is not yet the edge (1e-9)
+    # a smallest eigenvalue of 1e-6 is not yet the edge, nor of 1e-9
+    # (#1931: well-identified fits lie there)
     assert not nd._at_edge(np.array([1 - 1e-6, 0.3, 0.3]))
+    assert not nd._at_edge(np.array([1 - 1e-9, 0.3, 0.3]))
 
 
 def test_copula_fit_of_the_data_object_equals_the_arrays():
