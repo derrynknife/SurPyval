@@ -256,14 +256,14 @@ class GrowthAnswersMixin:
                 n_boot,
                 random_state,
             )
-            return cb.reshape(shape + cb.shape[1:])
+            return cb.reshape(shape + cb.shape[1:])[()]
 
         def left(params: np.ndarray) -> np.ndarray:
             return faults_left(flat, params)
 
         se = delta_method_se(left, self._mle, self.covariance(), True)
         cb = log_transformed_cb(left(self._mle), se, alpha_ci, bound)
-        return cb.reshape(shape + cb.shape[1:])
+        return cb.reshape(shape + cb.shape[1:])[()]
 
     # -- the events of a stretch --------------------------------------------
 
@@ -784,6 +784,7 @@ class GrowthAnswersMixin:
         >>> model.time_to_intensity_cb(0.5).round(2)
         array([ 8.53, 20.99])
         """
+        check_alpha_ci(alpha_ci)
         level = self._positive(target, "target")
         self.time_to_intensity(level)
         return self._inverted(
@@ -1044,6 +1045,7 @@ class GrowthAnswersMixin:
         >>> model.time_to_reliability_cb(0.9, 0.5).round(2)
         array([10.31, 26.76])
         """
+        check_alpha_ci(alpha_ci)
         level, mission = self._mission(target, x)
         self.time_to_reliability(target, x)
         return self._inverted(

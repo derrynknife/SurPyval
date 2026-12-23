@@ -79,7 +79,7 @@ from surpyval.univariate.competing_risks.parametric import (
 )
 from surpyval.univariate.competing_risks.rmtl import rmtl_result
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
-from surpyval.univariate.parametric import Weibull
+from surpyval.univariate.parametric import Uniform, Weibull
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils import check_e_and_x, is_missing_event, xcnt_handler
 from surpyval.utils._value_method import value_method
@@ -871,9 +871,19 @@ class ParametricCompetingRisks(
             return self.ff(x)
         self._check_event(event)
         x_arr = numeric_array(x, "x")
-        flat = np.atleast_1d(x_arr).ravel()
+        out = self._incidence(np.atleast_1d(x_arr).ravel(), event)
+        if np.ndim(x) == 0:
+            return np.float64(out[0])
+        return out.reshape(x_arr.shape)
+
+    def _incidence(
+        self, flat: npt.NDArray, event: Any, beside: tuple = ()
+    ) -> npt.NDArray:
+        """:meth:`cif` of cause ``event`` at the times ``flat``, with the
+        models ``beside`` as further causes."""
         model = self.models[event]
         others = [self.models[j] for j in self.causes if j != event]
+        others.extend(beside)
 
         # F_k(x): the upper limit of the integral on the probability scale.
         # A time outside a model's support can give NaN (a Weibull's
@@ -921,9 +931,7 @@ class ParametricCompetingRisks(
                     times=flat[todo][left],
                 )
             out[todo] = value
-        if np.ndim(x) == 0:
-            return np.float64(out[0])
-        return out.reshape(x_arr.shape)
+        return out
 
     def probability_of_cause(self, event: Any) -> Any:
         """
@@ -1619,7 +1627,16 @@ class ParametricCompetingRisks(
         (:func:`_bounds.lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, event), dtype=float)
-            ceiling = np.full(t.shape, float(self.cif(np.inf, event)))
+            if len(self.causes) == 1:
+                rest = (alpha_ci, bound, region)
+                out = _bounds.sure_by_ff(
+                    est,
+                    bound,
+                    lambda k: self._cb_lr(t[k], event, "cif", *rest),
+                    lambda k: self._cb_lr(t[k], None, "ff", *rest),
+                )
+                if out is not None:
+                    return out
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(m.cif(t[j : j + 1], event))[0])
@@ -1629,17 +1646,15 @@ class ParametricCompetingRisks(
                 (lambda m: m) if event is None else (lambda m: m.models[event])
             )
             est = np.asarray(of(self).Hf(t), dtype=float)
-            ceiling = np.full(t.shape, np.inf)
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(of(m).Hf(t[j : j + 1]))[0])
 
         return _bounds.lr_curve(
-            self.with_params,
+            self,
             region,
             on,
             est,
-            ceiling,
             value_at,
             alpha_ci,
             bound,
@@ -1784,22 +1799,15 @@ class ParametricCompetingRisks(
 
     def _rmtl_at(self, event: Any, tau: float) -> float:
         """The area under cause ``event``'s cumulative incidence from 0
-        to ``tau``: ``tau CIF(0) + int_0^tau (tau - u) iif(u) du`` (by
-        parts), by adaptive quadrature."""
+        to ``tau``, which is ``E[max(tau - max(T, 0), 0)]`` over the units
+        that fail of it: ``tau`` times its incidence by ``tau`` beside one
+        more cause, uniform on ``(0, tau)``, whose survival is
+        ``1 - t / tau``. So it is as accurate as :meth:`cif`, however long
+        ``tau`` is beside the lives, and a sum for a cause on counts."""
         if tau == 0:
             return 0.0
-        start = float(self.cif(0.0, event))
-
-        def integrand(u: float) -> float:
-            with np.errstate(all="ignore"):
-                v = float(self.iif(np.asarray([u]), event)[0])
-            return (tau - u) * v if np.isfinite(v) else 0.0
-
-        with ignoring_warnings(IntegrationWarning):
-            area, _ = quad(
-                integrand, 0.0, tau, limit=400, epsabs=0.0, epsrel=1e-10
-            )
-        return tau * start + float(area)
+        end = Uniform.from_params([0.0, tau])
+        return tau * float(self._incidence(np.array([tau]), event, (end,))[0])
 
     def _rmtl_estimate(
         self, event: Any, tau: float, who: str = "the model"
@@ -1822,7 +1830,9 @@ class ParametricCompetingRisks(
         mu = self._rmtl_at(event, tau)
 
         def rmtl_of(values: npt.NDArray) -> npt.NDArray:
-            return np.array([self.with_params(values)._rmtl_at(event, tau)])
+            with ignoring_warnings():
+                fit = self.with_params(values)
+                return np.array([fit._rmtl_at(event, tau)])
 
         var = float(delta_variance(rmtl_of, self._estimates(), cov, 1)[0])
         return mu, max(var, 0.0)
@@ -1844,7 +1854,8 @@ class ParametricCompetingRisks(
         .. math::
             \text{RMTL}_k(\tau) = \int_0^\tau \text{CIF}_k(t)\,dt,
 
-        by adaptive quadrature (to about :math:`10^{-10}`, relative). The
+        to the accuracy of :meth:`cif` (about :math:`10^{-11}`, relative),
+        however long ``tau`` is beside the lives. The
         standard error is the delta method's over every cause's
         parameters (:meth:`covariance`), with the gradient by central
         differences, and the interval is that Wald bound on the logit of
@@ -1907,20 +1918,20 @@ class ParametricCompetingRisks(
         2.0452 0.7458
         """
         method = check_bound_method(self, "rmtl", method, _CB_METHODS)
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
+        validate_cif_event(event)
+        self._check_event(event)
         if tau is None:
             tau = self._rmtl_default_tau("rmtl")
         tau = float(tau)
-        if method == "wald":
-            mu, var = self._rmtl_estimate(event, tau)
-            return rmtl_result(mu, var, tau, alpha_ci, "logit")
-        validate_cif_event(event)
-        self._check_event(event)
         if not np.isfinite(tau) or tau < 0:
             raise ValueError(
                 f"tau must be a finite number at least 0; got {tau!r}."
             )
+        warn_past_tested(alpha_ci, method)
+        if method == "wald":
+            mu, var = self._rmtl_estimate(event, tau)
+            return rmtl_result(mu, var, tau, alpha_ci, "logit")
         if method == "lr":
             region = self._lr_region()
         else:
@@ -1934,6 +1945,19 @@ class ParametricCompetingRisks(
         if not 0 < mu < tau:
             # No time can be lost yet (or all of it): nothing to bound.
             out["lower"] = out["upper"] = mu
+            if (
+                method == "lr"
+                and tau > 0
+                and _bounds.share_missed(
+                    self.with_params,
+                    region,
+                    lambda m: m._rmtl_at(event, tau) / tau,
+                    mu / tau,
+                    alpha_ci,
+                    "two-sided",
+                )
+            ):
+                _bounds.warn_not_searched(self)
             return out
         if method == "lr":
 

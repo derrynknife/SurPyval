@@ -1894,7 +1894,7 @@ class FirstPassageProcessModel(
             )
             at = flat[~np.isnan(flat)]
             if at.size == 0:
-                return out.reshape(shape)
+                return out.reshape(shape)[()]
             if method == "lr":
                 cb = bounds_of.lr_cb(self, at, Z, y0, on, alpha_ci, bound)
             else:
@@ -1908,7 +1908,7 @@ class FirstPassageProcessModel(
                     random_state,
                 )
             out[~np.isnan(flat)] = np.reshape(cb, (at.size, -1))
-            return out.reshape(shape)
+            return out.reshape(shape)[()]
         cov = self.covariance()
         sf_hat = np.atleast_1d(self.sf(flat, Z, y0=y0))
         ff_hat = np.atleast_1d(self.ff(flat, Z, y0=y0))
@@ -1933,7 +1933,7 @@ class FirstPassageProcessModel(
         out = sf_link_bound(
             sf_hat, se, alpha_ci, bound, "logit", ff_hat=ff_hat, on=on
         )
-        return out.reshape(shape)
+        return out.reshape(shape)[()]
 
     # -- information criteria (#711) ----------------------------------------
 

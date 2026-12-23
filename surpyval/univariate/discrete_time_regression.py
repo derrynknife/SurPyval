@@ -865,6 +865,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """The parameters with their standard errors, Wald ``z``,
         two-sided p-values (R's ``summary.glm``) and Wald bounds."""
+        check_alpha_ci(alpha_ci)
         return wald_summary(self, alpha_ci)
 
     # -- predictions ------------------------------------------------------
@@ -905,7 +906,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                     f" one row per count; got shape {rows.shape}."
                 )
         check_paired_rows(flat.size, rows.shape[0], grid=False)
-        size = max(flat.size, rows.shape[0])
+        size = max(flat.size, rows.shape[0]) if flat.size else 0
         xs = flat if flat.size == size else np.full(size, flat[0])
         zr = rows if rows.shape[0] == size else np.repeat(rows, size, 0)
 

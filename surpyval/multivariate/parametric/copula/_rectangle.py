@@ -23,7 +23,8 @@ of coordinates ``k``:
   up to 4e-7 for the t), also for correlation matrices whose smallest
   eigenvalue is 7e-4; against a rule ten times finer it is within 4e-10
   (and 5e-6 of the probability, where that is above 1e-8) down to a
-  smallest eigenvalue of 1e-4;
+  smallest eigenvalue of 1e-4. For a t of fewer than 0.5 degrees
+  of freedom it is split at every limit's size too;
 - four or more: Genz's (1992) sequential conditioning on all but the last
   coordinate, which is in closed form at each node, integrated on a fixed
   rank-1 lattice of 65,521 points (tent transformed, so the rule is the
@@ -66,6 +67,11 @@ from .elliptical import (
 # 1/8 a nearly singular matrix's probability was off by up to 2e-7; with
 # 1/12 it is within 4e-10 of a rule ten times finer)
 _Z, _ZC, _W = _tanh_sinh(step=1.0 / 12.0)
+
+#: Below these degrees of freedom the three-coordinate integral of a t is
+#: split at more points. Without them it was off by up to about 1e-6 of
+#: itself at 0.45, 6e-5 at 0.3, 1% at 0.1 and 10% at 0.03.
+_SMALL_NU = 0.5
 
 # The lattice of four or more coordinates: ``_LATTICE_N`` (prime) points
 # with the generating vector below, built component by component (the
@@ -237,6 +243,14 @@ def _rect3(lo: Any, hi: Any, corr: Any, nu: float | None, refine: bool) -> Any:
             axis=1,
         )
     kinks = onp.concatenate([kinks, meet], axis=1)
+    if nu is not None and nu < _SMALL_NU:
+        # The quantiles run over many powers of ten, and the integrand
+        # bends wherever the first coordinate, of either sign, passes the
+        # size of a limit.
+        size = onp.concatenate([limits, lo0[:, None], hi0[:, None]], axis=1)
+        kinks = onp.concatenate(
+            [kinks, size, -size, onp.zeros((m, 1))], axis=1
+        )
     kinks = onp.where(onp.isfinite(kinks), kinks, lo0[:, None])
     kinks = onp.clip(kinks, lo0[:, None], hi0[:, None])
     edges = onp.sort(
