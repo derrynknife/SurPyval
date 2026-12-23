@@ -395,6 +395,17 @@ v0.35 (unreleased)
   the same without it. Where the fit needs the column (the failure rate at
   covariates of 0 would be negative), or is not a verified maximum, it is kept
   and the bounds still warn; ``center=True`` never needs it.
+- **A copula fit that ends on a closed bound of its family** (an AMH's
+  ``theta`` of -1 or 1, a Gumbel's or a Joe's of 1, or such a pair of a vine)
+  has the right standard errors for its other parameters (#1814). Where the
+  search stopped just inside the bound they were all ``nan``, or, most often
+  with ``how="MLE"``, wrong: for a Joe at 1, the independence copula, the
+  margins' errors were up to three times those of the univariate fits. The
+  parameter is now the bound itself; it moves by at most 1e-8. A parameter on
+  the edge of its range has no standard error, so its own, ``param_cb``,
+  ``kendall_tau_cb`` and the Wald ``cb`` are ``nan`` there, with a warning,
+  where some fits gave numbers: use ``method="bootstrap"``, or
+  ``method="lr"`` on a ``how="MLE"`` fit.
 
 v0.34 (22 December 2026)
 ------------------------
