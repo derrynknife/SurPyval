@@ -454,6 +454,9 @@ it can matter, unless its entry says otherwise:
   on other data too, where fits with an end of the support near infinity go
   further than those near the estimate: on 40 times censored on both sides, the
   99% upper bound on the mean was 105.695 where the region goes to 105.702.
+  Or the other way round, where it is the estimate that has an end near
+  infinity: on 40 times, some left-censored, the 80% lower bound on ``beta`` was
+  1.68 where the region goes to 1.29.
   Unless both ends are held, every likelihood-ratio bound of a ``Beta4`` says
   that it can be short. ``bound_check`` can show that it is, but cannot confirm
   that it is not: it can miss the same part of the region, so it says *not
