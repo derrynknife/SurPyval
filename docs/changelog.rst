@@ -403,9 +403,9 @@ is described below.
   ``WeibullAH`` model of parameters 81.63, 2.271 and 0.00815 and
   ``CovariatePath.from_points([-50, 0, 200], [1, 1, -60])``,
   ``qf_tvc([0.0139, 0.01398], path)`` was ``[inf, inf]``, with a warning, and
-  is ``[3.20895729, 3.41894589]``. The search now finds where the hazard first
-  falls to 0, along a path or on a step of a schedule, before it says that a
-  probability is never reached (#1858).
+  is about 3.21 and 3.42. The search now finds where the hazard first falls to
+  0, along a path or on a step of a schedule, before it says that a probability
+  is never reached (#1858).
 - **An additive hazards model at time 0 and just after, at the covariate means
   of a centred fit.** ``sf(0, Z.mean(axis=0))`` was ``nan`` for about half of
   the fits with ``center=True`` on a baseline whose hazard starts at 0
