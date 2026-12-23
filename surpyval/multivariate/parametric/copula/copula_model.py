@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as onp
@@ -25,6 +26,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils.linalg import (
+    param_name,
     percentile_bounds,
     sf_link_bound,
     wald_bound_on_support,
@@ -42,7 +44,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
-from surpyval.utils.warnings import warn_no_covariance
+from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
 
 from . import _bootstrap
 from ._inference import (
@@ -63,6 +65,11 @@ _LR_OR_BOOT = (
     "bootstrap, `method='bootstrap'`"
 )
 _BOOT_ONLY = "use the case bootstrap, `method='bootstrap'`"
+# What a parameter that ran off (the t copula's ``nu``) did.
+_RAN_OFF = (
+    "where the t copula is the Gaussian copula and the likelihood no longer "
+    "depends on it"
+)
 
 # Margin probabilities are kept strictly inside (0, 1), as in copula.py.
 _U_CLIP = 1e-10
@@ -724,7 +731,8 @@ class CopulaModel(
         column. A parameter on a bound of its space (an AMH ``theta`` of
         1) has no Wald variance: ``nan`` row and column; nor has the t
         copula's ``nu`` where it has run off to the Gaussian copula, and
-        the other parameters' covariance is taken with it held. Where the
+        the other parameters' covariance is taken with it held, with a
+        warning that names it. Where the
         information cannot be evaluated or inverted the estimated block
         is ``nan``, with a warning.
 
@@ -799,6 +807,17 @@ class CopulaModel(
             onp.diag(cov)[~(layout.on_bound() | layout.run_off)]
         ).any():
             warn_no_covariance()
+        if layout.run_off.any():
+            off = [layout.names[i] for i in onp.flatnonzero(layout.run_off)]
+            warnings.warn(
+                f"No variance for {', '.join(map(repr, off))} (nan): "
+                f"{'each' if len(off) > 1 else 'it'} ran off to its limit, "
+                f"{_RAN_OFF}. The other parameters' covariance is that with "
+                f"{'them' if len(off) > 1 else 'it'} held there. Fit the "
+                "Gaussian copula instead (in a vine, for that pair).",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
         return onp.array(cov if margins else cov[:n_cop, :n_cop])
 
     def standard_errors(
@@ -964,6 +983,20 @@ class CopulaModel(
                 )
             )
         var = float(self._joint_covariance()[i, i])
+        if self._parameter_layout().run_off[i]:
+            warn_wald_undefined(
+                param_name(name),
+                f"it ran off to its limit, {_RAN_OFF}",
+                stacklevel=2,
+                advice=(
+                    "a fit with parametric margins and `how='MLE'` has a "
+                    "likelihood-ratio bound, `method='lr'`"
+                    if self._lr_refusal()
+                    else "use the profile-likelihood bound, `method='lr'`"
+                )
+                + ", whose lower end is what the data say of it",
+            )
+            return onp.full(2 if bound == "two-sided" else 1, onp.nan)
         if onp.isnan(var) and self._parameter_layout().on_bound()[i]:
             # Its place on the bound, not a variance, is why there is no
             # bound: the warning says so.

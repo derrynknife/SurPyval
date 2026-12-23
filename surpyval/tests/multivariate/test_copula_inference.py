@@ -662,9 +662,11 @@ def test_a_nu_that_ran_off_leaves_the_others_their_covariance(
     limit = Gaussian.fit(x, c=c, margins=margins, how=how)
     k = len(limit.params)
     point = np.full((1, d), 6.0)
+    with pytest.warns(UserWarning, match="No variance for 'nu'") as said:
+        cov = model.covariance(margins=True)
+    assert len(said) == 1 and said[0].filename == __file__
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        cov = model.covariance(margins=True)
         bounds = model.param_cb("rho" if d == 2 else "rho_0_1")
         joint = model.cb(point)
         tau = model.kendall_tau_cb() if d == 2 else None
@@ -679,8 +681,10 @@ def test_a_nu_that_ran_off_leaves_the_others_their_covariance(
     np.testing.assert_allclose(joint, limit.cb(point), atol=1e-3)
     if tau is not None:
         assert np.isfinite(tau).all()
-    with pytest.warns(RuntimeWarning, match="parameter 'nu' is undefined"):
+    with pytest.warns(RuntimeWarning, match="'nu' is undefined: it ran") as w:
         assert np.isnan(model.param_cb("nu")).all()
+    assert len(w) == 1 and w[0].filename == __file__
+    assert ("and `how='MLE'` has" in str(w[0].message)) == (how == "IFM")
 
 
 def test_only_a_nu_that_ran_off_is_held():
@@ -705,6 +709,25 @@ def test_a_nu_that_ran_off_leaves_the_rank_based_variance():
     with pytest.warns(UserWarning, match="nu grows without bound"):
         model = StudentT.fit(x, margins=margins)
     limit = Gaussian.fit(x, margins=margins)
-    se = model.standard_errors()
+    with pytest.warns(UserWarning, match="No variance for 'nu'"):
+        se = model.standard_errors()
     np.testing.assert_allclose(se[0], limit.standard_errors()[0], rtol=1e-3)
     assert np.isnan(se[1])
+
+
+def test_a_vine_names_the_pairs_whose_nu_ran_off():
+    # The vine's fit does not say so, and its maximum is "verified"
+    x, _ = _no_tail_dependence(3, 3, 0.8, False)
+    vine = Vine.fit(
+        x,
+        margins=[sp.LogNormal] * 3,
+        families=[[StudentT] * 2, [StudentT]],
+    )
+    off = vine.copula._run_off(vine.params)
+    assert off[1::2].any() and not off[::2].any()
+    with pytest.warns(UserWarning, match="No variance for") as said:
+        se = vine.standard_errors()
+    assert len(said) == 1 and said[0].filename == __file__
+    message = str(said[0].message)
+    for name, gone, value in zip(vine.parameter_names, off, se):
+        assert (repr(name) in message) == gone == np.isnan(value)
