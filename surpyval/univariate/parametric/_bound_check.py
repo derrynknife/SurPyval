@@ -48,6 +48,7 @@ from surpyval.utils.warnings import ignoring_warnings
 from ._coverage_check import BOUND_METHOD, FUNCTIONS, ON, check_points
 from ._function_check import (
     LEVEL,
+    OFFSETS,
     FunctionProblem,
     NotMet,
     Refit,
@@ -67,6 +68,9 @@ if TYPE_CHECKING:
 #: ExpoWeibull's flat sides (3e-5).
 RELATIVE = 1e-4
 ABSOLUTE = 1e-6
+#: Where a limited-failure model's shape is held in turn to start a refit
+#: from (``_second_starts``), as shares of its estimate.
+SHAPES = (0.4, 0.55, 0.7, 0.85, 1.2, 1.5, 2.0)
 #: How far outside a bound, relative to its distance from the estimate,
 #: the parameter is held to see whether the likelihood has ended there.
 OUTWARD = 1e-4
@@ -467,13 +471,17 @@ class _Problem:
     ``fit(value, start)``, the ordinary fit with the parameter held at
     ``value``, from the fit's own start (``None``) or from ``start``, a
     fitted model. ``starts`` are those the parameter is held from: none,
-    and the model itself where its fit takes a start."""
+    and the model itself where its fit takes a start. ``others`` gives
+    more, for a model whose held refit can have a second maximum, and
+    ``best`` is the ``neg_ll`` of the model's own fit."""
 
     estimate: float
     low: float
     high: float
     fit: Callable[[float, Any], Any]
     starts: tuple
+    others: Callable[[], list] = list
+    best: float = -np.inf
 
 
 #: The steps from the estimate to a held value a refit is followed along
@@ -485,7 +493,11 @@ STEPS = 8
 def _hold(problem: _Problem | FunctionProblem, value: float) -> _Held:
     """The best of the refits with the parameter held at ``value``: from
     the fit's own start and from the model's estimate, and, where neither
-    ran or reached a verified maximum, followed there (:func:`_follow`).
+    ran or reached a verified maximum, followed there (:func:`_follow`);
+    then from the problem's ``others``, of which a verified maximum alone
+    counts, and not one above the model's own (an offset run on to the
+    first failure, where the likelihood is unbounded). One that counts
+    replaces such a run.
     A function's are :meth:`FunctionProblem.hold`'s."""
     if isinstance(problem, FunctionProblem):
         return _hold_function(problem, value)
@@ -494,6 +506,20 @@ def _hold(problem: _Problem | FunctionProblem, value: float) -> _Held:
     )
     if best.maximum in (None, "unverified"):
         best = _follow(problem, value, best)
+    for start in problem.others():
+        other = _best_of([lambda s=start: problem.fit(value, s)])
+        near = 1e-9 * max(1.0, abs(other.neg_ll))
+        if not (
+            other.maximum in AT_A_MAXIMUM
+            and other.neg_ll >= problem.best - near
+        ):
+            continue
+        ran_off = (
+            best.maximum not in AT_A_MAXIMUM
+            and best.neg_ll < problem.best - near
+        )
+        if ran_off or other.neg_ll < best.neg_ll - near:
+            best = other
     return best
 
 
@@ -651,13 +677,71 @@ def _plain_problem(model: Any, x: str) -> _Problem:
             out.append(at)
         return out
 
-    def fit(value: float, start: Any) -> Any:
-        more = {} if start is None else {"init": init(start)}
-        fixed = {**held, x: value}
+    def fit_held(fixed: dict, **more: Any) -> Any:
         return model.dist.fit(data["x"], fixed=fixed, **kwargs, **more)
 
+    def fit(value: float, start: Any) -> Any:
+        more = {} if start is None else {"init": init(start)}
+        return fit_held({**held, x: value}, **more)
+
     starts = (None, model) if free else (None,)
-    return _Problem(float(estimate), _low(low), _high(high), fit, starts)
+    others = _second_starts(model, free, held, fit_held)
+    return _Problem(
+        float(estimate),
+        _low(low),
+        _high(high),
+        fit,
+        starts,
+        others,
+        float(model.neg_ll()),
+    )
+
+
+def _second_starts(
+    model: Any, free: list, held: dict, fit_held: Callable
+) -> Callable[[], list]:
+    """More starts for the refits of an offset or a limited-failure model
+    with the parameter held, found when first asked for and kept: the ordinary
+    fits with one more parameter held in turn at places to both sides of
+    its estimate, the offset or else the distribution's last. With one
+    held away from its estimate the likelihood can have two maxima, one
+    near the first failure and one far from it, or two shapes with two
+    scales (#2074), and a refit from the estimate stays at the one."""
+    offset = "gamma" in free
+    core = sorted(model.dist.param_map, key=model.dist.param_map.__getitem__)
+    along = [n for n in reversed(core) if n in free]
+    if len(free) < 2 or not (offset or (model.lfp and along)):
+        return list
+    kept: list = []
+    asked: list = []
+
+    def places() -> tuple[str, list]:
+        if offset:
+            times = np.asarray(model.surv_data.x, dtype=float)
+            times = times[np.isfinite(times)]
+            first = float(model.bounds[model.param_map["gamma"]][1])
+            spread = float(np.ptp(times))
+            return "gamma", [first - share * spread for share in OFFSETS]
+        at = float(model.params[model.dist.param_map[along[0]]])
+        return along[0], [at * share for share in SHAPES]
+
+    def others() -> list:
+        if not asked:
+            asked.append(True)
+            name, values = places()
+            for value in values:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    try:
+                        kept.append(fit_held({**held, name: value}))
+                    except (
+                        ValueError,
+                        ArithmeticError,
+                        np.linalg.LinAlgError,
+                    ):
+                        continue
+        return kept
+
+    return others
 
 
 def _regression_problem(model: Any, x: str) -> _Problem:
