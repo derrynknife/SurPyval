@@ -468,17 +468,27 @@ class ExtendedProblem(LikelihoodProblem):
 
         And, of an offset fit that ran far below the data, the member of
         the family at the fit's place and spread that has the held value
-        (``_lr_ridge_starts``)."""
+        (``_lr_ridge_starts``).
+
+        And, of a fit that is itself out where the survival at an entry is
+        lost, the best of a scan (``_lr_share_starts``)."""
         family = super().profile_starts()
         share = self.searches._lr_failed_share()
         far = self.searches._lr_ran_far() is not None
-        if share is None and not far:
+        out_there = (
+            self.searches._lr_entries() is not None
+            and self.searches._lr_logs()
+            and self.searches._lr_least_near_one() > -onp.inf
+        )
+        if share is None and not far and not out_there:
             return family
 
         def starts(searches: Any, theta: npt.NDArray, idx: int) -> list:
             out = [] if family is None else list(family(searches, theta, idx))
             if far:
                 out += searches._lr_ridge_starts(theta, idx)
+            if out_there:
+                out += searches._lr_share_starts(theta, idx)
             if share is not None and idx != searches._p_idx:
                 at = onp.array(theta, dtype=float)
                 at[searches._p_idx] = share
@@ -1170,6 +1180,71 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             and bool(onp.isfinite(self.surv_data.x_ir).all())
         )
 
+    def _lr_share_terms(
+        self, core: npt.NDArray, gamma: Any
+    ) -> tuple[float, npt.NDArray, npt.NDArray, float] | None:
+        """What the likelihood is made of in the share: the negative
+        log-likelihood with every unit able to fail; the log survivals at
+        the entries and of the units censored, and how often each counts
+        (the censored below 0); and how many units failed. ``None`` where
+        one is not finite."""
+        data, dist = self.surv_data, self.dist
+        tl = onp.asarray(data.tl_unique, dtype=float)
+        open_ = onp.isfinite(tl) & (data.tr_unique == onp.inf)
+        with onp.errstate(all="ignore"):
+            whole = float(dist._neg_ll_func(data, *core, gamma, 0.0, 1.0))
+            log_s = onp.concatenate(
+                [
+                    onp.atleast_1d(dist.log_sf(v - gamma, *core))
+                    for v in (tl[open_], onp.asarray(data.x_r, dtype=float))
+                    if v.size
+                ]
+            )
+        n = onp.r_[data.n_t_unique[open_], -onp.asarray(data.n_r, float)]
+        if not (onp.isfinite(whole) and onp.isfinite(log_s).all()):
+            return None
+        failed = float(onp.sum(data.n_o) + onp.sum(data.n_l))
+        return whole, log_s, n, failed + float(onp.sum(data.n_i))
+
+    def _lr_share_starts(self, theta: npt.NDArray, idx: int) -> list:
+        """A start for the profile of core parameter ``idx``, held at its
+        value in ``theta``: the best of a scan of the other one, each with
+        its best share.
+
+        From a fit out where the survival at an entry is lost the share of
+        immune units goes over many powers of ten with that survival, on
+        the way to the ordinary models. A search from the fit's own share
+        stays where the likelihood is flat in it: with a LogNormal's ``mu``
+        at -20 the deviance was 31, for 0.03, and the walk took ``mu``'s
+        upper side as open for that peak."""
+        others = [j for j in self._core_idx if j != idx]
+        if (
+            idx not in self._core_idx
+            or len(others) != 1
+            or others[0] in self._held
+            or self._bounds[others[0]][0] != 0
+        ):
+            return []
+        j = others[0]
+        log_q = onp.linspace(onp.log(_LR_SHARE_CELL), onp.log(0.99), 97)
+        log_p = onp.log1p(-onp.exp(log_q))
+        best, start = onp.inf, None
+        for factor in onp.exp(onp.linspace(-4.0, 4.0, 41)):
+            at = onp.array(theta, dtype=float)
+            at[j] *= factor
+            core, gamma, _, _ = self._split(at)
+            terms = self._lr_share_terms(core, gamma)
+            if terms is None:
+                continue
+            whole, log_s, n, failed = terms
+            nll = whole - failed * log_p
+            nll += onp.logaddexp(log_q[:, None] - log_s, log_p[:, None]) @ n
+            k = int(onp.nanargmin(nll)) if onp.isfinite(nll).any() else 0
+            if nll[k] < best:
+                best, start = float(nll[k]), at
+                start[cast(int, self._p_idx)] = 1.0 - onp.exp(log_q[k])
+        return [] if start is None else [start]
+
     def _lr_near_one(
         self, core: npt.NDArray, gamma: Any, p: Any
     ) -> float | None:
@@ -1190,23 +1265,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             or not (self._lr_least_at_entry(core, gamma) < _LR_SHARE_FELT)
         ):
             return None
-        data, dist = self.surv_data, self.dist
-        tl = onp.asarray(data.tl_unique, dtype=float)
-        open_ = onp.isfinite(tl) & (data.tr_unique == onp.inf)
-        with onp.errstate(all="ignore"):
-            whole = float(dist._neg_ll_func(data, *core, gamma, 0.0, 1.0))
-            log_s = onp.concatenate(
-                [
-                    onp.atleast_1d(dist.log_sf(v - gamma, *core))
-                    for v in (tl[open_], onp.asarray(data.x_r, dtype=float))
-                    if v.size
-                ]
-            )
-        n = onp.r_[data.n_t_unique[open_], -onp.asarray(data.n_r, float)]
-        if not (onp.isfinite(whole) and onp.isfinite(log_s).all()):
+        terms = self._lr_share_terms(core, gamma)
+        if terms is None:
             return None
-        failed = float(onp.sum(data.n_o) + onp.sum(data.n_l))
-        failed += float(onp.sum(data.n_i))
+        whole, log_s, n, failed = terms
 
         def more(log_q: Any) -> Any:
             # (what a share of 1 - q adds to it)

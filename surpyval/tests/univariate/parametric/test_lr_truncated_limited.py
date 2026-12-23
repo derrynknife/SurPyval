@@ -273,10 +273,10 @@ def test_a_fit_that_is_out_there_itself_keeps_its_ends():
     )
 
 
-def test_a_fit_part_of_the_way_out_has_no_end_beyond():
-    # mu = -11.6, where the survival at the entry is 6e-8 already: the fit
-    # of lives with a Pareto tail. Ends of 3.6 to 5.0 were given on sigma
-    rng = np.random.default_rng(41003)
+def _pareto_tailed(seed):
+    """Lives from 5 on with a Pareto tail, some of which never end: the best
+    LogNormal of them lies far down in ``mu``."""
+    rng = np.random.default_rng(seed)
     n = int(rng.integers(25, 120))
     x = 5.0 * (1 - rng.uniform(size=n)) ** (-1 / rng.uniform(0.6, 3))
     share, x = rng.uniform(0.4, 1), np.round(x, 4)
@@ -284,7 +284,13 @@ def test_a_fit_part_of_the_way_out_has_no_end_beyond():
     end = min(round(float(np.quantile(x, rng.uniform(0.3, 0.9))), 3), 60.0)
     c = (x > end).astype(int)
     x = np.minimum(x, end)
-    data = x, c, entry = x[x > 5.0], c[x > 5.0], 5.0
+    return x[x > 5.0], c[x > 5.0], 5.0
+
+
+def test_a_fit_part_of_the_way_out_has_no_end_beyond():
+    # mu = -11.6, where the survival at the entry is 6e-8 already. Ends of
+    # 3.6 to 5.0 were given on sigma
+    data = x, c, entry = _pareto_tailed(41003)
     model = quietly(surv.LogNormal.fit, x, c=c, tl=entry, lfp=True)
     assert -20 < model.params[0] < -5
     assert _held_deviance("LogNormal", data, model, 8.0) < 0.1
@@ -292,6 +298,51 @@ def test_a_fit_part_of_the_way_out_has_no_end_beyond():
         with pytest.warns(RuntimeWarning, match="has no .* end .*short of"):
             ends = model.param_cb(name, alpha_ci=0.2, method="lr")
         assert ends[side] == edge and np.isfinite(ends[1 - side])
+
+
+def _held_mu_deviance(data, model, mu):
+    """``_held_deviance`` with a LogNormal's ``mu`` held instead."""
+    x, c, entry = data
+
+    def neg_ll(v):
+        core = (mu, np.exp(v[0]))
+        log_p, log_immune = -np.logaddexp(0, v[1]), -np.logaddexp(0, -v[1])
+        log_f, log_s = _log_parts("LogNormal", x, core)
+        at_entry = np.logaddexp(
+            log_immune, log_p + _log_parts("LogNormal", entry, core)[1]
+        )
+        alive = np.logaddexp(log_immune, log_p + log_s)
+        return -np.sum(np.where(c == 0, log_p + log_f, alive) - at_entry)
+
+    best = min(
+        minimize(
+            neg_ll,
+            [start, odds],
+            method="Nelder-Mead",
+            options={"xatol": 1e-9, "fatol": 1e-11, "maxiter": 1500},
+        ).fun
+        for start in (-1.0, 0.0, 1.0)
+        for odds in (1.0, -3.0, -12.0)
+    )
+    return 2.0 * (best - model.neg_ll())
+
+
+@pytest.mark.parametrize("seed", [41027, 41035])
+def test_the_way_back_from_a_fit_far_out(seed):
+    # From mu = -21 and -27 to the ordinary models the best share of immune
+    # units grows by powers of ten. Searches from the fit's own share gave a
+    # deviance of 31 to 53 for 0.03 on the way, and the side was open
+    data = x, c, entry = _pareto_tailed(seed)
+    model = quietly(surv.LogNormal.fit, x, c=c, tl=entry, lfp=True)
+    assert model.params[0] < -20
+    lower, upper = quietly(model.param_cb, "mu", alpha_ci=0.2, method="lr")
+    assert lower == -np.inf and np.isfinite(upper)
+    # (the package's own likelihood at such a fit is off by up to 0.004)
+    np.testing.assert_allclose(
+        _held_mu_deviance(data, model, upper),
+        critical_value(0.2, "two-sided"),
+        atol=6e-3,
+    )
 
 
 @pytest.mark.parametrize(
