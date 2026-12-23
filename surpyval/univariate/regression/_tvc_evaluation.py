@@ -79,6 +79,17 @@ def _infinite_mean_text(
     )
 
 
+def _held_for_good(path: Any) -> bool:
+    """Whether ``path`` is a schedule of one row, as ``mean`` asks for."""
+    from .tvc_schedule import StepSchedule
+
+    return (
+        isinstance(path, StepSchedule)
+        and path.period is None
+        and len(path.edges) == 2
+    )
+
+
 class TVCEvaluationMixin:
     """The time-varying-covariate evaluation of a
     :class:`ParametricRegressionModel`, which inherits this mixin.
@@ -109,6 +120,10 @@ class TVCEvaluationMixin:
         def _centred(
             self, Z: npt.ArrayLike, center: npt.NDArray | None = None
         ) -> Any: ...
+
+        def _without_rounding(
+            self, rows_c: npt.NDArray, params: Any, center: Any = None
+        ) -> npt.NDArray: ...
 
         def _warn_negative_hazard(
             self, count: int, size: int, stacklevel: int
@@ -202,6 +217,20 @@ class TVCEvaluationMixin:
         if theta is None:
             return self._eval_params(), self.center
         return theta
+
+    def _tvc_rows(self, params: Any, Z: npt.ArrayLike, center: Any) -> Any:
+        """The covariate rows ``Z`` of a path about ``center``, as the
+        hazard at ``params`` reads them: an additive effect negative by
+        rounding alone is none (``_without_rounding``)."""
+        return self._without_rounding(self._centred(Z, center), params, center)
+
+    def _starts_below_0(self, origin: float, zc: npt.NDArray) -> bool:
+        """Whether an additive hazard is below 0 at ``origin``, for the
+        covariate row ``zc`` there: one just below it is above 0 again
+        before the first time an integral from there reads."""
+        with np.errstate(all="ignore"):
+            h = self.model.hf(np.array([origin]), zc, *self._eval_params())
+        return bool(np.any(np.asarray(h, dtype=float) < 0))
 
     def _tvc_rate(self, Zc: npt.NDArray, params: npt.NDArray) -> npt.NDArray:
         """The rate at which a covariate row (already centred) ages a unit:
@@ -684,7 +713,7 @@ class TVCEvaluationMixin:
         along the path finely cut: the time compared at, the two, and the
         cut path (cut as finely to ``near`` as to ``end``). ``None`` where
         they agree, or cannot be compared."""
-        from .tvc_path import _CHECK_PERIODS, _CHECK_RTOL, finely_cut
+        from .tvc_path import _CHECK_PERIODS, _CHECK_RTOL, as_cut, finely_cut
 
         # (the accelerated age at given depends on the path before it)
         low = 0.0 if given is None or self._tvc_scales_time() else given
@@ -692,22 +721,31 @@ class TVCEvaluationMixin:
         if period is not None and end > _CHECK_PERIODS * period:
             # The first periods stand for all of them
             end, given, found = _CHECK_PERIODS * period, None, None
-        try:
-            with ignoring_warnings(), np.errstate(all="ignore"):
-                if found is None:
-                    H = self._hf_tvc([end], path, None, given, theta)[0]
-                    found = float(H[0])
-                cut = finely_cut(path, max(low, 0.0), end, near)
-                H = self._hf_tvc([end], cut, None, given, theta)[0]
-                read = float(H[0])
-        except Exception:
-            # (a path that cannot be read at the further times, say: the
-            # call's own answer stands)
-            return None
-        if not np.isfinite(found) or abs(read - found) <= _CHECK_RTOL * max(
-            abs(read), abs(found)
-        ):
-            return None
+        told = found
+        while True:
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    cut = finely_cut(path, max(low, 0.0), end, near)
+                    if told is None:
+                        plain = as_cut(path, cut)
+                        H = self._hf_tvc([end], plain, None, given, theta)[0]
+                        found = float(H[0])
+                    H = self._hf_tvc([end], cut, None, given, theta)[0]
+                    read = float(H[0])
+            except Exception:
+                # (a path that cannot be read at the further times, say: the
+                # call's own answer stands)
+                return None
+            assert found is not None
+            if not np.isfinite(found) or abs(
+                read - found
+            ) <= _CHECK_RTOL * max(abs(read), abs(found)):
+                return None
+            if not path._read.older:
+                break
+            # What a check before this one read may be of a function that
+            # has changed since: only what is read anew is told
+            path._read.forget()
         return end, found, read, cut
 
     def _hf_tvc(
@@ -844,11 +882,11 @@ class TVCEvaluationMixin:
         H_x_low, H_at0, H_g_low = H_low[:n], H_low[n], H_low[n + 1]
         falls = falls_low[:n].copy()
         below_accuracy = None
-        T_err = 0.0
+        short: tuple[float, str] | None = None
         if self._tvc_real_line():
             # Before 0 along the path itself (#957), in place of the value
             # at 0 held there.
-            G_x, G_g, T, fell, below_accuracy, T_err = self._tvc_path_below(
+            G_x, G_g, T, fell, below_accuracy, short = self._tvc_path_below(
                 path, xe, missing, given, theta, frozen
             )
             neg = xe < 0
@@ -902,7 +940,7 @@ class TVCEvaluationMixin:
                 # however far out the query is.
                 params, center = self._tvc_theta(theta)
                 scale = self._tvc_time_scale(
-                    0.0, self._centred(z0, center), params
+                    0.0, self._tvc_rows(params, z0, center), params
                 )
                 mesh, rounds = path_mesh(path, np.unique(inner), scale), None
             res = integrate_panels(
@@ -926,8 +964,9 @@ class TVCEvaluationMixin:
 
             from_0 = age(ex)
             beyond = 0.0
+            short_beyond = None
             if top.any():
-                beyond, fell_beyond = self._tvc_path_to_infinity(
+                beyond, fell_beyond, short_beyond = self._tvc_path_to_infinity(
                     path, t_top, theta, frozen
                 )
                 from_0 = np.where(top, from_0 + beyond, from_0)
@@ -968,12 +1007,19 @@ class TVCEvaluationMixin:
                         edges, res["flag"], 0.0, ex, signed=False
                     )
                     falls |= fell > 0
-            accuracy = missed_target(
-                res, origin, reach, self._tvc_rtol, missing
+            accuracy = _worse(
+                missed_target(res, origin, reach, self._tvc_rtol, missing),
+                _short_of_tail(
+                    short_beyond,
+                    from_0 if aft else H,
+                    missing,
+                    self._tvc_rtol,
+                    top,
+                ),
             )
         accuracy = _worse(accuracy, below_accuracy)
         accuracy = _worse(
-            accuracy, _short_of_tail(T_err, H_full, missing, self._tvc_rtol)
+            accuracy, _short_of_tail(short, H_full, missing, self._tvc_rtol)
         )
         if self._is_additive():
             falls |= H_full < 0
@@ -1004,7 +1050,9 @@ class TVCEvaluationMixin:
             return float(np.max(known))
         params, center = self._tvc_theta(theta)
         z0 = path._values(np.zeros(1), left=False)
-        return self._tvc_time_scale(0.0, self._centred(z0, center), params)
+        return self._tvc_time_scale(
+            0.0, self._tvc_rows(params, z0, center), params
+        )
 
     def _tvc_path_to_infinity(
         self,
@@ -1012,15 +1060,17 @@ class TVCEvaluationMixin:
         t_top: float,
         theta: tuple | None,
         frozen: dict | None,
-    ) -> tuple[float, bool]:
+    ) -> tuple[float, bool, tuple[float, str] | None]:
         r"""
         The hazard (for AFT and accelerated life, the rate of ageing)
         along ``path`` integrated from ``t_top`` to infinity, for a query
         at ``t = inf`` (#1652), by
         :func:`~.tvc_path.integrate_rate_to_infinity`: finite where it
         converges, ``inf`` where it diverges (``-inf`` for an additive
-        hazard that stays negative); and whether an additive hazard is
-        negative anywhere it was evaluated. A path along which it cannot
+        hazard that stays negative); whether an additive hazard is
+        negative anywhere it was evaluated; and, for a finite integral
+        that stopped short of the accuracy target, its estimated error and
+        the limit that stopped it (else ``None``). A path along which it cannot
         be told whether the integral converges is refused, naming why.
         ``frozen`` keeps the panels of a convergent integral, as for
         :meth:`_hf_tvc`.
@@ -1051,7 +1101,9 @@ class TVCEvaluationMixin:
             # At the times u, with the covariate read at the times at
             # (the same, or the phase in the period).
             u = np.asarray(u, dtype=float)
-            zc = self._centred(path._values(u if at is None else at), center)
+            zc = self._tvc_rows(
+                params, path._values(u if at is None else at), center
+            )
             if aft:
                 f = self._tvc_rate(zc, params)
             else:
@@ -1078,12 +1130,15 @@ class TVCEvaluationMixin:
             kept = frozen["to_inf"]
             if isinstance(kept, float):
                 # Not finite at the fitted parameters: held.
-                return kept, False
-            return integrate_on(integrand, t_top, kept), negative[0]
+                return kept, False, None
+            return integrate_on(integrand, t_top, kept), negative[0], None
 
-        zc = self._centred(path._values(np.array([t_top]), left=False), center)
+        zc = self._tvc_rows(
+            params, path._values(np.array([t_top]), left=False), center
+        )
         scale = max(self._tvc_time_scale(t_top, zc, params), t_top)
         reached: list = []
+        short: list[tuple[float, str]] = []
         value, tail = integrate_rate_to_infinity(
             integrand,
             t_top,
@@ -1092,6 +1147,7 @@ class TVCEvaluationMixin:
             knots,
             reached,
             unmarked=path._unmarked and not periodic,
+            short=short,
         )
         if tail is not None:
             raise ValueError(
@@ -1117,7 +1173,8 @@ class TVCEvaluationMixin:
                 if np.isfinite(value)
                 else float(value)
             )
-        return float(value), negative[0]
+        missed = short[0] if short and np.isfinite(value) else None
+        return float(value), negative[0], missed
 
     def _tvc_path_below(
         self,
@@ -1136,9 +1193,9 @@ class TVCEvaluationMixin:
         hazards and odds without ``given``, the hazard integrated from
         ``-inf`` to 0 (0 otherwise, where it cancels); whether, for
         additive hazards, the hazard is negative between a time and 0;
-        the quadrature's accuracy, as for :meth:`_hf_tvc`; and the
-        estimated error of ``T`` where it stopped short of its target
-        (0 otherwise).
+        the quadrature's accuracy, as for :meth:`_hf_tvc`; and, where
+        ``T`` stopped short of its target, its estimated error and the
+        limit that stopped it (else ``None``).
 
         The part to a time before 0 is the panel quadrature of the part
         after 0 reflected (``s = -u``); the part from ``-inf`` the
@@ -1170,7 +1227,7 @@ class TVCEvaluationMixin:
             points = np.append(points, s_g)
         params, center = self._tvc_theta(theta)
         z0 = np.asarray(path._values(np.zeros(1), left=False), dtype=float)
-        zc0 = self._centred(z0, center)
+        zc0 = self._tvc_rows(params, z0, center)
         scale = self._tvc_time_scale(0.0, zc0, params)
         mirror = mirrored(path)
         G_x, G_g = np.zeros(n), 0.0
@@ -1203,7 +1260,8 @@ class TVCEvaluationMixin:
                 # A negative hazard between the time and 0 (#376).
                 fell = sum_between(edges, res["flag"], 0.0, s_x, False) > 0
             accuracy = missed_target(res, 0.0, s_x, self._tvc_rtol, missing)
-        T, T_err = 0.0, 0.0
+        T = 0.0
+        short: list[tuple[float, str]] = []
         if self._tvc_from_minus_inf() and given is None:
             M = self.model
 
@@ -1212,7 +1270,9 @@ class TVCEvaluationMixin:
                 u = -np.asarray(s, dtype=float)
                 with np.errstate(all="ignore"):
                     h = M.hf(
-                        u, self._centred(path._values(u), center), *params
+                        u,
+                        self._tvc_rows(params, path._values(u), center),
+                        *params,
                     )
                 return np.broadcast_to(np.asarray(h, float).ravel(), u.shape)
 
@@ -1241,9 +1301,11 @@ class TVCEvaluationMixin:
             if fast:
                 # A periodic path too fast for its breakpoints to be
                 # panel edges (#1664): one period at a time.
-                T, T_err = self._tvc_tail_by_periods(
+                T, by_periods = self._tvc_tail_by_periods(
                     path, mirror, scale, theta, frozen
                 )
+                if by_periods is not None:
+                    short.append(by_periods)
             elif frozen is not None and not refit:
                 T = integrate_on(hazard, 0.0, frozen["tail"])
             else:
@@ -1256,6 +1318,7 @@ class TVCEvaluationMixin:
                     knots,
                     reached,
                     unmarked=path._unmarked,
+                    short=short,
                 )
                 if frozen is not None and tail is None and np.isfinite(T):
                     frozen["tail"] = np.unique(np.concatenate(reached))
@@ -1270,7 +1333,7 @@ class TVCEvaluationMixin:
                     "covariate that grows without limit going back in "
                     "time does this; give the path a limit before 0."
                 )
-        return G_x, G_g, T, fell, accuracy, T_err
+        return G_x, G_g, T, fell, accuracy, short[0] if short else None
 
     def _tvc_tail_by_periods(
         self,
@@ -1279,7 +1342,7 @@ class TVCEvaluationMixin:
         scale: float,
         theta: tuple | None,
         frozen: dict | None,
-    ) -> tuple[float, float]:
+    ) -> tuple[float, tuple[float, str] | None]:
         r"""
         The hazard integrated from ``-inf`` to 0 along a periodic path
         (``mirror`` is its reflection, :func:`.tvc_path.mirrored`), one
@@ -1305,9 +1368,10 @@ class TVCEvaluationMixin:
         the time over which the hazard changes, which is small here: the
         path is fast because its period is short against that time. Where
         the last correction is above the accuracy target, ``J`` grows,
-        within the panel limit. Returns the integral, and the size of the
-        last correction where that limit stopped it above the target (0
-        otherwise), for the warning.
+        within the panel limit. Returns the integral, and, for the warning,
+        the size of the last correction where that limit stopped it above
+        the target, or the quadrature's estimated error where its own
+        limits did, with the limit's name (else ``None``).
 
         Memory and work grow with the breakpoints in one period, not with
         the number of periods. ``frozen`` keeps ``J`` and both meshes, as
@@ -1346,7 +1410,9 @@ class TVCEvaluationMixin:
             def held(u: npt.NDArray) -> npt.NDArray:
                 with np.errstate(all="ignore"):
                     H = M.Hf(
-                        u, self._centred(path._values(u), center), *params
+                        u,
+                        self._tvc_rows(params, path._values(u), center),
+                        *params,
                     )
                 H = np.broadcast_to(np.asarray(H, float).ravel(), u.shape)
                 return H.reshape(m, -1)
@@ -1396,7 +1462,15 @@ class TVCEvaluationMixin:
                 "edges": res["edges"],
                 "period": res_one["edges"],
             }
-        return T, err if short else 0.0
+        if short:
+            return T, (err, "periods")
+        if plan is None:
+            # The first J periods' own quadrature
+            io = int(np.searchsorted(res["edges"], ends[0]))
+            left = float(np.sum(res["err"][:io]))
+            if left > max(rtol * abs(T), float(np.sum(res["noise"][:io]))):
+                return T, (left, res["limit"])
+        return T, None
 
     def _aft_H0(
         self, psi: npt.NDArray, theta: tuple | None = None
@@ -1427,9 +1501,9 @@ class TVCEvaluationMixin:
         (for AFT and accelerated life, the ageing rate ``phi(Z(u)) -
         phi(zbar)``) -- its size, for the rounding floor, and (for AH)
         whether the hazard is negative at a node. The correction is 0
-        where the path is flat. Along a function given with no breakpoints
-        the panels' :func:`~.tvc_path.hidden_error` follows, from the
-        correction just inside each panel's ends (#1918).
+        where the path is flat. Along a function of time the panels'
+        :func:`~.tvc_path.hidden_error` follows, from the correction just
+        inside each panel's ends (#1918).
         """
         from .tvc_path import _NODES, hidden_error, inside_ends
 
@@ -1446,13 +1520,19 @@ class TVCEvaluationMixin:
             return arr.reshape(n)
 
         def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
-            m = a.shape[0]
+            m, k = a.shape[0], _NODES.shape[0]
             mid, half = 0.5 * (a + b), 0.5 * (b - a)
             u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+            if path._unmarked:
+                # The panels' ends too, after the nodes
+                u = np.concatenate([u, inside_ends(a, b).ravel()])
             n = u.shape[0]
-            zu = self._centred(path._values(u), center)
-            zbar = self._centred(path._values(mid), center)
-            zrep = np.repeat(zbar, _NODES.shape[0], axis=0)
+            zu = self._tvc_rows(params, path._values(u), center)
+            # (the middle node is the midpoint)
+            zbar = zu[k // 2 : m * k : k]
+            zrep = np.repeat(zbar, k, axis=0)
+            if path._unmarked:
+                zrep = np.concatenate([zrep, np.repeat(zbar, 2, axis=0)])
             with np.errstate(all="ignore"):
                 if aft:
                     along = self._tvc_rate(zu, params)
@@ -1467,24 +1547,16 @@ class TVCEvaluationMixin:
                     hi = flat(M.Hf(b, zbar, *params), m)
                     lo = flat(M.Hf(np.where(first, b, a), zbar, *params), m)
                     exact = hi - np.where(first, 0.0, lo)
-                g = (along - frozen).reshape(m, -1)
-            scale = np.abs(along).reshape(m, -1)
+                both = along - frozen
+            g, ends = both[: m * k].reshape(m, k), both[m * k :]
+            along = along[: m * k].reshape(m, k)
+            scale = np.abs(along)
             if additive:
-                flag = (along < 0).reshape(m, -1).any(axis=1)
+                flag = (along < 0).any(axis=1)
             else:
                 flag = np.zeros(m, dtype=bool)
             if not path._unmarked:
                 return exact, g, scale, flag
-            v = inside_ends(a, b).ravel()
-            zv = self._centred(path._values(v), center)
-            zrep = np.repeat(zbar, 2, axis=0)
-            with np.errstate(all="ignore"):
-                if aft:
-                    ends = self._tvc_rate(zv, params)
-                    ends = ends - self._tvc_rate(zrep, params)
-                else:
-                    ends = flat(M.hf(v, zv, *params), v.shape[0])
-                    ends = ends - flat(M.hf(v, zrep, *params), v.shape[0])
             hidden = hidden_error(a, b, g, ends.reshape(m, 2))
             return exact, g, scale, flag, hidden
 
@@ -1514,8 +1586,8 @@ class TVCEvaluationMixin:
             )
         H = np.zeros(xq.shape[0], dtype=float)
         for i, (a, b, z) in enumerate(zip(starts, ends, Zseg)):
-            zrow = self._centred(
-                np.asarray(z, dtype=float).reshape(1, -1), center
+            zrow = self._tvc_rows(
+                params, np.asarray(z, dtype=float).reshape(1, -1), center
             )
             # Query times before 0 fall in the first segment when the
             # baseline is defined there.
@@ -1597,8 +1669,10 @@ class TVCEvaluationMixin:
         if not linear or self._is_accelerated_life():
             return None
         params = np.asarray(params, dtype=float)
-        rows = self._centred(
-            np.asarray(Zseg, dtype=float).reshape(len(Zseg), -1), center
+        rows = self._tvc_rows(
+            params,
+            np.asarray(Zseg, dtype=float).reshape(len(Zseg), -1),
+            center,
         )
         beta = np.array(tuple(params[self.k_dist :]))
         if rows.shape[1] != beta.shape[0]:
@@ -1677,8 +1751,8 @@ class TVCEvaluationMixin:
         total = np.zeros(xq.shape[0], dtype=float)
         H0 = None
         for a, b, z in zip(starts, ends, Zseg):
-            zrow = self._centred(
-                np.asarray(z, dtype=float).reshape(1, -1), center
+            zrow = self._tvc_rows(
+                params, np.asarray(z, dtype=float).reshape(1, -1), center
             )
             # The part of this segment between 0 and each query time.
             at_x = np.clip(xq, a, b)
@@ -1736,8 +1810,8 @@ class TVCEvaluationMixin:
             if linear is not None:
                 rate = float(rates[i])
             else:
-                zrow = self._centred(
-                    np.asarray(z, dtype=float).reshape(1, -1), center
+                zrow = self._tvc_rows(
+                    params, np.asarray(z, dtype=float).reshape(1, -1), center
                 )
                 rate = float(self._tvc_rate(zrow, params)[0])
             # Query times before 0 fall in the first segment when the
@@ -1843,6 +1917,33 @@ class TVCEvaluationMixin:
         if outside and not falls:
             self._warn_negative_hazard(1, 1, stacklevel=4)
         return np.exp(-H)
+
+    def _edges_of_a_fall(
+        self,
+        steady: bool,
+        start: float,
+        zc: npt.NDArray,
+        params: Any,
+        below: bool = False,
+    ) -> Any:
+        """The panel edges over the fall of the survival past ``start`` at
+        the one row ``zc``, for :meth:`mean_tvc`'s integral, where the
+        lives are close together (``_knots_of_a_fall``): the panels' own
+        edges, at powers of 2, can step over it. ``below``, those over the
+        fall of ``F`` from 0 back. ``None`` for a wider fall, and along a
+        path that is not ``steady`` (held at one row for good)."""
+        from ._prediction import _knots_of_a_fall
+
+        if not steady:
+            return None
+
+        def at_the_row(t: npt.NDArray) -> npt.NDArray:
+            with np.errstate(all="ignore"):
+                if below:
+                    return _np.ravel(self.model.ff(-t, zc, *params))
+                return _np.ravel(self.model.sf(t, zc, *params))
+
+        return _knots_of_a_fall(at_the_row, start)
 
     def mean_tvc(
         self,
@@ -1978,6 +2079,7 @@ class TVCEvaluationMixin:
         # On a baseline defined below 0 a schedule is summed exactly, from
         # -inf as needed; elsewhere it is integrated as the matching path.
         schedule = None
+        steady = _held_for_good(path)
         if not isinstance(path, CovariatePath):
             if g is not None:
                 self._tvc_reach(path, np.array([g]))
@@ -2019,8 +2121,10 @@ class TVCEvaluationMixin:
                 return np.exp(-H)
 
         params, center = self._tvc_theta(None)
-        zc = self._centred(
-            path._values(np.array([max(origin, 0.0)]), left=False), center
+        zc = self._tvc_rows(
+            params,
+            path._values(np.array([max(origin, 0.0)]), left=False),
+            center,
         )
         scale = self._tvc_time_scale(origin, zc, params)
 
@@ -2032,7 +2136,12 @@ class TVCEvaluationMixin:
             return path.breakpoints(t_max)
 
         value, tail = integrate_to_infinity(
-            sf_at, origin, scale, self._tvc_rtol, knots, settled=np.inf
+            sf_at,
+            origin,
+            scale,
+            self._tvc_rtol,
+            self._edges_of_a_fall(steady, origin, zc, params) or knots,
+            settled=np.inf,
         )
         if g is None and real_line:
             # Less the area under F before 0 along the path (for additive
@@ -2062,13 +2171,18 @@ class TVCEvaluationMixin:
                 return np.where(H < 0, 0.0, F)
 
             below, below_tail = integrate_to_infinity(
-                ff_below, 0.0, scale, self._tvc_rtol
+                ff_below,
+                0.0,
+                scale,
+                self._tvc_rtol,
+                self._edges_of_a_fall(steady, 0.0, zc, params, below=True),
             )
             value -= below
             if below_tail is not None:
                 # F does not fall away before 0: an additive hazard that
                 # is negative there (#376) makes it grow without limit.
                 value = np.nan
+        seen["falls"] += int(additive and self._starts_below_0(origin, zc))
         if seen["falls"]:
             # Somewhere along the path the model is outside its support
             # (nan there, #828): it is not a distribution, and has no mean.
@@ -2268,8 +2382,8 @@ class TVCEvaluationMixin:
         """The model's time scale at ``origin`` (a first horizon) and the
         path's value there, centred, and the model's parameters."""
         params, center = self._tvc_theta(None)
-        zc = self._centred(
-            path._values(np.array([origin]), left=False), center
+        zc = self._tvc_rows(
+            params, path._values(np.array([origin]), left=False), center
         )
         return self._tvc_time_scale(origin, zc, params), zc, params
 
@@ -2576,7 +2690,7 @@ class TVCEvaluationMixin:
 
         def h(t: npt.NDArray, left: bool) -> npt.NDArray:
             # The hazard along the path, before (``left``) or after a jump
-            zc = self._centred(path._values(t, left=left), center)
+            zc = self._tvc_rows(params, path._values(t, left=left), center)
             with np.errstate(all="ignore"):
                 out = np.asarray(self.model.hf(t, zc, *params), dtype=float)
             return np.broadcast_to(out.ravel(), t.shape)
@@ -2746,7 +2860,6 @@ class TVCEvaluationMixin:
         from .tvc_path import CovariatePath
 
         method = bound_method(self, "cb_tvc", method, bca=True)
-        warn_past_tested(alpha_ci, method)
         lr = method == "lr"
         self._check_inference()
         check_option(
@@ -2758,6 +2871,7 @@ class TVCEvaluationMixin:
         )
         check_option("bound", bound, BOUNDS)
         self._check_tvc_evaluable()
+        warn_past_tested(alpha_ci, method)
         xq: npt.NDArray = np.atleast_1d(np.asarray(x, dtype=float))
         shape = xq.shape + ((2,) if bound == "two-sided" else ())
         self._tvc_check_age(given, "given")
@@ -2815,7 +2929,7 @@ class TVCEvaluationMixin:
             return function_bounds(
                 self, fits, H_of, on, alpha_ci, bound, method
             )
-        return self._sf_bounds(
+        out = self._sf_bounds(
             H_of,
             lambda p: np.exp(-H_of(p)),
             params,
@@ -2825,6 +2939,24 @@ class TVCEvaluationMixin:
             alpha_ci,
             bound,
         )
+        if self._is_additive():
+            from .additive_hazards._path_support import warn_path_past_support
+
+            warn_path_past_support(
+                self,
+                xq,
+                Z,
+                xl,
+                g,
+                frozen.get("edges"),
+                out,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                bound,
+            )
+        return out
 
 
 def _rise_end(
@@ -2865,21 +2997,30 @@ def _rise_end(
 
 
 def _short_of_tail(
-    err: float, H: npt.NDArray, missing: npt.NDArray, rtol: float
+    short: tuple[float, str] | None,
+    H: npt.NDArray,
+    missing: npt.NDArray,
+    rtol: float,
+    holds: npt.NDArray | None = None,
 ) -> tuple[int, int, float, str] | None:
     """The accuracy ``(missed, total, worst, limit)`` of the cumulative
-    hazards ``H``, each holding the part from ``-inf`` with an estimated
-    error ``err`` (0 where it met its target), as
+    hazards ``H`` (or accelerated ages), each of them, or those that
+    ``holds`` picks, holding a part from ``-inf`` or to ``inf`` that
+    stopped ``short`` of its target: its estimated error and the limit that
+    stopped it (``None`` where it met the target). As
     :func:`~.tvc_path.missed_target` gives it."""
-    if not err:
+    if short is None:
         return None
+    err, limit = short
     with np.errstate(divide="ignore", invalid="ignore"):
         rel = np.where(missing, 0.0, err / np.abs(H))
-    short = rel > rtol
-    if not short.any():
+    if holds is not None:
+        rel = np.where(holds, rel, 0.0)
+    missed = rel > rtol
+    if not missed.any():
         return None
     total = int((~missing).sum())
-    return int(short.sum()), total, float(rel[short].max()), "periods"
+    return int(missed.sum()), total, float(rel[missed].max()), limit
 
 
 def _worse(a: tuple | None, b: tuple | None) -> tuple | None:

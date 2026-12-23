@@ -43,6 +43,7 @@ from surpyval.utils.shapes import (
     covariate_rows,
     keeps_query_shape,
     numeric_array,
+    one_value_per_row,
 )
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
@@ -266,8 +267,10 @@ class ProportionalIntensityModel(
             out.dist = recurrent.ProportionalIntensityHPP
             out.bounds = ((0, None),)
             out.support = (-np.inf, np.inf)
+            out.name = "Homogeneous Poisson Process"
         else:
             out.dist = intensity_dist_by_name(name)
+            out.name = "Non-Homogeneous Poisson Process"
         return out
 
     def _penalised_coefficients(self) -> tuple[list, np.ndarray]:
@@ -292,11 +295,11 @@ class ProportionalIntensityModel(
         """The fitted parameters with their standard errors and Wald
         intervals (see the likelihood-inference mixin); for a penalised
         fit the estimates with ``nan`` for the rest."""
+        check_alpha_ci(alpha_ci)
         if self.penalty is None:
             return super().summary(alpha_ci)
         import pandas as pd
 
-        check_alpha_ci(alpha_ci)
         level = f"{100 * (1 - alpha_ci):g}%"
         return pd.DataFrame(
             {
@@ -334,7 +337,7 @@ class ProportionalIntensityModel(
         check_covariate_width(rows, [str(name) for name in names])
         n_rows = covariate_rows(rows, p).shape[0]
         check_paired_rows(np.size(x), n_rows, grid=False)
-        return Z
+        return one_value_per_row(Z, p)
 
     @keeps_query_shape
     def cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
@@ -374,7 +377,29 @@ class ProportionalIntensityModel(
         Z = self._query_rows(x, Z)
         return self.dist.iif(x, *self.params) * np.exp(Z @ self._coef())
 
+    @keeps_query_shape
     def inv_cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
+        """
+        The inverse of :meth:`cif` in its times: the time by which ``x``
+        events are expected of a unit with covariates ``Z``.
+
+        Parameters
+        ----------
+
+        x : array_like
+            Expected numbers of events.
+
+        Z : array_like
+            The covariates, paired with ``x`` as :meth:`cif` pairs them
+            with its times.
+
+        Returns
+        -------
+
+        array_like
+            The times, in the shape of ``x``: a scalar for one number and
+            one covariate row.
+        """
         if hasattr(self.dist, "inv_cif"):
             Z = np.asarray(self._query_rows(x, Z), dtype=float)
             return self.dist.inv_cif(
@@ -632,7 +657,9 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("cif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method != "wald":
             return self._other_cb(
                 "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -713,7 +740,9 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("iif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method != "wald":
             return self._other_cb(
                 "iif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -868,17 +897,19 @@ class ProportionalIntensityModel(
         numpy array
             The confidence bound(s) on the parameter.
         """
+        check_alpha_ci(alpha_ci)
         self._check_inference()
         method = self._bound_kind("param_cb", method)
-        warn_past_tested(alpha_ci, method)
+        check_option("bound", bound, BOUNDS)
         names = self.parameter_names
+        if name in names:  # (any other is refused below)
+            warn_past_tested(alpha_ci, method)
         if name in names and self.aliased.size:
             k = names.index(name)
             if k >= len(self.params) and not self._estimated()[k]:
                 # An aliased coefficient (held at 0 in the fit) has no
                 # bound by any method: nan with one warning that says so,
                 # before a method's own nan answers in its place.
-                check_alpha_ci(alpha_ci)
                 check_option("bound", bound, BOUNDS)
                 # What the method refuses is refused first (#1985).
                 if method not in ("wald", "lr"):
@@ -888,7 +919,6 @@ class ProportionalIntensityModel(
                 return not_estimated_bound(name, bound)
         if method == "wald":
             return super().param_cb(name, alpha_ci, bound)
-        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:

@@ -492,3 +492,61 @@ def test_630_ordinary_mps_fits_are_verified_and_silent():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             sp.Weibull.fit(x, how="MPS", **kwargs)
+
+
+@pytest.mark.parametrize("form", ["lfp", "zi"])
+def test_issue_2043_no_spacings_for_a_share_or_zeros(form):
+    # how='MPS' takes neither, so neither the fit's warning nor the
+    # likelihood-ratio refusal may send there
+    x = 5 + 10 * np.random.default_rng(1).weibull(0.6, 12)
+    c = np.zeros(12)
+    if form == "lfp":
+        x, c = np.r_[x, np.full(5, x.max())], np.r_[c, np.ones(5)]
+    else:
+        x, c = np.r_[np.zeros(3), x], np.zeros(15)
+    kwargs = {"c": c, "offset": True, form: True}
+    with pytest.raises(ValueError, match="only be made with MLE"):
+        sp.Weibull.fit(x, how="MPS", **kwargs)
+    with pytest.warns(UserWarning) as rec:
+        fit = sp.Weibull.fit(x, **kwargs)
+    with pytest.raises(ValueError, match="unbounded") as no:
+        fit.param_cb("beta", method="lr")
+    assert "No finite maximum" in str(rec[0].message)
+    assert "fixed={'gamma': value}" in str(rec[0].message)
+    assert "fixed={'gamma': value}" in str(no.value)
+    assert not any("MPS" in str(w.message) for w in rec)
+    assert "MPS" not in str(no.value)
+    # which does
+    held = sp.Weibull.fit(x, fixed={"gamma": 4.9}, **kwargs)
+    assert np.all(np.isfinite(held.param_cb("beta", method="lr")))
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "Gamma"])
+def test_issue_2043_the_zeros_do_not_hide_an_unbounded_likelihood(name):
+    # The offset was compared with the smallest observation, a zero: the
+    # fit said it was not verified, and could give the search's start.
+    dist = getattr(sp, name)
+    lives = [5.0, 5.01, 5.3, 6.0, 7.5, 11.0, 20.0, 60.0, 150.0]
+    with pytest.warns(UserWarning, match="No finite maximum") as rec:
+        model = dist.fit([0.0] * 3 + lives, offset=True, zi=True)
+    assert "the smallest observation other than 0, 5 (" in str(rec[0].message)
+    assert model.maximum == "no finite maximum"
+    assert model.gamma == pytest.approx(5.0, abs=1e-6)
+    assert model.f0 == pytest.approx(0.25, abs=1e-6)
+    # Failures below 0, where the offset is negative, are failures too
+    with pytest.warns(UserWarning, match="No finite maximum") as rec:
+        model = dist.fit(
+            [0.0] * 3 + [x - 8.0 for x in lives], offset=True, zi=True
+        )
+    assert "other than 0, -3 (" in str(rec[0].message)
+    assert model.gamma == pytest.approx(-3.0, abs=1e-6)
+
+
+def test_issue_2043_an_ordinary_zero_inflated_offset_fit_is_verified():
+    lives = [12.0, 15, 17, 18, 21, 22, 25, 26, 28, 30, 33]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Weibull.fit([0.0] * 3 + lives, offset=True, zi=True)
+        plain = sp.Weibull.fit(lives, offset=True)
+    assert model.maximum == "verified"
+    assert model.gamma == pytest.approx(plain.gamma, rel=1e-4)

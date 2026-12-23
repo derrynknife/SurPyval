@@ -7,6 +7,7 @@ import pytest
 from autograd import grad, hessian
 from scipy.special import gammaincc
 
+from surpyval import Gamma
 from surpyval.utils.autograd_gamma_compat import (
     betainc,
     betaincln,
@@ -178,3 +179,204 @@ def test_797_shape_derivatives_are_exact(a, x, d_log_p, d_log_q):
     # continued fraction they are within rounding (#797).
     assert grad(gammaincln, 0)(a, x) == pytest.approx(d_log_p, rel=1e-13)
     assert grad(gammainccln, 0)(a, x) == pytest.approx(d_log_q, rel=1e-13)
+
+
+@pytest.mark.parametrize(
+    "a, x, log_q, d_log_q_dx",
+    [
+        # mpmath, 340 digits
+        (1e-281, 0.3, -647.1254840645738, -2.7265736224619905),
+        (1e-300, 0.3, -690.8746008314606, -2.7265736224619905),
+        (1e-300, 1e-300, -684.2385489328826, -1.448858947168743e297),
+        (1e-281, 7.0, -656.092809339715, -1.1280472712483274),
+        # either side of where the asymptotic series takes over
+        (1e-300, 49.0, -743.6871656637468, -1.0200151370411086),
+        (1e-281, 51.0, -701.9772981879481, -1.0192442526486212),
+    ],
+)
+def test_the_log_of_a_q_that_is_small_for_its_shape(a, x, log_q, d_log_q_dx):
+    # Q is below 1e-280 for its shape, not for its x: the series for a large
+    # x gave -649.5 at the first (a truncated Gamma's likelihood rose by
+    # hundreds there)
+    assert gammainccln(a, x) == pytest.approx(log_q, rel=1e-15)
+    slope = grad(lambda v: gammainccln(a, v))(x)
+    assert slope == pytest.approx(d_log_q_dx, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    "a, x, d_log_q",
+    [
+        # mpmath, 400 digits
+        (9e-9, 0.1, 111111110.59925835),
+        (1e-12, 0.5, 1000000000000.5241),
+        (1e-14, 0.1, 99999999999999.488),
+        (1e-14, 1, 100000000000001.02),
+        (1e-16, 1e-20, 9999999999999977.5),
+        (1e-30, 0.99, 9.9999999999999992e29),
+        (1e-300, 1e-3, 9.9999999999999997e299),
+    ],
+)
+def test_the_shape_derivative_of_log_q_at_a_shape_next_to_0(a, x, d_log_q):
+    # Through 1 - P, which is 0 to rounding there: 2 to 7% off at a shape of
+    # 1e-14, and nan or 0 from 1e-16 down (#2043)
+    slope = grad(gammainccln, 0)
+    assert slope(a, x) == pytest.approx(d_log_q, rel=2e-15)
+    # (and among rows of ordinary shapes)
+    many = grad(lambda v: anp.sum(gammainccln(v, x)))(np.array([a, 0.7]))
+    assert many[0] == slope(a, x) and many[1] == slope(0.7, x)
+
+
+@pytest.mark.parametrize(
+    "a, x, in_shape, mixed",
+    [
+        # mpmath, 80 digits
+        (1e-12, 0.5, -1.0e24, 1.386994301377821),
+        (1e-7, 0.3, -100000000000001.31, 2.196637481276756),
+        (2.05e-7, 0.5, -23795359904819.973, 1.3869942231636367),
+        (1e-5, 2.0, -10000000001.585051, 0.40366458770777454),
+        (1e-3, 1e-6, -999986.27584122838, 502480.73274905855),
+        (1e-3, 0.8, -1000001.48715021, 0.91177350703883035),
+        (0.05, 30.0, -401.53142772049211, 0.032346000384522168),
+    ],
+)
+def test_the_second_shape_derivatives_of_log_q_at_a_small_shape(
+    a, x, in_shape, mixed
+):
+    # Differences with a step of 1e-7 or more: nan below 2e-7, and 1.2e14
+    # for -2.4e13 at 2.05e-7 (#2043)
+    first = grad(gammainccln, 0)
+    assert grad(first, 0)(a, x) == pytest.approx(in_shape, rel=1e-14)
+    assert grad(first, 1)(a, x) == pytest.approx(mixed, rel=1e-13)
+    # (and among rows of ordinary shapes)
+    many = grad(lambda v: anp.sum(first(v[0], x) + first(v[1], x)))
+    assert many(np.array([a, 0.7]))[0] == grad(first, 0)(a, x)
+
+
+@pytest.mark.parametrize(
+    "shape, curvature", [(1e-3, 1.5431496463789), (1e-5, 1.5425629679743)]
+)
+def test_a_truncated_gammas_curvature_at_a_small_shape(shape, curvature):
+    # What is left of the density's 10 / shape^2 when the truncation's are
+    # taken from it (mpmath): the differences left 1.42 at 1e-3, and a
+    # variance of the shape from 0.3 to 2.4 times its own, with no warning
+    x = [10.4, 18.0, 10.8, 7.5, 7.6, 7.3, 9.2, 14.4, 25.0, 8.1]
+    data = Gamma.fit(x, tl=6.5).surv_data
+
+    def neg_ll(a):
+        return Gamma._neg_ll_func(data, a, 0.124, 0.0, 0.0, 1.0)
+
+    assert grad(grad(neg_ll))(shape) == pytest.approx(curvature, abs=1e-5)
+
+
+def test_a_truncated_gammas_likelihood_is_level_as_its_shape_falls_to_0():
+    # exp(-beta x) / x over E1(beta tl) in the limit
+    model = Gamma.fit([10.4, 18.0, 10.8, 7.5, 7.6, 7.3, 9.2, 14.4], tl=6.9)
+    data = model.surv_data
+    held = [
+        Gamma._neg_ll_func(data, a, 0.18, 0.0, 0.0, 1.0)
+        for a in (1e-30, 1e-250, 1e-281, 1e-300, 1e-307)
+    ]
+    assert held == pytest.approx([held[0]] * 5, rel=1e-11)
+
+
+@pytest.mark.parametrize(
+    "a, x",
+    [
+        (0.02, 0.5),
+        (0.5, 1.0),
+        (1.64, 0.4),
+        (9.7, 2.0),
+        (9.7, 14.0),
+        (150.0, 160.0),
+        (1000.0, 900.0),
+    ],
+)
+def test_the_second_shape_derivative_of_p(a, x):
+    # A second difference of P: 1.4% off at the first, 4e-4 at the second
+    # and 4e-6 at (9.7, 14) (#2043), and more of a truncated curvature
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(80):
+        h = mpmath.mpf(10) ** -20
+        low, at, high = (
+            mpmath.gammainc(mpmath.mpf(a) + k * h, 0, x, regularized=True)
+            for k in (-1, 0, 1)
+        )
+        exact = float((low - 2 * at + high) / h**2)
+    assert grad(grad(gammainc, 0), 0)(a, x) == pytest.approx(exact, rel=1e-8)
+
+
+def variance_of_the_shape(model, neg_ll):
+    """The exact one at a Gamma fit's parameters: the inverse of the second
+    differences of ``neg_ll`` in 50 digits."""
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(50):
+        a, b = (mpmath.mpf(float(v)) for v in model.params)
+        eps = mpmath.mpf(10) ** -12
+
+        def at(i, j):
+            return neg_ll(mpmath, a * (1 + i * eps), b * (1 + j * eps))
+
+        aa = (at(1, 0) - 2 * at(0, 0) + at(-1, 0)) / (a * eps) ** 2
+        bb = (at(0, 1) - 2 * at(0, 0) + at(0, -1)) / (b * eps) ** 2
+        corners = at(1, 1) - at(1, -1) - at(-1, 1) + at(-1, -1)
+        ab = corners / (4 * a * b * eps**2)
+        return float(bb / (aa * bb - ab**2))
+
+
+def window_neg_ll(x, tl, tr):
+    def neg_ll(mpmath, a, b):
+        times = [mpmath.mpf(float(v)) for v in x]
+        seen = mpmath.gammainc(a, b * tl, b * tr)
+        logs = (a - 1) * sum(map(mpmath.log, times)) - b * sum(times)
+        return len(x) * (mpmath.log(seen) - a * mpmath.log(b)) - logs
+
+    return neg_ll
+
+
+def test_the_covariance_of_a_doubly_truncated_gamma():
+    # Verified, without a warning, and the shape's variance 11% short
+    rng = np.random.default_rng(10064)
+    shape, n = 10 ** rng.uniform(-0.5, 1.5), int(rng.choice([30, 100, 300]))
+    x = rng.gamma(shape, 10, n)
+    tl, tr = np.quantile(
+        x, [0.05 + 0.25 * rng.random(), 0.75 + 0.2 * rng.random()]
+    )
+    x = x[(x > tl) & (x < tr)]
+    model = Gamma.fit(x, tl=tl, tr=tr)
+    assert model.maximum == "verified"
+    exact = variance_of_the_shape(model, window_neg_ll(x, tl, tr))
+    assert model.covariance()[0, 0] == pytest.approx(exact, rel=1e-3)
+
+
+@pytest.mark.parametrize("low", [True, False])
+def test_the_covariance_of_a_truncated_gamma_with_a_large_shape(low):
+    # The second difference of P is the nearer one there: from the exact
+    # first derivative the variance was 11% off with both ends
+    shape = 1e5
+    x = np.random.default_rng(0).gamma(shape, 1.0, 400)
+    tl = shape - shape**0.5 if low else 0.0
+    tr = shape + shape**0.5
+    x = x[(x > tl) & (x < tr)]
+    model = Gamma.fit(x, tr=tr, **({"tl": tl} if low else {}))
+    assert model.maximum == "verified"
+    exact = variance_of_the_shape(model, window_neg_ll(x, tl, tr))
+    assert model.covariance()[0, 0] == pytest.approx(exact, rel=3e-3)
+
+
+def test_the_covariance_of_an_interval_censored_gamma():
+    # Its likelihood is of P too: up to 6e-4 off
+    x = np.random.default_rng(3).gamma(12.0, 10, 100)
+    low = np.floor(x / 25) * 25
+    model = Gamma.fit(np.column_stack([low, low + 25]), c=np.full(100, 2))
+
+    def neg_ll(mpmath, a, b):
+        return -sum(
+            int(n)
+            * mpmath.log(
+                mpmath.gammainc(a, b * v, b * (v + 25), regularized=True)
+            )
+            for v, n in zip(*np.unique(low, return_counts=True))
+        )
+
+    exact = variance_of_the_shape(model, neg_ll)
+    assert model.covariance()[0, 0] == pytest.approx(exact, rel=1e-6)

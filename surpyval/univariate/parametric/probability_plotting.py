@@ -16,13 +16,26 @@ import warnings
 import autograd.numpy as np
 
 from surpyval.univariate.nonparametric._heuristics import (
+    PLOTTING_METHODS,
     canonical_heuristic,
 )
 from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
 )
 from surpyval.utils.numeric import _round_vals
+from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
+
+
+def check_heuristic(heuristic: Any) -> None:
+    """Refuse a ``heuristic`` that ``plotting_positions`` does not know, as
+    it does, before anything is said of the plot's bounds."""
+    check_option(
+        "heuristic",
+        canonical_heuristic(heuristic),
+        PLOTTING_METHODS,
+        "Case does not matter.",
+    )
 
 
 def adjust_heuristic(

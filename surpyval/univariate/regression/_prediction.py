@@ -32,7 +32,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 
 def past_half_of(lacking: npt.NDArray) -> npt.NDArray:
@@ -136,6 +136,13 @@ _LEAST_AT_ENDS = _INCREASING_WHOLE_LINE | frozenset(
         "LogLogistic",
     }
 )
+
+#: The name the packages beside this one import it by
+LEAST_AT_ENDS = _LEAST_AT_ENDS
+
+
+#: The probability of failure past which no life is left to move a mean.
+_NO_LIFE_LEFT = 1.0 - 1e-15
 
 
 def _rows_or_ph(distribution: Any) -> str:
@@ -276,7 +283,9 @@ def paired_probabilities(
         u = np.tile(u, shape[0])
         rows = np.repeat(rows, shape[1], axis=0)
     else:
-        check_paired_rows(u.size, rows.shape[0], grid=grid is not None)
+        check_paired_rows(
+            u.size, rows.shape[0], grid=grid is not None, at="probability"
+        )
         size = u.size if rows.shape[0] == 1 else max(u.size, rows.shape[0])
         u = np.broadcast_to(u, (size,))
         rows = np.broadcast_to(rows, (size, rows.shape[1]))
@@ -579,6 +588,73 @@ def _expand(
         active = active[~(crossed | stuck)]
 
 
+def _knots_of_a_cliff(
+    sf: Callable[[npt.NDArray], npt.NDArray], t: npt.NDArray, S: npt.NDArray
+) -> Callable[[float], npt.NDArray] | None:
+    """``_knots_of_a_fall`` for a survival ``S`` at the times ``t`` that
+    falls over many octaves, but by much of one octave's fall at once: the
+    edges over that cliff, or ``None``.
+
+    The steepest of the octaves is looked at in 64 parts with those on
+    either side of it, and the parts around the steepest one again, while
+    they hold half of the fall there and the steepest alone a tenth. (A
+    Weibull life of shape 900 with a constant hazard besides, its cliff
+    next to 1024, had a mean 4e-4 off.)"""
+    steepest = int(np.argmax(S[:-1] - S[1:]))
+    lo, hi = t[max(steepest - 1, 0)], t[min(steepest + 2, t.size - 1)]
+    found = False
+    for _ in range(6):
+        t = np.linspace(lo, hi, 65)
+        S = np.asarray(sf(t), dtype=float)
+        falls = S[:-1] - S[1:]
+        whole = float(S[0] - S[-1])
+        if S.size != t.size or np.isnan(S).any() or not whole > 0:
+            return None
+        k = int(np.argmax(falls))
+        if found and falls[k] < 0.1 * whole:
+            break
+        first, last = max(k - 8, 0), min(k + 9, 64)
+        if S[first] - S[last] < 0.5 * whole or falls[k] < 0.1 * whole:
+            return None
+        lo, hi, found = t[first], t[last], True
+    edges = np.linspace(lo, hi, 17)
+    return lambda T: edges[edges <= T]
+
+
+def _knots_of_a_fall(
+    sf: Callable[[npt.NDArray], npt.NDArray], start: float
+) -> Callable[[float], npt.NDArray] | None:
+    """Panel edges over the fall of a survival ``sf`` that falls within a
+    few octaves of time past ``start``, or over a cliff in a wider fall
+    (``_knots_of_a_cliff``), for
+    :func:`.tvc_path.integrate_to_infinity` (its ``knots``); ``None`` for
+    one that falls more slowly, or has no value somewhere.
+
+    The integral's panels end at powers of 2. Where nearly every life ends
+    within 0.2% of one, no node of a panel fell inside the fall, both rules
+    agreed on a survival of 1 up to the panel's end, and the mean was that
+    end: 1024 for lives of 1024 with a scatter of 0.3. The fall is looked
+    for between the powers of 2, 64 parts at a time."""
+    t = start + 2.0 ** np.arange(-60, 61)
+    for _ in range(5):
+        S = np.asarray(sf(t), dtype=float)
+        if S.size != t.size or np.isnan(S).any():
+            return None
+        near = 1e-12 * S[0]
+        first = int(np.argmin(S >= S[0] - near)) - 1
+        last = int(np.argmax(S <= S[-1] + near))
+        if first < 0 or last <= first:
+            return None
+        if t.size == 121 and last - first > 4:
+            return _knots_of_a_cliff(sf, t, S)
+        lo, hi = t[first], t[last]
+        if t.size != 121 and last - first > 8:
+            break
+        t = np.linspace(lo, hi, 65)
+    edges = np.linspace(lo, hi, 17)
+    return lambda T: edges[edges <= T]
+
+
 class RestrictedMeanMixin:
     """``rmst``, ``rmst_cb`` and ``rmst_diff`` at covariates ``Z`` for a
     parametric regression model: the area under ``sf(t, Z)`` from 0 to
@@ -811,6 +887,10 @@ class RestrictedMeanMixin:
 
         out = np.full(taus.shape, np.nan)
         ok = ~np.isnan(taus) & np.all(np.isfinite(rows_c), axis=1)
+        # (nothing to integrate: a quadrature of 0 alone has no relative
+        # error to reach, and does not end)
+        out[ok & (taus == 0)] = 0.0
+        ok &= taus != 0
         if not ok.any():
             return out
         t_ok, r_ok = taus[ok], rows_c[ok]
@@ -985,6 +1065,8 @@ class RestrictedMeanMixin:
                 "two-sided",
                 undefined,
                 compare="it with rmst_cb(method='bootstrap')",
+                until=t,
+                start=0.0,
             )
         out: dict[str, Any] = {
             "rmst": value,
@@ -1106,20 +1188,30 @@ class RestrictedMeanMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "rmst_cb", method, bca=True)
-        warn_past_tested(alpha_ci, method)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         t, rows = self._rmst_pairs(tau, Z, "rmst_cb")
         undefined = self._rmst_checked(f"rmst_cb(method={method!r})", t, rows)
         if method == "lr":
             from ._likelihood_ratio import rmst_cb_lr
+            from .additive_hazards._constant_hazard import (
+                constant_hazard_rmst_lr,
+            )
 
-            out = rmst_cb_lr(
+            # (an additive hazard on an Exponential baseline is constant:
+            # the restricted mean is a function of it alone)
+            constant = _baseline_kind(self.distribution) == "Exponential"
+            search = (
+                constant_hazard_rmst_lr
+                if constant and self._is_additive()
+                else rmst_cb_lr
+            )
+            return search(
                 self, t, np.asarray(rows, float), alpha_ci, bound, undefined
             )
-            return out
         if method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
@@ -1145,7 +1237,7 @@ class RestrictedMeanMixin:
             )
         value_, se = self._rmst_wald(t, rows, robust, cluster, undefined)
         out = self._rmst_logit_cb(value_, se, t, alpha_ci, bound)
-        if self._is_additive():
+        if self._is_additive() and not np.isnan(out).all():
             params, center, cov = self._wald_state(robust, cluster, method)
             self._warn_wald_past_support(
                 "rmst_cb",
@@ -1157,6 +1249,8 @@ class RestrictedMeanMixin:
                 alpha_ci,
                 bound,
                 undefined,
+                until=t,
+                start=0.0,
             )
         return out
 
@@ -1504,9 +1598,9 @@ class RestrictedMeanMixin:
         m int_0^1 S(lower + m s / (1 - s)) / (1 - s)^2 ds`` by one
         vector-valued adaptive quadrature,
         ``m`` each row's median at ``params`` (so the integrand's scale
-        is the row's own); ``S = 1`` below the support's start. The rows
-        that quadrature does not suit are integrated one by one, as
-        :meth:`mean` is (:meth:`_mean_to_infinity`)."""
+        is the row's own); ``S = 1`` below the support's start. A row
+        alone, and the rows that quadrature does not suit, are integrated
+        one by one, as :meth:`mean` is (:meth:`_mean_to_infinity`)."""
         from scipy.integrate import quad_vec
 
         out = np.full(rows_c.shape[0], np.nan)
@@ -1516,6 +1610,9 @@ class RestrictedMeanMixin:
         r_ok = rows_c[ok]
         lower = float(self.distribution.support[0])
         start = lower if np.isfinite(lower) else 0.0
+        if self._mean_alone(r_ok, params, start):
+            out[ok] = self._mean_to_infinity(r_ok, params, start)
+            return out
         with np.errstate(all="ignore"):
             median = np.asarray(
                 self._mean_scale(r_ok, params, start), dtype=float
@@ -1527,11 +1624,9 @@ class RestrictedMeanMixin:
         # cured fraction, a hazard that dies away), and a finite one if it
         # is only heavy-tailed (a log-logistic of shape 1.5); a median at
         # the start or before it (a Normal baseline of mean -40, more than
-        # half of the units failed at 0) gives no scale (#2040). A row
-        # alone, as the likelihood-ratio search asks for hundreds of times,
-        # is integrated on its own well before that (a tail that falls no
-        # faster than 1 / t ** 5): 2 ms where the quadrature takes 30 to
-        # 150, which it does once for any number of rows.
+        # half of the units failed at 0) gives no scale (#2040). (A row
+        # alone that comes here is integrated on its own from a tail that
+        # falls no faster than 1 / t ** 5.)
         gone = 1e-30 if r_ok.shape[0] == 1 else 1e-12
         with np.errstate(all="ignore"):
             far = np.asarray(
@@ -1605,6 +1700,29 @@ class RestrictedMeanMixin:
         out[ok] = values
         return out
 
+    def _mean_alone(
+        self, rows_c: npt.NDArray, params: Any, start: float
+    ) -> bool:
+        """Whether :meth:`_mean_at` integrates ``rows_c`` on its own from
+        the first (:meth:`_mean_to_infinity`): one row, as the
+        likelihood-ratio search asks for hundreds of times, whose survival
+        is defined at ``params``. That asks for ``sf`` at many times a
+        call, where the median and the quadrature ask for one: 1 to 3 ms
+        for 15 to 190, to the same accuracy (and it holds at a Weibull
+        shape of 1000, where the quadrature steps over the time at which
+        nearly every unit fails: ``_knots_of_a_fall``). An additive
+        hazards model on the whole line has no such survival at a fixed
+        row."""
+        if rows_c.shape[0] != 1:
+            return False
+        additive = cast(Any, self)._is_additive()
+        if additive and not np.isfinite(float(self.distribution.support[0])):
+            return False
+        t = start + 2.0 ** np.arange(-60, 61)
+        with np.errstate(all="ignore"):
+            S = np.asarray(self.model.sf(t, rows_c, *params), dtype=float)
+        return not np.isnan(S).any()
+
     def _mean_to_infinity(
         self, row_c: npt.NDArray, params: Any, start: float
     ) -> float:
@@ -1623,15 +1741,24 @@ class RestrictedMeanMixin:
                 return np.ravel(self.model.sf(t, row_c, *params))
 
         above, tail = integrate_to_infinity(
-            sf, start, scale, rtol, settled=0.0
+            sf,
+            start,
+            scale,
+            rtol,
+            knots=_knots_of_a_fall(sf, start),
+            settled=0.0,
         )
         if tail is not None:
             return np.inf
         if np.isfinite(float(self.distribution.support[0])):
             return start + above
         # (an additive hazards model has no sf before 0 at a fixed row)
+
+        def ff(t: npt.NDArray) -> npt.NDArray:
+            return 1.0 - sf(-t)
+
         below, tail = integrate_to_infinity(
-            lambda t: 1.0 - sf(-t), 0.0, scale, rtol
+            ff, 0.0, scale, rtol, knots=_knots_of_a_fall(ff, 0.0)
         )
         return above - below if tail is None else np.nan
 
@@ -1640,12 +1767,16 @@ class RestrictedMeanMixin:
     ) -> npt.NDArray:
         """Each row's median above ``start`` at ``params``: the time where
         the cumulative hazard reaches ``log 2``, by bisection on the log
-        scale (a typical life, to scale the integral of the mean)."""
+        scale (a typical life, to scale the integral of the mean), until
+        no number is left between the two ends of any row."""
         lo = np.full(rows_c.shape[0], -50.0)
         hi = np.full(rows_c.shape[0], 50.0)
         target = np.log(2.0)
         for _ in range(200):
             mid = 0.5 * (lo + hi)
+            if np.all((mid == lo) | (mid == hi)):
+                # Every later step would leave both ends' midpoint here
+                break
             H = np.asarray(
                 self.model.Hf(start + np.exp(mid), rows_c, *params),
                 dtype=float,
@@ -2050,6 +2181,8 @@ class RestrictedMeanMixin:
         bound: str,
         named: npt.NDArray | None = None,
         compare: str | None = None,
+        until: npt.ArrayLike | None = None,
+        start: float | None = None,
     ) -> None:
         """Warn, once, of the covariate ``rows`` of an additive hazards
         model at which the Wald bounds ``out`` of ``what`` (``cb``,
@@ -2067,9 +2200,21 @@ class RestrictedMeanMixin:
         ``named``. An end below 0 by no more than the rounding of
         ``beta'(Z - center)`` (the covariate means of a centred fit) is
         not negative. ``compare`` is what to compare with what, for a
-        method that takes no ``method=``."""
+        method that takes no ``method=``.
+
+        ``until`` is the last time each value of ``out`` depends on the
+        hazard at (one a value; the least value over all times stands in
+        for it where it is not given, or not finite), and ``start`` the
+        first, the support's by default: a hazard that is above 0 between
+        them has nothing to say of the bound (:func:`least_between`).
+        Where the hazard is negative there at the estimate itself, the
+        warning says so."""
         if not self._is_additive():
             return
+        from scipy.special import ndtri
+
+        from .additive_hazards._path_support import least_between
+
         floor, at, _ = self._hazard_floor(params)
         n = rows.shape[0]
         low, _, _, cov_u = self._least_hazard_low(
@@ -2083,17 +2228,31 @@ class RestrictedMeanMixin:
         known = ~np.isnan(np.asarray(out, dtype=float).reshape(n, -1))
         with np.errstate(invalid="ignore"):
             reach = (low < -slack) & known.any(axis=1)
+        own = np.zeros(n, dtype=bool)
+        if until is not None and reach.any():
+            last = np.asarray(until, dtype=float).reshape(n, -1)
+            given = known.reshape(n, last.shape[1], -1).any(axis=2)
+            last = np.max(np.where(given, last, -np.inf), axis=1)
+            z = float(ndtri(1.0 - alpha_ci / (1 + (bound == "two-sided"))))
+            between, at_estimate = least_between(
+                self, rows, last, start, params, center, cov, z
+            )
+            reach &= between < 0
+            own = reach & (at_estimate < 0)
         distinct, which = unique_rows(rows)
         hit = np.zeros(distinct.shape[0], dtype=bool)
         hit[which[reach]] = True
         if named is not None:
             hit[which[np.asarray(named).reshape(n, -1).any(axis=1)]] = False
+        itself = np.zeros(hit.size, dtype=bool)
+        itself[which[own]] = True
+        k = int((itself & hit).sum())
         if not hit.any():
             return
         warnings.warn(
             "{}: at {} of the {} covariate rows the bound can "
             "reach parameters at which the failure rate h_0(x) + {} {} "
-            "negative at some times, where the model is not a distribution. "
+            "negative at some times, where the model is not a distribution{}. "
             "Treat the bound there as approximate, and compare {} where this "
             "fit offers it.".format(
                 what if compare else f"{what}(method='wald')",
@@ -2101,6 +2260,11 @@ class RestrictedMeanMixin:
                 distinct.shape[0],
                 "beta'(Z - center)" if np.any(center) else "beta'Z",
                 "may be" if floor == "unknown" else "is",
+                (
+                    f" (at {k} of them it is negative at the estimate itself)"
+                    if k
+                    else ""
+                ),
                 compare or "it with method='bootstrap'",
             ),
             RuntimeWarning,
@@ -2173,6 +2337,20 @@ class RestrictedMeanMixin:
         two = bound == "two-sided"
         with np.errstate(invalid="ignore"):
             reach = finite & (q_low < 0)
+        if reach.any():
+            # A hazard below 0 only where no life is left (a Weibull's with
+            # a shape below 1 dies away far out) leaves the mean as it is
+            from scipy.special import ndtri
+
+            from .additive_hazards._path_support import least_between
+
+            with ignoring_warnings():
+                last = np.asarray(cast(Any, self).qf(_NO_LIFE_LEFT, rows))
+            z = float(ndtri(1.0 - alpha_ci / (2 if two else 1)))
+            between, _ = least_between(
+                self, rows, last.reshape(-1), None, params, center, cov, z
+            )
+            reach &= between < 0
         if not two:
             for i in np.flatnonzero(reach):
                 v = cov_u @ G[i]
@@ -2326,6 +2504,8 @@ class RestrictedMeanMixin:
             "two-sided",
             undefined,
             compare="each row's own with rmst_cb(method='bootstrap')",
+            until=np.full(2, float(t[0])),
+            start=0.0,
         )
         p_value = (
             float(2.0 * norm.sf(abs(diff) / se)) if se > 0 else float("nan")
@@ -2544,12 +2724,12 @@ class ConditionalBoundsMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "cs_cb", method, bca=True)
-        warn_past_tested(alpha_ci, method)
         check_option("on", on, ("sf", "ff", "Hf"))
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         xs, gs, rows, shape = self._window_pairs(x, given, Z)
         if np.any(xs < 0):
             raise ValueError(
@@ -2618,6 +2798,8 @@ class ConditionalBoundsMixin:
                 cov,
                 alpha_ci,
                 bound,
+                # (over a window of 0 the bound is exact)
+                until=np.where(xs > 0, xs + gs, -np.inf),
             )
         out = conditional_on(Hd, on, bound)
         return out.reshape(shape + out.shape[1:])

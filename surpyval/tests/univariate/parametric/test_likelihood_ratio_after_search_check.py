@@ -30,6 +30,9 @@ from surpyval.tests._helpers import (
     fresh_conformance_fit,
     lift_weibull_ah_lr_gap,
 )
+from surpyval.univariate.parametric._likelihood_ratio_extended import (
+    FarFitSearch,
+)
 from surpyval.univariate.parametric.parametric import Parametric
 
 _UNCONFIRMED = "is not confirmed as the region's extreme"
@@ -165,7 +168,16 @@ def _offset_exponential_extreme(model, crit, objective):
     return max(-res.fun, values[k], value(x_min))
 
 
-def test_offset_exponential_sf_lower_at_95_percent_warns():
+@pytest.fixture
+def first_search_alone(monkeypatch):
+    """An offset model's bounds as the shared search gives them, without
+    the second search of a side that the check did not confirm."""
+    monkeypatch.setattr(
+        FarFitSearch, "_along_the_offset", lambda self, side, answer: answer
+    )
+
+
+def test_offset_exponential_sf_lower_at_95_percent_warns(first_search_alone):
     # #1926
     model = fresh_conformance_fit("Exponential[offset]")
     out, messages = _call(
@@ -192,7 +204,9 @@ def test_offset_exponential_sf_lower_at_95_percent_warns():
     assert "bound_check(9.0, on='sf', alpha_ci=0.05)" in found[0]
 
 
-def test_offset_exponential_median_lower_at_99_percent_warns():
+def test_offset_exponential_median_lower_at_99_percent_warns(
+    first_search_alone,
+):
     model = fresh_conformance_fit("Exponential[offset]")
     out, messages = _call(
         lambda: model.quantile_cb([0.5], alpha_ci=0.01, method="lr")
@@ -208,6 +222,46 @@ def test_offset_exponential_median_lower_at_99_percent_warns():
     found = _unconfirmed(messages)
     assert len(found) == 1, messages
     assert "alpha_ci=0.01" in found[0]
+
+
+def _median(lam, g):
+    return g + np.log(2) / lam
+
+
+@pytest.mark.parametrize(
+    "ask, objective, value, alpha_ci, reaches",
+    [
+        (
+            lambda m, a: m.cb([9.0], on="sf", alpha_ci=a, method="lr"),
+            lambda lam, g: lam * (9.0 - g),
+            lambda v: np.exp(-v),
+            0.05,
+            0.681673945539,
+        ),
+        (
+            lambda m, a: m.quantile_cb([0.5], alpha_ci=a, method="lr"),
+            lambda lam, g: -_median(lam, g),
+            lambda v: -v,
+            0.01,
+            10.0274091005,
+        ),
+    ],
+    ids=["sf", "median"],
+)
+def test_offset_exponential_bounds_reach_the_regions_end(
+    ask, objective, value, alpha_ci, reaches
+):
+    # #1926: the fit's offset is at the first failure, where the log of the
+    # distance to it, which the shared search moves, is without end. That
+    # search stopped 5.6e-4 and 1.5e-3 short (the two tests above).
+    model = fresh_conformance_fit("Exponential[offset]")
+    out, messages = _call(lambda: ask(model, alpha_ci))
+    extreme = _offset_exponential_extreme(
+        model, chi2.ppf(1 - alpha_ci, 1), objective
+    )
+    assert value(extreme) == pytest.approx(reaches, rel=1e-9)
+    assert float(np.ravel(out)[0]) == pytest.approx(reaches, rel=1e-8)
+    assert not messages
 
 
 def test_offset_exponential_density_at_its_interior_maximum_is_confirmed():
@@ -297,10 +351,10 @@ def _change_point_expected_events_upper(model, crit):
     raise AssertionError("the profile did not cross crit by 1.6")
 
 
-def test_change_point_expected_events_upper_at_99_percent_warns():
-    # #1922: 1.175126 at 0.01, 21% short of the profile's first crossing
-    # (1.4927655; an SLSQP search of 64 starts agrees, the review of
-    # #1879), and unwarned before the check.
+def test_change_point_expected_events_upper_at_99_percent():
+    # #1922: 1.175126 at 0.01 up to 0.34, 21% short of the profile's first
+    # crossing (1.4927655; an SLSQP search of 64 starts agrees, the review
+    # of #1879). The bound is now that crossing, and does not warn.
     model = fresh_conformance_fit("ChangePoint")
     out, messages = _call(
         lambda: model.expected_events_cb(60, 80, method="lr", alpha_ci=0.01)
@@ -310,12 +364,8 @@ def test_change_point_expected_events_upper_at_99_percent_warns():
     )
     assert reference == pytest.approx(1.4927655, rel=1e-6)
     upper = float(np.ravel(out)[1])
-    assert upper == pytest.approx(1.175126238, rel=1e-8)  # as on dev
-    found = _unconfirmed(messages)
-    assert len(found) == 1, messages
-    assert (
-        "alpha_ci=0.01 (one or both sides of the two-sided bound)" in found[0]
-    )
+    assert upper == pytest.approx(reference, rel=1e-6)
+    assert not messages
 
 
 def test_a_release_time_at_its_floor_is_confirmed():
@@ -449,7 +499,7 @@ def test_a_warning_names_the_bootstrap_with_several_systems():
         assert "method='bootstrap'" in m, m
 
 
-def test_a_one_sided_bound_on_sf_warns_of_its_own_side():
+def test_a_one_sided_bound_on_sf_warns_of_its_own_side(first_search_alone):
     # sf's lower bound is searched as the survival's lower end; the
     # warning names the lower bound (#1926)
     model = fresh_conformance_fit("Exponential[offset]")

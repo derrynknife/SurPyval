@@ -24,31 +24,52 @@ likelihood is smooth in the parameters). Truncation is refused.
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
 from scipy.special import ndtr, ndtri, poch, stdtr
 
+from surpyval.utils.linalg import curvature_scales, numerical_hessian
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import caller_stacklevel
 
 from ._rectangle import MAX_AXES, rectangle
 from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
-from .elliptical import StudentT, StudentTCopula
+from .elliptical import (
+    _FAR_T,
+    _GAUSSIAN_NU,
+    _NU_RUN_OFF,
+    StudentT,
+    StudentTCopula,
+    _normal_score,
+)
 
 #: The forms of the correlation matrix.
 STRUCTURES = ("unstructured", "exchangeable")
 # A start is kept this far inside the positive-definite matrices
 _MIN_EIGENVALUE = 0.02
-#: A correlation matrix whose smallest eigenvalue is below this is at the
-#: edge of the positive-definite ones for the fit's search (``_at_edge``):
-#: a thousandth of the 1e-6 under which the fit reports no finite maximum
-#: (``_warn_if_no_maximum``), so a search stopped there reports that,
-#: unless the polish of an unverified answer finds a maximum inside.
-_EDGE_EIGENVALUE = 1e-9
+#: A correlation matrix whose smallest eigenvalue is below this is nearly
+#: singular: a fit that reached it reports no finite maximum unless the
+#: likelihood is shown to have one there (``_has_maximum``).
+_NEARLY_SINGULAR = 1e-6
+#: ... and below this it is at the edge of the positive-definite ones for
+#: the fit's search (``_at_edge``), which stops there: the likelihood's
+#: rounding (about ``1e-16 / eigenvalue`` of it) is then no longer small
+#: beside the changes that matter.
+_EDGE_EIGENVALUE = 1e-10
+#: How far below the maximum of its quadratic approximation the
+#: log-likelihood of a verified maximum may be (``_has_maximum``).
+_SHORT_OF_MAXIMUM = 1e-3
+#: The steps of that check, in standard errors of each coordinate alone
+_MAXIMUM_STEP = 0.1
+#: The most searches made on from an answer near a singular matrix that is
+#: not a maximum (``_search_theta``).
+_SEARCHES = 10
 
 
 def _pair_view(data: Any, i: int, j: int) -> Any:
@@ -172,10 +193,20 @@ class EllipticalCopulaND(Copula):
         return R
 
     def _split(self, params: Any) -> tuple:
-        """``(R, nu)``; ``nu`` is ``None`` for the Gaussian copula."""
+        """``(R, nu)``; ``nu`` is ``None`` for the Gaussian copula, and
+        for the t copula where it is the Gaussian to the last digits
+        (``_GAUSSIAN_NU``)."""
         params = onp.asarray(params, dtype=float)
         nu = float(params[-1]) if self.student else None
+        if nu is not None and nu > _GAUSSIAN_NU:
+            nu = None
         return self.correlation(*params), nu
+
+    def _run_off(self, params: Any) -> npt.NDArray:
+        out = super()._run_off(params)
+        if self.student:
+            out[-1] = float(params[-1]) > _NU_RUN_OFF
+        return out
 
     def _at_edge(self, theta: npt.NDArray) -> bool:
         """Whether the correlation matrix of ``theta`` is at the edge of
@@ -189,6 +220,114 @@ class EllipticalCopulaND(Copula):
         if not onp.all(onp.isfinite(R)):
             return False
         return bool(onp.linalg.eigvalsh(R)[0] < _EDGE_EIGENVALUE)
+
+    def _smallest_eigenvalue(self, theta: npt.NDArray) -> float:
+        return float(onp.linalg.eigvalsh(self._split(theta)[0])[0])
+
+    def _nearly_singular(self, theta: npt.NDArray) -> bool:
+        return self._smallest_eigenvalue(theta) < _NEARLY_SINGULAR
+
+    def _runs_to_singular(
+        self, theta: npt.NDArray, margin_models: list, data: Any
+    ) -> bool:
+        """Whether a fit that reached ``theta`` ran to a singular
+        correlation matrix: it is nearly one, and the search stopped at
+        the edge or the likelihood has no maximum in the correlations
+        there."""
+        smallest = self._smallest_eigenvalue(theta)
+        if smallest >= _NEARLY_SINGULAR:
+            return False
+        if smallest < _EDGE_EIGENVALUE:
+            return True
+        dims = [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+        return not self._has_maximum(theta, dims, data.n, self.n_corr)
+
+    def _has_maximum(
+        self, theta: npt.NDArray, dims: list, weights: Any, entries: int
+    ) -> bool:
+        """Whether the likelihood has a maximum at ``theta`` in the first
+        ``entries`` coordinates of the search, the others held.
+
+        For a nearly singular correlation matrix, where the check of every
+        fit (``verified_maximum``) cannot tell: its steps, a fixed part of
+        each parameter, change the likelihood by less than its rounding.
+        The steps here are a tenth (``_MAXIMUM_STEP``) of the change in a
+        coordinate that lowers the log-likelihood by one half, so above
+        the rounding, and short enough that the likelihood is quadratic
+        over them. A
+        likelihood that keeps rising towards a singular matrix has no such
+        step; one with a maximum has a positive-definite Hessian, and its
+        quadratic approximation's maximum is at most ``_SHORT_OF_MAXIMUM``
+        above the point (#1931)."""
+        to_unbounded, to_bounded = self._bounds_transforms()
+        with onp.errstate(all="ignore"):
+            phi = onp.asarray(to_unbounded(theta), dtype=float)
+        if not onp.all(onp.isfinite(phi)):
+            return False
+
+        def f(step: npt.NDArray) -> float:
+            at = phi.copy()
+            at[:entries] += step
+            return self.neg_ll(to_bounded(at), dims, weights)
+
+        centre = onp.zeros(entries)
+        with onp.errstate(all="ignore"):
+            # (the change at which 100 f rises by one half: a tenth of f's)
+            steps = curvature_scales(lambda e: f(e) / _MAXIMUM_STEP**2, centre)
+            if not onp.all(onp.isfinite(steps)):
+                return False
+            H = numerical_hessian(f, centre, steps) * onp.outer(steps, steps)
+            g = onp.array(
+                [0.5 * (f(e) - f(-e)) for e in onp.diag(steps)], dtype=float
+            )
+            if not (onp.all(onp.isfinite(H)) and onp.all(onp.isfinite(g))):
+                return False
+            if onp.linalg.eigvalsh(H)[0] <= 0:
+                return False
+            short = 0.5 * g @ onp.linalg.solve(H, g)
+        return bool(short <= _SHORT_OF_MAXIMUM)
+
+    def _search_theta(
+        self,
+        margin_models: list,
+        data: Any,
+        init: npt.NDArray | None = None,
+    ) -> tuple[npt.NDArray, bool]:
+        """:meth:`Copula._search_theta`, with an answer it could not verify
+        near a singular correlation matrix checked again
+        (:meth:`_has_maximum`) and, where that is not a maximum, searched
+        on from there. Nelder-Mead's simplex can flatten on its way to a
+        nearly singular matrix and end, by its tolerances, far below the
+        maximum (hundreds of log-likelihood units); a new simplex goes on
+        (#1931)."""
+        theta, verified = super()._search_theta(margin_models, data, init)
+        dims: list = []
+        for _ in range(_SEARCHES):
+            if verified or not onp.all(onp.isfinite(theta)):
+                break
+            smallest = self._smallest_eigenvalue(theta)
+            if not _EDGE_EIGENVALUE <= smallest < _MIN_EIGENVALUE:
+                break
+            dims = dims or [
+                self._prepare_dim(margin_models[d], *data.dimension(d))
+                for d in range(data.D)
+            ]
+            verified = self._has_maximum(theta, dims, data.n, len(theta))
+            if verified:
+                break
+            further, ok = super()._search_theta(margin_models, data, theta)
+            gain = self.neg_ll(theta, dims, data.n) - self.neg_ll(
+                further, dims, data.n
+            )
+            if not gain > 0:
+                break
+            theta, verified = further, ok
+            if gain < _SHORT_OF_MAXIMUM:
+                break
+        return theta, verified
 
     def _cholesky(self, params: Any) -> npt.NDArray | None:
         """The Cholesky factor of the correlation matrix, or ``None``
@@ -380,6 +519,30 @@ class EllipticalCopulaND(Copula):
             + (nu + 1.0) / 2.0 * onp.sum(onp.log1p(z * z / nu), axis=1)
         )
 
+    def _far_log_density(self, u: Any, R: Any, nu: Any) -> Any:
+        """:meth:`_log_density` of the probabilities ``u`` for the t copula
+        where a quantile's square overflows (a ``nu`` below about 0.07):
+        from the quantiles' logs, each row over its largest."""
+        from ._scores import _t_scores
+
+        p = u.shape[1]
+        if p < 2:
+            return onp.zeros(u.shape[0])
+        sign, size = _t_scores(_normal_score(u, 1.0 - u), nu)
+        most = size.max(axis=1)
+        with onp.errstate(under="ignore", divide="ignore"):
+            z = sign * onp.exp(size - most[:, None])
+            q = onp.einsum("ij,ij->i", z @ onp.linalg.inv(R), z)
+            joint = onp.logaddexp(0.0, 2.0 * most + onp.log(q / nu))
+            each = onp.logaddexp(0.0, 2.0 * size - onp.log(nu))
+        return (
+            onp.log(poch(nu / 2.0, p / 2.0))
+            - p * onp.log(poch(nu / 2.0, 0.5))
+            - 0.5 * onp.linalg.slogdet(R)[1]
+            - (nu + p) / 2.0 * joint
+            + (nu + 1.0) / 2.0 * onp.sum(each, axis=1)
+        )
+
     def _conditional(
         self, z: Any, R: Any, nu: float | None, O: Any, C: Any
     ) -> tuple:
@@ -406,6 +569,52 @@ class EllipticalCopulaND(Copula):
             nu = nu + len(O)
         return z @ B.T, scale, S / onp.outer(sd, sd), nu
 
+    def _far_log_mass(
+        self, u: Any, lo: Any, hi: Any, R: Any, nu: Any, O: Any, C: Any
+    ) -> npt.NDArray:
+        """The log probability that the coordinates ``C`` lie between the
+        probabilities ``lo`` and ``hi`` given the coordinates ``O`` at the
+        probabilities ``u``, for the t copula where a quantile's square
+        overflows: the limits less :meth:`_conditional`'s mean, over its
+        scale, from the quantiles' logs. The limits are ratios, so each
+        row's quantiles are taken over its largest observed one (or
+        ``sqrt(nu)``, if larger): the scale is then near 1."""
+        from ._scores import _t_scores
+
+        most: Any = 0.0
+        mean: Any = 0.0
+        scale: Any = 1.0
+        S = R[onp.ix_(C, C)]
+        if len(O):
+            sign, size = _t_scores(_normal_score(u, 1.0 - u), nu)
+            most = onp.maximum(size.max(axis=1), 0.5 * onp.log(nu))[:, None]
+            inv = onp.linalg.inv(R[onp.ix_(O, O)])
+            B = R[onp.ix_(C, O)] @ inv
+            S = S - B @ R[onp.ix_(O, C)]
+            with onp.errstate(under="ignore"):
+                z = sign * onp.exp(size - most)
+                q = onp.einsum("ij,ij->i", z @ inv, z)[:, None]
+                own = nu * onp.exp(-2.0 * most)
+            mean = z @ B.T
+            scale = onp.sqrt(onp.diag(S) * (own + q) / (nu + len(O)))
+        sd = onp.sqrt(onp.diag(S))
+        signs, logs = [], []
+        for p, none in ((lo, 0.0), (hi, 1.0)):
+            inside = onp.where(p == none, 0.5, p)
+            sign, size = _t_scores(_normal_score(inside, 1.0 - inside), nu)
+            size = size - most
+            with onp.errstate(under="ignore", divide="ignore"):
+                near = sign * onp.exp(onp.minimum(size, 700.0)) - mean
+                past = size > 700.0
+                sign = onp.where(past, sign, onp.sign(near))
+                size = onp.where(past, size, onp.log(onp.abs(near)))
+            out = p == none
+            signs.append(onp.where(out, 2.0 * none - 1.0, sign))
+            logs.append(onp.where(out, onp.inf, size - onp.log(scale)))
+        return _log_mass_of_far(
+            signs, logs, S / onp.outer(sd, sd), nu + len(O)
+        )
+
     def _rows_loglik(self, params: Any, dims: list) -> Any:
         R, nu = self._split(params)
         codes = onp.column_stack([d["c"] for d in dims])
@@ -423,8 +632,8 @@ class EllipticalCopulaND(Copula):
             if C.size > _most_censored(self):
                 raise ValueError(_too_censored(self, rows.size, C.size))
             z = self._z(U[onp.ix_(rows, O)], nu)
-            out = self._log_density(z, R[onp.ix_(O, O)], nu)
-            out = out + onp.sum(logf[onp.ix_(rows, O)], axis=1)
+            far = onp.abs(z).max(axis=1, initial=0.0) > _FAR_T
+            seen_far = far
             if C.size:
                 c = codes[onp.ix_(rows, C)]
                 u = U[onp.ix_(rows, C)]
@@ -432,18 +641,115 @@ class EllipticalCopulaND(Copula):
                 hi_u = onp.where(c == 2, upper[onp.ix_(rows, C)], u)
                 lo = onp.where(c == -1, -onp.inf, self._z(lo_u, nu))
                 hi = onp.where(c == 1, onp.inf, self._z(hi_u, nu))
-                mean, scale, corr, df = self._conditional(z, R, nu, O, C)
-                mass = rectangle(
-                    (lo - mean) / scale,
-                    (hi - mean) / scale,
-                    corr,
-                    df,
+                for end in (lo, hi):
+                    past = onp.isfinite(end) & (onp.abs(end) > _FAR_T)
+                    far = far | past.any(axis=1)
+            if seen_far.any():
+                z = onp.where(seen_far[:, None], 0.0, z)
+            out = self._log_density(z, R[onp.ix_(O, O)], nu)
+            if far.any():
+                # (a t quantile whose square overflows: in logs)
+                out[far] = self._far_log_density(
+                    U[onp.ix_(rows[far], O)], R[onp.ix_(O, O)], nu
                 )
-                out = out + onp.log(onp.clip(mass, _LOG_FLOOR, None))
+            out = out + onp.sum(logf[onp.ix_(rows, O)], axis=1)
+            if C.size:
+                mean, scale, corr, df = self._conditional(z, R, nu, O, C)
+                with onp.errstate(invalid="ignore"):
+                    width = (hi - lo) / scale
+                    # (the scale beside a far observed series is past any
+                    # number; beside a far end of a censored one it is not)
+                    width = onp.where(
+                        seen_far[:, None] & (onp.abs(hi - lo) < 1e100),
+                        0.0,
+                        width,
+                    )
+                ends = lo, hi
+                lo, hi = (lo - mean) / scale, (hi - mean) / scale
+                if nu is not None and O.size:
+                    narrow = (c == 2) & onp.isfinite(width)
+                    narrow &= width < _NARROW * onp.maximum(1.0, onp.abs(lo))
+                    narrow &= ends[1] > ends[0]
+                    thin = narrow.any(axis=1)
+                else:
+                    thin = onp.zeros(rows.size, dtype=bool)
+                if nu is not None:
+                    # (the origin's distance outside the rectangle)
+                    away = onp.maximum(lo, -hi).max(axis=1)
+                    far = far | (away > _FAR_AWAY)
+                    # (worked out in logs below)
+                    lo[far], hi[far] = -onp.inf, onp.inf
+                mass = rectangle(lo, hi, corr, df)
+                mass = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+                if far.any():
+                    mass[far] = self._far_log_mass(
+                        U[onp.ix_(rows[far], O)],
+                        onp.where(c == -1, 0.0, lo_u)[far],
+                        onp.where(c == 1, 1.0, hi_u)[far],
+                        R,
+                        nu,
+                        O,
+                        C,
+                    )
+                out = out + mass
+                if thin.any():
+                    out[thin] = self._thin_intervals_loglik(
+                        params,
+                        [{**d, "has_trunc": False} for d in dims],
+                        rows[thin],
+                        C,
+                        narrow[thin],
+                        ends[0][thin],
+                        ends[1][thin],
+                    )
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
             ll = ll - self._truncation_logmass(R, nu, dims)
         return ll
+
+    def _thin_intervals_loglik(
+        self,
+        params: Any,
+        dims: list,
+        rows: Any,
+        C: Any,
+        narrow: Any,
+        lo: Any,
+        hi: Any,
+    ) -> npt.NDArray:
+        """The log-likelihood of ``rows`` whose series ``C[k]``, where
+        ``narrow``, are censored to an interval from ``lo`` to ``hi`` (t
+        quantiles) that is next to nothing beside their scale given the
+        observed series, as beside a value far in a t's tail. The ends'
+        difference is lost there once the conditional mean is taken from
+        both. The density is level across the interval, so it is the
+        density at the middle times the width."""
+        _, nu = self._split(params)
+        taken = [
+            {
+                k: v[rows] if isinstance(v, onp.ndarray) else v
+                for k, v in d.items()
+            }
+            for d in dims
+        ]
+        for k, axis in enumerate(C):
+            at = narrow[:, k]
+            if not at.any():
+                continue
+            a, b = lo[at, k], hi[at, k]
+            middle = a + 0.5 * (b - a)
+            d = taken[axis]
+            for name in ("c", "u", "logf"):
+                d[name] = d[name].copy()
+            d["c"][at] = 0
+            d["u"][at] = stdtr(nu, middle)
+            # (the density of the series itself, which the copula's is over)
+            d["logf"][at] = (
+                onp.log(b - a)
+                - onp.log(poch(nu / 2.0, 0.5) ** -1 * onp.sqrt(nu * onp.pi))
+                - (nu + 1.0) / 2.0 * onp.log1p(middle * (middle / nu))
+            )
+        return self._rows_loglik(params, taken)
 
     def _truncation_logmass(self, R: Any, nu: float | None, dims: list) -> Any:
         """Each row's log copula mass over its truncation window: the
@@ -667,6 +973,70 @@ class EllipticalCopulaND(Copula):
         self, data: Any, theta: npt.NDArray
     ) -> bool:
         """Warn when two of the series are perfectly dependent in the
+        rows that observe both (:meth:`_warn_of_a_perfect_pair`), except
+        near a singular correlation matrix, where the likelihood is asked
+        first (:meth:`_warn_if_no_maximum`): a few rows of a pair with a
+        correlation that near 1 are often all in one order, and identify
+        it all the same (#1931)."""
+        if self._nearly_singular(theta):
+            return False
+        return self._warn_of_a_perfect_pair(data)
+
+    def _warn_if_in_one_order(
+        self,
+        margin_models: list,
+        data: Any,
+        theta: npt.NDArray,
+        fitted: list,
+    ) -> None:
+        """Warn where two series are in one order in every row, near a
+        singular matrix, and the fit estimated one of their margins. A
+        series that is an exact function of the other then has a maximum
+        too, set only by how nearly the fitted margins map one onto the
+        other; with both margins known the likelihood tells the two apart
+        (#1931)."""
+        from .copula import _perfect_dependence
+
+        # (a fit that ran to a singular matrix has said so)
+        if not self._nearly_singular(theta) or self._runs_to_singular(
+            theta, margin_models, data
+        ):
+            return
+        for i, j in self.pairs:
+            if not (fitted[i] or fitted[j]):
+                continue
+            sign, rows = _perfect_dependence(_pair_view(data, i, j))
+            if sign:
+                order = "the same order" if sign > 0 else "opposite orders"
+                warnings.warn(
+                    f"Series {i} and {j} are in {order} in every one of the "
+                    f"{rows} rows that observe both, so the data cannot "
+                    "tell their dependence from a perfect one. With margins "
+                    "fitted to the same data the reported correlation "
+                    f"({float(self.correlation(*theta)[i, j])!r}) may say "
+                    "only how nearly those margins map one series onto the "
+                    "other, and its standard error does not allow for that. "
+                    f"If series {j} is a function of series {i}, model that "
+                    "relationship directly and fit the copula to the other "
+                    "series; if not, pass margins fitted to other data.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+                return
+
+    def _warn_if_unverified_dependence(
+        self, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Near a singular matrix, a maximum in the correlations that is
+        not one of the whole fit (margins fitted jointly can go on
+        mapping one series onto the other) does not overrule a perfectly
+        dependent pair."""
+        return self._nearly_singular(theta) and self._warn_of_a_perfect_pair(
+            data
+        )
+
+    def _warn_of_a_perfect_pair(self, data: Any) -> bool:
+        """Warn when two of the series are perfectly dependent in the
         rows that observe both (see the bivariate families): no
         correlation matrix with that pair's correlation short of +-1 has
         that dependence."""
@@ -700,18 +1070,22 @@ class EllipticalCopulaND(Copula):
     def _warn_if_no_maximum(
         self, margin_models: list, data: Any, theta: npt.NDArray
     ) -> bool:
-        """Warn when the correlation matrix ran to a singular one, or
-        (the Student-t copula) when the Gaussian copula, the limit as
-        ``nu`` grows, is at least as likely as the fit reached."""
-        R, nu = self._split(theta)
-        smallest = float(onp.linalg.eigvalsh(R)[0])
-        if smallest < 1e-6:
+        """Warn when the correlation matrix ran to a singular one (it is
+        nearly one, and the likelihood has no maximum in the correlations
+        there), or (the Student-t copula) when the Gaussian copula, the
+        limit as ``nu`` grows, is at least as likely as the fit
+        reached."""
+        if self._runs_to_singular(theta, margin_models, data):
+            if self._warn_of_a_perfect_pair(data):
+                return True
+            smallest = self._smallest_eigenvalue(theta)
+            reported = "correlations, nu" if self.student else "correlations"
             warn_no_maximum(
                 "the correlation matrix runs to a singular one (its "
                 f"smallest eigenvalue is {smallest:.3g}): the likelihood "
                 "keeps increasing towards a combination of the series "
                 "that is fixed by the others",
-                "The reported correlations and the dependence measures "
+                f"The reported {reported} and the dependence measures "
                 "derived from them are meaningless",
                 "one series is (nearly) a function of the others: model "
                 "that relationship directly, and fit the copula to the "
@@ -741,6 +1115,81 @@ class EllipticalCopulaND(Copula):
             "fit the Gaussian copula instead",
         )
         return True
+
+
+#: An interval is next to nothing where it is this share of its scale (or of
+#: its distance from the middle) given the observed series.
+_NARROW = 1e-8
+
+#: Where the origin is outside a rectangle by more than ``_AWAY``, the t
+#: density over it is a power law of the distance to about 1e-10. From
+#: ``_FAR_AWAY`` on, a rectangle's probability is taken by that law:
+#: ``rectangle``'s sum loses the digits of one that holds the origin in
+#: another series (all of them by 1e16).
+_AWAY = 1e5
+_FAR_AWAY = 1e7
+
+
+def _log_mass_of_far(signs: list, logs: list, corr: Any, df: Any) -> Any:
+    """The log of the multivariate t's probability of each rectangle whose
+    limits are ``signs * exp(logs)`` (the lower ones, then the upper, a
+    row per rectangle; an infinite log is no limit), for limits too far
+    out for their squares.
+
+    Far from the origin the density is homogeneous: all the limits of a
+    rectangle that leaves the origin out by a factor ``e^m`` too far are
+    divided by it, which divides its probability by ``e^(m df)``. A limit
+    still past ``_FAR_T`` then has the origin on its near side, and the
+    rectangle is the one without that limit, less the part beyond it."""
+    at = onp.arange(len(logs[0]))
+    # (each rectangle: its row, what it counts for, and its log factor)
+    parts = [(at, onp.ones(at.size), onp.zeros(at.size), *signs, *logs)]
+    done = []
+    while parts:
+        row, count, factor, sl, sh, ll, lh = parts.pop()
+        near = onp.where(sl > 0, ll, onp.where(sh < 0, lh, -onp.inf))
+        m = onp.maximum(near.max(axis=1) - onp.log(_AWAY), 0.0)
+        ll, lh = ll - m[:, None], lh - m[:, None]
+        factor = factor - df * m
+        far = onp.log(_FAR_T)
+        past = onp.hstack(
+            [
+                (sl < 0) & onp.isfinite(ll) & (ll > far),
+                (sh > 0) & onp.isfinite(lh) & (lh > far),
+            ]
+        )
+        split = past.any(axis=1)
+        done.append([v[~split] for v in (row, count, factor, sl, sh, ll, lh)])
+        if not split.any():
+            continue
+        row, count, factor, sl, sh, ll, lh = (
+            v[split] for v in (row, count, factor, sl, sh, ll, lh)
+        )
+        first = past[split].argmax(axis=1)
+        i, D = onp.arange(row.size), sl.shape[1]
+        k, upper = first % D, first >= D
+        whole_l, whole_h = ll.copy(), lh.copy()
+        whole_l[i[~upper], k[~upper]] = onp.inf
+        whole_h[i[upper], k[upper]] = onp.inf
+        parts.append((row, count, factor, sl, sh, whole_l, whole_h))
+        # beyond an upper limit: from it to infinity; beyond a lower one:
+        # from minus infinity to it
+        size = onp.where(upper, lh[i, k], ll[i, k])
+        sl, sh, ll, lh = sl.copy(), sh.copy(), ll.copy(), lh.copy()
+        sl[i, k] = sh[i, k] = onp.where(upper, 1.0, -1.0)
+        ll[i, k] = onp.where(upper, size, onp.inf)
+        lh[i, k] = onp.where(upper, onp.inf, size)
+        parts.append((row, -count, factor, sl, sh, ll, lh))
+    row, count, factor, sl, sh, ll, lh = (
+        onp.concatenate([d[v] for d in done]) for v in range(7)
+    )
+    with onp.errstate(under="ignore"):
+        mass = rectangle(sl * onp.exp(ll), sh * onp.exp(lh), corr, df)
+        most = onp.full(at.size, -onp.inf)
+        onp.maximum.at(most, row, factor)
+        total = onp.zeros(at.size)
+        onp.add.at(total, row, count * mass * onp.exp(factor - most[row]))
+    return most + onp.log(onp.clip(total, _LOG_FLOOR, None))
 
 
 def _where_complete(z: Any, f: Any) -> npt.NDArray:

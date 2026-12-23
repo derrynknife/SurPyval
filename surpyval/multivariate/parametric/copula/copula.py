@@ -66,6 +66,11 @@ _U_CLIP = 1e-10
 _LOG_FLOOR = 1e-300
 
 
+#: A parameter this near a closed bound of its family is on it, where the
+#: likelihood does not tell the two apart (``Copula._onto_closed_bounds``)
+_ON_BOUND = 1e-8
+
+
 def _describe(margin: Any) -> str:
     """A margin as the user wrote it: ``the string 'Weibull'``, ``the
     Weibull fitter``, ``a Parametric model``, ..."""
@@ -247,6 +252,12 @@ class Copula:
                 at = float(self.independence_at[name])
                 out[i] = abs(params[i] - at) <= 1e-6 * max(1.0, abs(at))
         return out
+
+    def _run_off(self, params: Any) -> npt.NDArray:
+        """Whether each parameter has run off to a limit where the
+        likelihood no longer depends on it to working precision (the t
+        copula's ``nu``): the covariance is then taken with it held."""
+        return onp.zeros(len(self.parameter_names), dtype=bool)
 
     def _warn_if_at_independence(self, data: Any, theta: npt.NDArray) -> None:
         """Warn when a fit ends at the family's independence bound
@@ -535,6 +546,14 @@ class Copula:
             return self._dv_upper(u0, u1, *params)
         return None
 
+    def _log_factor(
+        self, a: int, b: int, u0: Any, u1: Any, params: Any
+    ) -> Any:
+        """The log of the copula factor of rows with censoring codes ``a``,
+        ``b`` whose factor itself is past the range of a float, for a
+        family that has it in logs; ``None`` keeps ``_LOG_FLOOR``."""
+        return None
+
     def _operator_likelihood(
         self, a: int, b: int, d0: Any, d1: Any, mask: Any, params: Any
     ) -> Any:
@@ -567,6 +586,13 @@ class Copula:
                 if L is None:
                     L = self._operator_likelihood(a, b, d0, d1, mask, params)
                 logL = onp.log(onp.clip(L, _LOG_FLOOR, None))
+                lost = ~((L > _LOG_FLOOR) & (L < onp.inf))
+                if lost.any():
+                    logs = self._log_factor(
+                        a, b, d0["u"][mask][lost], d1["u"][mask][lost], params
+                    )
+                    if logs is not None:
+                        logL[lost] = logs
                 if a == 0:
                     logL = logL + d0["logf"][mask]
                 if b == 0:
@@ -1021,13 +1047,18 @@ class Copula:
         # One warning per fit: perfect dependence explains any runaway,
         # and a likelihood with no maximum why the search was not
         # verified.
-        if self._warn_if_perfectly_dependent(
-            data, theta
-        ) or self._warn_if_no_maximum(margin_models, data, theta):
+        fitted = [how == "MLE" or hasattr(m, "fit") for m in margins]
+        if self._warn_if_perfectly_dependent(data, theta):
             maximum = "no finite maximum"
+        elif self._warn_if_no_maximum(margin_models, data, theta):
+            maximum = "no finite maximum"
+            self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif verified:
             maximum = "verified"
             self._warn_if_at_independence(data, theta)
+            self._warn_if_in_one_order(margin_models, data, theta, fitted)
+        elif self._warn_if_unverified_dependence(data, theta):
+            maximum = "no finite maximum"
         else:
             maximum = "unverified"
             warn_unverified(f"The {self.name} copula fit")
@@ -1062,6 +1093,26 @@ class Copula:
         that are not perfectly dependent checks for it here (the Student-t
         copula's degrees of freedom), and says whether it warned; by
         default there is nothing to check."""
+        return False
+
+    def _warn_if_in_one_order(
+        self,
+        margin_models: list,
+        data: Any,
+        theta: npt.NDArray,
+        fitted: list,
+    ) -> None:
+        """Warn of an estimate that perfect dependence could have given
+        too (``fitted``: whether the fit estimated each margin); a
+        family whose perfect-dependence check speaks first has nothing to
+        say."""
+
+    def _warn_if_unverified_dependence(
+        self, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Warn of a perfect dependence that ``_warn_if_perfectly_dependent``
+        left to the likelihood, where the fit is not a verified maximum;
+        a family that leaves none has nothing to say."""
         return False
 
     def _warn_if_perfectly_dependent(
@@ -1236,6 +1287,22 @@ class Copula:
                 )
         return params
 
+    def _at_an_end(self, params: Any) -> npt.NDArray:
+        """Whether each parameter is at an end of its family's range that
+        is itself a copula of the family's: a closed one
+        (``closed_bounds``, to within ``_ON_BOUND``) or independence
+        (:meth:`_at_independence`). It has no Wald variance there."""
+        params = onp.atleast_1d(onp.asarray(params, dtype=float))
+        out = self._at_independence(params)
+        for i, name in enumerate(self.parameter_names):
+            if name in self.closed_bounds:
+                for end in self.bounds[i]:
+                    if end is not None:
+                        out[i] |= abs(params[i] - end) <= _ON_BOUND * max(
+                            1.0, abs(end)
+                        )
+        return out
+
     def _fit_margins(self, margins: Any, data: Any) -> list:
         models = []
         for d, margin in enumerate(margins):
@@ -1364,13 +1431,15 @@ class Copula:
         self, theta: npt.NDArray, natural: Callable[..., float]
     ) -> npt.NDArray:
         """``theta`` with each parameter that has a closed bound
-        (``closed_bounds``) and lies within a few units in the last place
-        of it moved onto it, where the likelihood there is no lower. The
-        search's map reaches a finite bound only where its ``tanh``
+        (``closed_bounds``) and lies within ``_ON_BOUND`` of it moved onto
+        it, where the likelihood there is no lower, beyond its rounding.
+        The search's map reaches a finite bound only where its ``tanh``
         rounds to 1, so whether a fit at the bound returned the bound
         itself or a value a few ulps inside it depended on where
         Nelder-Mead stopped (the AMH's ``theta = 1`` was
-        ``0.9999999999999996`` with scipy 1.18, #1812)."""
+        ``0.9999999999999996`` with scipy 1.18, #1812). Inside it by so
+        little no difference can be taken, and the fit had no standard
+        errors, not even its other parameters' (#1814)."""
         out = onp.array(theta, dtype=float)
         for i, (name, (low, high)) in enumerate(
             zip(self.parameter_names, self.bounds)
@@ -1380,12 +1449,13 @@ class Copula:
             for bound in (low, high):
                 if bound is None or out[i] == bound:
                     continue
-                if abs(out[i] - bound) > 8 * onp.spacing(abs(float(bound))):
+                if abs(out[i] - bound) > _ON_BOUND * max(1.0, abs(bound)):
                     continue
                 moved = out.copy()
                 moved[i] = bound
                 with onp.errstate(all="ignore"):
-                    if natural(moved) <= natural(out):
+                    here = natural(out)
+                    if natural(moved) <= here + 1e-12 * max(1.0, abs(here)):
                         out = moved
         return out
 

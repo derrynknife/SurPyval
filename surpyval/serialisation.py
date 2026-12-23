@@ -1348,6 +1348,26 @@ def to_native(value: Any) -> Any:
     return value
 
 
+def label_to_native(label: Any) -> Any:
+    """
+    A group's label as it is saved: a number or a flag as itself, so that
+    it is read back as one, and anything else as its text. A label whose
+    native form reads differently (a 32-bit float's, say) is saved as its
+    text too, since a group's entry is found by the text of its label.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.serialisation import label_to_native
+    >>> [label_to_native(v) for v in (np.int64(3), "a", np.float32(0.1))]
+    [3, 'a', '0.1']
+    """
+    value = to_native(label)
+    if isinstance(value, (bool, int, float)) and str(value) == str(label):
+        return value
+    return str(label)
+
+
 # Marks a to_dict or __repr__ already wrapped to carry the model's unit.
 _UNIT_ATTR = "_surpyval_unit"
 

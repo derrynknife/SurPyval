@@ -38,6 +38,7 @@ from scipy.stats import norm
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
     SerialisableMixin,
+    label_to_native,
     require_model_tag,
     stamp_schema,
     to_native,
@@ -503,7 +504,6 @@ class _SharedFrailty(
         method = check_bound_method(
             self, "param_cb", method, offered, **reasons
         )
-        warn_past_tested(alpha_ci, method)
         self._refuse_if_penalised()
         if name not in self.parameter_names:
             raise ValueError(
@@ -512,6 +512,7 @@ class _SharedFrailty(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -995,9 +996,12 @@ class FrailtyModel(_SharedFrailty):
         >>> model.param_cb("theta", method="lr").round(3)
         array([0.22 , 0.819])
         """
+        check_alpha_ci(alpha_ci)
         # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
-        warn_past_tested(alpha_ci, method)
+        check_option("bound", bound, BOUNDS)
+        if name in self.parameter_names:  # (any other is refused there)
+            warn_past_tested(alpha_ci, method)
         return super().param_cb(
             name, alpha_ci, bound, method, n_boot, random_state
         )
@@ -1196,7 +1200,7 @@ class FrailtyModel(_SharedFrailty):
             "theta": float(self.theta),
             "k_dist": int(self.k_dist),
             "param_names": list(self.parameter_names),
-            "group_labels": [str(g) for g in self.group_labels],
+            "group_labels": [label_to_native(g) for g in self.group_labels],
             "frailties": {str(k): float(v) for k, v in self.frailties.items()},
             "n_obs": int(self.n_obs),
             "n_events": int(self.n_events),
