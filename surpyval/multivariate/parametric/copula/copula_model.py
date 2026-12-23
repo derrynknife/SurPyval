@@ -1048,7 +1048,10 @@ class CopulaModel(
         each where it is the smaller, so it is accurate in both tails.
         Where the delta-method variance is not positive (the covariance is
         not positive definite, or a parameter is on a bound of its space)
-        the bound is ``nan``, with a warning.
+        the bound is ``nan``, with a warning. A parameter at the
+        independence end of its family (a Clayton's ``theta = 0``, a
+        Gumbel's or Joe's 1) is held there: the bound is the independence
+        copula's, and does not count the uncertainty in the dependence.
 
         ``method="lr"`` gives the profile-likelihood bound: the extremes
         of the probability over the likelihood region of every parameter,
@@ -1176,9 +1179,13 @@ class CopulaModel(
         p_hat, complement = self._joint_at(
             x, joint, self.params, self.margins, complement=True
         )
-        # Every entry that varies (the known ones have a zero variance; the
-        # joint probability does not depend on one that has run off)
-        entries = onp.flatnonzero((onp.diag(cov) != 0) & ~layout.run_off)
+        # Every entry that varies: the known ones have a zero variance, the
+        # joint probability does not depend on one that has run off, and
+        # one at independence is held there, as it is for the others'
+        # covariance (the bound is the independence copula's)
+        held = layout.run_off.copy()
+        held[: self.params.size] |= self.copula._at_independence(self.params)
+        entries = onp.flatnonzero((onp.diag(cov) != 0) & ~held)
         var = onp.zeros(x.shape[0])
         if entries.size:
             with onp.errstate(all="ignore"):
