@@ -63,6 +63,7 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.univariate.regression.kinds import ACCELERATED_LIFE
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -1904,7 +1905,26 @@ class BayesianRegression(BayesianResult):
 
         return values
 
+    def _refuse_flat_rows(self, Z: Any) -> None:
+        """Refuse several values of one covariate as a 1-D array, which
+        numpy cannot align with the coefficients. The other kinds of model
+        (accelerated life, distributional) read it as one row per value,
+        and a wrong number of covariates is refused by the fitted model."""
+        kind = self._point.kind
+        if kind not in COVERED or kind == ACCELERATED_LIFE:
+            return
+        shape = np.shape(self._point._prepare_Z(Z))
+        if len(shape) == 1 and shape[0] > 1 and self._n_covariates() == 1:
+            raise ValueError(
+                "Z must be one covariate row, or a 2-D array with a row per "
+                f"prediction; got an array of shape {shape}. For {shape[0]} "
+                "rows of one covariate, give Z the shape "
+                f"({shape[0]}, 1): numpy.reshape(Z, (-1, 1))."
+            )
+
     def _predict(self, fname: str, x: Any, Z: Any, grid: bool) -> Any:
+        if not grid:
+            self._refuse_flat_rows(Z)
         per_draw = self._per_draw("sf" if fname in ("Hf", "hf") else fname)
         below = 1.0 if fname == "sf" else 0.0
 

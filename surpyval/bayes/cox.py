@@ -1945,6 +1945,7 @@ class BayesianCox(BayesianResult):
             out.append(np.reshape(value, shape))
         return np.stack(out, axis=-1) if len(out) == 2 else out[0]
 
+    @keeps_query_shape
     def quantile_cri(
         self,
         p: npt.ArrayLike,

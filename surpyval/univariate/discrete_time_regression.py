@@ -905,7 +905,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                     f" one row per count; got shape {rows.shape}."
                 )
         check_paired_rows(flat.size, rows.shape[0], grid=False)
-        size = max(flat.size, rows.shape[0])
+        size = max(flat.size, rows.shape[0]) if flat.size else 0
         xs = flat if flat.size == size else np.full(size, flat[0])
         zr = rows if rows.shape[0] == size else np.repeat(rows, size, 0)
 

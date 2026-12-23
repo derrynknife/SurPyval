@@ -1619,7 +1619,16 @@ class ParametricCompetingRisks(
         (:func:`_bounds.lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, event), dtype=float)
-            ceiling = np.full(t.shape, float(self.cif(np.inf, event)))
+            if len(self.causes) == 1:
+                rest = (alpha_ci, bound, region)
+                out = _bounds.sure_by_ff(
+                    est,
+                    bound,
+                    lambda k: self._cb_lr(t[k], event, "cif", *rest),
+                    lambda k: self._cb_lr(t[k], None, "ff", *rest),
+                )
+                if out is not None:
+                    return out
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(m.cif(t[j : j + 1], event))[0])
@@ -1629,17 +1638,15 @@ class ParametricCompetingRisks(
                 (lambda m: m) if event is None else (lambda m: m.models[event])
             )
             est = np.asarray(of(self).Hf(t), dtype=float)
-            ceiling = np.full(t.shape, np.inf)
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(of(m).Hf(t[j : j + 1]))[0])
 
         return _bounds.lr_curve(
-            self.with_params,
+            self,
             region,
             on,
             est,
-            ceiling,
             value_at,
             alpha_ci,
             bound,
@@ -1934,6 +1941,19 @@ class ParametricCompetingRisks(
         if not 0 < mu < tau:
             # No time can be lost yet (or all of it): nothing to bound.
             out["lower"] = out["upper"] = mu
+            if (
+                method == "lr"
+                and tau > 0
+                and _bounds.share_missed(
+                    self.with_params,
+                    region,
+                    lambda m: m._rmtl_at(event, tau) / tau,
+                    mu / tau,
+                    alpha_ci,
+                    "two-sided",
+                )
+            ):
+                _bounds.warn_not_searched(self)
             return out
         if method == "lr":
 
