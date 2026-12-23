@@ -771,7 +771,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         unbounded there, the searches refuse one above the fit's, and they
         can stop at that wall with the region going on. And of any side
         found only with the offset let far out (``_lr_param_side``), where
-        the likelihood can be rounding."""
+        the likelihood can be rounding. The offset's own sides are not
+        warned of on a model with no limited share or zero inflation: held
+        short of the first failure, it leaves a likelihood that is bounded,
+        and the family's limit says whether the side is open."""
+        if idx == self._gamma_idx and self._p_idx is self._f0_idx is None:
+            return
         key = self._lr_key(idx, crit, direction)
         twice = key in self.__dict__.get("_lr_walked_twice", set())
         coord = self._lr_coords()[0][idx]
@@ -1179,6 +1184,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         coords, _ = self._lr_coords()
         coord: _LRCoord = coords[idx]
         nll_hat = self._lr_reference_nll()
+        at_fit = float(self._lr_neg_ll(onp.asarray(self.params, dtype=float)))
+        if not 2.0 * (at_fit - nll_hat) < crit:
+            return value  # the level leaves the fit out: no way out from it
         path = _LRPath()
 
         def deviance(w: float) -> float:
@@ -1209,9 +1217,14 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 w, step = ahead, 1.5 * step
             else:
                 return value
-            root = brentq(
-                lambda v: deviance(v) - crit, *sorted((w, ahead)), xtol=1e-9
-            )
+            try:
+                root = brentq(
+                    lambda v: deviance(v) - crit,
+                    *sorted((w, ahead)),
+                    xtol=1e-9,
+                )
+            except ValueError:  # (an end solved again, on the other fit)
+                return value
             if abs(deviance(root) - crit) > _LR_RESOLVED:
                 return value
         key = self._lr_key(idx, crit, direction)

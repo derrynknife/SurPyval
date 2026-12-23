@@ -370,7 +370,9 @@ it can matter, unless its entry says otherwise:
 - *A distribution with an offset, at a level whose likelihood-ratio region
   reaches the first failure.* The likelihood is unbounded there, and a bound on
   a parameter can stop short of the region. Every one that is a number, and not
-  the edge of the parameter's range, says so. The bounds on a function are
+  the edge of the parameter's range, says so, but for one on the offset itself
+  of a model with no limited-failure proportion or zero inflation, which was
+  right wherever checked. The bounds on a function are
   ``nan`` there, with a warning (#2075).
 - *Joint models of few items* (``WeibullJointPH`` and its kind). The search for
   a likelihood-ratio bound on a function (``cb``) at 99% can wander without
