@@ -2031,14 +2031,14 @@ class BayesianRegression(BayesianResult):
         return self._predict("Hf", x, Z, grid)
 
     def _paired(
-        self, values: npt.NDArray, Z: Any
+        self, values: npt.NDArray, Z: Any, at: str = "time"
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The flat times (or probabilities) and the covariate rows of a
         query, a single value being every row's (#1997), as a single row
         is every value's. For the methods with no ``grid``, which the
         refusal of rows that do not pair does not name (#2002)."""
         rows = covariate_rows(self._point._prepare_Z(Z), self._n_covariates())
-        check_paired_rows(values.size, len(rows), grid=False)
+        check_paired_rows(values.size, len(rows), grid=False, at=at)
         if values.size == 1:
             values = np.broadcast_to(values, (len(rows),))
         return values, rows
@@ -2095,7 +2095,7 @@ class BayesianRegression(BayesianResult):
 
         p = np.atleast_1d(np.asarray(p, dtype=float))
         warn_outside_unit_interval(p)
-        p, rows = self._paired(p, Z)
+        p, rows = self._paired(p, Z, "probability")
         per_draw = self._draw_quantiles(p, rows)
         rows = np.broadcast_to(rows, (len(p), rows.shape[1]))
         out = np.full(len(p), np.nan)
@@ -2294,7 +2294,7 @@ class BayesianRegression(BayesianResult):
         levels = interval_levels(alpha_ci, bound)
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
-        flat, rows = self._paired(flat, Z)
+        flat, rows = self._paired(flat, Z, "probability")
         shape = paired_shape(p, flat.size)
         per_draw = self._draw_quantiles(flat, rows)
         out = [

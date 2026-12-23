@@ -202,10 +202,9 @@ class InferenceMixin:
         information): the exact one the fit computed with autograd to check
         its answer. It falls back to a numerical Hessian where there is
         none at the fitted parameters: an accelerated-life fit (which makes
-        no such check), an AFT time-varying fit (whose likelihood autograd
-        cannot differentiate), a fit with no finite maximum, one whose
-        Hessian there is not positive definite, or a model whose
-        parameters or data have changed since the fit. Fixed parameters get
+        no such check), a fit with no finite maximum, one whose Hessian
+        there is not positive definite, or a model whose parameters or
+        data have changed since the fit. Fixed parameters get
         a zero row/column. It is computed once, and kept while the
         parameters stay as they are.
 
@@ -1103,7 +1102,9 @@ class InferenceMixin:
         check_option("bound", bound, BOUNDS)
         probs = np.atleast_1d(np.asarray(p, dtype=float)).reshape(-1)
         rows = covariate_rows(self._prepare_Z(Z), self._n_covariates())
-        check_paired_rows(probs.size, rows.shape[0], grid=False)
+        check_paired_rows(
+            probs.size, rows.shape[0], grid=False, at="probability"
+        )
         # As the univariate models' quantile_cb (#626): NaN, with one
         # warning, where p is outside (0, 1), whose quantiles are the ends
         # of the support and are not bounded; NaN for a missing p. The

@@ -878,6 +878,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         standard errors and intervals: :meth:`coefficients` (the model
         has no other parameters; its baselines are step functions).
         """
+        check_alpha_ci(alpha_ci)
         return self.coefficients(alpha_ci)
 
     # -- prediction --------------------------------------------------------
@@ -995,6 +996,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         >>> model.cif_cb(60, [1], "a").round(2)
         array([1.89, 3.3 ])
         """
+        check_alpha_ci(alpha_ci)
         self._check_cause(event)
         self._refuse_without_data("The robust bounds on cif")
         method = check_bound_method(

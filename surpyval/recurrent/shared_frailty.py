@@ -1567,6 +1567,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         self._check_inference()
         method = self._bound_kind("cif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "wald":
             return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
         return self._other_cb(
@@ -1647,6 +1648,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         self._check_inference()
         method = self._bound_kind("iif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "wald":
             return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
         return self._other_cb(
@@ -1727,6 +1729,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         self._check_inference()
         method = self._bound_kind("mcf_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "wald":
             return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
         return self._other_cb(

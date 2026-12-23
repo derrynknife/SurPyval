@@ -129,6 +129,9 @@ _MCF_HEAD = 1e-8
 _MCF_DROP = 40.0
 _MCF_BATCH = 32
 _EXP_CAP = 700.0
+#: What a warning of a likelihood-ratio bound that is not confirmed says to
+#: do about it.
+_LR_CHECK = "Check it with method='bootstrap'"
 
 #: How many times the frailty integral could not be resolved in double
 #: precision: its integrand's mode not found, its range not found within
@@ -2920,7 +2923,7 @@ class JointFrailtyModel(
         from surpyval._likelihood_ratio.check import bound_as_asked
 
         # (a warning names the side asked for on sf)
-        with bound_as_asked(bound):
+        with bound_as_asked(bound, instead=_LR_CHECK):
             out = np.concatenate(
                 [
                     lr_function_cb(
@@ -3068,6 +3071,7 @@ class JointFrailtyModel(
         self._check_inference()
         method = self._bound_kind("cif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "wald":
             return self._delta_cb("cif", x, Z, alpha_ci, bound, frailty)
         return self._other_cb(
@@ -3114,6 +3118,7 @@ class JointFrailtyModel(
         self._check_inference()
         method = self._bound_kind("iif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "wald":
             return self._delta_cb("iif", x, Z, alpha_ci, bound, frailty)
         return self._other_cb(
@@ -3160,6 +3165,7 @@ class JointFrailtyModel(
         self._check_inference()
         method = self._bound_kind("mcf_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "wald":
             return self._delta_cb("mcf", x, Z, alpha_ci, bound, frailty)
         return self._other_cb(
@@ -3209,6 +3215,7 @@ class JointFrailtyModel(
         self._check_inference()
         method = self._bound_kind("sf_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "wald":
             return self._delta_cb("sf", x, Z, alpha_ci, bound, frailty)
         return self._other_cb(
@@ -3383,7 +3390,10 @@ class JointFrailtyModel(
                 )
             return super().param_cb(name, alpha_ci, bound)
         if method == "lr":
-            return profile_bounds(self._region(), name, alpha_ci, bound)
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
+            with bound_as_asked(instead=_LR_CHECK):
+                return profile_bounds(self._region(), name, alpha_ci, bound)
         if np.isnan(self.params[idx]):
             # not determined by the fit itself, as by every method
             return np.full(2 if bound == "two-sided" else 1, np.nan)
@@ -3516,6 +3526,7 @@ class JointFrailtyModel(
         >>> list(model.summary().columns)
         ['estimate', 'se', 'lower 95%', 'upper 95%']
         """
+        check_alpha_ci(alpha_ci)
         out = super().summary(alpha_ci)
         out["estimate"] = np.asarray(self.params, dtype=float)
         return out

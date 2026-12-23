@@ -8,7 +8,7 @@ import numpy as onp
 import numpy.typing as npt
 
 from surpyval.utils.shapes import keeps_query_shape
-from surpyval.utils.validation import warn_past_tested
+from surpyval.utils.validation import check_alpha_ci, warn_past_tested
 
 from .copula_model import _U_CLIP, CopulaModel
 
@@ -240,6 +240,8 @@ class MultivariateCopulaModel(CopulaModel):
             raise self.copula._no_joint_probability(
                 "its joint survival function or CDF, so no bound on them"
             )
+        # (the method below is not called by the user, so it warns of neither)
+        check_alpha_ci(alpha_ci)
         out = super().cb(
             x,
             on=on,
@@ -249,7 +251,6 @@ class MultivariateCopulaModel(CopulaModel):
             n_boot=n_boot,
             random_state=random_state,
         )
-        # (the method above is not called by the user, so it says nothing)
         warn_past_tested(alpha_ci, method)
         return out
 

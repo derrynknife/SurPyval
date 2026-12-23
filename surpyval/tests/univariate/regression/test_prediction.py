@@ -383,3 +383,56 @@ def test_657_accelerated_life_stresses_and_times():
     restored = sp.from_dict(al.to_dict())
     with pytest.raises(ValueError, match="Z has 2 covariate rows for 3"):
         restored.sf(np.array([1e2, 2e2, 3e2]), np.array([1.0, 2.0]))
+
+
+_ONE_COVARIATE = [
+    "WeibullPH",
+    "WeibullAFT",
+    "WeibullPO",
+    "ExponentialAH",
+    "CoxPH",
+]
+
+
+def _one_covariate_data():
+    rng = np.random.default_rng(4)
+    z = rng.uniform(0, 1, 60)
+    return 10 * np.exp(-0.5 * z) * rng.weibull(1.5, 60), z
+
+
+@pytest.mark.parametrize("name", _ONE_COVARIATE)
+def test_2043_a_1d_z_of_one_covariate_is_one_value_per_row(name):
+    # sf, ff, df, hf, Hf, random and cb gave numpy's "shapes (2,) and (1,)
+    # not aligned", where qf, mean and quantile_cb read a value per row.
+    x, z = _one_covariate_data()
+    model = getattr(sp, name).fit(x, z)
+    times, rows = [2.0, 5.0, 8.0], [0.2, 0.5, 0.9]
+    column = np.reshape(rows, (-1, 1))
+    for fn in ("sf", "ff", "df", "hf", "Hf"):
+        f = getattr(model, fn)
+        np.testing.assert_array_equal(f(times, rows), f(times, column))
+    np.testing.assert_array_equal(
+        model.cb(times, rows), model.cb(times, column)
+    )
+    with pytest.raises(ValueError, match="Z has 2 covariate rows for 3 times"):
+        model.sf(times, rows[:2])
+
+
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT"])
+def test_2043_a_1d_z_of_a_bayesian_fit_is_one_value_per_row(name):
+    x, z = _one_covariate_data()
+    model = getattr(sp, name).fit_bayes(x, z)
+    np.testing.assert_array_equal(
+        model.sf([2.0, 5.0], [0.2, 0.9]), model.sf([2.0, 5.0], [[0.2], [0.9]])
+    )
+
+
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullDistributional"])
+def test_2043_quantiles_name_probabilities_not_times(name):
+    x, z = _one_covariate_data()
+    model = getattr(sp, name).fit(x, z)
+    message = r"Z has 2 covariate rows for 3 probabilities: .* p\[i\]"
+    for f in (model.qf, model.quantile_cb):
+        with pytest.raises(ValueError, match=message) as refused:
+            f([0.1, 0.2, 0.3], [0.2, 0.9])
+        assert "times" not in str(refused.value)

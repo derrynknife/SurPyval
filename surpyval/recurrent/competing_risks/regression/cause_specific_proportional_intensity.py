@@ -1966,6 +1966,7 @@ class CauseSpecificProportionalIntensity(
         """
         method = self._kind("cif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         self._check_cause(event)
         if method != "wald":
             return self.models[event].cif_cb(
@@ -2018,6 +2019,7 @@ class CauseSpecificProportionalIntensity(
         """
         method = self._kind("iif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         self._check_cause(event)
         if method != "wald":
             return self.models[event].iif_cb(
@@ -2080,6 +2082,7 @@ class CauseSpecificProportionalIntensity(
         >>> model.cb_tvc(60.0, [[0], [1]], "a", xl=[0, 30]).round(2)
         array([0.83, 3.67])
         """
+        check_alpha_ci(alpha_ci)
         self._check_cause(event)
         if self._has_likelihood(event):
             return self.models[event].cb_tvc(
@@ -2166,6 +2169,7 @@ class CauseSpecificProportionalIntensity(
         """
         method = self._kind("total_cif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method != "wald":
             return self._total_other_cb(
                 "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -2216,6 +2220,7 @@ class CauseSpecificProportionalIntensity(
         """
         method = self._kind("total_iif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method != "wald":
             return self._total_other_cb(
                 "iif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -2290,6 +2295,7 @@ class CauseSpecificProportionalIntensity(
         from surpyval._likelihood_ratio.check import bound_as_asked
 
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         with bound_as_asked(bound):
             cb = self.iif_cb(
                 x,
@@ -2369,6 +2375,7 @@ class CauseSpecificProportionalIntensity(
         from surpyval._likelihood_ratio.check import bound_as_asked
 
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         with bound_as_asked(bound):
             cb = self.total_iif_cb(
                 x,
@@ -2419,6 +2426,7 @@ class CauseSpecificProportionalIntensity(
         >>> model.total_cb_tvc(60.0, [[0], [1]], xl=[0, 30]).round(2)
         array([1.35, 4.65])
         """
+        check_alpha_ci(alpha_ci)
         return self._schedule_cb(
             x, Z, xl, given, on, self.event_types, alpha_ci, bound
         )

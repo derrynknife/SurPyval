@@ -43,6 +43,7 @@ from surpyval.utils.shapes import (
     covariate_rows,
     keeps_query_shape,
     numeric_array,
+    one_value_per_row,
 )
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
@@ -334,7 +335,7 @@ class ProportionalIntensityModel(
         check_covariate_width(rows, [str(name) for name in names])
         n_rows = covariate_rows(rows, p).shape[0]
         check_paired_rows(np.size(x), n_rows, grid=False)
-        return Z
+        return one_value_per_row(Z, p)
 
     @keeps_query_shape
     def cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
@@ -633,6 +634,7 @@ class ProportionalIntensityModel(
         self._check_inference()
         method = self._bound_kind("cif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method != "wald":
             return self._other_cb(
                 "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -714,6 +716,7 @@ class ProportionalIntensityModel(
         self._check_inference()
         method = self._bound_kind("iif_cb", method)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method != "wald":
             return self._other_cb(
                 "iif", x, Z, alpha_ci, bound, method, n_boot, random_state

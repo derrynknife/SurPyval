@@ -1374,6 +1374,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         method = self._check_method(method, "remaining_faults_cb")
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
                 lambda m: m.N - m.n,
@@ -1437,6 +1438,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         method = self._check_method(method, "current_rate_cb")
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
                 lambda m: m.phi * (m.N - m.n),
@@ -1488,6 +1490,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         method = self._check_method(method, "mtbf_cb")
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "parametric_bootstrap":
 
             def mtbf(m: Any) -> float:

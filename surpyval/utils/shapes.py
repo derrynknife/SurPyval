@@ -221,13 +221,17 @@ def keeps_query_shape(
     return decorate if method is None else decorate(method)
 
 
-def check_paired_rows(n_x: int, n_rows: int, grid: bool = True) -> None:
+def check_paired_rows(
+    n_x: int, n_rows: int, grid: bool = True, at: str = "time"
+) -> None:
     """Refuse covariate rows that cannot be paired with the times.
 
     A regression model's ``sf(x, Z)`` pairs row ``i`` of ``Z`` with
     ``x[i]``: one row is used at every time, and one time for every row.
     Any other count was a raw numpy broadcast error (#488). ``grid`` says
-    whether the method has ``grid=True`` to point to.
+    whether the method has ``grid=True`` to point to, and ``at`` what
+    the values are: ``"time"``, or ``"probability"`` for a quantile
+    function's ``p``.
 
     Examples
     --------
@@ -237,19 +241,27 @@ def check_paired_rows(n_x: int, n_rows: int, grid: bool = True) -> None:
     Traceback (most recent call last):
     ...
     ValueError: Z has 4 covariate rows for 3 times: ...
+    >>> check_paired_rows(3, 2, at="probability")  # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+    ...
+    ValueError: Z has 2 covariate rows for 3 probabilities: ...
     """
     if n_rows in (1, n_x) or n_x == 1:
         return
+    if at == "probability":
+        many, name, each = "probabilities", "p", "the quantiles of each row"
+    else:
+        many, name, each = "times", "x", "a survival curve per subject"
     hint = (
-        " For every time for every row -- a survival curve per subject, of "
-        "shape (len(Z),) + x.shape -- pass grid=True."
+        f" For every {at} for every row -- {each}, of "
+        f"shape (len(Z),) + {name}.shape -- pass grid=True."
         if grid
-        else " Evaluate one row at a time for every time for every row."
+        else f" Evaluate one row at a time for every {at} for every row."
     )
     raise ValueError(
-        "Z has {} covariate rows for {} times: a regression model pairs "
-        "row i of Z with the time x[i], and uses a single row at every "
-        "time (or a single time for every row).{}".format(n_rows, n_x, hint)
+        f"Z has {n_rows} covariate rows for {n_x} {many}: a regression "
+        f"model pairs row i of Z with the {at} {name}[i], and uses a single "
+        f"row at every {at} (or a single {at} for every row).{hint}"
     )
 
 
@@ -302,4 +314,24 @@ def covariate_rows(Z: npt.ArrayLike, n_covariates: int) -> npt.NDArray:
         return Z.reshape(1, 1)
     if Z.ndim == 1:
         return Z.reshape(-1, 1) if n_covariates == 1 else Z.reshape(1, -1)
+    return Z
+
+
+def one_value_per_row(Z: Any, n_covariates: int) -> Any:
+    """``Z`` with several values in a 1-D array, for a model of one
+    covariate, as a column: one value per row, as :func:`covariate_rows`
+    reads it. Any other ``Z`` is returned as it is: a single value
+    (``[0.5]``) is one row in either shape.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.utils.shapes import one_value_per_row
+    >>> one_value_per_row(np.array([0.0, 1.0]), 1).shape
+    (2, 1)
+    >>> one_value_per_row(np.array([0.0, 1.0]), 2).shape
+    (2,)
+    """
+    if n_covariates == 1 and np.ndim(Z) == 1 and np.size(Z) > 1:
+        return np.asarray(Z).reshape(-1, 1)
     return Z

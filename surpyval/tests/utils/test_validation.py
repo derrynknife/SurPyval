@@ -690,3 +690,81 @@ def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
             )
         )
     )
+
+
+def _recurrent_and_copula_bounds():
+    crow = fitted(CASE_BY_NAME["CrowAMSAA"])
+    mcf = fitted(CASE_BY_NAME["NonParametricCounting"])
+    regression = fitted(CASE_BY_NAME["ProportionalIntensityNHPP"])
+    row = np.zeros((1, np.size(regression.coeffs)))
+    copula = fitted(CASE_BY_NAME["GaussianCopula[D=3]"])
+    point = [[float(m.qf(0.5)) for m in copula.margins]]
+    return {
+        "CrowAMSAA.cif_cb": lambda a: crow.cif_cb(3.0, alpha_ci=a),
+        "CrowAMSAA.param_cb": lambda a: crow.param_cb("beta", alpha_ci=a),
+        "mcf_cb": lambda a: mcf.mcf_cb([3.0], alpha_ci=a),
+        "regression.cif_cb": lambda a: regression.cif_cb(
+            [3.0], row, alpha_ci=a
+        ),
+        "copula.cb": lambda a: copula.cb(point, alpha_ci=a),
+    }
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "CrowAMSAA.cif_cb",
+        "CrowAMSAA.param_cb",
+        "mcf_cb",
+        "regression.cif_cb",
+        "copula.cb",
+    ],
+)
+def test_2043_a_level_above_one_half_warns_in_every_family(name):
+    # The recurrent models, and cb of a copula of three or more series,
+    # gave the 5% interval for alpha_ci=0.95 with no word.
+    import warnings
+
+    bound = _recurrent_and_copula_bounds()[name]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bound(0.95)
+    level = [w for w in caught if "significance level" in str(w.message)]
+    assert len(level) == 1 and level[0].filename == __file__
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bound(0.5)
+    assert not [w for w in caught if "significance level" in str(w.message)]
+
+
+def test_2043_every_recurrent_and_copula_bound_checks_the_level_itself():
+    # check_alpha_ci warns only in the method the user calls, so one that
+    # leaves the check to a helper, or to the method it calls, says nothing.
+    import ast
+    import pathlib
+
+    package = pathlib.Path(sp.__file__).parent
+    missing = []
+    for folder in ("recurrent", "multivariate"):
+        for path in sorted((package / folder).rglob("*.py")):
+            for owner in ast.parse(path.read_text()).body:
+                if not isinstance(owner, ast.ClassDef):
+                    continue
+                for f in owner.body:
+                    if not isinstance(f, ast.FunctionDef):
+                        continue
+                    if not (f.name == "cb" or f.name.endswith("_cb")):
+                        continue
+                    names = [a.arg for a in f.args.args + f.args.kwonlyargs]
+                    called = {
+                        getattr(node.func, "id", None)
+                        for node in ast.walk(f)
+                        if isinstance(node, ast.Call)
+                    }
+                    if (
+                        not f.name.startswith("_")
+                        and "alpha_ci" in names
+                        and "check_alpha_ci" not in called
+                    ):
+                        missing.append(f"{owner.name}.{f.name}")
+    assert missing == []
