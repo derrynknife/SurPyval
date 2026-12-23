@@ -1470,9 +1470,10 @@ def integrate_to_infinity(
         with np.errstate(invalid="ignore", over="ignore"):
             # inf - inf where f has overflowed; caught below.
             res = integrate_panels(terms, edges, rtol, cap=cap)
-            error += float(np.sum(res["err"]))
-            size += float(np.sum(np.abs(res["value"])))
-            noise += float(np.sum(res["noise"]))
+            if short is not None:
+                error += float(np.sum(res["err"]))
+                size += float(np.sum(np.abs(res["value"])))
+                noise += float(np.sum(res["noise"]))
         if res["limit"] == "panels":
             limit, cap = "panels", min(_TAIL_CAP, _PANEL_CAP)
         if edges_out is not None:
