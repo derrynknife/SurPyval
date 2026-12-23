@@ -48,7 +48,8 @@ def test_a_scale_falling_to_0_is_said_to_and_no_other_family_is_named():
     assert "a power law on the window the data are truncated to" in text
     assert "Logistic distribution" not in text
     assert "surpyval.Logistic" not in text
-    assert "likelihood-ratio bounds are measured from this fit" in text
+    assert "likelihood-ratio bounds are measured from this fit, and " in text
+    assert "such as cb and quantile_cb, can be short" in text
     # The power law is what the fit comes up to, and the Logistic is below
     limit = _power_law(np.array(X), TL)
     assert 0 < model.neg_ll() - limit < 1e-6
@@ -69,6 +70,8 @@ def test_the_familys_limit_is_named_where_it_fits_as_well():
     assert model.maximum == "no finite maximum"
     assert "run on" in text or "runs on" in text
     assert "fit surpyval.Normal instead" in text
+    assert "measured from the Normal fit, the best the LogNormal" in text
+    assert "such as cb and quantile_cb, can be short" in text
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         assert sp.Normal.fit(x).neg_ll() <= model.neg_ll() + 1e-6
@@ -93,3 +96,14 @@ def test_a_parameter_falling_to_0_without_an_offset_says_so_too():
     assert model.maximum == "no finite maximum"
     assert "falls to 0, towards a limit of the family" in text
     assert "no worse at a thousandth of it" in text
+
+
+def test_a_family_with_no_limit_of_its_own_says_that_no_bound_means_anything():
+    # The median's lower bound is minus infinity, and the search for it
+    # stops at -5e7 with no word of its own
+    rng = np.random.default_rng(0)
+    x = np.round(20 + 9 * rng.exponential(1, 40), 3)
+    model, text = _said(lambda: sp.Rayleigh.fit(x, offset=True, tl=20.0))
+    assert model.maximum == "no finite maximum"
+    assert "their standard errors and bounds are meaningless" in text
+    assert "likelihood-ratio" not in text

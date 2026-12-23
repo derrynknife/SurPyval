@@ -1287,27 +1287,24 @@ turnbull_estimator, hr
                 f"profile{'' if one else 's'} where the search stopped"
             )
         )
-        limit = self._offset_limit_family() if offset else None
-        if not results.get("limit_fits", True):
-            limit = None
-        if limit is not None:
+        family = self._offset_limit_family() if offset else None
+        limit = family if results.get("limit_fits", True) else None
+        if family is not None:
             # The likelihood-ratio bounds are measured from the limit's
-            # fit, the supremum (``ExtendedLikelihoodRatio
+            # fit where it is the supremum (``ExtendedLikelihoodRatio
             # ._lr_supremum_nll``), so only the Wald ones mean nothing
-            consequence = (
-                "The reported parameters are where the search stopped, not "
-                "a maximum, and their standard errors and Wald bounds are "
-                "meaningless (likelihood-ratio bounds are measured from the "
-                f"{limit.name} fit, the best the {self.name} approaches, and "
-                "those on a function, such as cb and quantile_cb, can be "
-                "short)"
+            level = (
+                "this fit"
+                if limit is None
+                else f"the {limit.name} fit, the best the {self.name} "
+                "approaches"
             )
-        elif offset:
             consequence = (
                 "The reported parameters are where the search stopped, not "
                 "a maximum, and their standard errors and Wald bounds are "
                 "meaningless (likelihood-ratio bounds are measured from "
-                "this fit)"
+                f"{level}, and those on a function, such as cb and "
+                "quantile_cb, can be short)"
             )
         else:
             consequence = (
