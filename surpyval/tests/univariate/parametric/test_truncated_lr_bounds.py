@@ -337,6 +337,14 @@ def test_a_functions_bound_ends_before_a_gap_as_a_parameters_does():
     )
     one_sided = {**level, "alpha_ci": level["alpha_ci"] / 2}
     silent(lambda: model.quantile_cb(0.5, bound="upper", **one_sided))
+    # (a parameter's too, two-sided or one side of it)
+    np.testing.assert_array_equal(
+        past_a_gap(lambda: model.param_cb("beta", **level)), beta
+    )
+    lower = past_a_gap(
+        lambda: model.param_cb("beta", bound="lower", **one_sided)
+    )
+    np.testing.assert_allclose(lower, beta[:1], rtol=1e-12)
     np.testing.assert_allclose(median, beta, rtol=1e-5)
     np.testing.assert_allclose(median[0], 17.5706, rtol=1e-4)
     # (30.345 by a likelihood written separately)

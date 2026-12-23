@@ -148,8 +148,8 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             return value
         key = self._lr_key(idx, crit, direction)
         kept = self.__dict__.setdefault("_lr_outlined", {})
+        coord = self._lr_coords()[0][idx]
         if key not in kept:
-            coord = self._lr_coords()[0][idx]
             at, side = coord.to_u(value), 1 if direction > 0 else 0
             with np.errstate(all="ignore"):
                 kept[key] = self._lr_other_side(

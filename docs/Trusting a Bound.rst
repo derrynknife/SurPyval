@@ -156,7 +156,8 @@ likelihood-ratio bound is the end of it.
        ``ExpoWeibull``, or a model with two parameters on truncated data)
      - The bound is the end of the range around the estimate, as it should be.
        Values past a gap are not rejected either: a simpler model that the
-       family tends to fits the data about as well.
+       family tends to (or, on truncated data, another shape of the same
+       model) fits the data about as well.
      - Where it gives a ``bound_check`` call, do it to see the range. If the
        further values matter to your decision, plan for them too.
    * - ... *are tested up to 99%, and this one is at* ...
@@ -256,10 +257,11 @@ says less.
   behind them are far apart. An ``ExpoWeibull`` fitted to few lives can have a
   second range near a simpler model, a power law. Where the two overlap, the
   bound goes to the end of both; where values between them are rejected, a
-  warning says that there is a second, and gives its ends where it can (#2091). On truncated data the
-  same is said where the search had stepped over the rejected values into a
-  second range and was brought back. A search that stops at the gap by itself
-  has not seen a second, and says nothing.
+  warning says that there is a second, and gives its ends where it can (#2091).
+  On truncated data the same is said where the search had stepped over the
+  rejected values into a second range and was brought back. That finds about
+  half of such cases. A search that stops at the gap by itself has not seen a
+  second, and says nothing.
 - **It looks outwards only.** A bound that is too far from the estimate is not
   noticed. (``bound_check``, below, does notice.)
 - **It says nothing about coverage.** A bound can be exactly what its method
