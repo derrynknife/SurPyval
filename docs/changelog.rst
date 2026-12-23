@@ -367,6 +367,13 @@ v0.35 (unreleased)
   zeros of ``p`` or more at the row. It stopped short of 0, with a warning
   (0.03 for a median on one data set), after minutes; it now takes seconds.
   Where the fitted share itself is ``p`` or more it was ``nan``, and is 0 too.
+- **A time-varying prediction says when the hazard before time 0 was not summed
+  to its accuracy** (#1866). For a baseline defined below 0 (``Normal``,
+  ``Gumbel``, ``Logistic``) under proportional hazards or odds, the hazard
+  along a fast periodic ``CovariatePath`` is integrated from ``-inf`` a period
+  at a time. ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc``
+  now warn, with the estimated error and what to do, where that stops at its
+  limit before the target is met. No value changes.
 
 v0.34 (22 December 2026)
 ------------------------
