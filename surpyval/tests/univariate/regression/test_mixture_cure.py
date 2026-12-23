@@ -702,10 +702,11 @@ def test_2043_a_quantile_read_from_a_band_that_jumps_is_not_confirmed(fault):
         fitted=SimpleNamespace(data=SimpleNamespace(x=np.array([60.0]))),
     )
     p = 0.85 if fault == "jump" else 0.8
-    bound, failed, unsettled = lr._quantile_from_band(
+    bound, failed, unsettled, beyond = lr._quantile_from_band(
         search, p, np.zeros((1, 1)), 3.84, False
     )
     assert not failed and unsettled == (fault is not None)
+    assert (beyond is not None) == (fault == "jump")
     exact = 100.0 if fault == "jump" else -50 * np.log(0.2)
     assert bound == pytest.approx(exact, rel=1e-3 if fault == "jump" else 1e-7)
 
@@ -724,7 +725,7 @@ def test_2043_a_quantile_bound_short_of_its_region_is_moved_out(
     assert np.isfinite(right)
     wrong = np.inf if found == "infinite" else 1.3 * np.ravel(right)[0]
     monkeypatch.setattr(
-        lr, "_quantile_from_band", lambda *a: (wrong, False, False)
+        lr, "_quantile_from_band", lambda *a: (wrong, False, False, None)
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -753,3 +754,55 @@ def test_2043_a_quantile_bound_where_the_band_jumps():
     # Parameters in the region (a drop of 1.579 for 1.6424) reach 0.85 at
     # 1,047,791, so the bound is below that.
     assert_allclose(bound, 1_032_104, rtol=1e-4)
+
+
+@pytest.mark.parametrize("beyond", ["agrees", "other part"])
+def test_2043_a_refit_clears_a_jump_only_where_it_reaches_the_bands_point(
+    half_cured, monkeypatch, beyond
+):
+    # A refit that agrees with the bound cleared the warning of a jump, where
+    # the band had met another part of the region: 26,569,691 with no word,
+    # where the region reaches below 4,400,000.
+    from types import SimpleNamespace
+
+    from surpyval.univariate.parametric import _function_check
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    model = half_cured[-1]
+    p, best = 0.8, float(model.neg_ll())
+    held = {"at": 20.0, "crit": stats.chi2.ppf(0.9, 1)}
+
+    def problem(model, on, level, row):
+        """Refits whose region ends at 20 for ``p``; at another level the
+        time asked for is in it (or not)."""
+
+        class Refits:
+            def hold(self, value):
+                drop = held["crit"] + 5 * np.log(held["at"] / value)
+                if level != p:
+                    drop = held["crit"] * (1 if beyond == "agrees" else 2)
+                return SimpleNamespace(neg_ll=best + drop / 2)
+
+        return Refits()
+
+    monkeypatch.setattr(_function_check, "regression_problem", problem)
+
+    def ask(found):
+        monkeypatch.setattr(
+            lr,
+            "_quantile_from_band",
+            lambda *a: (found, False, True, (found, 0.9)),
+        )
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            got = model.quantile_cb(p, [[0.0]], bound="lower", method="lr")
+        return np.ravel(got)[0], any(
+            "confirmed" in str(r.message) for r in rec
+        )
+
+    # left where it was: it warns, whatever the refit says of it
+    assert ask(20.0) == (20.0, True)
+    # moved: it warns unless the band's own point is in the region too
+    bound, warned = ask(24.0)
+    assert bound == pytest.approx(20.0, rel=1e-6)
+    assert warned == (beyond == "other part")
