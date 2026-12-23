@@ -514,3 +514,106 @@ def test_models_round_trip_through_json_and_pickle(family, structure):
             restored.standard_errors(), model.standard_errors()
         )
         np.testing.assert_allclose(restored.cb(pts), model.cb(pts))
+
+
+# -- near a singular correlation matrix (#1931) -------------------------------
+STANDARD = [sp.Normal.from_params([0.0, 1.0])] * 3
+
+
+def _nearly_equal_series(gap, size, seed):
+    """Normal scores of three series, the first two with correlation
+    ``1 - gap``, the third with 0.5 to the first."""
+    e = np.random.default_rng(seed).standard_normal((size, 3))
+    second = (1 - gap) * e[:, 0] + np.sqrt(gap * (2 - gap)) * e[:, 1]
+    third = 0.5 * e[:, 0] + np.sqrt(0.75) * e[:, 2]
+    return np.column_stack([e[:, 0], second, third])
+
+
+def _exact_errors(R, size):
+    """The standard errors of a Gaussian copula's correlations with known
+    margins, from the normal's information in its correlation matrix."""
+    P = np.linalg.inv(R)
+    slopes = []
+    for i, j in ((0, 1), (0, 2), (1, 2)):
+        E = np.zeros((3, 3))
+        E[i, j] = E[j, i] = 1.0
+        slopes.append(P @ E)
+    information = [[np.trace(a @ b) for b in slopes] for a in slopes]
+    return np.sqrt(np.diag(np.linalg.inv(np.array(information) * size / 2)))
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("gap", [1e-5, 3e-7, 1e-8])
+def test_1931_a_maximum_near_a_singular_matrix_is_one(gap):
+    """A correlation within 1e-6 of 1 was reported as "no finite maximum"
+    however well the data identify it, and its standard errors were up to
+    16 times too small."""
+    z = _nearly_equal_series(gap, 1000, 1931)
+    model = Gaussian.fit(z, margins=STANDARD)
+    assert model.maximum == "verified"
+    # n (1 - r^2) is close to the residual sum of squares of the pair
+    r = np.corrcoef(z[:, 0], z[:, 1])[0, 1]
+    assert (1 - model.params[0]) == pytest.approx(1 - r, rel=0.1)
+    # (observed against expected information: a few per cent)
+    np.testing.assert_allclose(
+        model.standard_errors(),
+        _exact_errors(model.correlation, 1000),
+        rtol=0.12,
+    )
+
+
+def test_1931_a_point_off_the_maximum_is_not_one():
+    z = _nearly_equal_series(1e-7, 1000, 1931)
+    model = Gaussian.fit(z, margins=STANDARD)
+    copula = model.copula
+    dims = _dims(copula, STANDARD, model.data)
+    to_unbounded, to_bounded = copula._bounds_transforms()
+    phi = to_unbounded(model.params)
+    assert copula._has_maximum(model.params, dims, model.data.n, 3)
+    for k in range(3):
+        off = phi.copy()
+        off[k] += 0.2 / np.sqrt(1000)  # a fifth of a standard error
+        assert not copula._has_maximum(to_bounded(off), dims, model.data.n, 3)
+
+
+def test_1931_a_search_that_flattens_short_of_the_maximum_goes_on():
+    """Nelder-Mead ended, by its tolerances, 13 log-likelihood units below
+    the correlations the data were drawn with."""
+    copula = for_axes("StudentT", 3, "unstructured")
+    rng = np.random.default_rng(22)
+    nu = float(np.exp(rng.uniform(np.log(3), np.log(30))))
+    truth = copula._bounds_transforms()[1](
+        np.append(rng.uniform(-10, 10, 3), np.log(nu))
+    )
+    L = np.linalg.cholesky(copula.correlation(*truth))
+    z = rng.standard_normal((1500, 3)) @ L.T
+    z = z / np.sqrt(rng.chisquare(nu, 1500) / nu)[:, None]
+    x = sp.Normal.qf(student_t.cdf(z, nu), 0.0, 1.0)
+    model = copula.fit(x, margins=STANDARD)
+    assert model.maximum == "verified"
+    dims = _dims(copula, STANDARD, model.data)
+    assert model.neg_ll() <= copula.neg_ll(truth, dims, model.data.n)
+
+
+@pytest.mark.parametrize("family", [Gaussian, StudentT])
+def test_1931_no_standard_errors_without_a_maximum(family):
+    """One series fixed by the other two: the fit says there is no finite
+    maximum, and its standard errors and Wald bounds are refused, saying
+    why, where a linear algebra error was raised."""
+    z = np.random.default_rng(1931).standard_normal((60, 3))
+    z[:, 2] = 0.6 * z[:, 0] + 0.8 * z[:, 1]
+    meaningless = "correlations, nu" if family is StudentT else "correlations"
+    with pytest.warns(
+        UserWarning, match=f"reported {meaningless} and the dependence"
+    ):
+        model = family.fit(z, margins=STANDARD)
+    assert model.maximum == "no finite maximum"
+    for call in (
+        model.standard_errors,
+        model.covariance,
+        lambda: model.param_cb("rho_0_1"),
+        lambda: model.cb([[0.0, 0.0, 0.0]]),
+    ):
+        with pytest.raises(ValueError, match="singular correlation matrix"):
+            call()
+    assert "covariance" not in model.to_dict()
