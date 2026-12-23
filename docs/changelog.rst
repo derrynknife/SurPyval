@@ -844,6 +844,11 @@ v0.35 (unreleased)
   with ``nu`` held there; they could be ``nan``, or wrong (0.026 for 0.033 on
   one fit). ``nu`` itself has none. A vine with a Student-t pair does the same,
   and its warning names each ``nu`` that ran off.
+- **The mean of a regression whose lives are very close together is right
+  (#2043).** ``mean()``, and ``mean_tvc()`` at covariates that do not change,
+  could be off by up to the spread of the lives, with no warning, where nearly
+  all of them end next to a power of 2: 1024.000 for 1023.923 on 20 lives.
+  Other means do not change.
 
 v0.34 (22 December 2026)
 ------------------------
