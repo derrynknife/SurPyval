@@ -58,6 +58,13 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **Three more bounds of an additive hazards model warn where they can reach a
+  negative failure rate.** The intervals of ``cs_cb`` (its default, Wald),
+  ``rmst`` and ``rmst_diff`` now give the warning that ``cb``, ``quantile_cb``
+  and ``rmst_cb`` give since 0.34, once a call, with the count of covariate
+  rows. No number changes. ``cb_tvc`` still says nothing: along a path a
+  covariate row is in force for part of the time only, and the check is of a
+  row at all times (#1987).
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step

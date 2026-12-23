@@ -919,7 +919,8 @@ class RestrictedMeanMixin:
         hazard :math:`h_0(t) + \beta' Z` is negative on part of
         :math:`[0, \tau]`: it is not a distribution there, and
         :meth:`sf` is ``nan``. The result is ``nan``, with one warning
-        that counts such rows and says what to use instead.
+        that counts such rows and says what to use instead. At the other
+        rows the interval warns as :meth:`rmst_cb`'s Wald bound does.
 
         Parameters
         ----------
@@ -968,6 +969,20 @@ class RestrictedMeanMixin:
         undefined = self._rmst_checked("rmst", t, rows)
         value, se = self._rmst_wald(t, rows, robust, cluster, undefined)
         cb = self._rmst_logit_cb(value, se, t, alpha_ci, "two-sided")
+        if self._is_additive():
+            params, center, cov = self._wald_state(robust, cluster, "wald")
+            self._warn_wald_past_support(
+                "rmst",
+                np.asarray(rows, dtype=float),
+                cb,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                "two-sided",
+                undefined,
+                compare="it with rmst_cb(method='bootstrap')",
+            )
         out: dict[str, Any] = {
             "rmst": value,
             "se": se,
@@ -2029,10 +2044,12 @@ class RestrictedMeanMixin:
         alpha_ci: float,
         bound: str,
         named: npt.NDArray | None = None,
+        compare: str | None = None,
     ) -> None:
         """Warn, once, of the covariate ``rows`` of an additive hazards
         model at which the Wald bounds ``out`` of ``what`` (``cb``,
-        ``quantile_cb`` or ``rmst_cb``) can reach parameters at which the
+        ``quantile_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` or
+        ``rmst_diff``) can reach parameters at which the
         model is not a distribution: those where the lower end of the
         least hazard's own interval is below 0 (:meth:`_least_hazard_low`,
         the check of ``mean_cb``, whichever side is asked). Where the
@@ -2044,7 +2061,8 @@ class RestrictedMeanMixin:
         of as no distribution at the estimate: the rows of the points
         ``named``. An end below 0 by no more than the rounding of
         ``beta'(Z - center)`` (the covariate means of a centred fit) is
-        not negative."""
+        not negative. ``compare`` is what to compare with what, for a
+        method that takes no ``method=``."""
         if not self._is_additive():
             return
         floor, at, _ = self._hazard_floor(params)
@@ -2068,16 +2086,17 @@ class RestrictedMeanMixin:
         if not hit.any():
             return
         warnings.warn(
-            "{}(method='wald'): at {} of the {} covariate rows the bound can "
+            "{}: at {} of the {} covariate rows the bound can "
             "reach parameters at which the failure rate h_0(x) + {} {} "
             "negative at some times, where the model is not a distribution. "
-            "Treat the bound there as approximate, and compare it with "
-            "method='bootstrap' where this fit offers it.".format(
-                what,
+            "Treat the bound there as approximate, and compare {} where this "
+            "fit offers it.".format(
+                what if compare else f"{what}(method='wald')",
                 int(hit.sum()),
                 distinct.shape[0],
                 "beta'(Z - center)" if np.any(center) else "beta'Z",
                 "may be" if floor == "unknown" else "is",
+                compare or "it with method='bootstrap'",
             ),
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -2208,7 +2227,8 @@ class RestrictedMeanMixin:
 
         On an additive hazards model the difference and its inference are
         ``nan``, with a warning, where either row has no restricted mean
-        (:meth:`rmst`).
+        (:meth:`rmst`); elsewhere the interval warns as :meth:`rmst_cb`'s
+        Wald bound does, of either row.
 
         Parameters
         ----------
@@ -2288,14 +2308,28 @@ class RestrictedMeanMixin:
             )
         se = float("nan") if undefined.any() else se
         z_crit = norm.ppf(1 - alpha_ci / 2)
+        lower, upper = float(diff - z_crit * se), float(diff + z_crit * se)
+        # (the one interval is each row's)
+        self._warn_wald_past_support(
+            "rmst_diff",
+            np.concatenate([rows_a, rows_b]).astype(float),
+            np.array([[lower, upper], [lower, upper]]),
+            params,
+            center,
+            cov,
+            alpha_ci,
+            "two-sided",
+            undefined,
+            compare="each row's own with rmst_cb(method='bootstrap')",
+        )
         p_value = (
             float(2.0 * norm.sf(abs(diff) / se)) if se > 0 else float("nan")
         )
         return {
             "difference": float(diff),
             "se": se,
-            "lower": float(diff - z_crit * se),
-            "upper": float(diff + z_crit * se),
+            "lower": lower,
+            "upper": upper,
             "p_value": p_value,
             "ratio": float(mu_a / mu_b) if mu_b != 0 else float("nan"),
             "rmst_a": mu_a,
@@ -2446,7 +2480,9 @@ class ConditionalBoundsMixin:
             :math:`\log \Delta H` (on :math:`\Delta H` itself for an
             additive hazards model), from its gradient in the parameters
             and their covariance, as :meth:`cb`'s on the log of the
-            cumulative hazard. ``'lr'`` is the likelihood-ratio bound, the
+            cumulative hazard. On an additive hazards model it warns as
+            :meth:`cb` does, of the rows where it can reach a negative
+            failure rate. ``'lr'`` is the likelihood-ratio bound, the
             extreme of :math:`\Delta H` over the parameters' likelihood
             region, as :meth:`cb` with ``method='lr'``; it is slower and
             needs the data. ``'bootstrap'`` is the percentile interval
@@ -2567,5 +2603,15 @@ class ConditionalBoundsMixin:
             Hd = np.where(np.isnan(H_hat)[:, None], np.nan, Hd)
             if bound != "two-sided":
                 Hd = Hd[:, 0]
+            cast(Any, self)._warn_wald_past_support(
+                "cs_cb",
+                np.asarray(rows, dtype=float),
+                Hd,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                bound,
+            )
         out = conditional_on(Hd, on, bound)
         return out.reshape(shape + out.shape[1:])

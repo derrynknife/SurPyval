@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### The Wald warning of an additive hazards model on `cs_cb`, `rmst` and `rmst_diff` (22 Dec 2026, #1987)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `cs_cb`, `rmst` and `rmst_diff` give the warning of `cb`, `quantile_cb` and `rmst_cb` by the same check (`_warn_wald_past_support`). `rmst` and `rmst_diff` take no `method=`, so theirs names `rmst_cb(method='bootstrap')`. | coordinator; proposed (the words) | One rule; principle 22: the advice can be followed. | done |
+| `cb_tvc` does not take the check, and stays silent. | proposed | The check takes the least baseline hazard over all times. Along a path a row is in force for part of the time only: on a `WeibullAH` with a protective row from age 8 on, it would warn where the hazard on that step is above 0 at every one of 20,000 draws of the parameters. A path needs a check of its own, over each step's own times. | open |
+
 ### A check of one bound on a function (22 Dec 2026, #2064)
 
 | Decision | By | Reason | Status |
