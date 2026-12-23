@@ -24,16 +24,19 @@ likelihood is smooth in the parameters). Truncation is refused.
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
 from scipy.special import ndtr, ndtri, poch, stdtr
 
+from surpyval.utils.linalg import curvature_scales, numerical_hessian
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import caller_stacklevel
 
 from ._rectangle import MAX_AXES, rectangle
 from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
@@ -43,12 +46,23 @@ from .elliptical import StudentT, StudentTCopula
 STRUCTURES = ("unstructured", "exchangeable")
 # A start is kept this far inside the positive-definite matrices
 _MIN_EIGENVALUE = 0.02
-#: A correlation matrix whose smallest eigenvalue is below this is at the
-#: edge of the positive-definite ones for the fit's search (``_at_edge``):
-#: a thousandth of the 1e-6 under which the fit reports no finite maximum
-#: (``_warn_if_no_maximum``), so a search stopped there reports that,
-#: unless the polish of an unverified answer finds a maximum inside.
-_EDGE_EIGENVALUE = 1e-9
+#: A correlation matrix whose smallest eigenvalue is below this is nearly
+#: singular: a fit that reached it reports no finite maximum unless the
+#: likelihood is shown to have one there (``_has_maximum``).
+_NEARLY_SINGULAR = 1e-6
+#: ... and below this it is at the edge of the positive-definite ones for
+#: the fit's search (``_at_edge``), which stops there: the likelihood's
+#: rounding (about ``1e-16 / eigenvalue`` of it) is then no longer small
+#: beside the changes that matter.
+_EDGE_EIGENVALUE = 1e-10
+#: How far below the maximum of its quadratic approximation the
+#: log-likelihood of a verified maximum may be (``_has_maximum``).
+_SHORT_OF_MAXIMUM = 1e-3
+#: The steps of that check, in standard errors of each coordinate alone
+_MAXIMUM_STEP = 0.1
+#: The most searches made on from an answer near a singular matrix that is
+#: not a maximum (``_search_theta``).
+_SEARCHES = 10
 
 
 def _pair_view(data: Any, i: int, j: int) -> Any:
@@ -189,6 +203,114 @@ class EllipticalCopulaND(Copula):
         if not onp.all(onp.isfinite(R)):
             return False
         return bool(onp.linalg.eigvalsh(R)[0] < _EDGE_EIGENVALUE)
+
+    def _smallest_eigenvalue(self, theta: npt.NDArray) -> float:
+        return float(onp.linalg.eigvalsh(self._split(theta)[0])[0])
+
+    def _nearly_singular(self, theta: npt.NDArray) -> bool:
+        return self._smallest_eigenvalue(theta) < _NEARLY_SINGULAR
+
+    def _runs_to_singular(
+        self, theta: npt.NDArray, margin_models: list, data: Any
+    ) -> bool:
+        """Whether a fit that reached ``theta`` ran to a singular
+        correlation matrix: it is nearly one, and the search stopped at
+        the edge or the likelihood has no maximum in the correlations
+        there."""
+        smallest = self._smallest_eigenvalue(theta)
+        if smallest >= _NEARLY_SINGULAR:
+            return False
+        if smallest < _EDGE_EIGENVALUE:
+            return True
+        dims = [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+        return not self._has_maximum(theta, dims, data.n, self.n_corr)
+
+    def _has_maximum(
+        self, theta: npt.NDArray, dims: list, weights: Any, entries: int
+    ) -> bool:
+        """Whether the likelihood has a maximum at ``theta`` in the first
+        ``entries`` coordinates of the search, the others held.
+
+        For a nearly singular correlation matrix, where the check of every
+        fit (``verified_maximum``) cannot tell: its steps, a fixed part of
+        each parameter, change the likelihood by less than its rounding.
+        The steps here are a tenth (``_MAXIMUM_STEP``) of the change in a
+        coordinate that lowers the log-likelihood by one half, so above
+        the rounding, and short enough that the likelihood is quadratic
+        over them. A
+        likelihood that keeps rising towards a singular matrix has no such
+        step; one with a maximum has a positive-definite Hessian, and its
+        quadratic approximation's maximum is at most ``_SHORT_OF_MAXIMUM``
+        above the point (#1931)."""
+        to_unbounded, to_bounded = self._bounds_transforms()
+        with onp.errstate(all="ignore"):
+            phi = onp.asarray(to_unbounded(theta), dtype=float)
+        if not onp.all(onp.isfinite(phi)):
+            return False
+
+        def f(step: npt.NDArray) -> float:
+            at = phi.copy()
+            at[:entries] += step
+            return self.neg_ll(to_bounded(at), dims, weights)
+
+        centre = onp.zeros(entries)
+        with onp.errstate(all="ignore"):
+            # (the change at which 100 f rises by one half: a tenth of f's)
+            steps = curvature_scales(lambda e: f(e) / _MAXIMUM_STEP**2, centre)
+            if not onp.all(onp.isfinite(steps)):
+                return False
+            H = numerical_hessian(f, centre, steps) * onp.outer(steps, steps)
+            g = onp.array(
+                [0.5 * (f(e) - f(-e)) for e in onp.diag(steps)], dtype=float
+            )
+            if not (onp.all(onp.isfinite(H)) and onp.all(onp.isfinite(g))):
+                return False
+            if onp.linalg.eigvalsh(H)[0] <= 0:
+                return False
+            short = 0.5 * g @ onp.linalg.solve(H, g)
+        return bool(short <= _SHORT_OF_MAXIMUM)
+
+    def _search_theta(
+        self,
+        margin_models: list,
+        data: Any,
+        init: npt.NDArray | None = None,
+    ) -> tuple[npt.NDArray, bool]:
+        """:meth:`Copula._search_theta`, with an answer it could not verify
+        near a singular correlation matrix checked again
+        (:meth:`_has_maximum`) and, where that is not a maximum, searched
+        on from there. Nelder-Mead's simplex can flatten on its way to a
+        nearly singular matrix and end, by its tolerances, far below the
+        maximum (hundreds of log-likelihood units); a new simplex goes on
+        (#1931)."""
+        theta, verified = super()._search_theta(margin_models, data, init)
+        dims: list = []
+        for _ in range(_SEARCHES):
+            if verified or not onp.all(onp.isfinite(theta)):
+                break
+            smallest = self._smallest_eigenvalue(theta)
+            if not _EDGE_EIGENVALUE <= smallest < _MIN_EIGENVALUE:
+                break
+            dims = dims or [
+                self._prepare_dim(margin_models[d], *data.dimension(d))
+                for d in range(data.D)
+            ]
+            verified = self._has_maximum(theta, dims, data.n, len(theta))
+            if verified:
+                break
+            further, ok = super()._search_theta(margin_models, data, theta)
+            gain = self.neg_ll(theta, dims, data.n) - self.neg_ll(
+                further, dims, data.n
+            )
+            if not gain > 0:
+                break
+            theta, verified = further, ok
+            if gain < _SHORT_OF_MAXIMUM:
+                break
+        return theta, verified
 
     def _cholesky(self, params: Any) -> npt.NDArray | None:
         """The Cholesky factor of the correlation matrix, or ``None``
@@ -667,6 +789,70 @@ class EllipticalCopulaND(Copula):
         self, data: Any, theta: npt.NDArray
     ) -> bool:
         """Warn when two of the series are perfectly dependent in the
+        rows that observe both (:meth:`_warn_of_a_perfect_pair`), except
+        near a singular correlation matrix, where the likelihood is asked
+        first (:meth:`_warn_if_no_maximum`): a few rows of a pair with a
+        correlation that near 1 are often all in one order, and identify
+        it all the same (#1931)."""
+        if self._nearly_singular(theta):
+            return False
+        return self._warn_of_a_perfect_pair(data)
+
+    def _warn_if_in_one_order(
+        self,
+        margin_models: list,
+        data: Any,
+        theta: npt.NDArray,
+        fitted: list,
+    ) -> None:
+        """Warn where two series are in one order in every row, near a
+        singular matrix, and the fit estimated one of their margins. A
+        series that is an exact function of the other then has a maximum
+        too, set only by how nearly the fitted margins map one onto the
+        other; with both margins known the likelihood tells the two apart
+        (#1931)."""
+        from .copula import _perfect_dependence
+
+        # (a fit that ran to a singular matrix has said so)
+        if not self._nearly_singular(theta) or self._runs_to_singular(
+            theta, margin_models, data
+        ):
+            return
+        for i, j in self.pairs:
+            if not (fitted[i] or fitted[j]):
+                continue
+            sign, rows = _perfect_dependence(_pair_view(data, i, j))
+            if sign:
+                order = "the same order" if sign > 0 else "opposite orders"
+                warnings.warn(
+                    f"Series {i} and {j} are in {order} in every one of the "
+                    f"{rows} rows that observe both, so the data cannot "
+                    "tell their dependence from a perfect one. With margins "
+                    "fitted to the same data the reported correlation "
+                    f"({float(self.correlation(*theta)[i, j])!r}) may say "
+                    "only how nearly those margins map one series onto the "
+                    "other, and its standard error does not allow for that. "
+                    f"If series {j} is a function of series {i}, model that "
+                    "relationship directly and fit the copula to the other "
+                    "series; if not, pass margins fitted to other data.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+                return
+
+    def _warn_if_unverified_dependence(
+        self, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Near a singular matrix, a maximum in the correlations that is
+        not one of the whole fit (margins fitted jointly can go on
+        mapping one series onto the other) does not overrule a perfectly
+        dependent pair."""
+        return self._nearly_singular(theta) and self._warn_of_a_perfect_pair(
+            data
+        )
+
+    def _warn_of_a_perfect_pair(self, data: Any) -> bool:
+        """Warn when two of the series are perfectly dependent in the
         rows that observe both (see the bivariate families): no
         correlation matrix with that pair's correlation short of +-1 has
         that dependence."""
@@ -700,18 +886,22 @@ class EllipticalCopulaND(Copula):
     def _warn_if_no_maximum(
         self, margin_models: list, data: Any, theta: npt.NDArray
     ) -> bool:
-        """Warn when the correlation matrix ran to a singular one, or
-        (the Student-t copula) when the Gaussian copula, the limit as
-        ``nu`` grows, is at least as likely as the fit reached."""
-        R, nu = self._split(theta)
-        smallest = float(onp.linalg.eigvalsh(R)[0])
-        if smallest < 1e-6:
+        """Warn when the correlation matrix ran to a singular one (it is
+        nearly one, and the likelihood has no maximum in the correlations
+        there), or (the Student-t copula) when the Gaussian copula, the
+        limit as ``nu`` grows, is at least as likely as the fit
+        reached."""
+        if self._runs_to_singular(theta, margin_models, data):
+            if self._warn_of_a_perfect_pair(data):
+                return True
+            smallest = self._smallest_eigenvalue(theta)
+            reported = "correlations, nu" if self.student else "correlations"
             warn_no_maximum(
                 "the correlation matrix runs to a singular one (its "
                 f"smallest eigenvalue is {smallest:.3g}): the likelihood "
                 "keeps increasing towards a combination of the series "
                 "that is fixed by the others",
-                "The reported correlations and the dependence measures "
+                f"The reported {reported} and the dependence measures "
                 "derived from them are meaningless",
                 "one series is (nearly) a function of the others: model "
                 "that relationship directly, and fit the copula to the "
