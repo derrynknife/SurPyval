@@ -1285,6 +1285,23 @@ def _bound_itself(
     return np.asarray(out, dtype=float).reshape(-1)
 
 
+def _refitted_as(model: Any, name: str | None) -> Any:
+    """The model whose refits hold the parameter ``name``, or a function
+    (``None``): ``model`` itself, but for a coefficient or a function of
+    an additive hazards model whose rate took in a constant column. Its
+    rate at 0 stops at 0 where the model's hazard there does not, so it is
+    refitted about the covariate means, as its bounds are worked out."""
+    if not _is_regression(model):
+        return model
+    if name in list(model.parameter_names)[: model.k_dist]:
+        return model
+    from surpyval.univariate.regression.additive_hazards._about_means import (
+        about_the_means,
+    )
+
+    return about_the_means(model)
+
+
 def _set_up(
     model: Any,
     x: Any,
@@ -1298,7 +1315,7 @@ def _set_up(
     if on == "param":
         regression = _is_regression(model)
         make = _regression_problem if regression else _plain_problem
-        problem = make(model, x)
+        problem = make(_refitted_as(model, x), x)
         extra = _check_values(values, repr(x), problem)
         return problem, extra, _bound_itself(model, x, row, on, asked)
     # (a model whose bound is refused may have no problem to make)
@@ -1307,7 +1324,7 @@ def _set_up(
         problem = plain_problem(model, on, x)
         problem.limits = _limit_problems(model, on, x)
     else:
-        problem = regression_problem(model, on, x, row)
+        problem = regression_problem(_refitted_as(model, None), on, x, row)
     return problem, _check_values(values, on, problem), ends
 
 

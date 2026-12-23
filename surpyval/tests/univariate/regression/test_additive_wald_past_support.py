@@ -1,7 +1,7 @@
 """Bounds and averages of an additive hazards model that take in a negative
 failure rate, where the model is not a distribution, say so: the Wald
-``cb``, ``quantile_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` and ``rmst_diff``
-(#1987), whose numbers do not move, and the curves of
+``cb``, ``quantile_cb``, ``rmst_cb``, ``cs_cb``, ``rmst``, ``rmst_diff`` and
+``cb_tvc`` (#1987), whose numbers do not move, and the curves of
 ``direct_adjustment``, which are ``nan`` there (#2007)."""
 
 import warnings
@@ -276,23 +276,98 @@ def test_the_warning_moves_neither_rmst_nor_rmst_diff(centred, monkeypatch):
         np.testing.assert_equal(quietly(call), out)
 
 
-def test_a_path_does_not_take_the_check():
-    """The check reads the least baseline hazard over all times. Along a
-    path a row is in force for some of them only: here the protective row
-    from 8 on, where the hazard is above 0 at every one of 5,000 draws of
-    the parameters, though the check would call it negative. So ``cb_tvc``
-    does not warn by it."""
+# -- along a covariate path --------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def protective():
+    """200 lives of a rising hazard, ``0.04 t / 50 + 0.05 z``."""
     rng = np.random.default_rng(5)
     z = rng.uniform(0, 1, 200)
     b = 0.05 * z
     x = 50 * (np.sqrt(b**2 + 0.04 * rng.exponential(size=200)) - b)
-    model = quietly(sp.WeibullAH.fit, x=x, Z=z[:, None])
-    assert _q(model, [-0.5], 0.05) < 0
+    return quietly(sp.WeibullAH.fit, x=x, Z=z[:, None])
+
+
+def _least(model, t, z, draws=5000):
+    """The least hazard over the times ``t`` at the covariates ``z`` in
+    each of ``draws`` draws of a WeibullAH's parameters."""
     params, _, cov = model._wald_state(False, None, "wald")
-    a, k, beta = rng.multivariate_normal(params, cov, 5000).T[..., None]
+    rng = np.random.default_rng(5)
+    a, k, beta = rng.multivariate_normal(params, cov, draws).T[..., None]
+    return np.min(k / a * (t / a) ** (k - 1) + beta * z, axis=1)
+
+
+def test_a_path_is_checked_at_the_times_each_row_is_in_force(protective):
+    # The protective row is in force from 8 on, where the hazard is above 0
+    # at every draw of the parameters, though its least over all times is
+    # not: the check of the bounds at a row would warn.
+    assert _q(protective, [-0.5], 0.05) < 0
     t = np.linspace(8, 12, 41)
-    assert np.min(k / a * (t / a) ** (k - 1) - 0.5 * beta) > 0
-    no_warnings(model.cb_tvc, [12.0], [[1.0], [-0.5]], xl=[0.0, 8.0])
+    assert _least(protective, t, -0.5).min() > 0
+    late = dict(Z=[[0.0], [-0.5]], xl=[0.0, 8.0])
+    no_warnings(protective.cb_tvc, [12.0], **late)
+    # In force from 0.5 on it is negative at some of them. A time before the
+    # row takes effect is not counted, one after it has gone is
+    early = dict(Z=[[0.0], [-0.5], [0.0]], xl=[0.0, 0.5, 3.0])
+    assert np.mean(_least(protective, np.linspace(0.5, 3, 26), -0.5) < 0) > 0.1
+    said, out = _said(protective.cb_tvc, [0.4, 2.0, 12.0], **early)
+    assert np.isfinite(out).all()
+    assert said.startswith("cb_tvc(method='wald'): at 2 of the 3 times")
+    assert "h_0(t) + beta'Z(t) is negative" in said
+    assert "method='bootstrap'" in said
+
+
+def test_a_continuous_path_is_checked_along_its_way(protective):
+    down = sp.CovariatePath.from_points([0, 0.5, 2, 3], [0.0, -0.5, -0.5, 0.0])
+    said, _ = _said(protective.cb_tvc, [-1.0, 12.0], down)
+    assert "at 1 of the 2 times" in said
+    late = sp.CovariatePath.from_points([0, 8, 9, 20], [0.0, 0.0, -0.5, -0.5])
+    no_warnings(protective.cb_tvc, [0.2, 12.0], late)
+
+
+def test_a_path_from_a_given_age_is_checked_from_there(protective):
+    early = dict(Z=[[0.0], [-0.5], [0.0]], xl=[0.0, 0.5, 3.0])
+    said, _ = _said(protective.cb_tvc, [1.0, 12.0], given=1.0, **early)
+    assert "at 1 of the 2 times" in said
+    no_warnings(protective.cb_tvc, [2.0, 12.0], given=3.0, **early)
+
+
+@pytest.mark.parametrize("fitter", [sp.WeibullAH, sp.ExponentialAH])
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+def test_a_constant_path_warns_where_cb_does(harmful, fitter, bound):
+    model = harmful[fitter]
+    told = []
+    for z in np.linspace(-0.24, 1.0, 7):
+        row = [z]
+        path = sp.StepSchedule.constant(row)
+        calls = (
+            _all(model.cb, 12.0, row, bound=bound),
+            _all(model.cb_tvc, 12.0, path, bound=bound),
+        )
+        at_row, along = (
+            any("can reach" in str(w.message) for w in c) for c in calls
+        )
+        assert at_row == along, z
+        told.append(along)
+    assert 0 < sum(told) < len(told)
+
+
+def test_the_warning_moves_no_bound_along_a_path(protective, monkeypatch):
+    from surpyval.univariate.regression.additive_hazards import _path_support
+
+    early = dict(Z=[[0.0], [-0.5], [0.0]], xl=[0.0, 0.5, 3.0])
+    x = [np.nan, -1.0, 0.0, 2.0, np.inf]
+    with_it = quietly(protective.cb_tvc, x, **early)
+    monkeypatch.setattr(
+        _path_support, "warn_path_past_support", lambda *a, **k: None
+    )
+    np.testing.assert_array_equal(
+        with_it, quietly(protective.cb_tvc, x, **early)
+    )
+    monkeypatch.undo()
+    # (nothing to ask of a time before the support, or a missing one)
+    no_warnings(protective.cb_tvc, [np.nan, -1.0, 0.0], **early)
 
 
 # ---------------------------------------------------------------------------

@@ -895,6 +895,46 @@ def test_equal_precision_is_nair():
         )
 
 
+def _equal_precision_on_a_grid(c, t_l, t_u, two_sided):
+    """P(the standardized bridge stays below c, or within +-c) stepped
+    through log time: its density on a grid, each step weighted by the
+    chance of not touching the chord of the boundary between two grid
+    points, extrapolated in the grid's spacing and in the step. The method
+    of 0.33 and 0.34 (their settings: a grid four times finer moved P by
+    under 3.3e-9), which shares nothing with the eigenfunction sum."""
+    r = t_u / t_l
+    q_max = 1.0 + min(0.02, 0.1 * c**2) if two_sided else 1.02
+    n = max(8, int(np.ceil(np.log(r) / np.log(q_max))))
+
+    def on_grid(h, steps):
+        q = r ** (1.0 / steps)
+        lo = -c if two_sided else min(c, 0.0) - 8.5
+        y = np.linspace(lo, c, int(np.ceil((c - lo) / h)) + 1)
+        w = np.full(y.size, y[1] - y[0])
+        w[[0, -1]] *= 0.5
+        s = np.sqrt((q - 1.0) / q)
+        K = norm.pdf((y[None, :] - y[:, None] / np.sqrt(q)) / s) / s
+        A = 2.0 * np.sqrt(q) / (q - 1.0)
+        K *= -np.expm1(-A * np.outer(c - y, c - y))
+        if two_sided:
+            K *= -np.expm1(-A * np.outer(c + y, c + y))
+        K *= w[:, None]
+        g = norm.pdf(y)
+        for _ in range(steps):
+            g = g @ K
+        return float(g @ w)
+
+    q2 = r ** (0.5 / n)
+    h = min(0.01, 0.25 * np.sqrt((q2 - 1.0) / q2))
+    if two_sided:
+        h = min(h, c / 25.0)
+
+    def in_h(steps):
+        return (4.0 * on_grid(h / 2, steps) - on_grid(h, steps)) / 3.0
+
+    return (4.0 * in_h(2 * n) - in_h(n)) / 3.0
+
+
 @pytest.mark.parametrize(
     "a_range, c, two_sided",
     [
@@ -902,26 +942,73 @@ def test_equal_precision_is_nair():
         ((0.3, 0.31), 1.8126030, False),
         ((0.1, 0.6), 2.8872898, True),
         ((0.1, 0.6), 2.6, False),
+        ((0.1, 0.6), 0.7, True),
+        ((0.02, 0.95), -1.0, False),
     ],
 )
-def test_equal_precision_grid_settings_by_their_extrapolation_error(
-    monkeypatch, a_range, c, two_sided
+def test_equal_precision_probability_against_a_grid_in_time(
+    a_range, c, two_sided
 ):
-    # The check behind the equal precision grid's settings (spacing at most
-    # 0.01 and a quarter of a step's sd, q at most 1.02, at least 8 steps):
-    # a grid four times finer in each (and 32 steps at least) moves
-    # P(inside) by under 1e-8 (3.3e-9 at most when they were chosen; with
-    # 2 and 4 steps it was 3e-8, with spacing 0.02 2.8e-8).
+    # #1677: the eigenfunction sum against the grid it replaced, within
+    # the check that grid was held to (3.4e-9 at most here).
     from surpyval.univariate.nonparametric import _bands
 
     t_l, t_u = (a / (1 - a) for a in a_range)
     p = _bands._equal_precision_stays_below(c, t_l, t_u, two_sided)
-    monkeypatch.setattr(_bands, "_EP_SPACING", 0.0025)
-    monkeypatch.setattr(_bands, "_EP_PER_SD", 0.0625)
-    monkeypatch.setattr(_bands, "_EP_STEP", 1.005)
-    monkeypatch.setattr(_bands, "_EP_MIN_STEPS", 32)
-    fine = _bands._equal_precision_stays_below(c, t_l, t_u, two_sided)
-    assert abs(p - fine) < 1e-8
+    grid = _equal_precision_on_a_grid(c, t_l, t_u, two_sided)
+    assert abs(p - grid) < 1e-8
+
+
+@pytest.mark.parametrize("two_sided", [False, True])
+@pytest.mark.parametrize("log_ratio", [1e-9, 1e-4, 0.02, 0.5, 4.0, 50.0])
+def test_equal_precision_probability_has_enough_basis_functions(
+    monkeypatch, log_ratio, two_sided
+):
+    # #1677: more basis functions, and a strip further from the boundary,
+    # leave P where it was, over any range.
+    from surpyval.univariate.nonparametric import _bands
+
+    levels = (0.3, 1.5, 3.0, 6.5) if two_sided else (-3.0, 0.0, 2.0, 6.5)
+
+    def p():
+        return [
+            _bands._equal_precision_stays_below(
+                c, 1.0, np.exp(log_ratio), two_sided
+            )
+            for c in levels
+        ]
+
+    now = p()
+    monkeypatch.setattr(_bands, "_EP_BASIS", 260)
+    monkeypatch.setattr(_bands, "_EP_REACH", 16.0)
+    np.testing.assert_allclose(now, p(), rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("c", [0.5, 1.0, 2.0])
+def test_equal_precision_probability_over_a_very_short_range(c):
+    # #1677: over a range of length S in log t the process is a Brownian
+    # motion, whose maximum has mean sqrt(2 S / pi), so P(stays below c) is
+    # Phi(c) - phi(c) sqrt(2 S / pi) and terms in S. (The chord used here
+    # before was 6.1e-6 too high at S = 1e-9 and c = 1: its quadrature
+    # missed the boundary's layer.)
+    from surpyval.univariate.nonparametric._bands import (
+        _equal_precision_stays_below,
+    )
+
+    S = 1e-9
+    p = _equal_precision_stays_below(c, 1.0, np.exp(S))
+    lost = norm.pdf(c) * np.sqrt(2 * S / np.pi)
+    assert p == pytest.approx(norm.cdf(c) - lost, abs=S)
+
+
+def test_equal_precision_basis_is_shared_by_a_root_search():
+    # #1677: the basis is made once, whatever the range and the value.
+    from surpyval.univariate.nonparametric import _bands
+
+    _bands._ep_basis.cache_clear()
+    NonParametric._band_critical_value(0.1357, 0.8421, 0.05, True)
+    NonParametric._band_critical_value(0.2357, 0.7421, 0.05, True, False)
+    assert _bands._ep_basis.cache_info().misses == 1
 
 
 # The bootstrap band (#1640 part 3; Akritas 1986): the Hall-Wellner band
