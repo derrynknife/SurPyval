@@ -21,6 +21,7 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | With `gamma < 0` and `f0`, `F(x) = (p - f0) F_b(x - gamma)` for `x < 0` and `f0` more from 0 on; the mass stays at 0. Every function, the likelihood of every row, the bounds and the draws follow it, and the combination is not refused. A model with `gamma >= 0`, or without `f0`, is as it was. | maintainer (23 Dec 2026) | `sf` was 1 until 0 while `random` put units below 0 and `mean` counted them. | done |
 | A left-censored row before 0 bounds the offset of a zero-inflated fit, as an exact failure does. | proposed | The mass at 0 does not explain it, so an offset past it gives it probability 0. | done |
+
 ### ChangePoint: likelihood-ratio bounds on a function (23 Dec 2026, #1922)
 
 | Decision | By | Reason | Status |
