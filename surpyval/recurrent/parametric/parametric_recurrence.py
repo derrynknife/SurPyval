@@ -209,6 +209,11 @@ class ParametricRecurrenceModel(
                 out.change_point = {"tau": out.dist.tau}
         else:
             out.dist = intensity_dist_by_name(name)
+            if out.dist.name == HPP_NAME:
+                # which HPP's fit sets on its model as well
+                out.bounds = out.dist.bounds
+                out.support = out.dist.support
+                out.name = out.dist.name
         return out
 
     def _parameter_names(self) -> list:
@@ -304,6 +309,7 @@ class ParametricRecurrenceModel(
         x = np.array(x)
         return self.dist.iif(x, *self.params)
 
+    @keeps_query_shape
     def inv_cif(self, x: ArrayLike) -> np.ndarray:
         """
         The inverse of the cumulative intensity function: the time by which

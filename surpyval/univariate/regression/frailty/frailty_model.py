@@ -38,6 +38,7 @@ from scipy.stats import norm
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
     SerialisableMixin,
+    label_to_native,
     require_model_tag,
     stamp_schema,
     to_native,
@@ -1198,7 +1199,7 @@ class FrailtyModel(_SharedFrailty):
             "theta": float(self.theta),
             "k_dist": int(self.k_dist),
             "param_names": list(self.parameter_names),
-            "group_labels": [str(g) for g in self.group_labels],
+            "group_labels": [label_to_native(g) for g in self.group_labels],
             "frailties": {str(k): float(v) for k, v in self.frailties.items()},
             "n_obs": int(self.n_obs),
             "n_events": int(self.n_events),

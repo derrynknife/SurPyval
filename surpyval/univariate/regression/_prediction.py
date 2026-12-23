@@ -1653,12 +1653,16 @@ class RestrictedMeanMixin:
     ) -> npt.NDArray:
         """Each row's median above ``start`` at ``params``: the time where
         the cumulative hazard reaches ``log 2``, by bisection on the log
-        scale (a typical life, to scale the integral of the mean)."""
+        scale (a typical life, to scale the integral of the mean), until
+        no number is left between the two ends of any row."""
         lo = np.full(rows_c.shape[0], -50.0)
         hi = np.full(rows_c.shape[0], 50.0)
         target = np.log(2.0)
         for _ in range(200):
             mid = 0.5 * (lo + hi)
+            if np.all((mid == lo) | (mid == hi)):
+                # Every later step would leave both ends' midpoint here
+                break
             H = np.asarray(
                 self.model.Hf(start + np.exp(mid), rows_c, *params),
                 dtype=float,

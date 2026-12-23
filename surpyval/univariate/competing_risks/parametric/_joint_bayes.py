@@ -46,6 +46,8 @@ import numpy.typing as npt
 
 from surpyval.bayes.prior import JointPrior, PriorSpec
 from surpyval.bayes.target import Target
+from surpyval.serialisation import to_native
+from surpyval.univariate.competing_risks.labels import label_from_native
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
@@ -399,6 +401,41 @@ class JointCompetingRisksTarget(Target):
             "The joint competing-risks target is saved with its "
             "BayesianCompetingRisks (to_dict), not alone."
         )
+
+    def rows_to_dict(self) -> dict:
+        """The data and the maximum-likelihood fit, for the dictionary of
+        the ``BayesianCompetingRisks``, which holds the causes and their
+        distributions."""
+        x, c, n, e, t = self.data
+        return {
+            "data": {
+                "x": np.asarray(x, dtype=float).tolist(),
+                "c": np.asarray(c, dtype=float).tolist(),
+                "n": np.asarray(n, dtype=float).tolist(),
+                "e": [to_native(v) for v in e],
+                "t": np.asarray(t, dtype=float).tolist(),
+            },
+            "mle": None if self.mle is None else self.mle.to_dict(),
+        }
+
+    @classmethod
+    def from_rows(
+        cls, causes: list, dists: list, saved: dict
+    ) -> JointCompetingRisksTarget:
+        """The target of ``causes`` and ``dists`` on the rows
+        :meth:`rows_to_dict` wrote."""
+        from surpyval.univariate.competing_risks.parametric import (
+            parametric_competing_risks as pcr,
+        )
+
+        data = saved["data"]
+        x, c, n, t = (np.asarray(data[k], dtype=float) for k in "xcnt")
+        e = np.empty(len(data["e"]), dtype=object)
+        e[:] = [label_from_native(v) for v in data["e"]]
+        mle = None
+        if saved.get("mle") is not None:
+            mle = pcr.ParametricCompetingRisks.from_dict(saved["mle"])
+        return cls(causes, dists, x, c, n, e, t, mle)
 
 
 class CauseJointPrior(JointPrior):
