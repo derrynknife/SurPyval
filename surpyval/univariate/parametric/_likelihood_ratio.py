@@ -409,6 +409,19 @@ _FROM_MODEL = frozenset(
 )
 
 
+def _short_of_its_edge(out: npt.ArrayLike, bound: str) -> npt.NDArray:
+    """Which ends of the bound ``out`` a longer search could move outwards:
+    all but ``nan``, a lower end at 0 or minus infinity, and an upper one at
+    infinity. An upper end at 0 (``sf`` past the last failure) is not at its
+    edge, nor is an infinite lower one (``Hf`` there)."""
+    ends = np.asarray(out, dtype=float)
+    lower = (ends == ends) & (ends != 0) & (ends != -np.inf)
+    upper = (ends == ends) & (ends != np.inf)
+    if bound == "two-sided":
+        return np.stack([lower[..., 0], upper[..., 1]], axis=-1)
+    return lower if bound == "lower" else upper
+
+
 class LikelihoodRatioMixin:
     """The likelihood-ratio bounds of a :class:`Parametric` model, which
     inherits this: each asks the model's searches (``_lr_searches``, or
@@ -543,7 +556,10 @@ class LikelihoodRatioMixin:
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
             out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
-            self._warn_may_be_short(out, f"on {on}", alpha_ci, bound)
+            # Up to where the lives start (time 0) the function is known
+            start = np.nan if self.offset else float(self.dist.support[0])
+            asked = ~(np.ravel(np.asarray(t, dtype=float)) <= start)
+            self._warn_may_be_short(out[asked], f"on {on}", alpha_ci, bound)
         return out
 
     def _summary_cb_lr(
@@ -568,16 +584,16 @@ class LikelihoodRatioMixin:
         """Warn that the likelihood-ratio bound ``where``, ``out``, can be
         short of its region with nothing else to say so, and how to check
         it, on a family known for it (its ``_lr_can_be_short`` says when)
-        and on a fit that a limit of the family is better than
-        (``_below_a_limit``): the check after a search looks near the
-        bound and within the limits the search had, so it cannot see it. A
-        bound that is infinite, 0 or ``nan`` is not one that can be short,
-        nor is a one-sided bound at one half, the estimate."""
+        and on a fit that a limit of the family is better than, or that ran
+        off to one (``_below_a_limit``): the check after a search looks
+        near the bound and within the limits the search had, so it cannot
+        see it. An end at the edge of its space (``_short_of_its_edge``) is
+        not one that can be short, nor is a one-sided bound at one half,
+        the estimate."""
         from ._bootstrap import _fixed
 
-        out = np.asarray(out, dtype=float)
         if (alpha_ci == 0.5 and bound != "two-sided") or not np.any(
-            np.isfinite(out) & (out != 0)
+            _short_of_its_edge(out, bound)
         ):
             return
         how = "short of the region's extreme"
@@ -596,13 +612,19 @@ class LikelihoodRatioMixin:
         likelihood has two peaks, the fit's and, higher, the limit's, and a
         search from the first can miss a part of the region that the
         second adds. Those of a limited-failure, zero-inflated or
-        hazard-ratio model are measured from the fit as well. The reason
-        is ``None`` for any other fit; for one that ran off to the limit,
-        which the search then starts next to; and at a level that the fit
-        is outside of, whose bounds say so themselves
-        (``EstimateAtOneHalf._told``)."""
-        fits_better = "a limit of the family fits better (see the fit's "
-        fits_better += "warning), and the "
+        hazard-ratio model are measured from the fit as well. A fit that
+        ran off to the limit is on the other side: the search starts next
+        to it, and can miss what the first peak adds (the family says for
+        which limit, ``_lr_ran_off``). The reason is ``None`` for any other
+        fit, and at a level that the fit is outside of, whose bounds say so
+        themselves (``EstimateAtOneHalf._told``)."""
+        if self.maximum == "no finite maximum":
+            says = getattr(self.dist, "_lr_ran_off", None)
+            return how, None if says is None else says(self.params)
+        fits_better = "a limit of the family fits better"
+        if self.maximum == "local maximum":
+            fits_better += " (see the fit's warning)"
+        fits_better += ", and the "
         if self._lr_extended() is not None:
             if self.maximum != "local maximum":
                 return how, None
@@ -611,8 +633,7 @@ class LikelihoodRatioMixin:
             )
         searches = self._lr_searches()
         if (
-            self.maximum == "no finite maximum"
-            or not searches._lr_reference_deviance() > 1e-3
+            not searches._lr_reference_deviance() > 1e-3
             or searches._lr_leaves_fit_out(
                 critical_value(*signed_side(alpha_ci, bound))
             )

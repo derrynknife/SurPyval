@@ -13,7 +13,8 @@ deviance from the limit) a bound on a function took the value at the fit for
 an end, or for both, in silence. It is searched for from inside the region
 there now, with a warning (a parameter's is ``nan``, with one, as before).
 Where the fit is inside, the search from it can miss a part of the region:
-every bound says so.
+every bound says so. So does every bound of a fit that ran off to the limit,
+where the search starts on the other side.
 
 ``bound_check`` measured from the fit and refitted members only: it called
 right bounds "short", and "past".
@@ -63,6 +64,8 @@ PAST_THE_LAST += [19.16, 1.39, 3.02, 15.48, 16.56, 15.44, 14.31, 6.28]
 #: at the limit, on its upper side
 AT_THE_LIMIT = [3.84, 5.96, 6.99, 8.48, 8.57, 9.24, 9.52, 9.97, 10.12]
 AT_THE_LIMIT += [10.2, 10.24, 11.58]
+#: 8 failures whose fit runs off to the limit
+RAN_OFF = [14.58, 9.25, 6.87, 9.03, 8.61, 12.1, 13.78, 4.29]
 
 INF = np.inf
 #: Every kind of data the likelihood takes, and each on which the fit is
@@ -549,6 +552,103 @@ def test_another_familys_bound_there_says_it_can_be_short():
     _, said = _said(lambda: model.cb(3.3912, **ask))
     assert len(said) == 1 and "rejects the fit itself" in said[0]
     assert "starts at the fit, outside them, so it can be short" in said[0]
+
+
+def test_a_limit_is_the_fits_to_name_only_where_it_does():
+    # An unverified fit's own warning does not name the limit
+    model = _quietly(EIGHT)
+    model.maximum = "unverified"
+    _, said = _said(lambda: model.quantile_cb(0.8, method="lr"))
+    assert len(said) == 1
+    assert "a limit of the family fits better, and the search" in said[0]
+
+
+# -- a fit that ran off to the limit ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bound, check",
+    [
+        (
+            lambda m: m.quantile_cb(0.99, method="lr"),
+            "bound_check(0.99, on='quantile', alpha_ci=0.05)",
+        ),
+        (
+            lambda m: m.cb(16.554, on="sf", method="lr"),
+            "bound_check(16.554, on='sf', alpha_ci=0.05)",
+        ),
+        (
+            lambda m: m.cb(16.554, on="Hf", bound="lower", method="lr"),
+            "bound_check(16.554, on='Hf', alpha_ci=0.05, bound='lower')",
+        ),
+        (
+            lambda m: m.param_cb("alpha", method="lr"),
+            "bound_check('alpha', alpha_ci=0.05)",
+        ),
+    ],
+    ids=["quantile", "sf", "Hf", "parameter"],
+)
+def test_a_bound_of_a_fit_that_ran_off_says_it_can_be_short(bound, check):
+    model = _quietly(RAN_OFF)
+    assert model.maximum == "no finite maximum"
+    _, said = _said(lambda: bound(model))
+    assert len(said) == 1
+    assert "short of the region's extreme: the fit ran off to a" in said[0]
+    assert f"Check it with {check}" in said[0]
+
+
+def test_the_region_there_goes_far_past_the_limit():
+    # The bounds on the 99% life were 14.43 and 16.42, and those on sf at
+    # 16.554 both 0, in silence. This member is inside the 95% region.
+    model = sp.ExpoWeibull.from_params([6.0, 1.3, 4.5])
+    x = np.array(RAN_OFF)
+    down = 2 * (_best_limit_ll({"x": x}) - np.sum(np.log(model.df(x))))
+    assert down == pytest.approx(3.5957, abs=1e-3) and down < chi2.ppf(0.95, 1)
+    assert model.qf(0.99) == pytest.approx(24.129, abs=1e-3)
+    assert model.sf(16.554) == pytest.approx(0.1024, abs=1e-4)
+    check = _quietly(RAN_OFF).bound_check(
+        0.99, on="quantile", values=[24.129, 26.4, 26.6]
+    )
+    assert [s.split(",")[0] for s in check.status[2:]] == [
+        "inside",
+        "inside",
+        "outside",
+    ]
+
+
+def test_the_check_of_an_upper_bound_of_0_says_how_to_look():
+    # Nothing can be held at sf = 0. The side was called open, "with nothing
+    # past it to hold", which is so of a lower bound of 0 alone.
+    model = _quietly(RAN_OFF)
+    check = model.bound_check(16.554, on="sf", values=[0.1, 0.12])
+    assert list(check.held[:2]) == [0, 0]
+    assert check.status == [
+        "open",
+        "not held",
+        "inside, past the bound",
+        "outside",
+    ]
+    assert check.agrees is False
+    assert "hold values past it with values=" in check.verdicts[1]
+    assert model.bound_check(16.554, on="Hf").status == ["not held", "open"]
+    # Before the lives start it is 1 whatever the parameters are
+    assert model.bound_check(0.0, on="sf").status == ["open", "open"]
+
+
+@pytest.mark.parametrize("rows", [EIGHT, RAN_OFF], ids=["local", "ran off"])
+def test_a_function_at_time_0_is_known(rows):
+    model = _quietly(rows)
+    for on, value in (("sf", 1.0), ("ff", 0.0), ("Hf", 0.0)):
+        found, said = _said(lambda: model.cb(0.0, on=on, method="lr"))
+        assert list(np.ravel(found)) == [value, value] and said == []
+    _, said = _said(lambda: model.cb([0.0, 8.0], on="sf", method="lr"))
+    assert len(said) == 1
+
+
+def test_only_the_power_law_is_named_so():
+    # Towards the family's other limit (as ``mu`` grows, a Frechet) the
+    # bounds are right, or a little short (#2084)
+    assert sp.ExpoWeibull._lr_ran_off([1.0, 0.1, 1e6]) is None
 
 
 # -- the check of a bound -----------------------------------------------------

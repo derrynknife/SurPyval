@@ -305,6 +305,9 @@ What each verdict means:
   set), or the most or the least the function can be near it (an Exponential's
   density at a time has a highest value over its rate). There is nothing past it
   to hold, so it is not judged; look inside it with ``values=``.
+- **not held**: an upper bound of 0, or a lower one with all of its space below
+  it (``Hf`` at infinity), cannot be held itself. Hold values past it with
+  ``values=``: one inside the region shows that the bound is short.
 - **better fit**: the held refit fits better than the model, so the model is
   not at its maximum. Refit it from another start (``init=``).
 - **not confirmed**, **model not at a maximum** or **refit failed**: the held
