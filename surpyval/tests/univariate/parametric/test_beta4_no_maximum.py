@@ -825,3 +825,33 @@ def test_on_truncated_data_the_searches_are_as_they_were():
     # (the critical value, 3.8415, is the deviance there at a likelihood
     # written separately)
     np.testing.assert_allclose(low, 0.0244779, rtol=1e-5)
+
+
+def test_the_walk_to_a_ridge_goes_below_a_fit_short_of_its_maximum():
+    # The likelihood rises all the way from this fit to the smallest
+    # observation. The searches' likelihood gives nothing below the fit's
+    # own, so the walk read a ridge of 3.34 there, and the bound was 108.16
+    # with no warning but the general one.
+    r = np.random.default_rng([2037, 16])
+    x = 100 + 300 * r.beta(1.2, 1.4, int(r.choice([30, 60, 120, 250])))
+    r.integers(4)
+    t = np.quantile(x, r.choice([0.6, 0.8, 0.9]))
+    model, _ = _fit(x=np.minimum(x, t), c=(x > t).astype(int))
+    assert model.maximum == "unverified"
+    assert model._lr_searches()._lr_ridges()[2][1] < 0
+    with pytest.warns(RuntimeWarning, match="'a' on the smallest obs"):
+        low = model.quantile_cb(0.1, alpha_ci=0.1, bound="lower", method="lr")
+    np.testing.assert_allclose(low, 122.705, rtol=1e-4)
+
+
+@pytest.mark.parametrize("name", ["alpha", "beta"])
+def test_a_bound_held_by_a_ridge_is_not_given(name):
+    # Both ridges (6.90 and 7.47) are above the 99% critical value, 6.63, so
+    # no point of the estimate's piece of the region has an end on one. The
+    # lower bounds were 0.7712 and 0.7830, with both ends there.
+    x = np.random.default_rng([33, 56]).beta(2, 3, 100)
+    model, _ = _fit(x=x)
+    assert model.maximum == "verified"
+    with pytest.warns(RuntimeWarning, match="no lower end that could be"):
+        low, _ = model.param_cb(name, alpha_ci=0.01, method="lr")
+    assert low == 0
