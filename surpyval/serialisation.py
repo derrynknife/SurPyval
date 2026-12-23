@@ -319,7 +319,14 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # logits) for nothing it knows, and fail at its first prediction with a
 # shape error rather than ask for an upgrade. Every other document keeps
 # the schema it had.
-SCHEMA_VERSION = 7
+#
+# Schema 8 is needed by a ParametricCompetingRisksRegression fitted jointly
+# (left- or interval-censored rows): its ``"joint"`` entry holds the
+# covariance over every cause's parameters and the joint likelihood, which
+# a reader of schema 7 would silently drop, bounding the incidences
+# without the terms between causes. Every other document keeps the schema
+# it had.
+SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
 # weighted.
@@ -341,6 +348,9 @@ _SCHEMA_SIGNED = 4
 # The schema of a jointly fitted ParametricCompetingRisks model (its
 # ``"joint"`` entry): v0.27's schema 4.
 _SCHEMA_JOINT = 4
+
+# The schema of a jointly fitted ParametricCompetingRisksRegression.
+_SCHEMA_JOINT_REGRESSION = 8
 
 # The schema of data with states (``"s"``): v0.27's schema 4.
 _SCHEMA_STATES = 4
@@ -854,6 +864,10 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     """
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
+    if _SCHEMA_JOINT_REGRESSION in stamped_versions or any(
+        _is_joint_regression(d) for d in dicts
+    ):
+        return _SCHEMA_JOINT_REGRESSION
     if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
         _is_hidden_panel(d) for d in dicts
     ):
@@ -971,6 +985,15 @@ def _is_joint(d: dict) -> bool:
     (its ``"joint"`` entry)."""
     return (
         d.get("model") == "ParametricCompetingRisks"
+        and d.get("joint") is not None
+    )
+
+
+def _is_joint_regression(d: dict) -> bool:
+    """Whether ``d`` is a ParametricCompetingRisksRegression fitted
+    jointly (its ``"joint"`` entry): schema 8."""
+    return (
+        d.get("model") == "ParametricCompetingRisksRegression"
         and d.get("joint") is not None
     )
 

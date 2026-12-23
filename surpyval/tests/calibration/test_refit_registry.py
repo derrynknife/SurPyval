@@ -723,23 +723,31 @@ def _pcr_inspected(case, truth, n):
 
     def draw(rng):
         d = base(rng)
-        t = d["x"]
-        failed = np.array([v is not None for v in d["e"]])
-        found = failed & (rng.uniform(size=n) < 1 / 3)
-        # (lo, hi] holds t
-        lo = (np.ceil(t / step) - 1) * step
-        hi = lo + step
-        left = found & (lo <= 0)
-        x = np.column_stack(
-            [
-                np.where(found & ~left, lo, np.where(left, hi, t)),
-                np.where(found, hi, t),
-            ]
-        )
-        c = np.where(found, np.where(left, -1, 2), np.where(failed, 0, 1))
-        return {"x": x, "c": c, "e": d["e"]}
+        return {
+            **_inspected_rows(rng, d["x"], d["e"], step),
+            "e": d["e"],
+        }
 
     return draw
+
+
+def _inspected_rows(rng, t, e, step) -> dict:
+    """The rows ``x`` and ``c`` of failures and censorings at ``t`` where a
+    third of the failures are found at inspections ``step`` apart."""
+    failed = np.array([v is not None for v in e])
+    found = failed & (rng.uniform(size=t.size) < 1 / 3)
+    # (lo, hi] holds t
+    lo = (np.ceil(t / step) - 1) * step
+    hi = lo + step
+    left = found & (lo <= 0)
+    x = np.column_stack(
+        [
+            np.where(found & ~left, lo, np.where(left, hi, t)),
+            np.where(found, hi, t),
+        ]
+    )
+    c = np.where(found, np.where(left, -1, 2), np.where(failed, 0, 1))
+    return {"x": x, "c": c}
 
 
 def _cr_step(case, truth) -> float:
@@ -820,6 +828,21 @@ def _pcrr(case, truth, n):
         out = t[0] > cens
         e[out] = None
         return {"x": np.where(out, cens, t[0]), "e": e, **design}
+
+    return draw
+
+
+def _pcrr_inspected(case, truth, n):
+    """:func:`_pcrr` with a third of the failures found at inspections, as
+    in :func:`_pcr_inspected`, the inspections the same at every covariate
+    row: a third of the smallest all-cause median among the rows apart."""
+    base = _pcrr(case, truth, n)
+    rows = np.unique(_design(case, n)["Z"], axis=0)
+    step = float(np.min(truth.qf(0.5, rows))) / 3.0
+
+    def draw(rng):
+        d = base(rng)
+        return {**d, **_inspected_rows(rng, d["x"], d["e"], step)}
 
     return draw
 
@@ -1532,6 +1555,9 @@ PLANS["ParametricCompetingRisksRegression"] = Plan(
 )
 PLANS["ParametricCompetingRisks[interval]"] = Plan(
     _pcr_inspected, 300, 60, params=_pcr_params
+)
+PLANS["ParametricCompetingRisksRegression[interval]"] = Plan(
+    _pcrr_inspected, 300, 60, params=_pcr_params
 )
 PLANS["CompetingRisks[interval]"] = Plan(
     _cr_inspected,

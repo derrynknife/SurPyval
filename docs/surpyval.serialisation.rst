@@ -432,7 +432,7 @@ with its own ``schema``.
    * - ``ParametricCompetingRisksRegression``
      - ``"model": "ParametricCompetingRisksRegression"``
      - ``causes``, ``models``
-     - --
+     - ``joint``
    * - ``ParametricMultiState``
      - ``"model": "ParametricMultiState"``
      - ``transitions``, ``x``, ``tl``, ``state``, ``e``, ``n``, ``i``, ``clock``, ``models``
