@@ -13,8 +13,12 @@ import pytest
 import surpyval as sp
 from surpyval.tests._helpers import no_warnings, quietly
 from surpyval.tests.conformance.registry import CASE_BY_NAME
-from surpyval.univariate.regression._likelihood_ratio import rmst_cb_lr
+from surpyval.univariate.regression._likelihood_ratio import (
+    lr_search,
+    rmst_cb_lr,
+)
 from surpyval.univariate.regression.additive_hazards._constant_hazard import (
+    _reaches_0,
     restricted_mean,
 )
 
@@ -97,3 +101,53 @@ def test_the_restricted_mean_of_a_constant_hazard():
         [(1 - np.exp(-2.1)) / 0.7, 3.0, 3.0, 3.0, 1e-300],
         rtol=1e-14,
     )
+
+
+@pytest.fixture(scope="module")
+def stopping_short():
+    """A verified fit on which the search for the upper end of the hazard's
+    interval stops short, and says so."""
+    r = np.random.default_rng([2008, 4])
+    Z = np.column_stack([r.normal(size=60), r.random(60) > 0.5]).astype(float)
+    r.uniform(size=60)
+    x = r.exponential(1 / np.maximum(0.06 + Z @ [0.03, 0.03], 0.01))
+    end = np.quantile(x, 0.8)
+    x, c = np.minimum(x, end), (x > end).astype(int)
+    return sp.ExponentialAH.fit(x, Z, c=c, center=True), Z
+
+
+@pytest.mark.parametrize(
+    "row, alpha_ci, want", [("max", 0.01, 3.64515), ("mean", 0.05, 8.03875)]
+)
+def test_an_end_of_the_hazard_not_confirmed_is_not_used(
+    stopping_short, row, alpha_ci, want
+):
+    model, Z = stopping_short
+    assert model.maximum == "verified"
+    row = getattr(Z, row)(axis=0)
+    with pytest.warns(RuntimeWarning, match="not confirmed"):
+        hazard = model.cb(1.0, row, on="hf", method="lr", alpha_ci=alpha_ci)
+    got = no_warnings(model.rmst_cb, 20.0, row, method="lr", alpha_ci=alpha_ci)
+    # (by a convex search over the region, written apart)
+    np.testing.assert_allclose(np.ravel(got)[0], want, rtol=1e-5)
+    read = restricted_mean(np.ravel(hazard)[1:], np.array([20.0]))
+    assert read[0] > 1.003 * want
+
+
+def test_a_hazard_of_0_in_the_region_is_seen():
+    from scipy.stats import chi2
+
+    model = quietly(sp.ExponentialAH.fit, **DATA)
+    search = lr_search(model, reported=False)
+    crit = chi2.ppf(0.95, 1)
+    for row, low in (([0.0, -0.5], True), ([1.0, 1.0], False)):
+        hazard = np.ravel(model.cb(1.0, row, on="hf", method="lr"))
+        assert (hazard[0] < 0) == low
+        assert _reaches_0(search, np.array(row), crit) == low
+
+
+def test_a_missing_covariate_is_nan_and_no_more():
+    model = quietly(sp.ExponentialAH.fit, **DATA)
+    rows = [[np.nan, 1.0], [1.0, 1.0]]
+    got = no_warnings(model.rmst_cb, 5.0, rows, method="lr")
+    assert np.isnan(got[0]).all() and np.isfinite(got[1]).all()
