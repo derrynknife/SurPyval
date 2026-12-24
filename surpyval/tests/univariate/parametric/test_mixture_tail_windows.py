@@ -15,6 +15,7 @@ platform.
 
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 
 import surpyval as sp
 from surpyval.utils.warnings import ignoring_warnings
@@ -298,6 +299,71 @@ def test_a_left_truncated_gamma_mixture_leaves_its_degenerate_point():
     assert fit.log_likelihood > before + 0.1
     degenerate = np.min(fit.params[:, 0]) < 1e-4
     assert not (degenerate and fit.maximum == "verified")
+    # The maximum, which 12 random starts of a derivative-free search all
+    # reach; the fit had stopped 15 below it, where depended on the
+    # processor
+    assert fit.maximum == "verified"
+    assert fit.log_likelihood == pytest.approx(-452.03820481, abs=1e-6)
+    order = np.argsort(fit.w)
+    assert_allclose(fit.w[order], [0.300699, 0.699301], rtol=1e-4)
+    shapes_and_rates = [[12.19707, 1.318993], [29.151585, 0.483677]]
+    assert_allclose(fit.params[order], shapes_and_rates, rtol=1e-4)
+
+
+def _left_truncated_weibulls():
+    """200 draws from an even mixture of Weibull(10, 2) and Weibull(40,
+    3), left truncated at their 20% point."""
+    true = sp.MixtureModel.from_params(
+        sp.Weibull, [[10, 2], [40, 3]], [0.5, 0.5]
+    )
+    x = np.sort(true.random(200, random_state=1010))
+    tl = np.quantile(x, 0.2)
+    x = x[x > tl]
+    return x, np.full(len(x), tl)
+
+
+def test_a_truncated_mixture_does_not_stop_at_a_lower_maximum():
+    # One start alone ended "verified" at a maximum 1.2183 lower.
+    x, tl = _left_truncated_weibulls()
+    fit = sp.MixtureModel.fit(x, tl=tl, dist=sp.Weibull, m=2)
+    assert fit.maximum == "verified"
+    assert fit.log_likelihood == pytest.approx(-631.6740, abs=1e-4)
+
+
+def test_three_truncated_components_are_searched_from_both_starts():
+    # The first two searches agree on a maximum of -165.1833
+    xl = [3.93, 6.56, 11.83, 14.47, 19.74, 27.65, 32.92, 38.19, 43.46, 46.1]
+    xl += [51.37, 56.64, 61.91, 67.18, 69.82, 72.45, 75.09, 77.73, 80.36]
+    xl += [83.0, 85.63, 90.9, 93.54, 101.45, 106.72, 109.35]
+    xr = [6.56, 9.2, 14.47, 17.1, 22.38, 30.28, 35.55, 40.83, 46.1, 48.73]
+    xr += [54.0, 59.28, 64.55, 69.82, 72.45, 75.09, 77.73, 80.36, 83.0]
+    xr += [85.63, 88.27, 93.54, 96.18, 104.08, 109.35, 111.99]
+    n = [11, 8, 1, 2, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 3, 2]
+    n += [1, 2, 1, 1]
+    fit = sp.MixtureModel.fit(
+        xl=xl, xr=xr, n=n, tl=3.93, dist=sp.LogNormal, m=3
+    )
+    assert fit.maximum == "verified"
+    assert fit.log_likelihood == pytest.approx(-164.41605, abs=1e-4)
+
+
+def test_a_verified_end_does_not_replace_a_higher_one(monkeypatch):
+    # The level edge of a parameter's range can pass for a maximum. A
+    # later end that is verified but lower must not take the fit's place,
+    # nor its warning
+    x, tl = _left_truncated_weibulls()
+    model = sp.MixtureModel(sp.Weibull, 2)
+    ends = iter([(False, 100.0), (True, 102.0), (True, 101.0)])
+
+    def polish():
+        verified, model._neg_ll = next(ends)
+        return verified
+
+    monkeypatch.setattr(model, "_polish", polish)
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model.fit(x, tl=tl)
+    assert model.maximum == "unverified"
+    assert model._neg_ll == 100.0
 
 
 def test_rows_no_component_explains_are_counted_in_a_warning():
@@ -313,3 +379,61 @@ def test_rows_no_component_explains_are_counted_in_a_warning():
     )
     with pytest.warns(UserWarning, match=r"1 row\(s\) \(3 observation"):
         model._warn_if_unexplained_rows()
+
+
+def _gammas_with_early_lives():
+    x = [3, 4, *range(6, 23), 24]
+    n = [91, 45, 1, 3, 1, 3, 4, 9, 12, 7, 7, 11, 10, 11, 8, 3, 9, 1, 5, 1]
+    return sp.Gamma, dict(x=x, n=n, tl=2.814)
+
+
+def _loglogistics_with_early_lives():
+    x = [2.2243708723240387, *range(3, 14)]
+    n = [5, 12, 11, 36, 35, 24, 5, 2, 3, 1, 1, 1]
+    return sp.LogLogistic, dict(x=x, n=n, tl=2.2243708690996677)
+
+
+def _lognormals_in_a_window():
+    x = [3.8286, 3.8462, 3.9091, 3.9667, 3.9913, 4.0008, 4.181, 4.5555]
+    x += [4.7568, 4.94, 4.9511, 5.0523, 5.1592, 5.596, 5.64, 5.6448]
+    x += [5.7492, 6.332, 6.6825, 6.7029, 7.2392, 7.4581, 7.6848, 8.1499]
+    x += [8.5605, 8.6584, 8.8866, 9.2067, 10.076, 10.2418, 10.3048]
+    x += [11.9841, 13.0473, 13.9581, 14.6069, 14.6466, 15.1772, 15.3027]
+    x += [15.7722, 16.1994, 17.2843, 17.3024, 17.4487, 17.5302, 18.3101]
+    x += [19.6549, 20.1743, 21.0988]
+    return sp.LogNormal, dict(x=x, tl=3.8254, tr=21.1473)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        _gammas_with_early_lives,
+        _loglogistics_with_early_lives,
+        _lognormals_in_a_window,
+    ],
+)
+def test_a_component_at_the_edge_of_its_range_is_not_verified(case):
+    # A component with almost nothing in the window: a Gamma's shape at
+    # 2e-7, a LogLogistic's alpha at 5e-8, a LogNormal's mu at 2570. The
+    # likelihood rises on, by 1e-5 or less, so there is no maximum, but it
+    # is level enough for the gradient and the curvature to pass
+    dist, data = case()
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        fit = sp.MixtureModel.fit(dist=dist, m=2, **data)
+    assert fit.maximum == "unverified"
+
+
+def test_a_true_maximum_with_little_in_the_window_stays_verified():
+    # About 3e-6 of the first component lies in the window. The likelihood
+    # falls either way from there, if by little
+    step = 0.6244
+    first = 4.191 + step * np.array([*range(30), 31, 33, 34, 37, 39, 40])
+    n = [8, 4, 3, 7, 3, 2, 2, 2, 4, 6, 8, 3, 9, 5, 3, 4, 6, 6, 2, 6, 4, 1]
+    n += [4, 4, 2, 2, 1, 4, 3, 1, 1, 2, 1, 2, 1, 1]
+    xl = np.round(first, 3)
+    fit = sp.MixtureModel.fit(
+        xl=xl, xr=np.round(first + step, 3), n=n, tl=4.191, dist=sp.Weibull
+    )
+    inside = np.exp([np.max(fit._log_window_prob(p)) for p in fit.params])
+    assert np.min(inside) < 1e-3
+    assert fit.maximum == "verified"

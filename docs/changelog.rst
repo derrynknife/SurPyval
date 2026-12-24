@@ -1225,6 +1225,14 @@ v0.35 (unreleased)
   where there is an end: it is found now. So is the upper end of a
   `LogNormal`'s `mu`. The upper end of a `LogLogistic`'s `beta` was too low on
   one fit, with no warning (0.934 for 1.480).
+- **A mixture on truncated data searches from more than one start (#2043).**
+  ``MixtureModel.fit`` had one start on truncated data and could stop well
+  below the maximum, "unverified" or "verified" at a lower one; where it
+  stopped could depend on the processor. It now has more than one start, as
+  without truncation, so estimates of truncated mixtures can change. A
+  component on its way to a limit of its parameters, with almost nothing in the
+  windows of the lives, is no longer reported as a verified maximum: such a fit
+  warns. Fits of truncated mixtures take about twice as long.
 - **Bayesian fits whose posterior a uniform prior cuts off (#2235).**
   ``fit_bayes`` is right there now. Predictions could be a few tenths of a
   percent out (``ff(70)`` 0.43% on the issue's example), and most such fits
