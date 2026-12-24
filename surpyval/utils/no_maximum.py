@@ -464,6 +464,19 @@ def flat_law_refusal(name: str, shown: str, law: str, spread: str) -> str:
     )
 
 
+def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
+    """The refusal of data on which the likelihood keeps rising towards a
+    simpler ``law`` at the edge of the family ("an InverseGaussian with an
+    infinite mean"), ``why`` it does (empty where there is no more to say)
+    and what to do."""
+    return _refusal(
+        name,
+        f"it keeps rising as the distribution tends to {law}, which no "
+        f"{name} reaches" + (f" ({why})" if why else ""),
+        advice,
+    )
+
+
 #: The share of a bootstrap's refits that may stop at an unverified
 #: maximum, or fail for a reason other than the data, before the bounds
 #: warn: a few in a thousand are expected of small samples. A refit with

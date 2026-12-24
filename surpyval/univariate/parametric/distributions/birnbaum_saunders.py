@@ -27,6 +27,7 @@ from surpyval.utils.surpyval_data import SurpyvalData
 
 from ._quantile import broadcast_values
 from ._stable import normal_hazard, on_support, positive_or_one
+from .lognormal import lognormal_start
 
 _HALF_LOG_2PI = float(0.5 * onp.log(2.0 * onp.pi))
 
@@ -168,15 +169,7 @@ class BirnbaumSaunders_(OptimisedFitMixin, ParametricFitter):
             return self._offset_seed(data)
         # The lognormal fitted to the data: as alpha falls to 0, ln x is
         # normal with mean ln beta and standard deviation alpha.
-        from surpyval.univariate.parametric import LogNormal
-
-        with onp.errstate(all="ignore"):
-            mu, sigma = (
-                float(v)
-                for v in LogNormal._fit_from_surpyval_data(
-                    data, how="MLE"
-                ).params
-            )
+        mu, sigma = lognormal_start(data)
         if not (onp.isfinite(mu) and onp.isfinite(sigma) and sigma > 0):
             x = onp.asarray(data.x, dtype=float)
             x = x[onp.isfinite(x) & (x > 0)]

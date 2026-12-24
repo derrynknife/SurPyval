@@ -1027,6 +1027,29 @@ worth knowing what they are, because they explain the warnings you may see.
    below it. In between, the fit runs, and reports "no finite maximum" unless
    it is more likely than the best such flat law.
 
+   Some families turn into a simpler law as their parameters run off, and
+   have a maximum where the likelihood rises from that law. An MLE fit works
+   the slope out from the data, and a refusal names the law:
+
+   - The BirnbaumSaunders has two: half of the units never fail, or half fail
+     at once. It also needs the first test above.
+   - The InverseGaussian tends to an infinite mean where too many units
+     outlasted the failures. It needs the first test too.
+   - The NegativeBinomial tends to a Poisson of :math:`x - 1` (on complete
+     data, where the variance is not above the mean of :math:`x - 1`), and
+     the BetaGeometric to a Geometric. Both also tend to a law whose units
+     fail at 1 or never.
+   - The Exponential and Rayleigh need a failure, and a unit that lasted past
+     age 0. A Hypoexponential with two stages, on exact failures and running
+     units, needs one failure.
+   - Counts that are all 0 have no best Poisson, nor values that are all 1 a
+     best Geometric, but they are fitted, with a warning: the estimate stands
+     for a mean of 0 (a chance of 1), and the bound on its other side is
+     right (``param_cb('mu', method='exact')``).
+
+   Where the slope does not settle it, the fit runs and reports "no finite
+   maximum" unless it is more likely than the simpler law.
+
    Every other fit (another family or option, or MPS, MSE and MOM) needs at
    least as many distinct non-right-censored values as free parameters.
    Fixing a parameter needs one fewer. After fitting, a non-finite parameter is never

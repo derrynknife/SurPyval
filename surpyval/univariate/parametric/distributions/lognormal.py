@@ -19,6 +19,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
 )
 from surpyval.utils import normal as norm
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from ._stable import normal_hazard, on_support, positive_or_one
@@ -608,6 +609,19 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         if not (np.isfinite([gamma, mu, sigma]).all() and gamma < x.min()):
             return None
         return np.array([gamma, mu, sigma])
+
+
+def lognormal_start(data: SurpyvalData) -> tuple[float, float]:
+    """``mu`` and ``sigma`` of the LogNormal fitted to ``data``, from which
+    the families close to it start; ``nan`` where that fit has no maximum:
+    a start never refuses data that its own family can be fitted to."""
+    with np.errstate(all="ignore"):
+        try:
+            model = LogNormal._fit_from_surpyval_data(data, how="MLE")
+        except NoFiniteMaximumError:
+            return np.nan, np.nan
+    mu, sigma = (float(v) for v in model.params)
+    return mu, sigma
 
 
 LogNormal: LogNormal_ = LogNormal_("LogNormal")

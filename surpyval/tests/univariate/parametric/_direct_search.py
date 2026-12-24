@@ -15,7 +15,7 @@ point is inside the range and above both ends.
 from itertools import combinations_with_replacement
 
 import numpy as np
-from scipy import special
+from scipy import optimize, special
 
 LOG_AGE = {
     "Weibull": "Gumbel",
@@ -161,12 +161,233 @@ def gompertz(rows, shape, log_rate):
     )
 
 
-def _golden(f, lo, hi, grid=0, steps=42):
+# -- families searched over two parameters, s and t, whose ranges reach
+# -- every edge (`_PLANES`), or over one (`_LINES`)
+
+
+def _birnbaum_saunders(rows, s, t):
+    u, v = np.exp(s), np.exp(t)
+
+    def z(x):
+        return u * np.sqrt(x) - v / np.sqrt(x)
+
+    return _sum(
+        rows,
+        lambda x: _normal(z(x))
+        + np.log(u / (2 * np.sqrt(x)) + v / (2 * x**1.5)),
+        lambda x: special.log_ndtr(z(x)),
+        lambda x: special.log_ndtr(-z(x)),
+    )
+
+
+def _inverse_gaussian(rows, s, t):
+    nu, h = np.exp(s), np.exp(t)
+
+    def parts(x):
+        return (
+            nu * np.sqrt(x) - h / np.sqrt(x),
+            2 * nu * h + special.log_ndtr(-nu * np.sqrt(x) - h / np.sqrt(x)),
+        )
+
+    def cdf(x):
+        z, other = parts(x)
+        return np.logaddexp(special.log_ndtr(z), other)
+
+    def sf(x):
+        z, other = parts(x)
+        return log_difference(special.log_ndtr(-z), other)
+
+    return _sum(
+        rows,
+        lambda x: t
+        - 0.5 * np.log(2 * np.pi)
+        - 1.5 * np.log(x)
+        - (nu * x - h) ** 2 / (2 * x),
+        cdf,
+        sf,
+    )
+
+
+def _two_stages(rows, s, t):
+    # The rates e^t and e^(t + |s|)
+    slow = np.exp(t)
+
+    def rise(x):
+        y = slow * np.expm1(np.abs(s)) * x
+        return np.where(
+            y < 1e-9, 1 - y / 2, -np.expm1(-y) / np.where(y == 0, 1, y)
+        )
+
+    def sf(x):
+        return -slow * x + np.log1p(slow * x * rise(x))
+
+    return _sum(
+        rows,
+        lambda x: 2 * t + np.abs(s) + np.log(x) - slow * x + np.log(rise(x)),
+        lambda x: np.log(-np.expm1(sf(x))),
+        sf,
+    )
+
+
+def _negative_binomial(rows, s, t):
+    # r = e^s and P(K = 1) = p^r = exp(-e^t)
+    r, y = np.exp(s), np.exp(t)
+    p, q = np.exp(-y / r), -np.expm1(-y / r)
+
+    def sf(k):
+        if k == 0:
+            return np.ones_like(q)
+        # q rounds to 1 for a small p, and p itself underflows, where
+        # P(K <= k) is its first term, p^r / (r B)
+        first = np.exp(-y - s - special.betaln(r, k))
+        cdf = np.where(p < 1e-200, first, special.betainc(r, k, p))
+        return np.where(p < 1e-3, 1 - cdf, special.betainc(k, r, q))
+
+    def log_f(k):
+        j = k - 1.0
+        return (
+            special.gammaln(j + r)
+            - special.gammaln(r)
+            - special.gammaln(j + 1)
+            - y
+            + (j * np.log(q) if j else 0.0)
+        )
+
+    return _sum(
+        rows,
+        log_f,
+        lambda k: np.log1p(-sf(k)),
+        lambda k: np.log(sf(k)),
+    )
+
+
+def _beta_geometric(rows, s, t):
+    # a + b = e^s and a / (a + b) = 1 / (1 + e^-t)
+    whole = np.exp(s)
+    a = whole * special.expit(t)
+
+    def sf(k):
+        return sum(
+            (np.log1p(-a / (whole + i)) for i in range(int(k))),
+            np.zeros(np.broadcast(s, t).shape),
+        )
+
+    return _sum(
+        rows,
+        lambda k: sf(k - 1) + np.log(a / (whole + k - 1)),
+        lambda k: np.log(-np.expm1(sf(k))),
+        sf,
+    )
+
+
+#: The likelihood, and the ranges of s and of t (in units of the ages'
+#: middle for the continuous families)
+_PLANES = {
+    "BirnbaumSaunders": (_birnbaum_saunders, (-9, 5), (-9, 7.5)),
+    "InverseGaussian": (_inverse_gaussian, (-12, 5), (-9, 7.5)),
+    "Hypoexponential": (_two_stages, (-12, 12), (-12, 4)),
+    "NegativeBinomial": (_negative_binomial, (-8, 10), (-12, 4.5)),
+    "BetaGeometric": (_beta_geometric, (-9, 11), (-13, 13)),
+}
+
+
+_LINES = ("Exponential", "Rayleigh", "Poisson", "Geometric")
+
+
+def _scaled(rows, unit):
+    return tuple((row[0], *(v / unit for v in row[1:])) for row in rows)
+
+
+def _search_plane(family, rows):
+    f, s_range, t_range = _PLANES[family]
+    unit = 1.0
+    if family in ("BirnbaumSaunders", "InverseGaussian", "Hypoexponential"):
+        unit = float(np.exp(np.mean([np.log(v) for r in rows for v in r[1:]])))
+        rows = _scaled(rows, unit)
+    s = np.linspace(*s_range, 45)
+
+    def over_t(at):
+        return _golden(lambda t: f(rows, at, t), *t_range, 160, like=at)
+
+    def over_s(at, lo, hi):
+        return _golden(lambda s: f(rows, s, at), lo, hi, 160)
+
+    p = over_t(s)
+    k = int(np.argmax(p))
+    # Every side of the range is a limit
+    ends = np.array(t_range, dtype=float)
+    sides = max(
+        p[0], p[-1], float(np.max(over_s(ends, np.full(2, s[0]), s[-1])))
+    )
+    best = float(p[k])
+    if 0 < k < s.size - 1:
+        t = np.linspace(*t_range, 300)
+        start = [s[k], t[int(np.argmax(f(rows, np.full(300, s[k]), t)))]]
+
+        def loss(at):
+            if not t_range[0] <= at[1] <= t_range[1]:
+                return np.inf
+            return -float(f(rows, np.array(at[0]), np.array(at[1])))
+
+        found = optimize.minimize(
+            loss,
+            start,
+            method="Nelder-Mead",
+            options=dict(xatol=1e-9, fatol=1e-13, maxiter=2000),
+        )
+        best = max(best, -found.fun)
+    # A density is that of the scaled time
+    best -= sum(np.log(unit) for row in rows if row[0] == "e")
+    sides -= sum(np.log(unit) for row in rows if row[0] == "e")
+    return best > sides + 1e-9, best
+
+
+def _search_line(family, rows):
+    """The families of one parameter, which only moves the mass."""
+
+    def f(t):
+        rate = np.exp(t)
+        if family == "Poisson":
+            return _sum(
+                rows,
+                lambda k: special.xlogy(k, rate)
+                - rate
+                - special.gammaln(k + 1),
+                lambda k: np.log(special.gammaincc(k + 1, rate)),
+                lambda k: np.log(special.gammainc(k + 1, rate)),
+            )
+        if family == "Geometric":
+            return _sum(
+                rows,
+                lambda k: np.log(-np.expm1(-rate)) - rate * (k - 1),
+                lambda k: np.log(-np.expm1(-rate * k)),
+                lambda k: -rate * k,
+            )
+        power = 2.0 if family == "Rayleigh" else 1.0
+        return _sum(
+            rows,
+            lambda x: t + np.log(power * x ** (power - 1)) - rate * x**power,
+            lambda x: np.log(-np.expm1(-rate * x**power)),
+            lambda x: -rate * x**power,
+        )
+
+    t = np.linspace(-14, 7, 200)
+    p = np.broadcast_to(f(t), t.shape)
+    k = int(np.argmax(p))
+    if not 0 < k < t.size - 1:
+        return False, float(p[k])
+    best = float(_golden(f, t[[k - 1]], t[[k + 1]])[0])
+    return best > max(p[0], p[-1]) + 1e-10, best
+
+
+def _golden(f, lo, hi, grid=0, steps=42, like=None):
     """The maximum of ``f`` in [lo, hi], elementwise, bracketed on a grid
     first (a golden section alone is lost where ``f`` is -inf)."""
     lo, hi = np.broadcast_arrays(
         np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)
     )
+    if like is not None:
+        lo, hi = lo + 0 * like, hi + 0 * like
     if grid:
         at = lo + (hi - lo) * np.linspace(0, 1, grid)[:, None]
         k, j = np.argmax(f(at), axis=0), np.arange(lo.size)
@@ -230,6 +451,10 @@ def direct_search(family, rows):
     """``(whether the highest point is inside, its log-likelihood)``."""
     if family == "DiscreteWeibull":
         family, rows = "Weibull", whole_numbers(rows)
+    if family in _PLANES or family in _LINES:
+        search = _search_plane if family in _PLANES else _search_line
+        with np.errstate(all="ignore"):
+            return search(family, rows)
     if family == "Gompertz":
         ages = [v for row in rows for v in row[1:]]
         w = np.exp(np.linspace(-6, 4.5, 30)) / np.mean(ages)

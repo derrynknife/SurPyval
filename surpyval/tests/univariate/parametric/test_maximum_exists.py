@@ -512,9 +512,9 @@ def test_other_methods_keep_the_count(how):
         (sp.Weibull, dict(tl=[0, 10, 0])),
         (sp.ExpoWeibull, {}),
         (sp.GeneralizedGamma, {}),
-        (sp.Exponential, {}),
+        (sp.GeneralizedF, {}),
         (sp.Discretize(sp.Beta), {}),
-        (sp.Discretize(sp.Exponential), {}),
+        (sp.Discretize(sp.ExpoWeibull), {}),
     ],
 )
 def test_a_fit_the_tests_do_not_cover_is_not_read(dist, options):

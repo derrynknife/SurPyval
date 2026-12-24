@@ -58,6 +58,36 @@ the logarithm and a summation by parts. What neither settles is left to
 the fit, which must then beat the flat law (:func:`limit_to_beat`). No
 rise is not a refusal: there can be a maximum all the same.
 
+**Other families** turn into a simpler law at an edge, and have a maximum
+where the likelihood rises from each such law and every other way out
+loses it all. ``_edge_laws`` fits those laws and has the slopes.
+
+- BirnbaumSaunders: test 1, and a rise from both edges. Exact: the
+  log-likelihood is concave in ``1 / (alpha sqrt(beta))`` and
+  ``sqrt(beta) / alpha``.
+- InverseGaussian: test 1, and a rise from an infinite mean. Exact for
+  exact failures and running units, where the log-likelihood is concave
+  in ``sqrt(lam) / mu`` and ``sqrt(lam)``. With other rows a rise proves
+  a maximum, and no rise proves nothing.
+- Exponential, Rayleigh, Poisson and Geometric: exact, with a maximum
+  where some row's range ends and some row's starts after the first
+  possible value: their one parameter only moves the mass later. A
+  Poisson of counts that are all 0, and a Geometric of values that are
+  all 1, are fitted all the same, and held to their limit: the estimate
+  stands for it (a mean of 0), and a bound on the other side is right (no
+  events in ten units bound the mean from above).
+- NegativeBinomial and BetaGeometric: as the Geometric, and a rise from
+  the simpler law (the Poisson, the Geometric), and from a law whose
+  units fail at 1 or never, where none is known to have failed after 1.
+  Rises prove a maximum. Flat data prove none, as above, and so does no
+  rise from the Poisson on complete data (Aragon, Eberly and Eberly
+  1992). Otherwise the fit runs, and has to beat both laws: there can be
+  a maximum without a rise.
+- Hypoexponential with two stages, exact failures and running units: one
+  failure is enough. The density is at most the smaller rate, so that
+  rate cannot run off, and every unit gains as the larger one comes back
+  from infinity.
+
 Ages that differ only by rounding count as the same (:data:`ROUNDING`,
 :data:`LAST_DIGITS`): bin edges worked out as a width times a count differ
 in the last digit.
@@ -65,17 +95,22 @@ in the last digit.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.no_maximum import (
+    edge_law_refusal,
     flat_law_refusal,
     one_age_refusal,
     one_time_refusal,
     touching_refusal,
 )
+
+from . import _edge_laws
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -94,7 +129,7 @@ LAST_DIGITS = 4.0 * float(np.finfo(float).eps)
 
 
 class _Family(NamedTuple):
-    """How the tests read a family."""
+    """How tests 1 and 2 read a family."""
 
     #: The scale on which test 2 averages the ages, where it is exact
     scale: str | None
@@ -102,23 +137,6 @@ class _Family(NamedTuple):
     spread: str
     #: Whether no rise proves that there is no maximum (test 2)
     settles: bool = True
-
-
-# Keyed by the fitter's class, not by its name: a ``CustomDistribution``
-# may be called "Gompertz" and be another law.
-_FAMILIES = {
-    "Weibull_": _Family("log", "beta"),
-    "LogNormal_": _Family("log", "sigma"),
-    "LogLogistic_": _Family("log", "beta"),
-    "DiscreteWeibull_": _Family("log", "beta"),
-    "Normal_": _Family("age", "sigma"),
-    "Logistic_": _Family("age", "sigma"),
-    "Gumbel_": _Family("age", "sigma"),
-    "GumbelLEV_": _Family("age", "sigma"),
-    "Gamma_": _Family("log", "alpha"),
-    "Beta_": _Family("logit", "alpha"),
-    "Gompertz_": _Family(None, "shape"),
-}
 
 
 class LimitLaw(NamedTuple):
@@ -371,6 +389,278 @@ def _one_time(
     )
 
 
+def _two_ways_out(family: _Family, dist: Any, rows: Ranges) -> Answer:
+    """The families that can gather at one time or flatten."""
+    gathers = _one_time(dist, rows, family.spread, _rounding(family.scale))
+    if gathers is not None:
+        return gathers
+    if not rows.one_sided:
+        return Answer()
+    if (
+        fewest_first(rows)
+        if family.scale is None
+        else chance_rises(family.scale, rows)
+    ):
+        return Answer()
+    if family.scale is not None and family.settles:
+        failed, working, _ = _mean_ages(family.scale, rows)
+        shown = (
+            f"the units found failed have a {_MEAN[family.scale]} of "
+            f"{failed:.4g}, not above the {working:.4g} of those found "
+            "working"
+        )
+    elif is_flat(rows):
+        shown = _FLAT
+    else:
+        return Answer(limit=flat_law(rows))
+    return _flat(dist, rows, shown, family.spread)
+
+
+_FLAT = (
+    "the share found failed among the units inspected up to an age is never "
+    "below the share over all ages"
+)
+
+
+def _flat(dist: Any, rows: Ranges, shown: str, spread: str) -> Answer:
+    limit = flat_law(rows)
+    if dist.discrete:
+        shown += " (a failure at 1 is one found failed by 1)"
+    why = flat_law_refusal(dist.name, shown, limit.what, spread)
+    return Answer(refusal=why, limit=limit)
+
+
+def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
+    gathers = _one_time(dist, rows, "alpha")
+    if gathers is not None:
+        return gathers
+    advice = (
+        "Fit another family (the LogNormal is close to it), or fix alpha "
+        "with `fixed={'alpha': ...}`"
+    )
+    edge = _edge_laws.half_never_fail(rows)
+    if not edge.rises:
+        # Next to 0, beside the root of the ages, the best law of this
+        # edge is where the two edges meet
+        ages = np.concatenate([rows.start, rows.end])
+        corner = 1e-6 * float(np.min(ages[np.isfinite(ages)])) ** 0.5
+        law = (
+            "a law under which half of the units fail at once and the rest "
+            "never (alpha growing without bound)"
+            if edge.value < corner
+            else "a law under which half of the units never fail (alpha and "
+            "beta growing without bound)"
+        )
+    else:
+        edge = _edge_laws.half_fail_at_once(rows)
+        if edge.rises:
+            return Answer()
+        law = (
+            "a law under which half of the units fail at once (alpha growing "
+            "without bound and beta falling to 0)"
+        )
+    return Answer(
+        refusal=edge_law_refusal(dist.name, law, "", advice),
+        limit=LimitLaw(edge.log_likelihood, law),
+    )
+
+
+def _inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
+    gathers = _one_time(dist, rows, "lam")
+    if gathers is not None:
+        return gathers
+    edge = _edge_laws.infinite_mean(rows)
+    if edge.rises:
+        return Answer()
+    law = (
+        "an InverseGaussian with an infinite mean (mu growing without bound, "
+        f"lam = {edge.value**2:.4g})"
+    )
+    why = (
+        "too many units outlasted the failures for the data to bound the mean"
+    )
+    advice = (
+        "watch more of the units until they fail, fit another family (the "
+        "LogNormal is close to it), or fix mu with `fixed={'mu': ...}`"
+    )
+    refusal = None
+    if np.all((rows.start == rows.end) | np.isposinf(rows.end)):
+        refusal = edge_law_refusal(
+            dist.name, law, why, advice[0].upper() + advice[1:]
+        )
+    return Answer(refusal, LimitLaw(edge.log_likelihood, law, advice))
+
+
+#: Where the one parameter runs as the mass moves before every observation
+_RUNS_EARLY = {
+    "Exponential_": "failure_rate growing without bound",
+    "Rayleigh_": "sigma falling to 0",
+    "Poisson_": "mu falling to 0",
+    "Geometric_": "p rising to 1",
+}
+
+
+def _bounded_on_one_side(dist: Any, rows: Ranges) -> Answer | None:
+    """Why there is no maximum where a law with all of its mass at the
+    start of the support, or after every observation, explains every row,
+    else ``None``."""
+    base = getattr(dist, "dist", dist)
+    first = float(base.support[0]) + float(dist.discrete)
+    runs = _RUNS_EARLY.get(type(base).__name__, "")
+    if np.all(np.isneginf(rows.start)):
+        what = (
+            f"every observation allows a failure at {first:g}, the first "
+            "possible value"
+            if dist.discrete
+            else "no observation shows that a unit lasted past any age"
+        )
+        law = f"one with all of its mass at {first:g}"
+        law += f" ({runs})" if runs else ""
+        why = edge_law_refusal(
+            dist.name,
+            law,
+            what,
+            "Provide a failure later than that, or a unit still running "
+            "(right censored, c = 1) at a later one",
+        )
+        return Answer(refusal=why, limit=LimitLaw(0.0, law))
+    if np.all(np.isposinf(rows.end)):
+        why = edge_law_refusal(
+            dist.name,
+            "one with all of its mass after every observation",
+            "no unit is known to have failed",
+            "Provide at least one failure, exact or in an interval",
+        )
+        return Answer(refusal=why)
+    return None
+
+
+def _moves_only(dist: Any, rows: Ranges) -> Answer:
+    """The families whose one parameter moves the mass later or earlier,
+    and the Hypoexponential with two stages, which cannot gather."""
+    return _bounded_on_one_side(dist, rows) or Answer()
+
+
+def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:
+    """The Poisson and the Geometric, fitted where every row allows the
+    first possible value."""
+    if not np.all(np.isneginf(rows.start)):
+        return _moves_only(dist, rows)
+    first = float(dist.support[0]) + 1.0
+    end = _RUNS_EARLY[type(dist).__name__]
+    side = "an upper" if first == 0 else "a lower"
+    method = "exact" if first == 0 and np.all(rows.end == first) else "lr"
+    return Answer(
+        limit=LimitLaw(
+            0.0,
+            f"one with all of its mass at {first:g} ({end})",
+            f"every observation allows a {first:g}, so the data give "
+            f"{parameter} {side} bound only: param_cb({parameter!r}, "
+            f"method={method!r}) works it out",
+            " and its standard error stand for that limit",
+        )
+    )
+
+
+def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
+    """The NegativeBinomial (``poisson``) and the BetaGeometric."""
+    beyond = _bounded_on_one_side(dist, rows)
+    if beyond is not None:
+        return beyond
+    spread = "r" if poisson else "a"
+    if rows.one_sided:
+        ages = np.where(np.isneginf(rows.start), rows.end, rows.start)
+        if np.all(ages == ages[0]):
+            share = float(
+                np.sum(rows.weight[np.isneginf(rows.start)])
+                / np.sum(rows.weight)
+            )
+            return Answer(
+                refusal=one_age_refusal(dist.name, ages[0], share, spread)
+            )
+        if is_flat(rows):
+            return _flat(dist, rows, _FLAT, spread)
+    if poisson:
+        edge = _edge_laws.poisson_law(rows)
+        law = (
+            f"a Poisson of x - 1 with mean {edge.value:.4g} (r growing "
+            "without bound)"
+        )
+        advice = "use Poisson on x - 1"
+    else:
+        edge = _edge_laws.geometric_law(rows)
+        law = (
+            f"a Geometric with p = {edge.value:.4g} (a and b growing "
+            "without bound)"
+        )
+        advice = "use Geometric"
+    if edge.rises and (
+        not rows.one_sided or _edge_laws.rises_from_one_or_never(rows)
+    ):
+        return Answer()
+    limit = LimitLaw(edge.log_likelihood, law, advice)
+    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
+    if poisson and np.all(counts == 1.0):
+        return Answer(
+            limit=limit,
+            refusal=edge_law_refusal(
+                dist.name,
+                law,
+                "the counts vary no more than a Poisson's (their variance, "
+                "divided by n, is not above the mean of x - 1)",
+                "Use Poisson on x - 1, or fix r with `fixed={'r': ...}`",
+            ),
+        )
+    limits = [limit, *([flat_law(rows)] if rows.one_sided else [])]
+    return Answer(limit=max(limits, key=lambda law: law.log_likelihood))
+
+
+_Reader = Callable[[Any, Ranges], Answer]
+
+_GAMMA = _Family("log", "alpha")
+_BETA = _Family("logit", "alpha")
+
+# Keyed by the fitter's class, not by its name: a ``CustomDistribution``
+# may be called "Gompertz" and be another law.
+_READERS: dict[str, _Reader] = {
+    **{
+        name: partial(_two_ways_out, family)
+        for name, family in {
+            "Weibull_": _Family("log", "beta"),
+            "LogNormal_": _Family("log", "sigma"),
+            "LogLogistic_": _Family("log", "beta"),
+            "DiscreteWeibull_": _Family("log", "beta"),
+            "Normal_": _Family("age", "sigma"),
+            "Logistic_": _Family("age", "sigma"),
+            "Gumbel_": _Family("age", "sigma"),
+            "GumbelLEV_": _Family("age", "sigma"),
+            "Gamma_": _GAMMA,
+            "Beta_": _BETA,
+            "Gompertz_": _Family(None, "shape"),
+        }.items()
+    },
+    "Exponential_": _moves_only,
+    "Rayleigh_": _moves_only,
+    "Poisson_": partial(_count, "mu"),
+    "Geometric_": partial(_count, "p"),
+    "BirnbaumSaunders_": _birnbaum_saunders,
+    "InverseGaussian_": _inverse_gaussian,
+    "Hypoexponential_": _moves_only,
+    "NegativeBinomial_": partial(_dispersed_counts, True),
+    "BetaGeometric_": partial(_dispersed_counts, False),
+}
+
+#: The readers whose slopes are those of the family itself, with no
+#: hazard ratio on it. (The others' answers hold for any known ratio.)
+_NO_HAZARD_RATIO = {
+    "BirnbaumSaunders_",
+    "InverseGaussian_",
+    "Hypoexponential_",
+    "NegativeBinomial_",
+    "BetaGeometric_",
+}
+
+
 def covered(
     dist: Any,
     surv_data: SurpyvalData,
@@ -379,25 +669,37 @@ def covered(
     zi: bool = False,
     fixed: dict[str, float] | None = None,
     hr: float = 1.0,
-) -> _Family | None:
-    """How these tests read ``dist``, or ``None`` for a fit they do not
+) -> _Reader | None:
+    """How ``dist``'s data are read, or ``None`` for a fit they do not
     cover: another family, or one with an offset, a limited failure
     population, zero inflation, a fixed parameter or truncated rows."""
     if offset or lfp or zi or fixed:
         return None
     base = getattr(dist, "dist", dist)
-    family = _FAMILIES.get(type(base).__name__)
-    low, high = base.support
-    if base is not dist and not np.isposinf(high):
+    name = type(base).__name__
+    if hr != 1 and name in _NO_HAZARD_RATIO:
+        return None
+    if name == "Hypoexponential_" and not (
+        base is dist
+        and dist.k == 2
+        and np.all(np.isin(np.asarray(surv_data.c), (0, 1)))
+    ):
+        # (the rule was not tried on more stages or other rows)
+        return None
+    if base is not dist and not np.isposinf(base.support[1]):
         # (a Discretize of a Beta has the one value 1)
         return None
+    low, high = base.support
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)
-    if family is None or np.any(tl > low) or np.any(tr < high):
+    if np.any(tl > low) or np.any(tr < high):
         return None
-    if hr != 1 and type(base).__name__ in ("Gamma_", "Beta_"):
-        return family._replace(settles=False)
-    return family
+    reader = _READERS.get(name)
+    if hr != 1 and name in ("Gamma_", "Beta_"):
+        # No rise does not settle these with a hazard ratio
+        family = _GAMMA if name == "Gamma_" else _BETA
+        return partial(_two_ways_out, family._replace(settles=False))
+    return reader
 
 
 def read_data(
@@ -413,38 +715,10 @@ def read_data(
     whether the maximum-likelihood fit of ``dist`` (with the known hazard
     ratio ``hr``) has a maximum (:class:`Answer`); ``None`` for a fit that
     is not :func:`covered`."""
-    family = covered(dist, surv_data, offset, lfp, zi, fixed, hr)
-    if family is None:
+    reader = covered(dist, surv_data, offset, lfp, zi, fixed, hr)
+    if reader is None:
         return None
-    rows = failure_ranges(dist, surv_data)
-    gathers = _one_time(dist, rows, family.spread, _rounding(family.scale))
-    if gathers is not None:
-        return gathers
-    if not rows.one_sided:
-        return Answer()
-    limit = flat_law(rows)
-    if (
-        fewest_first(rows)
-        if family.scale is None
-        else chance_rises(family.scale, rows)
-    ):
-        return Answer()
-    if family.scale is not None and family.settles:
-        failed, working, _ = _mean_ages(family.scale, rows)
-        shown = (
-            f"the units found failed have a {_MEAN[family.scale]} of "
-            f"{failed:.4g}, not above the {working:.4g} of those found "
-            "working"
-        )
-    elif is_flat(rows):
-        shown = (
-            "the share found failed among the units inspected up to an age "
-            "is never below the share over all ages"
-        )
-    else:
-        return Answer(limit=limit)
-    why = flat_law_refusal(dist.name, shown, limit.what, family.spread)
-    return Answer(refusal=why, limit=limit)
+    return reader(dist, failure_ranges(dist, surv_data))
 
 
 def limit_to_beat(
