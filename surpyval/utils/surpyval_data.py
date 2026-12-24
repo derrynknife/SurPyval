@@ -3353,6 +3353,7 @@ _PER_ROW_ARGUMENTS = (
     "cluster",
     "strata",
     "group",
+    "groups",
     "weights",
 )
 
