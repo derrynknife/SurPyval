@@ -1093,7 +1093,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             try:
                 from numdifftools import Hessian  # type: ignore
 
-                with np.errstate(all="ignore"):
+                # (numdifftools warns where all of its steps are nan, as
+                # for an f0 next to 1)
+                with np.errstate(all="ignore"), ignoring_warnings():
                     hess = onp.asarray(Hessian(nll_u)(u_hat), dtype=float)
                     cov_u = onp.linalg.inv(hess)
                     onp.linalg.cholesky(cov_u)
@@ -1512,7 +1514,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             twice = self.__dict__.setdefault("_lr_walked_twice", set())
             if not (kept_near and onp.isnan(value)) or key in twice:
                 return value
-            for kept in ("_lr_sides", "_lr_open", "_lr_rejected"):
+            for kept in (
+                "_lr_sides",
+                "_lr_open",
+                "_lr_rejected",
+                "_lr_settled",
+            ):
                 self.__dict__.get(kept, {}).pop(key, None)
             twice.add(key)
             return self._lr_extended_side(idx, crit, direction)
@@ -1865,7 +1872,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             )
             value = value if opened and onp.isnan(limited) else limited
             value = self._far_side(idx, crit, direction, value)
-            if key in self.__dict__.get("_lr_tail_open", set()):
+            settled = self.__dict__.setdefault("_lr_settled", {})
+            if key in settled:
+                # (what is left is not taken again: a side left open was
+                # walked again each time it was asked for)
                 return value
             if (
                 key in self.__dict__.get("_lr_open", {}) or onp.isnan(value)
@@ -1873,7 +1883,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 # (not where the share could not be followed: the lower fit
                 # is lost there as this one is)
                 value = self._lr_lower_side(idx, crit, direction, value)
-            return self._tail_side(idx, crit, direction, value)
+            value = self._tail_side(idx, crit, direction, value)
+            # (only now: an interrupted call leaves it to the next)
+            settled[key] = True
+            return value
         key = self._lr_key(idx, crit, direction)
         cache = self.__dict__.setdefault("_lr_sides", {})
         if key in cache:
@@ -2392,10 +2405,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 self.__dict__.setdefault("_lr_sides", {})[key] = found
                 return found
             last = ahead
+        reached = last, least(last)
         edge = self._side_is_edge(idx, crit, direction)
-        self.__dict__.setdefault("_lr_open", {})[key] = last, least(last)
-        # (the walks are not taken again when the side is asked for again)
-        self.__dict__.setdefault("_lr_tail_open", set()).add(key)
+        self.__dict__.setdefault("_lr_open", {})[key] = reached
         return edge
 
     def _tail_levels(

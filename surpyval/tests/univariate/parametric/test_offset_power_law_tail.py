@@ -150,6 +150,57 @@ def test_a_crossing_too_far_out_to_be_solved_is_no_end_either():
     assert deviance == pytest.approx(2.909, abs=0.05)
 
 
+def test_an_interrupted_call_leaves_no_false_end(monkeypatch):
+    """A call stopped while a crossing at 404 is being checked, before the
+    check or at its last solve, is not to leave it, or an end with no
+    warning, for the next one as settled."""
+    model = _fit(surv.LogNormal, FAILED_DATA)
+
+    def crossing(self, idx, crit, direction, _):
+        # (as the second walk leaves it where it reads one: whether it does
+        # depends on the machine)
+        key = self._lr_key(idx, crit, direction)
+        self._lr_open.pop(key, None)
+        self._lr_sides[key] = 404.0
+        return 404.0
+
+    monkeypatch.setattr(ExtendedLikelihoodRatio, "_lr_lower_side", crossing)
+
+    def ask():
+        return model.param_cb(
+            "sigma", alpha_ci=0.025, method="lr", bound="upper"
+        )
+
+    def stopped(*_):
+        raise KeyboardInterrupt
+
+    solve = ExtendedLikelihoodRatio._lr_on_tail
+
+    def stopped_at_its_last(self, idx, direction):
+        least = solve(self, idx, direction)
+        asked = set()
+
+        def once(*args):
+            # (the last solve is of the value reached, for the warning)
+            if args in asked:
+                raise KeyboardInterrupt
+            asked.add(args)
+            return least(*args)
+
+        return None if least is None else once
+
+    for name, instead in (
+        ("_tail_side", stopped),
+        ("_lr_on_tail", stopped_at_its_last),
+    ):
+        with monkeypatch.context() as patched:
+            patched.setattr(ExtendedLikelihoodRatio, name, instead)
+            with pytest.raises(KeyboardInterrupt):
+                quietly(ask)
+    with pytest.warns(RuntimeWarning, match="has no upper end"):
+        assert ask() == np.inf
+
+
 def test_the_end_past_a_crossing_read_short_of_it():
     """20 lives, each with its own entry: the deviance goes on up to the
     power law's, 0.323, and is 0.242 at a shape of 0.1."""

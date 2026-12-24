@@ -24,6 +24,7 @@ from surpyval.multivariate import (
     Vine,
 )
 from surpyval.multivariate.parametric.copula.vine import VineCopula
+from surpyval.univariate.parametric.fitters import verified_maximum
 
 
 def _sample(seed, slope):
@@ -58,6 +59,8 @@ def _log_likelihood(model, theta):
     [
         (30, -0.3, [[Clayton] * 2, [Clayton]], False),
         (30, -0.3, [[Clayton] * 2, [Gaussian]], False),
+        # "Verified" with a pair at its end, 0.24 below the maximum
+        (4, -0.3, [[Clayton] * 2, [Gaussian]], False),
         pytest.param(
             7, 0.15, [[Gumbel] * 2, [Gaussian]], True, marks=pytest.mark.slow
         ),
@@ -87,6 +90,30 @@ def test_a_vine_is_not_left_at_a_pairs_end(seed, slope, families, censored):
                 assert _log_likelihood(model, theta) < best
 
 
+def test_a_point_beside_an_end_the_likelihood_rises_off_is_no_maximum():
+    """So near the end the parameter has no gradient in the search's
+    coordinates, and a curvature that is rounding: a vine stopped there
+    was "verified" on one processor and searched on from on another."""
+    curve = np.array([[2.0, 0.3], [0.3, 1.0]])
+
+    def neg_ll(peak, theta):
+        gap = np.asarray(theta, dtype=float) - peak
+        return 400.0 + 30 * float(gap @ curve @ gap)
+
+    bounds = ((0.0, None), (None, None))
+    for beside in (0.0, 5e-18, 1e-12, 1e-8, 5e-7):
+        # The best of the second parameter with the first at its end
+        inside = np.array([0.02, 0.5])
+        at = [beside, 0.5 + 0.3 * 0.02]
+        assert not verified_maximum(
+            lambda t: neg_ll(inside, t), at, bounds, 60.0
+        )
+        # The peak past the end: the end is the maximum
+        past = np.array([-0.02, 0.5])
+        at = [min(beside, 1e-12), 0.5 - 0.3 * 0.02]
+        assert verified_maximum(lambda t: neg_ll(past, t), at, bounds, 60.0)
+
+
 def test_a_pair_beside_its_end_does_not_spoil_the_other_standard_errors():
     """A Clayton pair ended at 2.7e-9: it had a standard error of 0, and
     the next pair one of 0.0101."""
@@ -94,7 +121,13 @@ def test_a_pair_beside_its_end_does_not_spoil_the_other_standard_errors():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = _fit(x, [[Clayton] * 2, [Gaussian]], c)
-    assert model.params[0] < 1e-6
+    # (on some processors the second pair was left at its end too)
+    assert model.maximum == "verified"
+    assert model.copula._at_an_end(model.params).tolist() == [
+        True,
+        False,
+        False,
+    ]
     se = model.standard_errors()
     assert np.isnan(se[0])
     # The two-stage fit's covariance is a sandwich: that of the second

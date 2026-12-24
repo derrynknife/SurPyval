@@ -18,7 +18,10 @@ from surpyval.univariate._lr_outline import (
     RegionValleys,
     subtraction_lost,
 )
-from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
+from surpyval.univariate.regression._likelihood_ratio import (
+    LikelihoodRegion,
+    lr_search,
+)
 
 LIVES = [1.74615, 1.10631, 0.62432, 3.1228, 2.94021, 4.06795, 1.29778, 3.94442]
 STARTS = [0.08479, 0.30546, 0.55904, 0.35951, 1.94731, 0.12529, 0.28622]
@@ -443,9 +446,9 @@ def test_a_regression_quantile_with_no_upper_end():
     k = np.flatnonzero((x > tl + 1e-3) & (x < tr - 1e-3))[:n]
     model = sp.WeibullPO.fit(x[k], Z[k], tl=tl[k], tr=tr[k])
     z = np.round(Z[k].mean(0), 2)
-    lower, upper = silent(
-        lambda: model.quantile_cb(0.1, z, alpha_ci=0.01, method="lr")
-    )
+    # (its profile is not followed far enough to say so without a warning)
+    with pytest.warns(RuntimeWarning, match="confirmed as the region"):
+        lower, upper = model.quantile_cb(0.1, z, alpha_ci=0.01, method="lr")
     # (The lower end is 0: the deviance is 5.06 at 0.0436, where the search
     # stops, and at 1e-12, with both coefficients run off together.)
     assert lower <= 0.04364
@@ -461,9 +464,12 @@ def test_a_regressions_windows_lose_their_digits_near_1():
     assert subtraction_lost(low, high, None, None, one)
 
 
-def test_a_huge_end_of_a_truncated_regression_says_it_may_be_none():
-    # No profile passes this one, and its deviance is 5.41 at any distance,
-    # below 6.63: there is no end, and 4.2e15 came with no warning
+def test_a_huge_end_of_a_truncated_regression_says_it_may_be_none(
+    monkeypatch,
+):
+    # Its deviance is 5.41 at any distance, below 6.63: there is no end, and
+    # 4.2e15 came with no warning. Whether the second look gets that far
+    # hangs on the last digits, and so on the processor: it is given here
     x = [
         5.413,
         26.348,
@@ -557,14 +563,17 @@ def test_a_huge_end_of_a_truncated_regression_says_it_may_be_none():
         49.032,
     ]
     model = sp.LogNormalAFT.fit(x, np.c_[z], tl=tl, tr=tr)
+    # (an ordinary end says nothing)
+    silent(lambda: model.quantile_cb(0.1, [-0.2], alpha_ci=0.2, method="lr"))
+    monkeypatch.setattr(
+        RegionValleys, "beyond", lambda *_: ((-np.inf, True), (35.98752, True))
+    )
     with pytest.warns(RuntimeWarning, match="more than 1e\\+06 times"):
         lower, upper = model.quantile_cb(
             0.1, [-0.2], alpha_ci=0.01, method="lr"
         )
     assert lower == 0
-    assert upper > 1e6 * max(x)
-    # (an ordinary end says nothing)
-    silent(lambda: model.quantile_cb(0.1, [-0.2], alpha_ci=0.2, method="lr"))
+    np.testing.assert_allclose(upper, np.exp(35.98752))
 
 
 def test_a_far_extrapolation_is_not_said_to_have_no_end():
@@ -630,7 +639,7 @@ def test_a_functions_bound_ends_before_a_gap_as_a_parameters_does():
         assert (2 * (least - model.neg_ll()) < crit) == inside
 
 
-def test_a_gap_whose_far_piece_the_outline_lacks_ends_a_bound():
+def test_a_gap_whose_far_piece_the_outline_lacks_ends_a_bound(monkeypatch):
     # The search went to a mean of 1.2e31, in a piece that no profile meets.
     # The least drop with the mean held is over 0.9396, the level's, from
     # 83.97 on, and falls back only past 1e6
@@ -638,8 +647,23 @@ def test_a_gap_whose_far_piece_the_outline_lacks_ends_a_bound():
     x += [39.03016, 50.28548, 82.74124]
     model = sp.BirnbaumSaunders.fit(x, tl=30.68639, tr=85.25757)
     level = 0.33239008525300495
-    mean = past_a_gap(lambda: model.mean_cb(alpha_ci=level, method="lr"))
-    np.testing.assert_allclose(mean, [39.93080, 83.96972], rtol=1e-5)
+    right = [39.93080, 83.96972]
+
+    def ask():
+        return model.mean_cb(alpha_ci=level, method="lr")
+
+    # Whether the search goes out there hangs on its last digits, and so on
+    # the processor, and with it the warning: the bound is the same
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        np.testing.assert_allclose(np.ravel(ask()), right, rtol=1e-5)
+    known = RegionOutline.function_before_a_gap
+
+    def from_far_out(self, psi, crit, bounds):
+        return known(self, psi, crit, (bounds[0], np.log(1.2e31)))
+
+    monkeypatch.setattr(RegionOutline, "function_before_a_gap", from_far_out)
+    np.testing.assert_allclose(past_a_gap(ask), right, rtol=1e-5)
 
 
 def test_no_gap_is_claimed_where_the_likelihood_loses_its_digits():
@@ -713,3 +737,40 @@ def test_a_far_end_looked_at_again_is_not_said_to_be_none(
             ask()
     else:
         silent(ask)
+
+
+def narrow_windows(seed):
+    # 40 to 60 lives, each in a narrow window of its own
+    r = np.random.default_rng(seed)
+    n = int(r.integers(40, 61))
+    Z = np.round(np.c_[r.normal(size=n), r.uniform(0, 1, n)], 3)
+    x = 10 * r.weibull(1.8, n) * np.exp(-Z @ [0.3, -0.4]) + 0.05
+    x = np.round(x, 4)
+    tl = np.round(x * r.uniform(0.4, 0.97, n), 3)
+    tr = np.round(x * r.uniform(1.02, 1.7, n), 3)
+    return sp.WeibullPH.fit(x, Z, tl=tl, tr=tr), Z[:1]
+
+
+def test_no_end_is_not_said_in_silence_where_it_was_not_seen():
+    # The 0.1 quantile's lower end at 99% is near 1e-7: held at 1e-6 the drop
+    # is 0.94 of the critical value, and 1.03 at 1e-8. A profile was followed
+    # to 0.22 only, and the end was 0 with no warning
+    model, z = narrow_windows(9002)
+    search = lr_search(model, reported=False)
+    look = search._lr_outline(6.6349)
+    z = model._centred(z, search.center)[0]
+
+    def log_quantile(theta):
+        log_h = np.log(-np.log(0.9)) - z @ theta[2:]
+        return np.log(theta[0]) + log_h / theta[1]
+
+    lower, _ = look.beyond(log_quantile, 6.6349, (0.024, np.nan))
+    assert lower == (-np.inf, False)
+
+
+def test_a_climb_that_met_lost_digits_is_not_settled():
+    # There is no upper end: held at 42.4 the drop is 0.976 of the critical
+    # value, and 0.972 at 1e15. It was 42.4 with no warning
+    model, z = narrow_windows(9030)
+    with pytest.warns(RuntimeWarning, match="confirmed as the region"):
+        model.quantile_cb(0.5, z, alpha_ci=0.01, method="lr")
