@@ -15,6 +15,7 @@ platform.
 
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 
 import surpyval as sp
 from surpyval.utils.warnings import ignoring_warnings
@@ -298,6 +299,54 @@ def test_a_left_truncated_gamma_mixture_leaves_its_degenerate_point():
     assert fit.log_likelihood > before + 0.1
     degenerate = np.min(fit.params[:, 0]) < 1e-4
     assert not (degenerate and fit.maximum == "verified")
+    # The maximum, which 12 random starts of a derivative-free search all
+    # reach; the fit had stopped 15 below it, where depended on the
+    # processor
+    assert fit.maximum == "verified"
+    assert fit.log_likelihood == pytest.approx(-452.03820481, abs=1e-6)
+    order = np.argsort(fit.w)
+    assert_allclose(fit.w[order], [0.300699, 0.699301], rtol=1e-4)
+    shapes_and_rates = [[12.19707, 1.318993], [29.151585, 0.483677]]
+    assert_allclose(fit.params[order], shapes_and_rates, rtol=1e-4)
+
+
+def _left_truncated_weibulls():
+    """200 draws from an even mixture of Weibull(10, 2) and Weibull(40,
+    3), left truncated at their 20% point."""
+    true = sp.MixtureModel.from_params(
+        sp.Weibull, [[10, 2], [40, 3]], [0.5, 0.5]
+    )
+    x = np.sort(true.random(200, random_state=1010))
+    tl = np.quantile(x, 0.2)
+    x = x[x > tl]
+    return x, np.full(len(x), tl)
+
+
+def test_a_truncated_mixture_does_not_stop_at_a_lower_maximum():
+    # One start alone ended "verified" at a maximum 1.2183 lower.
+    x, tl = _left_truncated_weibulls()
+    fit = sp.MixtureModel.fit(x, tl=tl, dist=sp.Weibull, m=2)
+    assert fit.maximum == "verified"
+    assert fit.log_likelihood == pytest.approx(-631.6740, abs=1e-4)
+
+
+def test_a_verified_end_does_not_replace_a_higher_one(monkeypatch):
+    # The level edge of a parameter's range can pass for a maximum. A
+    # later end that is verified but lower must not take the fit's place,
+    # nor its warning
+    x, tl = _left_truncated_weibulls()
+    model = sp.MixtureModel(sp.Weibull, 2)
+    ends = iter([(False, 100.0), (True, 102.0), (True, 101.0)])
+
+    def polish():
+        verified, model._neg_ll = next(ends)
+        return verified
+
+    monkeypatch.setattr(model, "_polish", polish)
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model.fit(x, tl=tl)
+    assert model.maximum == "unverified"
+    assert model._neg_ll == 100.0
 
 
 def test_rows_no_component_explains_are_counted_in_a_warning():

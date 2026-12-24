@@ -1592,13 +1592,11 @@ class MixtureModel(
             # The truncation correction couples the components through the
             # mixture window probability, so the label-based EM does not
             # apply; maximise the observed truncated likelihood directly,
-            # warm-started from the split-fit initialisation (#254), and
-            # polish and verify its answer as the EM path does (#560).
-            self._direct_mle()
+            # and verify the answer as the EM path does (#254, #560).
             unverified = (
                 None
-                if self._polish()
-                else "L-BFGS-B's answer is not a verified maximum"
+                if self._direct_from_starts()
+                else "the search's answer is not a verified maximum"
             )
         else:
             try:
@@ -1768,6 +1766,52 @@ class MixtureModel(
             )
             return True
         return False
+
+    def _direct_from_starts(self) -> bool:
+        """Maximise a truncated mixture's likelihood from each start in
+        turn, leaving the model at the best end point; whether that is a
+        verified maximum.
+
+        L-BFGS-B, on the parameters as they are, can leave the first
+        start (:meth:`_initialise_params`) for the edge of a parameter's
+        range, where the likelihood is level: a Gamma mixture ended at a
+        shape of 5e-7, 15 below its maximum, or elsewhere as far below it
+        on another processor. So the polish, on the log scale, is also
+        run straight from that start. Only where the two do not agree on
+        a verified maximum is it run from the split of
+        :meth:`_failure_split_start` too, the EM path's second start
+        (#2043).
+
+        The better end is that of :meth:`_better_start`, but a verified
+        one does not replace a higher one that is not: the level edge
+        itself can pass for a maximum, and the fit would lose its warning
+        with its likelihood.
+        """
+        margin = 1e-6 * float(np.sum(self.data.n))
+        start = (self.w, self.params)
+        self._direct_mle()
+        end = (self._polish(), float(self._neg_ll), True)
+        best = (end, self.w, self.params)
+
+        def try_from(w: npt.NDArray, params: Any) -> bool:
+            """Polish from there, keep the better end, and say whether
+            the two were the same verified maximum."""
+            nonlocal best
+            self.w, self.params = w, params
+            self._neg_ll = float(self.neg_ll_of(w, params))
+            end = (self._polish(), float(self._neg_ll), True)
+            apart = end[1] - best[0][1]
+            agree = end[0] and best[0][0] and abs(apart) <= margin
+            if apart <= margin and self._better_start(end, best[0]):
+                best = (end, self.w, self.params)
+            return bool(agree)
+
+        if not try_from(*start):
+            other = self._failure_split_start()
+            if other is not None and not np.allclose(other[1], start[1]):
+                try_from(*other)
+        (verified, self._neg_ll, _), self.w, self.params = best
+        return verified
 
     def _direct_mle(self) -> Any:
         """Directly maximise the observed (truncation-corrected) negative
