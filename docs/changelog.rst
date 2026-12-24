@@ -1,7 +1,7 @@
 Changelog
 ==
-v0.35 (unreleased)
-------------------
+v0.35 (24 December 2026)
+------------------------
 
 **Upgrading from 0.34.** Most of this release puts wrong bounds right, so some
 numbers change. These are the changes that can ask something of your code; each
