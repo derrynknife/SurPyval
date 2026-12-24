@@ -1165,6 +1165,9 @@ v0.35 (unreleased)
   is infinite where the data set no limit. A number given as a Python number
   always gets a ``numpy.float64`` back; some families gave a ``float``, or an
   array without dimensions.
+- **A vine is no longer called "verified" below its maximum with a pair at
+  independence (#2043).** Whether it was depended on the processor: in one
+  example the log-likelihood was 0.24 too low.
 
 v0.34 (22 December 2026)
 ------------------------
