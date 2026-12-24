@@ -495,3 +495,44 @@ def test_regression_bca_is_the_textbook_interval_of_subject_refits():
     np.testing.assert_allclose(
         np.ravel(got), textbook_bca(draws, value(model), jack), rtol=1e-6
     )
+
+
+def test_a_regressions_refits_are_not_searched_for_a_higher_peak(monkeypatch):
+    # A state entered later is delayed entry, truncated data, on which a fit
+    # looks for a higher peak (#2101). Only a warning comes of it, which a
+    # bootstrap holds back, and it doubled the time of the bounds.
+    from surpyval import WeibullPH
+    from surpyval.multistate import ParametricMultiStateRegression
+    from surpyval.univariate.regression import _fit_skeleton
+
+    looks = []
+    look = _fit_skeleton.higher_peak
+
+    def counted(*args):
+        looks.append(1)
+        return look(*args)
+
+    monkeypatch.setattr(_fit_skeleton, "higher_peak", counted)
+    rng = np.random.default_rng(5)
+    n = 30
+    z = np.repeat([0.0, 1.0], n // 2)
+    ill = 4 * rng.weibull(1.5, n) * np.exp(-z / 2)
+    dead = ill + 3 * rng.weibull(1.5, n)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricMultiStateRegression.fit(
+            np.r_[ill, dead],
+            np.r_[z, z][:, None],
+            ["ill"] * n + ["dead"] * n,
+            ["well"] * n + ["ill"] * n,
+            tl=np.r_[np.zeros(n), ill],
+            i=np.r_[np.arange(n), np.arange(n)],
+            transitions=[("well", "ill"), ("ill", "dead")],
+            model=WeibullPH,
+        )
+        assert looks
+        looks.clear()
+        ask = dict(n_boot=4, random_state=1)
+        ends = model.cb(4.0, [0.5], "ill", method="bca", **ask)
+    assert np.all(np.isfinite(ends)) and ends[0] < ends[1]
+    assert not looks

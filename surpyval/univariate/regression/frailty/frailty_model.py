@@ -69,6 +69,7 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from .._aliasing import aliased_bound
 from .._concordance import ConcordanceMixin
+from .._discrete_baseline import refuse_discrete_baseline
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
     ConditionalSurvivalMixin,
@@ -1231,6 +1232,10 @@ class FrailtyModel(_SharedFrailty):
             raise ValueError(
                 f"Unknown distribution '{model_dict['distribution']}'"
             )
+
+        refuse_discrete_baseline(
+            dist, "shared frailty", "Frailty", intervals=False
+        )
 
         out = cls()
         out.family = model_dict.get("family", "gamma")

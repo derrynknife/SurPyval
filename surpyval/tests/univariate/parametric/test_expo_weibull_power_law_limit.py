@@ -731,3 +731,25 @@ def test_a_curvature_that_cannot_be_taken_gives_no_more_starts():
     )
     surface.curvature = lambda f, z: np.full((z.size, z.size), np.nan)
     assert list(surface.around((1.0, 4.0))) == []
+
+
+def test_the_law_is_not_fitted_with_its_end_on_a_censored_life(monkeypatch):
+    # A life censored at the end of the power law has a probability of 0
+    # there, whatever the exponent: the fit went through every search the
+    # fitter has, 3 to 7 s, and was never of use
+    ends = []
+    fitted = type(sp.Beta4)._fit_from_surpyval_data
+
+    def fit(self, data, *args, **kwargs):
+        ends.append("b" in kwargs["fixed"])
+        return fitted(self, data, *args, **kwargs)
+
+    x = [2.1, 3.4, 4.0, 5.2, 6.1, 7.7, 9.0]
+    seen = sp.ExpoWeibull.fit(x)._lr_searches()
+    censored = sp.ExpoWeibull.fit(x, c=[0] * 6 + [1])._lr_searches()
+    monkeypatch.setattr(type(sp.Beta4), "_fit_from_surpyval_data", fit)
+    seen._lr_limit_fits()
+    assert ends == [True, False]
+    ends.clear()
+    censored._lr_limit_fits()
+    assert ends == [False]
