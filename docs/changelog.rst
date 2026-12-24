@@ -210,6 +210,9 @@ v0.35 (unreleased)
   offset of 0 or more, or without zero inflation, give what they gave; a fit
   with both ``offset=True`` and ``zi=True`` and censored times before 0 can
   move at any offset, its ``f0`` most (0.108 to 0.135, for example).
+- **The first likelihood-ratio bound on an ``ExpoWeibull`` is faster where the
+  longest life is censored (#2043),** by up to 7 seconds on the samples tried.
+  The bounds are the same.
 
 **Fixed.**
 
