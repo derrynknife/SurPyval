@@ -1153,14 +1153,19 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         (``_lr_offset_pass``), took most of the time of a bound: on it a
         LogNormal's profile rises to within 1e-9 of the first failure, and
         each step there takes some ten times as long as one near the
-        estimate. It is walked where no two steps are above."""
+        estimate. It is walked where no two steps are above, and for a
+        model with a limited share or zero inflation: the search of a
+        function there starts from what these walks leave, and one ended
+        shorter after the short walk (a median's lower end of -25 for -47,
+        where the region goes to -49)."""
         kept = self.__dict__.setdefault("_lr_offset_stops", {})
         if crit not in kept:
             # (none while it is being found: ``_lr_key`` asks)
             kept[crit] = None
             stop = None
             way = self._lr_offset_way()
-            if way is not None:
+            plain = self._p_idx is None and self._f0_idx is None
+            if way is not None and plain:
                 enough = crit + _LR_PASS_ABOVE
                 k = 1
                 while way.reaches(k + 1):
