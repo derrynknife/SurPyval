@@ -554,7 +554,9 @@ class InflectionRegion(LikelihoodRegion):
             if len(starts) == _STARTS:
                 break
 
-        def search(at: npt.NDArray, value: float, size: float, most: int):
+        def search(
+            at: npt.NDArray, value: float, size: float, most: int
+        ) -> tuple[npt.NDArray, float]:
             res = minimize(
                 loss,
                 at,
