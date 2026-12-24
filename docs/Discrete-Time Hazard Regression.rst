@@ -259,13 +259,114 @@ not need that. The bootstrap draws units with all their rows, not rows, so
 ``n`` is the number of units with the same history and must be the same on
 each of a unit's rows.
 
+Several causes of failure
+-------------------------
+
+A landing can end a tyre's life by wear or by a cut, and the two need not
+answer to the covariates alike. ``DiscreteTimeCompetingRisks`` gives each
+cause :math:`j` a hazard on each count, :math:`h_j(k \mid z)`, the
+probability of failing from it on count :math:`k` having survived every
+cause until then. With :math:`\eta_j = \alpha_{jk} + \beta_j' z`:
+
+- ``link="logit"`` is the baseline-category (multinomial) logit,
+
+  .. math::
+
+      h_j = \frac{e^{\eta_j}}{1 + \sum_l e^{\eta_l}},
+
+  whose coefficients are logs of the factors on the odds of failing from
+  :math:`j` against surviving the count;
+- ``link="cloglog"`` (the default) is grouped proportional hazards,
+
+  .. math::
+
+      h_j = \frac{e^{\eta_j}}{\Lambda} \left(1 - e^{-\Lambda}\right),
+      \qquad \Lambda = \sum_l e^{\eta_l},
+
+  which a continuous life with proportional cause-specific hazards gives
+  when it is seen in whole counts and the causes' hazards keep one ratio
+  to each other within a count. Its coefficients are log cause-specific
+  hazard ratios.
+
+Each cause has its own baseline, free, constant or log. The likelihood is
+a product of multinomial trials, one per count at risk, and all the
+causes' parameters are in each: they are estimated together, with one
+covariance. A binomial regression per cause, the other causes' failures
+taken as survivals, is a different and wrong likelihood, whose hazards can
+add up to more than 1. (The probit is refused for that reason.)
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(31)
+    rows = []
+    for tyre in range(200):
+        wet = int(rng.integers(0, 2))     # flies from a wet base
+        for k in range(1, 13):
+            rate = np.exp([-3.2 - 0.5 * wet, -3.6 + 1.0 * wet])
+            if rng.uniform() < 1 - np.exp(-rate.sum()):
+                wear = rng.uniform() < rate[0] / rate.sum()
+                cause = "wear" if wear else "cut"
+                break
+        else:
+            cause = None                  # still on after 12 landings
+        rows.append((k, cause, wet))
+    tyres = pd.DataFrame(rows, columns=["landings", "cause", "wet"])
+    print(tyres.groupby(["wet", "cause"], dropna=False).size())
+
+    causes = surv.DiscreteTimeCompetingRisks.fit_from_df(
+        tyres, x_col="landings", e_col="cause", Z_cols="wet",
+        baseline="constant",
+    )
+    print(causes.summary().round(3))
+
+``cif(x, Z, event)`` is the probability of having failed from a cause by
+count ``x``, with the other cause at work,
+:math:`\sum_{k \le x} S(k - 1 \mid z) h_j(k \mid z)`, and the causes'
+incidences and the survival add up to 1:
+
+.. jupyter-execute::
+
+    print(causes.cif(10, [[0], [1]], "cut").round(3))
+    print(causes.cb(10, [[0], [1]], "cut", method="lr").round(3))
+    print(causes.probability_of_cause([[0], [1]], "cut").round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    z = [[0], [1]]
+    total = causes.sf(10, z) + sum(causes.cif(10, z, e) for e in causes.causes)
+    assert np.allclose(total, 1.0), total
+    lo, hi = causes.param_cb("cut: wet")
+    assert lo < 1.0 < hi, (lo, hi)
+
+An incidence is not monotone in the parameters: whatever raises the hazard
+of wear leaves fewer tyres to be cut. A coefficient of a cause therefore
+says how its hazard moves, and ``cif`` what comes of it. The bounds
+(``cb``, ``param_cb``) are of the same four kinds as the single-cause
+model's, on the incidence and the hazard of a cause and on the survival of
+all. ``fit_tvc`` takes covariates that change from count to count, with the
+cause on the row that ends at the failure, and ``cif_tvc``, ``sf_tvc`` and
+``cb_tvc`` predict along a path.
+
+With one cause the model is ``DiscreteTimeRegression``; without covariates
+and with the free baseline it is the Aalen-Johansen estimate of
+``CompetingRisks``. A cause with no failure at some level of a covariate
+has no finite estimate, and the fit refuses, naming the cause. On a count
+where every tyre at risk failed, and from more than one cause, the total
+hazard is 1 whatever the covariates, and the free baseline keeps only the
+difference between the causes there (``"wear - cut: alpha_12"``).
+
 What it does not do
 -------------------
 
 - Left- and interval-censored counts, and right truncation, are refused:
   their likelihood is not a product of Bernoulli trials.
-- Several causes of failure are not taken: with a cloglog or logit link
-  for each cause the causes do not separate into binomial regressions.
+- ``DiscreteTimeRegression`` takes one cause of failure. Several are
+  fitted by ``DiscreteTimeCompetingRisks`` (above), which has the cloglog
+  and logit links and not the probit, has no joint model of the causes'
+  *net* lives (a cause's survival with the others removed, which such data
+  do not identify), and takes the cause of every failure as known.
 - Along a path of covariates there is no quantile, mean or draw, and no
   bound on the hazard of a count, which is that of its own covariates
   (``cb(k, z, on="hf")``).
