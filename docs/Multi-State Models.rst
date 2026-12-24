@@ -1175,10 +1175,78 @@ differ from ``msm``'s for a unit that died at a known time: ``msm``
 1.7.1 scores the death there as a snapshot, SurPyval as the likelihood
 does, by the density of the move.
 
-``PanelMultiStateRegression`` takes the same two arguments. Its
-covariates act on the intensities; the misclassification and initial
-probabilities are the same for every unit. Not built: covariates on
-those probabilities (``msm``'s ``misccovariates`` and
+``PanelMultiStateRegression`` takes the same two arguments, and
+covariates can act on the misclassification probabilities as well as on
+the intensities (``msm``'s ``misccovariates``): a second kind of test, or
+another reader, that misreads more often. Each pair's probability then
+follows a multinomial logit against a correct reading,
+
+.. math::
+
+    \log\frac{e_{ro}(z)}{e_{rr}(z)} =
+    \log\frac{e_{ro}(0)}{e_{rr}(0)} + \gamma_{ro}^T z,
+
+:math:`z` being the covariates at the visit the reading was taken at
+(those of an intensity hold over the gap that starts at a visit).
+Two arguments say what acts on what, by column name or number:
+
+- ``misclassification_covariates`` is a dict ``{(true, recorded):
+  covariates}`` over the pairs of ``misclassification``, each pair with
+  coefficients of its own; or covariates alone, which act on every
+  estimated pair;
+- ``intensity_covariates`` names the covariates that act on the
+  intensities. By default every column of ``Z`` does, one named in
+  ``misclassification_covariates`` included; ``[]`` is none.
+
+Here the ill of the data above are read again, at each visit by one of
+two tests: the first misses the illness one time in five, as before, and
+the second one time in two. The test says nothing of how units move, so
+it is kept off the intensities:
+
+.. jupyter-execute::
+
+    from surpyval.multistate import PanelMultiStateRegression
+
+    reader = np.random.default_rng(12)
+    second = reader.integers(0, 2, len(xm))
+    miss = reader.uniform(size=len(xm)) < np.where(second, 0.5, 0.2)
+    ill = np.array(truth) == "ill"
+    reread = np.where(ill, np.where(miss, "healthy", "ill"), sm)
+
+    by_test = PanelMultiStateRegression.fit(
+        xm, pd.DataFrame({"second test": second}), reread, im,
+        transitions=transitions,
+        misclassification=[("healthy", "ill"), ("ill", "healthy")],
+        initial_probabilities="estimate",
+        misclassification_covariates={("ill", "healthy"): "second test"},
+        intensity_covariates=[],
+    )
+    print(by_test.summary()[["estimate", "lower", "upper", "ratio"]].round(3))
+    print(by_test.misclassification_matrix([1]).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert by_test.maximum == "verified", by_test.maximum
+    _s = by_test.summary().loc["ill recorded as healthy: second test"]
+    assert _s["lower"] < np.log(4) < _s["upper"], _s
+
+The coefficient is a log odds ratio, here of a missed illness against a
+found one, second test against first (the truth is
+:math:`\log 4 = 1.39`); ``ratio`` is the odds ratio. The probabilities in
+the summary are those at :math:`z = 0`, and ``misclassification_matrix``
+takes the covariates it is wanted at. For a bound on a probability at
+another :math:`z`, fit with that row subtracted from ``Z``. Give a
+covariate only to pairs with readings enough to tell its values apart:
+where no reading was wrong at one of them, the coefficient runs off and
+the fit warns "No finite maximum". Where two states can each be read as
+the other, the model has a mirror image in which most readings are wrong
+and the states change places; with a covariate on one of the two pairs
+only, the mirror image is not the same model and can fit better. The
+search starts from few misreadings and reports the maximum near there.
+
+Not built: covariates on the initial probabilities (``msm``'s
 ``initcovariates``), and hidden Markov models whose outcome is a
 measurement rather than a state (``msm``'s ``hmodel``: a marker with
 noise in each state).
@@ -1531,10 +1599,10 @@ left-censored changes of state and right truncation (the parametric ones
 take them; right truncation on the forward clock only); for states seen only
 at visits use ``PanelMultiState``. Its hidden Markov model is for
 misclassified states: an outcome that is a measurement in each state
-(``msm``'s ``hmodel``), covariates on the misclassification or initial
+(``msm``'s ``hmodel``), covariates on the initial
 probabilities, a move seen when it happened (``obstype="exact"``) and
 the probabilities of each state at each visit beside the most likely
-path are not built, and its bounds are Wald only.
+path are not built.
 On the clock reset with a way back, ``ParametricPanelMultiState`` and
 ``ParametricPanelMultiStateRegression`` count at most ``max_moves`` moves
 between two visits, and the nested integrals make large bounds slow; no

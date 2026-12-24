@@ -22,7 +22,9 @@ the subject: each drawn subject comes with every visit it has (Davison &
 Hinkley 1997 §3.8), through ``surpyval._bootstrap``. Each resample is
 refitted as the model was (the same transitions, covariates, shared
 effects, periods and misclassification), and the fit decides: a refit
-short of a verified maximum is kept and counted. A state no drawn unit
+short of a verified maximum is kept and counted. A covariate on a
+misclassification probability that is 0 at every reading that informs it
+is absent from the refit in the same way. A state no drawn unit
 can have started in has its estimated initial probability at its limit,
 0 (the fit leaves it out of its parameters), and the refit is read so.
 A covariate column that is all 0 over the resample's gaps (no unit at
@@ -170,7 +172,7 @@ def _scale(model: Any, k: int) -> tuple:
 
     if k < model._layout.H:
         return np.log, np.exp
-    if k >= model._layout.P:
+    if model._is_probability()[k]:
         return logit, expit
     return (lambda v: v), (lambda v: v)
 
@@ -460,9 +462,13 @@ def param_lr(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
 
     rows: tuple = ((), ())
     far = (-np.inf, np.inf)
-    if k < model._layout.P:
+    if not model._is_probability()[k]:
         c = np.zeros(model._theta.size)
-        c[: model._layout.P] = model._reported_map()[0][k]
+        if k < model._layout.P:
+            c[: model._layout.P] = model._reported_map()[0][k]
+        else:
+            # (a coefficient on a misclassification probability's logit)
+            c[k] = model._jacobian()[k, k]
         rows = (((c, -1.0),), ((c, 1.0),))
         size, at = float(np.linalg.norm(c)), psi(model)
         far = (at - _FAR * size, at + _FAR * size)
@@ -1012,6 +1018,7 @@ def refit(model: Any, drawn: npt.NDArray) -> Any:
         list(model.covariate_names),
         shared,
         model._hidden,
+        model._on_intensities,
     )
     from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -1026,12 +1033,44 @@ def refit(model: Any, drawn: npt.NDArray) -> Any:
                 "gaps, aliased with the baseline intensities"
             )
     out._absent = absent
+    out._absent_effects = _absent_effects(model, out)
     out._p0 = model._p0
     return out
 
 
+def _absent_effects(model: Any, refit: Any) -> dict:
+    """The coefficients on the misclassification probabilities that
+    ``model`` estimates and ``refit`` does not, ``{name: covariate}``:
+    absent from its likelihood where the covariate is 0 at every reading
+    that informs the pair. One constant but not 0 there (or a combination
+    of the others) is aliased with the pair's probability, so the refit
+    is not the model's and is left out."""
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    hd = model._hidden
+    if hd is None or not hd.effects.n:
+        return {}
+    d = refit._data
+    read = d.readings()
+    have = set(refit._hidden.effect_names())
+    out = {}
+    for name, k, j in zip(hd.effect_names(), hd.effects.on, hd.effects.col):
+        if name in have:
+            continue
+        if np.any(d.Z[hd.informs(read, hd.free_pairs[k][0]), j] != 0):
+            raise NoFiniteMaximumError(
+                "a covariate is constant but not 0 over the readings of "
+                "the resample, aliased with a misclassification "
+                "probability"
+            )
+        out[name] = model.covariate_names[j]
+    return out
+
+
 def _absent_names(model: Any, refit: Any) -> list:
-    return [model.covariate_names[j] for j in getattr(refit, "_absent", [])]
+    own = [model.covariate_names[j] for j in getattr(refit, "_absent", [])]
+    effects = getattr(refit, "_absent_effects", {}).values()
+    return own + sorted(set(effects) - set(own))
 
 
 def param_of(model: Any, refit: Any, name: str) -> float:
@@ -1043,6 +1082,8 @@ def param_of(model: Any, refit: Any, name: str) -> float:
         return float(refit.params[names.index(name)])
     if name.endswith(": initial probability"):
         return 0.0
+    if name in getattr(refit, "_absent_effects", {}):
+        return np.nan
     for c in _absent_names(model, refit):
         if name == c or name.endswith(f": {c}"):
             return np.nan

@@ -319,7 +319,12 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # logits) for nothing it knows, and fail at its first prediction with a
 # shape error rather than ask for an upgrade. Every other document keeps
 # the schema it had.
-SCHEMA_VERSION = 7
+#
+# Schema 8 is needed by a panel multi-state model with covariates on its
+# misclassification probabilities (a ``"misclassification_covariates"``
+# entry): a schema-7 reader would ignore the entry and read the
+# coefficients in the fitted vector as initial probabilities' logits.
+SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
 # weighted.
@@ -363,6 +368,9 @@ _SCHEMA_ACCELERATED_JOINT = 5
 _SCHEMA_SPLINE_PATH = 6
 # A panel multi-state model with misclassified states (schema 7).
 _SCHEMA_HIDDEN_PANEL = 7
+# The same with covariates on the misclassification probabilities (schema
+# 8).
+_SCHEMA_HIDDEN_COVARIATES = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3
@@ -854,6 +862,12 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     """
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
+    if _SCHEMA_HIDDEN_COVARIATES in stamped_versions or any(
+        _is_hidden_panel(d)
+        and d.get("misclassification_covariates") is not None
+        for d in dicts
+    ):
+        return _SCHEMA_HIDDEN_COVARIATES
     if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
         _is_hidden_panel(d) for d in dicts
     ):

@@ -2173,12 +2173,14 @@ EXCLUDED: dict[str, str] = {
         (
             "PanelMultiState[misclassification]",
             "PanelMultiStateRegression[misclassification]",
+            "PanelMultiStateRegression[misclassification_covariates]",
         ),
         "misread states seen only at visits, a history which a model draw "
         "does not give (no simulator of visit schedules, paths or "
         "readings): recovery of the intensities and the probabilities "
         "from simulated panels is tested in "
-        "tests/multistate/test_panel_misclassification.py, and the "
+        "tests/multistate/test_panel_misclassification.py and "
+        "test_panel_misclassification_covariates.py, and the "
         "coverage of their bounds in "
         "calibration/test_coverage_multistate_panel_misclassification.py",
     ),

@@ -318,7 +318,11 @@ def refuses_surpyval_data(method: F) -> F:
 
 
 #: The arguments of the hidden Markov (misclassification) panel model.
-MISCLASSIFICATION_ARGUMENTS = ("misclassification", "initial_probabilities")
+MISCLASSIFICATION_ARGUMENTS = (
+    "misclassification",
+    "initial_probabilities",
+    "misclassification_covariates",
+)
 
 
 def refuses_misclassification(method: F) -> F:
