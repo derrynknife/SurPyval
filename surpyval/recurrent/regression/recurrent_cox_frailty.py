@@ -1194,14 +1194,14 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         [0.64, 0.48, 0.81, 0.72, 1.73, 1.7, 0.81, 1.1]
         """
         from surpyval.recurrent.shared_frailty import (
-            _frailty_quantiles,
             frailty_moments,
+            frailty_quantiles,
         )
 
         check_alpha_ci(alpha_ci)
         n, A = self.cluster_events, self.cluster_exposure
         mean, _ = frailty_moments(n, A, self.theta, self.family)
-        ends = _frailty_quantiles(
+        ends = frailty_quantiles(
             n, A, self.theta, self.family, (alpha_ci / 2, 1 - alpha_ci / 2)
         )
         level = f"{100 * (1 - alpha_ci):g}%"
