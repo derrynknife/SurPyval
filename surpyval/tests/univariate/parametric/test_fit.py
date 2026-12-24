@@ -673,9 +673,9 @@ def test_maximum_likelihood_attains_the_largest_likelihood():
 
 def test_degenerate_data_is_rejected_with_a_clear_error():
     for dist in (Weibull, Gamma):
-        with pytest.raises(ValueError, match="free parameter"):
+        with pytest.raises(ValueError, match=r"failure time \(10\)"):
             dist.fit(np.array([10.0, 10.0, 10.0]))
-    with pytest.raises(ValueError, match="free parameter"):
+    with pytest.raises(ValueError, match=r"failure time \(0.2\)"):
         Beta.fit(np.array([0.2, 0.2, 0.2]))
 
 
