@@ -28,6 +28,7 @@ surpyval.CauseSpecificProportionalIntensity
 surpyval.ChangePoint
 surpyval.CoefficientPlot
 surpyval.CompetingRisks
+surpyval.CompetingRisksFrailty
 surpyval.CompetingRisksProportionalHazards
 surpyval.ConformalLowerBound
 surpyval.CovariatePath
@@ -644,6 +645,7 @@ surpyval.torch.targets
 surpyval.torch.to_surpyval
 surpyval.trend_logrank
 surpyval.univariate.competing_risks.CompetingRisks
+surpyval.univariate.competing_risks.CompetingRisksFrailty
 surpyval.univariate.competing_risks.CompetingRisksProportionalHazards
 surpyval.univariate.competing_risks.DiscreteTimeCompetingRisks
 surpyval.univariate.competing_risks.DiscreteTimeCompetingRisksModel

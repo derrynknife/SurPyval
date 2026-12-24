@@ -290,6 +290,7 @@ _LAZY = {
     **dict.fromkeys(
         (
             "CompetingRisks",
+            "CompetingRisksFrailty",
             "CompetingRisksProportionalHazards",
             "DiscreteTimeCompetingRisks",
             "DiscreteTimeCompetingRisksModel",
@@ -613,6 +614,7 @@ if TYPE_CHECKING:
     )
     from surpyval.univariate.competing_risks import (
         CompetingRisks,
+        CompetingRisksFrailty,
         CompetingRisksProportionalHazards,
         DiscreteTimeCompetingRisks,
         DiscreteTimeCompetingRisksModel,

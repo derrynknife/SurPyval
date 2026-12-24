@@ -168,6 +168,9 @@ _TAGGED_MODELS: dict[str, str] = {
     "DiscreteTimeRegressionModel": (
         "surpyval.univariate.discrete_time_regression"
     ),
+    "CompetingRisksFrailty": (
+        "surpyval.univariate.competing_risks.regression.shared_frailty"
+    ),
     "DiscreteTimeCompetingRisksModel": (
         "surpyval.univariate.competing_risks.regression.discrete_time_causes"
     ),
