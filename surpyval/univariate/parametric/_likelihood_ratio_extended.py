@@ -237,7 +237,7 @@ _TAILS: dict[str, tuple[tuple[float, Callable, Callable, Callable], ...]] = {
 #: that rounding may take of the likelihood; and how far below the critical
 #: value a crossing is solved for it to be false.
 _LR_TAIL_STEPS = 6
-_LR_TAIL_BACK = 10
+_LR_TAIL_BACK = 40
 _LR_TAIL_GAPS = (-2.0, 0.0, 2.0, 5.0, 8.0)
 _LR_TAIL_LOST = 1e-4
 _LR_TAIL_BELOW = 0.01
