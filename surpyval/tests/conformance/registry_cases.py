@@ -1045,6 +1045,74 @@ def _competing_risks():
             intercept=True,
         )
     )
+
+    def pcrr_interval_data():
+        # The same units and covariate, every third failure found at an
+        # inspection, as in ParametricCompetingRisks[interval].
+        return {**cr_data(True), **pcr_interval_data()}
+
+    def pcrr_interval_from_df(d):
+        df = pd.DataFrame(
+            {
+                "lo": d["x"][:, 0],
+                "hi": d["x"][:, 1],
+                "c": d["c"],
+                "e": d["e"],
+                "n": d["n"],
+                "z0": d["Z"][:, 0],
+            }
+        )
+        return cr.ParametricCompetingRisksRegression.fit_from_df(
+            df,
+            None,
+            Z_cols=["z0"],
+            e_col="e",
+            c_col="c",
+            n_col="n",
+            xl_col="lo",
+            xr_col="hi",
+        )
+
+    out.append(
+        Case(
+            name="ParametricCompetingRisksRegression[interval]",
+            fitters=(),
+            model_class=(
+                "surpyval.univariate.competing_risks"
+                ".ParametricCompetingRisksRegression"
+            ),
+            interface=CAUSES_REGRESSION,
+            data=pcrr_interval_data,
+            fit=_fit(cr.ParametricCompetingRisksRegression),
+            functions=("sf", "ff", "Hf", "hf", "df"),
+            event_functions=("cif",),
+            events=("a", "b"),
+            x=X_CR,
+            Z=Z_CR,
+            rows=("x", "Z", "c", "e", "n"),
+            covariates="Z",
+            paths={"fit_from_df": pcrr_interval_from_df},
+            draw=lambda m, s: m.random(15, Z_CR[:2], random_state=s)[0]["x"],
+            explicit_seed=True,
+            coefficients=lambda m: np.array(
+                [
+                    np.asarray(m.models[k].params, dtype=float)[2:]
+                    for k in m.causes
+                ]
+            ),
+            intercept=True,
+            exclude={
+                "derivatives": "the checks rebuild each cause's own "
+                "likelihood, which the joint fit is not; the joint "
+                "likelihood, its gradient and curvature are checked "
+                "against numerical integration in "
+                "test_parametric_competing_risks_regression_interval",
+                "maximum": "the search there is a cause at a time; the "
+                "joint fit's own maximum is checked in "
+                "test_parametric_competing_risks_regression_interval",
+            },
+        )
+    )
     out.append(
         Case(
             name="FineGray",

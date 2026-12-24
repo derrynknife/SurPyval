@@ -108,6 +108,10 @@ NOT_REACHED = {
         "its causes are fitted together on the intervals, and SEARCHES "
         "has the causes' separate fits"
     ),
+    "ParametricCompetingRisksRegression[interval]": (
+        "its causes are fitted together on the intervals, and SEARCHES "
+        "has the causes' separate fits"
+    ),
 }
 
 #: Case -> what it raises.
