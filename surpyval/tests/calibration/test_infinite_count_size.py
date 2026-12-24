@@ -40,6 +40,7 @@ from surpyval.tests.calibration._montecarlo import (
 #: the release run (.github/calibration_plan.py).
 MODULES = (
     "surpyval/recurrent/renewal/event_counts.py",
+    "surpyval/recurrent/renewal/fit_mixin.py",
     "surpyval/recurrent/renewal/generalized_one_renewal.py",
 )
 
