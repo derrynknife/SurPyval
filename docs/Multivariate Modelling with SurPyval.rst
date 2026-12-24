@@ -1602,6 +1602,145 @@ And a model of a custom family cannot be restored with ``from_dict``, which
 rebuilds a copula from its name and so only knows the built-in families.
 
 
+Copulas with covariates
+-----------------------
+
+Two lives of one unit often share what drives them: a load, a treatment, a
+supplier. Fitted without it, that shared cause looks like dependence between
+the two parts. ``CopulaRegression`` gives each series its own univariate
+regression, proportional hazards, accelerated failure time or proportional
+odds, and joins the two by a copula for the dependence the covariates leave:
+
+.. jupyter-execute::
+
+    import numpy as np
+    from surpyval import WeibullPH, WeibullAFT
+    from surpyval.multivariate import Clayton, CopulaRegression, Frank
+
+    rng = np.random.default_rng(3)
+    N = 400
+    load = rng.normal(size=N)
+    size = rng.binomial(1, 0.5, N)
+    # a pair (u, v) from a Clayton copula with theta = 2
+    e = rng.exponential(size=(N, 2)) / rng.gamma(0.5, 1.0, (N, 1))
+    H = -np.log1p(-((1 + e) ** -0.5))
+    lives = np.column_stack([
+        10 * (H[:, 0] * np.exp(-0.7 * load)) ** (1 / 2.0),
+        15 * (H[:, 1] * np.exp(-0.7 * load - 0.5 * size)) ** (1 / 1.5),
+    ])
+    stop = rng.uniform(5, 40, (N, 1))
+    c_pairs = (lives > stop).astype(int)
+    pairs = np.minimum(lives, stop)
+
+    both = CopulaRegression.fit(
+        pairs,
+        Z=[load[:, None], np.column_stack([load, size])],
+        c=c_pairs,
+        copula=Clayton,
+        margins=[WeibullPH, WeibullPH],
+    )
+    print(both)
+    print(both.parameter_names)
+    print("load on the first:", both.param_cb("margin 0: coef_0"))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert both.maximum == "verified"
+    _lo, _hi = both.param_cb("margin 0: coef_0")
+    assert _lo < 0.7 < _hi
+
+``Z=[Z1, Z2]`` says which covariates act on which series. A covariate the two
+share is given in both, and has a coefficient in each; a series with none has
+``None``, and a distribution (``Weibull``) as its margin. Every coefficient
+means what it means in its univariate regression: here log hazard ratios for
+the part itself, not for parts with the same frailty, as they would be in
+``SharedFrailty``. The regressions and the copula are fitted together by
+maximum likelihood; ``how="IFM"`` fits each regression alone and then the
+dependence, with standard errors that account for the first stage. Any pair of
+censoring codes and truncation windows is taken, as in a copula with no
+covariates. A series that was not observed for a unit is right censored at 0,
+which says nothing of it.
+
+Without the load, the same data look more dependent than they are:
+
+.. jupyter-execute::
+
+    from surpyval import Weibull
+
+    ignored = Clayton.fit(
+        pairs, c=c_pairs, margins=[Weibull, Weibull], how="MLE"
+    )
+    print("Kendall's tau, load in the margins:", round(both.kendall_tau(), 3))
+    print("Kendall's tau, load left out:", round(ignored.kendall_tau(), 3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert ignored.kendall_tau() > both.kendall_tau()
+
+Predictions say what they are of. ``sf``, ``cdf`` and ``pdf`` are of the
+**pair**, given the covariates; ``margins[d]`` is the regression of one
+series, whatever the other does; ``sf_given_failure`` and
+``sf_given_survival`` are of one series **given** the other:
+
+.. jupyter-execute::
+
+    at = [[1.0], [1.0, 0.0]]          # the load is 1, the size 0
+    print("both survive:", both.sf([5, 8], Z=at))
+    print("the first survives:", both.margins[0].sf(5, [1.0]))
+    print("the first survives 5, the second having failed at 8:",
+          both.sf_given_failure([5, 8], given_dim=1, Z=at))
+    print("the first survives 5, the second alive at 8:",
+          both.sf_given_survival([5, 8], given_dim=1, Z=at))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _s = float(np.ravel(both.sf([5, 8], Z=at))[0])
+    _m = float(np.ravel(both.margins[1].sf(8, [1.0, 0.0]))[0])
+    _c = float(np.ravel(both.sf_given_survival([5, 8], given_dim=1, Z=at))[0])
+    assert abs(_s / _m - _c) < 1e-10
+
+The dependence can follow covariates as well (``Z_dependence``). The linear
+predictor gives the family's own parameter through a link that keeps it in
+its range (see :class:`~surpyval.multivariate.parametric.copula.copula_regression.CopulaRegression`):
+the logarithm for the Clayton's ``theta``, none for the Frank's, the inverse
+hyperbolic tangent for the Gaussian's ``rho``:
+
+.. jupyter-execute::
+
+    follows = CopulaRegression.fit(
+        pairs,
+        Z=[load[:, None], np.column_stack([load, size])],
+        c=c_pairs,
+        copula=Clayton,
+        margins=[WeibullPH, WeibullPH],
+        Z_dependence=size[:, None],
+    )
+    print(follows.parameter_names[:2], np.round(follows.params[:2], 3))
+    print("95% bound on the size's effect:", follows.param_cb("dependence: coef_0"))
+    print("Kendall's tau for each size:",
+          follows.kendall_tau(Z_dependence=[[0], [1]]))
+    print("AIC: one dependence %.1f, one for each size %.1f"
+          % (both.aic(), follows.aic()))
+
+Bounds are as for a copula: ``param_cb`` and ``cb`` (on the joint ``sf`` and
+``ff``) by the Wald method, or with ``method="lr"``, ``"bootstrap"`` or
+``"bca"``. The likelihood-ratio bounds need the ``"MLE"`` fit. A copula
+regression takes two series and a family with one parameter: the Student-t, a
+vine and more than two series are refused.
+
+.. note::
+
+    A Clayton, Gumbel, Joe or AMH dependence near independence is near an end
+    of the family's range, and its Wald bound is then not to be trusted: use
+    ``method="lr"``. The Frank and the Gaussian have independence inside
+    their range.
+
 Joint survival without a copula: Dabrowska's estimator
 ------------------------------------------------------
 

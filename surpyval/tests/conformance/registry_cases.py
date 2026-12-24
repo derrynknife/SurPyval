@@ -66,6 +66,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     X_REC,
     X_REG,
     X_UNI,
+    Z_COP,
     Z_CR,
     Z_JF,
     Z_MS,
@@ -76,6 +77,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     campaign_data,
     copula3_censored_data,
     copula3_data,
+    copula_covariate_data,
     copula_data,
     cr_data,
     cure_data,
@@ -2876,6 +2878,63 @@ def _copulas():
     return out
 
 
+def _copula_covariates(d):
+    """The fixture's per-row covariates as ``CopulaRegression`` takes
+    them: the load on the first series, the group on the second."""
+    rest = {k: v for k, v in d.items() if k not in ("load", "group")}
+    load, group = (np.asarray(d[k], dtype=float) for k in ("load", "group"))
+    return rest, load[:, None], group[:, None]
+
+
+def _copula_regression_options(name):
+    """The family, margins and (whether) the dependence's covariates of a
+    ``CopulaRegression`` case."""
+    if name == "CopulaRegression":
+        return {"copula": mv.Clayton, "margins": [sp.WeibullPH] * 2}, False
+    return {
+        "copula": mv.Frank,
+        "margins": [sp.WeibullPH, sp.WeibullAFT],
+    }, True
+
+
+def _copula_regressions():
+    out = []
+    for name in ("CopulaRegression", "CopulaRegression[dependence]"):
+        options, follows = _copula_regression_options(name)
+
+        def fit(d, options=options, follows=follows):
+            rest, first, second = _copula_covariates(d)
+            if follows:
+                rest["Z_dependence"] = first
+            return mv.CopulaRegression.fit(
+                Z=[first, second], **options, **rest
+            )
+
+        call = {"Z": Z_COP}
+        if follows:
+            call["Z_dependence"] = [0.5]
+        out.append(
+            Case(
+                name=name,
+                fitters=("surpyval.multivariate.CopulaRegression",),
+                model_class="surpyval.multivariate.CopulaRegressionModel",
+                interface=BIVARIATE,
+                data=copula_covariate_data,
+                fit=fit,
+                functions=("sf", "cdf", "pdf"),
+                x=X_COP,
+                call_kwargs=call,
+                rows=("x", "n", "load", "group"),
+                draw=lambda m, s, call=call: m.random(
+                    15, **call, random_state=s
+                ),
+                explicit_seed=True,
+                starve=lambda d, fit=fit: fit(_comonotone(d)),
+            )
+        )
+    return out
+
+
 def _dabrowska():
     # Dabrowska's non-parametric joint survival of two lifetimes, on the
     # copula fixture with its second series' longest four lives censored
@@ -5106,6 +5165,7 @@ CASES: list[Case] = (
     + _recurrent()
     + _degradation()
     + _copulas()
+    + _copula_regressions()
     + _copulas_nd()
     + _dabrowska()
     + _vines()
@@ -5232,6 +5292,25 @@ def _copula_df(fitter, **fixed):
     return run
 
 
+def _copula_regression_df(name):
+    options, follows = _copula_regression_options(name)
+
+    def run(d):
+        df, rest = _frame(d, ("x", "n", "load", "group"))
+        if follows:
+            rest["Z_dependence_cols"] = "load"
+        return mv.CopulaRegression.fit_from_df(
+            df,
+            x_cols=_column_names(df, "x"),
+            n_col="n",
+            Z_cols=[["load"], ["group"]],
+            **options,
+            **rest,
+        )
+
+    return run
+
+
 def _df_paths():
     """Case name -> its fit_from_df path, for the cases that had none."""
     paths = {
@@ -5351,6 +5430,8 @@ def _df_paths():
         paths[case_name] = _copula_df(
             getattr(mv, name), margins=[sp.Weibull] * 3, **options
         )
+    for name in ("CopulaRegression", "CopulaRegression[dependence]"):
+        paths[name] = _copula_regression_df(name)
     paths["VineCopula[D=3]"] = _copula_df(
         mv.Vine, margins=[sp.Weibull] * 3, **_VINE
     )
@@ -6658,6 +6739,31 @@ def _copula_bounds(case):
     )
 
 
+def _copula_regression_bounds(case):
+    """The joint sf and ff and each parameter, by every method, and
+    Kendall's tau (carried through from the parameter's)."""
+    at = {k: v for k, v in case.call_kwargs.items() if k == "Z_dependence"}
+    out = [
+        Bound("kendall_tau_cb", kind="summary", query=((),), kwargs=at),
+        Bound("cb", on=("sf",)),
+        Bound("cb", on=("ff",), label="cb[ff]"),
+        _PARAM_CB,
+    ]
+    for how in ("lr", "bootstrap", "bca"):
+        options: dict[str, Any] = {
+            "kwargs": {"method": how, **({} if how == "lr" else _BOOT)},
+            "wald": False,
+            "slow": True,
+        }
+        out += [
+            Bound("cb", on=("sf",), label=f"cb[{how}]", **options),
+            Bound(
+                "param_cb", kind="param", label=f"param_cb[{how}]", **options
+            ),
+        ]
+    return tuple(out)
+
+
 # The case bootstrap of a non-parametric joint survival, on the joint sf
 # and CDF and on Kendall's tau from the estimate
 _BIVARIATE_NP_BOOT = (
@@ -7860,6 +7966,8 @@ def _bounds(case):
         )
     if cls == "CopulaModel":
         return _copula_bounds(case)
+    if cls == "CopulaRegressionModel":
+        return _copula_regression_bounds(case)
     return ()
 
 
@@ -8012,6 +8120,10 @@ def _estimators(case):
         return {"how": ("IFM",)}, {}, None
     if case.model_class == "surpyval.multivariate.CopulaModel":
         return {"how": ("IFM", "MLE")}, {}, _copula_sample
+    if case.model_class.endswith(".CopulaRegressionModel"):
+        # (the two are compared on simulated data in
+        # multivariate/test_copula_regression.py)
+        return {"how": ("MLE", "IFM")}, {}, None
     if name == "DegradationAnalysis[linear]":
         est = {
             "how": ("MLE", "MPS", "MSE", "MPP"),

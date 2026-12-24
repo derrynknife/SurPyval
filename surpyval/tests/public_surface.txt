@@ -442,6 +442,8 @@ surpyval.multivariate.BivariateNonParametric
 surpyval.multivariate.Clayton
 surpyval.multivariate.Copula
 surpyval.multivariate.CopulaModel
+surpyval.multivariate.CopulaRegression
+surpyval.multivariate.CopulaRegressionModel
 surpyval.multivariate.Dabrowska
 surpyval.multivariate.Frank
 surpyval.multivariate.Gaussian

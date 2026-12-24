@@ -183,6 +183,7 @@ model exist:
 | Model | dim | recurrence | events | states | covariates | time | estimation |
 |-------|-----|-----------|--------|--------|------------|------|------------|
 | Bivariate copulas (Gaussian, Student-t, Clayton, Frank, Gumbel, Joe, AMH) | multivariate | single_event | single | terminal | none | continuous | parametric |
+| CopulaRegression (two series; PH, AFT or PO margins joined by a one-parameter copula, whose parameter can follow covariates) | multivariate | single_event | single | terminal | with | continuous | parametric |
 | Gaussian and Student-t copulas of three or more series (a correlation matrix; censored and truncated rows) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
 | Clayton, Gumbel, Frank and Joe copulas of three to ten series (exchangeable: one parameter for every pair, positive dependence; any censoring and truncation in closed form) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
 | Vine copulas (C- and D-vines of bivariate pair-copulas; censoring in any series: in closed form at the vine's ends, by quadrature elsewhere, a row with up to two censored series away from the ends) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
@@ -239,7 +240,7 @@ Cells of the axes with nothing built yet, or only part:
 | Gap | Cell |
 |-----|------|
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t, exchangeable Archimedean and C-/D-vines: vines with rows censored in more than two series away from the ends or with truncation, nested Archimedean, a survival (180-degree) version of the Archimedean | multivariate, more than two series |
-| Copulas with covariates, on the margins or on the dependence | multivariate / single_event / with |
+| Copulas with covariates for more than two series, vines, the Student-t copula or semi-parametric margins, and bounds on one life given the other's (`CopulaRegression` takes two series with PH, AFT or PO margins) | multivariate / single_event / with |
 | The joint survival of two lifetimes with no copula chosen, for data beyond right censoring (`Dabrowska` takes right censoring only) | multivariate / single_event / none / nonparametric |
 | Frailty with competing risks or multi-state models: a random effect shared across the causes or the transitions | multivariate (clustered) / competing or multi_state / with |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |

@@ -1336,6 +1336,7 @@ FAMILY = {
     "ParametricPanelMultiStateRegression": "multistate / competing risks",
     "BivariateNonParametric": "copulas / multivariate",
     "CopulaModel": "copulas / multivariate",
+    "CopulaRegressionModel": "copulas / multivariate",
     "DegradationModel": "degradation",
     "DestructiveDegradationModel": "degradation",
     "GammaProcessModel": "degradation",
@@ -2430,6 +2431,13 @@ _cov(
     (_PARAM, _SF),
     "wald",
     "test_coverage_copula_nd.py::test_copula_of_three_series_bound_coverage",
+)
+_cov(
+    ("CopulaRegression", "CopulaRegression[dependence]"),
+    (_PARAM, _SF),
+    "wald",
+    "test_coverage_copula_regression.py::"
+    "test_copula_regression_bound_coverage",
 )
 _cov(
     "VineCopula[D=3,censored]",

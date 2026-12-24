@@ -1825,6 +1825,9 @@ what to use.
      - Refuse (margins fitted first and held, a two-stage
        pseudo-likelihood), naming ``fit`` and each margin's own
        ``fit_bayes``.
+   * - ``CopulaRegression``
+     - Refuses (no Bayesian target is written for its joint likelihood),
+       naming ``fit`` and its bounds, and each margin's own ``fit_bayes``.
    * - The joint models (``WeibullJointPH``, ``WeibullJointAFT``,
        ``JointFrailty``)
      - Refuse (random effects integrated for every unit), naming

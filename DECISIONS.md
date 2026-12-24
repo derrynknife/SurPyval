@@ -55,6 +55,16 @@ Design decisions made while working on the open issues, with the reason for each
 | A maximum likelihood fit of `ChangePoint` with `tau` given looks at a coarse grid of the base curve's shapes and of `ratio`, each at its best amplitude (`best_on_grid`), and is run again from the best of them where that is more likely by 1e-6 than the fit. | proposed | The search starts from no change, and the likelihood can have two peaks. On 846 simulated samples 20 fits move, each to a greater likelihood (12 of them from minus infinity or nan), and 17 samples refused as showing no growth have a fit; 659 fits are the same to the last bit. With the amplitude in closed form the grid takes 10 to 20 ms. A fit that is not beaten by the grid keeps every bit; a higher peak that the grid does not show is still missed, by 0.2 or more in log-likelihood on some samples. | done |
 | A search of an intensity model's likelihood that ends at a likelihood of 0, or more than 1e-6 below its own start, is run again from the start itself (`NHPPFitter`). | proposed | The search starts from the least-squares curve, which can level off before the last failures: they cannot happen under it, the likelihood is 0 all around, and that curve was returned. It can also lead away from the higher peak that the grid found: that peak was lost again on 10 of 1,740 fits of a review. A search that ends no lower than its start does not take this path. | done |
 
+### Copulas with covariates: `CopulaRegression` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A class of its own, not `Z=` on the copulas' `fit`. | proposed | The margins are regressions and every prediction needs covariates; the existing fits stay bit-identical. | done, to be confirmed |
+| `Z=[Z1, Z2]`, one table per series; a shared covariate is given twice, and one bare table is refused. | proposed | It says which covariate acts on which series. | done, to be confirmed |
+| The dependence's link is on the family's own parameter, not on Kendall's tau. | proposed | It keeps the parameter in range; for Clayton and Gumbel it is a logit link on tau. | done, to be confirmed |
+| `how="MLE"` is the default (the plain copulas default to IFM). IFM has Godambe standard errors and no `lr` bound. | proposed | The joint maximum gives every bound. | done, to be confirmed |
+| A series not observed for a unit is given as right censored at 0. | proposed | It carries no information, and needs no new code. | done, to be confirmed |
+
 ### Panel counts by failure mode (24 Dec 2026)
 
 | Decision | By | Reason | Status |

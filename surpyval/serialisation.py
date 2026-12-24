@@ -237,6 +237,10 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
         "surpyval.multivariate.parametric.copula.copula_model",
         "CopulaModel",
     ),
+    "copula-regression": (
+        "surpyval.multivariate.parametric.copula.copula_regression_model",
+        "CopulaRegressionModel",
+    ),
     "bivariate-non-parametric": (
         "surpyval.multivariate.nonparametric.dabrowska",
         "BivariateNonParametric",

@@ -32,6 +32,7 @@ NOT_SAVED = {
         "results": _SEARCH,
     },
     "CopulaModel": {"data": _DATA},
+    "CopulaRegressionModel": {"data": _DATA, "Z": _DATA},
     "DistributionalRegressionModel": {"data": _DATA, "res": _SEARCH},
     "EquivalenceModel": {"data": _DATA},
     "FineGrayModel": {"res": _SEARCH},

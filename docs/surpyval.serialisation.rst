@@ -239,12 +239,13 @@ Keys in every dictionary
    * - ``model`` or ``parameterization``
      - Which class wrote it, so that :func:`~surpyval.serialisation.from_dict`
        can choose the reader. Most classes write ``"model"``, set to the
-       class name. Five write ``"parameterization"`` instead:
+       class name. Six write ``"parameterization"`` instead:
        ``"parametric"`` (``Parametric``), ``"non-parametric"``
        (``NonParametric``, whose ``"model"`` holds the estimator,
        ``"Kaplan-Meier"`` for example), ``"parametric-regression"``
        (``ParametricRegressionModel``), ``"copula"``
-       (``CopulaModel``) and ``"bivariate-non-parametric"``
+       (``CopulaModel``), ``"copula-regression"``
+       (``CopulaRegressionModel``) and ``"bivariate-non-parametric"``
        (``BivariateNonParametric``). A few classes write both; ``"model"`` then
        decides.
 
@@ -624,6 +625,10 @@ with its own ``schema``.
      - ``"parameterization": "copula"``
      - ``copula``, ``params``, ``how``, ``margins``, ``maximum``
      - ``rotation``, ``_neg_ll``, ``ic_n``, ``k``, ``covariance``
+   * - ``CopulaRegressionModel``
+     - ``"parameterization": "copula-regression"``
+     - ``copula``, ``dependence``, ``how``, ``margins``, ``maximum``
+     - ``rotation``, ``dependence_names``, ``_neg_ll``, ``ic_n``, ``k``, ``covariance``
    * - ``BivariateNonParametric``
      - ``"parameterization": "bivariate-non-parametric"``
      - ``estimator``, ``x``, ``c``, ``n``
