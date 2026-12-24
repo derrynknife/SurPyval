@@ -1165,6 +1165,15 @@ v0.35 (unreleased)
   is infinite where the data set no limit. A number given as a Python number
   always gets a ``numpy.float64`` back; some families gave a ``float``, or an
   array without dimensions.
+- **Bayesian fits with a limited share (``lfp``) or zero inflation (``zi``) to
+  truncated or interval-censored data keep the digits of a window far in a tail
+  (#2043).** There its likelihood had lost digits, or was infinite. It concerns
+  parameter values far from the data; ordinary fits do not change.
+- **Limited-failure and zero-inflated models (``lfp=True``, ``zi=True``) on
+  truncated data: the likelihood is no longer infinite far from the data
+  (#2043).** A likelihood-ratio bound could be much too wide, a good fit could
+  be said to have no finite maximum, and the bounds could take many times
+  longer.
 - **A vine is no longer called "verified" below its maximum with a pair at
   independence (#2043).** Whether it was depended on the processor: in one
   example the log-likelihood was 0.24 too low.
