@@ -17,6 +17,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize_scalar
+from scipy.special import xlog1py, xlogy
 from scipy.stats import chi2
 
 import surpyval as sp
@@ -442,3 +443,237 @@ def test_no_offset_between_those_looked_at_goes_further(name):
                 near = 1e-5 * min(high - low, 1e9)
                 assert low <= np.nanmin(found) + near, (kind, at)
                 assert high >= np.nanmax(found) - near, (kind, at)
+
+
+# ---------------------------------------------------------------------------
+# With zeros beside the lives (zi=True). Where every window opens after 0, or
+# there is none, the likelihood is that of the share of zeros times that of
+# the lives, and the searches stopped in silence as they did without: the
+# median of ONE at -750 and its cumulative hazard at 36 (#2043).
+
+#: Lives early enough that some can fail before 0, some with no entry time
+EARLY = dict(
+    x=[0.31, 0.52, 0.9, 1.3, 1.31, 2.2, 2.9, 3.4, 5.1, 5.6, 7.7, 12.4],
+    c=[0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+    tl=[-INF, 0.2, -INF, 0.7, 0.2, 1.9, -INF, 0.4, 0.4, 3.0, 2.0, 0.2],
+)
+LATE = dict(
+    x=[20.63, 20.9, 21.4, 22.2, 23.1, 24.0, 26.2, 28.9, 31.0, 33.5],
+    tl=[20.6] * 10,
+    tr=[36.1] * 10,
+)
+ZEROS = {
+    "no zeros": (CASES["one entry time"], 0),
+    "zeros, and every life entered late": (ENTRIES, 4),
+    "zeros and a window": (WINDOW, 2),
+    "zeros, and lives with no entry time": (EARLY, 3),
+    "room next to a share of 1 alone": (LATE, 4),
+}
+
+
+def _fit_with_zeros(name, **ask):
+    case, zeros = ZEROS[name]
+    n = len(case["x"])
+    c, tr = case.get("c", [0] * n), case.get("tr", [INF] * n)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.Exponential.fit(
+            [*case["x"], *[0.0] * zeros],
+            c=[*c, *[0] * zeros],
+            tl=[*case["tl"], *[-INF] * zeros],
+            tr=[*tr, *[INF] * zeros],
+            offset=True,
+            zi=True,
+            **ask,
+        )
+
+
+def _scan(name, alpha_ci, times):
+    """Points of the region (offsets, rates, shares), a grid of them with
+    one offset very far below the lives, and whether the share goes to 1."""
+    case, zeros = ZEROS[name]
+    x, tl = np.array(case["x"]), np.array(case["tl"])
+    c = np.array(case.get("c", np.zeros(x.size)))
+    tr = np.array(case.get("tr", np.full(x.size, INF)))
+    whole = int((np.isinf(tl) & np.isinf(tr)).sum())
+    top, size = x[c == 0].min(), np.ptp(x)
+    kinks = [t for t in [*tl[np.isfinite(tl)], *times] if t < top]
+    g = top - size * np.r_[0, np.geomspace(1e-5, 3, 80)]
+    g = np.unique([*g, *kinks, *(np.array(kinks) - 1e-9), top - 1e9 * size])
+    r = np.geomspace(1e-3, 60, 900) / size
+    a = np.maximum(tl, g[:, None])[:, None, :]
+    rate = r[:, None]
+    # (the survival from each life's start, and its window's)
+    log_f = np.log(rate) - rate * (x - a)
+    with np.errstate(divide="ignore"):
+        past = np.exp(-rate * (tr - a))
+        log_s = np.log(np.exp(-rate * np.maximum(x - a, 0.0)) - past)
+    lives = np.where(c == 0, log_f, log_s) - np.log1p(-past)
+    lives = lives.sum(axis=2)
+    drop = chi2.ppf(1 - alpha_ci, 1) / 2
+
+    def of_share(f0):
+        return xlogy(zeros, f0) + xlog1py(whole, -f0)
+
+    # The greatest likelihood, not that of the grid: with the best rate at
+    # the best of the offsets, and the share that failed at 0 (all of them,
+    # where the windows say nothing of the others)
+    best = of_share(zeros / (zeros + whole) if zeros + whole else 0.0)
+    best += -min(
+        minimize_scalar(
+            lambda u, at=at: -_log_lik(case, at, np.exp(u)),
+            bounds=(-9, 2),
+            method="bounded",
+            options={"xatol": 1e-10},
+        ).fun
+        for at in g[np.argsort(-lives.max(axis=1))[:3]]
+    )
+    f0 = np.linspace(0, 1, 100_001)[1:-1]
+    f0 = f0[of_share(f0) >= best - lives.max() - drop]
+    f0 = np.linspace(f0[0], f0[-1], 121)
+    share = of_share(f0)
+    points = []
+    for f, height in zip(f0, share):
+        i, j = np.nonzero(lives + height >= best - drop)
+        points.append(np.c_[g[i], r[j], np.full(i.size, f)])
+    return np.concatenate(points).T, not whole
+
+
+def _with_zeros(kind, at, g, r, f0):
+    """The function of the model, zeros and all (from 0 on)."""
+    alive = 1 - f0
+    if kind == "mean":
+        return alive * (g + 1 / r)
+    if kind == "f0":
+        return f0
+    if kind == "quantile":
+        # The share failed before 0, then the zeros, then the rest
+        early = alive * -np.expm1(-r * np.maximum(-g, 0))
+        before = g - np.log1p(-np.minimum(at / alive, 1 - 1e-16)) / r
+        after = np.clip((at - f0) / alive, 0, None)
+        after = g - np.log1p(-after) / r
+        return np.where(
+            at > early + f0, after, np.where(at < early, before, 0.0)
+        )
+    H = r * np.maximum(at - g, 0)
+    if kind in ("hf", "mrl"):
+        return r * (at >= g) if kind == "hf" else np.maximum(g - at, 0) + 1 / r
+    return {
+        "sf": alive * np.exp(-H),
+        "ff": 1 - alive * np.exp(-H),
+        "Hf": H - np.log(alive),
+        "df": alive * r * np.exp(-H) * (at >= g),
+    }[kind]
+
+
+def _ask_with_zeros(model, kind, at, **ask):
+    if kind == "f0":
+        return np.ravel(model.param_cb("f0", method="lr", **ask))
+    return _ask(model, kind, at, **ask)
+
+
+@pytest.mark.parametrize(
+    "name, alpha_ci", list(zip(list(ZEROS)[:4], (0.05, 0.2, 0.05, 0.2)))
+)
+def test_every_bound_with_zeros_is_an_end_of_the_region(name, alpha_ci):
+    model = _fit_with_zeros(name)
+    x = np.array(ZEROS[name][0]["x"])
+    early, late = times = [0.8 * x.min(), float(np.median(x))]
+    (g, r, f0), to_one = _scan(name, alpha_ci, times)
+    asked = [("sf", early), ("Hf", late), ("df", early), ("hf", early)]
+    if name in ("no zeros", "zeros and a window"):
+        asked = [("ff", late), ("df", late), ("mrl", early)]
+    asked += [(kind, None) for kind in ("f0", "mean")]
+    asked += [("quantile", p) for p in (0.05, 0.5)]
+    for kind, at in asked:
+        values = _with_zeros(kind, at, g, r, f0)
+        low, high = values.min(), values.max()
+        if low < -1e6 * np.ptp(x):
+            low = -INF
+        if kind in ("Hf", "ff") and (to_one or high > 1e5):
+            high = {"Hf": INF, "ff": 1.0}[kind]
+        if kind in ("mean", "mrl", "quantile") and high > 100 * np.ptp(x):
+            high = INF  # (the least rate looked at: a window allows 0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            found = _ask_with_zeros(model, kind, at, alpha_ci=alpha_ci)
+        size = np.ptp(x) if kind in ("mean", "quantile") else 0.0
+        near = 0.02 * max(size, abs(high) if np.isfinite(high) else 1.0)
+        # No point of the region is past the bound, and one is next to it
+        say = f"{kind} {at}: {found}, for {low}, {high}"
+        assert found[0] <= low + 1e-9 and found[1] >= high - 1e-9, say
+        if np.isfinite(low):
+            assert found[0] >= low - near, say
+        if np.isfinite(high):
+            assert found[1] <= high + near, say
+
+
+def test_the_ends_with_zeros_that_were_wrong_in_silence():
+    model = _fit_with_zeros("no zeros")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        low, high = _ask(model, "quantile", 0.5)
+        assert low == -INF and high == pytest.approx(35.105018, rel=1e-6)
+        low, high = _ask(model, "mean", None)
+        assert low == -INF and high == pytest.approx(41.786622, rel=1e-6)
+        low, high = _ask(model, "Hf", 25.0)
+        assert low == pytest.approx(0.229074, rel=1e-5) and high == INF
+        # Nothing says how many zeros there were before the lives entered
+        assert _ask_with_zeros(model, "f0", None).tolist() == [0.0, 1.0]
+        model = _fit_with_zeros("zeros, and every life entered late")
+        found = _ask_with_zeros(model, "f0", None)
+    # (its lower end was nan) Four zeros, each seen: f0 ** 4 is their
+    # likelihood, and the lives have no part in it
+    assert found[1] == 1.0
+    assert found[0] == pytest.approx(np.exp(-chi2.ppf(0.95, 1) / 8), rel=1e-9)
+
+
+def test_a_share_that_only_a_few_values_leave_room_for():
+    # With every life entered late the likelihood is highest at a share of 1.
+    # Only next to it do the lives have enough of the level left to reach an
+    # offset below the time asked for: the density's upper end was 0
+    name = "room next to a share of 1 alone"
+    model = _fit_with_zeros(name)
+    (g, r, f0), _ = _scan(name, 0.05, [18.0])
+    most = _with_zeros("df", 18.0, g, r, f0).max()
+    assert most > 0
+    assert _ask(model, "df", 18.0)[1] >= most
+
+
+def test_a_held_share_of_zeros():
+    name = "zeros, and lives with no entry time"
+    model = _fit_with_zeros(name, fixed={"f0": 0.2})
+    plain = _fit(EARLY)
+    for kind, at in (("gamma", None), ("failure_rate", None), ("hf", 2.0)):
+        assert _ask(model, kind, at) == pytest.approx(
+            _ask(plain, kind, at), rel=1e-7
+        )
+    both = 0.8 * _ask(plain, "sf", 2.0)
+    assert _ask(model, "sf", 2.0) == pytest.approx(both, rel=1e-7)
+
+
+def test_zeros_that_do_not_part_from_the_lives_keep_the_searches():
+    from surpyval.univariate.parametric.distributions import (
+        _exponential_region as own,
+    )
+
+    x, tl = [*EARLY["x"], 0, 0], [*EARLY["tl"], -INF, -INF]
+    c = [*EARLY["c"], 0, 0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fits = {
+            # A window that opens at 0 or before holds the zeros' mass
+            "window": dict(x=x, c=c, tl=[*tl[:-1], -1.0]),
+            # So does a life known only to have failed by a time
+            "by a time": dict(x=x, c=[-1, *c[1:]], tl=tl),
+            "hazard ratio": dict(x=x, c=c, tl=tl, hr=2.0),
+        }
+        for why, data in fits.items():
+            model = sp.Exponential.fit(offset=True, zi=True, **data)
+            assert own.offset_region(model) is None, why
+    model = _fit_with_zeros("zeros, and lives with no entry time")
+    region = own.offset_region(model)
+    assert isinstance(region, own.ZeroInflatedRegion)
+    # Before 0, where the zeros are still to come, and at 0 for the density
+    assert region.bounds("sf", -0.1, 1.92) is None
+    assert region.bounds("df", 0.0, 1.92) is None
