@@ -253,10 +253,12 @@ def test_a_residual_life_bound_from_shapes_near_1():
     # A zero-inflated model's mass at 0 is behind a survivor to t
     x = np.concatenate([model.data["x"], np.zeros(3)])
     inflated = sp.LogLogistic.fit(x, zi=True)
+    # (at a shape of 1.0005 the mean magnifies the end's last digits 2000
+    # times: 1e-5 apart on a processor without AVX-512, on Python 3.11)
     np.testing.assert_allclose(
         no_warnings(inflated.mrl_cb, 2.0, method="lr"),
         [lower, upper],
-        rtol=1e-6,
+        rtol=1e-4,
     )
 
 
