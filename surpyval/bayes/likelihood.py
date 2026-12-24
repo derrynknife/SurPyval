@@ -24,12 +24,11 @@ from surpyval.utils.surpyval_data import SurpyvalData
 
 # The largest number of (point, row) evaluations held at once.
 _CHUNK = 2_000_000
-#: The part of its upper end below which a window's probability, taken as a
-#: difference on a model with a limited share or zero inflation, has lost
-#: about half of its digits, and is taken from the logs instead.
+#: The share of the units that can fail below which a window in the upper
+#: tail, a difference of two CDFs near 1, is taken from the survival function
+#: on a model with a limited share or zero inflation, as the fitters take it
+#: (``ParametricFitter._window_log_probs``).
 FEW_DIGITS = 1e-7
-#: The smallest normal double: a probability below it has lost digits too.
-TINY = float(np.finfo(float).tiny)
 
 
 def _log1mexp(d: npt.NDArray) -> npt.NDArray:
@@ -264,54 +263,37 @@ class LogLikelihood:
                     0.0,
                 )
                 window = np.maximum(upper - lower, 0.0)
-                few = window < np.maximum(FEW_DIGITS * upper, TINY)
-                terms = np.log(np.where(few, 1.0, window))
+                terms = np.log(window)
+                mass = f0 * (xl[None, :] > 0)
+                few = (
+                    (window < FEW_DIGITS * (p - f0))
+                    & lo_eval
+                    & hi_finite
+                    & ((mass > 0) | (xr[None, :] < 0) | (f0 == 0))
+                    & (lower - mass > 0.5 * (p - f0))
+                )
                 if few.any():
                     i, j = np.nonzero(few)
-                    lo, hi = lo_eval[i, j], hi_finite[0, j]
-                    log_f = self._log_windows(
-                        l_safe[i, j],
-                        r_safe[i, j],
-                        lo,
-                        hi,
-                        [v[i, 0] for v in dp],
-                    )
-                    share = p[i, 0] - f0[i, 0]
-                    # what the window holds beside the share that fails in
-                    # it: the units failed at 0, and those that never fail
-                    rest = f0[i, 0] * (~(xl[j] > 0) & (~hi | (xr[j] >= 0)))
-                    rest = rest + (1 - p[i, 0]) * ~hi
-                    terms[i, j] = np.where(
-                        rest == 0,
-                        np.log(share) + log_f,
-                        np.log(rest + share * np.exp(log_f)),
+                    at = [v[i, 0] for v in dp]
+                    log_sl = dist.log_sf(l_safe[i, j], *at)
+                    log_sr = dist.log_sf(r_safe[i, j], *at)
+                    terms[i, j] = (
+                        np.log((p - f0)[i, 0])
+                        + log_sl
+                        + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
                     )
             else:
-                terms = self._log_windows(
-                    l_safe, r_safe, lo_eval, hi_finite, dp
-                )
+                log_sl = np.where(lo_eval, dist.log_sf(l_safe, *dp), 0.0)
+                log_sr = np.where(hi_finite, dist.log_sf(r_safe, *dp), -np.inf)
+                log_fl = np.where(lo_eval, dist.log_ff(l_safe, *dp), -np.inf)
+                log_fr = np.where(hi_finite, dist.log_ff(r_safe, *dp), 0.0)
+                # upper tail: log S(l) + log(1 - S(r)/S(l))
+                tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
+                # elsewhere: log F(r) + log(1 - F(l)/F(r))
+                body = log_fr + _log1mexp(np.maximum(log_fr - log_fl, 0.0))
+                use_tail = lo_eval & (log_sl < np.log(0.5))
+                terms = np.where(use_tail, tail, body)
         return terms
-
-    def _log_windows(
-        self,
-        xl: npt.NDArray,
-        xr: npt.NDArray,
-        lo: npt.NDArray,
-        hi: npt.NDArray,
-        dp: list,
-    ) -> npt.NDArray:
-        """``log(F(xr) - F(xl))`` of the distribution alone, right in both
-        tails: ``lo`` and ``hi`` say which ends there are."""
-        dist = self.dist
-        log_sl = np.where(lo, dist.log_sf(xl, *dp), 0.0)
-        log_sr = np.where(hi, dist.log_sf(xr, *dp), -np.inf)
-        log_fl = np.where(lo, dist.log_ff(xl, *dp), -np.inf)
-        log_fr = np.where(hi, dist.log_ff(xr, *dp), 0.0)
-        # upper tail: log S(l) + log(1 - S(r)/S(l))
-        tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
-        # elsewhere: log F(r) + log(1 - F(l)/F(r))
-        body = log_fr + _log1mexp(np.maximum(log_fr - log_fl, 0.0))
-        return np.where(lo & (log_sl < np.log(0.5)), tail, body)
 
     def _inside(self, xl: npt.NDArray, xr: npt.NDArray, gamma: Any) -> Any:
         """A point inside the support, per parameter point."""

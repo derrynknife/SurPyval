@@ -44,7 +44,6 @@ from autograd.tracer import getval
 
 from surpyval.bayes.likelihood import (
     FEW_DIGITS,
-    TINY,
     model_parameter_names,
 )
 from surpyval.bayes.transforms import Transform
@@ -320,79 +319,23 @@ class LeanLikelihood:
             0.0,
         )
         window = anp.maximum(upper - lower, 0.0)
-        few = getval(window) < np.maximum(FEW_DIGITS * getval(upper), TINY)
+        share = p - f0
+        mass = getval(f0) * (w.xl > 0)
+        few = (
+            (getval(window) < FEW_DIGITS * getval(share))
+            & lo_eval
+            & w.hi_finite
+            & ((mass > 0) | (w.xr < 0) | (getval(f0) == 0))
+            & (getval(lower) - mass > 0.5 * getval(share))
+        )
         if not few.any():
             return _sum(anp.log(window), w.n)
         out = _sum(anp.log(anp.where(few, 1.0, window)), w.n)
-        # these from the logs, right in both tails: the share that fails in
-        # the window, beside the units failed at 0 and those that never fail
-        share = p - f0
-        at_0 = ~(w.xl > 0) & (~w.hi_finite | (w.xr >= 0))
-        for idx, log_f in self._log_windows(
-            np.flatnonzero(few), l_safe, r_safe, lo_eval, w.hi_finite, dp
-        ):
-            rest = f0 * at_0[idx] + (1 - p) * ~w.hi_finite[idx]
-            none = getval(rest) == 0
-            for some, alone in ((none, True), (~none, False)):
-                k = np.flatnonzero(some)
-                if not k.size:
-                    continue
-                if alone:
-                    term = anp.log(share) + log_f[k]
-                else:
-                    term = anp.log(rest[k] + share * anp.exp(log_f[k]))
-                out = out + _sum(term, w.n[idx[k]])
-        return out
-
-    def _log_windows(
-        self,
-        rows: npt.NDArray,
-        xl: Any,
-        xr: Any,
-        lo: npt.NDArray,
-        hi: npt.NDArray,
-        dp: list,
-    ) -> list:
-        """``log(F(xr) - F(xl))`` of the distribution alone at ``rows``, in
-        groups by the ends they have (``lo``, ``hi``) and the tail they are
-        in: ``(rows, values)`` of each, so that no gradient passes through
-        a form that is not used."""
-        dist = self.dist
-        tail = np.zeros(lo.shape, dtype=bool)
-        both = rows[lo[rows]]
-        if both.size:
-            at = dist.log_sf(getval(xl)[both], *[getval(v) for v in dp])
-            tail[both] = at < np.log(0.5)
-        out = []
-        for up, low, high in (
-            (True, True, True),
-            (True, True, False),
-            (False, True, True),
-            (False, True, False),
-            (False, False, True),
-        ):
-            idx = rows[
-                (tail[rows] == up) & (lo[rows] == low) & (hi[rows] == high)
-            ]
-            if not idx.size:
-                continue
-            log_f = dist.log_sf if up else dist.log_ff
-            if low:
-                log_l = log_f(xl[idx], *dp)
-            if high:
-                log_r = log_f(xr[idx], *dp)
-            if up and high:
-                value = log_l + _log1mexp(anp.maximum(log_l - log_r, 0.0))
-            elif up:
-                value = log_l
-            elif low and high:
-                value = log_r + _log1mexp(anp.maximum(log_r - log_l, 0.0))
-            elif low:
-                value = _log1mexp(anp.maximum(-log_l, 0.0))
-            else:
-                value = log_r
-            out.append((idx, value))
-        return out
+        idx = np.flatnonzero(few)
+        log_sl = dist.log_sf(l_safe[idx], *dp)
+        log_sr = dist.log_sf(r_safe[idx], *dp)
+        term = log_sl + _log1mexp(anp.maximum(log_sl - log_sr, 0.0))
+        return out + _sum(anp.log(share) + term, w.n[idx])
 
     def __call__(self, params: Any) -> Any:
         dp, gamma, p, f0 = self._split(params)
