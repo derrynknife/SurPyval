@@ -715,6 +715,36 @@ class ReductionCount:
             lo, hi = np.where(short, mid, lo), np.where(short, hi, mid)
         return np.exp(hi)
 
+    def _fall(self) -> float:
+        """How far ``log rate`` falls to the horizon from the time by which
+        a first failure has a chance of 1e-5, if it falls from the very
+        start (a power law, infinite at 0); 0 for any other."""
+        total = float(self.cif(np.array([self.horizon]))[0])
+        early = self._times_at(np.array([1e-5, 1e-2]) * min(total, 1.0))
+        with np.errstate(divide="ignore"):
+            start, soon, end = np.log(self.rate(np.r_[early, self.horizon]))
+        if not start - soon > 1.0:
+            return 0.0
+        return float(np.clip(start - end, 0.0, 18.0))
+
+    def _scale(self, u: np.ndarray) -> tuple:
+        """``y`` at the points ``u`` of [0, 1], its derivative, and the way
+        back from ``y`` to ``u``.
+
+        Under a baseline that is infinite at 0 the systems that go dormant
+        about the horizon have, early on, a ``y`` as small as the ratio of
+        the intensity at the horizon to that then: the points are spread
+        evenly in ``log y`` over that range. Under any other they are
+        crowded at both ends of [0, 1] alone."""
+        fall = self._fall()
+        if fall == 0.0:
+            return u, np.ones(u.size), lambda y: y
+        top = np.expm1(fall)
+        y = np.expm1(fall * u) / top
+        y[-1] = 1.0
+        per_u = fall * np.exp(fall * u) / top
+        return y, per_u, lambda y: np.log1p(y * top) / fall
+
     def base_grid(self, h: float) -> np.ndarray:
         """Steps of about ``h`` in ``log L`` up to ``L = 1`` and in ``2
         sqrt(L)`` past it (a later step moves ``y`` less), none of them
@@ -747,11 +777,11 @@ class ReductionCount:
         expected count, and the count's rate per unit of the former."""
         if times.size > self.max_steps:
             raise NotResolved
-        y = 0.5 * (1.0 - np.cos(np.pi * np.arange(n) / (n - 1)))
-        jump = (1.0 - y)[:, None] * (
-            _lagrange(y, y + rho * (1.0 - y)) - np.eye(n)
-        )
-        drift = y[:, None] * _differentiation(y)
+        u = 0.5 * (1.0 - np.cos(np.pi * np.arange(n) / (n - 1)))
+        y, per_u, to_u = self._scale(u)
+        after = np.clip(to_u(y + rho * (1.0 - y)), 0.0, 1.0)
+        jump = (1.0 - y)[:, None] * (_lagrange(u, after) - np.eye(n))
+        drift = (y / per_u)[:, None] * _differentiation(u)
         cif = self.cif(times)
         with np.errstate(divide="ignore"):
             log_rate = np.log(self.rate(times))

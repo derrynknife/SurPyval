@@ -5,6 +5,7 @@ solvers of the other models are tested in ``test_repair_counts.py``."""
 
 import warnings
 from itertools import permutations
+from typing import Any
 
 import numpy as np
 import pytest
@@ -330,17 +331,21 @@ def test_below_zero_is_exact_before_the_events_can_pile_up():
         model.mcf(5.5, method="exact")
 
 
+#: (the fitters are instances, which mypy reads as their classes)
+_GRP: Any = GeneralizedRenewal
+_ARA: Any = ARA
+_ARI: Any = ARI
 REPAIRS = {
-    "Kijima I": GeneralizedRenewal.from_params([10.0, 2.0], 0.4),
-    "Kijima II": GeneralizedRenewal.from_params([10.0, 2.0], 0.4, "ii"),
-    "ARA 1": ARA.from_params([10.0, 2.0], 0.4),
-    "ARA inf": ARA.from_params([10.0, 2.0], 0.4, m=np.inf),
-    "ARI 1": ARI.from_params([10.0, 2.0], 0.4),
-    "ARI inf": ARI.from_params([10.0, 2.0], 0.4, m=np.inf),
+    "Kijima I": _GRP.from_params([10.0, 2.0], 0.4),
+    "Kijima II": _GRP.from_params([10.0, 2.0], 0.4, "ii"),
+    "ARA 1": _ARA.from_params([10.0, 2.0], 0.4),
+    "ARA inf": _ARA.from_params([10.0, 2.0], 0.4, m=np.inf),
+    "ARI 1": _ARI.from_params([10.0, 2.0], 0.4),
+    "ARI inf": _ARI.from_params([10.0, 2.0], 0.4, m=np.inf),
 }
 FINITE_MEMORY = {
-    "ARA 2": ARA.from_params([10.0, 2.0], 0.4, m=2),
-    "ARI 3": ARI.from_params([10.0, 2.0], 0.4, m=3),
+    "ARA 2": _ARA.from_params([10.0, 2.0], 0.4, m=2),
+    "ARI 3": _ARI.from_params([10.0, 2.0], 0.4, m=3),
 }
 
 

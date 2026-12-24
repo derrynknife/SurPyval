@@ -1,6 +1,8 @@
 """The solvers behind the calculated expected count of the imperfect-repair
 models (``recurrent/renewal/_repair_counts.py``)."""
 
+from typing import Any
+
 import numpy as np
 import pytest
 from scipy.stats import poisson
@@ -18,7 +20,10 @@ from surpyval.recurrent.renewal import _repair_counts as rc
 from surpyval.recurrent.renewal.ari import ari_gaps
 
 X = np.array([0.5, 2.0, 5.0, 10.0, 20.0, 40.0])
-GRP = GeneralizedRenewal.from_params
+#: (the fitters are instances, which mypy reads as their classes)
+GRP: Any = GeneralizedRenewal.from_params
+ARA_: Any = ARA
+ARI_: Any = ARI
 LIVES = {
     "Weibull": (sp.Weibull, [10.0, 3.0]),
     "Weibull, infinite hazard at 0": (sp.Weibull, [10.0, 0.5]),
@@ -63,7 +68,7 @@ def test_minimal_repair_is_the_cumulative_hazard(life, kijima):
     )
     for m in (1, 2, np.inf):
         np.testing.assert_allclose(
-            count(ARA.from_params(params, 0.0, m=m, dist=dist)), expected
+            count(ARA_.from_params(params, 0.0, m=m, dist=dist)), expected
         )
 
 
@@ -78,7 +83,7 @@ def test_nearly_minimal_repair_tends_to_the_cumulative_hazard(kijima):
 @pytest.mark.parametrize("m", [1, 3, np.inf])
 def test_ari_minimal_repair_is_the_baseline(name, m):
     baseline, params = BASELINES[name]
-    model = ARI.from_params(params, 0.0, m=m, baseline=baseline)
+    model = ARI_.from_params(params, 0.0, m=m, baseline=baseline)
     np.testing.assert_allclose(count(model), baseline.cif(X, *params))
 
 
@@ -144,14 +149,14 @@ def test_perfect_repair_by_both_solvers(life):
 @pytest.mark.parametrize("name", BASELINES)
 def test_ari_full_repair_by_both_solvers(name):
     baseline, params = BASELINES[name]
-    model = ARI.from_params(params, 1.0, m=np.inf, baseline=baseline)
+    model = ARI_.from_params(params, 1.0, m=np.inf, baseline=baseline)
     cif, rate = rc._baseline_functions(model)
     full = rc.ReductionCount(cif, rate, X[-1])
     other, change = rc.settle(lambda k: full.count(X, 1.0, k), 5)
     assert change <= rc.TOL
     np.testing.assert_allclose(count(model), other, rtol=5e-6)
     for m in (1, 2):
-        same = ARI.from_params(params, 1.0, m=m, baseline=baseline)
+        same = ARI_.from_params(params, 1.0, m=m, baseline=baseline)
         np.testing.assert_array_equal(count(same), count(model))
 
 
@@ -159,7 +164,7 @@ def test_ari_full_repair_by_both_solvers(name):
 def test_ara_is_kijima(life):
     dist, params = LIVES[life]
     for m, kijima in ((1, "i"), (np.inf, "ii")):
-        ara = ARA.from_params(params, 0.75, m=m, dist=dist)
+        ara = ARA_.from_params(params, 0.75, m=m, dist=dist)
         grp = GRP(params, 0.25, kijima=kijima, dist=dist)
         np.testing.assert_array_equal(count(ara), count(grp))
 
@@ -168,8 +173,19 @@ def test_ari_full_memory_falling_against_another_scheme():
     """A first-principles march for a power law of exponent 0.6, rho =
     0.5, on the time at which each system goes dormant, extrapolated from
     grids of 1000, 2000 and 4000 steps: 1.1242163 at 5."""
-    model = ARI.from_params([1.0, 0.6], 0.5, m=np.inf)
+    model = ARI_.from_params([1.0, 0.6], 0.5, m=np.inf)
     np.testing.assert_allclose(count(model, [5.0]), 1.1242163, rtol=2e-6)
+
+
+def test_ari_full_memory_with_a_steeply_falling_baseline():
+    """The systems that go dormant about the horizon hold a tiny share of
+    the early intensity, which points spread evenly over the share miss:
+    they gave 1.016720 and 2.247470 here, 48 of them. The references are
+    marches with 80 points on two log scales, which agree to 1e-8."""
+    power = ARI_.from_params([4.6, 0.43], 0.807, m=np.inf)
+    np.testing.assert_allclose(count(power, [540.0]), 1.0163004, rtol=2e-6)
+    duane = ARI_.from_params([0.467, 0.0676], 0.133, m=np.inf, baseline=Duane)
+    np.testing.assert_allclose(count(duane, [70493.0]), 2.2500542, rtol=2e-6)
 
 
 # -- properties --------------------------------------------------------------
@@ -196,8 +212,8 @@ def test_the_unit_of_time_does_not_move_an_answer(unit):
         )
     for m in (1, np.inf):
         np.testing.assert_allclose(
-            count(ARI.from_params([unit, 0.6], 0.5, m=m), X * unit),
-            count(ARI.from_params([1.0, 0.6], 0.5, m=m)),
+            count(ARI_.from_params([unit, 0.6], 0.5, m=m), X * unit),
+            count(ARI_.from_params([1.0, 0.6], 0.5, m=m)),
             rtol=3e-6,
         )
 
@@ -238,8 +254,8 @@ def test_count_probabilities_are_poisson_for_an_exponential_life():
         GRP([10.0, 3.0], 0.4),
         GRP([10.0, 0.5], 0.4),
         GRP([5.0, 10.0], 0.2, dist=sp.Uniform),
-        ARI.from_params([10.0, 1.8], 0.6),
-        ARI.from_params([0.7, -0.1], 0.5, baseline=CoxLewis),
+        ARI_.from_params([10.0, 1.8], 0.6),
+        ARI_.from_params([0.7, -0.1], 0.5, baseline=CoxLewis),
     ],
     ids=["Weibull", "infinite hazard", "Uniform", "ARI", "ARI falling"],
 )
@@ -297,18 +313,18 @@ def test_a_bounded_life_is_used_up():
     value, _ = rc.expected_count(model, np.array([15.0, 20.0, 30.0]))
     assert np.isfinite(value[0]) and np.all(np.isinf(value[1:]))
     # and with a memory of 2, at 10 / (1 - rho)^2
-    ara = ARA.from_params([5.0, 10.0], 0.5, m=2, dist=sp.Uniform)
+    ara = ARA_.from_params([5.0, 10.0], 0.5, m=2, dist=sp.Uniform)
     assert rc.infinite_from(ara) == 40.0
     # full memory takes age off for ever
-    full = ARA.from_params([5.0, 10.0], 0.5, m=np.inf, dist=sp.Uniform)
+    full = ARA_.from_params([5.0, 10.0], 0.5, m=np.inf, dist=sp.Uniform)
     assert rc.infinite_from(full) == np.inf
     assert np.all(np.isfinite(count(full)))
 
 
 def test_a_finite_memory_is_refused():
     for model in (
-        ARA.from_params([10.0, 3.0], 0.5, m=2),
-        ARI.from_params([10.0, 1.8], 0.5, m=3),
+        ARA_.from_params([10.0, 3.0], 0.5, m=2),
+        ARI_.from_params([10.0, 1.8], 0.5, m=3),
     ):
         with pytest.raises(rc.NoDirectCount, match="memory of m = "):
             rc.expected_count(model, X)
@@ -323,7 +339,7 @@ SIMULATED = {
         for k in ("i", "ii")
     },
     **{
-        f"ARI m={m}, {name}": ARI.from_params(p, 0.6, m=m, baseline=b)
+        f"ARI m={m}, {name}": ARI_.from_params(p, 0.6, m=m, baseline=b)
         for name, (b, p) in BASELINES.items()
         for m in (1, np.inf)
     },
@@ -345,11 +361,11 @@ def test_calculated_and_simulated_counts_agree(name):
     [
         GRP([10.0, 3.0], 0.4),
         GRP([10.0, 3.0], 0.4, kijima="ii"),
-        ARA.from_params([10.0, 3.0], 0.6, m=2),
-        ARA.from_params([2.0, 0.5], 0.4, m=3, dist=sp.LogNormal),
-        ARI.from_params([10.0, 1.8], 0.6, m=2),
-        ARI.from_params([1.5, 0.1], 0.4, m=3, baseline=Duane),
-        ARI.from_params([0.7, -0.1], 0.5, m=3, baseline=CoxLewis),
+        ARA_.from_params([10.0, 3.0], 0.6, m=2),
+        ARA_.from_params([2.0, 0.5], 0.4, m=3, dist=sp.LogNormal),
+        ARI_.from_params([10.0, 1.8], 0.6, m=2),
+        ARI_.from_params([1.5, 0.1], 0.4, m=3, baseline=Duane),
+        ARI_.from_params([0.7, -0.1], 0.5, m=3, baseline=CoxLewis),
     ],
     ids=["KI", "KII", "ARA2", "ARA3", "ARI2", "ARI3", "ARI3 falling"],
 )
@@ -406,7 +422,7 @@ def test_reach_peak_finds_every_failure_of_a_falling_baseline():
 
 
 def test_reach_peak_leaves_a_rising_baseline_alone():
-    model = ARI.from_params([10.0, 1.8], 0.6, m=2)
+    model = ARI_.from_params([10.0, 1.8], 0.6, m=2)
     rng = np.random.default_rng(3)
     draws = [
         model._sampler_factory(model, 50, reach_peak=peak)
