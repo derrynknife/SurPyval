@@ -2445,7 +2445,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
 
             with np.errstate(all="ignore"), ignoring_warnings():
                 starts = [
-                    [gap, rate, *odds]
+                    onp.array([gap, rate, *odds])
                     for gap in _LR_TAIL_GAPS
                     for odds in share
                 ]
