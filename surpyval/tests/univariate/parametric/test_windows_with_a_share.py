@@ -10,13 +10,15 @@ likelihood-ratio bound took such a point for a better fit than the maximum.
 import warnings
 
 import autograd.numpy as anp
-import mpmath
 import numpy as np
 import pytest
 from autograd import grad
 
 import surpyval as surv
 from surpyval.tests._helpers import quietly
+
+# (one of the ``tests`` extra, which a plain install does not have)
+mpmath = pytest.importorskip("mpmath")
 
 # The window, in the times; those of the first three have lost some or all
 # of their digits, those of the last two have them all.
