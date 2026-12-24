@@ -786,4 +786,16 @@ def test_issue_2043_a_quantile_that_runs_off_says_so(monkeypatch):
     assert unsettled(own, (-1.5e16, 2e12)) == {-1.0, 1.0}
     assert unsettled(own, (-250.0, 4000.0)) == set()
     assert unsettled(own, (-np.inf, np.inf)) == set()
+    # (1e300, the end of the scale, is how the search has infinity)
+    assert unsettled(own, (32.0, 1e300)) == set()
     assert unsettled(log, (-60.0, 600.0)) == set()
+
+
+def test_issue_2043_a_right_infinite_end_has_no_warning():
+    # Ordinary lives, half of them still alive: the upper end is infinite.
+    x = [21.0, 26.5, 30.2, 33.8, 35.1, 38.9, 41.0, 43.7]
+    model = sp.Normal.fit([*x, *[44.0] * 6], c=[0] * 8 + [1] * 6, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = np.ravel(model.quantile_cb(0.5, alpha_ci=0.01, method="lr"))
+    assert np.isfinite(got[0]) and got[1] == np.inf

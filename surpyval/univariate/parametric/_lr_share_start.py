@@ -72,7 +72,9 @@ class ShareStartSearch(EdgeStartSearch):
         """Whether a bound on a function's own scale (a ``Normal``'s quantile)
         is so far from the data that it stands for no end: the search stops
         somewhere on the way, at a number that depends on the machine."""
-        if self.ends[0] > -1e3 or not np.isfinite(bound):
+        low, high = self.ends
+        # (an end of the scale is infinity, an answer)
+        if low > -1e3 or not low < bound < high:
             return False
         x = np.asarray(self.model.surv_data.x, dtype=float)
         size = np.max(np.abs(x[np.isfinite(x)]), initial=1.0)
