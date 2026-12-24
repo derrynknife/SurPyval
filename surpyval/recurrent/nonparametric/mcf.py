@@ -122,8 +122,7 @@ def _item_resampling(
 
 
 def _bootstrap_mcf_bounds(
-    data: EventHistoryData,
-    curve: Callable[[EventHistoryData], NonParametricCounting],
+    resampling: Resampling,
     x: npt.ArrayLike,
     bound: str,
     interp: str,
@@ -132,17 +131,17 @@ def _bootstrap_mcf_bounds(
     random_state: Any,
 ) -> npt.NDArray:
     """The percentile bootstrap bounds of an MCF at ``x``: the items
-    resampled (:func:`_item_resampling`), ``curve`` refitted to each
-    resample, and the percentile interval of the refits' MCF at each
-    ``x``, each level the ``(n_boot + 1) p``-th smallest (Davison and
-    Hinkley 1997, section 5.2.2). A refit says nothing past its own last
-    time (its MCF is NaN there): it is left out at those times only, as
-    the Cox NPMLE curves' refits are (``nan_skip``)."""
+    resampled and the curve refitted to each resample by ``resampling``
+    (:func:`_item_resampling`), and the percentile interval of the refits'
+    MCF at each ``x``, each level the ``(n_boot + 1) p``-th smallest
+    (Davison and Hinkley 1997, section 5.2.2). A refit says nothing past
+    its own last time (its MCF is NaN there): it is left out at those times
+    only, as the Cox NPMLE curves' refits are (``nan_skip``)."""
     q = np.atleast_1d(np.asarray(x, dtype=float))
     if q.size == 0:
         return np.empty((0, 2) if bound == "two-sided" else (0,))
     fits = bootstrap_draws(
-        _item_resampling(data, curve),
+        resampling,
         lambda fit: fit._mcf(q, interp),
         n_boot,
         as_generator(random_state),
@@ -176,6 +175,11 @@ class NonParametricCounting(
     with :math:`d_j` the events at :math:`t_j` and :math:`r_j` the number of
     items under observation then. Its variance is the Lawless-Nadeau robust
     estimate, which does not assume the items share one Poisson process.
+
+    The end of an item's record is read as the end of its observation,
+    independent of its events. Where a terminal event (scrapping, death)
+    ends some histories, ``TerminalMCF`` estimates the mean number of
+    events items actually have.
 
     ``NonParametricCounting`` is an instance of this class; its ``fit``
     returns a new, fitted instance, which carries ``mcf``, ``mcf_cb`` and
@@ -257,8 +261,10 @@ class NonParametricCounting(
     #: Where ``mcf_cb(method='bootstrap')`` resamples, when it is not this
     #: model's own data: ``(data, curve)``, the data and the refit of a
     #: resample. A cause of a ``CauseSpecificMCF`` resamples the items of
-    #: the whole data and refits its own cause's curve.
-    _bootstrap_source: tuple | None = None
+    #: the whole data and refits its own cause's curve. Or the
+    #: ``Resampling`` itself (``TerminalMCF``, whose units carry a terminal
+    #: flag that the data has no place for).
+    _bootstrap_source: tuple | Resampling | None = None
 
     # -- serialisation -----------------------------------------------------
 
@@ -519,14 +525,14 @@ class NonParametricCounting(
         # Up front, as unknown values: 'both' used to fail as an
         # UnboundLocalError ('stat'), and an unknown interp returned the
         # unselected bounds (#416).
-        if self._bootstrap_source is not None:
-            data, curve = self._bootstrap_source
-        else:
+        source = self._bootstrap_source
+        if source is None:
             data = event_data(self)
-            curve = NonParametricCounting._point_estimate
+            if data is not None:
+                source = (data, NonParametricCounting._point_estimate)
         bootstrap = (
             None
-            if data is not None
+            if source is not None
             else (
                 "the bootstrap refits the data the model was fitted to, "
                 "which this model does not carry (from_xrd, or from_dict)",
@@ -545,15 +551,20 @@ class NonParametricCounting(
         check_option("interp", interp, _MCF_INTERP)
         check_alpha_ci(alpha_ci)
         if method == "bootstrap":
+            assert source is not None  # refused above
             check_option("bound_type", bound_type, ("log", "plain"))
             check_option("dist", dist, ("z",))
             n_boot = check_n_boot(n_boot)
+            resampling = (
+                source
+                if isinstance(source, Resampling)
+                else _item_resampling(*source)
+            )
             return self._within_support(
                 x,
                 lambda q: self._bootstrap_mcf_cb(
                     q,
-                    data,
-                    curve,
+                    resampling,
                     bound,
                     interp,
                     alpha_ci,
@@ -580,8 +591,7 @@ class NonParametricCounting(
     def _bootstrap_mcf_cb(
         self,
         x: npt.ArrayLike,
-        data: EventHistoryData,
-        curve: Callable[[EventHistoryData], NonParametricCounting],
+        resampling: Resampling,
         bound: str,
         interp: str,
         alpha_ci: float,
@@ -593,7 +603,7 @@ class NonParametricCounting(
         (past its last time, before its origin, at a missing ``x``)."""
         q = np.atleast_1d(np.asarray(x, dtype=float))
         out = _bootstrap_mcf_bounds(
-            data, curve, q, bound, interp, alpha_ci, n_boot, random_state
+            resampling, q, bound, interp, alpha_ci, n_boot, random_state
         )
         undefined = np.isnan(self._mcf(q, interp))
         return np.where(

@@ -162,6 +162,7 @@ _TAGGED_MODELS: dict[str, str] = {
         ".cause_specific_andersen_gill"
     ),
     "NonParametricCounting": "surpyval.recurrent.nonparametric.mcf",
+    "TerminalMCF": "surpyval.recurrent.nonparametric.terminal_mcf",
     "DiscreteGrowthModel": "surpyval.recurrent.discrete_growth",
     "BinomialRegressionModel": "surpyval.univariate.binomial_regression",
     "DiscreteTimeRegressionModel": (
@@ -319,7 +320,19 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # logits) for nothing it knows, and fail at its first prediction with a
 # shape error rather than ask for an upgrade. Every other document keeps
 # the schema it had.
-SCHEMA_VERSION = 7
+#
+# Schema 8 is the layout of v0.36, which a v0.35 reader (schema 7)
+# refuses. It is needed by a discrete-time hazard regression fitted by
+# ``fit_tvc`` (``"tvc_subject_ids"``): a v0.35 reader would ignore the
+# entry and resample the rows of one unit as units of their own, too
+# narrow or too wide a bootstrap bound.
+# It is needed too by a ParametricCompetingRisksRegression fitted jointly
+# (left- or interval-censored rows): its ``"joint"`` entry holds the
+# covariance over every cause's parameters and the joint likelihood, which
+# a reader of schema 7 would silently drop, bounding the incidences
+# without the terms between causes. Every other document keeps the schema
+# it had.
+SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
 # weighted.
@@ -342,6 +355,9 @@ _SCHEMA_SIGNED = 4
 # ``"joint"`` entry): v0.27's schema 4.
 _SCHEMA_JOINT = 4
 
+# The schema of a jointly fitted ParametricCompetingRisksRegression.
+_SCHEMA_JOINT_REGRESSION = 8
+
 # The schema of data with states (``"s"``): v0.27's schema 4.
 _SCHEMA_STATES = 4
 
@@ -363,6 +379,8 @@ _SCHEMA_ACCELERATED_JOINT = 5
 _SCHEMA_SPLINE_PATH = 6
 # A panel multi-state model with misclassified states (schema 7).
 _SCHEMA_HIDDEN_PANEL = 7
+# A discrete-time hazard regression fitted by ``fit_tvc`` (schema 8).
+SCHEMA_UNIT_ROWS = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3
@@ -854,6 +872,10 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     """
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
+    if _SCHEMA_JOINT_REGRESSION in stamped_versions or any(
+        _is_joint_regression(d) for d in dicts
+    ):
+        return _SCHEMA_JOINT_REGRESSION
     if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
         _is_hidden_panel(d) for d in dicts
     ):
@@ -971,6 +993,15 @@ def _is_joint(d: dict) -> bool:
     (its ``"joint"`` entry)."""
     return (
         d.get("model") == "ParametricCompetingRisks"
+        and d.get("joint") is not None
+    )
+
+
+def _is_joint_regression(d: dict) -> bool:
+    """Whether ``d`` is a ParametricCompetingRisksRegression fitted
+    jointly (its ``"joint"`` entry): schema 8."""
+    return (
+        d.get("model") == "ParametricCompetingRisksRegression"
         and d.get("joint") is not None
     )
 

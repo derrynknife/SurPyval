@@ -90,6 +90,7 @@ RULES = {
     "FineGray[tl]": "hold",
     "NonParametricCounting": "nan",
     "CauseSpecificMCF": "nan",
+    "TerminalMCF": "nan",
     "PanelCountMCF": "nan",
     "PanelCountRegression": "nan",
     # A dynamic prediction from its landmark s: 1 (sf) before s, NaN past

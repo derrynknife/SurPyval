@@ -234,6 +234,7 @@ surpyval.StabilitySelection
 surpyval.StepSchedule
 surpyval.StepValuedError
 surpyval.SurpyvalData
+surpyval.TerminalMCF
 surpyval.TransitionMatrix
 surpyval.TrendLogRankResult
 surpyval.Turnbull
@@ -524,6 +525,7 @@ surpyval.recurrent.RayleighDefects
 surpyval.recurrent.RenewalModel
 surpyval.recurrent.SharedFrailtyModel
 surpyval.recurrent.SteinProjection
+surpyval.recurrent.TerminalMCF
 surpyval.recurrent.TrendTestResult
 surpyval.recurrent.WeiLinWeissfeld
 surpyval.recurrent.WeibullEffort

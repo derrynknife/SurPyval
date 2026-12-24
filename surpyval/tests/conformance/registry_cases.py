@@ -111,6 +111,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     relative_reg_data,
     scattered_campaign_data,
     scramble,
+    terminal_mcf_data,
     uni_data,
     uni_exact_data,
     unit_interval_data,
@@ -1042,6 +1043,74 @@ def _competing_risks():
                 ]
             ),
             intercept=True,
+        )
+    )
+
+    def pcrr_interval_data():
+        # The same units and covariate, every third failure found at an
+        # inspection, as in ParametricCompetingRisks[interval].
+        return {**cr_data(True), **pcr_interval_data()}
+
+    def pcrr_interval_from_df(d):
+        df = pd.DataFrame(
+            {
+                "lo": d["x"][:, 0],
+                "hi": d["x"][:, 1],
+                "c": d["c"],
+                "e": d["e"],
+                "n": d["n"],
+                "z0": d["Z"][:, 0],
+            }
+        )
+        return cr.ParametricCompetingRisksRegression.fit_from_df(
+            df,
+            None,
+            Z_cols=["z0"],
+            e_col="e",
+            c_col="c",
+            n_col="n",
+            xl_col="lo",
+            xr_col="hi",
+        )
+
+    out.append(
+        Case(
+            name="ParametricCompetingRisksRegression[interval]",
+            fitters=(),
+            model_class=(
+                "surpyval.univariate.competing_risks"
+                ".ParametricCompetingRisksRegression"
+            ),
+            interface=CAUSES_REGRESSION,
+            data=pcrr_interval_data,
+            fit=_fit(cr.ParametricCompetingRisksRegression),
+            functions=("sf", "ff", "Hf", "hf", "df"),
+            event_functions=("cif",),
+            events=("a", "b"),
+            x=X_CR,
+            Z=Z_CR,
+            rows=("x", "Z", "c", "e", "n"),
+            covariates="Z",
+            paths={"fit_from_df": pcrr_interval_from_df},
+            draw=lambda m, s: m.random(15, Z_CR[:2], random_state=s)[0]["x"],
+            explicit_seed=True,
+            coefficients=lambda m: np.array(
+                [
+                    np.asarray(m.models[k].params, dtype=float)[2:]
+                    for k in m.causes
+                ]
+            ),
+            intercept=True,
+            exclude={
+                "derivatives": "the checks rebuild each cause's own "
+                "likelihood, which the joint fit is not; the joint "
+                "likelihood, its gradient and curvature are checked "
+                "against numerical integration in "
+                "test_parametric_competing_risks_regression_interval",
+                "maximum": "the search there is a cause at a time; the "
+                "joint fit's own maximum is checked in "
+                "test_parametric_competing_risks_regression_interval",
+            },
         )
     )
     out.append(
@@ -2316,6 +2385,30 @@ def _recurrent():
             explicit_seed=True,
         )
     )
+    # The non-parametric mean of the same data, without its covariate.
+    out.append(
+        Case(
+            name="TerminalMCF",
+            fitters=("surpyval.recurrent.TerminalMCF",),
+            model_class="surpyval.recurrent.TerminalMCF",
+            interface=COUNTING,
+            data=terminal_mcf_data,
+            fit=_fit(rc.TerminalMCF),
+            functions=("mcf",),
+            x=X_JF,
+            paths={
+                "fit_from_df": lambda d: rc.TerminalMCF.fit_from_df(
+                    pd.DataFrame(d), "x", "i", "c", "terminal"
+                ),
+                "fit(data)": lambda d: rc.TerminalMCF.fit(**_joint_as_data(d)),
+                "fit_from_df(a_col)": lambda d: rc.TerminalMCF.fit_from_df(
+                    _joint_as_frame(d), "x", "i", "c", a_col="a"
+                ),
+            },
+            rows=("x", "i", "c", "terminal"),
+            rtol=1e-9,
+        )
+    )
     # The Poisson processes with a shared frailty (``frailty=``): each
     # item its own cluster.
     shared = "surpyval.recurrent.SharedFrailtyModel"
@@ -2455,7 +2548,7 @@ def _joint_as_frame(d):
             "i": d["i"],
             "c": c,
             "a": a,
-            "z": np.asarray(d["Z"])[:, 0],
+            **({"z": np.asarray(d["Z"])[:, 0]} if "Z" in d else {}),
         }
     )
 
@@ -7293,7 +7386,7 @@ def _bounds(case):
             replace(_PARAM_CB, nan_ok=case.name != "GeneralizedOneRenewal"),
             Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
         )
-    if cls == "NonParametricCounting":
+    if cls in ("NonParametricCounting", "TerminalMCF"):
         return _mcf_bounds()
     if cls == "CauseSpecificMCF":
         return _mcf_bounds(per_cause=True)
@@ -7450,6 +7543,7 @@ _INTERP = {
     "Turnbull": _NP_INTERP,
     "NonParametricCounting": ("step", "linear"),
     "CauseSpecificMCF": ("step", "linear"),
+    "TerminalMCF": ("step", "linear"),
     "PanelCountMCF": ("step", "linear"),
     # Its baselines are steps: interp= takes "step" only (#416).
     "CompetingRisksProportionalHazards[Cox]": ("step",),
@@ -7942,6 +8036,7 @@ _NO_STARVE: dict[str, str] = {
     "CompetingRisks[Kaplan-Meier]": _EXACT,
     "CompetingRisks[tl]": _EXACT,
     "NonParametricCounting": _EXACT,
+    "TerminalMCF": _EXACT,
     "RelativeSurvival": _EXACT + " (observed less expected hazard)",
     "CauseSpecificMCF": _EXACT,
     "IndependenceCopula": "no dependence parameter: the margins are "

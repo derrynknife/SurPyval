@@ -55,6 +55,7 @@ _WITH_PARAMS = [
         "CompetingRisks",
         "NonParametricCounting",
         "CauseSpecificMCF",
+        "TerminalMCF",
         "CauseSpecificNHPP",
         "DegradationModel",
         "DestructiveDegradationModel",

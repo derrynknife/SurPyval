@@ -323,6 +323,21 @@ PENDING: tuple[Pending, ...] = (
         "estimates the same ones.",
     ),
     Pending(
+        "parametric competing-risks regressions fitted to left- or "
+        "interval-censored rows",
+        _instance_of(
+            "surpyval.univariate.competing_risks.regression."
+            "parametric_competing_risks_regression."
+            "ParametricCompetingRisksRegression",
+            _fitted_jointly=True,
+        ),
+        "Its causes are fitted together, and their models keep no data. "
+        "Compare regressions by refitting with another model= and "
+        "comparing model.aic(), and compare the coefficients with the "
+        "cause-specific Cox model's, CoxPH.fit(x, Z, c=c, e=e), which "
+        "takes the same rows.",
+    ),
+    Pending(
         "parametric competing-risks regressions as a whole",
         _instance_of(
             "surpyval.univariate.competing_risks.regression."

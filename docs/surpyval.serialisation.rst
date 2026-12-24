@@ -432,7 +432,7 @@ with its own ``schema``.
    * - ``ParametricCompetingRisksRegression``
      - ``"model": "ParametricCompetingRisksRegression"``
      - ``causes``, ``models``
-     - --
+     - ``joint``
    * - ``ParametricMultiState``
      - ``"model": "ParametricMultiState"``
      - ``transitions``, ``x``, ``tl``, ``state``, ``e``, ``n``, ``i``, ``clock``, ``models``
@@ -500,10 +500,14 @@ with its own ``schema``.
    * - ``DiscreteTimeRegressionModel``
      - ``"model": "DiscreteTimeRegressionModel"``
      - ``link``, ``baseline``, ``params``, ``parameter_names``, ``x``, ``c``, ``n``, ``tl``, ``Z``, ``columns``
-     - ``feature_names``
+     - ``feature_names``, ``tvc_subject_ids`` (the unit of each row of a ``fit_tvc``, schema 8)
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``
+     - ``support``
+   * - ``TerminalMCF``
+     - ``"model": "TerminalMCF"``
+     - ``x``, ``mcf_hat``, ``var``, ``origin``, ``terminal_survival``
      - ``support``
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``
