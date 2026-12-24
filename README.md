@@ -86,7 +86,7 @@ not yet built.
 | Continuous time | Recurrent | Competing | Without | `CauseSpecificNHPP` | `CauseSpecificMCF`; counts at inspections: `CauseSpecificPanelCountMCF` |
 | Continuous time | Recurrent | Competing | With | `CauseSpecificProportionalIntensity` (each failure mode its own baseline and coefficients), `CauseSpecificFrailty` (with a frailty of the item on every mode) | &mdash; |
 | Discrete time | Single event | Single | Without | `Bernoulli` (single trial), `Binomial` (`n` trials, or a number per row) | &mdash; |
-| Discrete time | Single event | Single | With | use logistic / binomial regression (out of scope for this package) | &mdash; |
+| Discrete time | Single event | Single | With | `BinomialRegression` (failures out of demands, or worked / did not work; logit, probit or cloglog link), `DiscreteTimeRegression` (lives counted in cycles or periods) | &mdash; |
 
 Beyond these axes: the dependence between two lifetimes with copulas
 (`surpyval.multivariate`: Gaussian, Student-t, Clayton, Frank, Gumbel, Joe
