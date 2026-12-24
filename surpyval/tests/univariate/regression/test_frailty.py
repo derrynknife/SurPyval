@@ -195,8 +195,10 @@ def test_guard_single_group():
 
 
 def test_guard_unsupported_censoring():
+    # (the families with a density take these rows:
+    # test_frailty_entry_interval.py)
     with pytest.raises(ValueError, match="right-censored"):
-        WeibullFrailty.fit(
+        Frailty(Weibull, family="positive_stable").fit(
             x=np.array([1.0, 2.0, 3.0, 4.0]),
             c=np.array([-1, 0, 0, 1]),
             groups=np.array([0, 0, 1, 1]),
