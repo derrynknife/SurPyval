@@ -75,14 +75,26 @@ class InflectionS(GrowthNHPPFitter):
         self.bounds = ((0, None), (0, None), (-1, None))
         self.support = (0.0, np.inf)
 
+    @staticmethod
+    def _slowed(x: Boxable, b: Boxable, psi: Boxable) -> Boxable:
+        """``1 + psi exp(-b x)``. With ``psi`` near -1 and ``b x`` near 0,
+        where the curve tends to ``x / (k + x)``, that is a difference of
+        two near numbers: below 0 it is taken as ``(1 + psi) + psi
+        expm1(-b x)``, a sum of two positive ones."""
+        return np.where(
+            psi < 0,
+            (1.0 + psi) + psi * np.expm1(-b * x),
+            1.0 + psi * np.exp(-b * x),
+        )
+
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         a, b, psi = params
-        return -a * np.expm1(-b * x) / (1.0 + psi * np.exp(-b * x))
+        return -a * np.expm1(-b * x) / self._slowed(x, b, psi)
 
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:
         a, b, psi = params
         decay = np.exp(-b * x)
-        return a * b * (1.0 + psi) * decay / (1.0 + psi * decay) ** 2
+        return a * b * (1.0 + psi) * decay / self._slowed(x, b, psi) ** 2
 
     def log_iif(self, x: Boxable, *params: Boxable) -> Boxable:
         a, b, psi = params
@@ -91,7 +103,12 @@ class InflectionS(GrowthNHPPFitter):
             + np.log(b)
             + np.log1p(psi)
             - b * x
-            - 2.0 * np.log1p(psi * np.exp(-b * x))
+            - 2.0
+            * np.where(
+                psi < 0,
+                np.log((1.0 + psi) + psi * np.expm1(-b * x)),
+                np.log1p(psi * np.exp(-b * x)),
+            )
         )
 
     def inv_cif(self, N: Boxable, *params: Boxable) -> Boxable:

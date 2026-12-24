@@ -276,9 +276,9 @@ class ChangePointRegion(LikelihoodRegion):
     ) -> tuple[float, float]:
         """``LikelihoodRegion._cb_lr_psi_bounds``, and each side searched
         once more from the extreme over the shape (``_extreme_over_shape``)
-        where that is further out, or where the side is not settled. The
-        further of the two answers is the bound, so none is nearer the
-        estimate than the shared search's own."""
+        where that is further out, or where the side is not settled or not
+        found. The further of the two answers is the bound, so none is nearer
+        the estimate than the shared search's own."""
 
         def shared(low: bool, up: bool, points: list, unsure: set) -> tuple:
             return super(ChangePointRegion, self)._cb_lr_psi_bounds(
@@ -312,12 +312,17 @@ class ChangePointRegion(LikelihoodRegion):
         for k, (side, want) in enumerate(
             ((-1.0, want_lower), (1.0, want_upper))
         ):
-            if not (want and np.isfinite(found[k])):
+            # (nan: the shared search found nothing to start from, as where a
+            # shape is flat over the data)
+            missed = bool(np.isnan(found[k]))
+            if not (want and (missed or np.isfinite(found[k]))):
                 continue
             value, point = self._extreme_over_shape(psi_of, free, crit, side)
             gain = side * (value - found[k])
             if point is None or not (
-                gain > _GAIN * max(1.0, abs(found[k])) or side in unsure
+                missed
+                or gain > _GAIN * max(1.0, abs(found[k]))
+                or side in unsure
             ):
                 continue
             if lost:
@@ -325,10 +330,12 @@ class ChangePointRegion(LikelihoodRegion):
                 continue
             again: set[float] = set()
             end = shared(side < 0, side > 0, [point], again)[k]
+            if missed and np.isnan(end):
+                again.add(side)
             # (the point is in the region itself, whatever the shared
             # search makes of it)
             end = side * np.fmax(side * end, side * value)
-            if side * (end - found[k]) >= 0:
+            if missed or side * (end - found[k]) >= 0:
                 found[k] = float(end)
                 unsure.discard(side)
                 unsure |= again

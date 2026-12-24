@@ -23,6 +23,7 @@ from surpyval.recurrent.parametric import _bounds
 from surpyval.recurrent.parametric._change_point_region import (
     ChangePointRegion,
 )
+from surpyval.utils.warnings import ignoring_warnings
 
 TAU, END = 20.0, 60.0
 
@@ -313,10 +314,53 @@ def test_a_shape_that_is_flat_over_the_data_is_passed_over():
         ],
         [60.0, 60.83, 47.85],
     )
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        low, high = np.ravel(model.iif_cb(10.0, method="lr"))
-    assert 0 < low < model.iif(10.0) < high
+    with ignoring_warnings():  # (that an end is not confirmed, on some)
+        out = np.ravel(model.iif_cb(10.0, method="lr"))
+    # (the ends are at b = 0, where the curve is a x / (k + x), worked out
+    # apart: 0.0233789 and 0.1438130)
+    np.testing.assert_allclose(out, [0.0233789, 0.1438130], rtol=1e-4)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_a_flat_shape_has_its_bounds_whatever_the_last_digits(seed):
+    # The same data with the times moved in the 14th digit: the fit stops
+    # elsewhere on the flat stretch, and the bounds were nan more often than
+    # not (70 of 120 such samples), or wrong (0.184 for the upper).
+    rng = np.random.default_rng(seed)
+    units = [
+        [7.45, 23.99, 26.91, 27.62, 33.81, 40.78, 58.17],
+        [7.3, 10.34, 15.34, 26.31, 31.43, 34.81, 47.5, 53.88],
+        [33.35, 40.92, 46.75, 47.32],
+    ]
+    moved = [
+        [float(v * (1 + 1e-14 * rng.uniform(-1, 1))) for v in unit]
+        for unit in units
+    ]
+    model = _of("InflectionS", 25.7, moved, [60.0, 60.83, 47.85])
+    with ignoring_warnings():  # (that an end is not confirmed, on some)
+        out = np.ravel(model.iif_cb(10.0, method="lr"))
+    np.testing.assert_allclose(out, [0.0233789, 0.1438130], rtol=1e-4)
+
+
+def test_an_inflection_s_curve_keeps_its_digits_next_to_a_hyperbola():
+    # b to 0 and psi to -1 with (1 + psi) / b = k: the curve is
+    # a x / (k + x). A difference of two near numbers lost nine of its
+    # digits here.
+    from surpyval.recurrent import InflectionS
+
+    # (1 + psi a power of 2, so that psi itself has no rounding)
+    a, k, rest = 15.0, 250.0, 2.0**-32
+    x = np.array([1.0, 10.0, 60.0])
+    params = (a, rest / k, rest - 1.0)
+    hyperbola = a * x / (k + x)
+    np.testing.assert_allclose(
+        InflectionS.cif(x, *params), hyperbola, rtol=1e-9
+    )
+    rate = a * k / (k + x) ** 2
+    np.testing.assert_allclose(InflectionS.iif(x, *params), rate, rtol=1e-9)
+    np.testing.assert_allclose(
+        InflectionS.log_iif(x, *params), np.log(rate), rtol=1e-9
+    )
 
 
 def test_a_time_the_data_do_not_bound_stays_infinite():
