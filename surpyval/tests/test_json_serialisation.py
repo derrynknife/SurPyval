@@ -850,6 +850,8 @@ CASES = [
     "terminal_mcf",
     "panel_count_mcf",
     "panel_count_regression",
+    "cause_specific_panel_count_mcf",
+    "cause_specific_panel_count_regression",
     "relative_survival",
     "excess_hazard",
     "rate_table",
