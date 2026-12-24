@@ -277,7 +277,8 @@ weights. Every model here takes exact and right-censored rows and counts
 | CoxAalen, ProportionalOdds | | yes | | |
 | AalenAdditive | | yes | | yes |
 | AdditiveHazards, BuckleyJames, RankAFT, QuantileRegression | | | | |
-| WeibullFrailty and the other parametric frailties, CoxFrailty | | | | |
+| WeibullFrailty and the other parametric frailties (interval censoring: not positive stable) | yes | yes | | |
+| CoxFrailty | | | | |
 | CompetingRisks | yes | yes | | yes |
 | ParametricCompetingRisks | yes | yes | | |
 | FineGray, CompetingRisksProportionalHazards | | yes | | yes |
@@ -288,8 +289,8 @@ weights. Every model here takes exact and right-censored rows and counts
 `CoxPH.fit(e=)` is the regression for interval-censored rows with causes.
 `RelativeSurvival` and `ExcessHazard` take no `tl` either.
 
-The blanks most likely to be met: delayed entry and interval censoring for
-the frailty models, whose parametric likelihoods could carry both.
+The blank most likely to be met: delayed entry for `CoxFrailty`, which the
+parametric frailties take.
 
 ## Gaps on the other dimensions
 

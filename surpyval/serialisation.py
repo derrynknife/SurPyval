@@ -333,8 +333,11 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # (left- or interval-censored rows): its ``"joint"`` entry holds the
 # covariance over every cause's parameters and the joint likelihood, which
 # a reader of schema 7 would silently drop, bounding the incidences
-# without the terms between causes. Every other document keeps the schema
-# it had.
+# without the terms between causes.
+# And by a FrailtyModel fitted with delayed entry (``"entry_selects"``):
+# its estimates assume how the units were sampled, which a reader of
+# schema 7 would drop, and print the model as one of units followed from
+# the start. Every other document keeps the schema it had.
 SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
@@ -360,6 +363,9 @@ _SCHEMA_JOINT = 4
 
 # The schema of a jointly fitted ParametricCompetingRisksRegression.
 _SCHEMA_JOINT_REGRESSION = 8
+
+# The schema of a frailty model fitted with delayed entry.
+_SCHEMA_ENTRY_FRAILTY = 8
 
 # The schema of data with states (``"s"``): v0.27's schema 4.
 _SCHEMA_STATES = 4
@@ -879,6 +885,8 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
         _is_joint_regression(d) for d in dicts
     ):
         return _SCHEMA_JOINT_REGRESSION
+    if any(_is_entry_frailty(d) for d in dicts):
+        return _SCHEMA_ENTRY_FRAILTY
     if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
         _is_hidden_panel(d) for d in dicts
     ):
@@ -1006,6 +1014,14 @@ def _is_joint_regression(d: dict) -> bool:
     return (
         d.get("model") == "ParametricCompetingRisksRegression"
         and d.get("joint") is not None
+    )
+
+
+def _is_entry_frailty(d: dict) -> bool:
+    """Whether ``d`` is a frailty model fitted with delayed entry (its
+    ``"entry_selects"``): schema 8."""
+    return (
+        d.get("model") == "FrailtyModel" and d.get("entry_selects") is not None
     )
 
 

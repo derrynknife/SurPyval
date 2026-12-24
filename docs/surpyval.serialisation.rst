@@ -365,7 +365,7 @@ with its own ``schema``.
    * - ``FrailtyModel``
      - ``"model": "FrailtyModel"``
      - ``kind``, ``family``, ``distribution``, ``dist_params``, ``beta``, ``theta``, ``k_dist``, ``param_names``, ``group_labels``, ``frailties``, ``n_obs``, ``n_events``, ``n_groups``, ``n_events_weighted``, ``n_obs_weighted``, ``_neg_ll``, ``maximum``, ``covariance``
-     - --
+     - ``entry_selects`` (with delayed entry, schema 8)
    * - ``CoxFrailtyModel``
      - ``"model": "CoxFrailtyModel"``
      - ``kind``, ``family``, ``tie_method``, ``beta``, ``theta``, ``center``, ``x``, ``h0``, ``H0``, ``parameter_names``, ``group_labels``, ``frailties``, ``n_obs``, ``n_events``, ``n_groups``, ``_neg_ll``, ``log_likelihood_no_frailty``, ``k``, ``n_events_weighted``, ``n_obs_weighted``, ``data_summary``, ``maximum``, ``covariance``

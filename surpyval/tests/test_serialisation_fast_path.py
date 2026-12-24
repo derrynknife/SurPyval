@@ -451,6 +451,13 @@ def _old_required_schema(model_dict):
             or d.get("causes") is not None
         )
 
+    # Schema 8 (v0.36): a frailty model fitted with delayed entry
+    if walk(
+        model_dict,
+        lambda d: d.get("model") == "FrailtyModel"
+        and d.get("entry_selects") is not None,
+    ):
+        return 8
     if walk(model_dict, schema_7):
         return 7
     if walk(model_dict, schema_6):

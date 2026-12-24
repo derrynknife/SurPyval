@@ -33,8 +33,10 @@ from surpyval.tests.conformance.registry_fixtures import (
     ah_data,
     cr_data,
     discrete_data,
+    entry_grouped_reg_data,
     grouped_reg_data,
     ic_reg_data,
+    interval_grouped_reg_data,
     reg_data,
     stratified_reg_data,
     stress_data,
@@ -1225,6 +1227,55 @@ def _frailty_family():
                 exclude={"random_sf": NO_RANDOM},
             )
         )
+    # Rows with delayed entry and left-censored ones, whose likelihood is
+    # its own code: an integral over the frailty, given survival to entry.
+    out.append(
+        replace(
+            out[0],
+            name="WeibullFrailty[entry]",
+            fitters=(),
+            data=entry_grouped_reg_data,
+            rows=(*out[0].rows, "tl"),
+            times=("x", "tl"),
+            paths={
+                "fit_from_df": lambda d: sp.WeibullFrailty.fit_from_df(
+                    pd.DataFrame(d["Z"], columns=["z0", "z1"]).assign(
+                        **{k: d[k] for k in ("x", "c", "n", "tl", "groups")}
+                    ),
+                    x_col="x",
+                    group_col="groups",
+                    Z_cols=["z0", "z1"],
+                    c_col="c",
+                    n_col="n",
+                    tl_col="tl",
+                )
+            },
+        )
+    )
+    # ... and interval-censored ones, their ends in two columns.
+    out.append(
+        replace(
+            out[0],
+            name="WeibullFrailty[interval]",
+            fitters=(),
+            data=interval_grouped_reg_data,
+            paths={
+                "fit_from_df": lambda d: sp.WeibullFrailty.fit_from_df(
+                    pd.DataFrame(d["Z"], columns=["z0", "z1"]).assign(
+                        lo=d["x"][:, 0],
+                        hi=d["x"][:, 1],
+                        **{k: d[k] for k in ("c", "n", "groups")},
+                    ),
+                    group_col="groups",
+                    Z_cols=["z0", "z1"],
+                    c_col="c",
+                    n_col="n",
+                    xl_col="lo",
+                    xr_col="hi",
+                )
+            },
+        )
+    )
     # The log-normal frailty (#343), whose group integral is by quadrature.
     lognormal = sp.Frailty(sp.Weibull, family="lognormal")
     out.append(

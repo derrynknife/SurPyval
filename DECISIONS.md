@@ -39,6 +39,15 @@ Design decisions made while working on the open issues, with the reason for each
 | A maximum likelihood fit of `ChangePoint` with `tau` given looks at a coarse grid of the base curve's shapes and of `ratio`, each at its best amplitude (`best_on_grid`), and is run again from the best of them where that is more likely by 1e-6 than the fit. | proposed | The search starts from no change, and the likelihood can have two peaks. On 846 simulated samples 20 fits move, each to a greater likelihood (12 of them from minus infinity or nan), and 17 samples refused as showing no growth have a fit; 659 fits are the same to the last bit. With the amplitude in closed form the grid takes 10 to 20 ms. A fit that is not beaten by the grid keeps every bit; a higher peak that the grid does not show is still missed, by 0.2 or more in log-likelihood on some samples. | done |
 | A search of an intensity model's likelihood that ends at a likelihood of 0, or more than 1e-6 below its own start, is run again from the start itself (`NHPPFitter`). | proposed | The search starts from the least-squares curve, which can level off before the last failures: they cannot happen under it, the likelihood is 0 all around, and that curve was returned. It can also lead away from the higher peak that the grid found: that peak was lost again on 10 of 1,740 fits of a review. A search that ends no lower than its start does not take this path. | done |
 
+### Shared frailty: delayed entry, left and interval censoring (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Delayed entry in the parametric shared frailty has two likelihoods, chosen by `entry_selects`: `"groups"` (the default with `tl`), a group's divided by the Laplace transform of its frailty at its cumulative hazard at entry, for groups in the data because all their units survived to entry; `"units"`, each row's by its own survival to entry given the frailty, for groups in the data whatever became of their units. | proposed | The data cannot show which holds, and the wrong one moves the baseline scale by up to about 40% in simulation, so the choice is printed and saved (schema 8). | done; whether there should be a default is open |
+| Units known to be lost before entry are left-censored rows with no `tl`. | proposed | The groups are then whole. | done |
+| Interval rows are integrated over the frailty by quadrature in `log u`. | proposed | The signed sum of `2^m` Laplace transforms loses every digit at 40 narrow rows. | done |
+| `positive_stable` refuses left and interval rows; `fit_bayes` and `diagnose()` refuse all the new forms. | proposed | Its density has no closed form to integrate over; the others read exact and right-censored rows. | gap |
+
 ### Imperfect repair with covariates (24 Dec 2026)
 
 | Decision | By | Reason | Status |

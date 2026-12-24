@@ -381,6 +381,29 @@ def grouped_reg_data():
     return d
 
 
+def entry_grouped_reg_data():
+    """``grouped_reg_data`` with a delayed entry on every third row, and
+    every fifth event known only to be before its time."""
+    d = grouped_reg_data()
+    row = np.arange(d["x"].size)
+    d["tl"] = np.where(row % 3 == 1, np.round(0.3 * d["x"], 3), 0.0)
+    d["c"] = np.where((d["c"] == 0) & (row % 5 == 0), -1, d["c"])
+    return d
+
+
+def interval_grouped_reg_data():
+    """``grouped_reg_data`` with every other event known only to lie in an
+    interval about its time, a fifth of it either way."""
+    d = grouped_reg_data()
+    x, row = d["x"], np.arange(d["x"].size)
+    seen = (d["c"] == 0) & (row % 2 == 0)
+    d["x"] = np.column_stack(
+        [np.where(seen, 0.8 * x, x), np.where(seen, 1.2 * x, x)]
+    )
+    d["c"] = np.where(seen, 2, d["c"])
+    return d
+
+
 def stratified_reg_data():
     d = reg_data()
     d["strata"] = np.repeat([0, 1], N_REG // 2)
