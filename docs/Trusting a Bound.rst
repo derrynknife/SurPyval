@@ -475,10 +475,6 @@ it can matter, unless its entry says otherwise:
   can stop short of its region, with no warning: on 48 simulated tests 3 of 576
   ends did, by 0.3% to 4%. Compare it with ``method="parametric_bootstrap"``
   (#1831).
-- *Cure regressions.* At a probability that the fitted share of units that ever
-  fail does not reach, the quantile is infinite, and so is its upper bound. The
-  likelihood-ratio lower bound is then ``nan``, with a warning, even where the
-  data do allow a finite one.
 - *The 4-parameter Beta* (``Beta4``), *most often on interval-censored data.* A
   likelihood-ratio bound on a function can stop short: on 60 values known to
   0.1, whose likelihood is highest with the upper end at infinity, the 80%
