@@ -1832,6 +1832,9 @@ what to use.
    * - ``DiscreteTimeCompetingRisks``
      - Refuses, naming ``ParametricCompetingRisksRegression.fit_bayes`` on
        the counts as times.
+   * - ``DiscreteTimeMultiState``
+     - Refuses, naming ``ParametricMultiStateRegression.fit_bayes`` on the
+       counts as times.
    * - ``DiscreteTimeRegression``
      - Refuses, naming ``WeibullPH.fit_bayes`` on the periods as
        interval-censored times.

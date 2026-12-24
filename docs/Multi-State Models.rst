@@ -1493,6 +1493,153 @@ ones). A covariate that cannot be told from the others over the gaps (or
 from a constant) is reported, with ``nan`` for its coefficient, as in the
 other regressions.
 
+.. _multistate-counts:
+
+States recorded on every count (discrete time)
+----------------------------------------------
+
+Sometimes the clock is a whole count: cycles, starts, months at which a
+loan is in one status or another, inspections that every unit attends. If
+the state is known on *every* count, ``DiscreteTimeMultiState`` fits the
+chance that a unit in one state moves into another on the next count,
+against covariates and the count:
+
+.. jupyter-execute::
+
+    import numpy as np
+    from surpyval.multistate import DiscreteTimeMultiState
+
+    # Pumps inspected every month. Each row is a stay: the months it began
+    # and ended at, the state moved into (None: still there at the last
+    # inspection), and whether the pump runs hot.
+    rng = np.random.default_rng(4)
+    rows = []
+    for i in range(120):
+        hot, state, since = i % 2, "working", 0
+        move = {
+            "working": {"degraded": 0.08 * 1.8**hot, "failed": 0.02},
+            "degraded": {"working": 0.20, "failed": 0.10 * 1.5**hot},
+        }
+        for month in range(1, 25):
+            u = rng.random()
+            for to, p in move[state].items():
+                if u < p:
+                    rows.append((i, since, month, state, to, hot))
+                    state, since = to, month
+                    break
+                u -= p
+            if state == "failed":
+                break
+        else:
+            if since < 24:
+                rows.append((i, since, 24, state, None, hot))
+    i, tl, x, state, e, hot = zip(*rows)
+    months = DiscreteTimeMultiState.fit(
+        x, np.array(hot)[:, None], e, state, tl, i, baseline="constant"
+    )
+    print(months)
+
+The rows are those of the other models on this page, except that ``x`` and
+``tl`` are whole numbers: a row is at risk on the counts ``tl + 1`` to
+``x``. The likelihood is a product of one trial per unit and count, and
+splits by the state the unit is in into one regression for each state left:
+the model of ``DiscreteTimeCompetingRisks``, with the states entered as the
+causes (:doc:`Discrete-Time Hazard Regression` says what its links and
+baselines mean). ``months.models["degraded"]`` is one of them. With
+``link="cloglog"`` a coefficient is a log hazard ratio; with ``"logit"``, a
+log odds ratio against staying.
+
+The rest follows from the moves:
+
+.. jupyter-execute::
+
+    # where a pump is after 12 and 24 months, cool and hot
+    for z in (0, 1):
+        print(months.transition_probabilities([12, 24], [z])[:, -1].round(3))
+    print(months.states)
+    # months spent degraded in the first 24, with a bound
+    print(months.length_of_stay(24, [1], "degraded").round(2),
+          months.length_of_stay_cb(24, [1], "degraded").round(2))
+    # the chance of ever having been degraded, by month 12 and in the end
+    print(months.probability_of_reaching(12, [1], "degraded").round(3),
+          months.probability_of_reaching(np.inf, [1], "degraded").round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    P = months.transition_probabilities([12, 24], [1])
+    assert np.allclose(P.sum(axis=-1), 1)
+    assert months.states[-1] == "working"
+
+``occupancy`` is the chance of being in a state on a count,
+``length_of_stay`` the expected number of counts spent in it (the sum of
+its occupation probabilities, so a unit that moves on count 5 spent counts
+0 to 4 in the state it left), and ``probability_of_reaching`` the chance of
+having been in a state at all by a count, which for a state with a way out
+is more than the chance of being in it then. With a constant baseline it
+takes ``x=np.inf``, the chance of ever reaching the state. As in the other
+models, ``from_state`` starts every unit in one state; without it the units
+start as those at risk at the start did, and the bounds take those shares
+as known. ``random`` draws paths, in the form ``fit`` takes.
+
+**The baselines.** ``"free"``, the default, has a parameter for each move
+and count: without covariates it *is* the Aalen-Johansen estimate of
+``MultiState``. It says nothing past the last count seen, and nothing of a
+count on which no unit was at risk of leaving a state. Such a count is
+read as one of no moves, as the Aalen-Johansen estimate reads it; a
+prediction that a unit could be in that state on that count warns, and has
+``nan`` for its bounds. ``"constant"`` and ``"log"`` (a line in the log of
+the count) have no such holes.
+
+**The clock, and what is Markov.** With ``clock="forward"`` (the default)
+the chance of a move depends on the state, the covariates and the count
+since the start: a Markov chain, whatever the baseline. With
+``clock="reset"`` it depends on the counts since the unit *entered the
+state*: a semi-Markov chain, which is not Markov in the state alone, since
+the next move also depends on how long the unit has been there. Its
+predictions are exact (they follow the state and the counts spent in it
+together), but they start from the entry into a state: they refuse a later
+``s``, and ``P(0, 9)`` is not ``P(0, 4) P(4, 9)``. A constant baseline has
+no memory, so the two clocks then give the same model. On the reset clock
+each row is read as a new stay; mark one that goes on from the row before
+with ``carry_on``.
+
+**Bounds.** ``cb`` (on occupancy), ``length_of_stay_cb``,
+``probability_of_reaching_cb`` and ``param_cb`` each take
+``method="wald"`` (the delta method through the product of the matrices),
+``"lr"`` (the lowest and highest value over the parameters, of every
+transition together, that the likelihood ratio does not reject), and
+``"bootstrap"`` or ``"bca"`` (units drawn with all their stays):
+
+.. jupyter-execute::
+
+    for method in ("wald", "lr"):
+        print(months.cb([12, 24], [1], "failed", method=method).round(3))
+
+**What it refuses.**
+
+- *States seen only at some counts* (panel data): a unit seen working in
+  March and failed in June, with nothing between. Where the rows of a unit
+  show a move that no row records, or ``x`` has two columns, the fit
+  refuses, naming ``PanelMultiState``, the model for such data in
+  continuous time. A panel written as if each move fell on the visit that
+  found it cannot be told from a full record, and gives wrong chances.
+- *A transition given and never seen.* Its chance is estimated as 0, on the
+  edge of the model, where there is no standard error: leave it out of
+  ``transitions``. A state that units were seen in and never seen to leave
+  then has no way out, which is what the predictions assume.
+- *Separation.* If a move never happens at some level of a covariate its
+  coefficient runs to infinity; the fit refuses, naming the state and the
+  move, though the other transitions are well estimated.
+
+A covariate that does not vary among the units in one state has no estimate
+there (``nan``, with a warning) and keeps those of the other states.
+
+It has no effects shared between transitions, no predictions along a
+covariate path (a stay can be cut into rows with their own covariates in
+the *fit*), no misclassified states, no weights and no Bayesian fit.
+
 How it was checked
 ------------------
 
@@ -1518,6 +1665,15 @@ incidence, and with one transition its Kaplan-Meier estimate with
 Greenwood's variance. Simulated Markov models are recovered within their
 bounds. The script that produced R's numbers is
 ``scripts/reference/reference_r_multistate.R``.
+
+``DiscreteTimeMultiState`` was checked without R: against ``MultiState``
+(free baseline, no covariates: the probabilities, and the standard errors
+with Greenwood's variance, to rounding) and ``DiscreteTimeCompetingRisks``
+(one state left), against a likelihood written out count by count, sums
+over every path of a short history, a constrained maximisation by another
+optimiser for the likelihood-ratio bounds, the bootstrap for the standard
+errors, and paths simulated from known chances
+(``surpyval/tests/multistate/test_discrete_time_multistate.py``).
 
 The parametric models were checked against R's ``flexsurv`` (fitting
 each transition with ``flexsurvreg`` and solving the forward equations
@@ -1673,8 +1829,9 @@ API
 ---
 
 Import these from ``surpyval.multistate`` (``MultiState``,
-``MultiStateProportionalHazards``, ``ParametricMultiState``,
-``ParametricMultiStateRegression``, ``PanelMultiState``,
+``MultiStateProportionalHazards``, ``DiscreteTimeMultiState``,
+``ParametricMultiState``, ``ParametricMultiStateRegression``,
+``PanelMultiState``,
 ``PanelMultiStateRegression``, ``ParametricPanelMultiState``,
 ``ParametricPanelMultiStateRegression`` and ``TransitionMatrix`` are also
 at
@@ -1687,6 +1844,9 @@ the top level, ``surpyval.MultiState`` and so on).
    :members:
 
 .. autoclass:: surpyval.multistate.MultiStateProportionalHazards
+   :members:
+
+.. autoclass:: surpyval.multistate.DiscreteTimeMultiState
    :members:
 
 .. autoclass:: surpyval.multistate.ParametricMultiState

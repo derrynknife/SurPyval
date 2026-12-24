@@ -367,6 +367,9 @@ What it does not do
   and logit links and not the probit, has no joint model of the causes'
   *net* lives (a cause's survival with the others removed, which such data
   do not identify), and takes the cause of every failure as known.
+- Units that go from state to state, and back, are fitted by
+  ``DiscreteTimeMultiState``, one such model for each state left
+  (:ref:`multistate-counts`).
 - Along a path of covariates there is no quantile, mean or draw, and no
   bound on the hazard of a count, which is that of its own covariates
   (``cb(k, z, on="hf")``).
