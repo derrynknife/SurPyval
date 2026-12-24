@@ -109,6 +109,24 @@ def test_renewal_models(name, kw):
 
 
 @pytest.mark.parametrize(
+    "name, kw",
+    (
+        ("ProportionalIntensityRenewal", {}),
+        ("ProportionalIntensityRenewal", {"kijima": "ii"}),
+        ("ProportionalIntensityARA", {"m": 1}),
+    ),
+)
+def test_renewal_regressions(name, kw):
+    d = _arrays(with_Z=True)
+    fitter = getattr(rc, name)
+    got = fitter.fit(_data(d), **kw)
+    ref = fitter.fit(d["x"], d["Z"], i=d["i"], c=d["c"], **kw)
+    _same(got, ref)
+    np.testing.assert_array_equal(got.params, ref.params)
+    np.testing.assert_array_equal(got.covariance(), ref.covariance())
+
+
+@pytest.mark.parametrize(
     "name", ("ProportionalIntensityHPP", "ProportionalIntensityNHPP")
 )
 def test_proportional_intensity(name):
@@ -237,8 +255,10 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
         "PanelCountMCF",
         "PanelCountRegression",
         "PrenticeWilliamsPeterson",
+        "ProportionalIntensityARA",
         "ProportionalIntensityHPP",
         "ProportionalIntensityNHPP",
+        "ProportionalIntensityRenewal",
         "RayleighDefects",
         "RecurrentCoxFrailty",
         "TerminalMCF",
