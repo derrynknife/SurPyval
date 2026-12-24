@@ -151,8 +151,16 @@ def _check_distribution(distribution: Any) -> None:
             "Distributional regression is not available for the {} "
             "distribution: it takes a continuous distribution whose support "
             "does not depend on its parameters, one of {}. For covariates "
-            "on a single effect, use an AFT or PH model (e.g. "
-            "AFT({})).".format(name, ", ".join(SUPPORTED), name)
+            "on {}.".format(
+                name,
+                ", ".join(SUPPORTED),
+                (
+                    "lives in whole periods, use DiscreteTimeRegression"
+                    if distribution.discrete
+                    else "a single effect, use an AFT or PH model (e.g. "
+                    f"AFT({name}))"
+                ),
+            )
         )
 
 

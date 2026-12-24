@@ -15,6 +15,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.share_window import FEW_DIGITS, log_share_of_window
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -247,11 +248,20 @@ def _support_guarded(
     return guarded
 
 
+# Python's own numbers, as a query is given
+_NUMBERS = (int, float)
+
+
 def _as_array(value: Any) -> Any:
-    """A list or tuple as a float array; anything else (a scalar, an array,
-    an autograd box) as it is."""
+    """A list or tuple as a float array, and a Python float as numpy's;
+    anything else (an array, an autograd box) as it is. The power of a
+    Python float too large for a double is an ``OverflowError``, where
+    numpy's is infinite: ``Weibull.sf(1000.0, 1.0, 110.0)``, which is 0,
+    raised."""
     if isinstance(value, (list, tuple)):
         return np.asarray(value, dtype=float)
+    if type(value) is float:
+        return onp.float64(value)
     return value
 
 
@@ -316,10 +326,14 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(fn)
     def wrapped(self: ParametricFitter, x: Any, *params: Any) -> Any:
         with np.errstate(over="ignore", divide="ignore"):
-            return evaluate(self, x, *params)
+            out = evaluate(self, x, *params)
+        if type(out) is onp.ndarray and not out.ndim and type(x) in _NUMBERS:
+            return out[()]  # a number for a number
+        return out
 
     def evaluate(self: ParametricFitter, x: Any, *params: Any) -> Any:
-        x = _as_array(x)
+        # (a time that is a whole number too: the quotient of two is a float)
+        x = onp.float64(x) if type(x) is int else _as_array(x)
         params = tuple(_as_array(p) for p in params)
         if isinstance(x, ArrayBox):
             return fn(self, x, *params)
@@ -1276,6 +1290,30 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         )
         window = np.maximum(upper - lower, 0.0)
 
+        # With a limited share or zero inflation, a window is that share of
+        # units, ``p - f0``, times the window of the distribution alone,
+        # plus the masses it holds (``log_share_of_window``). It is taken
+        # so where the difference has lost some half of its digits: the
+        # two ends next to 1, or both next to 0 or to ``f0``. A LogNormal's
+        # with a share, truncated on both sides, had a deviance of 0.53
+        # for 37 far from the data, and the searches took that for a
+        # better fit; a window that is 0 makes the likelihood infinite.
+        if self.discrete:
+            return np.log(window)
+        if _raw(f0) != 0 or _raw(p) != 1:
+            few = _raw(window) < np.maximum(FEW_DIGITS * _raw(upper), _TINY)
+            if not np.any(few):
+                return np.log(window)
+            # (one of these windows stands in for each of the others)
+            at = np.where(few, np.arange(rows), np.flatnonzero(few)[0])
+            alone = self._window_log_probs(
+                tuple(part[at] for part in windows),
+                dist_params,
+                (gamma, 0.0, 1.0),
+                fns,
+            )
+            shared = log_share_of_window(alone, xl[at], xr[at], f0, p)
+            return np.where(few, shared, np.log(np.where(few, 1.0, window)))
         # In the upper tail ``F(l) - F(r)`` is a difference of two numbers
         # near 1, and once ``F(l)`` rounds to 1 it is 0: a left-truncated
         # LogNormal at mu = -5 had a log-likelihood of +inf, where it is
@@ -1284,23 +1322,14 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # ``log S(l) + log(1 - S(r) / S(l))``, exact however small S is.
         # Each form is evaluated only where it is used (a stand-in
         # elsewhere), so the other cannot put a NaN into the gradient.
-        plain = self.discrete or _raw(f0) != 0 or _raw(p) != 1
-        upper_tail = (
-            np.zeros(rows, dtype=bool)
-            if plain
-            else lo_finite & (_raw(lower) > 0.5)
-        )
+        upper_tail = lo_finite & (_raw(lower) > 0.5)
         # In the lower tail the difference keeps its digits, but the CDFs
         # themselves underflow: a window below the smallest normal float
         # has lost them, and at 0 its log is -inf (a truncation window
         # whose log is then -inf - -inf, NaN). There it is taken in log
         # space from ``log_ff``, ``log F(r) + log(1 - F(l) / F(r))``
         # (#594). Only such windows: elsewhere nothing changes.
-        lower_tail = (
-            np.zeros(rows, dtype=bool)
-            if plain
-            else hi_finite & ~upper_tail & (_raw(window) < _TINY)
-        )
+        lower_tail = hi_finite & ~upper_tail & (_raw(window) < _TINY)
         if np.any(lower_tail):
             return self._log_windows(
                 xl_safe - gamma,

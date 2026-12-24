@@ -24,6 +24,8 @@ if TYPE_CHECKING:  # pragma: no cover
 #: The ages ``qf`` first looks at: the age now plus these multiples of
 #: the model's ``alpha``, then refined by safeguarded Newton steps.
 _GRID = np.logspace(-6.0, 3.0, 91)
+#: The place of the scale itself.
+_SCALE = 60
 #: Newton steps of ``qf``, and the log-survival they stop within
 #: (relative, with a floor at the survival's own rounding).
 _STEPS = 30
@@ -255,15 +257,35 @@ class DynamicPrediction:
         u = self.age
         alpha = self.model._scale()
         grid = u + alpha * _GRID
-        log_sf, _ = self._log_sf_hf(grid)
-        # the first grid age at or below each target
-        below = log_sf[None, :] <= target[:, None]
-        never = ~below.any(axis=1)
-        k = np.argmax(below, axis=1)
-        hi = grid[k]
-        lo = np.where(k > 0, grid[np.maximum(k - 1, 0)], u)
-        f_lo = np.where(k > 0, log_sf[np.maximum(k - 1, 0)], 0.0)
-        f_hi = log_sf[k]
+        # the first grid age at or below each target, by halving: from the
+        # scale, and only past it from the last age, as the integrals there
+        # take the longest
+        known = {-1: 0.0}
+        k_lo = np.full(target.size, -1)
+        k_hi = np.full(target.size, grid.size)
+        never = np.zeros(target.size, dtype=bool)
+        ask = np.full(target.size, _SCALE)
+        while True:
+            open_ = (k_hi - k_lo > 1) & ~never
+            if not open_.any():
+                break
+            new = np.setdiff1d(ask[open_], list(known))
+            if new.size:
+                known.update(zip(new.tolist(), self._log_sf_hf(grid[new])[0]))
+            value = np.array([known[int(j)] for j in ask])
+            below = value <= target
+            never |= open_ & ~below & (ask == grid.size - 1)
+            k_hi = np.where(open_ & below, ask, k_hi)
+            k_lo = np.where(open_ & ~below, ask, k_lo)
+            ask = np.where(
+                k_hi == grid.size, grid.size - 1, (k_lo + k_hi) // 2
+            )
+        k_hi = np.where(never, grid.size - 1, k_hi)
+        hi = grid[k_hi]
+        lo = np.where(k_lo >= 0, grid[k_lo], u)
+        f_lo, f_hi = (
+            np.array([known[int(j)] for j in k]) for k in (k_lo, k_hi)
+        )
         # a start between them, by linear interpolation of log sf
         with np.errstate(all="ignore"):
             frac = (f_lo - target) / (f_lo - f_hi)
@@ -355,21 +377,13 @@ class DynamicPrediction:
         w_all = np.linspace(w_lo, w_hi, n + 1)
         h = float(w_all[1] - w_all[0])
         floor = np.log(1e-17)
-        parts = []
-        log_sf = np.zeros(1)
-        # in blocks, stopping once the survival is below the floor: ages
-        # far past it are not asked about
-        for first in range(0, w_all.size, 128):
-            w = w_all[first : first + 128]
-            log_sf, _ = self._log_sf_hf(u + a * np.exp(w))
-            parts.append(np.exp(log_sf + w) * a)
-            if log_sf[-1] < floor:
-                break
-        else:
-            if tau is None and log_sf[-1] > np.log(1e-12):
+        if tau is None:
+            # (first: with a survival that levels off no other age matters)
+            last = self._log_sf_hf(np.array([u + a * np.exp(w_hi)]))[0][0]
+            if last > np.log(1e-12):
                 warnings.warn(
                     "The mean failure age is infinite: the item's survival "
-                    f"levels off at about {np.exp(log_sf[-1]):.3g} (it is "
+                    f"levels off at about {np.exp(last):.3g} (it is "
                     f"still that a thousand alpha, {1e3 * a:g}, past the "
                     "age now), the chance that its path never brings it "
                     "to fail. Give tau for the restricted mean to an age, "
@@ -378,6 +392,15 @@ class DynamicPrediction:
                     stacklevel=caller_stacklevel(),
                 )
                 return float("inf")
+        parts = []
+        # in blocks, stopping once the survival is below the floor: ages
+        # far past it are not asked about
+        for first in range(0, w_all.size, 128):
+            w = w_all[first : first + 128]
+            log_sf, _ = self._log_sf_hf(u + a * np.exp(w))
+            parts.append(np.exp(log_sf + w) * a)
+            if log_sf[-1] < floor:
+                break
         terms = np.concatenate(parts)
         if terms.size % 2 == 0:
             # (stopped past the floor: what is left is below it)

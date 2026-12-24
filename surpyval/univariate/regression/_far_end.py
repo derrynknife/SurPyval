@@ -1,12 +1,18 @@
 """
 A second look at a likelihood-ratio bound on a regression's quantile whose
-search came to rest far out (``FarEnd``).
+search came to rest far out (``FarEnd``): whether the region is seen to end
+there.
 
 On truncated data the region can go on without end, and the search then
-stops at any number on its way; or go on past a gap, values that are
-rejected, that the search stepped over, and a bound ends at the gap (an
-interval is one piece). The quantile is held at values out from the
-estimate's and the other parameters refitted.
+stops at any number on its way. The quantile is held at values out from the
+estimate's and the other parameters refitted, up to where the search stopped
+and just past it.
+
+It says yes or no, and never gives an end of its own. A refit that comes out
+above the critical value does not show that the value is rejected: the
+likelihood can have another valley far from the one followed (a coefficient
+of -40, where the estimate's is -0.3), and an end put nearer on that ground
+was wrong on two samples (#2043).
 """
 
 from __future__ import annotations
@@ -25,6 +31,10 @@ WALK = np.concatenate([np.arange(0.5, 12.0, 0.5), np.arange(12.0, 41.0, 4.0)])
 #: How many likelihoods a side is looked at with before it is left as not
 #: settled: some 20 seconds. Six samples of 11 units took up to 11,000.
 _BUDGET = 30_000
+
+#: Where ``widely`` starts from: how far each coordinate is moved, in parts
+#: of its way from the estimate.
+_PARTS = (0.0, 1.0, -1.0, 0.5, -0.5, 2.0, -2.0, 4.0, -4.0)
 
 #: A deviance and the point it is at.
 _Refit = tuple[float, npt.NDArray]
@@ -169,7 +179,7 @@ class FarEnd:
 
         for j in rest:
             far = abs(u[j] - self.u_hat[j]) + abs(self.scale[j, j])
-            for part in (0.0, -1.0, -0.5, 0.5, 1.0):
+            for part in _PARTS:
                 start = u.copy()
                 start[j] += part * far
                 found = minimize(
@@ -185,62 +195,30 @@ class FarEnd:
                     return low
         return low
 
-    def between(self, at: float, low: _Refit) -> float:
-        """The value at which the deviance passes ``crit``, between the
-        last point of the path and ``at``, rejected (``low``): bracketed by
-        ``best``, and the value just past it then looked at ``widely``,
-        which can put the end further out."""
-        while True:
-            (a, d_a, _), (b, (d_b, u_b)) = self.path[-1], (at, low)
-            for n in range(60):
-                if abs(b - a) <= 1e-9:
-                    break
-                # (on the line between the two; every third time halfway)
-                part = (self.crit - d_a) / (d_b - d_a) if n % 3 else 0.5
-                v = a + (b - a) * min(max(part, 1e-4), 1 - 1e-4)
-                d, u = min(
-                    self.best(v), self.best(v, [u_b]), key=lambda t: t[0]
-                )
-                if d > self.crit:
-                    b, d_b, u_b = v, d, u
-                else:
-                    a, d_a = v, d
-                    self.path.append((v, d, u))
-            v = b + 0.01 * self.way
-            d, u = self.widely(v, self.best(v, [u_b]))
-            if d > self.crit:
-                return float(a)
-            self.path.append((v, d, u))
-
-    def find(self, stop: float) -> tuple[float | None, bool]:
-        """The first value out from the estimate's that the region does not
-        reach, or ``None`` where it reaches every one looked at; and
-        whether the region is seen to have an end: that one, or ``stop``,
-        where the search came to rest."""
+    def confirms(self, stop: float) -> bool:
+        """Whether the region is seen to end at ``stop``: it reaches the
+        values looked at on the way there, the deviance at ``stop`` is the
+        critical value, and one just past it is rejected."""
         if self.scale is None:
-            return None, False
+            return False
         with np.errstate(all="ignore"):
             try:
-                return self._find(stop)
+                return self._confirms(stop)
             except _GaveUp:
-                return None, False
+                return False
 
-    def _find(self, stop: float) -> tuple[float | None, bool]:
+    def _confirms(self, stop: float) -> bool:
         psi_hat = self.path[0][0]
         for step in WALK:
             at = psi_hat + self.way * float(step)
             low = self.best(at)
-            if low[0] > self.crit:
-                low = self.widely(at, low)
-            if not np.isfinite(low[0]):
-                break
-            if low[0] > self.crit:
-                return self.between(at, low), True
+            if not low[0] <= self.crit:
+                return False
             self.path.append((at, *low))
         d, u = self.best(stop)
         if not abs(d - self.crit) <= 1e-3 * self.crit:
-            return None, False
+            return False
         self.path.append((stop, d, u))
         past = stop + self.way
         d = self.widely(past, self.best(past))[0]
-        return None, bool(np.isfinite(d) and d > self.crit)
+        return bool(np.isfinite(d) and d > self.crit)

@@ -4,6 +4,7 @@ import warnings
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 from scipy.special import factorial
 
@@ -21,6 +22,13 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel
 
 from ._stable import log1mexp, on_support, positive_or_one
+
+
+def _ends(x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+    """The lower and the upper ends of the values ``x``, intervals (two
+    columns) or not."""
+    x = onp.asarray(x, dtype=float)
+    return (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
 
 
 class Exponential_(OptimisedFitMixin, ParametricFitter):
@@ -64,6 +72,39 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
     # How the parameters move with the time (rescale_time): the failure rate is
     # per unit of time.
     _time_roles = ("rate",)
+
+    def _lr_closed_form(
+        self, model: Any, kind: str, at: Any, crit: float
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        """The likelihood-ratio bounds of a fit with an offset on truncated
+        lives, from its region's formula (``_exponential_region``;
+        ``LikelihoodRatioMixin._lr_closed_form`` says what is asked and
+        returned). They are measured
+        from the greatest likelihood there is, and say so where the level
+        leaves the fit itself out."""
+        from . import _exponential_region as own
+
+        if not crit > 0:
+            return None
+        region = own.offset_region(model)
+        if region is None:
+            return None
+        kind = {"R": "sf", "F": "ff"}.get(kind, kind)
+        if kind == "param":
+            kind, at = at[0], [None]
+        with np.errstate(all="ignore"):
+            allowed = region.within(crit / 2.0)
+            if allowed is None:
+                return None
+            asked = onp.ravel(onp.asarray(at, dtype=object))
+            if asked.size == 0:
+                return onp.zeros(0), onp.zeros(0)
+            ends = [own.bounds(region, kind, v, crit / 2.0) for v in asked]
+        if any(end is None for end in ends):
+            return None
+        own.warn_left_out(region, model, crit / 2.0)
+        least, greatest = onp.array(ends, dtype=float).T
+        return least, greatest
 
     def __init__(self, name: str) -> None:
         super().__init__(
@@ -126,6 +167,56 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
             # the open bound on the rate; let the optimiser report it.
             return None
         return np.array([events / exposure])
+
+    def _start_that_matters(
+        self, start: float, x: npt.NDArray, c: npt.NDArray, tl: npt.NDArray
+    ) -> float:
+        """Midway between the first failure and the last truncation or
+        censoring time before it, where there are offsets from ``start``
+        up to that failure that no life spans, else ``start``.
+
+        What is left of a life past its truncation does not depend on
+        where the family starts, and a unit censored before the start says
+        nothing. So only a life that was under observation before the
+        offset and beyond it says anything of it, and where none was the
+        likelihood is the same at every offset: a search that starts in
+        such a stretch, or comes to one, stays there and took it for a
+        maximum. Just before the first failure that failure's own life
+        spans the offset, and the likelihood rises up to it."""
+        low, high = _ends(x)
+        first = float(onp.min(low[c != 1], initial=onp.inf))
+        if not start < first < onp.inf:
+            return start
+        before = onp.concatenate([tl[tl < first], high[high < first]])
+        last = float(onp.max(before, initial=-onp.inf))
+        # The lives in order of truncation: a stretch between the furthest
+        # that those so far reach and the next one's truncation is spanned
+        # by none
+        some = (high > start) & (tl < first)
+        order = onp.argsort(tl[some])
+        entry, reach = tl[some][order], high[some][order]
+        reached = onp.maximum.accumulate(reach)[:-1]
+        spanned = (
+            entry.size > 0
+            and entry[0] < start
+            and not onp.any((entry[1:] > reached) & (reached < first))
+        )
+        if spanned or not onp.isfinite(last):
+            return start
+        return last + 0.5 * (first - last)
+
+    def _flat_offsets(
+        self, gamma: float, x: npt.NDArray, c: npt.NDArray, tl: npt.NDArray
+    ) -> "tuple[float, float] | None":
+        """The stretch about ``gamma`` that no life spans (see
+        ``_start_that_matters``)."""
+        low, high = _ends(x)
+        if onp.any((tl < gamma) & (gamma < high)):
+            return None
+        times = onp.concatenate([tl, low, high])
+        below = onp.max(times[times <= gamma], initial=-onp.inf)
+        above = onp.min(times[times >= gamma], initial=onp.inf)
+        return float(below), float(above)
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
