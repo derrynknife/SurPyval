@@ -1,0 +1,803 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How Far to Trust a Confidence Bound &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Coverage of the Confidence Bounds" href="Coverage.html" />
+    <link rel="prev" title="Speed" href="Speed.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">How Far to Trust a Confidence Bound</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#in-short">In short</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-kinds-of-bound">The kinds of bound</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-is-tested">What is tested</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-a-warning-means">What a warning means</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-the-warnings-cannot-see">What the warnings cannot see</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#checking-a-bound-yourself">Checking a bound yourself</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#known-limits">Known limits</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">v0.34 (22 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-33-14-december-2026">v0.33 (14 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-32-6-december-2026">v0.32 (6 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-31-2-december-2026">v0.31 (2 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-30-27-november-2026">v0.30 (27 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-29-22-november-2026">v0.29 (22 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-28-14-november-2026">v0.28 (14 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-27-13-november-2026">v0.27 (13 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-26-31-october-2026">v0.26 (31 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-25-17-october-2026">v0.25 (17 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-24-9-october-2026">v0.24 (9 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-23-4-october-2026">v0.23 (4 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-22-3-october-2026">v0.22 (3 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-21-0-28-september-2026">v0.21.0 (28 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-20-0-23-september-2026">v0.20.0 (23 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-19-0-4-august-2026">v0.19.0 (4 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-18-0-2-august-2026">v0.18.0 (2 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-17-0-1-august-2026">v0.17.0 (1 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-16-0-22-jul-2026">v0.16.0 (22 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-15-2-20-jul-2026">v0.15.2 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-15-1-20-jul-2026">v0.15.1 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-15-0-20-jul-2026">v0.15.0 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-14-0-19-jul-2026">v0.14.0 (19 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-13-0-18-jul-2026">v0.13.0 (18 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-12-0-15-jul-2026">v0.12.0 (15 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-10-1-0-25-mar-2022">v0.10.1.0 (25 Mar 2022)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-10-0-1-22-nov-2021">v0.10.0.1 (22 Nov 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-10-0-9-aug-2021">v0.10.0 (9 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-9-0-5-aug-2021">v0.9.0 (5 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-8-0-27-july-2021">v0.8.0 (27 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-7-0-19-july-2021">v0.7.0 (19 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">How Far to Trust a Confidence Bound</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Trusting a Bound.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="how-far-to-trust-a-confidence-bound">
+<h1>How Far to Trust a Confidence Bound<a class="headerlink" href="#how-far-to-trust-a-confidence-bound" title="Link to this heading"></a></h1>
+<p>A confidence bound can be wrong in two different ways:</p>
+<ul class="simple">
+<li><p><strong>The method may suit your data badly.</strong> The number is worked out as it
+should be, but intervals made that way hold the true value less often than
+they claim: a “95%” interval that holds it 88% of the time. This is the
+method’s <em>coverage</em>.</p></li>
+<li><p><strong>The calculation may stop short.</strong> Most bounds are not a formula. A
+likelihood-ratio bound is found by a search, and a search can miss.</p></li>
+</ul>
+<p>SurPyval is tested for both, and warns where it knows that a bound is in
+doubt. It cannot promise a perfect bound for every model, every data set and
+every level: no package can. This page says what is tested, what the main
+warnings mean, what they cannot see, and how to check a bound yourself.</p>
+<section id="in-short">
+<h2>In short<a class="headerlink" href="#in-short" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>From 80% to 99%, a likelihood-ratio bound is right to within 0.1%, or it
+comes with a warning.</strong> The exceptions are under <a class="reference internal" href="#known-limits">Known limits</a>. Past 99% you still get the bound, with a
+warning to check it: see <a class="reference internal" href="#what-is-tested">What is tested</a>.</p></li>
+<li><p><strong>With few failures (under about 20), use</strong> <code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code>. The default,
+<code class="docutils literal notranslate"><span class="pre">method=&quot;wald&quot;</span></code>, is quick, and at its weakest there.</p></li>
+<li><p><strong>Read a warning before you use the number.</strong> It says which side is in doubt
+and what to use instead on that fit.</p></li>
+<li><p><strong>A side at 0, at infinity or at the edge of a parameter’s range is an
+answer</strong>, not a failure: the data cannot say how small (or how large) the
+value might be. The exception is a side that a warning says could not be
+settled.</p></li>
+<li><p><strong>If a decision rests on the number, check it.</strong> Ask for the bound by a
+second method, and see <a class="reference internal" href="#checking-a-bound-yourself">Checking a bound yourself</a>.</p></li>
+</ul>
+</section>
+<section id="the-kinds-of-bound">
+<h2>The kinds of bound<a class="headerlink" href="#the-kinds-of-bound" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 14.0%" />
+<col style="width: 40.0%" />
+<col style="width: 46.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">method=</span></code></p></th>
+<th class="head"><p>What it is</p></th>
+<th class="head"><p>When to use it</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;wald&quot;</span></code></p></td>
+<td><p>The estimate, plus and minus a multiple of its standard error, on a
+scale that suits it (the log, for something positive).</p></td>
+<td><p>The default: instant, and good with plenty of failures. It is weakest
+with few failures, in a tail the data barely reach, and near the edge
+of a parameter’s range.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;lr&quot;</span></code></p></td>
+<td><p>Every value the data do not reject by a likelihood-ratio test at that
+level.</p></td>
+<td><p>With few failures, skewed estimates, or a tail. It takes longer, and
+needs the data the model was fitted to.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;bootstrap&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;bca&quot;</span></code></p></td>
+<td><p>The model refitted to the units redrawn at random, a few hundred
+times, and the spread of the answers.</p></td>
+<td><p>Where there is no likelihood-ratio bound, or as a second opinion. With
+about 30 units it runs a few points under its level; <code class="docutils literal notranslate"><span class="pre">&quot;bca&quot;</span></code> is the
+better of the two there. Above 95%, ask for more refits (<code class="docutils literal notranslate"><span class="pre">n_boot=</span></code>):
+see <a class="reference internal" href="#known-limits">Known limits</a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;exact&quot;</span></code></p></td>
+<td><p>From a distribution that is known exactly.</p></td>
+<td><p>Wherever it is offered. Few models have one.</p></td>
+</tr>
+<tr class="row-even"><td><p>a Bayesian fit’s credible interval</p></td>
+<td><p>The middle of the posterior.</p></td>
+<td><p>When there is something to say before the data. It is only as good as
+the prior.</p></td>
+</tr>
+</tbody>
+</table>
+<p><a class="reference internal" href="Bounds%20Matrix.html"><span class="doc">Bounds Matrix</span></a> lists which model offers which. A kind that a model does
+not offer is refused with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> that says why and what to use
+instead.</p>
+</section>
+<section id="what-is-tested">
+<h2>What is tested<a class="headerlink" href="#what-is-tested" title="Link to this heading"></a></h2>
+<p><strong>What SurPyval stands behind.</strong> From 80% to 99% confidence (<code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code> from
+0.2 to 0.01), a likelihood-ratio bound is within 0.1% of where it should be, or
+SurPyval warns you, apart from the <a class="reference internal" href="#known-limits">Known limits</a> below. A bound that breaks
+this is a fault: please
+<a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">report it</a>.</p>
+<p><em>Where it should be</em> is the end of the range of values around the estimate that
+the method defines. How often such a range holds the truth is another matter,
+the method’s coverage. All of this is said of a fit that reached its maximum
+(<code class="docutils literal notranslate"><span class="pre">model.maximum</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code>). Where the fit itself warned, take that
+as a warning about its bounds too.</p>
+<p>This was measured on random data, against a separate calculation of each range.
+Without truncation, none of 14,100 ends of bounds on 539 fits (13
+distributions, seven regression models) was found wrong with no warning, except
+that 23 were a huge number where there is no end. Truncated data (<code class="docutils literal notranslate"><span class="pre">tl=</span></code>,
+<code class="docutils literal notranslate"><span class="pre">tr=</span></code>) are searched a second time. On 593 fits of nine distributions to random
+truncated samples, 32 had a wrong end with no warning before that search was
+added, and none since, except for tiny or huge numbers where there is no end.
+Both are the first entries of the <a class="reference internal" href="#known-limits">Known limits</a>.</p>
+<p>It stops at 99% for two reasons. That is where the tests are. And further out
+the method itself is a rough approximation at the sample sizes most people
+have: the answer rests on the shape of the model where there are no data. Past
+99% you still get the bound, and a warning that says how to check it.</p>
+<p><strong>The calculation.</strong> Every model in the test suite that has bounds is asked
+for them at 80%, 95% and 99%, two-sided and one-sided, and each answer is
+checked for what any bound must do: hold the estimate, widen as the level
+rises, agree between its one-sided and two-sided forms, and agree between
+functions (a bound on <code class="docutils literal notranslate"><span class="pre">ff</span></code> is one minus the bound on <code class="docutils literal notranslate"><span class="pre">sf</span></code>). Where several
+models share a method, some kinds of bound are checked this way on one of them
+only. Many are also compared with an independent answer: R, a published table,
+or the same bound worked out another way. The marks <code class="docutils literal notranslate"><span class="pre">r</span></code> in
+<a class="reference internal" href="Bounds%20Matrix.html"><span class="doc">Bounds Matrix</span></a> show where.</p>
+<p><strong>The method.</strong> For many designs, hundreds of data sets (a thousand or more
+in about a third of the results) are drawn from a known model, and the share
+of the intervals that hold the truth is counted, mostly at 90% and 95%.
+<a class="reference internal" href="Coverage.html"><span class="doc">Coverage of the Confidence Bounds</span></a> has the results, the ones that fall short included.</p>
+<p><strong>What is not tested:</strong></p>
+<ul class="simple">
+<li><p><em>Levels above 99%.</em> Some bounds there are right to many digits, others are
+not. Every likelihood-ratio bound asked for there says that it is past the
+tested levels.</p></li>
+<li><p><em>Every combination.</em> Each model is tested on its own kind of data, with a
+few variations. A fit that combines, say, an offset, truncation, weights and
+covariates may be the first of its kind.</p></li>
+<li><p><em>Your data.</em> The designs are examples. A data set far from all of them, with
+three failures or a covariate that hardly varies, is not covered by any of
+this.</p></li>
+</ul>
+</section>
+<section id="what-a-warning-means">
+<h2>What a warning means<a class="headerlink" href="#what-a-warning-means" title="Link to this heading"></a></h2>
+<p>These are the main warnings. Several of them speak of the <em>region</em>: all the
+values that the data do not reject at the level you asked for. A
+likelihood-ratio bound is the end of it.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 36.0%" />
+<col style="width: 34.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>It says</p></th>
+<th class="head"><p>It means</p></th>
+<th class="head"><p>What to do</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>… <em>is not confirmed as the region’s extreme</em></p></td>
+<td><p>A check made after the search found a value further out that the data do
+not reject either, or could not be run. The bound returned is probably
+too close to the estimate; the warning does not say by how much.</p></td>
+<td><p>Do the check the warning names: a <code class="docutils literal notranslate"><span class="pre">bound_check</span></code> call, wherever it
+takes the bound. Elsewhere, compare the bound with the method named.</p></td>
+</tr>
+<tr class="row-odd"><td><p>… <em>can be short of the region’s extreme</em></p></td>
+<td><p>The search is known to go wrong at times on this model, or on a fit like
+this one, and nothing showed whether it did here.</p></td>
+<td><p>The same.</p></td>
+</tr>
+<tr class="row-even"><td><p>… <em>this level also allows a separate range further out</em> (an
+<code class="docutils literal notranslate"><span class="pre">ExpoWeibull</span></code>, or a model with two parameters on truncated data)</p></td>
+<td><p>The bound is the end of the range around the estimate, as it should be.
+Values past a gap are not rejected either: a simpler model that the
+family tends to (or, on truncated data, another shape of the same
+model) fits the data about as well.</p></td>
+<td><p>Where it gives a <code class="docutils literal notranslate"><span class="pre">bound_check</span></code> call, do it to see the range. If the
+further values matter to your decision, plan for them too.</p></td>
+</tr>
+<tr class="row-odd"><td><p>… <em>are tested up to 99%, and this one is at</em> …</p></td>
+<td><p>You asked for a level past 99%. The bound may well be right, but nothing
+has checked it so far out.</p></td>
+<td><p>The same. Or ask for 99%, if that is enough for your decision.</p></td>
+</tr>
+<tr class="row-even"><td><p>… <em>could not be found; nan is returned</em></p></td>
+<td><p>The search failed. There is no number to use.</p></td>
+<td><p>Another <code class="docutils literal notranslate"><span class="pre">method=</span></code>, or a time or level less far out.</p></td>
+</tr>
+<tr class="row-odd"><td><p>… <em>the fit is not the maximum of the likelihood, and is outside the
+region at this level</em> (a parameter)</p></td>
+<td><p>A simpler model that the family tends to fits so much better that, at
+this level, the data reject the fit itself. There is no interval around
+it.</p></td>
+<td><p>Fit the model that the fit’s own warning names. At a higher level the
+fit may be inside the region again, and have a bound.</p></td>
+</tr>
+<tr class="row-even"><td><p>… <em>is at a level that rejects the fit itself</em> (a reliability, a life
+or a mean)</p></td>
+<td><p>The same. The bound is over the models that the level does allow, near
+the simpler one, so it can leave out the value at the fit. Where the
+warning adds that it can be short, the search started from the fit and
+may have missed some of them.</p></td>
+<td><p>The same.</p></td>
+</tr>
+<tr class="row-odd"><td><p>… <em>is the edge of its space</em></p></td>
+<td><p>The data cannot say how large (or how small) the value might be, at this
+level.</p></td>
+<td><p>Report it as open. A larger <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code> or more failures may close it.</p></td>
+</tr>
+<tr class="row-even"><td><p>… <em>no upper</em> (or <em>lower</em>) <em>end that could be shown</em>, and <em>the bound is
+open</em></p></td>
+<td><p>The search could not tell where this side ends, so it is left open. That
+is the calculation’s limit, not an answer from the data.</p></td>
+<td><p>Compare with another method.</p></td>
+</tr>
+<tr class="row-odd"><td><p>… <em>bootstrap refits</em> had no maximum, or were left out</p></td>
+<td><p>Some of the redrawn data sets could not be fitted, or gave no value, and
+the bound may rest on the others.</p></td>
+<td><p>A few in a few hundred matter little. With many, use
+<code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code> where the model offers it.</p></td>
+</tr>
+<tr class="row-even"><td><p><em>No finite maximum</em> (when the model was fitted)</p></td>
+<td><p>The fit ran off without settling: the data do not determine this model.
+<code class="docutils literal notranslate"><span class="pre">model.maximum</span></code> says so. Some of its bounds are refused.</p></td>
+<td><p>Do not use a Wald or a bootstrap bound here. A likelihood-ratio bound,
+where it is offered, can still say which values the data rule out. Or
+fit a simpler model: hold a parameter (<code class="docutils literal notranslate"><span class="pre">fixed=</span></code>), drop the offset or
+the covariate that ran off, or use the family the warning names.</p></td>
+</tr>
+<tr class="row-odd"><td><p><em>A local maximum</em> (when the model was fitted)</p></td>
+<td><p>The fit settled, but a simpler model that the family tends to fits
+better. The estimates are sensible, not the best there are.
+<code class="docutils literal notranslate"><span class="pre">model.maximum</span></code> says <code class="docutils literal notranslate"><span class="pre">&quot;local</span> <span class="pre">maximum&quot;</span></code>.</p></td>
+<td><p>Fit the simpler model that the warning describes, or one with fewer
+parameters, and compare. A Wald or a bootstrap bound describes the
+reported fit only. A likelihood-ratio bound says that it can be short:
+check it with <code class="docutils literal notranslate"><span class="pre">bound_check</span></code>. A regression on truncated data says
+this where its likelihood is higher from another start, and names that
+start. All its bounds are measured from the fit reported, and none of
+them says so: fit it with that <code class="docutils literal notranslate"><span class="pre">init=</span></code> too, and compare. Such a fit
+may not settle, as the likelihood can go on rising from there. Not
+every higher place is found (8 of the 12 known were), so a fit that
+does not say this can still have one.</p></td>
+</tr>
+<tr class="row-even"><td><p><em>The Wald bound on the quantile is not to be trusted at every p</em></p></td>
+<td><p>The model says that only a share of the units ever fails, or that a
+share failed at 0, and the <code class="docutils literal notranslate"><span class="pre">p</span></code> asked for is within that share’s own
+error. The quantile may be infinite there (or 0), and the default bound
+does not allow for it.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code> on a distribution, <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code> on a
+regression, as the warning says.</p></td>
+</tr>
+<tr class="row-odd"><td><p><em>The mean is not defined</em> at some rows</p></td>
+<td><p>For those covariates the model is not a distribution (an additive hazard
+that falls below 0).</p></td>
+<td><p>Do not use the model at those rows.</p></td>
+</tr>
+<tr class="row-even"><td><p>Anything else</p></td>
+<td><p>The message says what is in doubt.</p></td>
+<td><p>What the message says to use.</p></td>
+</tr>
+</tbody>
+</table>
+<p>A bound can also be refused: a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, not a number. That is
+deliberate. SurPyval refuses a bound it knows to be wrong for the fit in hand,
+and the message names what to use instead.</p>
+</section>
+<section id="what-the-warnings-cannot-see">
+<h2>What the warnings cannot see<a class="headerlink" href="#what-the-warnings-cannot-see" title="Link to this heading"></a></h2>
+<p>The check after a likelihood-ratio search is a good test of the search, and no
+more than that. A Wald or a bootstrap bound has no such check, so its silence
+says less.</p>
+<ul class="simple">
+<li><p><strong>It looks near the bound.</strong> It steps outwards from the bound along the edges
+of the region. If the region has a second piece, away from the first, the
+check does not find it.</p></li>
+<li><p><strong>An interval is one piece.</strong> Sometimes two separate ranges of values both
+fit the data, and the interval reports only the one around the estimate. It
+is found by walking out from the estimate to the first value that is rejected
+on each side, as R’s <code class="docutils literal notranslate"><span class="pre">profile</span></code> and <code class="docutils literal notranslate"><span class="pre">confint</span></code> report it. A Kijima-II fit’s
+<code class="docutils literal notranslate"><span class="pre">alpha</span></code> on a small data set has the 90% set [2.8, 6.9] and [11.25, 17.92],
+and the interval [11.25, 17.92]. Finding every piece would need a global
+search, which is not done. A bound on a function (<code class="docutils literal notranslate"><span class="pre">cb</span></code>, <code class="docutils literal notranslate"><span class="pre">quantile_cb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">mean_cb</span></code>) is one piece of that function’s values in the same way: two
+ranges that overlap in those values are one piece, though the parameters
+behind them are far apart. An <code class="docutils literal notranslate"><span class="pre">ExpoWeibull</span></code> fitted to few lives can have a
+second range near a simpler model, a power law. Where the two overlap, the
+bound goes to the end of both; where values between them are rejected, a
+warning says that there is a second, and gives its ends where it can. A bound
+on one of its parameters ends at the first value rejected as well (#2091).
+On truncated data the same is said where the search had stepped over the
+rejected values into a second range and was brought back. That finds about
+half of such cases. A search that stops at the gap by itself has not seen a
+second, and says nothing.</p></li>
+<li><p><strong>It looks outwards only.</strong> A bound that is too far from the estimate is not
+noticed. (<code class="docutils literal notranslate"><span class="pre">bound_check</span></code>, below, does notice.)</p></li>
+<li><p><strong>It says nothing about coverage.</strong> A bound can be exactly what its method
+defines, and the method can still suit your data badly.</p></li>
+</ul>
+</section>
+<section id="checking-a-bound-yourself">
+<h2>Checking a bound yourself<a class="headerlink" href="#checking-a-bound-yourself" title="Link to this heading"></a></h2>
+<p><strong>Ask for it by a second method.</strong> This is the quickest check. Here is the life
+that 10% of the units fail before (B10), from 22 units of which 19 failed:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">26</span><span class="p">,</span> <span class="mi">48</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">93</span><span class="p">,</span> <span class="mi">28</span><span class="p">,</span> <span class="mi">73</span><span class="p">,</span> <span class="mi">79</span><span class="p">,</span> <span class="mi">38</span><span class="p">,</span> <span class="mi">117</span><span class="p">,</span> <span class="mi">31</span><span class="p">,</span> <span class="mi">68</span><span class="p">,</span> <span class="mi">84</span><span class="p">,</span> <span class="mi">73</span><span class="p">,</span> <span class="mi">93</span><span class="p">,</span> <span class="mi">118</span><span class="p">,</span>
+     <span class="mi">150</span><span class="p">,</span> <span class="mi">54</span><span class="p">,</span> <span class="mi">103</span><span class="p">,</span> <span class="mi">110</span><span class="p">,</span> <span class="mi">56</span><span class="p">,</span> <span class="mi">150</span><span class="p">,</span> <span class="mi">150</span><span class="p">]</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">15</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">4</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"estimate "</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="mf">0.1</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"wald     "</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">quantile_cb</span><span class="p">(</span><span class="mf">0.1</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"lr       "</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">quantile_cb</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"lr"</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"bca      "</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">quantile_cb</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bca"</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>estimate  32.95545595540617
+wald      [19.94983108 54.43966283]
+</pre></div>
+</div>
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>lr        [17.23810745 49.65416654]
+</pre></div>
+</div>
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>bca       [16.55773641 44.93008643]
+</pre></div>
+</div>
+</div>
+</div>
+<p>Methods that agree do not prove each other right, but methods that disagree
+show how much the answer depends on the choice. Here the lower end goes from
+19.9 (Wald) to 16.6 (BCa): the Wald bound is the optimistic one, as it often is
+for a low quantile from a small sample.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p><strong>Have the fit confirm it.</strong> <code class="docutils literal notranslate"><span class="pre">bound_check</span></code> holds what is bounded at its
+bound, fits everything else again, and says whether the fit gets worse by as
+much as it should there. None of the code that searched for the bound takes
+part, so this is a second, independent calculation. Here it is for the lower
+and upper bounds on the B10 life above:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">check</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">bound_check</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"quantile"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>Bound Check
+===========
+Bound            : quantile_cb(0.1), two-sided, method=lr, alpha_ci=0.05
+Estimate         : 32.9555
+Expected drop    : 3.84146
+
+            held at       drop   p-value
+lower       17.2381     3.8415      0.05  agrees
+upper       49.6542     3.8415      0.05  agrees
+
+Agrees: the drop is the one expected, so the bound is on the edge of the likelihood-ratio region.
+This does not rule out another piece of the region further out; hold values there with values=.
+It says the bound is the end of its likelihood region, not that such intervals hold the true value at their stated rate: coverage_check measures that.
+</pre></div>
+</div>
+</div>
+</div>
+<p><em>Agrees</em> means that the bound is where it should be; <em>short</em> that it is too
+close to the estimate, and <em>past</em> that it is too far. A side that is open is
+not judged. <code class="docutils literal notranslate"><span class="pre">values=</span></code> holds it at further values of your own, which
+is how to look for a second piece of the region beyond the bound.
+<a class="reference internal" href="Coverage.html"><span class="doc">Coverage of the Confidence Bounds</span></a>, “Checking one bound yourself”, explains each verdict.</p>
+<p>Ask for the bound as you did the first time: <code class="docutils literal notranslate"><span class="pre">bound_check(&quot;beta&quot;)</span></code> for a
+parameter (<code class="docutils literal notranslate"><span class="pre">param_cb</span></code>), <code class="docutils literal notranslate"><span class="pre">bound_check(100,</span> <span class="pre">on=&quot;sf&quot;)</span></code> for a function at a
+time (<code class="docutils literal notranslate"><span class="pre">cb</span></code>: <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code>, <code class="docutils literal notranslate"><span class="pre">Hf</span></code>, <code class="docutils literal notranslate"><span class="pre">hf</span></code> or <code class="docutils literal notranslate"><span class="pre">df</span></code>), <code class="docutils literal notranslate"><span class="pre">on=&quot;quantile&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">on=&quot;mean&quot;</span></code>, with the same <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code>, <code class="docutils literal notranslate"><span class="pre">bound</span></code> and <code class="docutils literal notranslate"><span class="pre">method</span></code>, and on a
+regression the covariate row (<code class="docutils literal notranslate"><span class="pre">Z=</span></code>). It checks one time, probability or row a
+call. A call takes from a fraction of a second to some seconds; the
+distributions of three parameters or more can take longer.</p>
+<p>It takes the parametric distributions, with an offset, a limited-failure
+proportion or zero inflation too, and the parametric regressions. It does not
+take <code class="docutils literal notranslate"><span class="pre">rmst_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">mrl_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">cs_cb</span></code> or <code class="docutils literal notranslate"><span class="pre">cb_tvc</span></code>, a quantile of a discrete
+distribution (check <code class="docutils literal notranslate"><span class="pre">ff</span></code> at the count), a fit with weights, or any other kind
+of model.</p>
+<p><em>Agrees</em> is said only of a best fit that was confirmed. Where the best fit is
+infinitely far away, as for some sides of a <code class="docutils literal notranslate"><span class="pre">LogNormal</span></code> with an offset, that
+may not be possible, and the answer is <em>not confirmed</em>: neither right nor
+wrong. (Where the bound is measured from a limit of the family that fits better
+than the fit, as an <code class="docutils literal notranslate"><span class="pre">ExpoWeibull</span></code>’s and a <code class="docutils literal notranslate"><span class="pre">GeneralizedF</span></code>’s can be, so is
+the check.) And the refit starts from several points but cannot try every one,
+so on a model of three parameters or more a <em>past</em>, or in rare cases an
+<em>agrees</em>, can come from a fit that is not the best there is. <em>Short</em> is always
+shown by a fit that is inside the region.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p><strong>Measure its coverage at your design.</strong> <code class="docutils literal notranslate"><span class="pre">coverage_check</span></code> takes your fitted
+model as the truth, simulates data sets like yours from it, and counts how often
+the bound holds:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">coverage_check</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"quantile"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span>
+                           <span class="n">method</span><span class="o">=</span><span class="s2">"lr"</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>
+</pre></div>
+</div>
+<p><a class="reference internal" href="Coverage.html"><span class="doc">Coverage of the Confidence Bounds</span></a> explains the result. On this fit, the Wald lower bound on the
+B10 life that claims 95% holds the truth 90% of the time.</p>
+<p><strong>Refit without the part in doubt.</strong> When a warning names a parameter (an
+offset, a shape, a coefficient), fit the model again with it held at a value you
+can defend (<code class="docutils literal notranslate"><span class="pre">fixed=</span></code>), or without it. If the bound you care about hardly
+moves, the doubt does not matter for your question. If it moves a lot, the
+answer rests on that parameter, and the data say little about it.</p>
+</section>
+<section id="known-limits">
+<h2>Known limits<a class="headerlink" href="#known-limits" title="Link to this heading"></a></h2>
+<p>These are the shortfalls known today, and the exceptions to what is said under
+<a class="reference internal" href="#what-is-tested">What is tested</a>. A number is the open issue’s.</p>
+<p><strong>The number can be short, or meaningless.</strong> Each of these gives a warning when
+it can matter, unless its entry says otherwise:</p>
+<ul class="simple">
+<li><p><em>Truncated data</em> (<code class="docutils literal notranslate"><span class="pre">tl=</span></code>, <code class="docutils literal notranslate"><span class="pre">tr=</span></code>). The data can also allow a simpler model
+that the family only tends to (a Pareto for a <code class="docutils literal notranslate"><span class="pre">Weibull</span></code>, say), and the
+values it adds can lie far from the estimate, or in a second piece of the
+region. The search used to stop short of them, with no warning, on about one
+fit in 50. On a distribution, or a regression other than additive hazards,
+the likelihood is now followed out to there, and a bound that is short is
+taken out to where it belongs. Where the likelihood can no longer be computed
+on the way, the bound is as far as it could be followed, with a warning, or
+with none where it is a tiny number in place of 0. That second look is not
+taken with an offset, a limited-failure proportion or zero inflation: compare
+those bounds with <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code> (#2100).
+A regression’s bound can still stop short of the values the data allow, with
+no warning, for example along a narrow ridge where the coefficients of two
+covariates run off together. On 46 lives, a <code class="docutils literal notranslate"><span class="pre">WeibullPO</span></code>’s 99% lower bound
+on a quantile was 0.044 where there is none. On 20 other random samples like
+it (26 to 85 lives) the 68 ends that came with no warning were all right, but
+that is no promise. And on 45 lives, each seen only in a narrow window of its
+own, a <code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code>’s 99% upper bound on a quantile was 11.05 where there is
+none. Compare such a bound with <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code> where it matters.</p></li>
+<li><p><em>A huge number for “no bound”, or a tiny one for 0.</em> Where the data set no
+limit on one side, the search can stop at a very large number (from a hundred
+times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
+for a shape). Read these as no upper or no lower bound. There is not always a
+warning. With three parameters or more on truncated data (a regression’s
+quantile, say) some such bounds on a function are infinity, or 0, instead.
+An upper bound on a quantile or the mean of a truncated regression that is
+still a million times the estimate, and the largest value in the data, says
+that it may be one with no end. A distribution’s, on truncated data, that is
+1e100 times the largest time or more is given as infinite where that can be
+shown, and has a warning where it cannot.</p></li>
+<li><p><em>Additive hazards regressions, at covariates where the failure rate might,
+within its uncertainty, be negative, which is impossible.</em> Part of the
+default (Wald) interval then belongs to no distribution. <code class="docutils literal notranslate"><span class="pre">cb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">quantile_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">mean_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">rmst_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">cs_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">rmst</span></code>,
+<code class="docutils literal notranslate"><span class="pre">rmst_diff</span></code> and, along a covariate path, <code class="docutils literal notranslate"><span class="pre">cb_tvc</span></code> say so. Compare with
+<code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>.</p></li>
+<li><p><em>A covariate path given as a function,</em> with a jump away and back that is very
+brief. Such a pulse can be missed whole, and its share of the cumulative
+hazard with it: on one example the 95% bounds moved by up to 0.9%. A
+regression’s call along the path says when it has missed one, unless the
+pulse is briefer than about 1/2,500 of the time asked. A fit on such a path,
+and a multi-state model along one, do not say so. Give the times at which the
+path jumps (<code class="docutils literal notranslate"><span class="pre">CovariatePath.from_callable(...,</span> <span class="pre">breakpoints=...)</span></code>).</p></li>
+<li><p><em>ExponentialAH with a constant among its covariates</em> (an intercept, say, or an
+indicator for every group) <em>that the fit needs.</em> The baseline’s rate is a
+constant too, so the column is left out of the fit, with a warning, wherever
+the best fit is the same without it, and the bounds are right: those of the
+model with the constant, which can be wider than those of a fit you make
+without the column. The best fit is not the same where the failure rate at
+covariates of 0 would be negative: a covariate that runs from 5 to 10, say.
+The column is kept there, and where the fit is not a verified maximum, and the
+search for a likelihood-ratio bound can stop short. Every such bound says so.
+Fit with <code class="docutils literal notranslate"><span class="pre">center=True</span></code>, which never needs the column (#2049).</p></li>
+<li><p><em>Bootstrap bounds at 99% and above.</em> Many models make 200 refits unless you
+ask for more. A two-sided 99% bound then rests on the single most extreme
+refit at each end, and moves a good deal from one <code class="docutils literal notranslate"><span class="pre">random_state</span></code> to
+another; at a higher level it is still that refit, and stops growing. Every
+such bound says so, and names the <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> to ask for: 2000 at 99%, which
+leaves about ten refits beyond each end, and ten times as many at 99.9%.
+Below 99% a bound says so where the refits you ask for are so few that it
+is the most extreme one: a two-sided 95% bound from fewer than 40.</p></li>
+<li><p><em>Panel multi-state models.</em> A likelihood-ratio bound on a function (<code class="docutils literal notranslate"><span class="pre">cb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sojourn_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">length_of_stay_cb</span></code>) can stop short of its region, and every
+one that took a search says that it may. Without covariates this is rare: two
+ends were found, 1.4% short at 99% and 0.8% at 80%, besides 696 that were not
+short. With covariates and few subjects it is more common: in 42 simulated studies
+of 25 to 45 subjects, 5 of 1,512 ends were short, one of them 0.540 where the
+region reaches 0.572. Compare the bound with <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code> (#2029).</p></li>
+<li><p><em>ChangePoint.</em> A likelihood-ratio bound on a function (<code class="docutils literal notranslate"><span class="pre">expected_events_cb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">cif_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">iif_cb</span></code> and the others) can stop short of its region where that
+has no end in the shape of the curve, as on left-truncated (<code class="docutils literal notranslate"><span class="pre">tl=</span></code>) failures
+of a power law (<code class="docutils literal notranslate"><span class="pre">CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code>), on right-truncated data (<code class="docutils literal notranslate"><span class="pre">tr=</span></code>)
+and on a base model of your own. Every such bound says that it may. An upper
+bound on the expected events is then often a large number where there is no
+limit. Compare it with <code class="docutils literal notranslate"><span class="pre">method=&quot;parametric_bootstrap&quot;</span></code> (#1922).</p></li>
+<li><p><em>InflectionS on right-truncated data.</em> The bounds of any other
+<code class="docutils literal notranslate"><span class="pre">InflectionS</span></code> fit are worked out over the whole of its likelihood-ratio
+region, which is often long, curved and open. With right truncation the best
+<code class="docutils literal notranslate"><span class="pre">a</span></code> has no closed form, and they come from the same search as other models’,
+which can stop short in such a region: on data with no truncation by up to a
+third, and by a quarter with no warning. With several systems, compare them
+with <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>; one system’s right-truncated data have no
+bootstrap (#2043).</p></li>
+<li><p><em>A distribution with an offset, at a level whose likelihood-ratio region
+reaches the first failure.</em> The likelihood is unbounded there, and a bound on
+a parameter can stop short of the region. Every one that is a number, and not
+the edge of the parameter’s range, says so, but for one on the offset itself
+of a model with no limited-failure proportion or zero inflation, which was
+right wherever checked. The bounds on a function are
+<code class="docutils literal notranslate"><span class="pre">nan</span></code> there, with a warning (#2075).</p></li>
+<li><p><em>Joint models of few items</em> (<code class="docutils literal notranslate"><span class="pre">WeibullJointPH</span></code> and its kind). The search for
+a likelihood-ratio bound on a function (<code class="docutils literal notranslate"><span class="pre">cb</span></code>) at 99% can wander without
+end, so it is stopped after it has tried 20,000 sets of parameter values a
+side, which takes some minutes. The bound is then the furthest point it had
+found, and may be short: compare it with <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>.</p></li>
+<li><p><em>ModifiedGompertzGrowth.</em> A likelihood-ratio bound on a stage’s reliability
+can stop short of its region, with no warning: on 48 simulated tests 3 of 576
+ends did, by 0.3% to 4%. Compare it with <code class="docutils literal notranslate"><span class="pre">method=&quot;parametric_bootstrap&quot;</span></code>
+(#1831).</p></li>
+<li><p><em>The 4-parameter Beta</em> (<code class="docutils literal notranslate"><span class="pre">Beta4</span></code>), <em>most often on interval-censored data.</em> A
+likelihood-ratio bound on a function can stop short: on 60 values known to
+0.1, whose likelihood is highest with the upper end at infinity, the 80%
+upper bound on a survival was 0.747 where the region goes past 0.78. It can
+on other data too, where fits with an end of the support near infinity go
+further than those near the estimate: on 40 times censored on both sides, the
+99% upper bound on the mean was 105.695 where the region goes to 105.702.
+Or the other way round, where it is the estimate that has an end near
+infinity: on 40 times, some left-censored, the 80% lower bound on <code class="docutils literal notranslate"><span class="pre">beta</span></code> was
+1.68 where the region goes to 1.29.
+Unless both ends are held, every likelihood-ratio bound of a <code class="docutils literal notranslate"><span class="pre">Beta4</span></code> says
+that it can be short. <code class="docutils literal notranslate"><span class="pre">bound_check</span></code> can show that it is, but cannot confirm
+that it is not: it can miss the same part of the region, so it says <em>not
+confirmed</em> there. Compare with <code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code> (#1872).</p></li>
+<li><p><em>The 4-parameter Beta,</em> where the data cannot rule out a shape below 1. The
+likelihood is then unbounded, with an end of the support on the smallest or
+the largest observation. A bound on a function (<code class="docutils literal notranslate"><span class="pre">cb</span></code>, <code class="docutils literal notranslate"><span class="pre">quantile_cb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">mean_cb</span></code>) or on a parameter is then over the fits on the estimate’s side of
+that degenerate one, which is left out: values past the bound can fit as well.
+Each of them says so. Hold the ends if you know them, or fit with
+<code class="docutils literal notranslate"><span class="pre">how=&quot;MPS&quot;</span></code> and use its bootstrap bounds. On truncated data (<code class="docutils literal notranslate"><span class="pre">tl=</span></code>,
+<code class="docutils literal notranslate"><span class="pre">tr=</span></code>) the degenerate fits are not left out: the interval on an end can run
+past the observation, to infinity, and a bound on a function can be as far as
+the search went (#1872).</p></li>
+<li><p><em>ExpoWeibull,</em> a fit that warned of a power law that fits better (“A local
+maximum”, or “No finite maximum” where it ran all the way there). A
+likelihood-ratio bound on a function is searched for near the power law and far
+from it, and can still miss a part of what the level allows. On random samples
+of few lives, none of 576 ends was found short, and in a second study one of
+546 was, an upper bound on a hazard, by 0.17%. With failures at 0, a
+limited-failure share, a known hazard ratio or truncated data, less is
+searched, and more can be missed. Every such bound says that it can be short,
+and <code class="docutils literal notranslate"><span class="pre">bound_check</span></code> shows whether it is. It cannot hold an upper bound of 0
+itself (<code class="docutils literal notranslate"><span class="pre">sf</span></code> past the last failure): there, hold values above it with
+<code class="docutils literal notranslate"><span class="pre">values=</span></code> (<a class="reference internal" href="univariate/expo_weibull.html"><span class="doc">Exponentiated Weibull Distribution</span></a>).</p></li>
+</ul>
+<p><strong>Slow:</strong></p>
+<ul class="simple">
+<li><p><em>RoystonParmarPO.</em> A likelihood-ratio <code class="docutils literal notranslate"><span class="pre">mean_cb</span></code> takes minutes: about four
+for 20 lives, and on one data set it was not back after an hour. A bound on
+a function at a time, or on a quantile, takes seconds.</p></li>
+</ul>
+<p><strong>Refused,</strong> because the bound was found wrong, or could not be checked against
+an independent answer: see the entries marked refused in <a class="reference internal" href="Bounds%20Matrix.html"><span class="doc">Bounds Matrix</span></a>.
+The widest case is the likelihood-ratio bounds of additive hazards regressions,
+which are offered on the <code class="docutils literal notranslate"><span class="pre">Exponential</span></code> baseline only.</p>
+<p>If you meet a bound that looks wrong and is not on this list, please
+<a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">report it</a> with the data and
+the call.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Speed.html" class="btn btn-neutral float-left" title="Speed" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Coverage.html" class="btn btn-neutral float-right" title="Coverage of the Confidence Bounds" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

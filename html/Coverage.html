@@ -1,0 +1,2430 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coverage of the Confidence Bounds &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Parametric distributions" href="coverage/parametric-distributions.html" />
+    <link rel="prev" title="How Far to Trust a Confidence Bound" href="Trusting%20a%20Bound.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Coverage of the Confidence Bounds</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#checking-a-bound-s-coverage-yourself">Checking a bound’s coverage yourself</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#what-the-result-means">What the result means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#how-the-design-is-reproduced">How the design is reproduced</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-cost">The cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#regression-models">Regression models</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#checking-one-bound-yourself">Checking one bound yourself</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-to-read-a-table">How to read a table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-tables">The tables</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="coverage/parametric-distributions.html">Parametric distributions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/non-parametric-estimators.html">Non-parametric estimators</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/regression.html">Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/competing-risks.html">Competing risks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/multi-state-models.html">Multi-state models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/recurrent-events-and-reliability-growth.html">Recurrent events and reliability growth</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/degradation.html">Degradation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/joint-models.html">Joint models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/frailty-and-random-effects.html">Frailty and random effects</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/multivariate-copulas.html">Multivariate (copulas)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/weighted-data.html">Weighted data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/bayesian.html">Bayesian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/tests-size-and-power.html">Tests: size and power</a></li>
+<li class="toctree-l3"><a class="reference internal" href="coverage/other.html">Other</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#results-recorded-in-the-studies">Results recorded in the studies</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-is-not-here-yet">What is not here yet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#making-the-tables-again">Making the tables again</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">v0.34 (22 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-33-14-december-2026">v0.33 (14 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-32-6-december-2026">v0.32 (6 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-31-2-december-2026">v0.31 (2 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-30-27-november-2026">v0.30 (27 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-29-22-november-2026">v0.29 (22 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-28-14-november-2026">v0.28 (14 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-27-13-november-2026">v0.27 (13 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-26-31-october-2026">v0.26 (31 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-25-17-october-2026">v0.25 (17 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-24-9-october-2026">v0.24 (9 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-23-4-october-2026">v0.23 (4 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-22-3-october-2026">v0.22 (3 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-21-0-28-september-2026">v0.21.0 (28 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-20-0-23-september-2026">v0.20.0 (23 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-19-0-4-august-2026">v0.19.0 (4 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-18-0-2-august-2026">v0.18.0 (2 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-17-0-1-august-2026">v0.17.0 (1 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-16-0-22-jul-2026">v0.16.0 (22 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-15-2-20-jul-2026">v0.15.2 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-15-1-20-jul-2026">v0.15.1 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-15-0-20-jul-2026">v0.15.0 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-14-0-19-jul-2026">v0.14.0 (19 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-13-0-18-jul-2026">v0.13.0 (18 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-12-0-15-jul-2026">v0.12.0 (15 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-10-1-0-25-mar-2022">v0.10.1.0 (25 Mar 2022)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-10-0-1-22-nov-2021">v0.10.0.1 (22 Nov 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-10-0-9-aug-2021">v0.10.0 (9 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-9-0-5-aug-2021">v0.9.0 (5 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-8-0-27-july-2021">v0.8.0 (27 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html#v0-7-0-19-july-2021">v0.7.0 (19 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Coverage of the Confidence Bounds</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Coverage.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="coverage-of-the-confidence-bounds">
+<h1>Coverage of the Confidence Bounds<a class="headerlink" href="#coverage-of-the-confidence-bounds" title="Link to this heading"></a></h1>
+<p>A 95% confidence interval is meant to hold the true value in 95% of the
+data sets it could have been computed from. Whether a method does that is
+a property of the method, at a given model, sample size and kind of data:
+it can be checked by simulation. Draw many data sets from a model whose
+true parameters are known, compute the interval on each, and count how
+often it holds the truth. That share is the interval’s <em>observed
+coverage</em> at that design.</p>
+<p>SurPyval’s calibration studies (<code class="docutils literal notranslate"><span class="pre">surpyval/tests/calibration</span></code>) do this
+for the package’s bounds. The full studies run weekly on the released code
+(and by hand, where noted below); the release run executes only a
+quick smoke version of each, which checks that the study runs and is not
+a coverage result. This page tabulates what a full run of every study
+printed (named just below): one row per checked cell, with the design it
+was measured at. The numbers are
+reported as they are. A coverage below the nominal level at n = 30 says
+how the method behaves at n = 30 for that model; it is not a claim about
+other sample sizes or models. <a class="reference internal" href="Trusting%20a%20Bound.html"><span class="doc">How Far to Trust a Confidence Bound</span></a> sets this beside the
+other ways a bound can mislead, and says how to check one.</p>
+<p>The numbers below are from a full run of every study on SurPyval 0.33 (commit <code class="docutils literal notranslate"><span class="pre">5b809ab8</span></code>): GitHub Actions run <a class="reference external" href="https://github.com/derrynknife/SurPyval/actions/runs/49356749667">49356749667</a>, 2026-12-14, the release run of 0.33 (release pull request #1819), the last run in which every study was run in full; three of them ran out of time and have no result (named under What is not here yet). Its logs hold 4487 printed lines from 73 study files; 3890 of them are tabulated on this page, and 597 are not yet (listed at the end).</p>
+<section id="checking-a-bound-s-coverage-yourself">
+<h2>Checking a bound’s coverage yourself<a class="headerlink" href="#checking-a-bound-s-coverage-yourself" title="Link to this heading"></a></h2>
+<p>The studies are a representative set: they check the package’s methods
+and catch regressions, but they cannot cover every model, function,
+method, level and design. A fitted parametric model can check one of its
+own bounds at your design with <code class="docutils literal notranslate"><span class="pre">coverage_check</span></code>. It takes the fitted
+model as the truth, simulates <code class="docutils literal notranslate"><span class="pre">n_sim</span></code> data sets from it with your
+design (the same number of units and the same censoring), refits the
+model to each with its own options, computes the bound you ask for on
+each refit, and reports the share that hold the fitted model’s value,
+with its Monte Carlo standard error <span class="math notranslate nohighlight">\(\sqrt{c(1 - c)/n_{sim}}\)</span>.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">26</span><span class="p">,</span> <span class="mi">48</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">93</span><span class="p">,</span> <span class="mi">28</span><span class="p">,</span> <span class="mi">73</span><span class="p">,</span> <span class="mi">79</span><span class="p">,</span> <span class="mi">38</span><span class="p">,</span> <span class="mi">117</span><span class="p">,</span> <span class="mi">31</span><span class="p">,</span> <span class="mi">68</span><span class="p">,</span> <span class="mi">84</span><span class="p">,</span> <span class="mi">73</span><span class="p">,</span> <span class="mi">93</span><span class="p">,</span> <span class="mi">118</span><span class="p">,</span>
+     <span class="mi">150</span><span class="p">,</span> <span class="mi">54</span><span class="p">,</span> <span class="mi">103</span><span class="p">,</span> <span class="mi">110</span><span class="p">,</span> <span class="mi">56</span><span class="p">,</span> <span class="mi">150</span><span class="p">,</span> <span class="mi">150</span><span class="p">]</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">15</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">4</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">)</span>
+<span class="n">check</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">coverage_check</span><span class="p">([</span><span class="mi">50</span><span class="p">,</span> <span class="mi">100</span><span class="p">],</span> <span class="n">on</span><span class="o">=</span><span class="s2">"sf"</span><span class="p">,</span> <span class="n">n_sim</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span>
+                             <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>Coverage Check
+==============
+Bound            : cb(on='sf'), two-sided, method=default, alpha_ci=0.05
+Nominal          : 0.95
+Design           : type1 (censored at 150), 22 units
+Replicates       : 200 (0 refits and 0 bounds failed, 0 unverified maxima)
+Measured at the fitted parameters, not the unknown true ones.
+
+point          truth   coverage   MC se  below  above   nan
+x=50           0.7836    0.9300  0.0180     12      2     0
+x=100          0.3738    0.9600  0.0139      8      0     0
+</pre></div>
+</div>
+</div>
+</div>
+<p>The three units still running at 150 are read as a test stopped at that
+time (type I censoring), and every simulated data set is censored there
+too.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<section id="what-the-result-means">
+<h3>What the result means<a class="headerlink" href="#what-the-result-means" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><strong>It is the coverage at the fitted parameters</strong>, not at the unknown
+true ones. Where a bound’s coverage changes slowly with the parameters
+and the fit is good, the two are close; near the edge of a parameter’s
+space, or with very few failures, they may not be.</p></li>
+<li><p><strong>It is a Monte Carlo estimate.</strong> A bound that holds its level gives a
+coverage within two or three standard errors of the nominal
+<code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">alpha_ci</span></code>; 1000 replicates (the default) measure a 95% coverage
+to about 0.007.</p></li>
+<li><p><strong>A replicate whose simulation or refit failed, whose bound raised on the
+refit, or whose bound is</strong> <code class="docutils literal notranslate"><span class="pre">nan</span></code> <strong>is counted as a miss</strong>: a bound the
+method did not produce did not cover. The package’s bounds refuse data they
+have no bound for and fail numerically with the same <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, so the
+check does not try to tell the two apart: each is a miss. The result counts
+them by kind (<code class="docutils literal notranslate"><span class="pre">failed</span></code> for the refits, <code class="docutils literal notranslate"><span class="pre">bound_failed</span></code> for the bounds,
+<code class="docutils literal notranslate"><span class="pre">nan_bounds</span></code>), and a warning at the end says how many, with the first
+message of each kind (the bound failures by exception type). A bound that
+fails on many data sets of your design is itself a finding: check another
+<code class="docutils literal notranslate"><span class="pre">method</span></code> the same way. The misses below and above the truth are counted too
+(<code class="docutils literal notranslate"><span class="pre">below</span></code>, <code class="docutils literal notranslate"><span class="pre">above</span></code>), so a bound that is short on one side shows it.</p></li>
+<li><p><strong>What refuses the check.</strong> Before simulating anything the check calls the
+bound once on your own fit, with the same arguments; if the bound refuses
+there (an exact interval on type I censored data, say), the check refuses
+with the bound’s own message: the bound is not offered for this fit. If no
+replicate produced a bound (every one failed or gave <code class="docutils literal notranslate"><span class="pre">nan</span></code>), the check
+refuses too: there is no coverage to report. A <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>,
+<code class="docutils literal notranslate"><span class="pre">AttributeError</span></code> or <code class="docutils literal notranslate"><span class="pre">NameError</span></code> on a replicate is an error in code, not
+in the data: it is raised, not counted.</p></li>
+<li><p>It checks one bound at one design. It does not replace the package’s
+own correctness tests.</p></li>
+</ul>
+<p>Any bound of the model can be checked: <code class="docutils literal notranslate"><span class="pre">on=&quot;sf&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;ff&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;Hf&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;hf&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;df&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">cb</span></code>), <code class="docutils literal notranslate"><span class="pre">on=&quot;param&quot;</span></code> with the parameter’s name
+as <code class="docutils literal notranslate"><span class="pre">x</span></code> (<code class="docutils literal notranslate"><span class="pre">param_cb</span></code>), <code class="docutils literal notranslate"><span class="pre">on=&quot;quantile&quot;</span></code> with the probabilities as
+<code class="docutils literal notranslate"><span class="pre">x</span></code> (<code class="docutils literal notranslate"><span class="pre">quantile_cb</span></code>) and <code class="docutils literal notranslate"><span class="pre">on=&quot;mean&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">mean_cb</span></code>), with any
+<code class="docutils literal notranslate"><span class="pre">method</span></code>, <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code> and <code class="docutils literal notranslate"><span class="pre">bound</span></code> the bound takes. The lower 95%
+bound on the B10 life, by the Wald method (pass <code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code> for the
+likelihood-ratio bound, which takes longer):</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">check</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">coverage_check</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"quantile"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span>
+                             <span class="n">n_sim</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="o">.</span><span class="n">coverage</span><span class="p">,</span> <span class="n">check</span><span class="o">.</span><span class="n">standard_error</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[0.885] [0.02255826]
+</pre></div>
+</div>
+</div>
+</div>
+<p>This is what the check is for: with 22 units, 19 of them failures, the
+Wald lower bound on the B10 life covers 0.885 here, about three of its
+standard errors short of the nominal 0.95. The Wald bound on a quantile
+far in the tail is a quadratic approximation that small samples do not
+support; the likelihood-ratio bound (<code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code>) is the one to try
+next, and the same call checks it.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="how-the-design-is-reproduced">
+<h3>How the design is reproduced<a class="headerlink" href="#how-the-design-is-reproduced" title="Link to this heading"></a></h3>
+<p>The check reads the censoring from the data (<code class="docutils literal notranslate"><span class="pre">design=None</span></code>), and says
+which it simulated (<code class="docutils literal notranslate"><span class="pre">check.design</span></code>):</p>
+<ul class="simple">
+<li><p><strong>complete</strong> data: each data set is as many draws as the data have
+units (the sum of the counts <code class="docutils literal notranslate"><span class="pre">n</span></code>);</p></li>
+<li><p><strong>type I</strong>: every censored unit at one time above every failure: each
+draw past that time is censored there;</p></li>
+<li><p><strong>type II</strong>: every censored unit at the last failure, a test stopped at
+its <code class="docutils literal notranslate"><span class="pre">r</span></code>-th failure: each data set keeps its first <code class="docutils literal notranslate"><span class="pre">r</span></code> draws and
+censors the rest there. The same data could be a test stopped at that
+time with a failure falling on it (type I), so the check warns that it
+read them as type II; <code class="docutils literal notranslate"><span class="pre">design=</span></code> that time simulates type I, and
+<code class="docutils literal notranslate"><span class="pre">design=&quot;type2&quot;</span></code> says it was type II;</p></li>
+<li><p><strong>random</strong> censoring, anything else: each unit’s censoring time is
+drawn from the Kaplan-Meier estimate of the censoring distribution (the
+reverse Kaplan-Meier, the censored units as its events). Where that
+estimate does not reach 0 (the largest observation is a failure), what
+it leaves is put at the largest observation, the end of follow-up.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">design=</span></code> overrides it: one of <code class="docutils literal notranslate"><span class="pre">&quot;complete&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;type1&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;type2&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code>, a censoring time (type I there), or one censoring time per unit.
+A censoring time must lie above the start of the model’s support (above 0 for a
+lifetime distribution, any number for one on the whole line, such as the
+Normal). Left- and interval-censored and truncated data, weighted fits,
+limited-failure and zero-inflated models and discrete or custom distributions
+are refused for now, with the reason and what to do instead: simulate data sets
+by hand with <code class="docutils literal notranslate"><span class="pre">model.random</span></code> and refit each, or use a bootstrap bound, which
+resamples the data as they are.</p>
+</section>
+<section id="the-cost">
+<h3>The cost<a class="headerlink" href="#the-cost" title="Link to this heading"></a></h3>
+<p>A check is <code class="docutils literal notranslate"><span class="pre">n_sim</span></code> refits and <code class="docutils literal notranslate"><span class="pre">n_sim</span></code> bounds. A bootstrap or BCa bound is
+nested: each replicate’s bound is <code class="docutils literal notranslate"><span class="pre">n_boot</span></code> refits of its own (and the
+jackknife’s one per unit for BCa), so <code class="docutils literal notranslate"><span class="pre">n_sim=1000</span></code> with <code class="docutils literal notranslate"><span class="pre">n_boot=200</span></code> is two
+hundred thousand fits. After its second replicate (the first carries one-off
+start-up costs) the check warns of a nested bound’s cost, and of any check it
+estimates will take over a minute, with the number of fits and the time it
+expects from the second replicate’s; interrupt it and pass a smaller <code class="docutils literal notranslate"><span class="pre">n_sim</span></code>
+(or <code class="docutils literal notranslate"><span class="pre">n_boot</span></code>) for a quicker, less precise check. <code class="docutils literal notranslate"><span class="pre">check.fits</span></code> and
+<code class="docutils literal notranslate"><span class="pre">check.seconds</span></code> record what a check did.</p>
+</section>
+<section id="regression-models">
+<h3>Regression models<a class="headerlink" href="#regression-models" title="Link to this heading"></a></h3>
+<p>A parametric regression (the proportional hazards and accelerated
+failure time families, <code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code>, <code class="docutils literal notranslate"><span class="pre">ExponentialAFT</span></code> and so on) has
+the same check, with the covariates. Each simulated data set has the
+fit’s units, <strong>each at its own observed covariate row</strong>, and each unit’s
+lifetime is drawn from the fitted model at that row; the censoring is
+read from the data over the whole sample, as above. A function, quantile
+or mean bound is checked at one covariate row, <code class="docutils literal notranslate"><span class="pre">Z</span></code>:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">Z</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">rng</span><span class="o">.</span><span class="n">binomial</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">40</span><span class="p">),</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">20</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">40</span><span class="p">)])</span>
+<span class="n">life</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">random</span><span class="p">(</span><span class="mi">40</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mf">2.5</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+<span class="n">life</span> <span class="o">=</span> <span class="n">life</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mf">0.01</span> <span class="o">*</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">life</span> <span class="o">&gt;</span> <span class="mi">14</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="n">aft</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">WeibullAFT</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">life</span><span class="p">,</span> <span class="mi">14</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">Z</span><span class="o">=</span><span class="n">Z</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">)</span>
+<span class="n">check</span> <span class="o">=</span> <span class="n">aft</span><span class="o">.</span><span class="n">coverage_check</span><span class="p">([</span><span class="mf">5.0</span><span class="p">],</span> <span class="n">Z</span><span class="o">=</span><span class="p">[[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">40.0</span><span class="p">]],</span> <span class="n">n_sim</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
+                           <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>Coverage Check
+==============
+Bound            : cb(on='sf'), two-sided, method=default, alpha_ci=0.05
+Nominal          : 0.95
+Design           : type1 (censored at 14), 40 units
+Replicates       : 100 (0 refits and 0 bounds failed, 0 unverified maxima)
+Covariate row    : coef_0=1, coef_1=40
+Measured at the fitted parameters and the observed covariates, not the unknown true ones.
+
+point          truth   coverage   MC se  below  above   nan
+x=5            0.8901    0.9800  0.0140      1      1     0
+</pre></div>
+</div>
+</div>
+</div>
+<p>The units still running at 14 are read as type I censoring there.</p>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>It measures the coverage at the fitted parameters <strong>and at the observed
+covariates</strong>: a study of other covariate values is a different design. The
+result records the row (<code class="docutils literal notranslate"><span class="pre">check.Z</span></code>), which is taken in the forms the bound
+takes: a number for a one-covariate model, a 1-D row, <code class="docutils literal notranslate"><span class="pre">[[...]]</span></code>, or, for a
+fit with named covariates, a Series, dict or one-row DataFrame read by name (as
+the model’s own <code class="docutils literal notranslate"><span class="pre">sf</span></code> reads it). Random censoring is drawn from the reverse
+Kaplan-Meier estimate of the whole sample, which assumes the censoring does not
+depend on the covariates; the result’s <code class="docutils literal notranslate"><span class="pre">note</span></code> says so. One censoring time per
+unit (<code class="docutils literal notranslate"><span class="pre">design=</span></code>) is taken in the order of the rows given to the fit, for a
+fit of one row a unit with no row dropped. A fit from a DataFrame or a formula,
+its coefficients named by their columns, is refitted to the same design matrix,
+and its parameters, fixed ones included, are matched by position. A
+Royston-Parmar fit whose knots its fitter placed has them placed again by the
+same rule on each simulated data set, as a user refitting would; knots the user
+gave are kept (the fit records which), and the <code class="docutils literal notranslate"><span class="pre">note</span></code> says which.
+Time-varying covariates, truncated and left- or interval-censored data,
+weighted and penalised fits, the distributional, mixture-cure, zero-inflated
+and promotion-time regressions, the proportional odds, additive hazards and
+accelerated life families, a discrete or custom baseline, aliased coefficients,
+a model without its data, and <code class="docutils literal notranslate"><span class="pre">bound_options={&quot;cluster&quot;:</span> <span class="pre">...}</span></code> (it labels
+your rows) are refused for now, saying why and what to use instead; the
+semi-parametric (Cox) and frailty models have no check yet.</p>
+</section>
+</section>
+<section id="checking-one-bound-yourself">
+<h2>Checking one bound yourself<a class="headerlink" href="#checking-one-bound-yourself" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">coverage_check</span></code> (above) says how often a <em>method</em> holds the truth over
+many data sets. It does not say whether the number in front of you is right.
+<code class="docutils literal notranslate"><span class="pre">bound_check</span></code> does, for a bound on a parameter or on a function of the
+parameters: it holds it at the bound, refits everything else, and reports how
+much worse the fit gets,</p>
+<div class="math notranslate nohighlight">
+\[\text{drop} = 2\,\bigl(\text{neg\_ll}(\text{held})
+- \text{neg\_ll}(\text{fit})\bigr).\]</div>
+<p>A likelihood-ratio bound is by definition where that drop reaches the
+chi-squared critical value with one degree of freedom: 3.8415 for a two-sided
+95% bound. The refit uses none of the code that searched for the bound, so
+the two are independent. A parameter is held by the ordinary <code class="docutils literal notranslate"><span class="pre">fit</span></code>
+(<code class="docutils literal notranslate"><span class="pre">fixed=</span></code>); a function by a fit over every parameter that keeps the function
+at the bound. Where the bound is measured from a limit of the family that fits
+better than the fit (an <code class="docutils literal notranslate"><span class="pre">ExpoWeibull</span></code> and a <code class="docutils literal notranslate"><span class="pre">GeneralizedF</span></code> can warn of one),
+so is the drop.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">26</span><span class="p">,</span> <span class="mi">48</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">93</span><span class="p">,</span> <span class="mi">28</span><span class="p">,</span> <span class="mi">73</span><span class="p">,</span> <span class="mi">79</span><span class="p">,</span> <span class="mi">38</span><span class="p">,</span> <span class="mi">117</span><span class="p">,</span> <span class="mi">31</span><span class="p">,</span> <span class="mi">68</span><span class="p">,</span> <span class="mi">84</span><span class="p">,</span> <span class="mi">73</span><span class="p">,</span> <span class="mi">93</span><span class="p">,</span> <span class="mi">118</span><span class="p">,</span>
+     <span class="mi">150</span><span class="p">,</span> <span class="mi">54</span><span class="p">,</span> <span class="mi">103</span><span class="p">,</span> <span class="mi">110</span><span class="p">,</span> <span class="mi">56</span><span class="p">,</span> <span class="mi">150</span><span class="p">,</span> <span class="mi">150</span><span class="p">]</span>
+<span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">15</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mi">4</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">c</span><span class="o">=</span><span class="n">c</span><span class="p">)</span>
+<span class="n">check</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">bound_check</span><span class="p">(</span><span class="s2">"beta"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>Bound Check
+===========
+Bound            : param_cb('beta'), two-sided, method=lr, alpha_ci=0.05
+Estimate         : 2.01291
+Expected drop    : 3.84146
+
+            held at       drop   p-value
+lower       1.34165     3.8415      0.05  agrees
+upper       2.83975     3.8415      0.05  agrees
+
+Agrees: the drop is the one expected, so the bound is on the edge of the likelihood-ratio region.
+This does not rule out another piece of the region further out; hold values there with values=.
+It says the bound is the end of its likelihood region, not that such intervals hold the true value at their stated rate: coverage_check measures that.
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>A bound on a function is named as <code class="docutils literal notranslate"><span class="pre">coverage_check</span></code> names it:
+<code class="docutils literal notranslate"><span class="pre">on=</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;sf&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;ff&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;Hf&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;hf&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;df&quot;</span></code> with a time,
+<code class="docutils literal notranslate"><span class="pre">&quot;quantile&quot;</span></code> with a probability, or <code class="docutils literal notranslate"><span class="pre">&quot;mean&quot;</span></code>:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">bound_check</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"quantile"</span><span class="p">)</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">bound_check</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"sf"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">)</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">bound_check</span><span class="p">(</span><span class="n">on</span><span class="o">=</span><span class="s2">"mean"</span><span class="p">,</span> <span class="n">alpha_ci</span><span class="o">=</span><span class="mf">0.2</span><span class="p">)</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>['agrees', 'agrees']
+</pre></div>
+</div>
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>['agrees']
+</pre></div>
+</div>
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>['agrees', 'agrees']
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>What each verdict means:</p>
+<ul class="simple">
+<li><p><strong>agrees</strong>: the bound is on the edge of the likelihood-ratio region.</p></li>
+<li><p><strong>short</strong>: the drop is smaller than expected. The region goes on past the
+bound, so the bound is too close to the estimate.</p></li>
+<li><p><strong>past</strong>: the drop is larger than expected. The bound is past the region,
+or the held refit stopped short of its maximum.</p></li>
+<li><p><strong>wrong side</strong>: the bound is on the other side of the estimate from the one
+it bounds. <strong>missing</strong>: the method gave no bound (<code class="docutils literal notranslate"><span class="pre">nan</span></code>).</p></li>
+<li><p><strong>open</strong>: the bound is the edge of its space (0, infinity, or an end the data
+set), or the most or the least the function can be near it (an Exponential’s
+density at a time has a highest value over its rate). There is nothing past it
+to hold, so it is not judged; look inside it with <code class="docutils literal notranslate"><span class="pre">values=</span></code>.</p></li>
+<li><p><strong>not held</strong>: an upper bound of 0, or a lower one with all of its space below
+it (<code class="docutils literal notranslate"><span class="pre">Hf</span></code> at infinity), cannot be held itself. Hold values past it with
+<code class="docutils literal notranslate"><span class="pre">values=</span></code>: one inside the region shows that the bound is short.</p></li>
+<li><p><strong>better fit</strong>: the held refit fits better than the model, so the model is
+not at its maximum. Refit it from another start (<code class="docutils literal notranslate"><span class="pre">init=</span></code>).</p></li>
+<li><p><strong>not confirmed</strong>, <strong>model not at a maximum</strong> or <strong>refit failed</strong>: the held
+refit, or the model’s own fit, reached no verified maximum, or the held
+refit raised, so the check cannot confirm the bound. On a <code class="docutils literal notranslate"><span class="pre">Beta4</span></code> with an end not
+held, a drop that is as expected is <em>not confirmed</em> too: the search can miss a
+part of the region there, and so can the check.</p></li>
+</ul>
+<p>A drop agrees when it is within 1e-4 of the one expected, as a share of it. A
+bound short of its region, or past it, by 1% of its distance from the estimate
+does not agree on an ordinary fit; on a side where the likelihood is almost
+level, a drop changes so little that the check cannot place the bound that
+closely.</p>
+<p><code class="docutils literal notranslate"><span class="pre">check.agrees</span></code> is the answer for the whole bound, for a script to read:
+<code class="docutils literal notranslate"><span class="pre">True</span></code> only where every side asked for was judged and agrees; <code class="docutils literal notranslate"><span class="pre">False</span></code> where
+any side is short, past, on the wrong side, missing or could not be confirmed
+(or one of <code class="docutils literal notranslate"><span class="pre">values</span></code> past the bound is inside the region); <code class="docutils literal notranslate"><span class="pre">None</span></code> where no
+side fails but one is open, so was not judged, and for a method with no drop to
+expect.</p>
+<p><strong>What it does not show.</strong> A matching drop says nothing about how often such
+intervals hold the true value: that is the method’s coverage, which
+<code class="docutils literal notranslate"><span class="pre">coverage_check</span></code> measures (<a class="reference internal" href="#checking-a-bound-s-coverage-yourself">Checking a bound’s coverage yourself</a>). A
+matching drop shows that the bound is on the
+region’s edge, not that no other piece of the region lies further out.
+<code class="docutils literal notranslate"><span class="pre">values=</span></code> is how to look: it holds the parameter at further values, and says
+which are inside the region. <code class="docutils literal notranslate"><span class="pre">check.plot()</span></code> draws every value held against
+the expected drop, with no further fits:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">check</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">bound_check</span><span class="p">(</span><span class="s2">"beta"</span><span class="p">,</span> <span class="n">values</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+<span class="n">check</span><span class="o">.</span><span class="n">plot</span><span class="p">();</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>['agrees', 'agrees', 'outside', 'inside', 'inside', 'outside', 'outside', 'outside']
+</pre></div>
+</div>
+<img alt="_images/Coverage_11_1.png" src="_images/Coverage_11_1.png" />
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>A bound by another method (<code class="docutils literal notranslate"><span class="pre">method=&quot;wald&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;bootstrap&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;bca&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;exact&quot;</span></code>) has no drop to expect and gets no verdict. The p-value is what to
+read: the level the likelihood gives that bound. Both ends of a 95% Wald
+interval are meant to have 0.05:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">bound_check</span><span class="p">(</span><span class="s2">"beta"</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"wald"</span><span class="p">)</span><span class="o">.</span><span class="n">p_value</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[0.07053263 0.03318492]
+</pre></div>
+</div>
+</div>
+</div>
+<p>A one-sided likelihood-ratio bound at <code class="docutils literal notranslate"><span class="pre">alpha_ci</span></code> has the p-value
+<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">alpha_ci</span></code>, as its tail is on one side only.</p>
+<p>The parametric regressions have the same check, on their own rows: of a
+baseline parameter or a coefficient, and of a function at one covariate row
+(<code class="docutils literal notranslate"><span class="pre">model.bound_check(10,</span> <span class="pre">on=&quot;sf&quot;,</span> <span class="pre">Z=[1.0])</span></code>). A model without its data, a fit
+not by maximum likelihood, a fit with weights, a parameter that was fixed or
+aliased, and a quantile of a discrete distribution are refused, with what to do
+instead. Bounds on a restricted mean, a mean residual life or a conditional
+survival, and along a covariate path (<code class="docutils literal notranslate"><span class="pre">rmst_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">mrl_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">cs_cb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">cb_tvc</span></code>), are not checked this way yet.</p>
+</section>
+<section id="how-to-read-a-table">
+<h2>How to read a table<a class="headerlink" href="#how-to-read-a-table" title="Link to this heading"></a></h2>
+<p>Each row is one cell of one study:</p>
+<ul class="simple">
+<li><p><strong>Method</strong>: the bound method (Wald, likelihood ratio, percentile or BCa
+bootstrap, exact, and others), as the study calls it.</p></li>
+<li><p><strong>Target</strong>: the quantity the interval is for: a parameter
+(<code class="docutils literal notranslate"><span class="pre">param_cb</span></code>), a function at a time (<code class="docutils literal notranslate"><span class="pre">cb(on='sf')</span></code> at the true 10%
+quantile is written <code class="docutils literal notranslate"><span class="pre">cb(on='sf')</span> <span class="pre">at</span> <span class="pre">q0.1</span></code>), a quantile, a mean, a
+coefficient, a cumulative incidence and so on.</p></li>
+<li><p><strong>Interval</strong>: two-sided, or a one-sided lower or upper bound, whose
+coverage is the share of data sets with the truth on the covered side.</p></li>
+<li><p><strong>n</strong>: the sample size of each simulated data set, as the study sets it
+(units, subjects or systems).</p></li>
+<li><p><strong>Censoring</strong>: the censoring or truncation of the simulated data
+(“none” for complete data), at the rate the study states.</p></li>
+<li><p><strong>R</strong>: the number of simulated data sets (replicates).</p></li>
+<li><p><strong>Nominal</strong>: the level the interval is built for (for a test, its
+nominal size, or the power the design promises).</p></li>
+<li><p><strong>Observed</strong>: the share of the R data sets whose interval held the
+truth (for a test, the share that rejected).</p></li>
+<li><p><strong>MC SE</strong>: the Monte Carlo standard error of the observed share,
+<span class="math notranslate nohighlight">\(\sqrt{p(1 - p)/R}\)</span> at the nominal <span class="math notranslate nohighlight">\(p\)</span>, as the studies use
+it. It is the spread to expect from simulation alone: with R = 300 at
+95%, 0.0126; with R = 1000, 0.0069.</p></li>
+<li><p><strong>Below</strong> and <strong>Above</strong> (where the study prints them): the share of
+data sets with the truth below the lower bound, and above the upper
+bound, so a one-sided shortfall shows.</p></li>
+<li><p><strong>Study</strong>: the study file and test it comes from, which states the
+design in full (the truth, how the data are drawn, the seeds).</p></li>
+</ul>
+<p>Each study also checks its cells against a tolerance fixed before its
+first run (three Monte Carlo standard errors and a small allowance,
+<code class="docutils literal notranslate"><span class="pre">surpyval/tests/calibration/_montecarlo.py</span></code>). Since the maintainer’s
+decision of 15 December 2026 the studies report: a result outside its
+tolerance does not hold back a release. The tolerance is not shown here.</p>
+<p>Some tables are not of coverage, and say so in their title: <strong>test size</strong>
+(the share of data sets drawn under the null hypothesis that a test
+rejects, against its nominal size), <strong>power</strong>, and <strong>standardised bias</strong>
+(the mean error of an estimate over the replicates divided by its
+standard deviation over them, against 0), and <strong>reported / observed
+standard error</strong> (the root mean square of the standard errors a model
+reported, divided by the spread of its estimates, against 1). Since the
+maintainer’s decision of 16 December 2026 both are taken over the same
+replicates, those whose fit reported a finite standard error; before it,
+a fit with an estimate and no standard error counted in the spread but
+not in the root mean square. The ratios on these pages are as that run
+recorded them; later runs use the same-replicates rule, which gives the
+same ratio wherever every fit reported its standard error.</p>
+<p>A cell that is not on these pages has no result recorded from this run:
+nothing on them is estimated or interpolated.</p>
+<p>Where a method is known to cover below its level in some design, the
+documentation of that method says so, and some calls warn: for example
+the case bootstrap of a Uniform’s ends, which cannot spread past the
+sample’s extremes (Bickel and Freedman, 1981), warns on every call, and
+<code class="docutils literal notranslate"><span class="pre">method='exact'</span></code> or <code class="docutils literal notranslate"><span class="pre">method='lr'</span></code> are the Uniform’s bounds.</p>
+</section>
+<section id="the-tables">
+<h2>The tables<a class="headerlink" href="#the-tables" title="Link to this heading"></a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="coverage/parametric-distributions.html">Parametric distributions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/non-parametric-estimators.html">Non-parametric estimators</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/regression.html">Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/competing-risks.html">Competing risks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/multi-state-models.html">Multi-state models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/recurrent-events-and-reliability-growth.html">Recurrent events and reliability growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/degradation.html">Degradation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/joint-models.html">Joint models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/frailty-and-random-effects.html">Frailty and random effects</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/multivariate-copulas.html">Multivariate (copulas)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/weighted-data.html">Weighted data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/bayesian.html">Bayesian</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/tests-size-and-power.html">Tests: size and power</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coverage/other.html">Other</a></li>
+</ul>
+</div>
+</section>
+<section id="results-recorded-in-the-studies">
+<h2>Results recorded in the studies<a class="headerlink" href="#results-recorded-in-the-studies" title="Link to this heading"></a></h2>
+<p>A study whose cells are outside its tolerance in a known, investigated
+way is marked as an expected failure, and pytest does not keep the
+output of an expected failure, so the run’s log has no line for it. The
+studies record the numbers of those cells in their code (the cells
+outside the tolerance, and for some the whole design’s mean), with the
+run they came from; a few studies record results of a run by hand, or
+of a design they do not check. They are listed here as the studies
+record them, with the date or run the study gives. The other cells of
+those studies have no result from this run.</p>
+<table class="coverage-table docutils align-default" id="id1">
+<caption><span class="caption-text">Results recorded in the studies’ code</span><a class="headerlink" href="#id1" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Recorded</p></th>
+<th class="head"><p>Where</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Weibull</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>param_cb(beta)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.8367</p></td>
+<td><p>10 Dec 2026 (rerun at 2fe25ee)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:631</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Beta4</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb(alpha)</p></td>
+<td><p>200</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:641</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Beta4</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb(beta)</p></td>
+<td><p>200</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.79</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:641</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Beta4</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb(a)</p></td>
+<td><p>200</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.68</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:641</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Beta4</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb(b)</p></td>
+<td><p>200</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.74</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:641</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>BetaGeometric</p></td>
+<td><p>Wald</p></td>
+<td><p>mean_cb()</p></td>
+<td><p>200</p></td>
+<td><p>right, 30%</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8933</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:657</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Exponential</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>interval (7 inspections)</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.909</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:666</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Exponential</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>right, 30%</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.908</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:675</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Exponential</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>left truncated, right 30%</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.911</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:684</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Gamma</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>left truncated, right 30%</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.916</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:693</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Gamma</p></td>
+<td><p>Wald</p></td>
+<td><p>quantile_cb(0.1)</p></td>
+<td><p>100</p></td>
+<td><p>left truncated, right 30%</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.905</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:693</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Geometric</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.904</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:706</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Geometric</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>right, 30%</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.89</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:715</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Poisson</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>1.0</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:735</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Poisson</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>right, 30%</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>1.0</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:755</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Rayleigh</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.918</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:764</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Rayleigh</p></td>
+<td><p>Wald</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>right, 30%</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.906</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:773</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>param_cb(a)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>param_cb(b)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’sf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.2967</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’sf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.7667</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’sf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.3233</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’ff’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.2967</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’ff’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.7667</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’ff’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.3233</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’Hf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.2967</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’Hf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.7667</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’Hf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.3233</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’hf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.01</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’hf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’hf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’df’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.01</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’df’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.0033</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>quantile_cb(0.1)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.2967</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>quantile_cb(0.5)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.7667</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>rmst_cb() to q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.7733</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>mrl_cb() at the median</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.90</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>param_cb(a)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>param_cb(b)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’sf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.3167</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’sf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8433</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’sf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.3733</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’ff’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.3167</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’ff’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8433</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’ff’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.3733</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’Hf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.3167</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’Hf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8433</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’Hf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.3733</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’hf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0167</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’hf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’hf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’df’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0167</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>cb(on=’df’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0133</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>quantile_cb(0.1)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.3167</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>quantile_cb(0.5)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8433</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>rmst_cb() to q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8367</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Percentile bootstrap</p></td>
+<td><p>mrl_cb() at the median</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.0</p></td>
+<td><p>case bootstrap (#1630), as recorded in SHORTFALL; run date not stated</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:782</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>param_cb(a)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.83</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>param_cb(b)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8367</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’sf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8333</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’sf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’sf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’ff’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8333</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’ff’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’ff’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’Hf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8333</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’Hf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’Hf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’hf’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8367</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’hf’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8367</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’hf’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8367</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’df’) at q0.1</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.5333</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’df’) at q0.5</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.5333</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cb(on=’df’) at q0.9</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.5333</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>quantile_cb(0.1)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8333</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>quantile_cb(0.5)</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>mean_cb()</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8267</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Likelihood ratio</p></td>
+<td><p>cs_cb(), median to q0.75</p></td>
+<td><p>100</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.8367</p></td>
+<td><p>5 Dec 2026 (first full run)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_plain_families.py:838</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>cb(sf) and quantile_cb at the 90% quantile (the two share a value)</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.9</p></td>
+<td><p>0.825</p></td>
+<td><p>10 December 2026 (run at 2fe25ee)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:204-207</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>cb(sf) and quantile_cb at the 90% quantile</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.87</p></td>
+<td><p>10 December 2026 (run at 2fe25ee)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:204-207</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>mean over the design’s 16 cells</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.9</p></td>
+<td><p>0.861</p></td>
+<td><p>10 December 2026 (run at 2fe25ee)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:208</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>mean over the design’s 16 cells</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.906</p></td>
+<td><p>10 December 2026 (run at 2fe25ee)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:208</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>cb(sf) and quantile_cb at the 10% quantile</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.9</p></td>
+<td><p>0.770</p></td>
+<td><p>10 December 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:218-222</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>cb(sf) and quantile_cb at the 10% quantile</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.860</p></td>
+<td><p>10 December 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:218-222</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>param_cb of sigma</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.890</p></td>
+<td><p>10 December 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:218-222</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>mean over the design’s 16 cells</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.9</p></td>
+<td><p>0.832</p></td>
+<td><p>10 December 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:218-222</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal fit by MLE</p></td>
+<td><p>percentile case bootstrap, B = 200</p></td>
+<td><p>mean over the design’s 16 cells</p></td>
+<td><p>30</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.906</p></td>
+<td><p>10 December 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_bootstrap.py:218-222</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb mu</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.912</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:26-29</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb sigma</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.865</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:26-29</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>mean_cb</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.838</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:26-29</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb Q</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.936</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:26-29</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb P</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.954</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:26-29</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>sf at true 10/50/90% quantiles and B10 (range over cells)</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>1000</p></td>
+<td><p>0.95</p></td>
+<td><p>0.935-0.964</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:26-27</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb mu</p></td>
+<td><p>500</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.927</p></td>
+<td><p>reduced run seeded 727 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb sigma</p></td>
+<td><p>500</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.950</p></td>
+<td><p>reduced run seeded 727 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb Q</p></td>
+<td><p>500</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.947</p></td>
+<td><p>reduced run seeded 727 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb P</p></td>
+<td><p>500</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.973</p></td>
+<td><p>reduced run seeded 727 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>mean_cb</p></td>
+<td><p>500</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.950</p></td>
+<td><p>reduced run seeded 727 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb mu</p></td>
+<td><p>1000</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.950</p></td>
+<td><p>reduced run seeded 1227 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb sigma</p></td>
+<td><p>1000</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.950</p></td>
+<td><p>reduced run seeded 1227 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb Q</p></td>
+<td><p>1000</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.960</p></td>
+<td><p>reduced run seeded 1227 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>param_cb P</p></td>
+<td><p>1000</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.985</p></td>
+<td><p>reduced run seeded 1227 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>Wald</p></td>
+<td><p>mean_cb</p></td>
+<td><p>1000</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.925</p></td>
+<td><p>reduced run seeded 1227 (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:30-35</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>likelihood ratio</p></td>
+<td><p>param_cb mu</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.943</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:36-38</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>likelihood ratio</p></td>
+<td><p>param_cb sigma</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.950</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:36-38</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>likelihood ratio</p></td>
+<td><p>param_cb Q</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.950</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:36-38</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF fit by MLE (mu 2, sigma 0.5, Q 0.5, P 1)</p></td>
+<td><p>likelihood ratio</p></td>
+<td><p>param_cb P</p></td>
+<td><p>200</p></td>
+<td><p>right, independent uniform on (0, 25)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.947</p></td>
+<td><p>these seeds (study docstring)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_new_families.py:36-38</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb alpha at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.920</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb alpha at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.860</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb beta at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.890</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb beta at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.810</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb lfp_p (on the edge) at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.975</p></td>
+<td><p>1.000</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb lfp_p (on the edge) at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>1.000</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>cb on sf at t = true quantiles F = 0.1; 0.3; 0.5 at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.930; 0.955; 0.930</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>cb on sf at t = true quantiles F = 0.1; 0.3; 0.5 at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.855; 0.895; 0.875</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>quantile_cb at F = 0.1; 0.3; 0.5 at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.930; 0.955; 0.930</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull(10, 2) with lfp=True, truth lfp_p = 1 (edge of its space)</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>quantile_cb at F = 0.1; 0.3; 0.5 at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; every unit can fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.855; 0.895; 0.875</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:285-296</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb mu at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.950</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb mu at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.915</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb sigma at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.885</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb sigma at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.830</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb lfp_p at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.960</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>param_cb lfp_p at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.925</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>cb on sf at t = true quantiles F = 0.1; 0.3; 0.5 at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.910; 0.960; 0.970</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>cb on sf at t = true quantiles F = 0.1; 0.3; 0.5 at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.825; 0.915; 0.935</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>quantile_cb at F = 0.1; 0.3; 0.5 at 95%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.95</p></td>
+<td><p>0.910; 0.960; 0.970</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal(mu 2, sigma 0.5) with lfp=True, lfp_p = 0.6</p></td>
+<td><p>percentile bootstrap (case resampling, B = 200)</p></td>
+<td><p>quantile_cb at F = 0.1; 0.3; 0.5 at 90%</p></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 30) censoring; 40% of units never fail</p></td>
+<td><p>200</p></td>
+<td><p>0.90</p></td>
+<td><p>0.825; 0.915; 0.935</p></td>
+<td><p>10 Dec 2026 (run at cd34ab6)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_extra_parameters.py:299-306</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>AalenAdditive.diagnose()</p></td>
+<td><p>constant-effects test, resampled processes (200)</p></td>
+<td><p>power at 5% for z2 whose effect is 0.5 to t = 4 and 0.1 after (rule: at least 0.5)</p></td>
+<td><p>500</p></td>
+<td><p>right (follow-up ends at a uniform(2, 14) time, capped at 12)</p></td>
+<td><p>200</p></td>
+<td><p>0.5</p></td>
+<td><p>0.335</p></td>
+<td><p>first run, date not recorded</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_diagnose_aalen.py:24-28</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>pooled_rate, method=’MLE’; 6 sources with gamma-distributed true rates (shape 1, mean 0.005)</p></td>
+<td><p>plug-in or bootstrap population (100 refits)</p></td>
+<td><p>predictive interval covers the new source’s rate (90%)</p></td>
+<td><p>6 sources</p></td>
+<td><p>Poisson counts; exposures log-spaced from 200 to 20,000</p></td>
+<td><p>100</p></td>
+<td><p>0.90</p></td>
+<td><p>0.720</p></td>
+<td><p>15 Nov 2026</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_pooled_rate.py:24-26</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>pooled_rate, method=’MLE’; 6 sources with gamma-distributed true rates (shape 1, mean 0.005)</p></td>
+<td><p>plug-in or bootstrap population (100 refits)</p></td>
+<td><p>interval of the average covers the population mean 0.005 (90%)</p></td>
+<td><p>6 sources</p></td>
+<td><p>Poisson counts; exposures log-spaced from 200 to 20,000</p></td>
+<td><p>100</p></td>
+<td><p>0.90</p></td>
+<td><p>0.850</p></td>
+<td><p>15 Nov 2026</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_pooled_rate.py:24-26</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>KaplanMeier</p></td>
+<td><p>Hall-Wellner band, critical value by bootstrap (Akritas 1986), 1000 resamples</p></td>
+<td><p>whole true sf inside the two-sided band</p></td>
+<td><p>30</p></td>
+<td><p>Weibull(10, 1.5) lives; right, uniform censoring on (0, 25), ~30%</p></td>
+<td><p>500</p></td>
+<td><p>0.9</p></td>
+<td><p>0.836</p></td>
+<td><p>2026-12-11</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_nonparametric.py:298-301</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>KaplanMeier</p></td>
+<td><p>Hall-Wellner band, critical value by bootstrap (Akritas 1986), 1000 resamples</p></td>
+<td><p>whole true sf inside the two-sided band</p></td>
+<td><p>30</p></td>
+<td><p>Weibull(10, 1.5) lives; right, uniform censoring on (0, 25), ~30%</p></td>
+<td><p>500</p></td>
+<td><p>0.95</p></td>
+<td><p>0.912</p></td>
+<td><p>2026-12-11</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_nonparametric.py:298-301</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>KaplanMeier</p></td>
+<td><p>Hall-Wellner band, critical value by bootstrap (Akritas 1986), 1000 resamples</p></td>
+<td><p>whole true sf above the lower band</p></td>
+<td><p>30</p></td>
+<td><p>Weibull(10, 1.5) lives; right, uniform censoring on (0, 25), ~30%</p></td>
+<td><p>500</p></td>
+<td><p>0.9</p></td>
+<td><p>0.786</p></td>
+<td><p>2026-12-11</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_nonparametric.py:298-301</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>KaplanMeier</p></td>
+<td><p>Hall-Wellner band, critical value by bootstrap (Akritas 1986), 1000 resamples</p></td>
+<td><p>whole true sf above the lower band</p></td>
+<td><p>30</p></td>
+<td><p>Weibull(10, 1.5) lives; right, uniform censoring on (0, 25), ~30%</p></td>
+<td><p>500</p></td>
+<td><p>0.95</p></td>
+<td><p>0.872</p></td>
+<td><p>2026-12-11</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_nonparametric.py:298-301</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>KaplanMeier</p></td>
+<td><p>equal precision (Nair) lower band, Brownian-bridge critical value</p></td>
+<td><p>whole true sf above the lower band</p></td>
+<td><p>100</p></td>
+<td><p>Weibull(10, 1.5) lives; right, uniform censoring on (0, 25), ~30%</p></td>
+<td><p>500</p></td>
+<td><p>0.95</p></td>
+<td><p>0.916</p></td>
+<td><p>2026-12-10</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_nonparametric.py:264-269</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>AalenAdditive</p></td>
+<td><p>constant_effects_test (Kolmogorov-Smirnov, 200 draws), 5% level</p></td>
+<td><p>rejection rate for the constant z1 effect (size)</p></td>
+<td><p>300</p></td>
+<td><p>right, follow-up Uniform(2, 14) capped at 12; first 200 replicates</p></td>
+<td><p>200</p></td>
+<td><p>0.05</p></td>
+<td><p>0.02</p></td>
+<td></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_aalen.py:46-52</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>AalenAdditive</p></td>
+<td><p>constant_effects_test (Kolmogorov-Smirnov, 200 draws), 5% level</p></td>
+<td><p>rejection rate for z2, whose effect (0.1) stops at t = 4 (power; rule: at least 0.5)</p></td>
+<td><p>300</p></td>
+<td><p>right, follow-up Uniform(2, 14) capped at 12; first 200 replicates</p></td>
+<td><p>200</p></td>
+<td><p>0.5</p></td>
+<td><p>0.07</p></td>
+<td></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_aalen.py:46-52</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>CrowAMSAA with gamma frailty (forecast of the fitted fleet)</p></td>
+<td><p>prediction interval, parameters taken as known</p></td>
+<td><p>failures of the fleet over the next 30 time units</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 60-120 age at end)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.900</p></td>
+<td><p>one run (undated)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_shared_frailty.py:24</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>CrowAMSAA plain fit (no frailty)</p></td>
+<td><p>Poisson forecast interval</p></td>
+<td><p>failures of the fleet over the next 30 time units</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 60-120 age at end)</p></td>
+<td><p>300</p></td>
+<td><p>0.95</p></td>
+<td><p>0.823</p></td>
+<td><p>one run (undated)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_shared_frailty.py:24</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>FineGray (strata=)</p></td>
+<td><p>Wald (delta method; Zhou et al. 2011 variance)</p></td>
+<td><p>CIF of cause 1 at t = 1.5, stratum 0 (p = 0.3, censoring mean 0.5), covariates (1, 0.5)</p></td>
+<td><p>300 (100 in each of 3 strata)</p></td>
+<td><p>competing risks; own exponential censoring per stratum (means 0.5, 1, 2)</p></td>
+<td><p>400</p></td>
+<td><p>0.95</p></td>
+<td><p>0.870</p></td>
+<td><p>2026-12-10</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">surpyval/tests/calibration/test_coverage_fine_gray_cif_strata_cluster.py:137</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="what-is-not-here-yet">
+<h2>What is not here yet<a class="headerlink" href="#what-is-not-here-yet" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>Studies that did not finish in this run</strong>: the jobs
+<code class="docutils literal notranslate"><span class="pre">pool-joint-frailty</span></code> (<code class="docutils literal notranslate"><span class="pre">test_coverage_joint_frailty</span></code>’s recovery and
+coverage), <code class="docutils literal notranslate"><span class="pre">new-families-generalized-f-lr</span></code> (the GeneralizedF’s
+likelihood-ratio bounds in <code class="docutils literal notranslate"><span class="pre">test_coverage_new_families</span></code>) and
+<code class="docutils literal notranslate"><span class="pre">joint-marker-causes</span></code> (<code class="docutils literal notranslate"><span class="pre">test_coverage_joint_marker_causes</span></code>) reached
+their time limits, so they printed no result.</p></li>
+<li><p><strong>Studies run by hand</strong>, in no hosted run
+(<code class="docutils literal notranslate"><span class="pre">.github/calibration_plan.py</span></code>’s <code class="docutils literal notranslate"><span class="pre">BY_HAND</span></code>):
+<code class="docutils literal notranslate"><span class="pre">test_coverage_multistate_panel_cycles</span></code> and the equal precision
+(Nair) lower band of <code class="docutils literal notranslate"><span class="pre">test_coverage_nonparametric</span></code> (its recorded
+result is in the table above).</p></li>
+<li><p><strong>Studies that print their results in another form</strong>, which the
+script does not read yet: the simulation-based calibration of the
+Bayesian fits (<code class="docutils literal notranslate"><span class="pre">test_sbc_*</span></code>), the Laplace-approximation studies
+(<code class="docutils literal notranslate"><span class="pre">test_coverage_laplace*</span></code>, <code class="docutils literal notranslate"><span class="pre">test_coverage_mixture_cure_bayes</span></code>,
+<code class="docutils literal notranslate"><span class="pre">test_coverage_promotion_time_cure</span></code>, <code class="docutils literal notranslate"><span class="pre">test_cox_bayes_pymc</span></code>), the
+Garwood intervals of <code class="docutils literal notranslate"><span class="pre">test_coverage_person_years</span></code>, the refits of
+<code class="docutils literal notranslate"><span class="pre">test_refit_registry</span></code> (each model’s parameters recovered from its own
+simulated data), the likelihood-ratio sweeps of the conformance suite,
+the calibration-marked tests outside <code class="docutils literal notranslate"><span class="pre">surpyval/tests/calibration</span></code>,
+the Brier score and AUC bias studies (<code class="docutils literal notranslate"><span class="pre">test_metric_bias</span></code>), the
+bivariate estimators’ bias (<code class="docutils literal notranslate"><span class="pre">test_bias_bivariate_estimators</span></code>),
+<code class="docutils literal notranslate"><span class="pre">test_size_interval_gray</span></code>, <code class="docutils literal notranslate"><span class="pre">test_planning_precision</span></code>, the joint
+models’ edge cases (<code class="docutils literal notranslate"><span class="pre">test_joint_correlation_edge</span></code>,
+<code class="docutils literal notranslate"><span class="pre">test_joint_spread_at_zero</span></code>, <code class="docutils literal notranslate"><span class="pre">test_joint_tiny_spread</span></code>) and the
+copula recovery studies (<code class="docutils literal notranslate"><span class="pre">test_recovery_copula_nd_*</span></code>).</p></li>
+<li><p><strong>Printed lines with no design row yet</strong>: the refits of
+<code class="docutils literal notranslate"><span class="pre">test_refit_registry</span></code> (each registered model’s parameters recovered
+from data simulated from it), which are recovery checks, not coverage:</p></li>
+</ul>
+<table class="docutils align-default" id="id2">
+<caption><span class="caption-text">Studies whose printed lines are not tabulated yet</span><a class="headerlink" href="#id2" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Study file</p></th>
+<th class="head"><p>Test</p></th>
+<th class="head"><p>Lines</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">test_refit_registry</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_refit</span></code></p></td>
+<td><p>597</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="making-the-tables-again">
+<h2>Making the tables again<a class="headerlink" href="#making-the-tables-again" title="Link to this heading"></a></h2>
+<p>The tables are generated by <code class="docutils literal notranslate"><span class="pre">scripts/coverage_tables.py</span></code> (standard
+library only) from three files in <code class="docutils literal notranslate"><span class="pre">docs/_data</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">calibration_results.csv</span></code>: every report line of a passed study in a
+run’s job logs, with its study file and test. <code class="docutils literal notranslate"><span class="pre">parse</span></code> writes it from
+a directory of saved logs (<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">run</span> <span class="pre">view</span> <span class="pre">RUN</span> <span class="pre">--job</span> <span class="pre">ID</span> <span class="pre">--log</span></code>, one file
+a job): nothing in it is computed.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">coverage_design.csv</span></code>: written by hand from each study’s code, one
+row per study (or per group of its lines): the section, model, method,
+target, the names of a line’s cells, the interval’s side, n, the
+censoring, R and the study’s slack. <code class="docutils literal notranslate"><span class="pre">render</span></code> checks every row’s R and
+slack against the tolerance each line printed, and stops if one
+disagrees.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">coverage_recorded.csv</span></code>: the coverages recorded in the studies’ code
+for the studies with no printed line.</p></li>
+</ul>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>scripts/coverage_tables.py<span class="w"> </span>parse<span class="w"> </span>LOGDIR<span class="w"> </span>--repo<span class="w"> </span>.<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--run<span class="w"> </span>RUN<span class="w"> </span>--commit<span class="w"> </span>SHA<span class="w"> </span>--date<span class="w"> </span>YYYY-MM-DD<span class="w"> </span>--version<span class="w"> </span>X.Y<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--source<span class="w"> </span><span class="s2">"which run, in words"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--out<span class="w"> </span>docs/_data/calibration_results.csv
+python<span class="w"> </span>scripts/coverage_tables.py<span class="w"> </span>render<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--results<span class="w"> </span>docs/_data/calibration_results.csv<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--design<span class="w"> </span>docs/_data/coverage_design.csv<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--recorded<span class="w"> </span>docs/_data/coverage_recorded.csv<span class="w"> </span>--out<span class="w"> </span>docs/coverage
+</pre></div>
+</div>
+<p>After a later full run of the studies (a weekly run, not the release
+run’s smoke version), <code class="docutils literal notranslate"><span class="pre">parse</span></code> its logs and <code class="docutils literal notranslate"><span class="pre">render</span></code> again; a new
+study, or a changed label, shows in the list above until it has a design
+row.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Trusting%20a%20Bound.html" class="btn btn-neutral float-left" title="How Far to Trust a Confidence Bound" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="coverage/parametric-distributions.html" class="btn btn-neutral float-right" title="Parametric distributions" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
