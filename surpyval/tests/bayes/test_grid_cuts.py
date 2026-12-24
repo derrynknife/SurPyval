@@ -167,3 +167,49 @@ def test_a_posterior_that_dies_off_before_the_cut_is_as_it_was():
     assert np.array_equal(plain.phi, cut.phi)
     assert np.array_equal(plain.log_w, cut.log_w)
     assert np.array_equal(plain.cell, cut.cell)
+
+
+def test_an_intervals_end_next_to_a_cut():
+    # The default grid passed its own check at once and gave 15.5979, 0.7%
+    # out, where a finer one gives 15.493
+    from scipy.special import log_ndtr
+
+    x, c = np.array([32.252, 7.165, 32.57452]), np.array([0, 0, 1])
+    m, s = 3.1889, 1.2323968811869341
+    a, b = 0.030863, 19.8485
+    model = sp.LogNormal.fit_bayes(
+        x,
+        c=c,
+        priors={"mu": sp.Normal.from_params([m, s]), "sigma": U([a, b])},
+    )
+    # sigma's density at the middles of 4,000 even cells, mu summed out
+    mu = np.linspace(m - 10 * s, m + 10 * s, 1001)[:, None]
+    width = (b - a) / 4000
+    sigma = a + width * (np.arange(4000) + 0.5)
+    lp = -0.5 * ((mu - m) / s) ** 2
+    for t, censored in zip(np.log(x), c):
+        z = (t - mu) / sigma
+        lp = lp + (log_ndtr(-z) if censored else -0.5 * z**2 - np.log(sigma))
+    p = np.exp(lp - lp.max()).sum(axis=0)
+    below = np.concatenate([[0.0], np.cumsum(p)]) / p.sum()
+    right = np.interp([0.025, 0.975], below, a + width * np.arange(4001))
+    assert right[1] == pytest.approx(15.4928, abs=2e-4)
+    off = np.abs(model.param_cri("sigma") - right)
+    assert np.all(off < 1e-3 * (right[1] - right[0])), off
+
+
+@pytest.mark.parametrize("points", [43, 61, 121, 241])
+def test_a_point_on_the_cut_is_the_only_last_one(points):
+    # Where the peak is at the prior's end the grid's middle point is on the
+    # cut, 1 cell from the one before, or a hair less by rounding: both were
+    # taken as the last point, and a cell was counted twice
+    from surpyval.bayes.engines.grid import _cut_cells, _lattice, grid_u_of
+
+    half = grid_u_of(6.0)
+    u, step = _lattice(np.array([-half]), np.array([half]), points, False)
+    for cut in ([-np.inf, 0.0], [0.0, np.inf]):
+        _, _, weight = _cut_cells(
+            u, step, np.zeros(1), np.eye(1), np.array([cut])
+        )
+        # the cells on one side of the middle, and the first one's half
+        assert weight.sum() == pytest.approx(0.5 * (points - 1) + 0.5)

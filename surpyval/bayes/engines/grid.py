@@ -552,6 +552,10 @@ def _cut_cells(
         for side, end in ((-1.0, ends[:, 0]), (1.0, ends[:, 1])):
             # the cells from the point to the cut
             t = side * (end - at) / step[j]
+            # (a point on the cut, as where the peak is there, or a whole
+            # cell from it: rounding would make two points the last one)
+            whole = np.rint(np.clip(t, -9.0, 9.0))
+            t = np.where(np.abs(t - whole) < 1e-9, whole, t)
             part = np.where(np.abs(t) < 2, t, 0.0) % 1.0
             end_term = 1.0 / (24.0 * (0.75 + 0.5 * part))
             last, second = (t >= 0) & (t < 1), (t >= 1) & (t < 2)
@@ -728,9 +732,16 @@ def run_grid(
         checks = {"difference": err}
         # The answer is the two grids together; half their difference is
         # its error estimate, which must be within ``tol``.
-        if 0.5 * err <= tol:
+        # Where a prior cuts the posterior off, the points next to the cut
+        # are in rows along it, which the comparison of two grids does not
+        # see in a quantile there: refine once at least.
+        rows = bool(np.any(size_a != 1.0) or np.any(size_b != 1.0))
+        first = rows and refinements == 0 and bool(np.any(m < m_max))
+        if 0.5 * err <= tol and not first:
             break
-        if refinements >= max_refinements or np.all(m >= m_max):
+        if 0.5 * err > tol and (
+            refinements >= max_refinements or np.all(m >= m_max)
+        ):
             raise GridError(
                 f"The grid did not reach its accuracy: the summaries of two "
                 f"grids of {' x '.join(str(int(v)) for v in m)} points, "
