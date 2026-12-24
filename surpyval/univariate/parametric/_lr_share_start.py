@@ -8,7 +8,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval._likelihood_ratio.check import side_confirmed
-from surpyval._likelihood_ratio.search import _LRPath
+from surpyval._likelihood_ratio.search import LRPath
 from surpyval.univariate._lr_edge_start import EdgeStartSearch
 from surpyval.univariate.parametric._function_check import KNOWN as _KNOWN
 from surpyval.univariate.parametric._function_check import _window_error
@@ -326,7 +326,7 @@ class ShareStartSearch(EdgeStartSearch):
         walks = [u for u in walks if self._holds(u)]
         points: list[tuple[npt.NDArray, npt.NDArray]] = []
         apart: list[npt.NDArray] = []
-        path = _LRPath()
+        path = LRPath()
         before = np.asarray(self.u_hat, dtype=float)
         joined = True
         for share in _SHARES:
