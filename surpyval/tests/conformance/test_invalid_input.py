@@ -225,6 +225,11 @@ def _set(k, v):
 # ---------------------------------------------------------------------------
 # Invalid fits
 # ---------------------------------------------------------------------------
+#: Fixture columns that reach the fit inside another argument (the
+#: covariates a copula regression's fixture holds one by one).
+_INSIDE = {"load": "Z", "group": "Z"}
+
+
 def _lengths(case, data):
     out = []
     rows = _rows(case, data)
@@ -235,7 +240,7 @@ def _lengths(case, data):
         bad[key] = data[key][:-1]
         # A shorter ``x`` leaves every other array too long: any of them
         # may be the one named.
-        names = tuple(rows) if key == "x" else (key,)
+        names = tuple(rows) if key == "x" else (_INSIDE.get(key, key),)
         out.append(Invalid(f"short[{key}]", names, _refit(case, bad)))
     return out
 

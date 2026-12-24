@@ -1334,6 +1334,7 @@ FAMILY = {
     "ParametricPanelMultiStateRegression": "multistate / competing risks",
     "BivariateNonParametric": "copulas / multivariate",
     "CopulaModel": "copulas / multivariate",
+    "CopulaRegressionModel": "copulas / multivariate",
     "DegradationModel": "degradation",
     "DestructiveDegradationModel": "degradation",
     "GammaProcessModel": "degradation",

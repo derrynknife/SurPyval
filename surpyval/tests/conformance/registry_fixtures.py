@@ -774,6 +774,18 @@ def copula_data():
     return {"x": np.round(np.column_stack([x1, x2]), 3), "n": n}
 
 
+def copula_covariate_data():
+    """``copula_data`` with two covariates of the units: a load and a
+    group (``Z_COP``: one row of them for each series)."""
+    return {
+        **copula_data(),
+        "load": np.tile([0.0, 1.5, -1.0, 0.5, 1.0], 4),
+        "group": np.repeat([0.0, 1.0, 0.0, 1.0], 5),
+    }
+
+
+Z_COP = [[0.5], [1.0]]
+
 X_COP = np.array(
     [[2.0, 1.0], [5.0, 2.0], [8.0, 3.0], [10.0, 5.0], [14.0, 7.0], [3.0, 6.0]]
 )

@@ -24,6 +24,8 @@ from .parametric import (
     Clayton,
     Copula,
     CopulaModel,
+    CopulaRegression,
+    CopulaRegressionModel,
     Frank,
     Gaussian,
     Gumbel,
@@ -37,6 +39,8 @@ from .parametric import (
 __all__ = [
     "Copula",
     "CopulaModel",
+    "CopulaRegression",
+    "CopulaRegressionModel",
     "MultivariateSurpyvalData",
     "Independence",
     "Clayton",

@@ -1410,6 +1410,26 @@ def _search_cause_specific_nhpp(model, data):
     ]
 
 
+def _search_copula_regression(model, data):
+    """The joint likelihood in every parameter, the copula's and the two
+    regressions', each on its canonical scale (the fixtures' estimates are
+    inside their spaces)."""
+    layout = model._parameter_layout()
+    fitted = model.data
+
+    def neg_ll(params):
+        parts = layout.build(params)
+        if parts is None:
+            return np.inf
+        entries, margins = parts
+        dims = [m.prepare(*fitted.dimension(d)) for d, m in enumerate(margins)]
+        return layout.copula.neg_ll(entries, dims, fitted.n)
+
+    n_obs = float(np.sum(fitted.n))
+    bounds = list(layout.bounds)
+    return [_canonical(neg_ll, layout.values, bounds, n_obs)]
+
+
 def _search_copula(model, data):
     """The two-stage (IFM) estimate: each margin's own fit, and the
     copula's likelihood in its parameters, the margins as fitted, in the
@@ -1675,6 +1695,7 @@ SEARCHES: dict[str, Callable] = {
     # (each cause's own Andersen-Gill model)
     "CauseSpecificAndersenGill": _search_cause_specific_cox,
     "CopulaModel": _search_copula,
+    "CopulaRegressionModel": _search_copula_regression,
     # (a copula of more than two series)
     "MultivariateCopulaModel": _search_copula,
     "WienerProcessModel": _search_wiener,

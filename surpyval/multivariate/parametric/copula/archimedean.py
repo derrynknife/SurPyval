@@ -523,10 +523,10 @@ class FrankCopula(_AnySeries):
 
     def cdf(self, u: Any, v: Any, theta: Any) -> Any:
         u, v, theta = _frank_args(u, v, theta)
-        if theta == 0.0:
+        if onp.all(theta == 0.0):
             return u * v
         with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            if theta > 0:
+            if onp.all(theta > 0):
                 # log(1 + A) with A = g(u) g(v) / g(1) in (-1, 0],
                 # g(t) = expm1(-theta t). Near the lower corner A is small
                 # and log1p(A) keeps the relative accuracy of the (tiny) C;
@@ -552,7 +552,7 @@ class FrankCopula(_AnySeries):
 
     def du(self, u: Any, v: Any, theta: Any) -> Any:
         u, v, theta = _frank_args(u, v, theta)
-        if theta == 0.0:
+        if onp.all(theta == 0.0):
             return v * onp.ones_like(u)
         with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
             return onp.exp(_frank_log_du(u, v, theta))
@@ -577,10 +577,10 @@ class FrankCopula(_AnySeries):
 
     def pdf(self, u: Any, v: Any, theta: Any) -> Any:
         u, v, theta = _frank_args(u, v, theta)
-        if theta == 0.0:
+        if onp.all(theta == 0.0):
             return onp.ones_like(u)
         with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            if theta > 0:
+            if onp.all(theta > 0):
                 # c = theta (1 - e^-theta) e^{-theta (u + v)} / S^2
                 log_c = (
                     onp.log(theta)
@@ -912,7 +912,7 @@ class AMHCopula(Copula):
     def _du_upper(self, u: Any, v: Any, theta: Any) -> Any:
         u, v, theta = _frank_args(u, v, theta)
         ubar, vbar = 1.0 - u, 1.0 - v
-        if theta < 0:
+        if onp.all(theta < 0):
             # every term non-negative
             num = (
                 (1.0 + theta)
@@ -1043,8 +1043,23 @@ def _minkowski_gap(t: Any, theta: float) -> Any:
     return onp.where(t > 0, gap, 0.0)
 
 
-def _frank_theta(theta: Any) -> float:
-    """The Frank parameter as a float (one value, like every family's)."""
+class RowTheta(onp.ndarray):
+    """A family's parameter with a value for each row of ``u`` and ``v``
+    (a dependence that follows covariates: ``CopulaRegression``), every one
+    of the same sign, as the Frank and AMH formulas are chosen by it. The
+    five Archimedean families here with a parameter take one in place of
+    the number; any other array is still refused."""
+
+    @classmethod
+    def of(cls, theta: npt.ArrayLike) -> RowTheta:
+        return onp.array(theta, dtype=float).view(cls)
+
+
+def _frank_theta(theta: Any) -> Any:
+    """The Frank parameter as a float (one value, like every family's),
+    or a :class:`RowTheta` as it is."""
+    if isinstance(theta, RowTheta):
+        return theta
     arr = onp.asarray(theta, dtype=float)
     if arr.size != 1:
         raise ValueError(f"theta must be a single value, got {arr.tolist()}")
@@ -1105,7 +1120,7 @@ def _frank_log_t(u: Any, v: Any, eta: float) -> Any:
 
 def _frank_log_du(u: Any, v: Any, theta: float) -> Any:
     """``log dC/du`` of the Frank copula for ``theta != 0``."""
-    if theta > 0:
+    if onp.all(theta > 0):
         # du = e^{-theta u} (1 - e^{-theta v}) / S
         return -theta * u + _log1mexp(theta * v) - _frank_log_s(u, v, theta)
     # du = e^{eta u} expm1(eta v) / T

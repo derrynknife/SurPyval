@@ -32,6 +32,7 @@ REFUSING = {
     "FineGray": sp.FineGray,
     "A copula": multivariate.Clayton,
     "A copula ": multivariate.Gaussian,
+    "CopulaRegression": multivariate.CopulaRegression,
     "Vine": multivariate.Vine,
     "A joint model": sp.WeibullJointPH,
     "A joint model ": sp.WeibullJointAFT,

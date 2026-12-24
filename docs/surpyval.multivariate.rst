@@ -67,6 +67,17 @@ Fitted Model
 .. autoclass:: surpyval.multivariate.parametric.copula.copula_model.CopulaModel
    :members:
 
+Copulas with covariates
+-----------------------
+
+.. autoclass::
+   surpyval.multivariate.parametric.copula.copula_regression.CopulaRegression
+   :members:
+
+.. autoclass::
+   surpyval.multivariate.parametric.copula.copula_regression_model.CopulaRegressionModel
+   :members:
+
 Non-parametric joint survival
 -----------------------------
 

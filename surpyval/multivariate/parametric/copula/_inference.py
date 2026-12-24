@@ -298,7 +298,11 @@ def margin_rows(margin: Any, dimension: tuple) -> npt.NDArray:
     has it: the density for an observed entry, the survival for a
     right-censored one, the CDF for a left-censored one, the mass of the
     interval for an interval-censored one, each divided by the mass of
-    the row's truncation window."""
+    the row's truncation window. (A margin that depends on covariates, in
+    ``_regression_engine.py``, gives its rows itself.)"""
+    own = getattr(margin, "row_log_likelihoods", None)
+    if own is not None:
+        return onp.asarray(own(dimension), dtype=float)
     x, c, xl, xr, tl, tr = dimension
     x = onp.asarray(x, dtype=float)
     c = onp.asarray(c, dtype=int)

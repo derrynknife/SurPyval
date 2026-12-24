@@ -1173,6 +1173,22 @@ def _copula_params_except(name):
     return params
 
 
+def _copula_regression(case, truth, n):
+    """Pairs at a load and a group drawn for each unit, the dependence's
+    covariate the load, as in the fixture."""
+
+    def draw(rng):
+        load = np.round(rng.normal(size=n), 1)
+        group = rng.binomial(1, 0.5, n).astype(float)
+        options = {"Z": [load[:, None], group[:, None]]}
+        if "Z_dependence" in case.call_kwargs:
+            options["Z_dependence"] = load[:, None]
+        x = truth.random(n, **options, random_state=rng)
+        return {"x": x, "load": load, "group": group}
+
+    return draw
+
+
 def _copula_grid(case, truth, data):
     # Pairs of the margins' quartiles and median.
     q = np.quantile(data["x"], [0.25, 0.5, 0.75], axis=0)
@@ -1201,7 +1217,7 @@ def default_curve(case, model, grid):
     the case's covariate rows for a covariate model."""
     face = case.interface
     if face == reg.BIVARIATE:
-        return np.asarray(model.sf(grid), dtype=float)
+        return np.asarray(model.sf(grid, **case.call_kwargs), dtype=float)
     if face in (reg.COUNTING, reg.COUNTING_REGRESSION):
         fname = "mcf" if "mcf" in case.functions else "cif"
     elif face in (reg.CAUSES, reg.COUNTING_CAUSES):
@@ -1840,6 +1856,14 @@ for _name in (
 ):
     PLANS[_name] = Plan(
         _copula, 300, 60, params=_copula_params, grid=_copula_grid
+    )
+for _name in ("CopulaRegression", "CopulaRegression[dependence]"):
+    PLANS[_name] = Plan(
+        _copula_regression,
+        300,
+        60,
+        params=lambda model: model.params,
+        grid=_copula_grid,
     )
 _COPULA_EDGE = (
     "the fixture's {} is {}, {}: it is not held to the bias rule (its "

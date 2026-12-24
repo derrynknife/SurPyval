@@ -466,6 +466,7 @@ _NAMED: tuple[Group, ...] = (
     ),
     # 16 minutes.
     Group("copula", (_c("test_coverage_copula.py"),)),
+    Group("copula-regression", (_c("test_coverage_copula_regression.py"),)),
     # 20 minutes.
     Group("refit", (_c("test_refit_registry.py"),)),
     # The Bayesian fits' simulation-based calibration: 5 minutes.

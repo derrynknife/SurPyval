@@ -218,6 +218,8 @@ def test_a_one_sided_bound_at_one_time_is_a_number(case):
             args.append(case.Z[0])
         if spec.per_cause:
             args.append(case.events[0])
+        if case.interface == "bivariate":
+            kw.update(case.call_kwargs)
         got = getattr(model, spec.method)(*args, bound="upper", **kw)
         if case.interface == "bivariate":
             continue  # (a point of a copula's is an array itself)
