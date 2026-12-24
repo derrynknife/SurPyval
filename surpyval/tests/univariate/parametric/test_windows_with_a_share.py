@@ -278,3 +278,18 @@ def test_a_scale_far_out_is_no_reason_to_leave_an_end_open():
     )
     ends = quietly(model.param_cb, "beta", alpha_ci=0.05, method="lr")
     np.testing.assert_allclose(ends, [0.814129, 2.07009], rtol=1e-5)
+
+
+def test_no_end_where_the_other_parameter_stops_short_on_the_ridge():
+    # Out there mu goes as the square of sigma. Its search stopped at 1.0045
+    # of that, for 1.228 at the best, and sigma had an upper end of 262,482,
+    # unwarned, where the deviance is 3.50 for 3.84
+    x = [15.7045, 5.2165, 15.7045, 15.7045, 15.7045, 8.8287, 7.9557, 8.9371]
+    x += [13.3707, 10.961, 5.7826, 15.7045, 15.7045, 5.5204, 2.5046]
+    c = (np.array(x) == 15.7045).astype(int)
+    tr = np.where(c == 1, np.inf, 15.714)
+    model = quietly(surv.LogNormal.fit, x, c=c, tr=tr, lfp=True)
+    with pytest.warns(RuntimeWarning, match="has no upper end short of"):
+        ends = model.param_cb("sigma", alpha_ci=0.05, method="lr")
+    np.testing.assert_allclose(ends[0], 0.330821, rtol=1e-5)
+    assert ends[1] == np.inf

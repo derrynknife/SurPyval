@@ -2191,6 +2191,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 return value
             if self._lr_zeros_lost(idx, path):
                 return value
+            again = 2.0 * (self._lr_refit_by_size(idx, path) - nll_hat)
+            if again < crit - _LR_RESOLVED:
+                # (not the profile's least: no end of it)
+                return value
         key = self._lr_key(idx, crit, direction)
         found = float(coord.from_u(root))
         for kept in ("_lr_open", "_lr_unresolved", "_lr_rejected"):
@@ -2199,6 +2203,55 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self.__dict__.setdefault("_lr_sides", {})[key] = found
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return found
+
+    def _lr_refit_by_size(self, idx: int, path: _LRPath) -> float:
+        """The negative log-likelihood at the last point of ``path``, a
+        profile of parameter ``idx``, with the others fitted again, each of
+        the distribution's own as a multiple of what it is there.
+
+        Out on a ridge a location goes as the square of its spread: at a
+        LogNormal's ``sigma`` of 262,482 the best ``mu`` is 1.228
+        ``sigma ** 2``, 1.5e10 from the 1.0045 it had stopped at. In steps
+        of ``mu`` that is level, and the deviance, 3.842 there for 3.5016,
+        was taken for a crossing of 3.841."""
+        coords, _ = self._lr_coords()
+        free = [
+            j for j in range(len(coords)) if j != idx and j not in self._held
+        ]
+        at, best = path.u[-1], float(path.f[-1])
+        theta = onp.array(self.params, dtype=float)
+        theta[idx] = coords[idx].from_u(path.w[-1])
+        by_size = [j in self._core_idx for j in free]
+
+        def neg_ll(v: npt.NDArray) -> float:
+            point = theta.copy()
+            for j, start, sized, step in zip(free, at, by_size, v):
+                if sized:
+                    point[j] = coords[j].from_u(start) * onp.exp(step)
+                else:
+                    point[j] = coords[j].from_u(start + step)
+            nll = float(self._lr_neg_ll(point))
+            return nll if onp.isfinite(nll) else onp.inf
+
+        if not free:
+            return best
+        for size in (0.2, -0.2):
+            start = onp.zeros(len(free))
+            found = minimize(
+                neg_ll,
+                start,
+                method="Nelder-Mead",
+                options={
+                    "initial_simplex": onp.vstack(
+                        [start, size * onp.eye(len(free))]
+                    ),
+                    "xatol": 1e-6,
+                    "fatol": 1e-7,
+                    "maxiter": 200 * len(free),
+                },
+            )
+            best = min(best, float(found.fun))
+        return best
 
     def _lr_zeros_lost(self, idx: int, path: _LRPath) -> bool:
         """Whether the share of zeros at the last point of ``path``, a
