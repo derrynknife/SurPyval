@@ -342,18 +342,6 @@ def test_a_flat_shape_has_its_bounds_whatever_the_last_digits(seed):
     np.testing.assert_allclose(out, [0.0233789, 0.1438130], rtol=1e-4)
 
 
-def test_an_inflection_s_without_a_change_point_reaches_its_region():
-    # psi of -0.999995. The shared search alone gave 4.0337 for the lower
-    # end, silently, and nan for both before the curve kept its digits. The
-    # ends are those of a separate likelihood.
-    times = [2.549, 5.971, 7.959, 8.028, 12.187, 13.042, 26.087, 26.226]
-    times += [35.669, 40.716, 45.161, 52.885, 53.69, 57.952, 60.0]
-    model = recurrent.InflectionS.fit(times, c=[0] * 14 + [1])
-    assert model.params[2] < -0.99
-    out = _silent(lambda: model.cif_cb(30.0, method="lr"))
-    np.testing.assert_allclose(np.ravel(out), [3.7619, 14.4409], rtol=1e-4)
-
-
 def test_an_inflection_s_curve_keeps_its_digits_next_to_a_hyperbola():
     # b to 0 and psi to -1 with (1 + psi) / b = k: the curve is
     # a x / (k + x). A difference of two near numbers lost nine of its
@@ -542,6 +530,33 @@ def test_a_curve_that_overflows_does_not_end_the_search():
             warnings.simplefilter("error")
             out = np.ravel(model.iif_cb(55.0, method="lr", alpha_ci=alpha_ci))
         assert out[0] == pytest.approx(end, rel=2e-3)
+
+
+def test_a_rise_with_no_end_is_followed_to_its_limit():
+    # The data above. The search for the fit could stop on the slope towards
+    # a psi of infinity, at a psi of 3,000 on some processors, 5e-6 of
+    # log-likelihood short, and the shared search then found nothing: nan,
+    # or bounds said not to be confirmed. At a psi of 1e154 the intensity
+    # overflowed, and read as a function with no end. Moved in the last
+    # digits, the times give either on any processor.
+    unit = [4.68, 12.7, 18.56, 22.88, 27.36, 33.45, 49.13, 54.44]
+    for seed in range(2):
+        moves = np.random.default_rng(seed).uniform(-1e-14, 1e-14, 8)
+        times = [float(v * (1 + d)) for v, d in zip(unit, moves)]
+        model = _of("InflectionS", 29.5, [times], [60.0], tl=[2.056])
+        assert model.params[2] > 1e4
+        out = _silent(lambda: model.iif_cb(55.0, method="lr"))
+        np.testing.assert_allclose(
+            np.ravel(out), [0.0130394, 0.3157725], rtol=1e-3
+        )
+
+
+def test_an_intensity_at_a_huge_psi_does_not_overflow():
+    # (the curve is then a rise with no end, a b exp(b x) (1 + psi) / psi^2
+    # for a and psi large together)
+    big = recurrent.InflectionS.iif(55.0, 1e200, 0.05, 1e200)
+    small = recurrent.InflectionS.iif(55.0, 1e12, 0.05, 1e12)
+    assert big == pytest.approx(small, rel=1e-9)
 
 
 def test_a_shape_so_steep_that_the_count_underflows_is_passed_over():

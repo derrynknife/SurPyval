@@ -105,8 +105,10 @@ def lr_region(
     )
     from surpyval.utils.warnings import ignoring_warnings
 
-    from ._change_point_region import change_point_region, next_to_a_hyperbola
+    from ._change_point_region import change_point_region
+    from ._inflection_region import inflection_region
     from .clocks import ChangePoint
+    from .inflection_s import InflectionS
     from .parametric_recurrence import ParametricRecurrenceModel
 
     params = np.asarray(model._mle if params is None else params, dtype=float)
@@ -121,12 +123,12 @@ def lr_region(
         except ValueError:
             cov = None
     make: Any = LikelihoodRegion
-    if isinstance(model, ParametricRecurrenceModel) and (
-        isinstance(model.dist, ChangePoint)
-        or next_to_a_hyperbola(model, params)
-    ):
+    if isinstance(model, ParametricRecurrenceModel):
         # (not a regression's or a shared frailty's likelihood)
-        make = partial(change_point_region, model)
+        if isinstance(model.dist, ChangePoint):
+            make = partial(change_point_region, model)
+        elif type(model.dist) is type(InflectionS):
+            make = partial(inflection_region, model)
     region = make(
         lambda theta: float(neg_ll(theta)),
         params,

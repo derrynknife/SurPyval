@@ -58,6 +58,10 @@ from .software_growth import (
 #: How much more likely a curve must be, in log-likelihood, for a fit to
 #: move to its peak (``ChangePoint._at_the_higher_peak``).
 _HIGHER = 1e-6
+#: The ``psi`` past which a fit is tried nearer its limit, and the gain in
+#: log-likelihood for which it is (``_towards_the_limit``).
+_LARGE_PSI = 100.0
+_NEARER = 1e-8
 
 #: The entries of the likelihood's split of the data that are times
 _TIME_KEYS: tuple[str, ...] = (
@@ -838,6 +842,19 @@ class ChangePoint(_ClockFitter):
                     other = fit(data, "MLE", found[1])
                 if not _log_likelihood(other) <= least:
                     model, said = other, again
+            for start in _towards_the_limit(model):
+                with collecting_warnings() as again:
+                    try:
+                        other = fit(data, "MLE", start)
+                    except ValueError:
+                        continue
+                # (one that the check cannot tell for a maximum, so far out,
+                # is no better to have)
+                if other.maximum == "verified" and (
+                    _log_likelihood(other) > _log_likelihood(model) + _NEARER
+                ):
+                    model, said = other, again
+                    break
         for w in said:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
         return model
@@ -1020,6 +1037,22 @@ class _Profile:
                 value, params = self.at(float(res.x), found[j])
                 best = (float(res.x), params, value)
         return (*best, onp.asarray(taus, dtype=float), onp.asarray(values))
+
+
+def _towards_the_limit(model: Any) -> list:
+    """Parameters nearer the limit of a fit with an ``InflectionS`` that is
+    still more likely with a larger ``psi`` (its ``a`` with it: a rise that
+    does not end); none for another. The search can stop on that slope, at
+    a ``psi`` of 3,000 on one processor and of 1e11 on another, and the
+    likelihood-ratio search finds nothing from the first."""
+    params = onp.array(model.params, dtype=float)
+    if type(model.dist.base).__name__.rstrip("_") != "InflectionS" or not (
+        params[2] > _LARGE_PSI
+    ):
+        return []
+    least = _log_likelihood(model) + _NEARER
+    starts = [params * [k, 1.0, k, 1.0] for k in (1e3, 1e7)]
+    return [s for s in starts if -float(model._neg_ll(s)) > least]
 
 
 def _log_likelihood(model: Any) -> float:

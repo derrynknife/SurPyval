@@ -85,11 +85,6 @@ _LIMIT = 11.0
 #: How small the ``1 + psi`` of an ``InflectionS`` can be for its likelihood
 #: to keep seven digits, ``psi`` itself being a double.
 _RESOLVED = 1e-9
-#: The ``psi`` of an ``InflectionS`` with no change point below which its
-#: bounds are searched for over the shape too. (Of 156 bounds on 26 fits
-#: with one between -0.8 and 0 none was further out so; of 162 on 27 below,
-#: 48.)
-_BELOW = -0.5
 #: The least share of the cumulative intensity that must fall inside the
 #: observation, for the difference to keep eight digits.
 _MOVED = 1e-8
@@ -109,12 +104,6 @@ _BRANCHES = np.array([0, -1])
 def _kind(base: Any) -> str:
     """The name of a base model's class."""
     return type(base).__name__.rstrip("_")
-
-
-def _base(dist: Any) -> Any:
-    """The base model of a ``ChangePoint``; a model without one is its
-    own."""
-    return getattr(dist, "base", dist)
 
 
 class _Log:
@@ -162,7 +151,7 @@ class _OverAmplitude:
         self.ends = joined("x_left", "x_i_r", "x_o", "x_right")
         self.counts = joined("n_left", "n_i")
         self.n = float(self.x.size + self.counts.sum())
-        self.inflected = _kind(_base(fitter)) == "InflectionS"
+        self.inflected = _kind(fitter.base) == "InflectionS"
         self.constant = 0.0
         _, c = self.top(params)
         # (at params, M is n / c, not n)
@@ -778,7 +767,7 @@ def change_point_region(model: Any, *args: Any, **kwargs: Any) -> Any:
     function say that they can stop short (``warn_may_stop_short``)."""
     from surpyval.utils.model_data import event_data
 
-    scaling = _AMPLITUDE.get(_kind(_base(model.dist)))
+    scaling = _AMPLITUDE.get(_kind(model.dist.base))
     s = event_data(model).split_for_nhpp_likelihood()
     why = None
     if np.size(s["sel_to"]) or np.size(s["gap_to"]):
@@ -791,7 +780,7 @@ def change_point_region(model: Any, *args: Any, **kwargs: Any) -> Any:
         return plain
     region: Any = ChangePointRegion(*args, **kwargs)
     region._scaling = scaling
-    region._power_law = _kind(_base(model.dist)) in (
+    region._power_law = _kind(model.dist.base) in (
         "CrowAMSAA",
         "Duane",
     )
@@ -800,22 +789,6 @@ def change_point_region(model: Any, *args: Any, **kwargs: Any) -> Any:
             model.dist, s, region.neg_ll, region.params
         )
     return region
-
-
-def next_to_a_hyperbola(model: Any, params: npt.NDArray) -> bool:
-    """Whether a fit with no change point is searched as one with
-    (``ChangePointRegion``, its shape without the ``ratio``): an
-    ``InflectionS`` with ``psi`` below ``_BELOW``. Its region can run on to
-    ``b`` of 0 and ``psi`` of -1, where the curve is a hyperbola, and the
-    shared search alone can stop on the way: 4.034 for a lower bound of
-    3.762, in silence. (Not on right-truncated data, where the amplitude has no
-    closed form.)"""
-    from surpyval.utils.model_data import event_data
-
-    if _kind(model.dist) != "InflectionS" or not params[2] < _BELOW:
-        return False
-    s = event_data(model).split_for_nhpp_likelihood()
-    return not (np.size(s["sel_to"]) or np.size(s["gap_to"]))
 
 
 def warn_may_stop_short(region: Any, alpha_ci: float, bound: str) -> None:
