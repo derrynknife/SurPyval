@@ -8356,7 +8356,7 @@ _CAUSES_FRAILTY_BOUNDS = tuple(
         rtol=1e-8 if how != "lr" else 1e-3,
         slow=how != "wald",
         label=f"{label}[{how}]",
-        **({"query": (2.0, 10.0)} if method == "cb" and how == "lr" else {}),
+        query=(2.0, 10.0) if method == "cb" and how == "lr" else (),
     )
     for method, on, label in (
         ("cb", ("cif",), "cif"),
