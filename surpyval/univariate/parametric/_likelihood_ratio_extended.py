@@ -40,7 +40,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize, minimize_scalar
-from scipy.special import ndtr
+from scipy.special import lambertw, ndtr
 
 from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
@@ -173,6 +173,74 @@ _RIDGES: dict[str, tuple[Callable, Callable, tuple[Callable, Callable]]] = {
         for name in ("Weibull", "LogLogistic")
     },
 }
+
+
+def _weibull_shape(alpha: float, size: float, index: float) -> float:
+    """The shape of a Weibull of scale ``alpha`` whose hazard times the time
+    is ``index`` at ``size``."""
+    log_ratio = onp.log(size / alpha)
+    return float(lambertw(index * log_ratio).real / log_ratio)
+
+
+#: For each family with a power law among its limits, which left-truncated
+#: data can allow (the law past the entry is then the limit's): for each core
+#: parameter, the direction in which it runs off there; the member with that
+#: parameter at a value whose hazard times the time is ``index`` at ``size``,
+#: the two that settle on the way; and a value further out
+#: and one nearer (``ExtendedLikelihoodRatio._lr_on_tail``).
+_TAILS: dict[str, tuple[tuple[float, Callable, Callable, Callable], ...]] = {
+    "LogNormal": (
+        (
+            -1.0,
+            lambda mu, size, index: (
+                mu,
+                onp.sqrt((onp.log(size) - mu) / index),
+            ),
+            lambda mu: mu - 15.0 * abs(mu),
+            lambda mu: mu / 16.0,
+        ),
+        (
+            1.0,
+            lambda sigma, size, index: (
+                onp.log(size) - index * sigma**2,
+                sigma,
+            ),
+            lambda sigma: 4.0 * sigma,
+            lambda sigma: 0.25 * sigma,
+        ),
+    ),
+    "Weibull": (
+        (
+            -1.0,
+            lambda alpha, size, index: (
+                alpha,
+                _weibull_shape(alpha, size, index),
+            ),
+            lambda alpha: alpha**2 if alpha < 0.1 else 0.1 * alpha,
+            lambda alpha: alpha**0.5 if alpha < 0.01 else 10.0 * alpha,
+        ),
+        (
+            -1.0,
+            lambda beta, size, index: (
+                size * onp.exp(-onp.log(index / beta) / beta),
+                beta,
+            ),
+            lambda beta: 0.25 * beta,
+            lambda beta: 4.0 * beta,
+        ),
+    ),
+}
+
+#: The way to that limit (``ExtendedLikelihoodRatio._tail_side``): the most
+#: steps out past a crossing, and back from it; the logs of the gaps to the
+#: first entry that a search starts from, in ranges of the data; the most
+#: that rounding may take of the likelihood; and how far below the critical
+#: value a crossing is solved for it to be false.
+_LR_TAIL_STEPS = 6
+_LR_TAIL_BACK = 40
+_LR_TAIL_GAPS = (-2.0, 0.0, 2.0, 5.0, 8.0)
+_LR_TAIL_LOST = 1e-4
+_LR_TAIL_BELOW = 0.01
 
 
 def _untraced(fn: Any, made: dict[int, Any]) -> Any:
@@ -940,7 +1008,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             try:
                 from numdifftools import Hessian  # type: ignore
 
-                with np.errstate(all="ignore"):
+                # (numdifftools warns where all of its steps are nan, as
+                # for an f0 next to 1)
+                with np.errstate(all="ignore"), ignoring_warnings():
                     hess = onp.asarray(Hessian(nll_u)(u_hat), dtype=float)
                     cov_u = onp.linalg.inv(hess)
                     onp.linalg.cholesky(cov_u)
@@ -1360,7 +1430,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             twice = self.__dict__.setdefault("_lr_walked_twice", set())
             if not (kept_near and onp.isnan(value)) or key in twice:
                 return value
-            for kept in ("_lr_sides", "_lr_open", "_lr_rejected"):
+            for kept in (
+                "_lr_sides",
+                "_lr_open",
+                "_lr_rejected",
+                "_lr_settled",
+            ):
                 self.__dict__.get(kept, {}).pop(key, None)
             twice.add(key)
             return self._lr_extended_side(idx, crit, direction)
@@ -1660,9 +1735,16 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                     past = w
             else:
                 return value
-            end = brentq(
-                lambda v: deviance(v) - crit, near, w, xtol=1e-10, rtol=1e-10
-            )
+            try:
+                end = brentq(
+                    lambda v: deviance(v) - crit,
+                    near,
+                    w,
+                    xtol=1e-10,
+                    rtol=1e-10,
+                )
+            except ValueError:  # (a double cannot follow it between the two)
+                return value
             back = [
                 deviance(end - direction * k * _LR_GUARD_STEP)
                 for k in range(3)
@@ -1713,12 +1795,20 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             )
             value = value if opened and onp.isnan(limited) else limited
             value = self._far_side(idx, crit, direction, value)
+            settled = self.__dict__.setdefault("_lr_settled", {})
+            if key in settled:
+                # (what is left is not taken again: a side left open was
+                # walked again each time it was asked for)
+                return value
             if (
                 key in self.__dict__.get("_lr_open", {}) or onp.isnan(value)
             ) and key not in share_felt:
                 # (not where the share could not be followed: the lower fit
                 # is lost there as this one is)
-                return self._lr_lower_side(idx, crit, direction, value)
+                value = self._lr_lower_side(idx, crit, direction, value)
+            value = self._tail_side(idx, crit, direction, value)
+            # (only now: an interrupted call leaves it to the next)
+            settled[key] = True
             return value
         key = self._lr_key(idx, crit, direction)
         cache = self.__dict__.setdefault("_lr_sides", {})
@@ -2187,6 +2277,189 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 if level is not None and level < crit - _LR_RESOLVED:
                     return self._side_is_edge(idx, crit, direction)
         return value
+
+    def _tail_side(
+        self, idx: int, crit: float, direction: Any, value: float
+    ) -> float:
+        """A side of left-truncated data along which the family runs to a
+        power law past the entry (``_TAILS``), where the profile solved
+        again on the way there (``_lr_on_tail``) is below ``crit`` at the
+        crossing ``value``: the crossing further out, or the edge of the
+        parameter's space, open, where there is none.
+
+        On that way the location moves with the square of a LogNormal's
+        sigma and the offset runs off as well. The walk's searches, from
+        beside its last points, were left behind, and it read a crossing
+        wherever one was left far enough: a sigma of 27,963 or of 3,692,
+        by the steps it took, where the region has no end (#2043)."""
+        coords, _ = self._lr_coords()
+        if not onp.isfinite(value) or value == coords[idx].edge(direction):
+            return value
+        least = self._lr_on_tail(idx, direction)
+        if least is None:
+            return value
+        further, nearer = _TAILS[self.dist.name][self._core_idx.index(idx)][2:]
+        last = value
+        if not least(value) < crit - _LR_TAIL_BELOW:
+            level = self._tail_levels(idx, direction, value, least, nearer)
+            if level is None or not least(level) < crit - _LR_TAIL_BELOW:
+                return value
+            last = level
+        key = self._lr_key(idx, crit, direction)
+        self.__dict__.get("_lr_param_checked", {}).pop(key, None)
+        # (with a share the solve is a little high far out, and could read a
+        # crossing of its own: the side is left open)
+        out = last == value and self._p_idx is None
+        for _ in range(_LR_TAIL_STEPS if out else 0):
+            ahead = further(last)
+            dev = least(ahead)
+            if dev >= crit:
+                # (what the last digits kept out of reach could take off it)
+                if not 2.0 * dev - least(ahead, 0.1 * _LR_TAIL_LOST) >= crit:
+                    break
+                coord = coords[idx]
+                root = brentq(
+                    lambda u: least(coord.from_u(u)) - crit,
+                    *sorted((coord.to_u(last), coord.to_u(ahead))),
+                    xtol=1e-9,
+                )
+                found = float(coord.from_u(root))
+                self.__dict__.setdefault("_lr_sides", {})[key] = found
+                return found
+            last = ahead
+        reached = last, least(last)
+        edge = self._side_is_edge(idx, crit, direction)
+        self.__dict__.setdefault("_lr_open", {})[key] = reached
+        return edge
+
+    def _tail_levels(
+        self,
+        idx: int,
+        direction: Any,
+        value: float,
+        least: Callable[..., float],
+        nearer: Callable[[float], float],
+    ) -> float | None:
+        """For a crossing ``value`` so far out that the likelihood lacks
+        the digits to solve it there (``_lr_on_tail``), the furthest value
+        short of it that is solved, where the profile has levelled off;
+        ``None`` where it has not, or where it is solved at ``value``."""
+
+        def settled(at: float) -> bool:
+            # (a tenth of the rounding is three times less of the way out)
+            away = least(at, 0.1 * _LR_TAIL_LOST) - least(at)
+            return bool(away < _LR_TAIL_BELOW)
+
+        # (with a share a solve that got nowhere can look settled)
+        if self._p_idx is None and settled(value):
+            return None
+        for _ in range(_LR_TAIL_BACK):
+            value = nearer(value)
+            before = nearer(value)
+            if not direction * (before - float(self.params[idx])) > 0:
+                return None
+            if settled(value):
+                # (with a share the solve is a little high out there)
+                change = abs(least(value) - least(before))
+                if self._p_idx is not None:
+                    if change < _LR_LEVEL:
+                        return value
+                else:
+                    return value if change < _LR_TAIL_BELOW else None
+        return None
+
+    def _lr_on_tail(
+        self, idx: int, direction: Any
+    ) -> Callable[..., float] | None:
+        """The profile deviance of parameter ``idx`` held at a value on its
+        way to the power law past the entry (``_TAILS``), solved over the
+        offset's gap to the first entry and the rate of failure at the
+        middle of the times, which settle there, where the likelihood has
+        its digits (rounding takes less than ``most`` of it). ``None`` for
+        a side with no such way: another family or side, a model with zero
+        inflation, a parameter held, or a row with no entry.
+
+        A limited share goes to 1 there, as the survival at the entry goes
+        to 0: what settles is the odds of an immune unit against that
+        survival, and the search is over those (the likelihood keeps them
+        where a double has no share so close to 1, ``_lr_near_one``)."""
+        tail = _TAILS.get(self.dist.name)
+        j = self._gamma_idx
+        if (
+            tail is None
+            or j is None
+            or idx not in self._core_idx
+            or self._held
+            or self._f0_idx is not None
+        ):
+            return None
+        q = self._p_idx
+        if q is not None and not (
+            self._lr_logs() and onp.all(self.surv_data.tr == onp.inf)
+        ):
+            return None
+        k = self._core_idx.index(idx)
+        sign, member = tail[k][:2]
+        data = self.surv_data
+        entry = onp.asarray(data.tl, dtype=float)
+        if direction * sign < 0 or not onp.isfinite(entry).all():
+            return None
+        x = onp.asarray(data.x, dtype=float)
+        x = x if x.ndim == 1 else x.mean(axis=1)
+        first, middle = float(entry.min()), float(onp.median(x))
+        if not middle > first:
+            return None
+        spread = float(onp.ptp(onp.append(x, first)))
+        n = onp.asarray(data.n, dtype=float)
+        failed = float(n[onp.asarray(data.c) != 1].sum())
+        rate = onp.log(max(failed, 1.0) / float(onp.sum(n * (x - entry))))
+        nll_hat = self._lr_reference_nll()
+        share: list[tuple] = [()] if q is None else [(-3.0,), (0.0,), (3.0,)]
+
+        def least(value: float, most: float = _LR_TAIL_LOST) -> float:
+            def theta(v: npt.NDArray) -> npt.NDArray:
+                out = onp.array(self.params, dtype=float)
+                out[j] = first - spread * onp.exp(v[0])
+                size = middle - out[j]
+                out[self._core_idx] = member(value, size, onp.exp(v[1]) * size)
+                if q is not None:
+                    past = self.dist.sf(first - out[j], *out[self._core_idx])
+                    out[q] = 1.0 / (1.0 + onp.exp(v[2]) * float(past))
+                return out
+
+            def lost(at: npt.NDArray) -> float:
+                log_sf = self.dist.log_sf(x - at[j], *at[self._core_idx])
+                return onp.finfo(float).eps * float(onp.sum(n * abs(log_sf)))
+
+            def deviance(v: npt.NDArray) -> float:
+                at = theta(v)
+                if not onp.isfinite(at).all():
+                    return onp.inf
+                if not lost(at) < most:
+                    return onp.inf
+                nll = float(self._lr_neg_ll(at))
+                return 2.0 * (nll - nll_hat) if onp.isfinite(nll) else onp.inf
+
+            def solve(start: Any) -> Any:
+                return minimize(
+                    deviance,
+                    start,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-5, "fatol": 1e-7},
+                )
+
+            with np.errstate(all="ignore"), ignoring_warnings():
+                starts = [
+                    onp.array([gap, rate, *odds])
+                    for gap in _LR_TAIL_GAPS
+                    for odds in share
+                ]
+                if q is not None:
+                    starts = sorted(starts, key=deviance)[:3]
+                found = min(map(solve, starts), key=lambda res: float(res.fun))
+            return float(found.fun)
+
+        return least
 
     def _past_digits(self, idx: int, direction: Any, value: float) -> bool:
         """Whether ``value``, on a side that runs off with the offset, is
