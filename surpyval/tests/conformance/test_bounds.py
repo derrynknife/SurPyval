@@ -83,7 +83,11 @@ def test_joint_distribution_is_valid(case):
         check_valid(
             "pdf", np.asarray(model.pdf(case.x), float), (0.0, np.inf, 0)
         )
-    F1 = np.asarray(model.margins[0].ff(X[:, 0]), float)
-    F2 = np.asarray(model.margins[1].ff(X[:, 1]), float)
-    assert np.all(cdf >= np.maximum(F1 + F2 - 1, 0) - 1e-10)
-    assert np.all(cdf <= np.minimum(F1, F2) + 1e-10)
+    # (the Frechet bounds, for as many series as the model has)
+    F = np.column_stack(
+        [np.asarray(m.ff(X[:, j]), float) for j, m in enumerate(model.margins)]
+    )
+    assert np.all(
+        cdf >= np.maximum(F.sum(axis=1) - (F.shape[1] - 1), 0) - 1e-10
+    )
+    assert np.all(cdf <= F.min(axis=1) + 1e-10)

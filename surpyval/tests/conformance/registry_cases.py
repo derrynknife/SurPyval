@@ -2824,11 +2824,20 @@ def _dabrowska():
     ]
 
 
-# Copulas of more than two series: (case name, family, structure)
+# Copulas of more than two series: (case name, family, structure; None for
+# the exchangeable Archimedean families, which have one)
 _COPULAS_ND = (
     ("GaussianCopula[D=3]", "Gaussian", "unstructured"),
     ("GaussianCopula[D=3,exchangeable]", "Gaussian", "exchangeable"),
     ("StudentTCopula[D=3]", "StudentT", "unstructured"),
+    ("ClaytonCopula[D=3]", "Clayton", None),
+    ("GumbelCopula[D=3]", "Gumbel", None),
+    ("FrankCopula[D=3]", "Frank", None),
+    ("JoeCopula[D=3]", "Joe", None),
+)
+
+_ONE_PARAMETER_ND = tuple(
+    name for name, _, structure in _COPULAS_ND if structure is None
 )
 
 
@@ -2836,7 +2845,7 @@ def _copulas_nd():
     out = []
     for case_name, name, structure in _COPULAS_ND:
         fitter = getattr(mv, name)
-        options = {"structure": structure}
+        options = {} if structure is None else {"structure": structure}
 
         def from_params(d, f=fitter, o=options):
             m = f.fit(**d, margins=[sp.Weibull] * 3, **o)
@@ -5056,8 +5065,9 @@ def _df_paths():
             getattr(mv, name), margins=[sp.Weibull, sp.Weibull]
         )
     for case_name, name, structure in _COPULAS_ND:
+        options = {} if structure is None else {"structure": structure}
         paths[case_name] = _copula_df(
-            getattr(mv, name), margins=[sp.Weibull] * 3, structure=structure
+            getattr(mv, name), margins=[sp.Weibull] * 3, **options
         )
     paths["VineCopula[D=3]"] = _copula_df(
         mv.Vine, margins=[sp.Weibull] * 3, **_VINE
@@ -7887,6 +7897,14 @@ def _comonotone(d):
     return {**d, "x": x}
 
 
+def _all_comonotone(d):
+    """Every coordinate a multiple of the first: one parameter for every
+    pair of series is at its limit only when every pair is (one
+    concordant pair among discordant ones has a finite maximum)."""
+    x = np.array(d["x"], dtype=float)
+    return {**d, "x": x[:, :1] / np.arange(1.0, x.shape[1] + 1)}
+
+
 def _noise_free(y):
     """Degradation readings exactly on a path: no noise to estimate."""
     return lambda d: {**d, "y": y(np.asarray(d["x"], dtype=float))}
@@ -7989,6 +8007,8 @@ def _starve(case):
             case,
             lambda m: _scaled_start(np.r_[m.restoration, m.model.params], 1),
         )
+    if name in _ONE_PARAMETER_ND:
+        return lambda d: fit(_all_comonotone(d))
     if cls == "CopulaModel" and name != "IndependenceCopula":
         return lambda d: fit(_comonotone(d))
     if cls == "DegradationModel":

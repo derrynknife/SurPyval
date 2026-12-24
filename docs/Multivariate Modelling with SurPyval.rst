@@ -153,10 +153,10 @@ row. Data with one value per row is a ``SurpyvalData``, and is refused here.
 The data does not say what its columns are; the **model** does. A copula
 reads them as correlated series (the two bearings of a shaft). Each
 fitter says how many axes it takes in ``n_axes`` and refuses data with any
-other number: the Clayton, Frank, Gumbel, Joe and AMH copulas take two
-series and refuse three plainly, rather than fit two of them. The Gaussian
-and Student-t copulas take two or more (see "More than two lifetimes"
-below).
+other number: the AMH copula takes two series and refuses three plainly,
+rather than fit two of them. The Gaussian and Student-t copulas take two or
+more, and the Clayton, Frank, Gumbel and Joe two to ten (see "More than two
+lifetimes" below).
 
 One life read on two clocks is not multivariate data. A part that wears
 on a main clock (hours) and a subordinate one (starts, landings) has one
@@ -621,7 +621,63 @@ What a fit of more than two series takes:
   Student-t) use the same lattice rule, to about :math:`3 \times
   10^{-6}`.
 
-The other families (Clayton, Frank, Gumbel, Joe, AMH) take two series.
+One parameter for every pair: Clayton, Gumbel, Frank and Joe
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Components that share an environment, or the members of a matched set, often
+have the same dependence between any two of them, and it is often stronger
+among early failures or among late ones, which a Gaussian copula cannot say.
+Given three to ten series the ``Clayton``, ``Gumbel``, ``Frank`` and ``Joe``
+fitters fit their exchangeable copula,
+
+.. math::
+    C(u_1, \dots, u_D) = \psi\left(\psi^{-1}(u_1) + \dots +
+    \psi^{-1}(u_D)\right), \qquad u_j = F_j(x_j),
+
+with :math:`\psi` the bivariate family's generator and one ``theta``. Any two
+of the series have the bivariate copula with that ``theta``, so
+``kendall_tau()`` has the same value for every pair, and
+``kendall_tau_cb`` bounds it. The three components above, fitted with each:
+
+.. jupyter-execute::
+
+    from surpyval.multivariate import Clayton, Frank, Gumbel, Joe
+
+    shared = Clayton.from_params([1.5], [pump, motor, seal])
+    lives = shared.random(400, random_state=7)
+    c4 = (lives > 1200.0).astype(int)
+    x4 = np.minimum(lives, 1200.0)
+    for family in (Clayton, Frank, Gumbel, Joe):
+        fit4 = family.fit(x4, c=c4, margins=three)
+        print("%-8s theta = %.2f, tau = %.2f, AIC %.1f" % (
+            family.name, fit4.params[0], fit4.kendall_tau()[0, 1], fit4.aic()))
+    clayton3 = Clayton.fit(x4, c=c4, margins=three)
+    print("95% bound on tau:", np.round(clayton3.kendall_tau_cb(), 3))
+    print("all three survive 500 h: %.4f" % clayton3.sf(mission))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert abs(clayton3.params[0] - 1.5) < 3 * clayton3.standard_errors()[0]
+    assert clayton3.aic() < Frank.fit(x4, c=c4, margins=three).aic()
+
+- **Censoring and truncation** of any kind, in any number of the series, are
+  closed forms: a generator's derivatives (one for each observed series) at
+  sums of :math:`\psi^{-1}(u_j)`, summed over the subsets of the right- and
+  interval-censored series. The derivatives come from recurrences of positive
+  terms and the sums, where they would cancel, from a series of positive
+  terms, so a log-likelihood is within about :math:`10^{-6}` (and usually
+  :math:`10^{-12}`) of high-precision arithmetic from near independence to a
+  Kendall's tau of 0.98, up to ten series.
+- **Range.** ``theta`` is above 0 for the Clayton and the Frank and at least 1
+  for the Gumbel and Joe: positive dependence only. For negatively dependent
+  series use the Gaussian copula.
+- The tails are the bivariate families': lower for the Clayton, upper for the
+  Gumbel and Joe, neither for the Frank. A rotation is of two series only, and
+  is refused for more; a vine joins rotated pairs. The AMH takes two series.
+- The dependence cannot differ between pairs: compare the AIC with the
+  unstructured Gaussian's, or with a vine's.
 
 Vines: a family per pair
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -640,7 +696,7 @@ maximum likelihood:
 
 .. jupyter-execute::
 
-    from surpyval.multivariate import Clayton, Frank, Gumbel, Vine
+    from surpyval.multivariate import Vine
 
     drawn = Vine.from_params(
         [3.0, 2.0, 2.0],
@@ -1625,8 +1681,8 @@ grows. Where no unit is at risk in both series (past the data in both
 directions) the estimate is 0, as in R's ``mhazard``, with which it agrees to
 1e-15 (``scripts/reference/reference_r_mhazard_dabrowska.R``). It takes right
 censoring only, and two series: for left or interval censoring or truncation
-use a copula with parametric margins, and for three or more series a Gaussian
-or Student-t copula or a vine.
+use a copula with parametric margins, and for three or more series one of
+the copulas of "More than two lifetimes" or a vine.
 
 Two other estimators: Prentice-Cai and Lin-Ying
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

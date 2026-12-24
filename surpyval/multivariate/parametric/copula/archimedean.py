@@ -6,6 +6,9 @@ partial derivatives (``du``, ``dv``) and density (``pdf``); Clayton, Gumbel,
 Frank and Joe evaluate everything in log space so that strong dependence
 neither overflows nor cancels. Each family converts an empirical Kendall's
 tau into a starting parameter for the optimiser.
+
+The families here are of two series; the Clayton, Gumbel, Frank and Joe
+take more as the exchangeable copulas of ``archimedean_nd.py``.
 """
 
 from __future__ import annotations
@@ -143,7 +146,144 @@ def _clayton_theta(theta: Any) -> Any:
     return np.where(small, 1e-300, theta) if onp.any(small) else theta
 
 
-class ClaytonCopula(Copula):
+class _AnySeries(Copula):
+    """``fit`` and ``from_params`` of an Archimedean family that takes two
+    or more series: two as the bivariate family, more as the exchangeable
+    copula of ``archimedean_nd.py``."""
+
+    @takes_unit
+    def fit(
+        self,
+        x: npt.ArrayLike,
+        c: npt.ArrayLike | None = None,
+        n: npt.ArrayLike | None = None,
+        t: npt.ArrayLike | None = None,
+        margins: Any = None,
+        how: str = "IFM",
+        xl: npt.ArrayLike | None = None,
+        xr: npt.ArrayLike | None = None,
+        init: npt.ArrayLike | None = None,
+        rotation: int = 0,
+    ) -> Any:
+        """Fit the copula and its margins to data of two or more series.
+
+        With two series this is the bivariate fit (see
+        :meth:`Copula.fit <surpyval.multivariate.Copula.fit>`, whose
+        arguments these are). With three to ten, the copula is the
+        family's exchangeable one, :math:`C(u) = \\psi(\\sum_j
+        \\psi^{-1}(u_j))`: one ``theta``, the same for every pair of
+        series, and any number of the series of a row may be censored or
+        truncated.
+
+        Parameters
+        ----------
+        x, c, n, t, xl, xr
+            Multivariate survival data, or a ``MultivariateSurpyvalData``
+            as ``x``, with ``D`` axes, two to ten.
+        margins : sequence of length D
+            A distribution to fit, or a fitted model, per series.
+        how : {"IFM", "MLE"}
+            The margins first and then the copula (the default), or all
+            the parameters jointly.
+        init : array like, optional
+            The starting value ``[theta]``.
+        rotation : {0, 90, 180, 270}, optional
+            The rotation of a copula of two series (Clayton, Gumbel and
+            Joe; see :meth:`Copula.fit
+            <surpyval.multivariate.Copula.fit>`). Refused for more.
+
+        Returns
+        -------
+        CopulaModel
+            For more than two series, one whose points are ``(x_1, ...,
+            x_D)`` rows, with ``conditional_cdf(x, of, given)`` and
+            matrices of the dependence measures.
+
+        Examples
+        --------
+        Three components that share an environment, the third lost to
+        follow-up at 40:
+
+        >>> import numpy as np
+        >>> from surpyval import Weibull
+        >>> from surpyval.multivariate import Clayton
+        >>> margins = [
+        ...     Weibull.from_params([10 * (d + 1), 2]) for d in range(3)
+        ... ]
+        >>> X = Clayton.from_params([2.0], margins).random(300, random_state=0)
+        >>> c = (X > [np.inf, np.inf, 40.0]).astype(int)
+        >>> X = np.minimum(X, [np.inf, np.inf, 40.0])
+        >>> model = Clayton.fit(X, c=c, margins=[Weibull] * 3)
+        >>> model.params.round(2)
+        array([1.72])
+        >>> model.kendall_tau_cb().round(2)
+        array([0.43, 0.5 ])
+        """
+        from surpyval.multivariate.parametric.data import (
+            MultivariateSurpyvalData,
+        )
+
+        if isinstance(x, MultivariateSurpyvalData):
+            axes = x.D
+        else:
+            axes = MultivariateSurpyvalData._as_2d(x).shape[1]
+        family: Any = self
+        fit: Any = Copula.fit
+        if axes > 2:
+            from .archimedean_nd import for_axes
+
+            family = for_axes(self.name, axes)
+            fit = type(family).fit
+        return fit(
+            family,
+            x,
+            c=c,
+            n=n,
+            t=t,
+            margins=margins,
+            how=how,
+            xl=xl,
+            xr=xr,
+            init=init,
+            rotation=rotation,
+        )
+
+    @takes_unit
+    def from_params(self, params: Any, margins: Any, rotation: int = 0) -> Any:
+        """The model of a known parameter and margins, without fitting.
+
+        Parameters
+        ----------
+        params : array like
+            ``[theta]``, strictly inside the family's ``bounds`` (the
+            independence copula of the Gumbel and Joe, ``theta = 1``, is
+            allowed too). For more than two margins a Frank's is above 0.
+        margins : sequence of fitted models
+            One per series, two to ten, each with ``ff`` and ``df``.
+        rotation : {0, 90, 180, 270}, optional
+            The rotation of a copula of two series, as for :meth:`fit`.
+
+        Examples
+        --------
+        >>> from surpyval import Weibull
+        >>> from surpyval.multivariate import Gumbel
+        >>> margins = [
+        ...     Weibull.from_params([10 * (d + 1), 2]) for d in range(3)
+        ... ]
+        >>> model = Gumbel.from_params([2.0], margins)
+        >>> model.sf([[5, 10, 15], [10, 20, 30]]).round(4)
+        array([0.6183, 0.22  ])
+        """
+        if isinstance(margins, (list, tuple)) and len(margins) > 2:
+            from .archimedean_nd import for_axes
+
+            return for_axes(self.name, len(margins)).from_params(
+                params, margins, rotation=rotation
+            )
+        return Copula.from_params(self, params, margins, rotation=rotation)
+
+
+class ClaytonCopula(_AnySeries):
     """Clayton copula (lower-tail dependence), ``theta > 0``."""
 
     name = "Clayton"
@@ -260,7 +400,7 @@ class ClaytonCopula(Copula):
         return onp.asarray([max(2.0 * tau / (1.0 - tau), 1e-2)])
 
 
-class GumbelCopula(Copula):
+class GumbelCopula(_AnySeries):
     """Gumbel-Hougaard copula (upper-tail dependence), ``theta >= 1``."""
 
     name = "Gumbel"
@@ -359,7 +499,7 @@ class GumbelCopula(Copula):
         return onp.asarray([max(1.0 / (1.0 - tau), 1.0 + 1e-2)])
 
 
-class FrankCopula(Copula):
+class FrankCopula(_AnySeries):
     """Frank copula (symmetric, no tail dependence), ``theta != 0``.
 
     Every primitive is evaluated in log space from terms of
@@ -524,7 +664,7 @@ class FrankCopula(Copula):
         return onp.asarray([theta])
 
 
-class JoeCopula(Copula):
+class JoeCopula(_AnySeries):
     """Joe copula (upper-tail dependence), ``theta >= 1``.
 
     .. math::
@@ -721,6 +861,12 @@ class AMHCopula(Copula):
     bounds = ((-1, 1),)
     parameter_names = ["theta"]
     closed_bounds = ("theta",)
+    _two_series_only = (
+        "its dependence is weak (Kendall's tau at most 1/3) and weaker "
+        "still to work with as series are added, so its copula of more "
+        "series is not built: use Clayton, Gumbel, Frank or Joe, which take "
+        "up to ten"
+    )
 
     @staticmethod
     def _d(u: Any, v: Any, theta: float) -> Any:
