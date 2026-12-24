@@ -189,7 +189,6 @@ ONE_TIME_SLOW = frozenset(
         ("JointFrailty", "sf_cb[lr]"),
         ("ParametricCompetingRisksRegression", "cb[cif]"),
         ("CompetingRisksFrailty", "cif[lr]"),
-        ("CompetingRisksFrailty[entry]", "cif[lr]"),
     }
 )
 

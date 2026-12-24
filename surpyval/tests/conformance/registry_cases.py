@@ -8072,8 +8072,9 @@ _OWN_BOUNDS["DiscreteTimeCompetingRisks[logit,constant]"] = (
 
 # The competing-risks shared frailty: each cause's incidence and the
 # all-cause functions, by the delta method, the profile likelihood ratio
-# (which integrates the incidence at every step: two times) and the cluster
-# bootstrap, and each parameter.
+# (which integrates the incidence at every step, some 10 s a point: two
+# times, and not again with delayed entry) and the cluster bootstrap, and each
+# parameter.
 _CAUSES_FRAILTY_BOUNDS = tuple(
     Bound(
         method,
@@ -8096,7 +8097,9 @@ _CAUSES_FRAILTY_BOUNDS = tuple(
     for how in ("wald", "lr", "bootstrap")
 )
 _OWN_BOUNDS["CompetingRisksFrailty"] = _CAUSES_FRAILTY_BOUNDS
-_OWN_BOUNDS["CompetingRisksFrailty[entry]"] = _CAUSES_FRAILTY_BOUNDS
+_OWN_BOUNDS["CompetingRisksFrailty[entry]"] = tuple(
+    b for b in _CAUSES_FRAILTY_BOUNDS if b.label != "cif[lr]"
+)
 
 
 def _induced_bounds(case):
