@@ -143,6 +143,11 @@ _LR_TIGHTER = 1.5
 #: (``_lr_offset_pass``).
 _LR_ON_RIDGE = 0.3
 
+#: The gaps to the first failure, in ranges of the data, that the limited
+#: share's profile is also searched from, of an offset fit that ran far
+#: below them (``ExtendedLikelihoodRatio._lr_share_near_the_data``).
+_LR_SHARE_GAPS = (1.0, 0.1)
+
 #: The look for a second fit of the other parameters
 #: (``ExtendedLikelihoodRatio._lr_lower_branch``): its steps, in Wald
 #: standard errors, the most of them each way, and how far above the
@@ -1190,6 +1195,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             edge = self._closed_edges[idx]
             with np.errstate(all="ignore"):
                 nll = self._profile_neg_ll(idx, edge)
+                if idx == self._p_idx and 2.0 * (nll - nll_hat) > _LR_ON_EDGE:
+                    near = self._lr_share_near_the_data(edge)[0]
+                    nll = float(onp.fmin(nll, near))
             dev = 2.0 * (nll - nll_hat)
             # A profile a hair below the estimate's is the estimate on the
             # edge, where the fit stopped short of it
@@ -1724,6 +1732,46 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 out.append(onp.array([coords[j].to_u(at[j]) for j in free]))
         return out
 
+    def _lr_share_near_the_data(
+        self, share: float
+    ) -> tuple[float, npt.NDArray | None]:
+        """The least negative log-likelihood with the limited share held at
+        ``share`` and the offset by the data, of an offset fit that ran far
+        below them (``_lr_ran_far``), and the others there in the search
+        coordinates (``None`` at the edge, 1). ``nan`` for any other fit.
+
+        With the share nearer 1 more of the units that did not fail are late
+        ones, which a longer tail fits better: an offset near the first
+        failure. That is a minimum of its own. The searches from the fit, and
+        the walk's from its last points, stay at the far one: a LogLogistic's
+        95% upper bound on ``lfp_p`` was 0.9365, where the region reaches 1.
+        Searched from the family's members at the fit's place and spread with
+        the offset at ``_LR_SHARE_GAPS``."""
+        far, ridge = self._lr_ran_far(), _RIDGES.get(self.dist.name)
+        if far is None or ridge is None or self._held:
+            return onp.nan, None
+        to_size, from_size, _ = ridge
+        j, q = cast(int, self._gamma_idx), cast(int, self._p_idx)
+        hi = float(self._bounds[j][1])
+        size, spread = to_size(*self.params[self._core_idx])
+        place = max(float(self.params[j]) + size, hi)
+        coords, _ = self._lr_coords()
+        starts = []
+        for gap in _LR_SHARE_GAPS:
+            at = onp.array(self.params, dtype=float)
+            at[q] = share
+            at[j] = hi - gap * far[1]
+            at[self._core_idx] = from_size(place - at[j], spread)
+            u = [coords[i].to_u(v) for i, v in enumerate(at) if i != q]
+            if onp.isfinite(u).all():
+                starts.append(onp.array(u))
+        if not starts:
+            return onp.nan, None
+        path = _LRPath()
+        with onp.errstate(all="ignore"), ignoring_warnings():
+            nll = self._profile_neg_ll(q, share, path=path, only=starts)
+        return float(nll), path.u[-1] if path.u else None
+
     def _lr_near_start(
         self, free: list[int], crit: float
     ) -> npt.NDArray | None:
@@ -1973,7 +2021,13 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if out[0] != "kept" or not path.w:
             return out
         k = int(onp.argmin(onp.abs(onp.asarray(path.w) - w)))
-        low = self._lr_lower_branch(idx, coord.from_u(w), crit, path.u[k])
+        value = float(coord.from_u(w))
+        if idx == self._p_idx and value > float(self.params[idx]):
+            nll, near = self._lr_share_near_the_data(value)
+            below = 2.0 * (nll - self._lr_reference_nll())
+            if near is not None and below < crit - _LR_RESOLVED:
+                return "branch", below, (near, nll)
+        low = self._lr_lower_branch(idx, value, crit, path.u[k])
         return out if low is None else ("branch", low[0], low[1])
 
     def _lr_lower_branch(
