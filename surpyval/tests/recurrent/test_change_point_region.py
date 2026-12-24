@@ -23,6 +23,7 @@ from surpyval.recurrent.parametric import _bounds
 from surpyval.recurrent.parametric._change_point_region import (
     ChangePointRegion,
 )
+from surpyval.utils.warnings import ignoring_warnings
 
 TAU, END = 20.0, 60.0
 
@@ -313,10 +314,53 @@ def test_a_shape_that_is_flat_over_the_data_is_passed_over():
         ],
         [60.0, 60.83, 47.85],
     )
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        low, high = np.ravel(model.iif_cb(10.0, method="lr"))
-    assert 0 < low < model.iif(10.0) < high
+    with ignoring_warnings():  # (that an end is not confirmed, on some)
+        out = np.ravel(model.iif_cb(10.0, method="lr"))
+    # (the ends are at b = 0, where the curve is a x / (k + x), worked out
+    # apart: 0.0233789 and 0.1438130)
+    np.testing.assert_allclose(out, [0.0233789, 0.1438130], rtol=1e-4)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_a_flat_shape_has_its_bounds_whatever_the_last_digits(seed):
+    # The same data with the times moved in the 14th digit: the fit stops
+    # elsewhere on the flat stretch, and the bounds were nan more often than
+    # not (70 of 120 such samples), or wrong (0.184 for the upper).
+    rng = np.random.default_rng(seed)
+    units = [
+        [7.45, 23.99, 26.91, 27.62, 33.81, 40.78, 58.17],
+        [7.3, 10.34, 15.34, 26.31, 31.43, 34.81, 47.5, 53.88],
+        [33.35, 40.92, 46.75, 47.32],
+    ]
+    moved = [
+        [float(v * (1 + 1e-14 * rng.uniform(-1, 1))) for v in unit]
+        for unit in units
+    ]
+    model = _of("InflectionS", 25.7, moved, [60.0, 60.83, 47.85])
+    with ignoring_warnings():  # (that an end is not confirmed, on some)
+        out = np.ravel(model.iif_cb(10.0, method="lr"))
+    np.testing.assert_allclose(out, [0.0233789, 0.1438130], rtol=1e-4)
+
+
+def test_an_inflection_s_curve_keeps_its_digits_next_to_a_hyperbola():
+    # b to 0 and psi to -1 with (1 + psi) / b = k: the curve is
+    # a x / (k + x). A difference of two near numbers lost nine of its
+    # digits here.
+    from surpyval.recurrent import InflectionS
+
+    # (1 + psi a power of 2, so that psi itself has no rounding)
+    a, k, rest = 15.0, 250.0, 2.0**-32
+    x = np.array([1.0, 10.0, 60.0])
+    params = (a, rest / k, rest - 1.0)
+    hyperbola = a * x / (k + x)
+    np.testing.assert_allclose(
+        InflectionS.cif(x, *params), hyperbola, rtol=1e-9
+    )
+    rate = a * k / (k + x) ** 2
+    np.testing.assert_allclose(InflectionS.iif(x, *params), rate, rtol=1e-9)
+    np.testing.assert_allclose(
+        InflectionS.log_iif(x, *params), np.log(rate), rtol=1e-9
+    )
 
 
 def test_a_time_the_data_do_not_bound_stays_infinite():
@@ -486,6 +530,45 @@ def test_a_curve_that_overflows_does_not_end_the_search():
             warnings.simplefilter("error")
             out = np.ravel(model.iif_cb(55.0, method="lr", alpha_ci=alpha_ci))
         assert out[0] == pytest.approx(end, rel=2e-3)
+
+
+def test_a_rise_with_no_end_is_followed_to_its_limit():
+    # The data above. The search for the fit could stop on the slope towards
+    # a psi of infinity, at a psi of 3,000 on some processors, 5e-6 of
+    # log-likelihood short, and the shared search then found nothing: nan,
+    # or bounds said not to be confirmed. At a psi of 1e154 the intensity
+    # overflowed, and read as a function with no end. Moved in the last
+    # digits, the times give either on any processor.
+    unit = [4.68, 12.7, 18.56, 22.88, 27.36, 33.45, 49.13, 54.44]
+    for seed in range(2):
+        moves = np.random.default_rng(seed).uniform(-1e-14, 1e-14, 8)
+        times = [float(v * (1 + d)) for v, d in zip(unit, moves)]
+        model = _of("InflectionS", 29.5, [times], [60.0], tl=[2.056])
+        assert model.params[2] > 1e4
+        out = _silent(lambda: model.iif_cb(55.0, method="lr"))
+        np.testing.assert_allclose(
+            np.ravel(out), [0.0130394, 0.3157725], rtol=1e-3
+        )
+
+
+def test_an_end_at_a_constant_rate_is_found_from_a_rise():
+    # The fit is next to a rise with no end (psi of 1e8), and the lower end
+    # is at b of 0 and a constant rate that changes at tau. The paths from
+    # the fit reached it from one place they started at and not from
+    # another: 0.05981, with no warning. The ends are those of a separate
+    # search from many places.
+    times = [0.24, 1.43, 12.43, 50.79, 51.48, 55.04, 58.13, 59.24]
+    model = _of("InflectionS", 25.0, [times], [60.0])
+    out = _silent(lambda: model.iif_cb(55.0, method="lr"))
+    np.testing.assert_allclose(np.ravel(out), [0.058030, 0.544042], rtol=1e-4)
+
+
+def test_an_intensity_at_a_huge_psi_does_not_overflow():
+    # (the curve is then a rise with no end, a b exp(b x) (1 + psi) / psi^2
+    # for a and psi large together)
+    big = recurrent.InflectionS.iif(55.0, 1e200, 0.05, 1e200)
+    small = recurrent.InflectionS.iif(55.0, 1e12, 0.05, 1e12)
+    assert big == pytest.approx(small, rel=1e-9)
 
 
 def test_a_shape_so_steep_that_the_count_underflows_is_passed_over():

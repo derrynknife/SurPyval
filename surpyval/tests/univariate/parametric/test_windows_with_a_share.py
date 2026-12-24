@@ -253,3 +253,59 @@ def test_a_fit_with_zeros_and_some_late_entries_has_its_maximum():
         )
     assert model.maximum == "verified"
     np.testing.assert_allclose(model.params, [11.396715, 3.015863], rtol=1e-6)
+
+
+def test_no_end_where_a_double_holds_the_share_of_zeros_up():
+    # The best share goes to 0 with the window's probability, and past a
+    # sigma of 60 it is below the smallest double. The deviance rose for
+    # that from the 4.57 it is level at, and 92.5 was the end, unwarned
+    x = [9.7632, 6.6115, 1.0894, 4.8254, 2.1278, 6.4639, 14.223, 1.1317]
+    x += [0.9816, 8.8082, 3.5029, 4.9594, 20.3131, 0, 0, 0]
+    model = surv.LogNormal.fit(x, tr=21.928, zi=True)
+    with pytest.warns(RuntimeWarning, match="has no upper end that could be"):
+        ends = model.param_cb("sigma", alpha_ci=0.01, method="lr")
+    np.testing.assert_allclose(ends[0], 0.650586, rtol=1e-5)
+    assert ends[1] == np.inf
+
+
+def test_a_scale_far_out_is_no_reason_to_leave_an_end_open():
+    # (alpha is 1e8 and more by this end of beta, and the share is not lost)
+    x = [10.0664, 7.6381, 2.2685, 10.0492, 1.0113, 10.6071, 3.8714, 1.6224]
+    x += [10.1267, 9.2951, 2.7234, 8.1931, 3.0256, 5.1635, 6.0557, 5.072]
+    x += [4.4665, 0.5906, 7.6864, 10.5188, 5.6091, 2.9773, 9.7557, 4.966]
+    model = quietly(
+        surv.Weibull.fit, x + [5.3575] + 7 * [0], tr=10.774, zi=True
+    )
+    ends = quietly(model.param_cb, "beta", alpha_ci=0.05, method="lr")
+    np.testing.assert_allclose(ends, [0.814129, 2.07009], rtol=1e-5)
+
+
+def test_no_end_where_the_other_parameter_stops_short_on_the_ridge():
+    # Out there mu goes as the square of sigma. Its search stopped at 1.0045
+    # of that, for 1.228 at the best, and sigma had an upper end of 262,482,
+    # unwarned, where the deviance is 3.50 for 3.84
+    x = [15.7045, 5.2165, 15.7045, 15.7045, 15.7045, 8.8287, 7.9557, 8.9371]
+    x += [13.3707, 10.961, 5.7826, 15.7045, 15.7045, 5.5204, 2.5046]
+    c = (np.array(x) == 15.7045).astype(int)
+    tr = np.where(c == 1, np.inf, 15.714)
+    model = quietly(surv.LogNormal.fit, x, c=c, tr=tr, lfp=True)
+    with pytest.warns(RuntimeWarning, match="has no upper end short of"):
+        ends = model.param_cb("sigma", alpha_ci=0.05, method="lr")
+    np.testing.assert_allclose(ends[0], 0.330821, rtol=1e-5)
+    assert ends[1] == np.inf
+
+
+def test_no_end_where_a_double_holds_a_scale_up():
+    # The best alpha of an ExpoWeibull falls to e^-1150 on the way to a beta
+    # of 0. It was held at 4.9e-324, and beta had a lower end of 0.0038
+    x = [2.572, 16.2096, 1.918, 0.9802, 4.1086, 2.4394, 4.6873, 2.5436]
+    x += [0.1128, 9.2658, 4.5979, 5.0966, 11.0649, 16.2343, 3.2866, 3.7788]
+    x += [2.885, 9.8594, 3.5632, 10.1015, 1.7518, 15.5071, 3.6498, 9.2232]
+    x += [5.24] + 19 * [18.0252]
+    c = (np.array(x) == 18.0252).astype(int)
+    tr = np.where(c == 1, np.inf, 18.035)
+    model = quietly(surv.ExpoWeibull.fit, x, c=c, tr=tr, lfp=True)
+    with pytest.warns(RuntimeWarning, match="has no lower end short of"):
+        ends = model.param_cb("beta", alpha_ci=0.05, method="lr")
+    assert ends[0] == 0.0
+    np.testing.assert_allclose(ends[1], 6.718086, rtol=1e-4)

@@ -774,3 +774,281 @@ def test_a_climb_that_met_lost_digits_is_not_settled():
     model, z = narrow_windows(9030)
     with pytest.warns(RuntimeWarning, match="confirmed as the region"):
         model.quantile_cb(0.5, z, alpha_ci=0.01, method="lr")
+
+
+def test_a_far_valley_is_climbed_from_too():
+    # Right truncated only. Held at 38.773 the least drop is the critical
+    # value (from a likelihood written separately), and 0.82 of it at 30.09,
+    # where the bound was. The search was from the profiles' largest value,
+    # which is near the estimate and not on the valley that goes on
+    r = np.random.default_rng(9001)
+    n = int(r.integers(40, 61))
+    Z = np.round(np.c_[r.normal(size=n), r.uniform(0, 1, n)], 3)
+    x = 10 * r.weibull(1.8, n) * np.exp(-Z @ [0.3, -0.4]) + 0.05
+    x = np.round(x, 4)
+    r.uniform(0.4, 0.97, n)
+    tr = np.round(x * r.uniform(1.02, 1.7, n), 3)
+    model = sp.WeibullPO.fit(x, Z, tr=tr)
+    bound = silent(
+        lambda: model.quantile_cb(0.1, Z[:1], alpha_ci=0.01, method="lr")
+    )
+    np.testing.assert_allclose(bound, [15.083644, 38.772982], rtol=1e-5)
+
+
+def test_a_locations_end_on_a_level_profile_is_not_settled():
+    # A time that can be negative. The median's lower end is minus infinity:
+    # held at -64 or at -1e7 the least drop is 5.1224, of 6.6349 (from a
+    # likelihood written separately). It was -7099.9 with no warning on some
+    # processors. (The digits of ``tl`` matter to that.)
+    x = [
+        13.6617,
+        3.6289,
+        12.7809,
+        4.7536,
+        14.908,
+        4.1976,
+        3.3141,
+        8.6325,
+        1.6041,
+        6.6798,
+        11.1298,
+        1.9172,
+        8.5547,
+        15.2494,
+        8.5788,
+        6.2188,
+        7.1949,
+        7.3933,
+        16.8513,
+        23.8812,
+        0.7356,
+        14.148,
+        17.2095,
+        14.3355,
+        10.057,
+        10.8926,
+        10.5393,
+        2.2195,
+        8.4593,
+        5.8927,
+        3.1996,
+        19.547,
+        0.2862,
+        10.6266,
+        5.5752,
+        1.4898,
+        5.2399,
+        14.8992,
+        0.9129,
+        14.7314,
+        8.4592,
+        15.3611,
+        10.3757,
+        4.5623,
+        19.7409,
+        5.3035,
+        6.0858,
+        13.2928,
+        12.0365,
+        18.3021,
+        12.0566,
+        13.6991,
+        4.5544,
+        5.206,
+        18.2837,
+        7.3708,
+    ]
+    c = [
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+    ]
+    tl = [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.1842874271812596,
+        0.6255761009246797,
+        1.2108927268917618,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.578911020740676,
+        2.008574570481844,
+        0.0,
+        3.9333110919853627,
+        1.4202932270338269,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.144608327996103,
+        0.0,
+        0.22173223129563024,
+        8.026079630734637,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.46620802723708993,
+        0.0,
+        3.0333891112404086,
+        9.471838751655605,
+        0.0,
+        0.33044022097248615,
+        11.041910167178173,
+        0.0,
+        0.0,
+        6.301324265548735,
+        0.0,
+        0.0,
+        1.3124348622318345,
+        0.0,
+        0.0,
+        0.6312814967705609,
+        0.0,
+        3.3926340613085797,
+    ]
+    Z = np.array(
+        [
+            [1, 1],
+            [0, 0],
+            [1, 0],
+            [0, 0],
+            [1, 1],
+            [0, 1],
+            [0, 0],
+            [1, 1],
+            [0, 0],
+            [1, 0],
+            [0, 1],
+            [1, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0],
+            [1, 0],
+            [0, 0],
+            [1, 0],
+            [0, 1],
+            [1, 1],
+            [1, 1],
+            [1, 0],
+            [1, 1],
+            [1, 0],
+            [0, 1],
+            [0, 1],
+            [1, 1],
+            [0, 0],
+            [1, 0],
+            [0, 1],
+            [0, 0],
+            [1, 1],
+            [0, 1],
+            [1, 1],
+            [0, 1],
+            [0, 0],
+            [0, 0],
+            [0, 1],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+            [1, 1],
+            [0, 1],
+            [1, 0],
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [1, 1],
+            [1, 1],
+            [0, 1],
+            [1, 1],
+            [1, 0],
+            [0, 0],
+            [0, 0],
+            [0, 1],
+            [1, 0],
+        ]
+    )
+    model = sp.LogisticPO.fit(x, Z, c=c, tl=tl)
+    look = lr_search(model, reported=False)._lr_outline(6.6349)
+    z = model._centred(np.array([[0.5, 0.5]]), look.searches.center)[0]
+
+    def median(theta):
+        # (a proportional odds model's: its log odds are 0)
+        return theta[0] + theta[1] * (z @ theta[2:])
+
+    assert np.isclose(median(look.theta), model.qf(0.5, [[0.5, 0.5]]))
+    assert look.goes_on(median, 6.6349, -1.0)
+    assert not look.goes_on(median, 6.6349, 1.0)
+    # what the search found there, as settled
+    ends, sides = (-np.finfo(float).max, np.finfo(float).max), set()
+    found = look.searches._taken_out(
+        look, median, 6.6349, ends, (-7099.92, 13.223557), sides
+    )
+    np.testing.assert_allclose(found, [-7099.92, 13.223557], rtol=1e-6)
+    assert sides == {-1.0}
