@@ -1165,6 +1165,10 @@ v0.35 (unreleased)
   is infinite where the data set no limit. A number given as a Python number
   always gets a ``numpy.float64`` back; some families gave a ``float``, or an
   array without dimensions.
+- **Bayesian fits with a limited share (``lfp``) or zero inflation (``zi``) to
+  truncated or interval-censored data keep the digits of a window far in a tail
+  (#2043).** There its likelihood had lost digits, or was infinite. It concerns
+  parameter values far from the data; ordinary fits do not change.
 
 v0.34 (22 December 2026)
 ------------------------
