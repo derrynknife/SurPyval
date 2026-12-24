@@ -340,7 +340,13 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # And by a FrailtyModel fitted with delayed entry (``"entry_selects"``):
 # its estimates assume how the units were sampled, which a reader of
 # schema 7 would drop, and print the model as one of units followed from
-# the start. Every other document keeps the schema it had.
+# the start.
+# And by a panel multi-state model with covariates on its
+# misclassification or initial probabilities (a
+# ``"misclassification_covariates"`` or ``"initial_covariates"`` entry): a
+# schema-7 reader would ignore the entry and read the coefficients in the
+# fitted vector as initial probabilities' logits.
+# Every other document keeps the schema it had.
 SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
@@ -393,6 +399,9 @@ _SCHEMA_SPLINE_PATH = 6
 _SCHEMA_HIDDEN_PANEL = 7
 # A discrete-time hazard regression fitted by ``fit_tvc`` (schema 8).
 SCHEMA_UNIT_ROWS = 8
+# The same with covariates on the misclassification or initial
+# probabilities (schema 8).
+_SCHEMA_HIDDEN_COVARIATES = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3
@@ -890,6 +899,15 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
         return _SCHEMA_JOINT_REGRESSION
     if any(_is_entry_frailty(d) for d in dicts):
         return _SCHEMA_ENTRY_FRAILTY
+    if _SCHEMA_HIDDEN_COVARIATES in stamped_versions or any(
+        _is_hidden_panel(d)
+        and any(
+            d.get(key) is not None
+            for key in ("misclassification_covariates", "initial_covariates")
+        )
+        for d in dicts
+    ):
+        return _SCHEMA_HIDDEN_COVARIATES
     if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
         _is_hidden_panel(d) for d in dicts
     ):

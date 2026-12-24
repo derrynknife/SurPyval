@@ -184,6 +184,12 @@ The later versions, each refused by the SurPyval releases before it:
        (``"misclassification"``): a reader without it has no place for
        the probabilities.
      - 0.33
+   * - 8
+     - A panel multi-state model with covariates on its misclassification
+       or initial probabilities (``"misclassification_covariates"``,
+       ``"initial_covariates"``): a reader without it would take the
+       coefficients for initial probabilities.
+     - 0.36
 
 .. _saved-model-dictionary:
 
@@ -449,7 +455,7 @@ with its own ``schema``.
    * - ``PanelMultiStateRegression``
      - ``"model": "PanelMultiStateRegression"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states), ``information_finite`` (a fit with no covariance)
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states), ``misclassification_covariates``, ``initial_covariates`` (covariates on their probabilities), ``intensity_covariates`` (the columns that act on the intensities, where not all do), ``information_finite`` (a fit with no covariance)
    * - ``ParametricPanelMultiState``
      - ``"model": "ParametricPanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``censored``, ``censored_codes``, ``exact_entry``, ``clock``, ``models``, ``joint``, ``max_moves``, ``truncation_tol``, ``truncation_error``, ``omitted``

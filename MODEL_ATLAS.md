@@ -139,7 +139,7 @@ Worked classifications:
 | ParametricMultiState / ParametricMultiStateRegression with `clock="reset"` (semi-Markov: hazards of the time in the state) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | PanelMultiState, PanelMultiStateRegression (a Markov model of states seen only at visits: the moves interval censored) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | ParametricPanelMultiState, ParametricPanelMultiStateRegression (a distribution or a parametric regression per transition, on the time since the start or in the state, for states seen only at visits) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
-| PanelMultiState, PanelMultiStateRegression with `misclassification=` (a hidden Markov model: a visit can record the wrong state) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
+| PanelMultiState, PanelMultiStateRegression with `misclassification=` (a hidden Markov model: a visit can record the wrong state; covariates on the rates, the misclassification and the initial probabilities) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | MultiStateProportionalHazards with `clock="reset"` (semi-Markov Cox: a Cox model per transition on the time in the state; exact occupation probabilities, bootstrap bounds) | univariate | single_event | single/competing | multi_state | with | continuous | semiparametric |
 
 Most models SurPyval ships are `univariate`. Four kinds of `multivariate`
@@ -244,7 +244,6 @@ Cells of the axes with nothing built yet, or only part:
 | A regression on the mean cumulative function with a terminal event (Ghosh and Lin's proportional means), and a two-sample test of it (`TerminalMCF` is the estimate, `JointFrailty` the parametric model of such data) | univariate / recurrent + terminal / nonparametric and semiparametric |
 | Panel counts by failure mode | univariate / recurrent / competing |
 | Joint models: a combined health index of several readings (built: the several-marker model, each marker its own path and effect, correlated random effects, with or without failure modes); a marker modelled with recurrent events | univariate / with / parametric |
-| Covariates on the misclassification or initial probabilities of the hidden Markov panel models | multi_state / with / parametric |
 | A proportional hazards, proportional odds or additive hazards regression on a discrete baseline. **These fit today, but wrongly**: the likelihood is a continuous life's (#2236). For a discrete Weibull with a hazard ratio, fit `WeibullPH` with each failure at count `k` as the interval `(k - 1, k]`, which is the same model | univariate / single_event / with / discrete |
 | Competing causes in the discrete-time hazard regression (`DiscreteTimeRegression` is built, with time-varying covariates): a joint baseline-category logit, or grouped proportional hazards | univariate / single_event / with / discrete |
 | Discrete-time multi-state models; discrete reliability growth with covariates | multi_state / discrete; recurrent / with / discrete |

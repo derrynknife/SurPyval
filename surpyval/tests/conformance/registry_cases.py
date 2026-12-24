@@ -1729,7 +1729,12 @@ def _panel_multistate():
 
     def options(d):
         keys = ("transitions", "censored", "exact_entry")
-        hidden = ("misclassification", "initial_probabilities")
+        hidden = (
+            "misclassification",
+            "initial_probabilities",
+            "misclassification_covariates",
+            "initial_covariates",
+        )
         return {k: d[k] for k in keys + hidden if k in d}
 
     def parametric_from_df(d):
@@ -1817,6 +1822,29 @@ def _panel_multistate():
             model_class="surpyval.multistate.PanelMultiStateRegression",
             interface=STATES_REGRESSION,
             data=functools.partial(panel_misclassified_data, True),
+            fit=_fit(ms.PanelMultiStateRegression),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            Z=Z_MS[: X_PANEL.size],
+            rows=("x", "Z", "s", "i"),
+            times=("x",),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={"fit_from_df": reg_from_df},
+            coefficients=lambda m: m.betas,
+            intercept=True,
+            exclude=_PANEL_EXCLUDE,
+        ),
+        # The same, the covariate acting on the estimated misclassification
+        # and initial probabilities as well as on the intensities.
+        Case(
+            name="PanelMultiStateRegression[misclassification_covariates]",
+            fitters=("surpyval.multistate.PanelMultiStateRegression",),
+            model_class="surpyval.multistate.PanelMultiStateRegression",
+            interface=STATES_REGRESSION,
+            data=functools.partial(panel_misclassified_data, True, True),
             fit=_fit(ms.PanelMultiStateRegression),
             functions=(),
             event_functions=("occupancy",),
