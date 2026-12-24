@@ -97,6 +97,9 @@ _CLEAR = 0.18
 #: The numbers of terms of a box's series, each for the boxes it serves to
 #: a relative 1e-11.
 _TERMS = (10, 20, 40, 77)
+#: A series has converged when its last term is below this share of it (the
+#: terms left are then at most 2.5 times that).
+_LAST = 1e-11
 #: A side of a box this many times longer than everything below it is
 #: taken as two boxes without it (:func:`_expanded`).
 _WIDE = 2.0**60
@@ -277,12 +280,17 @@ def _direct(name: str, log_t0: Any, log_s: Any, k: int, theta: float) -> tuple:
 
 def _centred(
     name: str, log_t0: Any, log_s: Any, k: int, theta: float, terms: int
-) -> Any:
-    """The log of the box's mass from the derivatives at its centre
+) -> tuple:
+    """``(log mass, converged)``: the box's mass from the derivatives at its
+    centre
     ``T``: the ``m`` differences are :math:`\\prod_i 2 \\sinh(s_i D / 2)`
     in the derivative ``D``, whose even powers alone remain, so with
     :math:`\\sigma_i = s_i / T` the mass is a sum of positive terms
-    :math:`T^{-k} \\sum_n c_n T^{k + n} |\\psi^{(k + n)}(T)|`."""
+    :math:`T^{-k} \\sum_n c_n T^{k + n} |\\psi^{(k + n)}(T)|`. It has
+    converged when the last term is below ``_LAST`` of the sum: clear of the
+    singularity the terms fall geometrically in the end, but where the
+    generator falls as :math:`e^{-t}` they first rise with the box's
+    length."""
     m = log_s.shape[1]
     centre = onp.logaddexp(
         log_t0, onp.logaddexp.reduce(log_s, axis=1) - onp.log(2.0)
@@ -306,11 +314,27 @@ def _centred(
     base, h = _derivatives(name, centre, theta, order)
     n = k + m + 2 * j
     weight = onp.exp(gammaln(n + 1.0) - 2.0 * j * onp.log(lam))[:, None]
-    total = onp.sum(weight * c * h[n], axis=0)
+    each = weight * c * h[n]
+    total = onp.sum(each, axis=0)
     with onp.errstate(divide="ignore"):
-        return (
+        mass = (
             onp.log(total) + base + onp.sum(log_s, axis=1) - (k + m) * centre
         )
+    return mass, ~(each[-1] > _LAST * total)
+
+
+def _split(row: Any, log_t0: Any, log_s: Any) -> tuple:
+    """Each box as two, halved along its longest side."""
+    log_s = log_s.copy()
+    at = onp.arange(row.size)
+    long = log_s.argmax(axis=1)
+    log_s[at, long] -= onp.log(2.0)
+    upper = onp.logaddexp(log_t0, log_s[at, long])
+    return (
+        onp.concatenate([row, row]),
+        onp.concatenate([log_t0, upper]),
+        onp.concatenate([log_s, log_s]),
+    )
 
 
 def _halved(log_t0: Any, log_s: Any, shift: float, levels: int) -> tuple:
@@ -330,13 +354,7 @@ def _halved(log_t0: Any, log_s: Any, shift: float, levels: int) -> tuple:
         row, log_t0, log_s = row[~out], log_t0[~out], log_s[~out]
         if not row.size:
             break
-        at = onp.arange(row.size)
-        long = log_s.argmax(axis=1)
-        log_s[at, long] -= onp.log(2.0)
-        upper = onp.logaddexp(log_t0, log_s[at, long])
-        row = onp.concatenate([row, row])
-        log_t0 = onp.concatenate([log_t0, upper])
-        log_s = onp.concatenate([log_s, log_s])
+        row, log_t0, log_s = _split(row, log_t0, log_s)
     return (
         onp.concatenate([d[0] for d in done]),
         onp.concatenate([d[1] for d in done]),
@@ -369,11 +387,17 @@ def _refined(name: str, log_t0: Any, log_s: Any, k: int, theta: float) -> Any:
         use = onp.asarray(_TERMS)[
             onp.minimum(onp.searchsorted(_TERMS, needed), len(_TERMS) - 1)
         ]
-        for terms in _TERMS:
-            these = done & (use == terms)
-            if these.any():
-                mass = _centred(name, t0[these], s[these], k, theta, terms)
-                onp.logaddexp.at(total, row[these], mass)
+        for terms, more in zip(_TERMS, _TERMS[1:] + (0,)):
+            these = onp.flatnonzero(done & (use == terms))
+            if these.size:
+                mass, ended = _centred(
+                    name, t0[these], s[these], k, theta, terms
+                )
+                onp.logaddexp.at(total, row[these[ended]], mass[ended])
+                use[these[~ended]] = more
+        # (too long a box even for the most terms: its halves)
+        long = done & (use == 0)
+        again = _split(row[long], t0[long], s[long])
         row, log_t0, log_s = row[~done], t0[~done], s[~done]
         gone = onp.isneginf(log_t0) & (
             log_s.max(axis=1, initial=-onp.inf) - smallest[row]
@@ -381,7 +405,8 @@ def _refined(name: str, log_t0: Any, log_s: Any, k: int, theta: float) -> Any:
         )
         row, log_t0, log_s = row[~gone], log_t0[~gone], log_s[~gone]
         if not row.size:
-            break
+            row, log_t0, log_s = again
+            continue
         mass, most, share = _direct(name, log_t0, log_s, k, theta)
         small = (share > 1e-5) | (
             most + onp.log(1e-15) < total[row] + onp.log(1e-11)
@@ -389,7 +414,9 @@ def _refined(name: str, log_t0: Any, log_s: Any, k: int, theta: float) -> Any:
         if small.any():
             mass = onp.where(share > 0, mass, -onp.inf)
             onp.logaddexp.at(total, row[small], mass[small])
-        row, log_t0, log_s = row[~small], log_t0[~small], log_s[~small]
+        row = onp.concatenate([row[~small], again[0]])
+        log_t0 = onp.concatenate([log_t0[~small], again[1]])
+        log_s = onp.concatenate([log_s[~small], again[2]])
     return total
 
 

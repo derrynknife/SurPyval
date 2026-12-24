@@ -185,6 +185,25 @@ def test_censored_mass_in_high_precision(name):
     assert refined >= 3
 
 
+@pytest.mark.parametrize("name, theta", [("Joe", 20.0), ("Frank", 10.0)])
+def test_a_long_box_where_the_generator_is_exponential(name, theta):
+    # Four early failures put T_0 at about 50, where psi falls as e^-t: a
+    # box's series rises before it falls, and a number of terms chosen from
+    # the distance to the singularity alone gave a log mass 5e-5 out.
+    u = [0.055, 9.7e-6, 1.5e-8, 2.3e-9]
+    v = [3.8e-7, 7.6e-4, 0.28, 0.23]
+    with mp.workdps(700):
+        for m in (2, 3, 4):
+            for first in (v[:m], v[-m:]):
+                exact = float(mp.log(mp_log_mass(name, theta, u, first)))
+                start = np.logaddexp.reduce(
+                    nd._log_t(name, np.array(u), theta)
+                )
+                s = nd._log_t(name, np.array(first), theta)[None]
+                got = nd._log_mass(name, start[None], s, 4, theta)[0]
+                assert got == pytest.approx(exact, abs=1e-9)
+
+
 def test_ten_censored_series_in_the_far_corner():
     # every series beyond its 99.99% point, weakly dependent: 1e-40 or so
     for name, theta in (("Clayton", 0.1), ("Gumbel", 1.02), ("Joe", 1.0)):
