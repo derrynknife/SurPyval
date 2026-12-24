@@ -1428,7 +1428,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             twice = self.__dict__.setdefault("_lr_walked_twice", set())
             if not (kept_near and onp.isnan(value)) or key in twice:
                 return value
-            for kept in ("_lr_sides", "_lr_open", "_lr_rejected"):
+            for kept in (
+                "_lr_sides",
+                "_lr_open",
+                "_lr_rejected",
+                "_lr_settled",
+            ):
                 self.__dict__.get(kept, {}).pop(key, None)
             twice.add(key)
             return self._lr_extended_side(idx, crit, direction)
@@ -1781,7 +1786,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             )
             value = value if opened and onp.isnan(limited) else limited
             value = self._far_side(idx, crit, direction, value)
-            if key in self.__dict__.get("_lr_tail_open", set()):
+            settled = self.__dict__.setdefault("_lr_settled", {})
+            if key in settled:
+                # (what is left is not taken again: a side left open was
+                # walked again each time it was asked for)
                 return value
             if (
                 key in self.__dict__.get("_lr_open", {}) or onp.isnan(value)
@@ -1789,6 +1797,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 # (not where the share could not be followed: the lower fit
                 # is lost there as this one is)
                 value = self._lr_lower_side(idx, crit, direction, value)
+            settled[key] = True
             return self._tail_side(idx, crit, direction, value)
         key = self._lr_key(idx, crit, direction)
         cache = self.__dict__.setdefault("_lr_sides", {})
@@ -2306,8 +2315,6 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             last = ahead
         edge = self._side_is_edge(idx, crit, direction)
         self.__dict__.setdefault("_lr_open", {})[key] = last, least(last)
-        # (the walks are not taken again when the side is asked for again)
-        self.__dict__.setdefault("_lr_tail_open", set()).add(key)
         return edge
 
     def _tail_levels(
