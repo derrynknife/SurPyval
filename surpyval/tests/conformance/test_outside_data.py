@@ -93,6 +93,8 @@ RULES = {
     "TerminalMCF": "nan",
     "PanelCountMCF": "nan",
     "PanelCountRegression": "nan",
+    "CauseSpecificPanelCountMCF": "nan",
+    "CauseSpecificPanelCountRegression": "nan",
     # A dynamic prediction from its landmark s: 1 (sf) before s, NaN past
     # the horizon s + w it was fitted to.
     "LandmarkCox": "nan",
@@ -179,6 +181,10 @@ WITHOUT_SET_SUPPORT = {
     "(interval-counted data): not given set_support yet",
     "PanelCountRegression": "semi-parametric: a baseline mean function known "
     "only at the inspection times; not given set_support yet",
+    "CauseSpecificPanelCountMCF": "each cause's PanelCountMCF, which is not "
+    "given set_support yet",
+    "CauseSpecificPanelCountRegression": "each cause's PanelCountRegression, "
+    "which is not given set_support yet",
     "CompetingRisks[interval]": "the NPMLE route refuses set_support, saying "
     "why (DECISIONS.md): its estimate is held between its innermost "
     "intervals' ends, which say where it is defined",

@@ -100,6 +100,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     ms_interval_data,
     ms_truncated_data,
     offset_data,
+    panel_causes_data,
     panel_count_data,
     panel_data,
     panel_misclassified_data,
@@ -4761,6 +4762,17 @@ def _panel_count():
             df, "x", ["z"], "n", i_col="i"
         )
 
+    def cause_mcf_from_df(d):
+        return rc.CauseSpecificPanelCountMCF.fit_from_df(
+            pd.DataFrame(d), "x", "n", i_col="i", e_col="e"
+        )
+
+    def cause_reg_from_df(d):
+        df = pd.DataFrame({**d, "Z": d["Z"][:, 0]})
+        return rc.CauseSpecificPanelCountRegression.fit_from_df(
+            df, "x", ["Z"], "n", i_col="i", e_col="e"
+        )
+
     counts = (
         "n is the number of events found at an inspection, not a "
         "frequency: a row with n = 2 is not two rows"
@@ -4797,6 +4809,47 @@ def _panel_count():
             paths={"fit_from_df": reg_from_df},
             coefficients=lambda m: m.params,
             # The unspecified baseline absorbs a constant.
+            intercept=True,
+            rtol=1e-6,
+            exclude={"counts": counts},
+        ),
+        Case(
+            name="CauseSpecificPanelCountMCF",
+            fitters=("surpyval.recurrent.CauseSpecificPanelCountMCF",),
+            model_class="surpyval.recurrent.CauseSpecificPanelCountMCF",
+            interface=COUNTING_CAUSES,
+            data=panel_causes_data,
+            fit=_fit(rc.CauseSpecificPanelCountMCF),
+            functions=("total_mcf",),
+            event_functions=("mcf",),
+            events=("a", "b"),
+            x=X_REC,
+            rows=("x", "n", "i", "e"),
+            paths={"fit_from_df": cause_mcf_from_df},
+            rtol=1e-7,
+            exclude={"counts": counts},
+        ),
+        Case(
+            name="CauseSpecificPanelCountRegression",
+            fitters=("surpyval.recurrent.CauseSpecificPanelCountRegression",),
+            model_class="surpyval.recurrent.CauseSpecificPanelCountRegression",
+            interface=COUNTING_REGRESSION,
+            data=functools.partial(panel_causes_data, True),
+            fit=_fit(rc.CauseSpecificPanelCountRegression),
+            functions=("total_cif",),
+            event_functions=("cif",),
+            events=("a", "b"),
+            x=X_REC,
+            Z=Z_REC,
+            z_style="single",
+            rows=("x", "Z", "n", "i", "e"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={"fit_from_df": cause_reg_from_df},
+            coefficients=lambda m: np.array(
+                [m.models[k].params for k in m.event_types]
+            ),
+            # Each cause's unspecified baseline absorbs a constant.
             intercept=True,
             rtol=1e-6,
             exclude={"counts": counts},
@@ -6364,6 +6417,27 @@ def _panel_count_bounds(regression):
     )
 
 
+def _panel_causes_bounds(function):
+    # The same bootstrap, of each cause's mean and of the total's, whose
+    # refits read one draw of the units.
+    return tuple(
+        Bound(
+            f"{name}_cb",
+            point=name,
+            kwargs={"interp": interp, **_BOOT},
+            wald=False,
+            nan_ok=True,
+            per_cause=per_cause,
+            label=f"{name}_cb[{interp}]",
+        )
+        for name, per_cause in (
+            (function, True),
+            (f"total_{function}", False),
+        )
+        for interp in ("step", "linear")
+    )
+
+
 _LENGTH_OF_STAY = Bound(
     "length_of_stay_cb",
     point="length_of_stay",
@@ -6776,6 +6850,8 @@ def _bounds(case):
         "LittlewoodVerrallModel": _LITTLEWOOD_VERRALL_BOUNDS,
         "PanelCountMCF": _panel_count_bounds(False),
         "PanelCountRegression": _panel_count_bounds(True),
+        "CauseSpecificPanelCountMCF": _panel_causes_bounds("mcf"),
+        "CauseSpecificPanelCountRegression": _panel_causes_bounds("cif"),
         "QuantileRegressionModel": _QUANTILE_REGRESSION_BOUNDS,
         # The Greenwood-type, Aalen-type (mstate) and jackknife (survfit)
         # variances; the Cox model's include its coefficients'.
@@ -7800,6 +7876,7 @@ _INTERP = {
     "CauseSpecificMCF": ("step", "linear"),
     "TerminalMCF": ("step", "linear"),
     "PanelCountMCF": ("step", "linear"),
+    "CauseSpecificPanelCountMCF": ("step", "linear"),
     # Its baselines are steps: interp= takes "step" only (#416).
     "CompetingRisksProportionalHazards[Cox]": ("step",),
 }
@@ -8285,7 +8362,7 @@ def _starve(case):
         return lambda d: fit(_noise_free(lambda x: np.exp(4.0 - 0.02 * x))(d))
     if cls == "JointModel":
         return lambda d: fit(_no_event_level(d))
-    if cls == "PanelCountRegression":
+    if cls in ("PanelCountRegression", "CauseSpecificPanelCountRegression"):
         return lambda d: fit(_separated_panel(d))
     if cls == "ExcessHazard":
         # A group with no events: its excess hazard runs to 0.
@@ -8337,6 +8414,9 @@ _NO_STARVE: dict[str, str] = {
     "nothing to run off: the likelihood estimate maximises a concave "
     "function of the mean function's increments (the pseudo-likelihood "
     "one is a closed-form isotonic regression)",
+    "CauseSpecificPanelCountMCF": "PanelCountMCF's fit of each cause, "
+    "which has no public iteration limit or starting point and nothing to "
+    "run off",
     "RoystonParmar": "no public iteration limit or starting point, and no "
     "data found whose fit fails (its Nelder-Mead result is not checked "
     "for convergence, only for a finite likelihood)",

@@ -1277,6 +1277,17 @@ and asymptotically normal without the Poisson assumption; their standard
 errors and intervals come from the same bootstrap of units. The
 pseudo-likelihood is R ``spef``'s ``"MPL"`` method.
 
+**Counts by cause.** Where each count is split by cause, both likelihoods
+of all the counts are a sum of one term per cause, so each cause's mean
+function :math:`\Lambda_k(t) = E[N_k(t)]` (and, with covariates, its
+:math:`\beta_k`) is estimated from its own counts alone, and consistently
+whatever the dependence between the causes. The counts of one unit's
+causes are correlated, so the variance of the total is not the sum of the
+causes': its bounds resample units with all of their causes together. The
+sum of the causes' estimates is the estimate from the summed counts where
+all units are inspected at the same times, and not in general: isotonic
+regression is not linear.
+
 **Parametric models.** A parametric mean function (Crow-AMSAA, Cox-Lewis,
 ...) is fitted to panel counts by the grouped-count likelihood of the
 previous section: give each inspection interval as ``[t_{i,j-1}, t_{ij}]``

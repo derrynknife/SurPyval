@@ -7,6 +7,8 @@ from .competing_risks import (
     CauseSpecificAndersenGill,
     CauseSpecificMCF,
     CauseSpecificNHPP,
+    CauseSpecificPanelCountMCF,
+    CauseSpecificPanelCountRegression,
     CauseSpecificProportionalIntensity,
 )
 from .diagnostics import GoodnessOfFitResult

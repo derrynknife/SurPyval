@@ -153,6 +153,14 @@ _TAGGED_MODELS: dict[str, str] = {
     "CauseSpecificNHPP": (
         "surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp"
     ),
+    "CauseSpecificPanelCountMCF": (
+        "surpyval.recurrent.competing_risks.nonparametric"
+        ".cause_specific_panel_count_mcf"
+    ),
+    "CauseSpecificPanelCountRegression": (
+        "surpyval.recurrent.competing_risks.regression"
+        ".cause_specific_panel_count_regression"
+    ),
     "CauseSpecificProportionalIntensity": (
         "surpyval.recurrent.competing_risks.regression"
         ".cause_specific_proportional_intensity"

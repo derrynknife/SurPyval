@@ -125,6 +125,8 @@ Worked classifications:
 | CauseSpecificAndersenGill (an Andersen-Gill model per failure mode; robust bounds per mode and on the total, simulation of marked histories) | univariate | recurrent | competing | recurrent | with | continuous | semiparametric |
 | PanelCountMCF (counts at inspections, no event times) | univariate | recurrent | single | recurrent | none | continuous | nonparametric |
 | PanelCountRegression (proportional means, panel counts) | univariate | recurrent | single | recurrent | with | continuous | semiparametric |
+| CauseSpecificPanelCountMCF (panel counts by failure mode) | univariate | recurrent | competing | recurrent | none | continuous | nonparametric |
+| CauseSpecificPanelCountRegression (the same, a coefficient vector per mode) | univariate | recurrent | competing | recurrent | with | continuous | semiparametric |
 | Lives in whole counts: Geometric, DiscreteWeibull, NegativeBinomial, BetaGeometric, Poisson, and any continuous distribution through Discretize | univariate | single_event | single | terminal | none | discrete | parametric |
 | Bernoulli, Binomial, success-run | univariate | single_event | single | terminal | none | discrete | parametric |
 | Binomial regression: failures out of demands, logit, probit or cloglog link (`BinomialRegression`) | univariate | single_event | single | terminal | with | discrete | parametric |
@@ -243,7 +245,6 @@ Cells of the axes with nothing built yet, or only part:
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Imperfect repair with covariates beyond a proportional hazard at the virtual age in `GeneralizedRenewal` and `ARA`: `ARI` and `GeneralizedOneRenewal`, covariates on the repair parameter, covariates that change over time | univariate / recurrent / with / parametric |
 | A regression on the mean cumulative function with a terminal event (Ghosh and Lin's proportional means), and a two-sample test of it (`TerminalMCF` is the estimate, `JointFrailty` the parametric model of such data) | univariate / recurrent + terminal / nonparametric and semiparametric |
-| Panel counts by failure mode | univariate / recurrent / competing |
 | Joint models: a combined health index of several readings (built: the several-marker model, each marker its own path and effect, correlated random effects, with or without failure modes); a marker modelled with recurrent events | univariate / with / parametric |
 | An additive hazards, accelerated failure time or shared-frailty regression on a discrete baseline (refused by name; `PH` and `PO` fit one by the probability of each count), and Bayesian, competing-risks and multi-state fits of `PH` and `PO` on one | univariate / single_event / with / discrete |
 | Discrete-time competing causes with interval-censored counts, masked causes, weights or a Bayesian fit (`DiscreteTimeCompetingRisks` takes exact and right-censored counts) | univariate / single_event / with / discrete |
@@ -300,7 +301,8 @@ value:
 
 - **Covariates over time.** `fit_tvc` is on `CoxPH`, the parametric PH, AFT,
   PO and AH families, `DiscreteTimeRegression` and the recurrent
-  regressions other than `WeiLinWeissfeld`, `PanelCountRegression` and `JointFrailty`;
+  regressions other than `WeiLinWeissfeld`, `PanelCountRegression`,
+  `CauseSpecificPanelCountRegression` and `JointFrailty`;
   `ParametricMultiStateRegression` takes `time_varying_covariates=`, and
   the joint and landmark models are for a covariate that is itself read on
   the item. The frailty, competing-risks, Royston-Parmar, cure and

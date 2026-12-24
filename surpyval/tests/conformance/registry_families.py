@@ -413,6 +413,14 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
         "pseudo-likelihood) over step functions, with no AIC; its "
         "convergence is a Karush-Kuhn-Tucker check"
     ),
+    "surpyval.recurrent.CauseSpecificPanelCountMCF": (
+        "PanelCountMCF's maximum of a working likelihood for each cause, "
+        "with no AIC"
+    ),
+    "surpyval.recurrent.CauseSpecificPanelCountRegression": (
+        "PanelCountRegression's maximum of a working likelihood for each "
+        "cause, with no AIC"
+    ),
     "surpyval.recurrent.PanelCountRegression": (
         "a maximum of a working likelihood (Poisson, or the "
         "pseudo-likelihood) with a step-function baseline, with no AIC; "

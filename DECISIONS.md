@@ -39,6 +39,15 @@ Design decisions made while working on the open issues, with the reason for each
 | A maximum likelihood fit of `ChangePoint` with `tau` given looks at a coarse grid of the base curve's shapes and of `ratio`, each at its best amplitude (`best_on_grid`), and is run again from the best of them where that is more likely by 1e-6 than the fit. | proposed | The search starts from no change, and the likelihood can have two peaks. On 846 simulated samples 20 fits move, each to a greater likelihood (12 of them from minus infinity or nan), and 17 samples refused as showing no growth have a fit; 659 fits are the same to the last bit. With the amplitude in closed form the grid takes 10 to 20 ms. A fit that is not beaten by the grid keeps every bit; a higher peak that the grid does not show is still missed, by 0.2 or more in log-likelihood on some samples. | done |
 | A search of an intensity model's likelihood that ends at a likelihood of 0, or more than 1e-6 below its own start, is run again from the start itself (`NHPPFitter`). | proposed | The search starts from the least-squares curve, which can level off before the last failures: they cannot happen under it, the likelihood is 0 all around, and that curve was returned. It can also lead away from the higher peak that the grid found: that peak was lost again on 10 of 1,740 fits of a review. A search that ends no lower than its start does not take this path. | done |
 
+### Panel counts by failure mode (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `CauseSpecificPanelCountMCF` and `CauseSpecificPanelCountRegression` take one row per inspection and cause. A pair with no row is refused by default; `unlisted="zero"` reads it as 0. A row with `n=0` and no cause is a 0 for every cause; events with no cause are refused. | proposed | A forgotten row would lower that cause's mean silently. | done, to be confirmed |
+| The total is the sum of the causes' estimates. It is the pooled fit at common inspection times, not in general. Its bounds resample units with all their causes. | proposed | The parts add up to the total shown. | done, to be confirmed |
+| A cause never found has a mean of 0 with a warning, and is refused by the regression. | proposed | It has no coefficient. | done |
+| Coverage (`calibration/test_coverage_panel_count_causes.py`, fixed before the run: 150 units, 300 replicates): one of six cells fails, the regression's total at t = 4, 0.900 against a limit of 0.902. An independent fit covers 0.903 to 0.920 on the same data and 0.94 on 6000 fresh data sets. Nothing was changed to pass. | proposed | The interval is about a point short at 150 units; the rest is these data sets. | open: the weekly run will fail this cell |
+
 ### The group penalty: `penalty_groups=` (24 Dec 2026)
 
 | Decision | By | Reason | Status |

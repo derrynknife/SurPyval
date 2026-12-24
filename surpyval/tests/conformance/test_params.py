@@ -57,6 +57,7 @@ _WITH_PARAMS = [
         "CauseSpecificMCF",
         "TerminalMCF",
         "CauseSpecificNHPP",
+        "CauseSpecificPanelCountMCF",
         "DegradationModel",
         "DestructiveDegradationModel",
         "InducedFailureDistribution",

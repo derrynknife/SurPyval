@@ -614,6 +614,10 @@ EXEMPT: dict[tuple[str, str], str] = {
         "which lies below every observation: no finite time is below it "
         "(an infinite one is refused, inf[x])"
     ),
+    ("CauseSpecificPanelCount*", "zero[n]"): (
+        "n = 0 is allowed, as for PanelCount*: none of that cause was "
+        "found at the inspection"
+    ),
     ("PanelCount*", "zero[n]"): (
         "n = 0 is allowed where a fitter documents it (Conventions, n): "
         "n is the number of events seen between two visits, and none is "

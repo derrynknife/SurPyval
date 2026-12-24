@@ -608,7 +608,8 @@ What it does with each letter:
        and ``e`` where the model has them; ``a`` read as the end of the
        unit's observation, with a note
      - data without ``i``; ``s``; ``m``; ``w``; the panel-count models
-       (``PanelCountMCF``, ``PanelCountRegression``) refuse a
+       (``PanelCountMCF``, ``PanelCountRegression`` and their
+       ``CauseSpecific`` forms) refuse a
        ``SurpyvalData`` altogether, since their rows are inspections with
        the count found, 0 included
    * - Models of a terminal event (``JointFrailty``, ``TerminalMCF``)
