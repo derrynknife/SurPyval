@@ -49,8 +49,8 @@ from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
 from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import critical_value, signed_side
-from surpyval.univariate._lr_edge_start import EdgeStartSearch
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import (
     caller_stacklevel,
@@ -603,8 +603,8 @@ _LR_RIDGE_NOISE = 1e-6
 _LR_RIDGE_POINTS = 32
 
 
-class FarFitSearch(EdgeStartSearch):
-    """``EdgeStartSearch``, which for an offset fit that ran far below the
+class FarFitSearch(ShareStartSearch):
+    """``ShareStartSearch``, which for an offset fit that ran far below the
     data also searches from a point of the region near them
     (``ExtendedLikelihoodRatio._lr_near_start``), and keeps the further
     answer on each side.
