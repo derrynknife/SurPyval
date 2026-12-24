@@ -1268,8 +1268,10 @@ class RegionValleys:
         for side, (sign, bound) in enumerate(zip((-1.0, 1.0), bounds)):
             if not np.isfinite(bound):
                 continue
-            if self._no_end(psi, crit, sign, bound):
-                out[side] = (sign * np.inf, True)
+            gone = self._no_end(psi, crit, sign, bound)
+            if gone is not None:
+                # (seen to go on that far, and taken to beyond it)
+                out[side] = (sign * np.inf, gone > _LONG_WAY)
                 continue
             slack = _slack(bound, centre)
             for other in (False, True):
@@ -1306,15 +1308,18 @@ class RegionValleys:
         crit: float,
         sign: float,
         bound: float,
-    ) -> bool:
-        """Whether ``psi`` has no end on the side ``sign``: past ``bound``
+    ) -> float | None:
+        """How far from the estimate ``psi`` is seen to go on the side
+        ``sign``, by the profile or by the search that ended at ``bound``,
+        where it is taken to have no end, else ``None``: past ``bound``
         (or anywhere, where ``bound`` is so far out that it stands for no
         end, ``_LONG_WAY``) it grows without slowing along a profile that
         stays inside the region, its deviance falling or levelling off, to
         where a parameter or the likelihood runs out of doubles
         (``open_side``). A function that tends to a value there slows, and
         one that ends far out has a deviance that goes on rising."""
-        stands_for_none = abs(bound - psi(self.theta)) > _LONG_WAY
+        centre, gone = psi(self.theta), None
+        searched = abs(bound - centre)
         for k in range(len(self.free)):
             for way in (-1.0, 1.0):
                 if not self.open_side(k, way, crit):
@@ -1329,14 +1334,14 @@ class RegionValleys:
                 first, second = np.diff(v) / np.diff(w)
                 before, now = np.diff(d) / np.diff(w)
                 if (
-                    (v[-1] > sign * bound or stands_for_none)
+                    (v[-1] > sign * bound or searched > _LONG_WAY)
                     and min(first, second) > _GROWS
                     and second > 0.5 * first
                     and now <= max(_SMALL, 0.5 * before)
                     and d[-1] + 2.0 * (d[-1] - d[-2]) < crit
                 ):
-                    return True
-        return False
+                    gone = max(gone or 0.0, searched, v[-1] - sign * centre)
+        return gone
 
     def _climb(
         self,
@@ -1357,6 +1362,7 @@ class RegionValleys:
         def g(z: npt.NDArray) -> float:
             return max(crit - self.deviance(u + scale * z), -1e6)
 
+        self.lost = False
         z = np.zeros(len(u))
         best = -f(z)
         for _ in range(4):
@@ -1385,5 +1391,6 @@ class RegionValleys:
             if gain > 0.0:
                 z, best = new, -f(new)
             if gain < 1e-7 * max(1.0, abs(best)):
-                return sign * best, True
+                # (not where it was stopped by lost digits)
+                return sign * best, not self.lost
         return sign * best, False

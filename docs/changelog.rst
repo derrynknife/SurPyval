@@ -1174,6 +1174,17 @@ v0.35 (unreleased)
   (#2043).** A likelihood-ratio bound could be much too wide, a good fit could
   be said to have no finite maximum, and the bounds could take many times
   longer.
+- **On truncated data, a likelihood-ratio bound on a function of a regression
+  that is 0 or infinite says when it is not confirmed (#2043):** where the
+  likelihood was not followed far enough to show that there is no end, or where
+  it lost its digits on the way. Some of these were wrong with no warning: a
+  lower bound of 0 where the end is near 1e-7. The bounds themselves do not
+  change.
+- **The upper likelihood-ratio bound on the ``sigma`` of a ``LogNormal`` with
+  an offset, fitted to left-truncated lives, could be a number where there is
+  none (#2043).** Where a power law fits the lives nearly as well, ``sigma``
+  can grow without end: the bound is infinite now, with a warning. On one
+  sample the 80% bound was 1.221, with no warning.
 
 v0.34 (22 December 2026)
 ------------------------
