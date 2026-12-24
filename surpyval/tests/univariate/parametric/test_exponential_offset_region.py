@@ -186,6 +186,92 @@ def test_the_bounds_that_were_wrong_in_silence():
     assert low == pytest.approx(23.231212, rel=1e-6)
 
 
+def _binned_best(low, high, n, tl, g):
+    """The greatest log-likelihood at the offset ``g`` of lives known to be
+    in the bins, and the rate it is at."""
+    a = np.maximum(tl, g)
+    start = np.maximum(low, a)
+
+    def nll(u):
+        r = np.exp(u)
+        inside = np.log(-np.expm1(-r * (high - start)))
+        return -(n * (inside - r * (start - a))).sum()
+
+    found = minimize_scalar(
+        nll, bounds=(-6, 2), method="bounded", options={"xatol": 1e-11}
+    )
+    return -found.fun, np.exp(found.x)
+
+
+def test_the_best_offset_just_above_the_entry_time_is_found():
+    # Lives in bins from one entry time. The likelihood is greatest at an
+    # offset of 0.585, between the entry time and the next offset looked at,
+    # and the level was measured 0.31 too low
+    lives = np.random.default_rng(37).exponential(8, 900)
+    low, n = np.unique(10 * np.floor(lives / 10), return_counts=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Exponential.fit(
+            np.c_[low, low + 10],
+            c=np.full(low.size, 2),
+            n=n,
+            offset=True,
+            tl=0.0,
+        )
+
+    def height(g):
+        return _binned_best(low, low + 10, n, 0.0, g)[0]
+
+    best = max(height(g) for g in np.linspace(0, 2, 401))
+    assert best - height(0.0) == pytest.approx(0.308, abs=1e-3)
+    level = best - chi2.ppf(0.95, 1) / 2
+    end = brentq(lambda g: height(g) - level, 0.585, 5)
+    found = _ask(model, "gamma", None)
+    assert found[0] == -INF and found[1] == pytest.approx(end, abs=1e-4)
+
+
+#: Lives in bins whose region is in two parts, by the offset
+PARTS = dict(
+    low=[0, 10.759, 3.191, 10.759, 21.519, 0, 6.284, 10.759, 21.519, 0],
+    high=[10.759, 21.519, 10.759, 21.519, 32.278, 10.759, 10.759, 21.519]
+    + [32.278, 10.759],
+    n=[3, 27, 5, 9, 14, 9, 29, 13, 26, 1],
+    tl=[0, 8.128, 3.191, 0, 5.798, 0, 6.284, 8.139, 5.538, 0],
+)
+
+
+def test_parts_of_the_region_whose_values_overlap_are_one_range():
+    # The rate's upper end was 0.12151, that of the part with the best offset
+    low, high, n, tl = (np.array(v, dtype=float) for v in PARTS.values())
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Exponential.fit(
+            np.c_[low, high], c=np.full(10, 2), n=n, tl=tl, offset=True
+        )
+    grid = np.linspace(-1, high.min() - 0.01, 1200)
+    heights = np.array([_binned_best(low, high, n, tl, g)[0] for g in grid])
+    inside = heights >= heights.max() - chi2.ppf(0.95, 1) / 2
+    assert np.count_nonzero(np.diff(inside.astype(int)) == 1) == 1
+    assert inside[0]  # (so two parts, the first without an end below)
+    found = _ask(model, "failure_rate", None)
+    assert found == pytest.approx([0.0841514, 0.12224793], rel=1e-5)
+
+
+def test_an_end_of_an_interval_that_the_offset_goes_up_to():
+    # All the lives in the first bin or the next: the rate has no end as the
+    # offset goes to the first one's
+    model = _fit(dict(x=[[0, 10], [10, 20]] * 4, c=[2] * 8, tl=[0.0] * 8))
+    assert _ask(model, "failure_rate", None, alpha_ci=0.01)[1] == INF
+    assert _ask(model, "sf", 10.5, alpha_ci=0.01)[0] == 0.0
+
+
+def test_a_missing_time_has_no_bound():
+    model = _fit(ENTRIES)
+    for on in ("sf", "ff", "Hf", "hf", "df"):
+        found = model.cb([np.nan, 25.0], on=on, method="lr")
+        assert np.isnan(found[0]).all() and np.isfinite(found[1]).all()
+
+
 def test_one_side_several_values_and_a_saved_model():
     model = _fit(ENTRIES)
     both = model.quantile_cb([0.1, 0.5], alpha_ci=0.1, method="lr")
@@ -266,3 +352,93 @@ def test_a_level_that_leaves_the_fit_out_says_so():
     with pytest.warns(RuntimeWarning, match="stopped short of the greatest"):
         own.warn_left_out(region, model, 1.92)
     assert np.isfinite(right).all()
+
+
+#: Lives with many entry times, exits and lives known to be in an interval:
+#: the ends come between two entry times, beside one, or at a time asked for
+HARD = {
+    "entries and exits": dict(
+        x=[4.291, 5.12, 0.856, 1.477, 2.208, 0.719, 1.946, 0.795, 2.306]
+        + [1.792, 1.349],
+        n=[2, 3, 1, 1, 2, 3, 2, 1, 2, 2, 1],
+        tl=[2.645, 1.504, 0.846, 1.467, 2.198, 0.646, -4.909, 0.785, 2.296]
+        + [1.782, -5.062],
+        tr=[6.086, INF, 8.099, 7.483, 6.542, INF, INF, 10.747, 8.011]
+        + [INF, 13.298],
+    ),
+    "a peak in the last part before an entry": dict(
+        x=[3.153, 3.886, 6.841, 3.335, 4.724, 3.056, 2.235, 0.942, 9.491]
+        + [1.393],
+        n=[3, 1, 2, 3, 2, 3, 2, 1, 2, 3],
+        tl=[2.426, 3.786, 6.741, 3.032, 4.723, -INF, -INF, 0.941, 1.706]
+        + [1.293],
+        tr=[INF, 6.015, 11.745, INF, INF, INF, 2.707, INF, INF, 9.075],
+    ),
+    "some in intervals": dict(
+        x=[1.608, [29.5, 30], 7.535, [4, 4.5], [5.5, 6], [8, 8.5], 0.594]
+        + [2.259, [6, 6.5], [2, 2.5], [5, 5.5], 0.814, 1.006, 14.669, 5.08]
+        + [[2.712, 3], [0.174, 0.5], 10.659, 14.461, 1.298],
+        n=[3, 2, 3, 3, 2, 2, 1, 1, 1, 3, 3, 1, 2, 2, 1, 3, 1, 3, 1, 2],
+        tl=[-5.547, 27.68, 6.903, -6.147, 4.597, 6.722, 0.094, 2.145, 1.217]
+        + [1.043, 4.49, -0.873, 0.822, 14.169, 4.58, 2.712, 0.174, 7.012]
+        + [13.907, -10.74],
+        tr=[INF, INF, 18.354, *[INF] * 7, 13.026, 14.03, *[INF] * 6]
+        + [20.699, 3.28],
+    ),
+    "all in intervals, cut at the entry": dict(
+        x=[[2.976, 3], [2.325, 3], [1.853, 3], [1.987, 3], [3.16, 5.817]]
+        + [[1.858, 3], [3, 6], [0, 3], [7.984, 9], [2.001, 3], [3.465, 6]]
+        + [[3, 6], [2.31, 3]],
+        n=[1, 3, 2, 2, 3, 3, 2, 2, 2, 3, 1, 1, 3],
+        tl=[2.976, 2.325, 1.853, 1.987, 3.16, 1.858, 2.373, -11.684, 7.984]
+        + [2.001, 3.465, 1.53, 2.31],
+        tr=[*[INF] * 4, 5.817, INF, INF, 4.438, 11.988, 12.896, INF]
+        + [8.045, INF],
+    ),
+}
+
+
+def test_an_end_between_two_entry_times_is_found():
+    case = HARD["entries and exits"]
+    model = _fit(case)
+    low, high = _ask(model, "sf", 1.792)
+    # (it was 0.1564: another part had the best of the offsets looked at)
+    x, n, tl, tr = (np.array(case[k]) for k in ("x", "n", "tl", "tr"))
+
+    def log_lik(g, r):
+        a = np.maximum(tl, g)
+        den = np.log1p(-np.exp(-r * (tr - a)))
+        return (n * (np.log(r) - r * (x - a) - den)).sum()
+
+    g, r = 0.426, 1.3885
+    assert -model.neg_ll() - log_lik(g, r) < chi2.ppf(0.95, 1) / 2
+    assert low <= np.exp(-r * (1.792 - g))
+    assert (low, high) == pytest.approx((0.149974, 0.475544), abs=1e-6)
+
+
+@pytest.mark.parametrize("name", HARD)
+def test_no_offset_between_those_looked_at_goes_further(name):
+    from surpyval.univariate.parametric.distributions import (
+        _exponential_region as own,
+    )
+
+    region = own.offset_region(_fit(HARD[name]))
+    drop = chi2.ppf(0.95, 1) / 2
+    with np.errstate(all="ignore"):
+        pieces, least = region.within(drop)
+        top = region.offsets()[-1]
+        everywhere = np.linspace(pieces[0][0], top, 20_001)
+        assert region.peak(everywhere)[1].max() <= region.best[0] + 1e-9
+        looked = [np.linspace(p[0], p[-1], 4001) for p in pieces]
+        rates = [region.rates(g, least) for g in looked]
+        times = [("quantile", p) for p in (0.05, 0.5, 0.95)]
+        times += [(k, t) for k in ("sf", "hf", "df") for t in (0.8, 2.0, 5.0)]
+        for kind, at in [("failure_rate", None), ("mean", None), *times]:
+            f = _of(kind, at)[0]
+            kind = "qf" if kind == "quantile" else kind
+            for piece, g, pair in zip(pieces, looked, rates):
+                low, high = own._range(region, piece, least, kind, at)
+                found = [f(g + region.top, r) for r in pair]
+                near = 1e-5 * min(high - low, 1e9)
+                assert low <= np.nanmin(found) + near, (kind, at)
+                assert high >= np.nanmax(found) - near, (kind, at)
