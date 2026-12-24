@@ -303,6 +303,7 @@ _LAZY = {
     ),
     **dict.fromkeys(
         (
+            "DiscreteTimeMultiState",
             "MultiState",
             "MultiStateProportionalHazards",
             "PanelMultiState",
@@ -558,6 +559,7 @@ if TYPE_CHECKING:
         survival_probability,
     )
     from surpyval.multistate import (
+        DiscreteTimeMultiState,
         MultiState,
         MultiStateProportionalHazards,
         PanelMultiState,
