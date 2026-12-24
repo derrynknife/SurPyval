@@ -1153,6 +1153,12 @@ v0.35 (unreleased)
   from the data (#2043).** With ``lfp=True`` or ``zi=True`` it could read there
   as better than the fit's, or as infinite, and a likelihood-ratio bound could
   be infinite where it has an end.
+- **A joint model's bound on a spread is no longer short where a correlation is
+  held at -1 or 1 (#2043).** Where the data say little of the correlation, the
+  likelihood-ratio ``param_cb`` of ``sd_<name>`` kept it there, and could stop
+  well short with no warning: on 9 of 63 such fits simulated, by up to 55%. It
+  now lets the correlation move, as does ``cb(method="lr")``, which could fail
+  on such a fit.
 
 v0.34 (22 December 2026)
 ------------------------
