@@ -967,6 +967,39 @@ def _search_shared_frailty(model, data):
     return [search.in_covariate_units(coefs, lik.Z)]
 
 
+def _search_cause_specific_frailty(model, data):
+    """The marginal likelihood of the event types with a frailty of the
+    item (the model keeps it), each type's part in the space of its fit as
+    in ``_search_shared_frailty`` and the log of theta last. A fit with
+    theta on its boundary 0 reports the model without frailty."""
+    from surpyval.recurrent._bounded import unconstraining_maps
+
+    lik = model._lik
+    if lik is None or model.theta == 0:
+        return None
+    p_hat, estimated = model._p(), model._estimated()
+    units, bounds, coefs, free = np.ones(p_hat.size - 1), [], [], []
+    for dist, (base, coef) in zip(lik.dists, lik.parts):
+        if hasattr(dist, "_search_units"):
+            units[base] = np.asarray(dist._search_units(model.data), float)
+        bounds += [*dist.bounds, *[(None, None)] * model.n_covariates]
+        free += range(base.start, base.stop)
+        for j in np.flatnonzero(estimated[coef]):
+            coefs.append((len(free), int(j)))
+            free.append(coef.start + int(j))
+    to_natural, to_search = unconstraining_maps(bounds)
+
+    def fun(u):
+        parts = [0.0 * u[0]] * (p_hat.size - 1)
+        for at, j in enumerate(free):
+            parts[j] = u[at] * units[j]
+        base = to_natural(anp.array(parts))
+        return lik(anp.concatenate([base, anp.exp(u[-1:])]))
+
+    u = np.r_[(to_search(p_hat[:-1]) / units)[free], np.log(p_hat[-1])]
+    return [Search(fun, u, model._n_obs).in_covariate_units(coefs, lik.Z)]
+
+
 def _search_recurrent_cox_frailty(model, data):
     """The marginal likelihood of the Andersen-Gill model with a frailty,
     with the log of every jump of the baseline a parameter, the
@@ -1760,6 +1793,7 @@ SEARCHES: dict[str, Callable] = {
     "RecurrentCoxFrailtyModel": _search_recurrent_cox_frailty,
     "RenewalModel": _search_recurrence,
     "RenewalRegressionModel": _search_recurrence,
+    "CauseSpecificFrailty": _search_cause_specific_frailty,
     "CauseSpecificNHPP": _search_cause_specific_nhpp,
     # (each cause's own proportional-intensity model, as above)
     "CauseSpecificProportionalIntensity": _search_cause_specific_nhpp,

@@ -1303,6 +1303,7 @@ FAMILY = {
     "RankAFTModel": "semi-parametric",
     "SemiParametricRegressionModel": "semi-parametric",
     "CauseSpecificAndersenGill": "recurrent",
+    "CauseSpecificFrailty": "recurrent",
     "CauseSpecificMCF": "recurrent",
     "CauseSpecificPanelCountMCF": "recurrent",
     "CauseSpecificPanelCountRegression": "recurrent",

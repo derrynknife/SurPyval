@@ -2331,6 +2331,11 @@ EXCLUDED: dict[str, str] = {
         "definition, delayed entry among them, and checks the recovery of "
         "every parameter",
     ),
+    "CauseSpecificFrailty": "items which each have a frailty, which a model "
+    "draw does not give (the model has no simulator): its own study, "
+    "calibration/test_coverage_cause_frailty.py, simulates items from the "
+    "definition and checks the parameters' bias, the bounds' coverage and "
+    "the size of the test of no frailty",
     **dict.fromkeys(
         ("RecurrentCoxFrailty", "RecurrentCoxFrailty[lognormal]"),
         "items which each have a frailty, which a model draw does not give "

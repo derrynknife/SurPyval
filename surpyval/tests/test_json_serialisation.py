@@ -440,6 +440,7 @@ def _build(name):
     )
     from surpyval.recurrent.competing_risks import (
         CauseSpecificAndersenGill,
+        CauseSpecificFrailty,
         CauseSpecificMCF,
         CauseSpecificNHPP,
         CauseSpecificProportionalIntensity,
@@ -584,6 +585,16 @@ def _build(name):
         ),
         "cause_specific_proportional_intensity": lambda: (
             CauseSpecificProportionalIntensity.fit(
+                _recurrent_marked_data()[0],
+                (np.asarray(_recurrent_marked_data()[1]) % 3).astype(float),
+                i=_recurrent_marked_data()[1],
+                c=_recurrent_marked_data()[2],
+                e=_recurrent_marked_data()[3],
+                baseline=CrowAMSAA,
+            )
+        ),
+        "cause_specific_frailty": lambda: (
+            CauseSpecificFrailty.fit(
                 _recurrent_marked_data()[0],
                 (np.asarray(_recurrent_marked_data()[1]) % 3).astype(float),
                 i=_recurrent_marked_data()[1],
@@ -891,6 +902,7 @@ CASES = [
     "cause_specific_nhpp",
     "cause_specific_proportional_intensity",
     "cause_specific_andersen_gill",
+    "cause_specific_frailty",
     "joint_frailty",
     "shared_frailty",
     "discrete_growth",
