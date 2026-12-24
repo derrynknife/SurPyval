@@ -5520,3 +5520,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | mypy is checked in one environment: Python 3.12 with a fresh `requirements_dev.txt`, which pins `mypy==2.4.1`; `pandas-stubs` is not part of it. numpy is not pinned there. On 3.11 the one error left (`numpy.linalg.qr(..., mode="r")` typed as a `QRResult` by numpy 2.4's stubs) is left as it is (#1804). | proposed | The result depends on the Python, numpy and mypy versions. The test jobs install the same file, so a numpy pin would hold them back (and 2.5 does not install on 3.11); the lint result does not need one today. | done |
+
+### Regressions on a discrete baseline (23 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| PH, PO, AH, AFT, AL and `Frailty` refuse a discrete baseline (`Geometric`, `DiscreteWeibull`, `Discretize(...)`), new or saved, in one place (`regression/_discrete_baseline.py`); a family that comes to fit one sets `_takes_discrete_baseline`. | proposed | Their likelihood is a continuous life's, so the fits were wrong with no warning. The interval form on the continuous twin gives the same model today (#2236). | done |

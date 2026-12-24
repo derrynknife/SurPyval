@@ -425,7 +425,8 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         >>> LogNormal.mean(3, 4)
         np.float64(59874.14171519782)
         """
-        return np.exp(mu + (sigma**2) / 2)
+        # not sigma**2, an OverflowError for a large Python float
+        return np.exp(mu + (sigma * sigma) / 2)
 
     def moment(self, m: int, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""

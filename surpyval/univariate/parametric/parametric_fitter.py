@@ -133,6 +133,11 @@ _OUTSIDE_SUPPORT: dict[str, tuple[float, float]] = {
 #: digits to underflow (see ``ll_interval_or_truncated``).
 _TINY = float(np.finfo(float).tiny)
 
+#: The share of the units that can fail below which a window in the upper
+#: tail, a difference of two CDFs near 1, is taken from the survival
+#: function on a model with a limited share or zero inflation too.
+_FEW_DIGITS = 1e-7
+
 
 def _raw(value: Any) -> Any:
     """``value`` with any autograd box removed (a plain float or array)."""
@@ -247,11 +252,20 @@ def _support_guarded(
     return guarded
 
 
+# Python's own numbers, as a query is given
+_NUMBERS = (int, float)
+
+
 def _as_array(value: Any) -> Any:
-    """A list or tuple as a float array; anything else (a scalar, an array,
-    an autograd box) as it is."""
+    """A list or tuple as a float array, and a Python float as numpy's;
+    anything else (an array, an autograd box) as it is. The power of a
+    Python float too large for a double is an ``OverflowError``, where
+    numpy's is infinite: ``Weibull.sf(1000.0, 1.0, 110.0)``, which is 0,
+    raised."""
     if isinstance(value, (list, tuple)):
         return np.asarray(value, dtype=float)
+    if type(value) is float:
+        return onp.float64(value)
     return value
 
 
@@ -316,10 +330,14 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(fn)
     def wrapped(self: ParametricFitter, x: Any, *params: Any) -> Any:
         with np.errstate(over="ignore", divide="ignore"):
-            return evaluate(self, x, *params)
+            out = evaluate(self, x, *params)
+        if type(out) is onp.ndarray and not out.ndim and type(x) in _NUMBERS:
+            return out[()]  # a number for a number
+        return out
 
     def evaluate(self: ParametricFitter, x: Any, *params: Any) -> Any:
-        x = _as_array(x)
+        # (a time that is a whole number too: the quotient of two is a float)
+        x = onp.float64(x) if type(x) is int else _as_array(x)
         params = tuple(_as_array(p) for p in params)
         if isinstance(x, ArrayBox):
             return fn(self, x, *params)
@@ -1285,11 +1303,28 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # Each form is evaluated only where it is used (a stand-in
         # elsewhere), so the other cannot put a NaN into the gradient.
         plain = self.discrete or _raw(f0) != 0 or _raw(p) != 1
-        upper_tail = (
-            np.zeros(rows, dtype=bool)
-            if plain
-            else lo_finite & (_raw(lower) > 0.5)
-        )
+        # With a limited share or zero inflation, a window closed on both
+        # sides that does not hold the mass at 0 is the share that fails,
+        # ``p - f0``, times the same difference. It is taken so where the
+        # difference has lost some half of its digits: a LogNormal's with
+        # a share, truncated on both sides, had a deviance of 0.53 for 37
+        # far from the data, and the searches took that for a better fit.
+        if not plain:
+            upper_tail = lo_finite & (_raw(lower) > 0.5)
+        else:
+            share = _raw(p) - _raw(f0)
+            upper_tail = _raw(window) < _FEW_DIGITS * share
+            if self.discrete or not np.any(upper_tail):
+                upper_tail = np.zeros(rows, dtype=bool)
+            else:
+                mass = _raw(f0) * (xl > 0)
+                upper_tail = (
+                    upper_tail
+                    & lo_evaluated
+                    & hi_finite
+                    & ((mass > 0) | (xr < 0) | (_raw(f0) == 0))
+                    & (_raw(lower) - mass > 0.5 * share)
+                )
         # In the lower tail the difference keeps its digits, but the CDFs
         # themselves underflow: a window below the smallest normal float
         # has lost them, and at 0 its log is -inf (a truncation window
@@ -1325,6 +1360,8 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             -np.inf,
         )
         tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
+        if plain:
+            tail = tail + np.log(p - f0)
         body = np.log(np.where(upper_tail, 1.0, window))
         return np.where(upper_tail, tail, body)
 
