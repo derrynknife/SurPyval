@@ -383,10 +383,9 @@ RISE = """13.0097 12.0378 52.4876 5.679 80 9.0815 80 5.8807 80 80 6.1545 80
 
 
 @pytest.mark.parametrize(
-    "lives, alpha_ci, wanted",
-    [(SLOPE, 0.2, 1.3656), (OPEN, 0.2, 1.0756), (RISE, 0.05, 0.8379)],
+    "lives, alpha_ci", [(SLOPE, 0.2), (OPEN, 0.2), (RISE, 0.05)]
 )
-def test_the_way_back_of_a_location(lives, alpha_ci, wanted):
+def test_the_way_back_of_a_location(lives, alpha_ci):
     # With sigma held the searches stayed by the fit's own mu, -96 and -76,
     # where the profile is nearly level: the lower end was 4.77, where the
     # deviance is 0.06, and open on the second. The way out keeps to the
@@ -397,8 +396,9 @@ def test_the_way_back_of_a_location(lives, alpha_ci, wanted):
     lower, upper = quietly(
         model.param_cb, "sigma", alpha_ci=alpha_ci, method="lr"
     )
-    np.testing.assert_allclose(lower, wanted, rtol=2e-3)
-    assert upper == np.inf
+    assert lower > 0.0 and upper == np.inf
+    # (from the fit, which stops elsewhere on its ridge by processor: the
+    # third end is 0.838 or 0.834, and right from either)
     np.testing.assert_allclose(
         _held_deviance("LogNormal", data, model, lower),
         critical_value(alpha_ci, "two-sided"),
