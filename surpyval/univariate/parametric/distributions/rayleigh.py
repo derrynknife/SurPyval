@@ -213,7 +213,7 @@ class Rayleigh_(OptimisedFitMixin, ParametricFitter):
         """
         sf = self.sf(x, sigma)
         # 0 where sf is, not inf * 0 far in the tail (#561)
-        return np.where(sf == 0, 0.0, x / (sigma**2)) * sf
+        return np.where(sf == 0, 0.0, x / sigma / sigma) * sf
 
     def hf(self, x: Numeric, sigma: Boxable) -> Boxable:
         r"""
@@ -245,7 +245,8 @@ class Rayleigh_(OptimisedFitMixin, ParametricFitter):
         >>> Rayleigh.hf(x, 3)
         array([0.11111111, 0.22222222, 0.33333333, 0.44444444, 0.55555556])
         """
-        return x / (sigma**2)
+        # not x / sigma**2: the square of a large sigma is infinite
+        return x / sigma / sigma
 
     def Hf(self, x: Numeric, sigma: Boxable) -> Boxable:
         r"""
