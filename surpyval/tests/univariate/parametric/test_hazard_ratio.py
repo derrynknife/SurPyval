@@ -837,3 +837,30 @@ def test_issue_1910_a_discrete_life():
     k = model.isf(s)
     assert np.array_equal(k, np.ceil(np.log(s) / (1e-3 * math.log(0.9))))
     assert np.all(model.sf(k) <= s) and np.all(model.sf(k - 1) > s)
+
+
+@pytest.mark.parametrize("hr", [0.5, 1.7])
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("Gamma", [2.0, 0.3]),
+        ("LogNormal", [2.0, 0.5]),
+        ("Weibull", [10.0, 2.0]),
+        ("Gompertz", [0.2, 0.02]),
+    ],
+)
+def test_issue_2043_mrl_before_0_counts_the_dead_on_arrival(name, params, hr):
+    # A unit before 0 can be dead on arrival, at 0: mrl(-1) of the Gamma
+    # with hr = 1.7 took it as alive until the offset, 7.17 for 6.23
+    dist = getattr(sp, name)
+    model = dist.from_params(params, gamma=3.0, f0=0.2, hr=hr)
+    x = np.array([-4.0, -1.0, -1e-9])
+    np.testing.assert_allclose(model.mrl(x), model.mean() - x, rtol=1e-9)
+    # past 0 the units alive wait for the offset, as without the mass
+    plain = dist.from_params(params, gamma=3.0, hr=hr)
+    ages = np.array([0.0, 1.0, 3.0, 5.0])
+    np.testing.assert_allclose(model.mrl(ages), plain.mrl(ages), rtol=1e-9)
+    # and the draws say so
+    draws = model.random(100_000, random_state=1)
+    error = draws.std() / np.sqrt(draws.size)
+    assert abs(draws.mean() + 1.0 - model.mrl(-1.0)) < 4.0 * error
