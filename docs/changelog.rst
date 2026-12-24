@@ -1188,6 +1188,43 @@ v0.35 (unreleased)
   none (#2043).** Where a power law fits the lives nearly as well, ``sigma``
   can grow without end: the bound is infinite now, with a warning. On one
   sample the 80% bound was 1.221, with no warning.
+- **The likelihood-ratio bounds of an ``Exponential`` with an offset on
+  truncated lives are exact (#2043).** Below the entry times the data say
+  nothing of the offset, so a quantile, the mean and ``gamma`` have no lower
+  end where the level reaches that far; the bound could be a number near the
+  lives, or -3e7, with no warning. They come from the region's formula now, and
+  take a fraction of a second.
+- **An Exponential with an offset, fitted to lives that are all left truncated
+  (#2238),** is fitted to its maximum. The search could stay at its starting
+  guess, where the likelihood does not depend on the offset, and call it
+  "verified": in one example an offset of 4.83 for 5.38.
+- **``JointModel.predict`` is right where the marker acts strongly (#2234).** A
+  prediction averages over an item's path by a fixed 15 points, which was up to
+  several percent out, with no warning, where the log hazard changes by more
+  than 1 or so per standard deviation of the path (7% in a small chance of
+  failure at a slope of 4.5; more beyond). Its points now follow the edge at
+  which the survival falls, closer until the average settles, and the hazard's
+  integral over age is split where it climbs or falls steeply. On 260 random
+  models with two varying path parameters and effects of up to 20 times a
+  fitted one, the chances of failure and of survival were within 0.05% of
+  brute-force integrals. A prediction that does not settle, or one with more
+  than five varying parameters where the marker acts strongly, warns that it
+  may be more than 0.1% out. The density is less exact than that, though closer
+  than it was. A joint model's ``mean()`` that was a number can now be
+  infinite, where some items never fail: a warning gives that chance, and
+  ``mean(tau)`` is finite there, as ``qf`` is up to the share that fails.
+  Ordinary fits' chances are the same. Predictions where the marker acts
+  strongly take longer (0.1 s for 0.016), as do long age arrays with three or
+  more varying parameters (3 to 12 s for 200 ages) and, on some strong models,
+  ``mean()`` (up to 81 s). The bounds of such predictions move with them, one
+  likelihood-ratio bound on a survival by 1.2e-4, which takes about 50 s, from
+  12 s.
+- **Likelihood-ratio bounds of a limited-failure model on left-truncated data,
+  where the fit itself lies far out (#2043).** The lower end of `sigma` of a
+  `LogNormal`, `Normal`, `Logistic` or `Gumbel` there was 0, with a warning,
+  where there is an end: it is found now. So is the upper end of a
+  `LogNormal`'s `mu`. The upper end of a `LogLogistic`'s `beta` was too low on
+  one fit, with no warning (0.934 for 1.480).
 
 v0.34 (22 December 2026)
 ------------------------
