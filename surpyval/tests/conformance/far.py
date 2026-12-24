@@ -91,7 +91,12 @@ NOT_REACHED = {
         "distribution to the crossing times (a univariate fit)"
     ),
     **dict.fromkeys(
-        ("PanelCountMCF", "PanelCountRegression"),
+        (
+            "PanelCountMCF",
+            "PanelCountRegression",
+            "CauseSpecificPanelCountMCF",
+            "CauseSpecificPanelCountRegression",
+        ),
         "a likelihood, or pseudo-likelihood, over a step mean function, "
         "climbed by self-consistency: test_maximum.SEARCHES has none",
     ),

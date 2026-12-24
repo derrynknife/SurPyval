@@ -1953,13 +1953,20 @@ EXCLUDED: dict[str, str] = {
         "and tests/univariate/test_relative_survival.py",
     ),
     **dict.fromkeys(
-        ("PanelCountMCF", "PanelCountRegression"),
+        (
+            "PanelCountMCF",
+            "PanelCountRegression",
+            "CauseSpecificPanelCountMCF",
+            "CauseSpecificPanelCountRegression",
+        ),
         "no simulation from the model: the mean function is a step "
         "function with no shape beyond the inspection times and the model "
         "does not say how counts vary about the mean. Recovery from "
         "simulated (mixed Poisson) panel counts is tested in "
         "tests/recurrent/test_panel_count.py and the bounds' coverage in "
-        "calibration/test_coverage_panel_count.py",
+        "calibration/test_coverage_panel_count.py (by cause: "
+        "test_cause_specific_panel_count.py and "
+        "test_coverage_panel_count_causes.py)",
     ),
     "IntervalCoxPH": "its fixture is interval censored, and the "
     "regression plans draw exact and right-censored times, which would "

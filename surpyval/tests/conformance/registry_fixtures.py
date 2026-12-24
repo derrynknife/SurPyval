@@ -1201,6 +1201,17 @@ def panel_count_data(with_Z=False):
     return d
 
 
+def panel_causes_data(with_Z=False):
+    """:func:`panel_count_data`'s counts as cause ``a``'s, and as many of a
+    cause ``b`` at the same inspections."""
+    d = panel_count_data(with_Z)
+    b = np.array([0.0, 1, 1, 1, 0, 2, 1, 1, 0, 1, 1, 0, 1])
+    out = {k: np.concatenate([d[k], d[k]]) for k in d if k != "n"}
+    out["n"] = np.concatenate([d["n"], b])
+    out["e"] = np.repeat(np.array(["a", "b"], dtype=object), b.size)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Relative survival (a rate table of population hazards beside the data)
 # ---------------------------------------------------------------------------

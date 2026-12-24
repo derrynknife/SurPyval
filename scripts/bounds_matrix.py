@@ -1302,6 +1302,8 @@ FAMILY = {
     "SemiParametricRegressionModel": "semi-parametric",
     "CauseSpecificAndersenGill": "recurrent",
     "CauseSpecificMCF": "recurrent",
+    "CauseSpecificPanelCountMCF": "recurrent",
+    "CauseSpecificPanelCountRegression": "recurrent",
     "CauseSpecificNHPP": "recurrent",
     "CauseSpecificProportionalIntensity": "recurrent",
     "JelinskiMorandaModel": "recurrent",
@@ -1377,12 +1379,14 @@ NOT_PARAMETRIC = {
     "CompetingRisks": "non-parametric",
     "MultiState": "non-parametric",
     "CauseSpecificMCF": "non-parametric",
+    "CauseSpecificPanelCountMCF": "non-parametric",
     "NonParametricCounting": "non-parametric",
     "TerminalMCF": "non-parametric",
     "PanelCountMCF": "non-parametric",
     "BivariateNonParametric": "non-parametric",
     "RelativeSurvival": "non-parametric",
     "CauseSpecificAndersenGill": "semi-parametric",
+    "CauseSpecificPanelCountRegression": "semi-parametric",
     "RecurrentCoxModel": "semi-parametric",
     "PanelCountRegression": "semi-parametric",
     "FineGrayModel": "semi-parametric",
@@ -2353,6 +2357,19 @@ _cov(
     (_PARAM,),
     "bootstrap",
     "test_coverage_panel_count.py::test_regression_bootstrap_coverage",
+)
+_cov(
+    "CauseSpecificPanelCountMCF",
+    (("total_mcf_cb", "*"),),
+    "bootstrap",
+    "test_coverage_panel_count_causes.py::test_total_mcf_bootstrap_coverage",
+)
+_cov(
+    "CauseSpecificPanelCountRegression",
+    (("total_cif_cb", "*"),),
+    "bootstrap",
+    "test_coverage_panel_count_causes.py::"
+    "test_regression_total_and_contrast_bootstrap_coverage",
 )
 _cov(
     "Dabrowska",

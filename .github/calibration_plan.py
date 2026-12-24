@@ -515,6 +515,11 @@ _NAMED: tuple[Group, ...] = (
     # (process_pool), without xdist. 13, 5, 5, 3 minutes.
     Group("panel-count", (_c("test_coverage_panel_count.py"),), workers="0"),
     Group(
+        "panel-count-causes",
+        (_c("test_coverage_panel_count_causes.py"),),
+        workers="0",
+    ),
+    Group(
         "panel-multistate",
         (
             _c("test_coverage_multistate_panel.py"),
