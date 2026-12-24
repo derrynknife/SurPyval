@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### The Bayesian grid where a prior cuts the posterior off (24 Dec 2026, #2235)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where a parameter's own prior has an end (`Uniform`) with mass at it, the grid's last cell ends there, its point in the cell's middle, and the last two points carry an end correction. It needs the cut's place only (`BoundPriors.cuts`), so the grid stays even and no larger. | proposed | An even sum counts a whole cell wherever the end falls in it: a predictive `ff` was 0.43% out, and most fits with such an end never reached the grid's accuracy and were refused (163 of 238 random ones; 2 are now). Gauss-Legendre points between the ends would need a grid of another layout for the quantiles and the draws. | done |
+| A prior narrower than four of the likelihood's standard deviations sets the grid's scale on its axis. | proposed | Its whole width could fall inside one cell: refused, or `nan` with no warning. | done |
+| Not covered: a uniform prior on a quantity (`prior.on_quantities`), and the renewal fits' own grid. | gap | The cut is a curve there, not a value of a parameter: a small `ff` was up to 0.16% out. | gap |
+
 ### Failures before 0 of a zero-inflated model with a negative offset (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |

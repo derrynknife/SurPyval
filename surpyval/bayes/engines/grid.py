@@ -12,6 +12,9 @@ integrated on a fine grid, with a check of its own accuracy.
    and 97.5% points, and those of the 10% quantile). Where half their
    difference is more than ``tol`` of the 95% interval's width, refine
    both and repeat; past the budget, refuse with the numbers.
+   Where a prior cuts the posterior off (a uniform one), the cells next
+   to the cut end at it
+   (:func:`_cut_cells`).
 5. The posterior is the two grids together, every point weighted by its
    density; the integration error reported is half the largest
    difference between the two. Quantiles spread each point's mass over
@@ -516,6 +519,53 @@ def _lattice(
     return np.stack([g.ravel() for g in mesh], axis=1), np.asarray(steps)
 
 
+def _cut_cells(
+    u: npt.NDArray,
+    step: npt.NDArray,
+    centre: npt.NDArray,
+    L: npt.NDArray,
+    cuts: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """The points ``u`` of a lattice fitted to a density cut off at
+    ``cuts``, the lowest and highest value of each free parameter (``(d,
+    2)``, infinite where it has none): the points, the size of each one's
+    cell (in cells, ``(N, d)``) and its weight.
+
+    An even sum counts a whole cell for the last point inside a cut,
+    wherever the cut falls in the cell. Here that point's cell ends at the
+    cut (half a cell to one and a half), the point is put in its middle,
+    and the two last points carry the end correction of a sum over cells'
+    middles (1/24 of the change between them). ``L`` is lower triangular,
+    so where a parameter's cut lies along its own axis depends on the axes
+    before it only, and the axes' weights multiply. The first point past a
+    cut is moved so that the neighbours of the last one are as far apart
+    as its cell is wide (:func:`lattice_quantile`)."""
+    u = u.copy()
+    size = np.ones(u.shape)
+    weight = np.ones(len(u))
+    for j in np.flatnonzero(np.isfinite(cuts).any(axis=1)):
+        before = centre[j] + grid_z_of(u[:, :j]) @ L[j, :j]
+        ends = (cuts[j][None, :] - before[:, None]) / L[j, j]
+        ends = STRETCH * np.arcsinh(ends / STRETCH)
+        # (too few points between two cuts to give each its own)
+        ends[ends[:, 1] - ends[:, 0] < 5.0 * step[j]] = [-np.inf, np.inf]
+        at = u[:, j].copy()
+        for side, end in ((-1.0, ends[:, 0]), (1.0, ends[:, 1])):
+            # the cells from the point to the cut
+            t = side * (end - at) / step[j]
+            part = np.where(t >= 0, t, t + 1.0) % 1.0
+            end_term = 1.0 / (24.0 * (0.75 + 0.5 * part))
+            last, second = (t >= 0) & (t < 1), (t >= 1) & (t < 2)
+            past = (t >= -1) & (t < 0)
+            size[last, j] = part[last] + 0.5
+            weight[last] *= part[last] + 0.5 + end_term[last]
+            weight[second] *= 1.0 - end_term[second]
+            u[last, j] += side * step[j] * 0.5 * (part[last] - 0.5)
+            u[past, j] += side * step[j] * (2.0 * part[past] - 1.0)
+            weight[t < 0] = 0.0
+    return u, size, weight
+
+
 def _faces(
     z: npt.NDArray, lo: npt.NDArray, hi: npt.NDArray, step: Any
 ) -> dict[tuple[int, int], npt.NDArray]:
@@ -537,6 +587,7 @@ def run_grid(
     max_refinements: int = 3,
     tol: float | None = None,
     flat_names: list[str] | None = None,
+    cuts: npt.NDArray | None = None,
 ) -> GridResult:
     """The posterior on the self-checking grid (see the module's
     docstring).
@@ -544,6 +595,9 @@ def run_grid(
     ``summary(phi, weights, shape)`` gives the numbers to check, shape
     ``(3, s)``: the 2.5%, 50% and 97.5% points of ``s`` quantities on a
     lattice of ``shape``.
+
+    ``cuts`` are the lowest and highest value of each parameter that its
+    prior allows (``(d, 2)``, infinite where it sets none).
     """
     d = mode.size
     if d not in START_POINTS:
@@ -553,6 +607,10 @@ def run_grid(
     if tol is None:
         tol = TOLERANCE[d]
     L = np.linalg.cholesky(cov)
+    if cuts is not None:
+        # a prior narrower than the likelihood's spread is the scale
+        for j, width in enumerate(cuts[:, 1] - cuts[:, 0]):
+            L[j, j] = min(L[j, j], 0.25 * width)
     log_det_l = float(np.sum(np.log(np.diag(L))))
     lo = np.full(d, -grid_u_of(START_HALF_WIDTH))
     hi = np.full(d, grid_u_of(START_HALF_WIDTH))
@@ -572,6 +630,35 @@ def run_grid(
             lp = np.asarray(log_post(phi), dtype=float)
         lp = np.where(np.isfinite(lp), lp, -np.inf)
         return u, step, phi, lp
+
+    def fit_to_cuts(
+        u: npt.NDArray, step: npt.NDArray, phi: npt.NDArray, lp: npt.NDArray
+    ) -> tuple:
+        """The lattice fitted to the cuts: its points, their densities,
+        cells and log weights. As it is where there is no cut, or the
+        posterior has died off before it."""
+        size = np.ones(u.shape)
+        if cuts is None or not np.isfinite(cuts).any():
+            return u, phi, size, lp + _log_dz(u)
+        fitted, sizes, weight = _cut_cells(u, step, centre, L, cuts)
+        ends = (weight != 1.0) & (weight > 0)
+        if np.max(lp[ends], initial=-np.inf) - lp.max() <= np.log(EDGE):
+            return u, phi, size, lp + _log_dz(u)
+        moved = np.any(fitted != u, axis=1)
+        phi, lp = phi.copy(), np.where(weight > 0, lp, -np.inf)
+        phi[moved] = centre + grid_z_of(fitted[moved]) @ L.T
+        inside = moved & (weight > 0)
+        if inside.any():
+            with np.errstate(all="ignore"):
+                new = np.asarray(log_post(phi[inside]), dtype=float)
+            lp[inside] = np.where(np.isfinite(new), new, -np.inf)
+        with np.errstate(divide="ignore"):
+            return (
+                fitted,
+                phi,
+                sizes,
+                lp + _log_dz(fitted) + np.log(weight),
+            )
 
     # Widen until every face is below EDGE of the peak.
     widened = 0
@@ -626,10 +713,9 @@ def run_grid(
     refinements = 0
     checks: dict = {}
     while True:
-        ua, step, phia, lpa = u, step, phi, lp
+        ua, phia, size_a, la = fit_to_cuts(u, step, phi, lp)
         ub, _, phib, lpb = evaluate(True)
-        la = lpa + _log_dz(ua)
-        lb = lpb + _log_dz(ub)
+        ub, phib, size_b, lb = fit_to_cuts(ub, step, phib, lpb)
         wa = np.exp(la - logsumexp(la))
         wb = np.exp(lb - logsumexp(lb))
         one = (1,) + tuple(int(v) for v in m)
@@ -667,7 +753,7 @@ def run_grid(
     log_z = float(logsumexp(l_all) - np.log(2.0) + log_cell)
     log_w = l_all - logsumexp(l_all)
     # each point's cell on the unconstrained scale (for draws)
-    dz = np.cosh(u_all / STRETCH)
+    dz = np.cosh(u_all / STRETCH) * np.vstack([size_a, size_b])
     cells = L[None, :, :] * (dz * step[None, :])[:, None, :]
     return GridResult(
         phi=phi_all,
