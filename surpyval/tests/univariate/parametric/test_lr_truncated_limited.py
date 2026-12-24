@@ -235,7 +235,10 @@ def test_a_weibull_whose_share_is_estimated_next_to_1(seed):
     )
     model = quietly(surv.Weibull.fit, x, c=c, tl=entry, lfp=True)
     assert _held_deviance("Weibull", data, model, 0.003) < 1.0
-    with pytest.warns(RuntimeWarning, match="has no .* end .*short of the"):
+    # (the second wording where the fit stops short of the maximum, as the
+    # one of the second seed does on a processor without AVX-512)
+    open_side = "has no .* end .*short of the|no value out to the edge is"
+    with pytest.warns(RuntimeWarning, match=open_side):
         ends = model.param_cb("beta", alpha_ci=0.2, method="lr")
     assert ends[0] == 0.0 and np.isfinite(ends[1])
 
@@ -329,12 +332,13 @@ def _held_mu_deviance(data, model, mu):
 
 @pytest.mark.parametrize("seed", [41027, 41035])
 def test_the_way_back_from_a_fit_far_out(seed):
-    # From mu = -21 and -27 to the ordinary models the best share of immune
+    # From mu = -20 or so to the ordinary models the best share of immune
     # units grows by powers of ten. Searches from the fit's own share gave a
     # deviance of 31 to 53 for 0.03 on the way, and the side was open
     data = x, c, entry = _pareto_tailed(seed)
     model = quietly(surv.LogNormal.fit, x, c=c, tl=entry, lfp=True)
-    assert model.params[0] < -20
+    # (where on the level ridge the fit stops depends on the processor)
+    assert _log_parts("LogNormal", entry, model.params)[1] < np.log(1e-6)
     lower, upper = quietly(model.param_cb, "mu", alpha_ci=0.2, method="lr")
     assert lower == -np.inf and np.isfinite(upper)
     # (the package's own likelihood at such a fit is off by up to 0.004)
