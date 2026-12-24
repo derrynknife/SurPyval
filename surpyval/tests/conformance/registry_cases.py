@@ -82,10 +82,12 @@ from surpyval.tests.conformance.registry_fixtures import (
     destructive_data,
     discrete_cr_data,
     discrete_reg_data,
+    entry_grouped_cr_data,
     equivalence_data,
     exact_event_data,
     frailty_recurrent_data,
     genf_data,
+    grouped_cr_data,
     grouped_reg_data,
     growth_data,
     joint_causes_data,
@@ -4944,6 +4946,63 @@ def _discrete_time_causes():
     return out
 
 
+def _causes_frailty():
+    """The competing-risks regression with a frailty shared by a group's
+    units, on every cause; and with delayed entry, whose likelihood is
+    conditional on the groups' survival to it."""
+    fitter = sp.CompetingRisksFrailty
+
+    def from_df(d, formula=False):
+        df = pd.DataFrame({k: d[k] for k in ("x", "e", "n", "groups")})
+        df["z0"] = d["Z"][:, 0]
+        tl = {}
+        if "tl" in d:
+            df["tl"] = d["tl"]
+            tl = {"tl_col": "tl"}
+        covariates = {"formula": "z0"} if formula else {"Z_cols": ["z0"]}
+        return fitter.fit_from_df(
+            df, "x", "e", "groups", n_col="n", **covariates, **tl
+        )
+
+    plain = Case(
+        name="CompetingRisksFrailty",
+        fitters=("surpyval.CompetingRisksFrailty",),
+        model_class="surpyval.CompetingRisksFrailty",
+        interface=CAUSES_REGRESSION,
+        data=grouped_cr_data,
+        fit=_fit(fitter),
+        # (qf(p, Z) is checked in the model's own tests, as
+        # ParametricCompetingRisksRegression's)
+        functions=("sf", "ff", "Hf", "hf", "df"),
+        event_functions=("cif",),
+        events=("a", "b"),
+        x=X_CR,
+        Z=Z_CR,
+        rows=("x", "Z", "e", "n", "groups"),
+        labels=("groups",),
+        covariates="Z",
+        paths={
+            "fit_from_df": from_df,
+            "formula": functools.partial(from_df, formula=True),
+        },
+        draw=None,
+        coefficients=lambda m: m.beta,
+        intercept=True,
+    )
+    return [
+        plain,
+        replace(
+            plain,
+            name="CompetingRisksFrailty[entry]",
+            fitters=(),
+            data=entry_grouped_cr_data,
+            rows=(*plain.rows, "tl"),
+            times=("x", "tl"),
+            paths={"fit_from_df": from_df},
+        ),
+    ]
+
+
 def _discrete_time():
     """The discrete-time hazard regression: lives in whole counts with
     covariates, a regression of times (DECISIONS.md, 30 Nov 2026), so in
@@ -5077,6 +5136,7 @@ CASES: list[Case] = (
     + _discrete_time()
     + _discrete_baselines()
     + _discrete_time_causes()
+    + _causes_frailty()
 )
 
 # Fits whose optimum moves by more than 1e-4 (relative) when the data are
@@ -8010,6 +8070,35 @@ _OWN_BOUNDS["DiscreteTimeCompetingRisks[logit,constant]"] = (
 )
 
 
+# The competing-risks shared frailty: each cause's incidence and the
+# all-cause functions, by the delta method, the profile likelihood ratio
+# (which integrates the incidence at every step: two times) and the cluster
+# bootstrap, and each parameter.
+_CAUSES_FRAILTY_BOUNDS = tuple(
+    Bound(
+        method,
+        kind="param" if method == "param_cb" else "function",
+        on=on,
+        per_cause=on == ("cif",),
+        kwargs={"method": how, **(_BOOT if how == "bootstrap" else {})},
+        wald=how == "wald",
+        nan_ok=method == "param_cb",
+        rtol=1e-8 if how != "lr" else 1e-3,
+        slow=how != "wald",
+        label=f"{label}[{how}]",
+        **({"query": (2.0, 10.0)} if method == "cb" and how == "lr" else {}),
+    )
+    for method, on, label in (
+        ("cb", ("cif",), "cif"),
+        ("cb", ("sf", "ff", "Hf"), "cb"),
+        ("param_cb", (), "param_cb"),
+    )
+    for how in ("wald", "lr", "bootstrap")
+)
+_OWN_BOUNDS["CompetingRisksFrailty"] = _CAUSES_FRAILTY_BOUNDS
+_OWN_BOUNDS["CompetingRisksFrailty[entry]"] = _CAUSES_FRAILTY_BOUNDS
+
+
 def _induced_bounds(case):
     """The bounds on the failure probability induced by a path linear in
     its parameters (#1729): on its F(t), ``induced_ff``; the power path's
@@ -8234,6 +8323,7 @@ def _starve(case):
     if cls in (
         "CompetingRisksProportionalHazards",
         "ParametricCompetingRisksRegression",
+        "CompetingRisksFrailty",
     ):
         return lambda d: fit(_no_event_level(d))
     if name == "Logistic":

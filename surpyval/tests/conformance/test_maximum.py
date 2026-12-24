@@ -738,6 +738,32 @@ def _search_frailty(model, data):
     return [search]
 
 
+def _search_causes_frailty(model, data):
+    """The competing-risks shared-frailty likelihood in the canonical
+    space, the frailty variance inside its space on these data."""
+    from surpyval.univariate.regression.frailty.frailty_fitter import (
+        AUTOGRAD_OPS,
+    )
+
+    if data is None:
+        return None
+    assert model.theta > 0
+    lik = model._lik
+    where = [
+        (part.coef.start + j, int(col))
+        for part in lik.parts
+        for j, col in enumerate(part.kept)
+    ]
+    return [
+        _canonical(
+            lambda v: lik.neg_ll(anp.array(v), AUTOGRAD_OPS),
+            model.params,
+            model._declared_bounds(),
+            float(np.sum(lik.n)),
+        ).in_covariate_units(where, lik.Z)
+    ]
+
+
 def _search_cox(model, data):
     """The partial likelihood's score and information (``model.jac``, of
     the centred fit) at the coefficients; aliased ones left out."""
@@ -1636,6 +1662,7 @@ SEARCHES: dict[str, Callable] = {
     "PromotionTimeCureModel": _search_regression,
     "ZeroInflatedModel": _search_regression,
     "FrailtyModel": _search_frailty,
+    "CompetingRisksFrailty": _search_causes_frailty,
     "CoxFrailtyModel": _search_cox_frailty,
     "CoxMixedEffectsModel": _search_cox_mixed_effects,
     "SemiParametricRegressionModel": _search_cox,
