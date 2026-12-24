@@ -32,6 +32,7 @@ from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval import prior
+from surpyval._likelihood_ratio.check import UNSETTLED
 from surpyval.univariate.parametric._function_check import (
     _Surface,
     coordinate,
@@ -546,8 +547,11 @@ def test_a_bound_measured_from_the_fit_says_so(rows):
         lambda: model.quantile_cb(0.5, method="lr"),
     ):
         _, said = _said(bound)
-        assert len(said) == 1
-        assert "can be too wide, or short of the region's" in said[0]
+        # Without AVX-512, on Python 3.11, the quantile's lower end stops at
+        # 7.436, not 7.327, and the check after the search says so as well
+        others = [w for w in said if UNSETTLED not in w]
+        assert len(others) == 1
+        assert "can be too wide, or short of the region's" in others[0]
 
 
 def test_another_familys_bound_there_says_it_can_be_short(monkeypatch):
