@@ -709,3 +709,21 @@ def test_issue_2043_a_window_without_its_digits_is_not_in_the_region():
     # (a point of the region, and one outside it)
     assert search._holds(at(13.35, 2.07, 0.593))
     assert not search._holds(at(1.0, 1.0, 0.5))
+
+
+@pytest.mark.parametrize("dist", [sp.Exponential, sp.Weibull])
+def test_issue_2043_a_share_the_data_say_nothing_of(dist):
+    # Every life right truncated: the share cancels, and the fit leaves it at
+    # its start, 0.6. A quantile past that is infinite there, and at a share
+    # of 1 just as likely: its lower end is that of the plain model.
+    x = 10 * np.random.default_rng([0, 12]).weibull(1.8, 400)
+    x = x[x < 12.0][:40]
+    model, plain = (dist.fit(x, tr=12.0, lfp=lfp) for lfp in (True, False))
+    assert model.neg_ll() == pytest.approx(plain.neg_ll(), abs=1e-6)
+    assert model.qf(0.7) == np.inf
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = np.ravel(model.quantile_cb(0.7, method="lr"))
+        known = np.ravel(plain.quantile_cb(0.7, method="lr"))
+    assert got[0] == pytest.approx(known[0], rel=1e-5)
+    assert got[1] == np.inf
