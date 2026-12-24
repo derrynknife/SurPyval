@@ -204,7 +204,7 @@ class TVCFitMixin:
     ``fit(x, Z, c, n, t, ...)`` method that accepts truncation ``t`` as a
     ``[tl, tr]`` matrix."""
 
-    @penalty_argument("_fit_tvc_penalised")
+    @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,
         i: npt.ArrayLike,
@@ -340,6 +340,7 @@ class TVCFitMixin:
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit the model to time-varying covariates in start-stop format (as
@@ -368,7 +369,7 @@ class TVCFitMixin:
         ----------
         i, xl, xr, c, Z, n : array_like
             As for :meth:`fit_tvc`.
-        penalizer, l1_ratio, standardise, tol
+        penalizer, l1_ratio, standardise, tol, penalty_groups
             As for ``fit_penalised``.
         w : None
             Weights are refused here: give them to ``fit_penalised`` on
@@ -449,6 +450,7 @@ class TVCFitMixin:
             standardise,
             tol,
             units=units,
+            penalty_groups=penalty_groups,
         )
         mark_tvc_fit(model, given)
         _count_subjects(model, first, counts, n_arr)
@@ -472,6 +474,7 @@ class TVCFitMixin:
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         :meth:`fit_tvc_timeline` with a ridge, lasso or elastic-net
@@ -483,7 +486,7 @@ class TVCFitMixin:
         ----------
         i, x, Z, c, n : array_like
             As for :meth:`fit_tvc_timeline`.
-        penalizer, l1_ratio, standardise, tol, w
+        penalizer, l1_ratio, standardise, tol, penalty_groups, w
             As for :meth:`fit_tvc_penalised`.
 
         Returns
@@ -506,9 +509,10 @@ class TVCFitMixin:
             standardise=standardise,
             tol=tol,
             w=w,
+            penalty_groups=penalty_groups,
         )
 
-    @penalty_argument("_fit_tvc_timeline_penalised")
+    @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
     def fit_tvc_timeline(
         self,
         i: npt.ArrayLike,

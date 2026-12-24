@@ -39,6 +39,16 @@ Design decisions made while working on the open issues, with the reason for each
 | A maximum likelihood fit of `ChangePoint` with `tau` given looks at a coarse grid of the base curve's shapes and of `ratio`, each at its best amplitude (`best_on_grid`), and is run again from the best of them where that is more likely by 1e-6 than the fit. | proposed | The search starts from no change, and the likelihood can have two peaks. On 846 simulated samples 20 fits move, each to a greater likelihood (12 of them from minus infinity or nan), and 17 samples refused as showing no growth have a fit; 659 fits are the same to the last bit. With the amplitude in closed form the grid takes 10 to 20 ms. A fit that is not beaten by the grid keeps every bit; a higher peak that the grid does not show is still missed, by 0.2 or more in log-likelihood on some samples. | done |
 | A search of an intensity model's likelihood that ends at a likelihood of 0, or more than 1e-6 below its own start, is run again from the start itself (`NHPPFitter`). | proposed | The search starts from the least-squares curve, which can level off before the last failures: they cannot happen under it, the likelihood is 0 all around, and that curve was returned. It can also lead away from the higher peak that the grid found: that peak was lost again on 10 of 1,740 fits of a review. A search that ends no lower than its start does not take this path. | done |
 
+### The group penalty: `penalty_groups=` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `penalty_groups=` is an argument beside `penalizer`: one label per column, or a dict of columns. A group is weighted by `sqrt(p_g)`; a group of one column goes to the lasso's own solver, so existing fits are bit-identical. | proposed | Not a new fitter. | done, to be confirmed |
+| `standardise=True` orthonormalises the group (the penalty is on `sd(Z_g beta_g)`), not each column; linearly dependent columns in a group are refused. | proposed | The answer must not depend on the reference level of a categorical covariate. | done, to be confirmed |
+| `l1_ratio=0` (the default) with groups is refused, not switched to 1. | proposed | A ridge sets no group to 0. | done, to be confirmed |
+| The effective degrees of freedom include the curvature of the group's norm. `stability_selection` refuses groups. | proposed | Its bound counts single columns. | done |
+| The sparse group lasso is not built. | proposed | It needs a second mixing argument. | gap |
+
 ### Andersen-Gill with a frailty: `RecurrentCoxFrailty` (24 Dec 2026)
 
 | Decision | By | Reason | Status |

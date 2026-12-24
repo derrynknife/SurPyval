@@ -381,7 +381,11 @@ Fine-Gray, frailty, distributional or recurrent regression (and `fit_tvc`,
 The `fit_penalised`, `fit_tvc_penalised`, `fit_tvc_timeline_penalised` and
 `fit_firth` methods warn until 0.31. A penalised model has no standard
 errors or bounds; `penalty_path(CoxPH.fit, x, Z, ...)` picks the penalty by
-AIC/BIC (`adaptive=True` for the adaptive lasso). Many covariates:
+AIC/BIC (`adaptive=True` for the adaptive lasso). Dummy columns of one
+categorical covariate in or out together (the group lasso; Cox and the
+parametric PH, AFT and PO families): `penalizer=0.1, l1_ratio=1,
+penalty_groups={"site": ["site_B", "site_C"]}` (DataFrame `Z`) or one label
+per column. Many covariates:
 `sure_screening(CoxPH.fit, x, Z, c=c)` keeps the strongest by marginal
 partial likelihood; `stability_selection(CoxPH.fit, x, Z, c=c, q=5,
 cutoff=0.75, random_state=1)` gives selection frequencies over halves and a
