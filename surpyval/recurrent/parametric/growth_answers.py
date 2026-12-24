@@ -20,7 +20,7 @@ from surpyval.utils.linalg import (
     delta_method_se,
     log_transformed_cb,
 )
-from surpyval.utils.validation import BOUNDS, check_option
+from surpyval.utils.validation import BOUNDS, check_option, warn_past_tested
 
 # The bound on a falling function of f that a bound on f gives.
 _OPPOSITE = {"two-sided": "two-sided", "lower": "upper", "upper": "lower"}
@@ -236,6 +236,7 @@ class GrowthAnswersMixin:
         self._require_finite_total("remaining_faults_cb")
         self._check_inference()
         method = self._bound_kind("remaining_faults_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         shape = np.shape(x)
         flat = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
 
@@ -255,14 +256,14 @@ class GrowthAnswersMixin:
                 n_boot,
                 random_state,
             )
-            return cb.reshape(shape + cb.shape[1:])
+            return cb.reshape(shape + cb.shape[1:])[()]
 
         def left(params: np.ndarray) -> np.ndarray:
             return faults_left(flat, params)
 
         se = delta_method_se(left, self._mle, self.covariance(), True)
         cb = log_transformed_cb(left(self._mle), se, alpha_ci, bound)
-        return cb.reshape(shape + cb.shape[1:])
+        return cb.reshape(shape + cb.shape[1:])[()]
 
     # -- the events of a stretch --------------------------------------------
 
@@ -364,6 +365,7 @@ class GrowthAnswersMixin:
         check_option("bound", bound, BOUNDS)
         self._check_inference()
         method = self._bound_kind("expected_events_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         lo, hi = self._stretch(start, end)
         cb = self._gained_cb(
             lo.reshape(-1),
@@ -585,6 +587,7 @@ class GrowthAnswersMixin:
         check_option("bound", bound, BOUNDS)
         self._check_inference()
         method = self._bound_kind("next_failure_sf_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         values = self._ahead(x)
         now = self._ages(age)
         flat = np.atleast_1d(values).reshape(-1)
@@ -781,6 +784,7 @@ class GrowthAnswersMixin:
         >>> model.time_to_intensity_cb(0.5).round(2)
         array([ 8.53, 20.99])
         """
+        check_alpha_ci(alpha_ci)
         level = self._positive(target, "target")
         self.time_to_intensity(level)
         return self._inverted(
@@ -842,6 +846,7 @@ class GrowthAnswersMixin:
         check_option("bound", bound, BOUNDS)
         self._check_inference()
         method = self._bound_kind(name, method, ("wald",))
+        warn_past_tested(alpha_ci, method, depth=1)
         if method != "wald":
             return self._time_other_cb(
                 level, mission, alpha_ci, bound, method, n_boot, random_state
@@ -1040,6 +1045,7 @@ class GrowthAnswersMixin:
         >>> model.time_to_reliability_cb(0.9, 0.5).round(2)
         array([10.31, 26.76])
         """
+        check_alpha_ci(alpha_ci)
         level, mission = self._mission(target, x)
         self.time_to_reliability(target, x)
         return self._inverted(

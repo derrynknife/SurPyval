@@ -7,6 +7,7 @@ seen.
 
 import json
 import pickle
+import warnings
 
 import numpy as np
 import pytest
@@ -514,3 +515,348 @@ def test_models_round_trip_through_json_and_pickle(family, structure):
             restored.standard_errors(), model.standard_errors()
         )
         np.testing.assert_allclose(restored.cb(pts), model.cb(pts))
+
+
+# -- near a singular correlation matrix (#1931) -------------------------------
+STANDARD = [sp.Normal.from_params([0.0, 1.0])] * 3
+
+
+def _nearly_equal_series(gap, size, seed):
+    """Normal scores of three series, the first two with correlation
+    ``1 - gap``, the third with 0.5 to the first."""
+    e = np.random.default_rng(seed).standard_normal((size, 3))
+    second = (1 - gap) * e[:, 0] + np.sqrt(gap * (2 - gap)) * e[:, 1]
+    third = 0.5 * e[:, 0] + np.sqrt(0.75) * e[:, 2]
+    return np.column_stack([e[:, 0], second, third])
+
+
+def _exact_errors(R, size):
+    """The standard errors of a Gaussian copula's correlations with known
+    margins, from the normal's information in its correlation matrix."""
+    P = np.linalg.inv(R)
+    slopes = []
+    for i, j in ((0, 1), (0, 2), (1, 2)):
+        E = np.zeros((3, 3))
+        E[i, j] = E[j, i] = 1.0
+        slopes.append(P @ E)
+    information = [[np.trace(a @ b) for b in slopes] for a in slopes]
+    return np.sqrt(np.diag(np.linalg.inv(np.array(information) * size / 2)))
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("gap", [1e-5, 3e-7, 1e-8])
+def test_1931_a_maximum_near_a_singular_matrix_is_one(gap):
+    """A correlation within 1e-6 of 1 was reported as "no finite maximum"
+    however well the data identify it, and its standard errors were up to
+    16 times too small."""
+    z = _nearly_equal_series(gap, 1000, 1931)
+    model = Gaussian.fit(z, margins=STANDARD)
+    assert model.maximum == "verified"
+    # n (1 - r^2) is close to the residual sum of squares of the pair
+    r = np.corrcoef(z[:, 0], z[:, 1])[0, 1]
+    assert (1 - model.params[0]) == pytest.approx(1 - r, rel=0.1)
+    # (observed against expected information: a few per cent)
+    np.testing.assert_allclose(
+        model.standard_errors(),
+        _exact_errors(model.correlation, 1000),
+        rtol=0.12,
+    )
+
+
+def test_1931_a_point_off_the_maximum_is_not_one():
+    z = _nearly_equal_series(1e-7, 1000, 1931)
+    model = Gaussian.fit(z, margins=STANDARD)
+    copula = model.copula
+    dims = _dims(copula, STANDARD, model.data)
+    to_unbounded, to_bounded = copula._bounds_transforms()
+    phi = to_unbounded(model.params)
+    assert copula._has_maximum(model.params, dims, model.data.n, 3)
+    for k in range(3):
+        off = phi.copy()
+        off[k] += 0.2 / np.sqrt(1000)  # a fifth of a standard error
+        assert not copula._has_maximum(to_bounded(off), dims, model.data.n, 3)
+
+
+def test_1931_a_search_that_flattens_short_of_the_maximum_goes_on():
+    """Nelder-Mead ended, by its tolerances, 13 log-likelihood units below
+    the correlations the data were drawn with."""
+    copula = for_axes("StudentT", 3, "unstructured")
+    rng = np.random.default_rng(22)
+    nu = float(np.exp(rng.uniform(np.log(3), np.log(30))))
+    truth = copula._bounds_transforms()[1](
+        np.append(rng.uniform(-10, 10, 3), np.log(nu))
+    )
+    L = np.linalg.cholesky(copula.correlation(*truth))
+    z = rng.standard_normal((1500, 3)) @ L.T
+    z = z / np.sqrt(rng.chisquare(nu, 1500) / nu)[:, None]
+    x = sp.Normal.qf(student_t.cdf(z, nu), 0.0, 1.0)
+    model = copula.fit(x, margins=STANDARD)
+    assert model.maximum == "verified"
+    dims = _dims(copula, STANDARD, model.data)
+    assert model.neg_ll() <= copula.neg_ll(truth, dims, model.data.n)
+
+
+@pytest.mark.parametrize("family", [Gaussian, StudentT])
+def test_1931_no_standard_errors_without_a_maximum(family):
+    """One series fixed by the other two: the fit says there is no finite
+    maximum, and its standard errors and Wald bounds are refused, saying
+    why, where a linear algebra error was raised."""
+    z = np.random.default_rng(1931).standard_normal((60, 3))
+    z[:, 2] = 0.6 * z[:, 0] + 0.8 * z[:, 1]
+    meaningless = "correlations, nu" if family is StudentT else "correlations"
+    with pytest.warns(
+        UserWarning, match=f"reported {meaningless} and the dependence"
+    ):
+        model = family.fit(z, margins=STANDARD)
+    assert model.maximum == "no finite maximum"
+    for call in (
+        model.standard_errors,
+        model.covariance,
+        lambda: model.param_cb("rho_0_1"),
+        lambda: model.cb([[0.0, 0.0, 0.0]]),
+    ):
+        with pytest.raises(ValueError, match="singular correlation matrix"):
+            call()
+    assert "covariance" not in model.to_dict()
+
+
+def _in_one_order(z):
+    """Whether every row orders series 0 and 1 the same way."""
+    return np.all(np.diff(z[np.argsort(z[:, 0]), 1]) > 0)
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_1931_a_concordant_pair_is_judged_by_its_likelihood(seed):
+    """So near a correlation of 1, the rows of a small sample are all in
+    one order (Kendall's tau of 1), which was taken for a series fixed by
+    another however well the rows identify the correlation."""
+    z = _nearly_equal_series(1e-9, 40, seed)
+    assert _in_one_order(z)
+    model = Gaussian.fit(z, margins=STANDARD)
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(
+        model.standard_errors(), _exact_errors(model.correlation, 40), rtol=0.5
+    )
+
+
+def _fixed_by_another(f):
+    """Three series, the third the function ``f`` of the first."""
+    z = np.random.default_rng(0).normal(size=(80, 2))
+    a = np.exp(2 + 0.5 * z[:, 0])
+    b = np.exp(1 + 0.4 * (0.5 * z[:, 0] + 0.8 * z[:, 1]))
+    return np.column_stack([a, b, f(a)])
+
+
+@pytest.mark.parametrize(
+    "f",
+    [lambda a: 3 * a, lambda a: a**1.7, lambda a: a + 5, lambda a: 1 / a],
+    ids=["multiple", "power", "shift", "reciprocal"],
+)
+def test_1931_a_series_fixed_by_another_still_says_so(f):
+    with pytest.warns(UserWarning, match="are perfectly (con|dis)cordant"):
+        model = Gaussian.fit(_fixed_by_another(f), margins=[sp.Weibull] * 3)
+    assert model.maximum == "no finite maximum"
+
+
+def test_1931_an_unverified_joint_fit_does_not_overrule_dependence(
+    monkeypatch,
+):
+    """A joint fit of the reciprocal ended (after 40 s) unverified at a
+    smallest eigenvalue of 3e-7, a maximum in the correlations with the
+    margins held: the margins go on mapping one series onto the other."""
+    copula = for_axes("Gaussian", 3, "unstructured")
+    theta = np.array([0.4, -(1 - 2e-7), -0.4])
+    monkeypatch.setattr(
+        EllipticalCopulaND,
+        "_fit_joint",
+        lambda self, margins, models, data, init: (theta, models, False),
+    )
+    monkeypatch.setattr(EllipticalCopulaND, "_has_maximum", lambda *args: True)
+    x = _fixed_by_another(lambda a: 1 / a)
+    with pytest.warns(UserWarning, match="are perfectly discordant"):
+        model = copula.fit(x, margins=[sp.Weibull] * 3, how="MLE")
+    assert model.maximum == "no finite maximum"
+
+
+def test_1931_no_singular_matrix_is_blamed_for_nu():
+    """Scores with no spread in their radius have lighter tails than any
+    t: the fit has no finite ``nu``, and its standard errors are not
+    refused for the nearly singular matrix."""
+    z = _nearly_equal_series(1e-7, 200, 1931)
+    L = np.linalg.cholesky(np.corrcoef(z.T))
+    e = np.linalg.solve(L, z.T).T
+    z = np.sqrt(3) * (e / np.linalg.norm(e, axis=1)[:, None]) @ L.T
+    with pytest.warns(UserWarning, match="nu grows without bound"):
+        model = StudentT.fit(z, margins=STANDARD)
+    assert model.maximum == "no finite maximum"
+    assert not model.copula._runs_to_singular(
+        model.params, model.margins, model.data
+    )
+
+
+@pytest.mark.parametrize("margin", [sp.Weibull, sp.LogNormal])
+@pytest.mark.parametrize(
+    "f",
+    [
+        lambda a: a + 0.001,
+        lambda a: a + 0.01,
+        lambda a: a * (1 + 1e-4 * a),
+        lambda a: np.sqrt(a**2 + 0.01),
+    ],
+    ids=["shift-0.001", "shift-0.01", "square", "root"],
+)
+def test_1931_fitted_margins_that_nearly_map_one_series_onto_another(
+    f, margin
+):
+    """The likelihood has a maximum, set only by how nearly the fitted
+    margins make the exact map: it is not to be reported without a word."""
+    with pytest.warns(UserWarning, match="Series 0 and 2 are in the same"):
+        model = Gaussian.fit(_fixed_by_another(f), margins=[margin] * 3)
+    assert model.maximum == "verified"
+    assert np.all(model.standard_errors() > 0)
+
+
+def test_1931_the_order_is_warned_of_where_a_margin_is_fitted():
+    z = _nearly_equal_series(1e-9, 40, 1)
+    known, fitted = STANDARD[0], sp.Normal
+    # (of the pair: the third series' margin says nothing of it)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Gaussian.fit(z, margins=[known, known, fitted])
+    with pytest.warns(UserWarning, match="Series 0 and 1 are in the same"):
+        model = Gaussian.fit(z, margins=[fitted, fitted, known])
+    assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize("shift", [1e-4, 1e-3, 1e-2, 0.1])
+def test_1931_a_t_fit_of_a_series_and_its_shift_says_so_once(shift):
+    """Whatever the fit reports -- a maximum, no finite ``nu`` or a run to
+    the singular matrix -- it says once that the two series are in one
+    order."""
+    x = _fixed_by_another(lambda a: a + shift)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        StudentT.fit(x, margins=[sp.Weibull] * 3)
+    said = [
+        w
+        for w in caught
+        if "perfectly concordant" in str(w.message)
+        or "in the same order" in str(w.message)
+    ]
+    assert len(said) == 1
+
+
+def test_1931_the_order_is_said_beside_no_finite_nu(monkeypatch):
+    x = _fixed_by_another(lambda a: a + 0.01)
+    monkeypatch.setattr(
+        EllipticalCopulaND,
+        "_warn_if_no_maximum",
+        lambda self, *args: self.student,
+    )
+    with pytest.warns(UserWarning, match="Series 0 and 2 are in the same"):
+        model = StudentT.fit(x, margins=[sp.Weibull] * 3)
+    assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("nu", [0.1, 1.0, 3.0])
+@pytest.mark.parametrize("far", [1e-3, 1e-9, 1e-15, 1e-20])
+def test_issue_2043_an_interval_beside_a_far_value(nu, far):
+    # The interval's ends less a conditional mean of 1e14 and more were one
+    # number: at nu = 1 and 1e-15 the row was 0.76 off, and from 1e-17 at
+    # the floor of the logs. Given the others, the first series is a t of
+    # nu + 2, whose density over the interval is integrated here.
+    mp = pytest.importorskip("mpmath")
+    R = np.array([[1, 0.6, 0.3], [0.6, 1, 0.5], [0.3, 0.5, 1]])
+    copula = for_axes("StudentT", 3, "unstructured")
+    params = [0.6, 0.3, 0.5, nu]
+    whole = _far_row(copula, params, [2, 0, 0], [0.5, far, 0.5], 0.4, 0.45)
+    alone = _far_row(copula, params, [1, 0, 0], [0.0, far, 0.5], 0.0, 0.0)
+    with mp.workdps(500):  # (the interval is 1e-196 of its scale)
+        z = [mp.mpf(float(student_t.ppf(far, nu))), mp.mpf(0)]
+        if abs(z[0]) > 1e8:  # (its power law, scipy's own is good to 1e153)
+            c = mp.gamma((nu + 1) / mp.mpf(2)) / mp.gamma(nu / mp.mpf(2))
+            c *= mp.mpf(nu) ** (mp.mpf(nu) / 2) / mp.sqrt(mp.pi) / nu
+            z[0] = -((c / mp.mpf(far)) ** (1 / mp.mpf(nu)))
+        inv = np.linalg.inv(R[1:, 1:])
+        b = R[0, 1:] @ inv
+        q = sum(z[i] * z[j] * inv[i, j] for i in (0, 1) for j in (0, 1))
+        df = mp.mpf(nu) + 2
+        scale = mp.sqrt((1 - b @ R[1:, 0]) * (nu + q) / df)
+        lo, hi = (
+            (mp.mpf(float(student_t.ppf(p, nu))) - b[0] * z[0]) / scale
+            for p in (0.4, 0.45)
+        )
+        top = mp.gamma((df + 1) / 2) / mp.gamma(df / 2) / mp.sqrt(df * mp.pi)
+        mass = (hi - lo) * mp.quad(
+            lambda s: (1 + (lo + s * (hi - lo)) ** 2 / df) ** (-(df + 1) / 2),
+            [0, 1],
+        )
+        expected = float(mp.log(top * mass))
+    assert whole - alone == pytest.approx(expected, abs=1e-8)
+
+
+@pytest.mark.parametrize("interval", [(0.05, 0.9), (0.4, 0.45)])
+@pytest.mark.parametrize("seen", [0.5, 1e-6])
+def test_issue_2043_an_interval_beside_a_far_censored_series(interval, seen):
+    # A series censored at a quantile of -1e149 says nothing, and the
+    # interval beside it keeps its width: it was taken as next to nothing,
+    # -24.28 for 0. The third series is seen, at its median or at -1e59.
+    copula = for_axes("StudentT", 3, "unstructured")
+    params = [0.6, 0.3, 0.5, 0.1]
+    far, nothing = (
+        _far_row(copula, params, [2, 1, 0], [0.5, u, seen], *interval)
+        for u in (1e-15, 0.0)
+    )
+    assert far == pytest.approx(nothing, abs=1e-6)
+
+
+def _far_row(copula, params, c, u, lo, hi):
+    """The log-likelihood of one row from its probabilities."""
+    ends = [(lo, hi) if code == 2 else (v, v) for code, v in zip(c, u)]
+    dims = [
+        {
+            "c": np.array([code]),
+            "u": np.array([v]),
+            "ulo": np.array([a]),
+            "uhi": np.array([b]),
+            "logf": np.zeros(1),
+            "ul": np.zeros(1),
+            "ur": np.ones(1),
+            "has_trunc": False,
+        }
+        for code, v, (a, b) in zip(c, u, ends)
+    ]
+    return float(copula._rows_loglik(params, dims)[0])
+
+
+@pytest.mark.parametrize("name", ["Gaussian", "StudentT"])
+@pytest.mark.parametrize("censored", [False, True])
+def test_a_matrix_with_no_inverse_has_an_infinite_neg_ll(
+    name, censored, monkeypatch
+):
+    """Far out in the search the correlation matrix rounds to a singular
+    one that can still have a Cholesky factor, its last pivot rounding
+    (which matrices, the processor decides): numpy's "Singular matrix" was
+    raised in place of an infinite negative log-likelihood."""
+    copula = for_axes(name, 3, "unstructured")
+    nu = [5.0] if name == "StudentT" else []
+    rng = np.random.default_rng(0)
+    c = np.zeros((20, 3), dtype=int)
+    c[:5, 2] = int(censored)
+    data = MultivariateSurpyvalData(rng.normal(size=(20, 3)), c=c)
+    dims = _dims(copula, [sp.Normal.from_params([0.0, 1.0])] * 3, data)
+    for rhos in (
+        [0.9640275800758169, 0.2913126124515909, 0.535107223975249],
+        [0.9999999999999966, 0.8853516482022624, 0.8853516867750492],
+    ):
+        with np.errstate(all="ignore"):
+            copula.neg_ll(rhos + nu, dims, data.n)
+    # The first two series the same: singular on every processor
+    same = [1.0, 0.5, 0.5] + nu
+    with pytest.raises(np.linalg.LinAlgError):
+        np.linalg.inv(copula.correlation(*same))
+    monkeypatch.setattr(
+        type(copula), "_cholesky", lambda self, params: np.eye(3)
+    )
+    assert copula.neg_ll(same, dims, data.n) == np.inf

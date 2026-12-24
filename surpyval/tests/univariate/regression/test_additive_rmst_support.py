@@ -26,8 +26,10 @@ from scipy.integrate import quad
 
 import surpyval as sp
 from surpyval._bootstrap import percentile_interval
+from surpyval._likelihood_ratio import engine
 from surpyval.tests._helpers import lift_weibull_ah_lr_gap, quietly
 from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.regression import _bootstrap, _prediction
 
 UNDEFINED = "is negative on part of [0, tau]"
@@ -183,8 +185,14 @@ def test_rmst_diff_with_one_row_outside():
         assert np.isnan(res[key]), key
     assert np.isnan(res["rmst_b"]) and res["rmst_a"] == inside
     assert len(said) == 1
+    # Both rows have one. Here the hazard is negative before 0 alone, but
+    # for 0.6% of the parameters' draws, which is no part of the mean ...
     res, said = _said(lambda: model.rmst_diff(5.0, [1.0, 1.5], [1.0, 1.2]))
     assert np.isfinite(res["se"]) and said == []
+    # ... and here it is negative at 0 for 26% and 19% of them
+    res, said = _said(lambda: model.rmst_diff(5.0, [0.0, 1.8], [0.0, 2.2]))
+    assert np.isfinite(res["se"]) and len(said) == 1
+    assert said[0].startswith("rmst_diff: at 2 of the 2 covariate rows")
 
 
 # -- where the hazard is negative --------------------------------------------
@@ -511,12 +519,52 @@ def test_a_row_refused_past_half_has_a_restricted_mean():
 # -- the likelihood-ratio searches (#1971) -----------------------------------
 
 
-def test_the_solvers_error_does_not_come_out(monkeypatch):
+def _let_nan_stop_a_search(monkeypatch):
+    """A line out from the estimate on which the likelihood is ``nan``
+    stops the search with the root finder's error, as it did before #2078
+    (it is left out now, and the search goes on with the others). For a
+    model of the test's own: one keeps the bounds it has found."""
+    root, crossing = engine.brentq, EstimateAtOneHalf._lr_crossing
+    met = []
+
+    def solve(*args, **kwargs):
+        try:
+            return root(*args, **kwargs)
+        except ValueError as err:
+            met.append(err)
+            raise
+
+    def stopped(*args):
+        met.clear()
+        found = crossing(*args)
+        if met:
+            raise met[0]
+        return found
+
+    monkeypatch.setattr(engine, "brentq", solve)
+    monkeypatch.setattr(
+        EstimateAtOneHalf, "_lr_crossing", staticmethod(stopped)
+    )
+
+
+def test_a_line_that_meets_nan_does_not_stop_the_search(monkeypatch):
     # LogNormalAH's centred fit ends on the boundary of the support, and
-    # the root finder of a search met a nan likelihood. (It refuses these
-    # bounds now: the search is every baseline's.)
+    # the root finder of a search met a nan likelihood: the bound was nan.
+    # The search goes on without that line (#2078), and says that what it
+    # finds is short. (The model refuses these bounds: the search is every
+    # baseline's.)
     lift_weibull_ah_lr_gap(monkeypatch)
-    model, row = _fit("LogNormalAH", True), [0.0, 1.0]
+    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
+    got, said = _said(lambda: model.cb(8.0, row, method="lr"))
+    assert np.all(np.isfinite(got)) and len(said) == 1
+    assert "not confirmed as the region's extreme" in said[0]
+
+
+def test_the_solvers_error_does_not_come_out(monkeypatch):
+    # The same fit, with the search that stopped there
+    lift_weibull_ah_lr_gap(monkeypatch)
+    _let_nan_stop_a_search(monkeypatch)
+    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
     # x = 2 is outside the support at the estimate: nan, not searched
     got, said = _said(lambda: model.cb(2.0, row, method="lr"))
     assert np.all(np.isnan(got)) and len(said) == 1
@@ -537,7 +585,8 @@ def test_the_solvers_error_does_not_come_out(monkeypatch):
 
 def test_a_search_that_stops_leaves_the_others_as_they_are(monkeypatch):
     lift_weibull_ah_lr_gap(monkeypatch)
-    model, row = _fit("LogNormalAH", True), [0.0, 1.0]
+    _let_nan_stop_a_search(monkeypatch)
+    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
     got = quietly(model.cb, [2.0, 5.0, 8.0], row, method="lr")
     assert np.all(np.isnan(got[[0, 2]]))
     np.testing.assert_array_equal(

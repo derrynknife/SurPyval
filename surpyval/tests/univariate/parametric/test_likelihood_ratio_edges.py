@@ -785,8 +785,11 @@ def test_lr_band_of_the_uniform_follows_the_support_edge():
     assert lo < hi == model.params[0] == 2.411
 
 
+@pytest.mark.parametrize("searched", [False, True])
 @pytest.mark.parametrize("alpha", [0.01, 0.05, 0.2])
-def test_lr_band_of_the_uniform_is_the_extreme_of_its_triangle(alpha):
+def test_lr_band_of_the_uniform_is_the_extreme_of_its_triangle(
+    alpha, searched
+):
     # On exact data the likelihood is (b - a)^-n for a <= min(x) = m and
     # b >= max(x) = M, so the region is the triangle {a <= m, b >= M,
     # b - a <= W}, W = (M - m) exp(crit / 2n). The sf is a ratio of
@@ -795,9 +798,13 @@ def test_lr_band_of_the_uniform_is_the_extreme_of_its_triangle(alpha):
     # corners. The bands stopped inside it by up to 3e-9; taken onto the
     # region's boundary they are its extremes to rounding at 95% and
     # 80%, and at 99% to the 1e-11 the parameters' bounds, which make the
-    # searches' box, are solved to.
+    # searches' box, are solved to. On exact data the bounds now come from
+    # the triangle itself; a truncation window far outside it leaves the
+    # region as it is, and is searched.
     model = fresh_conformance_fit("Uniform")
     d = CASE_BY_NAME["Uniform"].data()
+    if searched:
+        model = surv.Uniform.fit(d["x"], n=d["n"], tl=-1e3, tr=1e3)
     assert np.all(d["c"] == 0)
     n = int(np.sum(d["n"]))
     m, M = float(np.min(d["x"])), float(np.max(d["x"]))
@@ -882,6 +889,26 @@ def test_lr_bounds_after_restoring_with_the_data():
         restored.param_cb("beta", method="lr"),
         model.param_cb("beta", method="lr"),
     )
+
+
+@pytest.mark.parametrize("kind", ["plain", "offset"])
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        lambda m: m.cb([18.0, 22.0], method="lr"),
+        lambda m: m.cb([22.0], on="Hf", bound="upper", method="lr"),
+        lambda m: m.param_cb("beta", method="lr"),
+        lambda m: m.quantile_cb(0.2, method="lr"),
+        lambda m: m.mean_cb(method="lr"),
+    ],
+    ids=["cb", "one-sided cb", "param_cb", "quantile_cb", "mean_cb"],
+)
+def test_any_lr_bound_can_be_the_first_asked_of_a_restored_fit(bounds, kind):
+    # Each asks for the data itself: the one asked first has to
+    x = 15 + 10 * np.random.default_rng(4).weibull(2.0, 14)
+    model = W.fit(x, offset=kind == "offset")
+    restored = surv.from_dict(model.to_dict(with_data=True))
+    np.testing.assert_allclose(bounds(restored), bounds(model), rtol=1e-6)
 
 
 def test_652_lr_hf_band_far_in_the_tail_contains_the_estimate():
@@ -1103,7 +1130,7 @@ def test_an_expo_weibull_bound_reaches_its_power_law_limit():
     fit, theirs, crit = _limit_and_crit(searches, 0.05, "two-sided")
     assert fit.model.dist.name == "Beta4"
     np.testing.assert_array_equal(fit.model.params[1:3], [1.0, 0.0])
-    fns = fit.model._lr_plain_fns("qf", [0.2])
+    fns = theirs.model._lr_plain_fns("qf", [0.2])
     limit = theirs._summary_cb_lr_at(fns, crit, "two-sided", "qf")
     assert found[0, 1] == limit[0, 1]
 

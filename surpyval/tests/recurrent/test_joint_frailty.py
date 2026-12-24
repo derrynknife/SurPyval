@@ -18,6 +18,7 @@ from surpyval.recurrent import (
     ProportionalIntensityNHPP,
 )
 from surpyval.recurrent.joint_frailty import log_frailty_integral
+from surpyval.tests._helpers import fresh_conformance_fit
 
 
 def _truth():
@@ -1177,6 +1178,124 @@ def test_lr_bound_on_the_edge_of_the_space_is_the_edge(flat_alpha):
     assert got[1] == pytest.approx(0.6489965790, rel=1e-8)
 
 
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+@pytest.mark.parametrize(
+    "theta, alpha",
+    [
+        (0.3, 1.5),
+        (0.3, 80.0),
+        (2.0, -1.0),
+        (1e-5, 1.5),
+        (1e-9, 1.5),
+        (0, 1.5),
+        (1e-8, 40.0),
+        (1e-8, 1000.0),
+        (1e-9, -1000.0),
+        (1e-13, 1000.0),
+        (1e-13, 10000.0),
+        (0, 1000.0),
+    ],
+)
+def test_lr_gradient_is_the_likelihoods(flat_alpha, family, theta, alpha):
+    # #1837: the searches take the likelihood's own gradient. At theta = 0,
+    # the end of its range, and just above it, the slope in theta is into
+    # the range (autograd reads 0 there, and 24,652 at 1e-18). How near 0
+    # is near depends on alpha: with one step of 1e-6 for every alpha the
+    # slope was 11% off, or of the wrong sign, at 1000.
+    from surpyval.recurrent.joint_frailty import (
+        _Likelihood,
+        _LikelihoodGradient,
+    )
+
+    fit = flat_alpha._lik
+    lik = _Likelihood(fit.units, fit.Z, family)
+    at = np.array(flat_alpha.params)
+    at[4], at[5] = theta, alpha
+    got = _LikelihoodGradient(lik)(at)
+    for j, value in enumerate(at):
+        size = max(abs(value), 0.1)
+        h = 1e-4 * size
+        if j == 4:
+            # (the likelihood changes with alpha^2 theta)
+            h = 1e-4 * max(theta, 0.1 / max(1.0, alpha**2))
+        steps = np.arange(3) * h if j == 4 and theta < h else [-h, 0, h]
+        f = []
+        for by in steps:
+            there = at.copy()
+            there[j] += by
+            f.append(float(lik(there)))
+        want = (
+            (4 * f[1] - f[2] - 3 * f[0]) / (2 * h)
+            if steps[0] == 0
+            else (f[2] - f[0]) / (2 * h)
+        )
+        assert got[j] == pytest.approx(
+            want, rel=1e-5, abs=1e-4 / size
+        ), flat_alpha.parameter_names[j]
+
+
+def test_only_a_verified_fit_is_searched_by_the_gradient(flat_alpha):
+    # A fit of 20 units "unverified" at a terminal shape of 5862: its 80%
+    # lower end is 1.4938 by differences, as in 0.34 (139 s), and came out
+    # as 0, with a warning, by the gradient.
+    import pickle
+
+    assert flat_alpha.maximum == "verified"
+    assert flat_alpha._region().neg_ll_grad is not None
+    other = pickle.loads(pickle.dumps(flat_alpha))
+    other.maximum, other._lr_region = "unverified", None
+    assert other._region().neg_ll_grad is None
+
+
+def test_lr_bound_far_out_on_alpha_stays_open():
+    # The review of #1837: with a step in theta that did not follow alpha
+    # (above), alpha's upper end here was 1,016,928. Its profile levels off
+    # at 3.737, below the critical value, 3.750.
+    r = np.random.default_rng(0)
+    x, i, c, terminal = [], [], [], []
+    for unit in range(40):
+        v = np.exp(1.5 * r.normal())
+        life = 8 * (r.exponential() / v) ** 0.5
+        end = min(life, 6.0)
+        events = np.sort(r.uniform(0, end, r.poisson(0.4 * end)))
+        x += [*events, end]
+        i += [unit] * (len(events) + 1)
+        c += [0] * len(events) + [1]
+        terminal += [0] * len(events) + [int(life <= 6)]
+    model = JointFrailty.fit(x=x, i=i, c=c, terminal=terminal)
+    assert model.maximum == "verified"
+    with pytest.warns(RuntimeWarning, match="'alpha' has no upper end"):
+        upper = model.param_cb(
+            "alpha", alpha_ci=0.0264, bound="upper", method="lr"
+        )
+    assert upper.tolist() == [np.inf]
+
+
+def test_lr_bound_takes_the_gradient(flat_alpha):
+    # #1837: with differences in place of the gradient this bound took
+    # 7,730 likelihoods, and ended at the same number.
+    region = flat_alpha._region()
+    asked = {"neg_ll": 0, "neg_ll_grad": 0}
+    kept = {name: getattr(region, name) for name in asked}
+
+    def counted(name):
+        def count(theta):
+            asked[name] += 1
+            return kept[name](theta)
+
+        return count
+
+    try:
+        for name in asked:
+            setattr(region, name, counted(name))
+        got = flat_alpha.param_cb("terminal_shape", bound="lower", method="lr")
+    finally:
+        for name in asked:
+            setattr(region, name, kept[name])
+    assert got == pytest.approx([0.83104097320], rel=1e-8)
+    assert 0 < asked["neg_ll_grad"] < asked["neg_ll"] < 1500
+
+
 def test_frailty_tests(fitted):
     tests = fitted.frailty_tests()
     assert list(tests.index) == ["theta = 0", "alpha = 0"]
@@ -1483,15 +1602,15 @@ def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "kwargs",
+    "steps, kwargs",
     [
-        {"method": "lr", "bound": "upper"},
-        {"method": "bootstrap", "n_boot": 3, "random_state": 1},
+        (4, {"method": "lr", "bound": "upper"}),
+        (5, {"method": "bootstrap", "n_boot": 3, "random_state": 1}),
     ],
     ids=["lr", "bootstrap"],
 )
 def test_a_bound_that_meets_a_mode_not_found_says_so_once(
-    conformance_fit, monkeypatch, kwargs
+    conformance_fit, monkeypatch, steps, kwargs
 ):
     # param_cb says it once, at its end, however many evaluations of the
     # profile or the refits met one (#1985's review)
@@ -1501,7 +1620,7 @@ def test_a_bound_that_meets_a_mode_not_found_says_so_once(
 
     # (a copy: the searches keep the values they compute on the model)
     model = pickle.loads(pickle.dumps(conformance_fit))
-    monkeypatch.setattr(jf, "_MODE_STEPS", 5)
+    monkeypatch.setattr(jf, "_MODE_STEPS", steps)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model.param_cb("recurrent: coef_0", **kwargs)
@@ -1509,6 +1628,68 @@ def test_a_bound_that_meets_a_mode_not_found_says_so_once(
         w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
     ]
     assert len(said) == 1
+
+
+def test_a_trial_step_outside_the_level_is_not_said(
+    conformance_fit, monkeypatch
+):
+    # The modes that 5 steps do not find are at trial steps of a deviance of
+    # 8.7 and more, where the level allows 2.7: the bound does not rest on
+    # them, and is the same. (The warning named parameters that read as the
+    # bound's own: 0.34 against dev, a cif_cb.)
+    import pickle
+
+    from surpyval.recurrent import joint_frailty as jf
+
+    model = pickle.loads(pickle.dumps(conformance_fit))
+    monkeypatch.setattr(jf, "_MODE_STEPS", 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        upper = model.param_cb("recurrent: coef_0", method="lr", bound="upper")
+    assert upper == pytest.approx([0.9032382779], rel=1e-8)
+
+
+@pytest.mark.parametrize(
+    "shift, value, said",
+    [
+        # inside the level, its likelihood imprecise
+        ({}, "likelihood", True),
+        # outside it
+        ({"recurrent: coef_0": 5.0}, "likelihood", False),
+        # no likelihood, among the parameters the level allows, and far out
+        ({}, "nan", True),
+        ({"terminal_shape": 1e54}, "nan", False),
+        # a function of the parameters, not a likelihood
+        ({}, "function", True),
+    ],
+)
+def test_what_a_search_says_of_its_frailty_integrals(
+    conformance_fit, shift, value, said
+):
+    from surpyval.recurrent import joint_frailty as jf
+
+    region = conformance_fit._region()
+    region._lr_neg_ll(region.params)
+    at = np.array(region.params)
+    for name, by in shift.items():
+        at[list(conformance_fit.parameter_names).index(name)] += by
+
+    def imprecise(params):
+        jf._not_found(1, (1.0, 1.0, 1.0), 1.0, 1.0, resolved=False)
+        if value == "function":
+            return np.array([1.0])
+        return (
+            np.nan if value == "nan" else float(conformance_fit._lik(params))
+        )
+
+    heard = []
+    token = jf._NOT_FOUND.set(heard)
+    try:
+        with jf._said_of_the_region(region, 0.05, "two-sided"):
+            jf._at_trial(imprecise, at)
+    finally:
+        jf._NOT_FOUND.reset(token)
+    assert bool(heard) is said
 
 
 def test_a_divergent_unit_is_nan_alone():
@@ -1595,3 +1776,24 @@ def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
     assert np.isnan(both[1])
     want = _mp_log_integral(0.0, 1.0, 4.79e-8, 109.5, 0.069, "gamma")
     assert both[0] == pytest.approx(want, abs=1e-10)
+
+
+def test_2043_an_unconfirmed_bound_names_the_bootstrap(monkeypatch):
+    # The warning named no method to check the bound with. (The check after
+    # each search is made to fail, which leaves its bound unconfirmed.)
+    from surpyval._likelihood_ratio import check
+
+    def fails(*args):
+        raise check.Unchecked
+
+    model = fresh_conformance_fit("JointFrailty")
+    monkeypatch.setattr(check, "check_side", fails)
+    for bound in (
+        lambda: model.param_cb("theta", method="lr", bound="upper"),
+        lambda: model.sf_cb([3.0], [0.0], method="lr", bound="upper"),
+    ):
+        with pytest.warns(RuntimeWarning, match="not confirmed") as rec:
+            bound()
+        assert len(rec) == 1
+        said = str(rec[0].message)
+        assert said.endswith("Check it with method='bootstrap'.")

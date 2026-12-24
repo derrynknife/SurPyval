@@ -42,7 +42,11 @@ from autograd import grad, value_and_grad
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 
-from surpyval.bayes.likelihood import model_parameter_names
+from surpyval.bayes.likelihood import (
+    FEW_DIGITS,
+    TINY,
+    model_parameter_names,
+)
 from surpyval.bayes.transforms import Transform
 from surpyval.utils.surpyval_data import SurpyvalData
 
@@ -187,7 +191,11 @@ class LeanLikelihood:
         if not self._has_r:
             return 0.0
         xs = self._censored(self._x_r, gamma)
-        if self.lfp:
+        if self.zi and np.any(self._x_r < 0):
+            # (the mass at 0 is still ahead of a unit seen before 0)
+            F = self.dist.ff(xs, *dp)
+            terms = anp.log1p(-(f0 * (self._x_r >= 0) + (p - f0) * F))
+        elif self.lfp:
             terms = anp.log((1 - p) + (p - f0) * self.dist.sf(xs, *dp))
         elif self.zi:
             terms = anp.log1p(-f0) + self.dist.log_sf(xs, *dp)
@@ -200,7 +208,8 @@ class LeanLikelihood:
             return 0.0
         xs = self._censored(self._x_l, gamma)
         if self.zi:
-            terms = anp.log(f0 + (p - f0) * self.dist.ff(xs, *dp))
+            mass = f0 * (self._x_l >= 0)
+            terms = anp.log(mass + (p - f0) * self.dist.ff(xs, *dp))
         elif self.lfp:
             terms = self.dist.log_ff(xs, *dp) + anp.log(p)
         else:
@@ -310,7 +319,80 @@ class LeanLikelihood:
             + (p - f0) * anp.where(lo_eval, dist.ff(l_safe, *dp), 0.0),
             0.0,
         )
-        return _sum(anp.log(anp.maximum(upper - lower, 0.0)), w.n)
+        window = anp.maximum(upper - lower, 0.0)
+        few = getval(window) < np.maximum(FEW_DIGITS * getval(upper), TINY)
+        if not few.any():
+            return _sum(anp.log(window), w.n)
+        out = _sum(anp.log(anp.where(few, 1.0, window)), w.n)
+        # these from the logs, right in both tails: the share that fails in
+        # the window, beside the units failed at 0 and those that never fail
+        share = p - f0
+        at_0 = ~(w.xl > 0) & (~w.hi_finite | (w.xr >= 0))
+        for idx, log_f in self._log_windows(
+            np.flatnonzero(few), l_safe, r_safe, lo_eval, w.hi_finite, dp
+        ):
+            rest = f0 * at_0[idx] + (1 - p) * ~w.hi_finite[idx]
+            none = getval(rest) == 0
+            for some, alone in ((none, True), (~none, False)):
+                k = np.flatnonzero(some)
+                if not k.size:
+                    continue
+                if alone:
+                    term = anp.log(share) + log_f[k]
+                else:
+                    term = anp.log(rest[k] + share * anp.exp(log_f[k]))
+                out = out + _sum(term, w.n[idx[k]])
+        return out
+
+    def _log_windows(
+        self,
+        rows: npt.NDArray,
+        xl: Any,
+        xr: Any,
+        lo: npt.NDArray,
+        hi: npt.NDArray,
+        dp: list,
+    ) -> list:
+        """``log(F(xr) - F(xl))`` of the distribution alone at ``rows``, in
+        groups by the ends they have (``lo``, ``hi``) and the tail they are
+        in: ``(rows, values)`` of each, so that no gradient passes through
+        a form that is not used."""
+        dist = self.dist
+        tail = np.zeros(lo.shape, dtype=bool)
+        both = rows[lo[rows]]
+        if both.size:
+            at = dist.log_sf(getval(xl)[both], *[getval(v) for v in dp])
+            tail[both] = at < np.log(0.5)
+        out = []
+        for up, low, high in (
+            (True, True, True),
+            (True, True, False),
+            (False, True, True),
+            (False, True, False),
+            (False, False, True),
+        ):
+            idx = rows[
+                (tail[rows] == up) & (lo[rows] == low) & (hi[rows] == high)
+            ]
+            if not idx.size:
+                continue
+            log_f = dist.log_sf if up else dist.log_ff
+            if low:
+                log_l = log_f(xl[idx], *dp)
+            if high:
+                log_r = log_f(xr[idx], *dp)
+            if up and high:
+                value = log_l + _log1mexp(anp.maximum(log_l - log_r, 0.0))
+            elif up:
+                value = log_l
+            elif low and high:
+                value = log_r + _log1mexp(anp.maximum(log_r - log_l, 0.0))
+            elif low:
+                value = _log1mexp(anp.maximum(-log_l, 0.0))
+            else:
+                value = log_r
+            out.append((idx, value))
+        return out
 
     def __call__(self, params: Any) -> Any:
         dp, gamma, p, f0 = self._split(params)
@@ -412,16 +494,28 @@ def _single_log_density(p: Any, t: Transform) -> Callable[[Any], Any] | None:
 def _distribution_prior_gradient(p: Any, t: Transform) -> Callable:
     """The derivative in ``phi`` of a ``DistributionPrior``'s log density:
     the model's ``log_df`` at ``theta - gamma`` plus the log-Jacobian
-    (the constants, ``log(p - f0)`` and a truncation's mass, have none)."""
+    (the constants, ``log(p - f0)`` and a truncation's mass, have none).
+    A model with a hazard ratio ``hr`` has the density ``hr f0 S0 **
+    (hr - 1)``, with ``f0`` and ``S0`` those of the model without it, its
+    limited-failure proportion and zero inflation included."""
     model = p.model
     params = [float(v) for v in np.atleast_1d(model.params)]
     gamma = float(getattr(model, "gamma", 0.0) or 0.0)
+    hr = float(getattr(model, "hr", 1.0))
+    lfp_p = float(getattr(model, "lfp_p", 1.0))
+    zero = float(getattr(model, "f0", 0.0))
 
     def log_density(phi: Any) -> Any:
         theta = _to_theta(t, phi)
-        return model.dist.log_df(theta - gamma, *params) + _log_jacobian(
-            t, phi
-        )
+        out = model.dist.log_df(theta - gamma, *params) + _log_jacobian(t, phi)
+        if hr == 1:
+            return out
+        log_s = model.dist.log_sf(theta - gamma, *params)
+        if lfp_p != 1 or zero != 0:
+            # (before 0 the mass there is among the survivors)
+            ahead = 1 - lfp_p + zero * (getval(theta) < 0)
+            log_s = anp.log(ahead + (lfp_p - zero) * anp.exp(log_s))
+        return out + (hr - 1) * log_s
 
     return log_density
 
@@ -725,16 +819,22 @@ def _quantity(dist: Any, spec: tuple, theta: dict) -> Any:
     if kind == "param":
         return theta[spec[1]]
     if kind == "q":
-        u = (spec[1] - f0) / (lfp - f0)
+        early = 0.0
+        if getval(f0) > 0 and getval(gamma) < 0:
+            early = (lfp - f0) * dist.ff(-gamma, *dp)
+        mass = f0 if spec[1] >= getval(early) else 0.0
+        u = (spec[1] - mass) / (lfp - f0)
         return gamma + dist.qf(u, *dp)
     s0 = getattr(dist, "support", (-np.inf, np.inf))[0]
     below = float(spec[1] - getval(gamma)) < s0
     if kind == "R":
         sf = 1.0 if below else dist.sf(spec[1] - gamma, *dp)
+        if spec[1] < 0:
+            return 1 - (lfp - f0) * (1 - sf)
         return 1 - lfp + (lfp - f0) * sf
     if kind == "F":
         ff = 0.0 if below else dist.ff(spec[1] - gamma, *dp)
-        return f0 + (lfp - f0) * ff
+        return f0 * (spec[1] >= 0) + (lfp - f0) * ff
     if kind == "mean":
         return gamma + lfp * dist.mean(*dp)
     raise ValueError(f"Unknown quantity {spec!r}.")

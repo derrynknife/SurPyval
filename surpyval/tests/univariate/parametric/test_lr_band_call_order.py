@@ -10,6 +10,7 @@ of a two-sided band is the one-sided band at half its level, the other
 side asked for or not.
 """
 
+import functools
 import warnings
 
 import numpy as np
@@ -49,43 +50,71 @@ def _band(model, x, Z, alpha, bound="two-sided", on="sf"):
         )
 
 
-@pytest.mark.parametrize("name, alpha", CASES)
-def test_a_band_is_the_same_whatever_was_asked_before(name, alpha):
+each_case = pytest.mark.parametrize("name, alpha", CASES)
+
+
+def _asked(name):
+    """The case, its five times and a function that gives their rows."""
     case = CASE_BY_NAME[name]
     data = case.data()
     x = np.quantile(data["x"], [0.1, 0.3, 0.5, 0.7, 0.9])
     Z = data.get("Z")
     Z = None if Z is None else np.repeat(Z[:1], x.size, axis=0)
 
-    def rows(i):
+    def rows(i=slice(None)):
         return None if Z is None else Z[i]
 
-    first = _band(_fit(case), x, Z, alpha)
+    return case, x, rows
 
-    # each point alone, on a fresh fit
+
+@functools.lru_cache(maxsize=None)
+def _first(name, alpha):
+    """The band computed first on a fresh fit, which each test below asks
+    for again. (Each asks one thing: with all of them in one test,
+    ExpoWeibull at 1e-10 took up to 39 minutes on a runner, where a test
+    is stopped after 40.)"""
+    case, x, rows = _asked(name)
+    return _band(_fit(case), x, rows(), alpha)
+
+
+@each_case
+def test_a_band_is_its_points_each_alone_on_a_fresh_fit(name, alpha):
+    case, x, rows = _asked(name)
     alone = np.vstack(
         [
             _band(_fit(case), x[i : i + 1], rows(slice(i, i + 1)), alpha)
             for i in range(x.size)
         ]
     )
-    np.testing.assert_array_equal(alone, first)
+    np.testing.assert_array_equal(alone, _first(name, alpha))
 
-    # in reverse order
+
+@each_case
+def test_a_band_is_the_same_in_reverse_order(name, alpha):
+    case, x, rows = _asked(name)
     back = _band(_fit(case), x[::-1], rows(slice(None, None, -1)), alpha)
-    np.testing.assert_array_equal(back[::-1], first)
+    np.testing.assert_array_equal(back[::-1], _first(name, alpha))
 
-    # after one side alone at the two-sided band's level (alpha / 2), so
-    # that the band's search has that side cached and searches the other
-    # side by itself
-    for k, side in enumerate(("lower", "upper")):
-        model = _fit(case)
-        alone = _band(model, x, Z, alpha / 2, bound=side)
-        np.testing.assert_array_equal(alone, first[:, k])
-        np.testing.assert_array_equal(_band(model, x, Z, alpha), first)
 
-    # after other calls on the same fit: every parameter's interval at
-    # this level and another, and bands at other times and levels
+@each_case
+@pytest.mark.parametrize("side", ["lower", "upper"])
+def test_a_band_is_the_same_after_one_side_alone(name, alpha, side):
+    # the side at the two-sided band's level (alpha / 2), so that the
+    # band's search has that side cached and searches the other by itself
+    case, x, rows = _asked(name)
+    first = _first(name, alpha)
+    model = _fit(case)
+    alone = _band(model, x, rows(), alpha / 2, bound=side)
+    k = ["lower", "upper"].index(side)
+    np.testing.assert_array_equal(alone, first[:, k])
+    np.testing.assert_array_equal(_band(model, x, rows(), alpha), first)
+
+
+@each_case
+def test_a_band_is_the_same_after_other_calls(name, alpha):
+    # on the same fit: every parameter's interval at this level and
+    # another, and bands at other times and levels
+    case, x, rows = _asked(name)
     model = _fit(case)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -98,8 +127,10 @@ def test_a_band_is_the_same_whatever_was_asked_before(name, alpha):
             model.param_cb(name_, method="lr", alpha_ci=0.2)
     _band(model, x[::2], rows(slice(None, None, 2)), alpha)
     _band(model, x[1:] * 1.01, rows(slice(1, None)), alpha)
-    _band(model, x, Z, 0.2)
-    np.testing.assert_array_equal(_band(model, x, Z, alpha), first)
+    _band(model, x, rows(), 0.2)
+    np.testing.assert_array_equal(
+        _band(model, x, rows(), alpha), _first(name, alpha)
+    )
 
 
 #: A LogNormalAH's 1e-10 upper bound on hf (and df) at x = 13.8103 (the

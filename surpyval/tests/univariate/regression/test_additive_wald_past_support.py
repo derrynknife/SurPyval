@@ -1,7 +1,8 @@
 """Bounds and averages of an additive hazards model that take in a negative
 failure rate, where the model is not a distribution, say so: the Wald
-``cb``, ``quantile_cb`` and ``rmst_cb`` (#1987) and the curves of
-``direct_adjustment`` (#2007). They warn; no number moves."""
+``cb``, ``quantile_cb``, ``rmst_cb``, ``cs_cb``, ``rmst``, ``rmst_diff`` and
+``cb_tvc`` (#1987), whose numbers do not move, and the curves of
+``direct_adjustment``, which are ``nan`` there (#2007)."""
 
 import warnings
 
@@ -21,6 +22,7 @@ CALLS = {
     },
     "quantile_cb": lambda m, Z, **k: m.quantile_cb(0.5, Z, **k),
     "rmst_cb": lambda m, Z, **k: m.rmst_cb(X, Z, **k),
+    "cs_cb": lambda m, Z, **k: m.cs_cb(X, 1.0, Z, **k),
 }
 
 
@@ -69,7 +71,8 @@ def test_a_wald_bound_that_can_reach_a_negative_hazard_warns(centred, name):
     assert "method='bootstrap'" in said
 
 
-@pytest.mark.parametrize("name", CALLS)
+# (rmst_cb asks from 0 on, not from -inf: test_additive_small_findings)
+@pytest.mark.parametrize("name", [k for k in CALLS if k != "rmst_cb"])
 @pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
 def test_it_counts_the_rows_at_the_level_asked(centred, name, bound):
     # rows from a protective one to a harmful one
@@ -158,7 +161,9 @@ def test_an_ordinary_row_is_silent(harmful, fitter, name):
         no_warnings(CALLS[name], harmful[fitter], row)
 
 
-@pytest.mark.parametrize("name", ["cb-sf", "cb-hf", "quantile_cb", "rmst_cb"])
+@pytest.mark.parametrize(
+    "name", ["cb-sf", "cb-hf", "quantile_cb", "rmst_cb", "cs_cb"]
+)
 def test_no_other_model_or_method_says_it(centred, name):
     Z = [0.0, 1.8]
     others = _all(
@@ -179,9 +184,191 @@ def test_the_warning_moves_no_bound(centred, name, monkeypatch):
     Z = CASE_BY_NAME["NormalAH"].data()["Z"]
     with_it = quietly(CALLS[name], centred, Z)
     monkeypatch.setattr(
-        type(centred), "_warn_wald_past_support", lambda *a: None
+        type(centred), "_warn_wald_past_support", lambda *a, **k: None
     )
     np.testing.assert_array_equal(quietly(CALLS[name], centred, Z), with_it)
+
+
+# ---------------------------------------------------------------------------
+# rmst and rmst_diff, whose interval is the Wald one alone
+# ---------------------------------------------------------------------------
+
+ROW, SAFE = [0.0, 1.8], [0.0, 4.0]
+
+
+def test_rmst_warns_as_rmst_cb_does(centred):
+    # The same rows, and the same interval as rmst_cb's; the text names
+    # calls that exist (rmst has no method=).
+    assert _q(centred, ROW, 0.05) < 0 < _q(centred, SAFE, 0.5)
+    said, out = _said(centred.rmst, X, ROW)
+    assert said.startswith("rmst: at 1 of the 1 covariate rows")
+    assert "compare it with rmst_cb(method='bootstrap')" in said
+    bound = quietly(centred.rmst_cb, X, ROW)
+    np.testing.assert_array_equal([out["lower"], out["upper"]], bound)
+    # (rows given again are counted once, and the one that is safe is not)
+    said, _ = _said(centred.rmst, X, [ROW, SAFE, ROW], alpha_ci=0.5)
+    assert said.startswith("rmst: at 1 of the 2 covariate rows")
+
+
+def test_rmst_diff_counts_the_two_rows(centred):
+    for a, b, k, n in ((ROW, SAFE, 1, 2), (SAFE, ROW, 1, 2), (ROW, ROW, 1, 1)):
+        said, _ = _said(centred.rmst_diff, X, a, b, alpha_ci=0.5)
+        assert said.startswith(f"rmst_diff: at {k} of the {n} covariate rows")
+        assert "each row's own with rmst_cb(method='bootstrap')" in said
+    no_warnings(centred.rmst_diff, X, SAFE, [0.0, 3.9], alpha_ci=0.5)
+
+
+def test_rmst_and_rmst_diff_with_no_interval_say_only_that(centred):
+    # At the estimate itself the hazard of this row is negative: the
+    # result is nan, with the one warning of that.
+    low = [0.0, 1.0]
+    for call in (
+        lambda: centred.rmst(X, low),
+        lambda: centred.rmst_diff(X, low, ROW),
+    ):
+        said, out = _said(call)
+        assert np.isnan(out["lower"]) and np.isnan(out["upper"])
+        assert "can reach" not in said
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [sp.WeibullAH, sp.ExponentialAH, sp.GammaAH],
+    ids=lambda f: f.name,
+)
+def test_rmst_and_rmst_diff_are_silent_at_ordinary_rows(harmful, fitter):
+    no_warnings(harmful[fitter].rmst, X, [1.0])
+    no_warnings(harmful[fitter].rmst_diff, X, [0.0], [1.0])
+
+
+def test_rmst_and_rmst_diff_of_another_family_are_silent():
+    model = _fit(sp.NormalPH)
+    no_warnings(model.rmst, X, ROW)
+    no_warnings(model.rmst_diff, X, ROW, SAFE)
+
+
+def test_rmst_of_a_fit_with_no_covariance_says_so_once():
+    # (the check is not asked where there is no interval, so the covariance
+    # is not worked out, and warned of, a second time)
+    model = quietly(sp.WeibullAH.fit, x=[1, 2, 3], Z=[[0], [0], [1]])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.rmst(2.0, [0.0])
+    assert np.isnan(out["lower"]) and np.isnan(out["upper"])
+    (said,) = [str(w.message) for w in caught]
+    assert "information matrix could not be evaluated" in said
+
+
+def test_the_life_at_a_row_warns_once(centred):
+    said, _ = _said(centred.at(ROW).rmst, X)
+    assert said.startswith("rmst: at 1 of the 1 covariate rows")
+
+
+def test_the_warning_moves_neither_rmst_nor_rmst_diff(centred, monkeypatch):
+    calls = [
+        lambda: centred.rmst(X, [ROW, SAFE, ROW]),
+        lambda: centred.rmst_diff(X, ROW, SAFE),
+    ]
+    with_it = [quietly(call) for call in calls]
+    monkeypatch.setattr(
+        type(centred), "_warn_wald_past_support", lambda *a, **k: None
+    )
+    for call, out in zip(calls, with_it):
+        np.testing.assert_equal(quietly(call), out)
+
+
+# -- along a covariate path --------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def protective():
+    """200 lives of a rising hazard, ``0.04 t / 50 + 0.05 z``."""
+    rng = np.random.default_rng(5)
+    z = rng.uniform(0, 1, 200)
+    b = 0.05 * z
+    x = 50 * (np.sqrt(b**2 + 0.04 * rng.exponential(size=200)) - b)
+    return quietly(sp.WeibullAH.fit, x=x, Z=z[:, None])
+
+
+def _least(model, t, z, draws=5000):
+    """The least hazard over the times ``t`` at the covariates ``z`` in
+    each of ``draws`` draws of a WeibullAH's parameters."""
+    params, _, cov = model._wald_state(False, None, "wald")
+    rng = np.random.default_rng(5)
+    a, k, beta = rng.multivariate_normal(params, cov, draws).T[..., None]
+    return np.min(k / a * (t / a) ** (k - 1) + beta * z, axis=1)
+
+
+def test_a_path_is_checked_at_the_times_each_row_is_in_force(protective):
+    # The protective row is in force from 8 on, where the hazard is above 0
+    # at every draw of the parameters, though its least over all times is
+    # not: the check of the bounds at a row would warn.
+    assert _q(protective, [-0.5], 0.05) < 0
+    t = np.linspace(8, 12, 41)
+    assert _least(protective, t, -0.5).min() > 0
+    late = dict(Z=[[0.0], [-0.5]], xl=[0.0, 8.0])
+    no_warnings(protective.cb_tvc, [12.0], **late)
+    # In force from 0.5 on it is negative at some of them. A time before the
+    # row takes effect is not counted, one after it has gone is
+    early = dict(Z=[[0.0], [-0.5], [0.0]], xl=[0.0, 0.5, 3.0])
+    assert np.mean(_least(protective, np.linspace(0.5, 3, 26), -0.5) < 0) > 0.1
+    said, out = _said(protective.cb_tvc, [0.4, 2.0, 12.0], **early)
+    assert np.isfinite(out).all()
+    assert said.startswith("cb_tvc(method='wald'): at 2 of the 3 times")
+    assert "h_0(t) + beta'Z(t) is negative" in said
+    assert "method='bootstrap'" in said
+
+
+def test_a_continuous_path_is_checked_along_its_way(protective):
+    down = sp.CovariatePath.from_points([0, 0.5, 2, 3], [0.0, -0.5, -0.5, 0.0])
+    said, _ = _said(protective.cb_tvc, [-1.0, 12.0], down)
+    assert "at 1 of the 2 times" in said
+    late = sp.CovariatePath.from_points([0, 8, 9, 20], [0.0, 0.0, -0.5, -0.5])
+    no_warnings(protective.cb_tvc, [0.2, 12.0], late)
+
+
+def test_a_path_from_a_given_age_is_checked_from_there(protective):
+    early = dict(Z=[[0.0], [-0.5], [0.0]], xl=[0.0, 0.5, 3.0])
+    said, _ = _said(protective.cb_tvc, [1.0, 12.0], given=1.0, **early)
+    assert "at 1 of the 2 times" in said
+    no_warnings(protective.cb_tvc, [2.0, 12.0], given=3.0, **early)
+
+
+@pytest.mark.parametrize("fitter", [sp.WeibullAH, sp.ExponentialAH])
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+def test_a_constant_path_warns_where_cb_does(harmful, fitter, bound):
+    model = harmful[fitter]
+    told = []
+    for z in np.linspace(-0.24, 1.0, 7):
+        row = [z]
+        path = sp.StepSchedule.constant(row)
+        calls = (
+            _all(model.cb, 12.0, row, bound=bound),
+            _all(model.cb_tvc, 12.0, path, bound=bound),
+        )
+        at_row, along = (
+            any("can reach" in str(w.message) for w in c) for c in calls
+        )
+        assert at_row == along, z
+        told.append(along)
+    assert 0 < sum(told) < len(told)
+
+
+def test_the_warning_moves_no_bound_along_a_path(protective, monkeypatch):
+    from surpyval.univariate.regression.additive_hazards import _path_support
+
+    early = dict(Z=[[0.0], [-0.5], [0.0]], xl=[0.0, 0.5, 3.0])
+    x = [np.nan, -1.0, 0.0, 2.0, np.inf]
+    with_it = quietly(protective.cb_tvc, x, **early)
+    monkeypatch.setattr(
+        _path_support, "warn_path_past_support", lambda *a, **k: None
+    )
+    np.testing.assert_array_equal(
+        with_it, quietly(protective.cb_tvc, x, **early)
+    )
+    monkeypatch.undo()
+    # (nothing to ask of a time before the support, or a missing one)
+    no_warnings(protective.cb_tvc, [np.nan, -1.0, 0.0], **early)
 
 
 # ---------------------------------------------------------------------------
@@ -189,6 +376,7 @@ def test_the_warning_moves_no_bound(centred, name, monkeypatch):
 # ---------------------------------------------------------------------------
 
 EARLY = [0.5, 1.0, 2.0]
+LATE = [60.0]
 
 
 @pytest.fixture(scope="module")
@@ -196,50 +384,81 @@ def adjusted():
     return sp.direct_adjustment(_fit(sp.WeibullAH, center=True), 0)
 
 
-def _above_1(adjusted, level, t):
-    """How many rows have a predicted survival above 1 at a time ``t``."""
-    S = adjusted._engine.row_sf(np.asarray(t, float))
-    g = adjusted.levels.index(level)
-    return int((S[g] > 1 + 1e-9).any(axis=1).sum()), S.shape[1]
+def _row_sf(adjusted, level, t):
+    """The model's own ``sf`` at each row averaged (``nan`` outside its
+    support), a column for each time."""
+    rows = adjusted._engine.rows[adjusted.levels.index(level)]
+    return quietly(adjusted.model.sf, t, rows, grid=True)
+
+
+def _without(adjusted, level, t):
+    S = _row_sf(adjusted, level, t)
+    return int(np.isnan(S).any(axis=1).sum()), S.shape[0]
 
 
 @pytest.mark.parametrize("on", ["sf", "ff", "cb"])
-def test_an_adjusted_curve_over_a_negative_hazard_warns(adjusted, on):
-    k, n = _above_1(adjusted, 0.0, EARLY)
+def test_an_adjusted_curve_over_a_negative_hazard_is_nan(adjusted, on):
+    k, n = _without(adjusted, 0.0, EARLY)
     assert 0 < k < n
-    said, out = _said(getattr(adjusted, on), EARLY, 0.0)
-    assert f"at {k} of the {n} rows averaged" in said
-    assert "above 1" in said and "WeibullPH" in said
-    if on == "sf":  # (the number is left as it was)
-        assert np.all(out > 1)
-        S = adjusted._engine.row_sf(np.array(EARLY))[0]
-        np.testing.assert_allclose(out, adjusted._omega @ S, rtol=1e-14)
+    said, out = _said(getattr(adjusted, on), EARLY + LATE, 0.0)
+    assert f"at {k} of the {n} covariate rows" in said and "WeibullPH" in said
+    assert np.isnan(out[:3]).all()
+    # (a time at which every row has a survival keeps its number)
+    late = no_warnings(getattr(adjusted, on), LATE, 0.0)
+    assert np.isfinite(late).all()
+    np.testing.assert_array_equal(out[3:], late)
+
+
+@pytest.mark.parametrize("name", ["WeibullAH", "NormalAH", "ExponentialAH"])
+@pytest.mark.parametrize("center", [False, True])
+def test_an_adjusted_curve_is_the_average_of_the_models_sf(name, center):
+    curves = sp.direct_adjustment(_fit(getattr(sp, name), center=center), 0)
+    t = np.array([0.0, 0.3, 1.0, 3.0, 6.0, 9.0, 14.0, 30.0])
+    for level in curves.levels:
+        np.testing.assert_allclose(
+            quietly(curves.sf, t, level),
+            curves._omega @ _row_sf(curves, level, t),
+            rtol=1e-12,
+        )
 
 
 def test_a_difference_counts_the_rows_of_both_levels(adjusted):
-    (a, n), (b, _) = (_above_1(adjusted, g, EARLY) for g in (0.0, 1.0))
-    said, _ = _said(adjusted.sf_diff, EARLY, 0.0, 1.0)
-    assert f"at {a + b} of the {2 * n} rows averaged" in said
+    (a, n), (b, _) = (_without(adjusted, g, EARLY) for g in (0.0, 1.0))
+    said, out = _said(adjusted.sf_diff, EARLY, 0.0, 1.0)
+    assert f"at {a + b} of the {2 * n} covariate rows" in said
+    for key in ("difference", "se", "lower", "upper", "p_value"):
+        assert np.isnan(out[key]).all()
+
+
+def test_a_difference_keeps_the_level_that_has_a_curve(adjusted):
+    t = next(
+        t
+        for t in np.linspace(0.5, 30.0, 60)
+        if _without(adjusted, 0.0, [t])[0]
+        and not _without(adjusted, 1.0, [t])[0]
+    )
+    one = no_warnings(adjusted.sf, t, 1.0)
+    for pair, key in (((0.0, 1.0), "sf_b"), ((1.0, 0.0), "sf_a")):
+        _, out = _said(adjusted.sf_diff, t, *pair)
+        assert np.isnan(out["difference"]) and out[key] == one
 
 
 def test_a_plot_warns_once(adjusted):
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots()
-    _said(adjusted.plot, EARLY, ax=ax)
+    _said(adjusted.plot, EARLY + LATE, ax=ax)
     drawn = [line.get_ydata() for line in ax.get_lines()]
     for level, y in zip(adjusted.levels, drawn):
-        np.testing.assert_array_equal(y, quietly(adjusted.sf, EARLY, level))
+        own = quietly(adjusted.sf, EARLY + LATE, level)
+        np.testing.assert_array_equal(y, own)
     plt.close(fig)
 
 
 def test_an_adjusted_curve_with_no_negative_hazard_is_silent(adjusted):
-    late = [60.0]
-    assert _above_1(adjusted, 0.0, late)[0] == 0
-    no_warnings(adjusted.sf, late, 0.0)
-    no_warnings(adjusted.cb, late, 0.0)
-    # (at 0 every cumulative hazard is 0)
-    no_warnings(adjusted.sf, 0.0, 0.0)
+    assert _without(adjusted, 0.0, LATE)[0] == 0
+    no_warnings(adjusted.sf, LATE, 0.0)
+    no_warnings(adjusted.cb, LATE, 0.0)
     ph = sp.direct_adjustment(_fit(sp.WeibullPH), 0)
     no_warnings(ph.sf, EARLY, 0.0)
     no_warnings(ph.sf_diff, EARLY, 0.0, 1.0)

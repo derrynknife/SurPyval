@@ -58,6 +58,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     option_error,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -1591,13 +1592,11 @@ class MixtureModel(
             # The truncation correction couples the components through the
             # mixture window probability, so the label-based EM does not
             # apply; maximise the observed truncated likelihood directly,
-            # warm-started from the split-fit initialisation (#254), and
-            # polish and verify its answer as the EM path does (#560).
-            self._direct_mle()
+            # and verify the answer as the EM path does (#254, #560).
             unverified = (
                 None
-                if self._polish()
-                else "L-BFGS-B's answer is not a verified maximum"
+                if self._direct_from_starts()
+                else "the search's answer is not a verified maximum"
             )
         else:
             try:
@@ -1767,6 +1766,123 @@ class MixtureModel(
             )
             return True
         return False
+
+    def _direct_from_starts(self) -> bool:
+        """Maximise a truncated mixture's likelihood from each start in
+        turn, leaving the model at the best end point; whether that is a
+        verified maximum.
+
+        L-BFGS-B, on the parameters as they are, can leave the first
+        start (:meth:`_initialise_params`) for the edge of a parameter's
+        range, where the likelihood is level: a Gamma mixture ended at a
+        shape of 5e-7, 15 below its maximum, or elsewhere as far below it
+        on another processor. So the polish, on the log scale, is also
+        run straight from that start, and from the split of
+        :meth:`_failure_split_start`, the EM path's second start (#2043).
+        With two components that last one is left out where the first two
+        agree on a verified maximum; with three they can agree on one
+        that is not the highest.
+
+        The better end is that of :meth:`_better_start`, but a verified
+        one does not replace a higher one that is not: the level edge
+        itself can pass for a maximum, and the fit would lose its warning
+        with its likelihood. An end that is on its way to that edge
+        (:meth:`_runs_off`) is not verified.
+        """
+        margin = 1e-6 * float(np.sum(self.data.n))
+        start = (self.w, self.params)
+        self._direct_mle()
+        verified = self._polish() and not self._runs_off()
+        end = (verified, float(self._neg_ll), True)
+        best = (end, self.w, self.params)
+
+        def try_from(w: npt.NDArray, params: Any) -> bool:
+            """Polish from there, keep the better end, and say whether
+            the two were the same verified maximum."""
+            nonlocal best
+            self.w, self.params = w, params
+            self._neg_ll = float(self.neg_ll_of(w, params))
+            verified = self._polish() and not self._runs_off()
+            end = (verified, float(self._neg_ll), True)
+            apart = end[1] - best[0][1]
+            agree = end[0] and best[0][0] and abs(apart) <= margin
+            if apart <= margin and self._better_start(end, best[0]):
+                best = (end, self.w, self.params)
+            return bool(agree)
+
+        agree = try_from(*start)
+        if self.m > 2 or not agree:
+            other = self._failure_split_start()
+            if other is not None and not np.allclose(other[1], start[1]):
+                try_from(*other)
+        (verified, self._neg_ll, _), self.w, self.params = best
+        return verified
+
+    def _runs_off(self) -> bool:
+        """Whether a component of a truncated mixture is on its way to a
+        limit of its parameters, or stopped on a slope nearly level:
+        almost none of it lies in the lives' windows, and the data are
+        fitted no worse, to rounding, with its parameters moved far along
+        one of the :meth:`_long_moves`.
+
+        The weights are moved with them, to hold each component's share
+        of the windows, as only that share is seen. Towards such a limit
+        (a Gamma's as its shape falls to 0) the likelihood has no
+        maximum, but it is level enough to pass the verification: the
+        gradient is 0 and the curvature rounding. So the likelihood
+        itself is asked, as ``_Judge.falling_to_0`` does for one
+        distribution. That little of a component lies in the windows says
+        nothing alone: it can be at a true maximum. Nor does a move so far
+        that a row's or a window's log probability is floored, whose
+        likelihood is not the mixture's.
+        """
+
+        def window(params: npt.NDArray) -> float:
+            return float(np.max(self._log_window_prob(params)))
+
+        def no_worse(i: int, params_i: npt.NDArray, held: float) -> bool:
+            rows = self._component_log_likelihood(params_i)
+            if min(np.min(rows), window(params_i)) <= LOG_FLOOR:
+                return False
+            params = np.array(self.params, dtype=float)
+            params[i] = params_i
+            log_w = np.log(self.w)
+            log_w[i] += held - window(params_i)
+            w = np.exp(log_w - logsumexp(log_w))
+            return bool(float(self.neg_ll_of(w, params)) <= level)
+
+        with np.errstate(all="ignore"):
+            f = float(self.neg_ll_of(self.w, self.params))
+            level = f + 1e-12 * max(abs(f), 1.0)
+            for i, params_i in enumerate(self.params):
+                held = window(params_i)
+                if held > np.log(1e-3):
+                    continue
+                for move in self._long_moves(params_i):
+                    if all(no_worse(i, moved, held) for moved in move):
+                        return True
+        return False
+
+    def _long_moves(self, params_i: npt.NDArray) -> list:
+        """The ways a component can run off, each as the parameters to
+        try, all of which must fit no worse: a positive parameter at a
+        tenth and at a thousandth, or at 10 and 1000 times its value; and
+        a location at half or twice its value with the scale by the root
+        of that. The last holds ``mu / sigma**2``, all that a truncated
+        LogNormal's or Normal's far tail depends on."""
+        moves = []
+        bounds = [tuple(b) for b in self.dist.bounds]
+        for j, b in enumerate(bounds):
+            for by in (0.1, 10.0):
+                if b == (0, None):
+                    move = [np.array(params_i, dtype=float) for _ in "12"]
+                    move[0][j] *= by
+                    move[1][j] *= by**3
+                    moves.append(move)
+        if bounds == [(None, None), (0, None)]:
+            for by in (0.5, 2.0):
+                moves.append([params_i * np.array([by, by**0.5])])
+        return moves
 
     def _direct_mle(self) -> Any:
         """Directly maximise the observed (truncation-corrected) negative
@@ -2532,6 +2648,7 @@ class MixtureModel(
         names = self.covariance_names
         if name not in names:
             raise option_error("name", name, names)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             return _mixture_bounds.lr_param_cb(self, name, alpha_ci, bound)
         if method != "wald":
@@ -2756,6 +2873,7 @@ class MixtureModel(
         method = self._bound_method("cb", method, bound)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("on", on, CB_ON)
+        warn_past_tested(alpha_ci, method)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         if t.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))
@@ -2896,6 +3014,7 @@ class MixtureModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._bound_method("quantile_cb", method, bound)
+        warn_past_tested(alpha_ci, method)
         probs = np.atleast_1d(np.asarray(p, dtype=float))
         if probs.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))

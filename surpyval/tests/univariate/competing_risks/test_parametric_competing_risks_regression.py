@@ -664,3 +664,61 @@ def test_cb_method_none_is_the_default(fitted):
         )
     with pytest.raises(ValueError, match="got 'EXACT'"):
         model.cb(10.0, [1.0, 0.5], event=1, method="EXACT")
+
+
+def test_issue_2062_qf_finds_a_quantile_no_cause_reaches_alone():
+    # Each cause's survival levels off near 0.55, the all-cause one near
+    # 0.31: the median exists only for the causes together, and a level
+    # under the all-cause plateau is still never reached.
+    rng = np.random.default_rng(1)
+    rng.exponential(size=400)
+    hazard = rng.exponential(size=400)
+    top = -np.log(0.3)
+    t = np.where(
+        hazard < top,
+        -5 * np.log(1 - np.minimum(hazard, top * 0.999999) / top),
+        60.0,
+    )
+    c = (t >= 60).astype(int)
+    e = np.where(rng.uniform(size=400) < 0.5, "a", "b").astype(object)
+    e[c == 1] = None
+    z = rng.normal(size=(400, 1))
+    model = ParametricCompetingRisksRegression.fit(
+        t, z, e=e, c=c, model=sp.PH(sp.Gompertz)
+    )
+    row = [[0.2]]
+    plateau = float(np.ravel(model.sf(np.inf, row))[0])
+    assert 0.25 < plateau < 0.5
+
+    median = float(np.ravel(model.qf(0.5, row))[0])
+    assert np.isfinite(median)
+    assert np.ravel(model.sf(median, row))[0] == pytest.approx(0.5)
+    assert np.isinf(np.ravel(model.qf(1 - plateau / 2, row))[0])
+
+
+def test_issue_2062_qf_searches_past_a_positive_infinity_only():
+    # The least time of a baseline on the whole line stays -inf, and a
+    # cause with no quantile (an additive hazard negative at time 0) still
+    # gives nan: neither is a level that the causes reach together.
+    rng = np.random.default_rng(3)
+    z = rng.normal(size=(300, 1))
+    a, b = rng.normal(10, 3, 300), rng.normal(12, 4, 300)
+    line = ParametricCompetingRisksRegression.fit(
+        np.minimum(a, b), z, np.where(a < b, "a", "b"), model=sp.AFT(sp.Normal)
+    )
+    assert np.ravel(line.qf(0.0, [[0.3]]))[0] == -np.inf
+
+    a = 10 * rng.weibull(1.8, 300) * np.exp(-0.3 * z[:, 0])
+    b = 14 * rng.weibull(1.2, 300) * np.exp(0.2 * z[:, 0])
+    row = [[-4.0]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        additive = ParametricCompetingRisksRegression.fit(
+            np.minimum(a, b),
+            z,
+            np.where(a < b, "a", "b"),
+            model=sp.ExponentialAH,
+        )
+        causes = [additive.models[k].qf(0.0, row) for k in additive.causes]
+        assert np.isnan(np.ravel(causes)).any()
+        assert np.isnan(np.ravel(additive.qf(0.0, row))[0])

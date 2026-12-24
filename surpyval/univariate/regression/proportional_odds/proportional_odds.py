@@ -118,6 +118,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 
 from .._aliasing import (
@@ -1152,6 +1153,7 @@ class ProportionalOddsModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -1319,7 +1321,9 @@ class ProportionalOddsModel(
             bool(np.isnan(np.asarray(f.params, dtype=float)[idx]))
             for f in fits.fits
         ) - len(fits.fits) * bool(np.isnan(float(self.params[idx])))
-        warn_absent({self.parameter_names[idx]: absent}, len(fits.fits))
+        warn_absent(
+            {self.parameter_names[idx]: absent}, len(fits.fits), rb.alternative
+        )
 
         def value(m: Any) -> Any:
             return [np.asarray(m.params, dtype=float)[idx]]

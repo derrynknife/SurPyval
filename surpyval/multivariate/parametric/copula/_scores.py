@@ -49,12 +49,14 @@ from .archimedean import (
     GumbelCopula,
     IndependenceCopula,
     JoeCopula,
+    _clayton_theta,
     _log1mexp,
     _log_one_minus_exp,
     _logexpm1,
 )
 from .copula import _U_CLIP, RotatedCopula
 from .elliptical import (
+    _GAUSSIAN_NU,
     GaussianCopula,
     StudentTCopula,
     _log_t_constant,
@@ -319,12 +321,18 @@ def _log_t_density(nu: float, log_t: Any) -> Any:
     ) / 2.0 * onp.logaddexp(0.0, 2.0 * log_t - onp.log(nu))
 
 
+#: The most Newton steps of ``_log_t_quantile``
+_T_NEWTON = 200
+
+
 def _log_t_quantile(nu: float, log_p: Any, lo: Any, hi: Any) -> Any:
     """``log t`` with ``log T_nu(-t) = log_p``, by Newton's method on
     ``log t`` kept within ``[lo, hi]`` (bisecting where a step leaves
-    it): the tail where ``stdtrit`` cannot reach it."""
+    it): the tail where ``stdtrit`` cannot reach it. ``nan`` where
+    ``_T_NEWTON`` steps do not find it (never seen, for scores to 1e6 and
+    ``nu`` from 0.05 to 1e8), so that it shows (#1870)."""
     s = 0.5 * (lo + hi)
-    for _ in range(200):
+    for _ in range(_T_NEWTON):
         f = _log_t_tail(nu, s) - log_p
         lo = onp.where(f > 0, s, lo)
         hi = onp.where(f > 0, hi, s)
@@ -336,7 +344,8 @@ def _log_t_quantile(nu: float, log_p: Any, lo: Any, hi: Any) -> Any:
         if onp.all(onp.abs(new - s) <= 1e-15 * onp.maximum(1.0, abs(s))):
             return new
         s = new
-    return s
+    missed = onp.abs(_log_t_tail(nu, s) - log_p) > 1e-9 * onp.abs(log_p)
+    return onp.where(missed, onp.nan, s)
 
 
 def _t_scores(z: Any, nu: float) -> tuple:
@@ -384,6 +393,8 @@ def _scaled(sa: Any, la: Any, sb: Any, lb: Any) -> tuple:
 def _student_log_pdf(x: Any, y: Any, rho: float, nu: float) -> Any:
     # the bivariate t density over its margins' densities, in t-scores
     # scaled by exp(M) so that none of their squares overflows
+    if nu > _GAUSSIAN_NU:
+        return _gaussian_log_pdf(x, y, rho)
     (sa, la), (sb, lb) = _t_scores(x, nu), _t_scores(y, nu)
     a, b, M = _scaled(sa, la, sb, lb)
     one_m = _one_minus_rho2(rho)
@@ -406,6 +417,8 @@ def _student_log_pdf(x: Any, y: Any, rho: float, nu: float) -> Any:
 def _student_h(x: Any, y: Any, rho: float, nu: float) -> Any:
     # T_{nu+1}((b - rho a) / sqrt((nu + a^2)(1 - rho^2) / (nu + 1))), its
     # argument as a sign and a log
+    if nu > _GAUSSIAN_NU:
+        return _gaussian_h(x, y, rho)
     (sa, la), (sb, lb) = _t_scores(x, nu), _t_scores(y, nu)
     a, b, M = _scaled(sa, la, sb, lb)
     s = _toward(rho)
@@ -438,6 +451,7 @@ def _clayton_log_base(a: Any, b: Any) -> Any:
 
 def _clayton_log_pdf(x: Any, y: Any, theta: float) -> Any:
     # (log u = -exp(log(-log u)), to its last digit)
+    theta = _clayton_theta(theta)
     nu_, nv_ = _log_neg_log_ndtr(x), _log_neg_log_ndtr(y)
     lu, lv = -onp.exp(nu_), -onp.exp(nv_)
     a, b = theta * onp.exp(nu_), theta * onp.exp(nv_)
@@ -452,6 +466,7 @@ def _clayton_h(x: Any, y: Any, theta: float) -> Any:
     # dC/du = (1 + w)^(-1 - 1/theta), w = u^theta (v^-theta - 1): its log
     # is exact however near 0 it is (h near 1), v^-theta - 1 from
     # log(-log v)
+    theta = _clayton_theta(theta)
     lu = log_ndtr(x)
     y = onp.asarray(y, dtype=float)
     with onp.errstate(divide="ignore"):

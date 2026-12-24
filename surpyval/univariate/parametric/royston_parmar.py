@@ -1,7 +1,7 @@
 import numpy.typing as npt
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
-from surpyval.utils.validation import check_bound_method
+from surpyval.utils.validation import check_bound_method, warn_past_tested
 
 from . import _royston_bounds
 
@@ -685,6 +685,7 @@ class RoystonParmarModel(
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         # An unknown bound (say 'both') used to be taken as 'upper' (#415).
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         asked = bound
         # ff = 1 - sf and Hf = -log(sf) decrease in sf, so their lower
         # bound is the transformed upper bound on sf, and vice versa. The
@@ -812,6 +813,7 @@ class RoystonParmarModel(
         >>> list(model.summary().index)
         ['gamma_0', 'gamma_1', 'gamma_2']
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.regression._summary import (
             coefficient_table,
         )

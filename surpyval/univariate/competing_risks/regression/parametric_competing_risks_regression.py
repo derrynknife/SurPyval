@@ -43,6 +43,7 @@ and the causes' incidences sum to the all-cause failure probability
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -59,13 +60,18 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.competing_risks._assembly import (
+    FALL_BETWEEN,
     block_diagonal,
     delta_variance,
     first_failures,
-    incidence_on_probability_scale,
+    incidence_with_failures,
+    integrand_function,
+    narrow_falls,
+    shares_evaluations,
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
+    warn_unsettled_incidence,
 )
 from surpyval.univariate.competing_risks.labels import (
     label_from_native,
@@ -79,6 +85,11 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     warn_collected,
 )
+from surpyval.univariate.regression._closed_form_qf import closed_form_times
+from surpyval.univariate.regression.kinds import (
+    ACCELERATED_LIFE,
+    ADDITIVE_HAZARD,
+)
 from surpyval.univariate.regression.parametric_regression_model import (
     ParametricRegressionModel,
 )
@@ -90,7 +101,7 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils._value_method import value_method
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import combined_maximum, estimates_only
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -108,6 +119,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     validate_cif_event,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -119,6 +131,7 @@ from ..parametric._bounds import (
     lr_curve,
     no_data_error,
     refits,
+    sure_by_ff,
 )
 from .competing_risks_proportional_hazard import _entry_or_none
 from .fine_gray import _validated
@@ -467,12 +480,11 @@ class ParametricCompetingRisksRegression(
         at the ends of the range on the log of the distance from the end,
         so that mass decades of :math:`p` from an end (where the other
         causes have ended) or a steep fall just inside one is not missed.
+        Where another cause has nearly all its failures in a short time,
+        the range is split on each side of that fall.
         The integrand is bounded by 1 and monotone, so the result is as
         accurate for a cause whose density is infinite at 0 (a Weibull
-        shape below 1) or heavy-tailed as for any other. Where the incidence
-        is tiny next to the cause's own failure probability and the other
-        causes fall steeply in between, it can be less accurate and can fall
-        slightly in ``t`` (mostly less than before; #1781).
+        shape below 1) or heavy-tailed as for any other.
 
         Parameters
         ----------
@@ -510,6 +522,9 @@ class ParametricCompetingRisksRegression(
             return np.asarray(self.ff(x, Z))
         self._check_event(event)
         t, rows = self._pairs(x, Z)
+        # (row by row in memory, as one pair's row is: a row's product with
+        # the coefficients can round differently where its values lie apart)
+        rows = np.array(rows, dtype=float, order="C")
         own = self.models[event]
         others = [self.models[k] for k in self.causes if k != event]
         # F_k for each (time, row) pair on its own, as a call with that
@@ -527,12 +542,21 @@ class ParametricCompetingRisksRegression(
         out = np.where(missing, np.nan, 0.0)
         todo = (top > 0) & ~missing
         if todo.any():
-            # Each (time, row) pair on its own, as a call with that pair
-            # alone: a vector call gives each the same value, bit for bit.
-            out[todo] = [
-                _incidence_at(own, others, u, row)
-                for u, row in zip(top[todo], rows[todo])
-            ]
+            # Each (time, row) pair integrated on its own, as a call with
+            # that pair alone: a vector call gives each the same value, bit
+            # for bit. The pairs of one row share the integrand's
+            # evaluations (the row's linear predictor computed once, as for
+            # the pair alone); rows are not evaluated together.
+            groups: dict[bytes, list[int]] = {}
+            for i in np.flatnonzero(todo):
+                groups.setdefault(rows[i].tobytes(), []).append(int(i))
+            failed = np.zeros(len(t), dtype=bool)
+            for members in groups.values():
+                out[members], failed[members] = _incidence_at(
+                    own, others, top[members], rows[members[0]]
+                )
+            # one warning for the call, over every row (principle 22)
+            warn_unsettled_incidence(failed[todo], t[todo])
         return out
 
     def probability_of_cause(self, Z: Any, event: Any) -> Any:
@@ -613,10 +637,15 @@ class ParametricCompetingRisksRegression(
         self, p: float, row: npt.NDArray, lo: float, hi: float
     ) -> float:
         """The all-cause ``p`` quantile at one covariate ``row``, between
-        the brackets ``lo <= hi``."""
-        if p >= 1.0 or not np.isfinite(hi):
-            return float(hi)
-        if not (np.isfinite(lo) and hi > lo):
+        the brackets ``lo <= hi``.
+
+        ``hi`` is infinite where every cause levels off above ``1 - p``,
+        but the causes together can still reach ``p``: then a finite
+        upper bracket is searched for, and the answer is infinite only
+        when the all-cause survival levels off at ``1 - p`` or above."""
+        if p >= 1.0 or not hi > -np.inf:
+            # (-inf at p = 0 of a baseline on the whole line, or nan where
+            # a cause has no quantile: neither is a search away)
             return float(hi)
         target = -np.log1p(-p)
 
@@ -624,11 +653,37 @@ class ParametricCompetingRisksRegression(
             with np.errstate(all="ignore"):
                 return float(np.ravel(self.Hf(t, row))[0]) - target
 
+        if not np.isfinite(hi):
+            hi = self._finite_upper_bracket(resid, lo)
+            if not np.isfinite(hi):
+                return float(hi)
+            if not (np.isfinite(lo) and lo < hi):
+                lo = 0.0
+        if not (np.isfinite(lo) and hi > lo):
+            return float(hi)
+
         f_lo, f_hi = resid(lo), resid(hi)
         if not (f_lo < 0.0 < f_hi):
             # (a bracket that is the answer to rounding)
             return float(lo if abs(f_lo) <= abs(f_hi) else hi)
         return float(brentq(resid, lo, hi, xtol=1e-300, rtol=1e-13))
+
+    @staticmethod
+    def _finite_upper_bracket(
+        resid: Callable[[float], float], lo: float
+    ) -> float:
+        """A time where the all-cause cumulative hazard has passed the
+        target (``resid > 0``), doubling from ``lo`` (or 1); ``inf`` when
+        it does not pass it at infinity."""
+        with np.errstate(all="ignore"):
+            if not resid(np.inf) > 0.0:
+                return np.inf
+        t = lo if np.isfinite(lo) and lo > 0.0 else 1.0
+        while np.isfinite(t):
+            if resid(t) > 0.0:
+                return t
+            t *= 2.0
+        return np.inf
 
     def mean(self, Z: Any) -> Any:
         """
@@ -956,15 +1011,13 @@ class ParametricCompetingRisksRegression(
         cumulative incidence and the log of the cumulative hazard. With
         one cause it is the cause's own bound.
 
-        It can be slow on the cumulative incidence. Each step of the
-        search computes the incidence by quadrature (see :meth:`cif`),
-        and a band takes several hundred steps. With an additive hazards
-        cause a step takes 0.3 to 2.4 s, so one band can take tens of
-        minutes, and on ``ExponentialAH`` causes several minutes (one
-        machine, one thread). On the same machine ``method="wald"`` takes
-        seconds to under a minute, and ``method="bootstrap"`` (200 refits
-        by default) takes minutes, up to about a quarter of an hour with
-        an additive hazards cause.
+        On the cumulative incidence each step of the search computes the
+        incidence by quadrature (see :meth:`cif`), and a band takes from
+        several hundred to a few thousand steps: about 5 to 20 seconds on
+        one machine with two causes, against a fraction of a second for
+        ``method="wald"``. It is much slower where a cause's quantile has
+        no formula (a baseline such as the ``ExpoWeibull``, whose
+        incidence takes a tenth of a second to a few seconds a step).
 
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
@@ -1038,13 +1091,18 @@ class ParametricCompetingRisksRegression(
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
         method = check_bound_method(self, "cb", method, _CB_METHODS)
+        warn_past_tested(alpha_ci, method)
         if event is not None:
             self._check_event(event)
         if on != "cif" and event is not None:
-            # A net function: the cause's own model and its own bounds.
+            # A net function: the cause's own model and its own bounds. (A
+            # likelihood-ratio warning names what this model offers, not
+            # the cause model's bound_check.)
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
             try:
-                return np.asarray(
-                    self.models[event].cb(
+                with bound_as_asked(instead="Use method='bootstrap'"):
+                    out = self.models[event].cb(
                         x,
                         Z,
                         on=on,
@@ -1053,9 +1111,8 @@ class ParametricCompetingRisksRegression(
                         method=method,
                         n_boot=n_boot,
                         random_state=random_state,
-                    ),
-                    dtype=float,
-                )
+                    )
+                return np.asarray(out, dtype=float)[()]
             except ValueError as err:
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":
@@ -1195,16 +1252,17 @@ class ParametricCompetingRisksRegression(
         init = rows["init"]
         if isinstance(init, dict):
             init = {k: v for k, v in init.items() if k in present}
-        fitted = type(self)._fit_arrays(
-            x[keep],
-            Z[keep],
-            e[keep],
-            c[keep],
-            counts[keep].astype(float),
-            None if tl is None else tl[keep],
-            rows["model"],
-            init,
-        )
+        with estimates_only():
+            fitted = type(self)._fit_arrays(
+                x[keep],
+                Z[keep],
+                e[keep],
+                c[keep],
+                counts[keep].astype(float),
+                None if tl is None else tl[keep],
+                rows["model"],
+                init,
+            )
         return Refit(
             fitted,
             missing,
@@ -1226,9 +1284,16 @@ class ParametricCompetingRisksRegression(
         or ``Hf`` (:func:`lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, rows, event), dtype=float)
-            ceiling = np.asarray(
-                self.cif(np.full(t.shape, np.inf), rows, event), dtype=float
-            )
+            if len(self.causes) == 1:
+                rest = (alpha_ci, bound, region)
+                out = sure_by_ff(
+                    est,
+                    bound,
+                    lambda k: self._cb_lr(t[k], rows[k], event, "cif", *rest),
+                    lambda k: self._cb_lr(t[k], rows[k], None, "ff", *rest),
+                )
+                if out is not None:
+                    return out
 
             def value_at(m: Any, j: int) -> float:
                 F = m.cif(t[j : j + 1], rows[j : j + 1], event)
@@ -1236,17 +1301,15 @@ class ParametricCompetingRisksRegression(
 
         else:
             est = np.asarray(self.Hf(t, rows), dtype=float)
-            ceiling = np.full(t.shape, np.inf)
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(m.Hf(t[j : j + 1], rows[j : j + 1]))[0])
 
         return lr_curve(
-            self.with_params,
+            self,
             region,
             on,
             est,
-            ceiling,
             value_at,
             alpha_ci,
             bound,
@@ -1763,29 +1826,130 @@ class ParametricCompetingRisksRegression(
         )
 
 
-def _incidence_at(
-    own: Any, others: list[Any], upper: float, row: Any
-) -> float:
-    """A cause's incidence at one (time, row) pair, from its own F_k(t)."""
-    at = np.asarray(row, dtype=float).reshape(1, -1)
+def _quantile_at(own: Any, at: npt.NDArray) -> Any:
+    """``own.qf(p, at)`` of a cause at the one covariate row ``at``, for
+    many probabilities a call, each the value it has asked alone, bit for
+    bit, where the cause shares its evaluations
+    (:func:`~.._assembly.shares_evaluations`).
 
-    def quantile(p: npt.NDArray) -> npt.NDArray:
+    ``qf`` pairs the row with every probability and multiplies them all by
+    the coefficients, and a row's product with others beside it can differ
+    in its last bit. So the product is taken once, of the row alone, and
+    given to the same closed form as a covariate with a coefficient of 1.
+    An accelerated life cause at one row is its distribution with the life
+    there as a parameter, so its quantile is the distribution's own, which
+    ``qf`` finds by inversion instead (to a relative 1e-12, #1956). What
+    these leave (a time past the floats) is asked of ``qf``, one
+    probability a call."""
+
+    def qf(p: npt.NDArray) -> npt.NDArray:
         with ignoring_warnings():
             return own.qf(p, at)
 
-    def survival(m: Any) -> Any:
-        def sf(t: npt.NDArray) -> npt.NDArray:
-            with ignoring_warnings():
-                return m.sf(t, at)
+    one_a_call = integrand_function(None, qf)
+    if not shares_evaluations(own):
+        return one_a_call
+    k = int(own.k_dist)
+    params = np.asarray(own._eval_params(), dtype=float)
+    row = np.asarray(own._centred(own._prepare_Z(at)), dtype=float)
+    lower, upper = (float(v) for v in own.distribution.support)
+    times: Any
+    if own.kind == ACCELERATED_LIFE:
+        by_row = own.model._dist_params_by_row(
+            own.model._stress_matrix(row), tuple(params)
+        )
+        at_row = tuple(float(v) for v in by_row)
 
-        return sf
+        def times(p: npt.NDArray, H: npt.NDArray) -> npt.NDArray:
+            t = np.asarray(own.distribution.qf(p, *at_row), dtype=float)
+            return np.where(np.isfinite(t), t, np.nan)
 
+    else:
+        eta = float((row.reshape(1, -1) @ params[k:])[0])
+        params = np.append(params[:k], 1.0)
+
+        def times(p: npt.NDArray, H: npt.NDArray) -> npt.NDArray:
+            rows = np.full((p.size, 1), eta)
+            t = closed_form_times(own.model, params, rows, H)
+            # (None only where the evaluations are not shared)
+            return np.full(p.shape, np.nan) if t is None else t
+
+    def quantile(p: npt.NDArray) -> npt.NDArray:
+        p = np.asarray(p, dtype=float).ravel()
+        with np.errstate(all="ignore"):
+            H = -np.log1p(-p)
+            t = times(p, H)
+        t = np.where(H == 0, lower, np.where(H == np.inf, upper, t))
+        left = np.flatnonzero(np.isnan(t))
+        if left.size:
+            t[left] = one_a_call(p[left])
+        return t
+
+    return quantile
+
+
+def _survival_at(own: Any, at: npt.NDArray) -> Any:
+    """``own.sf(t, at)`` of a cause at the one covariate row ``at``, for
+    many times a call, each the value it has asked alone, bit for bit.
+
+    Where the cause shares its evaluations this is what ``sf`` computes
+    (the family's survival at the row, 1 below the support) with the row
+    and the parameters read once, not at every call of the integrand,
+    which ``sf`` spends about half its time on (#1956)."""
+
+    def sf(t: npt.NDArray) -> npt.NDArray:
+        with ignoring_warnings():
+            return own.sf(t, at)
+
+    one_a_call = integrand_function(None, sf)
+    if not shares_evaluations(own):
+        return one_a_call
+    params = tuple(own._eval_params())
+    row = own._centred(own._prepare_Z(at))
+    if own.kind == ADDITIVE_HAZARD:
+        # (an Exponential's: lambda + beta'Z the one hazard at every time)
+        rate = float(np.ravel(own.model.hf(np.ones(1), row, *params))[0])
+        if not rate > 0:
+            return one_a_call
+    lower = float(own.distribution.support[0])
+    inside = lower + 1.0 if np.isfinite(lower) else 0.0
+
+    def survival(t: npt.NDArray) -> npt.NDArray:
+        t = np.asarray(t, dtype=float)
+        below = t < lower
+        any_below = below.any()
+        if any_below:
+            t = np.where(below, inside, t)
+        out = own.model.sf(t, row, *params)
+        return np.where(below, 1.0, out) if any_below else out
+
+    return survival
+
+
+def _incidence_at(
+    own: Any, others: list[Any], upper: npt.NDArray, row: Any
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """A cause's incidence at times of one covariate row, from its own
+    F_k(t) at each (``upper``), each as a call with that time alone, and
+    whether each one's integral stopped before its target."""
+    at = np.asarray(row, dtype=float).reshape(1, -1)
     # (no regression family has a cure fraction, an offset or an f0: no
-    # known kink is passed; a kink where another cause's support starts
-    # within the cause's, as a positive-support cause against one on the
-    # whole line, is left to the rule)
-    return float(
-        incidence_on_probability_scale(
-            np.array([upper]), quantile, [survival(m) for m in others]
-        )[0]
-    )
+    # known kink is passed but the sides of another cause's narrow fall; a
+    # kink where another cause's support starts within the cause's, as a
+    # positive-support cause against one on the whole line, is left to the
+    # rule)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        falls = []
+        for m in others:
+            lo, hi = np.asarray(_quantile_at(m, at)(FALL_BETWEEN), dtype=float)
+            falls.append((float(lo), float(hi)))
+        return incidence_with_failures(
+            np.asarray(upper, dtype=float),
+            _quantile_at(own, at),
+            [_survival_at(m, at) for m in others],
+            kinks=(
+                narrow_falls(lambda t: own.ff(t, at), falls, upper)
+                if falls
+                else None
+            ),
+        )

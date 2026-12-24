@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as onp
@@ -25,6 +26,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils.linalg import (
+    param_name,
     percentile_bounds,
     sf_link_bound,
     wald_bound_on_support,
@@ -40,8 +42,9 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
-from surpyval.utils.warnings import warn_no_covariance
+from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
 
 from . import _bootstrap
 from ._inference import (
@@ -62,6 +65,11 @@ _LR_OR_BOOT = (
     "bootstrap, `method='bootstrap'`"
 )
 _BOOT_ONLY = "use the case bootstrap, `method='bootstrap'`"
+# What a parameter that ran off (the t copula's ``nu``) did.
+_RAN_OFF = (
+    "where the t copula is the Gaussian copula and the likelihood no longer "
+    "depends on it"
+)
 
 # Margin probabilities are kept strictly inside (0, 1), as in copula.py.
 _U_CLIP = 1e-10
@@ -648,6 +656,12 @@ class CopulaModel(
             cov: npt.NDArray | None = self._joint_covariance()
         except ValueError:
             cov = None
+        if cov is not None and layout.run_off.any():
+            # Only the searches' scale: its own size for a parameter that
+            # has run off and has no variance
+            off = layout.run_off
+            cov = onp.where(off[:, None] | off, 0.0, cov)
+            cov[off, off] = layout.values[off] ** 2
         region = LikelihoodRegion(
             neg_ll,
             layout.values,
@@ -715,7 +729,10 @@ class CopulaModel(
         ``gamma``, a parameter fixed at fit time and every parameter of a
         margin passed to an IFM fit already fitted are known: zero row and
         column. A parameter on a bound of its space (an AMH ``theta`` of
-        1) has no Wald variance: ``nan`` row and column. Where the
+        1) has no Wald variance: ``nan`` row and column; nor has the t
+        copula's ``nu`` where it has run off to the Gaussian copula, and
+        the other parameters' covariance is taken with it held, with a
+        warning that names it. Where the
         information cannot be evaluated or inverted the estimated block
         is ``nan``, with a warning.
 
@@ -780,15 +797,39 @@ class CopulaModel(
         )
         n_cop = len(self.parameter_names)
         if method == "bootstrap":
-            cov = self._refits(n_boot, random_state).covariance()
+            off = self._parameter_layout().run_off
+            cov = self._refits(n_boot, random_state).covariance(off)
+            if off.any():
+                self._warn_ran_off(
+                    off, "that of the refits, those where {it} ran off too"
+                )
             return onp.array(cov if margins else cov[:n_cop, :n_cop])
         cov = self._joint_covariance()
-        # (A parameter on a bound has no variance by design.)
+        # (A parameter on a bound, or one that has run off, has no variance
+        # by design.)
+        layout = self._parameter_layout()
         if onp.isnan(
-            onp.diag(cov)[~self._parameter_layout().on_bound()]
+            onp.diag(cov)[~(layout.on_bound() | layout.run_off)]
         ).any():
             warn_no_covariance()
+        if layout.run_off.any():
+            self._warn_ran_off(layout.run_off, "taken at the value reached")
         return onp.array(cov if margins else cov[:n_cop, :n_cop])
+
+    def _warn_ran_off(self, off: npt.NDArray, rest: str) -> None:
+        """Warn that the parameters ``off`` ran off and have no variance;
+        ``rest`` says what the others' covariance is."""
+        names = [self._parameter_layout().names[i] for i in off.nonzero()[0]]
+        many = len(names) > 1
+        rest = rest.format(it="they" if many else "it")
+        warnings.warn(
+            f"No variance for {', '.join(map(repr, names))} (nan): "
+            f"{'each' if many else 'it'} ran off to its limit, {_RAN_OFF}. "
+            f"The other parameters' covariance is {rest}. Fit the Gaussian "
+            "copula instead (in a vine, for that pair).",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def standard_errors(
         self,
@@ -933,6 +974,7 @@ class CopulaModel(
                     name, names
                 )
             )
+        warn_past_tested(alpha_ci, method)
         i = names.index(name)
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
@@ -952,11 +994,28 @@ class CopulaModel(
                 )
             )
         var = float(self._joint_covariance()[i, i])
-        if onp.isnan(var) and self._parameter_layout().on_bound()[i]:
-            # Its place on the bound, not a variance, is why there is no
-            # bound: the warning says so.
-            var = 0.0
+        if self._parameter_layout().run_off[i]:
+            warn_wald_undefined(
+                param_name(name),
+                f"it ran off to its limit, {_RAN_OFF}",
+                stacklevel=2,
+                advice=(
+                    "a fit with parametric margins and `how='MLE'` has a "
+                    "likelihood-ratio bound, `method='lr'`"
+                    if self._lr_refusal()
+                    else "use the profile-likelihood bound, `method='lr'`"
+                )
+                + ", whose lower end is what the data say of it",
+            )
+            return onp.full(2 if bound == "two-sided" else 1, onp.nan)
+        value = float(self.params[i])
         lower, upper = self.copula.bounds[i]
+        if onp.isnan(var) and self._parameter_layout().on_bound()[i]:
+            # Its place on the bound (or beside it, by less than counts),
+            # not a variance, is why there is no bound: the warning says so.
+            var = 0.0
+            ends = [end for end in (lower, upper) if end is not None]
+            value = float(min(ends, key=lambda end: abs(end - value)))
         advice = self._no_wald_advice()
         if self.copula._at_independence(self.params)[i]:
             advice += (
@@ -966,7 +1025,7 @@ class CopulaModel(
                 "covers it (Frank or Gaussian take either sign)"
             )
         return wald_bound_on_support(
-            float(self.params[i]),
+            value,
             var,
             lower,
             upper,
@@ -1000,7 +1059,12 @@ class CopulaModel(
         each where it is the smaller, so it is accurate in both tails.
         Where the delta-method variance is not positive (the covariance is
         not positive definite, or a parameter is on a bound of its space)
-        the bound is ``nan``, with a warning.
+        the bound is ``nan``, with a warning. A parameter at the
+        independence end of its family (a Clayton's ``theta = 0``, a
+        Gumbel's or Joe's 1) is held there: the bound is the independence
+        copula's, with a warning that it does not count the uncertainty in
+        the dependence. (With both margins known nothing else varies, and
+        the bound is ``nan``.)
 
         ``method="lr"`` gives the profile-likelihood bound: the extremes
         of the probability over the likelihood region of every parameter,
@@ -1069,6 +1133,7 @@ class CopulaModel(
         method = self._check_method(
             "cb", method, refused=("wald",) if stepped else ()
         )
+        warn_past_tested(alpha_ci, method)
         x = onp.atleast_2d(onp.asarray(x, dtype=float))
         if x.shape[1] != len(self.margins):
             raise ValueError(
@@ -1127,8 +1192,29 @@ class CopulaModel(
         p_hat, complement = self._joint_at(
             x, joint, self.params, self.margins, complement=True
         )
-        # Every entry that varies (the known ones have a zero variance)
-        entries = onp.flatnonzero(onp.diag(cov) != 0)
+        # Every entry that varies (the known ones have a zero variance; the
+        # joint probability does not depend on one that has run off)
+        varies = (onp.diag(cov) != 0) & ~layout.run_off
+        # One at independence is held there, as it is for the others'
+        # covariance: the bound is the independence copula's. With no other
+        # that varies it would have no width, and there is no bound.
+        apart = onp.zeros(layout.size, dtype=bool)
+        apart[: self.params.size] = self.copula._at_independence(self.params)
+        if (varies & apart).any() and (varies & ~apart).any():
+            varies &= ~apart
+            warnings.warn(
+                f"The {self.copula.name} fit ended at independence, so the "
+                f"Wald bound on {joint} takes the lives as independent and "
+                "is too narrow where they are not: at a Kendall's tau of "
+                "-0.3 a 95% bound covered 16% of the time (60 rows), and the "
+                "bootstrap's little more, as its refits end there too. If "
+                "the dependence is negative, fit a copula that has it (Frank "
+                "or Gaussian).",
+                UserWarning,
+                # cb -> the query-shape wrapper -> the caller
+                stacklevel=3,
+            )
+        entries = onp.flatnonzero(varies)
         var = onp.zeros(x.shape[0])
         if entries.size:
             with onp.errstate(all="ignore"):
@@ -1304,6 +1390,7 @@ class CopulaModel(
         >>> model.kendall_tau_cb().round(3)
         array([0.487, 0.581])
         """
+        check_alpha_ci(alpha_ci)
         return self._measure_cb(
             "kendall_tau", alpha_ci, bound, method, n_boot, random_state
         )
@@ -1334,6 +1421,7 @@ class CopulaModel(
         >>> model.spearman_rho_cb().round(3)
         array([0.667, 0.768])
         """
+        check_alpha_ci(alpha_ci)
         return self._measure_cb(
             "spearman_rho", alpha_ci, bound, method, n_boot, random_state
         )
@@ -1382,6 +1470,8 @@ class CopulaModel(
         size = 2 if bound == "two-sided" else 1
         if self.params.size == 0:
             return onp.full(size, estimate)
+        # (kendall_tau_cb and spearman_rho_cb ask through _measure_cb)
+        warn_past_tested(alpha_ci, method, depth=2)
         if method == "bca":
             # The BCa interval of the measure itself (its acceleration is
             # the measure's jackknife, not the parameter's).
@@ -1439,7 +1529,9 @@ class CopulaModel(
             )
         cov = self._joint_covariance()
         layout = self._parameter_layout()
-        entries = onp.flatnonzero(onp.diag(cov)[:n_cop] != 0)
+        entries = onp.flatnonzero(
+            ((onp.diag(cov) != 0) & ~layout.run_off)[:n_cop]
+        )
         with onp.errstate(all="ignore"):
             gradient = jacobian(
                 lambda vector: onp.array([float(at(*vector[:n_cop]))]),

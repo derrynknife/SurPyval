@@ -24,6 +24,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    one_value_per_row,
 )
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
@@ -337,6 +338,11 @@ class ParametricRegressionModel(
     #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero gradient and
     #: a positive-definite Hessian), ``"unverified"`` or ``"no finite
     #: maximum"``, each as the fit's warnings say (principles 12 and 13);
+    #: ``"local maximum"`` for an additive hazards fit that is one, on a
+    #: likelihood that is unbounded as the baseline concentrates at the
+    #: last failure (``additive_hazards._ridge``), and for a fit to
+    #: truncated data whose likelihood is higher at another peak
+    #: (``_second_peak``);
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
     #: Whether the model was fitted to time-varying covariates
@@ -794,6 +800,9 @@ class ParametricRegressionModel(
                         out.center.size, len(params) - k_dist
                     )
                 )
+        else:
+            # Fitted at Z = 0 always, one entry a stress column
+            out.center = np.zeros(out._n_covariates())
         restore_covariate_meta(out, model_dict)
 
         if "covariance" in model_dict:
@@ -839,6 +848,9 @@ class ParametricRegressionModel(
         """
         Zp = prepare_Z(Z, self.feature_names, self._model_spec)
         self._check_covariate_width(Zp)
+        if self._is_linear_predictor():
+            # (every function reads several values as rows, as qf does)
+            return one_value_per_row(Zp, self._n_covariates())
         return Zp
 
     def _check_covariate_width(self, Z: Any) -> None:
@@ -1300,6 +1312,21 @@ class ParametricRegressionModel(
                 else "MLE"
             ),
         )
+        if self.maximum == "local maximum" and not self._is_additive():
+            out += (
+                "\nMaximum             : local. From another start the "
+                "likelihood is higher"
+                "\n                      (see the fit's warning)."
+            )
+        elif self.maximum == "local maximum":
+            out += (
+                "\nMaximum             : local. The likelihood has no "
+                "highest point for this data,"
+                "\n                      which is common for additive "
+                "hazards. These are the"
+                "\n                      sensible estimates, and nothing is "
+                "wrong with your data."
+            )
         data_line = self._data_repr()
         if data_line:
             out += "\nData                : " + data_line
@@ -1445,6 +1472,13 @@ class ParametricRegressionModel(
         with np.errstate(divide="ignore"):
             out = fn(x, Z, *self._eval_params())
         if self._is_additive() and not raw:
+            rounded = self._rounded_below_0(x, Z)
+            if rounded.any():
+                # The baseline's own value, not a hazard of -1e-17
+                centre = np.zeros((1, self._n_covariates()))
+                with np.errstate(divide="ignore"):
+                    own = fn(x, centre, *self._eval_params())
+                out = np.where(rounded, own, out)
             outside = self._outside_support(x, Z, ~below, stacklevel=5)
             if outside is not None:
                 out = np.where(outside, np.nan, out)
@@ -1479,10 +1513,60 @@ class ParametricRegressionModel(
             H = np.asarray(self.model.Hf(x, Z, *params), dtype=float)
         valid = np.broadcast_to(valid, h.shape)
         outside = valid & ((h < 0) | (H < 0))
+        outside &= ~self._rounded_below_0(x, Z)
         if not outside.any():
             return None
         self._warn_negative_hazard(int(outside.sum()), h.size, stacklevel + 1)
         return outside
+
+    def _rounded_below_0(
+        self, x: npt.ArrayLike, Z: npt.NDArray
+    ) -> npt.NDArray:
+        """Where the additive hazard at ``x`` and the centred rows ``Z``,
+        or its integral, is below 0 by rounding alone: ``beta'(Z -
+        center)`` is within its rounding error (``_covariate_rounding``)
+        of 0. It is no negative hazard: the covariate means of a centred
+        fit, worked out again, give -1e-17, and a baseline's hazard can
+        be smaller than that at 0 and just after. A row with an effect of
+        its own is never one, even where its hazard crosses 0."""
+        params = self._eval_params()
+        rows = np.asarray(covariate_rows(Z, self._n_covariates()), float)
+        with np.errstate(all="ignore"):
+            b = rows @ params[self.k_dist :]
+            tiny = (b != 0) & (
+                np.abs(b) <= self._covariate_rounding(rows, params)
+            )
+            if not tiny.any():
+                return np.zeros(1, dtype=bool)
+            h = np.asarray(self.model.hf(x, Z, *params), dtype=float)
+            H = np.asarray(self.model.Hf(x, Z, *params), dtype=float)
+        return tiny & ((h < 0) | (H < 0))
+
+    def _at_centre_where_rounded(
+        self, x: npt.ArrayLike, rows: npt.NDArray, center: Any
+    ) -> Any:
+        """What a Wald bound at ``x`` and the covariate ``rows`` (as
+        given), in the parameterisation about ``center``, reads the
+        model's functions through: ``read(fn)`` is ``fn(x, Zc, *params)``,
+        with the model's own centre for the row where
+        :meth:`_rounded_below_0` holds, and ``fn`` itself where that is
+        nowhere."""
+        rounded = np.zeros(1, dtype=bool)
+        if self._is_additive():
+            rounded = self._rounded_below_0(x, self._centred(rows))
+        if not rounded.any():
+            return lambda fn: fn
+        own = np.zeros((1, self._n_covariates()))
+        if self.center is not None:
+            own = own + self.center
+        own = np.asarray(self._centred(own, center), dtype=float)
+
+        def read(fn: Any) -> Any:
+            return lambda t, Zc, *p: np.where(
+                rounded, fn(t, own, *p), fn(t, Zc, *p)
+            )
+
+        return read
 
     def _warn_negative_hazard(
         self, count: int, size: int, stacklevel: int
@@ -1861,14 +1945,15 @@ class ParametricRegressionModel(
             u = np.tile(u, shape[0])
             rows = np.repeat(rows, shape[1], axis=0)
         else:
-            check_paired_rows(u.size, rows.shape[0])
+            check_paired_rows(u.size, rows.shape[0], at="probability")
             size = max(u.size, rows.shape[0])
             u = np.broadcast_to(u, (size,))
             rows = np.broadcast_to(rows, (size, rows.shape[1]))
+        params = self._eval_params()
         rows = np.asarray(self._centred(rows), dtype=float)
+        rows = self._without_rounding(rows, params)
         outside = warn_outside_unit_interval(u)
         u = np.where(outside, np.nan, u)
-        params = self._eval_params()
         out = times_at_probability(self, params, rows, u)
         if self._is_additive():
             finite = np.isfinite(out)
@@ -1939,30 +2024,34 @@ class ParametricRegressionModel(
         else:
             from .tvc_schedule import StepSchedule
 
-            rows = self._rows_without_rounding(rows)
             for j in np.flatnonzero(known):
                 out[j] = self.mean_tvc(StepSchedule.constant(rows[j]))
         return out[0] if out.size == 1 else out
 
-    def _rows_without_rounding(self, rows: npt.NDArray) -> npt.NDArray:
-        """The covariate ``rows`` for :meth:`mean`, with each one of an
-        additive hazards model where ``beta'(Z - center)`` is below 0 by
-        no more than its rounding error (``_covariate_rounding``) taken as
-        the centre itself, where it is 0: a hazard read as negative by
-        rounding alone made the mean ``nan`` at the covariate means of a
-        centred fit. Not on a baseline whose least hazard is above 0,
+    def _without_rounding(
+        self, rows_c: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The centred covariate rows ``rows_c`` (about ``center``, the
+        model's by default) with each one of an additive hazards model
+        where ``beta'(Z - center)`` is below 0 by no more than its rounding
+        error (``_covariate_rounding``) taken as the centre itself, where
+        it is 0. A hazard read as negative by rounding alone, where the
+        baseline's is smaller still, made what is read along a path, the
+        mean and a far quantile ``nan`` or ``-inf`` at the covariate means
+        of a centred fit. Not on a baseline whose least hazard is above 0,
         which the rounding cannot make negative."""
-        params = self._eval_params()
+        params = np.asarray(params, dtype=float)
         if not self._is_additive() or self._hazard_floor(params)[0] == "param":
-            return rows
-        rows_c = np.asarray(self._centred(rows), dtype=float)
+            return rows_c
+        rows_c = np.asarray(rows_c, dtype=float)
         with np.errstate(invalid="ignore"):
             b = rows_c @ params[self.k_dist :]
-            snap = (b < 0) & (b >= -self._covariate_rounding(rows_c, params))
-        if not snap.any():
-            return rows
-        at = np.zeros(rows.shape[1]) if self.center is None else self.center
-        return np.where(snap[:, None], at, rows)
+            snap = (b < 0) & (
+                b >= -self._covariate_rounding(rows_c, params, center)
+            )
+        if not np.any(snap):
+            return rows_c
+        return np.where(np.asarray(snap)[..., None], 0.0, rows_c)
 
     def likelihood_ratio_test(self) -> dict:
         """
@@ -2227,6 +2316,7 @@ class ParametricRegressionModel(
         >>> check.truth.round(3)
         array([0.61])
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.parametric._coverage_check import (
             coverage_check,
         )
@@ -2248,23 +2338,27 @@ class ParametricRegressionModel(
 
     def bound_check(
         self,
-        x: str,
+        x: Any = None,
         on: str = "param",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = "lr",
         values: Any = None,
         bound_options: dict | None = None,
+        Z: npt.ArrayLike | pd.DataFrame | None = None,
     ) -> BoundCheck:
         r"""
-        Check one bound on a parameter with the ordinary fit: hold the
-        parameter at the bound, refit everything else, and see how much
-        worse the fit gets.
+        Check one bound, on a parameter or on a function of them: hold it
+        at the bound, refit everything else, and see how much worse the fit
+        gets.
 
         The refit is the fitter's ``fit`` on the model's own data with the
         parameter added to ``fixed=``, so it uses none of the code that
-        computed the bound. Twice the fall in the log-likelihood,
-        ``2 * (neg_ll(held) - neg_ll(fit))``, is the bound's *drop*. The
+        computed the bound. A function (``on=``) is held by a refit of its
+        own, over every parameter with the function kept at the bound,
+        which uses none of that code either. Twice the fall in the
+        log-likelihood, ``2 * (neg_ll(held) - neg_ll(fit))``, is the
+        bound's *drop*. The
         likelihood-ratio region is the values whose drop is within the
         chi-squared critical value (one degree of freedom), so at a
         likelihood-ratio bound the drop is that critical value: 3.8415 at
@@ -2274,19 +2368,25 @@ class ParametricRegressionModel(
 
         **What it does not show.** A matching drop shows that the bound is
         on the region's edge, not that no other piece of the region lies
-        further out. ``values=`` is how to look: hold the parameter at
-        values past the bound, and one that is inside the region is said
-        so. Nor does it say how often such a bound holds the truth, which
+        further out. ``values=`` is how to look: hold it at values past
+        the bound, and one that is inside the region is said so. Nor does
+        it say how often such a bound holds the truth, which
         :meth:`coverage_check` measures.
 
         Parameters
         ----------
-        x : str
-            The parameter, by name, as :meth:`param_cb` takes it: a
-            baseline parameter or a coefficient that was estimated.
+        x : str or float, optional
+            What to check. With ``on="param"``, the parameter, by name, as
+            :meth:`param_cb` takes it: a baseline parameter or a
+            coefficient that was estimated. With a function, one time;
+            with ``on="quantile"``, one probability; with ``on="mean"``,
+            leave it out.
         on : str, optional
-            What is bounded. Only ``"param"`` (the default) is checked
-            now; bounds on functions are refused.
+            What is bounded: ``"param"`` (:meth:`param_cb`, the default),
+            ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"``
+            (:meth:`cb`), ``"quantile"`` (:meth:`quantile_cb`) or
+            ``"mean"`` (:meth:`mean_cb`). ``"R"`` and ``"F"`` are other
+            names of ``"sf"`` and ``"ff"``, as in :meth:`cb`.
         alpha_ci : float, optional
             The bound's significance level. Defaults to 0.05.
         bound : ('two-sided', 'lower', 'upper'), optional
@@ -2294,17 +2394,20 @@ class ParametricRegressionModel(
             one-sided bound expects the critical value of its own tail
             (2.7055 at 0.05, and 0 at 0.5, where it is the estimate).
         method : str, optional
-            The bound's method, any :meth:`param_cb` takes. ``"lr"`` (the
+            The bound's method, any that bound takes. ``"lr"`` (the
             default) has an expected drop and a verdict. Another
             (``"wald"``, ``"bootstrap"``, ``"bca"``) has neither: its
             p-value says what level the likelihood gives that bound.
-            ``None`` is ``param_cb``'s own default.
+            ``None`` is the bound's own default.
         values : float or array like, optional
-            Further values to hold the parameter at: past a bound, or
+            Further values to hold it at: past a bound, or
             inside one that is open or that warned.
         bound_options : dict, optional
-            Further keywords for ``param_cb``, such as ``{"n_boot": 999,
+            Further keywords for the bound, such as ``{"n_boot": 999,
             "random_state": 1}``.
+        Z : array like, optional
+            The one covariate row a function is bounded at, as :meth:`cb`
+            takes it. Not taken with ``on="param"``.
 
         Returns
         -------
@@ -2319,16 +2422,19 @@ class ParametricRegressionModel(
         ValueError
             For a model without its data, a fit with weights, a
             parameter that was fixed or aliased, or that ``fixed=`` cannot
-            hold, an ``on`` other than ``"param"``, a value outside the
-            parameter's range, and whatever ``param_cb`` itself refuses,
-            with its message.
+            hold, more than one time, probability or covariate row, a value
+            outside the range of what is held, and whatever the bound
+            itself refuses, with its message.
 
         Notes
         -----
-        The refit is started from the model's estimate as well as from
-        the fit's own start, and the better kept; where neither reaches a
-        verified maximum it is followed from the estimate to the bound in
-        steps.
+        The refit with a parameter held is started from the model's
+        estimate as well as from the fit's own start, and the better kept;
+        where neither reaches a verified maximum it is followed from the
+        estimate to the bound in steps. The refit with a function held is
+        followed there in steps and started from points around the
+        estimate too, and is a verified maximum where no step along the
+        parameters that keep the function at its value finds a better fit.
 
         A drop agrees within 1e-4 of the one expected (and 1e-6 beyond
         it). A bound short of its region, or past it, by 1% of its
@@ -2339,9 +2445,14 @@ class ParametricRegressionModel(
 
         The verdicts of a likelihood-ratio bound (``status``):
         ``"agrees"``, ``"short"`` and ``"past"`` as above; ``"open"``, the
-        edge of the parameter's space (0, ``inf``, or an end the data
-        set), which is not judged; ``"better fit"``, the held refit fits
-        better than the model, so the model is not at its maximum;
+        edge of its space (0, ``inf``, an end the data set, or the most
+        or the least a function can be: an Exponential's density at a
+        time has a highest value over its rate), which is not judged;
+        ``"not held"``, an upper bound of 0, or a lower one with all of
+        its space below it: it cannot be held itself, so hold ``values``
+        past it, where one inside the region shows that it is short;
+        ``"better fit"``, the held refit fits better than the model, so
+        the model is not at its maximum;
         ``"not confirmed"``, the held refit reached no verified maximum.
         A refit that stops short gives too large a drop, never too small,
         so ``"short"`` holds whatever the refit reached.
@@ -2367,11 +2478,18 @@ class ParametricRegressionModel(
         (array([-0.557,  2.05 ]), array([3.8415, 3.8415]))
         >>> check.agrees
         True
+
+        A bound on a function at a covariate row, the median here:
+
+        >>> check = model.bound_check(0.5, on="quantile", Z=[1.0])
+        >>> check.held.round(2), check.drop.round(4)
+        (array([ 4.6 , 11.26]), array([3.8415, 3.8415]))
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.parametric._bound_check import bound_check
 
         return bound_check(
-            self, x, on, alpha_ci, bound, method, values, bound_options
+            self, x, on, alpha_ci, bound, method, values, bound_options, Z
         )
 
     def random(

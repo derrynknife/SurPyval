@@ -14,6 +14,14 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.surpyval_data import SurpyvalData
 
 
+def _hazard(x: npt.NDArray, a: float, b: float) -> npt.NDArray:
+    """The hazard, ``1 / (b - x)`` on ``[a, b]``, without the rounding of
+    ``sf`` next to ``b``: 0 before ``a``, infinite from ``b`` on."""
+    left = np.where(x < b, b - x, np.where(np.isnan(x), np.nan, 0.0))
+    with np.errstate(divide="ignore"):
+        return np.where(x < a, 0.0, 1.0 / left)
+
+
 class Uniform_(OptimisedFitMixin, ParametricFitter):
     r"""
     The Uniform distribution: every time in ``[a, b]`` equally likely.
@@ -45,7 +53,10 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
          quantile (5.99 at 95%) would cover 95% on an end, but that does
          not carry over to the bounds on functions of both ends (``sf``,
          ``hf``, ``df``, the quantiles, the mean), whose 95% bounds
-         covered 0.53 (``df``) to 0.84.
+         covered 0.53 (``df``) to 0.84. On complete data with neither end
+         fixed these bounds are computed from the formula of the
+         likelihood region, a triangle in ``(a, b)``; on truncated data,
+         or with an end fixed, they are searched for.
        - ``method="bootstrap"``: the percentile bootstrap of an extreme
          order statistic is inconsistent (Bickel and Freedman, 1981, §6;
          Efron and Tibshirani, 1993, §7.4). Every refit's ends are inside
@@ -545,6 +556,152 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
                 "instead."
             )
         return np.array([np.min(data.x), np.max(data.x)])
+
+    @staticmethod
+    def _lr_triangle(
+        model: Any, crit: float
+    ) -> tuple[float, float, float] | None:
+        r"""The likelihood region of ``model`` at the critical value
+        ``crit``, as ``(lo, hi, reach)``, or ``None`` where it is not the
+        triangle below.
+
+        The likelihood of ``n`` exact times is :math:`(b - a)^{-n}` for
+        ``a <= lo``, their least, and ``b >= hi``, their greatest, and 0
+        elsewhere, so the region is
+
+        .. math:: a \le lo, \quad b \ge hi, \quad
+            b - a \le (hi - lo) e^{crit / 2n} = hi - lo + reach,
+
+        a triangle with corners ``(lo, hi)`` (the estimate), ``(lo -
+        reach, hi)`` and ``(lo, hi + reach)``.
+
+        This is the one place that says when that holds: every time exact,
+        no truncation, both ends estimated, no extra parameter or hazard
+        ratio, and a finite ``reach`` (a level within rounding of 1 has an
+        infinite ``crit``). Counts only add to ``n``; a fit with sampling
+        weights has no likelihood-ratio bound to ask for."""
+        data = model.surv_data
+        x = np.asarray(data.x, dtype=float)
+        if (
+            not model._plain()
+            or model._user_fixed_idx()
+            or x.ndim != 1
+            or np.any(data.c != 0)
+            or np.any(np.isfinite(data.t))
+        ):
+            return None
+        lo, hi = float(np.min(x)), float(np.max(x))
+        with np.errstate(over="ignore"):
+            reach = (hi - lo) * float(np.expm1(crit / (2 * np.sum(data.n))))
+        # (the deviance is measured from the model's own parameters)
+        if tuple(model.params) != (lo, hi) or not np.isfinite(reach):
+            return None
+        return lo, hi, reach
+
+    @staticmethod
+    def _lr_other_end_fixed(
+        model: Any, name: str, crit: float
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        r"""The likelihood-ratio interval of the end ``name`` where the
+        other was fixed at the fit, or ``None`` where it is not the one
+        below. The likelihood of ``n`` exact times, in one truncation
+        window or none, is :math:`(b - a)^{-n}` where ``[a, b]`` holds them
+        all and 0 elsewhere, so the end runs from the least time (``a``) or
+        the greatest (``b``), where the search has no likelihood to cross
+        on the inner side, out to a width of :math:`e^{crit / 2n}` times
+        the fit's. (A fit with an end fixed is found by a search, which
+        stops just outside of that time.)"""
+        data = model.surv_data
+        x = np.asarray(data.x, dtype=float)
+        idx = {"a": 0, "b": 1}.get(name)
+        if (
+            idx is None
+            or model._user_fixed_idx() != {1 - idx}
+            or not model._plain()
+            or x.ndim != 1
+            or np.any(data.c != 0)
+            or np.any(data.t != data.t[0])
+        ):
+            return None
+        a, b = (float(v) for v in model.params)
+        tl, tr = (float(v) for v in data.t[0])
+        # (within one window [tl, tr] the density is of the part of [a, b]
+        # in it, so an end past the window's changes nothing more)
+        low, high = max(a, tl), min(b, tr)
+        with np.errstate(over="ignore"):
+            width = (high - low) * float(np.exp(crit / (2 * np.sum(data.n))))
+        if not np.isfinite(width):
+            return None
+        if crit == 0:  # (one-sided at 0.5: the estimate)
+            ends = (model.params[idx],) * 2
+        elif idx:
+            ends = (np.max(x), low + width if low + width < tr else np.inf)
+        else:
+            ends = (high - width if high - width > tl else -np.inf, np.min(x))
+        return np.array([ends[0]]), np.array([ends[1]])
+
+    def _lr_closed_form(
+        self, model: Any, kind: str, at: Any, crit: float
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        r"""The likelihood-ratio bounds of exact times, from the triangle
+        of ``_lr_triangle`` (``LikelihoodRatioMixin._lr_closed_form`` says
+        what is asked and returned).
+
+        ``a`` and ``b`` are both least at the corner ``(lo - reach, hi)``
+        and both greatest at ``(lo, hi + reach)``. The parameters,
+        ``sf``, the quantiles and the mean rise with both, and ``ff`` and
+        ``Hf`` fall, so their extremes are there. The hazard is 0 before
+        ``a``, :math:`1 / (b - x)` up to ``b`` and infinite from it: it is
+        extreme at a corner too. The density, :math:`1 / (b - a)` on
+        ``[a, b]`` and 0 outside, is least at a corner, and greatest on
+        the narrowest ``[a, b]`` of the region that holds ``x``:
+        ``[min(lo, x), max(hi, x)]``, which is a corner for an ``x`` among
+        the data and a point on a side of the triangle past them."""
+        if kind == "param" and model._user_fixed_idx():
+            return self._lr_other_end_fixed(model, at[0], crit)
+        triangle = self._lr_triangle(model, crit)
+        if triangle is None:
+            return None
+        lo, hi, reach = triangle
+        kind = {"R": "sf", "F": "ff"}.get(kind, kind)
+        if kind == "param":
+            ends = {"a": (lo - reach, lo), "b": (hi, hi + reach)}
+            if at[0] not in ends:
+                return None
+            least, greatest = ends[at[0]]
+            return np.array([least]), np.array([greatest])
+        if kind == "mean":
+            return (
+                np.array([self.mean(lo - reach, hi)]),
+                np.array([self.mean(lo, hi + reach)]),
+            )
+        at = np.asarray(at, dtype=float)
+        if kind == "qf":
+            return (
+                np.asarray(self.qf(at, lo - reach, hi)),
+                np.asarray(self.qf(at, lo, hi + reach)),
+            )
+        # sf and ff from their logarithms, which keep their digits next to
+        # an end; the hazard as it is, for the same reason
+        functions = {
+            "sf": lambda a, b: np.exp(self.log_sf(at, a, b)),
+            "ff": lambda a, b: np.exp(self.log_ff(at, a, b)),
+            "Hf": lambda a, b: self.Hf(at, a, b),
+            "hf": lambda a, b: _hazard(at, a, b),
+            "df": lambda a, b: self.df(at, a, b),
+        }
+        if kind not in functions:
+            return None
+        f = functions[kind]
+        corners = np.array(
+            [f(lo, hi), f(lo - reach, hi), f(lo, hi + reach)], dtype=float
+        )
+        least, greatest = np.min(corners, axis=0), np.max(corners, axis=0)
+        if kind == "df":
+            held = (at >= lo - reach) & (at <= hi + reach)
+            width = np.maximum(at, hi) - np.minimum(at, lo)
+            greatest = np.where(held, 1.0 / width, greatest)
+        return least, greatest
 
     def _closed_form_optimizer(self, data: SurpyvalData) -> str:
         """How ``_closed_form_mle`` solved this data, for ``optimizer``."""

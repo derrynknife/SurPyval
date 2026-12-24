@@ -22,7 +22,11 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.validation import alpha_ci_error
+from surpyval.utils.validation import (
+    alpha_ci_error,
+    ask_for_99_percent,
+    warn_past_tested,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -1008,6 +1012,9 @@ class PooledRate:
             out.average = {"estimate": est, "lower": alo, "upper": ahi}
         else:
             loc, u, ll_hat = _mle(fam, x, T)
+            warn_past_tested(
+                alpha_ci, "lr", instead=ask_for_99_percent, depth=1
+            )
             alo, ahi = _profile_interval(fam, x, T, loc, ll_hat, alpha_ci)
             out.average = {
                 "estimate": float(fam.from_loc(loc)),

@@ -35,23 +35,37 @@ from surpyval.utils.warnings import caller_stacklevel
 #: finite maximum"``, one that warns its search did not reach a verified
 #: maximum (:func:`warn_unverified`) is ``"unverified"``, and a fit that
 #: warns neither is ``"verified"``: its answer has a zero gradient and a
-#: positive-definite Hessian (or is exact, a closed form). ``"not
+#: positive-definite Hessian (or is exact, a closed form). ``"local
+#: maximum"`` is such an answer where the likelihood is known to be
+#: higher elsewhere: the sensible, interior estimate, but not the highest
+#: point of the likelihood, which has none. It is unbounded for an
+#: additive hazards model whose baseline can concentrate at the last
+#: failure, which its printout says; a limit of the family fits better
+#: than an ExpoWeibull that has stopped below its power law, which the fit
+#: warns of (:func:`warn_local_maximum`). ``"not
 #: applicable"`` is a model whose parameters do not come from maximising a
 #: likelihood, and ``"unknown"`` one restored from a dictionary saved
 #: without it.
 MAXIMUM_STATES = (
     "verified",
+    "local maximum",
     "unverified",
     "no finite maximum",
     "not applicable",
     "unknown",
 )
 
+#: The states of a fit whose answer is a stationary point with a
+#: positive-definite information: where its standard errors, and a test
+#: against a model nested in it, have their usual footing.
+AT_A_MAXIMUM = ("verified", "local maximum")
+
 
 def combined_maximum(states: Iterable[str]) -> str:
     """The ``maximum`` of a model fitted in parts (a cause at a time, a
     margin at a time): the worst of its parts' states -- ``"no finite
-    maximum"``, then ``"unverified"``, then ``"unknown"`` -- and
+    maximum"``, then ``"unverified"``, then ``"local maximum"``, then
+    ``"unknown"`` -- and
     ``"verified"`` only where every part with a likelihood is; ``"not
     applicable"`` where none has one.
 
@@ -60,11 +74,19 @@ def combined_maximum(states: Iterable[str]) -> str:
     >>> from surpyval.utils.no_maximum import combined_maximum
     >>> combined_maximum(["verified", "unverified"])
     'unverified'
+    >>> combined_maximum(["verified", "local maximum"])
+    'local maximum'
     >>> combined_maximum(["verified", "not applicable"])
     'verified'
     """
     found = set(states)
-    for state in ("no finite maximum", "unverified", "unknown", "verified"):
+    for state in (
+        "no finite maximum",
+        "unverified",
+        "local maximum",
+        "unknown",
+        "verified",
+    ):
         if state in found:
             return state
     return "not applicable"
@@ -237,6 +259,42 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
         return
     warnings.warn(
         f"No finite maximum: {what}. {consequence}; {advice}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def warn_local_maximum(what: str, consequence: str, advice: str) -> None:
+    """Warn that a fit's answer is a maximum, but that a limit of the
+    family, which none of its members reaches, has a higher likelihood.
+
+    The message reads ``"A local maximum: <what>. <consequence>;
+    <advice>."``, as :func:`warn_no_maximum`'s does, with the same
+    category, attribution and :func:`quiet_maximum_warnings`.
+
+    Parameters
+    ----------
+    what : str
+        The limit that fits better, and by how much.
+    consequence : str
+        What the reported quantities are of.
+    advice : str
+        What to do instead.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import warn_local_maximum
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_local_maximum("the limit fits better", "Mind it", "look")
+    >>> print(caught[0].message)
+    A local maximum: the limit fits better. Mind it; look.
+    """
+    if _QUIET.get():
+        return
+    warnings.warn(
+        f"A local maximum: {what}. {consequence}; {advice}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -433,13 +491,14 @@ def warn_bootstrap_refits(
     "refits",
     what: str = "bounds",
     causes: dict | None = None,
-    at_limit: bool = False,
+    at_limit: bool | int = False,
 ) -> None:
     """One :class:`BootstrapRefitWarning` for the refits of a bootstrap
     that reached no verified maximum of the likelihood: always where any
     had no finite maximum (``no_maximum`` kept at the estimate it
     reached, or, with ``at_limit``, where the caller moves such a refit
-    onto its limit, at the limit it ran to; ``no_estimate`` left out),
+    onto its limit, at the limit it ran to, or, where it moves only some,
+    ``at_limit`` the count of those; ``no_estimate`` left out),
     and where more than :data:`FAILED_SHARE` of the ``n_boot`` stopped
     at an unverified
     maximum or failed for another reason (``unverified``, kept;
@@ -464,14 +523,18 @@ def warn_bootstrap_refits(
         return
     parts = []
     if no_maximum:
+        moved = no_maximum if at_limit is True else int(at_limit)
+        limit = f"kept at the limit {_plural(moved, 'it', 'they')} ran to"
+        short = no_maximum - moved
+        reached = (
+            f"kept at the estimate {_plural(short, 'it', 'they')} reached"
+        )
         parts.append(
-            f"{no_maximum} with no finite maximum, kept at the "
+            f"{no_maximum} with no finite maximum, "
             + (
-                "limit " + _plural(no_maximum, "it", "they") + " ran to"
-                if at_limit
-                else "estimate "
-                + _plural(no_maximum, "it", "they")
-                + " reached"
+                f"{moved} {limit} and {short} {reached}"
+                if moved and short
+                else limit if moved else reached
             )
             + " (a parameter running off to its limit), so that "
             + _plural(no_maximum, "it counts", "they count")

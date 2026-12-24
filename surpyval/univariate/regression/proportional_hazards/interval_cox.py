@@ -131,6 +131,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 
 from .._aliasing import (
@@ -881,10 +882,13 @@ class IntervalCoxPHModel(
         failed), kept for a repeat call with the same integer seed."""
         n_boot = check_n_boot(n_boot)
         self._need_data("The bootstrap")
+        advice = "treat the bootstrap as rough, or use method='profile'"
         key = None
         if isinstance(random_state, (int, np.integer)):
             key = (n_boot, int(random_state))
             if self._boot is not None and self._boot[0] == key:
+                # (the refits are kept; what they were is said each time)
+                self._boot[2].warn(advice=advice)
                 return self._boot[1]
         p = np.asarray(self.beta).size
         # (a refit drops the columns the fit dropped, as CoxPH's does; a
@@ -904,14 +908,12 @@ class IntervalCoxPHModel(
 
         rs = self._resampling(refit, self._INSTEAD)
         fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
-        fits.warn(
-            advice="treat the bootstrap as rough, or use method='profile'"
-        )
+        fits.warn(advice=advice)
         out = np.full((n_boot, p), np.nan)
         if fits.index.size:
             out[fits.index] = fits.values
         if key is not None:
-            self._boot = (key, out)
+            self._boot = (key, out, fits)
         return out
 
     def _resampling(
@@ -1104,6 +1106,7 @@ class IntervalCoxPHModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -1120,14 +1123,16 @@ class IntervalCoxPHModel(
         idx = names.index(name)
         if method == "bootstrap":
             draws = self._bootstrap(n_boot, random_state)[:, idx]
+            missing = np.isnan(draws)
             return percentile_interval(
-                draws[~np.isnan(draws)],
+                draws[~missing],
                 alpha_ci,
                 bound,
                 estimate=self.params[idx],
                 alternative=offered_alternative(
                     lambda m: bound_method(self, "param_cb", m), ("lr",)
                 ),
+                left_out=int(np.sum(missing)),
             )
         return wald_bound_on_support(
             float(self.params[idx]),
@@ -1189,6 +1194,7 @@ class IntervalCoxPHModel(
         self._lr_search = search
         return search
 
+    @keeps_query_shape
     def cb(
         self,
         x: npt.ArrayLike,

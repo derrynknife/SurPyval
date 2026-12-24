@@ -878,6 +878,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         standard errors and intervals: :meth:`coefficients` (the model
         has no other parameters; its baselines are step functions).
         """
+        check_alpha_ci(alpha_ci)
         return self.coefficients(alpha_ci)
 
     # -- prediction --------------------------------------------------------
@@ -995,6 +996,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         >>> model.cif_cb(60, [1], "a").round(2)
         array([1.89, 3.3 ])
         """
+        check_alpha_ci(alpha_ci)
         self._check_cause(event)
         self._refuse_without_data("The robust bounds on cif")
         method = check_bound_method(
@@ -1154,6 +1156,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             percentile_interval,
         )
         from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
+            WITHOUT_ALIASED,
             cox_resampling,
             curve_draws,
             last_time,
@@ -1197,6 +1200,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             )
 
         p = rows.shape[1]
+        # (the robust bound is refused with an aliased column)
+        alternative = None if self.aliased.size else "method='wald'"
         draws = curve_draws(
             Resampling(counts, refit, units=units.ravel()),
             q,
@@ -1213,6 +1218,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             np.concatenate(
                 [np.isnan(np.asarray(m.cox.params, float)) for m in models]
             ),
+            alternative=alternative,
         )
         estimate = total([m.cox for m in models])
         return percentile_interval(
@@ -1221,9 +1227,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             bound,
             estimate,
             nan_skip=True,
-            instead="method='wald'",
-            # (the robust bound is refused with an aliased column)
-            alternative=None if self.aliased.size else "method='wald'",
+            instead=alternative or WITHOUT_ALIASED,
+            alternative=alternative,
         )
 
     # -- simulation --------------------------------------------------------

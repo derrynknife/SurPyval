@@ -38,6 +38,7 @@ from scipy.stats import norm
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
     SerialisableMixin,
+    label_to_native,
     require_model_tag,
     stamp_schema,
     to_native,
@@ -62,11 +63,13 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
 from .._aliasing import aliased_bound
 from .._concordance import ConcordanceMixin
+from .._discrete_baseline import refuse_discrete_baseline
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
     ConditionalSurvivalMixin,
@@ -510,6 +513,7 @@ class _SharedFrailty(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -993,8 +997,12 @@ class FrailtyModel(_SharedFrailty):
         >>> model.param_cb("theta", method="lr").round(3)
         array([0.22 , 0.819])
         """
+        check_alpha_ci(alpha_ci)
         # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
+        check_option("bound", bound, BOUNDS)
+        if name in self.parameter_names:  # (any other is refused there)
+            warn_past_tested(alpha_ci, method)
         return super().param_cb(
             name, alpha_ci, bound, method, n_boot, random_state
         )
@@ -1193,7 +1201,7 @@ class FrailtyModel(_SharedFrailty):
             "theta": float(self.theta),
             "k_dist": int(self.k_dist),
             "param_names": list(self.parameter_names),
-            "group_labels": [str(g) for g in self.group_labels],
+            "group_labels": [label_to_native(g) for g in self.group_labels],
             "frailties": {str(k): float(v) for k, v in self.frailties.items()},
             "n_obs": int(self.n_obs),
             "n_events": int(self.n_events),
@@ -1224,6 +1232,10 @@ class FrailtyModel(_SharedFrailty):
             raise ValueError(
                 f"Unknown distribution '{model_dict['distribution']}'"
             )
+
+        refuse_discrete_baseline(
+            dist, "shared frailty", "Frailty", intervals=False
+        )
 
         out = cls()
         out.family = model_dict.get("family", "gamma")

@@ -12,6 +12,7 @@ import warnings
 import numpy as np
 import pytest
 
+import surpyval
 from surpyval import Exponential, KaplanMeier, LogNormal, Turnbull, Weibull
 from surpyval.univariate.regression import WeibullPH
 
@@ -130,3 +131,47 @@ def test_weibull_ph_unverified_warned_once():
         WeibullPH.fit(x * 1e200, Z, c)
     found = [w for w in record if str(w.message).startswith(UNVERIFIED)]
     assert len(found) == 1
+
+
+@pytest.mark.parametrize(
+    "ask, expected",
+    [
+        # each an OverflowError (or a ZeroDivisionError): Python's power of
+        # two floats, where numpy's is infinite
+        (lambda: surpyval.Weibull.sf(1000, 1, 110), 0.0),
+        (lambda: surpyval.Weibull.Hf(1000.0, 1.0, 110.0), np.inf),
+        (lambda: surpyval.Normal.df(1.0, 0.0, 1e-160), 0.0),
+        (lambda: surpyval.Rayleigh.sf(2.0, 1e-160), 0.0),
+        (lambda: surpyval.Rayleigh.hf(1e10, 1e160), 1e-310),
+        (lambda: surpyval.LogNormal.mean(0.0, 1e155), np.inf),
+        (lambda: surpyval.LogLogistic.qf(1, 5, 2), np.inf),
+    ],
+)
+def test_a_python_number_too_far_for_its_power(ask, expected):
+    assert ask() == pytest.approx(expected, rel=1e-9, abs=0.0)
+
+
+def test_a_number_asked_for_as_a_number_is_answered_with_one():
+    for value in (
+        surpyval.NegativeBinomial.sf(3, 3, 0.4),
+        surpyval.BetaGeometric.hf(0, 2.0, 3.0),
+        surpyval.Weibull.sf(3, 2.0, 1.5),
+    ):
+        assert isinstance(value, float)
+
+
+def test_the_mean_residual_life_of_a_rayleigh_with_a_huge_scale():
+    # the mean, sigma * sqrt(pi / 2), from an age that is nothing to it
+    for sigma in (1e100, 1e160, 1e300):
+        found = surpyval.Rayleigh.mrl(2.0, sigma)
+        assert found == pytest.approx(sigma * np.sqrt(np.pi / 2), rel=1e-9)
+
+
+def test_a_truncated_rayleigh_has_a_bound_on_its_mean_residual_life():
+    # The deviance tends to 1.741 as sigma grows, so at 95% there is no
+    # upper end; the search went there and raised an OverflowError.
+    model = surpyval.Rayleigh.fit([9.0, 4.5, 2.4, 2.0, 9.5], tr=11.0)
+    lower, upper = model.mrl_cb(2.0, method="lr")
+    assert lower == pytest.approx(2.5517679, rel=1e-6)
+    assert upper > 1e100
+    assert np.isfinite(model.mrl_cb(2.0, method="lr", alpha_ci=0.2)).all()

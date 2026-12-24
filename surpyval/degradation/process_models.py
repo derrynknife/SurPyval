@@ -94,6 +94,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -1785,6 +1786,7 @@ class FirstPassageProcessModel(
         names = self.covariance_names
         check_option("name", name, names)
         method = self._check_method("param_cb", method)
+        warn_past_tested(alpha_ci, method)
         idx = names.index(name)
         if method == "lr":
             from . import _process_bounds as bounds_of
@@ -1877,6 +1879,7 @@ class FirstPassageProcessModel(
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_method("cb", method)
+        warn_past_tested(alpha_ci, method)
         x_arr = np.asarray(x, dtype=float)
         flat = np.atleast_1d(x_arr).ravel()
         shape = x_arr.shape + ((2,) if bound == "two-sided" else ())
@@ -1891,7 +1894,7 @@ class FirstPassageProcessModel(
             )
             at = flat[~np.isnan(flat)]
             if at.size == 0:
-                return out.reshape(shape)
+                return out.reshape(shape)[()]
             if method == "lr":
                 cb = bounds_of.lr_cb(self, at, Z, y0, on, alpha_ci, bound)
             else:
@@ -1905,7 +1908,7 @@ class FirstPassageProcessModel(
                     random_state,
                 )
             out[~np.isnan(flat)] = np.reshape(cb, (at.size, -1))
-            return out.reshape(shape)
+            return out.reshape(shape)[()]
         cov = self.covariance()
         sf_hat = np.atleast_1d(self.sf(flat, Z, y0=y0))
         ff_hat = np.atleast_1d(self.ff(flat, Z, y0=y0))
@@ -1930,7 +1933,7 @@ class FirstPassageProcessModel(
         out = sf_link_bound(
             sf_hat, se, alpha_ci, bound, "logit", ff_hat=ff_hat, on=on
         )
-        return out.reshape(shape)
+        return out.reshape(shape)[()]
 
     # -- information criteria (#711) ----------------------------------------
 
@@ -3504,7 +3507,9 @@ class GammaProcessModel(FirstPassageProcessModel):
         return out
 
     def _df0(self, t: npt.NDArray, distance: float) -> npt.NDArray:
-        # Density of the first-passage time (numeric derivative of ``ff``),
+        # Density of the first-passage time (numeric derivative of ``ff``,
+        # and of ``sf`` past the median: near 1 the two values of ``ff``
+        # agree to all their digits, and the density was 0 there, #2276),
         # in central steps of a millionth of the time: steps of at least
         # 1e-6 (and a lower end of at least 1e-12) were most of a time
         # measured in millionths of the unit, and the density and hazard
@@ -3516,7 +3521,14 @@ class GammaProcessModel(FirstPassageProcessModel):
         step = tp * h
         f_hi = self._ff_distance(tp + step, distance)
         f_lo = self._ff_distance(tp - step, distance)
-        out[pos] = (f_hi - f_lo) / ((tp + step) - (tp - step))
+        change = f_hi - f_lo
+        late = f_lo > 0.5
+        if late.any():
+            tl, sl = tp[late], step[late]
+            change[late] = self._sf_distance(
+                tl - sl, distance
+            ) - self._sf_distance(tl + sl, distance)
+        out[pos] = change / ((tp + step) - (tp - step))
         out = np.clip(out, 0.0, None)
         return out
 

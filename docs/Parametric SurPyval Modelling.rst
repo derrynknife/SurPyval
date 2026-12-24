@@ -273,7 +273,8 @@ region) are given; at ``given = 0`` they are ``cb``'s:
 The model also records how it was made: the estimation method, the optimiser
 that converged (see :doc:`Parametric Estimation`), whether a maximum
 likelihood fit reached a verified maximum (``maximum``: ``'verified'``,
-``'unverified'`` or ``'no finite maximum'``, the last two with a warning; see
+``'local maximum'``, ``'unverified'`` or ``'no finite maximum'``, the last three
+with a warning; see
 :class:`~surpyval.univariate.parametric.parametric.Parametric`), the support,
 and, for a maximum likelihood fit, the parameter covariance ``covariance()``
 whose diagonal holds the squared standard errors (``standard_errors()``).
@@ -954,6 +955,10 @@ interval about it has a meaning (#1862). Fit with ``how="MPS"``
 instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
+The first likelihood-ratio bound on a function of a ``Beta4`` fitted to
+interval-censored data can take a few minutes; later ones on the same model
+take about 15 seconds.
+
 A caution: offset parameters can be unidentifiable
 --------------------------------------------------
 
@@ -1426,9 +1431,10 @@ kinds of candidate are set aside, and ranked only when no regular candidate
 fitted, with a warning that names them: the ``Uniform`` and ``Beta4``, whose
 support ends are parameters fitted on the extreme observations (they are tried
 only when named in ``include``), and any fit that is not a verified maximum --
-one whose ``maximum`` is ``'no finite maximum'`` or ``'unverified'`` (it
-warns "No finite maximum", or that its search did not reach a verified
-maximum; ``fit_best`` holds that warning back and gives its own). Without
+one whose ``maximum`` is ``'no finite maximum'``, ``'local maximum'`` or
+``'unverified'`` (it warns "No finite maximum", "A local maximum", or that its
+search did not reach a verified maximum; ``fit_best`` holds that warning back
+and gives its own). Without
 that rule a Uniform "won" on 50 draws from a Weibull, and a
 Beta4 with no maximum at all on the seven values 1 to 7.
 
@@ -2446,16 +2452,14 @@ beyond 1), or where it cannot be run at all, the bound is returned as it was,
 with a ``RuntimeWarning`` that it is not confirmed as the region's extreme.
 The warning names the level and the side you asked for, and what to use
 instead on this fit. A bound on a parameter (``param_cb``) is checked the
-same way. For example, an Exponential with an offset, fitted to 15 units
-whose first failure is at 7.411 (two of them censored), has a 95% lower bound
-on ``sf(9)`` of 0.682055, where the region reaches 0.681674: the bound warns.
+same way.
 :doc:`Trusting a Bound` has the main warnings, what they mean and what the
 check cannot see.
 
-That check is part of the search it checks. To confirm a bound on a parameter
-without relying on it, call ``bound_check``: it holds the parameter at the
-bound, refits the rest with the ordinary ``fit``, and says whether the
-likelihood falls by as much as it should there:
+That check is part of the search it checks. To confirm a bound without relying
+on it, call ``bound_check``: it holds a parameter, or a function
+(``bound_check(10, on='sf')``), at the bound, refits the rest, and says whether
+the likelihood falls by as much as it should there:
 
 .. jupyter-execute::
 

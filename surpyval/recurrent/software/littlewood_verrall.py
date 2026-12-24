@@ -60,6 +60,7 @@ from surpyval.utils.validation import (
     BOUNDS,
     check_bound_method,
     check_option,
+    warn_past_tested,
 )
 
 from .jelinski_moranda import _NO_BCA, _campaign, _from_data
@@ -1077,6 +1078,7 @@ class LittlewoodVerrallModel(SerialisableMixin):
                 "method='wald' or method='lr'",
             ),
         )
+        warn_past_tested(alpha_ci, chosen)
         if chosen == "parametric_bootstrap":
             from surpyval.recurrent.parametric._bounds import interval
 

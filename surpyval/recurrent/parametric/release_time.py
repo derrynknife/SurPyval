@@ -31,6 +31,7 @@ from surpyval.utils.validation import (
     canonical_bound_method,
     check_bound_method,
     check_option,
+    warn_past_tested,
 )
 
 from .growth_answers import NeverReached, last_time_above
@@ -462,6 +463,7 @@ class ReleaseTimeMixin:
         method = self._release_method(method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
+        warn_past_tested(alpha_ci, method)
         plan = self._release_plan(
             test_cost, fix_cost, field_cost, life, reliability, mission
         )

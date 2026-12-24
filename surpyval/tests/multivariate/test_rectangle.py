@@ -14,12 +14,19 @@ at the settings used).
 
 import numpy as np
 import pytest
+from scipy.integrate import simpson
+from scipy.special import gammainc, gammaln
 from scipy.stats import multivariate_normal, multivariate_t, norm
 from scipy.stats import t as student_t
 
 from surpyval.multivariate.parametric.copula._rectangle import (
     MAX_AXES,
     rectangle,
+)
+from surpyval.multivariate.parametric.copula.elliptical import (
+    StudentT,
+    _normal_cdf2,
+    _t_cdf2,
 )
 
 INF = np.inf
@@ -403,3 +410,176 @@ def test_three_coordinates_of_a_nearly_singular_matrix(monkeypatch, nu):
         assert np.linalg.eigvalsh(corr)[0] < 2e-3
         ref = rectangle(lo, hi, corr, nu)
         np.testing.assert_allclose(got, ref, rtol=1e-5, atol=2e-9)
+
+
+RHOS = [-1 + 1e-12, -0.97, -0.3, 0.0, 1e-9, 0.4, 0.93, 1 - 1e-9]
+
+
+@pytest.mark.parametrize("rho", RHOS)
+def test_1900_the_bivariate_normal_cdf_agrees_with_scipy(rho):
+    rng = np.random.default_rng(1900)
+    a = 2 * rng.standard_normal(400)
+    # half of the points near the line the pair gathers on
+    near = np.sign(rho) * a + 3 * np.sqrt(1 - abs(rho)) * rng.normal(size=400)
+    b = np.where(rng.uniform(size=400) < 0.5, 2 * rng.normal(size=400), near)
+    a[:20], b[10:30] = 0.0, 0.0
+    ref = multivariate_normal.cdf(
+        np.column_stack([a, b]),
+        mean=[0, 0],
+        cov=[[1, rho], [rho, 1]],
+        allow_singular=True,
+    )
+    np.testing.assert_allclose(_normal_cdf2(a, b, rho), ref, atol=1e-14)
+
+
+def test_1900_the_bivariate_cdfs_of_a_perfectly_correlated_pair():
+    a = np.array([-1.0, 0.0, 0.0, 0.5, 2.0, 0.7])
+    b = np.array([-1.0, 0.0, -0.4, 1.0, -2.0, -0.7])
+    for f, cdf in (
+        (lambda r: _normal_cdf2(a, b, r), norm.cdf),
+        (lambda r: _t_cdf2(a, b, r, 4.0), lambda v: student_t.cdf(v, 4.0)),
+    ):
+        both = np.minimum(cdf(a), cdf(b))
+        opposite = np.maximum(cdf(a) + cdf(b) - 1, 0)
+        np.testing.assert_allclose(f(1.0), both, atol=1e-15)
+        np.testing.assert_allclose(f(-1.0), opposite, atol=1e-15)
+
+
+@pytest.mark.parametrize("nu", [0.6, 1.0, 4.0, 7.3, 40.0])
+def test_1900_the_bivariate_t_cdf_agrees_with_the_copulas(nu):
+    """Genz's integral over the correlation against the copula's CDF, an
+    integral over the first coordinate (itself against mvtnorm and mpmath
+    in test_joe_amh_student_t.py)."""
+    rng = np.random.default_rng(1900)
+    a, b = 2 * rng.standard_normal((2, 200))
+    for rho in (-0.99, -0.4, 0.05, 0.5, 0.9):
+        ref = StudentT._ordered_cdf(
+            student_t.cdf(a, nu), student_t.cdf(b, nu), rho, nu
+        )
+        np.testing.assert_allclose(_t_cdf2(a, b, rho, nu), ref, atol=1e-11)
+
+
+@pytest.mark.parametrize("nu", [None, 4.0])
+@pytest.mark.parametrize("k", [2, 3])
+def test_1900_only_small_masses_need_refined_orthants(monkeypatch, k, nu):
+    # against every orthant refined, as they all were
+    from surpyval.multivariate.parametric.copula import _rectangle
+
+    rng = np.random.default_rng(1900)
+    cases = [
+        (corr, *_censored_limits(rng, 20, k))
+        for corr in _correlations(k, seed=1900)
+    ]
+    ours = np.concatenate([rectangle(lo, hi, R, nu) for R, lo, hi in cases])
+    monkeypatch.setattr(
+        _rectangle, "_refining", lambda f, lo, hi: f(lo, hi, True)
+    )
+    ref = np.concatenate([rectangle(lo, hi, R, nu) for R, lo, hi in cases])
+    assert (ref < 1e-3).any() and (ref > 1e-3).any()
+    np.testing.assert_allclose(ours, ref, rtol=1e-9, atol=1e-13)
+
+
+def test_1900_t_rectangles_with_no_conditional_correlation():
+    """The last two coordinates' correlation given the first is 0 here
+    (0.2 = 0.5 0.4): they were taken as independent, which a t pair is
+    not. The mass is the limit from either side."""
+    corr = np.array([[1.0, 0.5, 0.4], [0.5, 1.0, 0.2], [0.4, 0.2, 1.0]])
+    lo, hi = [[-INF, -INF, 0.5]], [[0.3, -0.2, INF]]
+    at_zero = rectangle(lo, hi, corr, nu=4.0)
+    for change in (-1e-9, 1e-9):
+        near = corr.copy()
+        near[1, 2] = near[2, 1] = 0.2 + change
+        np.testing.assert_allclose(
+            at_zero, rectangle(lo, hi, near, nu=4.0), atol=1e-9
+        )
+
+
+def test_1900_t_rectangles_at_many_degrees_of_freedom():
+    """At 1e4 degrees of freedom a t limit a few units out has a CDF that
+    rounds to 1, where the bivariate CDF was 0: a rectangle's mass was off
+    by up to 0.1 from the normal's, 2e-5 from it."""
+    rng = np.random.default_rng(1900)
+    corr = 0.95 * np.ones((3, 3)) + 0.05 * np.eye(3)
+    x = 1.5 * rng.standard_normal((40, 3))
+    below = rng.uniform(size=x.shape) < 0.5
+    lo, hi = np.where(below, -INF, x), np.where(below, x, INF)
+    np.testing.assert_allclose(
+        rectangle(lo, hi, corr, nu=1e4), rectangle(lo, hi, corr), atol=1e-3
+    )
+
+
+# ``(limit, correlations, nu, mass)``: the probability that every coordinate
+# is below ``limit``. By mpmath at 60 and 90 digits, from integrals in which
+# nothing cancels: at 25 digits the smallest are known to 1e-5 of themselves.
+_SMALL_MASSES = [
+    (-4.0, (0.3,), None, 6.7736005953272958e-8),
+    (-3.0, (-0.6,), None, 5.5966222878363664e-13),
+    (-6.0, (0.2,), None, 5.6760476205466378e-16),
+    (-4.0, (-0.6,), None, 8.1298399188811586e-21),
+    (-2.5, (-0.9,), None, 4.1005250708023901e-31),
+    (-15.0, (0.3,), 12.0, 4.3780390698867321e-11),
+    (-8.0, (-0.6,), 30.0, 5.4706168206372094e-19),
+    (-20.0, (-0.6,), 30.0, 1.8090022235675539e-30),
+    (-2.0, (-0.3, -0.2, -0.4), None, 1.2461259466460694e-10),
+    (-3.0, (-0.3, -0.2, -0.4), None, 2.3036622894063552e-19),
+    (-4.0, (-0.3, -0.2, -0.4), None, 2.8537098979303507e-31),
+]
+
+
+@pytest.mark.parametrize("limit, rhos, nu, mass", _SMALL_MASSES)
+def test_1900_a_small_mass_keeps_its_digits(limit, rhos, nu, mass):
+    """A mass below ``_SMALL_CDF`` is worked out again from refined
+    orthants: as a sum of plain ones it is 0 from about 1e-17 down, a
+    log-likelihood of minus infinity. In either tail, beside a row whose
+    mass is not small."""
+    k = 2 if len(rhos) == 1 else 3
+    corr = np.eye(k)
+    corr[np.triu_indices(k, 1)] = rhos
+    corr = corr + corr.T - np.eye(k)
+    lo = np.vstack([np.full(k, -INF), np.full(k, -limit), np.full(k, -INF)])
+    hi = np.vstack([np.full(k, limit), np.full(k, INF), np.zeros(k)])
+    got = rectangle(lo, hi, corr, nu)
+    np.testing.assert_allclose(got[:2], mass, rtol=1e-12, atol=0)
+    assert got[2] > 1e-3
+
+
+def _beyond_by_the_scale(z, nu):
+    """``P(all three > z)`` for uncorrelated t coordinates: independent
+    normals over one scale, integrated over the log of the scale."""
+    first = np.log(1e-17 / np.abs(z).max())
+    v = np.linspace(first, 0.5 * np.log(1600 / nu), 100_001)
+    half = nu / 2
+    f = np.exp(
+        np.log(2)
+        + half * np.log(half)
+        - gammaln(half)
+        + nu * v
+        - half * np.exp(2 * v)
+    )
+    beyond = np.prod([norm.sf(q * np.exp(v)) for q in z], axis=0)
+    # (below the first scale every limit is 0 to it)
+    rest = gammainc(half, half * np.exp(2 * first)) / 8
+    return rest + simpson(f * beyond, x=v)
+
+
+@pytest.mark.parametrize("nu", [0.1, 0.2, 0.3, 0.45])
+def test_issue_2043_three_t_coordinates_of_few_degrees_of_freedom(nu):
+    # 1.3% off at nu = 0.1 and 9e-4 at 0.2: the integral over the first
+    # coordinate was not split where it passes the size of a limit
+    for u in ([0.071, 0.958, 0.61], [0.41, 0.956, 0.601], [0.3, 0.37, 0.96]):
+        z = student_t.ppf(u, nu)
+        got = rectangle(z, [INF] * 3, np.eye(3), nu)[0]
+        assert got == pytest.approx(_beyond_by_the_scale(z, nu), rel=1e-9)
+
+
+@pytest.mark.parametrize("nu", [0.1, 0.25])
+def test_issue_2043_the_series_order_does_not_matter(nu):
+    corr = np.array([[1, -0.07, 0.95], [-0.07, 1, 0.04], [0.95, 0.04, 1]])
+    lo = student_t.ppf([[0.961, 0.152, 0.377], [0.3, 0.6, 0.2]], nu)
+    hi = np.array([[INF] * 3, [INF, INF, student_t.ppf(0.8, nu)]])
+    first = rectangle(lo, hi, corr, nu)
+    for order in ([1, 0, 2], [2, 0, 1], [1, 2, 0]):
+        other = rectangle(
+            lo[:, order], hi[:, order], corr[np.ix_(order, order)], nu
+        )
+        np.testing.assert_allclose(other, first, rtol=1e-8)

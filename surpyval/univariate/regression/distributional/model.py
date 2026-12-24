@@ -21,7 +21,13 @@ from surpyval.utils.shapes import (
     covariate_rows,
     keeps_query_shape,
 )
-from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.validation import (
+    BOUNDS,
+    check_alpha_ci,
+    check_option,
+    warn_outside_unit_interval,
+    warn_past_tested,
+)
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .._covariate_link import CovariateLink
@@ -646,6 +652,14 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         array([[1.15, 1.67],
                [2.36, 3.39]])
         """
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        if name in (
+            self.parameter_names
+            if Z is None
+            else self.distribution.parameter_names
+        ):  # (any other is refused below)
+            warn_past_tested(alpha_ci, method)
         if Z is None:
             return super().param_cb(
                 name,
@@ -692,13 +706,12 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         from surpyval.utils.validation import (
             check_alpha_ci,
             check_bound_method,
-            check_option,
         )
 
         from . import _links
 
         check_alpha_ci(alpha_ci)
-        check_option("bound", bound, ("two-sided", "lower", "upper"))
+        check_option("bound", bound, BOUNDS)
         method = check_bound_method(
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
@@ -751,12 +764,16 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             warn_read_from,
         )
         from surpyval._likelihood_ratio.search import signed_side
+        from surpyval.univariate.parametric._bound_check import function_advice
 
         asked, asked_alpha = bound, alpha_ci
         # (beyond one half, the other side's bound: its infinite end is
         # the upper's)
         alpha_ci, bound = signed_side(alpha_ci, bound)
-        with bound_as_asked(asked, alpha_ci=asked_alpha):
+        instead = function_advice(
+            self, "quantile", probs, asked_alpha, asked, rows
+        )
+        with bound_as_asked(asked, instead, asked_alpha):
             if bound == "lower":
                 return sup(probs, rows, alpha_ci, bound, "lr", *args, **kwargs)
             side = "two-sided" if bound == "two-sided" else "lower"
@@ -1056,7 +1073,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             u = np.tile(u.reshape(-1), shape[0])
             rows = np.repeat(rows, shape[1], axis=0)
         else:
-            check_paired_rows(u.size, rows.shape[0])
+            check_paired_rows(u.size, rows.shape[0], at="probability")
             size = max(u.size, rows.shape[0])
             u = np.broadcast_to(u.reshape(-1), (size,))
             rows = np.broadcast_to(rows, (size, rows.shape[1]))

@@ -26,6 +26,7 @@ from surpyval.bayes.engines.grid import (
 from surpyval.bayes.engines.laplace import run_laplace
 from surpyval.bayes.likelihood import LogLikelihood, model_parameter_names
 from surpyval.bayes.prior import BoundPriors, PriorSpec, quantity_at
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -469,7 +470,9 @@ def _posterior(
     if dist.discrete and case is None:
         raise ValueError(
             "A Bernoulli is fitted with a Beta prior on p (the conjugate "
-            "case): give priors={'p': surpyval.Beta.from_params([a, b])}."
+            "case): give priors={'p': surpyval.Beta.from_params([a, b])}. A "
+            "Beta built with a hazard ratio is a Beta only where its alpha "
+            "is 1: pass the equivalent distribution without hr=."
         )
     if case is not None:
         assert data is not None
@@ -546,6 +549,7 @@ def _posterior(
                 check_summary(dist, bound),
                 points=points,
                 flat_names=bound.improper_names,
+                cuts=bound.cuts(),
             )
     except GridError as e:
         raise ValueError(str(e)) from None
@@ -592,7 +596,7 @@ def _check_flat(dist: Any, data: SurpyvalData, bound: BoundPriors) -> None:
         mle = _mle_start(
             dist, data, bound.offset, bound.lfp, bound.zi, bound.fixed
         )
-        if mle is None or getattr(mle, "maximum", None) != "verified":
+        if mle is None or getattr(mle, "maximum", None) not in AT_A_MAXIMUM:
             state = "failed" if mle is None else repr(mle.maximum)
             raise ValueError(
                 f"Every parameter has no prior (flat), and the data alone "

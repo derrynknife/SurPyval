@@ -481,6 +481,7 @@ class SemiParametricRegressionModel(
         >>> round(model.concordance(), 4)
         0.6058
         """
+        check_alpha_ci(alpha_ci)
         if not self.is_stratified:
             if strata is not None:
                 raise ValueError(
@@ -1580,11 +1581,14 @@ class SemiParametricRegressionModel(
         ``eventless_missing``, a refit's stratum with no event is missing
         (a stratum its own fit would not have: a Wei-Lin-Weissfeld event
         number no item drawn reached). ``alternative`` is the bound that
-        needs no refits which the caller offers, for the warning of a
-        value every refit is on one side of."""
+        needs no refits which the caller offers, for the warnings about
+        the refits and the refusal of a value more than half of them
+        lack (``None``: a recurrent-event model with
+        an aliased column, whose robust bound is refused)."""
         from surpyval._bootstrap import check_n_boot, percentile_interval
 
         from .proportional_hazards._cox_bootstrap import (
+            WITHOUT_ALIASED,
             cox_resampling,
             curve_draws,
             first_entry,
@@ -1630,6 +1634,7 @@ class SemiParametricRegressionModel(
             list(getattr(self, "feature_names", None) or []),
             onp.isnan(onp.asarray(self.params, dtype=float)),
             lambda fit: first_entry(self if fit is None else fit, stratum),
+            alternative,
         )
         estimate = on_scale(onp.asarray(self.Hf(q, rows, stratum)), on)
         return percentile_interval(
@@ -1638,7 +1643,7 @@ class SemiParametricRegressionModel(
             bound,
             estimate,
             nan_skip=True,
-            instead="method='wald'",
+            instead=alternative or WITHOUT_ALIASED,
             alternative=alternative,
             names=[f"time {v:g}" for v in t],
         )

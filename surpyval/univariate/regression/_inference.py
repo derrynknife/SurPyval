@@ -41,6 +41,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import warn_no_covariance
 
@@ -141,7 +142,17 @@ class InferenceMixin:
             stacklevel: int = 4,
         ) -> npt.NDArray | None: ...
 
-        def _warn_wald_past_support(self, *args: Any) -> None: ...
+        def _rounded_below_0(
+            self, x: npt.ArrayLike, Z: npt.NDArray
+        ) -> npt.NDArray: ...
+
+        def _at_centre_where_rounded(
+            self, x: npt.ArrayLike, rows: npt.NDArray, center: Any
+        ) -> Any: ...
+
+        def _warn_wald_past_support(
+            self, *args: Any, **kwargs: Any
+        ) -> None: ...
 
     # -- confidence bounds -------------------------------------------------
 
@@ -193,10 +204,9 @@ class InferenceMixin:
         information): the exact one the fit computed with autograd to check
         its answer. It falls back to a numerical Hessian where there is
         none at the fitted parameters: an accelerated-life fit (which makes
-        no such check), an AFT time-varying fit (whose likelihood autograd
-        cannot differentiate), a fit with no finite maximum, one whose
-        Hessian there is not positive definite, or a model whose
-        parameters or data have changed since the fit. Fixed parameters get
+        no such check), a fit with no finite maximum, one whose Hessian
+        there is not positive definite, or a model whose parameters or
+        data have changed since the fit. Fixed parameters get
         a zero row/column. It is computed once, and kept while the
         parameters stay as they are.
 
@@ -714,6 +724,7 @@ class InferenceMixin:
             # (a warning about it says to check it with bound_check, where
             # the model has it)
             instead = advice(self, name, alpha_ci, bound)
+            warn_past_tested(alpha_ci, method, lambda: instead)
             with bound_as_asked(instead=instead):
                 return param_cb_lr(self, name, alpha_ci, bound)
         idx = names.index(name)
@@ -893,6 +904,9 @@ class InferenceMixin:
         coverage_check : Simulate how often such bounds hold the truth.
         """
         check_alpha_ci(alpha_ci)
+        from surpyval._likelihood_ratio.check import bound_as_asked
+        from surpyval.univariate.parametric._bound_check import function_advice
+
         from ._bootstrap import bound_method, cb_bootstrap
         from ._likelihood_ratio import cb_lr
 
@@ -923,7 +937,10 @@ class InferenceMixin:
             )
         if method != "wald":
             if lr:
-                out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
+                instead = function_advice(self, on, x, alpha_ci, bound, rows)
+                warn_past_tested(alpha_ci, method, lambda: instead)
+                with bound_as_asked(instead=instead):
+                    out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
             else:
                 out = cb_bootstrap(
                     self,
@@ -939,9 +956,14 @@ class InferenceMixin:
             return _nan_outside(out, outside)
         params, center, cov = self._wald_state(robust, cluster, method)
         Zp = self._centred(self._prepare_Z(Z), center)
+        read = self._at_centre_where_rounded(x, rows, center)
+        until = np.broadcast_to(
+            np.asarray(x, dtype=float).reshape(-1),
+            (max(np.size(x), rows.shape[0]),),
+        )
 
         if on in ("hf", "df"):
-            fn = self.model.hf if on == "hf" else self.model.df
+            fn = read(self.model.hf if on == "hf" else self.model.df)
             est = np.asarray(fn(x, Zp, *params), dtype=float)
             se = delta_method_se(
                 lambda p: fn(x, Zp, *p), params, cov, scale_free=True
@@ -950,7 +972,16 @@ class InferenceMixin:
                 log_transformed_cb(est, se, alpha_ci, bound), outside
             )
             self._warn_wald_past_support(
-                "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+                "cb",
+                rows,
+                out,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                bound,
+                outside,
+                until=until,
             )
             return out
 
@@ -963,11 +994,11 @@ class InferenceMixin:
         x_in = np.where(below, lower + 1.0 if np.isfinite(lower) else 0.0, x)
 
         def H_of(p: npt.NDArray) -> npt.NDArray:
-            H = np.asarray(self.model.Hf(x_in, Zp, *p), dtype=float)
+            H = np.asarray(read(self.model.Hf)(x_in, Zp, *p), dtype=float)
             return np.where(below, 0.0, H)
 
         def sf_of(p: npt.NDArray) -> npt.NDArray:
-            S = np.asarray(self.model.sf(x_in, Zp, *p), dtype=float)
+            S = np.asarray(read(self.model.sf)(x_in, Zp, *p), dtype=float)
             return np.where(below, 1.0, S)
 
         out = _nan_outside(
@@ -984,7 +1015,16 @@ class InferenceMixin:
             outside,
         )
         self._warn_wald_past_support(
-            "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+            "cb",
+            rows,
+            out,
+            params,
+            center,
+            cov,
+            alpha_ci,
+            bound,
+            outside,
+            until=until,
         )
         return out
 
@@ -1075,6 +1115,8 @@ class InferenceMixin:
         array([1.245, 2.212])
         """
         check_alpha_ci(alpha_ci)
+        from surpyval.univariate.parametric._bound_check import function_advice
+
         from ._bootstrap import bound_method
 
         method = bound_method(self, "quantile_cb", method, bca=True)
@@ -1084,7 +1126,9 @@ class InferenceMixin:
         check_option("bound", bound, BOUNDS)
         probs = np.atleast_1d(np.asarray(p, dtype=float)).reshape(-1)
         rows = covariate_rows(self._prepare_Z(Z), self._n_covariates())
-        check_paired_rows(probs.size, rows.shape[0], grid=False)
+        check_paired_rows(
+            probs.size, rows.shape[0], grid=False, at="probability"
+        )
         # As the univariate models' quantile_cb (#626): NaN, with one
         # warning, where p is outside (0, 1), whose quantiles are the ends
         # of the support and are not bounded; NaN for a missing p. The
@@ -1096,6 +1140,13 @@ class InferenceMixin:
         probs = np.broadcast_to(probs, (n,)).copy()
         rows = np.ascontiguousarray(np.broadcast_to(rows, (n, rows.shape[1])))
         ok = np.broadcast_to(~outside, (n,)) & ~np.isnan(probs)
+        warn_past_tested(
+            alpha_ci,
+            method,
+            lambda: function_advice(
+                self, "quantile", probs[ok], alpha_ci, bound, rows[ok]
+            ),
+        )
         if not ok.all():
             out = np.full((n, 2) if bound == "two-sided" else (n,), np.nan)
             if ok.any():
@@ -1138,13 +1189,22 @@ class InferenceMixin:
         """The bounds of :meth:`quantile_cb` at the probabilities
         ``probs``, all in (0, 1), paired with the covariate ``rows`` (one
         row each)."""
+        from surpyval._likelihood_ratio.check import bound_as_asked
+        from surpyval.univariate.parametric._bound_check import function_advice
+
         from ._bootstrap import quantile_cb_bootstrap
         from ._likelihood_ratio import quantile_cb_lr
 
         lr = method == "lr"
         t_hat = np.asarray(self.qf(probs, rows), dtype=float).reshape(-1)
         if lr:
-            return quantile_cb_lr(self, probs, rows, t_hat, alpha_ci, bound)
+            instead = function_advice(
+                self, "quantile", probs, alpha_ci, bound, rows
+            )
+            with bound_as_asked(instead=instead):
+                return quantile_cb_lr(
+                    self, probs, rows, t_hat, alpha_ci, bound
+                )
         if method in ("bootstrap", "bca"):
             return quantile_cb_bootstrap(
                 self,
@@ -1178,12 +1238,28 @@ class InferenceMixin:
             step = signs * ndtri(1.0 - alpha) * se_t[..., None]
             out = t_hat[..., None] + step
             out = out if bound == "two-sided" else out[..., 0]
+        if self._share_kind == "limit":
+            # (past the share estimated to fail: infinite, as the estimate
+            # and a limited failure population's bounds are; it was nan)
+            never = np.isposinf(t_hat)
+            if never.any():
+                out = np.where(
+                    never[:, None] if out.ndim == 2 else never, np.inf, out
+                )
         if self._share_kind is not None:
             self._warn_quantile_at_share(
                 probs, out, Zc, params, cov, alpha_ci, bound, robust
             )
         self._warn_wald_past_support(
-            "quantile_cb", rows, out, params, center, cov, alpha_ci, bound
+            "quantile_cb",
+            rows,
+            out,
+            params,
+            center,
+            cov,
+            alpha_ci,
+            bound,
+            until=np.max(np.reshape(out, (rows.shape[0], -1)), axis=1),
         )
         return out
 

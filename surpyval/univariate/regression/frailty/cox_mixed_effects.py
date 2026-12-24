@@ -69,10 +69,12 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    ask_for_99_percent,
     check_alpha_ci,
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
@@ -1256,6 +1258,7 @@ class CoxMixedEffectsModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -1573,6 +1576,7 @@ class CoxMixedEffectsModel(
                 "not keep. Refit it with CoxMixedEffects.fit and bound the "
                 "fit."
             )
+        warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
         crit = float(chi2.ppf(1 - alpha_ci, 1)) / 2.0
         psi_hat = np.asarray(self._psi, dtype=float)
         top = engine.ilik(psi_hat)
@@ -1803,7 +1807,7 @@ class CoxMixedEffectsModel(
         ``coxme`` predicts)."""
         x, eta, var, H0, _ = self._H_parts(x, Z, group, marginal, stratum)
         s = np.asarray(eta * H0, dtype=float)
-        return self._cumulative(s, var * np.ones(s.shape))
+        return self._cumulative(s, var * np.ones(s.shape))[()]
 
     def sf(
         self,

@@ -14,6 +14,7 @@ from typing import Any, cast
 
 import numpy as np
 import pytest
+from scipy import stats
 
 from surpyval import Logistic, LogNormal, Normal
 from surpyval.degradation import (
@@ -344,3 +345,28 @@ def test_746_Hf_where_sf_is_one_is_plus_zero():
     for bound in ("two-sided", "lower", "upper"):
         b = m.cb([0.0], on="Hf", bound=bound)
         assert not np.any(np.signbit(b))
+
+
+@pytest.mark.parametrize("direction", ["decreasing", "increasing"])
+def test_density_and_hazard_once_nearly_every_unit_has_failed(direction):
+    # The density was a difference of ff alone, 0 where ff is 1 to double
+    # precision (#2276). A LogNormal on linear time has a Normal life
+    slope = -0.02 if direction == "decreasing" else 0.02
+    rng = np.random.default_rng(1)
+    x = np.repeat([10.0, 20.0, 30.0, 40.0], 6)
+    y = np.exp(4.0 + slope * x + rng.normal(0, 0.1, 24))
+    threshold = 20 if direction == "decreasing" else 160
+    model = DestructiveDegradation.fit(
+        x,
+        y,
+        threshold=threshold,
+        transform="linear",
+        distribution=LogNormal,
+    )
+    centre = (np.log(threshold) - model.beta[0]) / model.beta[1]
+    life = stats.norm(centre, model.sigma / abs(model.beta[1]))
+    t = centre + life.std() * np.array([-3.0, 1.0, 6.0, 9.0, 20.0])
+    np.testing.assert_allclose(model.df(t), life.pdf(t), rtol=1e-6)
+    np.testing.assert_allclose(
+        model.hf(t), np.exp(life.logpdf(t) - life.logsf(t)), rtol=1e-6
+    )

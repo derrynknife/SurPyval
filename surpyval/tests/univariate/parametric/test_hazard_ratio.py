@@ -705,3 +705,162 @@ def test_mixtures_and_non_parametric_fits_refuse_hr():
         sp.Weibull, [[10, 2], [50, 4]], [0.3, 0.7], hr=1
     )
     np.testing.assert_allclose(mm.sf([5.0, 40.0]), [0.9336, 0.4647], atol=1e-4)
+
+
+# -- the quantiles of a hazard ratio far from 1 (#1910) -------------------
+
+
+def _exact_time(name, H):
+    """The time at which the baseline cumulative hazard is ``H``, in
+    closed form with 60 digits (``QUANTILE_PARAMS``)."""
+    from mpmath import exp, expm1, log, log1p, mpf, sqrt
+
+    return {
+        "Weibull": lambda: 1000 * sqrt(H),
+        "Exponential": lambda: H / mpf(0.01),
+        "Rayleigh": lambda: 50 * sqrt(2 * H),
+        "Gumbel": lambda: 100 + 10 * log(H),
+        "GumbelLEV": lambda: 100 - 10 * log(-log1p(-exp(-H))),
+        "Logistic": lambda: 100 + 10 * log(expm1(H)),
+        "LogLogistic": lambda: 100 * exp(log(expm1(H)) / 8),
+        "Gompertz": lambda: log1p(H * mpf(0.05) / mpf(0.01)) / mpf(0.05),
+        "ExpoWeibull": lambda: 100
+        * sqrt(-log(-expm1(log1p(-exp(-H)) / mpf(1.5)))),
+    }[name]()
+
+
+QUANTILE_PARAMS = {
+    "Weibull": [1000, 2],
+    "Exponential": [0.01],
+    "Rayleigh": [50],
+    "Gumbel": [100, 10],
+    "GumbelLEV": [100, 10],
+    "Logistic": [100, 10],
+    "LogLogistic": [100, 8],
+    "Gompertz": [0.05, 0.01],
+    "ExpoWeibull": [100, 2, 1.5],
+}
+QUANTILE_RATIOS = (1e-3, 1e-2, 0.1, 1.0, 10.0, 1e3)
+QUANTILE_P = (1e-12, 1e-6, 5e-4, 0.1, 0.5, 0.9, 1 - 1e-6, 1 - 1e-12)
+
+
+@pytest.mark.parametrize("name", sorted(QUANTILE_PARAMS))
+def test_issue_1910_quantiles_against_the_closed_form(name):
+    from mpmath import log, log1p, mp, mpf
+
+    biggest = np.finfo(float).max
+    with mp.workdps(60):
+        for hr in QUANTILE_RATIOS:
+            model = getattr(sp, name).from_params(QUANTILE_PARAMS[name], hr=hr)
+            for fname, log_s in (
+                ("isf", log),
+                ("qf", lambda p: log1p(-p)),
+            ):
+                exact = [
+                    _exact_time(name, -log_s(mpf(p)) / mpf(hr))
+                    for p in QUANTILE_P
+                ]
+                # (a LogLogistic's life can be past the largest float)
+                want = [np.inf if t > biggest else float(t) for t in exact]
+                np.testing.assert_allclose(
+                    getattr(model, fname)(np.array(QUANTILE_P)),
+                    want,
+                    rtol=1e-12,
+                    err_msg=f"{fname} at hr = {hr}",
+                )
+
+
+@pytest.mark.parametrize("hr", [1e-3, 1e-2])
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("Gamma", [2, 0.01]),
+        ("LogNormal", [5, 1]),
+        ("Normal", [100, 10]),
+        ("GeneralizedGamma", [4, 0.5, 1.2]),
+        ("GeneralizedF", [3, 0.5, 0.8, 0.1]),
+        ("BirnbaumSaunders", [0.5, 100]),
+        ("InverseGaussian", [100, 200]),
+        ("Hypoexponential", [0.01, 0.03]),
+    ],
+)
+def test_issue_1910_quantiles_invert_the_models_own_hazard(name, params, hr):
+    # Every one was inf where exp(log(s) / hr) underflows
+    model = getattr(sp, name).from_params(params, hr=hr)
+    s = np.array([1e-12, 5e-4, 0.1, 0.4])
+    if name == "GeneralizedF" and hr == 1e-3:
+        # (its power-law tail: that life is past the largest float)
+        assert model.sf(np.finfo(float).max) > s[0]
+        assert model.isf(s[0]) == np.inf
+        s = s[1:]
+    t = model.isf(s)
+    assert np.all(np.diff(t) < 0) and np.all(np.isfinite(t))
+    np.testing.assert_allclose(model.Hf(t), -np.log(s), rtol=1e-12)
+    # (1 - s keeps four digits of s = 1e-12)
+    p = 1 - s
+    np.testing.assert_allclose(
+        model.Hf(model.qf(p)), -np.log1p(-p), rtol=1e-12
+    )
+
+
+def test_issue_1910_the_examples():
+    small = sp.Weibull.from_params([1000, 2], hr=0.01)
+    want = 1000 * math.sqrt(-math.log(5e-4) / 0.01)
+    assert small.isf(5e-4) == pytest.approx(want, rel=1e-14)
+    assert want == pytest.approx(27569.73, abs=0.01)
+    assert np.all(np.isfinite(small.random(5000, random_state=1)))
+    # with an offset, zero inflation, and a limited failure population
+    model = sp.Weibull.from_params([1000, 2], hr=0.01, gamma=50.0, f0=0.2)
+    H = -math.log(5e-4) / 0.01 + math.log(0.8)
+    assert model.isf(5e-4) == pytest.approx(50 + 1000 * H**0.5, rel=1e-13)
+    cured = sp.Weibull.from_params([1000, 2], hr=0.01, lfp_p=0.9)
+    assert cured.isf(5e-4) == np.inf
+
+
+def test_issue_1910_a_bounded_support():
+    # The last float before the end of a Uniform's support has a
+    # cumulative hazard of 37: its end is the nearest float to the life
+    model = sp.Uniform.from_params([1, 5], hr=1e-3)
+    assert model.isf(0.1) == 5.0
+    # A Beta(1, 1000)'s survival is (1 - t) ** 1000, so the life is short
+    # of 1: 1 - exp(log(s) / (1000 hr))
+    model = sp.Beta.from_params([1, 1000], hr=1e-3)
+    s = np.array([0.1, 0.4])
+    np.testing.assert_allclose(model.isf(s), 1 - s, rtol=1e-11)
+
+
+def test_issue_1910_a_discrete_life():
+    # A geometric's survival is q ** k: the first whole k with hr k
+    # log(q) <= log(s)
+    model = sp.Geometric.from_params([0.1], hr=1e-3)
+    s = np.array([1e-12, 5e-4, 0.1, 0.4])
+    k = model.isf(s)
+    assert np.array_equal(k, np.ceil(np.log(s) / (1e-3 * math.log(0.9))))
+    assert np.all(model.sf(k) <= s) and np.all(model.sf(k - 1) > s)
+
+
+@pytest.mark.parametrize("hr", [0.5, 1.7])
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("Gamma", [2.0, 0.3]),
+        ("LogNormal", [2.0, 0.5]),
+        ("Weibull", [10.0, 2.0]),
+        ("Gompertz", [0.2, 0.02]),
+    ],
+)
+def test_issue_2043_mrl_before_0_counts_the_dead_on_arrival(name, params, hr):
+    # A unit before 0 can be dead on arrival, at 0: mrl(-1) of the Gamma
+    # with hr = 1.7 took it as alive until the offset, 7.17 for 6.23
+    dist = getattr(sp, name)
+    model = dist.from_params(params, gamma=3.0, f0=0.2, hr=hr)
+    x = np.array([-4.0, -1.0, -1e-9])
+    np.testing.assert_allclose(model.mrl(x), model.mean() - x, rtol=1e-9)
+    # past 0 the units alive wait for the offset, as without the mass
+    plain = dist.from_params(params, gamma=3.0, hr=hr)
+    ages = np.array([0.0, 1.0, 3.0, 5.0])
+    np.testing.assert_allclose(model.mrl(ages), plain.mrl(ages), rtol=1e-9)
+    # and the draws say so
+    draws = model.random(100_000, random_state=1)
+    error = draws.std() / np.sqrt(draws.size)
+    assert abs(draws.mean() + 1.0 - model.mrl(-1.0)) < 4.0 * error

@@ -215,6 +215,14 @@ def first_entry(fit: Any, stratum: Any) -> float:
     return float(np.min(tl))
 
 
+#: What a refused bootstrap bound points to on a recurrent-event model
+#: with an aliased column, whose robust Wald bound is refused.
+WITHOUT_ALIASED = (
+    "a fit without the aliased column(s) of Z, whose default (robust) "
+    "bound needs no refits"
+)
+
+
 def curve_draws(
     rs: Resampling,
     q: npt.NDArray,
@@ -228,6 +236,7 @@ def curve_draws(
     names: list | None = None,
     known: npt.NDArray | None = None,
     first: Callable[[Any], float] | None = None,
+    alternative: str | None = "method='wald'",
 ) -> npt.NDArray:
     """The refits' ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``) at the times
     ``q``, one refit a row, a value a refit does not have ``nan`` (see the
@@ -242,7 +251,10 @@ def curve_draws(
     (delayed entry): a time before it at which the model itself has units
     at risk (``q`` at or past ``first`` of the model, which the caller
     gives as ``first(None)``) is missing for that refit, and such refits
-    are counted in one warning."""
+    are counted in one warning. ``alternative`` is the caller's bound that
+    needs no refits, for the warnings (``None``: refused, for an aliased
+    column, :data:`WITHOUT_ALIASED`)."""
+    use = alternative or WITHOUT_ALIASED
     known = (
         np.zeros(uses.shape[1], dtype=bool)
         if known is None
@@ -267,11 +279,10 @@ def curve_draws(
     fits = bootstrap_draws(rs, value, n_boot, random_state)
     fits.warn(
         likelihood=False,
-        advice="the resamples that fail are left out; if many are, use "
-        "method='wald'",
+        advice=f"the resamples that fail are left out; if many are, use {use}",
     )
     kept = fits.values.shape[0]
-    warn_unestimated(counts, kept, names)
+    warn_unestimated(counts, kept, names, use)
     draws = fits.values.reshape(-1, q.size)
     if late.any():
         # (a time more than half the kept refits miss is refused by the
@@ -284,7 +295,7 @@ def curve_draws(
             "entry) after a time asked for, where no unit of theirs is at "
             "risk, so their curve is not estimated there and they are left "
             f"out of the bound there: by time, {times}. If many are, use "
-            "method='wald'.",
+            f"{use}.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -336,10 +347,14 @@ def on_scale(H: npt.NDArray, on: str) -> npt.NDArray:
 
 
 def warn_unestimated(
-    counts: npt.NDArray, kept: int, names: list | None = None
+    counts: npt.NDArray,
+    kept: int,
+    names: list | None = None,
+    use: str = "method='wald'",
 ) -> None:
     """One warning, where some refits could not estimate a coefficient:
-    each such coefficient, with the count of the ``kept`` refits."""
+    each such coefficient, with the count of the ``kept`` refits, and to
+    ``use`` the caller's bound that needs no refits."""
     if not np.any(counts):
         return
     names = list(names or [])
@@ -354,7 +369,7 @@ def warn_unestimated(
         f"coefficient, with the count of such refits, {', '.join(which)}. "
         "Those refits are kept, and are missing (left out of the bounds) "
         "only for that coefficient and the curves at covariates that use "
-        "it. If many are, use method='wald'.",
+        f"it. If many are, use {use}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

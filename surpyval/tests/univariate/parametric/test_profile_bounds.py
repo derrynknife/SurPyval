@@ -19,6 +19,7 @@ from surpyval._likelihood_ratio import engine, search
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import _LRCoord, critical_value
 from surpyval.tests._helpers import (
+    PAST_TESTED,
     fresh_conformance_fit,
     lift_weibull_ah_lr_gap,
 )
@@ -428,6 +429,47 @@ def test_a_known_edge_deviance_above_crit_is_crossed():
     assert got == pytest.approx(np.sqrt(38400.0), rel=1e-10)
 
 
+@pytest.mark.parametrize("w", [-1.0, -3.0, -5.4e14, -512090847015888.5])
+def test_a_side_above_crit_all_the_way_out_ends(w):
+    # Solved again past the walk, the deviance can be above crit at every
+    # point (a LogNormal's mu on left-truncated lives): there is no point
+    # below it to find by halving the distance to the end, and halfway
+    # between two neighbouring doubles can be the nearer one for ever
+    # (#2078). The side is the edge, in doubt.
+    coord = _LRCoord(None, None)
+    asked = []
+
+    def deviance(v):
+        asked.append(v)
+        assert len(asked) < 200
+        return np.inf
+
+    beyond = engine.LikelihoodRatioSearches._lr_beyond_steps
+    got = beyond(coord, deviance, w, coord.ends[0], -1.0, 1.6, True)
+    assert got == (-np.inf, False)
+
+
+def test_a_ray_with_no_deviance_on_the_way_has_no_crossing():
+    # nan between the estimate and a point above crit: brentq refuses it,
+    # and the bounds on a function raised its error (#2078).
+    def excess(u):
+        return np.nan if 0.5 < u[0] < 1.5 else u[0] ** 2 - 2.0
+
+    crossing = engine.LikelihoodRatioSearches._lr_crossing
+    assert crossing(excess, np.zeros(1), np.ones(1), 2.0) is None
+
+    x = [35.43, 64.24, 57.94, 87.25, 48.02, 67.89, 76.33, 87.25, 36.55, 26.59]
+    c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0]
+    tl = [32.24, 39.47, 56.52, 48.36, 41.82, 35.33, 53.45, 48.91, 32.45, 20.17]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # (no finite maximum)
+        model = sp.LogNormal.fit(x, c=c, tl=tl)
+        got = model.cb([57.94], alpha_ci=0.2, bound="upper", method="lr")
+    # (the largest sf over the region: the likelihood written out with
+    # scipy.stats, on a grid and then polished)
+    assert got[0] == pytest.approx(0.0503014, rel=1e-4)
+
+
 def test_a_side_levelling_off_to_a_limit_is_the_edge():
     # An offset LogNormal's offset levels off on its way to -inf, where
     # the family tends to the Normal, whose deviance is below the critical
@@ -443,7 +485,8 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         got = model.param_cb("mu", alpha_ci=1e-10, method="lr")
-    messages = [str(w.message) for w in caught]
+    said = [str(w.message) for w in caught]
+    messages = [m for m in said if PAST_TESTED not in m]
     assert len(messages) == 1
     assert "lower bound on 'mu'" in messages[0]
     assert "rose above the fitted maximum" in messages[0]
@@ -453,7 +496,8 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         offset = model.param_cb("gamma", alpha_ci=1e-10, method="lr")
-    messages = [str(w.message) for w in caught]
+    said = [str(w.message) for w in caught]
+    messages = [m for m in said if PAST_TESTED not in m]
     assert len(messages) == 1 and "upper bound on 'gamma'" in messages[0]
     assert got.tolist() == [-np.inf, np.inf]
     assert offset[0] == -np.inf
@@ -807,6 +851,7 @@ def test_a_side_running_to_a_limit_is_decided_by_it(
     model = fresh_conformance_fit(name)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", PAST_TESTED)
         got = model.param_cb(
             param, alpha_ci=alpha_ci, bound=bound, method="lr"
         )
@@ -819,7 +864,9 @@ def test_an_offset_gammas_beta_lower_bound_nests_across_levels():
     # reaches it, and below that crosses on the estimate's branch (0.1951
     # at 80%, D 0.6625, 0.7086, 0.7591 at beta 0.20, 0.1951, 0.19): its
     # one-sided lower bounds nest, 0 where the corner is in the piece, up
-    # to the estimate at one half.
+    # to the estimate at one half. The offset's profile deviance is highest
+    # at 1.328 on the way to the corner, so at 85% (1.074) the region ends
+    # before it: 0.162758, by a grid search with beta held, not 0 (#2075).
     levels = [0.05, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5]
     got = []
     for alpha_ci in levels:
@@ -834,7 +881,15 @@ def test_an_offset_gammas_beta_lower_bound_nests_across_levels():
     assert np.all(np.diff(got) >= 0)
     np.testing.assert_allclose(
         got,
-        [0.0, 0.0, 0.19512417, 0.22621536, 0.25841186, 0.33277328, 0.43614026],
+        [
+            0.0,
+            0.16275793,
+            0.19512417,
+            0.22621536,
+            0.25841186,
+            0.33277328,
+            0.43614026,
+        ],
         rtol=1e-6,
     )
 

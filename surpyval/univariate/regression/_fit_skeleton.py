@@ -47,7 +47,13 @@ from surpyval.utils.covariates import (
     coefficient_names,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
-from surpyval.utils.no_maximum import warn_no_maximum, warn_unverified
+from surpyval.utils.no_maximum import (
+    estimates_only_active,
+    maximum_warnings_quiet,
+    warn_local_maximum,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -62,6 +68,7 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
 from ._robust import note_source_rows
+from ._second_peak import higher_peak, in_logs, is_truncated
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -909,9 +916,12 @@ def draws_by_row(
 class FixedWithAliased(dict):
     """The ``fixed`` of a fit, with the aliased coefficients (#476) held
     at 0 among them; ``aliased`` names those, which the fitted model
-    reports as ``nan`` rather than as fixed."""
+    reports as ``nan`` rather than as fixed. ``absorbed`` says that the
+    baseline's rate took in a constant among them (``absorbs`` of
+    :func:`alias_coefficients`)."""
 
     aliased: "tuple[str, ...]" = ()
+    absorbed: bool = False
 
 
 def alias_coefficients(
@@ -922,6 +932,7 @@ def alias_coefficients(
     fixed: dict,
     pmap: dict,
     per_column: bool = True,
+    absorbs: "Callable[[], bool] | None" = None,
 ) -> dict:
     """``fixed`` with the coefficients the data cannot determine held at
     0 and named, with one warning (#476; see :mod:`._aliasing`).
@@ -934,6 +945,12 @@ def alias_coefficients(
     R's ``survreg`` and ``lm`` treat an intercept) -- and otherwise only a
     column of zeros is. Columns whose coefficient the caller fixed are
     offsets, left out.
+
+    ``absorbs`` is given for a family whose baseline takes in a constant
+    only while a parameter of it stays in its range (an additive hazards
+    model on the Exponential baseline, whose rate is above 0). It is
+    asked only where the columns hold a constant, and says whether the
+    fit without it is the same fit (#2049).
     """
     Z = np.asarray(Z, dtype=float)
     if Z.ndim != 2 or Z.shape[1] == 0 or Z.shape[0] == 0:
@@ -947,20 +964,28 @@ def alias_coefficients(
         return fixed
     n = np.asarray(n, dtype=float).reshape(-1)
     Zf = Z[:, free]
+
+    def found(intercept: bool) -> npt.NDArray:
+        Zi = Zf - covariate_center(Zf, n) if intercept else Zf
+        constant = (
+            constant_columns(Zf) if intercept else np.all(Zf == 0, axis=0)
+        )
+        gram = Zi.T @ (n[:, None] * Zi)
+        return free[aliased_columns(gram, Z.shape[0], constant)]
+
     intercept = origin_entry(kind, fitter.dist) is not None
-    if intercept:
-        Zf = Zf - covariate_center(Zf, n)
-        constant = constant_columns(Z[:, free])
-    else:
-        constant = np.all(Zf == 0, axis=0)
-    gram = Zf.T @ (n[:, None] * Zf)
-    aliased = free[aliased_columns(gram, Z.shape[0], constant)]
+    aliased = found(intercept)
+    if absorbs is not None and not intercept:
+        within = found(True)
+        if within.size > aliased.size and absorbs():
+            intercept, aliased = True, within
     if aliased.size == 0:
         return fixed
+    scale = "scale" if absorbs is None else "rate"
     warn_aliased(
         aliased,
         (
-            "they are constant (the baseline distribution's scale is the "
+            f"they are constant (the baseline distribution's {scale} is the "
             "model's intercept) or a linear combination of the other "
             "columns"
             if intercept
@@ -971,7 +996,15 @@ def alias_coefficients(
     held = tuple(names[j] for j in aliased.tolist())
     out = FixedWithAliased({**fixed, **{name: 0.0 for name in held}})
     out.aliased = held
+    out.absorbed = absorbs is not None and intercept
     return out
+
+
+def _rate_shift(p: Any, s: Any) -> list:
+    """The rate of an additive hazards model's Exponential baseline at
+    ``Z = 0``, from the one at the covariate means: the ``Centring`` map
+    where the rate has taken in a constant (:func:`alias_coefficients`)."""
+    return [p[0] - s]
 
 
 def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
@@ -1002,6 +1035,7 @@ def prepare_regression_fit(
     kind: "str | None" = None,
     center: bool = False,
     w: "npt.ArrayLike | float | None" = None,
+    absorbs: "Callable[[SurpyvalData, dict], bool] | None" = None,
 ) -> tuple[SurpyvalData, tuple]:
     """Common head of every parametric-regression ``fit``.
 
@@ -1018,6 +1052,10 @@ def prepare_regression_fit(
     the centred copy the objective uses, an ``init`` given at ``Z = 0`` is
     moved to the centre, and ``centring`` (else ``None``) keeps the data as
     given for :func:`assemble_regression_model`.
+
+    ``absorbs(data, fixed)`` says, for a family that needs it, whether the
+    baseline takes in a constant among the covariates
+    (:func:`alias_coefficients`).
     """
     data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
     # A one-dimensional Z is a single covariate (one value per row), as
@@ -1048,9 +1086,24 @@ def prepare_regression_fit(
         )
         per_column = per_column_map(pmap, Z_data.shape[1])
     fixed = alias_coefficients(
-        fitter, kind, Z_data, data.n, fixed, pmap, per_column
+        fitter,
+        kind,
+        Z_data,
+        data.n,
+        fixed,
+        pmap,
+        per_column,
+        None if absorbs is None else functools.partial(absorbs, data, fixed),
     )
     centring = Centring.plan(fitter, kind, Z_data, data.n, fixed, center)
+    if centring is None and getattr(fixed, "absorbed", False):
+        # The rate at Z = 0 stands for itself and the constant, which can
+        # take it below 0 though the best fit does not. Its range is not an
+        # edge of the model, so the fit, and the bounds after it, are
+        # worked out about the means, where the rate is the mean hazard.
+        mean = covariate_center(Z_data, data.n)
+        if np.any(mean):
+            centring = Centring(mean, fitter.k_dist, _rate_shift, (0,))
     if centring is not None:
         centring.raw = data
         data = centred_copy(data, centring.center)
@@ -2533,6 +2586,66 @@ def _is_stationary(g: "npt.NDArray | None", f: float) -> bool:
     return bool(np.max(np.abs(g), initial=0.0) <= 1e-2 * max(1.0, abs(f)))
 
 
+def _say_higher_peak(
+    model: ParametricRegressionModel,
+    fitter: Any,
+    data: SurpyvalData,
+    verdict: SearchVerdict,
+    coefs: "list[tuple[int, int]]",
+    logs: "tuple[int, ...]",
+    natural: Callable[[npt.NDArray], Any],
+    centring: "Centring | None",
+) -> None:
+    """Look for a higher peak of the likelihood than a verified fit to
+    truncated data stopped at (``higher_peak``), and where there is one say
+    so and call the fit's ``maximum`` ``"local maximum"`` (#2101). The
+    estimates stay: the other peak can describe the data only inside the
+    window they were seen in. Not looked for where no one is told
+    (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
+    refits)."""
+    if (
+        verdict.maximum != "verified"
+        or verdict.derivatives is None
+        or maximum_warnings_quiet()
+        or estimates_only_active()
+        or not is_truncated(model.data, model.distribution.support)
+    ):
+        return
+    spread = np.std(np.asarray(model.data.Z, dtype=float), axis=0)
+    # (a custom ``phi``'s parameters need not be one per column)
+    units = {
+        k: float(spread[j]) if j < len(spread) and spread[j] > 0 else 1.0
+        for k, j in coefs
+    }
+    found = higher_peak(
+        lambda u: in_logs(fitter, data, *natural(u)),
+        verdict.res.x,
+        verdict.derivatives[0],
+        units,
+        logs,
+    )
+    if found is None:
+        return
+    at, gain = found
+    with np.errstate(all="ignore"):
+        values = np.asarray(natural(at), dtype=float)
+        if centring is not None and centring.maps_back:
+            values = np.asarray(centring.to_origin(values), dtype=float)
+    if not np.all(np.isfinite(values)):
+        return
+    init = ", ".join(f"{v:.6g}" for v in values)
+    model.maximum = "local maximum"
+    warn_local_maximum(
+        "the likelihood of these truncated data rises to more than one "
+        "place, and from another start it is higher (the log-likelihood is "
+        f"{gain:.3g} higher at the init below, and may be more beyond it)",
+        "The estimates reported, their standard errors and their bounds are "
+        "of the lower peak, near where the search starts",
+        f"fit it again with init=[{init}] and compare the two (that fit may "
+        "not settle), or fit a model with fewer parameters",
+    )
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -2662,6 +2775,16 @@ def fit_log_linear(
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
+    _say_higher_peak(
+        model,
+        fitter,
+        data,
+        verdict,
+        coefs,
+        one_sided_positions(bounds, free_parameters(fitter, fixed, pmap)),
+        lambda u: inv_trans(const(u)),
+        centring,
+    )
     # What ran off, at its limit, for a bootstrap's refits (#1684)
     origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
     model._runaway = verdict_limits(

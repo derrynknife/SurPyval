@@ -16,13 +16,18 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize, minimize_scalar
-from scipy.stats import chi2
+from scipy.special import exp1
+from scipy.stats import chi2, norm
 
 import surpyval as surv
 from surpyval._likelihood_ratio import check as after_search
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.tests.conformance.registry import CASE_BY_NAME
-from surpyval.univariate.parametric import BoundCheck, _bound_check
+from surpyval.univariate.parametric import (
+    BoundCheck,
+    _bound_check,
+    _function_check,
+)
 from surpyval.univariate.parametric._likelihood_ratio import (
     ParametricSearches,
 )
@@ -354,6 +359,68 @@ def test_a_refit_that_runs_off_is_followed_from_the_estimate():
     assert check.status == ["agrees", "agrees"], check
 
 
+#: 35 lives, right-truncated.
+X_TRUNCATED = [
+    1.7353, 3.5704, 7.9106, 9.9952, 6.3646, 9.3227, 0.5326, 3.5294, 7.2184,
+    4.77, 7.8282, 4.1592, 12.1855, 9.8563, 4.9428, 4.5471, 2.8546, 9.6326,
+    3.8831, 5.0331, 9.9501, 7.0106, 7.918, 3.2625, 3.6057, 0.817, 1.1707,
+    8.2077, 11.3385, 3.6895, 5.0726, 10.1275, 10.4787, 2.2418, 8.5404,
+]  # fmt: skip
+
+
+def test_a_refit_whose_best_is_at_a_limit_goes_on_to_it(monkeypatch):
+    # With mu held at the upper bound the best GeneralizedGamma is its limit
+    # as lambda grows, F(x) = (x / exp(mu)) ** power, which the truncation
+    # does not touch. An ordinary fit stops on the way there, at a drop of
+    # 1.78 for 1.64 (#2043)
+    model = surv.GeneralizedGamma.fit(X_TRUNCATED, tr=13.513035437082303)
+    n, logs = len(X_TRUNCATED), np.sum(np.log(X_TRUNCATED))
+
+    def drop(mu):
+        power = n / (n * mu - logs)
+        best = n * np.log(power) + (power - 1) * logs - n * power * mu
+        return 2 * (-best - model.neg_ll())
+
+    end = brentq(lambda mu: drop(mu) - chi2.ppf(0.8, 1), 2.51, 2.6)
+    assert end == pytest.approx(2.52337769, abs=1e-8)  # what param_cb gives
+    past = end + 0.01 * (end - model.params[0])
+    for held, status in ((end, "agrees"), (past, "past")):
+        monkeypatch.setattr(
+            model,
+            "param_cb",
+            lambda *a, held=held, **k: np.array([held]),
+            raising=False,
+        )
+        check = model.bound_check("mu", alpha_ci=0.1, bound="upper")
+        assert check.status == [status], check
+        assert check.drop[0] == pytest.approx(drop(held), abs=1e-5)
+
+
+#: 23 lives, left-truncated.
+X_LEFT = [
+    10.4084, 17.9698, 10.783, 7.4651, 7.5637, 7.2902, 9.2294, 14.4478,
+    8.1874, 8.063, 17.7493, 7.0517, 9.7958, 15.7888, 9.6054, 15.6848,
+    17.8224, 8.9944, 14.6744, 7.2119, 11.9773, 9.627, 7.5049,
+]  # fmt: skip
+
+
+def test_a_refit_whose_best_is_at_a_shape_of_0_is_judged():
+    # With beta held at its lower bound the truncated Gamma fits best as
+    # its shape falls to 0, where its density is exp(-beta x) / x over
+    # E1(beta tl): the drop was the one expected, and "not confirmed"
+    tl = 6.881019809284883
+    model = surv.Gamma.fit(X_LEFT, tl=tl)
+    x = np.array(X_LEFT)
+
+    def drop(beta):
+        best = np.sum(-beta * x - np.log(x)) - x.size * np.log(exp1(beta * tl))
+        return 2 * (-best - model.neg_ll())
+
+    check = model.bound_check("beta", alpha_ci=0.2, bound="two-sided")
+    assert check.status == ["agrees", "agrees"], check
+    assert check.drop[0] == pytest.approx(drop(check.held[0]), abs=1e-5)
+
+
 @pytest.mark.parametrize("bound", ["lower", "upper"])
 @pytest.mark.parametrize("alpha_ci", [0.05, 0.5, 0.7])
 def test_one_sided_bounds(weibull, bound, alpha_ci):
@@ -465,7 +532,7 @@ def test_an_exact_bound():
 @pytest.mark.parametrize(
     "kwargs, words",
     [
-        ({"on": "sf"}, "on functions are not checked yet.*coverage_check"),
+        ({"on": "rmst"}, "one of sf, ff, Hf, hf, df, param, quantile, mean"),
         ({"x": "gamma"}, r"unknown parameter 'gamma'.*\['alpha', 'beta'\]"),
         ({"x": 3}, "name the parameter"),
         ({"bound": "both"}, "bound"),
@@ -673,13 +740,24 @@ def beta4():
     )
 
 
-def test_a_beta4s_short_bound_is_shown_here(beta4):
-    # Its search stops short on a shape or an end where the data are
-    # interval-censored, and the check after it does not see that (#1872).
-    # When that is mended, this is "agrees" and the warning can go.
+def test_a_beta4s_interval_censored_bound_is_the_regions(beta4):
+    # It was 1.4303, short of the region, as the start of the first interval
+    # was taken for a limit on "a" (#1872). The drop is the one expected; the
+    # check does not confirm it, as it can miss a part of a Beta4's region.
     with pytest.warns(RuntimeWarning, match="can be short of the region's"):
         check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
-    assert check.status == ["short"]
+    assert check.held[0] == pytest.approx(1.365734, rel=1e-5)
+    assert check.drop[0] == pytest.approx(check.expected, rel=1e-4)
+    assert check.status == ["not confirmed"], check
+
+
+def test_a_beta4s_short_bound_is_shown_here(beta4, monkeypatch):
+    monkeypatch.setattr(
+        ParametricSearches, "_param_cb_lr", lambda *a: np.array([1.43028])
+    )
+    with pytest.warns(RuntimeWarning, match="can be short of the region's"):
+        check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
+    assert check.status == ["short"], check
 
 
 def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):
@@ -690,7 +768,8 @@ def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):
     says = "can be short of the region's extreme"
     with pytest.warns(RuntimeWarning, match=says) as said:
         beta4.param_cb("alpha", method="lr")
-    assert "bound_check('alpha', alpha_ci=0.05)" in str(said[0].message)
+    assert "bound_check(" not in str(said[0].message)
+    assert "method='bootstrap'" in str(said[0].message)
     for call in (
         lambda: beta4.cb([0.5], method="lr"),
         lambda: beta4.quantile_cb(0.5, method="lr"),
@@ -699,7 +778,7 @@ def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):
         with pytest.warns(RuntimeWarning, match=says) as said:
             call()
         assert len(said) == 1
-        assert "bound_check" not in str(said[0].message)
+        assert "bound_check(" not in str(said[0].message)
         assert "method='bootstrap'" in str(said[0].message)
 
 
@@ -747,13 +826,16 @@ def test_an_aliased_column_does_not_take_the_place_of_the_one_held(columns):
         np.testing.assert_allclose(check.drop, want.drop, rtol=1e-5)
 
 
-def test_an_infinite_mean_of_an_expoweibull_says_it_can_be_finite(
+def test_an_infinite_mean_of_a_family_known_for_it_says_it_can_be_finite(
     monkeypatch,
 ):
-    # At 99% the search for the largest mean of the registry's fit ran off
-    # to shapes whose likelihood could not be computed: infinite, where the
-    # region's largest mean is 42.0. (The search is planted: it takes 12 s.)
+    # A family whose search can run off to an infinite mean says so with
+    # ``_lr_can_run_off``, as the ExpoWeibull did (#2047). (The search and
+    # the word are planted.)
     model = fresh_conformance_fit("ExpoWeibull")
+    monkeypatch.setattr(
+        type(model.dist), "_lr_can_run_off", "it can run off", raising=False
+    )
     out = np.array([[6.43, np.finfo(float).max]])
     monkeypatch.setattr(
         ParametricSearches, "_summary_cb_lr", lambda *a, **k: out
@@ -769,3 +851,115 @@ def test_an_infinite_mean_of_an_expoweibull_says_it_can_be_finite(
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model.mean_cb(alpha_ci=0.05, method="lr")
+
+
+# -- a refit at the lower of two maxima ------------------------------------
+
+#: 8 lives, each with its own left truncation.
+X_EIGHT = [1.74615, 1.10631, 0.62432, 3.1228, 2.94021, 4.06795, 1.29778]
+X_EIGHT += [3.94442]
+TL_EIGHT = [0.08479, 0.30546, 0.55904, 0.35951, 1.94731, 0.12529, 0.28622]
+TL_EIGHT += [0.63189]
+
+
+#: 20 lives in one window.
+X_TWENTY = [3.882578, 5.550245, 8.208459, 6.049881, 6.175604, 6.566615]
+X_TWENTY += [4.509521, 3.923751, 9.969051, 8.312377, 5.520997, 6.771432]
+X_TWENTY += [8.967053, 6.663781, 8.239137, 6.948684, 9.238394, 7.88358]
+X_TWENTY += [6.938003, 8.598168]
+
+
+def _least_drop(model, sf):
+    """The least drop of a BirnbaumSaunders with ``sf(2.343177)`` held, over
+    a fine grid of its alpha (which then gives beta)."""
+    log_alpha = np.linspace(-1.5, 9.0, 4001)
+    # sqrt(x / beta) - sqrt(beta / x) = -alpha * qnorm(sf)
+    half = -0.5 * np.exp(log_alpha) * norm.ppf(sf)
+    beta = 2.343177 / (half + np.sqrt(half**2 + 1.0)) ** 2
+    neg_ll = [
+        model.dist._neg_ll_func(model.surv_data, a, b, 0.0, 0.0, 1.0)
+        for a, b in zip(np.exp(log_alpha), beta)
+    ]
+    return 2.0 * (np.nanmin(neg_ll) - model.neg_ll())
+
+
+def test_a_function_held_where_the_likelihood_has_two_maxima(monkeypatch):
+    # Followed from the estimate the refit is at the nearer maximum, whose
+    # drop is 4.52 at 0.113, where 3.84 is allowed; the other's is 2.81
+    model = surv.BirnbaumSaunders.fit(X_EIGHT, tl=TL_EIGHT)
+    # (the bound is planted, 3.8415 by the nearer maximum: it is short, and
+    # was "agrees")
+    monkeypatch.setattr(
+        model,
+        "cb",
+        lambda *a, **k: np.array([0.126043738528]),
+        raising=False,
+    )
+    check = model.bound_check(
+        2.343177, on="sf", bound="lower", alpha_ci=0.025, values=0.113
+    )
+    assert check.status == ["short", "inside, past the bound"], check
+    for held, drop in zip(check.held, check.drop):
+        assert drop == pytest.approx(_least_drop(model, held), abs=1e-4)
+
+
+def test_a_parameter_held_where_the_likelihood_has_two_maxima():
+    # With alpha held at 4.118 the refit from the estimate is at the nearer
+    # maximum over beta, whose drop is 1.99 where 1.64 is allowed: it said
+    # "outside". The other's is 0.22
+    model = surv.BirnbaumSaunders.fit(X_TWENTY, tl=3.651091, tr=10.18542)
+    check = model.bound_check("alpha", alpha_ci=0.2, values=4.118)
+    assert check.status == ["agrees", "open", "inside"], check
+    least = min(
+        model.dist._neg_ll_func(model.surv_data, 4.118, b, 0.0, 0.0, 1.0)
+        for b in np.geomspace(1e-3, 1e6, 8001)
+    )
+    assert check.drop[2] == pytest.approx(
+        2 * (least - model.neg_ll()), abs=1e-4
+    )
+
+
+def test_a_refit_that_has_not_settled_does_not_replace_one_on_the_edge():
+    # Its drop was 0.00002 smaller, and the right bound "not confirmed"
+    r = np.random.default_rng(3008)
+    u = r.uniform(0.0, 0.6, r.integers(8, 45))
+    x = surv.InverseGaussian.qf(u, 30.0, 40.0)
+    model = surv.InverseGaussian.fit(
+        x, tr=surv.InverseGaussian.qf(0.6, 30.0, 40.0)
+    )
+    check = model.bound_check(
+        0.1, on="quantile", alpha_ci=0.1, bound="upper", method="lr"
+    )
+    assert check.status == ["agrees"]
+
+
+def test_a_likelihood_without_its_digits_is_no_better_maximum():
+    # In a window with 7% of the lives a LogNormal's probability of it, at a
+    # sigma of 2e13, is 8e-15: a difference with no digits left. The look
+    # for another maximum took the noise for one: a drop of 1.24, "short"
+    # (1.667 there in exact arithmetic), of a right bound
+    rng = np.random.default_rng(77001)
+    u = rng.uniform(0.9, 0.97, rng.integers(6, 25))
+    tl, tr = surv.LogNormal.qf([0.9, 0.97], 3.0, 0.7)
+    model = surv.LogNormal.fit(surv.LogNormal.qf(u, 3.0, 0.7), tl=tl, tr=tr)
+    check = model.bound_check("mu", alpha_ci=0.1, bound="upper")
+    assert check.status == ["agrees"], check
+
+
+def test_what_a_windows_probability_has_lost_is_worked_out():
+    data = surv.SurpyvalData([2.0, 3.0], tl=[1.0, -np.inf], tr=[4.0, 9.0])
+    # Exponential: exp(-r) - exp(-4 r) is about 3 r, of two numbers near 1;
+    # a window with one end has no difference
+    for rate in (1e-3, 1e-9):
+        found = _function_check._window_error(
+            surv.Exponential, data, np.array([rate]), 0.0
+        )
+        assert found == pytest.approx(
+            4 * np.finfo(float).eps * 4 * rate / (3 * rate), rel=0.01
+        )
+    for sigma in (1e3, 1e9):
+        found = _function_check._window_error(
+            surv.Normal, data, np.array([0.0, sigma]), 0.0
+        )
+        lost = 0.5 / (3 / sigma * norm.pdf(0))
+        assert found == pytest.approx(4 * np.finfo(float).eps * lost, rel=0.01)

@@ -32,6 +32,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -1489,6 +1490,7 @@ class NonParametric(
         _check_bound(bound)
         _check_interp(interp)
         method = self._check_method("cb", method)
+        warn_past_tested(alpha_ci, method)
         if method == "bootstrap":
             # bound_type and dist are the Wald interval's; still checked
             check_option("bound_type", bound_type, POINTWISE_BOUND_TYPES)
@@ -1509,6 +1511,7 @@ class NonParametric(
                 method,
                 n_boot,
                 random_state,
+                x,
             ),
             1.0 if on in ("sf", "R") else 0.0,
             interp,
@@ -1527,8 +1530,11 @@ class NonParametric(
         method: str = "wald",
         n_boot: int = 200,
         random_state: Any = None,
+        asked: npt.ArrayLike | None = None,
     ) -> npt.NDArray:
-        # ``cb`` without the bounds (see ``set_support``).
+        # ``cb`` without the bounds (see ``set_support``); ``asked`` is the
+        # times as the caller gave them, not yet moved into the data's
+        # range, for the bootstrap's warning.
         with np.errstate(all="ignore"):
 
             # Reverse for ff and F
@@ -1542,7 +1548,13 @@ class NonParametric(
                 # (Efron and Tibshirani 1993, section 13.6), so the
                 # bounds on 'ff' and 'Hf' are those on 'sf', mapped.
                 cb = self._bootstrap_survival_cb(
-                    x, bound, interp, alpha_ci, n_boot, random_state
+                    x,
+                    bound,
+                    interp,
+                    alpha_ci,
+                    n_boot,
+                    random_state,
+                    x if asked is None else asked,
                 )
             else:
                 cb = self._survival_cb(
@@ -1995,6 +2007,7 @@ class NonParametric(
         bound_type = self._scale_name("quantile_cb", bound_type)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         if bound != "two-sided" and not alpha_ci < 0.5:
             raise ValueError(
                 f"A one-sided bound takes alpha_ci below 0.5 (it is an end "
@@ -2130,7 +2143,10 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
+        check_alpha_ci(alpha_ci)
         method = self._check_method("median_cb", method)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         out = self.quantile_cb(
             0.5,
             alpha_ci=alpha_ci,
@@ -2401,6 +2417,7 @@ class NonParametric(
         array([3.36776153, 5.92390514])
         """
         method = self._check_method("mean_cb", method, lr="mean")
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         if method == "bootstrap":
             self._check_bootstrap_tau("mean_cb", tau)
@@ -2575,6 +2592,7 @@ class NonParametric(
         surpyval.rmst_diff : compare the RMST of two groups.
         """
         method = self._check_method("rmst", method, lr="mean")
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         from scipy.stats import norm
 
@@ -2940,14 +2958,25 @@ class NonParametric(
         # ``_survival_cb`` gives them, for ``_cb``'s maps below).
         S = np.full((xs.size, 2) if two else xs.size, np.nan)
         with np.errstate(all="ignore"):
+            cs = np.asarray(self.cs(xs, gs), dtype=float)
             for g in np.unique(gs[np.isfinite(gs)]):
                 rows = gs == g
+                ends = g + xs[rows]
+                inside = (ends >= support[0]) & (ends <= support[1])
+                read = (inside & (ends >= first) & ~np.isnan(cs[rows]))[inside]
 
-                def window(q: npt.NDArray, g: float = g) -> npt.NDArray:
+                def window(
+                    q: npt.NDArray, g: float = g, read: npt.NDArray = read
+                ) -> npt.NDArray:
                     if method == "bootstrap":
-                        return self._cs_bootstrap(
-                            fits.fits, q, g, alpha_ci, side
-                        )
+                        # Only where the refits give the bound: its
+                        # warnings are not of one that is nan or known
+                        out = np.full(q.shape + ((2,) if two else ()), np.nan)
+                        if read.any():
+                            out[read] = self._cs_bootstrap(
+                                fits.fits, q[read], g, alpha_ci, side
+                            )
+                        return out
                     curve = self._window_curve(g, ladder)
                     if curve is None:
                         return np.full(q.shape + ((2,) if two else ()), np.nan)
@@ -2955,10 +2984,7 @@ class NonParametric(
                         q, side, "step", alpha_ci, bound_type, "z", curve=curve
                     )
 
-                S[rows] = on_support(
-                    support, first, last, g + xs[rows], window, 1.0
-                )
-            cs = np.asarray(self.cs(xs, gs), dtype=float)
+                S[rows] = on_support(support, first, last, ends, window, 1.0)
             S[np.isnan(cs)] = np.nan
             if on == "ff":
                 out = 1.0 - S
@@ -3282,6 +3308,7 @@ class NonParametric(
         has no ``d``, where ``F`` steps up), as in a parametric model's
         ``get_plot_data``. ``plot`` draws the curve through every row.
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         y_scale_min = 0
         y_scale_max = 1
 
@@ -3380,6 +3407,7 @@ class NonParametric(
         ['A', 'B']
         >>> plt.close(fig)
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         if ax is None:
             import matplotlib.pyplot as plt
 

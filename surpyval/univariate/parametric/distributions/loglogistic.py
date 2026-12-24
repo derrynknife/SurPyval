@@ -3,8 +3,10 @@ from __future__ import annotations
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import expit
+from scipy.special import hyp2f1
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -87,6 +89,13 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import Logistic
 
         return Logistic
+
+    def _limit_at_0(self, falling: list[str]) -> str:
+        """As ``alpha`` falls to 0 the density over a window tends to that
+        of a power law (#2043)."""
+        if falling != ["alpha"]:
+            return ""
+        return ", a power law on the window the data are truncated to"
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
@@ -379,6 +388,32 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
         # The tail falls as x**-beta: a positive lifetime's mean is
         # infinite (it was nan, #825).
         return np.inf
+
+    def _mrl_inside(self, x: Any, alpha: float, beta: float) -> Any:
+        # In closed form, for the finite mean ``mrl`` asks for (beta > 1).
+        # The integral of R past x is an incomplete beta function,
+        # (alpha / beta) B(R(x); 1 - 1 / beta, 1 / beta); over R(x) that
+        # is x / (beta - 1) 2F1(1, 1; 2 - 1 / beta; R(x)), which divides
+        # by no R(x) and so holds where it underflows. Where R(x) is past
+        # one half, the mean less the integral up to x, which is
+        # x R(x) 2F1(1, 1; 1 + 1 / beta; F(x)).
+        x = onp.asarray(x, dtype=float)
+        z = beta * (onp.log(x) - onp.log(alpha))
+        early = z < 0.0
+        out = onp.empty(x.shape)
+        xe, xl = x[early], x[~early]
+        rest = (beta - 1.0) / beta
+        # (the mean's sine at the smaller of two angles summing to pi: near
+        # pi its argument has lost the digits)
+        sine = onp.sin(onp.pi * min(rest, 1.0 / beta))
+        mean = alpha * (onp.pi / beta) / sine
+        out[early] = mean / expit(-z[early]) - xe * hyp2f1(
+            1.0, 1.0, 1.0 + 1.0 / beta, expit(z[early])
+        )
+        out[~early] = (
+            xl / (beta - 1.0) * hyp2f1(1.0, 1.0, 1.0 + rest, expit(-z[~early]))
+        )
+        return out
 
     @staticmethod
     def _z(x: Numeric, alpha: Boxable, beta: Boxable) -> tuple:

@@ -44,6 +44,7 @@ and a model without its data refuse, saying why and what to do instead.
 
 from __future__ import annotations
 
+import sys
 import time
 import warnings
 from collections.abc import Callable
@@ -54,6 +55,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils._coverage import coverage_counts
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
@@ -397,14 +399,22 @@ class Family:
     covariate_names: Callable[[Any], Any] = lambda model: None
 
 
+def _is_regression(model: Any) -> bool:
+    """Whether ``model`` is a parametric regression's. Its class is looked
+    up, not imported: every likelihood-ratio bound asks, and a model of a
+    class that was never loaded cannot be. The import takes a second, and
+    pandas and formulaic with it, for a plain Weibull."""
+    module = sys.modules.get(
+        "surpyval.univariate.regression.parametric_regression_model"
+    )
+    kind = getattr(module, "ParametricRegressionModel", None)
+    return kind is not None and isinstance(model, kind)
+
+
 def _family(model: Any) -> Family:
     """The check's family of ``model``: a parametric regression model's
     (its own module), or the plain parametric models'."""
-    from surpyval.univariate.regression.parametric_regression_model import (
-        ParametricRegressionModel,
-    )
-
-    if isinstance(model, ParametricRegressionModel):
+    if _is_regression(model):
         from surpyval.univariate.regression._coverage_check import FAMILY
 
         return FAMILY
@@ -897,7 +907,8 @@ def _replicate(
                     status = (
                         "unverified"
                         if getattr(refit, "method", "MLE") == "MLE"
-                        and getattr(refit, "maximum", "verified") != "verified"
+                        and getattr(refit, "maximum", "verified")
+                        not in AT_A_MAXIMUM
                         else "ok"
                     )
                 except PROGRAMMING_ERRORS:
@@ -929,6 +940,7 @@ def coverage_check(
     """``Parametric.coverage_check`` and
     ``ParametricRegressionModel.coverage_check`` (see their docstrings):
     ``Z`` is the regression's covariate row."""
+    on = {"R": "sf", "F": "ff"}.get(on, on)
     check_option("on", on, ON)
     check_option("bound", bound, BOUNDS)
     check_alpha_ci(alpha_ci)

@@ -13,6 +13,7 @@ import sys
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,7 +56,7 @@ def test_every_registry_model_is_in_the_data(matrix, data):
         f"{missing}; collect them alone and rebuild "
         "(docs/Contributing.rst, The bounds matrix): "
         "python scripts/bounds_matrix.py collect --case NAME, then extras, "
-        "recheck and recall with --case NAME, then build --commit <dev sha>"
+        "recheck, recall and retime with --case NAME, then build --into"
     )
     classes = {row["model"] for row in matrix.survey_view(data)["rows"]}
     absent = sorted(
@@ -535,7 +536,7 @@ def test_build_marks_what_a_user_can_check(
     }
 
     class Builder:
-        def __init__(self, cache, test_options):
+        def __init__(self, cache, test_options, into=None):
             self.cache = cache
             self.reasons, self.sources = [], []
             self.candidates, self.rows_seen = set(), set()
@@ -558,7 +559,11 @@ def test_build_marks_what_a_user_can_check(
     monkeypatch.setattr(matrix, "JSON_PATH", out)
     monkeypatch.setattr(matrix, "ROOT", tmp_path)
     args = argparse.Namespace(
-        cache="unused", timeout=60.0, commit="abc", date="2026-12-19"
+        cache="unused",
+        timeout=60.0,
+        commit="abc",
+        date="2026-12-19",
+        into=False,
     )
     matrix.build(args)
     built = json.loads(out.read_text())
@@ -568,6 +573,87 @@ def test_build_marks_what_a_user_can_check(
     }
     assert "yes" in states["Weibull"]
     assert states["AMHCopula"] == {"no"}
+
+
+def test_the_helpers_the_script_borrows_are_there(matrix):
+    """The script calls functions of the conformance suite's own; ``build``,
+    which nothing runs in full but a regeneration, raised at its first
+    refusal after one of them was renamed (#1945)."""
+    import inspect
+    import re
+
+    from surpyval.tests.conformance import test_options
+
+    borrowed = set(re.findall(r"\bT\.(\w+)", inspect.getsource(matrix)))
+    assert "_named_methods" in borrowed
+    assert not {name for name in borrowed if not hasattr(test_options, name)}
+
+
+def test_build_into_puts_its_cases_into_the_committed_data(
+    matrix, data, monkeypatch, tmp_path
+):
+    """A new case, or one called again, needs no cache of all the others
+    (#1945): they keep every cell, and the data their commit and date."""
+    import argparse
+    import copy
+
+    before = copy.deepcopy(data)
+    new = next(c for c in data["cases"] if c["case"] == "Weibull")
+    before["cases"].remove(new)
+    out = tmp_path / "bm.json"
+    out.write_text(matrix.dump(before))
+    monkeypatch.setattr(matrix, "JSON_PATH", out)
+    monkeypatch.setattr(matrix, "ROOT", tmp_path)
+    monkeypatch.setattr(matrix, "_decisions", lambda path: [])
+    called = {
+        "meta": {
+            "case": "Weibull",
+            "model_class": "surpyval.Parametric",
+            "fitters": ["surpyval.Weibull"],
+        },
+        "calls": {
+            "fit": {
+                "status": "error",
+                "error": "ValueError",
+                "message": "made up",
+            }
+        },
+        "recalls": {},
+        "retimes": {},
+        "commits": {"abc"},
+    }
+    monkeypatch.setattr(matrix, "_load_cache", lambda _: {"Weibull": called})
+    monkeypatch.setattr(matrix, "REFERENCE_TESTS", {})
+    monkeypatch.setattr(matrix, "COVERAGE_STUDIES", {})
+    args = argparse.Namespace(
+        cache="unused", timeout=60.0, commit="", date="", into=True
+    )
+    matrix.build(args)
+    built = json.loads(out.read_text())
+    assert [c["case"] for c in built["cases"]] == [
+        c["case"] for c in data["cases"]
+    ]
+    for case in built["cases"]:
+        if case["case"] == "Weibull":
+            assert case["fit"] == "error: ValueError made up"
+            continue
+        assert case in before["cases"]
+    for key in ("commit", "date", "reasons", "sources"):
+        assert built[key] == before[key]
+    assert set(built["calls_made_on"]) == {
+        "abc",
+        *data.get("calls_made_on", [None]),
+    }
+    # The evidence of a case that is not in the cache is not astray
+    monkeypatch.setattr(
+        matrix, "REFERENCE_TESTS", {("LogNormal", "cb", "sf", "wald"): ()}
+    )
+    matrix.build(args)
+    monkeypatch.setattr(
+        matrix, "REFERENCE_TESTS", {("LogNormall", "cb", "sf", "wald"): ()}
+    )
+    with pytest.raises(SystemExit, match="LogNormall"):
+        matrix.build(args)
 
 
 def _iter(case):
@@ -762,6 +848,21 @@ def test_the_wald_entries_match_the_packages_own_words(matrix):
             )
         text = f"RuntimeWarning: {caught[0].message}"[:300]
         assert matrix.re.search(matrix.DOCUMENTED_NAN[key][1], text), key
+
+
+def test_the_student_t_entry_matches_the_packages_own_words(matrix):
+    """The warning of the case's own fit, whose nu ran off (#1945)."""
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
+
+    model = fitted(CASE_BY_NAME["StudentTCopula"])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bound = model.param_cb("nu", method="wald")
+    assert np.isnan(bound).all()
+    text = f"RuntimeWarning: {caught[0].message}"
+    for case in ("StudentTCopula", "StudentTCopula[D=3]"):
+        entry = matrix.DOCUMENTED_NAN[(case, "param_cb", "wald")]
+        assert matrix.re.search(entry[1], text)
 
 
 def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):
@@ -1068,3 +1169,74 @@ def test_issue_1946_the_aliased_words_are_the_packages_own(matrix):
     seen = [f"{w.category.__name__}: {w.message}" for w in caught]
     call = _nan_call("wald", seen)
     assert matrix._aliased_part(call, "coef_0"), seen
+
+
+def test_the_page_says_which_calls_were_not_timed_alone(matrix, data):
+    # The count left out a bootstrap that ran out of time when called again
+    # with more replicates, and the later parameters of a cell whose
+    # earlier one did finish alone.
+    cells = {
+        "timed": {"sub": "still running after 60 s", "seconds": 300.0},
+        "not timed": {"sub": "still running after 60 s"},
+        "resampled": {
+            "sub": "still running after 60 s",
+            "n_boot": 200,
+            "did_not_finish": 60.0,
+        },
+        "stopped": {"sub": "not called for 'b'", "refused_for": ["b"]},
+        "finished": {
+            "sub": "not called for 'b', 'c'",
+            "refused_for": ["b", "c"],
+            "seconds": 89.0,
+        },
+    }
+    for cell in cells.values():
+        cell["state"] = "slow"
+    settings = {"retime_cap_seconds": 300.0}
+
+    def said(*names):
+        row = {"cells": {name: cells[name] for name in names}}
+        shown = {"settings": settings, "cases": [{"rows": [row]}]}
+        return matrix._not_timed_alone(shown)
+
+    text = said(*cells)
+    assert "except in 3 of the cells" in text
+    assert "1: a bootstrap that ran out of time" in text
+    assert "3 parameters in 2 cells (the one that ran out was" in text
+    every = "A call still running at the limit was timed again alone, "
+    every += "up to 300 s."
+    assert said("timed") == said() == every
+    # The committed data: 14 + 2 + 17, and the 9 parameters of one case.
+    text = matrix._not_timed_alone(data)
+    slow = [c for *_, c in matrix._iter_cells(data) if c["state"] == "slow"]
+    untimed = [c for c in slow if "seconds" not in c]
+    assert f"except in {len(untimed)} of the cells" in text
+
+
+def test_the_page_names_the_commits_the_calls_were_made_on(
+    matrix, monkeypatch, tmp_path
+):
+    # ``--commit`` is what the data are given as of, not where the calls
+    # were made: a cache is filled on a branch and kept over merges.
+    page = {"commit": "f" * 40, "date": "2026-12-22"}
+    assert "do not record the commit" in matrix._provenance(page)
+    calls = [("a" * 40, "case-1"), ("b" * 40 + " with uncommitted changes", 2)]
+    for code, name in calls:
+        monkeypatch.setattr(matrix, "_code", lambda code=code: code)
+        with open(tmp_path / f"{name}.jsonl", "w") as handle:
+            matrix._emit(handle, {"type": "case", "case": str(name)})
+            matrix._emit(handle, {"type": "call", "key": "fit"})
+    made_on = matrix._made_on(matrix._load_cache(tmp_path))
+    assert made_on == [code for code, _ in calls]
+    text = matrix._provenance({**page, "calls_made_on": made_on})
+    assert text.endswith(
+        "made on the code of commit ``aaaaaaaaaaaa``, ``bbbbbbbbbbbb`` with "
+        "uncommitted changes."
+    )
+    # A cache from before the calls recorded it
+    with open(tmp_path / "old.jsonl", "w") as handle:
+        handle.write('{"type": "case", "case": "old"}\n')
+        handle.write('{"type": "call", "key": "fit"}\n')
+    made_on = matrix._made_on(matrix._load_cache(tmp_path))
+    text = matrix._provenance({**page, "calls_made_on": made_on})
+    assert text.endswith(", and others not recorded.")

@@ -52,6 +52,7 @@ from surpyval.utils.shapes import covariate_rows
 from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
+from ._aliasing import covariate_columns
 from ._prediction import times_at_hazard
 
 __all__ = ["REFIT_ERRORS", "check_n_boot"]
@@ -210,13 +211,17 @@ def resampling(model: Any) -> Resampling:
     if not model._is_accelerated_life():
         kwargs["center"] = model._has_center()
 
+    columns = getattr(model, "feature_names", None)
+
     def refit(resample: Resample) -> _Fit:
         keep = resample.counts > 0
         extra: dict[str, Any] = {"n": resample.counts[keep]}
         if weighted:
             assert w is not None
             extra["w"] = w[keep]
-        with quiet_maximum_warnings():
+        # (a fit from a DataFrame names its coefficients by their columns,
+        # and ``fixed`` holds one by that name)
+        with quiet_maximum_warnings(), covariate_columns(columns):
             fit = model.model.fit(
                 x[keep],
                 Z[keep],
@@ -455,8 +460,10 @@ def function_bounds(
     with np.errstate(all="ignore"):
         for i, f in enumerate(fits.draws.fits):
             draws[i] = np.reshape(value(of(f), f.center), shape)
+    left_out = 0
     if at_limits:
-        draws = draws[~np.isnan(draws.reshape(draws.shape[0], -1)).any(axis=1)]
+        lacking = np.isnan(draws.reshape(draws.shape[0], -1)).any(axis=1)
+        draws, left_out = draws[~lacking], int(np.sum(lacking))
     flip = on == "sf" and bound != "two-sided"
     side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
     side = side if flip else bound
@@ -483,7 +490,9 @@ def function_bounds(
             )
         else:
             a = jackknife_acceleration(jack, weights).reshape(shape)
-            cb = bca_interval(draws, est, a, alpha_ci, side, alternative)
+            cb = bca_interval(
+                draws, est, a, alpha_ci, side, alternative, left_out
+            )
     else:
         cb = percentile_interval(
             draws,
@@ -494,6 +503,7 @@ def function_bounds(
             instead=instead,
             names=names,
             alternative=alternative,
+            left_out=left_out,
         )
     if on == "sf":
         if bound == "two-sided":
@@ -535,13 +545,13 @@ def param_cb_bootstrap(
 
     values = [f.limits[idx] for f in fits.draws.fits if f.limits is not None]
     missing = int(np.sum(np.isnan(values)))
-    weighted = bool(getattr(model, "weighted", False))
-    note = missing_note(names[idx], missing, weighted) if missing else ""
+    alternative = no_refits_alternative(model, "param_cb")
+    note = missing_note(names[idx], missing, alternative) if missing else ""
     if past_half([missing], len(fits.draws.fits))[0]:
         # (the refusal says the count, once, after the refits' warning)
         fits.warn()
     refused = refused_past_half(
-        names[idx], missing, len(fits.draws.fits), bound, weighted
+        names[idx], missing, len(fits.draws.fits), bound, alternative
     )
     if refused is not None:
         return refused

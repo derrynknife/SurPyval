@@ -10,6 +10,7 @@
   engine uses (a test case only).
 """
 
+import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -403,3 +404,106 @@ def test_normal_normal_predictive_variance_is_exact():
     assert model.var() == pytest.approx(
         float(Fraction(SIGMA) ** 2 + post_var), rel=1e-12
     )
+
+
+# ---------------------------------------------------------------------------
+# A prior built with a hazard ratio
+# ---------------------------------------------------------------------------
+def test_issue_1906_a_hazard_ratio_prior_is_the_distribution_it_describes():
+    # Gamma(1, 500) with hr = 3 is Gamma(1, 1500)
+    times = [100, 250, 400]
+    fits = [
+        sp.Exponential.fit_bayes(times, priors={"failure_rate": prior})
+        for prior in (
+            sp.Gamma.from_params([1, 500], hr=3),
+            sp.Gamma.from_params([1, 1500]),
+        )
+    ]
+    given, plain = fits
+    assert given.method == plain.method == "conjugate"
+    exact = stats.gamma(1 + 3, scale=1 / (1500 + 750))
+    for m in fits:
+        np.testing.assert_allclose(
+            m.param_cri("failure_rate"), exact.ppf([0.025, 0.975]), rtol=1e-10
+        )
+        assert m.mean() == pytest.approx(750.0, rel=1e-12)
+        assert m.log_evidence == pytest.approx(plain.log_evidence, rel=1e-12)
+
+
+def test_issue_1906_a_hazard_ratio_that_leaves_the_family_takes_the_grid():
+    # Gamma(2, 500) with hr = 3 is no Gamma: its density is 3 f0 S0^2
+    model = sp.Exponential.fit_bayes(
+        [100, 250, 400],
+        priors={"failure_rate": sp.Gamma.from_params([2, 500], hr=3)},
+    )
+    assert model.method == "grid"
+    base = stats.gamma(2, scale=1 / 500)
+
+    def joint(lam):
+        prior = 3 * base.pdf(lam) * base.sf(lam) ** 2
+        return prior * lam**3 * np.exp(-750 * lam)
+
+    def integral(lo, hi):
+        return integrate.quad(joint, lo, hi, epsabs=0, epsrel=1e-10)[0]
+
+    total = integral(0, 0.05)
+    assert model.log_evidence == pytest.approx(np.log(total), abs=1e-4)
+    lo, hi = model.param_cri("failure_rate")
+    assert integral(0, lo) / total == pytest.approx(0.025, abs=1e-4)
+    assert integral(hi, 0.05) / total == pytest.approx(0.025, abs=1e-4)
+
+
+def test_issue_1906_bernoulli_with_a_hazard_ratio_prior():
+    # Beta(1, 2) with hr = 3 is Beta(1, 6); Beta(2, 3) with hr = 2 is none
+    given, plain = [
+        sp.Bernoulli.fit_bayes([1, 0, 1], priors={"p": prior})
+        for prior in (
+            sp.Beta.from_params([1, 2], hr=3),
+            sp.Beta.from_params([1, 6]),
+        )
+    ]
+    np.testing.assert_array_equal(given.param_cri("p"), plain.param_cri("p"))
+    with pytest.raises(ValueError, match="without hr="):
+        sp.Bernoulli.fit_bayes(
+            [1, 0, 1], priors={"p": sp.Beta.from_params([2, 3], hr=2)}
+        )
+
+
+def test_issue_2043_a_rate_too_loose_for_a_mean_says_so():
+    # No failure, and a prior of shape 0.8: 1 / rate has no finite mean
+    prior = sp.Gamma.from_params([0.8, 500.0])
+    model = sp.Exponential.fit_bayes(
+        [100.0, 200.0], c=[1, 1], priors={"failure_rate": prior}
+    )
+    for call in (model.mean, model.var, lambda: model.mrl([0.0, 50.0])):
+        with pytest.warns(UserWarning, match="is infinite") as said:
+            assert np.all(np.isposinf(call()))
+        assert len(said) == 1
+        assert "a Gamma of shape 0.8" in str(said[0].message)
+    # One failure more is enough for the mean, and says nothing
+    model = sp.Exponential.fit_bayes(
+        [100.0, 200.0], c=[0, 1], priors={"failure_rate": prior}
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert model.mean() == pytest.approx(800 / 0.8)
+        assert model.mrl(50.0) == pytest.approx(850 / 0.8)
+    # ... but not for the variance, which needs a shape above 2
+    with pytest.warns(UserWarning, match="variance of a new") as said:
+        assert model.var() == np.inf
+    assert len(said) == 1
+    assert "a Gamma of shape 1.8" in str(said[0].message)
+
+
+def test_issue_2043_an_infinite_variance_on_the_grid_says_so():
+    # Shapes about 1.7: a finite mean, and no variance
+    model = sp.LogLogistic.fit_bayes(
+        [50.0, 90.0, 130.0, 210.0, 400.0],
+        priors={"beta": sp.LogNormal.from_params([0.53, 0.03])},
+        fixed={"alpha": 120.0},
+        method="grid",
+    )
+    assert np.isfinite(model.mean())
+    with pytest.warns(UserWarning, match="variance of a new") as said:
+        assert model.var() == np.inf
+    assert len(said) == 1

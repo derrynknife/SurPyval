@@ -243,8 +243,11 @@ Estimation
     semi-parametric regressions, frailty, competing-risks, recurrence and
     copula models, and the degradation process and destructive models --
     records what it reached as its model's ``maximum``
-    (``"verified"``, ``"unverified"`` or ``"no finite maximum"``), warns
-    exactly when that is not a verified maximum, its fixture's fit, its
+    (``"verified"``, ``"unverified"`` or ``"no finite maximum"``, or
+    ``"local maximum"`` for an additive hazards fit on a likelihood with no
+    highest point and for an ``ExpoWeibull`` that a limit of its family fits
+    better than), warns
+    exactly when it did not reach a maximum, its fixture's fit, its
     starved fit and its time-varying-covariate fit alike; and a verified
     maximum passes an independent check at the reported parameters (the
     gradient of the model's own likelihood ~0 and its Hessian positive

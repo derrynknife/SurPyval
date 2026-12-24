@@ -24,6 +24,10 @@ import numpy as onp
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.validation import warn_outside_unit_interval
 
+#: The log of the smallest survival probability a float holds with all
+#: its digits: below it ``exp(log_r0)`` loses them, then is 0.
+_LOG_TINY = float(onp.log(onp.finfo(float).tiny))
+
 #: The distributions whose hazard-scaled form is the same family at
 #: other parameters, with the map ``(params, hr) -> params``: a Weibull's
 #: scale becomes ``alpha * hr ** (-1 / beta)`` and an exponential's rate
@@ -87,12 +91,15 @@ def at(model: Any, core: Any, p: float = 1.0, f0: float = 0.0) -> Any:
     return out
 
 
-def same_family(model: Any) -> Any:
+def same_family(model: Any, from_0: bool = False) -> Any:
     """The model as one of its own family with ``hr = 1``, where the
     family is closed under a hazard ratio (Weibull, Exponential) and the
     model has no limited failure population (an offset and zero
     inflation carry across: ``f0`` becomes ``1 - (1 - f0) ** hr``);
-    ``None`` otherwise."""
+    ``None`` otherwise. With a negative offset and zero inflation the two
+    agree ``from_0`` on only: before 0 the mass is among the survivors."""
+    if model._fails_early() and not from_0:
+        return None
     if model.lfp_p != 1 or getattr(model.dist, "custom", False):
         return None
     rule = _SAME_FAMILY.get(canonical_name(model.dist))
@@ -116,8 +123,15 @@ def same_family(model: Any) -> Any:
 
 def zero_mass(model: Any) -> float:
     """The probability of failing at 0 of a zero-inflated model with its
-    hazard ratio, ``1 - (1 - f0) ** hr``."""
-    return float(-onp.expm1(model.hr * onp.log1p(-float(model.f0))))
+    hazard ratio, ``1 - (1 - f0) ** hr``, times the survival to 0."""
+    alive = 1.0 - float(model._early_share())
+    return float(alive**model.hr * _hazard_at_0(model, alive))
+
+
+def _hazard_at_0(model: Any, alive: float) -> float:
+    """The probability of failing at 0 given survival to it (``alive``
+    without the hazard ratio) of a zero-inflated model."""
+    return float(-onp.expm1(model.hr * onp.log1p(-float(model.f0) / alive)))
 
 
 def Hf(model: Any, x: Any) -> Any:
@@ -144,7 +158,9 @@ def hf(model: Any, x: Any) -> Any:
         out = model.hr * h0
         if model.f0 != 0:
             # The point mass at 0 is a discrete hazard there
-            out = onp.where(onp.asarray(x) == 0, zero_mass(model), out)
+            alive = 1.0 - float(model._early_share())
+            at_0 = _hazard_at_0(model, alive)
+            out = onp.where(onp.asarray(x) == 0, at_0, out)
     return onp.asarray(out)[()]
 
 
@@ -195,17 +211,85 @@ def _at_log_survival(model: Any, log_r0: Any) -> Any:
     survival ``exp(log_r0)``: by its ``isf`` where that is below 1/2, and
     by its ``qf`` of ``-expm1(log_r0)`` above, which keeps the digits of
     a small failure probability (``1 - R0`` rounds to 0 below 1.1e-16,
-    where an exponential's ``qf(1e-20)`` is not 0)."""
+    where an exponential's ``qf(1e-20)`` is not 0). Where ``exp(log_r0)``
+    is too small for a float (a small hazard ratio: ``5e-4 ** 100`` is 0,
+    whose life is infinite) it is solved from the cumulative hazard,
+    ``H0(t) = -log_r0``."""
     log_r0 = onp.atleast_1d(onp.asarray(log_r0, dtype=float))
     b = base(model)
-    upper = log_r0 < -onp.log(2.0)
-    lower = ~upper & ~onp.isnan(log_r0)
+    deep = (log_r0 < _LOG_TINY) & (log_r0 > -onp.inf)
+    upper = (log_r0 < -onp.log(2.0)) & ~deep
+    lower = ~upper & ~deep & ~onp.isnan(log_r0)
     q = onp.full(log_r0.shape, onp.nan)
     with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if onp.any(upper):
             q[upper] = b.isf(onp.exp(log_r0[upper]))
         if onp.any(lower):
             q[lower] = b.qf(-onp.expm1(log_r0[lower]))
+        if onp.any(deep):
+            q[deep] = _at_cumulative_hazard(b, -log_r0[deep])
+    return q
+
+
+def _at_cumulative_hazard(b: Any, target: Any) -> Any:
+    """The time at which the cumulative hazard of ``b``, a model with
+    ``hr = 1``, reaches each ``target``, all above ``-_LOG_TINY`` (a
+    discrete model's first point at or past it); ``inf`` where that is
+    past the largest float, or never (a limited failure population).
+
+    The times are bracketed on one grid, which doubles its distance from
+    the time where the survival is the smallest float, and solved there on
+    ``b.Hf`` to rounding."""
+    from surpyval.univariate.regression._tvc_inverse import bracketed_root
+
+    start = float(b.isf(onp.finfo(float).tiny))
+    if b.lfp_p < 1 or not onp.isfinite(start):
+        return onp.full(target.shape, onp.inf)
+    width = start - float(b.qf(0.5))
+    if not width > 0:
+        width = max(abs(start), 1.0)
+    end = float(b.dist._support_edges(*b.params)[1]) + float(b.gamma)
+    top = min(end, float(onp.finfo(float).max))
+    grid = onp.minimum(start + width * 2.0 ** onp.arange(1024.0), top)
+    grid = onp.unique(onp.concatenate([[start], grid, [top]]))
+    if b.dist.discrete:
+        grid = onp.unique(onp.floor(grid))
+
+    def H(t: Any) -> Any:
+        # (nan at an end where the survival is 0)
+        return onp.nan_to_num(
+            onp.asarray(b.Hf(t), dtype=float), nan=onp.inf, posinf=onp.inf
+        )
+
+    H_grid = onp.maximum.accumulate(H(grid))
+    j = onp.searchsorted(H_grid, target)
+    q = onp.where(j == 0, grid[0], onp.inf)
+    inside = (j > 0) & (j < grid.size)
+    if not onp.any(inside):
+        return q
+    j, goal = j[inside], target[inside]
+    lo, hi = grid[j - 1], grid[j]
+    if b.dist.discrete:
+        # Bisection, while there is a whole number (or a float) between
+        for _ in range(64):
+            mid = onp.floor(lo + 0.5 * (hi - lo))
+            if not onp.any((mid > lo) & (mid < hi)):
+                break
+            reached = H(mid) >= goal
+            lo, hi = onp.where(reached, lo, mid), onp.where(reached, mid, hi)
+        q[inside] = hi
+        return q
+    q[inside] = bracketed_root(
+        lambda t, rows: H(t) - goal[rows],
+        lo,
+        hi,
+        H_grid[j - 1] - goal,
+        H_grid[j] - goal,
+    )
+    if onp.isfinite(end):
+        # Past the last float before the end of the support: its end
+        last = float(H(onp.nextafter(end, -onp.inf)))
+        q[inside] = onp.where(goal > last, end, q[inside])
     return q
 
 
@@ -289,6 +373,28 @@ def _to_infinity(func: Any, origin: float, hazard: Any) -> float:
     return integrate_life(func, origin, hazard)
 
 
+def _from(func: Any, start: float, model: Any) -> float:
+    """``int_start^inf func(t) dt`` of a ``func`` of the model's survival,
+    in two parts where that falls at 0 past ``start`` (a zero-inflated
+    model with a negative offset)."""
+    if not (model._fails_early() and start < 0):
+        return _to_infinity(func, start, model.Hf)
+    from scipy.integrate import quad
+
+    from surpyval.utils.warnings import ignoring_warnings
+
+    with ignoring_warnings():
+        before, _ = quad(
+            lambda t: float(func(t)),
+            start,
+            0.0,
+            epsabs=0.0,
+            epsrel=1e-11,
+            limit=200,
+        )
+    return float(before) + _to_infinity(func, 0.0, model.Hf)
+
+
 def raw_moment(model: Any, n: int) -> float:
     r"""``E[T ** n]`` of a model with a hazard ratio and no limited
     failure population, by quadrature over its survival function about a
@@ -300,7 +406,7 @@ def raw_moment(model: Any, n: int) -> float:
         return discrete_raw_moment(model, n)
     lo = float(getattr(model, "support", (-onp.inf, onp.inf))[0])
     c = lo if onp.isfinite(lo) else float(model.qf(0.5))
-    above = _to_infinity(lambda t: n * t ** (n - 1) * model.sf(t), c, model.Hf)
+    above = _from(lambda t: n * t ** (n - 1) * model.sf(t), c, model)
     if onp.isfinite(lo) or not onp.isfinite(above):
         # (of a zero-inflated model, some failed at 0, before its offset)
         alive = float(model.sf(c)) if model.f0 > 0 else 1.0
@@ -435,7 +541,7 @@ def mrl(model: Any, x: Any) -> Any:
     t = onp.atleast_1d(onp.asarray(x, dtype=float))
     if model.lfp_p < 1:
         return onp.where(onp.isnan(t), onp.nan, onp.inf)
-    same = same_family(model)
+    same = same_family(model, from_0=not onp.any(t < 0))
     if same is not None:
         return onp.atleast_1d(onp.asarray(same.mrl(t), dtype=float))
     if model.dist.discrete:
@@ -451,18 +557,22 @@ def mrl(model: Any, x: Any) -> Any:
         h_at = float(model.Hf(ti)) if not onp.isnan(ti) else onp.nan
         if not onp.isfinite(h_at):
             continue
-        # Nothing fails before the support starts
+        # Nothing fails before the support starts, but the units dead on
+        # arrival of a zero-inflated model: those fail at 0
         start = max(float(ti), lo)
+        wait = start - ti
+        if model.f0 > 0 and ti < 0 < start:
+            wait = start * float(model.sf(0.0)) - ti
         # int R(s) / R(ti) ds, from the cumulative hazards
-        out.flat[i] = (start - ti) + _to_infinity(
-            lambda s, h_at=h_at: onp.exp(h_at - model.Hf(s)), start, model.Hf
+        out.flat[i] = wait + _from(
+            lambda s, h_at=h_at: onp.exp(h_at - model.Hf(s)), start, model
         )
     return out
 
 
 def rmst(model: Any, taus: Any) -> Any:
     """``int_0^tau R(t) dt`` at each ``tau``."""
-    same = same_family(model)
+    same = same_family(model, from_0=True)
     if same is not None:
         return same._rmst_values(taus)
     from scipy.integrate import quad

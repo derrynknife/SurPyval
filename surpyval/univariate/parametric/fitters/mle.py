@@ -19,6 +19,10 @@ from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
     search_floor,
 )
+from surpyval.univariate.parametric.fitters._truncated_limits import (
+    another_peak,
+    past_the_family,
+)
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
@@ -63,12 +67,19 @@ class _Search(NamedTuple):
     #: where none was found.
     runaway: tuple[int, ...] = ()
     #: A start off the bound of a parameter whose likelihood rises off it
-    #: (``_OnBounds.off``), for the caller to search from (#579).
+    #: (``_OnBounds.off``), or at a second peak (``another_peak``), for
+    #: the caller to search from (#579).
     off_bound: "npt.NDArray | None" = None
-    #: Whether the runaway is the offset's, found at the end of the ladder
-    #: by the family's limit fitting the data at least as well as the
-    #: answer, rather than by Newton's test (see ``_search``, #616).
+    #: Whether the runaway was found by the family's limit fitting the
+    #: data at least as well as the answer (see ``_search``, #616, and
+    #: ``_beside_a_limit``), rather than by Newton's test.
     by_limit: bool = False
+    #: The positions of the positive parameters falling to 0 at a verified
+    #: answer (``_Judge.falling_to_0``): the likelihood has no maximum
+    #: there. The answer is kept and compared as the verified one it is,
+    #: and the caller says what it is worth. Or of those on their way to a
+    #: limit of the family on truncated data (``past_the_family``).
+    falling: tuple[int, ...] = ()
 
 
 def _negative_log_likelihood(model: "Parametric") -> Callable[..., Any]:
@@ -654,7 +665,7 @@ class _Judge(NamedTuple):
             with np.errstate(all="ignore"):
                 f = float(self.fun(x, *self.args))
             return OptimizeResult(x=x, fun=f, success=False, message="")
-        gap = model.dist._first_failure_gap(model.surv_data)
+        gap = model.dist._first_failure_gap(model.surv_data, model.zi)
         if gap is None:
             return None
         x1, close = gap
@@ -674,6 +685,51 @@ class _Judge(NamedTuple):
         if not (np.all(np.isfinite(u)) and f_u < f_x):
             return None
         return OptimizeResult(x=u, fun=f_u, success=False, message="")
+
+    def falling_to_0(self, x: npt.NDArray, f: float) -> tuple[int, ...]:
+        """The positive parameters on their way to 0 at ``x``, a point
+        that passed the verification and where the negative log-likelihood
+        is ``f``: the data are fitted no worse, to rounding, at a tenth and
+        at a thousandth of the parameter, the others as they are, and at 0
+        itself there is no likelihood.
+
+        The likelihood then has no maximum, as no member of the family has
+        a 0 there. Truncated data can ask for it: an Exponential's rate on
+        lives that are, on average, in the later half of their windows.
+        Where the likelihood is defined at 0, that is a maximum on the
+        edge of the space (a hazard term of a ``CustomDistribution`` that
+        the data do without).
+
+        The search follows such a rise until it is within the
+        verification's tolerance, and the curvature where it stops can be
+        rounding (a Gamma's in its shape, whose derivatives are
+        differences), so the likelihood itself is asked (#2098)."""
+        natural, bounds, free = self.space[:3]
+        offset, lfp, zi = self.args[:3]
+        with np.errstate(all="ignore"):
+            values = natural(x)
+
+        def at(i: int, value: float) -> float:
+            trial = values.copy()
+            trial[i] = value
+            with np.errstate(all="ignore"):
+                try:
+                    return float(self.fun(trial, offset, lfp, zi, False))
+                except (ArithmeticError, ValueError):
+                    return np.nan
+
+        found = []
+        level = f + 1e-12 * max(abs(f), 1.0)
+        for k, i in enumerate(free):
+            if tuple(bounds[i]) != (0, None):
+                continue
+            if (
+                at(i, values[i] / 10.0) <= level
+                and at(i, values[i] / 1000.0) <= level
+                and not np.isfinite(at(i, 0.0))
+            ):
+                found.append(k)
+        return tuple(found)
 
     def on_bounds(self, x: npt.NDArray) -> _OnBounds:
         """The parameters at ``x`` on a bound of a range bounded at both
@@ -733,6 +789,46 @@ class _Judge(NamedTuple):
                 break
         return _OnBounds(tuple(held), rise, off)
 
+    def offset_does_not_matter(self, x: npt.NDArray) -> bool:
+        """Whether the likelihood is the same, to rounding, at the offsets
+        about the one at ``x``: the data then say nothing about it there,
+        and ``x`` is no maximum in it, though its gradient is zero.
+
+        Only an Exponential has such offsets, those that no life spans
+        (``_flat_offsets``); the likelihood itself is asked too, as with a
+        limited-failure population it can depend on them."""
+        natural, _, free = self.space[:3]
+        offset, lfp, zi = self.args[:3]
+        if not offset or 0 not in free or self.model is None:
+            return False
+        data = self.model.surv_data
+        times = np.asarray(data.x, dtype=float)
+        with np.errstate(all="ignore"):
+            values = np.array(natural(x), dtype=float)
+        flat = self.model.dist._flat_offsets(
+            values[0], times, np.asarray(data.c), np.asarray(data.t)[:, 0]
+        )
+        if flat is None:
+            return False
+        below, above = flat
+        if not np.isfinite(below):
+            finite = times[np.isfinite(times)]
+            below = values[0] - float(np.max(finite) - np.min(finite))
+
+        def at(gamma: float) -> float:
+            trial = values.copy()
+            trial[0] = gamma
+            with np.errstate(all="ignore"):
+                return float(self.fun(trial, offset, lfp, zi, False))
+
+        f = at(values[0])
+        level = 1e-9 * max(abs(f), 1.0)
+        return all(
+            abs(at(values[0] + 0.9 * (end - values[0])) - f) <= level
+            for end in (below, above)
+            if np.isfinite(end)
+        )
+
     def _verified_without(self, x: npt.NDArray, held: tuple) -> bool:
         """Whether ``x`` is a verified maximum in its components other
         than ``held`` (``is_local_minimum`` on them)."""
@@ -773,7 +869,12 @@ class _Judge(NamedTuple):
         not rise off the bound by more than the verification's tolerance
         (``OPTIMUM_GTOL`` per observation, as ``at_boundary_maximum``).
         Where it rises at all, the fit also searches from off the bound
-        (``optimised_fit``) and keeps the better answer."""
+        (``optimised_fit``) and keeps the better answer.
+
+        An offset that the likelihood does not depend on
+        (``offset_does_not_matter``) is not a maximum."""
+        if self.offset_does_not_matter(x):
+            return False, ()
         fun, args = self.fun, self.args
         keep = self.keep(x)
         # The gradient the verification takes, kept for the check
@@ -837,7 +938,9 @@ def _space(model: "Parametric") -> tuple:
         with np.errstate(all="ignore"):
             values = natural(u)
         core = values[1 : 1 + len(model.dist.parameter_names)]
-        at = model.dist._offset_corner(model.surv_data, values[0], core)
+        at = model.dist._offset_corner(
+            model.surv_data, values[0], core, model.zi
+        )
         return (0,) if at is not None else ()
 
     return natural, model.bounds, free, edge, corner
@@ -893,6 +996,18 @@ def offset_limit(model: "Parametric") -> Callable[[], "float | None"]:
         return None if limit is None else float(limit._neg_ll)
 
     return neg_ll
+
+
+def offset_limit_fits(model: "Parametric", neg_ll: float) -> bool:
+    """Whether the family that the model's distribution tends to as its
+    offset runs to -inf fits the data at least as well as the model does,
+    with the negative log-likelihood ``neg_ll``. ``False`` where there is
+    none to compare (``offset_limit``): on truncated data it can have no
+    maximum of its own."""
+    limit = offset_limit(model)()
+    if limit is None:
+        return False
+    return bool(limit <= neg_ll + _LIMIT_RTOL * max(abs(limit), 1.0))
 
 
 def _at_corner(res: Any, judge: _Judge) -> bool:
@@ -1072,13 +1187,17 @@ def _search(
     if not (verified or runaway) and first_success is not None:
         best_result, best_method = first_success
     off_bound = None
+    falling: tuple[int, ...] = ()
     if best_result is not None:
         res = best_result
         # A verified answer stands whatever its rung reported: BFGS
         # often stops with "precision loss" at the maximum.
         res.success = res.success or verified
         if not runaway:
-            off_bound = judge.on_bounds(res.x).off
+            on = judge.on_bounds(res.x)
+            off_bound = on.off
+            if verified and not on.held:
+                falling = judge.falling_to_0(res.x, float(res.fun))
     return _Search(
         res,
         best_method if best_method is not None else method,
@@ -1086,6 +1205,7 @@ def _search(
         runaway,
         off_bound,
         by_limit,
+        falling,
     )
 
 
@@ -1265,6 +1385,52 @@ def _runaway_limits(
     return {name: float("nan") for name in model.param_map}
 
 
+def _beside_a_limit(
+    model: "Parametric", search: _Search, params: Any, neg_ll: float
+) -> _Search:
+    """``search``, which verified ``params``, with ``neg_ll``, with what a
+    limit of the family more likely than the fit says of it, on truncated
+    data (``_truncated_limits``, #2043): the parameters on their way there
+    (``falling``), or another peak to search from (``off_bound``)."""
+    if (
+        search.falling
+        or model.offset
+        or model.lfp
+        or model.zi
+        or model.hr != 1
+        or model.fitting_info["fixed_idx"]
+    ):
+        return search
+    past = past_the_family(model.dist, model.surv_data, neg_ll)
+    if past:
+        return search._replace(falling=past, by_limit=True)
+    start = another_peak(model.dist, model.surv_data, neg_ll, params)
+    return search if start is None else search._replace(off_bound=start)
+
+
+def _off_a_level(
+    model: "Parametric", u_full: npt.NDArray
+) -> npt.NDArray | None:
+    """The search vector ``u_full`` with the family's own parameters
+    moved off a level part of its likelihood, next to a limit it tends to
+    (``dist._off_level``), or ``None`` where they are not on one. There is
+    no information on the parameter that runs to the limit there: the
+    Hessian is singular, and a likelihood-ratio search does not leave
+    (#2043)."""
+    info = model.fitting_info
+    values = np.array(info["inv_trans"](u_full), dtype=float)
+    core = slice(int(model.offset), int(model.offset) + model.dist.k)
+    held = [i - core.start for i in info["fixed_idx"]]
+    moved = model.dist._off_level(values[core], model.surv_data.n.sum(), held)
+    if moved is None:
+        return None
+    changed = np.zeros(len(values), dtype=bool)
+    changed[core] = moved != values[core]
+    values[core] = moved
+    # (the others keep their bits)
+    return np.where(changed, info["transform"](values), u_full)
+
+
 def mle(model: "Parametric") -> Any:
     """
     Maximum Likelihood Estimation (MLE)
@@ -1292,6 +1458,9 @@ def mle(model: "Parametric") -> Any:
         warning, unverified_reason, use_initial = _unverified_outcome(search)
 
         u_full = const(init) if use_initial else const(res.x)
+        placed = None if use_initial else _off_a_level(model, u_full)
+        if placed is not None:
+            u_full = placed
         gamma, f0, p, params = _split_parameters(
             inv_trans(u_full), offset, zi, lfp
         )
@@ -1318,16 +1487,28 @@ def mle(model: "Parametric") -> Any:
                 neg_ll_val = float(fun(init, offset, lfp, zi, True))
         else:
             neg_ll_val = float(res["fun"])
+        if placed is not None:
+            neg_ll_val = float(
+                model.dist._neg_ll_func(
+                    model.surv_data, *params, gamma, f0, p, hr=model.hr
+                )
+            )
+        results["_placed"] = placed is not None
         results["_neg_ll"] = neg_ll_val
         results["log_likelihood"] = -neg_ll_val
         results["res"] = res
         results["_verified"] = bool(search.verified) and not use_initial
+        if results["_verified"]:
+            search = _beside_a_limit(model, search, params, neg_ll_val)
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)
         results["_runaway_limits"] = _runaway_limits(
             model, res.x, search.runaway
         )
+        # (With no limits of its own: the answer is at 0 to the search's
+        # tolerance, and a bootstrap keeps such a refit's values)
+        results["_falling_to_0"] = _runaway_names(model, search.falling)
         results["_runaway_by_limit"] = search.by_limit
         results["_off_bound"] = search.off_bound
         results["optimizer"] = search.optimizer

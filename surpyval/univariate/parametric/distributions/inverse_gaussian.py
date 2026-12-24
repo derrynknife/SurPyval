@@ -23,6 +23,11 @@ from ._stable import _erfcx, log1mexp, on_support, positive_or_one
 _LOG_2PI = float(onp.log(2.0 * onp.pi))
 _SQRT_HALF_PI = float(onp.sqrt(onp.pi / 2.0))
 _SQRT2 = float(onp.sqrt(2.0))
+#: Below this ``mu / lam`` a quantile is its expansion about the normal
+#: limit, to rounding (``_solve``). scipy's ``invgauss.ppf`` and ``isf`` are
+#: not asked there: below the least normal float they end the process, with
+#: a C++ exception that nothing catches (#2094).
+_NORMAL_RATIO = 1e-14
 
 
 def _mills(x: Boxable) -> Boxable:
@@ -83,6 +88,37 @@ def _mills_gap(a: Boxable, d: Boxable) -> Boxable:
     return np.where(near, quad, _mills(a_f) - _mills(a_f + d_f))
 
 
+def _in_range(product: Boxable) -> npt.NDArray:
+    """Whether each value of a product kept its digits: it neither
+    overflowed nor fell to where they are lost."""
+    value = onp.asarray(getval(product), dtype=float)
+    return (value > 1e-300) & (value < onp.inf)
+
+
+def _root_of_product(p: Boxable, q: Boxable) -> Boxable:
+    r""":math:`\sqrt{p q}`, from the two roots where the product
+    overflows or underflows (#2043)."""
+    with onp.errstate(over="ignore", under="ignore"):
+        product = p * q
+    good = _in_range(product)
+    if onp.all(good):
+        return np.sqrt(product)
+    apart = np.sqrt(p) * np.sqrt(q)
+    return np.where(good, np.sqrt(np.where(good, product, 1.0)), apart)
+
+
+def _over_square(p: Boxable, q: Boxable) -> Boxable:
+    r""":math:`p / (2 q^2)`, one division at a time where the square
+    overflows or underflows (#2043)."""
+    with onp.errstate(over="ignore", under="ignore"):
+        square = q * q
+    good = _in_range(square)
+    if onp.all(good):
+        return p / (2.0 * square)
+    apart = p / q / q / 2.0
+    return np.where(good, p / (2.0 * np.where(good, square, 1.0)), apart)
+
+
 def _ab(x: Boxable, mu: Boxable, lam: Boxable) -> tuple:
     r""":math:`a = \sqrt{\lambda/x}\,(x/\mu - 1)`, :math:`b =
     \sqrt{\lambda/x}\,(x/\mu + 1)` and their gap :math:`d = b - a = 2
@@ -93,7 +129,7 @@ def _ab(x: Boxable, mu: Boxable, lam: Boxable) -> tuple:
     stand-in."""
     top = onp.isposinf(onp.asarray(getval(x), dtype=float))
     x_in = np.where(top, 1.0, x) if onp.any(top) else x
-    centre = np.sqrt(lam * x_in) / mu
+    centre = _root_of_product(lam, x_in) / mu
     half = np.sqrt(lam / x_in)
     a, b, d = centre - half, centre + half, 2.0 * half
     if onp.any(top):
@@ -219,7 +255,7 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
         inside = (
             0.5 * (np.log(lam) - _LOG_2PI)
             - 1.5 * np.log(x_in)
-            - lam / (2.0 * mu**2) * d * (d / x_in)
+            - _over_square(lam, mu) * d * (d / x_in)
         )
         if onp.any(top):
             inside = np.where(top, -np.inf, inside)
@@ -484,15 +520,32 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
     def _solve(self, p: Any, s: Any, mu: Any, lam: Any) -> Any:
         """The time with ``F = p`` (``S = s``): scipy's quantile for a
         start, then Newton's method in ``ln x`` on the log of the smaller
-        tail."""
+        tail. Where ``r = mu / lam`` is below :data:`_NORMAL_RATIO`, the
+        Cornish-Fisher expansion ``mu (1 + z sqrt(r) + (z^2 - 1) r / 2)``,
+        ``z`` the normal quantile: the next term, about ``z^3 r^1.5``, is
+        below rounding for every ``p`` a float holds."""
         from scipy.stats import invgauss
 
         p = onp.asarray(p, dtype=float)
         s = onp.asarray(s, dtype=float)
         lower = p <= s
         target = onp.log(onp.where(lower, p, s))
-        dist = invgauss(mu / lam, scale=lam)
         with onp.errstate(all="ignore"), ignoring_warnings():
+            r = onp.asarray(mu / lam, dtype=float)
+            # Scales near the ends of a float's range: solved for x / mu,
+            # which has the family's distribution at 1 and lam / mu (#2043)
+            ends = (onp.minimum(mu, lam) < 1e-150) | (
+                onp.maximum(mu, lam) > 1e150
+            )
+            scale = onp.where(ends & (r > 1e-150) & (r < 1e150), mu, 1.0)
+            mu, lam = mu / scale, lam / scale
+            small = r < _NORMAL_RATIO
+            z = onp.where(lower, norm.ppf(p), -norm.ppf(s))
+            limit = mu * (1.0 + z * onp.sqrt(r) + 0.5 * (z * z - 1.0) * r)
+            # (the search runs on every entry: on a harmless pair there)
+            mu = onp.where(small, 1.0, mu)
+            lam = onp.where(small, 1.0, lam)
+            dist = invgauss(mu / lam, scale=lam)
             # Far in a tail, its asymptote: S ~ e^{-lam x / (2 mu^2)}
             # above, F ~ Phi(-sqrt(lam / x)) below; elsewhere scipy's.
             far = onp.where(lower, p, s) < 1e-8
@@ -540,7 +593,7 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
                     lo = onp.where(above, lo, mid)
                 y = onp.where(missed, 0.5 * (lo + hi), y)
                 y = self._newton(y, lower, target, mu, lam, 4)
-            out = onp.exp(y)
+            out = onp.where(small, limit, onp.exp(y)) * scale
         out = onp.where(p <= 0, 0.0, onp.where(s <= 0, onp.inf, out))
         return onp.where(onp.isnan(p) | onp.isnan(s), onp.nan, out)
 

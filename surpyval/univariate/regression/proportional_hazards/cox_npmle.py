@@ -99,6 +99,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -1470,10 +1471,16 @@ class CoxNPMLEModel(
 
         return Resampling(np.round(counts), refit, multinomial=True)
 
-    def _bootstrap(self, n_boot: Any, random_state: Any) -> tuple:
+    def _bootstrap(
+        self,
+        n_boot: Any,
+        random_state: Any,
+        advice: str = "treat the bootstrap as rough, or use method='profile'",
+    ) -> tuple:
         """``n_boot`` case-bootstrap refits: their coefficients (one row
         each, ``nan`` where a refit failed) and models, kept for a repeat
-        call with the same integer seed."""
+        call with the same integer seed. ``advice`` is what the warning
+        about them says to do: by default, for the coefficients."""
         n_boot = check_n_boot(n_boot)
         self._need_data("The bootstrap")
         key = None
@@ -1482,16 +1489,17 @@ class CoxNPMLEModel(
         ):
             key = (n_boot, int(random_state))
             if key in self._boot:
-                return self._boot[key]
+                res, fits = self._boot[key]
+                # (the refits are kept; what they were is said each time)
+                fits.warn(advice=advice)
+                return res
         fits = bootstrap_draws(
             self._resampling(),
             lambda m: at_limit(m.params, m._runaway),
             n_boot,
             random_state,
         )
-        fits.warn(
-            advice="treat the bootstrap as rough, or use method='profile'"
-        )
+        fits.warn(advice=advice)
         out = np.full((n_boot, self.params.size), np.nan)
         if fits.index.size:
             out[fits.index] = fits.values
@@ -1500,7 +1508,7 @@ class CoxNPMLEModel(
             models[b] = m
         res = (out, models)
         if key is not None:
-            self._boot[key] = res
+            self._boot[key] = (res, fits)
         return res
 
     def param_cb(
@@ -1541,6 +1549,7 @@ class CoxNPMLEModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -1557,14 +1566,16 @@ class CoxNPMLEModel(
         idx = names.index(name)
         if method == "bootstrap":
             draws = self._bootstrap(n_boot, random_state)[0][:, idx]
+            missing = np.isnan(draws)
             return percentile_interval(
-                draws[~np.isnan(draws)],
+                draws[~missing],
                 alpha_ci,
                 bound,
                 estimate=self.params[idx],
                 alternative=offered_alternative(
                     lambda m: bound_method(self, "param_cb", m), ("lr",)
                 ),
+                left_out=int(np.sum(missing)),
             )
         return wald_bound_on_support(
             float(self.params[idx]),
@@ -1895,6 +1906,7 @@ class CoxNPMLEModel(
         allowed = np.asarray(self.allowed, dtype=bool) & ends[None, :]
         return bool(allowed.any() if cause is None else allowed[cause].any())
 
+    @keeps_query_shape
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2007,6 +2019,7 @@ class CoxNPMLEModel(
             wald=_CURVE_WALD_REFUSAL.get(wald_regime),
             lr=_CURVE_LR_REFUSAL.get(regime),
         )
+        warn_past_tested(alpha_ci, method)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on == "cif":
             if event is None and not self.single:
@@ -2021,7 +2034,17 @@ class CoxNPMLEModel(
             return self._cb_lr(x, Z, event, on, alpha_ci, bound)
         if method == "wald":
             return self._cb_wald(x, Z, on, alpha_ci, bound)
-        models = self._bootstrap(n_boot, random_state)[1]
+        # The curves' other bounds, where the data have one; else the
+        # coefficients', where there are any
+        others = " or ".join(
+            f"method={m!r}" for m in ("lr", "wald") if m in offered
+        )
+        advice = "treat the bounds as rough"
+        if others:
+            advice += f", or use {others}"
+        elif np.isfinite(self.params).any():
+            advice += ", or use param_cb for the coefficients"
+        models = self._bootstrap(n_boot, random_state, advice)[1]
         draws = []
         for m in models:
             if m is None:
@@ -2041,10 +2064,7 @@ class CoxNPMLEModel(
                 [f"method={m!r}" for m in ("wald", "lr") if m in offered]
                 or ["an earlier time, which more of the refits reach"]
             ),
-            alternative=" or ".join(
-                f"method={m!r}" for m in ("lr", "wald") if m in offered
-            )
-            or None,
+            alternative=others or None,
         )
         nan = np.isnan(point)
         if bound == "two-sided":

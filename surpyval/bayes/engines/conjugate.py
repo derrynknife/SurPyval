@@ -38,8 +38,12 @@ class ConjugateResult:
 
 
 def prior_family(prior: Any) -> tuple[str, tuple] | None:
-    """(family, params) of a prior that is a plain Gamma, Beta or Normal
-    SurPyval model, else None."""
+    """(family, params) of a prior that is a Gamma, Beta or Normal, else
+    None: a plain SurPyval model, or a Gamma or Beta of first parameter 1
+    with a hazard ratio ``hr``, which is the same family with its second
+    parameter ``hr`` times as large (``S(x) = exp(-b x)``, and
+    ``(1 - x) ** b``). Any other model with a hazard ratio is none of the
+    three."""
     from surpyval.bayes.prior import DistributionPrior, NormalOnScale
 
     if isinstance(prior, DistributionPrior) and not prior.truncate:
@@ -53,6 +57,11 @@ def prior_family(prior: Any) -> tuple[str, tuple] | None:
             return None
         name = canonical_name(m.dist)
         p = tuple(float(v) for v in np.atleast_1d(m.params))
+        hr = float(getattr(m, "hr", 1))
+        if hr != 1:
+            if name not in ("Gamma", "Beta") or p[0] != 1:
+                return None
+            p = (p[0], p[1] * hr)
         if name == "Gamma":
             return "gamma", p
         if name == "Beta":

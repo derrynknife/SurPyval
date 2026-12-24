@@ -29,6 +29,7 @@ from surpyval.multivariate import (
     Gaussian,
     Independence,
     StudentT,
+    Vine,
 )
 from surpyval.tests._helpers import WEIBULL_MARGINS, textbook_bca
 
@@ -607,3 +608,188 @@ def test_bca_refusals_are_unchanged_where_the_model_has_no_bootstrap():
         given.param_cb("theta", method="bca")
     with pytest.raises(ValueError, match=r"has no exact bound"):
         given.param_cb("theta", method="exact")
+
+
+def test_1900_the_likelihood_at_the_estimate_is_evaluated_once():
+    # (a Hessian's second differences ask for it twice per entry)
+    from surpyval.multivariate.parametric.copula._inference import _neg_ll_in
+
+    base, calls = np.array([0.5, 7.0, 2.0]), []
+
+    def rows(vector):
+        calls.append(vector.copy())
+        return -np.array([1.0, 3.0]) * np.sum((vector - 1.0) ** 2)
+
+    f = _neg_ll_in(rows, base, np.array([0, 2]), np.array([1.0, 2.0]))
+    first = f(np.array([0.5, 2.0]))
+    assert f(np.array([0.5, 2.0])) == first == 7.0 * (0.25 + 36.0 + 1.0)
+    assert len(calls) == 1
+    assert f(np.array([0.5, 3.0])) == 7.0 * (0.25 + 36.0 + 4.0)
+    assert len(calls) == 2
+
+
+def _no_tail_dependence(seed, d, rho, censored):
+    """50 rows of a Gaussian copula with LogNormal margins, on which the t
+    copula's ``nu`` runs off."""
+    rng = np.random.default_rng([seed, d, 77])
+    z = rng.normal(size=(50, d))
+    z[:, 1] = rho * z[:, 0] + (1 - rho * rho) ** 0.5 * z[:, 1]
+    x = np.exp(0.4 * z + 2).round(4)
+    c = (rng.uniform(size=x.shape) < 0.15).astype(int) if censored else None
+    return x, c
+
+
+@pytest.mark.parametrize(
+    "seed, d, rho, censored, how",
+    [
+        # nu ends at 1.2e17: every standard error was nan
+        (7, 2, 0.8, True, "MLE"),
+        # nu ends at 1.6e16: rho's was 0.0261, for 0.0334
+        (7, 2, 0.8, True, "IFM"),
+        (3, 3, 0.8, True, "IFM"),
+    ],
+)
+def test_a_nu_that_ran_off_leaves_the_others_their_covariance(
+    seed, d, rho, censored, how
+):
+    # The likelihood no longer depends on nu, so the correlations and the
+    # margins have the Gaussian copula's covariance, and nu has none.
+    x, c = _no_tail_dependence(seed, d, rho, censored)
+    margins = [sp.LogNormal] * d
+    with pytest.warns(UserWarning, match="nu grows without bound"):
+        model = StudentT.fit(x, c=c, margins=margins, how=how)
+    assert model.maximum == "no finite maximum" and model.params[-1] > 1e9
+    limit = Gaussian.fit(x, c=c, margins=margins, how=how)
+    k = len(limit.params)
+    point = np.full((1, d), 6.0)
+    with pytest.warns(UserWarning, match="No variance for 'nu'") as said:
+        cov = model.covariance(margins=True)
+    assert len(said) == 1 and said[0].filename == __file__
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        bounds = model.param_cb("rho" if d == 2 else "rho_0_1")
+        joint = model.cb(point)
+        tau = model.kendall_tau_cb() if d == 2 else None
+    assert np.isnan(cov[k]).all() and np.isnan(cov[:, k]).all()
+    others = np.delete(np.delete(cov, k, axis=0), k, axis=1)
+    expected = limit.covariance(margins=True)
+    scale = np.sqrt(np.outer(np.diag(expected), np.diag(expected)))
+    np.testing.assert_allclose(others / scale, expected / scale, atol=1e-3)
+    np.testing.assert_allclose(
+        bounds, limit.param_cb(limit.parameter_names[0]), atol=1e-3
+    )
+    np.testing.assert_allclose(joint, limit.cb(point), atol=1e-3)
+    if tau is not None:
+        assert np.isfinite(tau).all()
+    with pytest.warns(RuntimeWarning, match="'nu' is undefined: it ran") as w:
+        assert np.isnan(model.param_cb("nu")).all()
+    assert len(w) == 1 and w[0].filename == __file__
+    assert ("and `how='MLE'` has" in str(w[0].message)) == (how == "IFM")
+
+
+def test_only_a_nu_that_ran_off_is_held():
+    margins = [sp.LogNormal] * 3
+    given = [sp.LogNormal.from_params([2.0, 0.4])] * 3
+    nd3 = StudentT.from_params([0.2, 0.1, 0.3, 5.0], given).copula
+    assert nd3._run_off([0.2, 0.1, 0.3, 1e8]).tolist() == [False] * 4
+    assert nd3._run_off([0.2, 0.1, 0.3, 1e10]).tolist() == [False] * 3 + [True]
+    assert not StudentT._run_off([0.2, 300.0]).any()
+    assert not Clayton._run_off([1e12]).any()
+    x, _ = _no_tail_dependence(7, 3, 0.5, False)
+    vine = Vine.fit(
+        x, margins=margins, families=[[StudentT, Clayton], [StudentT]]
+    )
+    params = np.array([0.1, 1e10, 2.0, 0.1, 4.0])
+    assert vine.copula._run_off(params).tolist() == [False, True] + [False] * 3
+
+
+def test_a_nu_that_ran_off_leaves_the_rank_based_variance():
+    x, _ = _no_tail_dependence(1, 2, -0.4, False)
+    margins = [KaplanMeier] * 2
+    with pytest.warns(UserWarning, match="nu grows without bound"):
+        model = StudentT.fit(x, margins=margins)
+    limit = Gaussian.fit(x, margins=margins)
+    with pytest.warns(UserWarning, match="No variance for 'nu'"):
+        se = model.standard_errors()
+    np.testing.assert_allclose(se[0], limit.standard_errors()[0], rtol=1e-3)
+    assert np.isnan(se[1])
+
+
+def test_a_vine_names_the_pairs_whose_nu_ran_off():
+    # The vine's fit does not say so, and its maximum is "verified"
+    x, _ = _no_tail_dependence(3, 3, 0.8, False)
+    vine = Vine.fit(
+        x,
+        margins=[sp.LogNormal] * 3,
+        families=[[StudentT] * 2, [StudentT]],
+    )
+    off = vine.copula._run_off(vine.params)
+    assert off[1::2].any() and not off[::2].any()
+    with pytest.warns(UserWarning, match="No variance for") as said:
+        se = vine.standard_errors()
+    assert len(said) == 1 and said[0].filename == __file__
+    message = str(said[0].message)
+    for name, gone, value in zip(vine.parameter_names, off, se):
+        assert (repr(name) in message) == gone == np.isnan(value)
+
+
+def test_the_bootstrap_gives_no_variance_to_a_nu_that_ran_off():
+    # nu's was that of the few refits where it did not (or 1.9e31, in a
+    # vine), and rho's came from those few too: 0.017, for a Wald 0.037.
+    x, _ = _no_tail_dependence(7, 2, 0.8, False)
+    margins = [sp.LogNormal] * 2
+    with pytest.warns(UserWarning, match="nu grows without bound"):
+        model = StudentT.fit(x, margins=margins)
+    limit = Gaussian.fit(x, margins=margins)
+    ask = dict(method="bootstrap", n_boot=40, random_state=0)
+    with pytest.warns(UserWarning, match="No variance for 'nu'") as said:
+        cov = model.covariance(margins=True, **ask)
+    named = [w for w in said if "No variance" in str(w.message)]
+    assert len(named) == 1 and named[0].filename == __file__
+    assert np.isnan(cov[1]).all() and np.isnan(cov[:, 1]).all()
+    # The same resamples, each refitted: the margins' part is the same
+    others = np.delete(np.delete(cov, 1, axis=0), 1, axis=1)
+    expected = limit.covariance(margins=True, **ask)
+    np.testing.assert_allclose(others[1:, 1:], expected[1:, 1:], rtol=1e-6)
+    assert np.sqrt(others[0, 0] / expected[0, 0]) == pytest.approx(1, abs=0.2)
+
+
+def test_the_bootstrap_covariance_leaves_out_what_ran_off():
+    from types import SimpleNamespace
+
+    from surpyval.multivariate.parametric.copula._bootstrap import Refits
+
+    def covariance(rows, finite, *run_off):
+        models = [
+            SimpleNamespace(
+                _parameter_layout=lambda row=row: SimpleNamespace(
+                    values=row, run_off=row > 1e9
+                )
+            )
+            for row in rows
+        ]
+        refits = Refits(models, np.array(finite), len(rows), 0, 0, 0)
+        return refits.covariance(np.array(run_off))
+
+    # rho, nu, and another pair's nu
+    rows = np.array(
+        [
+            [0.1, 4.0, 1.0],
+            [0.4, 6.0, 3.0],
+            [0.2, 1e14, 2.0],
+            [0.3, 1e13, 1e14],
+            [0.9, 5.0, 9.0],
+        ]
+    )
+    finite = [True, True, False, True, False]
+    # No nu ran off in the fit: the refits where one did are left out
+    cov = covariance(rows, finite, False, False, False)
+    np.testing.assert_array_equal(cov, np.cov(rows[:2], rowvar=False))
+    # The first did: those refits are as good as the others, but for one
+    # where the second, inside in the fit, ran off
+    cov = covariance(rows, finite, False, True, False)
+    assert np.isnan(cov[1]).all() and np.isnan(cov[:, 1]).all()
+    want = np.cov(rows[:3, [0, 2]], rowvar=False)
+    np.testing.assert_allclose(cov[np.ix_([0, 2], [0, 2])], want)
+    # Fewer than two refits left
+    assert np.isnan(covariance(rows[2:4], [True] * 2, *[False] * 3)).all()

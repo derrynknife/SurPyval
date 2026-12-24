@@ -40,6 +40,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -56,7 +57,12 @@ from ._clock import (
     stress_row,
 )
 from ._measurements import validate_xy
-from .path_models import PathModel, get_path_model, path_model_key
+from .path_models import (
+    PathModel,
+    first_passage,
+    get_path_model,
+    path_model_key,
+)
 from .rul import InducedFailureDistribution, RULPrediction
 from .stress import LinkedPathModel, stress_design
 
@@ -146,6 +152,32 @@ def _failure_side(
     if total != 0:
         return float(np.sign(total))
     return 1.0 if threshold >= float(np.median(y)) else -1.0
+
+
+def _past_by(
+    path_model: PathModel,
+    x: npt.NDArray,
+    params: npt.NDArray,
+    side: float,
+    threshold: float,
+) -> npt.NDArray:
+    """For each row of path parameters, whether the path is on the failed
+    side of the threshold at a unit's first reading after time 0, of its
+    reading times ``x``; or at a first reading at 0, for a path that can
+    turn back out of it by the next."""
+    positive = x[x > 0]
+    at = [float(positive.min()) if positive.size else float(np.min(x))]
+    rows = np.atleast_2d(params)
+    if (
+        np.min(x) <= 0
+        and path_model._crossings(threshold, *rows[0]) is not None
+    ):
+        at.append(0.0)
+    out = np.zeros(len(rows), dtype=bool)
+    with np.errstate(invalid="ignore"):
+        for t in at:
+            out |= side * (_path_at(path_model, t, rows) - threshold) >= 0
+    return out
 
 
 def _quantiles(samples: npt.NDArray, q: list[float]) -> npt.NDArray:
@@ -697,6 +729,24 @@ class DegradationModel(SerialisableMixin):
         with np.errstate(invalid="ignore"):
             return self._failure_side * (level - self.threshold) >= 0
 
+    def _past_by(self, x: npt.NDArray, params: npt.NDArray) -> npt.NDArray:
+        """For each row of path parameters, whether a unit read at the
+        times ``x`` had failed by its first reading (:func:`_past_by`)."""
+        return _past_by(
+            self.path_model, x, params, self._failure_side, self.threshold
+        )
+
+    def _passage(self, x: npt.NDArray, *params: Any) -> npt.NDArray:
+        """The failure time of a unit read at the times ``x``, on the
+        path's clock (``path_models.first_passage``)."""
+        return first_passage(
+            self.path_model,
+            self.threshold,
+            float(np.min(x)),
+            lambda: self._failure_side,
+            *params,
+        )
+
     def acceleration_factor(self, Z: Any) -> float:
         """
         How much faster a unit ages at stress ``Z`` than at the reference
@@ -1026,13 +1076,9 @@ class DegradationModel(SerialisableMixin):
         clock = self._history_clock(x_arr, Z, Z_future)
         path_x = x_arr if clock is None else clock.tau
         params = self.path_model.fit(path_x, y_arr)
-        t = float(self.path_model.inv_path(self.threshold, *params))
+        t = float(self._passage(path_x, *params))
         if not (np.isfinite(t) and t > 0):
-            positive = path_x[path_x > 0]
-            if (
-                positive.size
-                and self._past_threshold(float(positive.min()), params)[0]
-            ):
+            if (path_x > 0).any() and self._past_by(path_x, params)[0]:
                 # Already past the threshold at its first measurement: the
                 # fitted path crossed at or before time zero. A plain model
                 # reports that (non-positive) crossing time; the clock of a
@@ -1225,7 +1271,7 @@ class DegradationModel(SerialisableMixin):
             theta_samples = linked.to_natural(theta_samples)
         try:
             failure_times = np.asarray(
-                self.path_model.inv_path(self.threshold, *theta_samples.T),
+                self._passage(path_x, *theta_samples.T),
                 dtype=float,
             )
             if failure_times.shape != (n_samples,):
@@ -1235,7 +1281,7 @@ class DegradationModel(SerialisableMixin):
             # arrays; fall back to a per-sample loop
             failure_times = np.array(
                 [
-                    float(self.path_model.inv_path(self.threshold, *theta))
+                    float(self._passage(path_x, *theta))
                     for theta in theta_samples
                 ]
             )
@@ -1243,12 +1289,9 @@ class DegradationModel(SerialisableMixin):
         # A draw whose path is already past the threshold at the unit's
         # first measurement crossed it at or before time zero: it has
         # failed (an atom at time zero), not "never fails".
-        positive = path_x[path_x > 0]
         started = np.zeros(n_samples, dtype=bool)
-        if positive.size and not reaches.all():
-            started[~reaches] = self._past_threshold(
-                float(positive.min()), theta_samples[~reaches]
-            )
+        if (path_x > 0).any() and not reaches.all():
+            started[~reaches] = self._past_by(path_x, theta_samples[~reaches])
         failure_times = np.where(
             reaches, failure_times, np.where(started, 0.0, np.inf)
         )
@@ -1783,6 +1826,7 @@ class DegradationModel(SerialisableMixin):
         method = check_bound_method(
             self, "induced_cb", method, ("lr", "wald", "bootstrap", "bca")
         )
+        warn_past_tested(alpha_ci, method)
         return induced_cb(
             self, x, on, alpha_ci, bound, method, n_boot, random_state, given
         )
@@ -1791,15 +1835,16 @@ class DegradationModel(SerialisableMixin):
         """
         Failure times (on the path's clock) of path-parameter draws, one
         per row of ``theta``: the threshold crossing where it is at a
-        positive time; ``0`` for a draw already past the threshold at the
-        earliest measurement time (it crossed at or before time zero -- an
-        atom of failures at time zero); ``inf`` for a draw that never
-        reaches the threshold.
+        positive time (of a path that can cross more than once, the first
+        passage from the earliest measurement time on); ``0`` for a draw
+        already past the threshold at the earliest measurement time (it
+        crossed at or before time zero -- an atom of failures at time
+        zero); ``inf`` for a draw that never reaches the threshold.
         """
         columns: list[Any] = [theta[:, k] for k in range(theta.shape[1])]
         with np.errstate(all="ignore"):
             t: npt.NDArray = np.asarray(
-                self.path_model.inv_path(self.threshold, *columns),
+                self._passage(np.array([self._start_time]), *columns),
                 dtype=float,
             )
         reaches = np.isfinite(t) & (t > 0)

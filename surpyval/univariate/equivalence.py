@@ -125,10 +125,12 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    ask_for_99_percent,
     check_alpha_ci,
     check_bound_method,
     check_option,
     option_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -1680,12 +1682,14 @@ class LifeAtUsage:
         >>> model.at_usage(0.5).cb(500).round(3)
         array([0.061, 0.14 ])
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model.cb_at_usage(x, self.rate, **kwargs)
 
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> Any:
         """Confidence bounds on the life ``qf(p)``:
         ``model.quantile_cb_at_usage(p, rate, **kwargs)`` (its
         ``method``, Wald by default, among them)."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model.quantile_cb_at_usage(p, self.rate, **kwargs)
 
     def __repr__(self) -> str:
@@ -2155,6 +2159,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
         i = self._index(name)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             out = _equivalence_bounds.lr_param_cb(self, name, alpha_ci, bound)
             return out if bound == "two-sided" else out[0]
@@ -2327,6 +2332,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_cb(method, on, "cb")
+        warn_past_tested(alpha_ci, method)
         xb = np.asarray(x, dtype=float)
         flat = xb.ravel()
         if flat.size == 0:
@@ -2372,6 +2378,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_cb(method, on, "cb_at_usage")
+        warn_past_tested(alpha_ci, method)
         tb, rb, shape = _broadcast(x, rate)
         if tb.size == 0:
             return np.empty(shape + ((2,) if bound == "two-sided" else ()))
@@ -2428,6 +2435,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         pb, rb, shape = _broadcast(p, rate)
         two = bound == "two-sided"
         if pb.size == 0:
@@ -2604,6 +2612,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.reading()
         "one unit of 'starts' is worth 14.2 units of 'hours'"
         """
+        check_alpha_ci(alpha_ci)
         a, b = self.clocks
         text = f"one unit of {b!r} is worth {self.k:.4g} units " f"of {a!r}"
         if self._covariance is None and self.__dict__.get("_data") is None:
@@ -2619,6 +2628,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
                 return text
         if not (np.isfinite(lo) and np.isfinite(hi) or hi == np.inf):
             return text
+        warn_past_tested(alpha_ci, method, instead=ask_for_99_percent)
         return f"{text} ({level} CI {lo:.4g} to {hi:.4g})"
 
     def __repr__(self) -> str:
