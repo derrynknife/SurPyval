@@ -173,8 +173,8 @@ class _SharedFrailty(
 
     def _ic_sample_size_from_data(self) -> float:
         # The shared rule (ic_sample_size) on the fitted data, which the
-        # stored weighted counts summarise: a frailty fit takes only
-        # events (c=0) and right-censored rows (c=1).
+        # stored weighted counts summarise: every row that is not
+        # right-censored is one of a known failure.
         n_censored = self.n_obs_weighted - self.n_events_weighted
         return ic_sample_size([0, 1], [self.n_events_weighted, n_censored])
 
@@ -919,7 +919,10 @@ class FrailtyModel(_SharedFrailty):
 
     #: The rows fitted, ``{"x", "c", "w", "Z", "inv"}`` (``Z`` the columns
     #: whose coefficients were estimated, ``inv`` each row's group), for
-    #: ``param_cb(method="lr")``; not saved by :meth:`to_dict`.
+    #: ``param_cb(method="lr")``; not saved by :meth:`to_dict`. Where any
+    #: row has delayed entry or is left- or interval-censored, ``"rows"``
+    #: (``_entry_interval.EntryIntervalRows``) is in place of ``"x"`` and
+    #: ``"c"``.
     _fit_data: "dict | None" = None
     #: The likelihood-ratio searches of ``param_cb(method="lr")``, with
     #: what they have found, while the parameters stay as they are; not
@@ -1015,17 +1018,19 @@ class FrailtyModel(_SharedFrailty):
         from .frailty_fitter import FrailtyFitter
 
         data = self._fit_rows()
-        Z = np.zeros((data["x"].size, self.beta.size))
+        Z = np.zeros((data["w"].size, self.beta.size))
         Z[:, np.setdiff1d(np.arange(self.beta.size), self.aliased)] = data["Z"]
         fitter = FrailtyFitter.create(self.dist, self.family)
+        held = data.get("rows")
         # From the fit's own start, as the model was fitted: a start at an
         # estimate of theta on its edge (0) keeps a refit there.
         return fitter.fit(
-            data["x"][rows],
+            (data["x"] if held is None else held.x)[rows],
             Z[rows] if self.beta.size else None,
-            data["c"][rows],
+            (data["c"] if held is None else held.c)[rows],
             data["w"][rows],
             groups=labels,
+            tl=None if held is None else held.tl[rows],
         )
 
     def _quantiles(
@@ -1073,15 +1078,7 @@ class FrailtyModel(_SharedFrailty):
         fitter = FrailtyFitter.create(self.dist, self.family)
 
         def neg_ll(theta: np.ndarray) -> float:
-            return fitter._neg_ll_natural(
-                theta[kept],
-                data["x"],
-                data["c"],
-                data["w"],
-                data["Z"],
-                data["inv"],
-                n_beta,
-            )
+            return fitter._neg_ll_of(theta[kept], data, n_beta)
 
         upper = theta_upper(self.family)
         bounds = [
@@ -1105,15 +1102,15 @@ class FrailtyModel(_SharedFrailty):
             stable = FrailtyFitter.create(self.dist, "positive_stable")
 
             def stable_neg_ll(theta: np.ndarray) -> float:
-                return stable._neg_ll_natural(
-                    theta[kept],
-                    data["x"],
-                    data["c"],
-                    data["w"],
-                    data["Z"],
-                    data["inv"],
-                    n_beta,
-                )
+                if "rows" not in data:
+                    return stable._neg_ll_of(theta[kept], data, n_beta)
+                # The integral over an interval's rows is there at index
+                # 1/2 only, which is all the limit asks for. A narrow
+                # interval's probability keeps fewer digits than the
+                # limit's search refines to (1e-12), and it wandered over
+                # the rounding: to 1e-9, more than the limit is read to.
+                at = np.r_[theta[kept][:-1], 0.5]
+                return round(float(stable._neg_ll_of(at, data, n_beta)), 9)
 
             search.dist = StableHalfLimit(
                 stable_neg_ll,
