@@ -244,6 +244,14 @@ def discrete_reg_data():
 X_DREG = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 12.0])
 
 
+def discrete_cr_data():
+    """``cr_data``'s lives counted in whole units, ``ceil(x / 4)``, with
+    its causes and covariate. For ``DiscreteTimeCompetingRisks``."""
+    d = cr_data(True)
+    d["x"] = np.ceil(d["x"] / 4.0)
+    return d
+
+
 def tail_censored_reg_data():
     """``reg_data`` with follow-up ending at 13.6: the 5 units still at
     risk then are censored. A model whose additive part is a

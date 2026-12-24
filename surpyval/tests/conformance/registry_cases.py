@@ -80,6 +80,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     cr_data,
     cure_data,
     destructive_data,
+    discrete_cr_data,
     discrete_reg_data,
     equivalence_data,
     exact_event_data,
@@ -4747,6 +4748,74 @@ def _relative():
     ]
 
 
+def _discrete_time_causes():
+    """The discrete-time competing-risks regression: grouped proportional
+    hazards with a free baseline per cause, and the baseline-category
+    logit with a constant one."""
+    fitter = sp.DiscreteTimeCompetingRisks
+
+    def from_df(d, formula=False, **kwargs):
+        df = pd.DataFrame(
+            {"x": d["x"], "e": d["e"], "n": d["n"], "z0": d["Z"][:, 0]}
+        )
+        covariates = {"formula": "z0"} if formula else {"Z_cols": ["z0"]}
+        return fitter.fit_from_df(
+            df, "x", "e", n_col="n", **covariates, **kwargs
+        )
+
+    def starve(d, **kwargs):
+        # Cause b has no failure at one covariate level: its coefficient
+        # runs to infinity, and the fit refuses.
+        gone = (d["Z"][:, 0] == 1.0) & (d["e"] == "b")
+        return fitter.fit(**{**d, "e": np.where(gone, None, d["e"])}, **kwargs)
+
+    out = []
+    for name, own in (
+        ("DiscreteTimeCompetingRisks", {}),
+        (
+            "DiscreteTimeCompetingRisks[logit,constant]",
+            {"link": "logit", "baseline": "constant"},
+        ),
+    ):
+        out.append(
+            Case(
+                name=name,
+                fitters=(
+                    () if own else ("surpyval.DiscreteTimeCompetingRisks",)
+                ),
+                model_class="surpyval.DiscreteTimeCompetingRisksModel",
+                interface=CAUSES_REGRESSION,
+                data=discrete_cr_data,
+                fit=_fit(fitter, **own),
+                functions=("sf", "ff", "Hf", "hf", "df"),
+                event_functions=("cif",),
+                events=("a", "b"),
+                x=X_DREG,
+                Z=Z_CR,
+                rows=("x", "Z", "e", "n"),
+                covariates="Z",
+                paths={
+                    "fit_from_df": functools.partial(from_df, **own),
+                    "formula": functools.partial(from_df, formula=True, **own),
+                },
+                draw=lambda m, s: m.random(15, Z_CR[:2], random_state=s)[0][
+                    "x"
+                ],
+                explicit_seed=True,
+                coefficients=lambda m: m.beta,
+                intercept=True,
+                continuous=False,
+                rtol=1e-6,
+                starve=functools.partial(starve, **own),
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            )
+        )
+    return out
+
+
 def _discrete_time():
     """The discrete-time hazard regression: lives in whole counts with
     covariates, a regression of times (DECISIONS.md, 30 Nov 2026), so in
@@ -4854,6 +4923,7 @@ CASES: list[Case] = (
     + _panel_count()
     + _relative()
     + _discrete_time()
+    + _discrete_time_causes()
 )
 
 # Fits whose optimum moves by more than 1e-4 (relative) when the data are
@@ -7731,6 +7801,28 @@ _DISCRETE_TIME_BOUNDS = tuple(
 )
 _OWN_BOUNDS["DiscreteTimeRegression"] = _DISCRETE_TIME_BOUNDS
 _OWN_BOUNDS["DiscreteTimeRegression[logit,constant]"] = _DISCRETE_TIME_BOUNDS
+# With several causes: each cause's incidence as well, and the bounds of all
+# causes together.
+# (each likelihood-ratio search is over every cause's parameters: at two
+# counts)
+_DISCRETE_TIME_CAUSES_BOUNDS = tuple(
+    replace(b, query=(2.0, 5.0)) if b.label == "cb[lr]" else b
+    for b in _DISCRETE_TIME_BOUNDS
+)
+_DISCRETE_TIME_CAUSES_BOUNDS = (
+    tuple(
+        replace(
+            b, on=("cif",), per_cause=True, label=b.label.replace("cb", "cif")
+        )
+        for b in _DISCRETE_TIME_CAUSES_BOUNDS
+        if b.method == "cb"
+    )
+    + _DISCRETE_TIME_CAUSES_BOUNDS
+)
+_OWN_BOUNDS["DiscreteTimeCompetingRisks"] = _DISCRETE_TIME_CAUSES_BOUNDS
+_OWN_BOUNDS["DiscreteTimeCompetingRisks[logit,constant]"] = (
+    _DISCRETE_TIME_CAUSES_BOUNDS
+)
 
 
 def _induced_bounds(case):

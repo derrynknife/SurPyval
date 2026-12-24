@@ -1174,6 +1174,25 @@ def _search_discrete_time(model, data):
     return [search.in_covariate_units(coefs, model.Z[:, model._kept])]
 
 
+def _search_discrete_time_causes(model, data):
+    """The discrete-time competing-risks likelihood in every cause's
+    parameters, by central differences."""
+    d = model._design
+    kept = ~np.isnan(np.asarray(model.params, dtype=float))
+
+    def fun(params):
+        bs = np.linalg.solve(d.T(), np.asarray(params, dtype=float))
+        return -d.log_likelihood(bs, model.link)
+
+    x = np.asarray(model.params, dtype=float)[kept]
+    search = _numerical(fun, x, d.trials)
+    where, start = [], 0
+    for q, own in zip(d.q, d.kept):
+        where += [(start + q + r, int(c)) for r, c in enumerate(own)]
+        start += q + own.size
+    return [search.in_covariate_units(where, model.Z)]
+
+
 def _numerical(fun, x, n_obs):
     """A :class:`Search` of a likelihood written in plain numpy, by
     central differences (see :func:`_derivatives`)."""
@@ -1594,6 +1613,7 @@ SEARCHES: dict[str, Callable] = {
     "SemiParametricRegressionModel": _search_cox,
     "ProportionalOddsModel": _search_proportional_odds,
     "IntervalCoxPHModel": _search_interval_cox,
+    "DiscreteTimeCompetingRisksModel": _search_discrete_time_causes,
     "DiscreteTimeRegressionModel": _search_discrete_time,
     "CoxNPMLEModel": _search_cox_npmle,
     "FineGrayModel": _search_fine_gray,

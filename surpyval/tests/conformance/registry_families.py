@@ -789,7 +789,8 @@ def tvc_path(case):
             np.arange(n.sum()),
             np.zeros(n.sum()),
             np.repeat(d["x"], n),
-            np.repeat(d["c"], n),
+            # (a competing-risks fit takes the cause in the flag's place)
+            np.repeat(d["c"] if "c" in d else d["e"], n),
             np.repeat(d["Z"], n, axis=0),
         )
 

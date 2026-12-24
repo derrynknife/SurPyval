@@ -1553,6 +1553,14 @@ PLANS["ParametricCompetingRisks"] = Plan(_pcr, 300, 60, params=_pcr_params)
 PLANS["ParametricCompetingRisksRegression"] = Plan(
     _pcrr, 300, 60, params=_pcr_params
 )
+# (one covariate and a free baseline: as DiscreteTimeRegression above, only
+# the covariate coefficients are held to the bias rule)
+PLANS["DiscreteTimeCompetingRisks"] = Plan(
+    _pcrr, 300, 60, params=lambda m: np.asarray(m.beta, dtype=float).ravel()
+)
+PLANS["DiscreteTimeCompetingRisks[logit,constant]"] = Plan(
+    _pcrr, 300, 60, params=lambda m: np.asarray(m.params, dtype=float)
+)
 PLANS["ParametricCompetingRisks[interval]"] = Plan(
     _pcr_inspected, 300, 60, params=_pcr_params
 )
