@@ -108,12 +108,14 @@ Panel Counts
 ------------
 
 Events counted at inspections, with no event times: the mean cumulative
-function and a proportional means regression.
+function and a proportional means regression, also with the counts split
+by cause.
 
 .. toctree::
     :maxdepth: 1
 
     counting/panel_count
+    counting/cause_specific_panel_count
 
 Renewal Models
 --------------

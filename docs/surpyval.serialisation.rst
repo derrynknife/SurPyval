@@ -490,6 +490,14 @@ with its own ``schema``.
      - ``"model": "CauseSpecificAndersenGill"``
      - ``event_types``, ``models``, ``joint_covariance``
      - --
+   * - ``CauseSpecificPanelCountMCF``
+     - ``"model": "CauseSpecificPanelCountMCF"``
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause)
+     - --
+   * - ``CauseSpecificPanelCountRegression``
+     - ``"model": "CauseSpecificPanelCountRegression"``
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``Z``, ``params``
+     - ``feature_names``
    * - ``DiscreteGrowthModel``
      - ``"model": "DiscreteGrowthModel"``
      - ``growth_model``, ``params``, ``method``, ``data``, ``cov``

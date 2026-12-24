@@ -1590,7 +1590,9 @@ a refusal or an absent method rather than a wrong answer:
   likelihood needs each event's time. ``ProportionalIntensityNHPP`` takes
   them.
 - **Weights** and **penalised** fits.
-- **Several failure modes**: ``CauseSpecificAndersenGill``, below.
+- **Several failure modes**: ``CauseSpecificAndersenGill``, below (and,
+  for counts at inspections split by mode,
+  ``CauseSpecificPanelCountRegression``).
 
 Several failure modes without a baseline shape
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
