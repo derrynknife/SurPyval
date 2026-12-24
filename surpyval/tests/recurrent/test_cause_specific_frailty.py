@@ -27,8 +27,7 @@ from surpyval.tests.recurrent import _cause_frailty_sims as sims
 X = [12, 31, 60, 22, 60, 60, 8, 15, 24, 39, 47, 55, 60]
 X += [5, 18, 26, 33, 41, 52, 58, 60, 28, 60]
 PUMP = [1] * 3 + [2] * 2 + [3] + [4] * 7 + [5] * 8 + [6] * 2
-MODE = list("aa-b--abaaba-baabaBa-a-".lower())
-MODE = [None if m == "-" else m for m in MODE]
+MODE = [None if m == "-" else m for m in "aa-b--abaaba-baababa-a-"]
 C = [int(v == 60) for v in X]
 
 
