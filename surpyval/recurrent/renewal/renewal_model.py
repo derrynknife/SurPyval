@@ -18,7 +18,7 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
-from surpyval.recurrent.simulation import RecurrenceSimulationMixin
+from surpyval.recurrent.renewal.event_counts import EventCountsMixin
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -1176,7 +1176,7 @@ class RenewalModel(
     ParameterBoundsMixin,
     DiagnoseMixin,
     SerialisableMixin,
-    RecurrenceSimulationMixin,
+    EventCountsMixin,
     LikelihoodInferenceMixin,
 ):
     """
@@ -1187,13 +1187,14 @@ class RenewalModel(
     the same way that the intensity fitters (``CrowAMSAA``, ``Duane``, ...)
     return a ``ParametricRecurrenceModel``. It holds the fitted underlying
     lifetime distribution and the restoration parameter, and provides the
-    simulation (``mcf``, ``plot``, ``count_terminated_simulation``,
-    ``time_terminated_simulation``) and likelihood-inference
-    (``log_likelihood``, ``aic``, ``bic``, ``standard_errors``) behaviour via
-    the shared mixins.
+    expected number of events (``mcf``, ``plot``), the simulations
+    (``count_terminated_simulation``, ``time_terminated_simulation``) and the
+    likelihood inference (``log_likelihood``, ``aic``, ``bic``,
+    ``standard_errors``) via the shared mixins.
 
-    These processes have no closed-form intensity, so the mean cumulative
-    function is obtained by simulation.
+    These processes have no closed-form intensity. The mean cumulative
+    function of a ``GeneralizedOneRenewal`` with ``q >= 0`` is calculated
+    numerically; that of the others is obtained by simulation.
 
     Parameters
     ----------
