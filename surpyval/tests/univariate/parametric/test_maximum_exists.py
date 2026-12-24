@@ -506,9 +506,8 @@ def test_other_methods_keep_the_count(how):
     "dist, options",
     [
         (sp.Weibull, dict(offset=True)),
-        (sp.Weibull, dict(lfp=True)),
-        (sp.Weibull, dict(zi=True)),
-        (sp.Weibull, dict(fixed={"beta": 2.0})),
+        (sp.Gamma, dict(lfp=True)),
+        (sp.Weibull, dict(zi=True, lfp=True)),
         (sp.Weibull, dict(tl=[0, 10, 0])),
         (sp.ExpoWeibull, {}),
         (sp.GeneralizedGamma, {}),

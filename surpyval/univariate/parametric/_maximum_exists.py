@@ -88,6 +88,39 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   rate cannot run off, and every unit gains as the larger one comes back
   from infinity.
 
+**One option at a time** changes what the rows ask of the law, with the
+rest of the argument as above:
+
+- A limited failure population (``lfp``), with an exact failure: test 1 on
+  the units that failed. Those still running may never fail, and keep a
+  probability of at least ``1 - p`` whatever the law does.
+- Zero inflation (``zi``), with an exact failure above 0: test 1 without
+  the rows whose range reaches down to 0 (the zeros, left censored rows
+  and intervals from 0), which keep a probability of at least ``f0``.
+- An offset, on exact failures and running units. For the Exponential and
+  the Rayleigh, test 1: some unit must have lasted beyond the first
+  failure. For the Gompertz, two distinct failure times: with its hazard
+  held, a later offset only shortens the time watched, so the best offset
+  is the first failure.
+- An offset on an InverseGaussian, complete data, with ``m`` of the ``N``
+  failures at the first time. As the offset rises to within ``d`` of it
+  the log-likelihood changes by ``(N - 3 m) / 2 * log(d)``, so it has no
+  upper limit where ``N < 3 m``. Far below the data the law is a Normal,
+  from which the likelihood rises where the skewness is above 0. With
+  ``N > 3 m`` too there is a maximum. With ``N = 3 m`` the likelihood is
+  finite at the first failure, and rises from there where ``sum(u) *
+  sum(1 / u) < N^2 / 2``, ``u`` the other times less the first: a rise
+  from both proves a maximum. Else the fit has to beat the limits.
+- The spread fixed (Weibull's beta, a sigma): some row's range must end
+  and some must start, as only the position is left to move.
+- The position fixed (Weibull's alpha, a mu): the log-likelihood is
+  concave in ``b`` of ``z = b (y - m)``. There is a maximum unless the
+  fixed value lies in every row's range, or, on left and right censored
+  rows, the slope at ``b = 0`` is not above 0: the sum of ``(y - m) / F``
+  over the units found failed less that of ``(y - m) / (1 - F)`` over
+  those found working, with ``F`` the family's chance of failure by its
+  position.
+
 Ages that differ only by rounding count as the same (:data:`ROUNDING`,
 :data:`LAST_DIGITS`): bin edges worked out as a width times a count differ
 in the last digit.
@@ -121,10 +154,11 @@ if TYPE_CHECKING:
 #: 5.6e-17.
 ROUNDING = 1e-12
 
-#: The same for a law placed freely along the ages (a Normal), for which
-#: their distance from 0 says nothing: nanoseconds since 1970 an hour
-#: apart differ by 2e-6 of their size, and a millisecond apart by 6e-13.
-#: There only the last digits held are rounding.
+#: The same for a law placed freely along the ages (a Normal, or one with
+#: an offset), for which their distance from 0 says nothing: nanoseconds
+#: since 1970 an hour apart differ by 2e-6 of their size, and a
+#: millisecond apart by 6e-13. There only the last digits held are
+#: rounding.
 LAST_DIGITS = 4.0 * float(np.finfo(float).eps)
 
 
@@ -135,6 +169,10 @@ class _Family(NamedTuple):
     scale: str | None
     #: The parameter that sets the spread, which a refusal says to fix
     spread: str
+    #: For the families of a position and a spread, the position's
+    #: parameter and the chance of failure by it
+    position: str = ""
+    chance: float = 0.5
     #: Whether no rise proves that there is no maximum (test 2)
     settles: bool = True
 
@@ -192,13 +230,18 @@ class Ranges(NamedTuple):
         return bool(np.all(np.isneginf(self.start) | np.isposinf(self.end)))
 
 
-def failure_ranges(dist: Any, surv_data: SurpyvalData) -> Ranges:
+def failure_ranges(
+    dist: Any, surv_data: SurpyvalData, zi: bool = False
+) -> Ranges:
     """The rows of ``surv_data`` as ranges of failure times of ``dist``.
 
     A range that reaches an end of the support is open on that side, and
     a row whose range is the whole support (a unit running at age 0, one
     found failed by the age at which a Beta ends) says nothing: its
-    probability is 1 under every law, and it is left out."""
+    probability is 1 under every law, and it is left out. So are, with
+    ``zi``, the rows that may be zeros, whose range reaches down to 0: an
+    exact zero, a left censored row and an interval from 0 (the likelihood
+    counts the zeros in it)."""
     from ._fit_inputs import _row_sets
 
     start, end, c = _row_sets(surv_data)
@@ -208,11 +251,22 @@ def failure_ranges(dist: Any, surv_data: SurpyvalData) -> Ranges:
     start = np.where(start <= low, -np.inf, start)
     end = np.where(end >= high, np.inf, end)
     says = ~(np.isneginf(start) & np.isposinf(end))
+    if zi:
+        says &= np.isfinite(start)
     weight = np.asarray(surv_data.n, dtype=float)
     # A weighted likelihood's rows count by their weights
     if surv_data.likelihood_weights is not None:
         weight = weight * surv_data.likelihood_weights
     return Ranges(start[says], end[says], weight[says])
+
+
+def _exact_and_running(surv_data: SurpyvalData) -> Ranges:
+    """Exact and right censored rows as ranges, wherever they lie."""
+    x = np.asarray(surv_data.x, dtype=float)
+    weight = np.asarray(surv_data.n, dtype=float)
+    if surv_data.likelihood_weights is not None:
+        weight = weight * surv_data.likelihood_weights
+    return Ranges(x, np.where(surv_data.c == 1, np.inf, x), weight)
 
 
 def _rounding(scale: str | None) -> float:
@@ -252,7 +306,7 @@ _MEAN = {
 }
 
 
-def _transformed(scale: str, x: npt.NDArray) -> npt.NDArray:
+def _transformed(scale: str | None, x: npt.NDArray) -> npt.NDArray:
     if scale == "age":
         return x
     return np.log(x) if scale == "log" else np.log(x) - np.log1p(-x)
@@ -353,11 +407,16 @@ def _span(low: float, high: float, one: str) -> str:
 
 
 def _one_time(
-    dist: Any, rows: Ranges, spread: str, rounding: float = ROUNDING
+    dist: Any,
+    rows: Ranges,
+    family: _Family,
+    of: str = "every observation",
 ) -> Answer | None:
     """Why there is no maximum where one time explains every row
-    (:func:`meeting_time`), else ``None``."""
-    met = meeting_time(rows, rounding)
+    (:func:`meeting_time`), else ``None``; ``of`` says what the rows
+    are."""
+    spread = family.spread
+    met = meeting_time(rows, _rounding(family.scale))
     if met is None:
         return None
     last, first = met
@@ -365,12 +424,13 @@ def _one_time(
         span = _span(last, first, "value" if dist.discrete else "time")
         if dist.discrete and first == last + 1.0:
             span = f"{first:g}"
-        return Answer(refusal=one_time_refusal(dist.name, span, spread))
+        why = one_time_refusal(dist.name, span, spread, of)
+        return Answer(refusal=why)
     # The ranges meet at one time only: some end there and some start
     # there (an exact failure does both)
     ends, starts = rows.end <= last, rows.start >= first
     if np.any(ends & starts):
-        why = one_time_refusal(dist.name, f"{first:g}", spread)
+        why = one_time_refusal(dist.name, f"{first:g}", spread, of)
         return Answer(refusal=why)
     below = float(np.sum(rows.weight[ends]))
     above = float(np.sum(rows.weight[starts]))
@@ -391,7 +451,7 @@ def _one_time(
 
 def _two_ways_out(family: _Family, dist: Any, rows: Ranges) -> Answer:
     """The families that can gather at one time or flatten."""
-    gathers = _one_time(dist, rows, family.spread, _rounding(family.scale))
+    gathers = _one_time(dist, rows, family)
     if gathers is not None:
         return gathers
     if not rows.one_sided:
@@ -431,7 +491,7 @@ def _flat(dist: Any, rows: Ranges, shown: str, spread: str) -> Answer:
 
 
 def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
-    gathers = _one_time(dist, rows, "alpha")
+    gathers = _one_time(dist, rows, _Family(None, "alpha"))
     if gathers is not None:
         return gathers
     advice = (
@@ -466,7 +526,7 @@ def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
 
 
 def _inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
-    gathers = _one_time(dist, rows, "lam")
+    gathers = _one_time(dist, rows, _Family(None, "lam"))
     if gathers is not None:
         return gathers
     edge = _edge_laws.infinite_mean(rows)
@@ -615,25 +675,206 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
     return Answer(limit=max(limits, key=lambda law: law.log_likelihood))
 
 
+# -- one option ---------------------------------------------------------------
+
+
+def _limited_share(family: _Family, dist: Any, rows: Ranges) -> Answer:
+    failed = np.isfinite(rows.end)
+    gathers = _one_time(
+        dist,
+        Ranges(*(v[failed] for v in rows)),
+        family,
+        "every unit that failed (with lfp=True those still running may "
+        "never fail)",
+    )
+    return gathers or Answer()
+
+
+def _zero_inflated(family: _Family, dist: Any, rows: Ranges) -> Answer:
+    gathers = _one_time(
+        dist,
+        rows,
+        family,
+        "every observation that cannot be a zero (with zi=True a left "
+        "censored one, or an interval from 0, can)",
+    )
+    return gathers or Answer()
+
+
+def _spread_fixed(family: _Family, dist: Any, rows: Ranges) -> Answer:
+    if np.all(np.isneginf(rows.start)):
+        side, way = "lasted past any age", "before"
+    elif np.all(np.isposinf(rows.end)):
+        side, way = "failed", "after"
+    else:
+        return Answer()
+    return Answer(
+        refusal=edge_law_refusal(
+            dist.name,
+            f"one with all of its mass {way} every observation",
+            f"{family.spread} is fixed, and no unit is known to have {side}",
+            "Provide a unit that failed and one that lasted past some age "
+            "(an exact failure does both)",
+        )
+    )
+
+
+def _position_fixed(
+    family: _Family, value: float, dist: Any, rows: Ranges
+) -> Answer:
+    # The position on the scale of y, and as an age
+    at = np.log(value) if family.position == "alpha" else value
+    age = value
+    if family.position == "mu" and family.scale == "log":
+        with np.errstate(over="ignore"):
+            age = float(np.exp(value))
+    rounding = _rounding(family.scale)
+    near = rounding * abs(age)
+    fixed = f"the fixed {family.position} = {value:g}"
+    advice = f"Fix another value, or leave {family.position} free"
+    log_ff, log_sf = np.log(family.chance), np.log1p(-family.chance)
+    if np.all((rows.start <= age + near) & (rows.end >= age - near)):
+        law = f"one with all of its mass at {fixed}"
+        why = edge_law_refusal(
+            dist.name,
+            law,
+            f"a failure at {age:g} is consistent with every observation",
+            advice,
+        )
+        # A range that only reaches the age has the chance on that side
+        # of it; an exact failure there has no upper limit
+        ends, starts = rows.end <= age + near, rows.start >= age - near
+        if np.any(ends & starts):
+            return Answer(refusal=why)
+        ll = np.sum(rows.weight * (ends * log_ff + starts * log_sf))
+        return Answer(refusal=why, limit=LimitLaw(float(ll), law))
+    if not rows.one_sided:
+        return Answer()
+    failed = np.isneginf(rows.start)
+    y = _transformed(family.scale, np.where(failed, rows.end, rows.start))
+    terms = np.where(failed, 1 / family.chance, -1 / (1 - family.chance))
+    terms = terms * rows.weight * (y - at)
+    size = ROUNDING * np.sum(np.abs(terms))
+    size += rounding * np.sum(rows.weight) * abs(at)
+    if np.sum(terms) > size:
+        return Answer()
+    law = f"the same chance of failure, {family.chance:.3g}, at every age"
+    why = edge_law_refusal(
+        dist.name,
+        law,
+        f"every observation is left or right censored, and about {fixed} "
+        "the chance of failure does not rise with age",
+        advice,
+    )
+    ll = np.sum(rows.weight * np.where(failed, log_ff, log_sf))
+    return Answer(refusal=why, limit=LimitLaw(float(ll), law))
+
+
+def _offset_first_failure(dist: Any, rows: Ranges) -> Answer:
+    """The Exponential and the Rayleigh with an offset."""
+    if meeting_time(rows, LAST_DIGITS) is None:
+        return Answer()
+    first = float(np.min(rows.end))
+    return Answer(refusal=_offset_refusal(dist, first, "no unit lasted past"))
+
+
+def _offset_gompertz(dist: Any, rows: Ranges) -> Answer:
+    exact = rows.start == rows.end
+    if meeting_time(Ranges(*(v[exact] for v in rows)), LAST_DIGITS) is None:
+        return Answer()
+    first = float(np.min(rows.end))
+    return Answer(refusal=_offset_refusal(dist, first, "every failure is at"))
+
+
+def _offset_refusal(dist: Any, first: float, why: str) -> str:
+    return edge_law_refusal(
+        dist.name,
+        f"one that starts at the first failure ({first:g}), with ever more "
+        "of its mass just after it",
+        f"{why} that time",
+        "Provide a later failure, or fit without `offset=True`",
+    )
+
+
+def _offset_inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
+    x, w = rows.end, rows.weight
+    first, total = float(np.min(x)), float(np.sum(w))
+    at_first = x - first <= LAST_DIGITS * abs(first)
+    # The change in the log-likelihood per unit of log(d), times 2
+    slope = total - 3.0 * float(np.sum(w[at_first]))
+    if slope < -ROUNDING * total:
+        return Answer(
+            refusal=_offset_refusal(
+                dist, first, "more than one failure in three is at"
+            )
+        )
+    mean = float(np.average(x, weights=w))
+    gap = x - mean
+    var = float(np.average(gap**2, weights=w))
+    # Above 0 by more than the rounding of the sum, and of the mean
+    rounding = ROUNDING * np.abs(gap) + 1e-15 * abs(mean)
+    skewed = bool(np.sum(w * gap**3) > np.sum(w * gap**2 * rounding))
+    later, n_later = x[~at_first] - first, w[~at_first]
+    balanced = slope <= ROUNDING * total
+    # (at N = 3 m, half the change in the log-likelihood per unit of d)
+    leaves = float(np.sum(n_later * later) * np.sum(n_later / later))
+    if skewed and not (
+        balanced and leaves >= 0.5 * total**2 * (1.0 - ROUNDING)
+    ):
+        return Answer()
+    limits = []
+    advice = "fit without `offset=True`"
+    if not skewed:
+        limits.append(
+            LimitLaw(
+                -0.5 * total * float(np.log(2 * np.pi * var) + 1.0),
+                f"a Normal with mean {mean:.4g} and standard deviation "
+                f"{var**0.5:.4g} (gamma falling without bound)",
+                "the data are not skewed to the right: fit a Normal, or "
+                + advice,
+            )
+        )
+    if balanced:
+        limits.append(
+            LimitLaw(
+                0.5 * total * float(np.log(3 / (2 * np.pi)) - 1.0)
+                - 1.5 * float(np.sum(n_later * np.log(later))),
+                "one that starts at the first failure "
+                f"({first:g}), with lam falling to 0",
+                advice,
+            )
+        )
+    return Answer(limit=max(limits, key=lambda limit: limit.log_likelihood))
+
+
 _Reader = Callable[[Any, Ranges], Answer]
 
 _GAMMA = _Family("log", "alpha")
 _BETA = _Family("logit", "alpha")
 
-# Keyed by the fitter's class, not by its name: a ``CustomDistribution``
-# may be called "Gompertz" and be another law.
+#: The chance of failure by an extreme value law's position
+_SEV = 1.0 - float(np.exp(-1.0))
+
+# All are keyed by the fitter's class, not by its name: a
+# ``CustomDistribution`` may be called "Gompertz" and be another law.
+
+#: The seven families of a position and a spread, on the age or its log
+_POSITION_SPREAD = {
+    "Weibull_": _Family("log", "beta", "alpha", _SEV),
+    "LogNormal_": _Family("log", "sigma", "mu"),
+    "LogLogistic_": _Family("log", "beta", "alpha"),
+    "Normal_": _Family("age", "sigma", "mu"),
+    "Logistic_": _Family("age", "sigma", "mu"),
+    "Gumbel_": _Family("age", "sigma", "mu", _SEV),
+    "GumbelLEV_": _Family("age", "sigma", "mu", 1.0 - _SEV),
+}
+
 _READERS: dict[str, _Reader] = {
     **{
         name: partial(_two_ways_out, family)
         for name, family in {
-            "Weibull_": _Family("log", "beta"),
-            "LogNormal_": _Family("log", "sigma"),
-            "LogLogistic_": _Family("log", "beta"),
+            **_POSITION_SPREAD,
             "DiscreteWeibull_": _Family("log", "beta"),
-            "Normal_": _Family("age", "sigma"),
-            "Logistic_": _Family("age", "sigma"),
-            "Gumbel_": _Family("age", "sigma"),
-            "GumbelLEV_": _Family("age", "sigma"),
             "Gamma_": _GAMMA,
             "Beta_": _BETA,
             "Gompertz_": _Family(None, "shape"),
@@ -650,6 +891,14 @@ _READERS: dict[str, _Reader] = {
     "BetaGeometric_": partial(_dispersed_counts, False),
 }
 
+#: With an offset
+_OFFSET_READERS: dict[str, _Reader] = {
+    "Exponential_": _offset_first_failure,
+    "Rayleigh_": _offset_first_failure,
+    "Gompertz_": _offset_gompertz,
+    "InverseGaussian_": _offset_inverse_gaussian,
+}
+
 #: The readers whose slopes are those of the family itself, with no
 #: hazard ratio on it. (The others' answers hold for any known ratio.)
 _NO_HAZARD_RATIO = {
@@ -659,6 +908,51 @@ _NO_HAZARD_RATIO = {
     "NegativeBinomial_",
     "BetaGeometric_",
 }
+
+
+def _option_reader(
+    dist: Any,
+    surv_data: SurpyvalData,
+    offset: bool,
+    lfp: bool,
+    zi: bool,
+    fixed: dict[str, float] | None,
+) -> _Reader | None:
+    """How a fit of ``dist`` with one option is read, if it is."""
+    name = type(dist).__name__
+    c, x = np.asarray(surv_data.c), np.asarray(surv_data.x, dtype=float)
+    exact = c == 0
+    if offset:
+        kinds = (0,) if name == "InverseGaussian_" else (0, 1)
+        if not np.any(exact) or not np.all(np.isin(c, kinds)):
+            return None
+        return _OFFSET_READERS.get(name)
+    family = _POSITION_SPREAD.get(name)
+    if family is None:
+        return None
+    if lfp:
+        return partial(_limited_share, family) if np.any(exact) else None
+    if zi:
+        failures = x[exact] if x.ndim == 1 else x[exact, 0]
+        if family.scale != "log" or not np.any(failures > 0):
+            return None
+        return partial(_zero_inflated, family)
+    held, value = next(iter((fixed or {}).items()))
+    if held == family.spread:
+        return partial(_spread_fixed, family)
+    if held == family.position and np.isfinite(value):
+        if held == "alpha" and not value > 0:
+            # (refused for that, once the data are read)
+            return None
+        return partial(_position_fixed, family, float(value))
+    return None
+
+
+def position_is_fixed(dist: Any, fixed: dict[str, float] | None) -> bool:
+    """Whether the position alone is fixed, where left censored rows
+    alone, or right censored ones, can leave a maximum."""
+    family = _POSITION_SPREAD.get(type(dist).__name__)
+    return family is not None and list(fixed or {}) == [family.position]
 
 
 def covered(
@@ -671,12 +965,23 @@ def covered(
     hr: float = 1.0,
 ) -> _Reader | None:
     """How ``dist``'s data are read, or ``None`` for a fit they do not
-    cover: another family, or one with an offset, a limited failure
-    population, zero inflation, a fixed parameter or truncated rows."""
-    if offset or lfp or zi or fixed:
-        return None
+    cover: another family, one with truncated rows, with two options at
+    once (an offset, a limited failure population, zero inflation, a fixed
+    parameter), or with one that no rule is proven for."""
     base = getattr(dist, "dist", dist)
     name = type(base).__name__
+    low, high = base.support
+    tl = np.asarray(surv_data.tl, dtype=float)
+    tr = np.asarray(surv_data.tr, dtype=float)
+    options = int(offset) + int(lfp) + int(zi) + len(fixed or {})
+    if options > 1 or np.any(tr < high):
+        return None
+    if np.any(tl > (-np.inf if offset else low)):
+        return None
+    if options:
+        if hr != 1:
+            return None
+        return _option_reader(dist, surv_data, offset, lfp, zi, fixed)
     if hr != 1 and name in _NO_HAZARD_RATIO:
         return None
     if name == "Hypoexponential_" and not (
@@ -686,13 +991,8 @@ def covered(
     ):
         # (the rule was not tried on more stages or other rows)
         return None
-    if base is not dist and not np.isposinf(base.support[1]):
+    if base is not dist and not np.isposinf(high):
         # (a Discretize of a Beta has the one value 1)
-        return None
-    low, high = base.support
-    tl = np.asarray(surv_data.tl, dtype=float)
-    tr = np.asarray(surv_data.tr, dtype=float)
-    if np.any(tl > low) or np.any(tr < high):
         return None
     reader = _READERS.get(name)
     if hr != 1 and name in ("Gamma_", "Beta_"):
@@ -718,7 +1018,10 @@ def read_data(
     reader = covered(dist, surv_data, offset, lfp, zi, fixed, hr)
     if reader is None:
         return None
-    return reader(dist, failure_ranges(dist, surv_data))
+    if offset:
+        # The support starts at the offset, not at 0
+        return reader(dist, _exact_and_running(surv_data))
+    return reader(dist, failure_ranges(dist, surv_data, zi))
 
 
 def limit_to_beat(

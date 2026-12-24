@@ -1050,9 +1050,27 @@ worth knowing what they are, because they explain the warnings you may see.
    Where the slope does not settle it, the fit runs and reports "no finite
    maximum" unless it is more likely than the simpler law.
 
-   Every other fit (another family or option, or MPS, MSE and MOM) needs at
-   least as many distinct non-right-censored values as free parameters.
-   Fixing a parameter needs one fewer. After fitting, a non-finite parameter is never
+   One option at a time changes what the data must show:
+
+   - With ``lfp=True`` one failure time must not explain every unit that
+     failed: those still running may never fail. With ``zi=True`` the rows
+     that may be zeros (left censored ones, and intervals from 0) are left
+     out in the same way. Both need an exact failure, and hold for the first
+     seven families (``zi`` for the three of positive times).
+   - With ``offset=True`` an Exponential or a Rayleigh needs a unit that
+     lasted beyond the first failure, a Gompertz two distinct failure times,
+     and an InverseGaussian on complete data at least three failures for each
+     one at the first failure time.
+   - With the spread fixed (``beta`` or ``sigma``), one unit must have failed
+     and one lasted past some time. With the position fixed (``alpha`` or
+     ``mu``), the fixed value must not itself explain every row, and where
+     every row is left or right censored the chance of failure must rise
+     with age about it.
+
+   Every other fit (another family, two options at once, truncated rows, or
+   MPS, MSE and MOM) needs at least as many distinct non-right-censored
+   values as free parameters. Fixing a parameter needs one fewer. After
+   fitting, a non-finite parameter is never
    returned (SurPyval raises a ``ValueError`` instead). If every optimiser
    fails SurPyval warns ("MLE Failed; returning the optimiser's starting point
    ...") and returns the starting point, which for many distributions is the

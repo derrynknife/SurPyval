@@ -387,13 +387,16 @@ def _refusal(
     return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
 
 
-def one_time_refusal(name: str, when: str, spread: str) -> str:
+def one_time_refusal(
+    name: str, when: str, spread: str, of: str = "every observation"
+) -> str:
     """The refusal of data that one failure time ``when`` explains
-    ("100", "any time after 150"). ``spread`` is the parameter to fix."""
+    ("100", "any time after 150"). ``spread`` is the parameter to fix, and
+    ``of`` says which rows the time explains."""
     return _refusal(
         name,
-        f"a single failure time ({when}) is consistent with every "
-        "observation, so a distribution ever more concentrated there "
+        f"a single failure time ({when}) is consistent with {of}, "
+        "so a distribution ever more concentrated there "
         "explains the data ever better, and the fit would run off to a "
         "degenerate spike",
         "Provide observations that disagree about when the failures "

@@ -136,7 +136,16 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
             # (``_offset_seed``), where the log transform is defined
             return self._offset_seed(data)
         x, c, n = data.x, data.c, data.n
-        norm_mod = para.Normal.fit(np.log(x), c=c, n=n, how="MLE")
+        try:
+            norm_mod = para.Normal.fit(np.log(x), c=c, n=n, how="MLE")
+        except NoFiniteMaximumError:
+            # A start never refuses data that the fit it is for can be
+            # made to: three failures at 7 have a best mu where sigma is
+            # fixed. The mean of the logs, and a spread of 1 where they
+            # have none.
+            mu = np.average(np.log(x), weights=n)
+            sigma = np.average((np.log(x) - mu) ** 2, weights=n) ** 0.5
+            return np.array([mu, sigma if sigma > 0 else 1.0], dtype=float)
         mu, sigma = norm_mod.params
         return np.array([mu, sigma], dtype=float)
 

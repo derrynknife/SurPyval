@@ -29,7 +29,12 @@ from surpyval.utils.validation import check_option
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
-from ._maximum_exists import covered, limit_to_beat, read_data
+from ._maximum_exists import (
+    covered,
+    limit_to_beat,
+    position_is_fixed,
+    read_data,
+)
 from .fitters import offset_step
 from .parametric import Parametric
 
@@ -316,16 +321,22 @@ class FitInputsMixin:
             )
 
     def _refuse_without_maximum(
-        self, surv_data: SurpyvalData, hr: float
+        self,
+        surv_data: SurpyvalData,
+        offset: bool,
+        lfp: bool,
+        zi: bool,
+        fixed: dict[str, float] | None,
+        hr: float,
     ) -> None:
         """Refuse, before any search, data that are proven to leave the
-        likelihood of a plain fit without a maximum, for the families
-        whose data can be read for one (``_maximum_exists.read_data``,
-        which has the tests and their proofs). A fit whose caller reads
-        its ``maximum`` (a bootstrap's refit) is made where it runs to a
+        likelihood without a maximum, for the families and options whose
+        data can be read for one (``_maximum_exists.read_data``, which
+        has the tests and their proofs). A fit whose caller reads its
+        ``maximum`` (a bootstrap's refit) is made where it runs to a
         simpler law, and is held to it afterwards
         (``_warn_if_limit_not_beaten``)."""
-        answer = read_data(self, surv_data, hr=hr)
+        answer = read_data(self, surv_data, offset, lfp, zi, fixed, hr)
         if answer is None or answer.refusal is None:
             return
         if answer.limit is None or not maximum_warnings_quiet():
@@ -680,7 +691,10 @@ class FitInputsMixin:
         if how == "MLE" and not read:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
-        self._check_censoring_for_method(surv_data, how, heuristic)
+        # (rows that are all left, or all right, censored are read too
+        # where the position alone is fixed)
+        if not (read and position_is_fixed(self, fixed)):
+            self._check_censoring_for_method(surv_data, how, heuristic)
 
         if (
             (heuristic == "Turnbull")
@@ -712,7 +726,7 @@ class FitInputsMixin:
         if how == "MPS":
             _check_mps_data(surv_data)
         if read:
-            self._refuse_without_maximum(surv_data, hr)
+            self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
 
         return heuristic
 
@@ -1079,6 +1093,12 @@ class FitInputsMixin:
         # the censored value and the lowest x value
         x_init[c_init == -1] = (x_init[c_init == -1] + x.min()) / 2
         c_init[c_init == -1] = 0
+
+        # Units still running and nothing else can be fitted where the
+        # position is fixed (``_maximum_exists``). A start needs failures:
+        # it is seeded as if each had failed when last seen.
+        if (c_init == 1).all():
+            c_init = np.zeros_like(c_init)
 
         # check if the one support is -inf or inf and the other is
         # finite. If it isn't, then the distribution cannot be offset.
