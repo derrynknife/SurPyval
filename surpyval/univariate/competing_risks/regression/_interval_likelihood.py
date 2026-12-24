@@ -78,12 +78,12 @@ from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.warnings import ignoring_warnings
 
 from ..parametric._interval_likelihood import (
-    _BASE,
-    _GL_W,
-    _GL_X,
-    _RTOL,
-    _TO_ONE,
-    _TO_ZERO,
+    GL_W,
+    GL_X,
+    PANEL_BASE,
+    PANEL_RTOL,
+    PANEL_TO_ONE,
+    PANEL_TO_ZERO,
 )
 
 #: The families whose causes are fitted jointly.
@@ -499,12 +499,12 @@ class JointRegression:
             lower = np.where(np.isfinite(w.a[k]), w.a[k], w.b[k] - 1.0)
             width = w.b[k] - lower
             U = np.concatenate(
-                [U, (lower[:, None] + width[:, None] * _GL_X).ravel()]
+                [U, (lower[:, None] + width[:, None] * GL_X).ravel()]
             )
             log_w = np.concatenate(
-                [log_w, np.log(width[:, None] * _GL_W).ravel()]
+                [log_w, np.log(width[:, None] * GL_W).ravel()]
             )
-            win = np.concatenate([win, np.repeat(k, _GL_X.size)])
+            win = np.concatenate([win, np.repeat(k, GL_X.size)])
         # (a node where the density is 0 or infinite in floating point
         # carries nothing)
         order = np.argsort(win, kind="stable")
@@ -638,7 +638,7 @@ def _rule(
     """The window, position in (0, 1) and weight of every node of a rule
     for the integral over (0, 1) of ``exp(log_phi(window, v))`` in each of
     ``windows``: eight Gauss-Legendre points on panels, halved where a
-    panel and its halves differ by more than ``_RTOL`` of the window's
+    panel and its halves differ by more than ``PANEL_RTOL`` of the window's
     integral, or the sixteen points of one panel where they give the same
     to that. The panels of a window from the start of the support
     (``start``) are graded towards it, and of one that takes nearly all of
@@ -657,9 +657,9 @@ def _rule(
             edges = np.unique(
                 np.concatenate(
                     [
-                        _BASE,
-                        _TO_ZERO if graded else _BASE,
-                        _TO_ONE if late else _BASE,
+                        PANEL_BASE,
+                        PANEL_TO_ZERO if graded else PANEL_BASE,
+                        PANEL_TO_ONE if late else PANEL_BASE,
                     ]
                 )
             )
@@ -675,24 +675,24 @@ def _rule(
         return np.where(np.isnan(out), -np.inf, out)
 
     def points(lo: npt.NDArray, hi: npt.NDArray) -> npt.NDArray:
-        return lo[:, None] + (hi - lo)[:, None] * _GL_X
+        return lo[:, None] + (hi - lo)[:, None] * GL_X
 
     def panel(k: Any, lo: Any, hi: Any) -> npt.NDArray:
         phi = np.exp(logs(k, points(lo, hi)) - top[k][:, None])
-        return (hi - lo) * (phi @ _GL_W)
+        return (hi - lo) * (phi @ GL_W)
 
     first = logs(k, points(lo, hi))
     top = np.full(size, -np.inf)
     np.maximum.at(top, k, first.max(axis=1))
     top = np.where(np.isfinite(top), top, 0.0)
-    whole = (hi - lo) * (np.exp(first - top[k][:, None]) @ _GL_W)
+    whole = (hi - lo) * (np.exp(first - top[k][:, None]) @ GL_W)
     kept: list[tuple] = []
     done = np.zeros(size)
     for _ in range(_MAX_HALVINGS):
         mid = 0.5 * (lo + hi)
         left, right = panel(k, lo, mid), panel(k, mid, hi)
         total = done + np.bincount(k, left + right, minlength=size)
-        split = np.abs(left + right - whole) > _RTOL * total[k]
+        split = np.abs(left + right - whole) > PANEL_RTOL * total[k]
         kept.append((k[~split], lo[~split], hi[~split]))
         done += np.bincount(k[~split], (left + right)[~split], minlength=size)
         k, whole = np.tile(k[split], 2), np.concatenate(
@@ -713,18 +713,18 @@ def _rule(
     if plain.size:
         v16 = np.tile(_GL16_X, (plain.size, 1))
         phi = np.exp(logs(plain, v16) - top[plain][:, None])
-        good = np.abs(phi @ _GL16_W - done[plain]) <= _RTOL * done[plain]
+        good = np.abs(phi @ _GL16_W - done[plain]) <= PANEL_RTOL * done[plain]
         plain = plain[good]
         stay = ~np.isin(k, plain)
         k, lo, hi = k[stay], lo[stay], hi[stay]
     return (
         np.concatenate(
-            [np.repeat(k, _GL_X.size), np.repeat(plain, _GL16_X.size)]
+            [np.repeat(k, GL_X.size), np.repeat(plain, _GL16_X.size)]
         ),
         np.concatenate([points(lo, hi).ravel(), np.tile(_GL16_X, plain.size)]),
         np.concatenate(
             [
-                ((hi - lo)[:, None] * _GL_W).ravel(),
+                ((hi - lo)[:, None] * GL_W).ravel(),
                 np.tile(_GL16_W, plain.size),
             ]
         ),

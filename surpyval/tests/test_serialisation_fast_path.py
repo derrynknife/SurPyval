@@ -451,12 +451,19 @@ def _old_required_schema(model_dict):
             or d.get("causes") is not None
         )
 
-    # Schema 8 (v0.36): a frailty model fitted with delayed entry
-    if walk(
-        model_dict,
-        lambda d: d.get("model") == "FrailtyModel"
-        and d.get("entry_selects") is not None,
-    ):
+    # Schema 8 (v0.36), which takes precedence over every other rule: a
+    # frailty model fitted with delayed entry, or a competing-risks
+    # regression whose causes were fitted jointly.
+    def schema_8(d):
+        return (
+            d.get("model") == "FrailtyModel"
+            and d.get("entry_selects") is not None
+        ) or (
+            d.get("model") == "ParametricCompetingRisksRegression"
+            and d.get("joint") is not None
+        )
+
+    if walk(model_dict, schema_8):
         return 8
     if walk(model_dict, schema_7):
         return 7
