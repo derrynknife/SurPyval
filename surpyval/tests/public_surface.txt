@@ -445,6 +445,8 @@ surpyval.multistate.from_stacked
 surpyval.multistate.to_stacked
 surpyval.multivariate.AMH
 surpyval.multivariate.BivariateNonParametric
+surpyval.multivariate.BivariateTurnbull
+surpyval.multivariate.BivariateTurnbullModel
 surpyval.multivariate.Clayton
 surpyval.multivariate.Copula
 surpyval.multivariate.CopulaModel

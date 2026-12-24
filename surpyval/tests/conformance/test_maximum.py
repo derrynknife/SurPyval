@@ -1723,7 +1723,21 @@ def _search_gaps(model):
     )
 
 
+def _search_bivariate_turnbull(model, data):
+    """No search in parameters: the masses are on a simplex, most of its
+    walls touching the maximum. The Karush-Kuhn-Tucker conditions instead,
+    from the rows and rectangles: no mass's derivative above ``N``, and
+    ``N`` where there is mass."""
+    a, b = model.rectangles[..., 0], model.rectangles[..., 1]
+    lower, upper = model.lower[:, None], model.upper[:, None]
+    held = ((lower <= a) & (b <= upper)).all(axis=2)
+    slope = (model.n / (held @ model.mass)) @ held / model.n.sum()
+    assert slope.max() <= 1 + 1e-9
+    np.testing.assert_allclose(slope[model.mass > 0], 1, atol=1e-7)
+
+
 SEARCHES: dict[str, Callable] = {
+    "BivariateTurnbullModel": _search_bivariate_turnbull,
     "EquivalenceModel": _search_equivalence,
     "ExcessHazard": _search_excess_hazard,
     "JointModel": _search_joint,

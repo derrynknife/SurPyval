@@ -66,6 +66,17 @@ Design decisions made while working on the open issues, with the reason for each
 | `mcf_diff` of two `TerminalMCF` fits tests equal means, not equal rates or terminal events, and runs on to the end of the other group's follow-up once the terminal event has emptied one. | proposed | An emptied group's mean is known from there. | done, to be confirmed |
 | Coverage (`calibration/test_coverage_ghosh_lin.py`, fixed before the run): Wald 92.5% to 94.1% at 200 units, a little short; 94.0% to 95.8% in a separate run at 800. | proposed | A small-sample effect. | done |
 
+### Joint survival of two lifetimes with any censoring: `BivariateTurnbull` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A class of its own, not an `estimator=` of `Dabrowska`. | proposed | Other data, a likelihood, and an estimate that is a set. | done, to be confirmed |
+| Where the probabilities are not unique the fit warns and reports the centre of the set; `sf_range` and `mass_range` give the whole set. | proposed | The data do not choose between them. It is common in small samples. | done, to be confirmed |
+| `maximum` is `"verified"` by the duality gap (at most 1e-9 a unit), not by a Hessian. | proposed | Most masses are at 0, on the boundary. | done |
+| Bounds by bootstrap only, each end from the refits' lowest and highest curves. | proposed | There is no limit theory for the others; where the mass sits in its rectangle is not sampling error. | done, to be confirmed |
+| Right censoring alone, or a lifetime exact in one series and censored in the other, warns rather than refuses, naming `Dabrowska` where all the censoring is right censoring. | proposed | The estimate is inconsistent for continuous lifetimes, and sound for grouped ones. | done, to be confirmed |
+| Truncation is refused; no Kendall's tau, `aic` or `bic`. | proposed | The order of overlapping units is not known, and there is no count of parameters. | done |
+
 ### Discrete-time multi-state models: `DiscreteTimeMultiState` (24 Dec 2026)
 
 | Decision | By | Reason | Status |

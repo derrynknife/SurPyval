@@ -175,7 +175,8 @@ model exist:
   two-dimensional Kaplan-Meier (Dabrowska, 1988), with Prentice and Cai's
   (1992) and, for common censoring, Lin and Ying's (1993) estimators as
   `estimator=` options, and Kendall's tau from the estimate; right
-  censoring only.
+  censoring only. `BivariateTurnbull` is the maximum likelihood estimate
+  for any censoring, with the range of values the data leave open.
 - **Joint frailty of recurrent and terminal events** (`JointFrailty`):
   each item's own frailty acts on its recurrent intensity and, raised to
   a power `alpha`, on the hazard of a terminal event that ends its
@@ -197,6 +198,7 @@ model exist:
 | Shared-frailty Poisson process (`frailty=` on CrowAMSAA, Duane, CoxLewis, ProportionalIntensityNHPP; a frailty per item or cluster of items) | multivariate (clustered) | recurrent | single | recurrent | none / with | continuous | parametric |
 | CoxMixedEffects (nested, crossed, random slopes) | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
 | Dabrowska (non-parametric joint survival of two right-censored lifetimes, no copula chosen; also Prentice-Cai and Lin-Ying) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |
+| BivariateTurnbull (non-parametric joint survival of two lifetimes with any censoring, no copula chosen) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |
 
 One shipped capability sits deliberately *outside* the axes:
 `surpyval.degradation` (pseudo-failure-time degradation analysis) is not itself
@@ -244,7 +246,7 @@ Cells of the axes with nothing built yet, or only part:
 |-----|------|
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t, exchangeable Archimedean and C-/D-vines: vines with rows censored in more than two series away from the ends or with truncation, nested Archimedean, a survival (180-degree) version of the Archimedean | multivariate, more than two series |
 | Copulas with covariates for more than two series, vines, the Student-t copula or semi-parametric margins, and bounds on one life given the other's (`CopulaRegression` takes two series with PH, AFT or PO margins) | multivariate / single_event / with |
-| The joint survival of two lifetimes with no copula chosen, for data beyond right censoring (`Dabrowska` takes right censoring only) | multivariate / single_event / none / nonparametric |
+| The joint survival of two lifetimes with no copula chosen, for truncated data (`Dabrowska` takes right censoring, `BivariateTurnbull` any censoring) | multivariate / single_event / none / nonparametric |
 | Frailty with competing risks beyond one gamma frailty shared by the causes (`CompetingRisksFrailty`): a loading for each cause, correlated frailties, interval-censored rows; frailty in multi-state models | multivariate (clustered) / competing or multi_state / with |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Imperfect repair with covariates on the repair parameter, or covariates that change over time | univariate / recurrent / with / parametric |

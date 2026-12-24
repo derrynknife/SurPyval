@@ -1819,8 +1819,9 @@ samples; that is a known property of the estimator and fades as the sample
 grows. Where no unit is at risk in both series (past the data in both
 directions) the estimate is 0, as in R's ``mhazard``, with which it agrees to
 1e-15 (``scripts/reference/reference_r_mhazard_dabrowska.R``). It takes right
-censoring only, and two series: for left or interval censoring or truncation
-use a copula with parametric margins, and for three or more series one of
+censoring only, and two series: for left or interval censoring use
+``BivariateTurnbull`` (below) or a copula with parametric margins, for
+truncation the copula, and for three or more series one of
 the copulas of "More than two lifetimes" or a vine.
 
 Two other estimators: Prentice-Cai and Lin-Ying
@@ -1952,3 +1953,116 @@ assuming a family. ``kendall_tau_cb()`` gives the case-bootstrap bound.
 In that simulation, the mean of each estimator's tau given both fail by
 (12, 25) was 0.493 to 0.500 against a true 0.500. The cross-ratio surface
 (another local measure of dependence, which needs smoothing) is not offered.
+
+When the lifetimes are only seen at inspections
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Often neither lifetime is seen to end: an inspection finds a part failed that
+was working at the one before. Each pair then lies somewhere in a rectangle,
+between two inspections in each series.
+:class:`~surpyval.multivariate.BivariateTurnbull` estimates the joint survival
+from such pairs, and from any mixture of exact, left, right and interval
+censored lifetimes, with no family chosen: it is to two lifetimes what
+``Turnbull`` is to one.
+
+In plain words: probability is put only where as many of the units'
+rectangles as possible overlap, since moving it there from anywhere else can
+only make the data more likely; and the amounts are those that make the data
+most likely. The formula: with :math:`B_i` the rectangle of row :math:`i`
+and :math:`n_i` its count, the estimate maximises
+
+.. math::
+    \sum_i n_i \log P(B_i)
+
+over every distribution :math:`P`. The places are the *maximal
+intersections* of the rectangles (Betensky and Finkelstein, 1999; Gentleman
+and Vandal, 2002), and the amounts solve a concave problem.
+
+.. jupyter-execute::
+
+    from surpyval.multivariate import BivariateTurnbull
+
+    rng = np.random.default_rng(21)
+    T = truth.random(200, random_state=22)
+    # Four inspections of each unit, at its own times, and none after
+    visits = np.sort(rng.uniform(0, 20, (200, 4)), axis=1)
+    visits = np.column_stack([np.zeros(200), visits, np.full(200, np.inf)])
+    k = (visits[:, None, :] < T[:, :, None]).sum(axis=2)
+    xl = np.take_along_axis(visits, k - 1, axis=1)
+    xr = np.take_along_axis(visits, k, axis=1)
+    c = np.where(np.isinf(xr), 1, 2)
+
+    seen = BivariateTurnbull.fit(xl, c=c, xl=xl, xr=xr)
+    print(seen)
+    pts = np.array([[4.0, 2.0], [8.0, 4.0], [12.0, 7.0]])
+    print("estimate:", seen.sf(pts).round(3))
+    print("truth   :", truth.sf(pts).round(3))
+    print("first lifetime past 8:", seen.margins[0].sf(8.0).round(3))
+
+``maximum`` says how the answer was checked. For any probabilities the
+derivatives of the likelihood give a limit on how much higher it could be
+anywhere; the fit works it out for the ones it reports, ``gap``, and calls
+them ``"verified"`` when it is no more than 1e-9 a unit.
+
+**What the data leave open.** The estimate is not one curve, in two ways:
+
+- *where in its rectangle a probability lies* is never known, as for
+  ``Turnbull``. ``sf`` counts it at the upper end, as ``Turnbull`` does,
+  which is the highest of the curves the probabilities allow;
+- *the probabilities themselves* can be free, which cannot happen with one
+  lifetime. Take two units whose rectangles are horizontal bars and two whose
+  rectangles are vertical ones: the four crossings can share the probability
+  in many ways that give each bar its half. ``unique`` is then ``False``, the
+  fit warns, and the ones reported (``mass``) are the centre of the set, which
+  does not depend on the order of the data or on a starting point.
+
+``sf_range`` gives the least and the greatest joint survival over all of it,
+and ``mass_range`` each rectangle's least and greatest probability. Read them
+beside ``sf``; neither is a confidence bound. The four bars:
+
+.. jupyter-execute::
+
+    import warnings
+
+    bar_l = np.array([[0.0, 0.0], [0.0, 2.0], [0.0, 0.0], [2.0, 0.0]])
+    bar_r = np.array([[3.0, 1.0], [3.0, 3.0], [1.0, 3.0], [3.0, 3.0]])
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        bars = BivariateTurnbull.fit(bar_l, c=2, xl=bar_l, xr=bar_r)
+    print("Warning:", said[0].message)
+    print("mass      :", bars.mass.round(3))
+    print("mass range:", bars.mass_range().round(3).tolist())
+    print("sf(1, 1)  :", bars.sf([1.0, 1.0]).round(3),
+          "of", bars.sf_range([1.0, 1.0]).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert seen.maximum == bars.maximum == "verified"
+    assert seen.unique and not bars.unique
+    assert np.allclose(bars.sf_range([1.0, 1.0]), [0, 0.5])
+    assert np.allclose(bars.mass, 0.25)
+
+``cb(pts)`` gives bootstrap bounds: the units are resampled, each with both
+its lifetimes, and the lower end is read from the refits' lowest curves and
+the upper from their highest, so that they allow for where the probability
+lies too. Treat them as a guide. The bootstrap of this kind of estimate is
+known to be inconsistent for one lifetime seen at a single inspection (Sen
+and Xu, 2015), and nothing is known for two; there is no Wald or
+likelihood-ratio bound, for the same want of theory.
+
+**Exact times and right censoring.** With nothing censored it is the fraction
+of units that outlived both times, as Dabrowska's. With right censoring alone
+use ``Dabrowska``: a unit seen to fail in one series and censored in the other
+is a line, not a rectangle; in continuous data no other unit shares that
+line, so nothing says where along it the probability lies, and the estimate
+does not approach the truth however many units there are (van der Laan, 1996).
+The fit warns and names ``Dabrowska``. Where the same happens beside interval
+censoring, give the exact times as short intervals. Truncation is refused (a
+copula takes it), and no Kendall's tau is offered: the order of two units
+whose rectangles overlap is not known.
+
+The fit takes a few hundred units in under a second and 600 in a few seconds;
+the number of rectangles, and so the time, grows faster than the number of
+units.

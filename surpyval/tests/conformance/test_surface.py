@@ -72,6 +72,9 @@ PARTIAL_LIKELIHOOD = frozenset(
         "surpyval.recurrent.regression.GhoshLinModel",
         "surpyval.univariate.regression.ProportionalOddsModel",
         "surpyval.univariate.regression.IntervalCoxPHModel",
+        # (a full likelihood over masses on as many rectangles as the data
+        # make: no number of parameters to penalise)
+        "surpyval.multivariate.BivariateTurnbullModel",
         "surpyval.univariate.competing_risks."
         "CompetingRisksProportionalHazards",
         "surpyval.univariate.competing_risks.regression.fine_gray."

@@ -347,6 +347,15 @@ def _dabrowska():
     return Dabrowska.fit(x, c=c, n=[1, 2, 1, 1])
 
 
+def _bivariate_turnbull():
+    from surpyval.multivariate import BivariateTurnbull
+
+    xl = np.array([[0.0, 2.0], [1.0, 0.0], [2.0, 3.0], [1.0, 1.0]])
+    xr = np.array([[2.0, 4.0], [3.0, 2.0], [4.0, 5.0], [2.0, 3.0]])
+    c = np.array([[2, 2], [2, 2], [1, 1], [2, 2]])
+    return BivariateTurnbull.fit(xl, c=c, xl=xl, xr=xr)
+
+
 def _copula_with_km_margin():
     from surpyval.multivariate import Clayton
 
@@ -768,6 +777,7 @@ def _build(name):
         "copula": _copula_with_km_margin,
         "copula_regression": _copula_regression,
         "bivariate_non_parametric": _dabrowska,
+        "bivariate_turnbull": _bivariate_turnbull,
         "survival_tree": _tree,
         "random_survival_forest": _forest,
         "never_occurs": lambda: NeverOccurs,

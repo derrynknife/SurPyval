@@ -26,6 +26,7 @@ _TURNBULL = "Turnbull's fitting diagnostic (to_dict's documentation)"
 NOT_SAVED = {
     "BayesianCauseSpecific": {"mle": _MLE},
     "BayesianCompetingRisksRegression": {"mle": _MLE},
+    "BivariateTurnbullModel": {"iters": _SEARCH},
     "CauseSpecificMCF": {"x": _DATA, "r": _DATA},
     "CompetingRisksProportionalHazards": {
         "models": "the Cox fit of each cause, of its data",
