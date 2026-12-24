@@ -390,8 +390,9 @@ def verified_maximum(
     -- an ARA repair efficiency of 1, a Kijima ``q`` of 0, a copula at its
     independence end -- is held out of the test (:func:`at_boundary_maximum`:
     the likelihood the same a millionth of the way closer to the bound,
-    and not rising ``1e-6`` off it). One nearer its bound than that, with
-    the likelihood rising off it, is no maximum. The others must have a
+    and not rising ``1e-6`` off it). One nearer its bound than that is
+    held too where the likelihood is no lower on the bound, and is no
+    maximum where it rises off it. The others must have a
     zero gradient and a positive-definite Hessian
     (:func:`is_local_minimum`), by central differences
     (:func:`numerical_derivatives`), with each searched as the log of its
@@ -416,15 +417,24 @@ def verified_maximum(
                 held.append(j)
                 break
             if abs(x[j] - bound) < 1e-6:
-                # Nearer the bound than ``away``, where the likelihood is
-                # higher. Searched as the log of its distance the
-                # parameter has no gradient so near, and a curvature that
-                # is rounding: whether the point then passed as a maximum
-                # depended on the processor (#2043).
+                # Nearer the bound than ``away``. Searched as the log of
+                # its distance the parameter has no gradient so near, and
+                # a curvature that is rounding: whether the point then
+                # passed as a maximum depended on the processor and on
+                # numpy's version (#2043). So the likelihood itself says.
                 with np.errstate(all="ignore"):
-                    slope = (natural(away) - natural(x)) / 1e-6 / n_obs
+                    here = natural(x)
+                    slope = (natural(away) - here) / 1e-6 / n_obs
+                    gain = (here - natural(toward)) / n_obs
                 if slope <= -OPTIMUM_GTOL:
+                    # It rises off the bound: no maximum
                     return False
+                rounding = 1e-12 * max(abs(here), 1.0) / n_obs
+                if slope >= 0 and -rounding <= gain < OPTIMUM_GTOL:
+                    # It falls off the bound, and all the way from it to
+                    # the point by less than the check's tolerance
+                    held.append(j)
+                    break
     free = [j for j in range(x.size) if j not in held]
     if not free:
         return True
