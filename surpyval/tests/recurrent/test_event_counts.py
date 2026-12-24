@@ -1,0 +1,511 @@
+"""The G1 renewal process's expected count, its count probabilities and
+the test of whether the expected count is infinite
+(``surpyval/recurrent/renewal/event_counts.py`` and ``_g1_counts.py``)."""
+
+import warnings
+from itertools import permutations
+
+import numpy as np
+import pytest
+from scipy.stats import gamma, poisson
+
+import surpyval as sp
+from surpyval.recurrent import (
+    ARA,
+    ARI,
+    GeneralizedOneRenewal,
+    GeneralizedRenewal,
+)
+from surpyval.recurrent.renewal import _g1_counts
+from surpyval.recurrent.renewal.event_counts import gap_trend
+
+X = np.array([1e-3, 0.5, 3.0, 10.0, 47.0, 200.0, 1500.0])
+DOC_X = np.array([1, 2, 3, 4, 4.5, 5, 5.5, 5.7, 6])
+
+#: A lifetime of every shape near 0: smooth, infinite density, steep,
+#: heavy-tailed, bounded, starting after 0.
+LIVES = {
+    "LogNormal": [2.0, 0.5],
+    "Gamma": [0.4, 0.1],
+    "LogLogistic": [10.0, 2.0],
+    "ExpoWeibull": [10.0, 0.8, 0.5],
+    "Weibull": [10.0, 0.6],
+    "Exponential": [0.1],
+    "Uniform": [1.0, 3.0],
+    "Beta": [2.0, 3.0],
+    "BirnbaumSaunders": [2.0, 0.5],
+    "Hypoexponential": [1.0, 2.0],
+}
+
+
+def g1(name, params, q):
+    return GeneralizedOneRenewal.from_params(params, q, dist=getattr(sp, name))
+
+
+# -- against closed forms ---------------------------------------------------
+
+
+def test_exponential_renewal_count_is_rate_times_time():
+    model = g1("Exponential", [0.1], 0.0)
+    assert np.allclose(model.mcf(X), 0.1 * X, rtol=1e-7, atol=1e-7)
+
+
+@pytest.mark.parametrize("shape", [0.2, 0.5, 3.0, 50.0])
+def test_gamma_renewal_count(shape):
+    # S_n is Gamma(n * shape)
+    rate = 5.0 if shape > 5 else 0.1
+    x = X[:-1]
+    expected = sum(gamma.cdf(rate * x, shape * n) for n in range(1, 3000))
+    got = g1("Gamma", [shape, rate], 0.0).mcf(x)
+    assert np.allclose(got, expected, rtol=2e-6, atol=2e-6)
+
+
+def test_exponential_renewal_counts_are_poisson():
+    n = np.arange(12)
+    got = g1("Exponential", [0.1], 0.0).count_pmf(X[:-1], n)
+    expected = poisson.pmf(n, 0.1 * X[:-1, None])
+    assert np.allclose(got, expected, atol=1e-6)
+
+
+@pytest.mark.parametrize("q", [-0.4, -0.05, 0.3, 1.0, 5.0])
+def test_exponential_event_times_are_hypoexponential(q):
+    # Event n's time is a sum of exponentials of rates rate / r^k
+    life = _g1_counts.Lifetime(sp.Exponential.from_params([0.1]))
+    x = X[1:-1]
+    got = _g1_counts.event_times(life, 1 + q, x, 6)
+    for n in range(2, 7):
+        rates = [0.1 / (1 + q) ** k for k in range(n)]
+        expected = sp.Hypoexponential.from_params(rates).ff(x)
+        assert np.allclose(got[n - 1], expected, atol=2e-6), n
+
+
+def test_geometric_renewal_count_is_exact():
+    # A trial at each whole number, with a failure at each of chance 0.2
+    model = g1("Geometric", [0.2], 0.0)
+    x = np.array([0.0, 0.7, 1.0, 5.0, 5.9, 33.0])
+    assert np.allclose(model.mcf(x), 0.2 * np.floor(x), atol=1e-12)
+
+
+def test_geometric_stretched_count_by_enumeration():
+    # q = 0.5: every history with its event times by 9, from the sums
+    p, r, x = 0.2, 1.5, np.array([1.0, 4.0, 9.0])
+    expected = np.zeros(3)
+    held = {0.0: 1.0}
+    for k in range(6):
+        after: dict = {}
+        for t, mass in held.items():
+            for m in range(1, 10):
+                s = round(t + r**k * m, 9)
+                if s <= 9:
+                    share = mass * p * (1 - p) ** (m - 1)
+                    after[s] = after.get(s, 0.0) + share
+        held = after
+        for t, mass in held.items():
+            expected += mass * (t <= x)
+    assert not held
+    got = g1("Geometric", [p], 0.5).mcf(x)
+    assert np.allclose(got, expected, atol=1e-6)
+
+
+def test_steep_shape_against_a_convolution():
+    # P(3 events by 30) of a Weibull of shape 100 changes over 0.1 or so;
+    # the expected value is a midpoint convolution on (7, 11) of 8000
+    # cells (2.7749560; 2.7749557 with 4000).
+    model = g1("Weibull", [10.0, 100.0], 0.0)
+    assert model.mcf(30.0) == pytest.approx(2.774956, abs=2e-6)
+
+
+def _exponential_life(**extra):
+    return _g1_counts.Lifetime(sp.Exponential.from_params([0.1], **extra))
+
+
+def test_mass_at_zero():
+    # Each failure of the Poisson process brings a geometric number of
+    # others at once: M = (f0 + rate x) / (1 - f0). No lifetime the model
+    # takes has one, so the solver is asked directly.
+    life = _exponential_life(f0=0.2)
+    x = np.array([0.0, 0.5, 10.0, 200.0])
+    got = _g1_counts.expected_count(life, 1.0, x)
+    assert np.allclose(got, (0.2 + 0.1 * x) / 0.8, rtol=2e-6)
+    # q < 0: infinite from 0 on, and finite at 0 itself
+    assert life.infinite_after(0.8) == 0.0
+    assert _g1_counts.expected_count(life, 0.8, np.zeros(1))[0] == (
+        pytest.approx(0.25)
+    )
+
+
+@pytest.mark.parametrize("r", [0.7, 1.0, 1.4])
+def test_lifetimes_that_may_never_end_keep_the_count_finite(r):
+    # Each event is followed by another with probability 0.6 at most
+    life = _exponential_life(lfp_p=0.6)
+    assert life.infinite_after(r) == np.inf
+    x = np.array([1.0, 30.0, 1e5, np.inf])
+    got = _g1_counts.expected_count(life, r, x)
+    assert np.all(np.diff(got) > -1e-6)
+    assert got[-1] == pytest.approx(1.5)
+    assert got[-2] == pytest.approx(1.5, abs=1e-5)
+
+
+def test_defective_gompertz_below_zero():
+    model = g1("Gompertz", [-1.0, 0.2], -0.2)
+    p = -np.expm1(-0.2)
+    assert model.mcf(np.inf, method="exact") == pytest.approx(p / (1 - p))
+    sim = model.time_terminated_simulation_data(
+        12.0, items=20_000, random_state=11
+    )
+    per_unit = np.bincount(sim.i[sim.c == 0] - 1, minlength=20_000)
+    error = per_unit.std() / np.sqrt(20_000)
+    assert abs(per_unit.mean() - model.mcf(12.0, method="exact")) < 4 * error
+
+
+# -- the two equations against each other and the simulation ----------------
+
+
+@pytest.mark.parametrize("q", [0.3, 3.0])
+@pytest.mark.parametrize("name", LIVES)
+def test_count_is_the_mean_of_its_probabilities(name, q):
+    model = g1(name, LIVES[name], q)
+    x = np.array([0.5, 3.0, 20.0])
+    n = np.arange(60)
+    pmf = model.count_pmf(x, n)
+    assert np.all(pmf >= 0)
+    assert np.allclose(pmf.sum(axis=1), 1.0, atol=1e-6)
+    assert np.allclose(pmf @ n, model.mcf(x), rtol=5e-6, atol=5e-6)
+
+
+@pytest.mark.parametrize("q", [0.0, 0.3])
+@pytest.mark.parametrize("name", LIVES)
+def test_exact_agrees_with_the_simulation(name, q):
+    model = g1(name, LIVES[name], q)
+    items = 20_000
+    x = np.array([2.0, 8.0, 20.0])
+    sim = model.time_terminated_simulation_data(
+        20.0, items=items, random_state=2024
+    )
+    units, times = sim.i[sim.c == 0] - 1, sim.x[sim.c == 0]
+    exact = model.mcf(x)
+    for t, m in zip(x, exact):
+        per_unit = np.bincount(units[times <= t], minlength=items)
+        error = max(per_unit.std(), 1e-3) / np.sqrt(items)
+        assert abs(per_unit.mean() - m) < 4.5 * error, (t, m)
+
+
+@pytest.mark.parametrize("q", [-0.3, -0.05])
+def test_count_probabilities_below_zero_agree_with_the_simulation(q):
+    model = g1("LogNormal", [2.0, 0.5], q)
+    items = 20_000
+    rng = np.random.default_rng(77)
+    gaps = rng.lognormal(2.0, 0.5, (items, 6)) * (1 + q) ** np.arange(6)
+    counts = np.sum(np.cumsum(gaps, axis=1) <= 15.0, axis=1)
+    pmf = model.count_pmf(15.0, np.arange(6))
+    for n, p in enumerate(pmf):
+        error = np.sqrt(max(p * (1 - p), 1e-5) / items)
+        assert abs(np.mean(counts == n) - p) < 4.5 * error, n
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "Uniform"])
+def test_q_just_above_zero_is_continuous(name):
+    x = np.array([0.5, 3.0, 40.0])
+    at_zero = g1(name, LIVES[name], 0.0).mcf(x)
+    near = g1(name, LIVES[name], 1e-9).mcf(x)
+    assert np.allclose(at_zero, near, rtol=3e-6, atol=3e-6)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Uniform", "Beta", "Gamma"])
+def test_long_horizons(name):
+    # The renewal theorem, M(x) = x / mu + (var / mu^2 - 1) / 2: every
+    # grid had shared one small error in the mean gap, so they settled
+    # together on a count 0.2 out at 10,000 lifetimes.
+    model = g1(name, LIVES[name], 0.0)
+    mu = float(model.model.mean())
+    var = float(model.model.moment(2)) - mu**2
+    x = np.array([1e3, 1e4]) * mu
+    expected = x / mu + (var / mu**2 - 1) / 2
+    assert np.allclose(model.mcf(x), expected, rtol=1e-7, atol=2e-6)
+
+
+def test_large_q_counts_grow_like_the_logarithm_of_time():
+    # Past the first lives M(r x) = 1 + M(x), nearly
+    big = g1("Weibull", [1.0, 2.0], 4.0).mcf([1e3, 5e3, 25e3])
+    assert np.allclose(np.diff(big), 1.0, atol=2e-3)
+
+
+def test_kinks_of_a_uniform_lifetime():
+    # P(X1 + 1.3 X2 <= 3) on (1, 3)^2 is a triangle's area
+    exact = 1 + 0.7 * (0.7 / 1.3) / 2 / 4
+    assert g1("Uniform", [1.0, 3.0], 0.3).mcf(3.0) == (
+        pytest.approx(exact, abs=1e-6)
+    )
+
+
+# -- the query --------------------------------------------------------------
+
+
+def test_query_shapes_order_and_missing():
+    model = g1("Weibull", [10.0, 2.0], 0.2)
+    x = np.array([30.0, 1.0, np.nan, -2.0, 0.0, 7.0])
+    got = model.mcf(x)
+    assert np.isnan(got[2]) and got[3] == 0.0 and got[4] == 0.0
+    # Each time alone gives the same number, to the last digit
+    for t, m in zip(x, got):
+        assert np.array_equal(model.mcf(t), m, equal_nan=True)
+    assert np.shape(model.mcf(3.0)) == ()
+    assert model.mcf([]).shape == (0,)
+    assert np.array_equal(model.mcf(x.reshape(2, 3)).ravel(), got, True)
+    assert model.mcf(np.inf) == np.inf
+    fine = model.mcf(np.linspace(0, 100, 4001))
+    assert np.all(np.diff(fine) >= 0)
+
+
+def test_count_pmf_shapes():
+    model = g1("Weibull", [10.0, 2.0], -0.2)
+    assert model.count_pmf(5.0, 1).shape == ()
+    assert model.count_pmf(5.0, [0, 1, 2]).shape == (3,)
+    assert model.count_pmf([[5.0, 6.0]], [0, 1, 2]).shape == (1, 2, 3)
+    assert model.count_pmf([], [0, 1]).shape == (0, 2)
+    got = model.count_pmf([np.nan, -1.0, 0.0], [0, 1])
+    assert np.all(np.isnan(got[0]))
+    assert np.array_equal(got[1:], [[1.0, 0.0], [1.0, 0.0]])
+    # In any order, and each alone
+    assert np.array_equal(
+        model.count_pmf(9.0, [2, 0, 1]),
+        model.count_pmf(9.0, [0, 1, 2])[[2, 0, 1]],
+    )
+    for bad in (-1, 1.5, np.nan, "a"):
+        with pytest.raises(ValueError, match="n must be numbers of events"):
+            model.count_pmf(5.0, bad)
+
+
+def test_change_of_time_unit():
+    a = g1("Weibull", [10.0, 0.7], 0.3).mcf([3.0, 40.0])
+    b = g1("Weibull", [7310.0, 0.7], 0.3).mcf([3.0 * 731, 40.0 * 731])
+    assert np.allclose(a, b, rtol=3e-6)
+
+
+# -- the choice of method ---------------------------------------------------
+
+
+def test_simulation_options_still_simulate():
+    model = g1("Weibull", [10.0, 2.0], 0.2)
+    x = np.array([10.0, 30.0])
+    direct = model.time_terminated_simulation(
+        30.0, items=400, random_state=3
+    ).mcf(x)
+    assert np.array_equal(model.mcf(x, 400, 3), direct)
+    assert np.array_equal(
+        model.mcf(x, items=400, random_state=3, method="simulation"), direct
+    )
+    # A seed alone keeps the 1000 histories it had
+    assert np.array_equal(
+        model.mcf(x, random_state=3), model.mcf(x, 1000, random_state=3)
+    )
+    with pytest.raises(ValueError, match="takes no items or random_state"):
+        model.mcf(x, items=10, method="exact")
+    with pytest.raises(ValueError, match="'method' must be one of"):
+        model.mcf(x, method="monte carlo")
+
+
+def test_below_zero_simulates_by_default_and_refuses_exact():
+    model = g1("Weibull", [5.0, 1.5], -0.3)
+    with pytest.warns(UserWarning, match="possible asymptote"):
+        model.mcf(100.0, random_state=1)
+    with pytest.raises(ValueError, match="infinite.*count_pmf.*infinite_co"):
+        model.mcf([1.0, 2.0], method="exact")
+    assert model.mcf([0.0, -1.0], method="exact").tolist() == [0.0, 0.0]
+
+
+def test_below_zero_is_exact_before_the_events_can_pile_up():
+    # Lives of at least 1: events cannot pile up before 1 / 0.2 = 5
+    model = g1("Uniform", [1.0, 3.0], -0.2)
+    got = model.mcf([1.5, 2.5], method="exact")
+    assert got[0] == pytest.approx(0.25, abs=1e-6)
+    pmf = model.count_pmf([1.5, 4.5], np.arange(20))
+    assert np.allclose(
+        model.mcf([1.5, 4.5], method="exact"),
+        pmf @ np.arange(20),
+        atol=1e-5,
+    )
+    with pytest.raises(ValueError, match="every time after 5"):
+        model.mcf(5.5, method="exact")
+
+
+@pytest.mark.parametrize("fitter", [GeneralizedRenewal, ARA, ARI])
+def test_other_families_simulate_and_refuse_exact(fitter):
+    model = fitter.from_params([10.0, 2.0], 0.4)
+    x = np.array([5.0, 20.0])
+    np.random.seed(5)
+    a = model.mcf(x)
+    np.random.seed(5)
+    assert np.array_equal(a, model.mcf(x, items=1000, method="simulation"))
+    with pytest.raises(ValueError, match="only.*GeneralizedOneRenewal.*simul"):
+        model.mcf(x, method="exact")
+    with pytest.raises(ValueError, match="time_terminated_simulation_data"):
+        model.count_pmf(x, 1)
+    with pytest.raises(ValueError, match="repair_test"):
+        model.infinite_count_test()
+
+
+def test_negative_lifetimes_are_refused():
+    model = g1("Uniform", [-1.0, 2.0], 0.2)
+    with pytest.raises(ValueError, match="can be negative"):
+        model.mcf(3.0)
+
+
+def test_warns_when_it_does_not_settle(monkeypatch):
+    monkeypatch.setattr(_g1_counts, "MAX_CELLS", 2048)
+    model = g1("Weibull", [10.0, 0.1], 0.0)
+    with pytest.warns(UserWarning, match="did not settle"):
+        model.mcf(10.0)
+
+
+def test_plot_uses_the_exact_curve():
+    model = GeneralizedOneRenewal.fit(
+        np.array([3, 6, 11, 5, 16, 9, 19, 22]).cumsum()
+    )
+    assert model.q > 0
+    ax = model.plot()
+    curves = [line.get_xydata() for line in ax.get_lines()]
+    assert any(
+        c.shape == (200, 2) and np.array_equal(c[:, 1], model.mcf(c[:, 0]))
+        for c in curves
+    )
+
+
+# -- the pile-up time -------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "Uniform"])
+def test_pile_up_time_against_simulation(name):
+    life = getattr(sp, name).from_params(LIVES[name])
+    pile = _g1_counts.PileUp(_g1_counts.Lifetime(life), 0.8)
+    rng = np.random.default_rng(404)
+    u = rng.random((20_000, 80))
+    total = np.asarray(life.qf(u)) @ 0.8 ** np.arange(80)
+    for p in (0.05, 0.5, 0.95):
+        t = pile.qf(p)
+        assert pile.ff(t) == pytest.approx(p, abs=1e-4)
+        error = np.sqrt(p * (1 - p) / total.size)
+        assert abs(np.mean(total <= t) - p) < 4.5 * error
+
+
+def test_pile_up_time_with_q_next_to_zero():
+    life = _g1_counts.Lifetime(sp.Weibull.from_params([10.0, 2.0]))
+    pile = _g1_counts.PileUp(life, 1 - 1e-5)
+    assert not pile.available
+    assert np.isnan(pile.ff(100.0)) and np.isnan(pile.qf(0.5))
+    assert _g1_counts.PileUp(life, 0.995).available
+
+
+# -- the test ---------------------------------------------------------------
+
+
+def test_worked_example():
+    model = GeneralizedOneRenewal.fit(DOC_X)
+    result = model.infinite_count_test(horizon=8, random_state=1)
+    assert result.verdict == "shrinking"
+    assert result.q == pytest.approx(-0.173, abs=5e-4)
+    # Half the two-sided test's p-value, on the side of the estimate
+    two_sided = model.repair_test().perfect.p_value
+    assert result.p_shrinking == pytest.approx(two_sided / 2)
+    assert result.p_growing == pytest.approx(1 - two_sided / 2)
+    assert np.allclose(result.q_interval, model.param_cb("q"))
+    assert result.infinite_after == 0.0
+    mean = float(model.model.mean()) / -model.q
+    assert result.pile_up_mean == pytest.approx(mean)
+    low, mid, high = result.pile_up_quantiles.values()
+    assert (round(low, 1), round(mid, 1), round(high, 1)) == (6.5, 7.4, 8.2)
+    assert result.gap_trend.q == pytest.approx(-0.1775, abs=5e-4)
+    assert result.gap_trend.p_shrinking < 0.005
+    text = " ".join(repr(result).split())
+    assert "expected count is infinite after 0" in text
+
+
+def test_verdicts():
+    grows = GeneralizedOneRenewal.fit(
+        np.array([3, 6, 11, 5, 16, 9, 19, 22, 37, 23, 31, 45]).cumsum()
+    )
+    result = grows.infinite_count_test(random_state=1)
+    assert result.verdict == "growing" and "finite" in result.conclusion
+    assert result.infinite_after == np.inf == result.pile_up_mean
+    assert result.pile_up_probability == 0.0
+    assert "pile up" not in repr(result)
+    level = GeneralizedOneRenewal.fit(
+        np.array([5, 8, 6, 7, 5.5, 7.5]).cumsum()
+    )
+    result = level.infinite_count_test(random_state=1)
+    assert result.verdict == "not established"
+    assert "do not settle" in result.conclusion
+
+
+def test_infinite_count_test_refusals():
+    built = g1("Weibull", [10.0, 2.0], -0.2)
+    with pytest.raises(ValueError, match="fitted from data"):
+        built.infinite_count_test()
+    model = GeneralizedOneRenewal.fit(DOC_X)
+    for bad in (-1.0, np.nan, np.inf, [1.0, 2.0]):
+        with pytest.raises(ValueError, match="horizon"):
+            model.infinite_count_test(horizon=bad)
+    for bad in (0, 2.5, True):
+        with pytest.raises(ValueError, match="n_perm"):
+            model.infinite_count_test(n_perm=bad)
+    with pytest.raises(ValueError, match="alpha_ci"):
+        model.infinite_count_test(alpha_ci=2)
+
+
+def test_gap_trend_every_order():
+    # Two units, 3! x 4! = 144 orders: the p-value is the share of them
+    gaps = [np.array([3.0, 2.0, 2.5]), np.array([5.0, 4.0, 4.5, 1.0])]
+    got = gap_trend(gaps, 9999, None)
+    assert got.n_orders == 144 and not got.message
+    slopes = [
+        np.log(a) @ [-1, 0, 1] + np.log(b) @ [-1.5, -0.5, 0.5, 1.5]
+        for a in permutations(gaps[0])
+        for b in permutations(gaps[1])
+    ]
+    seen = np.log(gaps[0]) @ [-1, 0, 1]
+    seen += np.log(gaps[1]) @ [-1.5, -0.5, 0.5, 1.5]
+    assert got.p_shrinking == np.mean(np.array(slopes) <= seen + 1e-9)
+    assert got.p_growing == np.mean(np.array(slopes) >= seen - 1e-9)
+    assert got.q == pytest.approx(np.expm1(seen / 7))
+    # The units' own scales do not matter
+    scaled = gap_trend([gaps[0] * 100, gaps[1]], 9999, None)
+    assert scaled.p_shrinking == got.p_shrinking
+
+
+def test_gap_trend_limits():
+    few = gap_trend([np.array([3.0, 2.0, 1.0])], 9999, None)
+    assert few.p_shrinking == pytest.approx(1 / 6)
+    assert "cannot reach" in few.message
+    none = gap_trend([np.array([3.0]), np.array([])], 9999, None)
+    assert np.isnan(none.p_shrinking) and "two complete gaps" in none.message
+    with pytest.raises(ValueError, match="gaps between events are 0"):
+        gap_trend([np.array([3.0, 0.0, 1.0])], 9999, None)
+    long = np.exp(-0.05 * np.arange(200))
+    assert gap_trend([long], 99, 1).p_shrinking == pytest.approx(0.01)
+
+
+def test_unfinished_gaps_are_left_out():
+    x = np.array([4.0, 7.0, 9.0, 10.5, 30.0, 5.0, 9.0, 12.0, 30.0])
+    i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2])
+    c = np.array([0, 0, 0, 0, 1, 0, 0, 0, 1])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedOneRenewal.fit(x, i, c=c)
+        trend = model.infinite_count_test(random_state=1).gap_trend
+    assert (trend.n_gaps, trend.n_units, trend.n_orders) == (7, 2, 144)
+
+
+def test_gap_trend_holds_its_size_for_units_watched_to_a_fixed_time():
+    # 1000 data sets of 20 units watched to 2.5 (about 2.5 complete gaps
+    # each) at q = 0: seed fixed before the result was seen. Tolerance: 3
+    # Monte Carlo standard errors.
+    rng = np.random.default_rng(90125)
+    rejected = np.zeros(2)
+    for _ in range(1000):
+        gaps = []
+        for _ in range(20):
+            g = rng.weibull(2.0, 40)
+            gaps.append(g[np.cumsum(g) <= 2.5])
+        got = gap_trend(gaps, 199, rng)
+        rejected += [got.p_shrinking <= 0.05, got.p_growing <= 0.05]
+    assert np.all(np.abs(rejected / 1000 - 0.05) < 3 * 0.0069), rejected

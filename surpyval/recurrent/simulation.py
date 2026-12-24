@@ -598,6 +598,13 @@ class RecurrenceSimulationMixin:
         matplotlib axes
             The axes with the plot.
         """
+        return self._plot_with(
+            ax, lambda x: self.mcf(x, items=items, random_state=random_state)
+        )
+
+    def _plot_with(self, ax: Any, mcf: Callable) -> Any:
+        """The empirical MCF of the fitted data with the model's, ``mcf``
+        of an array of times, over it."""
         require_data(self, "plot")
         x, r, d = event_data(self).to_xrd()
         if ax is None:
@@ -609,7 +616,7 @@ class RecurrenceSimulationMixin:
         plotting.observed_and_fitted(
             ax,
             (x, (d / r).cumsum()),
-            (x_plot, self.mcf(x_plot, items=items, random_state=random_state)),
+            (x_plot, mcf(x_plot)),
             observed_label="Observed MCF",
             fitted_label="Model MCF",
         )

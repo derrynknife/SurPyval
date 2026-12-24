@@ -1,5 +1,36 @@
 Changelog
-==
+=========
+v0.36 (unreleased)
+------------------
+
+**Added.**
+
+- **The probability of each number of events of a G1 renewal model**:
+  ``count_pmf(x, n)`` gives the probability of exactly ``n`` events of a new
+  unit by ``x``, calculated to about 1e-6, for any lifetime distribution and
+  any ``q``. It is finite where the expected count is not (``q < 0``).
+- **Whether a G1 renewal model's expected count is infinite**:
+  ``infinite_count_test()`` tests ``q < 0``, where the gaps shrink so fast that
+  infinitely many events fit in a finite time. It gives the one-sided
+  likelihood-ratio tests, when the events pile up, and a test on the order of
+  the gaps that assumes no lifetime distribution. See
+  :doc:`Recurrent Event Modelling with SurPyval`.
+- ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
+  ``"simulation"``. ``"exact"`` is for ``GeneralizedOneRenewal``;
+  ``GeneralizedRenewal``, ``ARA`` and ``ARI`` refuse it and simulate as before.
+
+**Changed.**
+
+- **The expected count of a G1 renewal model is calculated, not simulated**,
+  where ``q >= 0``. ``mcf(x)`` and ``plot()`` of a ``GeneralizedOneRenewal``
+  gave a simulation of 1000 histories, different on every call; they now give
+  the expected count to about 1e-6 (relative, above 1), for any lifetime
+  distribution, with a warning if that is not reached. The change is within the
+  simulation's error (with 1000 histories, about 2% of a count near 1, and less
+  of a larger one). A call that gives ``items`` or ``random_state`` still
+  simulates and gives the numbers it gave; one that relied on ``np.random.seed`` alone needs
+  ``method="simulation"``. With ``q < 0`` nothing changes.
+
 v0.35 (24 December 2026)
 ------------------------
 
