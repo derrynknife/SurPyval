@@ -83,7 +83,10 @@ from surpyval.univariate.discrete_time_parts import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
-from surpyval.utils.surpyval_data import accepts_surpyval_data
+from surpyval.utils.surpyval_data import (
+    accepts_surpyval_data,
+    covariates_optional,
+)
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -386,6 +389,7 @@ class DiscreteTimeMultiState(CountModelMixin):
     @other_name("s", "state")
     @multistate_data
     @accepts_surpyval_data
+    @covariates_optional
     def fit(
         cls,
         x: npt.ArrayLike,

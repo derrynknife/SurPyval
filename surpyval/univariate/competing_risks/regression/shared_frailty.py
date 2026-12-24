@@ -124,7 +124,11 @@ from surpyval.utils.shapes import (
     flatten_query,
     keeps_query_shape,
 )
-from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
+from surpyval.utils.surpyval_data import (
+    SurpyvalData,
+    accepts_surpyval_data,
+    covariates_optional,
+)
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
@@ -1526,6 +1530,7 @@ class CompetingRisksFrailty(
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data
+    @covariates_optional
     def fit(
         cls,
         x: npt.ArrayLike,
