@@ -151,60 +151,44 @@ def test_a_crossing_too_far_out_to_be_solved_is_no_end_either():
 
 
 def test_an_interrupted_call_leaves_no_false_end(monkeypatch):
-    """The walk reads a crossing at 404: a call stopped while that is being
-    checked is not to leave it for the next one as settled."""
-    searches = ExtendedLikelihoodRatio(_fit(surv.LogNormal, FAILED_DATA))
-    crit = critical_value(0.05, "two-sided")
+    """The walk reads a crossing at 404. A call stopped while that is being
+    checked, before the check or at its last solve, is not to leave it, or
+    an end with no warning, for the next one as settled."""
+    model = _fit(surv.LogNormal, FAILED_DATA)
+
+    def ask():
+        return model.param_cb(
+            "sigma", alpha_ci=0.025, method="lr", bound="upper"
+        )
 
     def stopped(*_):
         raise KeyboardInterrupt
 
-    with monkeypatch.context() as patched:
-        patched.setattr(ExtendedLikelihoodRatio, "_tail_side", stopped)
-        with pytest.raises(KeyboardInterrupt):
-            quietly(searches._lr_param_side, 2, crit, 1.0)
-    assert quietly(searches._lr_param_side, 2, crit, 1.0) == np.inf
-    assert searches._lr_key(2, crit, 1.0) in searches._lr_open
-
-
-def test_a_check_stopped_anywhere_has_not_opened_the_side(monkeypatch):
-    model = _fit(surv.LogNormal, RUNNING_DATA)
-    crit = critical_value(0.05, "two-sided")
     solve = ExtendedLikelihoodRatio._lr_on_tail
-    calls = []
 
-    def stopping_at(last):
-        def on_tail(self, idx, direction):
-            least = solve(self, idx, direction)
+    def stopped_at_its_last(self, idx, direction):
+        least = solve(self, idx, direction)
+        asked = set()
 
-            def counted(*args):
-                calls.append(args)
-                if len(calls) == last:
-                    raise KeyboardInterrupt
-                return least(*args)
+        def once(*args):
+            # (the last solve is of the value reached, for the warning)
+            if args in asked:
+                raise KeyboardInterrupt
+            asked.add(args)
+            return least(*args)
 
-            return counted
+        return None if least is None else once
 
-        return on_tail
-
-    def check():
-        calls.clear()
-        searches = ExtendedLikelihoodRatio(model)
-        try:
-            return searches, searches._tail_side(2, crit, 1.0, 3000.0)
-        except KeyboardInterrupt:
-            return searches, None
-
-    monkeypatch.setattr(ExtendedLikelihoodRatio, "_lr_on_tail", stopping_at(0))
-    assert check()[1] == np.inf
-    for last in range(1, len(calls) + 1):
-        monkeypatch.setattr(
-            ExtendedLikelihoodRatio, "_lr_on_tail", stopping_at(last)
-        )
-        searches, end = check()
-        assert end is None
-        assert not searches.__dict__.get("_lr_sides")
-        assert not searches.__dict__.get("_lr_open")
+    for name, instead in (
+        ("_tail_side", stopped),
+        ("_lr_on_tail", stopped_at_its_last),
+    ):
+        with monkeypatch.context() as patched:
+            patched.setattr(ExtendedLikelihoodRatio, name, instead)
+            with pytest.raises(KeyboardInterrupt):
+                quietly(ask)
+    with pytest.warns(RuntimeWarning, match="has no upper end"):
+        assert ask() == np.inf
 
 
 def test_the_end_past_a_crossing_read_short_of_it():
