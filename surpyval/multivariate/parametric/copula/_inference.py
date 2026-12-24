@@ -565,7 +565,8 @@ def jacobian(
 # -- rank-based margins ---------------------------------------------------
 def rank_pseudo_observations(model: Any) -> npt.NDArray | str:
     """The pseudo-observations of a fit whose covariance is the rank-based
-    one (see the module docstring), a column per series, or the reason, as text, that it is not: a margin that is parametric or was passed already
+    one (see the module docstring), a column per series, or the reason, as
+    text, that it is not: a margin that is parametric or was passed already
     fitted, incomplete data, tied values, or margins that are not the
     empirical CDF."""
     data = model.data
