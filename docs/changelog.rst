@@ -213,10 +213,11 @@ v0.35 (unreleased)
 - **``PH``, ``PO``, ``AH`` and ``AFT`` regressions and ``Frailty`` refuse a
   discrete baseline (#2236)** (``Geometric``, ``DiscreteWeibull``,
   ``Discretize(...)``). They fitted the likelihood of a continuous life to
-  counts, with no warning, so the estimates were wrong. Use
-  ``DiscreteTimeRegression``, or the matching continuous baseline with each
-  failure at count ``k`` given as the interval from ``k - 1`` to ``k``; the
-  error says which. A saved fit of this kind is refused on loading.
+  counts, with no warning, so the estimates could be wrong (they were for every
+  count given as an exact time). Use ``DiscreteTimeRegression``, or the
+  matching continuous baseline with each failure at count ``k`` given as the
+  interval from ``k - 1`` to ``k``; the error says which. A saved fit of this
+  kind is refused on loading.
 - **The first likelihood-ratio bound on an ``ExpoWeibull`` is faster where the
   longest life is censored (#2043),** by up to 7 seconds on the samples tried.
   The bounds are the same.
