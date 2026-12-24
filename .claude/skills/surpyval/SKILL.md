@@ -500,6 +500,14 @@ dtc = sp.DiscreteTimeCompetingRisks.fit(
     ["wear", "wear", "cut", None, "wear", "cut", "wear", None],
     baseline="constant")
 dtc.cif(4, [1], "wear"); dtc.cb(4, [1], "wear", method="lr"); dtc.hf(4, [1], "cut")
+# 0.36: competing risks of units in groups, one gamma frailty per group on every cause:
+crf = sp.CompetingRisksFrailty.fit(
+    [2, 5, 3, 8, 1, 2, 9, 6, 4, 7, 12, 10], None,
+    ["a", "b", "a", None, "a", "b", "b", None, "a", "b", None, "a"],
+    groups=[1, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4])
+crf.cif(5, event="a")           # population (frailty integrated out)
+crf.cif(5, event="a", group=1)  # a fitted group; frailty=1.5 for a given value
+crf.param_cb("theta", method="lr")  # also "wald", "bootstrap", "bca"; and cb(...)
 # 0.36: covariates that change over the counts, start-stop rows (xl, xr]: count k
 # takes the row with xl < k <= xr; then sf_tvc / Hf_tvc / cb_tvc along a path.
 dtv = sp.DiscreteTimeRegression.fit_tvc(

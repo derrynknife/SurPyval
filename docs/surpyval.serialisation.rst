@@ -520,6 +520,10 @@ with its own ``schema``.
      - ``"model": "DiscreteTimeRegressionModel"``
      - ``link``, ``baseline``, ``params``, ``parameter_names``, ``x``, ``c``, ``n``, ``tl``, ``Z``, ``columns``
      - ``feature_names``, ``tvc_subject_ids`` (the unit of each row of a ``fit_tvc``, schema 8)
+   * - ``CompetingRisksFrailty``
+     - ``"model": "CompetingRisksFrailty"``
+     - ``causes``, ``distributions``, ``params``, ``parameter_names``, ``n_covariates``, ``group_labels``, ``frailties``, ``n_groups``, ``n_obs``, ``n_events``, ``k``, ``maximum``
+     - ``_neg_ll``, ``ic_n``, ``covariance``, ``entry_selects``, ``feature_names``, ``formula``
    * - ``DiscreteTimeCompetingRisksModel``
      - ``"model": "DiscreteTimeCompetingRisksModel"``
      - ``link``, ``baseline``, ``causes``, ``params``, ``parameter_names``, ``x``, ``cause`` (its number in ``causes``, -1 for a censored row), ``n``, ``tl``, ``Z``, ``columns``

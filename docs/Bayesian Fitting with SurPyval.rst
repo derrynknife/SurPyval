@@ -1829,6 +1829,10 @@ what to use.
        ``JointFrailty``)
      - Refuse (random effects integrated for every unit), naming
        ``fit``.
+   * - ``CompetingRisksFrailty``
+     - Refuses, naming ``WeibullFrailty.fit_bayes`` on the failures of any
+       cause and ``ParametricCompetingRisksRegression.fit_bayes`` without
+       the frailty.
    * - ``DiscreteTimeCompetingRisks``
      - Refuses, naming ``ParametricCompetingRisksRegression.fit_bayes`` on
        the counts as times.
