@@ -1159,6 +1159,12 @@ v0.35 (unreleased)
   well short with no warning: on 9 of 63 such fits simulated, by up to 55%. It
   now lets the correlation move, as does ``cb(method="lr")``, which could fail
   on such a fit.
+- **A distribution's function of a plain Python number no longer stops with an
+  ``OverflowError`` (#2043).** ``Weibull.sf(1000, 1, 110)`` is 0, and the
+  likelihood-ratio bound on the mean residual life of a truncated ``Rayleigh``
+  is infinite where the data set no limit. A number given as a Python number
+  always gets a ``numpy.float64`` back; some families gave a ``float``, or an
+  array without dimensions.
 
 v0.34 (22 December 2026)
 ------------------------
