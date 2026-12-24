@@ -24,6 +24,7 @@ observation ending at a uniform time on (1, 6).
 The sizes, replicates and seeds were fixed before any run.
 """
 
+import os
 import warnings
 
 import numpy as np
@@ -32,6 +33,7 @@ from surpyval.recurrent import GhoshLin, TerminalMCF, mcf_diff
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
+    process_pool,
     smoke_reps,
 )
 from surpyval.tests.recurrent import _ghosh_lin_sims as sims
@@ -80,20 +82,19 @@ def test_wald_coverage():
     )
 
 
+def _bootstrap(r):
+    model = _fit(r)
+    options = {"method": "bootstrap", "n_boot": 200, "random_state": r}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return [
+            model.param_cb(name, **options) for name in model.parameter_names
+        ] + [model.mcf_cb(3.0, z, **options) for z in ROWS]
+
+
 def test_bootstrap_coverage():
-    out = []
-    for r in range(smoke_reps(300)):
-        model = _fit(r)
-        options = {"method": "bootstrap", "n_boot": 200, "random_state": r}
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            out.append(
-                [
-                    model.param_cb(name, **options)
-                    for name in model.parameter_names
-                ]
-                + [model.mcf_cb(3.0, z, **options) for z in ROWS]
-            )
+    with process_pool(max_workers=min(os.cpu_count() or 1, 4)) as pool:
+        out = list(pool.map(_bootstrap, range(smoke_reps(300))))
     out = np.array(out)
     truth = np.r_[sims.BETA, [_mean(3.0, z) for z in ROWS]]
     check_coverage(

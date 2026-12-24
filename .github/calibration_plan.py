@@ -514,6 +514,8 @@ _NAMED: tuple[Group, ...] = (
     # The studies that run their replicates on every core themselves
     # (process_pool), without xdist. 13, 5, 5, 3 minutes.
     Group("panel-count", (_c("test_coverage_panel_count.py"),), workers="0"),
+    # 17 minutes of the bootstrap study on one core, 1 of the others.
+    Group("ghosh-lin", (_c("test_coverage_ghosh_lin.py"),), workers="0"),
     Group(
         "panel-multistate",
         (
