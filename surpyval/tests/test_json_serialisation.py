@@ -635,6 +635,23 @@ def _build(name):
             [1, 0, 2, 1, 2, 0, 2, 1, 0, 1],
             i=[1, 1, 1, 2, 2, 3, 3, 3, 4, 4],
         ),
+        "cause_specific_panel_count_mcf": lambda: (
+            surpyval.CauseSpecificPanelCountMCF.fit(
+                [2.0, 5.0, 9.0, 3.0, 8.0] * 2,
+                [1, 0, 2, 1, 2, 0, 1, 1, 0, 1],
+                i=[1, 1, 1, 2, 2] * 2,
+                e=["a"] * 5 + ["b"] * 5,
+            )
+        ),
+        "cause_specific_panel_count_regression": lambda: (
+            surpyval.CauseSpecificPanelCountRegression.fit(
+                [4.0, 9.0, 3.0, 9.0, 5.0, 9.0, 4.0, 9.0] * 2,
+                [0, 0, 0, 0, 1, 1, 1, 1] * 2,
+                [1, 0, 0, 1, 1, 1, 2, 1, 0, 1, 1, 0, 0, 1, 0, 1],
+                i=[1, 1, 2, 2, 3, 3, 4, 4] * 2,
+                e=["a"] * 8 + ["b"] * 8,
+            )
+        ),
         "relative_survival": lambda: surpyval.RelativeSurvival.fit(
             **relative_data()
         ),

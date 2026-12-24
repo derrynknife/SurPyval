@@ -24,6 +24,8 @@ surpyval.BuckleyJamesModel
 surpyval.CauseSpecificAndersenGill
 surpyval.CauseSpecificMCF
 surpyval.CauseSpecificNHPP
+surpyval.CauseSpecificPanelCountMCF
+surpyval.CauseSpecificPanelCountRegression
 surpyval.CauseSpecificProportionalIntensity
 surpyval.ChangePoint
 surpyval.CoefficientPlot
@@ -487,6 +489,8 @@ surpyval.recurrent.BayesianRecurrence
 surpyval.recurrent.CauseSpecificAndersenGill
 surpyval.recurrent.CauseSpecificMCF
 surpyval.recurrent.CauseSpecificNHPP
+surpyval.recurrent.CauseSpecificPanelCountMCF
+surpyval.recurrent.CauseSpecificPanelCountRegression
 surpyval.recurrent.CauseSpecificProportionalIntensity
 surpyval.recurrent.ChangePoint
 surpyval.recurrent.CountingProcess

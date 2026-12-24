@@ -236,6 +236,8 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
         "NonParametricCounting",
         "PanelCountMCF",
         "PanelCountRegression",
+        "CauseSpecificPanelCountMCF",
+        "CauseSpecificPanelCountRegression",
         "PrenticeWilliamsPeterson",
         "ProportionalIntensityHPP",
         "ProportionalIntensityNHPP",
@@ -254,6 +256,8 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
     refusing = {
         "PanelCountMCF",
         "PanelCountRegression",
+        "CauseSpecificPanelCountMCF",
+        "CauseSpecificPanelCountRegression",
         "WeibullEffort",
         "CrowAMSAADiscrete",
         "GompertzGrowth",
