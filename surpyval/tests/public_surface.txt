@@ -221,6 +221,7 @@ surpyval.RankAFT
 surpyval.RateTable
 surpyval.Rayleigh
 surpyval.RayleighDefects
+surpyval.RecurrentCoxFrailty
 surpyval.RelativeSurvival
 surpyval.RoystonParmar
 surpyval.RoystonParmarModel
@@ -522,6 +523,7 @@ surpyval.recurrent.PrenticeWilliamsPeterson
 surpyval.recurrent.ProportionalIntensityHPP
 surpyval.recurrent.ProportionalIntensityNHPP
 surpyval.recurrent.RayleighDefects
+surpyval.recurrent.RecurrentCoxFrailty
 surpyval.recurrent.RenewalModel
 surpyval.recurrent.SharedFrailtyModel
 surpyval.recurrent.SteinProjection

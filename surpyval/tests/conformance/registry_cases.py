@@ -2183,6 +2183,39 @@ def _recurrent():
                 explicit_seed=name != "WeiLinWeissfeld",
             )
         )
+    # The Andersen-Gill model with a frailty, each item its own cluster
+    fitter = rc.RecurrentCoxFrailty
+    for label, family in (("", "gamma"), ("[lognormal]", "lognormal")):
+        out.append(
+            Case(
+                name=f"RecurrentCoxFrailty{label}",
+                fitters=(
+                    ()
+                    if label
+                    else ("surpyval.recurrent.RecurrentCoxFrailty",)
+                ),
+                model_class=(
+                    "surpyval.recurrent.regression.recurrent_cox_frailty"
+                    ".RecurrentCoxFrailtyModel"
+                ),
+                interface=COUNTING_REGRESSION,
+                data=functools.partial(frailty_recurrent_data, True),
+                fit=_fit(fitter, family=family),
+                functions=("cif",),
+                x=X_REC,
+                Z=Z_REC,
+                paths={
+                    "fit_tvc": _recurrent_cox_tvc_path(fitter, family=family)
+                },
+                rows=("x", "Z", "i", "c", "n"),
+                covariates="Z",
+                drops_missing_covariate=False,
+                coefficients=lambda m: m.beta,
+                # The unspecified baseline absorbs a constant.
+                intercept=True,
+                rtol=1e-6,
+            )
+        )
     renewals = (
         ("GeneralizedRenewal", {}),
         ("GeneralizedRenewal", {"kijima": "ii"}),
@@ -5040,6 +5073,12 @@ def _df_paths():
             {"time_scale": "gap"},
         ),
         ("WeiLinWeissfeld", "WeiLinWeissfeld", {}),
+        ("RecurrentCoxFrailty", "RecurrentCoxFrailty", {}),
+        (
+            "RecurrentCoxFrailty[lognormal]",
+            "RecurrentCoxFrailty",
+            {"family": "lognormal"},
+        ),
     ):
         paths[label] = _col_df(getattr(rc, name), ("x", "i", "c", "n"), **kw)
     paths["CauseSpecificProportionalIntensity"] = _col_df(
@@ -6987,6 +7026,22 @@ def _bounds(case):
             )
             for bound_type in ("log", "log-log", "plain")
         ),
+        # The delta method on the mean, and on the parameters with the
+        # profile-likelihood interval
+        "RecurrentCoxFrailtyModel": (
+            Bound("cif_cb", point="cif"),
+            _PARAM_CB,
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "lr"},
+                label="param_cb[lr]",
+                wald=False,
+                nan_ok=True,
+                rtol=1e-3,
+                slow=True,
+            ),
+        ),
         # The robust (items as clusters) bounds on the scaled cumulative
         # baseline, on its log scale and plain.
         "RecurrentCoxModel": tuple(
@@ -7938,6 +7993,7 @@ def _starve(case):
         "CoxFrailtyModel",
         "CoxMixedEffectsModel",
         "RecurrentCoxModel",
+        "RecurrentCoxFrailtyModel",
         # (each failure mode's Andersen-Gill fit)
         "CauseSpecificAndersenGill",
         "MultiStateProportionalHazards",

@@ -2224,6 +2224,14 @@ EXCLUDED: dict[str, str] = {
         "test of no frailty; recovery with covariates is in "
         "recurrent/test_shared_frailty.py",
     ),
+    **dict.fromkeys(
+        ("RecurrentCoxFrailty", "RecurrentCoxFrailty[lognormal]"),
+        "items which each have a frailty, which a model draw does not give "
+        "(the model has no simulator): recurrent/test_recurrent_cox_frailty"
+        ".py simulates items from the definition, late entry among them, "
+        "and checks the recovery of the parameters and the baseline and "
+        "the size of the test of no frailty",
+    ),
     "CrowAMSAA[frailty=inverse_gaussian]": "a fleet whose units each have "
     "a frailty, which a model draw does not give (the model has no "
     "simulator): calibration/test_coverage_laplace_frailty.py simulates "

@@ -171,6 +171,7 @@ REGRESSIONS = [
     sp.AndersenGill,
     sp.PrenticeWilliamsPeterson,
     sp.WeiLinWeissfeld,
+    sp.RecurrentCoxFrailty,
 ]
 
 
