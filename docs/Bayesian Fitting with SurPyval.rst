@@ -1914,7 +1914,12 @@ proportion) or one of the helpers:
 - ``prior.between(a, b)``: "somewhere between ``a`` and ``b``";
 - ``prior.uniform(a, b)``: "anything from ``a`` to ``b`` equally", which is
   not "no opinion": it rules out everything else, and it is not uniform on
-  any other scale;
+  any other scale. Where it cuts the posterior off, a very small predicted
+  probability (about one in a million, or less) can be a few percent out,
+  and with a uniform prior on a quantity (a B10 life, by
+  ``prior.on_quantities``) a small one up to about 0.2%: a much
+  larger ``points=`` (the default is 61 for two parameters) brings either
+  nearer;
 - ``prior.flat()``: no opinion, flat on the log scale for a positive
   parameter. It is the default for a parameter given no prior, and it is
   allowed only where the data determine the parameter (old data given as

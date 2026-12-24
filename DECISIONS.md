@@ -15,6 +15,22 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### The Bayesian grid where a prior cuts the posterior off (24 Dec 2026, #2235)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where a parameter's own prior has an end (`Uniform`) with mass at it, the grid's last cell ends there, its point in the cell's middle, and the last two points carry an end correction. It needs the cut's place only (`BoundPriors.cuts`), so the grid stays even. | proposed | An even sum counts a whole cell wherever the end falls in it: a predictive `ff` was 0.43% out, and most fits with such an end never reached the grid's accuracy and were refused (163 of 238 random ones; 2 are now). Gauss-Legendre points between the ends would need a grid of another layout for the quantiles and the draws. | done |
+| The grid is refined once at least where such an end has mass at it. | proposed | The points next to the end lie in rows along it, so a quantile there is coarse, and comparing the two grids does not show it: an interval's end was 0.7% out with a stated error of 0.05% of the interval's width. | done |
+| A prior narrower than four of the likelihood's standard deviations sets the grid's scale on its axis. | proposed | Its whole width could fall inside one cell: refused, or `nan` with no warning. | done |
+| Not covered: a uniform prior on a quantity (`prior.on_quantities`), and the renewal fits' own grid. | gap | The cut is a curve there, not a value of a parameter: a small `ff` was up to 0.16% out. | gap |
+
+### A crossing on the way to a power law (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| On left-truncated data, a side of a `LogNormal`'s or a `Weibull`'s parameter with an offset that ends on the way to the family's power law is solved again there, over the offset's gap and the rate of failure. Where that is below the critical value the crossing is moved out, or the side is open, with its warning. | principle 2 | The walk's searches start beside its last points, and are left behind there: whether it read a crossing (a sigma of 404, 3,746 or 27,963 for none) depended on its steps. A `Gamma` and a `LogLogistic` are left as they were. | done |
+| With a limited share the odds of an immune unit against the survival at the entry are searched for too. A crossing shown to be false leaves the side open; no further one is looked for. | proposed | Those odds settle on the way, where the share goes to 1. The solve over three is a little high far out, and could read an end of its own. | done |
+
 ### Failures before 0 of a zero-inflated model with a negative offset (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
@@ -189,6 +205,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A bound brought back so, on a parameter or a function, says once a call that the level also allows a separate range further out, in the words of the ExpoWeibull's (#2133). | coordinator | The second range is known: the search was in it. No other bound looks for one, or says so. | done |
 | A profile that stays level inside the region until a parameter runs out of doubles gives that parameter no end on that side (0, or infinity). | proposed | The number there (0.0067 for a shape, 76 for a coefficient) was where the arithmetic ended, not the region. | done |
 | With three free parameters or more on truncated data, a function has no end on a side (infinity, or the edge of its scale) where it grows without slowing along a profile that stays inside the region to the end of the doubles or of the likelihood's digits, the deviance falling or levelling off, and has passed the search's bound there or that bound is more than e^50 from the estimate. Where the function does not pass a nearer bound nothing is claimed. | coordinator, the conditions proposed | The search for its furthest value walked on until its steps gave out: 1.58e17 for a `WeibullPO` quantile, with no warning, in 29 s, where the deviance falls from 6.10 to 4.17 on the way to e^150 (6.63 allowed). Without the last condition a right lower end of 1.8e-10 became 0. | done |
+| Such an end is given with no warning only where the function was itself followed more than e^50 from the estimate, by the profile or by the search; else it has the "not confirmed" warning. And an end that the second look climbed to is not settled where the climb met lost digits. | coordinator | On a `WeibullPH` with a narrow window for each life the lower end of a quantile was 0 in silence, from a profile followed to 0.22; the region ends near 1e-7, as its deviance rises too slowly to be seen on the way. On another a bound of 42.4 had lost its warning, and there is no end. The price is a warning on some right infinite ends. | done |
 | A profile is not followed where the likelihood has lost its digits: where moving a parameter by 1e-12 of itself changes the deviance by more than 1e-5, or where the probability of a window is a difference of two numbers too alike. | proposed | Out there a `Normal`'s likelihood in a window reads 3.81 where it is 5.04, which would widen a right bound. | done |
 | Whether a regression's windows have lost their digits is judged by `ff` alone, as its likelihood takes them from `ff`. | proposed | Judged by the smaller of `ff` and `sf`, as a distribution's are, it passed a `WeibullPO` whose deviance read 4.10 for 4.90. | done |
 | A finite upper bound on a quantile or the mean of a truncated regression, more than 1e6 times both the estimate and the largest value in the data and with no other warning, says that it can stand for one with no end, and to compare it with the bootstrap. Not a quantile's more than e^40 from the estimate where it has a closed form: that end is looked at again (`_far_end.py`), and shown or said not to be settled. | coordinator | Not every open end can be shown to be one: 4.2e15 on a `LogNormalAFT` came with no warning. `bound_check` is not named, as its refit that far out can read lost digits on a regression (#2043). | done |
@@ -429,6 +446,14 @@ Design decisions made while working on the open issues, with the reason for each
 | Whether there is a gap is read from the peak, between the fit and the law, of the least deviance at each `beta`: above the critical value, it cuts the region in two. The parameter's own profile at the peak then says whether its values are cut too, and crosses the level between there and the estimate. Only where the level allows the law, on a fit with a maximum. The shared search is not changed. | proposed | On 120 random samples (1440 intervals), 1437 are the same to the last bit and the other three had gone over a gap; a scanned profile, by a likelihood written separately, found no other, and no more time was measured. | done |
 | A walk that stopped at the gap itself is left as it was, and gives no warning of the second range. | proposed | A bound that was right stays as it is and gets no new warning; the page says that an interval is one piece. | done |
 | Where the walk of a zero-inflated `ExpoWeibull` goes over a gap, its interval is that of the fit of its lives without the zeros. Not with a life censored from the left, or truncated. | proposed | The likelihood is the zeros' in `f0` times the lives' in the other parameters, so the interval is the same. Of 492 intervals of 41 such fits, 475 stay as they were, to the last bit. | done |
+
+### An offset Exponential on truncated lives: its region from the formula (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio bounds of an `Exponential` with an offset on truncated lives come from its region itself (`distributions/_exponential_region.py`), through the hook the `Uniform` uses (`_lr_closed_form`): every end is an extreme over the offset alone, between the entry times, with the rate at one of its two roots. For `cb`'s functions, quantiles, the mean, the mean residual life and both parameters. | coordinator (that it be exact where it can), proposed (how) | Below every entry time the likelihood does not depend on the offset, and at each it has a kink. The search stopped at either in silence: on 24 random fits 13 to 17 of the 95% intervals on a quantile or the mean were wrong. | done |
+| They are measured from the greatest likelihood, not from the fit, and warn where the level leaves the fit out. | coordinator | A fit can stop in the flat part, 0 to 5 of log-likelihood below. | done |
+| Without truncation, with the offset held, a limited failure population or zero inflation, and for the restricted mean and a window's survival, the searches stay. | proposed | The first are right as they are (140 ends the same); the others are not this formula. | done |
 
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 

@@ -789,6 +789,46 @@ class _Judge(NamedTuple):
                 break
         return _OnBounds(tuple(held), rise, off)
 
+    def offset_does_not_matter(self, x: npt.NDArray) -> bool:
+        """Whether the likelihood is the same, to rounding, at the offsets
+        about the one at ``x``: the data then say nothing about it there,
+        and ``x`` is no maximum in it, though its gradient is zero.
+
+        Only an Exponential has such offsets, those that no life spans
+        (``_flat_offsets``); the likelihood itself is asked too, as with a
+        limited-failure population it can depend on them."""
+        natural, _, free = self.space[:3]
+        offset, lfp, zi = self.args[:3]
+        if not offset or 0 not in free or self.model is None:
+            return False
+        data = self.model.surv_data
+        times = np.asarray(data.x, dtype=float)
+        with np.errstate(all="ignore"):
+            values = np.array(natural(x), dtype=float)
+        flat = self.model.dist._flat_offsets(
+            values[0], times, np.asarray(data.c), np.asarray(data.t)[:, 0]
+        )
+        if flat is None:
+            return False
+        below, above = flat
+        if not np.isfinite(below):
+            finite = times[np.isfinite(times)]
+            below = values[0] - float(np.max(finite) - np.min(finite))
+
+        def at(gamma: float) -> float:
+            trial = values.copy()
+            trial[0] = gamma
+            with np.errstate(all="ignore"):
+                return float(self.fun(trial, offset, lfp, zi, False))
+
+        f = at(values[0])
+        level = 1e-9 * max(abs(f), 1.0)
+        return all(
+            abs(at(values[0] + 0.9 * (end - values[0])) - f) <= level
+            for end in (below, above)
+            if np.isfinite(end)
+        )
+
     def _verified_without(self, x: npt.NDArray, held: tuple) -> bool:
         """Whether ``x`` is a verified maximum in its components other
         than ``held`` (``is_local_minimum`` on them)."""
@@ -829,7 +869,12 @@ class _Judge(NamedTuple):
         not rise off the bound by more than the verification's tolerance
         (``OPTIMUM_GTOL`` per observation, as ``at_boundary_maximum``).
         Where it rises at all, the fit also searches from off the bound
-        (``optimised_fit``) and keeps the better answer."""
+        (``optimised_fit``) and keeps the better answer.
+
+        An offset that the likelihood does not depend on
+        (``offset_does_not_matter``) is not a maximum."""
+        if self.offset_does_not_matter(x):
+            return False, ()
         fun, args = self.fun, self.args
         keep = self.keep(x)
         # The gradient the verification takes, kept for the check
