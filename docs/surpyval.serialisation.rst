@@ -641,6 +641,10 @@ with its own ``schema``.
      - ``"parameterization": "bivariate-non-parametric"``
      - ``estimator``, ``x``, ``c``, ``n``
      - ``names``
+   * - ``BivariateTurnbullModel``
+     - ``"parameterization": "bivariate-turnbull"``
+     - ``lower``, ``upper``, ``n``, ``rectangles``, ``mass``, ``max_iter``, ``maximum``
+     - ``names``
    * - ``SurvivalTree``
      - ``"model": "SurvivalTree"``
      - ``kind``, ``n_features_split``, ``selection``, ``splitrule``, ``alpha_split``, ``min_split_gain``, ``root``, ``n_covariates``

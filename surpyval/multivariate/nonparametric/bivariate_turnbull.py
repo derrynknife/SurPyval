@@ -386,10 +386,10 @@ class BivariateTurnbullModel(SerialisableMixin):
         and the upper end of their highest. Where the masses are not
         unique each refit gives those it would report.
 
-        A guide, not an interval known to hold its level: for one
-        interval-censored lifetime the bootstrap of the non-parametric
-        estimate is known to be inconsistent (Sen and Xu 2015), and
-        nothing better is known for two.
+        A guide, not an interval known to hold its level: for one lifetime
+        seen at one inspection the bootstrap of the non-parametric estimate
+        is known to be inconsistent (Sen and Xu 2015), and nothing is known
+        for two.
 
         Parameters
         ----------
@@ -746,7 +746,7 @@ class BivariateTurnbull:
     ----------
     Betensky, R. A. and Finkelstein, D. M. (1999). A non-parametric maximum
     likelihood estimator for bivariate interval censored data. *Statistics
-    in Medicine*, 18(22), 3089-3100.
+    in Medicine*, 18, 3089-3100.
 
     Gentleman, R. and Vandal, A. C. (2002). Nonparametric estimation of the
     bivariate CDF for arbitrarily censored data. *The Canadian Journal of
@@ -755,6 +755,9 @@ class BivariateTurnbull:
     van der Laan, M. J. (1996). Efficient estimation in the bivariate
     censoring model and repairing NPMLE. *The Annals of Statistics*, 24(2),
     596-627.
+
+    Sen, B. and Xu, G. (2015). Model based bootstrap methods for interval
+    censored data. *Computational Statistics & Data Analysis*, 81.
 
     Examples
     --------

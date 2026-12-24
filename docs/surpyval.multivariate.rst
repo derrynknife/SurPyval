@@ -91,6 +91,16 @@ with no copula family to choose (see "Joint survival without a copula" in
 .. autoclass:: surpyval.multivariate.nonparametric.dabrowska.BivariateNonParametric
    :members:
 
+The non-parametric maximum likelihood estimate, for pairs of which either
+lifetime may be exact, or left, right or interval censored (see "When the
+lifetimes are only seen at inspections" on the same page).
+
+.. autoclass:: surpyval.multivariate.nonparametric.bivariate_turnbull.BivariateTurnbull
+   :members:
+
+.. autoclass:: surpyval.multivariate.nonparametric.bivariate_turnbull.BivariateTurnbullModel
+   :members:
+
 Data
 ----
 
