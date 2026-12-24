@@ -144,6 +144,7 @@ RULES = {
     "occupancy": (0.0, 1.0, 0),
     # The expected time spent in a state since the start: grows with time
     "length_of_stay": (0.0, np.inf, 1),
+    "probability_of_reaching": (0.0, 1.0, 1),
     "mcf": (0.0, np.inf, 1),
     "iif": (0.0, np.inf, 0),
     "qf": (-np.inf, np.inf, 1),

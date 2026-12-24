@@ -1221,6 +1221,17 @@ def _search_discrete_time_causes(model, data):
     return [search.in_covariate_units(where, model.Z)]
 
 
+def _search_discrete_time_multistate(model, data):
+    """The discrete-time multi-state likelihood in every transition's
+    parameters: one discrete-time competing-risks likelihood for each
+    state left, each searched apart."""
+    return [
+        search
+        for sub in model.models.values()
+        for search in _search_discrete_time_causes(sub, data)
+    ]
+
+
 def _numerical(fun, x, n_obs):
     """A :class:`Search` of a likelihood written in plain numpy, by
     central differences (see :func:`_derivatives`)."""
@@ -1642,6 +1653,7 @@ SEARCHES: dict[str, Callable] = {
     "ProportionalOddsModel": _search_proportional_odds,
     "IntervalCoxPHModel": _search_interval_cox,
     "DiscreteTimeCompetingRisksModel": _search_discrete_time_causes,
+    "DiscreteTimeMultiState": _search_discrete_time_multistate,
     "DiscreteTimeRegressionModel": _search_discrete_time,
     "CoxNPMLEModel": _search_cox_npmle,
     "FineGrayModel": _search_fine_gray,

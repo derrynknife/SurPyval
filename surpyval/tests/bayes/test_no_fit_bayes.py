@@ -37,6 +37,7 @@ REFUSING = {
     "A joint model ": sp.WeibullJointAFT,
     "JointFrailty": sp.JointFrailty,
     "DiscreteTimeCompetingRisks": sp.DiscreteTimeCompetingRisks,
+    "DiscreteTimeMultiState": sp.DiscreteTimeMultiState,
     "DiscreteTimeRegression": sp.DiscreteTimeRegression,
     "A degradation path model": degradation.LinearPath,
     "A degradation path model ": degradation.SplinePath,

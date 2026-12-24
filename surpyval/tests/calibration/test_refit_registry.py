@@ -847,6 +847,33 @@ def _pcrr_inspected(case, truth, n):
     return draw
 
 
+# --- moves between states on a clock that counts -----------------------------
+def _state_paths(case, truth, n):
+    # The model's own sampler: n units' paths from count 0 to 12, a
+    # quarter of them at each of four covariate values, starting as the
+    # fixture's units do.
+    rows = np.array([[0.0], [0.25], [0.5], [1.0]])
+
+    def draw(rng):
+        d = truth.random(n // 4, rows, 12, 0, random_state=rng)
+        return {**d, "transitions": list(truth.transitions.transitions)}
+
+    return draw
+
+
+def _state_paths_curve(case, model, grid):
+    """The matrices of transition probabilities, at two covariate rows."""
+    order = [model.states.index(s) for s in case.events]
+    return np.concatenate(
+        [
+            model.transition_probabilities(grid, [z], 0)[:, order][
+                :, :, order
+            ].ravel()
+            for z in (0.0, 1.0)
+        ]
+    )
+
+
 def _pcr_params(model):
     return np.concatenate([model.models[k].params for k in model.causes])
 
@@ -1584,6 +1611,21 @@ PLANS["DiscreteTimeCompetingRisks"] = Plan(
 )
 PLANS["DiscreteTimeCompetingRisks[logit,constant]"] = Plan(
     _pcrr, 300, 60, params=lambda m: np.asarray(m.params, dtype=float)
+)
+for _name in ("", "[logit,log,reset]"):
+    PLANS["DiscreteTimeMultiState" + _name] = Plan(
+        _state_paths,
+        300,
+        60,
+        params=lambda m: np.asarray(m.params, dtype=float),
+        curve=_state_paths_curve,
+    )
+PLANS["DiscreteTimeMultiState[free]"] = Plan(
+    _state_paths,
+    300,
+    60,
+    params=lambda m: np.asarray(m.betas, dtype=float).ravel(),
+    curve=_state_paths_curve,
 )
 PLANS["ParametricCompetingRisks[interval]"] = Plan(
     _pcr_inspected, 300, 60, params=_pcr_params

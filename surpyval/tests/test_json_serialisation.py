@@ -623,6 +623,18 @@ def _build(name):
                 baseline="log",
             )
         ),
+        "discrete_time_multistate": lambda: (
+            surpyval.DiscreteTimeMultiState.fit(
+                [2, 6, 3, 4, 5, 7, 6],
+                None,
+                ["ill", "dead", "ill", None, "dead", None, "dead"],
+                ["up", "ill", "up", "ill", "up", "up", "up"],
+                [0, 2, 0, 3, 0, 0, 0],
+                [1, 1, 2, 2, 3, 4, 5],
+                baseline="log",
+                clock="reset",
+            )
+        ),
         "mcf": lambda: NonParametricCounting.fit(
             np.array([5.0, 12.0, 20.0, 8.0, 15.0, 25.0]),
             np.array([1, 1, 1, 2, 2, 2]),

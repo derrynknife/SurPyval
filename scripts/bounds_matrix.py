@@ -1280,6 +1280,7 @@ FAMILY = {
     "NeverOccurs": "parametric univariate",
     "Parametric": "parametric univariate",
     "DiscreteTimeCompetingRisksModel": "multistate / competing risks",
+    "DiscreteTimeMultiState": "multistate / competing risks",
     "DiscreteTimeRegressionModel": "regression",
     "DistributionalRegressionModel": "regression",
     "ExcessHazard": "regression",

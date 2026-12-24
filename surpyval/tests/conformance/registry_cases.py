@@ -96,6 +96,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     lfp_count_data,
     lfp_data,
     mixture_data,
+    ms_count_data,
     ms_data,
     ms_interval_data,
     ms_truncated_data,
@@ -4929,6 +4930,90 @@ def _relative():
     ]
 
 
+def _discrete_time_multistate():
+    """The discrete-time multi-state model: a constant baseline per
+    transition, a free one, and a log one on the reset clock with the
+    baseline-category logit."""
+    cls = ms.DiscreteTimeMultiState
+
+    def from_df(d, **own):
+        names = ("x", "e", "state", "tl", "n")
+        df = pd.DataFrame({name: d[name] for name in names})
+        df["z0"] = d["Z"][:, 0]
+        return cls.fit_from_df(
+            df,
+            "x",
+            "z0",
+            "e",
+            "state",
+            tl_col="tl",
+            n_col="n",
+            transitions=d["transitions"],
+            **own,
+        )
+
+    def from_data(d, **own):
+        data = sp.SurpyvalData(
+            d["x"], n=d["n"], tl=d["tl"], e=d["e"], s=d["state"], Z=d["Z"]
+        )
+        return cls.fit(data, transitions=d["transitions"], **own)
+
+    def starve(d, **own):
+        # Only units with the covariate at its highest, 1, move from the
+        # first state into the second: that move's coefficient runs to
+        # infinity, and the fit refuses.
+        a, b = d["transitions"][0]
+        gone = (d["Z"][:, 0] < 1) & (d["state"] == a) & (d["e"] == b)
+        return cls.fit(**{**d, "e": np.where(gone, None, d["e"])}, **own)
+
+    out = []
+    for name, own in (
+        ("DiscreteTimeMultiState", {"baseline": "constant"}),
+        ("DiscreteTimeMultiState[free]", {}),
+        (
+            "DiscreteTimeMultiState[logit,log,reset]",
+            {"link": "logit", "baseline": "log", "clock": "reset"},
+        ),
+    ):
+        out.append(
+            Case(
+                name=name,
+                fitters=("surpyval.multistate.DiscreteTimeMultiState",),
+                model_class="surpyval.multistate.DiscreteTimeMultiState",
+                interface=STATES_REGRESSION,
+                data=functools.partial(ms_count_data, name.endswith("[free]")),
+                fit=_fit(cls, **own),
+                functions=(),
+                event_functions=("occupancy",),
+                events=_MS_STATES,
+                x=X_MSR,
+                Z=Z_MS,
+                rows=("x", "Z", "e", "state", "tl", "n"),
+                times=("x", "tl"),
+                covariates="Z",
+                drops_missing_covariate=False,
+                paths={
+                    "fit_from_df": functools.partial(from_df, **own),
+                    "fit(data)": functools.partial(from_data, **own),
+                },
+                draw=lambda m, s: m.random(
+                    8, [[0.0], [1.0]], 6, 0, random_state=s
+                )["x"],
+                explicit_seed=True,
+                coefficients=lambda m: m.betas,
+                intercept=True,
+                continuous=False,
+                rtol=1e-6,
+                starve=functools.partial(starve, **own),
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            )
+        )
+    return out
+
+
 def _discrete_time_causes():
     """The discrete-time competing-risks regression: grouped proportional
     hazards with a free baseline per cause, and the baseline-category
@@ -5130,6 +5215,7 @@ CASES: list[Case] = (
     + _discrete_time()
     + _discrete_baselines()
     + _discrete_time_causes()
+    + _discrete_time_multistate()
 )
 
 # Fits whose optimum moves by more than 1e-4 (relative) when the data are
@@ -8082,6 +8168,45 @@ _DISCRETE_TIME_CAUSES_BOUNDS = (
     + _DISCRETE_TIME_CAUSES_BOUNDS
 )
 _OWN_BOUNDS["DiscreteTimeCompetingRisks"] = _DISCRETE_TIME_CAUSES_BOUNDS
+# The discrete-time multi-state model: the delta method, the likelihood
+# ratio and the case bootstrap on what follows from the matrices and on
+# each parameter (each likelihood-ratio search is over every transition's
+# parameters: at two counts, and in the slow run; the model's own tests
+# check these bounds in every run).
+_DISCRETE_TIME_STATES_BOUNDS = _multistate_bounds((None,)) + tuple(
+    Bound(
+        method,
+        point=point,
+        per_cause=True,
+        kwargs={"method": how, **(_BOOT if how == "bootstrap" else {})},
+        wald=how == "wald",
+        # (the counts spent in a state are not a probability)
+        in_range=method != "length_of_stay_cb",
+        rtol=1e-6 if how == "lr" else 1e-8,
+        label=f"{method}[{how}]",
+        query=(2.0, 3.0) if how == "lr" else (),
+        slow=how == "lr",
+    )
+    for method, point in (
+        ("cb", "occupancy"),
+        ("length_of_stay_cb", "length_of_stay"),
+        ("probability_of_reaching_cb", "probability_of_reaching"),
+    )
+    for how in ("wald", "lr", "bootstrap")
+    if (method, how) != ("cb", "wald")
+)
+_DISCRETE_TIME_STATES_BOUNDS += tuple(
+    b for b in _DISCRETE_TIME_BOUNDS if b.method == "param_cb"
+)
+_OWN_BOUNDS["DiscreteTimeMultiState"] = _DISCRETE_TIME_STATES_BOUNDS
+# (a free baseline has no bounds where a unit can be in a state on a count
+# with no unit at risk of leaving it, documented)
+_OWN_BOUNDS["DiscreteTimeMultiState[free]"] = tuple(
+    replace(b, nan_ok=b.kind != "param") for b in _DISCRETE_TIME_STATES_BOUNDS
+)
+_OWN_BOUNDS["DiscreteTimeMultiState[logit,log,reset]"] = (
+    _DISCRETE_TIME_STATES_BOUNDS
+)
 _OWN_BOUNDS["DiscreteTimeCompetingRisks[logit,constant]"] = (
     _DISCRETE_TIME_CAUSES_BOUNDS
 )
