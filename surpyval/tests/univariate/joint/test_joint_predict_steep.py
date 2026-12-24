@@ -2,9 +2,11 @@
 
 The survival then cuts the normal of an item's path parameters off, which
 the adaptive Gauss-Hermite grid follows slowly: a small chance of failure
-was up to 7% out, in silence. The references are one-dimensional integrals,
-by the trapezoid on 80,001 points: the fleets' markers are level but for
-spreads of 1e-9."""
+was up to 7% out, in silence. The first references are one-dimensional
+integrals, by the trapezoid on 80,001 points: the fleets' markers are level
+but for spreads of 1e-9. Where the slopes are spread too, and the edge at
+which the survival falls is curved, they are the trapezoid's in every
+varying parameter."""
 
 from __future__ import annotations
 
@@ -150,6 +152,97 @@ def test_a_strong_effect_with_four_varying_parameters(slope):
         -np.expm1(-_cumhaz(T, slope)) @ NORMAL,
         rtol=2e-5,
     )
+
+
+def _survival(ages, effect, beta, level, rise, dims, points):
+    """The survival to ``ages`` where the marker is ``level[0] + level[1]
+    z_1 + rise(z, s)`` at age ``s`` above its reference, and the hazard's
+    scale is 1,000: the trapezoid's in ``z_1`` and the ``dims`` other
+    normals ``z``. ``rise`` takes ``z_1`` too, as ``z[0]``."""
+    grid, step = np.linspace(-8.5, 8.5, points, retstep=True)
+    weight = np.exp(-(grid**2) / 2) * step / np.sqrt(2 * np.pi)
+    z = np.meshgrid(*([grid] * (dims + 1)), indexing="ij", sparse=True)
+    w = functools.reduce(np.multiply.outer, [weight] * (dims + 1))
+    x, gauss = np.polynomial.legendre.leggauss(12)
+    out = []
+    for age in ages:
+        # (closer at the first ages: a hazard that falls is all there)
+        ends = age * np.concatenate([[0.0], 0.5 ** np.arange(9.0)[::-1]])
+        ends = np.union1d(ends, age * np.linspace(0.5, 1.0, 5))
+        half = np.diff(ends)[:, None] / 2
+        s = (ends[:-1, None] + half * (x + 1)).ravel()
+        H = 0.0
+        for at, share in zip(s, (half * gauss).ravel()):
+            log_h = effect * (level[0] + level[1] * z[0] + rise(z, at))
+            H = H + share * beta / 1000.0 * (at / 1000.0) ** (
+                beta - 1
+            ) * np.exp(np.minimum(log_h, 600.0))
+        out.append(np.sum(w * np.exp(-H)))
+    return np.array(out)
+
+
+@pytest.mark.parametrize(
+    "effect, corr, slope, beta",
+    [
+        # high items fail and so do those that climb: the edge is bent, and
+        # with one slope for all of it 0.3157 was given for 0.3094 at 700
+        (-6.8, -0.7, 0.0027, 1.1),
+        (6.8, -0.7, 0.0027, 1.1),
+        (-15.0, 0.9, 0.001, 1.5),
+        (4.0, -0.95, -0.001, 2.0),
+    ],
+)
+def test_a_curved_edge_is_followed_to_late_ages(effect, corr, slope, beta):
+    fit = _fit("WeibullJointPH")
+    level, sd, sd_b = (0.2, 0.54), 0.54, 0.0019
+    values = dict(zip(fit.parameter_names, np.zeros(len(fit.params))))
+    values.update(a=fit.marker_reference + level[0], sd_a=sd)
+    values.update(b=slope, sd_b=sd_b, corr_a_b=corr, sd_noise=0.3)
+    values.update(alpha=1000.0, beta=beta, marker_effect=effect)
+    model = fit.with_params([values[n] for n in fit.parameter_names])
+    ages = np.array([100.0, 700.0, 1500.0])
+    own = np.sqrt(1 - corr**2)
+
+    def rise(z, s):
+        return (slope + sd_b * (corr * z[0] + own * z[1])) * s
+
+    survives = _survival(ages, effect, beta, level, rise, 1, 601)
+    np.testing.assert_allclose(
+        no_warnings(model.sf, ages, Z=[0.0]), survives, rtol=1e-4
+    )
+    np.testing.assert_allclose(
+        model.ff(ages, Z=[0.0]), 1 - survives, rtol=1e-4
+    )
+
+
+@pytest.mark.parametrize("effect", [-8.0, 6.0])
+def test_a_curved_edge_with_three_varying_parameters(effect):
+    model = _model_at("diagonal", {})
+    sds = 0.4, 5e-4, 3e-7
+    values = dict(zip(model.parameter_names, model.params))
+    values.update(a=model.marker_reference, b=5e-4, c=-6e-7)
+    values.update(zip(("sd_a", "sd_b", "sd_c"), sds))
+    values.update(alpha=1000.0, beta=2.0, marker_effect=effect)
+    model.params = np.array([values[n] for n in model.parameter_names])
+
+    def rise(z, s):
+        return (5e-4 + sds[1] * z[1]) * s + (-6e-7 + sds[2] * z[2]) * s**2
+
+    survives = _survival(T[1:], effect, 2.0, (0.0, sds[0]), rise, 2, 101)
+    np.testing.assert_allclose(
+        no_warnings(model.sf, T[1:]), survives, rtol=1e-4
+    )
+
+
+def test_an_integral_that_does_not_settle_says_so(monkeypatch):
+    # (no case is known that does not: so a tolerance none can meet)
+    monkeypatch.setattr(_predict_nodes, "SETTLED", 1e-30)
+    monkeypatch.setattr(_predict_nodes, "ROUGH", 1e-30)
+    monkeypatch.setattr(_predict_nodes, "HALVINGS", 2)
+    model = _level("WeibullJointPH", 3.0)
+    with pytest.warns(UserWarning, match="did not settle") as caught:
+        model.ff([500.0], Z=[0.0])
+    assert len(caught) == 1 and caught[0].filename == __file__
 
 
 def test_ages_far_past_any_life():

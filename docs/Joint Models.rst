@@ -175,10 +175,14 @@ saved before the choice existed reads as ``"grid"``.
 Where the marker acts strongly, a grid is slow to follow an item's survival,
 which falls from 1 to 0 over a small part of the items' spread. So where the
 log of the cumulative hazard changes by more than about 1 per standard
-deviation of the item's parameters, a prediction's points are placed along
-the direction it changes in, close together where the survival falls.
-Predictions with one to four varying parameters were within 0.002% of
-brute-force integrals.
+deviation of the item's parameters, a prediction's points are placed on
+lines in the direction it changes in, close together where the survival
+falls on each, with more lines until the average settles. On 236 random
+models with two varying parameters (effects of 1 to 20 times a fitted one,
+of either sign, correlations up to 0.95, five ages from 20 to 1,500 days)
+the chances of failure and of survival were within 0.05% of
+brute-force integrals. A prediction whose average does not settle warns that
+it may be more than 0.1% out.
 
 .. code:: python
 
