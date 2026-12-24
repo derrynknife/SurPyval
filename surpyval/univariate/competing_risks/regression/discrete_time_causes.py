@@ -45,22 +45,20 @@ from surpyval.serialisation import (
     Field,
     declared_to_dict,
 )
-from surpyval.univariate.binomial_regression import (
-    _BOUNDS,
-    _MAX_ITER,
-    _pick,
-)
 from surpyval.univariate.competing_risks.labels import (
     label_mask,
     ordered_labels,
 )
-from surpyval.univariate.discrete_time_regression import (
-    _CB_METHODS,
-    _CORNERS,
+from surpyval.univariate.discrete_time_parts import (
     BASELINES,
+    BOUND_SIDES,
+    CB_METHODS,
+    CORNERS,
+    MAX_ITER,
     CountModelMixin,
-    _as_rows,
-    _covariates,
+    as_count_rows,
+    count_covariates,
+    pick_side,
     profile_ends,
 )
 from surpyval.univariate.discrete_time_tvc import UNIT_IDS, unit_rows
@@ -880,9 +878,11 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
             raise ValueError(
                 f"on must be one of {_ON} (or 'R', 'F'), got {on!r}."
             )
-        if bound not in _BOUNDS:
-            raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        method = check_bound_method(self, name, method, _CB_METHODS)
+        if bound not in BOUND_SIDES:
+            raise ValueError(
+                f"bound must be one of {BOUND_SIDES}, got {bound!r}."
+            )
+        method = check_bound_method(self, name, method, CB_METHODS)
         warn_past_tested(alpha_ci, method, depth=1)
         if on == "cif":
             validate_cif_event(event)
@@ -961,7 +961,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
             )
         with np.errstate(over="ignore"):
             lo, hi = target.back(lo), target.back(hi)
-        return _pick((hi, lo) if target.falls else (lo, hi), bound)
+        return pick_side((hi, lo) if target.falls else (lo, hi), bound)
 
     def _functional(
         self, path: Path, target: _Target, hessian: bool = True
@@ -1004,7 +1004,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
                 if not ends:
                     return []
                 far = np.where(np.isfinite(reach), side * reach, -np.inf)
-                best = np.argsort(-far, kind="stable")[:_CORNERS]
+                best = np.argsort(-far, kind="stable")[:CORNERS]
                 return [ends[r] for r in best if np.isfinite(far[r])]
 
             return profile_ends(
@@ -1101,9 +1101,11 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
 
         r = self._parameter(name)
         check_alpha_ci(alpha_ci)
-        if bound not in _BOUNDS:
-            raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        method = check_bound_method(self, "param_cb", method, _CB_METHODS)
+        if bound not in BOUND_SIDES:
+            raise ValueError(
+                f"bound must be one of {BOUND_SIDES}, got {bound!r}."
+            )
+        method = check_bound_method(self, "param_cb", method, CB_METHODS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             alpha_ci, bound = signed_side(alpha_ci, bound)
@@ -1152,7 +1154,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
                 and not (self.baseline == "log" and own == 1),
             )
             lo, hi = float(ends[0][0]), float(ends[1][0])
-        return _pick((np.float64(lo), np.float64(hi)), bound)
+        return pick_side((np.float64(lo), np.float64(hi)), bound)
 
     def _parameter(self, name: str | int) -> int:
         """The index of the parameter ``name``."""
@@ -1490,7 +1492,7 @@ def _fitted(
     if reached != "verified":
         raise ValueError(
             "The discrete-time competing-risks regression did not converge "
-            f"in {_MAX_ITER} Fisher scoring steps. Check the covariates for "
+            f"in {MAX_ITER} Fisher scoring steps. Check the covariates for "
             "values far from the rest, or rescale them."
         )
     b = d.T() @ bs
@@ -1684,9 +1686,9 @@ class DiscreteTimeCompetingRisks_:
             )
         _refuse_forms(x, c, tr)
         e_, flags = resolve_cr_censoring(e, c, x)
-        x_, c_, n_, tl_ = _as_rows(x, flags, n, tl, None)
+        x_, c_, n_, tl_ = as_count_rows(x, flags, n, tl, None)
         e_ = check_c_and_e(c_, e_)
-        Zarr, names = _covariates(Z, x_.size)
+        Zarr, names = count_covariates(Z, x_.size)
         keep = n_ > 0
         if Zarr.shape[1]:
             from surpyval.utils.covariates import finite_covariate_mask

@@ -35,18 +35,16 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.binomial_regression import (
-    _DECREMENT,
-    _MAX_ITER,
-    _pieces,
-    _row_log_likelihood,
-)
-from surpyval.univariate.discrete_time_regression import (
-    _d2H,
-    _dH,
-    _dot,
-    _H_terms,
-    _person_period,
+from surpyval.univariate.discrete_time_parts import (
+    DECREMENT,
+    MAX_ITER,
+    hazard_curvature,
+    hazard_slope,
+    hazard_terms,
+    link_pieces,
+    person_period,
+    row_log_likelihood,
+    row_products,
 )
 
 __all__: list[str] = []
@@ -114,7 +112,7 @@ class Design:
     ) -> None:
         self.baseline = baseline
         self.C = causes
-        idx, k, failed = _person_period(x, np.where(cause < 0, 1, 0), n, tl)
+        idx, k, failed = person_period(x, np.where(cause < 0, 1, 0), n, tl)
         keys = np.column_stack([k, Z[idx]])
         if keys.shape[0]:
             uniq, inv = np.unique(keys, axis=0, return_inverse=True)
@@ -357,7 +355,7 @@ class Design:
         u, _ = split(eta)
         with np.errstate(invalid="ignore"):
             shares = np.where(self.Y > 0, self.Y * (eta - u[:, None]), 0.0)
-        whole = _row_log_likelihood(self.y, self.m, link, u)
+        whole = row_log_likelihood(self.y, self.m, link, u)
         return float(np.sum(shares) + np.sum(whole[~self.sure]))
 
     def fisher(
@@ -365,7 +363,7 @@ class Design:
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The score and the Fisher (expected) information."""
         u, share = split(self._eta(bs))
-        log_p, _, ratio, weight = _pieces(link, u)
+        log_p, _, ratio, weight = link_pieces(link, u)
         p = np.where(self.sure, 1.0, np.exp(log_p))
         s = np.where(self.sure, 0.0, ratio * (self.y - self.m * p))
         W = np.where(self.sure, 0.0, self.m * weight)
@@ -463,13 +461,13 @@ class Design:
             return bs, "verified"
         ll = self.log_likelihood(bs, link)
         settled = False
-        for _ in range(_MAX_ITER):
+        for _ in range(MAX_ITER):
             score, info = self.fisher(bs, link)
             step = _solve(info, score)
             rise = float(score @ step)
             if not np.isfinite(rise):
                 break
-            if rise < _DECREMENT:
+            if rise < DECREMENT:
                 # (from this close the last step squares the error left)
                 bs = bs + step
                 settled = True
@@ -547,7 +545,7 @@ class Fit:
             q = d.q[j]
             if d.failures[j] == 0:
                 continue
-            value = _dot(zs[:, d.kept[j]], b[q:])
+            value = row_products(zs[:, d.kept[j]], b[q:])
             if d.baseline == "free":
                 col = d.col[d._index(k), j]
                 value = value + np.where(col >= 0, np.r_[b[:q], 0.0][col], 0.0)
@@ -568,7 +566,7 @@ class Fit:
         u, share = split(self.eta(path.k, path.zs))
         with np.errstate(invalid="ignore"):
             H = np.where(u == -np.inf, 0.0, path.times)
-            H = H * _H_terms(self.link, u)
+            H = H * hazard_terms(self.link, u)
         H = np.where(self.d.sure_at(path.k), np.inf, H)
         return u, H, -np.expm1(-H), share
 
@@ -700,8 +698,8 @@ class Fit:
         # A step that no unit survives (or has no hazard) is at its limit.
         moves = np.isfinite(u) & (H < (_GONE if cause is not None else np.inf))
         v = np.where(moves, u, 0.0)
-        h1 = np.where(moves, path.times * _dH(self.link, v), 0.0)
-        h2 = np.where(moves, path.times * _d2H(self.link, v), 0.0)
+        h1 = np.where(moves, path.times * hazard_slope(self.link, v), 0.0)
+        h2 = np.where(moves, path.times * hazard_curvature(self.link, v), 0.0)
         qD = np.einsum("jl,jlp->jp", q, D)
         dH = h1[:, None] * qD
         flat = D.reshape(-1, P)
