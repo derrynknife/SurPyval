@@ -413,12 +413,20 @@ def _old_required_schema(model_dict):
             and d.get("strata") is not None
         )
 
-    # Schema 7 (v0.33), which takes precedence over every other rule: a
+    # Schema 7 (v0.33), which takes precedence over the rules below: a
     # panel multi-state model with misclassified states.
     def schema_7(d):
         return d.get("misclassification") is not None and d.get("model") in (
             "PanelMultiState",
             "PanelMultiStateRegression",
+        )
+
+    # Schema 8 (v0.36): the same with covariates on its misclassification
+    # or initial probabilities.
+    def schema_8(d):
+        return schema_7(d) and (
+            d.get("misclassification_covariates") is not None
+            or d.get("initial_covariates") is not None
         )
 
     # Schema 6 (v0.30), which takes precedence over the rules below: a
@@ -451,6 +459,8 @@ def _old_required_schema(model_dict):
             or d.get("causes") is not None
         )
 
+    if walk(model_dict, schema_8):
+        return 8
     if walk(model_dict, schema_7):
         return 7
     if walk(model_dict, schema_6):
