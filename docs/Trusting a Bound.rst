@@ -451,6 +451,14 @@ it can matter, unless its entry says otherwise:
   and on a base model of your own. Every such bound says that it may. An upper
   bound on the expected events is then often a large number where there is no
   limit. Compare it with ``method="parametric_bootstrap"`` (#1922).
+- *InflectionS on right-truncated data.* The bounds of any other
+  ``InflectionS`` fit are worked out over the whole of its likelihood-ratio
+  region, which is often long, curved and open. With right truncation the best
+  ``a`` has no closed form, and they come from the same search as other models',
+  which can stop short in such a region: on data with no truncation by up to a
+  third, and by a quarter with no warning. With several systems, compare them
+  with ``method="bootstrap"``; one system's right-truncated data have no
+  bootstrap (#2043).
 - *A distribution with an offset, at a level whose likelihood-ratio region
   reaches the first failure.* The likelihood is unbounded there, and a bound on
   a parameter can stop short of the region. Every one that is a number, and not
