@@ -73,7 +73,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A class of its own, not `e=` on `WeibullFrailty`. One gamma frailty per group (`groups=`) acts on every cause's hazard; each cause has its own baseline and coefficients. | proposed | A `FrailtyModel` is one baseline and one life. | done, to be confirmed |
 | Predictions are marginal unless `group=` or `frailty=` is given. One cause's net survival is not offered, and a fitted group's own curve has no bound. | proposed | The marginal incidence is not one built from the causes as if independent. | done, to be confirmed |
 | With `entry_selects="groups"` and a late entry in every group the likelihood levels off as the hazards grow; `cb(method="lr")` then says the region has no end. | proposed | A finite bound there would be wrong. | done |
-| `groups=` beside a `SurpyvalData` is read in the order its rows were given. | proposed | It was read in the data's sorted order, so a parametric frailty fit silently took other rows' groups (v0.34 and before). | done |
+| `groups=` beside a `SurpyvalData` is read in the order its rows were given. | proposed | With no covariates it was read in the data's sorted order, so `WeibullFrailty`, the other parametric frailties and `CoxFrailty` silently took other rows' groups (seen in v0.34). | done |
 
 ### Copulas with covariates: `CopulaRegression` (24 Dec 2026)
 
