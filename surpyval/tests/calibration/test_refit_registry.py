@@ -2223,6 +2223,10 @@ EXCLUDED: dict[str, str] = {
         "with known margins and checks the coverage of the bounds on the "
         "joint survival against the copula's closed form",
     ),
+    "BivariateTurnbull": "no simulation from the model: the estimate is "
+    "masses on rectangles, with no place in them, and has no random(). "
+    "multivariate/test_bivariate_turnbull.py draws inspected pairs from a "
+    "copula and checks the estimate against the copula's joint survival",
     "WeibullJointPH[markers]": "a lifetime with readings of two markers "
     "along it, which a model draw does not give: recovery of fleets "
     "simulated with two markers is in "

@@ -249,6 +249,10 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
         "surpyval.multivariate.nonparametric.dabrowska",
         "BivariateNonParametric",
     ),
+    "bivariate-turnbull": (
+        "surpyval.multivariate.nonparametric.bivariate_turnbull",
+        "BivariateTurnbullModel",
+    ),
 }
 
 

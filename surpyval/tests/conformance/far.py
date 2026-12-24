@@ -86,6 +86,11 @@ NOT_REACHED = {
     ),
     "CompetingRisks": _MASSES.format("interval-censored times"),
     "NonParametric": _MASSES.format("Turnbull"),
+    "BivariateTurnbullModel": (
+        "a non-parametric maximum-likelihood estimate over masses on "
+        "rectangles, a concave function with no far parameter: "
+        "test_maximum checks its Karush-Kuhn-Tucker conditions"
+    ),
     "DegradationModel": (
         "each unit's path is fitted by least squares, and the life "
         "distribution to the crossing times (a univariate fit)"

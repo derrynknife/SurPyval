@@ -3049,6 +3049,44 @@ def _dabrowska():
     ]
 
 
+def _bivariate_turnbull_data():
+    # The copula fixture's pairs seen at inspections, 3 and 1 apart, in
+    # three groups of units a quarter of that out of step: left, interval
+    # and right censored (the inspections stop at 13 and 7)
+    d = copula_data()
+    gap = np.array([3.0, 1.0])
+    step = (np.arange(20) % 3)[:, None] * gap / 4
+    xl = np.floor((d["x"] + step) / gap) * gap - step
+    xr, xl = xl + gap, np.maximum(xl, 0.0)
+    c = np.full(xl.shape, 2)
+    c[xl == 0] = -1
+    c[d["x"] > np.array([13.0, 7.0])] = 1
+    out = {**d, "x": np.where(c == -1, xr, xl), "c": c, "xl": xl, "xr": xr}
+    # (a right-censored unit second: the checks that spoil row 1's time need
+    # one whose x is read, which an interval-censored row's is not)
+    order = np.r_[0, 19, 1:19]
+    return {key: value[order] for key, value in out.items()}
+
+
+def _bivariate_turnbull():
+    return [
+        Case(
+            name="BivariateTurnbull",
+            fitters=("surpyval.multivariate.BivariateTurnbull",),
+            model_class="surpyval.multivariate.BivariateTurnbullModel",
+            interface=BIVARIATE,
+            data=_bivariate_turnbull_data,
+            fit=lambda d: mv.BivariateTurnbull.fit(**d),
+            functions=("sf", "ff", "cdf"),
+            x=X_COP,
+            rows=("x", "c", "n", "xl", "xr"),
+            times=("x", "xl", "xr"),
+            rtol=1e-8,
+            starve=lambda d: mv.BivariateTurnbull.fit(**d, max_iter=1),
+        )
+    ]
+
+
 # Copulas of more than two series: (case name, family, structure; None for
 # the exchangeable Archimedean families, which have one)
 _COPULAS_ND = (
@@ -5270,6 +5308,7 @@ CASES: list[Case] = (
     + _copula_regressions()
     + _copulas_nd()
     + _dabrowska()
+    + _bivariate_turnbull()
     + _vines()
     + _joint()
     + _joint_markers()
@@ -5572,6 +5611,14 @@ def _df_paths():
             estimator=e,
             common_censoring=e == "lin-ying",
         )
+    paths["BivariateTurnbull"] = lambda d: mv.BivariateTurnbull.fit_from_df(
+        _frame(d, ("x", "c", "n", "xl", "xr"))[0],
+        x_cols=["x0", "x1"],
+        c_cols=["c0", "c1"],
+        n_col="n",
+        xl_cols=["xl0", "xl1"],
+        xr_cols=["xr0", "xr1"],
+    )
     paths.update(_bayes_cr_ms_df_paths())
     # (its fixture has no counts: the rows alone)
     paths["ClaytonCopula[margins=KaplanMeier]"] = lambda d: (
@@ -7026,6 +7073,9 @@ def _bounds(case):
             Bound("cb", on=("ff",), label="cb[ff]"),
         )
         + _BIVARIATE_NP_BOOT,
+        # The case bootstrap alone (no standard error, and no critical
+        # value for a likelihood ratio)
+        "BivariateTurnbullModel": _BIVARIATE_NP_BOOT[:2],
         # The Prentice-Cai and Lin-Ying estimates: the bootstrap (their
         # default) and the Wald bound from their influence functions
         **{
