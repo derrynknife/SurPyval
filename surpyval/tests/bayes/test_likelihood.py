@@ -172,3 +172,71 @@ def test_shape_and_names():
 def test_discrete_is_refused():
     with pytest.raises(ValueError, match="discrete"):
         log_likelihood_fn(sp.Poisson, [1, 2, 3])
+
+
+def _exact_weibull_window(xl, xr, alpha, beta, p, f0):
+    """``log P(xl < T <= xr)`` of a Weibull with a limited share ``p`` and a
+    mass ``f0`` at 0, in 400 digits."""
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(400):
+        p, f0 = mpmath.mpf(p), mpmath.mpf(f0)
+
+        def cdf(t):
+            F = -mpmath.expm1(-((mpmath.mpf(t) / alpha) ** beta))
+            return f0 + (p - f0) * F
+
+        upper = cdf(xr) if np.isfinite(xr) else mpmath.mpf(1)
+        lower = cdf(xl) if np.isfinite(xl) and xl > 0 else mpmath.mpf(0)
+        return float(mpmath.log(upper - lower))
+
+
+#: (window, what a difference of the two CDFs gives there)
+FAR = [
+    ((3.1, 4.0), "a few digits lost, or most"),
+    ((5.0, 5.5), "nothing left: log 0"),
+    ((8.0, 9.0), "nothing left: log 0"),
+    ((0.001, 0.0011), "digits lost against the mass at 0"),
+    ((1e-60, 2e-60), "nothing left with a mass at 0"),
+    ((-np.inf, 1e-120), "underflow"),
+    ((3.5, np.inf), "digits lost where every unit can fail"),
+    ((7.0, np.inf), "nothing left where every unit can fail"),
+    ((0.5, 1.5), "an ordinary window"),
+]
+
+
+@pytest.mark.parametrize("window", [w for w, _ in FAR])
+@pytest.mark.parametrize("p, f0", [(0.7, 0.0), (1.0, 0.2), (0.7, 0.2)])
+def test_a_window_far_in_a_tail_keeps_its_digits(window, p, f0):
+    # with a limited share or zero inflation, in each of the three places:
+    # the call, the rows, and the sampler's likelihood with its gradient
+    from autograd import grad
+
+    from surpyval.bayes._lean import LeanLikelihood
+
+    xl, xr = window
+    form = dict(lfp=p < 1, zi=f0 > 0)
+    theta = np.array([1.0, 2.0] + [p] * (p < 1) + [f0] * (f0 > 0))
+    want = _exact_weibull_window(xl, xr, 1.0, 2.0, p, f0)
+    # the window as a row's truncation: minus its log, beside the density
+    inside = xl * 1.05 if np.isfinite(xl) else 0.5 * xr
+    data = sp.SurpyvalData(x=[inside], tl=xl, tr=xr)
+    bare = sp.SurpyvalData(x=[inside])
+    ll = log_likelihood_fn(sp.Weibull, data, **form)
+    plain = log_likelihood_fn(sp.Weibull, bare, **form)
+    got = [
+        plain(theta) - ll(theta),
+        (plain.pointwise(theta) - ll.pointwise(theta)).item(),
+    ]
+    lean = LeanLikelihood(sp.Weibull, data, False, *form.values())
+    lean_bare = LeanLikelihood(sp.Weibull, bare, False, *form.values())
+    got.append(float(lean_bare(theta) - lean(theta)))
+    np.testing.assert_allclose(got, want, rtol=2e-9, atol=1e-9)
+    # the sampler's gradient in alpha, against exact differences
+    h = 1e-6
+    slope = (
+        _exact_weibull_window(xl, xr, 1.0 + h, 2.0, p, f0)
+        - _exact_weibull_window(xl, xr, 1.0 - h, 2.0, p, f0)
+    ) / (2 * h)
+    g = grad(lean_bare)(theta) - grad(lean)(theta)
+    assert np.all(np.isfinite(g))
+    np.testing.assert_allclose(g[0], slope, rtol=1e-6, atol=1e-6)

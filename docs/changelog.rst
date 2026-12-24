@@ -210,6 +210,17 @@ v0.35 (unreleased)
   offset of 0 or more, or without zero inflation, give what they gave; a fit
   with both ``offset=True`` and ``zi=True`` and censored times before 0 can
   move at any offset, its ``f0`` most (0.108 to 0.135, for example).
+- **``PH``, ``PO``, ``AH`` and ``AFT`` regressions and ``Frailty`` refuse a
+  discrete baseline (#2236)** (``Geometric``, ``DiscreteWeibull``,
+  ``Discretize(...)``). They fitted the likelihood of a continuous life to
+  counts, with no warning, so the estimates could be wrong (they were for every
+  count given as an exact time). Use ``DiscreteTimeRegression``, or the
+  matching continuous baseline with each failure at count ``k`` given as the
+  interval from ``k - 1`` to ``k``; the error says which. A saved fit of this
+  kind is refused on loading.
+- **The first likelihood-ratio bound on an ``ExpoWeibull`` is faster where the
+  longest life is censored (#2043),** by up to 7 seconds on the samples tried.
+  The bounds are the same.
 
 **Fixed.**
 
@@ -1142,6 +1153,41 @@ v0.35 (unreleased)
   from the data (#2043).** With ``lfp=True`` or ``zi=True`` it could read there
   as better than the fit's, or as infinite, and a likelihood-ratio bound could
   be infinite where it has an end.
+- **A joint model's bound on a spread is no longer short where a correlation is
+  held at -1 or 1 (#2043).** Where the data say little of the correlation, the
+  likelihood-ratio ``param_cb`` of ``sd_<name>`` kept it there, and could stop
+  well short with no warning: on 9 of 63 such fits simulated, by up to 55%. It
+  now lets the correlation move, as does ``cb(method="lr")``, which could fail
+  on such a fit.
+- **A distribution's function of a plain Python number no longer stops with an
+  ``OverflowError`` (#2043).** ``Weibull.sf(1000, 1, 110)`` is 0, and the
+  likelihood-ratio bound on the mean residual life of a truncated ``Rayleigh``
+  is infinite where the data set no limit. A number given as a Python number
+  always gets a ``numpy.float64`` back; some families gave a ``float``, or an
+  array without dimensions.
+- **Bayesian fits with a limited share (``lfp``) or zero inflation (``zi``) to
+  truncated or interval-censored data keep the digits of a window far in a tail
+  (#2043).** There its likelihood had lost digits, or was infinite. It concerns
+  parameter values far from the data; ordinary fits do not change.
+- **Limited-failure and zero-inflated models (``lfp=True``, ``zi=True``) on
+  truncated data: the likelihood is no longer infinite far from the data
+  (#2043).** A likelihood-ratio bound could be much too wide, a good fit could
+  be said to have no finite maximum, and the bounds could take many times
+  longer.
+- **A vine is no longer called "verified" below its maximum with a pair at
+  independence (#2043).** Whether it was depended on the processor: in one
+  example the log-likelihood was 0.24 too low.
+- **On truncated data, a likelihood-ratio bound on a function of a regression
+  that is 0 or infinite says when it is not confirmed (#2043):** where the
+  likelihood was not followed far enough to show that there is no end, or where
+  it lost its digits on the way. Some of these were wrong with no warning: a
+  lower bound of 0 where the end is near 1e-7. The bounds themselves do not
+  change.
+- **The upper likelihood-ratio bound on the ``sigma`` of a ``LogNormal`` with
+  an offset, fitted to left-truncated lives, could be a number where there is
+  none (#2043).** Where a power law fits the lives nearly as well, ``sigma``
+  can grow without end: the bound is infinite now, with a warning. On one
+  sample the 80% bound was 1.221, with no warning.
 
 v0.34 (22 December 2026)
 ------------------------
