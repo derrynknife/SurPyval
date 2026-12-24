@@ -387,8 +387,38 @@ def test_ordinary_predictions_are_on_the_grid_as_they_were(name, monkeypatch):
 
     monkeypatch.setattr(_predict_nodes, "_steep", refuse)
     monkeypatch.setattr(_predict_nodes.copy, "copy", refuse)
-    chance = no_warnings(_fit(name).ff, [15.0, 365.0, 730.0], Z=[1.0])
+    chance = no_warnings(_fit(name).ff, [15.0, 365.0, 730.0, 1500.0], Z=[1.0])
     assert np.all(np.diff(chance) > 0)
+
+
+def test_the_ages_are_worked_through_in_parts(monkeypatch):
+    # (so that the memory they take is bounded) ... to the same numbers
+    from surpyval.univariate.joint import joint_model
+
+    prediction = _level("WeibullJointPH", 3.0).predict(Z=[0.0])
+    causes = _fit("WeibullJointPH[causes]").predict(Z=[1.0])
+    ages = np.linspace(50.0, 1200.0, 12)
+    asked = [
+        lambda: prediction.sf(ages),
+        lambda: prediction.hf(ages),
+        lambda: causes.cif(ages, mode=causes.modes[0]),
+    ]
+    at_once = [each() for each in asked]
+    sizes = []
+    known = _predict_nodes.in_parts
+
+    def watched(nodes, model, n):
+        parts = known(nodes, model, n)
+        sizes.append(len(parts))
+        return parts
+
+    monkeypatch.setattr(_predict_nodes, "in_parts", watched)
+    monkeypatch.setattr(joint_model, "in_parts", watched)
+    monkeypatch.setattr(_predict_nodes, "PART", 1000)
+    for each, before in zip(asked, at_once):
+        sizes.clear()
+        np.testing.assert_allclose(each(), before, rtol=1e-12)
+        assert max(sizes) > 1
 
 
 def test_a_rough_laplace_prediction_says_so():

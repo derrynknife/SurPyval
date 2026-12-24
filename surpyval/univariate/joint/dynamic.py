@@ -24,8 +24,8 @@ if TYPE_CHECKING:  # pragma: no cover
 #: The ages ``qf`` first looks at: the age now plus these multiples of
 #: the model's ``alpha``, then refined by safeguarded Newton steps.
 _GRID = np.logspace(-6.0, 3.0, 91)
-#: How many of them are up to the scale.
-_NEAR = 61
+#: The place of the scale itself.
+_SCALE = 60
 #: Newton steps of ``qf``, and the log-survival they stop within
 #: (relative, with a floor at the survival's own rounding).
 _STEPS = 30
@@ -257,27 +257,35 @@ class DynamicPrediction:
         u = self.age
         alpha = self.model._scale()
         grid = u + alpha * _GRID
-        # (a decade at a time past the scale, as far as is needed: at the
-        # ages far past any life the integrals take the longest)
-        log_sf = self._log_sf_hf(grid[:_NEAR])[0]
-        lowest = np.min(target)
-        if log_sf[-1] > lowest:
-            # (a target the survival never falls to asks for no more)
-            last = self._log_sf_hf(grid[-1:])[0]
-            lowest = np.min(target[target >= last], initial=0.0)
-        for first in range(_NEAR, grid.size, 10):
-            if log_sf[-1] <= lowest:
+        # the first grid age at or below each target, by halving: from the
+        # scale, and only past it from the last age, as the integrals there
+        # take the longest
+        known = {-1: 0.0}
+        k_lo = np.full(target.size, -1)
+        k_hi = np.full(target.size, grid.size)
+        never = np.zeros(target.size, dtype=bool)
+        ask = np.full(target.size, _SCALE)
+        while True:
+            open_ = (k_hi - k_lo > 1) & ~never
+            if not open_.any():
                 break
-            more = self._log_sf_hf(grid[first : first + 10])[0]
-            log_sf = np.concatenate([log_sf, more])
-        # the first grid age at or below each target
-        below = log_sf[None, :] <= target[:, None]
-        never = ~below.any(axis=1)
-        k = np.argmax(below, axis=1)
-        hi = grid[k]
-        lo = np.where(k > 0, grid[np.maximum(k - 1, 0)], u)
-        f_lo = np.where(k > 0, log_sf[np.maximum(k - 1, 0)], 0.0)
-        f_hi = log_sf[k]
+            new = np.setdiff1d(ask[open_], list(known))
+            if new.size:
+                known.update(zip(new.tolist(), self._log_sf_hf(grid[new])[0]))
+            value = np.array([known[int(j)] for j in ask])
+            below = value <= target
+            never |= open_ & ~below & (ask == grid.size - 1)
+            k_hi = np.where(open_ & below, ask, k_hi)
+            k_lo = np.where(open_ & ~below, ask, k_lo)
+            ask = np.where(
+                k_hi == grid.size, grid.size - 1, (k_lo + k_hi) // 2
+            )
+        k_hi = np.where(never, grid.size - 1, k_hi)
+        hi = grid[k_hi]
+        lo = np.where(k_lo >= 0, grid[k_lo], u)
+        f_lo, f_hi = (
+            np.array([known[int(j)] for j in k]) for k in (k_lo, k_hi)
+        )
         # a start between them, by linear interpolation of log sf
         with np.errstate(all="ignore"):
             frac = (f_lo - target) / (f_lo - f_hi)

@@ -54,7 +54,6 @@ from ._likelihood import (
     check_random_effects,
     check_weight,
     log1mexp,
-    log_integrals,
     log_integrand,
     scatter,
 )
@@ -66,7 +65,7 @@ from ._multi import (
     weight_to_dict,
     weight_words,
 )
-from ._predict_nodes import in_parts, placed
+from ._predict_nodes import in_parts, integrals, placed
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -2785,12 +2784,16 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         kept = self._kept
         zc = (z[kept] - self._zbar).reshape(1, -1)
         times = np.concatenate([[u], np.asarray(x, dtype=float)])
+        M = times.size
         many = self._item_arrays(times, zc, ages, values)
         model = self._likelihood_model()
         theta = self._theta()
         with np.errstate(all="ignore"):
             model, nodes = placed(theta, model, many, times)
-            log_I, log_J = in_parts(theta, model, many, nodes, times)
+            log_I, log_J = (
+                integrals(theta, model, many, nodes, times, np.full(M, d))
+                for d in (0.0, 1.0)
+            )
             # (an age the item cannot survive to: log sf -inf, and its
             # hazard there not defined, nan)
             return log_I[1:] - log_I[0], (log_J - log_I)[1:]
@@ -2930,9 +2933,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
 
         def f(params: Any) -> Any:
             th = internal_theta(params, model.layout, self._refs)
-            log_I = log_integrals(
-                th, model, many, nodes, times, zero, readings=True
-            )
+            log_I = integrals(th, model, many, nodes, times, zero)
             return log_I[1:] - log_I[0]
 
         return f, after, False
@@ -3021,24 +3022,34 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             by_mode.append(each)
         zero = np.zeros(n)
 
-        def f(params: Any) -> Any:
-            th = internal_theta(params, model.layout, self._refs)
+        def share(th: Any, i: Any, here: Any) -> Any:
+            """The log of each mode's share, of the ages ``i``."""
+            base_i, u_i, x_i, zero_i = base.take(i), rows[i], xs[i], zero[i]
             # log weight, prior, readings and S(u | b) at each node
-            at = log_integrand(th, model, base, nodes, rows, zero, True)
+            at = log_integrand(th, model, base_i, here, u_i, zero_i, True)
             # S(x | b) on the same nodes
-            to_x = log_integrand(th, model, base, nodes, xs, zero, True)
+            to_x = log_integrand(th, model, base_i, here, x_i, zero_i, True)
             log_F = log1mexp(anp.log(at - to_x))
             log_G = anp.stack(
                 [
-                    log_integrand(th, model, arr, nodes, rows, zero, True, xs)
+                    log_integrand(
+                        th, model, arr.take(i), here, u_i, zero_i, True, x_i
+                    )
                     - at
                     for arr in by_mode
                 ]
             )
             log_split = log_G - logsumexp(log_G, axis=0)
-            log_share = (
+            return (
                 logsumexp((at + log_F)[None] + log_split, axis=-1)
                 - logsumexp(at + log_F, axis=-1)[None]
+            )
+
+        def f(params: Any) -> Any:
+            th = internal_theta(params, model.layout, self._refs)
+            log_share = anp.concatenate(
+                [share(th, *part) for part in in_parts(nodes, model, n)],
+                axis=1,
             )
             log_total = log1mexp(anp.log(-f_sf(params)))
             return log_total[None] + log_share

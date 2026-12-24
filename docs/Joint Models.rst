@@ -175,7 +175,8 @@ saved before the choice existed reads as ``"grid"``.
 Where the marker acts strongly, a grid is slow to follow an item's survival,
 which falls from 1 to 0 over a small part of the items' spread. So where the
 log of the cumulative hazard changes by more than about 1 per standard
-deviation of the item's parameters, a prediction's points are placed on
+deviation of the item's parameters, and smaller grids do not agree with it,
+a prediction's points are placed on
 lines in the direction it changes in, close together where the survival
 falls on each, with more lines until the average settles. On 236 random
 models with two varying parameters (effects of 1 to 20 times a fitted one,

@@ -36,6 +36,10 @@ tell it more closely than the prior does. Below :data:`STEEP`, at the mode
 and (with half as much again) :data:`AWAY` from it, the grid is kept, to
 the last bit.
 
+Above it the grid is kept too where two smaller ones agree with it
+(:func:`_enough`), as they do on an ordinary fit at late ages: the lines
+take several times as long.
+
 The hazard is integrated over age by 15 points (``GL_NODES``), which is off
 by 1e-3 where its log rises or falls by 24 on the way. Where it moves by
 more than :data:`SPLIT_FROM` the interval is split, as it is split at a lag
@@ -55,16 +59,19 @@ import functools
 import warnings
 from typing import Any
 
+import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.warnings import caller_stacklevel
 
 from ._likelihood import (
+    GH_PREDICT,
     JointArrays,
     Model,
     _path_params,
     _whitened_objective,
+    adaptive_nodes,
     cause_thetas,
     continued_modes,
     gh_grid,
@@ -109,6 +116,10 @@ HUGE = 1e6
 #: from which it has settled, and from which it is said to be rough.
 SETTLED = 4e-4
 ROUGH = 1e-3
+#: The relative change of an integral, from the adaptive grid to two of
+#: three and four points a parameter fewer, up to which the grid is kept
+#: however steep the hazard.
+AGREE = 2e-5
 #: The least share of an integral that a chance is told from it with.
 LEAST = 1e-4
 #: How far from the mode the slope is looked at too, in standard
@@ -185,6 +196,10 @@ def placed(
             return model, nodes
         steep &= (steepness > STEEP[q]) | (steepest > 1.5 * STEEP[q])
         if steep.any():
+            steep &= ~_enough(
+                theta, model, arrays, t, later, mode, root, nodes, steep
+            )
+        if steep.any():
             nodes, settled = _steep(
                 theta, model, arrays, t, later, mode, nodes, C, slope, steep
             )
@@ -193,47 +208,47 @@ def placed(
     return model, nodes
 
 
-def in_parts(
-    theta: dict, model: Model, arrays: JointArrays, nodes: Any, t: npt.NDArray
-) -> tuple[npt.NDArray, npt.NDArray]:
-    """``(log_I, log_J)``: :func:`log_integrals` of the survival to the ages
-    ``t`` with their readings, and of that times the hazard there. By a few
-    rows at a time where they have many :func:`placed` nodes, each without
-    those that only fill its row up."""
-    N = len(t)
+def in_parts(nodes: Any, model: Model, n: int) -> list[tuple]:
+    """The ``n`` rows of :func:`placed` nodes a few at a time, ``(rows,
+    their nodes)``, where there are many: the memory an integral takes is
+    then bounded. Each part is without the nodes that only fill its rows
+    up. All at once (``rows`` a full slice) where there are few."""
     if not isinstance(nodes, tuple):
-        size = N
-    else:
-        counts = np.sum(nodes[1] > NOTHING, axis=1)
-        points = nodes[0].shape[1] * (len(model.path.cuts) + 1)
-        size = N if N * points <= PART else max(1, PART // points)
-    each = []
-    for lo in range(0, N, size):
-        rows = np.arange(lo, min(lo + size, N))
-        sub, here = (
-            (arrays, nodes) if size == N else (arrays.take(rows), nodes)
-        )
-        if size < N:
-            K = max(1, int(counts[rows].max()))
-            here = (nodes[0][rows, :K], nodes[1][rows, :K])
-        each.append(
-            [
-                np.asarray(
-                    log_integrals(
-                        theta,
-                        model,
-                        sub,
-                        here,
-                        t[rows],
-                        np.full(len(rows), d),
-                        True,
-                    )
-                )
-                for d in (0.0, 1.0)
-            ]
-        )
-    log_I, log_J = (np.concatenate(v) for v in zip(*each))
-    return log_I, log_J
+        return [(slice(None), nodes)]
+    b, log_w = nodes
+    pieces = len(model.path.cuts) + 1
+    if n * b.shape[1] * pieces <= PART:
+        return [(slice(None), nodes)]
+    counts = np.sum(log_w > NOTHING, axis=1)
+    parts, lo = [], 0
+    while lo < n:
+        # as many rows as fit, at the most nodes any of them has
+        widest = np.maximum.accumulate(counts[lo:])
+        fits = widest * np.arange(1, n - lo + 1) * pieces <= PART
+        hi = lo + max(1, int(np.sum(fits)))
+        K = max(1, int(np.max(counts[lo:hi])))
+        parts.append((slice(lo, hi), (b[lo:hi, :K], log_w[lo:hi, :K])))
+        lo = hi
+    return parts
+
+
+def integrals(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    nodes: Any,
+    t: npt.NDArray,
+    d: npt.NDArray,
+) -> Any:
+    """:func:`log_integrals` with the readings, by :func:`in_parts`."""
+    return anp.concatenate(
+        [
+            log_integrals(
+                theta, model, arrays.take(rows), here, t[rows], d[rows], True
+            )
+            for rows, here in in_parts(nodes, model, len(t))
+        ]
+    )
 
 
 def _alive(
@@ -430,6 +445,62 @@ def _slopes(
         steepness = np.linalg.norm(slopes, axis=2)
         steepest = np.max(np.nan_to_num(steepness[:, 1:]), axis=1)
         return C, slopes[:, 0], steepness[:, 0], steepest
+
+
+def _enough(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    later: npt.NDArray,
+    mode: npt.NDArray,
+    root: npt.NDArray,
+    nodes: tuple,
+    steep: npt.NDArray,
+) -> npt.NDArray:
+    """The mask of the ``steep`` rows whose integrals the grid ``nodes``
+    has right: two smaller grids have them within :data:`AGREE`."""
+    points = GH_PREDICT[mode.shape[1]]
+    rows = np.union1d([0], np.flatnonzero(steep))
+    sub, at = arrays.take(rows), later[rows]
+    none = np.zeros(len(rows))
+
+    def integral(grid: tuple, to: npt.NDArray) -> npt.NDArray:
+        each = in_parts(grid, model, len(rows))
+        with np.errstate(all="ignore"):
+            return np.concatenate(
+                [
+                    np.asarray(
+                        log_integrals(
+                            theta,
+                            model,
+                            sub.take(some),
+                            here,
+                            to[some],
+                            none[some],
+                            True,
+                        )
+                    )
+                    for some, here in each
+                ]
+            )
+
+    grid = (nodes[0][rows], nodes[1][rows])
+    log_A = integral(grid, at)
+    total = integral(grid, none if later is t else t[rows])
+    with np.errstate(all="ignore"):
+        scale = np.minimum(1.0, np.expm1(total - log_A))
+        if later is t:
+            apart = np.abs(np.expm1(log_A[0] - log_A))
+            scale[1:] = np.minimum(scale, apart)[1:]
+        change = np.zeros(len(rows))
+        for fewer in (points - 3, points - 4):
+            other = integral(adaptive_nodes(mode[rows], root[rows], fewer), at)
+            change = np.maximum(change, np.abs(np.expm1(other - log_A)))
+        fine = change <= AGREE * np.maximum(scale, LEAST)
+    out = np.zeros(len(steep), dtype=bool)
+    out[rows] = fine
+    return out
 
 
 def _rules(q: int) -> list[tuple]:
