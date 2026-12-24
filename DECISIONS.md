@@ -23,6 +23,7 @@ Design decisions made while working on the open issues, with the reason for each
 | The grid is refined once at least where such an end has mass at it. | proposed | The points next to the end lie in rows along it, so a quantile there is coarse, and comparing the two grids does not show it: an interval's end was 0.7% out with a stated error of 0.05% of the interval's width. | done |
 | A prior narrower than four of the likelihood's standard deviations sets the grid's scale on its axis. | proposed | Its whole width could fall inside one cell: refused, or `nan` with no warning. | done |
 | Not covered: a uniform prior on a quantity (`prior.on_quantities`), and the renewal fits' own grid. | gap | The cut is a curve there, not a value of a parameter: a small `ff` was up to 0.16% out. | gap |
+
 ### A crossing on the way to a power law (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
