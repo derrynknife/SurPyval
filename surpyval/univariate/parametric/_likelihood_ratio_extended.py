@@ -2053,6 +2053,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 return value
             if abs(deviance(root) - crit) > _LR_RESOLVED:
                 return value
+            if not self._lr_far_end_stands(idx, coord, path, root, crit):
+                return value
         key = self._lr_key(idx, crit, direction)
         found = float(coord.from_u(root))
         for kept in ("_lr_open", "_lr_unresolved", "_lr_rejected"):
@@ -2061,6 +2063,34 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self.__dict__.setdefault("_lr_sides", {})[key] = found
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return found
+
+    def _lr_far_end_stands(
+        self, idx: int, coord: _LRCoord, path: _LRPath, w: float, crit: float
+    ) -> bool:
+        """Whether a crossing at ``w``, the last point of ``path``, stands
+        where a parameter is far from its estimate, as the shared walk asks
+        of its own (``_lr_check_root``). The end it had refused was found
+        again and given with no warning: a LogNormal's ``sigma`` with zeros
+        and right truncation had an upper end of 92.5, where the share of
+        zeros is lost in a double, the deviance level at 4.57 for 6.63."""
+        from surpyval._likelihood_ratio import precision
+
+        coords, _ = self._lr_coords()
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(coords)) if j != idx and j not in held]
+        theta = onp.array(self.params, dtype=float)
+        theta[idx] = coord.from_u(w)
+        theta[free] = [coords[j].from_u(v) for j, v in zip(free, path.u[-1])]
+        kept, _ = precision.check_root(
+            self._lr_mp_neg_ll()[0],
+            theta,
+            onp.asarray(self.params, dtype=float),
+            free,
+            coords,
+            crit,
+            _LR_RESOLVED,
+        )
+        return bool(kept)
 
     def _offset_to_corner(
         self, idx: int, crit: float, direction: Any, value: float

@@ -253,3 +253,16 @@ def test_a_fit_with_zeros_and_some_late_entries_has_its_maximum():
         )
     assert model.maximum == "verified"
     np.testing.assert_allclose(model.params, [11.396715, 3.015863], rtol=1e-6)
+
+
+def test_an_end_that_the_doubles_cannot_show_is_not_found_again():
+    # The share of zeros is lost in a double on the way out, and the walk
+    # refuses the crossing it reads there. A second walk found it again:
+    # 92.5 with no warning. The profile is level at 4.57 for 6.63
+    x = [9.7632, 6.6115, 1.0894, 4.8254, 2.1278, 6.4639, 14.223, 1.1317]
+    x += [0.9816, 8.8082, 3.5029, 4.9594, 20.3131, 0, 0, 0]
+    model = surv.LogNormal.fit(x, tr=21.928, zi=True)
+    with pytest.warns(RuntimeWarning, match="has no upper end that could be"):
+        ends = model.param_cb("sigma", alpha_ci=0.01, method="lr")
+    np.testing.assert_allclose(ends[0], 0.650586, rtol=1e-5)
+    assert ends[1] == np.inf
