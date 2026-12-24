@@ -170,7 +170,10 @@ def test_a_gamma_short_of_a_maximum_above_the_law_goes_to_it():
     x = x[(x > tl) & (x < tr)][:n]
     model, said = fitted(sp.Gamma, x=x, tl=tl, tr=tr)
     assert model.maximum == "verified" and said == []
-    np.testing.assert_allclose(model.params, [16.8802, 0.0789257], rtol=1e-3)
+    # The maximum by mpmath, at (16.8797, 0.0789168). The top is flat: which
+    # point of it the search stops at, (17.152, 0.08368) without AVX-512, is
+    # the processor's, 1e-7 below it. The old stop was 1.4e-4 below.
+    assert model.neg_ll() == pytest.approx(551.612151354, abs=1e-6)
     limit = exponential_limit(model.surv_data, True)[0]
     assert model.neg_ll() < limit - 2e-5
     # A maximum: the times' mean is the model's in the window (the slope in
