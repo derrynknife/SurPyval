@@ -15,6 +15,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.share_window import FEW_DIGITS, log_share_of_window
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -132,11 +133,6 @@ _OUTSIDE_SUPPORT: dict[str, tuple[float, float]] = {
 #: The smallest normal float: a window probability below it has lost its
 #: digits to underflow (see ``ll_interval_or_truncated``).
 _TINY = float(np.finfo(float).tiny)
-
-#: The share of the units that can fail below which a window in the upper
-#: tail, a difference of two CDFs near 1, is taken from the survival
-#: function on a model with a limited share or zero inflation too.
-_FEW_DIGITS = 1e-7
 
 
 def _raw(value: Any) -> Any:
@@ -1294,6 +1290,30 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         )
         window = np.maximum(upper - lower, 0.0)
 
+        # With a limited share or zero inflation, a window is that share of
+        # units, ``p - f0``, times the window of the distribution alone,
+        # plus the masses it holds (``log_share_of_window``). It is taken
+        # so where the difference has lost some half of its digits: the
+        # two ends next to 1, or both next to 0 or to ``f0``. A LogNormal's
+        # with a share, truncated on both sides, had a deviance of 0.53
+        # for 37 far from the data, and the searches took that for a
+        # better fit; a window that is 0 makes the likelihood infinite.
+        if self.discrete:
+            return np.log(window)
+        if _raw(f0) != 0 or _raw(p) != 1:
+            few = _raw(window) < np.maximum(FEW_DIGITS * _raw(upper), _TINY)
+            if not np.any(few):
+                return np.log(window)
+            # (one of these windows stands in for each of the others)
+            at = np.where(few, np.arange(rows), np.flatnonzero(few)[0])
+            alone = self._window_log_probs(
+                tuple(part[at] for part in windows),
+                dist_params,
+                (gamma, 0.0, 1.0),
+                fns,
+            )
+            shared = log_share_of_window(alone, xl[at], xr[at], f0, p)
+            return np.where(few, shared, np.log(np.where(few, 1.0, window)))
         # In the upper tail ``F(l) - F(r)`` is a difference of two numbers
         # near 1, and once ``F(l)`` rounds to 1 it is 0: a left-truncated
         # LogNormal at mu = -5 had a log-likelihood of +inf, where it is
@@ -1302,40 +1322,14 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # ``log S(l) + log(1 - S(r) / S(l))``, exact however small S is.
         # Each form is evaluated only where it is used (a stand-in
         # elsewhere), so the other cannot put a NaN into the gradient.
-        plain = self.discrete or _raw(f0) != 0 or _raw(p) != 1
-        # With a limited share or zero inflation, a window closed on both
-        # sides that does not hold the mass at 0 is the share that fails,
-        # ``p - f0``, times the same difference. It is taken so where the
-        # difference has lost some half of its digits: a LogNormal's with
-        # a share, truncated on both sides, had a deviance of 0.53 for 37
-        # far from the data, and the searches took that for a better fit.
-        if not plain:
-            upper_tail = lo_finite & (_raw(lower) > 0.5)
-        else:
-            share = _raw(p) - _raw(f0)
-            upper_tail = _raw(window) < _FEW_DIGITS * share
-            if self.discrete or not np.any(upper_tail):
-                upper_tail = np.zeros(rows, dtype=bool)
-            else:
-                mass = _raw(f0) * (xl > 0)
-                upper_tail = (
-                    upper_tail
-                    & lo_evaluated
-                    & hi_finite
-                    & ((mass > 0) | (xr < 0) | (_raw(f0) == 0))
-                    & (_raw(lower) - mass > 0.5 * share)
-                )
+        upper_tail = lo_finite & (_raw(lower) > 0.5)
         # In the lower tail the difference keeps its digits, but the CDFs
         # themselves underflow: a window below the smallest normal float
         # has lost them, and at 0 its log is -inf (a truncation window
         # whose log is then -inf - -inf, NaN). There it is taken in log
         # space from ``log_ff``, ``log F(r) + log(1 - F(l) / F(r))``
         # (#594). Only such windows: elsewhere nothing changes.
-        lower_tail = (
-            np.zeros(rows, dtype=bool)
-            if plain
-            else hi_finite & ~upper_tail & (_raw(window) < _TINY)
-        )
+        lower_tail = hi_finite & ~upper_tail & (_raw(window) < _TINY)
         if np.any(lower_tail):
             return self._log_windows(
                 xl_safe - gamma,
@@ -1360,8 +1354,6 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             -np.inf,
         )
         tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
-        if plain:
-            tail = tail + np.log(p - f0)
         body = np.log(np.where(upper_tail, 1.0, window))
         return np.where(upper_tail, tail, body)
 
