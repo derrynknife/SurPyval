@@ -193,6 +193,30 @@ def test_many_failures_are_looked_over_at_fewer_times(monkeypatch):
     np.testing.assert_allclose(again.param_cb("b", method="lr"), b, rtol=1e-5)
 
 
+def test_a_time_with_no_end_is_infinite():
+    # psi has no upper end here and b has a lower one, so the rate's peak,
+    # at log(psi) / b, is as late as you like. It came out as 23,552.6, where
+    # the plane of the search stops.
+    edges = [0, 5, 10, 20, 30, 45, 60]
+    counts = [[0, 0, 1, 0, 9, 11], [1, 1, 1, 1, 7, 3], [0, 1, 0, 1, 2, 11]]
+    model = InflectionS.fit(
+        [list(pair) for pair in zip(edges[:-1], edges[1:])] * 3,
+        np.repeat(range(3), 6),
+        c=[2] * 18,
+        n=np.concatenate(counts),
+    )
+    assert _silent(lambda: model.param_cb("psi", method="lr"))[1] == np.inf
+    for rate in (0.05, 0.5, 5.0):
+        out = _silent(lambda: model.time_to_intensity_cb(rate, method="lr"))
+        assert out[1] == np.inf
+    # (at a time, the rate has an end)
+    assert _silent(lambda: model.iif_cb(90.0, method="lr"))[1] < 100
+    # (and where psi has one, so has the time: by a grid of the region, 93.3)
+    model = _fit(C)
+    out = _silent(lambda: model.time_to_intensity_cb(0.05, method="lr"))
+    np.testing.assert_allclose(out, [23.8785, 93.3187], rtol=1e-4)
+
+
 def test_right_truncated_data_keep_the_shared_search():
     # (its amplitude has no closed form)
     from surpyval.recurrent.parametric import _bounds

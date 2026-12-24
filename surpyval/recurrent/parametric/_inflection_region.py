@@ -60,11 +60,16 @@ _COARSE = 0.3
 _LINES = 24
 _PLACES = 4
 _STARTS = 8
-#: A function whose log is this much further out than at the estimate, at
-#: the edge of the plane, has no end.
-_NO_END = 12.0
-#: How far back from the edge it is compared with.
-_BACK = 2.0
+#: How near an edge of the plane an end is taken to be at it (the least and
+#: the greatest ``log(b T)``, then those of ``log(1 + psi)``), and how far
+#: back from it the function is compared: where it has changed by more than
+#: this share, it is still going out there, and has no end. (A function with
+#: a limit is at it there, to 1e-6. A time that grows like ``log(psi)``
+#: changes by an eighth or more, over a stretch longer than the one at the
+#: edge where ``exp(-b t)`` underflows and it stands still.)
+_NEAR = ((1.5, 1.5), (1.5, 30.0))
+_BACK = ((2.0, 2.0), (2.0, 150.0))
+_GOING = 1e-3
 #: The gain in log-likelihood by which a place is more likely than the fit.
 _BETTER = 1e-7
 _GOLDEN = (np.sqrt(5.0) - 1.0) / 2.0
@@ -440,6 +445,7 @@ class InflectionRegion(LikelihoodRegion):
         with np.errstate(all="ignore"):
             outside = self._fit_outside(crit)
             range_at = self._furthest(psi_of, crit)
+            going = self._furthest(psi_of, 1.001 * crit)
             places, pieces = self._inside(crit)
             ranges = np.array([range_at(at) for at in places])
             joined = self._joined(pieces, ranges, None if outside else psi_hat)
@@ -449,7 +455,7 @@ class InflectionRegion(LikelihoodRegion):
                 values = np.where(joined, side * ranges[:, k], -np.inf)
                 values = np.where(np.isnan(values), -np.inf, values)
                 found.append(
-                    self._end(range_at, places, values, side, psi_hat)
+                    self._end(range_at, going, places, values, side, psi_hat)
                     if want
                     else np.nan
                 )
@@ -531,6 +537,7 @@ class InflectionRegion(LikelihoodRegion):
     def _end(
         self,
         range_at: Callable,
+        going: Callable,
         places: npt.NDArray,
         values: npt.NDArray,
         side: float,
@@ -588,16 +595,40 @@ class InflectionRegion(LikelihoodRegion):
                 best, where = value, at
         if where is None:
             return np.nan
-        # (no end: at the edge of the plane, and still going out there)
-        for axis, (low, high) in enumerate((_LOG_B, _LOG_Q)):
-            for edge, way in ((low, 1.0), (high, -1.0)):
-                if abs(where[axis] - edge) > 0.5:
-                    continue
-                before = values[way * (places[:, axis] - edge) > _BACK]
-                nearer = np.max(before, initial=-np.inf)
-                if -best - side * psi_hat > _NO_END and -best > nearer + 1.0:
-                    return side * np.inf
+        if best > -np.inf and self._no_end(going, where, side, psi_hat):
+            return side * np.inf
         return -side * best
+
+    @staticmethod
+    def _no_end(
+        range_at: Callable, where: npt.NDArray, side: float, psi_hat: float
+    ) -> bool:
+        """Whether the function is still going out on ``side`` at an end
+        found at an edge of the plane (``range_at`` of a region a little
+        larger, so that a step along the edge is not out of it)."""
+
+        def value(at: npt.NDArray) -> float:
+            v = side * range_at(at)[0 if side < 0 else 1]
+            return -np.inf if np.isnan(v) else v
+
+        here = value(where)
+        least = _GOING * max(abs(here), abs(psi_hat))
+        for axis, limits in enumerate((_LOG_B, _LOG_Q)):
+            for edge, near, far, way in zip(
+                limits, _NEAR[axis], _BACK[axis], (1.0, -1.0)
+            ):
+                if abs(where[axis] - edge) > near:
+                    continue
+                # (as b goes to 0 the curve is kept by the other coordinate
+                # alone, or by the difference of the two)
+                back = [where.copy()]
+                back[0][axis] += way * far
+                if way > 0:
+                    back.append(where + far)
+                before = max(value(at) for at in back)
+                if before > -np.inf and here - before > least:
+                    return True
+        return False
 
     @staticmethod
     def _kinds(places: npt.NDArray) -> npt.NDArray:

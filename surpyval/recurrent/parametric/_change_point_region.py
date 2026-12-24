@@ -93,6 +93,8 @@ _MOVED = 1e-8
 _FARTHEST = 80.0
 _FLAT = 0.1
 _GROWTH = 1.15
+#: How many places of the grid an ``InflectionS`` is climbed from.
+_CLIMBS = 4
 #: How many points of a path a function is worked out at, at most.
 _LOOK = 14
 
@@ -200,18 +202,64 @@ def _shapes(kind: str, last: float) -> list[tuple]:
     if kind == "MusaOkumoto":
         return [(b / last, 1.0) for b in times]
     if kind == "InflectionS":
-        late = (0.0, 3.0, 30.0, 1000.0)
+        late = (-0.999, -0.9, 0.0, 3.0, 30.0, 1000.0)
         return [(1.0, b / last, psi) for b in times[::2] for psi in late]
     if kind == "HPP":
         return [(1.0,)]
     return [(1.0, b / last) for b in times]
 
 
+def _climbed(
+    over: _OverAmplitude, grid: list[npt.NDArray], nlls: list[float]
+) -> npt.NDArray:
+    """The most likely ``InflectionS`` curve reached from the best
+    ``_CLIMBS`` places of ``grid`` with no two of them next to each
+    other."""
+
+    def curve(at: npt.NDArray) -> npt.NDArray:
+        return np.array([1.0, np.exp(at[0]), np.expm1(at[1]), np.exp(at[2])])
+
+    def nll(at: npt.NDArray) -> float:
+        # (a rise with no end is followed on from there by the fit)
+        value = over.top(curve(at))[0] if at[1] < 12.0 else np.inf
+        return value if np.isfinite(value) else np.inf
+
+    places = np.array(
+        [[np.log(g[1]), np.log1p(g[2]), np.log(g[3])] for g in grid]
+    )
+    starts: list[npt.NDArray] = []
+    for k in np.argsort(nlls):
+        far = [np.max(np.abs(places[k] - s)) > 1.2 for s in starts]
+        if np.isfinite(nlls[k]) and all(far):
+            starts.append(places[k])
+        if len(starts) == _CLIMBS:
+            break
+    best = grid[int(np.argmin(nlls))], min(nlls)
+    for start in starts:
+        res = minimize(
+            nll,
+            start,
+            method="Nelder-Mead",
+            options={
+                "initial_simplex": start
+                + 0.4 * np.vstack([np.zeros(3), np.eye(3)]),
+                "xatol": 1e-3,
+                "fatol": 1e-6,
+                "maxiter": 300,
+            },
+        )
+        if res.fun < best[1]:
+            best = curve(res.x), float(res.fun)
+    return best[0]
+
+
 def best_on_grid(fitter: Any, data: Any) -> tuple | None:
     """``(log-likelihood, parameters)`` of the most likely curve over a
     coarse grid of the base curve's shapes (``_shapes``) and of ``ratio``,
     each at its best amplitude; ``None`` where that has no closed form
-    (right-truncated data, or a base model of the user's own)."""
+    (right-truncated data, or a base model of the user's own). An
+    ``InflectionS``, whose peaks can be 0.02 apart in height with a level
+    stretch between them, is climbed from the best few places."""
     kind = _kind(fitter.base)
     split = data.split_for_nhpp_likelihood()
     if (
@@ -236,9 +284,11 @@ def best_on_grid(fitter: Any, data: Any) -> tuple | None:
         over.constant = 0.0
         tops = [over.top(theta) for theta in grid]
         nlls = [nll if np.isfinite(nll) else np.inf for nll, _ in tops]
-        best = int(np.argmin(nlls))
+        best = grid[int(np.argmin(nlls))]
+        if kind == "InflectionS":
+            best = _climbed(over, grid, nlls)
         scaled = _AMPLITUDE[kind][1]
-        params = np.array(scaled(grid[best], tops[best][1]), dtype=float)
+        params = np.array(scaled(best, over.top(best)[1]), dtype=float)
         value = -float(neg_ll(params))
     if not (np.isfinite(value) and np.all(np.isfinite(params))):
         return None
@@ -591,7 +641,34 @@ class ChangePointRegion(LikelihoodRegion):
                     for k in sorted(some)
                 ]
                 found.append((middle not in run, points))
-        return [points for _, points in sorted(found, key=lambda f: f[0])]
+        pieces = [points for _, points in sorted(found, key=lambda f: f[0])]
+        limit = self._next_to_a_hyperbola(crit)
+        return [*pieces, limit] if limit else pieces
+
+    def _next_to_a_hyperbola(self, crit: float) -> list[tuple]:
+        """Shapes of an ``InflectionS`` inside the region with ``b`` next to 0
+        and ``(1 + psi) / b`` from a tenth of the last time to 1e4 times it (a
+        constant rate), and the steps a simplex starts with there: an end is
+        often in that limit, and the paths from a fit with a large ``psi`` do
+        not go there."""
+        if not self._amplitude.inflected:
+            return []
+        coords = self._shape_coords()
+        last = float(np.max(self._amplitude.ends))
+        steps = np.array([[1.0, 1.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.3]])
+        b = np.log(1e-6 / last)
+        nll_hat = self._least_nll()
+        found = []
+        for k in np.log(last * np.geomspace(0.1, 1e4, 11)):
+            for ratio in np.linspace(-2.0, 2.0, 9):
+                shape = np.exp(b), np.expm1(b + k), np.exp(ratio)
+                s = np.array(
+                    [coords[j].to_u(v) for j, v in zip(self._shape(), shape)]
+                )
+                nll = self._amplitude.top(self._at_shape(s))[0]
+                if 2.0 * (nll - nll_hat) < crit:
+                    found.append((s, steps))
+        return found
 
     def _steps(self, path: list, k: int, crit: float) -> npt.NDArray:
         """The first steps of a simplex at the path's point ``k``, one a

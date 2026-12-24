@@ -551,6 +551,18 @@ def test_a_rise_with_no_end_is_followed_to_its_limit():
         )
 
 
+def test_an_end_at_a_constant_rate_is_found_from_a_rise():
+    # The fit is next to a rise with no end (psi of 1e8), and the lower end
+    # is at b of 0 and a constant rate that changes at tau. The paths from
+    # the fit reached it from one place they started at and not from
+    # another: 0.05981, with no warning. The ends are those of a separate
+    # search from many places.
+    times = [0.24, 1.43, 12.43, 50.79, 51.48, 55.04, 58.13, 59.24]
+    model = _of("InflectionS", 25.0, [times], [60.0])
+    out = _silent(lambda: model.iif_cb(55.0, method="lr"))
+    np.testing.assert_allclose(np.ravel(out), [0.058030, 0.544042], rtol=1e-4)
+
+
 def test_an_intensity_at_a_huge_psi_does_not_overflow():
     # (the curve is then a rise with no end, a b exp(b x) (1 + psi) / psi^2
     # for a and psi large together)
