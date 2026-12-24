@@ -4,6 +4,7 @@ import warnings
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 from scipy.special import factorial
 
@@ -64,6 +65,39 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
     # How the parameters move with the time (rescale_time): the failure rate is
     # per unit of time.
     _time_roles = ("rate",)
+
+    def _lr_closed_form(
+        self, model: Any, kind: str, at: Any, crit: float
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        """The likelihood-ratio bounds of a fit with an offset on truncated
+        lives, from its region's formula (``_exponential_region``;
+        ``LikelihoodRatioMixin._lr_closed_form`` says what is asked and
+        returned). They are measured
+        from the greatest likelihood there is, and say so where the level
+        leaves the fit itself out."""
+        from . import _exponential_region as own
+
+        if not crit > 0:
+            return None
+        region = own.offset_region(model)
+        if region is None:
+            return None
+        kind = {"R": "sf", "F": "ff"}.get(kind, kind)
+        if kind == "param":
+            kind, at = at[0], [None]
+        with np.errstate(all="ignore"):
+            allowed = region.within(crit / 2.0)
+            if allowed is None:
+                return None
+            asked = onp.ravel(onp.asarray(at, dtype=object))
+            if asked.size == 0:
+                return onp.zeros(0), onp.zeros(0)
+            ends = [own.bounds(region, kind, v, crit / 2.0) for v in asked]
+        if any(end is None for end in ends):
+            return None
+        own.warn_left_out(region, model, crit / 2.0)
+        least, greatest = onp.array(ends, dtype=float).T
+        return least, greatest
 
     def __init__(self, name: str) -> None:
         super().__init__(
