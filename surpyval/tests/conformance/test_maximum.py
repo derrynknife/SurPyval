@@ -941,6 +941,35 @@ def _search_shared_frailty(model, data):
     return [search.in_covariate_units(coefs, lik.Z)]
 
 
+def _search_recurrent_cox_frailty(model, data):
+    """The marginal likelihood of the Andersen-Gill model with a frailty,
+    with the log of every jump of the baseline a parameter, the
+    coefficients those of the scaled covariates and the log of theta."""
+    if model._rows is None or model.theta == 0:
+        return None
+    from surpyval.recurrent.regression._cox_frailty_engine import State
+
+    engine, state, *_ = model._engine("lr")
+    k = engine.K
+
+    def fun(u):
+        return -engine.value(u[:k], u[k:-1], float(np.exp(u[-1])))
+
+    def jac(u):
+        u = np.asarray(u, dtype=float)
+        parts = engine._system(
+            State(u[:k], u[k:-1], float(np.exp(u[-1]))), True
+        )
+        return -np.r_[parts["g_eta"], parts["g_e"]]
+
+    def hess(u):
+        steps = 1e-5 * np.eye(np.size(u))
+        return np.array([(jac(u + e) - jac(u - e)) / 2e-5 for e in steps])
+
+    u = np.r_[state.eta, state.beta, np.log(state.theta)]
+    return [Search(fun, u, float(model.n_events), jac=jac, hess=hess)]
+
+
 def _search_panel_multistate(model, data):
     """The panel likelihood (the forward recursion over each unit's
     visits) in the space the fit searches: log intensities in units of
@@ -1617,6 +1646,7 @@ SEARCHES: dict[str, Callable] = {
     "ParametricRecurrenceModel": _search_recurrence,
     "ProportionalIntensityModel": _search_recurrence,
     "RecurrentCoxModel": _search_recurrent_cox,
+    "RecurrentCoxFrailtyModel": _search_recurrent_cox_frailty,
     "RenewalModel": _search_recurrence,
     "RenewalRegressionModel": _search_recurrence,
     "CauseSpecificNHPP": _search_cause_specific_nhpp,

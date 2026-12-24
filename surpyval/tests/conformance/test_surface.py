@@ -65,6 +65,8 @@ PARTIAL_LIKELIHOOD = frozenset(
     {
         "surpyval.univariate.regression.SemiParametricRegressionModel",
         "surpyval.univariate.regression.CoxFrailtyModel",
+        "surpyval.recurrent.regression.recurrent_cox_frailty."
+        "RecurrentCoxFrailtyModel",
         "surpyval.univariate.regression.ProportionalOddsModel",
         "surpyval.univariate.regression.IntervalCoxPHModel",
         "surpyval.univariate.competing_risks."

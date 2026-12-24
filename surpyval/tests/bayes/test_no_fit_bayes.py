@@ -25,6 +25,7 @@ REFUSING = {
     "AndersenGill": sp.AndersenGill,
     "PrenticeWilliamsPeterson": sp.PrenticeWilliamsPeterson,
     "WeiLinWeissfeld": sp.WeiLinWeissfeld,
+    "RecurrentCoxFrailty": sp.RecurrentCoxFrailty,
     "CauseSpecificAndersenGill": sp.CauseSpecificAndersenGill,
     "CompetingRisksProportionalHazards": sp.CompetingRisksProportionalHazards,
     "MultiStateProportionalHazards": sp.MultiStateProportionalHazards,

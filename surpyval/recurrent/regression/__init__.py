@@ -7,3 +7,7 @@ from .recurrent_cox import (
     RecurrentCoxModel,
     WeiLinWeissfeld,
 )
+from .recurrent_cox_frailty import (
+    RecurrentCoxFrailty,
+    RecurrentCoxFrailtyModel,
+)

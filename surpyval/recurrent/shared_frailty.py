@@ -242,7 +242,7 @@ def frailty_moments(
     return m1, np.maximum(m2 - m1**2, 0.0)
 
 
-def _frailty_quantiles(
+def frailty_quantiles(
     n: npt.NDArray,
     A: npt.NDArray,
     theta: float,
@@ -2028,7 +2028,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         n = np.asarray(self.cluster_events, dtype=float)
         A = np.asarray(self.cluster_exposure, dtype=float)
         mean, _ = frailty_moments(n, A, self.theta, self.family)
-        ends = _frailty_quantiles(
+        ends = frailty_quantiles(
             n, A, self.theta, self.family, (alpha_ci / 2, 1 - alpha_ci / 2)
         )
         level = f"{100 * (1 - alpha_ci):g}%"

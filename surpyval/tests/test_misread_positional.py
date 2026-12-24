@@ -173,6 +173,7 @@ REGRESSIONS = [
     sp.WeiLinWeissfeld,
     sp.ProportionalIntensityRenewal,
     sp.ProportionalIntensityARA,
+    sp.RecurrentCoxFrailty,
 ]
 
 

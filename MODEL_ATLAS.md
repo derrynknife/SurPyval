@@ -185,6 +185,7 @@ model exist:
 | Vine copulas (C- and D-vines of bivariate pair-copulas; censoring in any series: in closed form at the vine's ends, by quadrature elsewhere, a row with up to two censored series away from the ends) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
 | WeibullFrailty (and other parametric baselines) | multivariate (clustered) | single_event | single | terminal | with | continuous | parametric |
 | CoxFrailty | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
+| RecurrentCoxFrailty (the Andersen-Gill model with a gamma or log-normal frailty per item, or per cluster of items) | multivariate (clustered) | recurrent | single | recurrent | with | continuous | semiparametric |
 | JointFrailty (recurrent events and a dependent terminal event, a frailty per item, Weibull baselines) | multivariate (two series per item) | recurrent | single | recurrent + terminal | with | continuous | parametric |
 | Shared-frailty Poisson process (`frailty=` on CrowAMSAA, Duane, CoxLewis, ProportionalIntensityNHPP; a frailty per item or cluster of items) | multivariate (clustered) | recurrent | single | recurrent | none / with | continuous | parametric |
 | CoxMixedEffects (nested, crossed, random slopes) | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
@@ -238,7 +239,7 @@ Cells of the axes with nothing built yet, or only part:
 | Copulas with covariates, on the margins or on the dependence | multivariate / single_event / with |
 | The joint survival of two lifetimes with no copula chosen, for data beyond right censoring (`Dabrowska` takes right censoring only) | multivariate / single_event / none / nonparametric |
 | Frailty with competing risks or multi-state models: a random effect shared across the causes or the transitions | multivariate (clustered) / competing or multi_state / with |
-| Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines, a semi-parametric baseline (an Andersen-Gill model with a frailty) | multivariate / recurrent |
+| Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Imperfect repair with covariates beyond a proportional hazard at the virtual age in `GeneralizedRenewal` and `ARA`: `ARI` and `GeneralizedOneRenewal`, covariates on the repair parameter, covariates that change over time | univariate / recurrent / with / parametric |
 | A regression on the mean cumulative function with a terminal event (Ghosh and Lin's proportional means), and a two-sample test of it (`TerminalMCF` is the estimate, `JointFrailty` the parametric model of such data) | univariate / recurrent + terminal / nonparametric and semiparametric |
 | Panel counts by failure mode | univariate / recurrent / competing |

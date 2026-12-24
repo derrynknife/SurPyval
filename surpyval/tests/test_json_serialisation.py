@@ -415,6 +415,7 @@ def _build(name):
         PrenticeWilliamsPeterson,
         ProportionalIntensityARA,
         ProportionalIntensityHPP,
+        RecurrentCoxFrailty,
         TerminalMCF,
         WeiLinWeissfeld,
     )
@@ -652,6 +653,9 @@ def _build(name):
             c=_pi_data()[2],
         ),
         "recurrent_cox_andersen_gill": lambda: _recurrent_cox(AndersenGill),
+        "recurrent_cox_frailty": lambda: _recurrent_cox(
+            RecurrentCoxFrailty, theta=0.5
+        ),
         "recurrent_cox_pwp_total": lambda: _recurrent_cox(
             PrenticeWilliamsPeterson
         ),
@@ -839,6 +843,7 @@ CASES = [
     "parametric_recurrence",
     "proportional_intensity",
     "recurrent_cox_andersen_gill",
+    "recurrent_cox_frailty",
     "recurrent_cox_pwp_total",
     "recurrent_cox_pwp_gap",
     "recurrent_cox_wei_lin_weissfeld",

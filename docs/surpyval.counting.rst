@@ -156,6 +156,7 @@ Intensities that depend on covariates.
     counting/nhpp_pi
     counting/renewal_regression
     counting/recurrent_cox
+    counting/recurrent_cox_frailty
     counting/joint_frailty
     counting/shared_frailty
 

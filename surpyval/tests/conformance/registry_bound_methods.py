@@ -72,6 +72,10 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bca",),
         "param_cb": ("bca",),
     },
+    "RecurrentCoxFrailtyModel": {
+        "cif_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "RecurrentCoxModel": {
         "cif_cb": ("bootstrap",),
     },

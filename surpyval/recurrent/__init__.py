@@ -59,6 +59,7 @@ from .regression import (
     PrenticeWilliamsPeterson,
     ProportionalIntensityHPP,
     ProportionalIntensityNHPP,
+    RecurrentCoxFrailty,
     WeiLinWeissfeld,
 )
 from .renewal import (
