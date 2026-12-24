@@ -214,9 +214,9 @@ def _all_kinds(intervals=True):
     }
 
 
-def _neg_ll(fitter, params, x, Z, c, n, groups, tl=None):
+def _neg_ll(fitter, params, x, Z, c, n, groups, tl=None, selects=None):
     """The fitter's own likelihood of the rows at ``params``."""
-    rows = grouped_rows(x, Z, c, n, groups, tl)
+    rows = grouped_rows(x, Z, c, n, groups, tl, selects)
     data = rows.fit_data(rows.Z, fitter.dist.support, fitter.family)
     return float(
         fitter._neg_ll_of(np.asarray(params, float), data, rows.Z.shape[1])
@@ -234,9 +234,10 @@ def _density(family, theta):
     return stats.invgauss(theta, scale=1 / theta).pdf
 
 
-def _by_integration(family, params, data, power=0):
+def _by_integration(family, params, data, power=0, by_unit=False):
     """Each group's ``(E[u^power prod_i L_i(u)], E[prod_i S_i(tl_i)^u])``,
-    its rows' probabilities written out and integrated over ``u``."""
+    its rows' probabilities written out and integrated over ``u``;
+    ``by_unit`` divides each ``L_i(u)`` by its own ``S_i(tl_i)^u``."""
     alpha, beta, coef, theta = params
     pdf = _density(family, theta)
     out = []
@@ -248,11 +249,14 @@ def _by_integration(family, params, data, power=0):
             for i in at:
                 eta = u * np.exp(coef * data["Z"][i, 0])
 
-                def S(t, eta=eta):
-                    return np.exp(-eta * (max(t, 0.0) / alpha) ** beta)
-
                 left, right = data["x"][i]
                 tl, n = data["tl"][i], data["n"][i]
+                gone = (max(tl, 0.0) / alpha) ** beta if by_unit else 0.0
+
+                def S(t, eta=eta, gone=gone):
+                    H = (max(t, 0.0) / alpha) ** beta
+                    return np.exp(-eta * (H - gone))
+
                 hazard = eta * beta / alpha * (left / alpha) ** (beta - 1)
                 if entry:
                     p = S(tl)
@@ -291,37 +295,40 @@ def _by_integration(family, params, data, power=0):
 
 @pytest.mark.parametrize("family", DENSITY)
 @pytest.mark.parametrize("theta", [0.05, 0.6, 3.0])
-def test_likelihood_is_the_integral_over_the_frailty(family, theta):
+@pytest.mark.parametrize("selects", ["groups", "units"])
+def test_likelihood_is_the_integral_over_the_frailty(selects, family, theta):
     data = _all_kinds()
     params = np.array([8.0, 1.6, 0.4, theta])
     fitter = sp.Frailty(sp.Weibull, family=family)
-    parts = _by_integration(family, params, data)
-    expected = -np.sum(np.log(parts[:, 0]) - np.log(parts[:, 1]))
+    parts = _by_integration(family, params, data, by_unit=selects == "units")
+    expected = -np.sum(np.log(parts[:, 0]))
+    if selects == "groups":
+        expected += np.sum(np.log(parts[:, 1]))
     # A log-normal group without intervals, and every group's entry, is the
     # Gauss-Hermite rule of families.py, whose stated error is 7e-8 at a
     # theta of 2 and 1e-5 at 5
     rough = family == "lognormal" and theta > 1
-    assert _neg_ll(fitter, params, **data) == pytest.approx(
-        expected, rel=1e-8, abs=1e-5 if rough else 0
-    )
+    got = _neg_ll(fitter, params, **data, selects=selects)
+    assert got == pytest.approx(expected, rel=1e-8, abs=1e-5 if rough else 0)
 
 
 @pytest.mark.parametrize("family", DENSITY)
-def test_posterior_frailties_are_the_integrals_ratio(family):
+@pytest.mark.parametrize("selects", ["groups", "units"])
+def test_posterior_frailties_are_the_integrals_ratio(selects, family):
     data = _all_kinds()
     params = np.array([8.0, 1.6, 0.4, 0.6])
     fitter = sp.Frailty(sp.Weibull, family=family)
-    rows = grouped_rows(
-        *(data[k] for k in ("x", "Z", "c", "n", "groups", "tl"))
-    )
+    rows = grouped_rows(**data, entry_selects=selects)
     held = rows.fit_data(rows.Z, fitter.dist.support, family)
     got = fitter._posterior_frailties(params, held, 1)
-    first = _by_integration(family, params, data, power=1)[:, 0]
-    none = _by_integration(family, params, data)[:, 0]
+    options = {"by_unit": selects == "units"}
+    first = _by_integration(family, params, data, power=1, **options)[:, 0]
+    none = _by_integration(family, params, data, **options)[:, 0]
     np.testing.assert_allclose(got, first / none, rtol=1e-7)
 
 
-def test_positive_stable_delayed_entry_by_its_transform():
+@pytest.mark.parametrize("selects", ["groups", "units"])
+def test_positive_stable_delayed_entry_by_its_transform(selects):
     # One event or none in a group: L(s) = exp(-s^a) and -L'(s).
     data = _all_kinds(intervals=False)
     alpha, beta, coef, theta = params = np.array([8.0, 1.6, 0.4, 0.35])
@@ -336,20 +343,23 @@ def test_positive_stable_delayed_entry_by_its_transform():
         entry = np.sum(n * eta[at] * (tl[at] / alpha) ** beta)
         ev = at & (data["c"] == 0)
         assert ev.sum() <= 1
+        if selects == "units":
+            s, entry = s - entry, 0.0
         term = -(s**a) + entry**a
         if ev.any():
             hazard = eta[ev] * beta / alpha * (t[ev] / alpha) ** (beta - 1)
             term += np.log(hazard[0]) + np.log(a * s ** (a - 1))
         expected -= term
     fitter = sp.Frailty(sp.Weibull, family="positive_stable")
-    assert _neg_ll(fitter, params, **data) == pytest.approx(
+    assert _neg_ll(fitter, params, **data, selects=selects) == pytest.approx(
         expected, rel=1e-12
     )
 
 
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize("theta", [0.0, 1e-13])
-def test_no_frailty_is_the_proportional_hazards_model(family, theta):
+@pytest.mark.parametrize("selects", ["groups", "units"])
+def test_no_frailty_is_the_proportional_hazards_model(selects, family, theta):
     data = _all_kinds(intervals=family != "positive_stable")
     params = np.array([8.0, 1.6, 0.4])
     ph = sp.WeibullPH
@@ -367,6 +377,7 @@ def test_no_frailty_is_the_proportional_hazards_model(family, theta):
         sp.Frailty(sp.Weibull, family=family),
         [*params, theta],
         groups=groups,
+        selects=selects,
         **data,
     )
     assert got == pytest.approx(expected, rel=1e-10)
@@ -453,6 +464,50 @@ def test_the_truth_is_recovered(seed, family, entry, step):
     assert np.all(np.abs(z) < 3.5), z
 
 
+def _picked(seed, G, m, family="gamma", step=None):
+    """``G`` groups from ``TRUTH``, each of ``m`` units with their own
+    entry times and covariates, each unit one of those of its group still
+    alive at its entry: the groups are kept whatever their frailty."""
+    rng = np.random.default_rng(seed)
+    alpha, beta, coef, theta = TRUTH
+    if family == "gamma":
+        u = rng.gamma(1 / theta, theta, G)
+    else:
+        u = np.exp(rng.normal(0, np.sqrt(theta), G))
+    g = np.repeat(np.arange(G), m)
+    z = rng.binomial(1, 0.5, g.size).astype(float)
+    tl = rng.uniform(0, 8, g.size)
+    # (exponential in the cumulative hazard, so the rest of a survivor's is
+    # exponential too)
+    rate = u[g] * np.exp(coef * z)
+    H = (tl / alpha) ** beta + rng.exponential(1, g.size) / rate
+    t = alpha * H ** (1 / beta)
+    data = {"Z": z[:, None], "groups": g, "tl": tl}
+    if step is None:
+        c = (t > 25.0).astype(int)
+        return {"x": np.minimum(t, 25.0), "c": c, **data}
+    # Inspected every ``step`` from entry
+    lower = tl + step * np.floor((t - tl) / step)
+    return {"x": np.column_stack([lower, lower + step]), "c": None, **data}
+
+
+@pytest.mark.parametrize(
+    "seed, family, step",
+    [(61, "gamma", None), (62, "gamma", 4.0), (63, "lognormal", None)],
+)
+def test_units_picked_among_survivors_recover_the_truth(seed, family, step):
+    data = _picked(seed, 500, 4, family, step)
+    fitter = sp.Frailty(sp.Weibull, family=family)
+    model = fitter.fit(**data, entry_selects="units")
+    assert model.maximum == "verified"
+    z = (model.params - TRUTH) / model.standard_errors()
+    assert np.all(np.abs(z) < 3.5), z
+    # ... and the other assumption fails the same check
+    other = fitter.fit(**data, entry_selects="groups")
+    z = (other.params - TRUTH) / other.standard_errors()
+    assert np.abs(z).max() > 3.5, z
+
+
 def test_units_lost_before_entry_are_left_censored_rows():
     # What fit's notes say to do with them, in place of tl.
     rng = np.random.default_rng(52)
@@ -498,6 +553,10 @@ def test_the_time_at_risk_alone_is_another_likelihood():
     naive = events + np.sum(group_frailty_ll(D, H - A, theta))
     assert -model.neg_ll() == pytest.approx(ours, rel=1e-12)
     assert abs(naive - ours) > 5
+    other = _neg_ll(
+        sp.WeibullFrailty, model.params, n=None, **data, selects="units"
+    )
+    assert -other == pytest.approx(naive, rel=1e-12)
 
 
 def test_narrow_intervals_give_the_exact_fit():
@@ -560,6 +619,130 @@ def test_rows_in_any_order_and_counts(fitted):
         sp.WeibullFrailty.fit(**twice).params,
         rtol=1e-6,
     )
+
+
+@pytest.fixture(scope="module")
+def picked():
+    data = _picked(64, 60, 3, step=4.0)
+    return data, sp.WeibullFrailty.fit(**data, entry_selects="units")
+
+
+def test_the_sampling_is_kept_and_printed(fitted, picked):
+    for (_, model), selects in ((fitted, "groups"), (picked, "units")):
+        assert model.entry_selects == selects
+        assert f"entry_selects={selects!r}" in repr(model)
+        saved = model.to_dict()
+        assert (saved["entry_selects"], saved["schema"]) == (selects, 8)
+        again = strict_json_model_round_trip(model)
+        assert again.entry_selects == selects
+        assert repr(again) == repr(model)
+        # (kept through a second saving)
+        assert again.to_dict()["entry_selects"] == selects
+        saved["entry_selects"] = "neither"
+        with pytest.raises(ValueError, match="must be 'groups' or 'units'"):
+            type(model).from_dict(saved)
+    x, groups = [1.0, 2.0, 3.0, 5.0], [1, 1, 2, 2]
+    plain = quietly(sp.WeibullFrailty.fit, x, groups=groups)
+    assert plain.entry_selects is None
+    assert "Delayed entry" not in repr(plain)
+    assert "entry_selects" not in plain.to_dict()
+    assert plain.to_dict()["schema"] < 8
+
+
+def test_the_sampling_reaches_every_path(picked):
+    data, model = picked
+    n = None
+
+    def own(params):
+        return _neg_ll(sp.WeibullFrailty, params, n=n, **data, selects="units")
+
+    assert own(model.params) == pytest.approx(model.neg_ll(), rel=1e-12)
+    other = sp.WeibullFrailty.fit(**data)
+    assert other.entry_selects == "groups"
+    assert abs(other.params[0] / model.params[0] - 1) > 0.05
+    # The refits of the bootstrap
+    rows = np.arange(data["groups"].size)
+    refit = model._refit(rows, model._fit_data["inv"])
+    assert refit.entry_selects == "units"
+    np.testing.assert_allclose(refit.params, model.params, rtol=1e-6)
+    lo, hi = model.param_cb(
+        "alpha", method="bootstrap", n_boot=20, random_state=1
+    )
+    assert lo < model.params[0] < hi
+    # The likelihood-ratio bound: at each end the best of the other
+    # parameters is chi2_1(0.95) / 2 below the fit
+    from scipy.optimize import minimize
+    from scipy.stats import chi2
+
+    for end in model.param_cb("coef_0", method="lr"):
+        rest = minimize(
+            lambda p, end=end: own(
+                [np.exp(p[0]), np.exp(p[1]), end, np.exp(p[2])]
+            ),
+            np.log(model.params[[0, 1, 3]]),
+            method="Nelder-Mead",
+            options={"xatol": 1e-6, "fatol": 1e-9},
+        )
+        gap = 2 * (rest.fun - model.neg_ll())
+        assert gap == pytest.approx(chi2.ppf(0.95, 1), abs=1e-4)
+    # The penalised fit
+    free = sp.WeibullFrailty.fit(
+        **data, entry_selects="units", penalizer=1e-10
+    )
+    assert free.entry_selects == "units"
+    np.testing.assert_allclose(free.params, model.params, rtol=1e-5)
+    # The test of no frailty, whose null is one model for both
+    ph = sp.WeibullPH.fit(**{k: v for k, v in data.items() if k != "groups"})
+    res = zero_variance_test(model)
+    assert res["loglik_null"] == pytest.approx(-ph.neg_ll(), rel=1e-9)
+    assert res["statistic"] == pytest.approx(
+        2 * (ph.neg_ll() - model.neg_ll()), rel=1e-6
+    )
+    # A DataFrame, by either way of giving the times
+    frame = pd.DataFrame(
+        {
+            "lo": data["x"][:, 0],
+            "hi": data["x"][:, 1],
+            "tl": data["tl"],
+            "z": data["Z"][:, 0],
+            "g": data["groups"],
+        }
+    )
+    names = {"group_col": "g", "tl_col": "tl", "Z_cols": "z"}
+    named = sp.WeibullFrailty.fit_from_df(
+        frame, xl_col="lo", xr_col="hi", **names, entry_selects="units"
+    )
+    np.testing.assert_array_equal(named.params, model.params)
+    ends = sp.WeibullFrailty.fit_from_df(
+        frame, "hi", **names, entry_selects="units"
+    )
+    assert ends.entry_selects == "units"
+    np.testing.assert_array_equal(
+        ends.params,
+        sp.WeibullFrailty.fit(
+            data["x"][:, 1],
+            Z=data["Z"],
+            groups=data["groups"],
+            tl=data["tl"],
+            entry_selects="units",
+        ).params,
+    )
+
+
+def test_the_sampling_is_refused_where_it_says_nothing():
+    x, groups = [1.0, 2.0, 3.0, 5.0], [1, 1, 2, 2]
+    fit = sp.WeibullFrailty.fit
+    with pytest.raises(ValueError, match="there is no 'tl': give tl"):
+        fit(x, groups=groups, entry_selects="units")
+    with pytest.raises(ValueError, match="there is no 'tl': give tl"):
+        fit(x, groups=groups, Z=x, penalizer=0.1, entry_selects="groups")
+    with pytest.raises(ValueError, match="entry_selects must be 'groups'"):
+        fit(x, groups=groups, tl=0.5, entry_selects="rows")
+    frame = pd.DataFrame({"x": x, "g": groups})
+    with pytest.raises(ValueError, match="there is no 'tl': give tl"):
+        sp.WeibullFrailty.fit_from_df(frame, "x", "g", entry_selects="units")
+    with pytest.raises(ValueError, match="fit_bayes does not take delayed"):
+        sp.WeibullFrailty.fit_bayes(x, groups=groups, entry_selects="units")
 
 
 def test_every_form_of_the_data_is_one_fit(fitted):

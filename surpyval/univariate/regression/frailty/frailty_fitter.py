@@ -80,7 +80,11 @@ from .._fit_skeleton import (
 from ..kinds import PROPORTIONAL_HAZARD
 from ..proportional_hazards.cox_likelihood import strata_labels
 from ..regression_data import FrameDesign, regression_times
-from ._entry_interval import EntryIntervalRows, check_interval_family
+from ._entry_interval import (
+    EntryIntervalRows,
+    check_entry_selects,
+    check_interval_family,
+)
 from .families import (
     LAPLACE_FAMILIES,
     check_family,
@@ -407,6 +411,9 @@ class GroupedRows:
     inv: npt.NDArray
     #: Each row's entry, ``None`` where no row has one
     tl: "npt.NDArray | None"
+    #: What survival to entry selected, ``"groups"`` or ``"units"``;
+    #: ``None`` for a fit given no ``tl``
+    entry_selects: "str | None" = None
 
     def surpyval_data(self) -> SurpyvalData:
         """The rows without their groups, in the same order."""
@@ -436,7 +443,15 @@ class GroupedRows:
             x = np.column_stack([x, x])
         if tl is None:
             tl = np.full(self.c.size, -np.inf)
-        rows = EntryIntervalRows(x, self.c, self.w, tl, self.inv, support)
+        rows = EntryIntervalRows(
+            x,
+            self.c,
+            self.w,
+            tl,
+            self.inv,
+            support,
+            by_unit=self.entry_selects == "units",
+        )
         return _EntryIntervalData(rows=rows, **data)
 
 
@@ -464,6 +479,7 @@ def grouped_rows(
     n: Any,
     groups: Any,
     tl: Any = None,
+    entry_selects: Any = None,
     exact_only: bool = False,
 ) -> GroupedRows:
     """The data of a shared-frailty fit, checked. Rows with a missing or
@@ -477,6 +493,7 @@ def grouped_rows(
     whatever order they are given in, as for the other parametric
     regressions (#746).
     """
+    entry_selects = check_entry_selects(entry_selects, tl)
     # Through the data handler first, in the caller's row order: the
     # documented ragged form ``[10, [11, 13], ...]`` is not a
     # rectangular array, and ``np.asarray(x, dtype=float)`` on it raised
@@ -573,6 +590,7 @@ def grouped_rows(
         labels,
         inv,
         entry if np.any(np.isfinite(entry)) else None,
+        entry_selects,
     )
 
 
@@ -731,6 +749,7 @@ class FrailtyFitter(FitterRepr):
         groups: Any = None,
         init: Any = None,
         tl: Any = None,
+        entry_selects: "str | None" = None,
     ) -> FrailtyModel:
         """Fit the shared-frailty model.
 
@@ -761,34 +780,47 @@ class FrailtyFitter(FitterRepr):
         tl : array_like or float, optional
             Delayed entry (left truncation): the time each row came under
             observation, ``-inf`` (or 0) for a row followed from the start.
+        entry_selects : {'groups', 'units'}, optional
+            How the rows with delayed entry were sampled, which the data
+            cannot show and the estimates depend on (see Notes). ``"groups"``
+            (the default with ``tl``): a group is in the data because all
+            its units had survived to entry. ``"units"``: the groups are
+            in the data whatever became of their units, and each row is a
+            unit picked among those alive at its ``tl``. Refused without
+            ``tl``. The model keeps it (``model.entry_selects``) and
+            prints it.
 
         Notes
         -----
-        **What delayed entry assumes.** Each group's likelihood is
-        conditional on every one of its rows having been at risk at its own
-        ``tl``: the group is in the data, with these units, because they
-        had all survived to entry. Such groups are less frail than the
-        population, and the fit allows for it. The data cannot show whether
-        they were sampled so, and where they were not the fit is wrong, the
-        baseline most of all. In particular:
+        **What delayed entry assumes.** Units that reach ``tl`` are the
+        less frail ones, and what that says of the groups depends on how
+        they came to be in the data. ``entry_selects`` states it; a fit
+        under the wrong one is wrong, the baseline most of all, and nothing
+        in the data shows it.
+
+        - ``"groups"``: a group is in the data, with these units, because
+          every one of them had survived to its ``tl`` (pairs of twins both
+          alive at enrolment). Such groups are less frail than the
+          population. Each group's likelihood is divided by the probability
+          that all its rows were at risk at entry. Used for data of the
+          other kind, it puts the baseline hazard too high and ``theta``
+          too low.
+        - ``"units"``: the groups are in the data however many of their
+          units had failed (every hospital of a region), and each row is
+          a unit picked among those alive at its ``tl``. The groups'
+          frailties are the population's. Each row is divided by its own
+          survival to ``tl`` given the frailty, which counts only the time
+          at risk, as a Cox model's risk sets do. Used for data of the
+          other kind, it puts the baseline hazard too low.
+
+        Two kinds of row belong to neither:
 
         - units of the group known to have failed before the entry time.
           Do not leave them out: give each as a left-censored row (``c =
           -1`` at that time), and no row a ``tl``. The group is then whole.
-        - groups in the data however many of their units failed before
-          entry, their rows being units picked among those still alive.
-          Those groups' frailties are the population's; this fit takes them
-          to be less, puts the baseline hazard too high and ``theta`` too
-          low. (The form that suits these data divides each row by its own
-          survival to ``tl`` given the frailty, which counts only the time
-          at risk, as a Cox model's risk sets do. It is not offered here;
-          it puts the baseline hazard too low for groups selected by
-          survival.)
         - several rows that are successive stretches of one unit's life.
-          The unit's survival to the second stretch is already the first
-          one's censoring, and would be divided out twice. Each unit is
-          one row here (a covariate that changes over time needs another
-          model).
+          With ``"groups"`` the unit's survival to the second stretch, which
+          is already the first one's censoring, would be divided out twice.
 
         Returns
         -------
@@ -823,7 +855,7 @@ class FrailtyFitter(FitterRepr):
         >>> seen.beta.round(3), round(seen.theta, 3)
         (array([0.332]), 0.487)
         """
-        rows = grouped_rows(x, Z, c, n, groups, tl)
+        rows = grouped_rows(x, Z, c, n, groups, tl, entry_selects)
         Zm, c, w = rows.Z, rows.c, rows.w
         labels, inv = rows.labels, rows.inv
         if self.family in LAPLACE_FAMILIES:
@@ -1068,6 +1100,7 @@ class FrailtyFitter(FitterRepr):
         model.maximum = verdict.maximum
         # (the columns of Z whose coefficients were estimated)
         model._fit_data = data
+        model.entry_selects = rows.entry_selects
         return model
 
     def fit_bayes(
@@ -1199,7 +1232,7 @@ class FrailtyFitter(FitterRepr):
                     "posterior's peak starts from the maximum-likelihood "
                     "fit."
                 )
-            if key in ("tl", "tr", "t"):
+            if key in ("tl", "tr", "t", "entry_selects"):
                 raise _refuse_bayes_rows(name, f"delayed entry ({key})")
             raise ValueError(
                 f"{name} does not take {key}. It takes the data (x, Z, c, "
@@ -1326,6 +1359,7 @@ class FrailtyFitter(FitterRepr):
         tol: float = 1e-10,
         w: Any = None,
         tl: Any = None,
+        entry_selects: "str | None" = None,
     ) -> FrailtyModel:
         """Fit the shared-frailty model with a ridge, lasso or elastic-net
         penalty on the coefficients (the baseline's parameters and the
@@ -1364,7 +1398,7 @@ class FrailtyFitter(FitterRepr):
 
         Parameters
         ----------
-        x, Z, c, n, groups, tl
+        x, Z, c, n, groups, tl, entry_selects
             As for :meth:`fit`; ``Z`` is required (with no covariates
             there is nothing to penalise: use :meth:`fit`).
         penalizer : float or array_like, optional
@@ -1423,7 +1457,7 @@ class FrailtyFitter(FitterRepr):
             )
         return fit_frailty_penalised(
             self,
-            grouped_rows(x, Z, c, n, groups, tl),
+            grouped_rows(x, Z, c, n, groups, tl, entry_selects),
             penalizer,
             l1_ratio,
             standardise,
@@ -1444,6 +1478,7 @@ class FrailtyFitter(FitterRepr):
         tl_col: "str | float | None" = None,
         xl_col: "str | None" = None,
         xr_col: "str | None" = None,
+        entry_selects: "str | None" = None,
     ) -> FrailtyModel:
         """Fit from a :class:`pandas.DataFrame` naming the columns.
 
@@ -1479,6 +1514,9 @@ class FrailtyFitter(FitterRepr):
             (equal ends for an exact time, an infinite one for one-sided
             censoring), or, with ``x_col``, those of the rows whose
             ``x_col`` is blank.
+        entry_selects : {'groups', 'units'}, optional
+            How the rows with delayed entry were sampled, as for
+            :meth:`fit`; with ``tl_col`` only.
 
         Returns
         -------
@@ -1500,6 +1538,7 @@ class FrailtyFitter(FitterRepr):
                 Z_cols=Z_cols,
                 formula=formula,
                 init=init,
+                entry_selects=entry_selects,
             )
         del xl_col, xr_col
         return fit_from_columns(

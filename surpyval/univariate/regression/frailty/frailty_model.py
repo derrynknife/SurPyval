@@ -82,6 +82,7 @@ from ..regression_data import (
     serialise_covariate_meta,
 )
 from . import _frailty_bounds
+from ._entry_interval import ENTRY_SELECTS
 from .families import (
     LAPLACE_FAMILIES,
     frailty_cv2,
@@ -924,6 +925,12 @@ class FrailtyModel(_SharedFrailty):
     #: (``_entry_interval.EntryIntervalRows``) is in place of ``"x"`` and
     #: ``"c"``.
     _fit_data: "dict | None" = None
+    #: With delayed entry (``tl``), the sampling the fit took it to have:
+    #: ``"groups"`` (a group is in the data because all its units survived
+    #: to entry) or ``"units"`` (the groups are in the data whatever became
+    #: of their units, each row a unit picked among those alive); ``None``
+    #: without. See :meth:`FrailtyFitter.fit`.
+    entry_selects: "str | None" = None
     #: The likelihood-ratio searches of ``param_cb(method="lr")``, with
     #: what they have found, while the parameters stay as they are; not
     #: pickled (``__getstate__``).
@@ -1030,7 +1037,8 @@ class FrailtyModel(_SharedFrailty):
             (data["c"] if held is None else held.c)[rows],
             data["w"][rows],
             groups=labels,
-            tl=None if held is None else held.tl[rows],
+            tl=held.tl[rows] if held and self.entry_selects else None,
+            entry_selects=self.entry_selects if held else None,
         )
 
     def _quantiles(
@@ -1144,6 +1152,12 @@ class FrailtyModel(_SharedFrailty):
             f"\nGroups              : {self.n_groups}"
             f"  (observations {self.n_obs}, events {self.n_events})"
         )
+        if self.entry_selects is not None:
+            out += (
+                f"\nDelayed entry       : entry_selects="
+                f"{self.entry_selects!r}, assumed of the sampling:"
+                f"\n                      {ENTRY_SELECTS[self.entry_selects]}"
+            )
         if self.dist is None or not self.parameter_names:
             return out
         table = self.summary()
@@ -1209,6 +1223,9 @@ class FrailtyModel(_SharedFrailty):
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance, float).tolist()
+        if self.entry_selects is not None:
+            # (an older reader would drop what the estimates assume)
+            out["entry_selects"] = self.entry_selects
         out.update(self._penalty_entry())
         serialise_covariate_meta(self, out)
         return stamp_schema(out)
@@ -1261,6 +1278,13 @@ class FrailtyModel(_SharedFrailty):
         out.maximum = restored_maximum(model_dict)
         if "covariance" in model_dict:
             out._covariance = np.array(model_dict["covariance"], dtype=float)
+        selects = model_dict.get("entry_selects")
+        if selects is not None and selects not in ENTRY_SELECTS:
+            raise ValueError(
+                "'entry_selects' of a saved frailty model must be 'groups' "
+                f"or 'units'; got {selects!r}."
+            )
+        out.entry_selects = selects
         out._restore_penalty(model_dict)
         restore_covariate_meta(out, model_dict)
         return out

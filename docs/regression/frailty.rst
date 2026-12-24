@@ -90,37 +90,45 @@ that are left-censored (``c=-1``) or interval-censored (``c=2``, or an
 ``xl_col`` and ``xr_col``. These belong to the parametric baselines:
 ``CoxFrailty`` takes exact and right-censored rows only.
 
-**Delayed entry.** With :math:`H_i(t) = e^{\beta' Z_i} H_0(t)`, a group's
-rows are all still at risk at their entries with probability
-:math:`e^{-uA}` given its frailty :math:`u`, :math:`A = \sum_i
-H_i(t_{L,i})`, and so with probability :math:`E[e^{-uA}]`, the frailty's
-Laplace transform at :math:`A`. The group's likelihood is divided by it:
+**Delayed entry.** The units that reach their entry are the less frail
+ones. What that says of the groups depends on how they came to be in the
+data, which the data cannot show, so ``entry_selects`` states it, beside
+``tl``. With :math:`H_i(t) = e^{\beta' Z_i} H_0(t)` and :math:`A = \sum_i
+H_i(t_{L,i})`:
 
-.. math::
-    L_g = \frac{E\big[\prod_i L_i(u)\big]}{E\big[e^{-uA}\big]}
+``entry_selects="groups"`` (the default)
+    A group is in the data, with the units it has, because all of them had
+    survived to entry (pairs of twins both alive at enrolment). Such groups
+    are less frail than the population, and the likelihood is divided by
+    the probability of the group's survival, the frailty's Laplace
+    transform at :math:`A`:
 
-This **assumes** that a group is in the data, with the units it has, because
-all of them had survived to entry. The frailties of such groups are lower
-than the population's, and the likelihood allows for that. The data cannot
-show whether the assumption holds; it rests on how the units were sampled:
+    .. math::
+        L_g = \frac{E\big[\prod_i L_i(u)\big]}{E\big[e^{-uA}\big]}
 
-- *Units known to have failed before entry* must not be left out of their
-  group. Give each as a left-censored row at the time it was due to enter,
-  and give no row a ``tl``: the groups are then whole.
-- *Groups that are in the data whatever became of their units*, their rows
-  being units picked from among those still alive at a given time, have the
-  population's frailties. This fit takes them to be less frail, and puts the
-  baseline hazard too high and ``theta`` too low.
-- *Successive stretches of one unit's life* are not separate rows here. Its
-  survival to the second stretch is already the first one's censoring, and
-  would be divided out twice.
+``entry_selects="units"``
+    The groups are in the data whatever became of their units (every
+    hospital of a region), and each row is a unit picked among those alive
+    at its entry. The groups' frailties are the population's, and each row
+    is divided by its own survival given the frailty, which counts the time
+    at risk only, as a Cox model's risk sets do:
 
-A Cox model's risk sets count each unit's time at risk from its entry. The
-same treatment here, :math:`E[\prod_i L_i(u) / e^{-u H_i(t_{L,i})}]`, is the
-likelihood of the second kind of data above. For groups selected by their
-survival, which ``fit`` is for, it takes the survivors to be as frail as the
-population and puts the baseline hazard too low. Without a frailty the two
-are the same.
+    .. math::
+        L_g = E\Big[\prod_i \frac{L_i(u)}{e^{-u H_i(t_{L,i})}}\Big]
+
+Without a frailty the two are the same. With one they are far apart, and a
+fit under the wrong one says nothing of it: in simulations with ``theta``
+0.6 and entries up to the baseline's scale (10), ``"groups"`` on units picked
+among survivors gave a scale of 6 to 8 and a ``theta`` near 0.4, and
+``"units"`` on groups kept for their survival a scale of 13. The model
+prints which it was fitted with, and keeps it as ``model.entry_selects``.
+
+Two kinds of row belong to neither. *Units known to have failed before
+entry* must not be left out of their group: give each as a left-censored row
+at the time it was due to enter, and give no row a ``tl``; the groups are
+then whole. *Successive stretches of one unit's life* are not separate rows
+under ``"groups"``: its survival to the second stretch is already the first
+one's censoring, and would be divided out twice.
 
 **Left and interval censoring.** An event known to lie in :math:`(l, r]` has
 the probability :math:`e^{-uH(l)} - e^{-uH(r)}` given the frailty (a
@@ -137,7 +145,8 @@ likelihood-ratio bounds up to a minute or so.
 
     # Units inspected at 4, 8, 12, ...: each failed between two inspections
     pairs = np.column_stack([last_seen_working, found_failed])
-    model = WeibullFrailty.fit(pairs, Z=Z, groups=site, tl=joined)
+    model = WeibullFrailty.fit(pairs, Z=Z, groups=site, tl=joined,
+                              entry_selects="units")
 
 The bounds, the penalised fit, the predictions and
 ``surpyval.diagnostics.frailty.zero_variance_test`` use every row. Not

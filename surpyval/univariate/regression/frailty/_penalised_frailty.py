@@ -172,4 +172,5 @@ def fit_frailty_penalised(
     model.maximum = "verified" if verified else "unverified"
     model.penalty = penalty
     model._fit_data = data
+    model.entry_selects = rows.entry_selects
     return model
