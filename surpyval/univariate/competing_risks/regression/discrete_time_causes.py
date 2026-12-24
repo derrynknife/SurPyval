@@ -78,7 +78,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 
-from ._discrete_time_engine import Design, Fit, Path
+from ._discrete_time_engine import Design, Fit, Path, remembered
 
 __all__ = ["DiscreteTimeCompetingRisks", "DiscreteTimeCompetingRisksModel"]
 
@@ -130,22 +130,6 @@ def _expit(t: Any) -> Any:
 
 def _uncloglog(t: Any) -> Any:
     return -np.expm1(-np.exp(t))
-
-
-def _remembered(f: Callable[[npt.NDArray], Any]) -> Callable:
-    """``f`` with its last two values kept: a profile's step asks for the
-    value at the point it left and again at the one it took."""
-    kept: dict[bytes, Any] = {}
-
-    def value(b: npt.NDArray) -> Any:
-        key = b.tobytes()
-        if key not in kept:
-            if len(kept) == 2:
-                del kept[next(iter(kept))]
-            kept[key] = f(b)
-        return kept[key]
-
-    return value
 
 
 class _Target:
@@ -995,7 +979,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         profile_ends`), each side searched from the other corners of the
         region too (none for a linear ``g``, ``path`` None)."""
         d, link = self._design, self.link
-        g = _remembered(g)
+        g = remembered(g)
         ends = [] if path is None else self._corners(path, crit)
         with np.errstate(all="ignore"):
             reach = np.array([g(b)[0] for b in ends])
@@ -1008,7 +992,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
                 return [ends[r] for r in best if np.isfinite(far[r])]
 
             return profile_ends(
-                _remembered(lambda b: d.log_likelihood(b, link)),
+                remembered(lambda b: d.log_likelihood(b, link)),
                 lambda b: d.fisher(b, link),
                 g,
                 self._bs,
@@ -1097,8 +1081,6 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         >>> model.param_cb("wear: coef_0", method="lr").round(4)
         array([0.4349, 5.2146])
         """
-        from scipy import stats
-
         r = self._parameter(name)
         check_alpha_ci(alpha_ci)
         if bound not in BOUND_SIDES:
@@ -1107,14 +1089,39 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
             )
         method = check_bound_method(self, "param_cb", method, CB_METHODS)
         warn_past_tested(alpha_ci, method)
+        return self._param_bound(
+            r,
+            self.parameter_names[r],
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+        )
+
+    def _param_bound(
+        self,
+        r: int,
+        called: str,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> Any:
+        """:meth:`param_cb` once its arguments are checked: the bounds on
+        the ``r``-th parameter, which messages name as ``called`` (a
+        multi-state model names the move)."""
+        from scipy import stats
+
         if method == "lr":
             alpha_ci, bound = signed_side(alpha_ci, bound)
         if np.isnan(self.params[r]):
-            return self._no_bound(r, bound, method, n_boot, random_state)
+            return self._no_bound(called, bound, method, n_boot, random_state)
         if r in self._contrast and method in ("bootstrap", "bca"):
             raise ValueError(
                 f"method={method!r} is not available for "
-                f"{self.parameter_names[r]!r}: it is a difference between "
+                f"{called!r}: it is a difference between "
                 "two causes on a count where every unit at risk failed, "
                 "which a resample without a failure of either there does not "
                 "have. Use method='lr' or method='wald'."
@@ -1136,9 +1143,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
                 )
                 sides = {"lower": [0], "upper": [1]}.get(bound, [0, 1])
                 if not all(sure[s] for s in sides):
-                    warn_unsettled(
-                        f"on {self.parameter_names[r]!r}", found=["search"]
-                    )
+                    warn_unsettled(f"on {called!r}", found=["search"])
         else:
             j = int(np.searchsorted(self._starts, r, side="right")) - 1
             own = r - int(self._starts[j])
@@ -1171,19 +1176,25 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         return names.index(name)
 
     def _no_bound(
-        self, r: int, bound: str, method: str, n_boot: int, random_state: Any
+        self,
+        called: str,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
     ) -> Any:
         """``param_cb``'s answer on an aliased coefficient: ``nan``, with
         the shared warning."""
         from surpyval._bootstrap import check_refits
-        from surpyval.univariate.regression._aliasing import aliased_bound
+        from surpyval.univariate.regression._aliasing import (
+            not_estimated_bound,
+        )
 
-        def check() -> None:
-            if method in ("bootstrap", "bca"):
-                self._resampling()
-                check_refits(n_boot, random_state)
-
-        out = aliased_bound(self, self.parameter_names[r], bound, check)
+        if method in ("bootstrap", "bca"):
+            # (what the method refuses on an estimated one)
+            self._resampling()
+            check_refits(n_boot, random_state)
+        out = not_estimated_bound(called, bound)
         return out if bound == "two-sided" else out[0]
 
     def _named(self, fit: Fit, j: int, own: int) -> float:
@@ -1324,7 +1335,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         cls, values: dict[str, Any]
     ) -> DiscreteTimeCompetingRisksModel:
         link, baseline = values.pop("link"), values.pop("baseline")
-        _check_options(link, baseline)
+        check_link_and_baseline(link, baseline)
         # (the names are the model's own, made again from the columns)
         values.pop("parameter_names")
         x = values.pop("x")
@@ -1377,7 +1388,7 @@ def _alphas(d: Design, b: npt.NDArray) -> npt.NDArray:
 # ---------------------------------------------------------------------------
 
 
-def _check_options(link: str, baseline: str) -> None:
+def check_link_and_baseline(link: str, baseline: str) -> None:
     if link == "probit":
         raise ValueError(
             "link='probit' has no joint model of several causes: the "
@@ -1677,7 +1688,7 @@ class DiscreteTimeCompetingRisks_:
         from surpyval.utils.data_formats import resolve_cr_censoring
 
         _no_weights(self, w, "fit")
-        _check_options(link, baseline)
+        check_link_and_baseline(link, baseline)
         if e is None:
             raise ValueError(
                 "e is needed: the cause of each failure, None for a "
@@ -1851,7 +1862,7 @@ class DiscreteTimeCompetingRisks_:
         from surpyval.utils.data_formats import resolve_cr_censoring
 
         _no_weights(self, w, "fit_tvc")
-        _check_options(link, baseline)
+        check_link_and_baseline(link, baseline)
         if e is None:
             raise ValueError(
                 "e is needed: the cause on the row that ends at each "

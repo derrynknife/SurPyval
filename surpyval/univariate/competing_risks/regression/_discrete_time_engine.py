@@ -30,6 +30,7 @@ baseline held at 0.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -60,6 +61,22 @@ _DETERMINED = 1e-8
 # the survival left at which the sum is that limit.
 _LAST_COUNT = 2**20
 _SPENT = 1e-13
+
+
+def remembered(f: Callable[[npt.NDArray], Any]) -> Callable:
+    """``f`` with its last two values kept: a profile's step asks for the
+    value at the point it left and again at the one it took."""
+    kept: dict[bytes, Any] = {}
+
+    def value(b: npt.NDArray) -> Any:
+        key = b.tobytes()
+        if key not in kept:
+            if len(kept) == 2:
+                del kept[next(iter(kept))]
+            kept[key] = f(b)
+        return kept[key]
+
+    return value
 
 
 def split(eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
@@ -667,6 +684,30 @@ class Fit:
 
     # -- one number and its derivatives -----------------------------------
 
+    def _slopes(
+        self, path: Path, u: npt.NDArray, H: npt.NDArray, top: float
+    ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+        """Whether each step's cumulative hazard ``H`` moves with ``u``,
+        and its two derivatives. A step that no unit survives (or has no
+        hazard) is at its limit."""
+        moves = np.isfinite(u) & (H < top)
+        v = np.where(moves, u, 0.0)
+        h1 = np.where(moves, path.times * hazard_slope(self.link, v), 0.0)
+        h2 = np.where(moves, path.times * hazard_curvature(self.link, v), 0.0)
+        return moves, h1, h2
+
+    def chances(self, path: Path) -> tuple[npt.NDArray, ...]:
+        """For each step of ``path``: the chance of surviving it, that of
+        failing on it with its first two derivatives in the total linear
+        predictor ``u``, and each cause's share. (With ``p`` the chance of
+        failing and ``q`` the shares, cause ``b``'s, ``p q_b``, has the
+        derivative ``q_j (q_b (p' - p) + p [b = j])`` in the linear
+        predictor of cause ``j``.)"""
+        u, H, p, q = self._outcomes(path)
+        moves, h1, h2 = self._slopes(path, u, H, _GONE)
+        stay = np.exp(-np.where(moves, H, 0.0))
+        return np.exp(-H), p, h1 * stay, stay * (h2 - h1 * h1), q
+
     def blocks(self, path: Path) -> npt.NDArray:
         """The design rows of each cause at each step of ``path``, over
         every coefficient: ``(steps, causes, coefficients)``."""
@@ -695,11 +736,9 @@ class Fit:
             return 0.0, np.zeros(P), np.zeros((P, P))
         D = self.blocks(path) if D is None else D
         u, H, p, q = fit._outcomes(path)
-        # A step that no unit survives (or has no hazard) is at its limit.
-        moves = np.isfinite(u) & (H < (_GONE if cause is not None else np.inf))
-        v = np.where(moves, u, 0.0)
-        h1 = np.where(moves, path.times * hazard_slope(self.link, v), 0.0)
-        h2 = np.where(moves, path.times * hazard_curvature(self.link, v), 0.0)
+        moves, h1, h2 = self._slopes(
+            path, u, H, _GONE if cause is not None else np.inf
+        )
         qD = np.einsum("jl,jlp->jp", q, D)
         dH = h1[:, None] * qD
         flat = D.reshape(-1, P)
