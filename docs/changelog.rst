@@ -296,9 +296,9 @@ v0.35 (unreleased)
   negative failure rate** (#1987). The intervals of ``cs_cb`` (its default,
   Wald), ``rmst`` and ``rmst_diff`` now give the warning that ``cb``,
   ``quantile_cb`` and ``rmst_cb`` give since 0.34, once a call, with the count
-  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it counts the
-  times, and takes each covariate row only while it is in force. No number
-  changes.
+  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it
+  counts the times, and takes each covariate row only while it is in force. No
+  number changes.
 - **An ExpoWeibull fit that is not the best says so (#2083).** As ``beta``
   grows and ``mu`` falls to 0 the family tends to a power law that ends,
   ``F(x) = (x / b)**c``. On some data that limit fits better than the
@@ -358,14 +358,14 @@ v0.35 (unreleased)
   scaled as the original fit's, where the refit's coefficients are on the scale
   of its own resample. The bounds are now the percentiles of the curves that
   ``fit`` gives on the same resamples, a covariate that is constant on a
-  resample included, and the warning that they are approximate is gone. For
-  the 48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``,
-  ``z = [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``,
-  ``c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
+  resample included, and the warning that they are approximate is gone. For the
+  48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``, ``z =
+  [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``, ``c =
+  [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
   ``baseline="constant"``, ``cb(2, [45], method="bootstrap", random_state=1)``
-  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by ``"wald"`` and
-  ``"lr"``, are unchanged. ``cb(method="bca")``, which was refused for this
-  reason, is now offered (#1894).
+  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by
+  ``"wald"`` and ``"lr"``, are unchanged. ``cb(method="bca")``, which was
+  refused for this reason, is now offered (#1894).
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step
@@ -453,26 +453,26 @@ v0.35 (unreleased)
 - ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
   age and a scalar draw give a scalar gap, where they raised a
   ``TypeError`` for any lifetime but a mixture (#1912).
-- **The failure time of a degradation path that crosses its threshold more
-  than once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path,
-  the first passage into the failed side of the threshold after age 0, or after
-  the unit's first reading where its path is on the good side there. It took
-  the first crossing after age 0 whichever way it went, and read the failed
-  side from those crossings. So eight units falling through 400 and read at
-  ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before
-  their first readings) and a rising failure side, with no warning, and have
-  11,142, 10,930 and 11,036. A unit whose path crosses both ways now says which
-  side is the failed one by its first crossing within its readings, or by the
-  way they move where it has none there; so units first read past the threshold
-  that then recover are read as starting out working. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
-  ``predict_failure_time`` follow. A unit on the failed side at its first
-  reading whose path was there since age 0 had failed by that reading (left
-  censored). Paths that cross once do not change, nor does ``inv_path`` itself
-  (#1794).
+- **The failure time of a degradation path that crosses its threshold more than
+  once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path, the
+  first passage into the failed side of the threshold after age 0, or after the
+  unit's first reading where its path is on the good side there. It took the
+  first crossing after age 0 whichever way it went, and read the failed side
+  from those crossings. So eight units falling through 400 and read at ages
+  10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before their
+  first readings) and a rising failure side, with no warning, and have 11,142,
+  10,930 and 11,036. A unit whose path crosses both ways now says which side is
+  the failed one by its first crossing within its readings, or by the way they
+  move where it has none there; so units first read past the threshold that
+  then recover are read as starting out working. The life model, ``cb``,
+  ``induced_life``, ``predict_rul`` and ``predict_failure_time`` follow. A unit
+  on the failed side at its first reading whose path was there since age 0 had
+  failed by that reading (left censored). Paths that cross once do not change,
+  nor does ``inv_path`` itself (#1794).
 - **A failed prediction no longer breaks a model fitted with a formula.** After
-  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same model
-  refused covariates it had taken before. Every family with a formula did so,
-  and now none does. A row of dtype ``object``
+  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same
+  model refused covariates it had taken before. Every family with a formula did
+  so, and now none does. A row of dtype ``object``
   (``df.iloc[0].to_frame().T``) whose columns hold numbers raised
   ``FactorEncodingError: Term `load` has generated columns that are
   inconsistent with specification``, and now gives the value that the same row
@@ -1220,11 +1220,11 @@ v0.35 (unreleased)
   likelihood-ratio bound on a survival by 1.2e-4, which takes about 50 s, from
   12 s.
 - **Likelihood-ratio bounds of a limited-failure model on left-truncated data,
-  where the fit itself lies far out (#2043).** The lower end of `sigma` of a
-  `LogNormal`, `Normal`, `Logistic` or `Gumbel` there was 0, with a warning,
-  where there is an end: it is found now. So is the upper end of a
-  `LogNormal`'s `mu`. The upper end of a `LogLogistic`'s `beta` was too low on
-  one fit, with no warning (0.934 for 1.480).
+  where the fit itself lies far out (#2043).** The lower end of ``sigma`` of a
+  ``LogNormal``, ``Normal``, ``Logistic`` or ``Gumbel`` there was 0, with a
+  warning, where there is an end: it is found now. So is the upper end of a
+  ``LogNormal``'s ``mu``. The upper end of a ``LogLogistic``'s ``beta`` was too
+  low on one fit, with no warning (0.934 for 1.480).
 - **A mixture on truncated data searches from more than one start (#2043).**
   ``MixtureModel.fit`` had one start on truncated data and could stop well
   below the maximum, "unverified" or "verified" at a lower one; where it
@@ -1239,18 +1239,18 @@ v0.35 (unreleased)
   were refused because the grid did not reach its accuracy. A prior much
   narrower than the data's own information could give ``nan`` with no warning.
   Fits whose posterior dies off before the prior's ends are unchanged.
-- **Likelihood-ratio bounds and fits of `InflectionS` (#2043).** Next to one of
-  the model's limits a bound could be `nan`, or up to 24% wrong with no
+- **Likelihood-ratio bounds and fits of ``InflectionS`` (#2043).** Next to one
+  of the model's limits a bound could be ``nan``, or up to 24% wrong with no
   warning, by the last digits of the data: on 29 simulated tests 19 of 174
   pairs were wrong in silence. They are now worked out over the whole region,
   and all 174 are right to 0.1%. A fit could stop below a higher peak of its
-  likelihood and now goes to it, so some estimates change. In a `ChangePoint`
-  the bounds are found where they were `nan`. The first bound on a fit to a
+  likelihood and now goes to it, so some estimates change. In a ``ChangePoint``
+  the bounds are found where they were ``nan``. The first bound on a fit to a
   thousand or more failures takes about a second, for 0.1 to 0.2; several
-  together take about as long as before. A `ChangePoint` with this model takes
-  about 1.6 times as long to fit (0.3 s for 0.2), and so does each refit of its
-  bootstrap. Right-truncated data keep the old search, which can stop short
-  (:doc:`Trusting a Bound`).
+  together take about as long as before. A ``ChangePoint`` with this model
+  takes about 1.6 times as long to fit (0.3 s for 0.2), and so does each refit
+  of its bootstrap. Right-truncated data keep the old search, which can stop
+  short (:doc:`Trusting a Bound`).
 
 v0.34 (22 December 2026)
 ------------------------
