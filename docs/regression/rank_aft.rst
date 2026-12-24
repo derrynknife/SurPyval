@@ -79,6 +79,21 @@ no bound on ``sf``; for those fit a parametric AFT model of the same data
 (``WeibullAFT``, ``LogNormalAFT``, ...). Only observed and right-censored
 data with positive times are supported.
 
+**When there is no best coefficient.** If nothing failed in one of two
+groups, pushing that group's coefficient further and further never makes
+the fit worse, so no finite value is best. The same holds for any
+covariate, or combination of covariates, whose highest (or lowest) value
+is shared by every failure. The fit refuses such data and names the
+covariates: merge the group with another, remove the column, or fit a
+penalised parametric model (``WeibullAFT.fit(..., penalizer=...)``),
+which keeps the coefficient finite. The test is exact: every other data
+set has a bounded set of best coefficients (the proof is in the module
+docstring).
+
+With very few failures a coefficient can exist while the data give no
+standard error for it. It is then reported with a standard error and Wald
+bounds of ``nan``, and one warning.
+
 **How it was checked.** No other package was used as a reference. The
 Gehan estimate was checked against the exact linear programme
 (``scipy.optimize.linprog``) on small data with censoring and tied
