@@ -20,10 +20,10 @@ import numpy.typing as npt
 
 from surpyval._bootstrap import Resampling
 from surpyval.recurrent.panel_count import (
-    _Panel,
-    _panel_data,
-    _panel_rows,
-    _unit_covariates,
+    Panel,
+    panel_data,
+    panel_rows,
+    unit_covariates,
 )
 from surpyval.serialisation import to_native
 from surpyval.univariate.competing_risks.labels import (
@@ -39,7 +39,7 @@ from surpyval.utils.validation import check_option
 #: What an inspection with no row for a cause means.
 UNLISTED = ("refuse", "zero")
 
-_refuses_data = refuses_surpyval_data_with(
+refuses_data = refuses_surpyval_data_with(
     "CauseSpecificPanelCountMCF and CauseSpecificPanelCountRegression take "
     "arrays of visits and counts, not a SurpyvalData: one row per "
     "inspection and cause, x the inspection times, e the cause, n the "
@@ -58,9 +58,9 @@ class CausePanels(NamedTuple):
     differ only in their counts."""
 
     event_types: list
-    panels: list[_Panel]
+    panels: list[Panel]
 
-    def resampling(self, refit: Callable[[list[_Panel]], Any]) -> Resampling:
+    def resampling(self, refit: Callable[[list[Panel]], Any]) -> Resampling:
         """The case bootstrap: the units drawn with replacement, each with
         all its inspections and the counts of every cause at them, and
         ``refit`` given every cause's panel of the one draw."""
@@ -110,7 +110,7 @@ class CausePanels(NamedTuple):
         """The panels of :meth:`to_dict`'s data."""
         return cls(
             [label_from_native(v) for v in d["event_types"]],
-            [_panel_data(d["x"], d.get("i"), n, Z) for n in d["n"]],
+            [panel_data(d["x"], d.get("i"), n, Z) for n in d["n"]],
         )
 
 
@@ -214,7 +214,7 @@ def cause_panels(
     """Check the rows (see ``CauseSpecificPanelCountMCF.fit``) and make
     each cause's panel from them."""
     check_option("unlisted", unlisted, UNLISTED)
-    x_arr, n_arr, ids, unit = _panel_rows(x, i, n)
+    x_arr, n_arr, ids, unit = panel_rows(x, i, n)
     causes = _causes(e, x_arr.size)
     missing = np.array([v is None for v in causes], dtype=bool)
     _refuse_unknown_cause(n_arr, missing)
@@ -264,9 +264,9 @@ def cause_panels(
         )
     Z_rows = None
     if Z is not None:
-        Z_rows = _unit_covariates(Z, unit, order, ids)[of]
+        Z_rows = unit_covariates(Z, unit, order, ids)[of]
     i_rows = None if i is None else ids[of]
     return CausePanels(
         event_types,
-        [_panel_data(at, i_rows, row, Z_rows) for row in counts],
+        [panel_data(at, i_rows, row, Z_rows) for row in counts],
     )

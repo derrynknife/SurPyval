@@ -15,23 +15,23 @@ import pandas as pd
 from surpyval._bootstrap import bootstrap_draws, one_end_warning
 from surpyval.recurrent.competing_risks._panel_causes import (
     CausePanels,
-    _refuses_data,
     cause_panels,
+    refuses_data,
 )
 from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
     event_labels,
 )
 from surpyval.recurrent.panel_count import (
-    _DEGENERATE_RESAMPLE,
-    _HOW,
+    DEGENERATE_RESAMPLE,
+    HOW,
     PanelCountConvergenceWarning,
     PanelCountRegression,
-    _boot_bounds,
-    _check_boot_args,
-    _check_curve_bound,
-    _curve_bounds,
-    _seed_key,
-    _step_lookup,
+    boot_bounds,
+    check_boot_args,
+    check_curve_bound,
+    curve_bounds,
+    seed_key,
+    step_lookup,
 )
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -43,7 +43,6 @@ from surpyval.univariate.regression._aliasing import (
     covariate_columns,
     warn_collected,
 )
-from surpyval.univariate.regression._summary import _level
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.shapes import keeps_query_shape
@@ -141,7 +140,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
 
     @classmethod
     @takes_unit
-    @_refuses_data
+    @refuses_data
     def fit(
         cls,
         x: npt.ArrayLike,
@@ -212,7 +211,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         >>> model.models["a"].params == alone.params
         array([ True])
         """
-        check_option("how", how, _HOW)
+        check_option("how", how, HOW)
         if Z is None:
             raise ValueError(
                 "Z is required: the covariates of each row. Without "
@@ -393,8 +392,8 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         Name: exp(coef), dtype: float64
         """
         check_alpha_ci(alpha_ci)
-        _check_boot_args(n_boot)
-        level = _level(alpha_ci)
+        check_boot_args(n_boot)
+        level = f"{100 * (1 - alpha_ci):g}%"
         tables, events = [], []
         with one_end_warning():
             for cause in self.event_types:
@@ -402,7 +401,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
                 # (one draw of the resamples for the errors and intervals,
                 # whatever the seed)
                 betas, _ = model.bootstrap(n_boot, random_state)
-                bounds = _boot_bounds(
+                bounds = boot_bounds(
                     betas, alpha_ci, "two-sided", ~np.isnan(model.params)
                 )
                 tables.append(
@@ -508,8 +507,8 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         >>> np.nanquantile(ratio, [0.05, 0.95]).round(1)
         array([1.2, 3.4])
         """
-        _check_boot_args(n_boot)
-        key = (int(n_boot), _seed_key(random_state))
+        check_boot_args(n_boot)
+        key = (int(n_boot), seed_key(random_state))
         if key[1] is not None and key in self._boot:
             return self._boot[key]
         models = [self.models[k] for k in self.event_types]
@@ -517,13 +516,13 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
 
         def refit(panels: list) -> tuple[npt.NDArray, npt.NDArray]:
             if not any(panel.total.sum() for panel in panels):
-                raise ValueError(_DEGENERATE_RESAMPLE)
+                raise ValueError(DEGENERATE_RESAMPLE)
             beta = np.full((len(models), kept.size), np.nan)
             base = np.empty((len(models), self.x.size))
             for k, (model, panel) in enumerate(zip(models, panels)):
                 if panel.total.sum() == 0:
                     zeros = np.zeros(panel.grid.size)
-                    base[k] = _step_lookup(panel.grid, zeros, self.x, "step")
+                    base[k] = step_lookup(panel.grid, zeros, self.x, "step")
                 else:
                     beta[k], base[k] = model._refit(panel)
             return beta, base
@@ -593,7 +592,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
             The bound(s) at each ``x``.
         """
         self._check_cause(event)
-        _check_curve_bound(self, "cif_cb", method, bound, interp, alpha_ci)
+        check_curve_bound(self, "cif_cb", method, bound, interp, alpha_ci)
         return self.models[event].mcf_cb(
             x,
             Z,
@@ -643,7 +642,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         >>> model.total_cif_cb(9, [1], n_boot=200, random_state=1).round(1)
         array([4. , 6.7])
         """
-        _check_curve_bound(
+        check_curve_bound(
             self, "total_cif_cb", method, bound, interp, alpha_ci
         )
         z = self._first._Z(Z)
@@ -652,7 +651,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         # with no event in the resample, whose baseline is 0
         ratio = np.exp(np.nan_to_num(betas) @ z)
         draws = np.sum(bases * ratio[:, :, None], axis=1)
-        return _curve_bounds(self.x, draws, x, alpha_ci, bound, interp)
+        return curve_bounds(self.x, draws, x, alpha_ci, bound, interp)
 
     # -- serialisation -----------------------------------------------------
 
@@ -680,7 +679,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         require_model_tag(
             model_dict, _NAME, "a cause-specific panel-count regression"
         )
-        check_option("how", model_dict["how"], _HOW)
+        check_option("how", model_dict["how"], HOW)
         inits = [
             [np.nan if b is None else b for b in row]
             for row in model_dict["params"]

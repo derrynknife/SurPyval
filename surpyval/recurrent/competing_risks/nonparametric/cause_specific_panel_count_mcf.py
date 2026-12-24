@@ -14,8 +14,8 @@ import numpy.typing as npt
 from surpyval._bootstrap import bootstrap_draws
 from surpyval.recurrent.competing_risks._panel_causes import (
     CausePanels,
-    _refuses_data,
     cause_panels,
+    refuses_data,
 )
 from surpyval.recurrent.competing_risks.nonparametric.cause_specific_mcf import (  # noqa: E501
     finish_cause_plot,
@@ -24,15 +24,15 @@ from surpyval.recurrent.competing_risks.nonparametric.cause_specific_mcf import 
 )
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.panel_count import (
-    _HOW,
-    _INTERP,
+    HOW,
+    INTERP,
     PanelCountMCF,
-    _check_boot_args,
-    _check_curve_bound,
-    _curve_bounds,
-    _seed_key,
-    _step_lookup,
-    _warn_unconverged,
+    check_boot_args,
+    check_curve_bound,
+    curve_bounds,
+    seed_key,
+    step_lookup,
+    warn_unconverged,
 )
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -132,7 +132,7 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
 
     @classmethod
     @takes_unit
-    @_refuses_data
+    @refuses_data
     def fit(
         cls,
         x: npt.ArrayLike,
@@ -200,7 +200,7 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         >>> model.mcf([6, 12], "wear"), model.mcf([6, 12], "crack")
         (array([0.5, 2. ]), array([0. , 0.5]))
         """
-        check_option("how", how, _HOW)
+        check_option("how", how, HOW)
         return cls._from_data(cause_panels(x, i, n, e, unlisted), how)
 
     @classmethod
@@ -217,7 +217,7 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
             model = PanelCountMCF._from_panel(data.panels[k], how)
             model._raw = data.raw(k)
             if not model.converged:
-                _warn_unconverged(
+                warn_unconverged(
                     f"The likelihood estimate of the MCF of cause {cause!r}"
                 )
             out.models[cause] = model
@@ -312,12 +312,12 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         ``PanelCountMCF`` of the counts added over the causes: see the
         class.)
         """
-        check_option("interp", interp, _INTERP)
+        check_option("interp", interp, INTERP)
         q = np.atleast_1d(np.asarray(x, dtype=float))
         total = np.sum(
             [self.models[k].mcf_hat for k in self.event_types], axis=0
         )
-        return _step_lookup(self.x, total, q, interp)
+        return step_lookup(self.x, total, q, interp)
 
     # -- bounds ------------------------------------------------------------
 
@@ -353,8 +353,8 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         >>> np.nanquantile(more, [0.05, 0.95]).round(2)
         array([0.67, 2.  ])
         """
-        _check_boot_args(n_boot)
-        key = (int(n_boot), _seed_key(random_state))
+        check_boot_args(n_boot)
+        key = (int(n_boot), seed_key(random_state))
         if key[1] is not None and key in self._boot:
             return self._boot[key]
         models = [self.models[k] for k in self.event_types]
@@ -434,7 +434,7 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
             The bound(s) at each ``x``.
         """
         self._check_cause(event)
-        _check_curve_bound(self, "mcf_cb", method, bound, interp, alpha_ci)
+        check_curve_bound(self, "mcf_cb", method, bound, interp, alpha_ci)
         self._warn_never_seen([event], f"cause {event!r}")
         return self.models[event].mcf_cb(
             x,
@@ -480,12 +480,12 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         >>> model.total_mcf_cb(9, n_boot=500, random_state=1).round(2)
         array([2., 4.])
         """
-        _check_curve_bound(
+        check_curve_bound(
             self, "total_mcf_cb", method, bound, interp, alpha_ci
         )
         self._warn_never_seen(self.event_types, "any cause")
         draws = np.sum(self.bootstrap(n_boot, random_state), axis=1)
-        return _curve_bounds(self.x, draws, x, alpha_ci, bound, interp)
+        return curve_bounds(self.x, draws, x, alpha_ci, bound, interp)
 
     def plot(
         self,
@@ -535,7 +535,7 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
     def from_dict(cls, model_dict: dict) -> CauseSpecificPanelCountMCF:
         """Rebuild the estimates from :meth:`to_dict`."""
         require_model_tag(model_dict, _NAME, "a cause-specific panel MCF")
-        check_option("how", model_dict["how"], _HOW)
+        check_option("how", model_dict["how"], HOW)
         return cls._from_data(
             CausePanels.from_dict(model_dict), model_dict["how"]
         )
