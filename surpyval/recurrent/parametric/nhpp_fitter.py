@@ -16,6 +16,7 @@ from surpyval.recurrent.parametric._no_best_fit import (
     least_squares_edge,
     least_squares_message,
     likelihood_message,
+    run_offs_are_kept,
 )
 from surpyval.recurrent.parametric.counting_process import IntensityModel
 from surpyval.recurrent.parametric.parametric_recurrence import (
@@ -215,11 +216,19 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             return
         s = self._on_clock(data.split_for_nhpp_likelihood())
         edge = self._likelihood_edge(s)
-        if edge is not None:
+        if edge is not None and not run_offs_are_kept():
             raise NoFiniteMaximumError(
                 likelihood_message(self.name, self._shape_parameter, edge, s)
                 + self._clock_note
             )
+
+    def _ran_off(self, data: EventHistoryData) -> bool:
+        """Whether a fit in hand is a bootstrap's refit to data that
+        :meth:`_check_identified` would refuse."""
+        if not run_offs_are_kept():
+            return False
+        s = self._on_clock(data.split_for_nhpp_likelihood())
+        return self._likelihood_edge(s) is not None
 
     def _check_least_squares(self, data: EventHistoryData) -> None:
         """Refuse data that no curve of the model fits best by least
@@ -378,7 +387,9 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                     search_ll, res, bic_sample_size(data), numerical=True
                 )
             maximum = "verified" if verified else "unverified"
-            if not verified:
+            if self._ran_off(data):
+                maximum = "no finite maximum"
+            elif not verified:
                 warn_unverified(what)
         elif not (res.success and res.fun < 1e300):
             warn_unverified(what)

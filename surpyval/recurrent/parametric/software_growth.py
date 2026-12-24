@@ -45,6 +45,7 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
+from ._no_best_fit import run_offs_are_kept
 from .nhpp_fitter import NHPPFitter, nhpp_log_likelihood
 
 #: A fit must beat its model's limiting process by more than this much
@@ -288,7 +289,9 @@ def fit_against_limits(
         limits = fitter._limit_log_likelihoods(data)
         model, said = _at_the_highest_peak(fitter, data, limits, first, run)
         if limits and not _log_likelihood(model) > max(limits) + LIMIT_MARGIN:
-            raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
+            if not (_too_steep(fitter, limits) and run_offs_are_kept()):
+                raise NoFiniteMaximumError(_at_a_limit(fitter, data, limits))
+            model.maximum = "no finite maximum"
     else:
         model, said = run(None)
         if not _closer_than_limit(fitter, data, model.params):
@@ -329,10 +332,17 @@ def _at_the_highest_peak(
     return (other, again) if _log_likelihood(other) > here else (model, said)
 
 
+def _too_steep(fitter: Any, limits: list) -> bool:
+    """Whether the greatest of ``limits`` is the rate ``c / t``. (There
+    ``theta`` has a limit too, so a bootstrap's refit has a curve to count,
+    where one with no growth has none.)"""
+    return fitter._reciprocal_limit and limits[-1] > limits[0]
+
+
 def _at_a_limit(fitter: Any, data: Any, limits: list) -> str:
     """The refusal of a fit no more likely than the greatest of its
     ``limits``."""
-    if fitter._reciprocal_limit and limits[-1] > limits[0]:
+    if _too_steep(fitter, limits):
         return fitter._too_steep()
     means = fitter._mean_times(data)
     if means is None or means[0] < means[1]:

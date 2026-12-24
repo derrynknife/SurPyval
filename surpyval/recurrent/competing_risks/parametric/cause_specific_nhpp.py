@@ -30,6 +30,7 @@ from numpy.typing import ArrayLike
 
 from surpyval import plotting
 from surpyval.recurrent.inference import check_alpha_ci, require_data
+from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
 from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
@@ -149,8 +150,9 @@ def cause_rows(data: Any, cause: Any, windows: dict) -> tuple:
 def refuse_no_cause(data: Any, dist: Any) -> None:
     """Refuse marked recurrent ``data`` with no event of any cause: with
     no event at all as the intensity model ``dist`` refuses them, and
-    events with no mark saying so."""
-    if data.event_types:
+    events with no mark saying so. (A bootstrap's resample of quiet items
+    is kept: an intensity of 0 from every cause.)"""
+    if data.event_types or run_offs_are_kept():
         return
     validate_nhpp_data(data, dist)
     raise ValueError(

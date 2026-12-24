@@ -1148,6 +1148,11 @@ method and not by the other:
 With priors on the parameters, ``fit_bayes`` has an answer on any of these
 data: the priors hold what the data leave open.
 
+A bootstrap can draw such data from a fit that is itself sound. Its refits of
+``CrowAMSAA``, ``Duane`` and ``CoxLewis`` to them are kept where their search
+stopped, so that they count toward the end of the interval that they ran to,
+and one warning says how many there were.
+
 Models from parameters
 ~~~~~~~~~~~~~~~~~~~~~~
 

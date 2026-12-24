@@ -707,3 +707,40 @@ def test_the_start_of_another_models_search():
     np.testing.assert_array_equal(
         start_from_baseline(data, CrowAMSAA), fit.params
     )
+
+
+def late_fleet(seed=0):
+    """Three systems watched from 50 to 150, about five events each."""
+    rng = np.random.default_rng([2043, seed])
+    return [
+        (50, 150, tuple(np.sort(rng.uniform(50, 150, size=rng.poisson(5)))))
+        for _ in range(3)
+    ]
+
+
+def test_a_bootstraps_refits_that_run_off_are_kept():
+    # Left out, they would make the interval narrower: here beta falls to 0
+    # on a good share of the refits, and counts at that end
+    from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+    model = CrowAMSAA.fit(**arrays(late_fleet()))
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        low, high = model.param_cb(
+            "beta", method="parametric_bootstrap", n_boot=100, random_state=1
+        )
+    counts = caught[0].message
+    assert counts.no_maximum > 5 and counts.no_estimate == 0
+    assert low < 0.02 < model.params[1] < high
+    # and only there: the fit itself is refused again after
+    with pytest.raises(NoFiniteMaximumError):
+        CrowAMSAA.fit([10, 10], c=[0, 1])
+
+
+def test_a_test_of_fit_keeps_them_too():
+    # As a bootstrap's bounds: no replicate is drawn again for having no
+    # maximum, which would leave out what the model can do
+    model = CrowAMSAA.fit(**arrays(late_fleet()))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = model.cramer_von_mises(n_boot=40, random_state=2)
+    assert 0 <= result.p_value <= 1

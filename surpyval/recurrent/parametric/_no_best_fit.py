@@ -40,6 +40,9 @@ closer. Neither is a curve of the model, which rises at every time.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
+from collections.abc import Iterator
 from decimal import Decimal, localcontext
 
 import numpy as np
@@ -53,6 +56,40 @@ import numpy.typing as npt
 #: Crow-AMSAA's ``alpha`` is 0 or infinite in a double.)
 _DIGITS = 60
 _TIE = Decimal("1e-15")
+
+
+# Set while a bootstrap's refits run
+_KEPT: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_recurrent_run_offs_kept", default=False
+)
+
+
+@contextlib.contextmanager
+def run_offs_kept() -> Iterator[None]:
+    """Fit data on which the likelihood runs off, inside the block, instead
+    of refusing them: a bootstrap's refits, whose estimates count toward
+    the end of the interval that they ran to (left out, they would make it
+    narrower). Such a fit is where the search stopped, and its ``maximum``
+    is ``"no finite maximum"``, by which the bootstrap counts it.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent import CrowAMSAA
+    >>> from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
+    >>> with run_offs_kept():
+    ...     CrowAMSAA.fit([10, 10], c=[0, 1]).maximum
+    'no finite maximum'
+    """
+    token = _KEPT.set(True)
+    try:
+        yield
+    finally:
+        _KEPT.reset(token)
+
+
+def run_offs_are_kept() -> bool:
+    """Whether the fits are inside :func:`run_offs_kept`."""
+    return _KEPT.get()
 
 
 def exact_history(s: dict) -> tuple | None:
