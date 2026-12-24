@@ -82,6 +82,7 @@ def ari_gaps(
     reduction: np.ndarray,
     energy: np.ndarray,
     polish: bool = False,
+    reach_peak: bool = False,
 ) -> np.ndarray:
     """
     The time ``x`` to the next failure of units at times ``t0`` with the
@@ -97,6 +98,14 @@ def ari_gaps(
     Newton steps on the root, each kept only where it brings the
     equation closer to 0, take a small gap from 2e-12 to the double's
     rounding.
+
+    Where the baseline falls, the left side rises to a peak (where the
+    intensity has fallen to ``R``) and then falls, so the doubling can step
+    over the stretch that is past the energy, and a failure is then taken
+    never to come: how often depends on the unit of time. With
+    ``reach_peak`` those draws are bracketed by the peak instead, so none
+    is lost. It is not the default because it changes the draws of a given
+    seed (in those models alone).
     """
     from surpyval.utils.numeric import solve_bracketed
 
@@ -117,6 +126,21 @@ def ari_gaps(
         if not growing.size:
             break
         hi[growing] *= 2.0
+    if reach_peak and growing.size:
+        rate = np.asarray(dist.iif(t0[growing] + hi[growing], *dp))
+        falling = growing[
+            np.broadcast_to(rate, growing.shape) < reduction[growing]
+        ]
+        low, peak = np.zeros(falling.size), hi[falling]
+        # (from 2**60 down to the last bit of a small gap)
+        for _ in range(200):
+            middle = 0.5 * (low + peak)
+            rate = np.asarray(dist.iif(t0[falling] + middle, *dp))
+            above = rate >= reduction[falling]
+            low = np.where(above, middle, low)
+            peak = np.where(above, peak, middle)
+        found = g(low, falling) > 0
+        hi[falling[found]] = low[found]
     g_hi = g(hi, everything)
     # Still short of the energy after 60 doublings: take hi, as the
     # scalar sampler did.
@@ -345,7 +369,9 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
     """
 
     @staticmethod
-    def _build_sampler(model: Any, n: int, state: Any = None) -> Callable:
+    def _build_sampler(
+        model: Any, n: int, state: Any = None, reach_peak: bool = False
+    ) -> Callable:
         from surpyval.recurrent.renewal.renewal_model import DiscountedMemory
 
         dist = model.model.dist
@@ -372,7 +398,9 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         def step(idx: np.ndarray, u: np.ndarray) -> np.ndarray:
             t0 = running[idx]
             reduction = rho * memory.value(idx)
-            gap = ari_gaps(dist, dp, t0, reduction, -np.log(u))
+            gap = ari_gaps(
+                dist, dp, t0, reduction, -np.log(u), reach_peak=reach_peak
+            )
             arrival = t0 + gap
             running[idx] = arrival
             memory.record(idx, np.asarray(dist.iif(arrival, *dp), dtype=float))
