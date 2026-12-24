@@ -19,7 +19,8 @@ Design decisions made while working on the open issues, with the reason for each
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
-| On left-truncated data, a side of a `LogNormal`'s or a `Weibull`'s parameter with an offset that ends on the way to the family's power law is solved again there, over the offset's gap and the rate of failure. Where that is below the critical value the crossing is moved out, or the side is open, with its warning. | principle 2 | The walk's searches start beside its last points, and are left behind there: whether it read a crossing (a sigma of 404, 3,746 or 27,963 for none) depended on its steps. A model with a limited share, a `Gamma` and a `LogLogistic` are left as they were. | done |
+| On left-truncated data, a side of a `LogNormal`'s or a `Weibull`'s parameter with an offset that ends on the way to the family's power law is solved again there, over the offset's gap and the rate of failure. Where that is below the critical value the crossing is moved out, or the side is open, with its warning. | principle 2 | The walk's searches start beside its last points, and are left behind there: whether it read a crossing (a sigma of 404, 3,746 or 27,963 for none) depended on its steps. A `Gamma` and a `LogLogistic` are left as they were. | done |
+| With a limited share the odds of an immune unit against the survival at the entry are searched for too. A crossing shown to be false leaves the side open; no further one is looked for. | proposed | Those odds settle on the way, where the share goes to 1. The solve over three is a little high far out, and could read an end of its own. | done |
 
 ### Failures before 0 of a zero-inflated model with a negative offset (23 Dec 2026, #2043)
 
@@ -383,6 +384,14 @@ Design decisions made while working on the open issues, with the reason for each
 | Whether there is a gap is read from the peak, between the fit and the law, of the least deviance at each `beta`: above the critical value, it cuts the region in two. The parameter's own profile at the peak then says whether its values are cut too, and crosses the level between there and the estimate. Only where the level allows the law, on a fit with a maximum. The shared search is not changed. | proposed | On 120 random samples (1440 intervals), 1437 are the same to the last bit and the other three had gone over a gap; a scanned profile, by a likelihood written separately, found no other, and no more time was measured. | done |
 | A walk that stopped at the gap itself is left as it was, and gives no warning of the second range. | proposed | A bound that was right stays as it is and gets no new warning; the page says that an interval is one piece. | done |
 | Where the walk of a zero-inflated `ExpoWeibull` goes over a gap, its interval is that of the fit of its lives without the zeros. Not with a life censored from the left, or truncated. | proposed | The likelihood is the zeros' in `f0` times the lives' in the other parameters, so the interval is the same. Of 492 intervals of 41 such fits, 475 stay as they were, to the last bit. | done |
+
+### An offset Exponential on truncated lives: its region from the formula (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio bounds of an `Exponential` with an offset on truncated lives come from its region itself (`distributions/_exponential_region.py`), through the hook the `Uniform` uses (`_lr_closed_form`): every end is an extreme over the offset alone, between the entry times, with the rate at one of its two roots. For `cb`'s functions, quantiles, the mean, the mean residual life and both parameters. | coordinator (that it be exact where it can), proposed (how) | Below every entry time the likelihood does not depend on the offset, and at each it has a kink. The search stopped at either in silence: on 24 random fits 13 to 17 of the 95% intervals on a quantile or the mean were wrong. | done |
+| They are measured from the greatest likelihood, not from the fit, and warn where the level leaves the fit out. | coordinator | A fit can stop in the flat part, 0 to 5 of log-likelihood below. | done |
+| Without truncation, with the offset held, a limited failure population or zero inflation, and for the restricted mean and a window's survival, the searches stay. | proposed | The first are right as they are (140 ends the same); the others are not this formula. | done |
 
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 

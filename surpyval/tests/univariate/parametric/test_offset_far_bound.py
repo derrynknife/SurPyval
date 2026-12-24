@@ -1,11 +1,13 @@
 """A lower bound on a time that ran off with the offset says so (#2043).
 
 On lives truncated from the left a model with an offset can tend to a
-simpler one as the offset falls. An Exponential's likelihood does not
-depend on it at all, and a Rayleigh's levels off. A quantile and the mean
+simpler one as the offset falls. A Rayleigh's likelihood levels off, and an
+Exponential's does not depend on it at all. A quantile and the mean
 are those of all lives, not only of the ones in the window, and fall with
 the offset, so the lower bound on them is minus infinity. The search
-stopped at about -3e7 and gave that, with no warning.
+stopped at about -3e7 and gave that, with no warning. The Exponential's
+region is worked out from its formula now
+(``test_exponential_offset_region.py``), and its end is minus infinity.
 """
 
 import warnings
@@ -36,11 +38,10 @@ def _rayleigh_drop(gamma, median, model):
     return 2 * (nll - model.neg_ll())
 
 
-@pytest.mark.parametrize("dist", [sp.Rayleigh, sp.Exponential])
-def test_a_bound_that_ran_off_with_the_offset_says_so(dist):
+def test_a_bound_that_ran_off_with_the_offset_says_so():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = dist.fit(X, offset=True, tl=TL)
+        model = sp.Rayleigh.fit(X, offset=True, tl=TL)
     assert model.maximum == "verified"
     for ask in (
         lambda **k: model.quantile_cb(0.5, method="lr", **k),

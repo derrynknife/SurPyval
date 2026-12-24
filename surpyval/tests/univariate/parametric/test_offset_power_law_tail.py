@@ -9,7 +9,7 @@ the way, with no warning.
 
 import numpy as np
 import pytest
-from scipy.optimize import minimize_scalar
+from scipy.optimize import minimize, minimize_scalar
 
 import surpyval as surv
 from surpyval._likelihood_ratio.search import critical_value
@@ -37,6 +37,15 @@ FAILED = (
     "11.773 5.878 7.05 7.822 9.241"
 )
 
+# 37 failures; 35 more units were still running at 41.4491
+IMMUNE = (
+    "16.8479 13.457 13.731 25.061 19.9267 13.3859 11.6952 11.0726 "
+    "19.018 14.6247 17.3524 10.9925 13.0085 13.3649 16.2404 12.6248 "
+    "11.3818 18.6979 28.1523 12.926 17.4287 12.1309 15.6572 24.0141 "
+    "17.0201 28.969 20.8717 26.6831 13.4949 12.4877 21.3336 15.0968 "
+    "13.518 12.5934 14.1553 14.1378 12.0452"
+)
+
 
 def _data(times, entry, end=np.inf):
     x = np.array(times.split(), dtype=float)
@@ -45,11 +54,12 @@ def _data(times, entry, end=np.inf):
 
 RUNNING_DATA = _data(RUNNING, 19.19, 23.703)
 FAILED_DATA = _data(FAILED, 5.697)
+IMMUNE_DATA = _data(IMMUNE + " 41.4491" * 35, 10.81, 41.4491)
 
 
-def _fit(dist, data):
+def _fit(dist, data, **options):
     x, c, entry = data
-    return quietly(dist.fit, x, c=c, tl=entry, offset=True)
+    return quietly(dist.fit, x, c=c, tl=entry, offset=True, **options)
 
 
 def _of_the_limit(model, data):
@@ -239,3 +249,56 @@ def test_a_weibull_that_a_power_law_fits_has_no_lower_end():
     )
     lower = quietly(model.param_cb, "beta", alpha_ci=0.05, method="lr")[0]
     assert lower == 0.0
+
+
+def _of_the_limit_with_a_share(model, data):
+    """That of the best power law with a share of immune units: past the
+    entry the survival is ``(q + r ** -a) / (q + 1)``, with ``r`` the ratio
+    of the times past the offset and ``q`` the odds of an immune unit
+    against the survival at the entry."""
+    x, c, entry = data
+    failed = c == 0
+
+    def neg_ll(v):
+        gap = np.exp(v[0])
+        a, q = gap * np.exp(v[1]), np.exp(v[2])
+        logs = np.log1p((x - entry) / gap)
+        ll = (v[1] - logs - a * logs)[failed].sum()
+        ll += np.log(q + np.exp(-a * logs[~failed])).sum()
+        return x.size * np.log1p(q) - ll
+
+    rate = np.log(failed.sum() / (x - entry).sum())
+    best = min(
+        minimize(
+            neg_ll,
+            [gap, rate, odds],
+            method="Nelder-Mead",
+            options={"maxiter": 4000, "xatol": 1e-7, "fatol": 1e-9},
+        ).fun
+        for gap in (-1.0, 1.0, 4.0)
+        for odds in (-2.0, 1.0)
+    )
+    return 2.0 * (best - model.neg_ll())
+
+
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.01])
+def test_no_end_of_sigma_with_a_limited_share(alpha_ci):
+    model = _fit(surv.LogNormal, IMMUNE_DATA, lfp=True)
+    limit = _of_the_limit_with_a_share(model, IMMUNE_DATA)
+    assert limit == pytest.approx(0.6358, abs=1e-3)
+    with pytest.warns(RuntimeWarning, match="has no upper end"):
+        end = model.param_cb("sigma", alpha_ci=alpha_ci, method="lr")[1]
+    # (it was 1.2639 at 80%, and at 99% the root finder's ValueError)
+    assert end == np.inf
+
+
+@pytest.mark.parametrize("value", [1.2639, 30.0, 1e4, 1e6])
+def test_a_crossing_with_a_limited_share_is_solved_again(value):
+    model = _fit(surv.LogNormal, IMMUNE_DATA, lfp=True)
+    crit = critical_value(0.2, "two-sided")
+    searches = ExtendedLikelihoodRatio(model)
+    assert searches._tail_side(2, crit, 1.0, value) == np.inf
+    deviance = searches._lr_open[searches._lr_key(2, crit, 1.0)][1]
+    assert 0.63 < deviance < 0.75
+    # (one below the limit's own deviance is left alone)
+    assert searches._tail_side(2, 0.6, 1.0, value) == value

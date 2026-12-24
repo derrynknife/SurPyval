@@ -1188,6 +1188,22 @@ v0.35 (unreleased)
   none (#2043).** Where a power law fits the lives nearly as well, ``sigma``
   can grow without end: the bound is infinite now, with a warning. On one
   sample the 80% bound was 1.221, with no warning.
+- **The likelihood-ratio bounds of an ``Exponential`` with an offset on
+  truncated lives are exact (#2043).** Below the entry times the data say
+  nothing of the offset, so a quantile, the mean and ``gamma`` have no lower
+  end where the level reaches that far; the bound could be a number near the
+  lives, or -3e7, with no warning. They come from the region's formula now, and
+  take a fraction of a second.
+- **An Exponential with an offset, fitted to lives that are all left truncated
+  (#2238),** is fitted to its maximum. The search could stay at its starting
+  guess, where the likelihood does not depend on the offset, and call it
+  "verified": in one example an offset of 4.83 for 5.38.
+- **Likelihood-ratio bounds of a limited-failure model on left-truncated data,
+  where the fit itself lies far out (#2043).** The lower end of `sigma` of a
+  `LogNormal`, `Normal`, `Logistic` or `Gumbel` there was 0, with a warning,
+  where there is an end: it is found now. So is the upper end of a
+  `LogNormal`'s `mu`. The upper end of a `LogLogistic`'s `beta` was too low on
+  one fit, with no warning (0.934 for 1.480).
 
 v0.34 (22 December 2026)
 ------------------------
