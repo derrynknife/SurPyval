@@ -56,6 +56,9 @@ by call):
     have it, and renders. ``build`` does the same. The page then lists
     it ("What a user can check") and the survey's view gives each row's
     count.
+    ``--into`` puts the cases of the cache into the committed JSON and
+    leaves the others as they are: for a new case, or a few whose cells
+    changed.
 ``render``
     writes ``docs/Bounds Matrix.rst`` from the JSON alone (the lists, the
     totals and the survey's view are derived here). ``--check`` renders
@@ -1575,6 +1578,10 @@ _AMH_CB_DOC = (
     "CopulaModel.cb's docstring (a delta-method variance that is not "
     "positive gives nan, with a warning)"
 )
+_T_NU_DOC = (
+    "CopulaModel.param_cb's warning (a Student-t's nu that ran off to its "
+    "limit, the Gaussian copula, has no Wald interval)"
+)
 _WALD_PD = (
     r"The Wald confidence bound on the parameter '{name}' is undefined: "
     r"its variance from the inverse observed information is \S+, so the "
@@ -1611,6 +1618,15 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         r"The Wald confidence bound on \w+ at x = .* is undefined: its "
         r"delta-method variance is negative or not finite",
     ),
+    # a Student-t's nu that ran off, where the copula is the Gaussian
+    **{
+        (case, "param_cb", "wald"): (
+            _T_NU_DOC,
+            r"The Wald confidence bound on the parameter 'nu' is undefined: "
+            r"it ran off to its limit",
+        )
+        for case in ("StudentTCopula", "StudentTCopula[D=3]")
+    },
     # the restoration parameter at the edge of its range: its variance
     # from the inverse information is not finite
     ("ARA", "param_cb", "wald"): (
@@ -2998,18 +3014,21 @@ class _Builder:
     """The JSON from the cached calls, a case, a row and a cell at a
     time."""
 
-    def __init__(self, cache, test_options):
+    def __init__(self, cache, test_options, into=None):
+        """``into``: the committed data, whose reasons and sources keep
+        their numbers."""
+        into = into or {"reasons": [], "sources": []}
         self.cache = cache
         self.T = test_options
         self.decisions = _decisions(ROOT / "DECISIONS.md")
         self.coverage = {**_plain_family_studies(), **COVERAGE_STUDIES}
-        self.reasons: list[str] = []
-        self._reason_id: dict[str, int] = {}
+        self.reasons: list[str] = list(into["reasons"])
+        self._reason_id = {text: i for i, text in enumerate(self.reasons)}
         #: refusals by design that DECISIONS.md may close, for review
         self.candidates: set[tuple] = set()
         #: the tests and studies cited, by index
-        self.sources: list[str] = []
-        self._source_id: dict[str, int] = {}
+        self.sources: list[str] = list(into["sources"])
+        self._source_id = {node: i for i, node in enumerate(self.sources)}
         #: the table entries that matched a row
         self.used: set[tuple] = set()
         self.rows_seen: set[tuple] = set()
@@ -3244,7 +3263,7 @@ class _Builder:
         """The first alternative a refusal names, and whether it gave a
         finite bound on this fit (its call in the matrix): ``[what,
         True | False | None]``, None where the matrix has no such call."""
-        named = self.T._named_method(message, kind)
+        named = next(iter(self.T._named_methods(message, kind)), None)
         part = row["parts"][0] if row["parts"] else ""
         if named:
             call = calls.get(f"{prefix}{named}|{part}")
@@ -3352,13 +3371,22 @@ def build(args):
 
     global TIMEOUT
     TIMEOUT = args.timeout
-    builder = _Builder(_load_cache(args.cache), T)
+    into = json.loads(JSON_PATH.read_text()) if args.into else None
+    builder = _Builder(_load_cache(args.cache), T, into)
     out_cases = [
         builder.case(name, data) for name, data in builder.cache.items()
     ]
     # the cells a user can check with coverage_check (cheap: fits only
     # the fixtures of the classes that have it)
     annotate_checks(out_cases, builder.keep)
+    if into:
+        out_cases = _put_into(into["cases"], out_cases)
+        builder.rows_seen |= {
+            (case["case"], row["function"], row["target"])
+            for case in into["cases"]
+            if case["case"] not in builder.cache
+            for row in case["rows"]
+        }
     # every evidence entry names a row of the matrix (a misspelt case or
     # target would credit nothing, silently)
     tables = {**REFERENCE_TESTS, **COVERAGE_STUDIES}
@@ -3375,6 +3403,11 @@ def build(args):
             "evidence entries that match no row of the matrix: "
             + "; ".join(stray)
         )
+    made_on = _made_on(builder.cache)
+    if into:
+        made_on = sorted(
+            {*made_on, *into.get("calls_made_on", [None])}, key=str
+        )
     data = {
         "about": (
             "The bounds coverage matrix: every case of the conformance "
@@ -3385,9 +3418,12 @@ def build(args):
             "are derived when rendering: bounds_matrix.py survey prints "
             "the last)."
         ),
-        "commit": args.commit or _git("rev-parse", "HEAD"),
-        "calls_made_on": _made_on(builder.cache),
-        "date": args.date or time.strftime("%Y-%m-%d"),
+        # (with --into, the rest of the data stays as of its own commit)
+        "commit": args.commit
+        or (into["commit"] if into else _git("rev-parse", "HEAD")),
+        "calls_made_on": made_on,
+        "date": args.date
+        or (into["date"] if into else time.strftime("%Y-%m-%d")),
         "settings": {
             "timeout_seconds": TIMEOUT,
             "retime_cap_seconds": RETIME_CAP,
@@ -3414,12 +3450,12 @@ def build(args):
         "cases": out_cases,
     }
     unused = sorted(str(k) for k in set(CLOSED_BY_DECISION) - CLOSED_USED)
-    if unused:
+    if unused and not into:
         print(
             "CLOSED_BY_DECISION keys that closed no cell: " + "; ".join(unused)
         )
     unused = unused_documented_nan()
-    if unused:
+    if unused and not into:
         print("DOCUMENTED_NAN keys that matched no call: " + "; ".join(unused))
     JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
     JSON_PATH.write_text(dump(data))
@@ -3431,6 +3467,13 @@ def build(args):
         )
         for item in sorted(builder.candidates):
             print("  " + " | ".join(item))
+
+
+def _put_into(cases, new):
+    """The committed ``cases`` with the ``new`` ones in the place of those
+    of their names, or added, in the order of a whole build's."""
+    found = {case["case"]: case for case in [*cases, *new]}
+    return [found[name] for name in sorted(found, key=_file_name)]
 
 
 def _made_on(cache):
@@ -5182,6 +5225,13 @@ def main(argv=None):
         "which on a branch is not dev's)",
     )
     b.add_argument("--date", default="", help="the date of the calls")
+    b.add_argument(
+        "--into",
+        action="store_true",
+        help="put the cache's cases into the committed data and leave its "
+        "other cases, commit and date as they are (without it, a case "
+        "missing from the cache is dropped)",
+    )
     sub.add_parser("render", help="write the page from the JSON")
     sub.add_parser(
         "annotate",

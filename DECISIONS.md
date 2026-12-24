@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### A second `Beta4` case in the conformance suite (23 Dec 2026, #1945)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The suite has a second `Beta4` case, `Beta4[interior]`, a fit with a finite maximum. Its Wald bounds are swept, and its bootstrap and BCa bounds on `cb`, `param_cb`, `quantile_cb` and `mean_cb`. Its likelihood-ratio bounds are declared as offered and not swept; `test_beta4_no_maximum.py` checks them. This replaces "not by a second registry case" (17 Dec 2026, #1862). | proposed | Issue #1945 asks for it: since every bound refuses on the fixture's fit (19 Dec 2026), no `Beta4` bound was swept anywhere. A likelihood-ratio bound takes from seconds to 2 minutes there, and `mrl_cb` and `rmst_cb` over 300 s, and a sweep makes many calls of each. | done |
+| `bounds_matrix.py build --into` puts the cases of the cache into the committed data and leaves the others as they are. | proposed | A new case needed the calls of every other case again. The page names the commits its calls were made on, so a page of several commits says so. | done |
+
 ### The Bayesian grid where a prior cuts the posterior off (24 Dec 2026, #2235)
 
 | Decision | By | Reason | Status |
