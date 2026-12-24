@@ -1913,8 +1913,9 @@ proportion) or one of the helpers:
   any other scale. Where it cuts the posterior off, a very small predicted
   probability (about one in a million, or less) can be a few percent out,
   and with a uniform prior on a quantity (a B10 life, by
-  ``prior.on_quantities``) a small one up to about 0.2%: a larger
-  ``points=`` brings either nearer;
+  ``prior.on_quantities``) a small one up to about 0.2%: a much
+  larger ``points=`` (the default is 61 for two parameters) brings either
+  nearer;
 - ``prior.flat()``: no opinion, flat on the log scale for a positive
   parameter. It is the default for a parameter given no prior, and it is
   allowed only where the data determine the parameter (old data given as
