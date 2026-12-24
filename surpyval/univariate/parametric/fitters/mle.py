@@ -23,10 +23,17 @@ from surpyval.univariate.parametric.fitters._truncated_limits import (
     another_peak,
     past_the_family,
 )
+from surpyval.univariate.parametric.fitters.concave import (
+    Coordinates,
+    coordinates,
+    flat_of,
+    prove_in,
+)
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
 )
+from surpyval.utils.no_maximum import estimates_only_active
 from surpyval.utils.warnings import ignoring_warnings
 
 # The optimiser ladder: gradient methods first, then the derivative-free
@@ -1265,6 +1272,7 @@ def _covariance(
     extras: tuple[Any, Any, Any],
     flags: tuple[bool, bool, bool],
     hess_at: dict,
+    on_an_end: "tuple[int, ...]" = (),
 ) -> tuple[Any, Any]:
     """``(cov_matrix, hess_inv)`` of the fitted parameters.
 
@@ -1276,7 +1284,10 @@ def _covariance(
     variance and the free parameters get their conditional variance.
     gamma is also held at its estimate since the threshold parameter of
     an offset model is non-regular and a Wald variance for it would be
-    misleading. ``extras`` is ``(gamma, f0, p)`` and ``flags`` is
+    misleading. A share on the end of its range (``on_an_end``) is held
+    there too: it has no curvature on the search's scale, and beside the
+    end its variance tends to 0 and the others' to what they are with it
+    held. ``extras`` is ``(gamma, f0, p)`` and ``flags`` is
     ``(offset, zi, lfp)``.
     """
     from numdifftools import Hessian  # type: ignore
@@ -1288,7 +1299,11 @@ def _covariance(
     n_head = 1 if offset else 0
     n_total = len(u_full)
     var_idx = np.array(
-        [i for i in range(n_head, n_total) if i not in fixed_idx],
+        [
+            i
+            for i in range(n_head, n_total)
+            if i not in fixed_idx and i not in on_an_end
+        ],
         dtype=int,
     )
 
@@ -1408,6 +1423,268 @@ def _beside_a_limit(
     return search if start is None else search._replace(off_bound=start)
 
 
+#: An offset that a search has left this close to the first failure, in
+#: units of the data's spread, is tried on it (``_at_the_ends``). The
+#: searches stop within about 1e-5.
+_NEAR_THE_END = 1e-3
+#: A share is tried at its end where the log-likelihood there, the other
+#: parameters as they are, is at most this much lower: with them at their
+#: best for it, the end can be the higher.
+_WITHIN_REACH = 5.0
+
+
+def _ends_to_try(
+    model: "Parametric",
+    at: Callable[[Any], float],
+    values: npt.NDArray,
+    free: "list[int]",
+) -> "dict[int, float]":
+    """``{position: end}`` of the free extra parameters whose best value
+    may be the end of their range that says they are not needed, where
+    ``at`` is the negative log-likelihood: a limited share of 1, a zero
+    share of 0 and an offset at the first failure. A share the likelihood
+    is level in is not one of them: no end of it is better than the
+    other, and the share stays where the search left it."""
+    names = model.param_map
+    ends: "dict[int, float]" = {}
+    if model.lfp:
+        ends[names["lfp_p"]] = 1.0
+    if model.zi:
+        ends[names["f0"]] = 0.0
+    shares = tuple(ends)
+    if model.offset:
+        gap = model.dist._first_failure_gap(model.surv_data, model.zi)
+        if gap is not None:
+            spread = gap[1] / float(np.sqrt(np.finfo(float).eps))
+            if abs(values[names["gamma"]] - gap[0]) <= _NEAR_THE_END * spread:
+                ends[names["gamma"]] = gap[0]
+    if not ends:
+        return {}
+    f = at(values)
+    level = 1e-6 * max(abs(f), 1.0)
+    out = {}
+    for i, end in ends.items():
+        if i not in free:
+            continue
+        there, beside, half = values.copy(), values.copy(), values.copy()
+        there[i] = end
+        # What the likelihood tends to on the way there: a failure at age
+        # 0 has a density with a zero share of 0, and a probability with
+        # any other, and the two cannot be compared
+        nearer = end + (values[i] - end) * 1e-9
+        beside[i] = values[i] if nearer == end else nearer
+        f_there = at(there)
+        if i in shares:
+            half[i] = 0.5
+            if abs(f_there - at(half)) <= level:
+                continue
+        if f_there - f <= _WITHIN_REACH and abs(f_there - at(beside)) <= level:
+            out[i] = end
+    return out
+
+
+def _at_the_ends(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> "tuple[_Search, tuple[int, ...]]":
+    """``search`` with each share or offset whose best value is the end of
+    its range set exactly there, the others at their best for it, and the
+    positions of those set.
+
+    Such a parameter is searched on a scale on which the end is at
+    infinity, so a search stops short of it, where the likelihood has
+    stopped rising by more than its tolerance: an offset Exponential on
+    1,000 lives 5e-6 before the first of them, 5e-4 below the maximum in
+    log-likelihood. The end is taken where the likelihood, with the others
+    at a verified maximum beside it, is at least as high as where the
+    search stopped."""
+    x = np.asarray(search.res.x, dtype=float)
+    if search.runaway or not np.all(np.isfinite(x)):
+        return search, ()
+    info = model.fitting_info
+    fixed_idx = info["fixed_idx"]
+    free = [i for i in range(len(model.bounds)) if i not in fixed_idx]
+    flags = (model.offset, model.lfp, model.zi)
+
+    def natural(u: Any) -> Any:
+        return info["inv_trans"](info["const"](u))
+
+    def at(values: Any) -> Any:
+        return fun(values, *flags, False)
+
+    with np.errstate(all="ignore"), ignoring_warnings():
+        values = np.asarray(natural(x), dtype=float)
+        ends = _ends_to_try(model, lambda v: float(at(v)), values, free)
+        best, f = search, float(search.res.fun)
+        set_there: "tuple[int, ...]" = ()
+        # All of them together, then each by itself
+        tries = [ends] if ends else []
+        if len(ends) > 1:
+            tries += [{i: end} for i, end in ends.items()]
+        for some in tries:
+            found = _held_at(model, at, natural, (x, free), some)
+            if found is None:
+                continue
+            if found.fun <= f + 1e-12 * max(abs(f), 1.0):
+                best = search._replace(res=found, verified=True)
+                f, set_there = float(found.fun), tuple(some)
+    return best, set_there
+
+
+def _held_at(
+    model: "Parametric",
+    at: Callable[[Any], Any],
+    natural: Callable[[Any], Any],
+    where: "tuple[npt.NDArray, list[int]]",
+    ends: "dict[int, float]",
+) -> "OptimizeResult | None":
+    """The best fit with the parameters ``ends`` (``{position: end}``) on
+    their ends, searched from ``where`` (a point of the search, and the
+    positions of the parameters in it), as a result whose ``x`` is on them
+    in floating point; ``None`` where the search for the others does not
+    end at a verified maximum."""
+    x, free = where
+    on = np.array([i in ends for i in range(len(model.bounds))])
+    end_values = np.array([ends.get(i, 0.0) for i in range(len(on))])
+    rest = [k for k, i in enumerate(free) if i not in ends]
+    embed = np.zeros((len(x), len(rest)))
+    embed[rest, range(len(rest))] = 1.0
+    held = np.where(embed.sum(axis=1) == 0, x, 0.0)
+
+    def beside_the_ends(v: Any) -> Any:
+        return at(np.where(on, end_values, natural(np.dot(embed, v) + held)))
+
+    try:
+        best = OptimizeResult(
+            x=x[rest], fun=float(beside_the_ends(x[rest])), success=True
+        )
+        if rest:
+            best = _polished(
+                beside_the_ends,
+                best,
+                float(np.sum(model.data["n"])),
+                np.broadcast_to(search_floor(model), x.shape)[rest],
+            )
+    except (ValueError, ArithmeticError, TypeError):
+        return None
+    if best is None or not np.isfinite(best.fun):
+        return None
+    u = np.dot(embed, best.x) + held
+    sides = {
+        model.param_map.get("lfp_p"): 1.0,
+        model.param_map.get("f0"): -1.0,
+    }
+    for i, end in ends.items():
+        k = free.index(i)
+        for far in _FAR_OUT:
+            if natural(u)[i] == end:
+                break
+            u[k] = np.copysign(far, sides.get(i, x[k]))
+        else:
+            return None
+    return OptimizeResult(x=u, fun=float(best.fun), success=True, message="")
+
+
+#: Where on the search's scale a parameter is on its end in floating point.
+_FAR_OUT = (20.0, 40.0, 80.0, 400.0, 740.0, 0.0)
+
+
+def _polished(
+    fun: Callable[[Any], Any], res: Any, n: float, floor: npt.NDArray
+) -> Any:
+    """``res``, taken to a verified minimum of ``fun`` from where it is, or
+    ``None`` where that is not reached."""
+    jac = Gradient(fun)
+    better = preconditioned_bfgs(fun, res.x, (), jac, floor=floor, obj_scale=n)
+    if _usable(better) and better.fun <= res.fun:
+        res = better
+    verified = is_local_minimum(
+        fun, jac, hessian(fun), res.x, floor=floor, obj_scale=n
+    )
+    return res if verified else None
+
+
+def _concave_in(model: "Parametric") -> "Coordinates | None":
+    """The coordinates in which the likelihood of ``model``'s fit is
+    concave (``fitters.concave``), so that its maximum can be proven;
+    ``None`` where none are known: for a family not listed there, on data
+    it is not listed for, and for a fit with an offset, a limited share,
+    zero inflation or a known hazard ratio."""
+    if model.offset or model.lfp or model.zi or model.hr != 1:
+        return None
+    return coordinates(model.dist, model.surv_data, _held_values(model))
+
+
+def _held_values(model: "Parametric") -> "dict[int, float]":
+    """The parameters the user fixed: ``{position: value}``."""
+    info = model.fitting_info
+    held = info["fixed_idx"]
+    if not held:
+        return {}
+    values = info["inv_trans"](info["const"](info["init"]))
+    return {i: float(values[i]) for i in held}
+
+
+def _prove(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    hess_at: dict,
+    known: Coordinates,
+    search: _Search,
+) -> "tuple[_Search, float | None]":
+    """``search`` with its answer proven to be the maximum, and how far
+    below it the log-likelihood can be at most; or as it is, and ``None``,
+    where there is no proof (``fitters.concave``).
+
+    The answer stays where it is where it is proven there. Where it is
+    more than ``PROVEN_WITHIN`` short, or the search gave up on a stretch
+    so flat that it took it for a run-off, Newton's method takes it the
+    rest of the way, and the proof is of where that ends."""
+    info = model.fitting_info
+    held = _held_values(model)
+
+    def natural(u: Any) -> Any:
+        return info["inv_trans"](info["const"](u))
+
+    x = np.asarray(search.res.x, dtype=float)
+    if not np.all(np.isfinite(x)):
+        x = np.asarray(info["init"], dtype=float)
+    # The covariance from the Hessian the search was verified with
+    cov = None
+    H = hess_at.get(x.tobytes())
+    if H is not None and np.all(np.isfinite(H)):
+        try:
+            J = np.atleast_2d(jacobian(natural)(x))
+            cov = J @ np.linalg.inv(np.atleast_2d(H)) @ J.T
+        except np.linalg.LinAlgError:
+            cov = None
+    params = np.asarray(natural(x), dtype=float)
+    proven = prove_in(
+        lambda p: model.dist._neg_ll_func(model.surv_data, *p, 0.0, 0.0, 1.0),
+        (known.to, known.back, known.positive),
+        flat_of(len(params), [known.held[i](v) for i, v in held.items()]),
+        params,
+        cov,
+    )
+    if proven is None or not proven[0].holds:
+        return search, None
+    proof, values = proven
+    res = search.res
+    if proof.moved or not np.array_equal(x, res.x):
+        free = [i for i in range(len(values)) if i not in held]
+        x = np.asarray(info["transform"](values), dtype=float)[free]
+        res = OptimizeResult(res)
+        res.x, res.fun = x, float(fun(x, *_PLAIN))
+    res.success = True
+    return (
+        _Search(res, search.optimizer, True),
+        proof.short_by,
+    )
+
+
+#: ``(offset, lfp, zi, transform)`` of a plain fit's objective.
+_PLAIN = (False, False, False, True)
+
+
 def _off_a_level(
     model: "Parametric", u_full: npt.NDArray
 ) -> npt.NDArray | None:
@@ -1454,6 +1731,18 @@ def mle(model: "Parametric") -> Any:
 
     with np.errstate(all="ignore"):
         search = _search(model, fun, (jac, hess), hess_kept, init, args)
+        # Where the likelihood is known to be concave, the answer is
+        # proven to be the maximum, or it is not one
+        # (not in a bootstrap's refits that pass the checks: only their
+        # estimates are used, and those are within the checks' tolerance)
+        known = None
+        if len(init) and not (search.verified and estimates_only_active()):
+            known = _concave_in(model)
+        gap = None
+        if known is not None:
+            search, gap = _prove(model, fun, hess_at, known, search)
+        proven = gap is not None
+        search, on_an_end = _at_the_ends(model, fun, search)
         res = search.res
         warning, unverified_reason, use_initial = _unverified_outcome(search)
 
@@ -1476,6 +1765,7 @@ def mle(model: "Parametric") -> Any:
             (gamma, f0, p),
             (offset, zi, lfp),
             hess_at,
+            on_an_end,
         )
         results["_covariance"] = cov_matrix
         results["hess_inv"] = hess_inv
@@ -1498,8 +1788,13 @@ def mle(model: "Parametric") -> Any:
         results["log_likelihood"] = -neg_ll_val
         results["res"] = res
         results["_verified"] = bool(search.verified) and not use_initial
-        if results["_verified"]:
+        if results["_verified"] and not proven:
             search = _beside_a_limit(model, search, params, neg_ll_val)
+        # (nothing is estimated where every parameter is fixed)
+        results["maximum_gap"] = 0.0 if len(init) == 0 else gap
+        results["_proven"] = proven
+        # (whether there would be a proof if this were a maximum)
+        results["_unproven"] = known is not None and not proven
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)

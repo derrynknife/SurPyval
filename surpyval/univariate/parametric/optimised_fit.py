@@ -164,6 +164,15 @@ def refuse_mpp_only_options(name: str, how: str, **given: Any) -> None:
     )
 
 
+#: What is said of an answer that the checks at it take for a maximum,
+#: where the likelihood is concave and the proof of one fails
+#: (``fitters.concave``).
+_UNPROVEN = (
+    "for this family and these data a maximum can be proven where there "
+    "is one, and here it could not be"
+)
+
+
 #: How far an ECDF given to ``fit_from_ecdf`` may fall between neighbouring
 #: points (floating-point rounding) before it is refused as not a CDF.
 _ECDF_FALL_TOLERANCE = 1e-12
@@ -897,9 +906,12 @@ turnbull_estimator, hr
             # A warm start (``utils.refits.warm_starts``) that reached a
             # verified maximum is not searched from the default too.
             warm = warm_starts_on() and results.get("_verified", False)
-            if how == "MLE" and user_init and not warm:
+            # Nor is there anything to look for once an answer is proven
+            # to be the maximum (``fitters.concave``).
+            proven = results.get("_proven", False)
+            if how == "MLE" and user_init and not warm and not proven:
                 starts = [[]]
-            if how == "MLE":
+            if how == "MLE" and not proven:
                 if not user_init or not results["_verified"]:
                     starts += self._with_fixed(
                         self._alternative_starts(
@@ -979,10 +991,14 @@ turnbull_estimator, hr
         maximum = (
             "unverified" if warning is not None or unverified else "verified"
         )
+        # None of what follows is asked of an answer proven to be the
+        # maximum (``fitters.concave``): the likelihood has one, there.
+        seeks = how == "MLE" and not results.pop("_proven", False)
+        unproven = results.pop("_unproven", False)
         # A family whose likelihood can be highest in a limit of its
         # parameters says so instead (one warning per fit).
         if (
-            how == "MLE"
+            seeks
             and not fixed
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
@@ -1000,7 +1016,7 @@ turnbull_estimator, hr
         # intervals), where the likelihood rises along a flat ridge
         # towards a spike there, which a search can stop on and verify.
         if (
-            how == "MLE"
+            seeks
             and not fixed
             and maximum != "no finite maximum"
             and self._warn_if_abutting(surv_data, results, offset, zi, lfp)
@@ -1011,7 +1027,7 @@ turnbull_estimator, hr
         # So does an offset fit that ran its offset onto the first
         # failure, whatever the family (#487).
         if (
-            how == "MLE"
+            seeks
             and offset
             and self._warn_if_offset_at_limit(
                 surv_data, results, model.fitting_info, zi, lfp
@@ -1053,18 +1069,28 @@ turnbull_estimator, hr
         # A maximum the search verified can be a lower one, with a limit
         # of the family above it.
         if (
-            how == "MLE"
+            seeks
             and not fixed
             and maximum == "verified"
             and self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
         ):
             maximum = "local maximum"
+        # Where the likelihood is concave a maximum can be proven, so an
+        # answer without a proof is not called one, whatever its gradient
+        denied = unproven and maximum == "verified"
+        unverified = unverified or denied
+        maximum, reason = (
+            ("unverified", _UNPROVEN) if denied else (maximum, reason)
+        )
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
         if unverified:
             warn_unverified("The maximum-likelihood search", reason)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
+        # (nothing is proven of an answer that is not the maximum)
+        gap = results.get("maximum_gap")
+        results["maximum_gap"] = gap if model.maximum == "verified" else None
         # The parameters the search found running off, each nan
         # (``fitters.mle._runaway_limits``): a bootstrap reads such a
         # refit's parameters there (#1684).
@@ -1183,7 +1209,11 @@ turnbull_estimator, hr
         running off (``_runaway``), whatever their likelihoods: a runaway's
         likelihood is a value on the way to a supremum, which can be
         infinite (an offset run onto the first failure, #622), and the
-        maximum-likelihood estimate is the maximum where there is one."""
+        maximum-likelihood estimate is the maximum where there is one. For
+        the same reason an answer proven to be the maximum is kept."""
+        if alt.get("_proven") and not results.get("_proven"):
+            model.fitting_info = alt_info
+            return alt
         if bool(results.get("_runaway")) != bool(alt.get("_runaway")):
             verified = results if not results.get("_runaway") else alt
             if verified.get("_verified", False):

@@ -505,12 +505,26 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
     # silent: the exemption meant for the Uniform (whose parameters are
     # its support's ends) matched every family with k = 2. (Data on
     # which each has a maximum: on WEIBULL_50 the ExpoWeibull has none,
-    # and its search finds that, #584.)
+    # and its search finds that, #584.) The Weibull and the Gamma have a
+    # proof of their maximum that needs no search: it is withheld here.
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
+    monkeypatch.setattr(mle_module, "_concave_in", lambda model: None)
     model, messages = _fit(dist.fit, x)
     assert model.maximum == "unverified"
     assert len(messages) == 1
     assert "did not reach a verified maximum" in messages[0]
+
+
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.Gamma])
+def test_the_proof_does_not_need_the_search(monkeypatch, dist):
+    # The same search, starved: the proof starts from where it stopped and
+    # ends at the maximum, which the unhindered fit finds as well.
+    known, _ = _fit(dist.fit, WEIBULL_50)
+    monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
+    model, messages = _fit(dist.fit, WEIBULL_50)
+    assert model.maximum == "verified" and messages == []
+    assert model.maximum_gap <= 1e-6
+    np.testing.assert_allclose(model.params, known.params, rtol=1e-4)
 
 
 def test_the_flag_agrees_with_the_warnings_when_they_are_held_back():

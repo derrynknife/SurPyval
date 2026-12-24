@@ -1016,6 +1016,100 @@ worth knowing what they are, because they explain the warnings you may see.
    or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
    by another method, or a model built with ``from_params``, has
    ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
+6. **Proof.** For the common families the fit is then proven to be the
+   maximum, over every parameter value there is (`Proof of the maximum`_).
+   A fit that is more than :math:`10^{-6}` short of it in log-likelihood is
+   taken there by Newton's method first.
+
+Proof of the maximum
+^^^^^^^^^^^^^^^^^^^^
+
+A zero gradient and a log-likelihood that curves down say that a fit is at *a*
+peak, or on a stretch so flat that it passes for one. For many models more can
+be shown, because their log-likelihood is *concave* in the right coordinates.
+For a Weibull these are :math:`b = \beta` and :math:`a = -\beta \ln \alpha`: the
+standardised log life :math:`z = a + b \ln x` is linear in them, an exact
+failure adds :math:`\ln b + z - e^z` (and a constant), and every other row adds
+the log of the probability of a range, which is concave in its two ends taken
+together [Prekopa1973]_.
+
+A concave function lies below each of its tangent planes, everywhere, and that
+gives the proof:
+
+- **A ceiling.** Take the tangent planes at a few points close around the fit,
+  one more than there are parameters. Whichever way the parameters move, one
+  of the planes falls. So the lowest of them has a highest point, and no
+  parameter values have a higher log-likelihood than that.
+- **There is a maximum.** The log-likelihood can be as high as at the fit only
+  where every plane is: inside a small triangle around the fit (for two
+  parameters). Where all its corners are valid laws, with a scale above 0, the
+  triangle is a closed and bounded part of the parameter space, on which the
+  log-likelihood is continuous. So it has a highest point, and it is in there.
+  (On the edges of the parameter space a log-likelihood has to be closed as
+  well as concave: its value there is what it tends to. The triangle keeps
+  away from them.)
+- **There is only one.** The log-likelihood is strictly concave there, so no
+  search can have stopped at a lower peak.
+
+The most that the fit can be short by is ``model.maximum_gap``, at most
+:math:`10^{-6}`. A fit that is short by :math:`d` has each estimate within about
+:math:`\sqrt{2d}` standard errors of the best one, here 0.0014, whatever the
+sample size. The planes are placed by their slopes alone, never by subtracting
+one log-likelihood from another, so the proof is as sharp for a billion units
+as for ten.
+
+.. jupyter-execute::
+
+    from surpyval import Weibull
+
+    model = Weibull.fit([90, 100, 40, 150], c=[0, 0, 1, 1])
+    print(model.maximum, model.maximum_gap)
+
+.. list-table:: What is proven
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Fit, by maximum likelihood
+     - Data
+   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV,
+       BirnbaumSaunders, Poisson, Geometric, DiscreteWeibull
+     - Any censoring
+   * - Exponential, Rayleigh
+     - Any censoring and truncation
+   * - InverseGaussian
+     - Failures and right censored rows
+   * - Weibull, Gumbel, Gompertz
+     - Failures and right censored rows, with or without left truncation
+   * - Normal, LogNormal
+     - Failures, truncated on either side
+   * - Gamma, Beta
+     - Failures
+   * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
+       ``GumbelPH``
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``LogNormalAFT``, ``LogisticPO``
+     - Any censoring
+   * - ``CoxPH``, with any ties, strata, late entry and weights
+     - Any that it takes
+
+A fit with a parameter ``fixed`` is proven in the others, where the fixed value
+is a linear equation in the coordinates (always, for the seven families with
+which the table begins). An exact formula, such as the Normal's on complete
+data, is its own proof, and its ``maximum_gap`` is 0.
+
+For everything else the log-likelihood is not concave, or not known to be: with
+an offset, a limited share, zeros or a known hazard ratio, for mixtures and
+frailty, for the Gamma and Beta with censoring, the ExpoWeibull, the
+GeneralizedGamma and the GeneralizedF, for most other truncated data and for
+the other regressions. Some of these do have two peaks. There the fit is only
+checked where the search stopped, and ``maximum_gap`` is ``None``.
+
+On data that have no maximum [Silvapulle1986]_ there is no proof, and the fit is not
+``'verified'`` even where its gradient is as good as 0. Units found failed by 10
+and 30, and one still working at 20, are such data: the flatter the Weibull, the
+better it fits. Where every unit was looked at once, all at one age, a whole
+curve of laws shares the best value, so there is no *single* maximum, and no
+proof either.
 
 Offsets (threshold parameters)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1591,6 +1685,10 @@ Trading the density for spacings costs nothing asymptotically: under the usual r
 .. rubric:: References
 
 .. [Cheng1983mps] Cheng, R. C. H. and Amin, N. A. K. (1983). Estimating parameters in continuous univariate distributions with a shifted origin. *Journal of the Royal Statistical Society: Series B (Methodological)*, 45(3), 394-403.
+
+.. [Prekopa1973] Prekopa, A. (1973). On logarithmic concave measures and functions. *Acta Scientiarum Mathematicarum*, 34, 335-343.
+
+.. [Silvapulle1986] Silvapulle, M. J. and Burridge, J. (1986). Existence of maximum likelihood estimates in regression models for grouped and ungrouped data. *Journal of the Royal Statistical Society, Series B*, 48(1), 100-106.
 
 .. [Ranneby1984mps] Ranneby, B. (1984). The maximum spacing method. An estimation method related to the maximum likelihood method. *Scandinavian Journal of Statistics*, 11(2), 93-112.
 

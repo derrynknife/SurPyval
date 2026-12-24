@@ -92,20 +92,54 @@ def combined_maximum(states: Iterable[str]) -> str:
     return "not applicable"
 
 
-def maximum_entry(maximum: str) -> dict:
+def maximum_entry(maximum: str, gap: "float | None" = None) -> dict:
     """``{"maximum": maximum}``, the entry a model's ``to_dict`` writes;
     nothing for ``"unknown"``, so that a model restored from a dictionary
-    saved before the entry existed saves as it was read.
+    saved before the entry existed saves as it was read. ``gap``, the most
+    the log-likelihood can be below its maximum, is written beside it
+    where it is proven (``"maximum_gap"``); an older reader ignores it.
 
     Examples
     --------
     >>> from surpyval.utils.no_maximum import maximum_entry
     >>> maximum_entry("verified")
     {'maximum': 'verified'}
+    >>> maximum_entry("verified", 1e-8)
+    {'maximum': 'verified', 'maximum_gap': 1e-08}
     >>> maximum_entry("unknown")
     {}
     """
-    return {} if maximum == "unknown" else {"maximum": maximum}
+    if maximum == "unknown":
+        return {}
+    return {"maximum": maximum, **gap_entry(gap)}
+
+
+def gap_entry(gap: "float | None") -> dict:
+    """``{"maximum_gap": gap}``, or nothing for ``None``.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import gap_entry
+    >>> gap_entry(0.0), gap_entry(None)
+    ({'maximum_gap': 0.0}, {})
+    """
+    return {} if gap is None else {"maximum_gap": float(gap)}
+
+
+def restored_gap(model_dict: dict) -> "float | None":
+    """The ``maximum_gap`` a model's ``to_dict`` dictionary records, or
+    ``None`` where it has none.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import restored_gap
+    >>> restored_gap({"maximum": "verified", "maximum_gap": 1e-8})
+    1e-08
+    >>> print(restored_gap({"maximum": "verified"}))
+    None
+    """
+    gap = model_dict.get("maximum_gap")
+    return None if gap is None else float(gap)
 
 
 def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
