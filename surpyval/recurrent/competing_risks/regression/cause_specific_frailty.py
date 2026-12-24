@@ -1365,8 +1365,8 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         self._check_inference()
         method = self._bound_kind(name, method)
         check_option("bound", bound, BOUNDS)
-        check_alpha_ci(alpha_ci)
-        warn_past_tested(alpha_ci, method)
+        # (each method has checked alpha_ci, whose warning is of its caller)
+        warn_past_tested(alpha_ci, method, depth=1)
         xs, rows = self._paired(x, Z)
         u = self._multiplier(None, frailty, xs.size)
         if method == "wald":
@@ -1519,6 +1519,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         >>> model.cif_cb(60, event="a").round(2)
         array([0.76, 4.44])
         """
+        check_alpha_ci(alpha_ci)
         causes = self._causes(event)
         return self._function_cb(
             "cif_cb",
@@ -1564,6 +1565,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         >>> model.iif_cb([20, 40], event="a").shape
         (2, 2)
         """
+        check_alpha_ci(alpha_ci)
         causes = self._causes(event)
         return self._function_cb(
             "iif_cb",
@@ -1608,6 +1610,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         >>> model.total_cif_cb(60).round(2)
         array([1.26, 6.38])
         """
+        check_alpha_ci(alpha_ci)
         causes = self.event_types
         return self._function_cb(
             "total_cif_cb",
@@ -1652,6 +1655,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         >>> bool(model.total_iif_cb(30, bound="upper") > model.total_iif(30))
         True
         """
+        check_alpha_ci(alpha_ci)
         causes = self.event_types
         return self._function_cb(
             "total_iif_cb",

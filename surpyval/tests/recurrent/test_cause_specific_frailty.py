@@ -3,6 +3,7 @@ and one gamma frailty of the item on all of them."""
 
 import json
 import pickle
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -457,6 +458,56 @@ def test_the_likelihood_ratio_bounds():
         60.0, event="a", other="b", alpha_ci=0.05, method="lr", bound="lower"
     )
     np.testing.assert_allclose(one, low, rtol=1e-5)
+
+
+@pytest.mark.parametrize("bound", ("two-sided", "lower", "upper"))
+def test_a_level_past_the_tested_ones_warns_at_the_callers_line(bound):
+    # Once, of each method, whether or not it shares a helper with others.
+    model = _pumps(baseline=HPP)
+    kw = {"alpha_ci": 0.005, "bound": bound, "method": "lr"}
+    calls = (
+        lambda: model.cif_cb(60.0, event="a", **kw),
+        lambda: model.iif_cb(60.0, event="a", **kw),
+        lambda: model.total_cif_cb([30.0, 60.0], **kw),
+        lambda: model.total_iif_cb(60.0, **kw),
+        lambda: model.correlation_cb(60.0, event="a", other="b", **kw),
+        lambda: model.param_cb("theta", **kw),
+    )
+    for call in calls:
+        with pytest.warns(UserWarning, match="tested up to 99%") as caught:
+            call()
+        assert len(caught) == 1
+        assert caught[0].filename == __file__
+        assert caught[0].lineno == call.__code__.co_firstlineno
+    # At 99% nothing is said, nor by another kind past it
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.cif_cb(60.0, event="a", **{**kw, "alpha_ci": 0.01})
+        model.cif_cb(60.0, event="a", **{**kw, "method": "wald"})
+
+
+def test_a_confidence_given_for_alpha_ci_warns_at_the_callers_line():
+    model = _pumps(baseline=HPP)
+    for call in (
+        lambda: model.cif_cb(60.0, event="a", alpha_ci=0.95),
+        lambda: model.iif_cb(60.0, event="a", alpha_ci=0.95),
+        lambda: model.total_cif_cb(60.0, alpha_ci=0.95),
+        lambda: model.total_iif_cb(60.0, alpha_ci=0.95),
+        lambda: model.correlation_cb(
+            60.0, event="a", other="b", alpha_ci=0.95
+        ),
+        lambda: model.param_cb("theta", alpha_ci=0.95),
+        lambda: model.frailties(alpha_ci=0.95),
+        lambda: model.forecast(5.0, alpha_ci=0.95),
+    ):
+        with pytest.warns(UserWarning, match="significance level") as caught:
+            call()
+        assert len(caught) == 1
+        assert caught[0].filename == __file__
+    for name in ("cif_cb", "total_iif_cb"):
+        with pytest.raises(ValueError, match="between 0 and 1"):
+            kw = {"event": "a"} if name == "cif_cb" else {}
+            getattr(model, name)(60.0, alpha_ci=1.5, **kw)
 
 
 @pytest.mark.filterwarnings("ignore")
