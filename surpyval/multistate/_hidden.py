@@ -15,8 +15,7 @@ multinomial-logit scale against its diagonal, :math:`\eta_{ro} =
 \log(e_{ro} / e_{rr})`, a probability held at a given value taken out
 of its row first; and the estimated initial probabilities on the
 multinomial-logit scale against the first of them. Covariates can act on
-the misclassification probabilities' logits
-(:mod:`._hidden_covariates`). The likelihood (the
+the logits of both (:mod:`._hidden_covariates`). The likelihood (the
 forward algorithm) is in :mod:`surpyval.multistate.panel`.
 """
 
@@ -297,9 +296,10 @@ class Hidden:
     probabilities' logits (in the order of ``pairs``), then the
     coefficients of the covariates that act on them (``effects``), on
     their search scale, then the logits of the estimated initial
-    probabilities but the first. The reported parameters are the
-    probabilities themselves (at ``Z = 0``) and the coefficients per unit
-    of each covariate, in that order."""
+    probabilities but the first, then the coefficients on those
+    (``initial_effects``). The reported parameters are the probabilities
+    themselves (at ``Z = 0``) and the coefficients per unit of each
+    covariate, in that order."""
 
     def __init__(
         self,
@@ -309,6 +309,7 @@ class Hidden:
         initial: npt.NDArray,
         initial_free: Any = (),
         effects: Effects = NO_EFFECTS,
+        initial_effects: Effects = NO_EFFECTS,
     ):
         self.tm = tm
         self.K = K = tm.n_states
@@ -323,7 +324,9 @@ class Hidden:
         self.effects = effects
         # (the emissions' part of the search vector: logits, coefficients)
         self.n_emit = self.n_e + effects.n
-        self.n = self.n_emit + self.n_pi
+        self.initial_effects = initial_effects
+        self.n_init = self.n_pi + initial_effects.n
+        self.n = self.n_emit + self.n_init
         # which true state each reading can come from: (K true, K read)
         possible = np.eye(K, dtype=bool)
         for (r, o), value in zip(self.pairs, self.held):
@@ -357,7 +360,11 @@ class Hidden:
         return self._with(np.zeros(self.K), states)
 
     def _with(
-        self, initial: Any, initial_free: Any, effects: Effects | None = None
+        self,
+        initial: Any,
+        initial_free: Any,
+        effects: Effects | None = None,
+        initial_effects: Effects | None = None,
     ) -> Hidden:
         return Hidden(
             self.tm,
@@ -366,6 +373,11 @@ class Hidden:
             initial,
             initial_free,
             self.effects if effects is None else effects,
+            (
+                self.initial_effects
+                if initial_effects is None
+                else initial_effects
+            ),
         )
 
     @property
@@ -373,6 +385,12 @@ class Hidden:
         """The pairs ``(true, recorded)`` whose probability is
         estimated."""
         return [self.pairs[k] for k in self.free]
+
+    @property
+    def initial_states(self) -> list:
+        """The states whose initial probability has a logit (every
+        estimated one but the first, the reference)."""
+        return [int(r) for r in self.initial_free[1:]]
 
     def informs(self, read: npt.NDArray, r: int) -> npt.NDArray:
         """Which rows (``read`` the recorded state, or -1 where a row
@@ -383,44 +401,44 @@ class Hidden:
         return (read >= 0) & self.possible[r, read]
 
     def with_effects_fitted(
-        self, Z: npt.NDArray, read: npt.NDArray
-    ) -> tuple[Hidden, dict]:
-        """The model with the coefficients the rows ``Z`` can estimate,
-        and the columns they cannot, by pair (``Effects.fitted_to``)."""
+        self, Z: npt.NDArray, read: npt.NDArray, firsts: npt.NDArray
+    ) -> tuple[Hidden, dict, dict]:
+        """The model with the coefficients the rows ``Z`` can estimate
+        (``firsts`` each unit's first), and the columns they cannot, by
+        pair and by state (``Effects.fitted_to``)."""
         effects, aliased = self.effects.fitted_to(
             self.free_pairs, Z, lambda pair: self.informs(read, pair[0])
         )
-        return self._with(self.initial_given, self.initial_free, effects), (
-            aliased
+        initial, aliased_initial = self.initial_effects.fitted_to(
+            self.initial_states, Z, lambda state: firsts
         )
+        fitted = self._with(
+            self.initial_given, self.initial_free, effects, initial
+        )
+        return fitted, aliased, aliased_initial
 
     def aliased_effects(self) -> list[tuple]:
-        """The ``(pair, column of Z)`` of each coefficient on a
-        misclassification probability that was asked for and could not be
-        estimated."""
-        pairs, effects = self.free_pairs, self.effects
-        have = {(pairs[k], int(j)) for k, j in zip(effects.on, effects.col)}
-        return [
-            (pair, j)
-            for pair, cols in effects.asked
-            for j in cols
-            if (pair, j) not in have
-        ]
+        """The ``(pair or state, column of Z)`` of each coefficient on a
+        probability that was asked for and could not be estimated."""
+        return self.effects.aliased(
+            self.free_pairs
+        ) + self.initial_effects.aliased(self.initial_states)
 
     def effect_names(self) -> list[str]:
         """The names of the coefficients on the misclassification
         probabilities."""
-        pairs, effects = self.free_pairs, self.effects
-        return [
-            f"{pair_label(self.tm, pairs[k])}: {label}"
-            for k, label in zip(effects.on, effects.labels())
-        ]
+        return self.effects.names(self.free_pairs, self.tm)
+
+    def initial_effect_names(self) -> list[str]:
+        """The names of the coefficients on the initial probabilities."""
+        return self.initial_effects.names(self.initial_states, self.tm)
 
     def names(self) -> list[str]:
         tm = self.tm
         out = [_pair_name(tm, *self.pairs[k]) for k in self.free]
         out += self.effect_names()
         out += [_initial_name(tm, r) for r in self.initial_free[1:]]
+        out += self.initial_effect_names()
         return out
 
     def is_probability(self) -> npt.NDArray:
@@ -428,6 +446,7 @@ class Hidden:
         are coefficients)."""
         out = np.ones(self.n, dtype=bool)
         out[self.n_e : self.n_emit] = False
+        out[self.n_emit + self.n_pi :] = False
         return out
 
     # -- the probabilities and their derivatives ----------------------------
@@ -539,6 +558,35 @@ class Hidden:
             dpi[j, f] = d
         return pi, dpi
 
+    def initial_of(
+        self, eta: npt.NDArray, V: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The initial probabilities of units whose first visits have the
+        covariates ``V`` (``Effects.standardise``), ``(n, K)``, and their
+        derivatives by the initial probabilities' part of the search
+        vector, ``(n, n_init, K)``."""
+        n, f = V.shape[0], self.initial_free
+        effects = self.initial_effects
+        p0, p, dp = softmax_rows(
+            effects.logits(eta[: self.n_pi], eta[self.n_pi :], V)
+        )
+        pi = np.zeros((n, self.K))
+        pi[:, f[0]], pi[:, f[1:]] = p0, p
+        d = np.zeros((n, self.n_pi, self.K))
+        d[:, :, f[0]] = -p0[:, None] * p
+        d[:, :, f[1:]] = dp
+        return pi, effects.by_coefficient(d, V)
+
+    def _initial_at_0(
+        self, eta: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """:meth:`initial_of` at ``Z = 0``, for one unit."""
+        if not self.initial_effects.n:
+            return self.initial(eta)
+        Z = np.zeros((1, len(self.initial_effects.columns)))
+        pi, dpi = self.initial_of(eta, self.initial_effects.standardise(Z))
+        return pi[0], dpi[0]
+
     def split(self, eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
         return eta[: self.n_emit], eta[self.n_emit :]
 
@@ -559,18 +607,19 @@ class Hidden:
         0``), and each coefficient per unit of its covariate."""
         eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
         E, _ = self._emission_at_0(eta_e)
-        pi, _ = self.initial(eta_pi)
+        pi, _ = self._initial_at_0(eta_pi)
         return np.r_[
             [E[self.pairs[k]] for k in self.free],
             eta_e[self.n_e :] / self.effects.sd,
             pi[self.initial_free[1:]],
+            eta_pi[self.n_pi :] / self.initial_effects.sd,
         ].astype(float)
 
     def jacobian(self, eta: npt.NDArray) -> npt.NDArray:
         """d reported / d eta, ``(n, n)``."""
         eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
         _, dE = self._emission_at_0(eta_e)
-        _, dpi = self.initial(eta_pi)
+        _, dpi = self._initial_at_0(eta_pi)
         J = np.zeros((self.n, self.n))
         for j, k in enumerate(self.free):
             r, o = self.pairs[k]
@@ -579,6 +628,8 @@ class Hidden:
         J[g, g] = 1.0 / self.effects.sd
         for j, r in enumerate(self.initial_free[1:]):
             J[self.n_emit + j, self.n_emit :] = dpi[:, r]
+        h = np.arange(self.n_emit + self.n_pi, self.n)
+        J[h, h] = 1.0 / self.initial_effects.sd
         return J
 
     def eta_of(self, values: npt.NDArray) -> npt.NDArray:
@@ -611,7 +662,7 @@ class Hidden:
             eta[self.n_e : self.n_emit] = beta * self.effects.sd
             np.add.at(eta, on, beta * self.effects.mean)
         if self.n_pi:
-            p = values[self.n_emit :]
+            p = values[self.n_emit : self.n_emit + self.n_pi]
             ref = 1.0 - float(p.sum())
             if ref <= 0.0:
                 raise ValueError(
@@ -619,7 +670,12 @@ class Hidden:
                     "they must leave the probability of "
                     f"{self.tm.states[self.initial_free[0]]!r} above 0."
                 )
-            eta[self.n_emit :] = np.log(p / ref)
+            eta[self.n_emit : self.n_emit + self.n_pi] = np.log(p / ref)
+        if self.initial_effects.n:
+            on = self.n_emit + self.initial_effects.on
+            beta = values[self.n_emit + self.n_pi :]
+            eta[self.n_emit + self.n_pi :] = beta * self.initial_effects.sd
+            np.add.at(eta, on, beta * self.initial_effects.mean)
         return eta
 
     def start(self, first: npt.NDArray) -> npt.NDArray:
@@ -635,16 +691,24 @@ class Hidden:
         if self.n_pi:
             f = self.initial_free
             counts = np.asarray(first, dtype=float)[f] + 0.5
-            eta[self.n_emit :] = np.log(counts[1:] / counts[0])
+            eta[self.n_emit : self.n_emit + self.n_pi] = np.log(
+                counts[1:] / counts[0]
+            )
         return eta
 
     def runaway(
-        self, eta: npt.NDArray, Z: npt.NDArray, read: npt.NDArray
+        self,
+        eta: npt.NDArray,
+        Z: npt.NDArray,
+        read: npt.NDArray,
+        firsts: npt.NDArray,
     ) -> list[str]:
         """The names of what has run off to 0 or 1. Where covariates act
         on the misclassification probabilities, for some of the readings
         ``read`` of the data (:meth:`informs`), at their covariates
-        ``Z``, as an intensity's is looked for over the gaps."""
+        ``Z``, as an intensity's is looked for over the gaps; where they
+        act on the initial ones, for some unit's first visit (the rows
+        ``firsts``)."""
         eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
         tm = self.tm
         out = []
@@ -667,6 +731,13 @@ class Hidden:
                     f"{tm.states[r]} recorded as {tm.states[r]} (a "
                     "correct reading): probability"
                 )
+        if self.initial_effects.n:
+            effects = self.initial_effects
+            V = effects.standardise(Z[firsts])
+            mine = effects.logits(eta_pi[: self.n_pi], eta_pi[self.n_pi :], V)
+            # (each at its furthest over the units)
+            at = np.argmax(np.abs(mine), axis=0)
+            eta_pi = mine[at, np.arange(self.n_pi)]
         for j, r in enumerate(self.initial_free[1:]):
             if abs(eta_pi[j]) > RUNAWAY_LOGIT:
                 out.append(
@@ -700,6 +771,11 @@ class Hidden:
                 if self.effects.asked
                 else {}
             ),
+            **(
+                {"initial_covariates": self.initial_effects.to_dict()}
+                if self.initial_effects.asked
+                else {}
+            ),
         }
 
     @classmethod
@@ -722,7 +798,18 @@ class Hidden:
         effects = Effects.from_dict(
             d.get("misclassification_covariates"), d["covariate_names"]
         )
-        return cls(tm, pairs, held, d["initial_probabilities"], free, effects)
+        initial_effects = Effects.from_dict(
+            d.get("initial_covariates"), d["covariate_names"]
+        )
+        return cls(
+            tm,
+            pairs,
+            held,
+            d["initial_probabilities"],
+            free,
+            effects,
+            initial_effects,
+        )
 
 
 def emissions(

@@ -1196,7 +1196,8 @@ Two arguments say what acts on what, by column name or number:
   estimated pair;
 - ``intensity_covariates`` names the covariates that act on the
   intensities. By default every column of ``Z`` does, one named in
-  ``misclassification_covariates`` included; ``[]`` is none.
+  ``misclassification_covariates`` or ``initial_covariates`` included;
+  ``[]`` is none.
 
 Here the ill of the data above are read again, at each visit by one of
 two tests: the first misses the illness one time in five, as before, and
@@ -1246,10 +1247,17 @@ and the states change places; with a covariate on one of the two pairs
 only, the mirror image is not the same model and can fit better. The
 search starts from few misreadings and reports the maximum near there.
 
-Not built: covariates on the initial probabilities (``msm``'s
-``initcovariates``), and hidden Markov models whose outcome is a
-measurement rather than a state (``msm``'s ``hmodel``: a marker with
-noise in each state).
+Covariates can act on the initial probabilities too (``msm``'s
+``initcovariates``), where those are estimated:
+``initial_covariates={"ill": "age"}``, or covariates alone for every
+state. It is a multinomial logit again, against the first state a unit in
+the data could start in, at the covariates of each unit's first visit. A
+prediction without ``from_state`` then starts from the probabilities at
+the covariates it is asked for, which ``initial_state_probabilities``
+gives.
+
+Not built: hidden Markov models whose outcome is a measurement rather
+than a state (``msm``'s ``hmodel``: a marker with noise in each state).
 
 Intensities that change with time
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1599,8 +1607,7 @@ left-censored changes of state and right truncation (the parametric ones
 take them; right truncation on the forward clock only); for states seen only
 at visits use ``PanelMultiState``. Its hidden Markov model is for
 misclassified states: an outcome that is a measurement in each state
-(``msm``'s ``hmodel``), covariates on the initial
-probabilities, a move seen when it happened (``obstype="exact"``) and
+(``msm``'s ``hmodel``), a move seen when it happened (``obstype="exact"``) and
 the probabilities of each state at each visit beside the most likely
 path are not built.
 On the clock reset with a way back, ``ParametricPanelMultiState`` and

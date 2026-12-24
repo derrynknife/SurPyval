@@ -23,8 +23,8 @@ Hinkley 1997 §3.8), through ``surpyval._bootstrap``. Each resample is
 refitted as the model was (the same transitions, covariates, shared
 effects, periods and misclassification), and the fit decides: a refit
 short of a verified maximum is kept and counted. A covariate on a
-misclassification probability that is 0 at every reading that informs it
-is absent from the refit in the same way. A state no drawn unit
+misclassification or initial probability that is 0 at every reading that
+informs it is absent from the refit in the same way. A state no drawn unit
 can have started in has its estimated initial probability at its limit,
 0 (the fit leaves it out of its parameters), and the refit is read so.
 A covariate column that is all 0 over the resample's gaps (no unit at
@@ -467,7 +467,7 @@ def param_lr(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
         if k < model._layout.P:
             c[: model._layout.P] = model._reported_map()[0][k]
         else:
-            # (a coefficient on a misclassification probability's logit)
+            # (a coefficient on a probability's logit)
             c[k] = model._jacobian()[k, k]
         rows = (((c, -1.0),), ((c, 1.0),))
         size, at = float(np.linalg.norm(c)), psi(model)
@@ -609,7 +609,7 @@ def occupancy_lr(
     ) -> tuple:
         at = flat[j : j + 1] if t is None else np.array([t])
         p, G = at_theta(model, theta)._occ_gradient(
-            model._u(rows[j : j + 1]), s, at, b, from_state
+            model._u(rows[j : j + 1]), s, at, b, from_state, rows[j : j + 1]
         )
         return float(p[0]), G[0]
 
@@ -1032,36 +1032,64 @@ def refit(model: Any, drawn: npt.NDArray) -> Any:
                 "a covariate is constant but not 0 over the resample's "
                 "gaps, aliased with the baseline intensities"
             )
-    out._absent = absent
     out._absent_effects = _absent_effects(model, out)
+    # (a prediction from the initial probabilities depends on a covariate
+    # that acts on them, as it does on one that acts on the intensities)
+    names = list(model.covariate_names)
+    initial = set() if model._hidden is None else {
+        names.index(c)
+        for name, c in out._absent_effects.items()
+        if name in model._hidden.initial_effect_names()
+    }  # fmt: skip
+    out._absent = np.array(sorted({*absent.tolist(), *initial}), dtype=int)
     out._p0 = model._p0
     return out
 
 
 def _absent_effects(model: Any, refit: Any) -> dict:
-    """The coefficients on the misclassification probabilities that
-    ``model`` estimates and ``refit`` does not, ``{name: covariate}``:
-    absent from its likelihood where the covariate is 0 at every reading
-    that informs the pair. One constant but not 0 there (or a combination
-    of the others) is aliased with the pair's probability, so the refit
-    is not the model's and is left out."""
+    """The coefficients on the misclassification and initial
+    probabilities that ``model`` estimates and ``refit`` does not,
+    ``{name: covariate}``: absent from its likelihood where the covariate
+    is 0 at every reading that informs the pair, or first visit. One
+    constant but not 0 there (or a combination of the others) is aliased
+    with the probability, so the refit is not the model's and is left
+    out; as is one whose units could not have started in every state the
+    model's coefficients are of."""
     from surpyval.utils.no_maximum import NoFiniteMaximumError
 
     hd = model._hidden
-    if hd is None or not hd.effects.n:
+    if hd is None or not (hd.effects.n or hd.initial_effects.n):
         return {}
     d = refit._data
-    read = d.readings()
-    have = set(refit._hidden.effect_names())
+    read, firsts = d.readings(), d.first_rows()
+    if hd.initial_effects.n and not np.array_equal(
+        hd.initial_free, refit._hidden.initial_free
+    ):
+        raise NoFiniteMaximumError(
+            "no unit of the resample can have started in one of the "
+            "states, whose initial probability a covariate acts on"
+        )
+    asked = [
+        (name, hd.informs(read, hd.free_pairs[k][0]), j)
+        for name, k, j in zip(hd.effect_names(), hd.effects.on, hd.effects.col)
+    ]
+    asked += [
+        (name, firsts, j)
+        for name, j in zip(hd.initial_effect_names(), hd.initial_effects.col)
+    ]
+    have = {
+        *refit._hidden.effect_names(),
+        *refit._hidden.initial_effect_names(),
+    }
     out = {}
-    for name, k, j in zip(hd.effect_names(), hd.effects.on, hd.effects.col):
+    for name, rows, j in asked:
         if name in have:
             continue
-        if np.any(d.Z[hd.informs(read, hd.free_pairs[k][0]), j] != 0):
+        if np.any(d.Z[rows, j] != 0):
             raise NoFiniteMaximumError(
-                "a covariate is constant but not 0 over the readings of "
-                "the resample, aliased with a misclassification "
-                "probability"
+                "a covariate is constant but not 0 over the rows of the "
+                "resample that inform a misclassification or initial "
+                "probability, aliased with it"
             )
         out[name] = model.covariate_names[j]
     return out

@@ -1664,6 +1664,7 @@ def _panel_multistate():
             "misclassification",
             "initial_probabilities",
             "misclassification_covariates",
+            "initial_covariates",
         )
         return {k: d[k] for k in keys + hidden if k in d}
 
@@ -1768,7 +1769,7 @@ def _panel_multistate():
             exclude=_PANEL_EXCLUDE,
         ),
         # The same, the covariate acting on the estimated misclassification
-        # probability as well as on the intensities.
+        # and initial probabilities as well as on the intensities.
         Case(
             name="PanelMultiStateRegression[misclassification_covariates]",
             fitters=("surpyval.multistate.PanelMultiStateRegression",),

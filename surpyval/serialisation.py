@@ -321,9 +321,10 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # the schema it had.
 #
 # Schema 8 is needed by a panel multi-state model with covariates on its
-# misclassification probabilities (a ``"misclassification_covariates"``
-# entry): a schema-7 reader would ignore the entry and read the
-# coefficients in the fitted vector as initial probabilities' logits.
+# misclassification or initial probabilities (a
+# ``"misclassification_covariates"`` or ``"initial_covariates"`` entry): a
+# schema-7 reader would ignore the entry and read the coefficients in the
+# fitted vector as initial probabilities' logits.
 SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
@@ -368,8 +369,8 @@ _SCHEMA_ACCELERATED_JOINT = 5
 _SCHEMA_SPLINE_PATH = 6
 # A panel multi-state model with misclassified states (schema 7).
 _SCHEMA_HIDDEN_PANEL = 7
-# The same with covariates on the misclassification probabilities (schema
-# 8).
+# The same with covariates on the misclassification or initial
+# probabilities (schema 8).
 _SCHEMA_HIDDEN_COVARIATES = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
@@ -864,7 +865,10 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
     if _SCHEMA_HIDDEN_COVARIATES in stamped_versions or any(
         _is_hidden_panel(d)
-        and d.get("misclassification_covariates") is not None
+        and any(
+            d.get(key) is not None
+            for key in ("misclassification_covariates", "initial_covariates")
+        )
         for d in dicts
     ):
         return _SCHEMA_HIDDEN_COVARIATES

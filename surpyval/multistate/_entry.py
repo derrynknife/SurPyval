@@ -322,6 +322,7 @@ MISCLASSIFICATION_ARGUMENTS = (
     "misclassification",
     "initial_probabilities",
     "misclassification_covariates",
+    "initial_covariates",
 )
 
 

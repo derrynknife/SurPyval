@@ -2180,7 +2180,8 @@ EXCLUDED: dict[str, str] = {
         "readings): recovery of the intensities and the probabilities "
         "from simulated panels is tested in "
         "tests/multistate/test_panel_misclassification.py and "
-        "test_panel_misclassification_covariates.py, and the "
+        "test_panel_misclassification_covariates.py and "
+        "test_panel_initial_covariates.py, and the "
         "coverage of their bounds in "
         "calibration/test_coverage_multistate_panel_misclassification.py",
     ),

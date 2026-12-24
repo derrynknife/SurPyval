@@ -30,6 +30,10 @@ import numpy.typing as npt
 
 from surpyval.multistate.transitions import TransitionMatrix
 
+#: How the coefficients of an initial probability are named: "<state>:
+#: initial: <covariate>".
+INITIAL = "initial"
+
 
 def named_columns_of(given: Any, names: list, argument: str) -> tuple:
     """The columns of ``Z`` that ``given`` names (one, or a list, each a
@@ -95,10 +99,6 @@ class Effects:
     @property
     def n(self) -> int:
         return int(self.on.size)
-
-    def labels(self) -> list[str]:
-        """Each coefficient's covariate, by name."""
-        return [str(self.columns[j]) for j in self.col]
 
     def fitted_to(
         self, keys: list, Z: npt.NDArray, informs: Any
@@ -175,6 +175,24 @@ class Effects:
                 out[keys.index(key), list(cols)] = np.nan
         out[self.on, self.col] = g / self.sd
         return out
+
+    def names(self, keys: list, tm: TransitionMatrix) -> list[str]:
+        """The names of the coefficients, their logits being ``keys``."""
+        return [
+            f"{effect_label(tm, keys[k])}: {self.columns[j]}"
+            for k, j in zip(self.on, self.col)
+        ]
+
+    def aliased(self, keys: list) -> list[tuple]:
+        """The ``(key, column of Z)`` of each coefficient on one of the
+        logits ``keys`` that was asked for and could not be estimated."""
+        have = {(keys[k], int(j)) for k, j in zip(self.on, self.col)}
+        return [
+            (key, j)
+            for key, cols in self.asked
+            for j in cols
+            if key in keys and (key, j) not in have
+        ]
 
     # -- saving and loading --------------------------------------------------
 
@@ -264,8 +282,76 @@ def check_misclassification_covariates(
     return Effects(tuple(asked.items()), tuple(names))
 
 
+def check_initial_covariates(given: Any, names: list, tm: Any) -> Effects:
+    """The ``initial_covariates`` of a fit: columns of ``Z``, which act on
+    every estimated initial probability, or a dict ``{state: columns}``.
+    Which states those are the data say (:func:`check_initial_states`)."""
+    argument = "initial_covariates"
+    if given is None:
+        return NO_EFFECTS
+    if not isinstance(given, dict):
+        cols = _checked_columns(given, names, f"'{argument}'")
+        every = tuple((r, cols) for r in range(tm.n_states))
+        return Effects(every, tuple(names))
+    if not given:
+        raise ValueError(
+            f"'{argument}' is an empty dict: leave it out for initial "
+            "probabilities that are the same for every unit."
+        )
+    asked = {}
+    for state, columns in given.items():
+        try:
+            key = tm._index[state]
+        except (KeyError, TypeError):
+            raise ValueError(
+                f"'{argument}' names {state!r}, which is not a state: each "
+                f"must be one of {list(tm.states)!r}."
+            ) from None
+        asked[key] = _checked_columns(
+            columns, names, f"'{argument}'[{state!r}]"
+        )
+    return Effects(tuple(asked.items()), tuple(names))
+
+
+def check_initial_states(given: Any, free: Any, tm: Any) -> None:
+    """Refuse ``initial_covariates`` that name a state whose initial
+    probability is not estimated on these data against another's:
+    ``free`` are the states some unit's first row could be a reading of,
+    the first of them the reference."""
+    states = [tm.states[r] for r in free]
+    if len(states) < 2:
+        raise ValueError(
+            "'initial_covariates' needs two states or more that a unit "
+            f"could be in at its first visit; in these data only {states!r} "
+            "can be, so there is no initial probability for a covariate to "
+            "act on. Leave it out."
+        )
+    for state in given if isinstance(given, dict) else ():
+        if state == states[0]:
+            raise ValueError(
+                f"'initial_covariates' names {state!r}, the state the other "
+                "initial probabilities are taken against (the first that a "
+                "unit could start in): its probability is what theirs "
+                f"leave. Name one of {states[1:]!r}."
+            )
+        if state not in states:
+            raise ValueError(
+                f"'initial_covariates' names {state!r}, but no unit's first "
+                "visit in these data can be a reading of it: its initial "
+                f"probability is 0. Name one of {states[1:]!r}."
+            )
+
+
 def pair_label(tm: TransitionMatrix, key: Any) -> str:
     return f"{tm.states[key[0]]} recorded as {tm.states[key[1]]}"
+
+
+def effect_label(tm: TransitionMatrix, key: Any) -> str:
+    """The name of a logit in its coefficients' names: a pair's, or a
+    state's."""
+    if isinstance(key, tuple):
+        return pair_label(tm, key)
+    return f"{tm.states[key]}: {INITIAL}"
 
 
 def softmax_rows(

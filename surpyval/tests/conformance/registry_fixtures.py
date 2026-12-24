@@ -1147,12 +1147,13 @@ _PANEL_MISCLASSIFIED = (
 _PANEL_CODES = {"H": "healthy", "I": "ill", "D": "dead", "A": "alive"}
 
 
-def panel_misclassified_data(with_Z=False, on_readings=False):
+def panel_misclassified_data(with_Z=False, on_probabilities=False):
     """Visits of 120 units in an illness-death model with recovery whose
     living states can be misread, with exactly timed deaths and last
     visits that saw only "alive". "ill recorded as healthy" is held at
     0.2 and "healthy recorded as ill" estimated, with the first states'
-    probabilities. With ``on_readings`` the covariate acts on it too."""
+    probabilities. With ``on_probabilities`` the covariate acts on
+    both."""
     x, s, i, z = [], [], [], []
     for unit, (times, seen) in enumerate(_PANEL_MISCLASSIFIED):
         for t, code in zip(times.split(), seen):
@@ -1178,8 +1179,9 @@ def panel_misclassified_data(with_Z=False, on_readings=False):
     }
     if with_Z:
         d["Z"] = np.array(z)[:, None]
-    if on_readings:
+    if on_probabilities:
         d["misclassification_covariates"] = {("healthy", "ill"): 0}
+        d["initial_covariates"] = 0
     return d
 
 
