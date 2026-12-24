@@ -41,6 +41,8 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
+    _log1mexp,
+    _raw,
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
@@ -130,6 +132,25 @@ class PromotionTimeDistribution:
                 + self.latency.log_df(x, *lat)
                 - theta * self._F0(x, lat)
             )
+
+    def window_from_latency(
+        self, alone: Boxable, low: Numeric, high: Numeric, *params: Boxable
+    ) -> Boxable:
+        """``log(F(high) - F(low))`` from ``alone``, the latency's:
+        ``-theta F0(low) + log(1 - exp(-theta exp(alone)))``."""
+        *lat, theta = params
+        opens = low > self.support[0]
+        # (its slope can be a nan at the start of the support)
+        F0 = self._F0(onp.where(opens, low, high), lat)
+        d = theta * np.exp(alone)
+        # (log(1 - exp(-d)) is log d where d is next to 0, or underflows)
+        small = _raw(d) < 1e-20
+        inside = np.where(
+            small,
+            np.log(theta) + alone,
+            _log1mexp(np.where(small, 1.0, d)),
+        )
+        return inside - theta * np.where(opens, F0, 0.0)
 
     def qf(self, u: Numeric, *params: Boxable) -> Boxable:
         """The population's quantile: infinite at and above the

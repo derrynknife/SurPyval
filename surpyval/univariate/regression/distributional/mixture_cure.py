@@ -42,6 +42,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
+from surpyval.utils.share_window import log_share_of_window
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -160,6 +161,16 @@ class CuredDistribution:
         *lat, p = params
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.log(p) + self.latency.log_df(x, *lat)
+
+    def window_from_latency(
+        self,
+        alone: Boxable,
+        low: npt.NDArray,
+        high: npt.NDArray,
+        *params: Boxable,
+    ) -> Boxable:
+        """``log(F(high) - F(low))`` from ``alone``, the latency's."""
+        return log_share_of_window(alone, low, high, 0.0, params[-1])
 
     def qf(self, u: Numeric, *params: Boxable) -> Boxable:
         """The population's quantile: infinite at and above ``lfp_p``,
