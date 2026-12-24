@@ -1050,50 +1050,7 @@ def test_a_quantile_bound_uses_the_closed_form(fitter, monkeypatch):
     assert asked
 
 
-# 11 truncated units each. On the first the region of the median at Z = 0
-# has a gap past 331.8 and goes on without end beyond it; on the second it
-# has no end; on the third it ends at 182.9.
-_PAST_A_GAP = {
-    "x": [
-        3.9905,
-        3.9784,
-        7.4271,
-        4.4712,
-        5.5573,
-        2.3988,
-        3.5133,
-        5.0621,
-        1.7826,
-        2.8114,
-        1.0378,
-    ],
-    "z": [
-        -0.652,
-        0.659,
-        -0.623,
-        0.242,
-        0.317,
-        2.253,
-        -0.33,
-        1.483,
-        -0.892,
-        -0.344,
-        0.985,
-    ],
-    "tr": [
-        9.857,
-        6.259,
-        9.23,
-        6.863,
-        9.905,
-        9.574,
-        8.229,
-        7.001,
-        5.343,
-        9.635,
-        9.579,
-    ],
-}
+#: 11 truncated units: the region of the median at Z = 0 has no upper end.
 _NO_END = {
     "x": [
         2.5035,
@@ -1135,93 +1092,6 @@ _NO_END = {
         8.918,
     ],
 }
-_FAR_END = {
-    "x": [
-        5.5086,
-        2.3424,
-        3.9955,
-        6.9499,
-        5.7135,
-        4.8604,
-        5.0462,
-        5.7092,
-        4.1857,
-        3.7417,
-        4.5199,
-    ],
-    "z": [
-        -0.802,
-        1.136,
-        0.749,
-        0.203,
-        -1.048,
-        0.225,
-        -1.998,
-        0.044,
-        0.962,
-        -0.607,
-        0.189,
-    ],
-    "tl": [
-        2.061,
-        1.634,
-        1.74,
-        1.57,
-        3.225,
-        1.794,
-        3.2,
-        0.058,
-        1.472,
-        0.428,
-        3.194,
-    ],
-    "tr": [
-        5.715,
-        4.272,
-        9.845,
-        6.958,
-        5.899,
-        8.794,
-        7.042,
-        9.599,
-        9.706,
-        8.153,
-        5.164,
-    ],
-}
-
-
-@pytest.mark.parametrize(
-    "units, end",
-    [(_PAST_A_GAP, 331.822), (_NO_END, None), (_FAR_END, 182.905)],
-    ids=["a gap", "no end", "a far end"],
-)
-def test_a_quantiles_end_that_ran_away_is_walked_to(units, end, monkeypatch):
-    # Where a search comes to rest beyond 1e100 times the estimate (it can
-    # step over a gap, and with no end it stops at any number on its way),
-    # the values nearer are looked at one by one, and an end that is not
-    # among them says that it did not settle.
-    from surpyval.univariate.regression import _likelihood_ratio
-
-    def ran_away(*args):
-        return np.array([1.0]), np.array([7.8e180]), [], []
-
-    monkeypatch.setattr(
-        _likelihood_ratio.RegressionLikelihoodRatio, "_lr_band_rows", ran_away
-    )
-    given = dict(units)
-    model = sp.WeibullPH.fit(given.pop("x"), np.c_[given.pop("z")], **given)
-    with warnings.catch_warnings(record=True) as said:
-        warnings.simplefilter("always")
-        upper = np.ravel(model.quantile_cb(0.5, [0.0], method="lr"))[1]
-    if end is None:
-        assert upper == 7.8e180
-        assert "on qf at p" in str(said[0].message)
-    else:
-        assert upper == pytest.approx(end, rel=1e-5)
-        assert said == []
-
-
 #: 15 truncated units. The 0.1 quantile at Z = 0 has no lower end at 99%:
 #: the deviance never passes 5.47, and 6.63 is allowed.
 _NO_LOWER_END = {
@@ -1294,39 +1164,240 @@ _NO_LOWER_END = {
         0.307,
     ],
 }
+#: 28 truncated units. The 0.99 quantile at Z = 1 has no lower end: the
+#: deviance is at most 3.30 (60 digits), and 3.84 is allowed.
+_ACROSS_A_VALLEY = {
+    "x": [
+        4.86,
+        5.31,
+        7.19,
+        7.39,
+        8.23,
+        9.95,
+        1.51,
+        4.28,
+        8.21,
+        2.34,
+        6.88,
+        12.14,
+        0.58,
+        7.84,
+        5.98,
+        3.04,
+        10.18,
+        4.61,
+        3.24,
+        9.15,
+        3.59,
+        5.75,
+        14.28,
+        5.66,
+        4.71,
+        5.3,
+        8.88,
+        7.81,
+    ],
+    "z": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+    ],
+    "tl": [
+        3.2,
+        1.91,
+        4.04,
+        0.04,
+        1.21,
+        3.68,
+        0.69,
+        4.01,
+        2.2,
+        1.27,
+        1.34,
+        5.93,
+        0.21,
+        3.56,
+        5.85,
+        1.27,
+        2.77,
+        2.57,
+        0.65,
+        0.31,
+        0.38,
+        3.76,
+        1.15,
+        4.47,
+        3.62,
+        3.83,
+        2.37,
+        0.65,
+    ],
+    "tr": [
+        7.52,
+        7.0,
+        9.93,
+        12.55,
+        13.82,
+        11.45,
+        9.04,
+        9.25,
+        11.65,
+        11.15,
+        15.23,
+        14.91,
+        10.37,
+        13.79,
+        12.36,
+        14.11,
+        11.95,
+        11.95,
+        13.89,
+        14.79,
+        7.72,
+        7.89,
+        14.61,
+        11.83,
+        6.61,
+        13.93,
+        11.08,
+        13.91,
+    ],
+}
+#: 11 left-truncated units.
+_ELEVEN = {
+    "x": [
+        1.5614,
+        6.1513,
+        1.5185,
+        3.2538,
+        1.9937,
+        3.0508,
+        5.6348,
+        11.8105,
+        6.8763,
+        3.0644,
+        8.9285,
+    ],
+    "z": [
+        1.053,
+        -0.138,
+        0.654,
+        -0.847,
+        1.272,
+        -0.026,
+        -0.816,
+        -1.599,
+        -0.862,
+        0.307,
+        -0.153,
+    ],
+    "tl": [
+        1.476,
+        1.32,
+        0.207,
+        0.192,
+        1.73,
+        0.745,
+        2.159,
+        0.559,
+        1.277,
+        1.817,
+        1.104,
+    ],
+}
 
 
-@pytest.mark.parametrize("stop", [2.4e-29, 1e-60, 4.5e-81])
-def test_a_quantile_with_no_lower_end_says_so(stop, monkeypatch):
-    # The search came to rest at 2.4e-29 (at 3.0e-23 in half the unit of
-    # time) with no warning; dev's at 4.5e-81 with one.
+def _with(fitter, units):
+    given = dict(units)
+    return fitter.fit(given.pop("x"), np.c_[given.pop("z")], **given)
+
+
+@pytest.mark.parametrize(
+    "fitter, units, ask, stop",
+    [
+        (sp.WeibullPH, _NO_END, (0.5, 0.0, 0.05, "upper"), 7.8e180),
+        (sp.WeibullPO, _NO_LOWER_END, (0.1, 0.0, 0.005, "lower"), 2.4e-29),
+        (sp.WeibullPO, _NO_LOWER_END, (0.1, 0.0, 0.005, "lower"), 1e-60),
+        (sp.WeibullPO, _ACROSS_A_VALLEY, (0.99, 1.0, 0.025, "lower"), 1.6e-83),
+        (sp.WeibullPO, _ACROSS_A_VALLEY, (0.99, 1.0, 0.025, "lower"), 1e-20),
+    ],
+)
+def test_a_quantile_with_no_end_there_says_so(
+    fitter, units, ask, stop, monkeypatch
+):
+    # Where the search comes to rest far out, the region is looked at there
+    # (``_far_end.py``). The stop stays: an end put nearer, where the
+    # refits came out above the critical value, was wrong (15.47 on the
+    # last sample, whose other valley has a coefficient of -40).
     from surpyval.univariate.regression import _likelihood_ratio
 
     def ran_away(*args):
-        return np.array([stop]), np.array([9.0]), [], []
+        return np.array([stop]), np.array([stop]), [], []
 
     monkeypatch.setattr(
         _likelihood_ratio.RegressionLikelihoodRatio, "_lr_band_rows", ran_away
     )
-    given = dict(_NO_LOWER_END)
-    model = sp.WeibullPO.fit(given.pop("x"), np.c_[given.pop("z")], **given)
+    model = _with(fitter, units)
+    p, z, alpha, side = ask
     with pytest.warns(RuntimeWarning, match="on qf at p"):
-        lower = np.ravel(
-            model.quantile_cb(0.1, [0.0], alpha_ci=0.01, method="lr")
-        )[0]
-    assert lower == stop
+        bound = model.quantile_cb(
+            p, [z], alpha_ci=alpha, bound=side, method="lr"
+        )
+    assert np.ravel(bound)[0] == stop
 
 
-def test_a_far_end_is_left_past_its_budget(monkeypatch):
+def test_a_far_end_that_is_one_is_confirmed(monkeypatch):
+    # The quantile at 1e-60 is e^47 below the estimate at its lower end,
+    # and the region closes there
     from surpyval.univariate.regression import _far_end
-    from surpyval.univariate.regression._likelihood_ratio import lr_search
 
-    given = dict(_FAR_END)
-    model = sp.WeibullPH.fit(given.pop("x"), np.c_[given.pop("z")], **given)
-    searches = lr_search(model, False)
-    ask = (searches, lambda theta: float(np.log(theta[0])), [0, 1, 2], 3.84)
+    seen = []
+    confirms = _far_end.FarEnd.confirms
+
+    def noted(self, stop):
+        seen.append(confirms(self, stop))
+        return seen[-1]
+
+    monkeypatch.setattr(_far_end.FarEnd, "confirms", noted)
+    model = _with(sp.WeibullPH, _ELEVEN)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower = np.ravel(
+            model.quantile_cb(1e-60, [0.0], alpha_ci=0.1, method="lr")
+        )[0]
+    assert seen == [True]
+    assert np.log(lower) == pytest.approx(-110.1789, rel=1e-6)
+    # (not so past its budget)
     monkeypatch.setattr(_far_end, "_BUDGET", 50)
-    assert _far_end.FarEnd(*ask, 1.0).find(100.0) == (None, False)
+    with pytest.warns(RuntimeWarning, match="on qf at p"):
+        _with(sp.WeibullPH, _ELEVEN).quantile_cb(
+            1e-60, [0.0], alpha_ci=0.1, method="lr"
+        )
 
 
 def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):

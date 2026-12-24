@@ -35,6 +35,15 @@ from ._stable import (
 #: term of the incomplete beta's series, exact to e^-700.
 _FAR_V = 700.0
 
+#: Where both shapes are past these, Q next to 0 and P next to it too, the
+#: density (and the moments) and the tails are those of the generalised
+#: gamma, the limit at P = 0, which is about 3 P off. The F's own lose
+#: digits in proportion to the shapes (the density) or their square root
+#: (the tails): at Q = 0 and P = 1e-15 the log density was 1.7 off, and a
+#: fit with Q held at 0 climbed the rounding to P = 5e-40 (#2043).
+_LARGE_DF = 1e9
+_LARGE_TAILS = 1e10
+
 
 def _shapes(Q: Boxable, P: Boxable) -> tuple:
     r"""``(delta, s1, s2)``: :math:`\delta = \sqrt{Q^2 + 2P}`, :math:`s_1 =
@@ -44,10 +53,13 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     2P))` instead."""
     tmp = Q * Q + 2.0 * P
     delta = np.sqrt(tmp)
-    product = 2.0 / (P * tmp)
-    big = tmp + np.abs(Q) * delta  # no cancellation
-    s_small = 2.0 / big  # the shape on Q's side
-    s_large = product / s_small
+    # (numpy's division: P squared is 0 below 1e-162, and the shape is inf,
+    # where Python's floats raise)
+    with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        product = np.divide(2.0, P * tmp)
+        big = tmp + np.abs(Q) * delta  # no cancellation
+        s_small = np.divide(2.0, big)  # the shape on Q's side
+        s_large = product / s_small
     positive = Q >= 0
     s1 = np.where(positive, s_small, s_large)
     s2 = np.where(positive, s_large, s_small)
@@ -245,6 +257,30 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             "fit surpyval.GeneralizedGamma instead",
         )
         return True
+
+    def _off_level(self, params: Any, n: float, held: Any) -> Any:
+        """P moved from where the density is the generalised gamma's
+        (``_LARGE_DF``), which has none, to 1e-4, or less for many units:
+        their log-likelihood is within 0.04 of the limit's there."""
+        with onp.errstate(all="ignore"):
+            _, s1, s2 = _shapes(float(params[2]), float(params[3]))
+        if 3 in held or not onp.fmin(s1, s2) > _LARGE_DF:
+            return None
+        return onp.array([*params[:3], min(1e-4, 0.3 / n)])
+
+    def _warn_of_level(self, results: dict, fixed: dict) -> None:
+        use = "surpyval.GeneralizedGamma"
+        if "Q" in fixed:
+            use += f" with fixed={{'Q': {fixed['Q']:g}}}"
+        warn_no_maximum(
+            "the GeneralizedF likelihood is highest in its limit as P falls "
+            "to 0, the generalised gamma with the same mu, sigma and Q: the "
+            "data need no fourth parameter",
+            f"The search ran to it, and P is given as "
+            f"{results['params'][3]:.3g}, where the log-likelihood is next "
+            "to the limit's; that P and its standard error are meaningless",
+            f"fit {use} instead",
+        )
 
     def _warn_if_at_ridge_limit(
         self, surv_data: SurpyvalData, results: dict
@@ -789,17 +825,59 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         c = s2 / (s2 + s1 * mpmath.exp(z))
         return mpmath.log(mpmath.betainc(s2, s1, c, 1, regularized=True))
 
+    @staticmethod
+    def _or_limit(
+        name: str, x: Any, shapes: tuple, past: float, own: Any
+    ) -> Boxable:
+        """``own(P)``, and the generalised gamma's function ``name`` at
+        ``x`` where both shapes are past ``past``; ``shapes`` is ``(mu,
+        sigma, Q, P)``."""
+        *gg, P = shapes
+        with onp.errstate(all="ignore"):
+            _, s1, s2 = _shapes(getval(gg[2]), getval(P))
+            # (the larger is nan, inf over inf, at a P below 1e-308)
+            near = onp.fmin(getval(s1), getval(s2)) > past
+        if not onp.any(near):
+            return own(P)
+        from surpyval.univariate.parametric import GeneralizedGamma
+
+        limit = getattr(GeneralizedGamma, name)(x, *gg)
+        if onp.all(near):
+            # (at the shape of P too, which the limit has none of)
+            return np.where(near, limit, limit) if onp.ndim(near) else limit
+        return np.where(near, limit, own(np.where(near, 1.0, P)))
+
     def log_sf(
         self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
     ) -> Boxable:
-        return self._edges(x, self._tails(x, mu, sigma, Q, P)[0], 0.0, -np.inf)
+        def own(P: Boxable) -> Boxable:
+            tail = self._tails(x, mu, sigma, Q, P)[0]
+            return self._edges(x, tail, 0.0, -np.inf)
+
+        return self._or_limit(
+            "log_sf", x, (mu, sigma, Q, P), _LARGE_TAILS, own
+        )
 
     def log_ff(
         self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
     ) -> Boxable:
-        return self._edges(x, self._tails(x, mu, sigma, Q, P)[1], -np.inf, 0.0)
+        def own(P: Boxable) -> Boxable:
+            tail = self._tails(x, mu, sigma, Q, P)[1]
+            return self._edges(x, tail, -np.inf, 0.0)
+
+        return self._or_limit(
+            "log_ff", x, (mu, sigma, Q, P), _LARGE_TAILS, own
+        )
 
     def log_df(
+        self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
+    ) -> Boxable:
+        def own(P: Boxable) -> Boxable:
+            return self._own_log_df(x, mu, sigma, Q, P)
+
+        return self._or_limit("log_df", x, (mu, sigma, Q, P), _LARGE_DF, own)
+
+    def _own_log_df(
         self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
     ) -> Boxable:
         # ln delta - ln(sigma x) + s1 v - (s1 + s2) softplus(v) - ln B(s1,s2)
@@ -1093,7 +1171,18 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             b = onp.where(lower, betaincinv(s1, s2, p), 1.0)
             c = onp.where(lower, 1.0 - b, betaincinv(s2, s1, s))
             b = onp.where(lower, b, 1.0 - c)
-            return self._from_beta(b, c, mu, sigma, Q, P)
+            start = self._from_beta(b, c, mu, sigma, Q, P)
+            near = onp.fmin(s1, s2) > _LARGE_TAILS
+        if not onp.any(near):
+            return start
+        from surpyval.univariate.parametric import GeneralizedGamma
+
+        limit = onp.where(
+            lower,
+            GeneralizedGamma.qf(p, mu, sigma, Q),
+            GeneralizedGamma.isf(s, mu, sigma, Q),
+        )
+        return onp.where(near, limit, start)
 
     def qf(
         self, u: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
@@ -1153,6 +1242,16 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         >>> round(float(GeneralizedF.moment(2, 1.5, 0.6, 0.5, 1.0)), 6)
         42.633576
         """
+
+        def own(P: Boxable) -> Boxable:
+            return self._own_moment(m, mu, sigma, Q, P)
+
+        return self._or_limit("moment", m, (mu, sigma, Q, P), _LARGE_DF, own)
+
+    @staticmethod
+    def _own_moment(
+        m: int, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
+    ) -> Boxable:
         delta, s1, s2 = _shapes(Q, P)
         k = m * sigma / delta
         exists = s2 > k
