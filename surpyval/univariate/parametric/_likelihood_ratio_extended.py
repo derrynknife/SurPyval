@@ -1373,6 +1373,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             and self._lr_entries() is not None
         ):
             value = _LR_LEAST
+            self.__dict__["_lr_held"] = self.__dict__.get("_lr_held", 0) + 1
         return super()._profile_neg_ll(idx, value, *args, **kwargs)
 
     def _lr_open_at_the_least(self, idx: int) -> bool:
@@ -1795,16 +1796,20 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             if self._limit_side(idx, crit, direction):
                 return self._side_is_edge(idx, crit, direction)
             met = self.__dict__.get("_lr_guard_met", 0)
+            held = self.__dict__.get("_lr_held", 0)
             value = super()._lr_param_side(idx, crit, direction)
             share_felt = self.__dict__.setdefault("_lr_share_felt", set())
-            if self.__dict__.get("_lr_guard_met", 0) != met:
-                share_felt.add(self._lr_key(idx, crit, direction))
-                key = self._lr_key(idx, crit, direction)
-                if onp.isnan(value) or (
-                    value == 0
-                    and key not in self.__dict__.get("_lr_open", {})
-                    and self._lr_open_at_the_least(idx)
-                ):
+            key = self._lr_key(idx, crit, direction)
+            # (held at the least, the parameter may not meet the guard at all)
+            at_0 = (
+                value == 0
+                and self.__dict__.get("_lr_held", 0) != held
+                and key not in self.__dict__.get("_lr_open", {})
+                and self._lr_open_at_the_least(idx)
+            )
+            if at_0 or self.__dict__.get("_lr_guard_met", 0) != met:
+                share_felt.add(key)
+                if at_0 or onp.isnan(value):
                     value = self._open_side(idx, crit, direction)
                 if key in self.__dict__.get("_lr_open", {}):
                     value = self._end_before_the_guard(
