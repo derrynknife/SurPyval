@@ -430,9 +430,11 @@ def verified_maximum(
                     # It rises off the bound: no maximum
                     return False
                 rounding = 1e-12 * max(abs(here), 1.0) / n_obs
-                if slope >= 0 and -rounding <= gain < OPTIMUM_GTOL:
+                if slope >= 0 and -rounding <= gain < 1e-3 / n_obs:
                     # It falls off the bound, and all the way from it to
-                    # the point by less than the check's tolerance
+                    # the point by less than 1e-3 in all (not an
+                    # observation: a large sample can lose much by little
+                    # from each)
                     held.append(j)
                     break
     free = [j for j in range(x.size) if j not in held]
