@@ -31,6 +31,7 @@ v0.36 (unreleased)
   numbers it gave; one that relied on ``np.random.seed`` alone needs
   ``method="simulation"``. With ``q < 0`` nothing changes.
 
+=========
 v0.35 (24 December 2026)
 ------------------------
 
