@@ -6,6 +6,8 @@ from .nonparametric import (
 from .parametric import ParametricCompetingRisks
 from .regression import (
     CompetingRisksProportionalHazards,
+    DiscreteTimeCompetingRisks,
+    DiscreteTimeCompetingRisksModel,
     FineGray,
     ParametricCompetingRisksRegression,
 )
@@ -15,6 +17,8 @@ __all__ = [
     "CompetingRisks",
     "ParametricCompetingRisks",
     "CompetingRisksProportionalHazards",
+    "DiscreteTimeCompetingRisks",
+    "DiscreteTimeCompetingRisksModel",
     "FineGray",
     "ParametricCompetingRisksRegression",
     "rmtl_diff",

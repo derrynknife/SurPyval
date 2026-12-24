@@ -291,6 +291,8 @@ _LAZY = {
         (
             "CompetingRisks",
             "CompetingRisksProportionalHazards",
+            "DiscreteTimeCompetingRisks",
+            "DiscreteTimeCompetingRisksModel",
             "FineGray",
             "ParametricCompetingRisks",
             "ParametricCompetingRisksRegression",
@@ -612,6 +614,8 @@ if TYPE_CHECKING:
     from surpyval.univariate.competing_risks import (
         CompetingRisks,
         CompetingRisksProportionalHazards,
+        DiscreteTimeCompetingRisks,
+        DiscreteTimeCompetingRisksModel,
         FineGray,
         ParametricCompetingRisks,
         ParametricCompetingRisksRegression,

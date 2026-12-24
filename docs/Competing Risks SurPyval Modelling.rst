@@ -36,6 +36,10 @@ SurPyval's competing-risks tools, and the question each one answers:
    * - ``ParametricCompetingRisksRegression``
      - A parametric regression per cause; smooth CIFs at any covariates,
        beyond the last observation.
+   * - ``DiscreteTimeCompetingRisks``
+     - Lives counted in whole units (landings, cycles), with covariates on
+       each cause's hazard per count: see
+       :doc:`Discrete-Time Hazard Regression`.
 
 The classes live in ``surpyval.univariate.competing_risks``; ``gray_test`` is
 also available at the top level as ``surpyval.gray_test``. All of them accept

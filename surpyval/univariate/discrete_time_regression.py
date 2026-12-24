@@ -39,6 +39,7 @@ It imports no plotting library, and scipy only when called.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -733,11 +734,253 @@ def _aliased(
 
 
 # ---------------------------------------------------------------------------
+# What the fitted models of counts share
+# ---------------------------------------------------------------------------
+
+
+class CountModelMixin(SerialisableMixin):
+    """What the fitted regressions of whole counts share, one cause of
+    failure (:class:`DiscreteTimeRegressionModel`) or several
+    (:class:`~surpyval.univariate.competing_risks.regression.
+    discrete_time_causes.DiscreteTimeCompetingRisksModel`): the
+    information criteria, how a query's counts and covariates are read,
+    and the ends of the case bootstrap."""
+
+    if TYPE_CHECKING:
+        baseline: str
+        columns: list[str]
+        params: npt.NDArray
+        Z: npt.NDArray
+        _design: Any
+        _log_likelihood: float
+
+        def covariance(self) -> npt.NDArray: ...
+
+        def _k(self) -> int: ...
+
+        def _resampling(self, on_curve: bool = False) -> Any: ...
+
+    def _parameter_bounds(self) -> list[tuple]:
+        """Each parameter's range, as the other models give it: every one
+        is unbounded."""
+        return [(None, None)] * self.params.size
+
+    def standard_errors(self) -> npt.NDArray:
+        """The square roots of the diagonal of :meth:`covariance`."""
+        with np.errstate(invalid="ignore"):
+            return np.sqrt(np.diag(self.covariance()))
+
+    @property
+    def log_likelihood(self) -> float:
+        """The maximised log-likelihood: the Bernoulli trials' of the
+        person-period rows, with no constant."""
+        return self._log_likelihood
+
+    def neg_ll(self) -> float:
+        """``-log_likelihood``, as on every fitted model."""
+        return -self.log_likelihood
+
+    def aic(self) -> float:
+        """Akaike's criterion, ``2k - 2 log L`` with ``k`` the estimated
+        parameters (R's ``AIC`` of the ``glm`` on person-period rows)."""
+        return float(2.0 * self._k() - 2.0 * self.log_likelihood)
+
+    def aic_c(self) -> float:
+        """The small-sample AIC, ``AIC + 2k(k + 1) / (N - k - 1)``, with
+        ``N`` the unit-counts at risk (the trials); ``nan`` where
+        ``N <= k + 1``, where it is undefined, as on every other model."""
+        from surpyval.univariate.information_criteria import corrected_aic
+
+        return corrected_aic(self.aic(), self._k(), self._design.trials)
+
+    def bic(self) -> float:
+        """The Bayesian criterion, ``k log N - 2 log L``, with ``N`` the
+        unit-counts at risk (the person-period rows of R's ``glm``)."""
+        return float(
+            self._k() * np.log(self._design.trials) - 2.0 * self.log_likelihood
+        )
+
+    def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
+        """The parameters with their standard errors, Wald ``z``,
+        two-sided p-values (R's ``summary.glm``) and Wald bounds."""
+        check_alpha_ci(alpha_ci)
+        return wald_summary(self, alpha_ci)
+
+    def _query_rows(self, x: Any, Z: Any) -> tuple:
+        """Counts and covariate rows, paired, and a function giving a
+        result the query's shape."""
+        from surpyval.univariate.regression.regression_data import prepare_Z
+        from surpyval.utils.shapes import check_paired_rows, flatten_query
+
+        k = self.Z.shape[1]
+        flat, restore = flatten_query(x)
+        if Z is None:
+            if k:
+                raise ValueError(
+                    f"Z is needed: the model has {k} covariate column(s) "
+                    f"({', '.join(self.columns)})."
+                )
+            rows = np.zeros((1, 0))
+        else:
+            rows = prepare_Z(
+                Z,
+                getattr(self, "feature_names", None),
+                getattr(self, "_model_spec", None),
+            )
+            if rows.ndim == 0:
+                rows = rows.reshape(1, 1)
+            elif rows.ndim == 1:
+                rows = rows.reshape(-1, 1) if k == 1 else rows.reshape(1, -1)
+            if rows.shape[1] != k:
+                raise ValueError(
+                    f"Z must have {k} column(s) ({', '.join(self.columns)}),"
+                    f" one row per count; got shape {rows.shape}."
+                )
+        check_paired_rows(flat.size, rows.shape[0], grid=False)
+        size = max(flat.size, rows.shape[0]) if flat.size else 0
+        xs = flat if flat.size == size else np.full(size, flat[0])
+        zr = rows if rows.shape[0] == size else np.repeat(rows, size, 0)
+
+        def shaped(values: Any) -> Any:
+            # one count for several rows: a value per row
+            return restore(values) if flat.size == size else values
+
+        return xs, zr, shaped
+
+    def _along(
+        self, x: Any, Z: Any, xl: Any, given: float | None
+    ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, Any]:
+        """The whole counts ``k`` of a query along the path ``Z`` (as
+        :meth:`sf_tvc` takes it), 0 for one at or before ``given`` and
+        ``nan`` where there is none, the counts ``j`` whose hazards their
+        ``H`` sums, the covariate row on each, and a function giving a
+        result the query's shape."""
+        from surpyval.univariate.regression.tvc_path import CovariatePath
+        from surpyval.univariate.regression.tvc_schedule import (
+            as_covariate_path,
+            is_item,
+        )
+        from surpyval.utils.shapes import flatten_query
+
+        flat, shaped = flatten_query(x)
+        g = 0.0 if given is None else float(given)
+        missing = np.isnan(g)
+        names = getattr(self, "feature_names", None)
+        if hasattr(Z, "columns") and not is_item(Z):
+            from surpyval.univariate.regression.regression_data import (
+                prepare_Z,
+            )
+
+            Z = prepare_Z(Z, names, getattr(self, "_model_spec", None))
+        path = as_covariate_path(
+            Z, xl, names, None if given is None or missing else g
+        )
+        p = self.Z.shape[1]
+        if path.p != p:
+            raise ValueError(
+                f"Z has {path.p} covariate(s) and the model was fitted "
+                f"with {p}: {', '.join(self.columns) or 'none'}."
+            )
+        if missing:
+            flat, g = np.full(flat.shape, np.nan), 0.0
+        elif np.isfinite(g):
+            g = max(np.floor(g), 0.0)
+        with np.errstate(invalid="ignore"):
+            k = np.where(np.isnan(flat), np.nan, np.floor(flat))
+            k = np.where(k <= g, 0.0, k)
+        free = self.baseline == "free"
+        if np.any(np.isposinf(k)) and not free:
+            if isinstance(path, CovariatePath) and path._unmarked:
+                raise ValueError(
+                    "x has an infinite count, and the covariates are a "
+                    "function of time (CovariatePath.from_callable), whose "
+                    "limit is not known. Ask at a finite count, or give "
+                    "the path by its points (CovariatePath.from_points)."
+                )
+        # Past the data a free baseline's hazard is 0.
+        last = np.max(k[np.isfinite(k)], initial=0.0)
+        if free:
+            last = float(self._design.K if np.isposinf(k).any() else last)
+            last = min(last, float(self._design.K))
+        j = np.arange(g + 1.0, last + 1.0) if last > g else np.zeros(0)
+        return k, j, on_counts(path, j), shaped
+
+    def _boot_ends(
+        self,
+        value: Any,
+        curve: Any,
+        tail: float,
+        method: str,
+        bound: str,
+        n_boot: int,
+        random_state: Any,
+        on_curve: bool = False,
+        limits: bool = True,
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The ``tail`` and ``1 - tail`` ends of ``value(curve)`` over the
+        case bootstrap's refits: the percentile ones (``"bootstrap"``), or
+        Efron's BCa ones (``"bca"``, about the fit's own ``curve``, the
+        acceleration from the jackknife over the same units: each row of
+        count ``n`` left out once, standing for its ``n`` units).
+        ``bound`` is the side of ``value`` asked for: a one-sided one is
+        returned as both ends. ``on_curve`` as :meth:`_resampling`'s,
+        ``limits`` as :meth:`_boot`'s."""
+        from surpyval._bootstrap import warn_end_refits
+
+        alpha_ci = 2.0 * tail if bound == "two-sided" else tail
+        rs = self._resampling(on_curve)
+        if method == "bootstrap":
+            values = self._boot(rs, value, n_boot, random_state, limits)
+            warn_end_refits(values, alpha_ci, bound, default_rule=True)
+            return _percentiles(values, tail)
+        from surpyval._bootstrap import jackknife_draws
+        from surpyval.univariate._refit_bounds import bca_bounds
+
+        values = self._boot(rs, value, n_boot, random_state, limits)
+        jack, weights = jackknife_draws(rs, value)
+        ends = bca_bounds(
+            values,
+            value(curve),
+            jack,
+            weights,
+            alpha_ci,
+            bound,
+            alternative="method='lr'",
+        )
+        if bound != "two-sided":
+            return ends, ends
+        return ends[..., 0], ends[..., 1]
+
+    def _boot(
+        self,
+        rs: Any,
+        value: Any,
+        n_boot: int,
+        random_state: Any,
+        limits: bool,
+    ) -> Any:
+        """``value(curve)`` for each of ``n_boot`` refits of the case
+        bootstrap ``rs``, stacked. ``limits`` is whether ``value`` of a
+        refit at its limit (:attr:`_Curve.at_limit`) is that limit, for
+        the warning's text: a coefficient of one is not, as such a refit
+        does not estimate it."""
+        from surpyval._bootstrap import bootstrap_draws
+
+        fits = bootstrap_draws(rs, value, n_boot, random_state)
+        fits.warn(
+            advice="a bound may be 0 or 1; with so few failures, "
+            "method='lr' is the bound to use",
+            at_limit=limits and sum(fit.at_limit for fit in fits.fits),
+        )
+        return fits.values
+
+
+# ---------------------------------------------------------------------------
 # The fitted model
 # ---------------------------------------------------------------------------
 
 
-class DiscreteTimeRegressionModel(SerialisableMixin):
+class DiscreteTimeRegressionModel(CountModelMixin):
     r"""A fitted discrete-time hazard regression: from
     :meth:`DiscreteTimeRegression.fit` or ``fit_from_df``.
 
@@ -909,54 +1152,8 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         out[np.ix_(idx, idx)] = self._T @ self._cov_s @ self._T.T
         return out
 
-    def _parameter_bounds(self) -> list[tuple]:
-        """Each parameter's range, as the other models give it: every one
-        is unbounded."""
-        return [(None, None)] * self.params.size
-
-    def standard_errors(self) -> npt.NDArray:
-        """The square roots of the diagonal of :meth:`covariance`."""
-        with np.errstate(invalid="ignore"):
-            return np.sqrt(np.diag(self.covariance()))
-
-    @property
-    def log_likelihood(self) -> float:
-        """The maximised log-likelihood: the Bernoulli trials' of the
-        person-period rows, with no constant."""
-        return self._log_likelihood
-
-    def neg_ll(self) -> float:
-        """``-log_likelihood``, as on every fitted model."""
-        return -self.log_likelihood
-
     def _k(self) -> int:
         return self._design.q + self._kept.size
-
-    def aic(self) -> float:
-        """Akaike's criterion, ``2k - 2 log L`` with ``k`` the estimated
-        parameters (R's ``AIC`` of the ``glm`` on person-period rows)."""
-        return float(2.0 * self._k() - 2.0 * self.log_likelihood)
-
-    def aic_c(self) -> float:
-        """The small-sample AIC, ``AIC + 2k(k + 1) / (N - k - 1)``, with
-        ``N`` the unit-counts at risk (the trials); ``nan`` where
-        ``N <= k + 1``, where it is undefined, as on every other model."""
-        from surpyval.univariate.information_criteria import corrected_aic
-
-        return corrected_aic(self.aic(), self._k(), self._design.trials)
-
-    def bic(self) -> float:
-        """The Bayesian criterion, ``k log N - 2 log L``, with ``N`` the
-        unit-counts at risk (the person-period rows of R's ``glm``)."""
-        return float(
-            self._k() * np.log(self._design.trials) - 2.0 * self.log_likelihood
-        )
-
-    def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
-        """The parameters with their standard errors, Wald ``z``,
-        two-sided p-values (R's ``summary.glm``) and Wald bounds."""
-        check_alpha_ci(alpha_ci)
-        return wald_summary(self, alpha_ci)
 
     # -- predictions ------------------------------------------------------
 
@@ -965,46 +1162,6 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         a result the query's shape."""
         xs, rows, shaped = self._query_rows(x, Z)
         return xs, self._design.at(rows), shaped
-
-    def _query_rows(self, x: Any, Z: Any) -> tuple:
-        """:meth:`_query` with the covariate rows as they were given."""
-        from surpyval.univariate.regression.regression_data import prepare_Z
-        from surpyval.utils.shapes import check_paired_rows, flatten_query
-
-        k = self.Z.shape[1]
-        flat, restore = flatten_query(x)
-        if Z is None:
-            if k:
-                raise ValueError(
-                    f"Z is needed: the model has {k} covariate column(s) "
-                    f"({', '.join(self.columns)})."
-                )
-            rows = np.zeros((1, 0))
-        else:
-            rows = prepare_Z(
-                Z,
-                getattr(self, "feature_names", None),
-                getattr(self, "_model_spec", None),
-            )
-            if rows.ndim == 0:
-                rows = rows.reshape(1, 1)
-            elif rows.ndim == 1:
-                rows = rows.reshape(-1, 1) if k == 1 else rows.reshape(1, -1)
-            if rows.shape[1] != k:
-                raise ValueError(
-                    f"Z must have {k} column(s) ({', '.join(self.columns)}),"
-                    f" one row per count; got shape {rows.shape}."
-                )
-        check_paired_rows(flat.size, rows.shape[0], grid=False)
-        size = max(flat.size, rows.shape[0]) if flat.size else 0
-        xs = flat if flat.size == size else np.full(size, flat[0])
-        zr = rows if rows.shape[0] == size else np.repeat(rows, size, 0)
-
-        def shaped(values: Any) -> Any:
-            # one count for several rows: a value per row
-            return restore(values) if flat.size == size else values
-
-        return xs, zr, shaped
 
     def _H(self, x: Any, Z: Any) -> tuple:
         k, zs, shaped = self._query(x, Z)
@@ -1079,64 +1236,6 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         return shaped(np.where(np.isnan(h), np.nan, out))
 
     # -- along a path of covariates ----------------------------------------
-
-    def _along(
-        self, x: Any, Z: Any, xl: Any, given: float | None
-    ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, Any]:
-        """The whole counts ``k`` of a query along the path ``Z`` (as
-        :meth:`sf_tvc` takes it), 0 for one at or before ``given`` and
-        ``nan`` where there is none, the counts ``j`` whose hazards their
-        ``H`` sums, the covariate row on each, and a function giving a
-        result the query's shape."""
-        from surpyval.univariate.regression.tvc_path import CovariatePath
-        from surpyval.univariate.regression.tvc_schedule import (
-            as_covariate_path,
-            is_item,
-        )
-        from surpyval.utils.shapes import flatten_query
-
-        flat, shaped = flatten_query(x)
-        g = 0.0 if given is None else float(given)
-        missing = np.isnan(g)
-        names = getattr(self, "feature_names", None)
-        if hasattr(Z, "columns") and not is_item(Z):
-            from surpyval.univariate.regression.regression_data import (
-                prepare_Z,
-            )
-
-            Z = prepare_Z(Z, names, getattr(self, "_model_spec", None))
-        path = as_covariate_path(
-            Z, xl, names, None if given is None or missing else g
-        )
-        p = self.Z.shape[1]
-        if path.p != p:
-            raise ValueError(
-                f"Z has {path.p} covariate(s) and the model was fitted "
-                f"with {p}: {', '.join(self.columns) or 'none'}."
-            )
-        if missing:
-            flat, g = np.full(flat.shape, np.nan), 0.0
-        elif np.isfinite(g):
-            g = max(np.floor(g), 0.0)
-        with np.errstate(invalid="ignore"):
-            k = np.where(np.isnan(flat), np.nan, np.floor(flat))
-            k = np.where(k <= g, 0.0, k)
-        free = self.baseline == "free"
-        if np.any(np.isposinf(k)) and not free:
-            if isinstance(path, CovariatePath) and path._unmarked:
-                raise ValueError(
-                    "x has an infinite count, and the covariates are a "
-                    "function of time (CovariatePath.from_callable), whose "
-                    "limit is not known. Ask at a finite count, or give "
-                    "the path by its points (CovariatePath.from_points)."
-                )
-        # Past the data a free baseline's hazard is 0.
-        last = np.max(k[np.isfinite(k)], initial=0.0)
-        if free:
-            last = float(self._design.K if np.isposinf(k).any() else last)
-            last = min(last, float(self._design.K))
-        j = np.arange(g + 1.0, last + 1.0) if last > g else np.zeros(0)
-        return k, j, on_counts(path, j), shaped
 
     def Hf_tvc(
         self,
@@ -1616,81 +1715,22 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         from other corners of the region (:meth:`_other_corners`), and
         goes on from one that reaches further. A side is confirmed where
         its deviance is ``crit``."""
-        from scipy.optimize import brentq
-
         d, link, curve = self._design, self.link, self._curve
 
         def g(b: npt.NDArray) -> tuple[float, npt.NDArray, npt.NDArray]:
             return curve.log_H_over(j, zrow, b)
 
-        t_hat, grad, _ = g(self._bs)
-        se = float(np.sqrt(grad @ self._cov_s @ grad))
-        if not (np.isfinite(se) and se > 0):
-            se = 1.0
-        ll_hat = self.log_likelihood
-        start = {"b": self._bs}
-
-        def gap(t: float) -> float:
-            b, ll = _held(d.y, d.m, d.X, link, g, t, start["b"])
-            if np.all(np.isfinite(b)):
-                start["b"] = b
-            out = 2.0 * (ll_hat - ll) - crit
-            return out if np.isfinite(out) else np.inf
-
-        def walked(t: float, b: npt.NDArray, side: float) -> float:
-            """The crossing walked to from ``t``, inside the region at
-            ``b``, each step from the last point inside: shorter where
-            one is outside, or is not solved."""
-            step = se
-            while step > 1e-12 * (1.0 + abs(t)):
-                start["b"] = b
-                if gap(t + side * step) < 0:
-                    t, b = t + side * step, start["b"]
-                    step *= 2.0
-                else:
-                    step *= 0.5
-            start["b"] = b
-            return t
-
-        def crossing(side: float) -> float:
-            step, inner = se, t_hat
-            start["b"] = self._bs
-            for _ in range(_MAX_DOUBLINGS):
-                if gap(t_hat + side * step) >= 0:
-                    break
-                inner = t_hat + side * step
-                step *= 2.0
-            else:
-                return side * np.inf
-            outer = t_hat + side * step
-            start["b"] = self._bs
-            lo, hi = sorted((inner, outer))
-            xtol = 1e-12 * (1.0 + abs(t_hat))
-            try:
-                return brentq(gap, lo, hi, xtol=xtol, rtol=1e-14)
-            except ValueError:
-                # (from the estimate, a far point is not always solved)
-                return walked(t_hat, self._bs, side)
-
-        ends, sure = [], []
-        for side in (-1.0, 1.0):
-            t = crossing(side)
-            if np.isfinite(t) and not abs(gap(t)) < _CONFIRMED:
-                t = walked(t_hat, self._bs, side)
-            if side > 0 and np.isfinite(t):
-                further = t + _HAIR * (1.0 + abs(t))
-                own = start["b"]
-                for b in self._other_corners(j, zrow, crit):
-                    start["b"] = b
-                    if gap(further) < 0:
-                        t = walked(further, start["b"], side)
-                        own = start["b"]
-                        further = t + _HAIR * (1.0 + abs(t))
-                # (a corner's failed try can have run far from the end)
-                start["b"] = own
-            ends.append(t)
-            sure.append(not np.isfinite(t) or abs(gap(t)) < _CONFIRMED)
-        return (ends[0], ends[1]), (sure[0], sure[1])
+        return profile_ends(
+            lambda b: _log_likelihood(d.y, d.m, link, d.X @ b),
+            lambda b: _fisher(d.y, d.m, d.X, link, d.X @ b),
+            g,
+            self._bs,
+            self._cov_s,
+            crit,
+            lambda side: (
+                self._other_corners(j, zrow, crit) if side > 0 else []
+            ),
+        )
 
     def _other_corners(
         self, j: npt.NDArray, zrow: npt.NDArray, crit: float
@@ -1729,75 +1769,6 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             self._bs + np.sqrt(crit) * move / s
             for move, s in zip(moves[good], size[good])
         ]
-
-    def _boot_ends(
-        self,
-        value: Any,
-        curve: _Curve,
-        tail: float,
-        method: str,
-        bound: str,
-        n_boot: int,
-        random_state: Any,
-        on_curve: bool = False,
-        limits: bool = True,
-    ) -> tuple[npt.NDArray, npt.NDArray]:
-        """The ``tail`` and ``1 - tail`` ends of ``value(curve)`` over the
-        case bootstrap's refits: the percentile ones (``"bootstrap"``), or
-        Efron's BCa ones (``"bca"``, about the fit's own ``curve``, the
-        acceleration from the jackknife over the same units: each row of
-        count ``n`` left out once, standing for its ``n`` units).
-        ``bound`` is the side of ``value`` asked for: a one-sided one is
-        returned as both ends. ``on_curve`` as :meth:`_resampling`'s,
-        ``limits`` as :meth:`_boot`'s."""
-        from surpyval._bootstrap import warn_end_refits
-
-        alpha_ci = 2.0 * tail if bound == "two-sided" else tail
-        rs = self._resampling(on_curve)
-        if method == "bootstrap":
-            values = self._boot(rs, value, n_boot, random_state, limits)
-            warn_end_refits(values, alpha_ci, bound, default_rule=True)
-            return _percentiles(values, tail)
-        from surpyval._bootstrap import jackknife_draws
-        from surpyval.univariate._refit_bounds import bca_bounds
-
-        values = self._boot(rs, value, n_boot, random_state, limits)
-        jack, weights = jackknife_draws(rs, value)
-        ends = bca_bounds(
-            values,
-            value(curve),
-            jack,
-            weights,
-            alpha_ci,
-            bound,
-            alternative="method='lr'",
-        )
-        if bound != "two-sided":
-            return ends, ends
-        return ends[..., 0], ends[..., 1]
-
-    def _boot(
-        self,
-        rs: Any,
-        value: Any,
-        n_boot: int,
-        random_state: Any,
-        limits: bool,
-    ) -> Any:
-        """``value(curve)`` for each of ``n_boot`` refits of the case
-        bootstrap ``rs``, stacked. ``limits`` is whether ``value`` of a
-        refit at its limit (:attr:`_Curve.at_limit`) is that limit, for
-        the warning's text: a coefficient of one is not, as such a refit
-        does not estimate it."""
-        from surpyval._bootstrap import bootstrap_draws
-
-        fits = bootstrap_draws(rs, value, n_boot, random_state)
-        fits.warn(
-            advice="a bound may be 0 or 1; with so few failures, "
-            "method='lr' is the bound to use",
-            at_limit=limits and sum(fit.at_limit for fit in fits.fits),
-        )
-        return fits.values
 
     def _resampling(self, on_curve: bool = False) -> Any:
         """The case bootstrap's units (each life's ``n``, drawn as one
@@ -2179,16 +2150,105 @@ def _named(
     return float(b[d.col[k]])
 
 
+def profile_ends(
+    ll: Callable[[npt.NDArray], float],
+    fisher: Callable[[npt.NDArray], tuple[npt.NDArray, npt.NDArray]],
+    g: Callable[[npt.NDArray], tuple[float, npt.NDArray, npt.NDArray]],
+    b_hat: npt.NDArray,
+    cov: npt.NDArray,
+    crit: float,
+    corners: Callable[[float], list[npt.NDArray]],
+) -> tuple[tuple[float, float], tuple[bool, bool]]:
+    """The likelihood-ratio bounds on a function of the coefficients:
+    the lowest and the highest values of ``g`` (which gives its value,
+    gradient and Hessian) at which twice the fall of the log-likelihood
+    ``ll`` maximised with ``g`` held is ``crit``, and whether each is
+    confirmed (its deviance is ``crit``). ``ll`` is concave, ``b_hat`` its
+    maximum and ``cov`` the covariance there, and ``fisher`` gives its
+    score and information. ``corners(side)`` are the other points a side
+    (-1 lower, 1 upper) is checked from: the search goes on from one that
+    reaches further."""
+    from scipy.optimize import brentq
+
+    t_hat, grad, _ = g(b_hat)
+    se = float(np.sqrt(grad @ cov @ grad))
+    if not (np.isfinite(se) and se > 0):
+        se = 1.0
+    ll_hat = ll(b_hat)
+    start = {"b": b_hat}
+
+    def gap(t: float) -> float:
+        b, top = _held(ll, fisher, g, t, start["b"])
+        if np.all(np.isfinite(b)):
+            start["b"] = b
+        out = 2.0 * (ll_hat - top) - crit
+        return out if np.isfinite(out) else np.inf
+
+    def walked(t: float, b: npt.NDArray, side: float) -> float:
+        """The crossing walked to from ``t``, inside the region at
+        ``b``, each step from the last point inside: shorter where
+        one is outside, or is not solved."""
+        step = se
+        while step > 1e-12 * (1.0 + abs(t)):
+            start["b"] = b
+            if gap(t + side * step) < 0:
+                t, b = t + side * step, start["b"]
+                step *= 2.0
+            else:
+                step *= 0.5
+        start["b"] = b
+        return t
+
+    def crossing(side: float) -> float:
+        step, inner = se, t_hat
+        start["b"] = b_hat
+        for _ in range(_MAX_DOUBLINGS):
+            if gap(t_hat + side * step) >= 0:
+                break
+            inner = t_hat + side * step
+            step *= 2.0
+        else:
+            return side * np.inf
+        outer = t_hat + side * step
+        start["b"] = b_hat
+        lo, hi = sorted((inner, outer))
+        xtol = 1e-12 * (1.0 + abs(t_hat))
+        try:
+            return brentq(gap, lo, hi, xtol=xtol, rtol=1e-14)
+        except ValueError:
+            # (from the estimate, a far point is not always solved)
+            return walked(t_hat, b_hat, side)
+
+    ends, sure = [], []
+    for side in (-1.0, 1.0):
+        t = crossing(side)
+        if np.isfinite(t) and not abs(gap(t)) < _CONFIRMED:
+            t = walked(t_hat, b_hat, side)
+        others = corners(side) if np.isfinite(t) else []
+        if others:
+            further = t + side * _HAIR * (1.0 + abs(t))
+            own = start["b"]
+            for b in others:
+                start["b"] = b
+                if gap(further) < 0:
+                    t = walked(further, start["b"], side)
+                    own = start["b"]
+                    further = t + side * _HAIR * (1.0 + abs(t))
+            # (a corner's failed try can have run far from the end)
+            start["b"] = own
+        ends.append(t)
+        sure.append(not np.isfinite(t) or abs(gap(t)) < _CONFIRMED)
+    return (ends[0], ends[1]), (sure[0], sure[1])
+
+
 def _held(
-    y: npt.NDArray,
-    m: npt.NDArray,
-    X: npt.NDArray,
-    link: str,
+    ll: Callable[[npt.NDArray], float],
+    fisher: Callable[[npt.NDArray], tuple[npt.NDArray, npt.NDArray]],
     g: Any,
     t: float,
     start: npt.NDArray,
 ) -> tuple[npt.NDArray, float]:
-    """The log-likelihood maximised with ``g(b) = t``, by sequential
+    """The log-likelihood ``ll`` maximised with ``g(b) = t``, by sequential
     quadratic programming: each step solves the quadratic model of the
     Lagrangian (the Fisher information of the likelihood, and ``g``'s own
     Hessian times its multiplier) with ``g`` linearised, and a step that
@@ -2200,10 +2260,10 @@ def _held(
 
     def merit(b_: npt.NDArray, rho: float) -> float:
         val = g(b_)[0]
-        return _log_likelihood(y, m, link, X @ b_) - rho * abs(val - t)
+        return ll(b_) - rho * abs(val - t)
 
     for _ in range(_MAX_ITER):
-        score, info = _fisher(y, m, X, link, X @ b)
+        score, info = fisher(b)
         val, G, Hg = g(b)
         if not (np.isfinite(val) and np.all(np.isfinite(G))):
             return b, -np.inf
@@ -2239,7 +2299,7 @@ def _held(
         else:
             break
         b = trial
-    return b, _log_likelihood(y, m, link, X @ b)
+    return b, ll(b)
 
 
 # ---------------------------------------------------------------------------

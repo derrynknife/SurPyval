@@ -129,6 +129,7 @@ Worked classifications:
 | Bernoulli, Binomial, success-run | univariate | single_event | single | terminal | none | discrete | parametric |
 | Binomial regression: failures out of demands, logit, probit or cloglog link (`BinomialRegression`) | univariate | single_event | single | terminal | with | discrete | parametric |
 | Discrete-time hazard regression: lives in whole counts, hazard per count with a cloglog, logit or probit link, free, constant (geometric) or log baseline, covariates fixed or changing over the counts (`DiscreteTimeRegression`, `fit_tvc`) | univariate | single_event | single | terminal | with | discrete | semiparametric |
+| Discrete-time competing-risks regression: grouped proportional hazards (cloglog) or the baseline-category logit, all causes fitted together, each with a free, constant or log baseline, covariates fixed or changing (`DiscreteTimeCompetingRisks`, `fit_tvc`) | univariate | single_event | competing | terminal | with | discrete | parametric |
 | Discrete reliability growth: Crow-AMSAA discrete, Lloyd-Lipow, Gompertz, modified Gompertz (successes and trials by stage) | univariate | recurrent | single | recurrent | none | discrete | parametric |
 | Maturity projections: AMPM, AMPM-Stein (failure modes with fix-effectiveness factors) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Maturity projection: discrete AMPM-Stein (modes behind one-shot failures) | univariate | recurrent | single | recurrent | none | discrete | parametric |
@@ -245,7 +246,7 @@ Cells of the axes with nothing built yet, or only part:
 | Panel counts by failure mode | univariate / recurrent / competing |
 | Joint models: a combined health index of several readings (built: the several-marker model, each marker its own path and effect, correlated random effects, with or without failure modes); a marker modelled with recurrent events | univariate / with / parametric |
 | An additive hazards, accelerated failure time or shared-frailty regression on a discrete baseline (refused by name; `PH` and `PO` fit one by the probability of each count), and Bayesian, competing-risks and multi-state fits of `PH` and `PO` on one | univariate / single_event / with / discrete |
-| Competing causes in the discrete-time hazard regression (`DiscreteTimeRegression` is built, with time-varying covariates): a joint baseline-category logit, or grouped proportional hazards | univariate / single_event / with / discrete |
+| Discrete-time competing causes with interval-censored counts, masked causes, weights or a Bayesian fit (`DiscreteTimeCompetingRisks` takes exact and right-censored counts) | univariate / single_event / with / discrete |
 | Discrete-time multi-state models; discrete reliability growth with covariates | multi_state / discrete; recurrent / with / discrete |
 | Non-parametric models with covariates (trees and forests) beyond single events and competing risks | multi_state or recurrent / with / nonparametric |
 | Bayesian inference of the semi-parametric models other than Cox (`CoxPH.fit_bayes` is built: a piecewise-constant baseline with gamma priors on its heights, Cox's model in the limit; the other step-baseline fits refuse it, naming the parametric and Royston-Parmar fits that have it), of the copulas, the joint models and discrete-time regression (each refuses by name), of the degradation path models (the Wiener and gamma processes have it) and of the panel multi-state models (the parametric multi-state models have it) | the inference axis |
@@ -283,7 +284,7 @@ weights. Every model here takes exact and right-censored rows and counts
 | ParametricCompetingRisks | yes | yes | | |
 | FineGray, CompetingRisksProportionalHazards | | yes | | yes |
 | ParametricCompetingRisksRegression (interval censoring: PH, AFT, PO and accelerated life) | yes | yes | | |
-| DiscreteTimeRegression | | yes | | |
+| DiscreteTimeRegression, DiscreteTimeCompetingRisks | | yes | | |
 | SurvivalTree (grown without causes, the default split) | yes | yes | yes | |
 
 `CoxPH.fit(e=)` is the regression for interval-censored rows with causes.

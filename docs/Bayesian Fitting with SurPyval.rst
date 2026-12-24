@@ -1829,6 +1829,9 @@ what to use.
        ``JointFrailty``)
      - Refuse (random effects integrated for every unit), naming
        ``fit``.
+   * - ``DiscreteTimeCompetingRisks``
+     - Refuses, naming ``ParametricCompetingRisksRegression.fit_bayes`` on
+       the counts as times.
    * - ``DiscreteTimeRegression``
      - Refuses, naming ``WeibullPH.fit_bayes`` on the periods as
        interval-censored times.

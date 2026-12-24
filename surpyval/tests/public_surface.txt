@@ -46,6 +46,8 @@ surpyval.CustomDistribution
 surpyval.DCalibration
 surpyval.DegradationAnalysis
 surpyval.DestructiveDegradation
+surpyval.DiscreteTimeCompetingRisks
+surpyval.DiscreteTimeCompetingRisksModel
 surpyval.DiscreteTimeRegression
 surpyval.DiscreteTimeRegressionModel
 surpyval.DiscreteWeibull
@@ -643,6 +645,8 @@ surpyval.torch.to_surpyval
 surpyval.trend_logrank
 surpyval.univariate.competing_risks.CompetingRisks
 surpyval.univariate.competing_risks.CompetingRisksProportionalHazards
+surpyval.univariate.competing_risks.DiscreteTimeCompetingRisks
+surpyval.univariate.competing_risks.DiscreteTimeCompetingRisksModel
 surpyval.univariate.competing_risks.FineGray
 surpyval.univariate.competing_risks.ParametricCompetingRisks
 surpyval.univariate.competing_risks.ParametricCompetingRisksRegression

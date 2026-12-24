@@ -614,6 +614,15 @@ def _build(name):
                 tl=[0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0],
             )
         ),
+        "discrete_time_causes": lambda: (
+            surpyval.DiscreteTimeCompetingRisks.fit(
+                [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2],
+                [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1],
+                ["a", "b", "a", None, "b", "a"]
+                + ["b", None, "a", None, "a", "b"],
+                baseline="log",
+            )
+        ),
         "mcf": lambda: NonParametricCounting.fit(
             np.array([5.0, 12.0, 20.0, 8.0, 15.0, 25.0]),
             np.array([1, 1, 1, 2, 2, 2]),
@@ -833,6 +842,7 @@ CASES = [
     "discrete_growth",
     "binomial_regression",
     "discrete_time_regression",
+    "discrete_time_causes",
     "mcf",
     "terminal_mcf",
     "panel_count_mcf",

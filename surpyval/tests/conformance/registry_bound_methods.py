@@ -40,6 +40,10 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "kendall_tau_cb": ("bootstrap", "bca"),
         "spearman_rho_cb": ("bootstrap", "bca"),
     },
+    "DiscreteTimeCompetingRisksModel": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
     "DiscreteTimeRegressionModel": {
         "cb": ("bca",),
         "param_cb": ("bca",),

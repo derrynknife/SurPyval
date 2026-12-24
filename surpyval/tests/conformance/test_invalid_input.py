@@ -621,6 +621,10 @@ EXEMPT: dict[tuple[str, str], str] = {
     ),
     ("Bernoulli", "zero[n]"): _OUTCOME_COUNT,
     ("FixedEventProbability", "zero[n]"): _OUTCOME_COUNT,
+    ("DiscreteTimeCompetingRisks*", "zero[n]"): (
+        "n = 0 is allowed where a fitter documents it: as "
+        "DiscreteTimeRegression, a row seen no times"
+    ),
     ("DiscreteTimeRegression*", "zero[n]"): (
         "n = 0 is allowed where a fitter documents it, as the count of an "
         "outcome seen no times (Conventions, n; the maintainer's decision "
