@@ -3,15 +3,28 @@ Imperfect Repair with Covariates
 
 The imperfect-repair models with each item's intensity multiplied by
 ``exp(beta'Z)`` of its covariates: ``ProportionalIntensityRenewal`` is the
-:doc:`Generalized Renewal Process <grp>` (Kijima I and II) and
-``ProportionalIntensityARA`` the :doc:`ARA model <ara>`. The covariates act
-on the hazard at the item's virtual age, not on the age itself, so the
-repair parameter means what it means without them. At ``q = 0`` (``rho =
+:doc:`Generalized Renewal Process <grp>` (Kijima I and II),
+``ProportionalIntensityARA`` the :doc:`ARA model <ara>`,
+``ProportionalIntensityARI`` the :doc:`ARI model <ari>` and
+``ProportionalIntensityG1Renewal`` the :doc:`G1 process <g1_rp>`.
+
+In the first two the covariates act on the hazard at the item's virtual age,
+not on the age itself, so the repair parameter means what it means without
+them. At ``q = 0`` (``rho =
 1``) the model is the proportional hazards regression of the times between
 failures, and at ``q = 1`` (``rho = 0``) a proportional-intensity Poisson
 process (:doc:`NHPP Regression <nhpp_pi>`); ``repair_test()`` tests both.
 
-The covariates are fixed for each item: an item whose rows differ is
+In ``ProportionalIntensityARI`` they multiply the whole reduced intensity.
+That is the same as multiplying the baseline intensity, because each
+reduction is a share of the item's own past intensities, which carry the same
+factor. ``rho = 0`` is a proportional-intensity Poisson process. In
+``ProportionalIntensityG1Renewal`` they multiply the hazard of each time
+between failures; ``q = 0`` is the proportional hazards regression of those
+times.
+
+The repair parameter is the same for every item, and the covariates are
+fixed for each item: an item whose rows differ is
 refused by name. The fits return a ``RenewalRegressionModel``, a
 :doc:`Renewal Model <renewal_model>` whose simulation methods take one
 item's covariates.
@@ -29,6 +42,20 @@ item's covariates.
    .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityARA.fit
    .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityARA.fit_from_df
    .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityARA.from_params
+
+.. autodata:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityARI
+   :no-value:
+
+   .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityARI.fit
+   .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityARI.fit_from_df
+   .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityARI.from_params
+
+.. autodata:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityG1Renewal
+   :no-value:
+
+   .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityG1Renewal.fit
+   .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityG1Renewal.fit_from_df
+   .. automethod:: surpyval.recurrent.renewal.renewal_regression.ProportionalIntensityG1Renewal.from_params
 
 .. autoclass:: surpyval.recurrent.renewal.renewal_regression.RenewalRegressionModel
    :members:

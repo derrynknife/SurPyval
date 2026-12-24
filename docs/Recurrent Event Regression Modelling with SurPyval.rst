@@ -411,8 +411,38 @@ an item with given covariates:
         print(z, model.mcf([10, 20, 30], [z], random_state=1).round(2))
 
 ``ProportionalIntensityARA.fit(x, Z, i, c, m=2)`` is the same for the
-arithmetic reduction of age. The covariates are fixed for each item. The
-ARI and G1 models take none; nor is there a Bayesian fit with covariates.
+arithmetic reduction of age.
+
+Two more models take covariates the same way. ``ProportionalIntensityARI``
+is the arithmetic reduction of intensity: each repair takes a share ``rho``
+of the past intensities off a ``baseline`` intensity, and the covariates
+multiply what is left. ``ProportionalIntensityG1Renewal`` is the G1
+(geometric) process, whose times between failures grow or shrink by the
+factor ``1 + q`` from one to the next, with a proportional hazard on each:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import (
+        ProportionalIntensityARI,
+        ProportionalIntensityG1Renewal,
+    )
+
+    for fitter in (ProportionalIntensityARI, ProportionalIntensityG1Renewal):
+        other = fitter.fit(x, Z, i, c)
+        print(other.summary().round(3))
+        print("AIC:", round(other.aic(), 1))
+
+In the G1 process ``exp`` of the coefficient is the hazard ratio of the gap
+under way, for two items with as many failures so far and as long since the
+last. It is not the ratio of their numbers of failures: with a Weibull
+baseline of shape ``k``, one more unit of the covariate multiplies every gap
+by ``exp(-coefficient / k)``.
+
+In all four models the covariates are fixed for each item, and the repair
+parameter is the same for every item. To see whether it differs between
+groups of items, fit each group separately and compare the sum of the fits'
+log-likelihoods with that of one fit to all of them. There is no Bayesian fit
+with covariates.
 
 Model checking
 --------------
