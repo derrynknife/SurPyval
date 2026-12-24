@@ -31,6 +31,7 @@ agreement (noted per test) and below the old error. Every test fails
 without its fix.
 """
 
+import copy
 import warnings
 
 import numpy as np
@@ -167,15 +168,14 @@ def test_hpp_rate_does_not_depend_on_the_unit(k):
 
 
 # The process fit agrees to 2e-5; old: hf 9.7e-3 (millionths) and 1.4e-2
-# (years) off. The destructive model's density: old 0.26 off, now 1e-11.
+# (years) off.
 @pytest.mark.parametrize(
     "name, k, rtol",
     [
         ("GammaProcess", MICRO, 1e-4),
         ("GammaProcess", YEARS, 1e-4),
-        ("DestructiveDegradation", MICRO, 1e-6),
     ],
-    ids=["gamma-micro", "gamma-years", "destructive-micro"],
+    ids=["gamma-micro", "gamma-years"],
 )
 def test_density_does_not_depend_on_the_unit(name, k, rtol):
     case = CASE_BY_NAME[name]
@@ -186,4 +186,29 @@ def test_density_does_not_depend_on_the_unit(name, k, rtol):
         _at(moved, model, "df", case.x * k) * k,
         _at(case, ref, "df", case.x),
         rtol=rtol,
+    )
+
+
+def test_destructive_density_does_not_depend_on_the_unit():
+    case = CASE_BY_NAME["DestructiveDegradation"]
+    ref, _ = _fit(case, 1.0)
+    # One fit, moved to millionths exactly: the density itself, to its
+    # rounding (2.5e-10; 140 times over with steps of at least 1e-6)
+    moved = copy.deepcopy(ref)
+    moved.beta = ref.beta / np.array([1.0, MICRO])
+    for fn in ("df", "hf"):
+        np.testing.assert_allclose(
+            getattr(moved, fn)(case.x * MICRO) * MICRO,
+            getattr(ref, fn)(case.x),
+            rtol=1e-8,
+        )
+    # Two fits. Their parameters agree to 1e-8 (the spread, 7e-9), and a
+    # relative change of the spread moves the log density z**2 times as
+    # much, z the distance of the threshold from the mean in spreads. That
+    # is 1e-6 at z = 10; the times here reach z = 23.5, a density of 5e-122
+    model, _ = _fit(case, MICRO)
+    z = (np.log(ref.threshold) - ref._loc(case.x)) / ref.sigma
+    difference = np.log(model.df(case.x * MICRO) * MICRO / ref.df(case.x))
+    np.testing.assert_array_less(
+        np.abs(difference), 1e-6 * np.maximum(1.0, z**2 / 100.0)
     )
