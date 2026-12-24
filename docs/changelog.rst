@@ -34,6 +34,9 @@ is described below.
   which ran, now raises a ``ValueError``, and so does loading such a fit. Its
   estimates were wrong unless every failure was an interval: fit the data again
   as the error says (#2236).
+- A frailty, mixed-effects or joint fit of a ``SurpyvalData`` with no
+  covariates, its groups, random effects or readings given beside it, could
+  take them in the wrong order: make such fits again (#2277).
 
 Most of the slowest likelihood-ratio bounds are faster: on the mean of a
 ``WeibullPH``, ``WeibullAFT``, ``LogNormalAFT`` or ``WeibullPO`` under 1 s
@@ -44,8 +47,10 @@ slower than in 0.34, as they search further:
 
 - on truncated data, the first bound at a level: two to two and a half times as
   long on a distribution, and two to three times on a regression, up to eight
-  on an ``Exponential`` baseline. That is still about a second, and at most
-  some 4 s (#2100).
+  on an ``Exponential`` baseline. That is still about a second, and mostly at
+  most some 4 s (#2100). Where a regression's lives are seen only through a
+  narrow window, one on a quantile far out in it takes 2 to 4 times as long,
+  and about 10 at worst (23 s for 3, 72 s for 30) (#2043).
 - on truncated data, of a model with an offset: about half as long again at the
   median of 31 random bounds, up to six times on some of a ``LogNormal``, and
   several times on a few left-truncated samples of a ``Gamma`` (#2043).
@@ -840,14 +845,14 @@ slower than in 0.34, as they search further:
   took 0.25. Another at the same level takes 0.1 to 0.4 s, where it could take
   a hundredth of a second. On a regression the first takes two to three times
   as long, and up to eight on an ``Exponential`` baseline: about a second, and
-  at most some 4 s. Not covered yet: additive hazards models, an offset, a
-  limited-failure proportion and zero inflation. A bound on a function (``cb``,
-  ``quantile_cb``, ``mean_cb``) of a distribution with two parameters that the
-  search had carried over rejected values, into another piece of the region,
-  ends before them in about half of the cases, where it was past them with no
-  warning; in the others it can still be past them. A warning says that the
-  level also allows a separate range further out, on a parameter's bound too.
-  See :doc:`Trusting a Bound`.
+  mostly at most some 4 s. Not covered yet: additive hazards models, an offset,
+  a limited-failure proportion and zero inflation. A bound on a function
+  (``cb``, ``quantile_cb``, ``mean_cb``) of a distribution with two parameters
+  that the search had carried over rejected values, into another piece of the
+  region, ends before them in about half of the cases, where it was past them
+  with no warning; in the others it can still be past them. A warning says that
+  the level also allows a separate range further out, on a parameter's bound
+  too. See :doc:`Trusting a Bound`.
 - **A prediction from a formula no longer takes a number for text that the fit
   coded as categories (#2043)** (``I(dose)`` of text): it went into the column
   of every level, and is now refused.
@@ -1292,12 +1297,8 @@ slower than in 0.34, as they search further:
   refit of its bootstrap; a bound takes some seconds, for half a second.
   Right-truncated data keep the old search, which can stop short
   (:doc:`Trusting a Bound`).
-
-  takes about 1.6 times as long to fit (0.3 s for 0.2), and so does each refit
-  of its bootstrap. Right-truncated data keep the old search, which can stop
-  short (:doc:`Trusting a Bound`).
-- **Groups, random effects and readings given beside a ``SurpyvalData`` are
-  matched to its rows** (#2277). With no covariates and lives not in sorted
+- **Groups, random effects and readings given beside a** ``SurpyvalData`` **are
+  matched to its rows (#2277).** With no covariates and lives not in sorted
   order, ``WeibullFrailty`` and the other parametric frailty fits (and their
   ``fit_bayes``), ``CoxFrailty``, ``CoxMixedEffects`` (``groups=`` or
   ``random_effects=``) and the joint models (``JointPH``, ``JointAFT`` and the
@@ -1306,25 +1307,30 @@ slower than in 0.34, as they search further:
   24.2 for 1.18. Fits of plain arrays, and fits with covariates, were right.
   Make again any such fit of a ``SurpyvalData``. Give the labels in the order
   of the rows as you gave them, as for ``strata``; labels put by hand in the
-  order of ``data.x`` were right before and are not now.
+  order of ``data.x`` were right before and are not now. A slice of a
+  ``SurpyvalData``, whose original order is not known, is now refused with any
+  of them beside it, as it is with ``Z``: give the fit the plain arrays (``x``,
+  ``c``, ``n``, ``t``) and the labels in their order.
 - **On truncated data, a likelihood-ratio bound on a function of a regression
   could stop short, with no warning, where the region runs on along a narrow
-  valley (#2043):** 30.1 for a ``WeibullPO`` quantile where it is 38.8. The
-  search now starts from further points of the region as well. Where it still
-  cannot be sure of the end it says so, and so does a bound on a time that can
-  be negative (a ``LogisticPO``'s, say) that has no end.
-- **The density and hazard of a gamma process's life no longer fall to 0**
-  (#2276). Once nearly every unit has failed, those of a ``GammaProcessModel``
-  and of a ``DestructiveDegradation`` fit lost digits from about ``sf`` = 1e-8
-  and were 0 from about 1e-12, with no warning. Earlier in life they are
-  unchanged.
+  valley (#2043):** 30.09 for a ``WeibullPO`` quantile where it is 38.77, and
+  21.71 for a ``WeibullPH``'s where it is 26.49. The search now starts from
+  further points of the region as well, which takes 1.2 to 1.4 times as long
+  where the lives are seen only through a narrow window, and longer for a
+  quantile far out in it. Where it still cannot be sure of the end it says so,
+  and so does a bound on a time that can be negative and has no end.
+- **The density and hazard of a gamma process's life no longer fall to 0
+  (#2276).** Once nearly every unit has failed, those of a
+  ``GammaProcessModel`` and of a ``DestructiveDegradation`` fit lost digits
+  from about ``sf`` = 1e-8 and were 0 from about 1e-12, with no warning.
+  Earlier in life they are unchanged.
 - **The likelihood-ratio lower bound on a quantile of a limited-failure model
-  (#2043)** could be infinite, or too high, with no warning, where the failures
-  are right truncated (``tr=``) and the share that ever fails is estimated next
-  to 0, or no life is censored, so that the data say nothing of the share. On
-  15 lives the 95% lower bound on the time by which 40% fail was infinite where
-  it is 6.70 (0.34 raised an error). It is now looked for over every share the
-  data allow. Such a bound takes some seconds longer.
+  is found over every share that the data allow (#2043).** It could be
+  infinite, or too high, with no warning, where the failures are right
+  truncated (``tr=``) and the share that ever fails is estimated next to 0, or
+  no life is censored, so that the data say nothing of the share. On 15 lives
+  the 95% lower bound on the time by which 40% fail is 6.70, where 0.34 raised
+  an error. Such a bound takes some seconds longer.
 
 v0.34 (22 December 2026)
 ------------------------
