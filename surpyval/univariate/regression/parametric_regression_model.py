@@ -35,6 +35,7 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from ._accelerated_analysis import AcceleratedLifeAnalysisMixin
 from ._concordance import ConcordanceMixin
+from ._count_life import check_saved_on_counts, is_discrete
 from ._covariate_link import CovariateLink
 from ._inference import InferenceMixin
 from ._partial_effects import PartialEffectsMixin
@@ -538,6 +539,9 @@ class ParametricRegressionModel(
             # would take it for the baseline at Z = 0.
             out["center"] = np.asarray(self.center, dtype=float).tolist()
         serialise_covariate_meta(self, out)
+        if is_discrete(self.distribution):
+            # Fitted by the probability of each count (#2236)
+            out["counts_likelihood"] = True
 
         # Store the parameter covariance so the restored model can produce
         # confidence bounds without the original data: from the fit when
@@ -622,6 +626,9 @@ class ParametricRegressionModel(
         to_dict, to_json, from_json
         """
         import surpyval
+        from surpyval.univariate.parametric.parametric import (
+            resolve_distribution,
+        )
         from surpyval.univariate.parametric.parametric_fitter import (
             OptimisedFitMixin,
             ParametricFitter,
@@ -633,7 +640,10 @@ class ParametricRegressionModel(
                 "model dict"
             )
         kind = model_dict["kind"]
-        dist = getattr(surpyval, model_dict["distribution"], None)
+        name = model_dict["distribution"]
+        dist = getattr(surpyval, name, None)
+        if str(name).startswith("Discretize("):
+            dist = resolve_distribution(name)
         spline = model_dict.get("spline_baseline")
         if spline is not None:
             from .royston_parmar_regression import SplineBaseline
@@ -645,6 +655,7 @@ class ParametricRegressionModel(
             raise ValueError(
                 "Unknown distribution {!r}".format(model_dict["distribution"])
             )
+        check_saved_on_counts(dist, kind, model_dict)
 
         params = np.array(model_dict["params"], dtype=float)
         k_dist = int(model_dict["k_dist"])
@@ -2021,6 +2032,9 @@ class ParametricRegressionModel(
             for j in np.flatnonzero(known):
                 dist_params = self.model._dist_params_at(rows[j], params)
                 out[j] = float(dist.mean(*(float(v) for v in dist_params)))
+        elif is_discrete(self.distribution):
+            rows_c = np.asarray(self._centred(rows[known]), dtype=float)
+            out[known] = self._mean_at(rows_c, self._eval_params())
         else:
             from .tvc_schedule import StepSchedule
 
@@ -2486,6 +2500,14 @@ class ParametricRegressionModel(
         (array([ 4.6 , 11.26]), array([3.8415, 3.8415]))
         """
         check_alpha_ci(alpha_ci)
+        if on == "quantile" and is_discrete(self.distribution):
+            raise ValueError(
+                "bound_check does not take a quantile on a discrete "
+                f"baseline ({self.distribution.name}): it moves in steps, so "
+                "it cannot be held at a value. A bound k on it is read from "
+                "the bounds on ff: check those with bound_check(k, on='ff', "
+                "Z=...)."
+            )
         from surpyval.univariate.parametric._bound_check import bound_check
 
         return bound_check(

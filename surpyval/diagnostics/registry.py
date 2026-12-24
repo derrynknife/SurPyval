@@ -469,6 +469,26 @@ def _covariate_names(model: Any) -> list[str]:
 
 
 @removed_arguments("0.31", alpha="'alpha_ci'")
+def _refuse_discrete_baseline(model: Any) -> None:
+    """Refuse a parametric regression on a discrete baseline (#2236): the
+    checks' residuals and transformed-time tests are a continuous
+    life's."""
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    if type(model) is ParametricRegressionModel and getattr(
+        model.distribution, "discrete", False
+    ):
+        raise NotImplementedError(
+            "diagnose() does not cover a regression on a discrete baseline "
+            f"({model.distribution.name}): its checks are those of a "
+            "continuous life. Compare the baselines and families by aic(), "
+            "and the fit with DiscreteTimeRegression, whose baseline is "
+            "free."
+        )
+
+
 def diagnose(
     model: Any,
     alpha_ci: float = 0.05,
@@ -512,6 +532,7 @@ def diagnose(
                 ),
             )
         )
+    _refuse_discrete_baseline(model)
     if family.validate is not None:
         family.validate(model)
     names = (family.covariates or _covariate_names)(model)

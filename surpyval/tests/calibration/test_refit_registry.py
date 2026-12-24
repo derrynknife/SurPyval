@@ -1423,6 +1423,14 @@ PLANS["DiscreteTimeRegression[logit,constant]"] = Plan(
     _REG_REPS,
     params=lambda m: np.asarray(m.params, dtype=float),
 )
+for _kind in ("PH", "PO"):
+    # A discrete baseline: lives in whole counts, by the model's own random
+    PLANS[f"{_kind}[DiscreteWeibull]"] = Plan(
+        _regression(own_random=True),
+        _REG_N,
+        _REG_REPS,
+        params=lambda m: np.asarray(m.params, dtype=float),
+    )
 for _base in reg.DISTRIBUTIONAL_BASELINES:
     # The model's own random: each row's distribution's quantile function
     PLANS[_base + "Distributional"] = Plan(

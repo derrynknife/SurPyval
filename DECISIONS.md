@@ -5584,3 +5584,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | PH, PO, AH, AFT, AL and `Frailty` refuse a discrete baseline (`Geometric`, `DiscreteWeibull`, `Discretize(...)`), new or saved, in one place (`regression/_discrete_baseline.py`); a family that comes to fit one sets `_takes_discrete_baseline`. | proposed | Their likelihood is a continuous life's, so the fits were wrong with no warning. The interval form on the continuous twin gives the same model today (#2236). | done |
+| (24 Dec 2026, after v0.35.) `PH` and `PO` fit a discrete baseline: a failure at count `k` has the probability `S(k - 1 | Z) - S(k | Z)`. The covariates multiply the cumulative hazard (PH) or the odds of survival (PO), not `h0(k)`. | proposed | As `hr=` and grouped proportional hazards have it; `h0(k)` times a ratio can pass 1. | done, to be confirmed |
+| Bounds on `qf` invert the band on `ff`; Wald bounds on `hf` and `df` are on the logit scale. | proposed | The quantile is a step in the parameters. | done |
+| Such a model is saved with `counts_likelihood` at schema 8, and both are required to load it; an older pickle is not caught. | proposed | One saved by 0.34 or before has wrong estimates. | done |
+| Counts and changes of covariates must be whole. Competing-risks and multi-state regressions refuse a discrete baseline. | proposed | Two causes can tie at a count. | done |

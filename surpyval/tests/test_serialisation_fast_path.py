@@ -430,6 +430,8 @@ def _old_required_schema(model_dict):
             return d.get("entry_selects") is not None
         if d.get("model") == "ParametricCompetingRisksRegression":
             return d.get("joint") is not None
+        if d.get("counts_likelihood") is True:  # a discrete baseline
+            return True
         return schema_7(d) and (
             d.get("misclassification_covariates") is not None
             or d.get("initial_covariates") is not None

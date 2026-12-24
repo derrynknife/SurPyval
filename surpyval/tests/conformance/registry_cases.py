@@ -4948,6 +4948,30 @@ def _discrete_time():
     ]
 
 
+def _discrete_baselines():
+    """The regressions on a discrete baseline (#2236): a failure's
+    probability in place of its density. The rest of the families refuse
+    one (tests/univariate/regression/test_discrete_baseline.py)."""
+    return [
+        replace(
+            regression(
+                f"{kind}[DiscreteWeibull]",
+                getattr(sp, kind)(sp.DiscreteWeibull),
+                data=discrete_reg_data,
+                x=X_DREG,
+                fitters=(),
+                slow=slow,
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            ),
+            continuous=False,
+        )
+        for kind, slow in (("PH", frozenset()), ("PO", REFIT_PROPERTIES))
+    ]
+
+
 CASES: list[Case] = (
     _univariate()
     + _regression_family()
@@ -4982,6 +5006,7 @@ CASES: list[Case] = (
     + _panel_count()
     + _relative()
     + _discrete_time()
+    + _discrete_baselines()
 )
 
 # Fits whose optimum moves by more than 1e-4 (relative) when the data are

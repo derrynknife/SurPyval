@@ -189,6 +189,18 @@ The later versions, each refused by the SurPyval releases before it:
        or initial probabilities (``"misclassification_covariates"``,
        ``"initial_covariates"``): a reader without it would take the
        coefficients for initial probabilities.
+
+       A parametric regression on a discrete baseline
+       (``"counts_likelihood": true``), fitted by the probability of each
+       count. One without the entry was saved by 0.34 or before, whose
+       estimates on a discrete baseline are wrong, and is refused.
+
+       A ``DiscreteTimeRegression`` fitted by ``fit_tvc``
+       (``"tvc_subject_ids"``), a ``ParametricCompetingRisksRegression``
+       fitted to left- or interval-censored rows (``"joint"``), a shared
+       frailty model fitted with delayed entry (``"entry_selects"``) and a
+       regression fitted with a group penalty (``"penalty"`` with
+       ``"groups"``): a reader without them would drop the entry.
      - 0.36
 
 .. _saved-model-dictionary:
@@ -347,7 +359,7 @@ with its own ``schema``.
    * - ``ParametricRegressionModel``
      - ``"parameterization": "parametric-regression"``
      - ``kind``, ``distribution``, ``phi_param_map``, ``params``, ``k``, ``k_dist``, ``fixed``, ``gamma``, ``p``, ``f0``, ``covariance``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``
-     - ``reg_model_name``, ``inference_centring``, ``life_model_name``
+     - ``reg_model_name``, ``inference_centring``, ``life_model_name``, ``counts_likelihood``
    * - ``DistributionalRegressionModel``
      - ``"model": "DistributionalRegressionModel"``
      - ``kind``, ``distribution``, ``links``, ``coefficient_signs``, ``covariate_positions``, ``width``, ``phi_param_map``, ``params``, ``aliased_coefficients``, ``k``, ``k_dist``, ``fixed``, ``covariance``, ``inference_centring``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``

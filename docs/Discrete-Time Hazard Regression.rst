@@ -270,8 +270,9 @@ What it does not do
   bound on the hazard of a count, which is that of its own covariates
   (``cb(k, z, on="hf")``).
 - The discrete Weibull with covariates (a hazard ratio on its
-  :math:`q^{k^\beta}`) is not a binomial regression and is not built; the
-  log baseline is the smooth alternative here.
+  :math:`q^{k^\beta}`) is not a binomial regression: it is
+  ``PH(DiscreteWeibull)``, which also takes left- and interval-censored
+  and truncated counts (:doc:`Regression Modelling with SurPyval`).
 - With separation (a covariate level with no failure) the fit refuses; a
   penalised (Firth) fit is not built.
 

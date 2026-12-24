@@ -349,6 +349,10 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # And by a regression fitted with a group penalty (a ``"penalty"`` with
 # ``"groups"``): a reader of schema 7 would drop the groups and report the
 # penalty as an elastic net's on each column.
+# And by a parametric regression on a discrete baseline, fitted by the
+# probability of each count (``"counts_likelihood"``, #2236): SurPyval 0.34
+# and before saved one fitted by a continuous life's density, wrong, under
+# an older schema, which is refused at the load.
 # Every other document keeps the schema it had.
 SCHEMA_VERSION = 8
 
@@ -405,6 +409,8 @@ SCHEMA_UNIT_ROWS = 8
 # The same with covariates on the misclassification or initial
 # probabilities (schema 8).
 _SCHEMA_HIDDEN_COVARIATES = 8
+# A parametric regression on a discrete baseline (schema 8).
+SCHEMA_COUNTS_LIKELIHOOD = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3
@@ -897,7 +903,10 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
     if _SCHEMA_JOINT_REGRESSION in stamped_versions or any(
-        _is_joint_regression(d) or _has_grouped_penalty(d) for d in dicts
+        _is_joint_regression(d)
+        or _has_grouped_penalty(d)
+        or d.get("counts_likelihood") is True
+        for d in dicts
     ):
         return _SCHEMA_JOINT_REGRESSION
     if any(_is_entry_frailty(d) for d in dicts):

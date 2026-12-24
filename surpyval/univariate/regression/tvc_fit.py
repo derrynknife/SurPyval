@@ -40,6 +40,7 @@ from surpyval.univariate.regression._penalty_argument import (
 )
 
 from ._aliasing import covariate_columns
+from ._count_life import warn_entry_at_first_count
 from .regression_data import design_matrix_from_df
 
 if TYPE_CHECKING:
@@ -123,8 +124,11 @@ def _entered_at(fitter: Any, tl: npt.NDArray) -> npt.NDArray:
     entry at or before the start of its support is no truncation there.
     For one defined below 0 (Normal, Gumbel, Logistic) an entry at 0
     conditions on surviving to 0; followed since -inf, the subject's
-    first covariate holds since then."""
+    first covariate holds since then. A baseline that counts from 0
+    (Poisson) is another, with -1 its entry before any count: a warning
+    counts the entries at 0."""
     support_lo = float(fitter.support[0])
+    warn_entry_at_first_count(getattr(fitter, "dist", None), tl)
     if support_lo > -np.inf:
         return np.where(tl <= support_lo, -np.inf, tl)
     return tl
