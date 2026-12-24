@@ -116,6 +116,7 @@ Worked classifications:
 | Jelinski-Moranda (a whole number of faults, each found at one rate; one test campaign) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Littlewood-Verrall (exponential gaps with gamma rates that fall on average; one test campaign) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Renewal: GeneralizedRenewal, GeneralizedOneRenewal, ARA, ARI | univariate | recurrent | single | recurrent | none | continuous | parametric |
+| ProportionalIntensityRenewal (Kijima I and II), ProportionalIntensityARA: imperfect repair with covariates fixed for each item | univariate | recurrent | single | recurrent | with | continuous | parametric |
 | ProportionalIntensity HPP/NHPP | univariate | recurrent | single | recurrent | with | continuous | parametric |
 | AndersenGill, PrenticeWilliamsPeterson, WeiLinWeissfeld (robust bounds on the scaled cumulative baseline; simulation of histories from the step baselines for the first two) | univariate | recurrent | single | recurrent | with | continuous | semiparametric |
 | CauseSpecificMCF | univariate | recurrent | competing | recurrent | none | continuous | nonparametric |
@@ -238,7 +239,7 @@ Cells of the axes with nothing built yet, or only part:
 | The joint survival of two lifetimes with no copula chosen, for data beyond right censoring (`Dabrowska` takes right censoring only) | multivariate / single_event / none / nonparametric |
 | Frailty with competing risks or multi-state models: a random effect shared across the causes or the transitions | multivariate (clustered) / competing or multi_state / with |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines, a semi-parametric baseline (an Andersen-Gill model with a frailty) | multivariate / recurrent |
-| Imperfect repair with covariates (`GeneralizedRenewal`, `GeneralizedOneRenewal`, `ARA` and `ARI` take none) | univariate / recurrent / with / parametric |
+| Imperfect repair with covariates beyond a proportional hazard at the virtual age in `GeneralizedRenewal` and `ARA`: `ARI` and `GeneralizedOneRenewal`, covariates on the repair parameter, covariates that change over time | univariate / recurrent / with / parametric |
 | A regression on the mean cumulative function with a terminal event (Ghosh and Lin's proportional means), and a two-sample test of it (`TerminalMCF` is the estimate, `JointFrailty` the parametric model of such data) | univariate / recurrent + terminal / nonparametric and semiparametric |
 | Panel counts by failure mode | univariate / recurrent / competing |
 | Joint models: a combined health index of several readings (built: the several-marker model, each marker its own path and effect, correlated random effects, with or without failure modes); a marker modelled with recurrent events | univariate / with / parametric |

@@ -211,6 +211,9 @@ Renewal / imperfect-repair models: `GeneralizedRenewal`,
 was removed in v0.23); each refuses the other kind with an error naming the
 right fitter. Their `params` is the repair parameter (`q` or
 `rho`) followed by the distribution's parameters, named by `parameter_names`.
+With covariates fixed for each item: `ProportionalIntensityRenewal.fit(x, Z, i,
+c, kijima="i")` and `ProportionalIntensityARA.fit(x, Z, i, c, m=1)`; their
+simulations take one item's `Z` (`model.mcf(x, [z])`).
 
 (Sub-namespaces like `surpyval.recurrent`, `surpyval.degradation`,
 `surpyval.multivariate`, `surpyval.ml` are **not** auto-imported by

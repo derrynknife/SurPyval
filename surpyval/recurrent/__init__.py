@@ -66,7 +66,10 @@ from .renewal import (
     ARI,
     GeneralizedOneRenewal,
     GeneralizedRenewal,
+    ProportionalIntensityARA,
+    ProportionalIntensityRenewal,
     RenewalModel,
+    RenewalRegressionModel,
 )
 from .renewal.renewal_model import conditional_gaps
 from .shared_frailty import SharedFrailtyModel

@@ -1279,7 +1279,9 @@ def _check_static_covariates(
                 "rows; covariates are per item (static) and must be "
                 "the same on every row of an item. For covariates that "
                 "change over time, give the item's history as start-stop "
-                "rows to fit_tvc (or as a timeline to fit_tvc_timeline)."
+                "rows to fit_tvc (or as a timeline to fit_tvc_timeline) "
+                "of ProportionalIntensityHPP, ProportionalIntensityNHPP "
+                "or AndersenGill."
             )
 
 

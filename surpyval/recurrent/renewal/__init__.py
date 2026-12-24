@@ -6,3 +6,8 @@ from .renewal_model import RenewalModel
 # ARI imported last: it builds on the baseline intensity models in
 # ``recurrent.parametric``.
 from .ari import ARI  # noqa: E402
+from .renewal_regression import (  # noqa: E402
+    ProportionalIntensityARA,
+    ProportionalIntensityRenewal,
+    RenewalRegressionModel,
+)

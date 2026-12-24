@@ -1920,6 +1920,19 @@ def _renewal_from_params_path(fitter, **fixed):
     return run
 
 
+def _renewal_regression_from_params_path(fitter, **fixed):
+    """The fit's parameters, coefficients and restoration given back to
+    ``from_params`` (with the fit's memory or Kijima type)."""
+
+    def run(d):
+        fitted = fitter.fit(**d, **fixed)
+        return fitter.from_params(
+            fitted.model.params, fitted.coeffs, fitted.restoration, **fixed
+        )
+
+    return run
+
+
 def _recurrent_tvc_path(fitter, marks=False):
     """The fixture's event rows as start-stop rows, each from the item's
     previous row (0 for its first) with the item's covariates, fitted by
@@ -2124,6 +2137,51 @@ def _recurrent():
                     3, items=2, random_state=s, Z=[0.5]
                 ),
                 explicit_seed=True,
+            )
+        )
+    # Imperfect repair with covariates.
+    for name, kw in (
+        ("ProportionalIntensityRenewal", {}),
+        ("ProportionalIntensityRenewal", {"kijima": "ii"}),
+        ("ProportionalIntensityARA", {"m": 1}),
+    ):
+        fitter = getattr(rc, name)
+        label = name + ("[kijima ii]" if "kijima" in kw else "")
+        out.append(
+            Case(
+                name=label,
+                fitters=(
+                    (f"surpyval.recurrent.{name}",) if "[" not in label else ()
+                ),
+                model_class="surpyval.recurrent.RenewalRegressionModel",
+                interface=COUNTING_REGRESSION,
+                data=functools.partial(recurrent_data, True),
+                fit=_fit(fitter, **kw),
+                # The MCF is simulated; a fixed seed makes it a function.
+                functions=("mcf",),
+                call_kwargs={"items": 30, "random_state": 1},
+                x=X_REC,
+                Z=Z_REC,
+                rows=("x", "Z", "i", "c", "n"),
+                covariates="Z",
+                drops_missing_covariate=False,
+                coefficients=lambda m: m.coeffs,
+                # The Weibull life's scale absorbs a constant.
+                intercept=True,
+                paths={
+                    "from_params": _renewal_regression_from_params_path(
+                        fitter, **kw
+                    )
+                },
+                draw=lambda m, s: m.mcf(X_REC, [0.5], items=5, random_state=s),
+                exclude={
+                    "row_independence": "the MCF is simulated to the longest "
+                    "time asked for, so the draws of a time alone are others "
+                    "(as the plain renewal models'); "
+                    "recurrent/test_renewal_regression.py checks the pairing"
+                },
+                explicit_seed=True,
+                slow=REFIT_PROPERTIES,
             )
         )
     # The semi-parametric recurrent-event regressions: Cox fits of a
@@ -5012,6 +5070,15 @@ def _df_paths():
     for name in ("ProportionalIntensityHPP", "ProportionalIntensityNHPP"):
         paths[name] = _col_df(getattr(rc, name))
     paths["GeneralizedRenewal"] = _col_df(rc.GeneralizedRenewal)
+    paths["ProportionalIntensityRenewal"] = _col_df(
+        rc.ProportionalIntensityRenewal
+    )
+    paths["ProportionalIntensityRenewal[kijima ii]"] = _col_df(
+        rc.ProportionalIntensityRenewal, kijima="ii"
+    )
+    paths["ProportionalIntensityARA"] = _col_df(
+        rc.ProportionalIntensityARA, m=1
+    )
     paths["GeneralizedRenewal[kijima ii]"] = _col_df(
         rc.GeneralizedRenewal, kijima="ii"
     )
@@ -7387,7 +7454,7 @@ def _bounds(case):
             _PARAM_CB,
             *lr,
         )
-    if cls == "RenewalModel":
+    if cls in ("RenewalModel", "RenewalRegressionModel"):
         # The delta method and the profile likelihood on every parameter
         # (#1634). A restoration parameter fitted on the edge of its range
         # (the fixtures' q of 0, rho of 1; all but the G1's) has no Wald
@@ -8001,12 +8068,10 @@ def _starve(case):
                 np.r_[m.models["a"].params, m.models["a"].coeffs]
             ),
         )
-    if cls == "RenewalModel":
-        # [restoration, *distribution parameters]: the scale moved.
-        return _far_start(
-            case,
-            lambda m: _scaled_start(np.r_[m.restoration, m.model.params], 1),
-        )
+    if cls in ("RenewalModel", "RenewalRegressionModel"):
+        # [restoration, *distribution parameters, *coefficients]: the
+        # scale moved.
+        return _far_start(case, lambda m: _scaled_start(m.params, 1))
     if name in _ONE_PARAMETER_ND:
         return lambda d: fit(_all_comonotone(d))
     if cls == "CopulaModel" and name != "IndependenceCopula":

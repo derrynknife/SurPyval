@@ -208,8 +208,10 @@ surpyval.PredictionScores
 surpyval.PrenticeWilliamsPeterson
 surpyval.PromotionTimeCure
 surpyval.ProportionalHazardsFitter
+surpyval.ProportionalIntensityARA
 surpyval.ProportionalIntensityHPP
 surpyval.ProportionalIntensityNHPP
+surpyval.ProportionalIntensityRenewal
 surpyval.ProportionalOdds
 surpyval.ProportionalOddsFitter
 surpyval.ProportionalOddsModel
@@ -519,10 +521,13 @@ surpyval.recurrent.PanelCountMCF
 surpyval.recurrent.PanelCountRegression
 surpyval.recurrent.PredictionComparison
 surpyval.recurrent.PrenticeWilliamsPeterson
+surpyval.recurrent.ProportionalIntensityARA
 surpyval.recurrent.ProportionalIntensityHPP
 surpyval.recurrent.ProportionalIntensityNHPP
+surpyval.recurrent.ProportionalIntensityRenewal
 surpyval.recurrent.RayleighDefects
 surpyval.recurrent.RenewalModel
+surpyval.recurrent.RenewalRegressionModel
 surpyval.recurrent.SharedFrailtyModel
 surpyval.recurrent.SteinProjection
 surpyval.recurrent.TerminalMCF

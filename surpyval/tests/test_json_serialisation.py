@@ -413,6 +413,7 @@ def _build(name):
         PanelCountMCF,
         PanelCountRegression,
         PrenticeWilliamsPeterson,
+        ProportionalIntensityARA,
         ProportionalIntensityHPP,
         TerminalMCF,
         WeiLinWeissfeld,
@@ -663,6 +664,12 @@ def _build(name):
         "renewal": lambda: GeneralizedRenewal.from_params(
             [50.0, 2.0], 0.3, kijima="i", dist=Weibull
         ),
+        "renewal_regression": lambda: ProportionalIntensityARA.fit(
+            _pi_data()[0],
+            _pi_data()[3],
+            i=_pi_data()[1],
+            c=_pi_data()[2],
+        ),
         "effort_clock": lambda: surpyval.EffortClock(
             surpyval.GoelOkumoto, ([20.0, 40.0, 60.0], [200.0, 240.0, 160.0])
         ).from_params([9.0, 0.005]),
@@ -836,6 +843,7 @@ CASES = [
     "recurrent_cox_pwp_gap",
     "recurrent_cox_wei_lin_weissfeld",
     "renewal",
+    "renewal_regression",
     "effort_clock",
     "change_point",
     "jelinski_moranda",

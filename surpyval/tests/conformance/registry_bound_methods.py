@@ -179,6 +179,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     # The case bootstrap over the systems (#1634), and the parametric
     # bootstrap (#1730).
     "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
+    "RenewalRegressionModel": {
+        "param_cb": ("bootstrap", "bca", "parametric_bootstrap")
+    },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), each type's and the totals', and the parametric bootstrap
     # (#1730).

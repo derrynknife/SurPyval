@@ -1028,6 +1028,22 @@ def _mcf_curve(items):
     return curve
 
 
+def _mcf_regression_curve(items):
+    # ... and with covariates, at each of the grid's covariate rows.
+    def curve(case, model, grid):
+        return np.concatenate(
+            [
+                np.asarray(
+                    model.mcf(grid, z, items=items, random_state=1),
+                    dtype=float,
+                )
+                for z in _z_rows(case)
+            ]
+        )
+
+    return curve
+
+
 def _cause_nhpp_params(model):
     return np.concatenate([model.models[e].params for e in model.event_types])
 
@@ -1694,6 +1710,24 @@ PLANS["GeneralizedOneRenewal"] = Plan(
     params=_renewal_params(boundary=False),
     curve=_mcf_curve(N_MCF),
 )
+# The fixture's restoration is on its boundary, as the plain models' is,
+# and is left out. The others share some of its bias: over 150 replicates
+# of this design beta's standardised bias was 0.37 with q fitted (0.85
+# where q was above 0) and 0.16 with q held at the true 0, the small-
+# sample bias of a Weibull shape.
+for _name in (
+    "ProportionalIntensityRenewal",
+    "ProportionalIntensityRenewal[kijima ii]",
+    "ProportionalIntensityARA",
+):
+    PLANS[_name] = Plan(
+        _pi_own,
+        42,
+        30,
+        params=_renewal_params(boundary=True),
+        curve=_mcf_regression_curve(N_MCF),
+        note=_AT_BOUND.format("q = 0, rho = 1"),
+    )
 PLANS["NonParametricCounting"] = Plan(
     _superposed,
     40,

@@ -39,6 +39,15 @@ Design decisions made while working on the open issues, with the reason for each
 | A maximum likelihood fit of `ChangePoint` with `tau` given looks at a coarse grid of the base curve's shapes and of `ratio`, each at its best amplitude (`best_on_grid`), and is run again from the best of them where that is more likely by 1e-6 than the fit. | proposed | The search starts from no change, and the likelihood can have two peaks. On 846 simulated samples 20 fits move, each to a greater likelihood (12 of them from minus infinity or nan), and 17 samples refused as showing no growth have a fit; 659 fits are the same to the last bit. With the amplitude in closed form the grid takes 10 to 20 ms. A fit that is not beaten by the grid keeps every bit; a higher peak that the grid does not show is still missed, by 0.2 or more in log-likelihood on some samples. | done |
 | A search of an intensity model's likelihood that ends at a likelihood of 0, or more than 1e-6 below its own start, is run again from the start itself (`NHPPFitter`). | proposed | The search starts from the least-squares curve, which can level off before the last failures: they cannot happen under it, the likelihood is 0 all around, and that curve was returned. It can also lead away from the higher peak that the grid found: that peak was lost again on 10 of 1,740 fits of a review. A search that ends no lower than its start does not take this path. | done |
 
+### Imperfect repair with covariates (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `ProportionalIntensityRenewal` (Kijima I and II) and `ProportionalIntensityARA` multiply the hazard at the virtual age by `exp(beta'Z)`; the age and the repair parameter, common to every item, are left alone. The names are new. | proposed | `q = 0` is then the PH regression of the gaps and `q = 1` the proportional-intensity NHPP. | done, to be confirmed |
+| `RenewalRegressionModel.params` is `[q or rho, *life, *coefficients]`. | proposed | As `RenewalModel.params` holds every parameter (`ProportionalIntensityModel` keeps the baseline alone there). | done, to be confirmed |
+| The full refit study fails for the shape of both Kijima models (standardised bias 0.835 and 0.908 against 0.748, 30 replicates) and passes for ARA (0.734). No seed, size or tolerance was changed. | proposed | The truth is `q = 0`, on its edge, where fitting `q` moves the shape: 0.37 over 150 replicates, 0.16 with `q` held. An independent likelihood and search give the same estimates, so it is the estimator's bias, not the search's. | open: keep, more replicates, or a truth with `q` inside |
+| `ARI` and `GeneralizedOneRenewal` take no covariates yet. | proposed | Left out rather than rushed. | gap |
+
 ### Archimedean copulas of three to ten series (24 Dec 2026)
 
 | Decision | By | Reason | Status |

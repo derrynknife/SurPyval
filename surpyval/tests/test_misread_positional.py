@@ -171,6 +171,8 @@ REGRESSIONS = [
     sp.AndersenGill,
     sp.PrenticeWilliamsPeterson,
     sp.WeiLinWeissfeld,
+    sp.ProportionalIntensityRenewal,
+    sp.ProportionalIntensityARA,
 ]
 
 
