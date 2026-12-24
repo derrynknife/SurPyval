@@ -954,6 +954,7 @@ class FitInputsMixin:
         zi: bool,
         lfp: bool,
         heuristic: str,
+        how: str = "MLE",
     ) -> npt.NDArray:
         """Derive an initial parameter vector for the iterative fitters.
 
@@ -1053,6 +1054,14 @@ class FitInputsMixin:
                     if lowest <= start:
                         start = lowest - offset_step(x_nonzero)
                     init = self._offset_seed(imputed, start)
+                    if how == "MLE":
+                        # (the offset alone: values below the new one, of
+                        # units censored before it, would spoil the seeds)
+                        some = x != 0 if zi else np.ones(x.shape, dtype=bool)
+                        some = some if some.ndim == 1 else some.any(axis=1)
+                        init[0] = self._start_that_matters(
+                            start, x[some], c[some], data.t[some, 0]
+                        )
                 else:
                     init = np.array(self._parameter_initialiser(imputed))
 
@@ -1083,6 +1092,22 @@ class FitInputsMixin:
             init = np.concatenate([init, [np.clip(f_0_init, 1e-3, 0.999)]])
 
         return init
+
+    def _start_that_matters(
+        self, start: float, x: npt.NDArray, c: npt.NDArray, tl: npt.NDArray
+    ) -> float:
+        """The starting offset ``start`` for the data ``x``, ``c`` left
+        truncated at ``tl``, moved where the likelihood does not depend on
+        the offset there or on the way up (the Exponential's)."""
+        return start
+
+    def _flat_offsets(
+        self, gamma: float, x: npt.NDArray, c: npt.NDArray, tl: npt.NDArray
+    ) -> "tuple[float, float] | None":
+        """The ends of the stretch of offsets about ``gamma`` in which the
+        likelihood is the same, ``None`` where it depends on the offset
+        (every family but the Exponential)."""
+        return None
 
     def _offset_seed(
         self, data: SurpyvalData, gamma: float | None = None

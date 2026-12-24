@@ -1194,6 +1194,10 @@ v0.35 (unreleased)
   end where the level reaches that far; the bound could be a number near the
   lives, or -3e7, with no warning. They come from the region's formula now, and
   take a fraction of a second.
+- **An Exponential with an offset, fitted to lives that are all left truncated
+  (#2238),** is fitted to its maximum. The search could stay at its starting
+  guess, where the likelihood does not depend on the offset, and call it
+  "verified": in one example an offset of 4.83 for 5.38.
 
 v0.34 (22 December 2026)
 ------------------------
