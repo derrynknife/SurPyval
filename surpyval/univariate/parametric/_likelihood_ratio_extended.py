@@ -1243,7 +1243,11 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             values = onp.exp(onp.linspace(onp.log(fit) - 4.0, top, 41))
         else:
             # a location: the entry from 4 spreads below it to past where
-            # it is at the fit
+            # it is at the fit. (On the way to the lives, a smaller spread:
+            # on the way out the profile is level at the fit's own, and
+            # what it had better than that by rounding ended the side.)
+            if not theta[idx] < self.params[idx]:
+                return []
             if self.dist.name == "LogNormal":
                 entry = float(onp.log(entry))
             z = (entry - theta[j]) / float(self.params[idx])

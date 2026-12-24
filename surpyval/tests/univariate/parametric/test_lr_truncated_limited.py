@@ -363,7 +363,7 @@ def test_the_way_back_of_a_scale_by_zero():
     )
 
 
-# (times past 5 of fits far out, those of 80 censored)
+# (times past 5 of fits far out, those of the longest censored)
 SLOPE = """7.618 80 7.4116 5.2629 5.2629 23.6313 23.6313 23.6313 80 80 60.3392
 80 80 80 8.3083 8.3083 24.1086 80 80 80 80 9.6326 9.6326 80 80 11.8907 11.8907
 11.8907 80 80 6.8154 21.091 21.091 21.091 80 49.1241 49.1241 8.598 8.598 80 80
@@ -374,22 +374,34 @@ SLOPE = """7.618 80 7.4116 5.2629 5.2629 23.6313 23.6313 23.6313 80 80 60.3392
 OPEN = """6.2586 80 42.4143 38.06 80 11.0495 80 5.8404 80 16.6407 80 29.4016 80
 6.5428 71.8054 80 80 80 80 80 80 12.8294 80 80 80 8.4874 80 80 7.4842 80 80 80
 80 80 21.3694 80 5.1785 80 15.1219 80 28.5916 80 31.5817 5.7128 80 80 7.9451"""
+RISE = """13.0097 12.0378 52.4876 5.679 80 9.0815 80 5.8807 80 80 6.1545 80
+5.2473 80 5.4941 80 80 80 80 80 80 80 80 5.1808 80 80 10.5599 7.9191 80 6.3124
+5.2277 80 9.3279 80 8.5419 80 6.1057 11.1273 80 80 7.821 80 6.585 80 80
+17.9919 80 80 80 80 7.0302 80 13.3362 80 8.5499 7.7984 5.2214 8.7826 5.0404 80
+80 80 7.1548 5.7166 80 5.4667 80 8.9577 33.6544 80 5.3721 7.4235 10.8831
+15.8093 5.1154 80 6.4154 6.6066 80 11.1835 80 28.0338 5.7843 5.4444 80"""
 
 
-@pytest.mark.parametrize("lives, wanted", [(SLOPE, 1.3656), (OPEN, 1.0756)])
-def test_the_way_back_of_a_location(lives, wanted):
+@pytest.mark.parametrize(
+    "lives, alpha_ci, wanted",
+    [(SLOPE, 0.2, 1.3656), (OPEN, 0.2, 1.0756), (RISE, 0.05, 0.8379)],
+)
+def test_the_way_back_of_a_location(lives, alpha_ci, wanted):
     # With sigma held the searches stayed by the fit's own mu, -96 and -76,
     # where the profile is nearly level: the lower end was 4.77, where the
-    # deviance is 0.06, and open on the second
+    # deviance is 0.06, and open on the second. The way out keeps to the
+    # fit's: with a start of its own the third had an upper end of 5.85
     x = np.array(lives.split(), dtype=float)
-    data = x, c, entry = x, (x == 80).astype(int), 5.0
+    data = x, c, entry = x, (x == x.max()).astype(int), 5.0
     model = quietly(surv.LogNormal.fit, x, c=c, tl=entry, lfp=True)
-    lower, upper = quietly(model.param_cb, "sigma", alpha_ci=0.2, method="lr")
+    lower, upper = quietly(
+        model.param_cb, "sigma", alpha_ci=alpha_ci, method="lr"
+    )
     np.testing.assert_allclose(lower, wanted, rtol=2e-3)
     assert upper == np.inf
     np.testing.assert_allclose(
         _held_deviance("LogNormal", data, model, lower),
-        critical_value(0.2, "two-sided"),
+        critical_value(alpha_ci, "two-sided"),
         atol=6e-3,
     )
 
