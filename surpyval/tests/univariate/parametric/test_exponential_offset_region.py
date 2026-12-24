@@ -352,3 +352,93 @@ def test_a_level_that_leaves_the_fit_out_says_so():
     with pytest.warns(RuntimeWarning, match="stopped short of the greatest"):
         own.warn_left_out(region, model, 1.92)
     assert np.isfinite(right).all()
+
+
+#: Lives with many entry times, exits and lives known to be in an interval:
+#: the ends come between two entry times, beside one, or at a time asked for
+HARD = {
+    "entries and exits": dict(
+        x=[4.291, 5.12, 0.856, 1.477, 2.208, 0.719, 1.946, 0.795, 2.306]
+        + [1.792, 1.349],
+        n=[2, 3, 1, 1, 2, 3, 2, 1, 2, 2, 1],
+        tl=[2.645, 1.504, 0.846, 1.467, 2.198, 0.646, -4.909, 0.785, 2.296]
+        + [1.782, -5.062],
+        tr=[6.086, INF, 8.099, 7.483, 6.542, INF, INF, 10.747, 8.011]
+        + [INF, 13.298],
+    ),
+    "a peak in the last part before an entry": dict(
+        x=[3.153, 3.886, 6.841, 3.335, 4.724, 3.056, 2.235, 0.942, 9.491]
+        + [1.393],
+        n=[3, 1, 2, 3, 2, 3, 2, 1, 2, 3],
+        tl=[2.426, 3.786, 6.741, 3.032, 4.723, -INF, -INF, 0.941, 1.706]
+        + [1.293],
+        tr=[INF, 6.015, 11.745, INF, INF, INF, 2.707, INF, INF, 9.075],
+    ),
+    "some in intervals": dict(
+        x=[1.608, [29.5, 30], 7.535, [4, 4.5], [5.5, 6], [8, 8.5], 0.594]
+        + [2.259, [6, 6.5], [2, 2.5], [5, 5.5], 0.814, 1.006, 14.669, 5.08]
+        + [[2.712, 3], [0.174, 0.5], 10.659, 14.461, 1.298],
+        n=[3, 2, 3, 3, 2, 2, 1, 1, 1, 3, 3, 1, 2, 2, 1, 3, 1, 3, 1, 2],
+        tl=[-5.547, 27.68, 6.903, -6.147, 4.597, 6.722, 0.094, 2.145, 1.217]
+        + [1.043, 4.49, -0.873, 0.822, 14.169, 4.58, 2.712, 0.174, 7.012]
+        + [13.907, -10.74],
+        tr=[INF, INF, 18.354, *[INF] * 7, 13.026, 14.03, *[INF] * 6]
+        + [20.699, 3.28],
+    ),
+    "all in intervals, cut at the entry": dict(
+        x=[[2.976, 3], [2.325, 3], [1.853, 3], [1.987, 3], [3.16, 5.817]]
+        + [[1.858, 3], [3, 6], [0, 3], [7.984, 9], [2.001, 3], [3.465, 6]]
+        + [[3, 6], [2.31, 3]],
+        n=[1, 3, 2, 2, 3, 3, 2, 2, 2, 3, 1, 1, 3],
+        tl=[2.976, 2.325, 1.853, 1.987, 3.16, 1.858, 2.373, -11.684, 7.984]
+        + [2.001, 3.465, 1.53, 2.31],
+        tr=[*[INF] * 4, 5.817, INF, INF, 4.438, 11.988, 12.896, INF]
+        + [8.045, INF],
+    ),
+}
+
+
+def test_an_end_between_two_entry_times_is_found():
+    case = HARD["entries and exits"]
+    model = _fit(case)
+    low, high = _ask(model, "sf", 1.792)
+    # (it was 0.1564: another part had the best of the offsets looked at)
+    x, n, tl, tr = (np.array(case[k]) for k in ("x", "n", "tl", "tr"))
+
+    def log_lik(g, r):
+        a = np.maximum(tl, g)
+        den = np.log1p(-np.exp(-r * (tr - a)))
+        return (n * (np.log(r) - r * (x - a) - den)).sum()
+
+    g, r = 0.426, 1.3885
+    assert -model.neg_ll() - log_lik(g, r) < chi2.ppf(0.95, 1) / 2
+    assert low <= np.exp(-r * (1.792 - g))
+    assert (low, high) == pytest.approx((0.149974, 0.475544), abs=1e-6)
+
+
+@pytest.mark.parametrize("name", HARD)
+def test_no_offset_between_those_looked_at_goes_further(name):
+    from surpyval.univariate.parametric.distributions import (
+        _exponential_region as own,
+    )
+
+    region = own.offset_region(_fit(HARD[name]))
+    drop = chi2.ppf(0.95, 1) / 2
+    with np.errstate(all="ignore"):
+        pieces, least = region.within(drop)
+        top = region.offsets()[-1]
+        everywhere = np.linspace(pieces[0][0], top, 20_001)
+        assert region.peak(everywhere)[1].max() <= region.best[0] + 1e-9
+        looked = [np.linspace(p[0], p[-1], 4001) for p in pieces]
+        rates = [region.rates(g, least) for g in looked]
+        times = [("quantile", p) for p in (0.05, 0.5, 0.95)]
+        times += [(k, t) for k in ("sf", "hf", "df") for t in (0.8, 2.0, 5.0)]
+        for kind, at in [("failure_rate", None), ("mean", None), *times]:
+            f = _of(kind, at)[0]
+            kind = "qf" if kind == "quantile" else kind
+            for piece, g, pair in zip(pieces, looked, rates):
+                low, high = own._range(region, piece, least, kind, at)
+                found = [f(g + region.top, r) for r in pair]
+                near = 1e-5 * min(high - low, 1e9)
+                assert low <= np.nanmin(found) + near, (kind, at)
+                assert high >= np.nanmax(found) - near, (kind, at)

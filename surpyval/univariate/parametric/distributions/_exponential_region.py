@@ -39,12 +39,13 @@ import numpy.typing as npt
 
 from surpyval.utils.warnings import caller_stacklevel
 
-#: Into how many parts the offsets between two kinks are cut, at most how
-#: many offsets that makes, and how often the part round the best of them is
-#: cut again, into how many.
-_PARTS = 8
-_OFFSETS = 600
-_ZOOMS, _ZOOM = 6, 21
+#: Where the offsets between two kinks are looked at, as shares of the way.
+#: The ones right beside a kink tell the slope there, and so whether there is
+#: a peak before the next. At most how many offsets that makes, and how often
+#: the part round each peak among them is cut again, into how many.
+_SHARES = np.array([0, 1e-4, 1 / 16, *np.arange(1, 8) / 8, 15 / 16, 1 - 1e-4])
+_OFFSETS = 1000
+_ZOOMS, _ZOOM = 8, 13
 #: ... and how many terms of the likelihood that may come to, all told.
 _TERMS = 300_000
 #: The logs of the rates searched, about that of one over the mean time:
@@ -69,6 +70,56 @@ def _fallen(z: npt.NDArray) -> npt.NDArray:
     near = z / 2.0 - z**2 / 12.0 + z**4 / 720.0
     big = np.maximum(z, 1e-2)
     return np.where(z < 1e-2, near, 1.0 - big / np.expm1(big))
+
+
+def _summits(
+    f: Callable, g: npt.NDArray, height: npt.NDArray, drop: float
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The peaks of ``f`` between the offsets ``g``, where it is ``height``:
+    the best offset found at each and its height, for those that can come
+    within ``drop`` of the greatest."""
+    padded = np.concatenate([[-np.inf], height, [-np.inf]])
+    # (the first offset of a level stretch stands for it)
+    k = np.flatnonzero((height > padded[:-2]) & (height >= padded[2:]))
+    at, best = g[k], height[k]
+    low, high = g[np.maximum(k - 1, 0)], g[np.minimum(k + 1, len(g) - 1)]
+    # How much higher the peak can be: on each side, by no more than the
+    # slope on the other goes on to
+    wide = np.concatenate([[1.0], np.diff(g), [1.0]])
+    left, right = wide[k], wide[k + 1]
+    rise = np.maximum(
+        (best - padded[k]) / left * right,
+        (best - padded[k + 2]) / right * left,
+    )
+    for _ in range(_ZOOMS):
+        go = rise > 1e-11 * np.abs(best)
+        go &= best + rise >= best.max(initial=-np.inf) - drop
+        go = np.flatnonzero(go)
+        if not go.size:
+            break
+        near = np.linspace(low[go], high[go], _ZOOM, axis=1)
+        here = f(near.ravel()).reshape(near.shape)
+        j = np.argmax(here, axis=1)
+        row = np.arange(len(go))
+        low[go] = near[row, np.maximum(j - 1, 0)]
+        high[go] = near[row, np.minimum(j + 1, _ZOOM - 1)]
+        top = here[row, j]
+        better = top > best[go]
+        at[go] = np.where(better, near[row, j], at[go])
+        best[go] = np.where(better, top, best[go])
+        # (from the point beyond it at an end of the part)
+        i = np.clip(j, 1, _ZOOM - 2)
+        a, b, c = here[row, i - 1], here[row, i], here[row, i + 1]
+        more = b + np.maximum(b - a, b - c) - top
+        rise[go] = np.where(np.isnan(more), np.inf, more)
+    return at, best
+
+
+def _closer(g: npt.NDArray, *parts: npt.NDArray) -> npt.NDArray:
+    """The offsets ``g`` with those of ``_SHARES`` between the first and the
+    last of each of the ``parts``."""
+    more = [p[0] + (p[-1] - p[0]) * _SHARES for p in parts if len(p) > 1]
+    return np.unique(np.concatenate([g, *more]))
 
 
 def _crossing(f: Callable, low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
@@ -146,9 +197,10 @@ class OffsetRegion:
         start, last = start - self.top, last - self.top
         self.entry = entry
         self.exact = float(n[c == 0].sum())
-        since = np.isfinite(start)
+        # (a start at the entry itself is no time, and is left out: near the
+        # end of an interval the rate is so great that rounding would count)
+        since = np.isfinite(start) & (start != entry)
         starts = _total_above(start[since], n[since])
-        # (a start at the entry itself is no time)
         both = np.isfinite(entry) & since
         entries = _total_above(entry[both], n[both])
         self.exposure = lambda g: starts(g) - entries(g)
@@ -271,8 +323,8 @@ class OffsetRegion:
         those between it and the next."""
         kinks = self.kinks
         terms = self.windows[-1].size + self.intervals[-1].size
-        most = min(_OFFSETS, max(_TERMS // max(terms, 1), 20 * _PARTS))
-        most = most // _PARTS
+        most = min(_OFFSETS, max(_TERMS // max(terms, 1), 20 * len(_SHARES)))
+        most = most // len(_SHARES)
         if len(kinks) > most:
             pick = np.linspace(0, len(kinks) - 1, most).round().astype(int)
             kinks = kinks[np.unique(pick)]
@@ -281,13 +333,12 @@ class OffsetRegion:
             span = max(-kinks.min(), np.exp(-self.scale))
             kinks = np.append(-span * 2.0 ** np.arange(40, -1, -1), kinks)
             kinks = np.unique(kinks)
-        share = np.arange(_PARTS) / _PARTS
-        between = kinks[:-1, None] + np.diff(kinks)[:, None] * share
+        between = kinks[:-1, None] + np.diff(kinks)[:, None] * _SHARES
         g = np.append(between.ravel(), kinks[-1])
         if not self.reached and len(kinks) > 1:
             # Up to an end that is not reached
             step = kinks[-1] - kinks[-2]
-            near = kinks[-1] - step * 0.5 ** np.arange(3, 40)
+            near = kinks[-1] - step * 0.5 ** np.arange(5, 40)
             g = np.unique(np.append(g[:-1], near))
         return g
 
@@ -301,36 +352,14 @@ class OffsetRegion:
             self._within[drop] = self._pieces(drop)
         return self._within[drop]
 
-    def _summits(
-        self, g: npt.NDArray, height: npt.NDArray
-    ) -> list[tuple[float, float]]:
-        """The highest points between the offsets ``g``, with the
-        log-likelihood ``height``, by the greatest of them: each an offset
-        and its height."""
-        padded = np.concatenate([[-np.inf], height, [-np.inf]])
-        top = (height >= padded[:-2]) & (height >= padded[2:])
-        found = []
-        for k in np.flatnonzero(top & np.isfinite(height)):
-            best = float(g[k]), float(height[k])
-            low = float(g[max(int(k) - 1, 0)])
-            high = float(g[min(int(k) + 1, len(g) - 1)])
-            for _ in range(_ZOOMS):
-                near = np.linspace(low, high, _ZOOM)
-                at = self.peak(near)[1]
-                j = int(np.argmax(at))
-                low, high = near[max(j - 1, 0)], near[min(j + 1, _ZOOM - 1)]
-                if at[j] > best[1]:
-                    best = float(near[j]), float(at[j])
-            found.append(best)
-        return found
-
     def _pieces(self, drop: float) -> tuple[list[npt.NDArray], float] | None:
         g = self.offsets()
         height = self.peak(g)[1]
-        summits = self._summits(g, height)
-        if not summits:
+        # (each piece of the region has a peak: every one is looked for)
+        peaks = _summits(lambda g: self.peak(g)[1], g, height, drop)[0]
+        if not peaks.size:
             return None
-        g = np.unique(np.append(g, [at for at, _ in summits]))
+        g = np.unique(np.append(g, peaks))
         height = self.peak(g)[1]
         k = int(np.argmax(height))
         #: The greatest log-likelihood found, and its offset
@@ -348,6 +377,8 @@ class OffsetRegion:
             if stop < len(g):
                 ends.append(self._end(g[stop - 1], g[stop], least))
             piece = np.unique(np.append(g[first:stop], ends))
+            # (its ends are where the rates close in: closer there as well)
+            piece = _closer(piece, piece[:2], piece[-2:])
             pieces.insert(0 if first <= k < stop else len(pieces), piece)
         return (pieces, least) if inside[k + 1] else None
 
@@ -489,7 +520,10 @@ def _range(
         # (on either side of the time, where the function has a corner; the
         # flat part goes on below the offsets looked at)
         beside = np.nextafter(time, [-np.inf, np.inf])
-        offsets = np.unique(np.append(offsets, [time, *beside]))
+        before = np.append(offsets[offsets < time][-1:], beside[0])
+        after = np.append(beside[1], offsets[offsets > time][:1])
+        offsets = np.append(offsets, [time, *beside])
+        offsets = _closer(offsets, before, after)
     moves = kind in ("gamma", "qf", "mean")
 
     def values(g: npt.NDArray) -> npt.NDArray:
@@ -502,23 +536,16 @@ def _range(
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             return np.array([f(g, r) for r in rates], dtype=float)
 
-    at_all = values(offsets)
     ends = []
     size = region.hr if kind == "failure_rate" else 1.0
     for side in (-1.0, 1.0):
-        height = side * at_all
-        height = np.where(np.isnan(height), -np.inf, height).max(axis=0)
-        k = int(np.argmax(height))
-        best = float(height[k])
-        low = offsets[max(k - 1, 0)]
-        high = offsets[min(k + 1, len(offsets) - 1)]
-        for _ in range(_ZOOMS if np.isfinite(best) else 0):
-            near = np.linspace(low, high, _ZOOM)
-            here = side * values(near)
-            here = np.where(np.isnan(here), -np.inf, here).max(axis=0)
-            j = int(np.argmax(here))
-            best = max(best, float(here[j]))
-            low, high = near[max(j - 1, 0)], near[min(j + 1, _ZOOM - 1)]
+
+        def height(g: npt.NDArray, side: float = side) -> npt.NDArray:
+            here = side * values(g)
+            return np.where(np.isnan(here), -np.inf, here).max(axis=0)
+
+        peaks = _summits(height, offsets, height(offsets), 0.0)[1]
+        best = peaks.max(initial=-np.inf)
         best = max([best, *(side * v for v in limits)])
         ends.append(side * best / size + (shift if moves else 0.0))
     return ends[0], ends[1]
