@@ -386,6 +386,14 @@ Design decisions made while working on the open issues, with the reason for each
 | A walk that stopped at the gap itself is left as it was, and gives no warning of the second range. | proposed | A bound that was right stays as it is and gets no new warning; the page says that an interval is one piece. | done |
 | Where the walk of a zero-inflated `ExpoWeibull` goes over a gap, its interval is that of the fit of its lives without the zeros. Not with a life censored from the left, or truncated. | proposed | The likelihood is the zeros' in `f0` times the lives' in the other parameters, so the interval is the same. Of 492 intervals of 41 such fits, 475 stay as they were, to the last bit. | done |
 
+### An offset Exponential on truncated lives: its region from the formula (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio bounds of an `Exponential` with an offset on truncated lives come from its region itself (`distributions/_exponential_region.py`), through the hook the `Uniform` uses (`_lr_closed_form`): every end is an extreme over the offset alone, between the entry times, with the rate at one of its two roots. For `cb`'s functions, quantiles, the mean, the mean residual life and both parameters. | coordinator (that it be exact where it can), proposed (how) | Below every entry time the likelihood does not depend on the offset, and at each it has a kink. The search stopped at either in silence: on 24 random fits 13 to 17 of the 95% intervals on a quantile or the mean were wrong. | done |
+| They are measured from the greatest likelihood, not from the fit, and warn where the level leaves the fit out. | coordinator | A fit can stop in the flat part, 0 to 5 of log-likelihood below. | done |
+| Without truncation, with the offset held, a limited failure population or zero inflation, and for the restricted mean and a window's survival, the searches stay. | proposed | The first are right as they are (140 ends the same); the others are not this formula. | done |
+
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
 | Decision | By | Reason | Status |
