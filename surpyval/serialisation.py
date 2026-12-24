@@ -193,6 +193,7 @@ _TAGGED_MODELS: dict[str, str] = {
     "ProportionalIntensityModel": (
         "surpyval.recurrent.regression.proportional_intensity"
     ),
+    "GhoshLinModel": "surpyval.recurrent.regression.ghosh_lin",
     "RecurrentCoxModel": "surpyval.recurrent.regression.recurrent_cox",
     "RecurrentCoxFrailtyModel": (
         "surpyval.recurrent.regression.recurrent_cox_frailty"

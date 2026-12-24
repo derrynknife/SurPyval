@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import functools
 import warnings
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -176,14 +177,19 @@ def _influence(
     return np.cumsum(steps, axis=1)
 
 
-def _variance(h: _Histories, s: _Steps) -> npt.NDArray:
-    """The sum over the units of their squared influences, a block of
-    units at a time."""
-    out = np.zeros(h.grid.size)
+def _influence_blocks(h: _Histories, s: _Steps) -> Iterator[npt.NDArray]:
+    """:func:`_influence` of every unit, a block of units at a time."""
     block = max(1, _CELLS // h.grid.size)
     for start in range(0, h.n_units, block):
         units = np.arange(start, min(start + block, h.n_units))
-        out += np.sum(_influence(h, s, units) ** 2, axis=0)
+        yield _influence(h, s, units)
+
+
+def _variance(h: _Histories, s: _Steps) -> npt.NDArray:
+    """The sum over the units of their squared influences."""
+    out = np.zeros(h.grid.size)
+    for psi in _influence_blocks(h, s):
+        out += np.sum(psi**2, axis=0)
     return out
 
 
@@ -213,8 +219,9 @@ def _resampled(h: _Histories, resample: Resample) -> Any:
     return _curve(h.grid[seen], s.mcf[seen], None, h.origin)
 
 
-def _needed(i: Any, c: Any, terminal: Any) -> None:
-    """The three arguments that tell the units' histories apart."""
+def _needed(i: Any, c: Any, terminal: Any, without: str) -> None:
+    """The three arguments that tell the units' histories apart
+    (``without`` the model of data without a terminal event)."""
     if i is None:
         raise ValueError(
             "'i' is needed: the unit each row belongs to. The variance "
@@ -230,9 +237,65 @@ def _needed(i: Any, c: Any, terminal: Any) -> None:
             "'terminal' is needed: 1 on the row that closes a unit's "
             "observation where the terminal event closed it, 0 where the "
             "observation simply ended (or a dict {unit: 0 or 1}). Where "
-            "no terminal event is possible, NonParametricCounting is the "
-            "estimate."
+            f"no terminal event is possible, use {without}."
         )
+
+
+def read_histories(
+    x: Any,
+    i: Any,
+    c: Any,
+    terminal: Any,
+    n: Any = None,
+    tl: Any = None,
+    model: str = "TerminalMCF",
+    without: str = "NonParametricCounting",
+) -> tuple[_Histories, npt.NDArray]:
+    """The units' histories from the arrays ``TerminalMCF.fit`` takes,
+    checked, and the time each unit's observation ended. ``model`` is the
+    fit the refusals name, and ``without`` its counterpart for data
+    without a terminal event.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent.nonparametric.terminal_mcf import (
+    ...     read_histories,
+    ... )
+    >>> h, end = read_histories(
+    ...     [2, 6, 3, 8], [1, 1, 2, 2], [0, 1, 0, 1], {1: 1, 2: 0}
+    ... )
+    >>> h.n_units, h.delta.tolist(), end.tolist()
+    (2, [1, 0], [6.0, 8.0])
+    """
+    _needed(i, c, terminal, without)
+    data = handle_xicn(x, i, c, n, tl=tl)
+    reject_unsupported_nonparametric(data, model)
+    if data.x.ndim == 2:
+        raise ValueError(
+            f"'x' must be one time per row: {model} takes exact "
+            "event times and ends of observation, not intervals."
+        )
+    times = np.asarray(x, dtype=float)
+    unit, flag = (np.broadcast_to(np.asarray(v), times.shape) for v in (i, c))
+    ids, inv = np.unique(unit, return_inverse=True)
+    end, delta = unit_ends(
+        times, flag.astype(int), terminal, ids, inv.reshape(-1)
+    )
+    grid = np.unique(times)
+    entry = data.item_observation_windows()[0]
+    event = data.c == 0
+    histories = _Histories(
+        ids=data.ids,
+        grid=grid,
+        entry=entry,
+        lo=np.searchsorted(grid, entry, side="right"),
+        hi=np.searchsorted(grid, end),
+        delta=delta.astype(np.int64),
+        event_unit=data.item_rows()[1][event],
+        event_at=np.searchsorted(grid, data.x[event]),
+        origin=_observation_origin(data),
+    )
+    return histories, end
 
 
 def _warn_no_weight(h: _Histories, s: _Steps) -> None:
@@ -288,7 +351,9 @@ class TerminalMCF(SerialisableMixin):
     ``terminal_survival``. ``JointFrailty`` is the parametric model of the
     same data (it takes the same arrays): it says how the terminal event
     depends on the recurrences, takes covariates and extrapolates, at the
-    price of Weibull baselines and a frailty distribution.
+    price of Weibull baselines and a frailty distribution. ``mcf_diff``
+    compares the estimates of two groups, and ``GhoshLin`` is the
+    regression on covariates of the mean estimated here.
 
     **How the data are given** (as for ``JointFrailty``). The rows of each
     unit ``i`` are its recurrent events (``c = 0``) and one row that
@@ -701,36 +766,7 @@ class TerminalMCF(SerialisableMixin):
         >>> model.mcf([5, 10, 15]).round(2), truth.mcf([5, 10, 15]).round(2)
         (array([0.37, 0.8 , 1.12]), array([0.4 , 0.81, 1.13]))
         """
-        _needed(i, c, terminal)
-        data = handle_xicn(x, i, c, n, tl=tl)
-        reject_unsupported_nonparametric(data, "TerminalMCF")
-        if data.x.ndim == 2:
-            raise ValueError(
-                "'x' must be one time per row: TerminalMCF takes exact "
-                "event times and ends of observation, not intervals."
-            )
-        times = np.asarray(x, dtype=float)
-        unit, flag = (
-            np.broadcast_to(np.asarray(v), times.shape) for v in (i, c)
-        )
-        ids, inv = np.unique(unit, return_inverse=True)
-        end, delta = unit_ends(
-            times, flag.astype(int), terminal, ids, inv.reshape(-1)
-        )
-        grid = np.unique(times)
-        entry = data.item_observation_windows()[0]
-        event = data.c == 0
-        histories = _Histories(
-            ids=data.ids,
-            grid=grid,
-            entry=entry,
-            lo=np.searchsorted(grid, entry, side="right"),
-            hi=np.searchsorted(grid, end),
-            delta=delta.astype(np.int64),
-            event_unit=data.item_rows()[1][event],
-            event_at=np.searchsorted(grid, data.x[event]),
-            origin=_observation_origin(data),
-        )
+        histories, end = read_histories(x, i, c, terminal, n, tl)
         return cls._from_histories(histories, end)
 
     @classmethod

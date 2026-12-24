@@ -1255,6 +1255,49 @@ def _search_fine_gray(model, data, name=""):
     return [search.in_covariate_units(_columns(beta), Z)]
 
 
+def _search_ghosh_lin(model, data, name=""):
+    """The weighted partial likelihood whose gradient is Ghosh and Lin's
+    estimating equation, written out: at each recurrent event the unit's
+    ``exp(beta'Z)`` over the sum of the units under observation and, by
+    the chance of still being followed, of those the terminal event has
+    ended."""
+    if data is None:
+        return None
+    x, i, c = (np.asarray(data[k]) for k in ("x", "i", "c"))
+    end = c == 1
+    order = np.argsort(i[end], kind="stable")
+    stop = x[end][order].astype(float)
+    dead = np.asarray(data["terminal"])[end][order] == 1
+    Z = np.asarray(data["Z"], dtype=float)[end][order]
+    times = x[c == 0].astype(float)
+    who = np.searchsorted(i[end][order], i[c == 0])
+
+    def followed(t):
+        """The product limit of the ends of observation before ``t``,
+        which come after the terminal events of their time."""
+        out = 1.0
+        for s in np.unique(stop[~dead & (stop < t)]):
+            left = (stop > s) | (~dead & (stop == s))
+            out *= 1 - np.sum(~dead & (stop == s)) / left.sum()
+        return out
+
+    G_end = np.array([followed(s) for s in stop])
+    G_at = np.array([followed(t) for t in times])
+    W = (times[:, None] <= stop) + ((times[:, None] > stop) & dead) * G_at[
+        :, None
+    ] / G_end
+    kept = ~np.isnan(np.asarray(model.beta, dtype=float))
+    Z = Z[:, kept]
+
+    def neg_ll(beta):
+        eta = Z @ beta
+        return np.sum(np.log(W @ np.exp(eta)) - eta[who])
+
+    beta = np.asarray(model.beta, dtype=float)[kept]
+    search = Search(neg_ll, beta, max(times.size, 1.0), name=name)
+    return [search.in_covariate_units(_columns(beta), Z)]
+
+
 def _search_crph(model, data):
     if data is None:
         return None
@@ -1665,6 +1708,7 @@ SEARCHES: dict[str, Callable] = {
     "DiscreteTimeRegressionModel": _search_discrete_time,
     "CoxNPMLEModel": _search_cox_npmle,
     "FineGrayModel": _search_fine_gray,
+    "GhoshLinModel": _search_ghosh_lin,
     "CompetingRisksProportionalHazards": _search_crph,
     "MultiStateProportionalHazards": _search_multistate_cox,
     "ParametricMultiState": _search_parametric_multistate,

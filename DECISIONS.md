@@ -55,6 +55,17 @@ Design decisions made while working on the open issues, with the reason for each
 | A maximum likelihood fit of `ChangePoint` with `tau` given looks at a coarse grid of the base curve's shapes and of `ratio`, each at its best amplitude (`best_on_grid`), and is run again from the best of them where that is more likely by 1e-6 than the fit. | proposed | The search starts from no change, and the likelihood can have two peaks. On 846 simulated samples 20 fits move, each to a greater likelihood (12 of them from minus infinity or nan), and 17 samples refused as showing no growth have a fit; 659 fits are the same to the last bit. With the amplitude in closed form the grid takes 10 to 20 ms. A fit that is not beaten by the grid keeps every bit; a higher peak that the grid does not show is still missed, by 0.2 or more in log-likelihood on some samples. | done |
 | A search of an intensity model's likelihood that ends at a likelihood of 0, or more than 1e-6 below its own start, is run again from the start itself (`NHPPFitter`). | proposed | The search starts from the least-squares curve, which can level off before the last failures: they cannot happen under it, the likelihood is 0 all around, and that curve was returned. It can also lead away from the higher peak that the grid found: that peak was lost again on 10 of 1,740 fits of a review. A search that ends no lower than its start does not take this path. | done |
 
+### Proportional means with a terminal event: `GhoshLin`, and `mcf_diff` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `GhoshLin` solves the weighted estimating equation with Fine-Gray's censoring weights (one Kaplan-Meier of the censoring for all units), and its sandwich includes the term for the estimated weights. The name is new. | proposed | The mean counts no events after the terminal one; a unit that had it stays at risk with a weight. | done, to be confirmed |
+| No likelihood-ratio bound: Wald, and the bootstrap over units. | proposed | There is no likelihood. | done |
+| Delayed entry is refused. | proposed | The weights do not stand for units that had not entered yet. | done, to be confirmed |
+| With at most one event per unit it is not Fine-Gray's model: `mu` itself is proportional, and a unit stays at risk after its event. | proposed | Fine-Gray's is `-log(1 - mu)`. The two agree at a low incidence. | done |
+| `mcf_diff` of two `TerminalMCF` fits tests equal means, not equal rates or terminal events, and runs on to the end of the other group's follow-up once the terminal event has emptied one. | proposed | An emptied group's mean is known from there. | done, to be confirmed |
+| Coverage (`calibration/test_coverage_ghosh_lin.py`, fixed before the run): Wald 92.5% to 94.1% at 200 units, a little short; 94.0% to 95.8% in a separate run at 800. | proposed | A small-sample effect. | done |
+
 ### Copulas with covariates: `CopulaRegression` (24 Dec 2026)
 
 | Decision | By | Reason | Status |

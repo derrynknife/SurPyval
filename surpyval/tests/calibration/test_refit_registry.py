@@ -2340,6 +2340,11 @@ EXCLUDED: dict[str, str] = {
     "a non-parametric mean cannot draw: recurrent/test_terminal_mcf.py "
     "simulates units with a known mean and checks the bias, the variance "
     "and the coverage of the bounds",
+    "GhoshLin": "recurrent events and a terminal event per unit, which a "
+    "semi-parametric mean cannot draw: its own study, "
+    "calibration/test_coverage_ghosh_lin.py, simulates units for which "
+    "the proportional means model holds and checks the coverage of the "
+    "coefficients and of the mean",
     "JointFrailty": "recurrent events and a terminal event per unit, "
     "which a model draw of one function does not give: its own study, "
     "calibration/test_coverage_joint_frailty.py, simulates units with "

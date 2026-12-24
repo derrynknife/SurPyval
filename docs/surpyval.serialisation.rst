@@ -569,6 +569,10 @@ with its own ``schema``.
      - ``"model": "SharedFrailtyModel"``
      - ``baseline``, ``family``, ``how``, ``params``, ``n_covariates``, ``regression``, ``held``, ``covariance``, ``cluster_ids``, ``cluster_events``, ``cluster_exposure``, ``maximum``
      - ``feature_names``
+   * - ``GhoshLinModel``
+     - ``"model": "GhoshLinModel"``
+     - ``beta``, ``center``, ``x``, ``mcf0``, ``covariance``, ``maximum``, ``n_units``, ``n_events``, ``n_terminal``, ``origin``, ``last``
+     - ``feature_names``
    * - ``JointFrailtyModel``
      - ``"model": "JointFrailtyModel"``
      - ``family``, ``time_scale``, ``params``, ``n_covariates``, ``held``, ``covariance``, ``frailty_ids``, ``frailty_values``, ``maximum``

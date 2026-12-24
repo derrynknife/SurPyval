@@ -79,6 +79,10 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bca",),
         "param_cb": ("bca",),
     },
+    "GhoshLinModel": {
+        "mcf_cb": ("bca",),
+        "param_cb": ("bca",),
+    },
     "RecurrentCoxFrailtyModel": {
         "cif_cb": ("bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),

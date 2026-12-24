@@ -45,7 +45,7 @@ numbers without an error.
      is the unit's age at each event, and its last row, flagged ``c = 1``,
      is the end of watching). The mean cumulative function is
      ``NonParametricCounting`` (``TerminalMCF`` where scrapping or death
-     ends some units' histories), a non-homogeneous Poisson process such as
+     ends some units' histories, and ``GhoshLin`` with covariates), a non-homogeneous Poisson process such as
      ``CrowAMSAA``, and repair quality the renewal models
      (``GeneralizedRenewal``, ``GeneralizedOneRenewal``), all in
      ``surpyval.recurrent``. See :doc:`Recurrent Event Modelling with

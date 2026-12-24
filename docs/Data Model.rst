@@ -391,8 +391,8 @@ since the previous one.
 ``a`` was not given, so it was read: the events before a unit's last row are
 0, and unit 1's last event is 1. The recurrent models in
 ``surpyval.recurrent`` take this data and say in their notes how they read
-it. Apart from :class:`~surpyval.JointFrailty` and
-:class:`~surpyval.TerminalMCF`, which model the terminal event, they fit a terminal event as an event followed by the end of the
+it. Apart from :class:`~surpyval.JointFrailty`,
+:class:`~surpyval.TerminalMCF` and ``GhoshLin``, which model the terminal event, they fit a terminal event as an event followed by the end of the
 unit's observation:
 
 .. jupyter-execute::
@@ -612,9 +612,11 @@ What it does with each letter:
        ``CauseSpecific`` forms) refuse a
        ``SurpyvalData`` altogether, since their rows are inspections with
        the count found, 0 included
-   * - Models of a terminal event (``JointFrailty``, ``TerminalMCF``)
+   * - Models of a terminal event (``JointFrailty``, ``TerminalMCF``,
+       ``GhoshLin``)
      - recurrent events with ``a``: ``a = 0`` a recurrent event, ``a = 1``
-       the terminal event; ``tl``; ``Z`` for ``JointFrailty``
+       the terminal event; ``tl`` (not ``GhoshLin``); ``Z`` for
+       ``JointFrailty`` and ``GhoshLin``
      - ranges, left or interval censoring, counts, gaps, covariates that
        change within a unit, ``e``, ``s``, ``m``
    * - Multi-state models (:doc:`Multi-State Models`)

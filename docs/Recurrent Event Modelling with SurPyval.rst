@@ -184,8 +184,8 @@ was scrapped at its fourth failure, at 650 hours:
     pump_model = CrowAMSAA.fit(pumps)
     print(pump_model)
 
-Apart from the joint frailty model and ``TerminalMCF``, none of the recurrent models models a
-terminal event, so a unit that ended for good (``a = 1``) is fitted as an
+Apart from ``JointFrailty``, ``TerminalMCF`` and ``GhoshLin``, none of the
+recurrent models models a terminal event, so a unit that ended for good (``a = 1``) is fitted as an
 event followed by the end of its observation: what the arrays give for a unit with no ``c = 1`` row. The
 model's ``notes`` say so, and say where ``a`` was read rather than given
 (an event on a unit's last row with no ``a`` is read as ``a = 1``). A unit
@@ -198,9 +198,9 @@ table and adds the same notes. Data without ``i``, in more than one state
 to use.
 
 The joint frailty model (``JointFrailty``, see :doc:`counting/joint_frailty`)
-does model the terminal event, as does ``TerminalMCF`` (see
-:doc:`counting/terminal_mcf`), so ``JointFrailty.fit(data)`` and
-``TerminalMCF.fit(data)`` read the event
+does model the terminal event, as do ``TerminalMCF`` (see
+:doc:`counting/terminal_mcf`) and ``GhoshLin`` (:doc:`counting/ghosh_lin`),
+so their ``fit(data)`` read the event
 with ``a = 1`` as the unit's terminal event and a ``c = 1`` row as the end of
 its record without one; where ``a`` was read rather than given, its notes say
 that the last event was taken as the terminal event, and to give ``a = 0`` on
@@ -513,8 +513,13 @@ Which to use:
   look past the data, given a Weibull form for both. It takes the same
   arrays.
 
+- **``GhoshLin``** (:doc:`counting/ghosh_lin`) for the effect of covariates
+  on the curve ``TerminalMCF`` estimates, with no form given to it: a worked
+  example is on :doc:`Recurrent Event Regression Modelling with SurPyval`.
+
 ``mcf_cb``, ``set_support``, ``plot``, delayed entry ``tl`` and saving work as
-for ``NonParametricCounting``. ``mcf_diff`` does not take a ``TerminalMCF``.
+for ``NonParametricCounting``. ``mcf_diff`` compares two groups' curves, as
+in the next section.
 
 Comparing two groups' MCFs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -595,6 +600,38 @@ item follows one Poisson process and is too small when they do not. The
 numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``. With
 few items per group (about 20) the robust tests reject a true null a
 little more often than the nominal level.
+
+Where a terminal event ends some histories, pass two ``TerminalMCF`` fits.
+The null hypothesis is then that units of the two groups have the same mean
+number of events by every time of the common follow-up, those that the
+terminal event has ended included:
+
+.. jupyter-execute::
+
+    harsh = JointFrailty.from_params(
+        recurrent=(10.0, 1.2), terminal=(12.0, 1.5), theta=0.5, alpha=1.0
+    ).random(200, end=15.0, random_state=2)
+    result = mcf_diff(actual, TerminalMCF.fit(**harsh))
+    print(result)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert result.p_value < 0.05
+
+Both groups were simulated with the same rate of repairs in service; in the
+second machines are scrapped sooner, and so are repaired fewer times. The
+groups can differ in the mean because their rates differ, because their
+terminal events do, or both, and the test does not say which: compare the
+groups' ``terminal_survival`` too. It also cannot see a difference in the
+rates that a difference in the terminal events hides in the mean. The
+weight is the same :math:`w` with :math:`r(t) = Y(t) / \hat S(t-)`, the
+units at risk over the chance of being without the terminal event, which is
+the number of units still followed whether or not it has happened to them;
+the variance adds each unit's influence through :math:`\hat S`, and there is
+no Poisson variance. For more than two groups, or groups and other
+covariates, use ``GhoshLin``.
 
 Trend tests before fitting
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

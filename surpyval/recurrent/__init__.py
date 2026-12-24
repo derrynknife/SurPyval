@@ -58,6 +58,7 @@ from .phases import phases_to_data
 from .prediction import PredictionComparison, compare_predictions
 from .regression import (
     AndersenGill,
+    GhoshLin,
     PrenticeWilliamsPeterson,
     ProportionalIntensityHPP,
     ProportionalIntensityNHPP,

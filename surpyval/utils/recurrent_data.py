@@ -23,17 +23,17 @@ How a unit's rows are read:
   throughout), unless the covariates change there, in which case the fit
   is made by the model's ``fit_tvc`` from the rows as start-stop rows.
 - ``a`` (the terminal flag) does not change the arrays: none of the
-  recurrent models but the two below models a terminal event, and a
+  recurrent models but the three below models a terminal event, and a
   unit's record without a ``c = 1`` row ends at its last event, which is
   where a terminal event ends it. What the fit made of ``a`` is
   said in the model's ``notes``.
 
-The joint frailty model (``JointFrailty``) and the mean cumulative
-function with a terminal event (``TerminalMCF``) do model the terminal
-event, so :func:`accepts_terminal_surpyval_data` reads ``a`` as it: a unit's
-event with ``a = 1`` is its terminal event (the closing row with
-``terminal = 1`` of its arrays), and a ``c = 1`` row the end of its record
-without one.
+The joint frailty model (``JointFrailty``), the mean cumulative function
+with a terminal event (``TerminalMCF``) and the regression on that mean
+(``GhoshLin``) do model the terminal event, so
+:func:`accepts_terminal_surpyval_data` reads ``a`` as it: a unit's event
+with ``a = 1`` is its terminal event (the closing row with ``terminal = 1``
+of its arrays), and a ``c = 1`` row the end of its record without one.
 """
 
 from __future__ import annotations
@@ -663,9 +663,10 @@ def _terminal_column_notes(
 # data in, besides ``x``: given with a SurpyvalData they are refused.
 _JOINT_BESIDE = ("Z", "i", "c", "terminal", "n", "tl")
 
-# How the notes and refusals name the two models of a terminal event.
+# How the notes and refusals name the models of a terminal event.
 _JOINT = "the joint frailty model"
 _TERMINAL_MCF = "the MCF with a terminal event"
+_GHOSH_LIN = "the proportional means model with a terminal event"
 
 
 def terminal_event_rows(
@@ -794,9 +795,16 @@ def accepts_terminal_surpyval_data(method: F) -> F:
     interval-censored rows, gaps in observation, covariates that change
     within a unit, right truncation."""
     signature = inspect.signature(method)
-    # The two models: the joint frailty model takes covariates.
+    # The models: all but the MCF take covariates, and the regression on
+    # the mean cannot do without them.
     takes_Z = "Z" in signature.parameters
-    model_name = _JOINT if takes_Z else _TERMINAL_MCF
+    needs_Z = (
+        takes_Z
+        and signature.parameters["Z"].default is inspect.Parameter.empty
+    )
+    model_name = (
+        _GHOSH_LIN if needs_Z else _JOINT if takes_Z else _TERMINAL_MCF
+    )
 
     @functools.wraps(method)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -826,7 +834,13 @@ def accepts_terminal_surpyval_data(method: F) -> F:
             )
         refuse_what_no_recurrent_fit_takes(data)
         layout = _Layout(data)
-        lost = _joint_lost(data, layout, takes_Z)
+        if needs_Z and data.Z is None:
+            raise ValueError(
+                "This fit needs covariates, Z, and the SurpyvalData "
+                "holds none: build it with SurpyvalData(x, c, ..., i=i, "
+                "a=a, Z=Z), or use TerminalMCF, the mean without them."
+            )
+        lost = _joint_lost(data, layout, takes_Z, model_name)
         if lost:
             raise ValueError(_refusal(lost))
         rows, notes = _joint_rows(data, layout, model_name)
@@ -852,7 +866,10 @@ def accepts_terminal_surpyval_data(method: F) -> F:
 
 
 def _joint_lost(
-    data: SurpyvalData, layout: _Layout, takes_Z: bool = True
+    data: SurpyvalData,
+    layout: _Layout,
+    takes_Z: bool = True,
+    model_name: str = _JOINT,
 ) -> list:
     """What ``data`` holds that a model of the terminal event cannot take,
     as ``(what, how)`` pairs."""
@@ -862,8 +879,8 @@ def _joint_lost(
             (
                 "covariates",
                 "data.without('covariates') to fit all the units together, "
-                "data.select to fit one group of them, or JointFrailty, "
-                "which takes covariates",
+                "data.select to fit one group of them, or JointFrailty or "
+                "GhoshLin, which take covariates",
             )
         )
     if data.e is not None:
@@ -905,7 +922,7 @@ def _joint_lost(
             (
                 "covariates that change within a unit (unit"
                 f"{'s' if len(units) > 1 else ''} {named(units)})",
-                "one row of covariates per unit (the joint frailty model's "
+                f"one row of covariates per unit ({model_name}'s "
                 "covariates describe the unit); for covariates that change, "
                 "the proportional-intensity models' fit_tvc",
             )

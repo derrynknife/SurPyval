@@ -456,8 +456,10 @@ def test_refusals():
     with pytest.raises(TypeError, match="leave out 'terminal'"):
         fit(data, terminal=[0, 1, 0, 0])
     model = fit(x, i=i, c=c, terminal=[0, 1, 0, 0])
-    with pytest.raises(TypeError, match="NonParametricCounting"):
-        mcf_diff(model, model)
+    plain = NonParametricCounting.fit(x, i=i, c=c)
+    for pair in ((model, plain), (plain, model)):
+        with pytest.raises(TypeError, match="same kind of estimate"):
+            mcf_diff(*pair)
 
 
 def test_survival_at_zero_with_later_entries_warns():

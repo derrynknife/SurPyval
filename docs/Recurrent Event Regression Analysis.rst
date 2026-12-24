@@ -709,6 +709,69 @@ quadrature to 1e-10), so their estimates agree to a few per cent. Not built: spl
 change over time, several terminal events, and frailties shared by
 groups of items (a fleet, a hospital).
 
+The mean number of events with a terminal event: proportional means
+-------------------------------------------------------------------
+
+The coefficients of the models above act on the rate of events while an item
+lives. Ghosh and Lin's (2002) model acts on the number of events items have
+in the end,
+
+.. math::
+    \mu(t \mid Z) = E[N(\min(t, D)) \mid Z] = \mu_0(t)\, e^{\beta' Z},
+
+:math:`D` the terminal event, after which there are none, and
+:math:`\mu_0` left unspecified (``GhoshLin``). :math:`e^{\beta}` is the
+ratio of the mean numbers of events at every time. A covariate that brings
+the terminal event forward lowers the mean though the rate while alive is
+unchanged, so :math:`\beta` answers "how many", not "how fast"; a model of
+the terminal event beside it says how much of the effect is that.
+
+**The equation.** With no censoring every item's count would be known
+throughout, the items after their terminal event included, with nothing
+more to come, and the mean would be regressed on :math:`Z` by
+
+.. math::
+    \sum_i \int \big(Z_i - \bar Z(t; \beta)\big)\, dN_i(t) = 0,
+    \qquad
+    \bar Z(t; \beta) = \frac{\sum_j w_j(t)\, Z_j\, e^{\beta' Z_j}}
+                          {\sum_j w_j(t)\, e^{\beta' Z_j}},
+
+all :math:`w_j = 1`. With censoring, an item under observation has
+:math:`w_j(t) = 1`, one whose observation has ended without the terminal
+event 0, and one that had the terminal event at :math:`x_j < t` the chance
+that it would still have been followed at :math:`t`,
+
+.. math::
+    w_j(t) = \hat G(t-) / \hat G(x_j-),
+
+:math:`\hat G` the Kaplan-Meier estimate of the time observation ends. These
+are Fine and Gray's weights. The baseline is
+:math:`\hat\mu_0(t) = \sum_{u \le t} dN(u) / \sum_j w_j(u)
+e^{\hat\beta' Z_j}`, which with no covariates is ``TerminalMCF``'s estimate
+exactly; with no terminal events the whole fit is Andersen and Gill's with
+Breslow's ties.
+
+**What it assumes.** The proportional means, and that observation ends
+independently of the events, the terminal event *and the covariates*, since
+one :math:`\hat G` serves all the items. It assumes nothing of how an item's
+events depend on each other or on its terminal event. The means of two
+groups cannot be proportional for ever unless both keep having events in
+proportion: check it by fitting ``TerminalMCF`` to each group.
+
+**Its variance.** The sum over the items of the squares of their influence
+on :math:`\hat\beta`: the item's part in the equation, its events less
+those expected of it, and its part in :math:`\hat G`. Leaving the second
+out would treat the weights as known. The bounds on the mean use the
+influence on :math:`\log \hat\mu(t \mid Z)`, of the same three parts and
+the coefficients'. There is no likelihood, so no likelihood-ratio bound; the
+bootstrap resamples whole items.
+
+**Against Fine and Gray's model.** With at most one event an item,
+:math:`\mu` is the event's cumulative incidence. ``FineGray`` makes
+:math:`-\log(1 - \mu)` proportional and takes an item out of the risk set
+after its event; here :math:`\mu` itself is, and the item stays. The two
+agree where the incidence is small.
+
 References
 ----------
 
@@ -725,6 +788,9 @@ References
 
 .. [Rigdon2000r] Rigdon, S.E. and Basu, A.P., 2000. *Statistical Methods for the
    Reliability of Repairable Systems*. John Wiley & Sons.
+
+.. [GhoshLin2002] Ghosh, D. and Lin, D.Y., 2002. Marginal regression models
+   for recurrent and terminal events. *Statistica Sinica*, 12, pp.663-688.
 
 .. [LinWei1989] Lin, D.Y. and Wei, L.J., 1989. The robust inference for the
    Cox proportional hazards model. *Journal of the American Statistical

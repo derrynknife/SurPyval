@@ -392,23 +392,23 @@ one (``q = 0.4``):
         )
         for z in (0, 1)
     ]
-    x = np.concatenate([d.x for d in parts])
-    c = np.concatenate([d.c for d in parts])
-    i = np.concatenate([d.i + 100 * k for k, d in enumerate(parts)])
-    Z = np.repeat([0.0, 1.0], [len(d.x) for d in parts])
+    age = np.concatenate([d.x for d in parts])
+    closed = np.concatenate([d.c for d in parts])
+    pump = np.concatenate([d.i + 100 * k for k, d in enumerate(parts)])
+    abrasive = np.repeat([0.0, 1.0], [len(d.x) for d in parts])
 
-    model = ProportionalIntensityRenewal.fit(x, Z, i, c)
-    print(model)
+    pumps = ProportionalIntensityRenewal.fit(age, abrasive, pump, closed)
+    print(pumps)
 
 ``exp`` of the coefficient is the ratio of the intensities of two items of
-the same virtual age. ``model.param_cb("coef_0", method="lr")`` gives its
+the same virtual age. ``pumps.param_cb("coef_0", method="lr")`` gives its
 likelihood-ratio bounds, and the simulated ``mcf`` the expected failures of
 an item with given covariates:
 
 .. jupyter-execute::
 
     for z in (0, 1):
-        print(z, model.mcf([10, 20, 30], [z], random_state=1).round(2))
+        print(z, pumps.mcf([10, 20, 30], [z], random_state=1).round(2))
 
 ``ProportionalIntensityARA.fit(x, Z, i, c, m=2)`` is the same for the
 arithmetic reduction of age. The covariates are fixed for each item. The
@@ -1826,6 +1826,49 @@ predicted frailty (``model.frailties``):
     worst = max(model.frailties, key=model.frailties.get)
     print(worst, round(model.frailties[worst], 2),
           model.sf(10.0, [1.0], frailty=model.frailties[worst]).round(3))
+
+How many repairs, without a model of the scrapping
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If the question is only how many repairs pumps on each duty need, scrapping
+included, ``GhoshLin`` answers it with no form for the baseline or the
+frailty. Its coefficient is the log of the ratio of the mean numbers of
+repairs, and it takes the same rows:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import AndersenGill, GhoshLin
+
+    means = GhoshLin.fit(**pumps)
+    print(means)
+    rates = AndersenGill.fit(pumps["x"], pumps["Z"], i=pumps["i"], c=pumps["c"])
+    print("ratio of the mean repairs           :", np.exp(means.params).round(2))
+    print("ratio of the rates while in service :", np.exp(rates.params).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert round(float(np.exp(means.params[0])), 2) == 1.86
+    assert round(float(np.exp(rates.params[0])), 2) == 1.98
+
+Pumps on harsh duty are repaired about 1.9 times as often as the others,
+over their lives. While in service the ratio of the rates is a little
+higher, and some of it is lost to their being scrapped sooner. The mean by an
+age, with bounds:
+
+.. jupyter-execute::
+
+    print(means.mcf(10.0, [[0.0], [1.0]]).round(2))
+    print(means.mcf_cb(10.0, [[0.0], [1.0]]).round(2))
+
+``method="bootstrap"`` and ``"bca"`` resample whole pumps, here and in
+``param_cb``. There is no likelihood, so there are no likelihood-ratio
+bounds, ``aic`` or simulated histories; the mean is not known past the last
+observed age; covariates must be fixed for a pump; and pumps that come under
+observation late (``tl``) are refused, naming ``TerminalMCF`` and
+``JointFrailty``, which take them. The weights use one estimate of when
+observation ends for all the pumps, so it must not depend on the duty.
 
 Hospital readmissions
 ~~~~~~~~~~~~~~~~~~~~~

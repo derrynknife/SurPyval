@@ -2508,6 +2508,49 @@ def _recurrent():
             explicit_seed=True,
         )
     )
+    # The regression on the mean of the same data.
+    out.append(
+        Case(
+            name="GhoshLin",
+            fitters=("surpyval.recurrent.GhoshLin",),
+            model_class="surpyval.recurrent.regression.GhoshLinModel",
+            interface=COUNTING_REGRESSION,
+            data=joint_frailty_data,
+            fit=_fit(rc.GhoshLin),
+            functions=("mcf",),
+            x=X_JF,
+            Z=Z_JF,
+            paths={
+                "fit_from_df": lambda d: rc.GhoshLin.fit_from_df(
+                    pd.DataFrame(
+                        {
+                            "x": d["x"],
+                            "i": d["i"],
+                            "c": d["c"],
+                            "terminal": d["terminal"],
+                            "z": np.asarray(d["Z"])[:, 0],
+                        }
+                    ),
+                    "x",
+                    ["z"],
+                    "i",
+                    "c",
+                    "terminal",
+                ),
+                "fit(data)": lambda d: rc.GhoshLin.fit(**_joint_as_data(d)),
+                "fit_from_df(a_col)": lambda d: rc.GhoshLin.fit_from_df(
+                    _joint_as_frame(d), "x", ["z"], "i", "c", a_col="a"
+                ),
+            },
+            rows=("x", "Z", "i", "c", "terminal"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            coefficients=lambda m: m.beta,
+            # The unspecified baseline absorbs a constant.
+            intercept=True,
+            rtol=1e-6,
+        )
+    )
     # The non-parametric mean of the same data, without its covariate.
     out.append(
         Case(
@@ -7424,6 +7467,28 @@ def _bounds(case):
                 slow=True,
             ),
         ),
+        # The sandwich (Wald) bounds on the coefficients and the mean, and
+        # the bootstrap over the units
+        "GhoshLinModel": (
+            Bound("mcf_cb", point="mcf"),
+            _PARAM_CB,
+            Bound(
+                "mcf_cb",
+                point="mcf",
+                kwargs={**_BOOT, "method": "bootstrap"},
+                label="mcf_cb[bootstrap]",
+                wald=False,
+                nan_ok=True,
+                slow=True,
+            ),
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={**_BOOT, "method": "bootstrap"},
+                label="param_cb[bootstrap]",
+                wald=False,
+            ),
+        ),
         # The robust (items as clusters) bounds on the scaled cumulative
         # baseline, on its log scale and plain.
         "RecurrentCoxModel": tuple(
@@ -8346,6 +8411,14 @@ def _no_event_level(d):
     return out
 
 
+def _no_recurrent_level(d):
+    """The units of the upper level of the covariate without their
+    recurrent events, their ends kept."""
+    Z = np.asarray(d["Z"], dtype=float)[:, 0]
+    keep = (Z < Z.max()) | (np.asarray(d["c"]) == 1)
+    return {k: np.asarray(v)[keep] for k, v in d.items()}
+
+
 def _comonotone(d):
     """The second coordinate half the first: dependence at its limit."""
     x = np.array(d["x"], dtype=float)
@@ -8474,6 +8547,8 @@ def _starve(case):
         return lambda d: fit(_noise_free(lambda x: np.exp(4.0 - 0.02 * x))(d))
     if cls == "JointModel":
         return lambda d: fit(_no_event_level(d))
+    if cls == "GhoshLinModel":
+        return lambda d: fit(_no_recurrent_level(d))
     if cls in ("PanelCountRegression", "CauseSpecificPanelCountRegression"):
         return lambda d: fit(_separated_panel(d))
     if cls == "ExcessHazard":

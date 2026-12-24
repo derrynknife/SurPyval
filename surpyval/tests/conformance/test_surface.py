@@ -67,6 +67,9 @@ PARTIAL_LIKELIHOOD = frozenset(
         "surpyval.univariate.regression.CoxFrailtyModel",
         "surpyval.recurrent.regression.recurrent_cox_frailty."
         "RecurrentCoxFrailtyModel",
+        # (the weighted partial likelihood its estimating equation is the
+        # gradient of)
+        "surpyval.recurrent.regression.GhoshLinModel",
         "surpyval.univariate.regression.ProportionalOddsModel",
         "surpyval.univariate.regression.IntervalCoxPHModel",
         "surpyval.univariate.competing_risks."
