@@ -29,6 +29,12 @@ def _just_below(model):
     return row
 
 
+def _row_with(model, effect):
+    """The row ``[0, z]`` at which ``beta'(Z - center)`` is ``effect``."""
+    b, mid = np.asarray(model.params[model.k_dist :]), model.center
+    return [0.0, mid[1] + (effect + b[0] * mid[0]) / b[1]]
+
+
 def _said(call, *args, **kwargs):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -171,7 +177,7 @@ def test_rmst_cb_counts_the_rows_negative_after_0(centred):
     draws = np.random.default_rng(0).multivariate_normal(params, cov, 4000)
     m, s = draws[:, 0], draws[:, 1]
     h0 = np.array([sp.Normal.hf(0.0, *at) for at in zip(m, s)])
-    rows = np.column_stack([np.zeros(7), np.linspace(1.6, 4.0, 7)])
+    rows = np.column_stack([np.zeros(7), np.linspace(1.6, 6.4, 7)])
     share = np.mean(h0[:, None] + draws[:, 2:] @ (rows - center).T < 0, axis=0)
     # A 50% bound leaves a quarter of them on a side, a 95% one 2.5%
     for alpha_ci, tail in ((0.5, 0.25), (0.05, 0.025)):
@@ -210,5 +216,8 @@ def test_it_says_where_the_estimate_itself_is_negative(centred):
     said, out = _said(model.cs_cb, 6.0, 4.0, row)
     assert np.isfinite(out).all() and len(said) == 1
     assert "(at 1 of them it is negative at the estimate itself)" in said[0]
-    said, _ = _said(model.cs_cb, 6.0, 4.0, [0.0, 1.8])
+    # (an effect above 0, by as much as row [0, 1.8] had before #2190)
+    inside = _row_with(model, 5.17e-3)
+    said, out = _said(model.cs_cb, 6.0, 4.0, inside)
+    assert np.isfinite(out).all()
     assert "estimate itself" not in " ".join(said)

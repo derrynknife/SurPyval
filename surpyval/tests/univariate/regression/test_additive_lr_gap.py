@@ -23,8 +23,9 @@ piece of it, with no warning.
 - GumbelAH: the 99% lower bound on ``hf(14)`` at ``Z = [1, 0.7]`` was
   0.183511 where a point of the region gives 0.175535.
 - ``AH(Rayleigh)`` fitted with ``center=True``: the 95% upper bound on
-  ``hf(3)`` at ``Z = [0, 1.8]`` was the estimate, 0.061590, where a point
-  of the region gives 0.148670 (59% short).
+  ``hf(3)`` at ``Z = [0, 1.8]`` was the estimate, 0.070009, where a point
+  of the region gives 0.148670 (53% short; 59% before #2190 moved the
+  fit).
 - ``AH(Gompertz)``: the 95% lower bound on ``hf(11)`` at ``Z = [0, 1.8]``
   was 0.109282 where a point of the region gives 0.0904 (22 Dec 2026).
 
@@ -91,7 +92,7 @@ REFUSED = {
     ),
     "RayleighAH": (
         "Rayleigh",
-        "a 95% upper bound on the hazard was found 59% short",
+        "a 95% upper bound on the hazard was found 53% short",
     ),
     "GompertzAH": (
         "Gompertz",
@@ -595,7 +596,7 @@ SHORT = {
         0.95,
         3.0,
         [0.0, 1.8],
-        {"hf": (1, 0.06159037)},
+        {"hf": (1, 0.07000895)},
         # (from the estimate itself)
         [None, [6.5075, 0.0524, 0.0205], [5.2816, 0.0538, 0.0908]],
         lambda p: stats.rayleigh(scale=p[0]),

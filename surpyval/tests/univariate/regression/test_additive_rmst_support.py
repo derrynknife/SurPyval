@@ -29,6 +29,9 @@ from surpyval._bootstrap import percentile_interval
 from surpyval._likelihood_ratio import engine
 from surpyval.tests._helpers import lift_weibull_ah_lr_gap, quietly
 from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.tests.univariate.regression import (
+    test_additive_hazards_boundary as boundary,
+)
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.regression import _bootstrap, _prediction
 
@@ -547,14 +550,22 @@ def _let_nan_stop_a_search(monkeypatch):
     )
 
 
+def _stopped_short(monkeypatch):
+    """LogNormalAH's centred fit, short of the maximum on the boundary of
+    its support. (The searches from the maximum itself were not seen to meet
+    a nan likelihood.)"""
+    boundary.stop_at_the_support_boundary(monkeypatch)
+    return _fit.__wrapped__("LogNormalAH", True)
+
+
 def test_a_line_that_meets_nan_does_not_stop_the_search(monkeypatch):
-    # LogNormalAH's centred fit ends on the boundary of the support, and
+    # LogNormalAH's centred fit ended on the boundary of the support, and
     # the root finder of a search met a nan likelihood: the bound was nan.
     # The search goes on without that line (#2078), and says that what it
     # finds is short. (The model refuses these bounds: the search is every
     # baseline's.)
     lift_weibull_ah_lr_gap(monkeypatch)
-    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
+    model, row = _stopped_short(monkeypatch), [0.0, 1.0]
     got, said = _said(lambda: model.cb(8.0, row, method="lr"))
     assert np.all(np.isfinite(got)) and len(said) == 1
     assert "not confirmed as the region's extreme" in said[0]
@@ -564,7 +575,7 @@ def test_the_solvers_error_does_not_come_out(monkeypatch):
     # The same fit, with the search that stopped there
     lift_weibull_ah_lr_gap(monkeypatch)
     _let_nan_stop_a_search(monkeypatch)
-    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
+    model, row = _stopped_short(monkeypatch), [0.0, 1.0]
     # x = 2 is outside the support at the estimate: nan, not searched
     got, said = _said(lambda: model.cb(2.0, row, method="lr"))
     assert np.all(np.isnan(got)) and len(said) == 1
@@ -586,7 +597,7 @@ def test_the_solvers_error_does_not_come_out(monkeypatch):
 def test_a_search_that_stops_leaves_the_others_as_they_are(monkeypatch):
     lift_weibull_ah_lr_gap(monkeypatch)
     _let_nan_stop_a_search(monkeypatch)
-    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
+    model, row = _stopped_short(monkeypatch), [0.0, 1.0]
     got = quietly(model.cb, [2.0, 5.0, 8.0], row, method="lr")
     assert np.all(np.isnan(got[[0, 2]]))
     np.testing.assert_array_equal(

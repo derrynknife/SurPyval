@@ -115,9 +115,10 @@ The fully parametric counterpart of the semi-parametric Lin-Ying model
 (:doc:`additive_hazards`). Nothing keeps the hazard positive, so the fit
 only accepts parameters that keep it positive at every observed failure.
 When the data would prefer a negative hazard (a strongly protective
-covariate) it returns a model on that boundary and warns. That is where
-the search met the boundary, and can be short of the best model on it. The
-fit raises only if the optimiser cannot end at a positive-hazard point.
+covariate) it returns the best model on that boundary and warns. Where the
+search cannot show that no better one is near, the warning says that it may
+have stopped short. The fit raises only if the optimiser cannot end at a
+positive-hazard point.
 
 The model is a distribution only where the hazard and the cumulative hazard
 are both non-negative: at a covariate row its support starts where
@@ -192,7 +193,7 @@ included, they are a known gap: the search can stop short of the region's
 extreme with no warning. A 95% bound was found 7.8% short on
 ``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
 ``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
-BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 59% on
+BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 53% on
 ``AH(Rayleigh)`` fitted with ``center=True``; a 99% bound 11 to 19% short
 on ``GammaAH`` and 4.5% on ``GumbelAH``. So
 ``method='lr'`` on any of their bounds raises a ``ValueError`` (and on a

@@ -175,7 +175,7 @@ LR_GAP_ADDITIVE: dict[str, str] = {
     "Rayleigh": (
         "on a fit with center=True its likelihood-ratio search can stop at "
         "the estimate, short of the region's extreme with no warning (a 95% "
-        "upper bound on the hazard was found 59% short of a point inside the "
+        "upper bound on the hazard was found 53% short of a point inside the "
         "region, joined to the estimate by a path inside the region); it is "
         "a known gap, refused until the search reaches the region's extreme"
     ),
