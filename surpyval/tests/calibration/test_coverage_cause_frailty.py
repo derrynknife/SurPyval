@@ -53,6 +53,8 @@ MODULES = (
     "surpyval/forecasting.py",
     "surpyval/recurrent/competing_risks/regression/_cause_frailty_engine.py",
     "surpyval/recurrent/competing_risks/regression/cause_specific_frailty.py",
+    "surpyval/recurrent/inference.py",
+    "surpyval/recurrent/parametric/",
     "surpyval/recurrent/shared_frailty.py",
 )
 
