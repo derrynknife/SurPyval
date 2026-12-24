@@ -228,6 +228,42 @@ def test_a_correlation_on_its_edge_needs_a_valid_spread():
     assert valid(1.0, 0.3, -0.9)
 
 
+def test_a_correlation_that_is_not_a_number_is_outside():
+    # A search can ask for such a point. The eigenvalues of a matrix with
+    # a nan raise LinAlgError from about 4 by 4 on, which the exact
+    # gradient let out of param_cb, and are nan for a smaller one, which
+    # then read as valid.
+    from itertools import combinations
+    from types import SimpleNamespace
+
+    from surpyval.tests._helpers import fresh_conformance_fit
+    from surpyval.univariate.joint import _bounds
+    from surpyval.univariate.joint.joint_model import JointModel
+
+    for m in (2, 3, 4):
+        varying = tuple("abcd"[:m])
+        names = [f"corr_{a}_{b}" for a, b in combinations(varying, 2)]
+        fake = SimpleNamespace(
+            parameter_names=names,
+            varying=varying,
+            random_effects_structure="full",
+        )
+        at = np.full(len(names), 0.1)
+        assert JointModel._valid_spread(fake, at)
+        for value in (np.nan, np.inf):
+            at[-1] = value
+            assert not JointModel._valid_spread(fake, at)
+
+    # the region there: no likelihood, no slope, and no error
+    model = fresh_conformance_fit("WeibullJointPH")
+    region = _bounds.region(model)
+    k = list(model.parameter_names).index("corr_a_b")
+    at = np.array(region.params)
+    at[k] = np.nan
+    assert region.neg_ll(at) == np.inf
+    assert np.isnan(region.neg_ll_grad(at)).all()
+
+
 def test_laplace_integration_on_an_edge_has_its_region():
     # Laplace's approximation placed at each point: at the fit, the fit's
     data = simulate_path(
