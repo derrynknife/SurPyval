@@ -143,6 +143,17 @@ _LR_TIGHTER = 1.5
 #: (``_lr_offset_pass``).
 _LR_ON_RIDGE = 0.3
 
+#: The gaps to the first failure, in ranges of the data, that the limited
+#: share's profile is also searched from, of an offset fit that ran far
+#: below them (``ExtendedLikelihoodRatio._lr_share_near_the_data``).
+_LR_SHARE_GAPS = (1.0, 0.1)
+
+#: The way from where the share's walk crossed to its end by the data
+#: (``ExtendedLikelihoodRatio._share_end_by_the_data``): the first step, in
+#: the search coordinate, and the most of them.
+_LR_SHARE_STEP = 0.02
+_LR_SHARE_STEPS = 40
+
 #: The look for a second fit of the other parameters
 #: (``ExtendedLikelihoodRatio._lr_lower_branch``): its steps, in Wald
 #: standard errors, the most of them each way, and how far above the
@@ -636,9 +647,12 @@ class FarFitSearch(ShareStartSearch):
         lower, upper = self._from_near_start(
             first, want_lower, want_upper, seeds, trace
         )
-        return (
+        lower, upper = (
             self._along_the_ridge(-1.0, lower),
             self._along_the_ridge(1.0, upper),
+        )
+        return self._past_the_share(
+            (lower, upper), want_lower, want_upper, seeds
         )
 
     def _share_felt(self, bound: float) -> bool:
@@ -695,6 +709,52 @@ class FarFitSearch(ShareStartSearch):
                 continue
             out.append(b)
             self.unsettled_sides.discard(side)
+            if side in again.unsettled_sides:
+                self.unsettled_sides.add(side)
+        return out[0], out[1]
+
+    def _past_the_share(
+        self,
+        found: tuple[float, float],
+        want_lower: bool,
+        want_upper: bool,
+        seeds: list[list[npt.NDArray]],
+    ) -> tuple[float, float]:
+        """``found``, or on each side the further bound searched for beyond
+        where the limited share's walk ended, with the offset by the data
+        (``ExtendedLikelihoodRatio._lr_share_near_the_data``), where the
+        region goes on there: the box the other searches are held in ends
+        with that walk. A side that was not confirmed stays so."""
+        model, q = self.model, self.model._p_idx
+        if q is None or q not in self.free:
+            return found
+        k = self.free.index(q)
+        end = self.box[k][1]
+        if end is None:
+            return found
+        share = float(self.free_coords[k].from_u(end))
+        if share > 1.0 - _LR_SHARE_FELT:
+            return found
+        kept = model.__dict__.setdefault("_lr_past_share", {})
+        if (share, self.crit) not in kept:
+            with model._at_level(self.crit):
+                kept[share, self.crit] = model._lr_share_near_the_data(share)
+        nll, others = kept[share, self.crit]
+        below = 2.0 * (nll - model._lr_reference_nll())
+        if others is None or not below < self.crit - _LR_RESOLVED:
+            return found
+        box = [*self.box[:k], (self.box[k][0], None), *self.box[k + 1 :]]
+        again = type(self)(
+            model, self.psi_of, self.free, self.crit, self.ends, box
+        )
+        again.u_hat = onp.insert(others, k, end)
+        beyond = again.run(want_lower, want_upper, seeds, None)
+        out = []
+        for side, a, b in zip((-1.0, 1.0), found, beyond, strict=True):
+            if onp.isnan(b) or not (onp.isnan(a) or side * (b - a) > 0):
+                out.append(a)
+                continue
+            out.append(b)
             if side in again.unsettled_sides:
                 self.unsettled_sides.add(side)
         return out[0], out[1]
@@ -1090,8 +1150,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     def _lr_key(self, idx: int, crit: float, direction: Any) -> tuple:
         """``LikelihoodRatioSearches._lr_key``, with whether the offset is
         kept from its corner: a profile solved with it kept is not the
-        same one (the walks' points are shared between levels)."""
+        same one (the walks' points are shared between levels). And, of the
+        limited share, whether it is walked for the region of a function,
+        without the look by the data (``_lr_share_near_the_data``)."""
         key = super()._lr_key(idx, crit, direction)
+        if idx == self._p_idx and self.__dict__.get("_lr_share_alone"):
+            key = (*key, "alone")
         return (*key, self._ends_before_corner(crit))
 
     def _lr_offset_pass(self) -> tuple[float, float] | None:
@@ -1184,12 +1248,17 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         closed edge, kept (with the offset kept from its corner it is
         another one, as ``_lr_key`` says)."""
         kept = self.__dict__.setdefault("_lr_edge_dev", {})
-        key = (idx, self.__dict__.get("_lr_offset_cap") is not None)
+        alone = bool(self.__dict__.get("_lr_share_alone"))
+        key = (idx, self.__dict__.get("_lr_offset_cap") is not None, alone)
         if key not in kept:
             nll_hat = self._lr_neg_ll(onp.asarray(self.params, dtype=float))
             edge = self._closed_edges[idx]
             with np.errstate(all="ignore"):
                 nll = self._profile_neg_ll(idx, edge)
+                above = 2.0 * (nll - nll_hat) > _LR_ON_EDGE
+                if idx == self._p_idx and above and not alone:
+                    near = self._lr_share_near_the_data(edge)[0]
+                    nll = float(onp.fmin(nll, near))
             dev = 2.0 * (nll - nll_hat)
             # A profile a hair below the estimate's is the estimate on the
             # edge, where the fit stopped short of it
@@ -1651,8 +1720,13 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     def _lr_region(self, free: list[int], crit: float) -> tuple:
         """``LikelihoodRatioSearches._lr_region``, at its level
         (``_at_level``)."""
-        with self._at_level(crit):
-            region = super()._lr_region(free, crit)
+        before = self.__dict__.get("_lr_share_alone", False)
+        self.__dict__["_lr_share_alone"] = True
+        try:
+            with self._at_level(crit):
+                region = super()._lr_region(free, crit)
+        finally:
+            self.__dict__["_lr_share_alone"] = before
         return self._within_digits(free, region)
 
     def _lr_ran_far(self) -> tuple[float, float] | None:
@@ -1723,6 +1797,78 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                     at[cast(int, self._p_idx)] = value
                 out.append(onp.array([coords[j].to_u(at[j]) for j in free]))
         return out
+
+    def _lr_share_near_the_data(
+        self, share: float
+    ) -> tuple[float, npt.NDArray | None]:
+        """The least negative log-likelihood with the limited share held at
+        ``share``, searched for from offsets by the data, of an offset fit
+        that ran far below them (``_lr_ran_far``), and the others there in
+        the search coordinates. ``nan`` and ``None`` for any other fit.
+
+        With the share nearer 1 more of the units that did not fail are late
+        ones, which a longer tail fits better: an offset near the first
+        failure. That is a minimum of its own. The searches from the fit, and
+        the walk's from its last points, stay at the far one: a LogLogistic's
+        95% upper bound on ``lfp_p`` was 0.9365, where the region reaches 1.
+        Searched from the family's members at the fit's place and spread with
+        the offset at ``_LR_SHARE_GAPS``, in the place, the spread and the
+        gap (``_RIDGES``), in which the likelihood is round: in the scale and
+        the shape a solve that ran out along the ridge did not settle."""
+        far, ridge = self._lr_ran_far(), _RIDGES.get(self.dist.name)
+        if far is None or ridge is None or self._held:
+            return onp.nan, None
+        to_size, from_size, _ = ridge
+        j, q = cast(int, self._gamma_idx), cast(int, self._p_idx)
+        hi, width = float(self._bounds[j][1]), far[1]
+        cap = self.__dict__.get("_lr_offset_cap")
+        least = -onp.inf if cap is None else onp.log((hi - cap) / width)
+        most = onp.log(max(_LR_LEVEL_GAPS[1], far[0] / width))
+        size, spread = to_size(*self.params[self._core_idx])
+        place = max(float(self.params[j]) + size, hi)
+
+        def member(v: npt.NDArray) -> npt.NDArray:
+            at = onp.array(self.params, dtype=float)
+            at[q] = share
+            at[j] = hi - width * onp.exp(v[2])
+            at[self._core_idx] = from_size(
+                place + width * v[0] - at[j], spread * onp.exp(v[1])
+            )
+            return at
+
+        def neg_ll(v: npt.NDArray) -> float:
+            if not least <= v[2] <= most:
+                return onp.inf
+            at = member(v)
+            nll = float(self._lr_neg_ll(at)) if at[j] < hi else onp.inf
+            return nll if onp.isfinite(nll) else onp.inf
+
+        best, best_v = onp.inf, None
+        with onp.errstate(all="ignore"), ignoring_warnings():
+            for gap in _LR_SHARE_GAPS:
+                v = onp.array([0.0, 0.0, onp.log(gap)])
+                # (started again where it ended: it can stop short of there)
+                for _ in range(2):
+                    found = minimize(
+                        neg_ll,
+                        v,
+                        method="Nelder-Mead",
+                        options={
+                            "xatol": 1e-8,
+                            "fatol": 1e-10,
+                            "maxiter": 2000,
+                        },
+                    )
+                    v = found.x
+                if found.fun < best:
+                    best, best_v = float(found.fun), v
+        if best_v is None:
+            return onp.nan, None
+        coords, _ = self._lr_coords()
+        at = member(best_v)
+        return best, onp.array(
+            [coords[i].to_u(at[i]) for i in range(len(at)) if i != q]
+        )
 
     def _lr_near_start(
         self, free: list[int], crit: float
@@ -1955,7 +2101,78 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             value = self._lr_side_from_edge(idx, crit, direction, key)
             cache[key] = value
             return value
-        return super()._lr_param_side(idx, crit, direction)
+        value = super()._lr_param_side(idx, crit, direction)
+        if idx == self._p_idx and toward and value < edge:
+            if not self.__dict__.get("_lr_share_alone"):
+                value = self._share_end_by_the_data(crit, key, value)
+        return value
+
+    def _share_end_by_the_data(
+        self, crit: float, key: tuple, value: float
+    ) -> float:
+        """The limited share's upper end, whose walk crossed at ``value``:
+        that, or the end further out with the offset by the data
+        (``_lr_share_near_the_data``) where that is still below ``crit``
+        there. (A share of 1 is not, ``_edge_deviance``.) Solved on that
+        profile itself: a walk that went on from there took a step to where
+        the least of the two did not settle, and gave ``nan``."""
+        q = cast(int, self._p_idx)
+        coords, _ = self._lr_coords()
+        coord: _LRCoord = coords[q]
+        nll_hat = self._lr_reference_nll()
+        points = []
+
+        def deviance(w: float) -> float:
+            share = float(coord.from_u(w))
+            nll, others = self._lr_share_near_the_data(share)
+            dev = 2.0 * (nll - nll_hat)
+            if others is not None and dev <= crit:
+                theta = onp.array(self.params, dtype=float)
+                rest = [i for i in range(len(theta)) if i != q]
+                theta[q] = share
+                theta[rest] = [
+                    coords[i].from_u(u)
+                    for i, u in zip(rest, others, strict=True)
+                ]
+                points.append(theta)
+            return dev
+
+        last = float(coord.to_u(value))
+        if not deviance(last) < crit - _LR_RESOLVED:
+            return value
+        out, step = None, _LR_SHARE_STEP
+        for _ in range(_LR_SHARE_STEPS):
+            dev = deviance(last + step)
+            if dev >= crit:
+                out = last + step
+                break
+            if dev < crit:
+                last, step = last + step, 2.0 * step
+            else:
+                step /= 4.0
+        end = onp.nan
+        if out is not None:
+            try:
+                end = brentq(
+                    lambda w: deviance(w) - crit, last, out, xtol=1e-10
+                )
+            except ValueError:
+                # (not solved on the way)
+                pass
+        self.__dict__.get("_lr_unresolved", {}).pop(key, None)
+        self.__dict__.setdefault("_lr_points", {})[key] = points
+        if onp.isnan(end):
+            # The region goes on, to where is not known
+            self.__dict__.setdefault("_lr_open", {})[key] = (
+                float(coord.from_u(last)),
+                deviance(last),
+            )
+            found = 1.0
+        else:
+            self.__dict__.get("_lr_open", {}).pop(key, None)
+            found = float(coord.from_u(end))
+        self.__dict__["_lr_sides"][key] = found
+        return found
 
     def _lr_confirm_root(
         self,
