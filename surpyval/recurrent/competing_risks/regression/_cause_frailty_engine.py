@@ -24,11 +24,11 @@ from autograd import grad as _ag_grad
 from autograd.tracer import getval
 
 from surpyval.recurrent._bounded import unconstraining_maps
-from surpyval.recurrent.joint_frailty import _minimise
+from surpyval.recurrent.joint_frailty import minimise
 from surpyval.recurrent.regression.nhpp_proportional_intensity import (
     ProportionalIntensityNHPP,
 )
-from surpyval.recurrent.shared_frailty import _THETA_ZERO
+from surpyval.recurrent.shared_frailty import THETA_ZERO
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.regression._fit_skeleton import (
     judge_search,
@@ -158,7 +158,7 @@ class CauseFrailtyLikelihood:
                 ll = ll + anp.sum(anp.dot(Z, params[coef]))
         A = self.item_exposure(params)
         theta = params[self.size - 1]
-        if not float(getval(theta)) >= _THETA_ZERO:
+        if not float(getval(theta)) >= THETA_ZERO:
             return -(ll - anp.sum(A) + 0.0 * theta)
         return -(
             ll
@@ -280,7 +280,7 @@ def maximise(
 
     null = Search(lik, units, kept, no_frailty=True)
     u0 = null.search(first)
-    res0 = _minimise(null, u0)
+    res0 = minimise(null, u0)
     if not np.isfinite(res0.fun) or res0.fun >= 1e300:
         raise ValueError(
             "The likelihood of the model without frailty could not be "
@@ -306,7 +306,7 @@ def maximise(
             u = search.search(natural)
         if not np.all(np.isfinite(u)):
             continue
-        res = _minimise(search, u)
+        res = minimise(search, u)
         if best is None or (np.isfinite(res.fun) and res.fun < best.fun):
             best, begun = res, u
     theta = 0.0

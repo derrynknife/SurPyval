@@ -507,9 +507,7 @@ with its own ``schema``.
      - ``feature_names``
    * - ``CauseSpecificFrailty``
      - ``"model": "CauseSpecificFrailty"``
-     - ``event_types``, ``baselines``, ``params``, ``held``,
-       ``n_covariates``, ``covariance``, ``item_ids``, ``item_events``,
-       ``item_exposure``
+     - ``event_types``, ``baselines``, ``params``, ``held``, ``n_covariates``, ``covariance``, ``item_ids``, ``item_events``, ``item_exposure``
      - ``feature_names``
    * - ``CauseSpecificAndersenGill``
      - ``"model": "CauseSpecificAndersenGill"``

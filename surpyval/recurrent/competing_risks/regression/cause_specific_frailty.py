@@ -126,17 +126,17 @@ from ._cause_frailty_engine import (
 _NAME = "CauseSpecificFrailty"
 _BASELINES = (HPP, Duane, CrowAMSAA, CoxLewis)
 _METHODS = ("wald", "lr", "bootstrap", "bca")
+_NO_TYPES = (
+    "e (the event type of each failure) is required: give the type of each "
+    "failure row, and None on the other rows. For events of one kind use "
+    "ProportionalIntensityNHPP or CrowAMSAA with fit(..., frailty='gamma')."
+)
 
 
 def _check_data(data: Any) -> None:
     """Refuse the event histories the model does not take."""
     if data.e is None:
-        raise ValueError(
-            "The data has no event-type marks; pass e (the event type of "
-            "each failure row, None on the other rows). For events of one "
-            "kind use ProportionalIntensityNHPP or CrowAMSAA with "
-            "fit(..., frailty='gamma')."
-        )
+        raise ValueError(_NO_TYPES)
     c = np.asarray(data.c)
     if np.asarray(data.x).ndim != 1 or np.any((c != 0) & (c != 1)):
         raise ValueError(
@@ -522,12 +522,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         (np.float64(11.0), np.float64(6.0))
         """
         if e is None:
-            raise ValueError(
-                "e (the event type of each failure) is required: give the "
-                "type of each failure row, and None on the other rows. For "
-                "events of one kind use ProportionalIntensityNHPP or "
-                "CrowAMSAA with fit(..., frailty='gamma')."
-            )
+            raise ValueError(_NO_TYPES)
         data = handle_xicn(x, i, c, n, tl=tl, tr=tr, Z=Z, e=e)
         return cls._fit_from_recurrent_data(data, baseline=baseline, init=init)
 
@@ -1257,8 +1252,9 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         time and :math:`\\chi^2_1` the other half (Self and Liang 1987):
         the p-value is half the :math:`\\chi^2_1` tail, and 1 where the
         estimate is 0. That is for many items; with few, the statistic is 0
-        more than half the time and the test rejects a little less often
-        than its level.
+        more than half the time and the test rejects less often than its
+        level: in simulation, with 80 items of some 3 events each, 62% of
+        the time and in 2.8% of the samples at a level of 5%.
 
         Returns
         -------

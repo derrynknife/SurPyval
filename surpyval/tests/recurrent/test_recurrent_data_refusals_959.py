@@ -61,7 +61,7 @@ def _outcome(call):
 
 
 def test_every_recurrent_fitter_is_checked():
-    assert len(FITTERS) == 23
+    assert len(FITTERS) == 24
 
 
 @pytest.mark.parametrize("kind", list(DATA))

@@ -82,7 +82,7 @@ def _fit(fitter, data):
 
 
 def test_every_fitter_is_covered():
-    assert len(FITTERS) == 23
+    assert len(FITTERS) == 24
 
 
 @pytest.mark.parametrize("name", FITTERS)

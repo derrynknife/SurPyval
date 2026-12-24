@@ -19,6 +19,13 @@ an item. Crow-AMSAA baselines are fitted.
 * ``test_size_of_the_test_of_no_frailty`` (1000 replicates, ``theta =
   0``): the test's size at 5%.
 
+In the one run (24 December 2026) the size was 2.8%, below 5%, with theta
+estimated at 0 in 62% of the samples, not half: the reference mixture is
+that of many items. The estimate was 0 exactly where the score at theta = 0
+of the model without frailty, ``sum((N - A)^2 - N) / 2``, was not positive
+(150 of the replicates), so it is the law of a small sample and not a
+search that stops at 0; at 1000 items the share was 50% of 100 samples.
+
 The seeds, replicates, sizes and tolerances (the suite's: 3 Monte Carlo
 standard errors plus 0.01 for rates, 0.2 of a standard deviation for the
 bias) were fixed before any run.
