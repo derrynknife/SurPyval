@@ -2,8 +2,10 @@
 likelihood-ratio bounds on random data: its reference against closed
 forms, and that a wrong bound is found and counted where it belongs."""
 
+import dataclasses
 import datetime
 import importlib.util
+import itertools
 import math
 import multiprocessing
 import sys
@@ -293,6 +295,99 @@ def test_a_truncated_gamma_whose_shape_may_be_0(lr):
         assert end.open and lr.is_right(0.0, end, 1e-5, -1)
 
 
+def test_a_truncated_regression_whose_shape_may_be_0(lr):
+    # The 95% region of these 13 units runs down to a shape of 0, where the
+    # AFT coefficient has no limit. On a grid over that one the ends on the
+    # PH coefficient came out at 1.139 and -1.669, short of 1.219 and -1.677.
+    x = [395.4, 461.6, 544.9, 124.9, 296.4, 575.4, 575.4, 349.7, 339.6]
+    x = np.array([*x, 385.3, 575.4, 575.4, 575.4])
+    c = np.array([0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1])
+    z = np.array([0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1.0])
+    tl = [153.9, 263.9, 185.6, 123.6, 201.2, 269.9, 116.0, 304.5, 168.3]
+    tl = np.array([*tl, 145.6, 313.0, 288.6, 74.4])
+    case = lr.Case("WeibullPH", "truncated", x, x, c, tl, z, 545.0, 0.1)
+    failed = c == 0
+
+    def loss(shape, coef):
+        # (with the scale at its best, and a finite limit at a shape of 0)
+        w = np.exp(coef * z + shape * np.log(tl))
+        total = (w * np.expm1(shape * np.log(x / tl)) / shape).sum()
+        out = np.log(failed.sum() / total) + (shape - 1) * np.log(x)
+        return -(out + coef * z)[failed].sum()
+
+    def best(coef):
+        found = minimize_scalar(
+            loss, bounds=(1e-9, 10), args=(coef,), method="bounded"
+        )
+        return found.fun
+
+    model = lr.fit(case)
+    least = minimize_scalar(best, bounds=(-3, 3), method="bounded")
+    assert least.fun - loss(1e-9, least.x) > -C95 / 2  # (a shape of 0 is in)
+    reference = lr.Reference(lr.Likelihood(case), lr.estimates(case, model))
+    for side in (-1, 1):
+        end = reference.end(("param", "coef_0"), C95, side)
+        known = brentq(
+            lambda v: 2 * (best(v) - least.fun) - C95,
+            least.x,
+            least.x + 9 * side,
+        )
+        assert end.value == pytest.approx(known, abs=1e-4)
+        assert not end.open
+
+
+def test_an_end_beyond_a_kink_of_an_offset_model(lr):
+    # Where the offset passes the lower end of an interval the likelihood
+    # has a kink, and the search stalled on it, at 88.2 for 83.05: a right
+    # bound was called wrong, and one at 88.2 would have passed.
+    case = lr.draw_case(910003, 28)
+    assert (case.model, case.kind) == ("Weibull offset", "interval")
+    like = lr.Likelihood(case)
+    assert like.kinked
+    reference = lr.Reference(like, lr.estimates(case, lr.fit(case)))
+    c = float(chi2.ppf(0.98, 1))
+    end = reference.end(("quantile", case.p), c, -1)
+    assert lr.is_right(83.0527, end, 200.0, -1)
+    assert not lr.is_right(88.2, end, 200.0, -1)
+    # The point is in the region, by a likelihood written out here.
+    gap, shape, place = end.q
+    offset, far = like.m - math.exp(gap), math.exp(gap) + like.w
+    beta = math.exp(shape) * far
+    alpha = far * math.exp(place * like.w / far)
+
+    def hazard(t):
+        return (np.maximum(t - offset, 0.0) / alpha) ** beta
+
+    quantile = offset + alpha * (-math.log1p(-case.p)) ** (1 / beta)
+    assert quantile == pytest.approx(end.value, rel=1e-9)
+    known = case.c == 2
+    start, stop = hazard(case.lo), hazard(case.hi)
+    inside = np.log(np.exp(-start[known]) - np.exp(-stop[known])).sum()
+    inside -= start[~known].sum()
+    assert 2 * (reference.best - inside) <= c + 1e-6
+
+
+def test_every_piece_that_joins_counts_whatever_their_order(lr):
+    class Piece:
+        top = 0.0
+
+        def __init__(self, low, high):
+            self.ends = {-1: low, 1: high}
+
+        def _end(self, target, c, side):
+            return lr.End(self.ends[side], None)
+
+    reference = object.__new__(lr.Reference)
+    reference.best = 0.0
+    reference._end = Piece(0.0, 1.0)._end
+    others = [Piece(-3.0, 0.5), Piece(0.8, 2.0), Piece(1.9, 3.0)]
+    apart = Piece(5.0, 6.0)
+    for order in itertools.permutations([*others, apart]):
+        reference._pieces = lambda order=order: list(order)
+        assert reference.end(("sf", 1.0), C95, 1).value == 3.0
+        assert reference.end(("sf", 1.0), C95, -1).value == -3.0
+
+
 def planted(lr, target, k, share, warn=None):
     """SurPyval's bounds, with one end moved by ``share`` of itself."""
 
@@ -419,6 +514,42 @@ def test_nan_and_errors(lr, one_level):
     assert len(result.trouble) == 1 and "planted" in result.trouble[0]
 
 
+def test_the_refusal_of_an_unbounded_likelihood_is_no_number(
+    lr, one_level, monkeypatch
+):
+    # The fit of these 16 truncated lives has a shape of 0.997: the
+    # likelihood has no maximum, and SurPyval refuses every bound.
+    x = [4.77, 9.68, 8.25, 7.27, 5.38, 8.04, 12.67, 5.62, 3.9, 4.64, 4.36]
+    x = np.array([*x, 3.8437, 4.1, 5.82, 6.46, 4.38])
+    tl = [3.738, 3.702, 3.729, 3.715, 3.755, 3.708, 3.730, 3.736, 3.723]
+    tl = np.array([*tl, 3.746, 3.639, 3.675, 3.649, 3.756, 3.702, 3.667])
+    case = lr.Case(
+        "Weibull offset", "truncated", x, x, np.zeros(16), tl, None, 5.0, 0.1
+    )
+    shape = lr.estimates(case, lr.fit(case))["beta"]
+    assert shape < 1
+    monkeypatch.setattr(lr.Case, "targets", lambda self: [("param", "beta")])
+    result = lr.check(case)
+    assert [f.verdict for f in result.findings] == ["no number"] * 2
+    assert "unbounded" in result.findings[0].said[0]
+    assert not lr.is_red([result])
+    assert result.ends == 2 and not result.trouble
+    # Any other error is trouble, and so is that refusal where it is wrong:
+    # with a shape above 1, or for another model.
+    like = lr.Likelihood(case)
+    text = "the likelihood of this offset fit is unbounded as the offset ..."
+
+    def right(error, model="Weibull offset", beta=0.9):
+        asked = dataclasses.replace(case, model=model)
+        return lr.refused_as_unbounded(asked, {"beta": beta}, like, error)
+
+    assert right(ValueError(text))
+    assert not right(RuntimeError(text))
+    assert not right(ValueError("this offset fit is not the maximum"))
+    assert not right(ValueError(text), beta=1.1)
+    assert not right(ValueError(text), model="Weibull")
+
+
 def test_a_bound_with_an_end_missing_names_its_call(lr, one_level):
     case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
 
@@ -496,21 +627,33 @@ def test_a_call_that_catches_everything_is_stopped(lr, one_level, monkeypatch):
 
 
 def test_the_known_limits_are_no_wider_than_written(lr):
-    offset = lr.draw_case(1, index_of(lr, "Weibull offset", "random"))
-    plain = lr.draw_case(1, index_of(lr, "Weibull", "random"))
-    truncated = lr.draw_case(1, index_of(lr, "Weibull", "truncated"))
+    def known(model, kind, got, end=100.0, going=False, name="alpha", side=1):
+        case = lr.draw_case(1, index_of(lr, model, kind))
+        word = "upper" if side > 0 else "lower"
+        target = ("sf", 2.0) if name == "sf" else ("param", name)
+        f = lr.Finding("silent", target, 0.05, word, word, got, end)
+        like = lr.Likelihood(case)
+        region = lr.End(end, None, going, like.signed(target))
+        return lr.known_limit(case, f, side, region, 50.0)
 
-    def known(case, got):
-        f = lr.Finding(
-            "silent", ("param", "alpha"), 0.05, "upper", "upper", got, 100.0
-        )
-        return lr.known_limit(case, f, 1)
-
-    assert not known(offset, 99.85)
-    assert not known(offset, 97.4)
-    assert not known(plain, 99.85)
-    assert known(truncated, 60.0)
-    assert not known(truncated, 100.15)  # past, not short
+    assert not known("Weibull offset", "random", 99.85)
+    assert not known("Weibull", "random", 99.85)
+    # With an offset, any short end of truncated data, but none past it.
+    assert known("Weibull offset", "truncated", 60.0)
+    assert not known("Weibull offset", "truncated", 100.15)
+    # Without one, only a tiny or huge number where the region has no end,
+    # for a value that is above 0.
+    assert not known("Weibull", "truncated", 60.0)
+    low = {"end": 1e-9, "going": True, "side": -1}
+    assert known("Weibull", "truncated", 0.49, **low)
+    assert not known("Weibull", "truncated", 0.51, **low)
+    assert not known("Weibull", "truncated", 0.49, **{**low, "going": False})
+    assert not known("Weibull", "random", 0.49, **low)
+    assert not known("Gumbel", "truncated", 0.49, name="mu", **low)
+    assert not known("Weibull", "truncated", 0.01, name="sf", **low)
+    high = {"end": 1e9, "going": True}
+    assert known("Weibull", "truncated", 5001.0, **high)
+    assert not known("Weibull", "truncated", 4999.0, **high)
 
 
 def test_a_seed_draws_the_same_data_and_the_printed_code_fits_it(lr):

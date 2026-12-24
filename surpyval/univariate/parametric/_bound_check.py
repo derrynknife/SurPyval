@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -54,14 +54,19 @@ from ._coverage_check import (
     check_points,
 )
 from ._function_check import (
+    KNOWN,
     LEVEL,
+    NO_DIGITS,
     OFFSETS,
     FunctionProblem,
+    Margins,
+    NotKnown,
     NotMet,
     Refit,
     _at,
     plain_problem,
     regression_problem,
+    rows_error,
 )
 
 if TYPE_CHECKING:
@@ -492,7 +497,8 @@ class _Problem:
     more, for a model whose held refit can have a second maximum, and
     ``best`` is the ``neg_ll`` of the model's own fit. ``rise`` gives the
     highest drop on the way to the first failure of a model whose offset is
-    free (:func:`_rise_before_the_first`)."""
+    free (:func:`_rise_before_the_first`). ``margins`` says when a refit's
+    likelihood is known too poorly to judge it."""
 
     estimate: float
     low: float
@@ -502,6 +508,7 @@ class _Problem:
     others: Callable[[], list] = list
     best: float = -np.inf
     rise: Callable[[], float] | None = None
+    margins: Margins = field(default_factory=Margins)
 
 
 #: The steps from the estimate to a held value a refit is followed along
@@ -666,6 +673,8 @@ def _hold_function(
     point it reached."""
     try:
         found = problem.hold(value, near)
+    except NotKnown:
+        return _Held(np.inf, message=NO_DIGITS)
     except NotMet:
         return _Held(
             np.inf,
@@ -701,7 +710,10 @@ def _nearer_a_limit(
 
 def _wider(problem: FunctionProblem, value: float, best: _Held) -> _Held:
     """The better of ``best`` and the refits started further out."""
-    wide = problem.hold_wide(value)
+    try:
+        wide = problem.hold_wide(value)
+    except NotKnown:
+        return best
     if wide is None or wide.neg_ll > best.neg_ll:
         return best
     return _held_function(wide)
@@ -1049,6 +1061,25 @@ def _regression_problem(model: Any, x: str) -> _Problem:
     lean[index] = 1.0
     ranges = [(_low(a), _high(b)) for a, b in model.parameter_bounds]
 
+    margins = Margins()
+
+    def rows_of(center: Any) -> Any:
+        return centred_copy(data, center) if centred else data
+
+    def error(center: Any, at: Any) -> float:
+        return rows_error(model.model, rows_of(center), at)
+
+    known_at_fit = error(model.center, model._eval_params()) <= KNOWN
+
+    def judged(found: Any, center: Any, at: Any) -> Any:
+        """``found``, unless the error its likelihood can hold may change
+        the verdict on it."""
+        if known_at_fit and margins.unsafe(
+            float(found.neg_ll()), error(center, at)
+        ):
+            raise ValueError(NO_DIGITS)
+        return found
+
     def fit(value: float, start: Any) -> Any:
         begin = np.array((start or model)._eval_params(), dtype=float)
         at = begin + (value - begin[index]) * lean
@@ -1059,16 +1090,20 @@ def _regression_problem(model: Any, x: str) -> _Problem:
         if nothing_free:
             # (the fit refuses to hold every parameter: the likelihood
             # there, by the fitter's own)
-            rows_at = centred_copy(data, model.center) if centred else data
-            return _Point(model.model.neg_ll(rows_at, *at))
+            rows_at = rows_of(model.center)
+            point = _Point(model.model.neg_ll(rows_at, *at))
+            return judged(point, model.center, at)
         more = {} if start is None else {"init": at}
         with covariate_columns(
             model.feature_names, Z, getattr(model, "_model_spec", None)
         ):
-            return call(Z=Z, fixed={**held, x: value}, **kwargs, **more)
+            found = call(Z=Z, fixed={**held, x: value}, **kwargs, **more)
+        return judged(found, found.center, found._eval_params())
 
     starts = (None, model) if takes_init and not nothing_free else (None,)
-    return _Problem(estimate, _low(low), _high(high), fit, starts)
+    return _Problem(
+        estimate, _low(low), _high(high), fit, starts, margins=margins
+    )
 
 
 def _is_truncated(model: Any) -> bool:
@@ -1717,6 +1752,9 @@ def bound_check(
     expected, far = _expected_drop(alpha_ci, bound)
     tol = RELATIVE * expected + ABSOLUTE
     base, model_at = _measured_from(model, problem)
+    levels = (base, base + expected / 2.0) if is_lr else (base,)
+    problem.margins.levels = levels
+    problem.margins.tol = tol / 2.0
     # A level that leaves the fit out has its region to one side of the
     # estimate, which a right bound can then be past
     holds_the_fit = 2.0 * (float(model.neg_ll()) - base) <= expected

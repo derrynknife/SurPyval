@@ -40,7 +40,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize, minimize_scalar
-from scipy.special import ndtr
+from scipy.special import lambertw, ndtr
 
 from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
@@ -102,6 +102,27 @@ _LR_LEVEL = 0.05
 #: How far below 1 the searches take the limited share.
 _LR_SHARE_HAIR = 1e-9
 
+#: The same on left-truncated data, whose likelihood is divided by the
+#: survival at the entry, ``1 - p + p S(tl)``: about what a double can hold.
+#: A share within ``_LR_SHARE_CELL`` of 1 stands there for the best share
+#: from it to 1 (``ExtendedLikelihoodRatio._lr_near_one``), which is worked
+#: out where the survival at an entry is below ``_LR_SHARE_FELT``.
+_LR_SHARE_HAIR_TRUNCATED = 2.0**-51
+_LR_SHARE_CELL = 2.0**-48
+_LR_SHARE_FELT = 1e-6
+
+#: The look for an end between a walk's last point and where a double cannot
+#: follow the profile (``ExtendedLikelihoodRatio._end_before_the_guard``):
+#: its first step, in the search coordinate, and the most of them.
+_LR_GUARD_STEP = 0.05
+_LR_GUARD_STEPS = 24
+
+#: Below this a parameter is by the smallest double, and with the log of
+#: the survival at an entry below the other the searches lose the ridge
+#: (``ExtendedLikelihoodRatio._lr_off_the_doubles``).
+_LR_LEAST = 1e-300
+_LR_LEAST_LOG_SF = -1e4
+
 #: The survival, with every unit able to fail, below which that hair can
 #: show in a bound (``ExtendedLikelihoodRatio._lr_with_whole_share``), and
 #: the least share of a bound that it is then moved by.
@@ -152,6 +173,74 @@ _RIDGES: dict[str, tuple[Callable, Callable, tuple[Callable, Callable]]] = {
         for name in ("Weibull", "LogLogistic")
     },
 }
+
+
+def _weibull_shape(alpha: float, size: float, index: float) -> float:
+    """The shape of a Weibull of scale ``alpha`` whose hazard times the time
+    is ``index`` at ``size``."""
+    log_ratio = onp.log(size / alpha)
+    return float(lambertw(index * log_ratio).real / log_ratio)
+
+
+#: For each family with a power law among its limits, which left-truncated
+#: data can allow (the law past the entry is then the limit's): for each core
+#: parameter, the direction in which it runs off there; the member with that
+#: parameter at a value whose hazard times the time is ``index`` at ``size``,
+#: the two that settle on the way; and a value further out
+#: and one nearer (``ExtendedLikelihoodRatio._lr_on_tail``).
+_TAILS: dict[str, tuple[tuple[float, Callable, Callable, Callable], ...]] = {
+    "LogNormal": (
+        (
+            -1.0,
+            lambda mu, size, index: (
+                mu,
+                onp.sqrt((onp.log(size) - mu) / index),
+            ),
+            lambda mu: mu - 15.0 * abs(mu),
+            lambda mu: mu / 16.0,
+        ),
+        (
+            1.0,
+            lambda sigma, size, index: (
+                onp.log(size) - index * sigma**2,
+                sigma,
+            ),
+            lambda sigma: 4.0 * sigma,
+            lambda sigma: 0.25 * sigma,
+        ),
+    ),
+    "Weibull": (
+        (
+            -1.0,
+            lambda alpha, size, index: (
+                alpha,
+                _weibull_shape(alpha, size, index),
+            ),
+            lambda alpha: alpha**2 if alpha < 0.1 else 0.1 * alpha,
+            lambda alpha: alpha**0.5 if alpha < 0.01 else 10.0 * alpha,
+        ),
+        (
+            -1.0,
+            lambda beta, size, index: (
+                size * onp.exp(-onp.log(index / beta) / beta),
+                beta,
+            ),
+            lambda beta: 0.25 * beta,
+            lambda beta: 4.0 * beta,
+        ),
+    ),
+}
+
+#: The way to that limit (``ExtendedLikelihoodRatio._tail_side``): the most
+#: steps out past a crossing, and back from it; the logs of the gaps to the
+#: first entry that a search starts from, in ranges of the data; the most
+#: that rounding may take of the likelihood; and how far below the critical
+#: value a crossing is solved for it to be false.
+_LR_TAIL_STEPS = 6
+_LR_TAIL_BACK = 40
+_LR_TAIL_GAPS = (-2.0, 0.0, 2.0, 5.0, 8.0)
+_LR_TAIL_LOST = 1e-4
+_LR_TAIL_BELOW = 0.01
 
 
 def _untraced(fn: Any, made: dict[int, Any]) -> Any:
@@ -325,6 +414,21 @@ class ExtendedProblem(LikelihoodProblem):
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         e = self.searches
         core, gamma, p, f0 = e._split(np.asarray(theta, dtype=float))
+        if e._lr_entries() is None:
+            return self._neg_ll_at(core, gamma, p, f0)
+        nll = e._lr_near_one(core, gamma, p)
+        lost = nll is None and e._lr_share_guarded(core, gamma, p, f0)
+        if nll is None:
+            nll = self._neg_ll_at(core, gamma, p, f0)
+        if lost or e._lr_off_the_doubles(core, gamma, p, f0, nll):
+            self._share_guarded = self.__dict__.get("_share_guarded", 0) + 1
+        return nll
+
+    def _neg_ll_at(
+        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any
+    ) -> float:
+        """The model's own negative log-likelihood."""
+        e = self.searches
         kept = self.__dict__.get("_quick")
         if kept is None or kept[0] is not e.surv_data:
             kept = (e.surv_data, _QuickLikelihood.of(e))
@@ -336,6 +440,14 @@ class ExtendedProblem(LikelihoodProblem):
         return float(
             e.dist._neg_ll_func(e.surv_data, *core, gamma, f0, p, hr=e.hr)
         )
+
+    def guard_count(self) -> int | None:
+        """How often the limited share, or a parameter that runs off to 0
+        with it, was held short of the model's own by what a double can
+        hold (``_lr_share_guarded``, ``_lr_off_the_doubles``)."""
+        if self.searches._lr_entries() is None:
+            return None
+        return self.__dict__.get("_share_guarded", 0)
 
     def declared_bounds(self) -> list[tuple[Any, Any]]:
         return self.searches._bounds
@@ -404,7 +516,7 @@ class ExtendedProblem(LikelihoodProblem):
             # a minimum is settled; it costs the deviance about 1e-9 a unit.
             # (Not where the estimate is by 1: its edge coordinate is not
             # flat there, ``_lr_edges``.)
-            out[q] = (out[q][0], 1.0 - _LR_SHARE_HAIR)
+            out[q] = (out[q][0], 1.0 - self.searches._lr_share_hair())
         return out
 
     def profile_starts(self) -> Callable[..., list] | None:
@@ -502,6 +614,9 @@ class FarFitSearch(EdgeStartSearch):
             self._along_the_offset(-1.0, first[0]),
             self._along_the_offset(1.0, first[1]),
         )
+        for side, bound in zip((-1.0, 1.0), first, strict=True):
+            if self._share_felt(bound):
+                self.unsettled_sides.add(side)
         if not onp.array_equal(self.u_hat, self._u_fit()):
             return first
         lower, upper = self._from_near_start(
@@ -511,6 +626,28 @@ class FarFitSearch(EdgeStartSearch):
             self._along_the_ridge(-1.0, lower),
             self._along_the_ridge(1.0, upper),
         )
+
+    def _share_felt(self, bound: float) -> bool:
+        """Whether ``bound`` is out where the immune share is less than a
+        double can hold beside 1 (``_lr_near_one``): the function is then
+        read at a share that is not the point's own, and the likelihood
+        region can go on."""
+        model = self.model
+        if model._lr_entries() is None or not onp.isfinite(bound):
+            return False
+        near = 1e-3 * max(1.0, abs(bound))
+        points = [u for psi, u in self.known if abs(psi - bound) <= near]
+        if not points and self.known:
+            # (a bound read off the walk of the function's profile)
+            points = [min(self.known, key=lambda k: abs(k[0] - bound))[1]]
+
+        def lost(u: npt.NDArray) -> bool:
+            core, gamma, p, _ = model._split(self.theta_of(u))
+            return p >= 1.0 - _LR_SHARE_FELT and (
+                model._lr_least_at_entry(core, gamma) < _LR_SHARE_HAIR
+            )
+
+        return bool(points) and all(lost(u) for u in points)
 
     def _from_near_start(
         self,
@@ -871,7 +1008,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             try:
                 from numdifftools import Hessian  # type: ignore
 
-                with np.errstate(all="ignore"):
+                # (numdifftools warns where all of its steps are nan, as
+                # for an f0 next to 1)
+                with np.errstate(all="ignore"), ignoring_warnings():
                     hess = onp.asarray(Hessian(nll_u)(u_hat), dtype=float)
                     cov_u = onp.linalg.inv(hess)
                     onp.linalg.cholesky(cov_u)
@@ -1043,6 +1182,195 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             kept[key] = max(float(dev), 0.0) if not onp.isnan(dev) else dev
         return kept[key]
 
+    def _lr_entries(self) -> tuple[npt.NDArray, float] | None:
+        """The entry times of the units seen from then on, with no end to
+        their window, and how many there are; ``None`` for a model with no
+        such unit or no estimated limited share, whose likelihood is not
+        divided by a survival that the share can be large against."""
+        if "_lr_entries_kept" not in self.__dict__:
+            out = None
+            if self._p_idx is not None and self._p_idx not in self._held:
+                data = self.surv_data
+                tl = onp.asarray(data.x_tl, dtype=float)
+                tr = onp.asarray(data.x_tr, dtype=float)
+                open_ = onp.isfinite(tl) & (tr == onp.inf)
+                if open_.any():
+                    n = onp.asarray(data.n_t, dtype=float)[open_]
+                    out = onp.unique(tl[open_]), float(n.sum())
+            self.__dict__["_lr_entries_kept"] = out
+        return self.__dict__["_lr_entries_kept"]
+
+    def _lr_least_near_one(self) -> float:
+        """The least that ``_lr_near_one`` is taken as: the fit's own
+        negative log-likelihood where the fit is itself out where the
+        survival at an entry is lost, else no limit. The share of such a fit
+        is not the best there, as a double holds none closer to 1. With the
+        best worked out the points about it are above it by a little (0.009
+        of deviance on a LogNormal at ``mu`` = -382), and every side was
+        read as open for that; they are as good as the fit instead."""
+        if "_lr_least_kept" not in self.__dict__:
+            least = -onp.inf
+            core, gamma, p, f0 = self._split(
+                onp.asarray(self.params, dtype=float)
+            )
+            if self._lr_least_at_entry(core, gamma) < _LR_SHARE_FELT:
+                self.__dict__["_lr_least_kept"] = least
+                # (at its own share, as exactly as the points about it are)
+                own = None
+                if 1.0 - p > _LR_SHARE_CELL:
+                    own = self._lr_near_one(core, gamma, p)
+                if own is None:
+                    own = self._lr_problem()._neg_ll_at(core, gamma, p, f0)
+                least = own
+            self.__dict__["_lr_least_kept"] = least
+        return self.__dict__["_lr_least_kept"]
+
+    def _lr_share_hair(self) -> float:
+        """How far below 1 the searches take the limited share."""
+        if self._lr_entries() is None:
+            return _LR_SHARE_HAIR
+        return _LR_SHARE_HAIR_TRUNCATED
+
+    def _lr_logs(self) -> bool:
+        """Whether ``_lr_near_one`` can work the likelihood out: not with
+        zero inflation, a hazard ratio, or an interval with no end."""
+        return (
+            self._f0_idx is None
+            and self.hr == 1
+            and bool(onp.isfinite(self.surv_data.x_ir).all())
+        )
+
+    def _lr_near_one(
+        self, core: npt.NDArray, gamma: Any, p: Any
+    ) -> float | None:
+        """The negative log-likelihood of left-truncated data at a limited
+        share ``p`` near 1, where a survival at an entry is so small that
+        ``1 - p`` is lost against it, or loses it, in a double; ``None``
+        where it is not.
+
+        From the model with every unit able to fail, which is exact however
+        small its survivals are, and ``log(q + (1 - q) S)`` for the units
+        censored and at each entry, in the log of ``q = 1 - p``. A share
+        closer to 1 than a double can step is the best of those from it to
+        1: out where ``S(tl)`` goes to 0 the best ``q`` goes with it (a
+        LogNormal's was 0.46 of an ``S(tl)`` of e^-53)."""
+        if (
+            p <= 1.0 - _LR_SHARE_FELT
+            or not self._lr_logs()
+            or not (self._lr_least_at_entry(core, gamma) < _LR_SHARE_FELT)
+        ):
+            return None
+        data, dist = self.surv_data, self.dist
+        tl = onp.asarray(data.tl_unique, dtype=float)
+        open_ = onp.isfinite(tl) & (data.tr_unique == onp.inf)
+        with onp.errstate(all="ignore"):
+            whole = float(dist._neg_ll_func(data, *core, gamma, 0.0, 1.0))
+            log_s = onp.concatenate(
+                [
+                    onp.atleast_1d(dist.log_sf(v - gamma, *core))
+                    for v in (tl[open_], onp.asarray(data.x_r, dtype=float))
+                    if v.size
+                ]
+            )
+        n = onp.r_[data.n_t_unique[open_], -onp.asarray(data.n_r, float)]
+        if not (onp.isfinite(whole) and onp.isfinite(log_s).all()):
+            return None
+        failed = float(onp.sum(data.n_o) + onp.sum(data.n_l))
+        failed += float(onp.sum(data.n_i))
+
+        def more(log_q: Any) -> Any:
+            # (what a share of 1 - q adds to it)
+            log_q = onp.asarray(log_q, dtype=float)
+            added = onp.logaddexp(log_q[..., None] - log_s, 0.0) @ n
+            return added + (failed - n.sum()) * onp.exp(log_q)
+
+        least = self._lr_least_near_one()
+        if 1.0 - p > _LR_SHARE_CELL:
+            return max(whole + float(more(onp.log(1.0 - p))), least)
+        end = float(onp.log(_LR_SHARE_CELL))
+        grid = onp.linspace(min(float(log_s.min()), end) - 10.0, end, 65)
+        at = more(grid)
+        k = int(onp.argmin(at))
+        found = minimize_scalar(
+            more,
+            bounds=(grid[max(k - 1, 0)], grid[min(k + 1, 64)]),
+            method="bounded",
+            options={"xatol": 1e-8},
+        )
+        # (0: no unit immune)
+        best = whole + min(float(found.fun), float(at[k]), 0.0)
+        return max(best, least)
+
+    def _lr_off_the_doubles(
+        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any, nll: float
+    ) -> bool:
+        """Whether a core parameter whose least value is 0 is at the
+        smallest a double holds: a Weibull's ``alpha``, which goes as
+        exp(-1 / beta) along the ridge, was held at 1e-308 there, and the
+        profile of ``beta`` crossed for that alone. (Not where what the
+        likelihood ``nll`` gains on the way dies out, as a LogLogistic's does.)
+        And whether the survival at an entry is past where the searches follow
+        the ridge: a LogNormal's ``mu`` goes as the square of its ``sigma``,
+        whose profile, level from 200 on, was read to cross at 188,000."""
+        problem = self._lr_problem()
+        for k, j in enumerate(self._core_idx):
+            if core[k] < _LR_LEAST and self._bounds[j][0] == 0:
+                # its log a third and two thirds of the way there
+                back = onp.array(core, dtype=float)
+                nlls = []
+                for share in (1 / 3, 2 / 3):
+                    back[k] = _LR_LEAST**share
+                    was = self._lr_near_one(back, gamma, p)
+                    if was is None:
+                        was = problem._neg_ll_at(back, gamma, p, f0)
+                    nlls.append(was)
+                # (a point whose own likelihood is lost says nothing here)
+                before, last = nlls[0] - nlls[1], nlls[1] - nll
+                level = not onp.isfinite(last) or last <= 1e-6
+                if not level and not (
+                    before > last and last < 1e-4 * (before / last - 1.0)
+                ):
+                    return True
+        if p <= 1.0 - _LR_SHARE_FELT:
+            return False
+        tl, _ = cast(tuple, self._lr_entries())
+        with onp.errstate(all="ignore"):
+            log_sf = self.dist.log_sf(tl - float(gamma), *core)
+        return bool(onp.min(log_sf) < _LR_LEAST_LOG_SF)
+
+    def _lr_share_guarded(
+        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any
+    ) -> bool:
+        """Whether the share ``p`` is held away from the 1 it would go to,
+        that is felt in the likelihood, and ``_lr_near_one`` cannot work
+        it out: a crossing read there is not the model's."""
+        if not 1.0 > p >= 1.0 - _LR_SHARE_CELL:
+            return False
+        n = cast(tuple, self._lr_entries())[1]
+        left = (p - f0) * self._lr_least_at_entry(core, gamma)
+        return bool(n * _LR_SHARE_CELL > 1e-3 * left)
+
+    def _lr_least_at_entry(self, core: npt.NDArray, gamma: Any) -> float:
+        """The least survival, of the units able to fail, at an entry
+        (``_lr_entries``)."""
+        tl, _ = cast(tuple, self._lr_entries())
+        with onp.errstate(all="ignore"):
+            return float(onp.min(self.dist.sf(tl - float(gamma), *core)))
+
+    def _lr_minimum_guarded(
+        self, idx: int, value: float, u: npt.NDArray | None
+    ) -> bool:
+        # (the share's own profile holds it where it is asked, not away
+        # from where it would go, ``_lr_share_guarded``; so does that of a
+        # parameter by the smallest double, ``_lr_off_the_doubles``)
+        if idx == self._p_idx or (
+            idx in self._core_idx
+            and self._bounds[idx][0] == 0
+            and value < _LR_LEAST
+        ):
+            return False
+        return super()._lr_minimum_guarded(idx, value, u)
+
     def _lr_edges(self) -> list[tuple[float | None, float | None]]:
         """The edge coordinates' scales
         (``LikelihoodRatioSearches._lr_edges``), with one for ``lfp_p``
@@ -1102,7 +1430,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             twice = self.__dict__.setdefault("_lr_walked_twice", set())
             if not (kept_near and onp.isnan(value)) or key in twice:
                 return value
-            for kept in ("_lr_sides", "_lr_open", "_lr_rejected"):
+            for kept in (
+                "_lr_sides",
+                "_lr_open",
+                "_lr_rejected",
+                "_lr_settled",
+            ):
                 self.__dict__.get(kept, {}).pop(key, None)
             twice.add(key)
             return self._lr_extended_side(idx, crit, direction)
@@ -1338,6 +1671,96 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             trace = [u for u in trace if u[k] >= floor]
         return box, seeds, trace
 
+    def _open_side(self, idx: int, crit: float, direction: Any) -> float:
+        """Side ``direction`` of parameter ``idx`` as open, with the search's
+        warning of one, from the estimate: the walk's first step was already
+        out where a double cannot follow the profile."""
+        edge = self._side_is_edge(idx, crit, direction)
+        self.__dict__.setdefault("_lr_open", {})[
+            self._lr_key(idx, crit, direction)
+        ] = float(self.params[idx]), float(self._lr_reference_deviance())
+        return edge
+
+    def _end_before_the_guard(
+        self, idx: int, crit: float, direction: Any, value: float
+    ) -> float:
+        """The open side ``value``, or the crossing between the last point
+        the walk solved and where a double cannot follow the profile
+        (``_lr_minimum_guarded``), where there is one: a long step of the
+        walk goes past both, and it stops there (a LogLogistic's 99% lower
+        bound on ``beta`` is 0.1567, and was open).
+
+        Only of a parameter whose least value is 0, and where the profile
+        is climbing to ``crit`` already: one that is level by there (a
+        Weibull's) rises next where ``alpha`` is held at the smallest
+        double, and for that alone. Nor is a crossing on such a sudden rise
+        taken."""
+        if self._bounds[idx][0] != 0:
+            return value
+        key = self._lr_key(idx, crit, direction)
+        nll_hat = self._lr_reference_nll()
+        coord = self._lr_coords()[0][idx]
+        w_hat = coord.to_u(float(self.params[idx]))
+        near = coord.to_u(self.__dict__["_lr_open"][key][0])
+        path = _LRPath()
+
+        def deviance(w: float) -> float:
+            at = coord.from_u(w)
+            before = len(path.w)
+            nll = self._profile_neg_ll(idx, at, path=path)
+            u = path.u[-1] if len(path.w) > before else None
+            if self._lr_minimum_guarded(idx, at, u):
+                return onp.nan
+            return 2.0 * (float(nll) - nll_hat)
+
+        with onp.errstate(all="ignore"), ignoring_warnings():
+            # (from the estimate, for the points to go on from)
+            for w in onp.linspace(w_hat, near, 4)[1:]:
+                if not deviance(float(w)) < crit:
+                    return value
+            step, past = _LR_GUARD_STEP, None
+            rise = deviance(near) - deviance(near - direction * step)
+            if not crit - deviance(near) <= 6.0 * rise / step:
+                return value
+            for _ in range(_LR_GUARD_STEPS):
+                w = near + direction * step
+                if past is not None:
+                    w = 0.5 * (near + past)
+                dev = deviance(w)
+                if dev >= crit:
+                    break
+                if dev < crit:
+                    near, step = w, 2.0 * step
+                else:
+                    past = w
+            else:
+                return value
+            try:
+                end = brentq(
+                    lambda v: deviance(v) - crit,
+                    near,
+                    w,
+                    xtol=1e-10,
+                    rtol=1e-10,
+                )
+            except ValueError:  # (a double cannot follow it between the two)
+                return value
+            back = [
+                deviance(end - direction * k * _LR_GUARD_STEP)
+                for k in range(3)
+            ]
+            if not (
+                abs(back[0] - crit) < _LR_RESOLVED
+                and back[0] - back[1] <= 3.0 * (back[1] - back[2])
+            ):
+                return value
+        out = float(coord.from_u(end))
+        for kept in ("_lr_open", "_lr_unresolved", "_lr_rejected"):
+            self.__dict__.get(kept, {}).pop(key, None)
+        self.__dict__["_lr_sides"][key] = out
+        self.__dict__["_lr_share_felt"].discard(key)
+        return out
+
     def _lr_extended_side(
         self, idx: int, crit: float, direction: Any
     ) -> float:
@@ -1349,7 +1772,18 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 return float(coords[idx].edge(direction))
             if self._limit_side(idx, crit, direction):
                 return self._side_is_edge(idx, crit, direction)
+            met = self.__dict__.get("_lr_guard_met", 0)
             value = super()._lr_param_side(idx, crit, direction)
+            share_felt = self.__dict__.setdefault("_lr_share_felt", set())
+            if self.__dict__.get("_lr_guard_met", 0) != met:
+                share_felt.add(self._lr_key(idx, crit, direction))
+                key = self._lr_key(idx, crit, direction)
+                if onp.isnan(value):
+                    value = self._open_side(idx, crit, direction)
+                if key in self.__dict__.get("_lr_open", {}):
+                    value = self._end_before_the_guard(
+                        idx, crit, direction, value
+                    )
             value = self._offset_to_corner(idx, crit, direction, value)
             # An open side (no crossing found, ``_lr_param_side``) is
             # settled by the limit as one not found is: the edge, exactly,
@@ -1361,8 +1795,20 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             )
             value = value if opened and onp.isnan(limited) else limited
             value = self._far_side(idx, crit, direction, value)
-            if key in self.__dict__.get("_lr_open", {}) or onp.isnan(value):
-                return self._lr_lower_side(idx, crit, direction, value)
+            settled = self.__dict__.setdefault("_lr_settled", {})
+            if key in settled:
+                # (what is left is not taken again: a side left open was
+                # walked again each time it was asked for)
+                return value
+            if (
+                key in self.__dict__.get("_lr_open", {}) or onp.isnan(value)
+            ) and key not in share_felt:
+                # (not where the share could not be followed: the lower fit
+                # is lost there as this one is)
+                value = self._lr_lower_side(idx, crit, direction, value)
+            value = self._tail_side(idx, crit, direction, value)
+            # (only now: an interrupted call leaves it to the next)
+            settled[key] = True
             return value
         key = self._lr_key(idx, crit, direction)
         cache = self.__dict__.setdefault("_lr_sides", {})
@@ -1831,6 +2277,189 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 if level is not None and level < crit - _LR_RESOLVED:
                     return self._side_is_edge(idx, crit, direction)
         return value
+
+    def _tail_side(
+        self, idx: int, crit: float, direction: Any, value: float
+    ) -> float:
+        """A side of left-truncated data along which the family runs to a
+        power law past the entry (``_TAILS``), where the profile solved
+        again on the way there (``_lr_on_tail``) is below ``crit`` at the
+        crossing ``value``: the crossing further out, or the edge of the
+        parameter's space, open, where there is none.
+
+        On that way the location moves with the square of a LogNormal's
+        sigma and the offset runs off as well. The walk's searches, from
+        beside its last points, were left behind, and it read a crossing
+        wherever one was left far enough: a sigma of 27,963 or of 3,692,
+        by the steps it took, where the region has no end (#2043)."""
+        coords, _ = self._lr_coords()
+        if not onp.isfinite(value) or value == coords[idx].edge(direction):
+            return value
+        least = self._lr_on_tail(idx, direction)
+        if least is None:
+            return value
+        further, nearer = _TAILS[self.dist.name][self._core_idx.index(idx)][2:]
+        last = value
+        if not least(value) < crit - _LR_TAIL_BELOW:
+            level = self._tail_levels(idx, direction, value, least, nearer)
+            if level is None or not least(level) < crit - _LR_TAIL_BELOW:
+                return value
+            last = level
+        key = self._lr_key(idx, crit, direction)
+        self.__dict__.get("_lr_param_checked", {}).pop(key, None)
+        # (with a share the solve is a little high far out, and could read a
+        # crossing of its own: the side is left open)
+        out = last == value and self._p_idx is None
+        for _ in range(_LR_TAIL_STEPS if out else 0):
+            ahead = further(last)
+            dev = least(ahead)
+            if dev >= crit:
+                # (what the last digits kept out of reach could take off it)
+                if not 2.0 * dev - least(ahead, 0.1 * _LR_TAIL_LOST) >= crit:
+                    break
+                coord = coords[idx]
+                root = brentq(
+                    lambda u: least(coord.from_u(u)) - crit,
+                    *sorted((coord.to_u(last), coord.to_u(ahead))),
+                    xtol=1e-9,
+                )
+                found = float(coord.from_u(root))
+                self.__dict__.setdefault("_lr_sides", {})[key] = found
+                return found
+            last = ahead
+        reached = last, least(last)
+        edge = self._side_is_edge(idx, crit, direction)
+        self.__dict__.setdefault("_lr_open", {})[key] = reached
+        return edge
+
+    def _tail_levels(
+        self,
+        idx: int,
+        direction: Any,
+        value: float,
+        least: Callable[..., float],
+        nearer: Callable[[float], float],
+    ) -> float | None:
+        """For a crossing ``value`` so far out that the likelihood lacks
+        the digits to solve it there (``_lr_on_tail``), the furthest value
+        short of it that is solved, where the profile has levelled off;
+        ``None`` where it has not, or where it is solved at ``value``."""
+
+        def settled(at: float) -> bool:
+            # (a tenth of the rounding is three times less of the way out)
+            away = least(at, 0.1 * _LR_TAIL_LOST) - least(at)
+            return bool(away < _LR_TAIL_BELOW)
+
+        # (with a share a solve that got nowhere can look settled)
+        if self._p_idx is None and settled(value):
+            return None
+        for _ in range(_LR_TAIL_BACK):
+            value = nearer(value)
+            before = nearer(value)
+            if not direction * (before - float(self.params[idx])) > 0:
+                return None
+            if settled(value):
+                # (with a share the solve is a little high out there)
+                change = abs(least(value) - least(before))
+                if self._p_idx is not None:
+                    if change < _LR_LEVEL:
+                        return value
+                else:
+                    return value if change < _LR_TAIL_BELOW else None
+        return None
+
+    def _lr_on_tail(
+        self, idx: int, direction: Any
+    ) -> Callable[..., float] | None:
+        """The profile deviance of parameter ``idx`` held at a value on its
+        way to the power law past the entry (``_TAILS``), solved over the
+        offset's gap to the first entry and the rate of failure at the
+        middle of the times, which settle there, where the likelihood has
+        its digits (rounding takes less than ``most`` of it). ``None`` for
+        a side with no such way: another family or side, a model with zero
+        inflation, a parameter held, or a row with no entry.
+
+        A limited share goes to 1 there, as the survival at the entry goes
+        to 0: what settles is the odds of an immune unit against that
+        survival, and the search is over those (the likelihood keeps them
+        where a double has no share so close to 1, ``_lr_near_one``)."""
+        tail = _TAILS.get(self.dist.name)
+        j = self._gamma_idx
+        if (
+            tail is None
+            or j is None
+            or idx not in self._core_idx
+            or self._held
+            or self._f0_idx is not None
+        ):
+            return None
+        q = self._p_idx
+        if q is not None and not (
+            self._lr_logs() and onp.all(self.surv_data.tr == onp.inf)
+        ):
+            return None
+        k = self._core_idx.index(idx)
+        sign, member = tail[k][:2]
+        data = self.surv_data
+        entry = onp.asarray(data.tl, dtype=float)
+        if direction * sign < 0 or not onp.isfinite(entry).all():
+            return None
+        x = onp.asarray(data.x, dtype=float)
+        x = x if x.ndim == 1 else x.mean(axis=1)
+        first, middle = float(entry.min()), float(onp.median(x))
+        if not middle > first:
+            return None
+        spread = float(onp.ptp(onp.append(x, first)))
+        n = onp.asarray(data.n, dtype=float)
+        failed = float(n[onp.asarray(data.c) != 1].sum())
+        rate = onp.log(max(failed, 1.0) / float(onp.sum(n * (x - entry))))
+        nll_hat = self._lr_reference_nll()
+        share: list[tuple] = [()] if q is None else [(-3.0,), (0.0,), (3.0,)]
+
+        def least(value: float, most: float = _LR_TAIL_LOST) -> float:
+            def theta(v: npt.NDArray) -> npt.NDArray:
+                out = onp.array(self.params, dtype=float)
+                out[j] = first - spread * onp.exp(v[0])
+                size = middle - out[j]
+                out[self._core_idx] = member(value, size, onp.exp(v[1]) * size)
+                if q is not None:
+                    past = self.dist.sf(first - out[j], *out[self._core_idx])
+                    out[q] = 1.0 / (1.0 + onp.exp(v[2]) * float(past))
+                return out
+
+            def lost(at: npt.NDArray) -> float:
+                log_sf = self.dist.log_sf(x - at[j], *at[self._core_idx])
+                return onp.finfo(float).eps * float(onp.sum(n * abs(log_sf)))
+
+            def deviance(v: npt.NDArray) -> float:
+                at = theta(v)
+                if not onp.isfinite(at).all():
+                    return onp.inf
+                if not lost(at) < most:
+                    return onp.inf
+                nll = float(self._lr_neg_ll(at))
+                return 2.0 * (nll - nll_hat) if onp.isfinite(nll) else onp.inf
+
+            def solve(start: Any) -> Any:
+                return minimize(
+                    deviance,
+                    start,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-5, "fatol": 1e-7},
+                )
+
+            with np.errstate(all="ignore"), ignoring_warnings():
+                starts = [
+                    onp.array([gap, rate, *odds])
+                    for gap in _LR_TAIL_GAPS
+                    for odds in share
+                ]
+                if q is not None:
+                    starts = sorted(starts, key=deviance)[:3]
+                found = min(map(solve, starts), key=lambda res: float(res.fun))
+            return float(found.fun)
+
+        return least
 
     def _past_digits(self, idx: int, direction: Any, value: float) -> bool:
         """Whether ``value``, on a side that runs off with the offset, is

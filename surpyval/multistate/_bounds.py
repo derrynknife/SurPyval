@@ -60,7 +60,7 @@ from surpyval.univariate.competing_risks.parametric._bounds import (
     joint_region,
     no_data_error,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, estimates_only
 
 
 def lr_gap(model: Any) -> tuple[str, str] | None:
@@ -424,7 +424,10 @@ def refit(model: Any, counts: npt.NDArray, drawn: npt.NDArray) -> Refit:
         )
         fitters = [fitters[h] for h in kept]
     Z = np.asarray(model._Z, dtype=float)[keep]
-    fitted = model._refit_spells(sub, Z, fitters)
+    # (not judged again for a higher peak or a limit: only a warning, held
+    # back here, would say so)
+    with estimates_only():
+        fitted = model._refit_spells(sub, Z, fitters)
     state = "no finite maximum" if not all(made) else fitted.maximum
     return Refit(fitted, state)
 
