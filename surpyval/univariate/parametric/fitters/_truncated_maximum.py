@@ -198,10 +198,10 @@ def _scaled(rows: Rows, logs: bool) -> tuple[Rows, float, float, float]:
     ends from the middle of them, that middle and spread, and the log of the
     density of an age over that of the scaled one, summed over the exact
     failures."""
-    ends = rows[:4]
+    ends = list(rows[:4])
     if logs:
         with np.errstate(divide="ignore", invalid="ignore"):
-            ends = tuple(np.where(np.isinf(v), v, np.log(v)) for v in ends)
+            ends = [np.where(np.isinf(v), v, np.log(v)) for v in ends]
     seen = np.concatenate([v[np.isfinite(v)] for v in ends])
     middle = float(np.min(seen)) / 2.0 + float(np.max(seen)) / 2.0
     wide = float(np.ptp(seen))
@@ -209,8 +209,8 @@ def _scaled(rows: Rows, logs: bool) -> tuple[Rows, float, float, float]:
     density = -float(np.sum(n[exact])) * float(np.log(wide or 1.0))
     if logs:
         density -= float(np.sum(n[exact] * ends[0][exact]))
-    ends = tuple((v - middle) / (wide or 1.0) for v in ends)
-    return Rows(*ends, n, exact), middle, wide, density
+    start, end, tl, tr = ((v - middle) / (wide or 1.0) for v in ends)
+    return Rows(start, end, tl, tr, n, exact), middle, wide, density
 
 
 #: Below this ``t`` the functions of ``_mean_from_start`` and ``_log_length``
@@ -973,10 +973,10 @@ def member_above(
             return log_likelihood_of(behind, at, places, wide / slope)
 
     # By the data: the best few on some of the rows
-    slope, place = np.meshgrid(
+    slopes, places = np.meshgrid(
         np.geomspace(0.2, 300, 12), np.linspace(-1, 1, 15)
     )
-    slope, level = slope.ravel(), (-slope * place).ravel()
+    slope, level = slopes.ravel(), (-slopes * places).ravel()
     some = np.linspace(0, len(rows.n) - 1, _FEW_ROWS).astype(int)
     few = rows if len(rows.n) <= _FEW_ROWS else rows.where(some)
     best = np.argsort(-likelihoods(few, slope, level))[:3]
