@@ -34,6 +34,8 @@ _SHAPES = (0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0)
 _FAR = 705.0
 #: The log of a lower bound that stands for 0.
 _TINY = -230.0
+#: How many times the size of the data a bound is that stands for no end.
+_HUGE = 1e6
 #: The points of a line that are looked at to see that it is in the region.
 _ON_THE_LINE = np.linspace(0.0, 1.0, 17)[1:-1]
 
@@ -53,6 +55,30 @@ class ShareStartSearch(EdgeStartSearch):
     """
 
     def run(
+        self,
+        want_lower: bool,
+        want_upper: bool,
+        seeds: list[list[npt.NDArray]],
+        trace: list[npt.NDArray] | None,
+    ) -> tuple[float, float]:
+        found = self._found(want_lower, want_upper, seeds, trace)
+        if getattr(self.model, "_p_idx", None) in self.free:
+            for side, bound in zip((-1.0, 1.0), found):
+                if self._run_off(bound):
+                    self.unsettled_sides.add(side)
+        return found
+
+    def _run_off(self, bound: float) -> bool:
+        """Whether a bound on a function's own scale (a ``Normal``'s quantile)
+        is so far from the data that it stands for no end: the search stops
+        somewhere on the way, at a number that depends on the machine."""
+        if self.ends[0] > -1e3 or not np.isfinite(bound):
+            return False
+        x = np.asarray(self.model.surv_data.x, dtype=float)
+        size = np.max(np.abs(x[np.isfinite(x)]), initial=1.0)
+        return bool(abs(bound) > _HUGE * size)
+
+    def _found(
         self,
         want_lower: bool,
         want_upper: bool,

@@ -762,3 +762,26 @@ def test_issue_2043_a_bound_too_large_to_square_is_kept(search, monkeypatch):
     assert found.settle(-1.0, answer) < answer
     # and it is said to be in doubt
     assert found.unsettled_sides == {-1.0}
+
+
+def test_issue_2043_a_quantile_that_runs_off_says_so(level_share, monkeypatch):
+    # The 99% region of 15 lives, all seen in a window, holds a Normal's
+    # quantile as low as you like: the number the search stopped at (-1.5e16
+    # on one machine, -2.9e15 on another) came with no warning.
+    searches = level_share[0]._lr_extended()
+    crit = float(chi2.ppf(0.99, 1))
+
+    def unsettled(ends, found):
+        search = ShareStartSearch(
+            searches, lambda theta: 0.0, [0, 1], crit, ends, [(None, None)] * 2
+        )
+        monkeypatch.setattr(search, "_found", lambda *args: found)
+        assert search.run(True, True, [], None) == found
+        return search.unsettled_sides
+
+    own, log = (-1e300, 1e300), (-708.0, 709.0)
+    assert unsettled(own, (-1.5e16, np.inf)) == {-1.0}
+    assert unsettled(own, (-1.5e16, 2e12)) == {-1.0, 1.0}
+    assert unsettled(own, (-250.0, 4000.0)) == set()
+    assert unsettled(own, (-np.inf, np.inf)) == set()
+    assert unsettled(log, (-60.0, 600.0)) == set()
