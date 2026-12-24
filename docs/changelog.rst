@@ -1198,6 +1198,12 @@ v0.35 (unreleased)
   (#2238),** is fitted to its maximum. The search could stay at its starting
   guess, where the likelihood does not depend on the offset, and call it
   "verified": in one example an offset of 4.83 for 5.38.
+- **Likelihood-ratio bounds of a limited-failure model on left-truncated data,
+  where the fit itself lies far out (#2043).** The lower end of `sigma` of a
+  `LogNormal`, `Normal`, `Logistic` or `Gumbel` there was 0, with a warning,
+  where there is an end: it is found now. So is the upper end of a
+  `LogNormal`'s `mu`. The upper end of a `LogLogistic`'s `beta` was too low on
+  one fit, with no warning (0.934 for 1.480).
 
 v0.34 (22 December 2026)
 ------------------------
