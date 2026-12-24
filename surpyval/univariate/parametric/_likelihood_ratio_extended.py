@@ -940,7 +940,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             try:
                 from numdifftools import Hessian  # type: ignore
 
-                with np.errstate(all="ignore"):
+                # (numdifftools warns where all of its steps are nan, as
+                # for an f0 next to 1)
+                with np.errstate(all="ignore"), ignoring_warnings():
                     hess = onp.asarray(Hessian(nll_u)(u_hat), dtype=float)
                     cov_u = onp.linalg.inv(hess)
                     onp.linalg.cholesky(cov_u)
