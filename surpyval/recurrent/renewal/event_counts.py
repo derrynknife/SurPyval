@@ -518,8 +518,9 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         are not. In simulations at ``q = 0`` with a level of 5%, one unit
         of ten gaps was called shrinking 7% to 9% of the time; units
         watched to a fixed time with about four gaps each were called
-        shrinking 2% to 3% of the time and growing 8% to 13%; and twenty
-        such units were near 5%. With few gaps, look for the two to agree.
+        shrinking 2% to 3% of the time and growing 8% to 13%; and with
+        twenty units watched for about 2.5 gaps each, each was 4% to 8%.
+        With few gaps, look for the two tests to agree.
 
         **This is about the fitted model carried forward, not the data.**
         Any real record has a finite number of events. A ``"shrinking"``

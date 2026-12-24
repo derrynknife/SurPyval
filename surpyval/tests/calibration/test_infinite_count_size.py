@@ -20,7 +20,9 @@ prototype (520 data sets a cell) it called one unit of ten gaps shrinking
 4 growing 7.9% and 13.3%. The method's docstring says so; those designs
 are not checked here.
 
-The designs, the seeds and the rule were fixed before any run.
+The designs, the seeds and the rule were fixed before any run. As it came
+out: the order test 3.8% to 5.5% over its twelve rates; the
+likelihood-ratio tests 4.3% shrinking and 6.8% growing.
 """
 
 import os

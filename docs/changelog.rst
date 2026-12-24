@@ -26,7 +26,8 @@ v0.36 (unreleased)
   gave a simulation of 1000 histories, different on every call; they now give
   the expected count to about 1e-6 (relative, above 1), for any lifetime
   distribution, with a warning if that is not reached. The change is within the
-  simulation's error, about 1 to 3% of the count with 1000 histories. A call
+  simulation's error (with 1000 histories, about 2% of a count near 1, and less
+  of a larger one). A call
   that gives ``items`` or ``random_state`` still simulates and gives the
   numbers it gave; one that relied on ``np.random.seed`` alone needs
   ``method="simulation"``. With ``q < 0`` nothing changes.
