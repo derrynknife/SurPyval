@@ -1165,12 +1165,39 @@ v0.35 (unreleased)
   is infinite where the data set no limit. A number given as a Python number
   always gets a ``numpy.float64`` back; some families gave a ``float``, or an
   array without dimensions.
+- **Bayesian fits with a limited share (``lfp``) or zero inflation (``zi``) to
+  truncated or interval-censored data keep the digits of a window far in a tail
+  (#2043).** There its likelihood had lost digits, or was infinite. It concerns
+  parameter values far from the data; ordinary fits do not change.
+- **Limited-failure and zero-inflated models (``lfp=True``, ``zi=True``) on
+  truncated data: the likelihood is no longer infinite far from the data
+  (#2043).** A likelihood-ratio bound could be much too wide, a good fit could
+  be said to have no finite maximum, and the bounds could take many times
+  longer.
+- **A vine is no longer called "verified" below its maximum with a pair at
+  independence (#2043).** Whether it was depended on the processor: in one
+  example the log-likelihood was 0.24 too low.
 - **On truncated data, a likelihood-ratio bound on a function of a regression
   that is 0 or infinite says when it is not confirmed (#2043):** where the
   likelihood was not followed far enough to show that there is no end, or where
   it lost its digits on the way. Some of these were wrong with no warning: a
   lower bound of 0 where the end is near 1e-7. The bounds themselves do not
   change.
+- **The upper likelihood-ratio bound on the ``sigma`` of a ``LogNormal`` with
+  an offset, fitted to left-truncated lives, could be a number where there is
+  none (#2043).** Where a power law fits the lives nearly as well, ``sigma``
+  can grow without end: the bound is infinite now, with a warning. On one
+  sample the 80% bound was 1.221, with no warning.
+- **The likelihood-ratio bounds of an ``Exponential`` with an offset on
+  truncated lives are exact (#2043).** Below the entry times the data say
+  nothing of the offset, so a quantile, the mean and ``gamma`` have no lower
+  end where the level reaches that far; the bound could be a number near the
+  lives, or -3e7, with no warning. They come from the region's formula now, and
+  take a fraction of a second.
+- **An Exponential with an offset, fitted to lives that are all left truncated
+  (#2238),** is fitted to its maximum. The search could stay at its starting
+  guess, where the likelihood does not depend on the offset, and call it
+  "verified": in one example an offset of 4.83 for 5.38.
 
 v0.34 (22 December 2026)
 ------------------------

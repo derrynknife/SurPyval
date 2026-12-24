@@ -435,7 +435,9 @@ def test_issue_2167_an_incidence_that_has_levelled_off_has_its_bounds():
     row = [[0.5]]
     late = 1e3
     est = float(model.cif(late, row, "wear"))
-    assert est == float(model.cif(np.inf, row, "wear"))
+    # (level, to rounding: the last bit is the processor's)
+    level = float(model.cif(np.inf, row, "wear"))
+    assert est == pytest.approx(level, rel=1e-12, abs=0)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         got = np.ravel(model.cb(late, row, "wear", on="cif", method="lr"))
