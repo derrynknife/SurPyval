@@ -69,7 +69,7 @@ def _of_the_limit(model, data):
     return 2.0 * (found.fun - model.neg_ll())
 
 
-def test_no_end_of_sigma_where_a_power_law_fits():
+def test_no_end_of_sigma_where_a_power_law_fits(monkeypatch):
     model = _fit(surv.LogNormal, FAILED_DATA)
     assert (
         _of_the_limit(model, FAILED_DATA)
@@ -78,6 +78,17 @@ def test_no_end_of_sigma_where_a_power_law_fits():
     with pytest.warns(RuntimeWarning, match="has no upper end"):
         end = model.param_cb("sigma", alpha_ci=0.05, method="lr")[1]
     assert end == np.inf  # it was 404
+
+    # and it is kept: asked again, it is not walked again
+    def walked_again(*_):
+        raise AssertionError("the side was walked again")
+
+    monkeypatch.setattr(
+        ExtendedLikelihoodRatio, "_lr_lower_side", walked_again
+    )
+    with pytest.warns(RuntimeWarning, match="has no upper end"):
+        again = model.param_cb("sigma", alpha_ci=0.05, method="lr")[1]
+    assert again == np.inf
 
 
 @pytest.mark.parametrize("alpha_ci", [0.05, 0.01])

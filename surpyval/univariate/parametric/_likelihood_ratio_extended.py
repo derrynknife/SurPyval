@@ -1781,6 +1781,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             )
             value = value if opened and onp.isnan(limited) else limited
             value = self._far_side(idx, crit, direction, value)
+            if key in self.__dict__.get("_lr_tail_open", set()):
+                return value
             if (
                 key in self.__dict__.get("_lr_open", {}) or onp.isnan(value)
             ) and key not in share_felt:
@@ -2304,6 +2306,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             last = ahead
         edge = self._side_is_edge(idx, crit, direction)
         self.__dict__.setdefault("_lr_open", {})[key] = last, least(last)
+        # (the walks are not taken again when the side is asked for again)
+        self.__dict__.setdefault("_lr_tail_open", set()).add(key)
         return edge
 
     def _tail_levels(
