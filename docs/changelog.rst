@@ -1175,8 +1175,12 @@ v0.35 (unreleased)
   be said to have no finite maximum, and the bounds could take many times
   longer.
 - **A vine is no longer called "verified" below its maximum with a pair at
-  independence (#2043).** Whether it was depended on the processor: in one
-  example the log-likelihood was 0.24 too low.
+  independence (#2043).** In 0.34 such a fit could be, in silence, and for some
+  data whether it was depended on the processor. In one example (three series,
+  60 rows) the log-likelihood was 0.24 too low, and a pair with a ``theta`` of
+  0.10 was put at independence. Nor is a fit called "unverified", with a
+  warning, at its maximum because a parameter stopped a hair from its bound, as
+  0.34 does with some vines and a few renewal models.
 - **On truncated data, a likelihood-ratio bound on a function of a regression
   that is 0 or infinite says when it is not confirmed (#2043):** where the
   likelihood was not followed far enough to show that there is no end, or where
