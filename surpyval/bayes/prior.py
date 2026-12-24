@@ -2293,6 +2293,22 @@ class BoundPriors:
                     out = out + np.asarray(f(phi), dtype=float)
         return np.where(np.isnan(out), -np.inf, out)
 
+    def cuts(self) -> npt.NDArray:
+        """The lowest and highest value of each free parameter that its
+        own prior allows (``Uniform(a, b)``: ``a`` and ``b``), on its
+        unconstrained scale, shape ``(d, 2)``; infinite where it sets
+        none inside the parameter's range."""
+        out = np.tile([-np.inf, np.inf], (self.d, 1))
+        for k, p in self.spec.single.items():
+            if isinstance(p, DistributionPrior):
+                t = self.transforms[self.names.index(k)]
+                with np.errstate(all="ignore"):
+                    ends = np.asarray(p.model.qf([0.0, 1.0]), dtype=float)
+                    inside = (ends > t.lower) & (ends < t.upper)
+                    phi = np.where(inside, t.to_phi(ends), [-np.inf, np.inf])
+                out[self.free_names.index(k)] = np.sort(phi)
+        return out
+
     def centre(self) -> npt.NDArray | None:
         """A start on the unconstrained scale from the priors' centres,
         or None where a parameter has none."""
