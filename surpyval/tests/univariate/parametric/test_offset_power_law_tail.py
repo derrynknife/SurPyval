@@ -151,10 +151,20 @@ def test_a_crossing_too_far_out_to_be_solved_is_no_end_either():
 
 
 def test_an_interrupted_call_leaves_no_false_end(monkeypatch):
-    """The walk reads a crossing at 404. A call stopped while that is being
-    checked, before the check or at its last solve, is not to leave it, or
-    an end with no warning, for the next one as settled."""
+    """A call stopped while a crossing at 404 is being checked, before the
+    check or at its last solve, is not to leave it, or an end with no
+    warning, for the next one as settled."""
     model = _fit(surv.LogNormal, FAILED_DATA)
+
+    def crossing(self, idx, crit, direction, _):
+        # (as the second walk leaves it where it reads one: whether it does
+        # depends on the machine)
+        key = self._lr_key(idx, crit, direction)
+        self._lr_open.pop(key, None)
+        self._lr_sides[key] = 404.0
+        return 404.0
+
+    monkeypatch.setattr(ExtendedLikelihoodRatio, "_lr_lower_side", crossing)
 
     def ask():
         return model.param_cb(
