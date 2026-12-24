@@ -995,7 +995,8 @@ _NAMED: tuple[Group, ...] = (
     # two-sided equal precision coverage 55 minutes, the one-sided
     # Hall-Wellner coverage 6, the critical-value cells 13 s to 2 minutes
     # each (10 Dec 2026, on four workers of a shared four-core machine,
-    # not a runner). The one-sided equal precision coverage is BY_HAND.
+    # not a runner). The one-sided equal precision coverage, by hand
+    # until #1677's speed-up, takes under a minute since #2125.
     # The bootstrap band's coverage (#1640 part 3): about 6 minutes for
     # each of its two sample sizes, estimated from 0.15 s a band.
     Group(
@@ -1009,7 +1010,7 @@ _NAMED: tuple[Group, ...] = (
             ),
             _c(
                 "test_coverage_nonparametric.py::"
-                "test_one_sided_band_coverage[hall-wellner]"
+                "test_one_sided_band_coverage"
             ),
             _c("test_coverage_nonparametric.py::test_bootstrap_band_coverage"),
         ),
@@ -1050,20 +1051,10 @@ def _holds(entry: str, test: str) -> bool:
 #: 25 minutes and 5 to 7 GB then; 383 s and 2.6 GB on one thread on 9
 #: Dec 2026, DECISIONS.md) and it fails (ill -> dead not identified),
 #: so it is kept as it was and run by hand only (DECISIONS.md, 10 Dec
-#: 2026). The design that
-#: replaces it in the release run is the ``panel-multistate-cycles`` group.
-#: The coverage of the one-sided equal precision band (#1640): each of its
-#: 500 samples finds its own range's critical value (8 to 11 evaluations
-#: of the one-sided probability, and 19 to 21 of the two-sided for the
-#: bracket), so the study took 4 h 51 min by hand (10 Dec 2026, one
-#: worker of a shared four-core machine; coverage 0.9160, passed). A job
-#: of about twice that is past GitHub's six hours. Back in a group when
-#: the speed-up of #1677 lands. A node id here is deselected from its
-#: file's group.
-BY_HAND: tuple[str, ...] = (
-    _c("test_coverage_multistate_panel_cycles.py"),
-    _c("test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]"),
-)
+#: 2026). The design that replaces it in the release run is the
+#: ``panel-multistate-cycles`` group. A node id here is deselected from
+#: its file's group.
+BY_HAND: tuple[str, ...] = (_c("test_coverage_multistate_panel_cycles.py"),)
 
 
 #: Every study not named above (14 minutes on the 0.31 release run), with

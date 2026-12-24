@@ -1682,12 +1682,14 @@ class LifeAtUsage:
         >>> model.at_usage(0.5).cb(500).round(3)
         array([0.061, 0.14 ])
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model.cb_at_usage(x, self.rate, **kwargs)
 
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> Any:
         """Confidence bounds on the life ``qf(p)``:
         ``model.quantile_cb_at_usage(p, rate, **kwargs)`` (its
         ``method``, Wald by default, among them)."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self.model.quantile_cb_at_usage(p, self.rate, **kwargs)
 
     def __repr__(self) -> str:
@@ -2156,8 +2158,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         method = check_bound_method(
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
-        warn_past_tested(alpha_ci, method)
         i = self._index(name)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             out = _equivalence_bounds.lr_param_cb(self, name, alpha_ci, bound)
             return out if bound == "two-sided" else out[0]
@@ -2431,9 +2433,9 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             method,
             ("wald", "lr", "bootstrap", "bca"),
         )
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         pb, rb, shape = _broadcast(p, rate)
         two = bound == "two-sided"
         if pb.size == 0:
@@ -2610,6 +2612,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.reading()
         "one unit of 'starts' is worth 14.2 units of 'hours'"
         """
+        check_alpha_ci(alpha_ci)
         a, b = self.clocks
         text = f"one unit of {b!r} is worth {self.k:.4g} units " f"of {a!r}"
         if self._covariance is None and self.__dict__.get("_data") is None:

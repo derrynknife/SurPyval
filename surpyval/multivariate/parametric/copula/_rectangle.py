@@ -8,7 +8,9 @@ h_k]`, each side finite or not. :func:`rectangle` gives it, by the number
 of coordinates ``k``:
 
 - one: the univariate CDF;
-- two: the bivariate CDFs of the bivariate copulas (``elliptical.py``);
+- two: the bivariate CDFs of ``elliptical.py`` (``_normal_cdf2``,
+  ``_t_cdf2``), and where the mass is below 1e-3 the slower ones of the
+  bivariate copulas, which keep a small value's relative accuracy;
 - three: the integral, over the first coordinate, of the bivariate
   rectangle of the other two given it, by tanh-sinh quadrature on the
   first coordinate's probability scale, split where the integrand bends
@@ -21,7 +23,8 @@ of coordinates ``k``:
   up to 4e-7 for the t), also for correlation matrices whose smallest
   eigenvalue is 7e-4; against a rule ten times finer it is within 4e-10
   (and 5e-6 of the probability, where that is above 1e-8) down to a
-  smallest eigenvalue of 1e-4;
+  smallest eigenvalue of 1e-4. For a t of fewer than 0.5 degrees
+  of freedom it is split at every limit's size too;
 - four or more: Genz's (1992) sequential conditioning on all but the last
   coordinate, which is in closed form at each node, integrated on a fixed
   rank-1 lattice of 65,521 points (tent transformed, so the rule is the
@@ -50,12 +53,13 @@ from typing import Any
 import numpy as onp
 import numpy.typing as npt
 from scipy.special import gammainccinv, gammaincinv, ndtr, ndtri, stdtr
-from scipy.stats import multivariate_normal
 
 from .elliptical import (
     _SMALL_CDF,
     StudentT,
+    _normal_cdf2,
     _normal_orthant,
+    _t_cdf2,
     _tanh_sinh,
 )
 
@@ -63,6 +67,11 @@ from .elliptical import (
 # 1/8 a nearly singular matrix's probability was off by up to 2e-7; with
 # 1/12 it is within 4e-10 of a rule ten times finer)
 _Z, _ZC, _W = _tanh_sinh(step=1.0 / 12.0)
+
+#: Below these degrees of freedom the three-coordinate integral of a t is
+#: split at more points. Without them it was off by up to about 1e-6 of
+#: itself at 0.45, 6e-5 at 0.3, 1% at 0.1 and 10% at 0.03.
+_SMALL_NU = 0.5
 
 # The lattice of four or more coordinates: ``_LATTICE_N`` (prime) points
 # with the generating vector below, built component by component (the
@@ -119,10 +128,13 @@ def _lower_tail(lo: Any, hi: Any) -> tuple:
     )
 
 
-def _orthant2(x: Any, y: Any, rho: float, nu: float | None) -> Any:
+def _orthant2(
+    x: Any, y: Any, rho: float, nu: float | None, refine: bool
+) -> Any:
     """``P(X <= x, Y <= y)`` for a standard bivariate normal (``nu`` is
-    ``None``) or t pair with correlation ``rho``; either may be
-    infinite."""
+    ``None``) or t pair with correlation ``rho``; either may be infinite.
+    A small value keeps its relative accuracy where ``refine``; where not,
+    it is within about 6e-16 (the t: 2e-12) absolute."""
     out = onp.zeros(onp.shape(x))
     x_top, y_top = x == onp.inf, y == onp.inf
     none = (x == -onp.inf) | (y == -onp.inf) | onp.isnan(x) | onp.isnan(y)
@@ -138,22 +150,17 @@ def _orthant2(x: Any, y: Any, rho: float, nu: float | None) -> Any:
         if rho == 0.0:
             value = ndtr(a) * ndtr(b)
         else:
-            value = onp.atleast_1d(
-                multivariate_normal.cdf(
-                    onp.column_stack([a, b]),
-                    mean=[0.0, 0.0],
-                    cov=[[1.0, rho], [rho, 1.0]],
-                    allow_singular=True,
-                )
-            ).astype(float)
+            value = _normal_cdf2(a, b, rho)
             small = value < _SMALL_CDF
-            if small.any():
+            if refine and small.any():
                 value[small] = _normal_orthant(a[small], b[small], rho)
-    else:
+    elif refine or max(onp.abs(a).max(), onp.abs(b).max()) > 1e100:
         value = onp.asarray(
             StudentT._ordered_cdf(stdtr(nu, a), stdtr(nu, b), rho, nu),
             dtype=float,
         )
+    else:
+        value = _t_cdf2(a, b, rho, nu)
     out[both] = value
     return out
 
@@ -163,10 +170,25 @@ def _rect1(lo: Any, hi: Any, nu: float | None) -> Any:
     return _cdf(v1, nu) - _cdf(v2, nu)
 
 
-def _rect2(lo: Any, hi: Any, rho: float, nu: float | None) -> Any:
+def _refining(f: Any, lo: Any, hi: Any) -> npt.NDArray:
+    """``f(lo, hi, refine)``, the mass of each row's rectangle, with the
+    orthants it is made of refined only in the rows whose mass is below
+    ``_SMALL_CDF``: a refined orthant costs ten (the t) to hundreds (the
+    normal) of plain ones, and a larger mass keeps 12 (9) digits without
+    (#1900)."""
+    out = f(lo, hi, False)
+    small = out < _SMALL_CDF
+    if small.any():
+        out[small] = f(lo[small], hi[small], True)
+    return out
+
+
+def _rect2(
+    lo: Any, hi: Any, rho: float, nu: float | None, refine: bool
+) -> Any:
     """The mass of each row's rectangle (``lo``, ``hi`` of shape ``(m,
     2)``) under a standard bivariate normal or t with correlation
-    ``rho``."""
+    ``rho`` (``refine`` as for :func:`_orthant2`)."""
     s, v1, v2 = _lower_tail(lo, hi)
     sign = s[:, 0] * s[:, 1]
     out = onp.zeros(lo.shape[0])
@@ -177,10 +199,10 @@ def _rect2(lo: Any, hi: Any, rho: float, nu: float | None) -> Any:
         r = which * rho
         a1, a2, b1, b2 = v1[rows, 0], v2[rows, 0], v1[rows, 1], v2[rows, 1]
         out[rows] = (
-            _orthant2(a1, b1, r, nu)
-            - _orthant2(a2, b1, r, nu)
-            - _orthant2(a1, b2, r, nu)
-            + _orthant2(a2, b2, r, nu)
+            _orthant2(a1, b1, r, nu, refine)
+            - _orthant2(a2, b1, r, nu, refine)
+            - _orthant2(a1, b2, r, nu, refine)
+            + _orthant2(a2, b2, r, nu, refine)
         )
     return onp.clip(out, 0.0, 1.0)
 
@@ -189,9 +211,10 @@ def _one_minus_square(r: Any) -> Any:
     return (1.0 - onp.abs(r)) * (1.0 + onp.abs(r))
 
 
-def _rect3(lo: Any, hi: Any, corr: Any, nu: float | None) -> Any:
+def _rect3(lo: Any, hi: Any, corr: Any, nu: float | None, refine: bool) -> Any:
     """Three coordinates: the first integrated on its probability scale,
-    the other two's rectangle given it in closed form."""
+    the other two's rectangle given it in closed form (``refine`` as for
+    :func:`_orthant2`)."""
     m = lo.shape[0]
     r = corr[1:, 0]
     s = onp.sqrt(_one_minus_square(r))
@@ -220,6 +243,14 @@ def _rect3(lo: Any, hi: Any, corr: Any, nu: float | None) -> Any:
             axis=1,
         )
     kinks = onp.concatenate([kinks, meet], axis=1)
+    if nu is not None and nu < _SMALL_NU:
+        # The quantiles run over many powers of ten, and the integrand
+        # bends wherever the first coordinate, of either sign, passes the
+        # size of a limit.
+        size = onp.concatenate([limits, lo0[:, None], hi0[:, None]], axis=1)
+        kinks = onp.concatenate(
+            [kinks, size, -size, onp.zeros((m, 1))], axis=1
+        )
     kinks = onp.where(onp.isfinite(kinks), kinks, lo0[:, None])
     kinks = onp.clip(kinks, lo0[:, None], hi0[:, None])
     edges = onp.sort(
@@ -250,7 +281,7 @@ def _rect3(lo: Any, hi: Any, corr: Any, nu: float | None) -> Any:
                 ).reshape(-1, 2)
                 for lim in (lo[:, 1:], hi[:, 1:])
             ]
-        mass = _rect2(inner[0], inner[1], rho_c, inner_nu)
+        mass = _rect2(inner[0], inner[1], rho_c, inner_nu, refine)
         mass = onp.nan_to_num(mass, nan=0.0).reshape(z.shape)
         total[act] += width[act] * (mass @ _W)
     return onp.clip(total, 0.0, 1.0)
@@ -458,9 +489,14 @@ def rectangle(
     if k == 1:
         out = _rect1(lo[:, 0], hi[:, 0], nu)
     elif k == 2:
-        out = _rect2(lo, hi, float(corr[0, 1]), nu)
+        rho = float(corr[0, 1])
+        out = _refining(
+            lambda a, b, refine: _rect2(a, b, rho, nu, refine), lo, hi
+        )
     elif k == 3:
-        out = _rect3(lo, hi, corr, nu)
+        out = _refining(
+            lambda a, b, refine: _rect3(a, b, corr, nu, refine), lo, hi
+        )
     else:
         out = _rect_lattice(lo, hi, corr, nu, order)
     return onp.asarray(out, dtype=float)[onp.ravel(back)]

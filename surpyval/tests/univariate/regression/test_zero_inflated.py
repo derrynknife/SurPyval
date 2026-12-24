@@ -16,6 +16,11 @@ from scipy.optimize import minimize
 from scipy.special import expit, logit
 
 import surpyval as sp
+from surpyval.tests._helpers import (
+    fresh_conformance_fit,
+    no_warnings,
+    quietly,
+)
 from surpyval.univariate.regression import ZeroInflatedFitter
 from surpyval.univariate.regression.distributional.zero_inflated import (
     _incidence_fit,
@@ -559,3 +564,132 @@ def test_issue_1602_a_time_below_zero_names_x():
     Z = np.linspace(-1.0, 1.0, 12)[:, None]
     with pytest.raises(ValueError, match="of 'x' have a time below 0"):
         sp.WeibullZeroInflated.fit(x, Z)
+
+
+# ---------------------------------------------------------------------------
+# A quantile of 0 inside the likelihood region (#2082)
+# ---------------------------------------------------------------------------
+
+ZEROS_ROW = np.array([[0.0, -1.0]])
+
+
+def _drop_with_zeros_held(model, row, p):
+    """Twice the drop in the log-likelihood with the share of zeros at
+    ``row`` held at ``p``: every row says whether its unit was a zero, so
+    that part of the likelihood is a logistic regression of its own, and
+    no other part moves."""
+    Z = np.asarray(model.data.Z, dtype=float)
+    n = np.asarray(model.data.n, dtype=float)
+    zero = np.asarray(model.data.x, dtype=float) == 0
+
+    def neg_ll(b0, b):
+        eta = b0 + Z @ b
+        return float(np.sum(n * (np.logaddexp(0, eta) - zero * eta)))
+
+    opts = {"method": "BFGS", "options": {"gtol": 1e-9}}
+    best = minimize(lambda v: neg_ll(v[0], v[1:]), np.zeros(3), **opts)
+    held = minimize(
+        lambda b: neg_ll(logit(p) - row @ b, b), best.x[1:], **opts
+    )
+    return 2 * (held.fun - best.fun)
+
+
+@pytest.mark.parametrize("latency", ["Gamma", "LogNormal", "LogLogistic"])
+def test_a_quantile_that_can_be_0_has_a_lower_bound_of_0(latency):
+    model = fresh_conformance_fit(f"{latency}ZeroInflated")
+    drop = _drop_with_zeros_held(model, ZEROS_ROW[0], 0.5)
+    assert_allclose(drop, 4.630, atol=1e-3)
+    # (one-sided at 99% allows 5.41; the median at the estimate is 5.5)
+    assert drop < stats.norm.ppf(0.99) ** 2
+    asked = {"alpha_ci": 0.01, "bound": "lower", "method": "lr"}
+    got = no_warnings(model.quantile_cb, 0.5, ZEROS_ROW, **asked)
+    np.testing.assert_array_equal(got, 0.0)
+    # (an upper bound past one half is the other side's)
+    asked = {"alpha_ci": 0.99, "bound": "upper", "method": "lr"}
+    got = quietly(model.quantile_cb, 0.5, ZEROS_ROW, **asked)
+    np.testing.assert_array_equal(got, 0.0)
+
+
+def test_the_share_of_zeros_decides_at_the_level_it_should():
+    from surpyval.univariate.regression._likelihood_ratio import lr_search
+
+    model = fresh_conformance_fit("GammaZeroInflated")
+    search = lr_search(model, reported=False)
+    rows = [ZEROS_ROW[0], *np.asarray(model.data.Z, dtype=float)[[3, 20]]]
+    for row in rows:
+        centred = np.asarray(
+            model._centred(row.reshape(1, -1), search.center), dtype=float
+        )[0]
+        for p in (0.6, 0.8):
+            assert p > model.doa_probability(row)
+            drop = _drop_with_zeros_held(model, row, p)
+            assert model._zeros_reach(search, centred, p, 1.0001 * drop)
+            assert not model._zeros_reach(search, centred, p, 0.9999 * drop)
+
+
+def test_two_sided_and_mixed_probabilities():
+    # At p = 0.5 the region holds a quantile of 0, at 0.9 it does not
+    model = fresh_conformance_fit("LogLogisticZeroInflated")
+    both = no_warnings(
+        model.quantile_cb,
+        [0.5, 0.9],
+        ZEROS_ROW,
+        alpha_ci=0.02,
+        method="lr",
+    )
+    assert both[0, 0] == 0.0 and both[1, 0] > 1.0
+    fresh = fresh_conformance_fit("LogLogisticZeroInflated")
+    for i, p in enumerate((0.5, 0.9)):
+        upper = fresh.quantile_cb(
+            p, ZEROS_ROW, alpha_ci=0.01, bound="upper", method="lr"
+        )
+        assert_allclose(both[i, 1], upper, rtol=1e-6)
+
+
+def test_2043_lr_quantile_below_the_share_failed_at_zero():
+    """The quantile is 0 at the fit, whose upper likelihood-ratio bound
+    was ``nan``. It is the time at which the likelihood, maximised with
+    ``ff(t) = p`` held, has fallen by half the chi-squared critical value:
+    by a likelihood written here."""
+    rng = np.random.default_rng(0)
+    z = rng.normal(size=120)
+    x = 10 * rng.weibull(2, 120) * np.exp(-0.3 * z)
+    x[rng.random(120) < 0.25] = 0.0
+    model = sp.WeibullZeroInflated.fit(x, z[:, None])
+    row = [[0.0]]
+    p = 0.95 * float(model.ff(0.0, row))
+    assert model.qf(p, row) == 0.0
+    lower, upper = model.quantile_cb(p, row, method="lr")
+    assert lower == 0.0 and 0.0 < upper < np.inf
+    dead = x == 0
+    t = np.where(dead, 1.0, x)
+
+    def neg_ll(log_a, log_b, g, eta, h):
+        b = np.exp(log_b)
+        H = (t / np.exp(log_a - g * z)) ** b
+        log_f0 = -np.logaddexp(0.0, -(eta + h * z))
+        log_works = -np.logaddexp(0.0, eta + h * z)
+        event = log_works + np.log(b / t) + np.log(H) - H
+        return -np.sum(np.where(dead, log_f0, event))
+
+    def held(q):
+        # (the share at Z = 0 that makes ff(upper) = p)
+        F = -np.expm1(-((upper / np.exp(q[0])) ** np.exp(q[1])))
+        f0 = (p - F) / (1 - F)
+        if not f0 > 0:
+            return 1e10
+        return neg_ll(q[0], q[1], q[2], np.log(f0 / (1 - f0)), q[3])
+
+    a, b, f0, g, h = model.params
+    best = neg_ll(np.log(a), np.log(b), g, np.log(f0 / (1 - f0)), h)
+    np.testing.assert_allclose(best, model.neg_ll(), rtol=1e-10)
+    start = [np.log(a), np.log(b), g, h]
+    tight = {"xatol": 1e-9, "fatol": 1e-11, "maxiter": 4000}
+    res = minimize(held, start, method="Nelder-Mead", options=tight)
+    np.testing.assert_allclose(
+        2 * (res.fun - best), stats.chi2.ppf(0.95, 1), rtol=1e-6
+    )
+    # far below the share the region holds no other answer than 0
+    np.testing.assert_array_equal(
+        model.quantile_cb(0.02, row, method="lr"), [0.0, 0.0]
+    )

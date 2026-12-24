@@ -69,6 +69,7 @@ from surpyval.utils.validation import (
     CB_ON,
     PARAMETRIC_NOT_BUILT,
     alpha_ci_error,
+    canonical_bound_method,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -88,6 +89,7 @@ from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
 from .probability_plotting import (
     adjust_heuristic,
+    check_heuristic,
     curve_plot_data,
     draw_probability_plot,
     probability_plot_data,
@@ -274,17 +276,18 @@ def _offset_upper(data: dict, zi: bool) -> float:
     them; capping the offset there pinned it below its maximum on
     interval inspection data and reported the bound as a verified
     maximum (#633). With ``zi`` exact zeros belong to the zero-inflation
-    mass, and a left-censoring time is met by it, so neither caps the
-    continuous part's offset. Data with no
+    mass, and a left-censoring time at or above 0 is met by it, so neither
+    caps the continuous part's offset; one below 0 is before the mass, and
+    does. Data with no
     such value (all right censored) keep the smallest value of all."""
     x = np.asarray(data["x"], dtype=float)
     c = np.asarray(data["c"])
     upper = x[:, -1] if x.ndim == 2 else x
     constrains = c != 1
     if zi:
-        # (with zero inflation a left-censoring time is met by the mass at
-        # 0 whatever the offset)
-        constrains &= ~((c == 0) & (upper == 0)) & (c != -1)
+        # (with zero inflation a left-censoring time from 0 on is met by the
+        # mass at 0 whatever the offset)
+        constrains &= ~((c == 0) & (upper == 0)) & ((c != -1) | (upper < 0))
     if np.any(constrains):
         return float(np.min(upper[constrains]))
     everything = x[x != 0] if zi else x
@@ -346,13 +349,46 @@ def _rmst_lognormal(y: float, mu: float, sigma: float) -> float:
         )
 
 
-#: The restricted means ``int_0^y S(u) du`` in closed form, by
-#: distribution name; every other distribution's is a quadrature of ``sf``.
+def _rmst_expo_weibull(
+    y: float, alpha: float, beta: float, mu: float
+) -> float:
+    """``int_0^y S(u) du`` of an ExpoWeibull, by a fixed rule."""
+    from .distributions.expo_weibull import restricted_mean
+
+    return restricted_mean(y, alpha, beta, mu) if y > 0 else 0.0
+
+
+def _rmst_beta4(
+    y: float, alpha: float, beta: float, a: float, b: float
+) -> float:
+    """``E[min(T, y)]`` of a four-parameter Beta: ``y S(y) + a F(y) + (b -
+    a) alpha / (alpha + beta) I_z(alpha + 1, beta)``, ``z`` being ``y`` on
+    the unit scale. Every term is from ``log_sf``, which holds ``b - y``:
+    near the end of the support ``z`` has rounded it away, and the terms
+    would no longer fit together."""
+    from .distributions.beta4 import Beta4
+
+    params = (alpha, beta, a, b)
+    with onp.errstate(all="ignore"):
+        log_sf = Beta4.log_sf(y, *params)
+        below = -onp.expm1(Beta4.log_sf(y, alpha + 1.0, beta, a, b))
+        return float(
+            y * onp.exp(log_sf)
+            - a * onp.expm1(log_sf)
+            + (b - a) * alpha / (alpha + beta) * below
+        )
+
+
+#: The restricted means ``int_0^y S(u) du`` in closed form (or by a rule
+#: as exact), by distribution name; every other distribution's is a
+#: quadrature of ``sf``.
 _RMST_CLOSED_FORM: dict[str, Callable[..., float]] = {
     "Exponential": _rmst_exponential,
     "Weibull": _rmst_weibull,
     "Gamma": _rmst_gamma,
     "LogNormal": _rmst_lognormal,
+    "ExpoWeibull": _rmst_expo_weibull,
+    "Beta4": _rmst_beta4,
 }
 
 
@@ -366,7 +402,8 @@ def _sf_area(
     """``int_a^b S(u) du`` of the distribution ``dist`` at the parameters
     ``core``, with ``S = 1`` below its support and 0 above it: by the
     closed form ``closed`` (``int_0^y S``) for a distribution whose
-    support starts at 0, otherwise by adaptive quadrature."""
+    support starts at 0 (or at a parameter not before ``a``, where it is
+    ``E[min(T, y)]``), otherwise by adaptive quadrature."""
     from scipy.integrate import quad
 
     if not b > a:
@@ -381,6 +418,9 @@ def _sf_area(
     if not b > a:
         return area
     core = [float(v) for v in core]
+    # (from inside the support a Beta4's is a small difference of two)
+    if onp.isnan(s0) and closed is not None:
+        s0 = 0.0 if a <= core[dist.support_param_index[0]] else s0
     if closed is not None and s0 == 0.0:
         return area + closed(b, *core) - closed(a, *core)
 
@@ -727,6 +767,43 @@ def _check_drawn_extras(extras: dict) -> None:
             )
 
 
+def _crossing_out(
+    past: Callable[[float], float], middle: float, up: bool
+) -> tuple[float, bool]:
+    """``(t, met)``: the time on one side of 0 (above it with ``up``) at
+    which ``past``, which rises on the way out, reaches 0, searched on
+    ``log |t|`` from ``middle``; 0 where it is not below 0 beside 0, and
+    infinite where it never gets there. ``met`` is whether ``past`` is 0
+    at the answer: a band can have a jump, and the side of it that is still
+    in the region is then given."""
+    from scipy.optimize import brentq
+
+    if not past(0.0 if up else float(onp.nextafter(0.0, -1.0))) < 0:
+        return 0.0, True
+    way = 1.0 if up else -1.0
+
+    def at(y: float) -> float:
+        return past(way * float(np.exp(y)))
+
+    low = high = middle
+    step = 1.0
+    if at(middle) < 0:
+        while at(high) < 0:
+            low, high, step = high, high + step, 2 * step
+            if high > _LN_MAX:
+                return way * np.inf, True
+    else:
+        while not at(low) < 0:
+            low, high, step = low - step, low, 2 * step
+            if low < _LN_TINY:
+                return 0.0, False
+    y = brentq(at, low, high, xtol=1e-8)
+    met = abs(at(y)) < 1e-6
+    if not met and not at(y) < 0:
+        y -= 1e-7
+    return way * float(np.exp(y)), met
+
+
 class Parametric(
     ParameterBoundsMixin,
     LikelihoodRatioMixin,
@@ -756,8 +833,9 @@ class Parametric(
           Hessian), or exact (a closed form);
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
-          than an ExpoWeibull, and the fit warned so (an additive hazards
-          regression reports it where the likelihood is unbounded);
+          than an ExpoWeibull, or than a BirnbaumSaunders on truncated
+          data, and the fit warned so (an additive hazards regression
+          reports it where the likelihood is unbounded);
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           reach a verified maximum; the parameters are the best point it
           found, and the fit warned so;
@@ -833,7 +911,7 @@ class Parametric(
     # The inverse Hessian of the (weighted) negative log-likelihood, the
     # distribution's block (documented under Attributes above). Never the
     # robust covariance: bounds use ``covariance()``.
-    hess_inv: npt.NDArray
+    hess_inv: npt.NDArray | None
     #: The covariance of every estimated parameter, ``covariance()``.
     _covariance: npt.NDArray | None = None
     #: Whether the model was fitted with weights ``w``: its covariance is
@@ -983,6 +1061,9 @@ class Parametric(
 
         if offset:
             out.gamma = model_dict["gamma"]
+            # (not in a dict saved by 0.34 or earlier)
+            if data is None and model_dict.get("offset_bound") is not None:
+                out._set_offset_bound(float(model_dict["offset_bound"]))
 
         if lfp:
             # Saved as "p", the proportion's name before v0.23.
@@ -1012,6 +1093,9 @@ class Parametric(
             or check_schema(model_dict) >= WEIGHTED_MODEL_SCHEMA
         ):
             out.hess_inv = dict_numbers(model_dict, "hess_inv", True)
+        else:
+            # as a fit without one has it (a Uniform's)
+            out.hess_inv = None
 
         # "cov_matrix" is the key of a dict written before v0.23.
         for key in ("covariance", "cov_matrix"):
@@ -1057,6 +1141,7 @@ class Parametric(
             out._bootstrap_refusal = str(model_dict["bootstrap_refusal"])
 
         out.params = dict_numbers(model_dict, "params")
+        out._name_params()
 
         # Dicts written before ``"maximum"`` existed keep the constructor's
         # value: "unknown" for a maximum-likelihood fit, "not applicable"
@@ -1080,6 +1165,21 @@ class Parametric(
         dist._set_support(out, offset)
 
         return out
+
+    def _name_params(self) -> None:
+        """Set each parameter by its name (``model.alpha``), as a fit
+        does. A name the model uses for something of its own (the offset
+        ``gamma``, the proportions) is left to it."""
+        for name, value in zip(self.dist.parameter_names, self.params):
+            if name not in ("gamma", "p", "lfp_p", "f0"):
+                setattr(self, name, value)
+
+    def _set_offset_bound(self, upper: float) -> None:
+        """Set the largest offset ``gamma`` the data allow, in
+        ``bounds``."""
+        bounds = list(self.bounds)
+        bounds[self.param_map["gamma"]] = (None, upper)
+        self.bounds = tuple(bounds)
 
     def to_dict(self, with_data: bool = False) -> dict:
         """
@@ -1160,6 +1260,11 @@ class Parametric(
         out["offset"] = bool(self.offset)
         if self.offset:
             out["gamma"] = to_native(self.gamma)
+            # The largest offset the data allow, which a model restored
+            # without them cannot find.
+            upper = self.bounds[self.param_map["gamma"]][1]
+            if upper is not None:
+                out["offset_bound"] = float(upper)
         else:
             out["gamma"] = 0.0
         if self.hr != 1:
@@ -1714,11 +1819,12 @@ class Parametric(
         out = type(self).from_dict(self.to_dict())
         params, slope = rescale.moved(self.params, roles, d)
         out.params = params
-        for name, value in zip(self.dist.parameter_names, params):
-            if name in self.__dict__:
-                setattr(out, name, value)
+        out._name_params()
         if self.offset:
             out.gamma = float(self.gamma) / d
+            upper = out.bounds[out.param_map["gamma"]][1]
+            if upper is not None:
+                out._set_offset_bound(float(upper) / d)
         out.dist._set_support(out, out.offset)
         if out._covariance is not None:
             out._covariance = rescale.carried(out._covariance, slope)
@@ -2097,6 +2203,7 @@ class Parametric(
         >>> check.coverage
         array([0.95, 0.9 ])
         """
+        check_alpha_ci(alpha_ci)
         from . import _coverage_check
 
         return _coverage_check.coverage_check(
@@ -2161,8 +2268,8 @@ class Parametric(
             What is bounded: ``"param"`` (:meth:`param_cb`, the default),
             ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"``
             (:meth:`cb`), ``"quantile"`` (:meth:`quantile_cb`) or
-            ``"mean"`` (:meth:`mean_cb`), as :meth:`coverage_check` takes
-            it.
+            ``"mean"`` (:meth:`mean_cb`). ``"R"`` and ``"F"`` are other
+            names of ``"sf"`` and ``"ff"``, as in :meth:`cb`.
         alpha_ci : float, optional
             The bound's significance level. Defaults to 0.05.
         bound : ('two-sided', 'lower', 'upper'), optional
@@ -2209,6 +2316,11 @@ class Parametric(
         followed there in steps and started from points around the
         estimate too, and is a verified maximum where no step along the
         parameters that keep the function at its value finds a better fit.
+        With something held the likelihood can have two maxima, so a refit
+        whose drop is too large is made again, followed there or started
+        further out, and the better kept. On truncated data and with two
+        parameters to fit, one whose drop agrees is questioned too, and
+        everywhere else that the likelihood is as high is looked at.
 
         A drop agrees within 1e-4 of the one expected (and 1e-6 beyond
         it). A bound short of its region, or past it, by 1% of its
@@ -2223,8 +2335,10 @@ class Parametric(
         or the least a function can be: an Exponential's density at a
         time has a highest value over its rate), which is not judged;
         ``"not held"``, an upper bound of 0, or a lower one with all of
-        its space below it: it cannot be held itself, so hold ``values``
-        past it, where one inside the region shows that it is short;
+        its space below it, or a quantile of 0 on the mass there of a
+        zero-inflated model with an offset: it cannot be held itself, so
+        hold ``values`` past it, where one inside the region shows that it
+        is short;
         ``"better fit"``, the held refit fits better than the model, so
         the model is not at its maximum;
         ``"not confirmed"``, the held refit reached no verified maximum.
@@ -2263,6 +2377,7 @@ class Parametric(
         >>> model.bound_check("beta", values=[4, 6]).status
         ['agrees', 'agrees', 'outside', 'outside']
         """
+        check_alpha_ci(alpha_ci)
         from . import _bound_check
 
         return _bound_check.bound_check(
@@ -2642,7 +2757,9 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
-            warn_past_tested(alpha_ci, method)
+            check_option("bound", bound, BOUNDS)
+            if name in list(self.param_map):  # (any other is refused there)
+                warn_past_tested(alpha_ci, method)
             return probability_cb(
                 self, name, alpha_ci, bound, method, n_boot, random_state
             )
@@ -2674,6 +2791,9 @@ class Parametric(
         if self._is_lr("param_cb", method, bootstrap=True):
             from ._bound_check import advice
 
+            check_option("bound", bound, BOUNDS)
+            if name != "gamma" or not self.offset:
+                self._resolve_param_name(name)  # (an unknown one is refused)
             warn_past_tested(
                 alpha_ci, "lr", lambda: advice(self, name, alpha_ci, bound)
             )
@@ -2818,6 +2938,7 @@ class Parametric(
         >>> bool(abs(contour.critical_value - 4.60517) < 1e-5)
         True
         """
+        check_alpha_ci(alpha_ci)
         from .likelihood_contour import likelihood_contour
 
         return likelihood_contour(self, alpha_ci, n_points)
@@ -2959,6 +3080,30 @@ class Parametric(
             and self.hr == 1
         )
 
+    def _fails_early(self) -> bool:
+        """Whether some units fail before 0 beside a mass ``f0`` at 0: a
+        zero-inflated model with a negative offset. For any other the
+        failure probability before 0 is 0."""
+        return bool(self.f0 != 0 and self.gamma < 0)
+
+    def _early_share(
+        self, core: Any = None, p: Any = None, f0: Any = 0
+    ) -> Any:
+        """The probability of failing before 0 of a model that
+        :meth:`_fails_early`, ``(p - f0) F_b(-gamma)`` (to the count before
+        for a discrete distribution), and 0 for any other: at the model's
+        parameters, or at ``(core, p, f0)``."""
+        if not self._fails_early():
+            return 0.0
+        if core is None:
+            core, p, f0 = self.params, self.lfp_p, self.f0
+        y = -float(self.gamma)
+        if self.dist.discrete:
+            y = float(onp.ceil(y)) - 1.0
+        if y < float(self.dist.support[0]):
+            return 0.0
+        return (p - f0) * self.dist.ff(onp.array([y]), *core)[0]
+
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
         r"""
 
@@ -3006,9 +3151,14 @@ class Parametric(
         base_sf = np.where(xg < s0, 1.0, base_sf)
         out = 1 - self.lfp_p + (self.lfp_p - self.f0) * base_sf
         if self.f0 != 0:
-            # The zero-inflation mass sits at 0, so before 0 nothing has
-            # failed yet: R = 1 there, not 1 - f0.
-            out = np.where(np.asarray(x) < 0, 1.0, out)[()]
+            # The zero-inflation mass sits at 0, so before 0 only the
+            # continuous part has failed, if its offset is below 0.
+            before = 1.0
+            if self._fails_early():
+                before = 1 - (self.lfp_p - self.f0) * np.where(
+                    xg < s0, 0.0, self.dist.ff(xg, *self.params)
+                )
+            out = np.where(np.asarray(x) < 0, before, out)[()]
         return out
 
     def ff(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -3058,7 +3208,10 @@ class Parametric(
         out = self.f0 + (self.lfp_p - self.f0) * base_ff
         if self.f0 != 0:
             # The zero-inflation mass f0 arrives at 0, not before it.
-            out = np.where(np.asarray(x) < 0, 0.0, out)[()]
+            before = 0.0
+            if self._fails_early():
+                before = (self.lfp_p - self.f0) * base_ff
+            out = np.where(np.asarray(x) < 0, before, out)[()]
         return out
 
     def df(self, x: npt.ArrayLike, continuous: bool = False) -> npt.NDArray:
@@ -3138,9 +3291,11 @@ class Parametric(
             # as sf/ff and the likelihood; (1 - f0) * p was inconsistent
             # with them for combined LFP + ZI models (#256). [()] makes a
             # scalar argument give a scalar, not a 0-d array.
-            df = np.where(x == 0, self.f0, (self.lfp_p - self.f0) * base_df)[
-                ()
-            ]
+            at_0 = self.f0
+            if self.dist.discrete and self._fails_early():
+                # (counts of the distribution's own at 0 beside the mass)
+                at_0 = at_0 + (self.lfp_p - self.f0) * base_df
+            df = np.where(x == 0, at_0, (self.lfp_p - self.f0) * base_df)[()]
         return df
 
     def hf(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -3188,7 +3343,8 @@ class Parametric(
         sf(k - 1)``, the probability of failing at ``k`` given survival to
         it). A zero-inflated model's point mass at 0 is a discrete hazard
         too: ``hf(0) = df(0) / sf(0-) = f0``, the probability of failing at
-        0 given survival to it; ``Hf`` jumps there by ``-log(1 - f0)``.
+        0 given survival to it; ``Hf`` jumps there by ``-log(1 - f0)``. (With a
+        negative offset ``sf(0-)`` is below 1, and the hazard above ``f0``.)
         """
         refuse_time_values(x, "x")
         x = _query_array(x)
@@ -3226,7 +3382,8 @@ class Parametric(
                 # on survival to just before 0 (which is 1), as a discrete
                 # distribution's: f0 / sf(0-) = f0. df / sf(0) was the odds
                 # f0 / (1 - f0) (#728).
-                out = np.where(np.asarray(x) == 0, self.f0, out)
+                at_0 = self.f0 / (1.0 - self._early_share())
+                out = np.where(np.asarray(x) == 0, at_0, out)
             return np.asarray(out)[()]
 
     def Hf(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -3254,7 +3411,8 @@ class Parametric(
         Notes
         -----
         It is ``-log sf(x)``. A zero-inflated model's is ``-log(1 - f0) +
-        H(x)`` from 0 on (its survival is ``(1 - f0) R(x)``), so it stays
+        H(x)`` from 0 on (its survival is ``(1 - f0) R(x)``; before 0, which
+        only a negative offset reaches, the mass has not arrived), so it stays
         finite far in the tail, where ``sf`` underflows to 0 (#710). A
         limited failure population's is ``-log(1 - ff(x))`` where ``ff`` is
         below 1/2, accurate where ``ff`` is tiny and ``sf`` rounds to 1
@@ -3293,7 +3451,13 @@ class Parametric(
             with np.errstate(invalid="ignore"):
                 H = self.dist.Hf(np.where(below, s0 + 1e-10, xg), *self.params)
             H = np.where(below, 0.0, H)
-            out = np.where(np.asarray(x) < 0, 0.0, -np.log1p(-self.f0) + H)
+            before = 0.0
+            if self._fails_early():
+                # (only the continuous part has failed)
+                F = self.dist.ff(np.where(below, s0 + 1e-10, xg), *self.params)
+                F = np.where(below, 0.0, F)
+                before = 0.0 - np.log1p(-(1 - self.f0) * F)
+            out = np.where(np.asarray(x) < 0, before, -np.log1p(-self.f0) + H)
             return out[()]
         else:
             # A limited failure population: -log(1 - ff) from the failure
@@ -3346,7 +3510,10 @@ class Parametric(
         above ``lfp_p`` is infinite (that proportion of the population never
         fails). For a zero-inflated model the mass ``f0`` sits at 0 (not at
         the offset),
-        so quantiles at or below ``f0`` return 0. A probability outside
+        so quantiles at or below ``f0`` return 0. With a negative offset
+        some fail before 0, the share ``ff(0-) = (lfp_p - f0) F(-gamma)``:
+        their quantiles are below 0, and those from there to ``ff(0-) +
+        f0`` are 0. A probability outside
         [0, 1] gives NaN, as scipy's ``ppf`` does, with a warning (it is
         most often a percentage given for a probability: ``qf(10)`` for
         the B10 life, which is ``qf(0.1)``); NaN gives NaN.
@@ -3367,7 +3534,7 @@ class Parametric(
         u = onp.atleast_1d(u)
         formula = _unchecked_qf(self.dist)
         f0, lfp_p = self.f0, self.lfp_p
-        if formula is None:
+        if formula is None or self._fails_early():
             return self._qf_checked(p)
         span = unit_interval_range(u)
         if span is None or not f0 < lfp_p:
@@ -3438,7 +3605,10 @@ class Parametric(
         #   f0 < u < p -> gamma + F0^{-1}((u - f0) / (p - f0))
         #   u >= p     -> beyond the attainable proportion (cure), so infinite
         with np.errstate(divide="ignore", invalid="ignore"):
-            base = (u - self.f0) / (self.lfp_p - self.f0)
+            early = self._early_share()
+            # (before the mass at 0 for a model that fails before it)
+            behind = np.where(u < early, 0.0, self.f0)
+            base = (u - behind) / (self.lfp_p - self.f0)
             base = np.clip(base, 0.0, 1.0)
             # base == 1 (the u >= p region) makes the base quantile diverge;
             # it is overwritten with inf just below, so silence it here.
@@ -3450,7 +3620,7 @@ class Parametric(
         # -inf; it was 0). A discrete one keeps 0 (Poisson's own qf(0) is
         # scipy's -1).
         at_zero = (self.f0 > 0) or getattr(self.dist, "discrete", False)
-        q = np.where(at_zero & (u <= self.f0), 0.0, q)
+        q = np.where(at_zero & (u >= early) & (u <= early + self.f0), 0.0, q)
         # Only with a cure fraction: otherwise qf(1) is the end of the
         # support (a Uniform's upper bound; it was inf).
         q = np.where((self.lfp_p < 1) & (u >= self.lfp_p), np.inf, q)
@@ -3497,8 +3667,8 @@ class Parametric(
         support. ``isf`` takes ``s`` itself, so ``isf(sf(t))`` gives back
         ``t`` there. A limited failure population's survival never falls
         below ``1 - p``: ``isf`` is ``inf`` at or below it. A
-        zero-inflated model's ``isf`` is 0 at or above ``1 - f0``, where
-        its ``qf`` is 0. A probability outside [0, 1] gives NaN, with a
+        zero-inflated model's ``isf`` is 0 at or above ``1 - f0`` (wherever
+        its ``qf`` is 0). A probability outside [0, 1] gives NaN, with a
         warning.
         """
         if self.hr != 1:
@@ -3514,7 +3684,9 @@ class Parametric(
         bad = warn_outside_unit_interval(u)
         never = 1.0 - self.lfp_p
         # sf = 1 - p + (p - f0) R(x - gamma) from 0 on
-        base = (u - never) / (self.lfp_p - self.f0)
+        early = self._early_share()
+        ahead = never + np.where(u > 1.0 - early, self.f0, 0.0)
+        base = (u - ahead) / (self.lfp_p - self.f0)
         inside = ~bad & (base > 0) & (base < 1)
         with np.errstate(divide="ignore", invalid="ignore"):
             q = self.gamma + self.dist.isf(
@@ -3523,7 +3695,11 @@ class Parametric(
         q = np.where(~bad & (base <= 0), np.inf, q)
         at_zero = (self.f0 > 0) or getattr(self.dist, "discrete", False)
         if at_zero:
-            q = np.where(~bad & (u >= 1.0 - self.f0), 0.0, q)
+            at_0 = (u >= 1.0 - self.f0 - early) & (u <= 1.0 - early)
+            q = np.where(~bad & at_0, 0.0, q)
+            if early > 0:
+                start = self.gamma + float(self.dist.support[0])
+                q = np.where(~bad & (u >= 1.0), start, q)
         else:
             q = np.where(
                 ~bad & (base >= 1),
@@ -3722,7 +3898,6 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         # (the name is checked whether or not any bound is searched for)
         self._is_lr("cs_cb", method, bootstrap=True)
-        warn_past_tested(alpha_ci, method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3733,6 +3908,7 @@ class Parametric(
                 "cs_cb: a window x must be at or above 0 (the time after "
                 f"given); got {xs[xs < 0].tolist()}."
             )
+        warn_past_tested(alpha_ci, method)
         if self._is_exact("cs_cb", method, bootstrap=True):
             from . import _exact
 
@@ -3860,6 +4036,15 @@ class Parametric(
             scale,
             lambda limit: limit._cs_plain_fns(xs, gs),
         )
+        if extended is not None:
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                "cs",
+                lambda m: np.asarray(m.sf(xs + gs)) < 0.05,
+                lambda m, at, a, side: m._cs_cb_lr(xs[at], gs[at], a, side),
+            )
         return np.reshape(out, (len(fns), -1))
 
     def _cs_plain_fns(
@@ -3875,10 +4060,12 @@ class Parametric(
                 return 0.0
             return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
 
-        return [
-            lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
-            for a, g in zip(xs, gs)
-        ]
+        return self._lr_off_the_edge(
+            [
+                lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
+                for a, g in zip(xs, gs)
+            ]
+        )
 
     @positional_option(
         "a",
@@ -4565,6 +4752,7 @@ class Parametric(
         if self._is_lr("cb", method, bootstrap=True):
             from ._bound_check import function_advice
 
+            check_option("on", on, CB_ON)
             warn_past_tested(
                 alpha_ci,
                 "lr",
@@ -4960,7 +5148,8 @@ class Parametric(
         ``mrl(0)`` of a lifetime is its :meth:`mean`, and before the
         support starts ``mrl(x) = mean() - x``: no time has been used up.
         It is the distribution's own (``dist.mrl``): in closed form for the
-        Exponential (constant) and the Weibull, and otherwise the integral
+        Exponential (constant), the Weibull and the LogLogistic, and
+        otherwise the integral
         of the conditional survival, finite far in the tail where
         ``sf(x)`` underflows. A zero-inflated model's mass at 0 is behind
         any unit that has survived past 0, and an offset shifts the
@@ -5009,9 +5198,26 @@ class Parametric(
             np.asarray(self.dist.mrl(t - self.gamma, *self.params), float)
         )
         if self.f0 > 0:
-            # Before 0, the mass at 0 is still ahead: S(x) = 1.
-            out = np.where(t < 0, self.mean() - t, out)
+            # Before 0, the mass at 0 is still ahead
+            before = self._mrl_before_0(t, out, self.params, self.f0)
+            out = np.where(t < 0, before, out)
         return out
+
+    def _mrl_before_0(self, t: Any, own: Any, core: Any, f0: Any) -> Any:
+        """The mean residual life at ages ``t`` below 0 of a zero-inflated
+        model with no limited failure population: ``E[T] - t`` where none
+        has failed yet, and with a negative offset ``E[T; T > t] / R(t) -
+        t``, ``own`` being the distribution's own mean residual life at
+        ``t - gamma``."""
+        if not self._fails_early():
+            return (1.0 - f0) * (self.dist.mean(*core) + self.gamma) - t
+        s0 = float(self.dist.support[0])
+        xg = t - self.gamma
+        F = np.where(
+            xg < s0, 0.0, self.dist.ff(np.where(xg < s0, s0, xg), *core)
+        )
+        alive = 1.0 - (1.0 - f0) * F
+        return (1.0 - f0) * (1.0 - F) * (own + t) / alive - t
 
     @keeps_query_shape
     def mrl_cb(
@@ -5138,8 +5344,8 @@ class Parametric(
                         )
                     )
                     if f0 > 0:
-                        mean = (p - f0) * (self.dist.mean(*core) + self.gamma)
-                        out = np.where(t_ok < 0, mean - t_ok, out)
+                        before = self._mrl_before_0(t_ok, out, core, f0)
+                        out = np.where(t_ok < 0, before, out)
                     return out
 
                 with np.errstate(all="ignore"):
@@ -5504,8 +5710,10 @@ class Parametric(
         functions of every fitted parameter (``ExtendedLikelihoodRatio``),
         the model's own: a quantile can then be 0 (below ``f0``) or
         infinite (above ``lfp_p``), and its bound is that edge where the
-        region reaches it. An offset model's quantile and mean are bounded
-        on their own scale (the offset moves the support's start). The
+        region reaches it (and past 0, where some fail before the mass
+        there: ``_lr_past_the_mass``). An offset model's quantile and mean
+        are bounded on their own scale (the offset moves the support's
+        start). The
         mean and the mean residual life of a limited-failure model are
         infinite wherever ``lfp_p < 1``, so with ``lfp_p`` estimated (at 1:
         the callers return ``inf`` below it) their upper bound is
@@ -5524,11 +5732,11 @@ class Parametric(
             # The same functions of a limit of the family (a plain model)
             return limit._lr_plain_fns(kind, args)
 
+        own = self._lr_closed_form(kind, args, alpha_ci, bound)
+        if own is not None:
+            return own
         fns: list[Callable[..., Any]]
         if extended is None:
-            own = self._lr_closed_form(kind, args, alpha_ci, bound)
-            if own is not None:
-                return own
             fns = self._lr_plain_fns(kind, args)
             out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
@@ -5596,14 +5804,91 @@ class Parametric(
         out = extended._summary_cb_lr(
             fns, alpha_ci, bound, kind, scale, limit_fns
         )
+        if kind == "qf":
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                kind,
+                lambda m: np.asarray(args, dtype=float) > 0.95,
+                lambda m, at, a, side: m._lr_summary(
+                    kind, np.asarray(args, dtype=float)[at], a, side
+                ),
+            )
+            if self.zi and self.offset:
+                # (asked of the region, not of the fit: an offset fitted
+                # above 0 has some below it there)
+                out = self._lr_past_the_mass(out, args, alpha_ci, bound)
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
+
+    def _lr_past_the_mass(
+        self, out: npt.NDArray, probs: Any, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The likelihood-ratio bounds ``out`` on the quantiles at
+        ``probs`` of a model that can fail before 0 beside its mass there
+        (an offset and zero inflation), with the ends that stopped at 0
+        taken past it where the region goes past it.
+
+        The quantile is 0 all over the mass, so the search has nothing to
+        follow from there. The band on ``ff`` says where it goes: the
+        greatest quantile is above 0 where the least ``ff(0)`` is below
+        ``p``, and it is then the time at which the least ``ff`` reaches
+        ``p``; the least quantile is below 0 where the greatest ``ff``
+        just before 0 is above ``p``, and so on."""
+        from surpyval._likelihood_ratio.check import warn_unsettled
+
+        x = np.abs(onp.ravel(np.asarray(self.data["x"], dtype=float)))
+        x = x[np.isfinite(x) & (x > 0)]
+        middle = float(np.log(np.median(x))) if x.size else 0.0
+        ends = onp.array(out, dtype=float)
+        rows = ends.reshape(len(ends), -1)
+        signs = {"two-sided": (-1, 1), "lower": (-1,)}.get(bound, (1,))
+        side = {"upper": "lower", "lower": "upper"}.get(bound, bound)
+        unsure = []
+        for i, k in zip(*onp.nonzero(rows == 0.0)):
+            p, up = float(probs[i]), signs[k] > 0
+
+            def past(t: float, p: float = p, up: bool = up) -> float:
+                """How far ``p`` is past the band at ``t``, from 0 out:
+                below 0 while the quantile can be further out."""
+                band = onp.ravel(self._cb_lr([t], "ff", alpha_ci, side))
+                return float(band[0] - p if up else p - band[-1])
+
+            with collecting_warnings() as said:
+                found, met = _crossing_out(past, middle, up)
+            rows[i, k] = found
+            if said or not met:
+                unsure.append(p)
+        if unsure:
+            warn_unsettled(
+                f"on qf at p = {sorted(set(unsure))}",
+                alpha_ci,
+                bound,
+                self._lr_instead(),
+            )
+        return ends
 
     def _lr_plain_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
         """``_lr_summary``'s functions of the core parameters of a model
         with no extra parameters: the quantiles ``qf(args)``, the mean
         (``args`` ``[None]``), the restricted means or the mean residual
         lives at ``args`` (``kind``)."""
+        return self._lr_off_the_edge(self._lr_fitted_fns(kind, args))
+
+    def _lr_off_the_edge(self, fns: list) -> list[Callable[..., Any]]:
+        """Functions of the core parameters for a likelihood-ratio search,
+        which can reach one the distribution's functions refuse (a
+        Hypoexponential's rate rounded to 0 or infinity): there, at the
+        nearest they take (``dist._lr_off_the_edge``)."""
+        inside = getattr(self.dist, "_lr_off_the_edge", None)
+        if inside is None:
+            return fns
+        return [lambda theta, f=f: f(inside(tuple(theta))) for f in fns]
+
+    def _lr_fitted_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
+        """:meth:`_lr_plain_fns`' functions, as the distribution gives
+        them."""
         if kind == "qf":
             return [
                 lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]
@@ -5765,7 +6050,14 @@ class Parametric(
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
         elif bootstrap:
             offered += ("bootstrap", "bca")
-        if _exact.offers(self):
+        asked = canonical_bound_method(method, (*offered, "exact"))
+        if _exact.offers(self) and (
+            # (asked for where it is not built, or the data do not allow
+            # it, it is refused with why)
+            asked == "exact"
+            or _exact.built_for(self, name)
+            and (asked in offered or _exact.data_allow(self))
+        ):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
@@ -6047,11 +6339,13 @@ class Parametric(
         distribution on the whole line, or one whose support ends are
         parameters). Returns ``(to_psi, from_psi, slope, ends)``: the
         transform, its inverse, its derivative and the ends of its range.
-        ``zero_floor`` puts ``lo`` at 0 (the mean of a zero-inflated
-        model, whose mass at 0 is below any offset).
+        ``zero_floor`` puts ``lo`` at 0, or a negative offset (the mean of
+        a zero-inflated model, whose mass at 0 is below any other).
         """
         s0, s1 = (float(v) for v in getattr(self.dist, "support", (0, 0)))
-        lo = 0.0 if zero_floor else s0 + self.gamma
+        lo = s0 + self.gamma
+        if zero_floor:
+            lo = min(0.0, lo)
         hi = s1 + self.gamma
         if np.isfinite(lo) and np.isfinite(hi):
             width = hi - lo
@@ -6143,6 +6437,8 @@ class Parametric(
         # density to divide by and nothing to warn about (#663).
         mass = _hr.zero_mass(self) if self.hr != 1 else f0
         at_zero = (np.asarray(p, dtype=float) <= mass) & bool(self.zi)
+        if self._fails_early():
+            at_zero = t == 0
         var = np.where(finite & ~at_zero, var, 0.0)
         out = self._summary_wald(
             t, var, self._summary_scale(), alpha_ci, bound, "qf"
@@ -6197,6 +6493,9 @@ class Parametric(
                 # follow-up's likelihood-ratio limit is far above it)
                 if onp.any(onp.asarray(p) > top):
                     reach = at_hr(self._lfp_upper_lr(tail))
+            if kind == "zero" and self._fails_early():
+                shares.extend(self._shares_at_0(alpha_ci, bound))
+                continue
             shares.append(Share(kind, at_hr(v), limits[0], top, reach))
         warn_quantile_at_share(
             p,
@@ -6207,6 +6506,22 @@ class Parametric(
             self._share_bound_instead,
             "" if self.hr == 1 else f" (at the hazard ratio {self.hr:g})",
         )
+
+    def _shares_at_0(self, alpha_ci: float, bound: str) -> list[Share]:
+        """The two edges of the mass at 0 of a model that fails before it
+        too: the shares failed by just before 0 and by 0, with their Wald
+        limits. Between them the quantile is 0."""
+        side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        out = []
+        for x in (float(onp.nextafter(0.0, -1.0)), 0.0):
+            with ignoring_warnings():
+                ends = onp.ravel(
+                    self.cb(x, on="ff", alpha_ci=alpha_ci, bound=side)
+                )
+            low = None if side == "upper" else float(ends[0])
+            high = None if side == "lower" else float(ends[-1])
+            out.append(Share("zero", float(self.ff(x)), low, high, None))
+        return out
 
     def _lfp_upper_lr(self, tail: float) -> float:
         """The one-sided likelihood-ratio upper limit of ``lfp_p`` at
@@ -6226,16 +6541,31 @@ class Parametric(
     def _share_bound_instead(self) -> str | None:
         """The ``quantile_cb`` this fit offers which follows the error of
         ``lfp_p`` and ``f0``: the likelihood-ratio bound, else the
-        bootstrap, else none (a model without its data)."""
+        bootstrap, else none (a model without its data). An offset fit
+        whose likelihood still rises towards the first failure is refused
+        the first, and its refits by the second have no maximum either, so
+        there the offset is to be fixed."""
         from surpyval._bootstrap import offered_alternative
 
         def check(method: str) -> None:
             self._refuse_weighted_method(method, bootstrap=True)
             self._bound_kind("quantile_cb", method, bootstrap=True)
 
-        use = offered_alternative(check, ("lr",)) or offered_alternative(
-            check, ("bootstrap",)
-        )
+        use = offered_alternative(check, ("lr",))
+        if use:
+            try:
+                # (the set-up's own warnings are not this bound's)
+                with ignoring_warnings():
+                    self._lr_extended()
+            except ValueError:
+                return (
+                    "The likelihood of this fit still rises as the offset "
+                    "nears the first failure, so no bound of it includes "
+                    "the share's error. Fix the offset, "
+                    "fixed={'gamma': value} in the fit, and use "
+                    "method='lr', which does."
+                )
+        use = use or offered_alternative(check, ("bootstrap",))
         return use and f"Use {use}, which includes the share's error."
 
     def _quantile_cb_discrete(
@@ -6438,7 +6768,10 @@ class Parametric(
         out = 1 - p + (p - f0) * base_sf
         if self.zi:
             # No zero-inflation mass before 0, matching ``sf``.
-            out = np.where(x < 0, 1.0, out)
+            before = 1.0
+            if self._fails_early():
+                before = 1 - (p - f0) * (1 - base_sf)
+            out = np.where(x < 0, before, out)
         return out
 
     def _cb_full_ff0(self, x: Any, phi: npt.NDArray, ctx: Any) -> Any:
@@ -6454,7 +6787,8 @@ class Parametric(
         base_ff = np.where(below, 0.0, self.dist.ff(xg, *core))
         out = f0 + (p - f0) * base_ff
         if self.zi:
-            out = np.where(x < 0, 0.0, out)
+            before = (p - f0) * base_ff if self._fails_early() else 0.0
+            out = np.where(x < 0, before, out)
         return out
 
     def _jacobian_key(self, func: Callable[..., Any]) -> Any:
@@ -6652,7 +6986,11 @@ class Parametric(
                 return H
             # Zero inflation alone: -log(1 - f0) + H from 0 on, finite
             # where sf underflows, as ``Hf`` (#710).
-            return np.where(x < 0, 0.0, -np.log1p(-f0) + H)
+            before = 0.0
+            if self._fails_early():
+                F = np.where(below, 0.0, self.dist.ff(xg, *core))
+                before = -np.log1p(-(1 - f0) * F)
+            return np.where(x < 0, before, -np.log1p(-f0) + H)
         F = self._cb_full_ff0(x, phi, ctx)
         R = self._cb_full_sf0(x, phi, ctx)
         return np.where(F < 0.5, -np.log1p(-F), -np.log(R))
@@ -6787,8 +7125,11 @@ class Parametric(
             h0 = func_at(idx)
 
             def g(phi: npt.NDArray) -> Any:
-                f0 = self._cb_unpack(phi, ctx)[2]
-                mass = -np.expm1(hr * np.log1p(-f0))
+                core, p, f0 = self._cb_unpack(phi, ctx)
+                alive = 1.0 - self._early_share(core, p, f0)
+                mass = -np.expm1(hr * np.log1p(-f0 / alive))
+                if on == "df":
+                    mass = mass * alive**hr
                 rate = hr * h0(phi)
                 if on == "df":
                     rate = rate * self._cb_full_sf(ti, phi, ctx)
@@ -6820,16 +7161,24 @@ class Parametric(
             def density(phi: npt.NDArray) -> Any:
                 core, p, f0 = self._cb_unpack(phi, ctx)
                 base = np.where(below_i, 0.0, self.dist.df(xgi, *core))
-                return np.where(atom_i, f0, (p - f0) * base)
+                at_0 = f0
+                if self.dist.discrete and self._fails_early():
+                    at_0 = f0 + (p - f0) * base
+                return np.where(atom_i, at_0, (p - f0) * base)
 
             if on == "df":
                 return density
             if own_hazard:
 
                 def hazard(phi: npt.NDArray) -> Any:
-                    core, _, f0 = self._cb_unpack(phi, ctx)
+                    core, p, f0 = self._cb_unpack(phi, ctx)
                     base = np.where(below_i, 0.0, self.dist.hf(xgi, *core))
-                    return np.where(atom_i, f0, base)
+                    if self._fails_early():
+                        # (before 0 the mass is among the survivors)
+                        rate = density(phi) / self._cb_full_sf0(ti, phi, ctx)
+                        base = np.where(ti < 0, rate, base)
+                    at_0 = f0 / (1.0 - self._early_share(core, p, f0))
+                    return np.where(atom_i, at_0, base)
 
                 return hazard
             # The survival that conditions the hazard: to the step before
@@ -6838,9 +7187,12 @@ class Parametric(
             t_sf = ti - 1.0 if self.dist.discrete else ti
 
             def ratio(phi: npt.NDArray) -> Any:
-                f0 = self._cb_unpack(phi, ctx)[2]
+                core, p, f0 = self._cb_unpack(phi, ctx)
                 rate = density(phi) / self._cb_full_sf0(t_sf, phi, ctx)
-                return np.where(atom_i, f0, rate)
+                if self.dist.discrete and self._fails_early():
+                    return rate
+                at_0 = f0 / (1.0 - self._early_share(core, p, f0))
+                return np.where(atom_i, at_0, rate)
 
             return ratio
 
@@ -6989,6 +7341,7 @@ class Parametric(
             and self._has_core_covariance()
             and self._no_maximum() is None
         ):
+            check_heuristic(heuristic)
             warn_past_tested(alpha_ci, method)
 
             def _cb_func(x_model: npt.NDArray) -> Any:
@@ -7151,6 +7504,7 @@ class Parametric(
             heuristic = adjust_heuristic(
                 self.data["c"], self.data["t"], heuristic
             )
+            check_heuristic(heuristic)
             if plot_bounds:
                 warn_past_tested(alpha_ci, method)
             d = self.get_plot_data(

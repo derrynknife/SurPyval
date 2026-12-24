@@ -28,6 +28,12 @@ and column names or a formula) returns a
 whose ``params`` are the distribution parameters followed by the
 covariate coefficients.
 
+**A continuous baseline.** The families take a continuous distribution, and
+refuse a discrete one (``Geometric``, ``DiscreteWeibull``, ``Poisson``). For
+lives counted in whole periods, use :doc:`../Discrete-Time Hazard Regression`,
+or give each failure at count :math:`k` as the interval from :math:`k - 1` to
+:math:`k` (``c = 2``) with a continuous baseline.
+
 **Signs.** In PH, AFT and AH a positive coefficient shortens life; in PO
 a positive coefficient *lengthens* it (it multiplies the survival odds).
 
@@ -109,8 +115,9 @@ The fully parametric counterpart of the semi-parametric Lin-Ying model
 (:doc:`additive_hazards`). Nothing keeps the hazard positive, so the fit
 only accepts parameters that keep it positive at every observed failure.
 When the data would prefer a negative hazard (a strongly protective
-covariate) it returns the best model on that boundary and warns; it
-raises only if the optimiser cannot end at a positive-hazard point.
+covariate) it returns a model on that boundary and warns. That is where
+the search met the boundary, and can be short of the best model on it. The
+fit raises only if the optimiser cannot end at a positive-hazard point.
 
 The model is a distribution only where the hazard and the cumulative hazard
 are both non-negative: at a covariate row its support starts where
@@ -155,10 +162,17 @@ when everything does. If the covariate term alone can account for every
 earlier failure (some coefficients give a positive :math:`\beta'Z` at each),
 the log-likelihood then rises without limit, as the log of the baseline's
 hazard at the last failure. The same is known of a three-parameter Weibull
-whose threshold nears the first failure (Smith, 1985). It happens on the
-Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and Gompertz baselines;
-the Exponential's hazard is constant, and cannot. The other baselines
-``AH(dist)`` takes, one of your own included, are not checked for it.
+whose threshold nears the first failure (Smith, 1985). It happens on every
+baseline SurPyval has of two parameters or more. An Exponential's hazard is
+constant and a Rayleigh's a line, and cannot be squeezed so. A distribution of
+your own (``CustomDistribution``) and a ``Beta4`` are not checked for it. A
+multi-state model whose transitions are fitted together (moves known to lie
+between two times, right-truncated units, visits) is checked on its joint
+likelihood, and is said to be a local maximum where that is seen to rise
+without limit. Two kinds of data are not looked at: visits on the reset clock,
+and visits to a model with a state on the way to another, such as illness on
+the way to death. There ``"verified"`` does not rule out higher values
+elsewhere.
 
 How remote the higher values are depends on the size of the sample: in
 simulations of complete data on a Weibull baseline of shape 2, the shape had
@@ -168,7 +182,7 @@ the likelihood to be above the fit's.
 To be rid of it, hold the parameter that runs off (``fixed={'beta': value}``
 on a Weibull, ``{'sigma': value}`` on a LogNormal, Normal, Gumbel or
 Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
-Gompertz), or fit a proportional hazards model, whose covariates cannot
+Gompertz, ``{'beta': value}`` on a LogLogistic), or fit a proportional hazards model, whose covariates cannot
 account for a failure where the baseline's hazard is 0.
 
 Likelihood-ratio bounds are offered on an Exponential baseline alone
@@ -352,10 +366,11 @@ vectorised function of time (``from_callable``), either optionally periodic.
 ``sf_tvc`` / ``Hf_tvc`` integrate the model's hazard along it to a relative
 error of about ``1e-10`` (``cb_tvc`` and ``mean_tvc`` build on them), and Cox
 sums its baseline jumps along it exactly. A function of time with kinks or
-jumps needs them listed in ``breakpoints`` for an exact answer. With none
-listed they are looked for: a jump is reached to about ``1e-10`` and a kink to
-a few ``1e-9``, and a brief change, one that comes and goes between a few of
-the times sampled, can be missed whole, with no warning.
+jumps needs them listed in ``breakpoints`` for an exact answer. Any not
+listed are looked for: a jump is reached to about ``1e-10`` and a kink to a
+few ``1e-9``. A brief change, one that comes and goes between a few of the
+times sampled, can be missed whole; the call warns, unless the change is
+briefer than about 1/2,500 of the time asked.
 It is a known, external path. A fitted model is evaluated along it, and
 item records whose ``time_varying_covariates`` are paths are fitted on
 them, each path cut into steps (``to_steps``) that are halved until the

@@ -857,3 +857,25 @@ def test_a_fitted_wear_process_band_never_jumps_to_1_at_small_ff():
         upper = np.ravel(model.cb(fine, on="ff", alpha_ci=0.1, bound="upper"))
         assert np.all(np.diff(upper) >= -1e-12), process.__name__
         assert np.all(upper[ff < 1e-9] < 1e-3), process.__name__
+
+
+def test_gamma_life_density_and_hazard_once_nearly_every_unit_has_failed():
+    # The density was a difference of ff alone, which is 0 where ff is 1 to
+    # double precision: the hazard fell to 0 from sf = 1e-12 on (#2276).
+    # References: the incomplete gamma function in 60 digits
+    model = GammaProcessModel(0.02, 2.0, 10.0)
+    t = np.array([2000.0, 2500.0, 2700.0, 3000.0, 4000.0])
+    df = [7.73269108183e-07, 2.33805467632e-10, 5.08994638617e-12]
+    df += [9.43756494518e-15, 1.28960408096e-25]
+    hf = [0.0145345803388, 0.0187661011982, 0.0202494173037]
+    hf += [0.0222937166427, 0.0279304390717]
+    np.testing.assert_allclose(model.df(t), df, rtol=1e-7)
+    np.testing.assert_allclose(model.hf(t), hf, rtol=1e-7)
+    # before the median it is the difference of ff, as it was
+    t = np.array([300.0, 600.0, 900.0])
+    assert np.all(model.ff(t) < 0.5)
+    step = t * 1e-6
+    change = model.ff(t + step) - model.ff(t - step)
+    np.testing.assert_array_equal(
+        model.df(t), change / ((t + step) - (t - step))
+    )

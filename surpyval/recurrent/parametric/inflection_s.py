@@ -1,11 +1,17 @@
+import warnings
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 
 from surpyval.recurrent.parametric.counting_process import Boxable
+from surpyval.utils.event_history_data import (
+    EventHistoryData,
+    refuses_unmodelled_data,
+)
 from surpyval.utils.fitter import singleton_fitter
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 from .software_growth import GrowthNHPPFitter, half_time
 
@@ -75,14 +81,28 @@ class InflectionS(GrowthNHPPFitter):
         self.bounds = ((0, None), (0, None), (-1, None))
         self.support = (0.0, np.inf)
 
+    @staticmethod
+    def _slowed(x: Boxable, b: Boxable, psi: Boxable) -> Boxable:
+        """``1 + psi exp(-b x)``. With ``psi`` near -1 and ``b x`` near 0,
+        where the curve tends to ``x / (k + x)``, that is a difference of
+        two near numbers: below 0 it is taken as ``(1 + psi) + psi
+        expm1(-b x)``, a sum of two positive ones."""
+        return np.where(
+            psi < 0,
+            (1.0 + psi) + psi * np.expm1(-b * x),
+            1.0 + psi * np.exp(-b * x),
+        )
+
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         a, b, psi = params
-        return -a * np.expm1(-b * x) / (1.0 + psi * np.exp(-b * x))
+        return -a * np.expm1(-b * x) / self._slowed(x, b, psi)
 
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:
         a, b, psi = params
         decay = np.exp(-b * x)
-        return a * b * (1.0 + psi) * decay / (1.0 + psi * decay) ** 2
+        slowed = self._slowed(x, b, psi)
+        # (in this order: a psi of 1e154 has no square)
+        return a * b * decay / slowed * ((1.0 + psi) / slowed)
 
     def log_iif(self, x: Boxable, *params: Boxable) -> Boxable:
         a, b, psi = params
@@ -91,7 +111,12 @@ class InflectionS(GrowthNHPPFitter):
             + np.log(b)
             + np.log1p(psi)
             - b * x
-            - 2.0 * np.log1p(psi * np.exp(-b * x))
+            - 2.0
+            * np.where(
+                psi < 0,
+                np.log((1.0 + psi) + psi * np.expm1(-b * x)),
+                np.log1p(psi * np.exp(-b * x)),
+            )
         )
 
     def inv_cif(self, N: Boxable, *params: Boxable) -> Boxable:
@@ -102,6 +127,44 @@ class InflectionS(GrowthNHPPFitter):
         with np.errstate(divide="ignore", invalid="ignore"):
             t = (np.log1p(psi * y) - np.log1p(-y)) / b
         return np.where(reached, t, np.inf)
+
+    @refuses_unmodelled_data
+    def _fit_from_recurrent_data(
+        self,
+        data: EventHistoryData,
+        how: str = "MLE",
+        init: Any = None,
+        frailty: str | None = None,
+        cluster: Any = None,
+    ) -> Any:
+        """The fit, or where a curve elsewhere is more likely
+        (``_inflection_region.most_likely``) the fit from there. With
+        ``b`` next to 0 the likelihood is nearly level, and the search
+        stopped there, at "a verified maximum", up to 0.28 of
+        log-likelihood below another peak."""
+        fit = super()._fit_from_recurrent_data
+        if how != "MLE" or frailty is not None or cluster is not None:
+            return fit(data, how, init, frailty, cluster)
+        from ._inflection_region import most_likely
+
+        def log_likelihood(model: Any) -> float:
+            return -float(model._neg_ll(onp.asarray(model.params)))
+
+        with collecting_warnings() as said:
+            model = fit(data, how, init)
+        found = most_likely(data)
+        if found is not None and found[0] > log_likelihood(model) + 1e-6:
+            with collecting_warnings() as again:
+                try:
+                    other = fit(data, how, found[1])
+                except ValueError:
+                    # (a limit is as likely: said of the fit in hand)
+                    other = model
+            if log_likelihood(other) > log_likelihood(model) + 1e-6:
+                model, said = other, again
+        for w in said:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        return model
 
     def _limit_log_likelihoods(self, data: Any) -> list[float]:
         from .cox_lewis import CoxLewis

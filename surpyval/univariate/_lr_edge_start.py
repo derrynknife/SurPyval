@@ -3,6 +3,8 @@ of its range at the estimate (``EdgeStartSearch``)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
 
@@ -49,7 +51,18 @@ class EdgeStartSearch(PsiBoundSearch):
     on the way to the estimate is the bound where it is beyond the
     search's, and the side is then unsettled (``warn_unsettled``): it is a
     point of the region, not shown to be the extreme.
+
+    A function past the end of its scale at the estimate, short of the edge
+    (a survival of 1e-310, where the scale ends at the smallest normal
+    double, 2.2e-308), is at that edge as far as a search on the scale can
+    tell: where the usual one finds no answer there, this one looks from
+    elsewhere in the region too.
     """
+
+    def __init__(self, *args: Any) -> None:
+        super().__init__(*args)
+        #: The sides whose bound was too large to settle (``_along_boundary``)
+        self.too_large: set[float] = set()
 
     def run(
         self,
@@ -60,7 +73,15 @@ class EdgeStartSearch(PsiBoundSearch):
     ) -> tuple[float, float]:
         psi_hat = self.psi_of(self.theta_of(self.u_hat))
         if not np.isinf(psi_hat):
-            return super().run(want_lower, want_upper, seeds, trace)
+            usual = super().run(want_lower, want_upper, seeds, trace)
+            lost = (want_lower and np.isnan(usual[0])) or (
+                want_upper and np.isnan(usual[1])
+            )
+            if not lost or not (
+                psi_hat < self.ends[0] or psi_hat > self.ends[1]
+            ):
+                return usual
+            psi_hat = -np.inf if psi_hat < self.ends[0] else np.inf
         side = 1.0 if psi_hat > 0 else -1.0
         out = [psi_hat if want_lower else np.nan] + [
             psi_hat if want_upper else np.nan
@@ -85,6 +106,7 @@ class EdgeStartSearch(PsiBoundSearch):
             )
             search.u_hat = start
             bound = search.run(away == 0, away == 1, seeds, trace)[away]
+            self.too_large |= search.too_large
             bound = search._or_at_the_jump(bound, -side, start, self.u_hat)
             found.append((bound, bool(search.unsettled_sides)))
         reached = [bound for bound, _ in found if not np.isnan(bound)]
@@ -108,7 +130,7 @@ class EdgeStartSearch(PsiBoundSearch):
         trace: list[npt.NDArray] | None,
     ) -> tuple[list[npt.NDArray], bool]:
         """The points of the region found so far to search from: of those
-        with the function inside its range, the one of least deviance, and
+        with the function inside its scale, the one of least deviance, and
         the one where it is furthest from the edge on ``side`` (1 upper, -1
         lower), if that is another; the latter alone where one parameter is
         free. And whether the function is at its other edge at one of them,
@@ -132,7 +154,7 @@ class EdgeStartSearch(PsiBoundSearch):
                     continue
                 if psi == -side * np.inf:
                     return [], True
-                if np.isfinite(psi):
+                if self.ends[0] <= psi <= self.ends[1]:
                     inside.append((float(deviance), side * float(psi), u))
         if not inside:
             return [], False
@@ -141,6 +163,22 @@ class EdgeStartSearch(PsiBoundSearch):
         if second is first or len(self.free) == 1:
             return [second[2]], False
         return [first[2], second[2]], False
+
+    def _along_boundary(
+        self, direction: float, x: npt.NDArray
+    ) -> npt.NDArray | None:
+        """``PsiBoundSearch._along_boundary``, or ``None``, no further point,
+        where the function is so large that its square is past the largest
+        double (a ``Normal``'s quantile, on its own scale, with the scale
+        run off): Python raises for that, where numpy gives infinity. The
+        answer then stays as the search found it, and is not confirmed
+        (``too_large``): a call that raised must not end in a silent number."""
+        try:
+            return super()._along_boundary(direction, x)
+        except OverflowError:
+            self.too_large.add(direction)
+            self.unsettled_sides.add(direction)
+            return None
 
     def _or_at_the_jump(
         self,

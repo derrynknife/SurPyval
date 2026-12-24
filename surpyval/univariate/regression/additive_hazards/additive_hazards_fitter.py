@@ -38,19 +38,20 @@ every observed point inside the support -- :math:`H \\ge 0` at every time,
 interval bound and finite truncation time, and :math:`h \\ge 0` at the times
 and bounds -- since the likelihood would otherwise rise without limit by
 putting ``sf`` above 1 at the data (#828). A fit that ends against that limit
-(:math:`H = 0` at an observation: that unit's support starts there) is a
-maximum on the boundary, as a threshold's is at the smallest observation,
-and is returned with a warning, its ``maximum`` ``"unverified"`` and its
-standard errors approximate. A prediction (``sf``, ``Hf``, ``qf``, ``cb``,
-``random``, the time-varying ``sf_tvc``, ...) outside the support is
-``nan``, with one ``RuntimeWarning`` (#376), and so is ``mean`` where the
-model is not a distribution along the way. When covariate effects are
-strongly protective a proportional hazards model, whose exponential form
-keeps the hazard positive by construction, is the safer choice.
+(:math:`H = 0` at an observation: that unit's support starts there) is
+returned with a warning, its ``maximum`` ``"unverified"`` and its standard
+errors approximate: the maximum is on the boundary, as a threshold's is at
+the smallest observation, but the search can stop short of it. A prediction
+(``sf``, ``Hf``, ``qf``, ``cb``, ``random``, the time-varying ``sf_tvc``, ...)
+outside the support is ``nan``, with one ``RuntimeWarning`` (#376), and so is
+``mean`` where the model is not a distribution along the way. When covariate
+effects are strongly protective a proportional hazards model, whose exponential
+form keeps the hazard positive by construction, is the safer choice.
 """
 
 from __future__ import annotations
 
+import functools
 import warnings
 from typing import Any
 
@@ -71,7 +72,10 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
 )
-from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.regression._aliasing import (
+    collect_aliased,
+    dataframe_covariates,
+)
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.rng import as_generator
@@ -95,7 +99,7 @@ from .._fit_skeleton import (
     say_verdict,
     uniform_draws,
 )
-from .._prediction import ph_model_named
+from .._prediction import baseline_kind, ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
@@ -156,8 +160,8 @@ class AdditiveHazardsFitter(
     by construction, is the safer choice for strongly protective
     covariates.
 
-    With a baseline that can concentrate at one time (every pre-built one
-    but the Exponential, and ``AH(Gompertz)``), the likelihood can have no
+    With a baseline that can concentrate at one time (every one of
+    SurPyval's of two parameters or more), the likelihood can have no
     highest point: see :doc:`/regression/parametric`. The fit is then the
     interior estimate, a local maximum, and the model's ``maximum`` is
     ``"local maximum"``.
@@ -317,10 +321,10 @@ class AdditiveHazardsFitter(
         The limits H >= 0 and h >= 0 at the observed points (``neg_ll``)
         bind wherever the unconstrained likelihood would rise by putting
         sf above 1 at the data. The maximum is then on that boundary, as
-        a threshold parameter's is at the smallest observation: a maximum
-        of the likelihood, but not a stationary point, so the search's own
-        checks would read it as one with no finite maximum, and the
-        standard errors from the information there are approximate.
+        a threshold parameter's is at the smallest observation, and not a
+        stationary point, so the search's own checks would read a fit there
+        as one with no finite maximum, and the standard errors from the
+        information there are approximate. The search can stop short of it.
         """
         k = self.k_dist
         worst = None
@@ -348,10 +352,10 @@ class AdditiveHazardsFitter(
             "and that unit's support starts at it. Without that limit the "
             "likelihood would rise further by putting sf above 1 at the "
             "data. The maximum is on the boundary, as a threshold's is at "
-            "the smallest observation, not at a stationary point, so the "
-            "standard errors and Wald bounds are approximate. A "
-            "proportional hazards model{} has no such "
-            "boundary.".format(worst[1], ph_model_named(self.dist)),
+            "the smallest observation, not at a stationary point, and the "
+            "fit may have stopped short of it, so the standard errors and "
+            "Wald bounds are approximate. A proportional hazards model{} has "
+            "no such boundary.".format(worst[1], ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
         return True
@@ -663,6 +667,41 @@ class AdditiveHazardsFitter(
             )
         return (res, True) if verified else (None, False)
 
+    def _rate_absorbs(
+        self, center: bool, data: SurpyvalData, fixed: dict
+    ) -> bool:
+        """Whether the Exponential baseline's rate takes in a constant
+        among the covariates of ``data`` (#2049): whether the best fit
+        with the constant is one without it.
+
+        The hazard is ``rate + beta'Z``, and a constant moves the rate
+        alone, but the rate is above 0. The fit about the covariate means
+        has the mean hazard for its rate, which is above 0 whatever the
+        coefficients, so it always takes the constant in. It gives the
+        hazard at ``Z = 0``: above 0, that is the rate of the same fit
+        about ``Z = 0``. At or below 0 (covariates far from 0, say) no
+        rate is, and the constant's coefficient is needed. It is kept too
+        where the centred fit is not a verified maximum."""
+        if center:
+            return True
+        with ignoring_warnings(), collect_aliased():
+            try:
+                fit = self.fit(
+                    data.x,
+                    np.asarray(data.Z),
+                    c=data.c,
+                    n=data.n,
+                    t=data.t,
+                    fixed=dict(fixed) or None,
+                    center=True,
+                    w=data.w,
+                )
+            except ValueError:
+                return False
+        params = np.asarray(fit._eval_params(), dtype=float)
+        at_0 = params[0] - params[1:] @ np.asarray(fit.center, dtype=float)
+        return fit.maximum == "verified" and bool(at_0 > 0)
+
     # -- factory ----------------------------------------------------------
 
     @staticmethod
@@ -714,6 +753,12 @@ class AdditiveHazardsFitter(
         Z : array_like
             The covariate matrix (one row per observation). Rows with a
             missing or infinite covariate are dropped, with a warning.
+            On the Exponential baseline a constant column, or the last of
+            several that add up to one, is aliased, as in the other
+            regressions: the baseline's rate is a constant too. (Not
+            where the fit needs it, the hazard at ``Z = 0`` being
+            negative without it, nor where the fit without it is not a
+            verified maximum.)
         c : array_like, optional
             The censoring indicators (0 observed, 1 right, -1 left, 2
             interval).
@@ -785,6 +830,12 @@ class AdditiveHazardsFitter(
             LogLinearPhi.make_param_map,
             center=center,
             w=w,
+            absorbs=(
+                functools.partial(self._rate_absorbs, center)
+                if baseline_kind(self.dist) == "Exponential"
+                and self.dist.parameter_names[0] not in (fixed or {})
+                else None
+            ),
         )
         # Centred only with center=True (no ``kind``): the additive term
         # beta'Z does not reparameterise away from its origin, as the
@@ -849,8 +900,9 @@ class AdditiveHazardsFitter(
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if self._warn_if_on_support_boundary(data, params):
-            # A maximum on the boundary, which the search's checks take
-            # for a likelihood still rising (said in its own words).
+            # On the boundary, at its maximum or short of it, which the
+            # search's checks take for a likelihood still rising (said in
+            # its own words).
             maximum, no_maximum = "unverified", False
         elif verdict.no_maximum:
             say_verdict(verdict)

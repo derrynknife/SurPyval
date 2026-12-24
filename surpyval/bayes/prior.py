@@ -1200,26 +1200,36 @@ def quantity_at(dist: Any, spec: tuple, theta: dict[str, Any]) -> Any:
         return theta[spec[1]]
     if kind == "q":
         # F_mix(x) = f0 + (lfp - f0) F(x - gamma) = p
-        u = (spec[1] - f0) / (lfp - f0)
+        early = np.where(
+            (np.asarray(f0) > 0) & (np.asarray(gamma) < 0),
+            (lfp - f0) * shifted(dist, "ff", 0.0 - gamma, dp),
+            0.0,
+        )
+        # (the failures before 0, of a negative offset, are before the mass)
+        u = (spec[1] - np.where(spec[1] < early, 0.0, f0)) / (lfp - f0)
         with np.errstate(invalid="ignore", divide="ignore"):
             inside = (u >= 0) & (u <= 1)
             q = gamma + dist.qf(np.clip(u, 0, 1), *dp)
         q = np.where(inside, q, np.nan)
         if "f0" in theta:
             # The zero-inflation mass f0 sits at 0 (not at the offset), so
-            # a quantile at or below it is 0, as Parametric.qf has it.
-            q = np.where((f0 > 0) & (0 <= spec[1]) & (spec[1] <= f0), 0.0, q)
+            # a quantile across it is 0, as Parametric.qf has it.
+            at_0 = (early <= spec[1]) & (spec[1] <= early + f0)
+            q = np.where((f0 > 0) & at_0, 0.0, q)
         return q
     if kind == "R":
         r = 1 - lfp + (lfp - f0) * shifted(dist, "sf", spec[1] - gamma, dp)
         if "f0" in theta:
-            # Before 0 nothing has failed, the mass at 0 included.
-            r = np.where(np.asarray(spec[1]) < 0, 1.0, r)
+            # Before 0 only the continuous part has failed (nothing, but
+            # for a negative offset).
+            F = shifted(dist, "ff", spec[1] - gamma, dp)
+            r = np.where(np.asarray(spec[1]) < 0, 1 - (lfp - f0) * F, r)
         return r
     if kind == "F":
-        f = f0 + (lfp - f0) * shifted(dist, "ff", spec[1] - gamma, dp)
+        own = (lfp - f0) * shifted(dist, "ff", spec[1] - gamma, dp)
+        f = f0 + own
         if "f0" in theta:
-            f = np.where(np.asarray(spec[1]) < 0, 0.0, f)
+            f = np.where(np.asarray(spec[1]) < 0, own, f)
         return f
     if kind == "mean":
         return gamma + lfp * _vector_mean(dist, dp)
@@ -1426,6 +1436,33 @@ def _model_transforms(model: Any) -> tuple[list[str], list[Transform]]:
     return names, [Transform.for_bounds(b) for b in bounds]
 
 
+def _left_out(model: Any) -> list[tuple[str, float]]:
+    """The name and value of each parameter a fitted distribution has
+    besides the distribution's own: its offset, limited-failure
+    proportion and zero-inflation fraction."""
+    return [
+        (name, float(getattr(model, name)))
+        for flag, name in (("offset", "gamma"), ("lfp", "lfp_p"), ("zi", "f0"))
+        if getattr(model, flag, False)
+    ]
+
+
+def _own_priors(left: list[tuple[str, float]]) -> str:
+    """What to do about the parameters ``left`` out of a prior."""
+    named = " and ".join(f"{name} ({fmt(v)})" for name, v in left)
+    entries = ", ".join(
+        f"'{name}': prior.around({fmt(v)}, between=(low, high))"
+        for name, v in left
+    )
+    each = "a prior of its own" if len(left) == 1 else "priors of their own"
+    late = (
+        ", the interval for gamma ending before the new data's first failure"
+        if any(name == "gamma" for name, _ in left)
+        else ""
+    )
+    return f"give {named} {each}, {{{entries}}}{late}"
+
+
 def from_model(
     model: Any,
     param: str | list[str] | None = None,
@@ -1447,6 +1484,16 @@ def from_model(
     are those of the lives without the ratio. If the new lives have the
     same ratio, fit the old data without ``hr=`` and pass that fit; if they
     do not, give the fit's parameters with :func:`from_params`.
+
+    A maximum-likelihood fit with an offset is refused too: its covariance
+    holds the offset ``gamma`` at its estimate, so there is nothing to say
+    how sure it was. Give the old data with :func:`from_data`, which keeps
+    the offset, or name the other parameters with ``param=`` and give
+    ``gamma`` a prior of its own, in a list:
+    ``priors=[prior.from_model(old, param=['alpha', 'beta']), {'gamma':
+    prior.around(value, between=(low, high))}]``, with ``high`` before the
+    new data's first failure. Theirs is then as sure as if ``gamma`` were
+    known.
 
     Parameters
     ----------
@@ -1527,7 +1574,10 @@ def from_model(
             "with prior.from_params(dist, params, within=...) instead."
         ) from None
     hr = float(getattr(model, "hr", 1))
+    left = _left_out(model) if target is None else []
     if hr != 1:
+        own = " and ".join(model.dist.parameter_names)
+        rest = f" That covers {own} only: {_own_priors(left)}." if left else ""
         raise ValueError(
             f"The earlier fit has a hazard ratio (hr = {hr:g}), and its "
             "parameters are those of the lives without it, so the prior "
@@ -1537,7 +1587,22 @@ def from_model(
             f"surpyval.{model.dist.name}, "
             f"[{', '.join(f'{v:.4g}' for v in np.atleast_1d(model.params))}]"
             ", within=...), with within= how far off they may be (0.1 for "
-            "10%)."
+            f"10%).{rest}"
+        )
+    wants = [param] if isinstance(param, str) else param
+    if any(name == "gamma" for name, _ in left) and (
+        wants is None or "gamma" in wants
+    ):
+        others = _model_transforms(model)[0]
+        raise ValueError(
+            f"The earlier fit has an offset (gamma = {fmt(model.gamma)}), "
+            "which this prior does not carry: the fit's covariance holds "
+            "gamma at its estimate. Give the old data, which keep it: "
+            "prior.from_data(x_old, c_old, ...), with offset=True in the new "
+            f"fit. Or take the other parameters and "
+            f"{_own_priors([('gamma', float(model.gamma))])}: "
+            f"priors=[prior.from_model(model, param={others}), "
+            "{'gamma': ...}]."
         )
     if target is not None:
         names = list(target.names)
@@ -1673,6 +1738,10 @@ def from_params(
     ``value / 1.2`` and ``value * 1.2``; for one on the real line a Normal
     with 90% within ``0.2 * |value|``.
 
+    ``params`` are the distribution's own parameters. An offset ``gamma``,
+    a limited-failure proportion ``lfp_p`` or a zero-inflation fraction
+    ``f0`` needs a prior of its own beside them.
+
     Returns
     -------
     dict
@@ -1688,6 +1757,18 @@ def from_params(
     within = float(within)
     if not within > 0:
         raise ValueError(f"within must be a positive fraction; got {within}.")
+    left = _left_out(dist)
+    if left:
+        # A fitted model in place of its distribution
+        base = dist.dist
+        raise ValueError(
+            f"prior.from_params covers {base.name}'s own parameters "
+            f"({', '.join(base.parameter_names)}) only, and this fit has "
+            f"more. Pass the distribution, prior.from_params(surpyval."
+            f"{base.name}, "
+            f"[{', '.join(f'{v:.4g}' for v in np.atleast_1d(dist.params))}]"
+            f", within=...), and {_own_priors(left)}."
+        )
     values = np.atleast_1d(np.asarray(params, dtype=float))
     if values.size != dist.k:
         raise ValueError(
@@ -2097,7 +2178,17 @@ class BoundPriors:
             if k in self.fixed:
                 raise ValueError(f"{k} is fixed and also has a prior.")
             t = self.transforms[self.names.index(k)]
-            p.check_support(t, k)
+            try:
+                p.check_support(t, k)
+            except ValueError as e:
+                if not (offset and k == "gamma"):
+                    raise
+                raise ValueError(
+                    f"{e} The offset gamma is a time before which nothing "
+                    f"fails, so it is below the first failure "
+                    f"({fmt(t.upper)}): give it a prior that ends before "
+                    "that."
+                ) from None
             covered[k] = p.describe(t)
         for j in spec.joint:
             if j.is_likelihood:
@@ -2201,6 +2292,22 @@ class BoundPriors:
                 for f in self._factors:
                     out = out + np.asarray(f(phi), dtype=float)
         return np.where(np.isnan(out), -np.inf, out)
+
+    def cuts(self) -> npt.NDArray:
+        """The lowest and highest value of each free parameter that its
+        own prior allows (``Uniform(a, b)``: ``a`` and ``b``), on its
+        unconstrained scale, shape ``(d, 2)``; infinite where it sets
+        none inside the parameter's range."""
+        out = np.tile([-np.inf, np.inf], (self.d, 1))
+        for k, p in self.spec.single.items():
+            if isinstance(p, DistributionPrior):
+                t = self.transforms[self.names.index(k)]
+                with np.errstate(all="ignore"):
+                    ends = np.asarray(p.model.qf([0.0, 1.0]), dtype=float)
+                    inside = (ends > t.lower) & (ends < t.upper)
+                    phi = np.where(inside, t.to_phi(ends), [-np.inf, np.inf])
+                out[self.free_names.index(k)] = np.sort(phi)
+        return out
 
     def centre(self) -> npt.NDArray | None:
         """A start on the unconstrained scale from the priors' centres,

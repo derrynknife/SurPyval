@@ -680,12 +680,12 @@ class RoystonParmarModel(
         method = check_bound_method(
             self, "cb", method, ("wald", "lr", "bootstrap", "bca")
         )
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         cov = self.covariance() if method == "wald" else None
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         # An unknown bound (say 'both') used to be taken as 'upper' (#415).
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         asked = bound
         # ff = 1 - sf and Hf = -log(sf) decrease in sf, so their lower
         # bound is the transformed upper bound on sf, and vice versa. The
@@ -813,6 +813,7 @@ class RoystonParmarModel(
         >>> list(model.summary().index)
         ['gamma_0', 'gamma_1', 'gamma_2']
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.regression._summary import (
             coefficient_table,
         )

@@ -8,6 +8,7 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
@@ -31,7 +32,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from ._fit_inputs import FitInputsMixin, normalise_how
 from .fitters import bounds_convert
 from .fitters.closed_form import closed_form_results
-from .fitters.mle import mle
+from .fitters.mle import mle, offset_limit_fits
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
@@ -166,6 +167,43 @@ def refuse_mpp_only_options(name: str, how: str, **given: Any) -> None:
 #: How far an ECDF given to ``fit_from_ecdf`` may fall between neighbouring
 #: points (floating-point rounding) before it is refused as not a CDF.
 _ECDF_FALL_TOLERANCE = 1e-12
+
+
+def _offset_is_out_of_sight(x: npt.ArrayLike, gamma: float) -> bool:
+    """Whether the offset ``gamma`` is so far below the values ``x`` that
+    their distances from it have lost the values' differences: fewer than
+    three digits of their range are left.
+
+    A search running its offset to -inf that got so far sees a likelihood
+    that is flat to rounding, and verified it: a Rayleigh of left- and
+    right-censored rows between 3 and 12 stopped at gamma = -9.8e15
+    (#2043). (The distance, not ``gamma``: values far from 0 keep theirs
+    from an offset beside them.)"""
+    seen = np.asarray(x, dtype=float)
+    seen = seen[np.isfinite(seen)]
+    if seen.size == 0:
+        return False
+    width = float(np.max(seen) - np.min(seen))
+    distance = float(np.min(seen)) - float(gamma)
+    return width > 0 and bool(np.spacing(abs(distance)) > 1e-3 * width)
+
+
+def _running_off(
+    results: dict, x: npt.ArrayLike, free_offset: bool
+) -> tuple[list, list]:
+    """The parameters that a fit's search found running off, and those it
+    found on their way to 0, taken out of its ``results``. An offset that
+    was free (``free_offset``) and ended out of sight of the values ``x``
+    ran off too, where the search names no other."""
+    falling = results.pop("_falling_to_0", [])
+    runaway = results.pop("_runaway", []) or falling
+    if (
+        free_offset
+        and not runaway
+        and _offset_is_out_of_sight(x, results["gamma"])
+    ):
+        runaway = ["gamma"]
+    return runaway, falling
 
 
 class OptimisedFitMixin(FitInputsMixin):
@@ -949,7 +987,10 @@ turnbull_estimator, hr
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
             and self._warn_if_at_limit(
-                surv_data, {**results, "hr": hr}, zi, lfp
+                surv_data,
+                {**results, "hr": hr, "offset": offset},
+                zi,
+                lfp,
             )
         ):
             warning = None
@@ -979,15 +1020,33 @@ turnbull_estimator, hr
             warning = None
             unverified = False
             maximum = "no finite maximum"
+        # So does one that ran a parameter to where the likelihood is
+        # level in it, at a limit of the family (#2043).
+        if results.pop("_placed", False) and maximum != "no finite maximum":
+            self._warn_of_level(results, fixed or {})
+            warning = None
+            unverified = False
+            maximum = "no finite maximum"
         # And any search that found a parameter running off (``mle``,
         # #584), where the family has not said so in its own words above.
         # Or that ended, verified, with one on its way to 0 (#2098).
-        falling = results.pop("_falling_to_0", [])
-        runaway = results.pop("_runaway", []) or falling
+        runaway, falling = _running_off(
+            results, surv_data.x, how == "MLE" and bool(offset) and not fixed
+        )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
         if runaway and maximum != "no finite maximum":
-            self._warn_runaway(surv_data, runaway, results, offset, by_limit)
+            # (nothing is said in a bootstrap's refits, nor worked out)
+            fits = not maximum_warnings_quiet() and (
+                by_limit
+                or (
+                    bool(offset)
+                    and not falling
+                    and offset_limit_fits(model, results["_neg_ll"])
+                )
+            )
+            told = {**results, "falling": bool(falling), "limit_fits": fits}
+            self._warn_runaway(surv_data, runaway, told, offset, by_limit)
             warning = None
             unverified = False
             maximum = "no finite maximum"
@@ -1138,6 +1197,18 @@ turnbull_estimator, hr
             return alt
         return results
 
+    def _off_level(
+        self, params: npt.NDArray, n: float, held: Sequence[int]
+    ) -> npt.NDArray | None:
+        """``params`` moved to where the likelihood of ``n`` units still
+        depends on each of them, or ``None`` where it does: next to a
+        limit of the family it can be level in one (a GeneralizedF's P
+        next to 0). None of the positions ``held`` is moved."""
+        return None
+
+    def _warn_of_level(self, results: dict, fixed: dict) -> None:
+        """Say that a fit was moved by ``_off_level``."""
+
     def _warn_if_at_limit(
         self,
         surv_data: SurpyvalData,
@@ -1175,17 +1246,23 @@ turnbull_estimator, hr
 
     @staticmethod
     def _first_failure_gap(
-        surv_data: SurpyvalData,
+        surv_data: SurpyvalData, zi: bool = False
     ) -> tuple[float, float] | None:
         """``(x1, close)``: the smallest exact observation, and how close
         to it an offset is on it (``sqrt(eps)`` of the data's spread, half
         the digits; see ``_warn_if_offset_at_limit``); ``None`` for data
-        with no exact observation, or with intervals."""
+        with no exact observation, or with intervals. The zeros of a
+        zero-inflated fit (``zi``) are the share ``f0``'s, and do not hold
+        the offset back: the first failure is the smallest of the others
+        (below 0, with a negative offset)."""
         x = np.asarray(surv_data.x, dtype=float)
         c = np.asarray(surv_data.c)
         if x.ndim != 1 or not np.any(c == 0):
             return None
-        x1 = float(x[c == 0].min())
+        failed = x[c == 0]
+        if zi and np.any(failed != 0):
+            failed = failed[failed != 0]
+        x1 = float(failed.min())
         finite = x[np.isfinite(x)]
         spread = float(np.ptp(finite)) if finite.size else 0.0
         if spread <= 0:
@@ -1193,7 +1270,11 @@ turnbull_estimator, hr
         return x1, float(np.sqrt(np.finfo(float).eps) * spread)
 
     def _offset_corner(
-        self, surv_data: SurpyvalData, gamma: float, core: npt.NDArray
+        self,
+        surv_data: SurpyvalData,
+        gamma: float,
+        core: npt.NDArray,
+        zi: bool = False,
     ) -> str | None:
         """Whether an offset ``gamma`` (with the distribution's parameters
         ``core``) has run onto the smallest exact observation, where the
@@ -1206,7 +1287,7 @@ turnbull_estimator, hr
         fit then says (``_warn_if_offset_at_limit``), rather than run the
         rest of its ladder into the corner: 15,000 likelihood evaluations
         and 7 s for a Weibull of shape 0.8 on ten points."""
-        gap = self._first_failure_gap(surv_data)
+        gap = self._first_failure_gap(surv_data, zi)
         if gap is None:
             return None
         if not (np.isfinite(gamma) and np.all(np.isfinite(core))):
@@ -1235,7 +1316,11 @@ turnbull_estimator, hr
         ``offset`` says whether the fit has one, and ``by_limit`` whether
         the runaway was found by the family's limit fitting the data at
         least as well as anything the search reached, rather than by
-        Newton's test (#616)."""
+        Newton's test (#616). ``results`` says too whether they fall to 0
+        at a verified point (``falling``, #2098), and whether the family's
+        limit as its offset runs to -inf fits the data as well
+        (``limit_fits``): it is named only where it does. On truncated
+        data an offset fit can run off to another limit (#2043)."""
         values = dict(
             zip(self.parameter_names, np.atleast_1d(results["params"]))
         )
@@ -1244,26 +1329,43 @@ turnbull_estimator, hr
         )
         named = ", ".join(f"{name} ({values[name]:.4g})" for name in runaway)
         one = len(runaway) == 1
+        falls = results.get("falling", False) and not by_limit
+        goes = f"run{'s' if one else ''} on"
+        towards = ""
+        if falls:
+            goes = f"fall{'s' if one else ''} to 0"
+            towards = self._limit_at_0(runaway)
         how_found = (
-            f"no {self.name} the search reached fits the data better than "
-            "that limit"
-            if by_limit
-            else "Newton's method cannot "
-            f"converge along {'its' if one else 'their'} "
-            f"profile{'' if one else 's'} where the search stopped"
+            "the data are fitted no worse at a thousandth of "
+            f"{'it' if one else 'each'}, the others as they are"
+            if falls
+            else (
+                f"no {self.name} the search reached fits the data better than "
+                "that limit"
+                if by_limit
+                else "Newton's method cannot "
+                f"converge along {'its' if one else 'their'} "
+                f"profile{'' if one else 's'} where the search stopped"
+            )
         )
-        limit = self._offset_limit_family() if offset else None
-        if limit is not None:
+        family = self._offset_limit_family() if offset else None
+        limit = family if results.get("limit_fits", True) else None
+        if family is not None:
             # The likelihood-ratio bounds are measured from the limit's
-            # fit, the supremum (``ExtendedLikelihoodRatio
+            # fit where it is the supremum (``ExtendedLikelihoodRatio
             # ._lr_supremum_nll``), so only the Wald ones mean nothing
+            level = (
+                "this fit"
+                if limit is None
+                else f"the {limit.name} fit, the best the {self.name} "
+                "approaches"
+            )
             consequence = (
                 "The reported parameters are where the search stopped, not "
                 "a maximum, and their standard errors and Wald bounds are "
-                "meaningless (likelihood-ratio bounds are measured from the "
-                f"{limit.name} fit, the best the {self.name} approaches, and "
-                "those on a function, such as cb and quantile_cb, can be "
-                "short)"
+                "meaningless (likelihood-ratio bounds are measured from "
+                f"{level}, and those on a function, such as cb and "
+                "quantile_cb, can be short)"
             )
         else:
             consequence = (
@@ -1272,18 +1374,26 @@ turnbull_estimator, hr
             )
         warn_no_maximum(
             f"the {self.name} likelihood keeps increasing as {named} "
-            f"run{'s' if one else ''} on, towards a limit of the family "
-            f"that none of its members reaches: {how_found}",
+            f"{goes}, towards a limit of the family that none of its "
+            f"members reaches{towards}: {how_found}",
             consequence,
-            self._runaway_advice(runaway, values, offset),
+            self._runaway_advice(
+                runaway, values, offset and limit is not None
+            ),
         )
+
+    def _limit_at_0(self, falling: list[str]) -> str:
+        """What the family tends to as its parameters ``falling`` fall to
+        0, for :meth:`_warn_runaway`, after a comma; empty by default."""
+        return ""
 
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
     ) -> str:
         """What to do instead of a fit whose parameters ``runaway`` run
         off (their ``values`` where the search stopped; ``offset`` whether
-        the fit has one), for :meth:`_warn_runaway`; a family that knows
+        the fit has one and the family's limit as it runs to -inf fits the
+        data as well), for :meth:`_warn_runaway`; a family that knows
         its limit says so."""
         limit = self._offset_limit_family()
         if offset and limit is not None:
@@ -1351,14 +1461,13 @@ turnbull_estimator, hr
         """
         from surpyval.utils.no_maximum import warn_no_maximum
 
-        x = np.asarray(surv_data.x, dtype=float)
-        c = np.asarray(surv_data.c)
-        if x.ndim != 1 or not np.any(c == 0):
+        gap = self._first_failure_gap(surv_data, zi)
+        if gap is None:
             return False
-        x1 = float(x[c == 0].min())
+        x1 = gap[0]
 
         def at_corner(gamma: float, core: npt.NDArray) -> str | None:
-            return self._offset_corner(surv_data, gamma, core)
+            return self._offset_corner(surv_data, gamma, core, zi)
 
         k = len(np.atleast_1d(results.get("params", [])))
         core = np.asarray(results.get("params", []), dtype=float)
@@ -1402,14 +1511,19 @@ turnbull_estimator, hr
         )
         warn_no_maximum(
             f"the offset gamma = {gamma:.6g} ran onto the smallest "
-            f"observation {x1:.6g} ({shape}), where the {self.name} "
+            f"observation{' other than 0,' if zi else ''} {x1:.6g} "
+            f"({shape}), where the {self.name} "
             f"density is {origin} at its origin: the likelihood of an "
             "offset fit grows without bound as gamma approaches the first "
             "failure, and this data has no interior maximum short of it",
             "The reported gamma and parameters are where the search stopped, "
             "and their standard errors and bounds are meaningless",
-            "fit with how='MPS' (maximum product of spacings, the standard "
-            "remedy for an offset fit), or without an offset",
+            (
+                "fix the offset, fixed={'gamma': value}, or fit without one"
+                if lfp or zi
+                else "fit with how='MPS' (maximum product of spacings, the "
+                "standard remedy for an offset fit), or without an offset"
+            ),
         )
         return True
 
@@ -1496,7 +1610,7 @@ turnbull_estimator, hr
             # broadcast error (#261).
             if init is None or len(np.atleast_1d(init)) == 0:
                 init = self._initial_guess(
-                    surv_data, offset, zi, lfp, heuristic
+                    surv_data, offset, zi, lfp, heuristic, how
                 )
                 if how == "MPS" and offset and not fixed:
                     # One at which the spacings are not all 0 (#616)

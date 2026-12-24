@@ -172,6 +172,19 @@ on the same kind of grid (a Laplace fit predicts on the full grid up to
 five varying parameters, and by Laplace's approximation beyond). A model
 saved before the choice existed reads as ``"grid"``.
 
+Where the marker acts strongly, a grid is slow to follow an item's survival,
+which falls from 1 to 0 over a small part of the items' spread. So where the
+log of the cumulative hazard changes by more than about 1 per standard
+deviation of the item's parameters, and smaller grids do not agree with it,
+a prediction's points are placed on
+lines in the direction it changes in, close together where the survival
+falls on each, with more lines until the average settles. On 236 random
+models with two varying parameters (effects of 1 to 20 times a fitted one,
+of either sign, correlations up to 0.95, five ages from 20 to 1,500 days)
+the chances of failure and of survival were within 0.05% of
+brute-force integrals. A prediction whose average does not settle warns that
+it may be more than 0.1% out.
+
 .. code:: python
 
     from surpyval import JointPH, Weibull
@@ -303,7 +316,7 @@ accurate for, so the fit refuses and says to use a grid. And beyond five
 varying parameters its predictions are also by Laplace's approximation
 (each integral at its own peak), so the survival of an item with few
 readings or none is approximate there; up to five they are on the full
-grid.
+grid. A prediction that may be more than 0.1% out for it gives a warning.
 
 Beyond five varying parameters the fit starts differently too. The start
 from each item's own fitted path fails where a path has many parameters

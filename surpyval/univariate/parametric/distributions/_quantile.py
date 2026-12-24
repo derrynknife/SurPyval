@@ -8,6 +8,8 @@ from typing import Any
 import numpy as onp
 from autograd.tracer import getval
 
+from surpyval.univariate._search_budget import ON_STEP
+
 
 def broadcast_values(*values: Any) -> list:
     """``values`` (probabilities and parameters, each a scalar, an array
@@ -17,6 +19,11 @@ def broadcast_values(*values: Any) -> list:
     solvers' scalar ``float(param)`` refused."""
     arrays = [onp.asarray(getval(v), dtype=float) for v in values]
     return [onp.array(a) for a in onp.broadcast_arrays(*arrays)]
+
+
+#: The most values whose steps ``solve_log_tails`` looks for a repeat in:
+#: many together hardly ever come round at once.
+_MOST_FOLLOWED = 64
 
 
 def solve_log_tails(
@@ -40,8 +47,16 @@ def solve_log_tails(
         start = onp.asarray(start, dtype=float)
         y = onp.log(onp.where(onp.isfinite(start) & (start > 0), start, 1.0))
 
+        on_step = ON_STEP.get()
+
         def tail(y: Any) -> Any:
+            if on_step is not None:
+                on_step()
             x = onp.exp(y)
+            if onp.all(lower):
+                return onp.asarray(dist.log_ff(x, *params))
+            if not onp.any(lower):
+                return onp.asarray(dist.log_sf(x, *params))
             return onp.where(
                 lower, dist.log_ff(x, *params), dist.log_sf(x, *params)
             )
@@ -52,7 +67,21 @@ def solve_log_tails(
             # for with it (a value still converging, or a missing one,
             # kept the others stepping by an ulp either way).
             done = onp.zeros(onp.shape(y), dtype=bool)
-            for _ in range(steps):
+            # Where the steps have been, for a few values at most
+            seen: dict[bytes, int] = {}
+            path: list = []
+            for k in range(steps):
+                if onp.size(y) <= _MOST_FOLLOWED:
+                    state = onp.asarray(y).tobytes() + done.tobytes()
+                    if state in seen:
+                        # Rounding can send the steps round a few numbers
+                        # an ulp or two apart, each step just too large to
+                        # stop at: every later one goes round them again,
+                        # and the last ends at this one.
+                        first = seen[state]
+                        return path[first + (steps - first) % (k - first)]
+                    seen[state] = k
+                    path.append(y)
                 current = tail(y)
                 slope = onp.exp(y + dist.log_df(onp.exp(y), *params) - current)
                 slope = onp.where(lower, slope, -slope)

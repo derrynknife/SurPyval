@@ -17,6 +17,7 @@ from scipy.optimize import minimize
 from scipy.stats import chi2, weibull_min
 
 import surpyval as sp
+from surpyval.univariate.parametric import _bound_check
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     ExtendedLikelihoodRatio,
 )
@@ -253,6 +254,56 @@ def test_bound_check_is_not_led_into_the_corner():
     model = MODELS["censored"]()
     check = model.bound_check("alpha", alpha_ci=0.05, bound="upper")
     assert check.status == ["agrees"], check
+
+
+def share_and_offset():
+    """#2106: 60 units, about half of which ever fail."""
+    r = np.random.default_rng(11)
+    x = np.where(r.random(60) < 0.5, 10 + 20 * r.weibull(1.8, 60), 1e9)
+    c = (x > 60).astype(int)
+    return sp.Weibull.fit(np.minimum(x, 60.0), c=c, offset=True, lfp=True)
+
+
+def test_bound_check_sets_a_refit_that_slid_to_the_first_failure_aside():
+    # Held at 27.6224, the ordinary refit slides to within 1e-6 of the
+    # first failure, where the likelihood has no upper limit, and stops
+    # there with a drop of 1.17: "short", for a bound that is right.
+    model = share_and_offset()
+    check = model.bound_check(
+        "alpha", alpha_ci=0.2, bound="two-sided", values=[27.0, 28.5]
+    )
+    assert check.status == ["agrees", "agrees", "inside", "outside"], check
+    # The offset's own likelihood falls by more than an 80% level allows
+    # on the way to the first failure, by the check's calculation and the
+    # searches'
+    rise = _bound_check._plain_problem(model, "alpha").rise()
+    assert rise == pytest.approx(
+        model._lr_extended()._lr_offset_pass()[0], 0.01
+    )
+    assert rise > chi2.ppf(0.8, 1)
+
+
+@pytest.mark.parametrize("found", [True, False], ids=["", "none found"])
+def test_a_slid_refit_says_nothing_by_itself(found, monkeypatch):
+    model = share_and_offset()
+    ends = np.array([15.2543, 26.0 if found else 27.6224])
+    monkeypatch.setattr(type(model), "param_cb", lambda *a, **k: ends)
+    if not found:
+        # (no refit reaches a maximum)
+        monkeypatch.setattr(
+            _bound_check, "_second_starts", lambda *a: lambda: []
+        )
+    check = model.bound_check("alpha", alpha_ci=0.2)
+    want = "short" if found else "not confirmed"
+    assert check.status[1] == want, check
+
+
+def test_a_region_that_reaches_the_first_failure_takes_the_slid_refit_in():
+    # At 95% the region goes on to the first failure, whatever alpha is
+    model = share_and_offset()
+    check = model.bound_check("alpha", alpha_ci=0.05, values=[27.6224])
+    assert check.status[2] == "inside", check
+    assert check.drop[2] < 1.2
 
 
 def test_a_fit_whose_offset_ran_off_is_searched_near_the_data_too():
@@ -632,15 +683,16 @@ def test_a_share_found_only_on_a_second_walk_warns(
     assert got[0] == pytest.approx(expected, rel=1e-4)
 
     walk = ExtendedLikelihoodRatio._lr_extended_side
+    failed_walks = []
 
-    def kept_near_fails(self, idx, crit, direction):
-        kept_near = self.__dict__.get("_lr_offset_floor") is not None
-        if kept_near and direction < 0:
+    def first_walk_fails(self, idx, crit, direction):
+        if direction < 0 and not failed_walks:
+            failed_walks.append(idx)
             return np.nan
         return walk(self, idx, crit, direction)
 
     monkeypatch.setattr(
-        ExtendedLikelihoodRatio, "_lr_extended_side", kept_near_fails
+        ExtendedLikelihoodRatio, "_lr_extended_side", first_walk_fails
     )
     model = sp.Weibull.fit(x, c=c, offset=True, lfp=True)
     with pytest.warns(RuntimeWarning) as caught:

@@ -1713,7 +1713,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         >>> model.param_cb("ok -> worn: intensity").round(3)
         array([0.299, 2.539])
         """
+        check_alpha_ci(alpha_ci)
         method = check_bound_method(self, "param_cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
+        self._index(name)  # (an unknown name is refused)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("param_cb")
@@ -1731,7 +1734,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 n_boot,
                 random_state,
             )
-        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         k = self._index(name)
         self._warn_no_wald(f"the parameter {name!r}")
@@ -2884,7 +2886,9 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.cb(2.0, "failed").round(3)
         array([0.041, 0.639])
         """
+        check_alpha_ci(alpha_ci)
         method = check_bound_method(self, "cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("cb")
@@ -2965,7 +2969,9 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.sojourn_cb("ok").round(3)
         array([0.394, 3.346])
         """
+        check_alpha_ci(alpha_ci)
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("sojourn_cb")
@@ -3350,7 +3356,9 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         every intensity and coefficient, and each bootstrap refit is read
         at the same covariates ``Z``).
         """
+        check_alpha_ci(alpha_ci)
         method = check_bound_method(self, "cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("cb")
@@ -3392,7 +3400,9 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         """The confidence bound on :meth:`mean_sojourn` (as
         :meth:`PanelMultiState.sojourn_cb`, ``method``, ``n_boot`` and
         ``random_state`` included)."""
+        check_alpha_ci(alpha_ci)
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("sojourn_cb")

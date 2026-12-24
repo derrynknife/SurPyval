@@ -1115,3 +1115,22 @@ def test_a_refusal_names_only_what_exists():
                     obj = getattr(obj, part)
                 else:
                     obj = importlib.import_module(".".join(parts[: k + 1]))
+
+
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT"])
+def test_issue_2043_rows_as_a_1d_array_are_a_column(name):
+    rng = np.random.default_rng(1)
+    x, Z = 10 * rng.weibull(2, 40), rng.normal(size=(40, 1))
+    model = getattr(sp, name).fit_bayes(x, Z)
+    x, rows = [1.0, 2.0], [0.5, 1.5]
+    for on in ("sf", "ff", "df", "hf", "Hf"):
+        f = getattr(model, on)
+        want = [f(t, [z]) for t, z in zip(x, rows)]
+        column = np.reshape(rows, (-1, 1))
+        np.testing.assert_allclose(f(x, column), want)
+        # A value per row, as qf and cri read it (numpy could not align it)
+        for query in (x, 1.0):
+            np.testing.assert_array_equal(f(query, rows), f(query, column))
+        # One row, a scalar, and every time for every row, as before
+        np.testing.assert_array_equal(f(x, [0.5]), f(x, 0.5))
+        assert f(x, rows, grid=True).shape == (2, 2)
