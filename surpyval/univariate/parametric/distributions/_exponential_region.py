@@ -49,7 +49,7 @@ _ZOOMS, _ZOOM = 6, 21
 _TERMS = 300_000
 #: The logs of the rates searched, about that of one over the mean time:
 #: a rate at the lower one is 0.
-_LOW, _HIGH = -36.0, 25.0
+_LOW, _HIGH = -36.0, 40.0
 #: How far, relative to it, the log-likelihood here may be from the fit's.
 _SAME = 1e-7
 
@@ -291,53 +291,82 @@ class OffsetRegion:
             g = np.unique(np.append(g[:-1], near))
         return g
 
-    def within(self, drop: float) -> tuple[npt.NDArray, float] | None:
+    def within(self, drop: float) -> tuple[list[npt.NDArray], float] | None:
         """The offsets looked at that a drop of ``drop`` from the greatest
-        log-likelihood allows, joined to the best of them, with the ends of
-        their range; and the least log-likelihood allowed. Kept."""
+        log-likelihood allows, with the ends of their range: the ones joined
+        to the best of them first, then every other piece (lives known only
+        to be in an interval can make some); and the least log-likelihood
+        allowed. Kept."""
         if drop not in self._within:
-            self._within[drop] = self._joined(drop)
+            self._within[drop] = self._pieces(drop)
         return self._within[drop]
 
-    def _joined(self, drop: float) -> tuple[npt.NDArray, float] | None:
-        g = self.offsets()
-        _, height = self.peak(g)
-        k = int(np.argmax(height))
-        if not np.isfinite(height[k]):
-            return None
-        top, at_top = height[k], g[k]
-        if 0 < k < len(g) - 1:
-            # (the peak between two of them)
-            low, high = g[k - 1], g[k + 1]
+    def _summits(
+        self, g: npt.NDArray, height: npt.NDArray
+    ) -> list[tuple[float, float]]:
+        """The highest points between the offsets ``g``, with the
+        log-likelihood ``height``, by the greatest of them: each an offset
+        and its height."""
+        padded = np.concatenate([[-np.inf], height, [-np.inf]])
+        top = (height >= padded[:-2]) & (height >= padded[2:])
+        found = []
+        for k in np.flatnonzero(top & np.isfinite(height)):
+            best = float(g[k]), float(height[k])
+            low = float(g[max(int(k) - 1, 0)])
+            high = float(g[min(int(k) + 1, len(g) - 1)])
             for _ in range(_ZOOMS):
                 near = np.linspace(low, high, _ZOOM)
                 at = self.peak(near)[1]
                 j = int(np.argmax(at))
                 low, high = near[max(j - 1, 0)], near[min(j + 1, _ZOOM - 1)]
-                if at[j] > top:
-                    top, at_top = at[j], near[j]
-        #: The greatest log-likelihood found, and its offset
-        self.best = float(top), float(at_top)
-        least = float(max(top, self.fitted) - drop)
-        inside = height >= least
-        first = k - int(np.argmin(np.append(inside[: k + 1][::-1], False)))
-        last = k + int(np.argmin(np.append(inside[k:], False)))
-        kept = g[first + 1 : last]
-        if kept.size == 0:
+                if at[j] > best[1]:
+                    best = float(near[j]), float(at[j])
+            found.append(best)
+        return found
+
+    def _pieces(self, drop: float) -> tuple[list[npt.NDArray], float] | None:
+        g = self.offsets()
+        height = self.peak(g)[1]
+        summits = self._summits(g, height)
+        if not summits:
             return None
-        ends = []
-        for outer, inner in ((first, first + 1), (last, last - 1)):
-            if not 0 <= outer < len(g):
-                continue
-            out, into = g[outer], g[inner]
-            for _ in range(60):
-                middle = (out + into) / 2.0
-                if self.peak(np.array([middle]))[1][0] >= least:
-                    into = middle
-                else:
-                    out = middle
-            ends.append(into)
-        return np.unique(np.append(kept, ends)), least
+        g = np.unique(np.append(g, [at for at, _ in summits]))
+        height = self.peak(g)[1]
+        k = int(np.argmax(height))
+        #: The greatest log-likelihood found, and its offset
+        self.best = float(height[k]), float(g[k])
+        least = float(max(height[k], self.fitted) - drop)
+        inside = np.concatenate([[False], height >= least, [False]])
+        # (the first offset of each piece, and the one after its last)
+        starts = np.flatnonzero(inside[1:] & ~inside[:-1])
+        stops = np.flatnonzero(inside[:-1] & ~inside[1:])
+        pieces: list[npt.NDArray] = []
+        for first, stop in zip(starts, stops):
+            ends = []
+            if first > 0:
+                ends.append(self._end(g[first], g[first - 1], least))
+            if stop < len(g):
+                ends.append(self._end(g[stop - 1], g[stop], least))
+            piece = np.unique(np.append(g[first:stop], ends))
+            pieces.insert(0 if first <= k < stop else len(pieces), piece)
+        return (pieces, least) if inside[k + 1] else None
+
+    def _end(self, into: float, out: float, least: float) -> float:
+        """The end of a piece between the offsets ``into``, in it, and
+        ``out``, not."""
+        for _ in range(60):
+            middle = (into + out) / 2.0
+            if self.peak(np.array([middle]))[1][0] >= least:
+                into = middle
+            else:
+                out = middle
+        return into
+
+    def to_the_top(self, piece: npt.NDArray) -> bool:
+        """Whether ``piece`` goes on to the end of an interval, which no
+        offset reaches: the rate is then without end, the time from the
+        offset to the end coming to 0 as fast."""
+        return not self.reached and bool(piece[-1] == self.offsets()[-1])
 
 
 def _functions(
@@ -391,16 +420,59 @@ def _functions(
     return None
 
 
+def _at_the_top(kind: str, time: float | None) -> tuple[float, ...]:
+    """The values of the function ``kind`` at ``time`` (from the first end
+    of an interval) that it goes to as the offset goes to that end and the
+    rate grows without limit (``OffsetRegion.to_the_top``)."""
+    if kind == "failure_rate":
+        return (np.inf,)
+    if kind == "mrl":
+        return (max(-(time or 0.0), 0.0),)
+    if kind in ("gamma", "qf", "mean"):
+        return (0.0,)
+    if time is None or time < 0:
+        return ()
+    if time == 0:
+        return (np.inf,) if kind in ("hf", "df") else ()
+    ends = {"sf": 0.0, "ff": 1.0, "Hf": np.inf, "hf": np.inf, "df": 0.0}
+    return (ends[kind],)
+
+
 def bounds(
     region: OffsetRegion, kind: str, at: Any, drop: float
 ) -> tuple[float, float] | None:
     """The least and the greatest value of the function ``kind`` at ``at``
     over the offsets and rates whose log-likelihood is no more than
     ``drop`` below the greatest; ``None`` for a function not known here."""
+    if at is not None and np.isnan(float(at)):
+        return np.nan, np.nan
     allowed = region.within(drop)
     if allowed is None:
         return None
-    offsets, least = allowed
+    pieces, least = allowed
+    ranges = [_range(region, piece, least, kind, at) for piece in pieces]
+    if any(one is None for one in ranges):
+        return None
+    low, high = ranges[0]  # type: ignore[misc]
+    # The values are one range as far as those of the pieces overlap
+    left = [one for one in ranges[1:] if one is not None]
+    while True:
+        joined = [a for a in left if a[0] <= high and a[1] >= low]
+        if not joined:
+            return low, high
+        left = [a for a in left if a not in joined]
+        low = min(low, *(a[0] for a in joined))
+        high = max(high, *(a[1] for a in joined))
+
+
+def _range(
+    region: OffsetRegion,
+    offsets: npt.NDArray,
+    least: float,
+    kind: str,
+    at: Any,
+) -> tuple[float, float] | None:
+    """``bounds`` over the piece ``offsets`` of the region alone."""
     shift = region.top
     if kind in ("sf", "ff", "Hf", "hf", "df", "mrl"):
         at = float(at) - shift
@@ -409,6 +481,10 @@ def bounds(
         return None
     f, time, limits = found
     flat = region.flat is not None and offsets[0] <= region.flat
+    if not flat:
+        limits = ()
+    if region.held is None and region.to_the_top(offsets):
+        limits = (*limits, *_at_the_top(kind, time))
     if time is not None and time < offsets[-1] and (flat or time > offsets[0]):
         # (on either side of the time, where the function has a corner; the
         # flat part goes on below the offsets looked at)
@@ -443,8 +519,7 @@ def bounds(
             j = int(np.argmax(here))
             best = max(best, float(here[j]))
             low, high = near[max(j - 1, 0)], near[min(j + 1, _ZOOM - 1)]
-        if flat:
-            best = max([best, *(side * v for v in limits)])
+        best = max([best, *(side * v for v in limits)])
         ends.append(side * best / size + (shift if moves else 0.0))
     return ends[0], ends[1]
 
