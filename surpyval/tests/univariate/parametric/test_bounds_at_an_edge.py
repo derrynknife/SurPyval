@@ -764,11 +764,13 @@ def test_issue_2043_a_bound_too_large_to_square_is_kept(search, monkeypatch):
     assert found.unsettled_sides == {-1.0}
 
 
-def test_issue_2043_a_quantile_that_runs_off_says_so(level_share, monkeypatch):
+def test_issue_2043_a_quantile_that_runs_off_says_so(monkeypatch):
     # The 99% region of 15 lives, all seen in a window, holds a Normal's
     # quantile as low as you like: the number the search stopped at (-1.5e16
     # on one machine, -2.9e15 on another) came with no warning.
-    searches = level_share[0]._lr_extended()
+    x = [3.1, 4.4, 5.2, 6.9, 7.7, 12.0, 12.0]
+    model = sp.Exponential.fit(x, c=[0] * 5 + [1] * 2, lfp=True)
+    searches = model._lr_extended()
     crit = float(chi2.ppf(0.99, 1))
 
     def unsettled(ends, found):
