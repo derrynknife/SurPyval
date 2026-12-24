@@ -62,6 +62,7 @@ from autograd import hessian, jacobian
 
 import surpyval as sp
 from surpyval.tests.conformance import leaks
+from surpyval.tests.conformance.far import check_far, reached
 from surpyval.tests.conformance.registry import (
     CASES,
     REGRESSION,
@@ -191,6 +192,9 @@ def test_a_fit_says_what_it_reached(case):
     data = case.data()
     model, said = _said(lambda: case.fit(data))
     _check(case, model, said, data)
+    if reached(case):
+        # (here, as the fit is made: #1993)
+        check_far(case, model, SEARCHES[type(model).__name__](model, data))
 
 
 # The starved fits are the convergence property's, which the pull-request

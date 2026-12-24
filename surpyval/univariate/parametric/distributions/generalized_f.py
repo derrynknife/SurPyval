@@ -6,7 +6,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.tracer import getval
-from scipy.special import betaincinv
+from scipy.special import betaincinv, digamma, expit
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -20,6 +20,7 @@ from surpyval.utils.no_maximum import estimates_only_active, warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._generalized_f_life import mean_residual_life
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
     log1mexp,
@@ -34,6 +35,15 @@ from ._stable import (
 #: term of the incomplete beta's series, exact to e^-700.
 _FAR_V = 700.0
 
+#: Where both shapes are past these, Q next to 0 and P next to it too, the
+#: density (and the moments) and the tails are those of the generalised
+#: gamma, the limit at P = 0, which is about 3 P off. The F's own lose
+#: digits in proportion to the shapes (the density) or their square root
+#: (the tails): at Q = 0 and P = 1e-15 the log density was 1.7 off, and a
+#: fit with Q held at 0 climbed the rounding to P = 5e-40 (#2043).
+_LARGE_DF = 1e9
+_LARGE_TAILS = 1e10
+
 
 def _shapes(Q: Boxable, P: Boxable) -> tuple:
     r"""``(delta, s1, s2)``: :math:`\delta = \sqrt{Q^2 + 2P}`, :math:`s_1 =
@@ -43,10 +53,13 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     2P))` instead."""
     tmp = Q * Q + 2.0 * P
     delta = np.sqrt(tmp)
-    product = 2.0 / (P * tmp)
-    big = tmp + np.abs(Q) * delta  # no cancellation
-    s_small = 2.0 / big  # the shape on Q's side
-    s_large = product / s_small
+    # (numpy's division: P squared is 0 below 1e-162, and the shape is inf,
+    # where Python's floats raise)
+    with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        product = np.divide(2.0, P * tmp)
+        big = tmp + np.abs(Q) * delta  # no cancellation
+        s_small = np.divide(2.0, big)  # the shape on Q's side
+        s_large = product / s_small
     positive = Q >= 0
     s1 = np.where(positive, s_small, s_large)
     s2 = np.where(positive, s_large, s_small)
@@ -245,6 +258,30 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         )
         return True
 
+    def _off_level(self, params: Any, n: float, held: Any) -> Any:
+        """P moved from where the density is the generalised gamma's
+        (``_LARGE_DF``), which has none, to 1e-4, or less for many units:
+        their log-likelihood is within 0.04 of the limit's there."""
+        with onp.errstate(all="ignore"):
+            _, s1, s2 = _shapes(float(params[2]), float(params[3]))
+        if 3 in held or not onp.fmin(s1, s2) > _LARGE_DF:
+            return None
+        return onp.array([*params[:3], min(1e-4, 0.3 / n)])
+
+    def _warn_of_level(self, results: dict, fixed: dict) -> None:
+        use = "surpyval.GeneralizedGamma"
+        if "Q" in fixed:
+            use += f" with fixed={{'Q': {fixed['Q']:g}}}"
+        warn_no_maximum(
+            "the GeneralizedF likelihood is highest in its limit as P falls "
+            "to 0, the generalised gamma with the same mu, sigma and Q: the "
+            "data need no fourth parameter",
+            f"The search ran to it, and P is given as "
+            f"{results['params'][3]:.3g}, where the log-likelihood is next "
+            "to the limit's; that P and its standard error are meaningless",
+            f"fit {use} instead",
+        )
+
     def _warn_if_at_ridge_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
@@ -403,6 +440,122 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             "symmetric": (sym, sym_member),
             "Q_sides": sides,
         }
+
+    #: The budget of the searches from inside the region
+    #: (``InsideSearches``): two minutes or so. On eight random samples the
+    #: region took up to 62,000 and a side up to 125,000.
+    _LR_INSIDE_BUDGET = 160_000
+
+    #: The largest ratio of the limit's two rates that ``_lr_inside``
+    #: starts from.
+    _MOST_LOPSIDED = 1e6
+
+    def _lr_inside(
+        self, neg_ll: Any, limits: list, most: float, params: Any = None
+    ) -> npt.NDArray | None:
+        """The parameters of a member on the ridge to the limit as P runs
+        to infinity whose negative log-likelihood is ``most`` or less, or
+        ``None``; the limit's best member is looked for from the fit,
+        ``params`` (``_ridge_limits``).
+
+        At a level that the limit is in and the fit is not, a search from
+        the fit stops where it enters the region, or does not enter it: on
+        25 lives an 80% upper bound on ``sf`` was 0.378 where the region
+        reaches 0.422. The one returned is the best at its ``c``, the
+        largest of those tried: next to the limit the likelihood is flat
+        in ``c``, and a search does not leave it.
+
+        ``None`` too where one of the limit's rates runs off (a power law
+        with an end): the ridge is level in that direction as well, and
+        the searches there took minutes."""
+        from scipy.optimize import minimize
+
+        found = self._ridge_limits(neg_ll, params)
+        if found is None or not found["best"][0] <= most:
+            return None
+        mu, a, b = found["best"][1]
+        if not 1.0 / self._MOST_LOPSIDED < b / a < self._MOST_LOPSIDED:
+            return None
+        at = onp.array([mu, onp.log(a), onp.log(b)])
+        inside = None
+        for c in onp.geomspace(1e-6, 10.0, 15):
+
+            def member(v: Any) -> npt.NDArray:
+                rates = onp.exp(v[1:])
+                return self._ridge_params(v[0], rates[0], rates[1], c)
+
+            def nll(v: Any) -> float:
+                value = float(neg_ll(member(v)))
+                return value if onp.isfinite(value) else onp.inf
+
+            # (mu in the limit's own spread below it, 1 / a)
+            steps = onp.diag([0.02 * onp.exp(-at[1]), 0.1, 0.1])
+            best = minimize(
+                nll,
+                at,
+                method="Nelder-Mead",
+                options={
+                    "xatol": 1e-4,
+                    "fatol": 1e-6,
+                    "initial_simplex": at + onp.vstack([0.0 * at, steps]),
+                },
+            )
+            if not best.fun <= most:
+                break
+            at, inside = best.x, member(best.x)
+        return inside
+
+    @staticmethod
+    def _log_df_gradient(
+        x: npt.NDArray, mu: float, sigma: float, Q: float, P: float
+    ) -> npt.NDArray:
+        r"""The gradient of ``log_df`` in ``(mu, sigma, Q, P)`` at the
+        times ``x`` inside the support, a row for each parameter, for the
+        likelihood-ratio searches from inside the region
+        (``ParametricProblem.neg_ll_gradient``): autograd's costs 27
+        likelihoods on 25 lives, and this half of one.
+
+        With :math:`v = \delta w + \ln(s_1 / s_2)`, :math:`w = (\ln x -
+        \mu) / \sigma`, the log density is :math:`\ln \delta - \ln
+        (\sigma x) - s_1 \ln(1 + e^{-v}) - s_2 \ln(1 + e^v) - \ln B(s_1,
+        s_2)`; the shapes and their logs' derivatives in Q and P are taken
+        as ``_shapes`` takes the shapes, without a difference that
+        cancels."""
+        tmp = Q * Q + 2.0 * P
+        delta = onp.sqrt(tmp)
+        sign = 1.0 if Q >= 0 else -1.0
+        big = tmp + abs(Q) * delta
+        s_small = 2.0 / big
+        s_large = 2.0 / (P * tmp) / s_small
+        # in (Q, P): of delta, and of the logs of the two shapes
+        d_delta = onp.array([Q, 1.0]) / delta
+        d_tmp = onp.array([2.0 * Q, 2.0])
+        d_small = -(d_tmp + onp.array([sign * delta, 0.0]))
+        d_small = (d_small - abs(Q) * d_delta) / big
+        d_large = -d_tmp / tmp - onp.array([0.0, 1.0 / P]) - d_small
+        if Q >= 0:
+            s1, s2, d_s1, d_s2 = s_small, s_large, d_small, d_large
+        else:
+            s1, s2, d_s1, d_s2 = s_large, s_small, d_large, d_small
+        w = (onp.log(x) - mu) / sigma
+        v = delta * w + onp.log(s1) - onp.log(s2)
+        # of the log density in v at the shapes, and in the log of each
+        # shape at v
+        in_v = s1 * expit(-v) - s2 * expit(v)
+        both = digamma(s1 + s2)
+        in_s1 = -s1 * (onp.logaddexp(0.0, -v) + digamma(s1) - both)
+        in_s2 = -s2 * (onp.logaddexp(0.0, v) + digamma(s2) - both)
+        shapes = [
+            d_delta[k] * (1.0 / delta + in_v * w)
+            + in_v * (d_s1[k] - d_s2[k])
+            + in_s1 * d_s1[k]
+            + in_s2 * d_s2[k]
+            for k in (0, 1)
+        ]
+        in_w = in_v * delta
+        return onp.array(
+            [-in_w / sigma, -(1.0 + in_w * w) / sigma, *shapes], dtype=float
+        )
 
     def _lr_limit_nlls(
         self, neg_ll: Any, params: Any, data: Any = None
@@ -672,17 +825,59 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         c = s2 / (s2 + s1 * mpmath.exp(z))
         return mpmath.log(mpmath.betainc(s2, s1, c, 1, regularized=True))
 
+    @staticmethod
+    def _or_limit(
+        name: str, x: Any, shapes: tuple, past: float, own: Any
+    ) -> Boxable:
+        """``own(P)``, and the generalised gamma's function ``name`` at
+        ``x`` where both shapes are past ``past``; ``shapes`` is ``(mu,
+        sigma, Q, P)``."""
+        *gg, P = shapes
+        with onp.errstate(all="ignore"):
+            _, s1, s2 = _shapes(getval(gg[2]), getval(P))
+            # (the larger is nan, inf over inf, at a P below 1e-308)
+            near = onp.fmin(getval(s1), getval(s2)) > past
+        if not onp.any(near):
+            return own(P)
+        from surpyval.univariate.parametric import GeneralizedGamma
+
+        limit = getattr(GeneralizedGamma, name)(x, *gg)
+        if onp.all(near):
+            # (at the shape of P too, which the limit has none of)
+            return np.where(near, limit, limit) if onp.ndim(near) else limit
+        return np.where(near, limit, own(np.where(near, 1.0, P)))
+
     def log_sf(
         self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
     ) -> Boxable:
-        return self._edges(x, self._tails(x, mu, sigma, Q, P)[0], 0.0, -np.inf)
+        def own(P: Boxable) -> Boxable:
+            tail = self._tails(x, mu, sigma, Q, P)[0]
+            return self._edges(x, tail, 0.0, -np.inf)
+
+        return self._or_limit(
+            "log_sf", x, (mu, sigma, Q, P), _LARGE_TAILS, own
+        )
 
     def log_ff(
         self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
     ) -> Boxable:
-        return self._edges(x, self._tails(x, mu, sigma, Q, P)[1], -np.inf, 0.0)
+        def own(P: Boxable) -> Boxable:
+            tail = self._tails(x, mu, sigma, Q, P)[1]
+            return self._edges(x, tail, -np.inf, 0.0)
+
+        return self._or_limit(
+            "log_ff", x, (mu, sigma, Q, P), _LARGE_TAILS, own
+        )
 
     def log_df(
+        self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
+    ) -> Boxable:
+        def own(P: Boxable) -> Boxable:
+            return self._own_log_df(x, mu, sigma, Q, P)
+
+        return self._or_limit("log_df", x, (mu, sigma, Q, P), _LARGE_DF, own)
+
+    def _own_log_df(
         self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
     ) -> Boxable:
         # ln delta - ln(sigma x) + s1 v - (s1 + s2) softplus(v) - ln B(s1,s2)
@@ -976,7 +1171,18 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             b = onp.where(lower, betaincinv(s1, s2, p), 1.0)
             c = onp.where(lower, 1.0 - b, betaincinv(s2, s1, s))
             b = onp.where(lower, b, 1.0 - c)
-            return self._from_beta(b, c, mu, sigma, Q, P)
+            start = self._from_beta(b, c, mu, sigma, Q, P)
+            near = onp.fmin(s1, s2) > _LARGE_TAILS
+        if not onp.any(near):
+            return start
+        from surpyval.univariate.parametric import GeneralizedGamma
+
+        limit = onp.where(
+            lower,
+            GeneralizedGamma.qf(p, mu, sigma, Q),
+            GeneralizedGamma.isf(s, mu, sigma, Q),
+        )
+        return onp.where(near, limit, start)
 
     def qf(
         self, u: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
@@ -1036,6 +1242,16 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         >>> round(float(GeneralizedF.moment(2, 1.5, 0.6, 0.5, 1.0)), 6)
         42.633576
         """
+
+        def own(P: Boxable) -> Boxable:
+            return self._own_moment(m, mu, sigma, Q, P)
+
+        return self._or_limit("moment", m, (mu, sigma, Q, P), _LARGE_DF, own)
+
+    @staticmethod
+    def _own_moment(
+        m: int, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable
+    ) -> Boxable:
         delta, s1, s2 = _shapes(Q, P)
         k = m * sigma / delta
         exists = s2 > k
@@ -1061,6 +1277,20 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         4.926465
         """
         return self.moment(1, mu, sigma, Q, P)
+
+    def _mrl_inside(self, x: Any, *params: Any) -> Any:
+        """By one fixed rule on the density (``_generalized_f_life``), and
+        by the integral of the survival function where that has no
+        value."""
+        mu, sigma, Q, P = params
+        delta, s1, s2 = (float(v) for v in _shapes(Q, P))
+        out = onp.array(
+            [mean_residual_life(t, mu, sigma, delta, s1, s2) for t in x]
+        )
+        rest = ~onp.isfinite(out)
+        if rest.any():
+            out[rest] = super()._mrl_inside(x[rest], *params)
+        return out
 
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return np.log(x)

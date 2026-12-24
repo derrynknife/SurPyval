@@ -748,8 +748,10 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
     # them at each point: beside this fit, a verified maximum, a point's
     # log-likelihood is 9e-5 better. The shared search takes anything more
     # than 3e-6 better for a likelihood that has failed, and the bound
-    # raised ("The function value at x=0.0031... is NaN"). The number is
-    # 0.33's, whose search did not ask for such a point (#1964).
+    # raised ("The function value at x=0.0031... is NaN", #1964). The
+    # survival at the bound's own parameters is 0.99281068895 by a two
+    # dimensional trapezoid on 801 x 801 points. (It was 0.9929343196 with
+    # the prediction on 15 fixed points: 1.3e-4 too high there, #2234.)
     truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
     items, _ = simulate(n=18, seed=18, every=60.0, truth=truth)
     model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
@@ -765,7 +767,7 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
             bound="upper",
             method="lr",
         )
-    assert upper == pytest.approx([0.9929343196], rel=1e-8)
+    assert upper == pytest.approx([0.9928106889], rel=1e-8)
 
 
 def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():
@@ -933,3 +935,75 @@ def test_a_settled_items_steps_are_not_halved_with_the_others(monkeypatch):
     value = region.neg_ll(np.array(far))
     assert value == pytest.approx(1.805112596338512e51, rel=1e-8)
     assert len(asked) < 10_000, len(asked)
+
+
+# -- a search for a mode that does not end at one (#2043) -------------------
+
+
+def test_a_mode_not_found_is_counted_for_the_searches(model, monkeypatch):
+    region = _bounds.region(model)
+    at = np.array(region.params)
+    effect = list(model.parameter_names).index("marker_effect")
+
+    def neg_ll(marker_effect):
+        there = at.copy()
+        there[effect] = marker_effect
+        return region.neg_ll(there)
+
+    before = region.guard_count()
+    for value in (at[effect], 1.1 * at[effect], 5.0):
+        neg_ll(value)
+    assert region.guard_count() == before
+    # The hazard overflows at both starts of some items' searches
+    neg_ll(3000.0)
+    assert region.guard_count() == before + 1
+    # ... and a search stopped at its limit of steps
+    monkeypatch.setattr(lk, "_FAR_STEPS", 1)
+    neg_ll(5.0)
+    assert region.guard_count() == before + 2
+
+
+def test_the_count_of_modes_not_found_is_each_threads_own(model):
+    from concurrent.futures import ThreadPoolExecutor
+
+    region = _bounds.region(model)
+    over = np.array(region.params)
+    over[list(model.parameter_names).index("marker_effect")] = 3000.0
+    before = region.guard_count()
+    with ThreadPoolExecutor(1) as pool:
+
+        def there():
+            region.neg_ll(over)
+            return region.guard_count()
+
+        assert pool.submit(there).result() == 1
+    assert region.guard_count() == before
+
+
+def test_a_likelihood_that_cannot_be_computed_is_outside():
+    # #2043: a noise sd whose square is past a double's range raised
+    # OverflowError out of a 99% bound (of a verified fit of 12 items), and
+    # with several modes a baseline scale of 0 raised ZeroDivisionError.
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    for name, parameter, value in (
+        ("WeibullJointPH", "sd_noise", 1e200),
+        ("WeibullJointPH[causes]", "a: coef_0", 3000.0),
+    ):
+        fit = fresh_conformance_fit(name)
+        region = _bounds.region(fit)
+        at = np.array(region.params)
+        at[list(fit.parameter_names).index(parameter)] = value
+        assert region.neg_ll(at) == np.inf
+
+
+def test_a_fit_with_a_mode_not_found_is_not_verified(data, monkeypatch):
+    # (no search is as near as this asks)
+    monkeypatch.setattr(lk, "_SETTLED", -1.0)
+    monkeypatch.setattr(lk, "_SETTLED_SHARE", 0.0)
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        fit = WeibullJointPH.fit(**data)
+    assert fit.maximum == "unverified"
+    said = [str(r.message) for r in rec]
+    assert sum("own path parameters did not settle" in s for s in said) == 1

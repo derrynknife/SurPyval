@@ -69,6 +69,7 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from .._aliasing import aliased_bound
 from .._concordance import ConcordanceMixin
+from .._discrete_baseline import refuse_discrete_baseline
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
     ConditionalSurvivalMixin,
@@ -996,6 +997,7 @@ class FrailtyModel(_SharedFrailty):
         >>> model.param_cb("theta", method="lr").round(3)
         array([0.22 , 0.819])
         """
+        check_alpha_ci(alpha_ci)
         # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
         check_option("bound", bound, BOUNDS)
@@ -1230,6 +1232,10 @@ class FrailtyModel(_SharedFrailty):
             raise ValueError(
                 f"Unknown distribution '{model_dict['distribution']}'"
             )
+
+        refuse_discrete_baseline(
+            dist, "shared frailty", "Frailty", intervals=False
+        )
 
         out = cls()
         out.family = model_dict.get("family", "gamma")

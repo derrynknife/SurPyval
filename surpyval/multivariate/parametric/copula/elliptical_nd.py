@@ -633,6 +633,7 @@ class EllipticalCopulaND(Copula):
                 raise ValueError(_too_censored(self, rows.size, C.size))
             z = self._z(U[onp.ix_(rows, O)], nu)
             far = onp.abs(z).max(axis=1, initial=0.0) > _FAR_T
+            seen_far = far
             if C.size:
                 c = codes[onp.ix_(rows, C)]
                 u = U[onp.ix_(rows, C)]
@@ -643,8 +644,8 @@ class EllipticalCopulaND(Copula):
                 for end in (lo, hi):
                     past = onp.isfinite(end) & (onp.abs(end) > _FAR_T)
                     far = far | past.any(axis=1)
-            if far.any():
-                z = onp.where(far[:, None], 0.0, z)
+            if seen_far.any():
+                z = onp.where(seen_far[:, None], 0.0, z)
             out = self._log_density(z, R[onp.ix_(O, O)], nu)
             if far.any():
                 # (a t quantile whose square overflows: in logs)
@@ -654,7 +655,24 @@ class EllipticalCopulaND(Copula):
             out = out + onp.sum(logf[onp.ix_(rows, O)], axis=1)
             if C.size:
                 mean, scale, corr, df = self._conditional(z, R, nu, O, C)
+                with onp.errstate(invalid="ignore"):
+                    width = (hi - lo) / scale
+                    # (the scale beside a far observed series is past any
+                    # number; beside a far end of a censored one it is not)
+                    width = onp.where(
+                        seen_far[:, None] & (onp.abs(hi - lo) < 1e100),
+                        0.0,
+                        width,
+                    )
+                ends = lo, hi
                 lo, hi = (lo - mean) / scale, (hi - mean) / scale
+                if nu is not None and O.size:
+                    narrow = (c == 2) & onp.isfinite(width)
+                    narrow &= width < _NARROW * onp.maximum(1.0, onp.abs(lo))
+                    narrow &= ends[1] > ends[0]
+                    thin = narrow.any(axis=1)
+                else:
+                    thin = onp.zeros(rows.size, dtype=bool)
                 if nu is not None:
                     # (the origin's distance outside the rectangle)
                     away = onp.maximum(lo, -hi).max(axis=1)
@@ -674,10 +692,64 @@ class EllipticalCopulaND(Copula):
                         C,
                     )
                 out = out + mass
+                if thin.any():
+                    out[thin] = self._thin_intervals_loglik(
+                        params,
+                        [{**d, "has_trunc": False} for d in dims],
+                        rows[thin],
+                        C,
+                        narrow[thin],
+                        ends[0][thin],
+                        ends[1][thin],
+                    )
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
             ll = ll - self._truncation_logmass(R, nu, dims)
         return ll
+
+    def _thin_intervals_loglik(
+        self,
+        params: Any,
+        dims: list,
+        rows: Any,
+        C: Any,
+        narrow: Any,
+        lo: Any,
+        hi: Any,
+    ) -> npt.NDArray:
+        """The log-likelihood of ``rows`` whose series ``C[k]``, where
+        ``narrow``, are censored to an interval from ``lo`` to ``hi`` (t
+        quantiles) that is next to nothing beside their scale given the
+        observed series, as beside a value far in a t's tail. The ends'
+        difference is lost there once the conditional mean is taken from
+        both. The density is level across the interval, so it is the
+        density at the middle times the width."""
+        _, nu = self._split(params)
+        taken = [
+            {
+                k: v[rows] if isinstance(v, onp.ndarray) else v
+                for k, v in d.items()
+            }
+            for d in dims
+        ]
+        for k, axis in enumerate(C):
+            at = narrow[:, k]
+            if not at.any():
+                continue
+            a, b = lo[at, k], hi[at, k]
+            middle = a + 0.5 * (b - a)
+            d = taken[axis]
+            for name in ("c", "u", "logf"):
+                d[name] = d[name].copy()
+            d["c"][at] = 0
+            d["u"][at] = stdtr(nu, middle)
+            # (the density of the series itself, which the copula's is over)
+            d["logf"][at] = (
+                onp.log(b - a)
+                - onp.log(poch(nu / 2.0, 0.5) ** -1 * onp.sqrt(nu * onp.pi))
+                - (nu + 1.0) / 2.0 * onp.log1p(middle * (middle / nu))
+            )
+        return self._rows_loglik(params, taken)
 
     def _truncation_logmass(self, R: Any, nu: float | None, dims: list) -> Any:
         """Each row's log copula mass over its truncation window: the
@@ -718,7 +790,13 @@ class EllipticalCopulaND(Copula):
         definite)."""
         if self._cholesky(params) is None:
             return onp.inf
-        ll = self._rows_loglik(params, dims)
+        try:
+            ll = self._rows_loglik(params, dims)
+        except onp.linalg.LinAlgError:
+            # Far out the matrix rounds to a singular one. The Cholesky
+            # factor can still exist there, its last pivot rounding, where
+            # the inverse (or that of the observed series' part) does not.
+            return onp.inf
         return -float(onp.sum(weights * ll))
 
     # -- the copula's functions --------------------------------------------
@@ -1044,6 +1122,10 @@ class EllipticalCopulaND(Copula):
         )
         return True
 
+
+#: An interval is next to nothing where it is this share of its scale (or of
+#: its distance from the middle) given the observed series.
+_NARROW = 1e-8
 
 #: Where the origin is outside a rectangle by more than ``_AWAY``, the t
 #: density over it is a power law of the distance to about 1e-10. From

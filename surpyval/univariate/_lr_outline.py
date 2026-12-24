@@ -73,6 +73,14 @@ _SMALL = 1e-5
 #: A regression's bound this far from the estimate on the search's scale, a
 #: log (a factor of 5e21), stands for one with no end, and is not confirmed.
 _LONG_WAY = 50.0
+#: A function that grows by less than this for each unit of a parameter's
+#: search coordinate (a log's, a factor of e) is not said to have no end.
+_GROWS = 1e-2
+#: The values of each parameter that the line of a function's value is looked
+#: for at (``_rejected_value``), and how many of its lowest points are
+#: followed down.
+_LINE = 61
+_LOWEST = 6
 _GOLDEN = 0.5 * (3.0 - np.sqrt(5.0))
 
 Point = tuple[float, float, float]
@@ -153,20 +161,22 @@ def lost_its_digits(
 def subtraction_lost(
     ff_low: npt.NDArray,
     ff_high: npt.NDArray,
-    sf_low: npt.NDArray,
-    sf_high: npt.NDArray,
+    sf_low: npt.NDArray | None,
+    sf_high: npt.NDArray | None,
     n: npt.NDArray,
 ) -> bool:
     """Whether the probabilities of windows, ``n`` observations to each, are
     known too poorly for the deviance to be right to ``_WINDOW``: each is a
     difference of two values of ``ff``, or of ``sf``, at its ends, whichever
-    are smaller, and has lost the digits that the two share. (A nudge of the
-    parameters does not show it once the difference is a few units in the
-    last place.)"""
+    are smaller (of ``ff`` where ``sf`` is not given), and has lost the
+    digits that the two share. (A nudge of the parameters does not show it
+    once the difference is a few units in the last place.)"""
     with np.errstate(all="ignore"):
-        by_sf = sf_low < ff_high
-        apart = np.where(by_sf, sf_low - sf_high, ff_high - ff_low)
-        size = np.where(by_sf, sf_low, ff_high)
+        apart, size = ff_high - ff_low, ff_high
+        if sf_low is not None and sf_high is not None:
+            by_sf = sf_low < ff_high
+            apart = np.where(by_sf, sf_low - sf_high, apart)
+            size = np.where(by_sf, sf_low, size)
         error = 2.0 * n * np.finfo(float).eps * size / np.abs(apart)
     return not float(np.sum(error)) <= _WINDOW
 
@@ -708,30 +718,9 @@ class RegionOutline:
         def at(k: int, w: float, v: float) -> float:
             return psi(self.theta_of((w, v) if k == 0 else (v, w)))
 
-        spans = []
-        for run in self.runs(crit):
-            values = [
-                [
-                    at(run.k, w, v)
-                    for w, v in zip(run.w, [a[s] for a in run.across])
-                ]
-                for s in (0, 1)
-            ]
-            flat = [v for row in values for v in row if not np.isnan(v)]
-            if flat:
-                spans.append((min(flat), max(flat), run, values))
         centre = psi(self.theta)
         low, high = (centre if np.isnan(b) else b for b in bounds)
-        joined: list = []
-        rest = spans
-        while True:
-            more = [s for s in rest if s[0] <= high and s[1] >= low]
-            if not more:
-                break
-            joined += more
-            rest = [s for s in rest if not any(s is m for m in more)]
-            low = min(low, *(s[0] for s in more))
-            high = max(high, *(s[1] for s in more))
+        joined, _ = self._joined(self._spans(at, crit), low, high)
         out: list = [None, None]
         for side, (sign, bound) in enumerate(zip((-1.0, 1.0), bounds)):
             if not np.isfinite(bound):
@@ -748,6 +737,160 @@ class RegionOutline:
             if sign * (best - bound) > slack:
                 out[side] = (best, closed and not _far(best, centre))
         return out[0], out[1]
+
+    def _spans(
+        self, at: Callable[[int, float, float], float], crit: float
+    ) -> list:
+        """The values of the function ``at`` over each run of the region at
+        ``crit``: ``(least, greatest, run, values)``, the last along each of
+        its two edges."""
+        spans = []
+        for run in self.runs(crit):
+            values = [
+                [
+                    at(run.k, w, v)
+                    for w, v in zip(run.w, [a[s] for a in run.across])
+                ]
+                for s in (0, 1)
+            ]
+            flat = [v for row in values for v in row if not np.isnan(v)]
+            if flat:
+                spans.append((min(flat), max(flat), run, values))
+        return spans
+
+    @staticmethod
+    def _joined(spans: list, low: float, high: float) -> tuple[list, list]:
+        """The ``spans`` whose values join those from ``low`` to ``high``,
+        directly or by way of others, and those that do not."""
+        joined: list = []
+        rest = spans
+        while True:
+            more = [s for s in rest if s[0] <= high and s[1] >= low]
+            if not more:
+                return joined, rest
+            joined += more
+            rest = [s for s in rest if not any(s is m for m in more)]
+            low = min(low, *(s[0] for s in more))
+            high = max(high, *(s[1] for s in more))
+
+    def function_before_a_gap(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        crit: float,
+        bounds: tuple[float, float],
+    ) -> tuple[float | None, float | None]:
+        """As ``before_a_gap``, for the ``bounds`` on a function: for each
+        side, the furthest value of the pieces whose values join the
+        estimate's, where the bound is past it in a piece whose values do
+        not, or as far past it again as it is from the estimate, and a value
+        just past it is rejected wherever the function has it
+        (``_rejected_value``); else ``None``. A run that goes from one piece
+        to another between two of its points hides the gap from it."""
+
+        def at(k: int, w: float, v: float) -> float:
+            return psi(self.theta_of((w, v) if k == 0 else (v, w)))
+
+        centre = psi(self.theta)
+        joined, apart = self._joined(self._spans(at, crit), centre, centre)
+        out: list = [None, None]
+        if not joined or not all(all(s[2].ends) for s in joined):
+            # (a profile that ended inside the region, where the likelihood
+            # has lost its digits, can go on to any value)
+            return None, None
+        for side, (sign, bound) in enumerate(zip((-1.0, 1.0), bounds)):
+            if np.isnan(bound):
+                continue
+            end = max(sign * s[side] for s in joined)
+            # (or so far past it that the outline can lack the piece)
+            far = sign * bound > end + abs(end - sign * centre)
+            if not far and not any(sign * s[1 - side] > end for s in apart):
+                continue
+            closed = True
+            for _, _, run, values in joined:
+                for s in (0, 1):
+                    # (each local extreme: at a tip of the piece the
+                    # function can turn between two points of it)
+                    found = self._extreme(
+                        run, s, values[s], sign, -sign * np.inf, crit, at
+                    )
+                    if found is not None and sign * found[0] >= end:
+                        end, closed = sign * found[0], found[1]
+            slack = _slack(sign * end, centre)
+            if (
+                closed
+                and np.isfinite(slack)
+                and sign * bound > end + slack
+                and self._rejected_value(psi, sign * end + sign * slack, crit)
+            ):
+                out[side] = sign * end
+        return out[0], out[1]
+
+    def _rejected_value(
+        self, psi: Callable[[npt.NDArray], float], value: float, crit: float
+    ) -> bool:
+        """Whether the deviance is above ``crit`` wherever the function
+        ``psi`` is ``value``: at its least along that line, found at each of
+        many values of either parameter as far as the profiles went, and
+        between the lowest of them. ``False`` where it is not known at one of
+        them."""
+        nodes = []
+        for k in (0, 1):
+            met = [p[k != j] for j in (0, 1) for p in self.profiles()[j]]
+            low, high = (
+                float(np.arcsinh((v - self.u_hat[k]) / self.sd[k]))
+                for v in (min(met), max(met))
+            )
+            steps = np.sinh(np.linspace(low, high, _LINE))
+            at = self.u_hat[k] + self.sd[k] * steps
+            nodes.append(np.unique(at))
+        met_it, self.lost = False, False
+
+        def over(a: float, b: float) -> float:
+            return psi(self.theta_of((a, b))) - value
+
+        grid = np.array([[over(a, b) for b in nodes[1]] for a in nodes[0]])
+        for k in (0, 1):
+            here, across = nodes[k], nodes[1 - k]
+            rows = grid if k == 0 else grid.T
+
+            def on_line(w: float, a: float, b: float) -> float:
+                # (the deviance where the line is between ``a`` and ``b``)
+                def f(v: float) -> float:
+                    return over(w, v) if k == 0 else over(v, w)
+
+                fa, fb = f(a), f(b)
+                if not fa * fb < 0:
+                    return np.inf
+                return self.deviance(k, w, float(brentq(f, a, b, xtol=1e-9)))
+
+            found: list[tuple[float, int, int]] = []
+            for i, (w, row) in enumerate(zip(here, rows)):
+                for at_j in np.flatnonzero(row[:-1] * row[1:] < 0):
+                    j = int(at_j)
+                    d = on_line(w, across[j], across[j + 1])
+                    if not crit < d < np.inf:
+                        # (inside; or the likelihood has lost its digits
+                        # there, and shows nothing)
+                        return False
+                    found.append((d, i, j))
+            met_it = met_it or bool(found)
+            for d, i, j in sorted(found)[:_LOWEST]:
+                a = float(across[max(j - 2, 0)])
+                b = float(across[min(j + 3, len(across) - 1)])
+                low, high = (
+                    here[max(i - 1, 0)],
+                    here[min(i + 1, len(here) - 1)],
+                )
+                best = minimize_scalar(
+                    lambda w: min(on_line(w, a, b), 1e10),
+                    bounds=(low, high),
+                    method="bounded",
+                    options={"xatol": 1e-7 * max(1.0, abs(here[i]))},
+                )
+                if best.fun <= crit:
+                    return False
+        # (a value met nowhere is not shown to be rejected)
+        return met_it and not self.lost
 
     def _extreme(
         self,
@@ -1125,6 +1268,11 @@ class RegionValleys:
         for side, (sign, bound) in enumerate(zip((-1.0, 1.0), bounds)):
             if not np.isfinite(bound):
                 continue
+            gone = self._no_end(psi, crit, sign, bound)
+            if gone is not None:
+                # (seen to go on that far, and taken to beyond it)
+                out[side] = (sign * np.inf, gone > _LONG_WAY)
+                continue
             slack = _slack(bound, centre)
             for other in (False, True):
                 points = [q for q in found if q[2] == other]
@@ -1154,6 +1302,47 @@ class RegionValleys:
                 out[side] = (best, closed)
         return out[0], out[1]
 
+    def _no_end(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        crit: float,
+        sign: float,
+        bound: float,
+    ) -> float | None:
+        """How far from the estimate ``psi`` is seen to go on the side
+        ``sign``, by the profile or by the search that ended at ``bound``,
+        where it is taken to have no end, else ``None``: past ``bound``
+        (or anywhere, where ``bound`` is so far out that it stands for no
+        end, ``_LONG_WAY``) it grows without slowing along a profile that
+        stays inside the region, its deviance falling or levelling off, to
+        where a parameter or the likelihood runs out of doubles
+        (``open_side``). A function that tends to a value there slows, and
+        one that ends far out has a deviance that goes on rising."""
+        centre, gone = psi(self.theta), None
+        searched = abs(bound - centre)
+        for k in range(len(self.free)):
+            for way in (-1.0, 1.0):
+                if not self.open_side(k, way, crit):
+                    continue
+                profile = self.profiles()[2 * k + (way > 0)]
+                last = profile[: self._out[k, way] - 1][-3:]
+                if len(last) < 3:
+                    continue
+                w = [abs(u[k] - self.u_hat[k]) for u, _ in last]
+                v = [sign * psi(self.theta_of(u)) for u, _ in last]
+                d = [p[1] for p in last]
+                first, second = np.diff(v) / np.diff(w)
+                before, now = np.diff(d) / np.diff(w)
+                if (
+                    (v[-1] > sign * bound or searched > _LONG_WAY)
+                    and min(first, second) > _GROWS
+                    and second > 0.5 * first
+                    and now <= max(_SMALL, 0.5 * before)
+                    and d[-1] + 2.0 * (d[-1] - d[-2]) < crit
+                ):
+                    gone = max(gone or 0.0, searched, v[-1] - sign * centre)
+        return gone
+
     def _climb(
         self,
         psi: Callable[[npt.NDArray], float],
@@ -1173,6 +1362,7 @@ class RegionValleys:
         def g(z: npt.NDArray) -> float:
             return max(crit - self.deviance(u + scale * z), -1e6)
 
+        self.lost = False
         z = np.zeros(len(u))
         best = -f(z)
         for _ in range(4):
@@ -1201,5 +1391,6 @@ class RegionValleys:
             if gain > 0.0:
                 z, best = new, -f(new)
             if gain < 1e-7 * max(1.0, abs(best)):
-                return sign * best, True
+                # (not where it was stopped by lost digits)
+                return sign * best, not self.lost
         return sign * best, False

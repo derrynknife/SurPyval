@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as np
@@ -50,6 +51,12 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._aliasing import constant_columns
+from ._closed_form_qf import (
+    baseline_inverse,
+    closed_form_times,
+    has_closed_form,
+)
+from ._far_end import WALK, FarEnd
 from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
@@ -69,6 +76,9 @@ _MEETS = 1e-6
 # ... and how far out on that log an infinite bound is held to check it
 _HELD_FAR = 100.0
 _FLOAT_MAX = float(np.finfo(float).max)
+# How many times the largest value in the data an upper bound on a time is
+# said to be so far out that it may have no end (``_may_have_no_end``)
+_HUGE = 1e6
 
 #: A side of a bound: its value, whether it is not confirmed, and what was
 #: found (``found_so_far``).
@@ -631,8 +641,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         return subtraction_lost(
             model.ff(low, rows, *theta),
             model.ff(high, rows, *theta),
-            model.sf(low, rows, *theta),
-            model.sf(high, rows, *theta),
+            # (a regression's likelihood takes a window from ``ff`` alone)
+            None,
+            None,
             n[inside],
         )
 
@@ -1112,15 +1123,26 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         lower_edge = float(self.dist.support[0])
         logged = np.isfinite(lower_edge)
         target = -np.log1p(-np.asarray(p, dtype=float))
+        rising = not self.fitted._is_additive()
+        closed = _closed_quantile(model) if rising else None
 
-        def psi_of(i: int, theta: npt.NDArray) -> float:
-            t = _invert_H(
+        def solved(i: int, theta: npt.NDArray) -> float:
+            return _invert_H(
                 lambda t: model.Hf(t, rows[i : i + 1], *theta),
                 lambda t: model.hf(t, rows[i : i + 1], *theta),
                 float(target[i]),
                 float(t_hat[i]),
                 lower_edge,
+                rising,
             )
+
+        def psi_of(i: int, theta: npt.NDArray) -> float:
+            t = np.nan
+            if closed is not None:
+                t = closed(theta, rows[i : i + 1], target[i : i + 1])
+            if not t > lower_edge:
+                # (no closed form, or one past the doubles on the way)
+                t = solved(i, theta)
             if logged:
                 return float(np.log(t - lower_edge))
             return t
@@ -1142,7 +1164,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
-        return self._lr_band_rows(
+        lower, upper, failed, unsettled = self._lr_band_rows(
             np.arange(n),
             np.argsort(p, kind="stable"),
             psi_of,
@@ -1154,6 +1176,25 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             value,
             want,
         )
+        if logged:
+            # A search with no end can come to rest at any number on its
+            # way: one far out is looked at again
+            psi_hat = np.log(t_hat - lower_edge)
+            for bounds, way, asked in zip((lower, upper), (-1.0, 1.0), want):
+                with np.errstate(all="ignore"):
+                    stops = np.log(bounds - lower_edge)
+                    out = way * (stops - psi_hat)
+                far = asked & np.isfinite(stops) & (out > WALK[-1])
+                for i in map(int, np.flatnonzero(far)):
+                    closes = out[i] < np.log(_FAR_QUANTILE)
+                    if closes and closed is not None:
+                        side = FarEnd(
+                            self, partial(psi_of, i), free, crit, way
+                        )
+                        closes = side.confirms(stops[i])
+                    if not closes:
+                        unsettled = sorted({*unsettled, i})
+        return lower, upper, failed, unsettled
 
     def windows(
         self,
@@ -1555,12 +1596,72 @@ def _survival_scale(
     return to_psi, (_LN_TINY, -_LN_TINY), value
 
 
+#: A bound on a quantile this many times the estimate, or this small a part
+#: of it, is given with the warning that its search did not settle.
+_FAR_QUANTILE = 1e100
+
+
+def _closed_quantile(
+    model: Any,
+) -> Callable[[npt.NDArray, npt.NDArray, npt.NDArray], float] | None:
+    """The time at which the cumulative hazard of the covariate model
+    ``model`` reaches ``h``, as a function of its parameters, one covariate
+    row and ``h``, where it has a closed form: that of
+    :func:`._closed_form_qf.closed_form_times`, or, for an accelerated life
+    or a distributional model, which gives each row a distribution of its
+    own, that distribution's. ``None`` where there is none."""
+    if has_closed_form(model):
+
+        def of_the_family(
+            theta: npt.NDArray, row: npt.NDArray, h: npt.NDArray
+        ) -> float:
+            times = closed_form_times(model, theta, row, h)
+            return np.nan if times is None else float(times[0])
+
+        return of_the_family
+
+    from .accelerated_life.parameter_substitution import (
+        ParameterSubstitutionFitter,
+    )
+    from .distributional.fitter import DistributionalFitter
+
+    inverse = baseline_inverse(getattr(model, "dist", None))
+    if inverse is None:
+        return None
+    if type(model) is ParameterSubstitutionFitter:
+
+        def own_at(row: npt.NDArray, theta: tuple) -> list:
+            return model._dist_params_by_row(model._stress_matrix(row), theta)
+
+    elif type(model) is DistributionalFitter:
+
+        def own_at(row: npt.NDArray, theta: tuple) -> list:
+            return model._dist_params_at(row, theta)
+
+    else:
+        return None
+
+    def of_the_row(
+        theta: npt.NDArray, row: npt.NDArray, h: npt.NDArray
+    ) -> float:
+        own = [
+            float(np.asarray(v, dtype=float).reshape(-1)[0])
+            for v in own_at(row, tuple(theta))
+        ]
+        with np.errstate(all="ignore"):
+            t = float(np.asarray(inverse(np.log(h), *own))[0])
+        return t if np.isfinite(t) else np.nan
+
+    return of_the_row
+
+
 def _invert_H(
     H: Callable[[npt.NDArray], Any],
     h: Callable[[npt.NDArray], Any],
     target: float,
     start: float,
     lower_edge: float,
+    rising: bool = False,
 ) -> float:
     """The time at which the cumulative hazard ``H`` rises through
     ``target``, searched in ``s = log(t - lower_edge)`` (in ``t`` for a
@@ -1587,12 +1688,25 @@ def _invert_H(
     and the crossing found is then the one bracketed from ``start``.
     ``nan`` where a step passes over a whole top and bottom of ``H``
     unseen, or, above the start of a support, ``start`` is where ``h`` is
-    negative and ``H`` is not positive past a top."""
+    negative and ``H`` is not positive past a top.
+
+    ``rising`` says that ``H`` never falls (any model but an additive
+    one): it then crosses ``target`` once, and Newton's own steps find it
+    (``_HCrossing.climb``), at once for a Weibull baseline and
+    wherever the quantile is. A bound with no end asks for quantiles
+    hundreds of factors of e from ``start``, which steps of at most one
+    reached in as many evaluations. The search above is for a hazard found
+    negative on the way (a spline baseline's can be), or no answer."""
     crossing = _HCrossing(H, h, target, lower_edge)
     s0 = crossing.s_of(start)
     H0, h0 = crossing.at(s0)
     if np.isnan(H0) or np.isnan(h0):
         return np.nan
+    if rising:
+        t = crossing.climb(s0, H0, h0)
+        if not np.isnan(t):
+            # (past the doubles there is no quantile)
+            return t if np.isfinite(t) else np.nan
     bracket = crossing.bracket(s0, H0, h0)
     if bracket is None:
         return np.nan
@@ -1669,6 +1783,42 @@ class _HCrossing:
             return None
         return below[0], *found[:3]
 
+    def climb(self, s: float, H_s: float, h_s: float) -> float:
+        """The crossing of an ``H`` that never falls, by Newton's steps on
+        ``log H`` from ``s``, unclipped; ``nan`` where a hazard is negative
+        after all. A step past a point already known to be on the other
+        side gives way to the midpoint of the two, or, with none known
+        there, to a step out twice the one before; so does every second
+        step after the 20th."""
+        a, b = -np.inf, np.inf
+        out = 1.0 if self.logged else (abs(s) if s != 0.0 else 1.0)
+        for i in range(200):
+            if not h_s >= 0 or np.isnan(H_s):
+                return np.nan
+            if H_s < self.target and np.isinf(self.t_of(s)):
+                # (``H`` levels off below the target, as where a share
+                # never fails: there is no crossing)
+                return np.inf
+            if H_s >= self.target:
+                b = s
+            else:
+                a = s
+            if np.isfinite(b) and b - a <= 1e-13 * max(1.0, abs(b)):
+                return self.t_of(b)
+            step = self.newton(s, H_s, h_s, np.inf)
+            nxt = s - step
+            if abs(step) <= 1e-13 * max(1.0, abs(s)):
+                return self.t_of(nxt)
+            if not a < nxt < b or (i > 20 and i % 2):
+                if np.isfinite(a) and np.isfinite(b):
+                    nxt = 0.5 * (a + b)
+                else:
+                    nxt = s + (out if np.isinf(b) else -out)
+                    out *= 2.0
+            s = nxt
+            H_s, h_s = self.at(s)
+        return np.nan
+
     def seek(
         self, s: float, h_s: float, ahead: float, above: bool
     ) -> tuple[float, float, float, float] | None:
@@ -1742,6 +1892,10 @@ class _HCrossing:
                 a = max(a, s)
             nxt = 0.5 * (a + b)
             newton = self.newton(s, H_s, h_s)
+            if abs(newton) <= 1e-13 * max(1.0, abs(s)):
+                # (``s`` may be an end of the bracket, which the step is
+                # then not inside)
+                return self.t_of(s - newton)
             if a < s - newton < b:
                 nxt = s - newton
             if abs(nxt - s) <= 1e-13 * max(1.0, abs(s)):
@@ -1754,9 +1908,11 @@ class _HCrossing:
                 return np.nan
         return np.nan
 
-    def newton(self, s: float, H_s: float, h_s: float) -> float:
-        """Newton's step on ``log H`` at ``s`` (clipped to 1 in the log
-        coordinate), or ``nan`` where ``H`` or ``h`` is not positive."""
+    def newton(
+        self, s: float, H_s: float, h_s: float, most: float = 1.0
+    ) -> float:
+        """Newton's step on ``log H`` at ``s`` (clipped to ``most`` in the
+        log coordinate), or ``nan`` where ``H`` or ``h`` is not positive."""
         if not (np.isfinite(H_s) and H_s > 0 and np.isfinite(h_s)):
             return np.nan
         if h_s <= 0:
@@ -1765,7 +1921,7 @@ class _HCrossing:
         dt_ds = self.t_of(s) - self.lower_edge if self.logged else 1.0
         step = (np.log(H_s) - np.log(self.target)) / (h_s * dt_ds / H_s)
         if self.logged:
-            return float(np.clip(step, -1.0, 1.0))
+            return float(np.clip(step, -most, most))
         return float(step)
 
 
@@ -2083,6 +2239,17 @@ def quantile_cb_lr(
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
         warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
+    told = unsettled + read
+    with np.errstate(all="ignore"):
+        edge = float(search.dist.support[0])
+        out = np.log(upper - edge) - np.log(t_hat - edge)
+    if np.isfinite(edge) and _closed_quantile(search.fitted.model):
+        # (``quantiles`` looked at these again, and has shown the end)
+        told += [int(i) for i in np.flatnonzero(out > WALK[-1])]
+    huge = _may_have_no_end(search, upper, t_hat, told)
+    if huge:
+        at = sorted({float(p[i]) for i in huge})
+        _warn_may_have_no_end(f"on qf at p = {at}")
     if read:
         at = sorted({float(p[i]) for i in read})
         warn_read_from(
@@ -2104,6 +2271,36 @@ def quantile_cb_lr(
     if bound == "two-sided":
         return np.column_stack([lower, upper])
     return lower if bound == "lower" else upper
+
+
+def _may_have_no_end(
+    search: RegressionLikelihoodRatio,
+    upper: npt.NDArray,
+    at: npt.NDArray,
+    told: list[int],
+) -> list[int]:
+    """The positions of the bounds ``upper`` on a time, of truncated data,
+    that are finite but more than ``_HUGE`` times both the largest in the
+    data and the estimate ``at`` (which can be a far extrapolation), and
+    not among those a warning was given for (``told``): the search can
+    stop there where the region has no end."""
+    if not search._lr_truncated():
+        return []
+    x = np.abs(np.asarray(search.surv_data.x, dtype=float))
+    size = np.maximum(float(np.max(x[np.isfinite(x)])), np.abs(at))
+    huge = np.isfinite(upper) & (upper > _HUGE * size)
+    return [int(i) for i in np.flatnonzero(huge) if int(i) not in told]
+
+
+def _warn_may_have_no_end(where: str) -> None:
+    warnings.warn(
+        f"The likelihood-ratio upper bound {where} is more than {_HUGE:.0e} "
+        "times both the estimate and the largest value in the data. On "
+        "truncated data a bound that far out can stand for one with no end: "
+        "read it as no upper bound, or compare it with method='bootstrap'.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 class _Jump(Exception):
@@ -2370,6 +2567,9 @@ def mean_cb_lr(
             asked_alpha,
             asked,
         )
+    huge = _may_have_no_end(search, upper, at, unsettled)
+    if huge:
+        _warn_may_have_no_end(f"on the mean at the covariate rows {huge}")
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the mean could not be found at "

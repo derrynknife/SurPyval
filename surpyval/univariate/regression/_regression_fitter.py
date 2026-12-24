@@ -24,6 +24,7 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.parametric_fitter import Boxable
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from ._discrete_baseline import refuse_discrete_baseline
 from ._fit_skeleton import (
     BaselineInversionMixin,
     LogLinearPhi,
@@ -55,6 +56,9 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
     #: The distribution's functions the family reads as its baseline, kept
     #: on the fitter as ``<name>_dist``.
     _baseline_functions: tuple[str, ...] = ("Hf", "hf")
+    #: Whether the family's likelihood is right on a discrete baseline
+    #: (``refuse_discrete_baseline``).
+    _takes_discrete_baseline: bool = False
     # Declared for the type checker; each is set (by _take_distribution)
     # only on a family that names it in _baseline_functions.
     Hf_dist: Callable[..., Any]
@@ -66,7 +70,13 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
 
     def _take_distribution(self, distribution: Any) -> None:
         """Mirror ``distribution``'s metadata onto this fitter and keep
-        its ``_baseline_functions``."""
+        its ``_baseline_functions``; a discrete one is refused."""
+        if not self._takes_discrete_baseline:
+            refuse_discrete_baseline(
+                distribution,
+                self.fitter_kind.removesuffix(" fitter"),
+                self.name_suffix,
+            )
         mirror_distribution(self, distribution)
         for name in self._baseline_functions:
             setattr(self, name + "_dist", getattr(distribution, name))
