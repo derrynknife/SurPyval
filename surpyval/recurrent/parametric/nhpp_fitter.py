@@ -500,7 +500,11 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             times from 0 and need events at positive times; ``CoxLewis``
             also takes negative times inside a negative ``tl`` window.
             Data with no events, or with a single event and no observation
-            after it, raise a ``ValueError``.
+            after it, raise a ``ValueError``, as do data on which no
+            parameters are the best by ``how`` (such as every event at the
+            latest time any item was watched to), where that is proven;
+            by maximum likelihood it is a
+            :class:`~surpyval.utils.no_maximum.NoFiniteMaximumError`.
             Or a ``SurpyvalData`` with each row's unit ``i``, which
             holds the data: ``fit(data)``, with the other data
             arguments left out. Its rows are read as each unit's

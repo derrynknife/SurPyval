@@ -46,10 +46,13 @@ import numpy as np
 import numpy.typing as npt
 
 #: The digits the slope at the rate ``c / t`` is worked out to where
-#: rounding hides its sign, and what is a tie then (events at 3 and 4,
-#: watched from 2 to 6, tie exactly: ``3 * 4 = 2 * 6``).
+#: rounding hides its sign, and what is a tie then: the rounding of the
+#: logs of the times given. Events at 3 and 4, watched from 2 to 6, tie
+#: exactly (``3 * 4 = 2 * 6``), and in tenths of the unit to 1e-17. (A
+#: maximum so near the edge has a shape of 1e-8 or less, at which
+#: Crow-AMSAA's ``alpha`` is 0 or infinite in a double.)
 _DIGITS = 60
-_TIE = Decimal("1e-40")
+_TIE = Decimal("1e-15")
 
 
 def exact_history(s: dict) -> tuple | None:
@@ -256,8 +259,8 @@ def likelihood_message(name: str, shape: str, edge: str, s: dict) -> str:
             f"that the likelihood keeps rising as {shape} falls to 0"
         )
         fix = (
-            "Fit CoxLewis, whose rate can fall faster, or give each "
-            "system's record from time 0 if there is one"
+            "Fit CoxLewis or GoelOkumoto, whose rates can fall faster, or "
+            "give each system's record from time 0 if there is one"
         )
     return (
         f"The {name} model has no maximum-likelihood fit to these data: "

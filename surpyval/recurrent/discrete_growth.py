@@ -2180,6 +2180,10 @@ class CrowAMSAADiscrete_(_GrowthFitter):
     The handbook's approximate lower bound on the last configuration's
     reliability is :meth:`handbook_lower_bound`.
 
+    Failures that are all in the first configuration, or all in the last,
+    have no maximum-likelihood fit (``beta`` runs off to 0, or to
+    infinity), and are refused, saying so.
+
     Examples
     --------
     MIL-HDBK-189C's example (table IX): four configurations.

@@ -216,7 +216,12 @@ Estimation
     (abutting intervals such as (1, 3] and (3, 5], whose likelihood rises
     along a flat ridge towards a spike there) -- and the regression,
     frailty, Fine-Gray, copula, mixture and degradation fits warn "No
-    finite maximum" (#392; ``test_no_finite_maximum.py``).
+    finite maximum" (#392; ``test_no_finite_maximum.py``). The growth and
+    repairable-system models refuse data on which the fitting method asked
+    for is proven to have no best fit, before the search, each method by a
+    test of its own (``recurrent/test_no_best_fit.py``: every small event
+    history, against a likelihood and a squared error the test computes
+    itself).
     ``conformance/test_aliasing.py`` refits every registered model
     that has coefficients with a repeated covariate column, and with a
     constant one where it has an intercept, and requires the aliasing and
