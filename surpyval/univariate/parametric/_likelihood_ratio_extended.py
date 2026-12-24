@@ -192,8 +192,8 @@ def _weibull_shape(alpha: float, size: float, index: float) -> float:
 #: parameter, the direction in which it runs off there; the member with that
 #: parameter at a value whose hazard times the time is ``index`` at ``size``,
 #: the two that settle on the way; and a value further out
-#: (``ExtendedLikelihoodRatio._lr_on_tail``).
-_TAILS: dict[str, tuple[tuple[float, Callable, Callable], ...]] = {
+#: and one nearer (``ExtendedLikelihoodRatio._lr_on_tail``).
+_TAILS: dict[str, tuple[tuple[float, Callable, Callable, Callable], ...]] = {
     "LogNormal": (
         (
             -1.0,
@@ -202,6 +202,7 @@ _TAILS: dict[str, tuple[tuple[float, Callable, Callable], ...]] = {
                 onp.sqrt((onp.log(size) - mu) / index),
             ),
             lambda mu: mu - 15.0 * abs(mu),
+            lambda mu: mu / 16.0,
         ),
         (
             1.0,
@@ -210,6 +211,7 @@ _TAILS: dict[str, tuple[tuple[float, Callable, Callable], ...]] = {
                 sigma,
             ),
             lambda sigma: 4.0 * sigma,
+            lambda sigma: 0.25 * sigma,
         ),
     ),
     "Weibull": (
@@ -220,6 +222,7 @@ _TAILS: dict[str, tuple[tuple[float, Callable, Callable], ...]] = {
                 _weibull_shape(alpha, size, index),
             ),
             lambda alpha: alpha**2 if alpha < 0.1 else 0.1 * alpha,
+            lambda alpha: alpha**0.5 if alpha < 0.01 else 10.0 * alpha,
         ),
         (
             -1.0,
@@ -228,17 +231,19 @@ _TAILS: dict[str, tuple[tuple[float, Callable, Callable], ...]] = {
                 beta,
             ),
             lambda beta: 0.25 * beta,
+            lambda beta: 4.0 * beta,
         ),
     ),
 }
 
 #: The way to that limit (``ExtendedLikelihoodRatio._tail_side``): the most
-#: steps out past a crossing, the logs of the gaps to the first entry that a
-#: search starts from, in ranges of the data, and the most that rounding may
-#: take of the likelihood, and how far below the critical value a crossing
-#: is solved for it to be false.
+#: steps out past a crossing, and back from it; the logs of the gaps to the
+#: first entry that a search starts from, in ranges of the data; the most
+#: that rounding may take of the likelihood; and how far below the critical
+#: value a crossing is solved for it to be false.
 _LR_TAIL_STEPS = 6
-_LR_TAIL_GAPS = (0.0, 2.0, 5.0, 8.0)
+_LR_TAIL_BACK = 10
+_LR_TAIL_GAPS = (-2.0, 0.0, 2.0, 5.0, 8.0)
 _LR_TAIL_LOST = 1e-4
 _LR_TAIL_BELOW = 0.01
 
@@ -2357,13 +2362,18 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if not onp.isfinite(value) or value == coords[idx].edge(direction):
             return value
         least = self._lr_on_tail(idx, direction)
-        if least is None or not least(value) < crit - _LR_TAIL_BELOW:
+        if least is None:
             return value
+        further, nearer = _TAILS[self.dist.name][self._core_idx.index(idx)][2:]
+        last = value
+        if not least(value) < crit - _LR_TAIL_BELOW:
+            level = self._tail_levels(idx, direction, value, least, nearer)
+            if level is None or not least(level) < crit - _LR_TAIL_BELOW:
+                return value
+            last = level
         key = self._lr_key(idx, crit, direction)
         self.__dict__.get("_lr_param_checked", {}).pop(key, None)
-        further = _TAILS[self.dist.name][self._core_idx.index(idx)][2]
-        last = value
-        for _ in range(_LR_TAIL_STEPS):
+        for _ in range(_LR_TAIL_STEPS if last == value else 0):
             ahead = further(last)
             dev = least(ahead)
             if dev >= crit:
@@ -2383,6 +2393,36 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         edge = self._side_is_edge(idx, crit, direction)
         self.__dict__.setdefault("_lr_open", {})[key] = last, least(last)
         return edge
+
+    def _tail_levels(
+        self,
+        idx: int,
+        direction: Any,
+        value: float,
+        least: Callable[..., float],
+        nearer: Callable[[float], float],
+    ) -> float | None:
+        """For a crossing ``value`` so far out that the likelihood lacks
+        the digits to solve it there (``_lr_on_tail``), the furthest value
+        short of it that is solved, where the profile has levelled off;
+        ``None`` where it has not, or where it is solved at ``value``."""
+
+        def settled(at: float) -> bool:
+            # (a tenth of the rounding is three times less of the way out)
+            away = least(at, 0.1 * _LR_TAIL_LOST) - least(at)
+            return bool(away < _LR_TAIL_BELOW)
+
+        if settled(value):
+            return None
+        for _ in range(_LR_TAIL_BACK):
+            value = nearer(value)
+            before = nearer(value)
+            if not direction * (before - float(self.params[idx])) > 0:
+                return None
+            if settled(value):
+                change = abs(least(value) - least(before))
+                return value if change < _LR_TAIL_BELOW else None
+        return None
 
     def _lr_on_tail(
         self, idx: int, direction: Any
@@ -2407,7 +2447,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         ):
             return None
         k = self._core_idx.index(idx)
-        sign, member, _ = tail[k]
+        sign, member = tail[k][:2]
         data = self.surv_data
         entry = onp.asarray(data.tl, dtype=float)
         if direction * sign < 0 or not onp.isfinite(entry).all():

@@ -127,6 +127,18 @@ def test_a_crossing_on_that_way_is_solved_again(dist, side):
     assert searches._tail_side(idx, crit, direction, values[0]) == values[0]
 
 
+def test_a_crossing_too_far_out_to_be_solved_is_no_end_either():
+    """There the likelihood has no digits left: the profile levelled off,
+    well below the critical value, before it."""
+    searches = ExtendedLikelihoodRatio(_fit(surv.LogNormal, RUNNING_DATA))
+    crit = critical_value(0.05, "two-sided")
+    assert not searches._lr_on_tail(2, 1.0)(1e6) < crit
+    assert searches._tail_side(2, crit, 1.0, 1e6) == np.inf
+    at, deviance = searches._lr_open[searches._lr_key(2, crit, 1.0)]
+    assert 1.0 < at < 1e6
+    assert deviance == pytest.approx(2.909, abs=0.05)
+
+
 def test_the_end_past_a_crossing_read_short_of_it():
     """20 lives, each with its own entry: the deviance goes on up to the
     power law's, 0.323, and is 0.242 at a shape of 0.1."""
