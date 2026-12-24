@@ -2174,6 +2174,8 @@ def _recurrent():
         ("ProportionalIntensityRenewal", {}),
         ("ProportionalIntensityRenewal", {"kijima": "ii"}),
         ("ProportionalIntensityARA", {"m": 1}),
+        ("ProportionalIntensityARI", {"m": 1}),
+        ("ProportionalIntensityG1Renewal", {}),
     ):
         fitter = getattr(rc, name)
         label = name + ("[kijima ii]" if "kijima" in kw else "")
@@ -2196,7 +2198,7 @@ def _recurrent():
                 covariates="Z",
                 drops_missing_covariate=False,
                 coefficients=lambda m: m.coeffs,
-                # The Weibull life's scale absorbs a constant.
+                # The baseline's scale absorbs a constant.
                 intercept=True,
                 paths={
                     "from_params": _renewal_regression_from_params_path(
@@ -5288,6 +5290,12 @@ def _df_paths():
     paths["ProportionalIntensityARA"] = _col_df(
         rc.ProportionalIntensityARA, m=1
     )
+    paths["ProportionalIntensityARI"] = _col_df(
+        rc.ProportionalIntensityARI, m=1
+    )
+    paths["ProportionalIntensityG1Renewal"] = _col_df(
+        rc.ProportionalIntensityG1Renewal
+    )
     paths["GeneralizedRenewal[kijima ii]"] = _col_df(
         rc.GeneralizedRenewal, kijima="ii"
     )
@@ -7714,7 +7722,14 @@ def _bounds(case):
         # (the fixtures' q of 0, rho of 1; all but the G1's) has no Wald
         # bound: nan, with a warning naming method='lr'.
         return (
-            replace(_PARAM_CB, nan_ok=case.name != "GeneralizedOneRenewal"),
+            replace(
+                _PARAM_CB,
+                nan_ok=case.name
+                not in (
+                    "GeneralizedOneRenewal",
+                    "ProportionalIntensityG1Renewal",
+                ),
+            ),
             Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
         )
     if cls in ("NonParametricCounting", "TerminalMCF"):

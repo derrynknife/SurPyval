@@ -1645,6 +1645,7 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
             ("ProportionalIntensityRenewal", "q"),
             ("ProportionalIntensityRenewal[kijima ii]", "q"),
             ("ProportionalIntensityARA", "rho"),
+            ("ProportionalIntensityARI", "rho"),
         )
     },
     ("Weibull[offset]", "*", "lr"): _OFFSET_LR,
