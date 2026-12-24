@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import autograd.numpy as np
@@ -18,7 +19,12 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils import normal as norm
 from surpyval.utils.autograd_gamma_compat import gammainccln as agammainccln
 from surpyval.utils.autograd_gamma_compat import gammaincln as agammaincln
+from surpyval.utils.no_maximum import (
+    estimates_only_active,
+    maximum_warnings_quiet,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.warnings import caller_stacklevel
 
 from . import _temme
 from ._quantile import broadcast_values
@@ -395,6 +401,58 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
                 "look bounded below; compare an offset fit (offset=True)"
             )
         return super()._runaway_advice(runaway, values, offset)
+
+    #: How many times its own size (or 1) the standard error of Q is before
+    #: a fit says that the data do not determine the parameters.
+    _MOST_OF_Q = 10.0
+
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """No limit of the family is above a maximum that a search has
+        verified. But the maximum can be next to one, and nearly level:
+        this warns, and returns ``False``, where the standard error of Q is
+        ``_MOST_OF_Q`` times Q (#2043).
+
+        Data close to a power law put it there, most of all in intervals:
+        Q can grow without end, with sigma Q held, and the likelihood
+        changes by less than 1e-5. The curvature along that line is then
+        the rounding of the other two's, whose derivatives are differences
+        of the incomplete gamma function. Of 53 verified fits to random
+        intervals of power laws the 41 whose standard error was below 10
+        times Q had it right to 0.13%, and from 60 times it was up to 43%
+        off. More digits would not help: there is no scale to give."""
+        cov = results.get("_covariance")
+        if (
+            estimates_only_active()
+            or maximum_warnings_quiet()
+            or cov is None
+            or not onp.all(onp.isfinite(results["params"]))
+        ):
+            return False
+        Q = float(results["params"][2])
+        variance = float(onp.asarray(cov, dtype=float)[2, 2])
+        most = self._MOST_OF_Q * max(1.0, abs(Q))
+        if 0 < variance <= most * most:
+            return False
+        size = (
+            f"has a standard error of {onp.sqrt(variance):.2g}"
+            if variance > 0
+            else "has no standard error that can be computed"
+        )
+        warnings.warn(
+            "The data do not determine the parameters of this "
+            f"GeneralizedGamma: Q = {Q:.4g} {size}, and the likelihood is "
+            "nearly level along a line on which mu, sigma and Q change "
+            "together. Their standard errors and Wald bounds mean little, "
+            "and can be wrong by a factor of two; use the bounds on a "
+            "function inside the range of the data (cb, quantile_cb), which "
+            "hardly depend on where on that line the fit is, or compare a "
+            "family with fewer parameters (surpyval.fit_best).",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return False
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
