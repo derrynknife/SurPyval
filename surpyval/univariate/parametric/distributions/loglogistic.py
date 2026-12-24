@@ -8,6 +8,9 @@ import numpy.typing as npt
 from autograd.scipy.special import expit
 from scipy.special import hyp2f1
 
+from surpyval.univariate.parametric.fitters._truncated_limits import (
+    offset_past_logistic,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -96,6 +99,46 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
         if falling != ["alpha"]:
             return ""
         return ", a power law on the window the data are truncated to"
+
+    def _warn_if_at_limit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        zi: bool,
+        lfp: bool,
+    ) -> bool:
+        """And when the offset of a fit to truncated data has run off to
+        where the ``Logistic`` it tends to runs off as well
+        (``offset_past_logistic``), and the search did not see it: on lives
+        past a window's start, 2 of 150 random fits said "verified" with
+        their offset at -9e4 and -1e6, on one processor, and on another
+        warned (#2043)."""
+        if super()._warn_if_at_limit(surv_data, results, zi, lfp):
+            return True
+        if (
+            not results.get("offset", False)
+            or zi
+            or lfp
+            or results.get("hr", 1.0) != 1
+            or results.get("_runaway")
+            or results.get("_falling_to_0")
+            or not len(surv_data.n_t_unique)
+            or not offset_past_logistic(
+                self,
+                surv_data,
+                float(results["gamma"]),
+                float(results["_neg_ll"]),
+            )
+        ):
+            return False
+        self._warn_runaway(
+            surv_data,
+            ["gamma", *self.parameter_names],
+            {**results, "limit_fits": False},
+            offset=True,
+            by_limit=True,
+        )
+        return True
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
