@@ -66,7 +66,7 @@ from ._multi import (
     weight_to_dict,
     weight_words,
 )
-from ._predict_nodes import placed
+from ._predict_nodes import in_parts, placed
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -2785,18 +2785,12 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         kept = self._kept
         zc = (z[kept] - self._zbar).reshape(1, -1)
         times = np.concatenate([[u], np.asarray(x, dtype=float)])
-        M = times.size
         many = self._item_arrays(times, zc, ages, values)
         model = self._likelihood_model()
         theta = self._theta()
         with np.errstate(all="ignore"):
             model, nodes = placed(theta, model, many, times)
-            log_I = log_integrals(
-                theta, model, many, nodes, times, np.zeros(M), readings=True
-            )
-            log_J = log_integrals(
-                theta, model, many, nodes, times, np.ones(M), readings=True
-            )
+            log_I, log_J = in_parts(theta, model, many, nodes, times)
             # (an age the item cannot survive to: log sf -inf, and its
             # hazard there not defined, nan)
             return log_I[1:] - log_I[0], (log_J - log_I)[1:]

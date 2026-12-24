@@ -24,6 +24,8 @@ if TYPE_CHECKING:  # pragma: no cover
 #: The ages ``qf`` first looks at: the age now plus these multiples of
 #: the model's ``alpha``, then refined by safeguarded Newton steps.
 _GRID = np.logspace(-6.0, 3.0, 91)
+#: How many of them are up to the scale.
+_NEAR = 61
 #: Newton steps of ``qf``, and the log-survival they stop within
 #: (relative, with a floor at the survival's own rounding).
 _STEPS = 30
@@ -255,7 +257,19 @@ class DynamicPrediction:
         u = self.age
         alpha = self.model._scale()
         grid = u + alpha * _GRID
-        log_sf, _ = self._log_sf_hf(grid)
+        # (a decade at a time past the scale, as far as is needed: at the
+        # ages far past any life the integrals take the longest)
+        log_sf = self._log_sf_hf(grid[:_NEAR])[0]
+        lowest = np.min(target)
+        if log_sf[-1] > lowest:
+            # (a target the survival never falls to asks for no more)
+            last = self._log_sf_hf(grid[-1:])[0]
+            lowest = np.min(target[target >= last], initial=0.0)
+        for first in range(_NEAR, grid.size, 10):
+            if log_sf[-1] <= lowest:
+                break
+            more = self._log_sf_hf(grid[first : first + 10])[0]
+            log_sf = np.concatenate([log_sf, more])
         # the first grid age at or below each target
         below = log_sf[None, :] <= target[:, None]
         never = ~below.any(axis=1)
@@ -355,21 +369,13 @@ class DynamicPrediction:
         w_all = np.linspace(w_lo, w_hi, n + 1)
         h = float(w_all[1] - w_all[0])
         floor = np.log(1e-17)
-        parts = []
-        log_sf = np.zeros(1)
-        # in blocks, stopping once the survival is below the floor: ages
-        # far past it are not asked about
-        for first in range(0, w_all.size, 128):
-            w = w_all[first : first + 128]
-            log_sf, _ = self._log_sf_hf(u + a * np.exp(w))
-            parts.append(np.exp(log_sf + w) * a)
-            if log_sf[-1] < floor:
-                break
-        else:
-            if tau is None and log_sf[-1] > np.log(1e-12):
+        if tau is None:
+            # (first: with a survival that levels off no other age matters)
+            last = self._log_sf_hf(np.array([u + a * np.exp(w_hi)]))[0][0]
+            if last > np.log(1e-12):
                 warnings.warn(
                     "The mean failure age is infinite: the item's survival "
-                    f"levels off at about {np.exp(log_sf[-1]):.3g} (it is "
+                    f"levels off at about {np.exp(last):.3g} (it is "
                     f"still that a thousand alpha, {1e3 * a:g}, past the "
                     "age now), the chance that its path never brings it "
                     "to fail. Give tau for the restricted mean to an age, "
@@ -378,6 +384,15 @@ class DynamicPrediction:
                     stacklevel=caller_stacklevel(),
                 )
                 return float("inf")
+        parts = []
+        # in blocks, stopping once the survival is below the floor: ages
+        # far past it are not asked about
+        for first in range(0, w_all.size, 128):
+            w = w_all[first : first + 128]
+            log_sf, _ = self._log_sf_hf(u + a * np.exp(w))
+            parts.append(np.exp(log_sf + w) * a)
+            if log_sf[-1] < floor:
+                break
         terms = np.concatenate(parts)
         if terms.size % 2 == 0:
             # (stopped past the floor: what is left is below it)

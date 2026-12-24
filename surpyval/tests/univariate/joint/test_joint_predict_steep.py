@@ -14,6 +14,7 @@ import functools
 
 import numpy as np
 import pytest
+from scipy import special
 
 from surpyval import JointPH, Weibull
 from surpyval.degradation import LinearPath
@@ -275,6 +276,52 @@ def test_ages_far_past_any_life():
         1.0 - (survives @ normal) @ weight,
         rtol=2e-5,
     )
+
+
+def test_the_chance_of_never_failing():
+    # A marker that falls has a hazard with a finite integral, in closed
+    # form: at the last ages a search for a mean goes to, the survival is
+    # that. (The mode's search stopped short of the falling paths there,
+    # and the mean was finite.)
+    fit = _fit("WeibullJointPH")
+    values = dict(zip(fit.parameter_names, np.zeros(len(fit.params))))
+    values.update(a=fit.marker_reference, sd_a=0.5, b=0.0025, sd_b=0.0012)
+    values.update(sd_noise=0.3, alpha=1300.0, beta=1.5, marker_effect=1.1)
+    model = fit.with_params([values[n] for n in fit.parameter_names])
+    grid, step = np.linspace(-8.0, 8.0, 1601, retstep=True)
+    normal = np.exp(-(grid**2) / 2) * step / np.sqrt(2 * np.pi)
+    x, w = np.polynomial.legendre.leggauss(200)
+    z = -0.0025 / 0.0012 - 3.0 * (x + 1)
+    fall = -(0.0025 + 0.0012 * z) * 1.1 * 1300.0
+    H = special.gamma(2.5) * fall**-1.5 * np.exp(1.1 * 0.5 * grid)[:, None]
+    never = normal @ np.exp(-H) @ (w * 3.0 * np.exp(-(z**2) / 2))
+    never /= np.sqrt(2 * np.pi)
+    prediction = model.predict(Z=[0.0])
+    np.testing.assert_allclose(
+        no_warnings(prediction.sf, [1e5, 1.3e6]), never, rtol=1e-4
+    )
+    with pytest.warns(UserWarning, match="mean failure age is infinite"):
+        assert np.isinf(prediction.mean())
+
+
+def test_a_quantile_does_not_ask_for_ages_far_past_it(monkeypatch):
+    # (their integrals take the longest, in time and memory)
+    prediction = _fit("WeibullJointPH").predict(Z=[1.0])
+    asked = []
+    known = type(prediction)._log_sf_hf
+
+    def watched(self, x):
+        asked.append(np.array(x))
+        return known(self, x)
+
+    monkeypatch.setattr(type(prediction), "_log_sf_hf", watched)
+    median = no_warnings(prediction.qf, 0.5)
+    np.testing.assert_allclose(prediction.ff(median), 0.5, rtol=1e-9)
+    assert np.max(np.concatenate(asked)) < 5.0 * median
+    # one that is never reached is told from the last age
+    asked.clear()
+    assert np.isinf(prediction.qf(1 - 1e-4))
+    assert sum(len(x) for x in asked) < 70
 
 
 @pytest.mark.parametrize("rise", [11.0, 24.0, 45.0])

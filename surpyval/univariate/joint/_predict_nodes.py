@@ -73,6 +73,7 @@ from ._likelihood import (
     log_integrand,
     log_prior,
     log_readings,
+    modes,
     numeric_theta,
     predictor,
 )
@@ -113,8 +114,11 @@ LEAST = 1e-4
 #: How far from the mode the slope is looked at too, in standard
 #: deviations: the hazard may be steep on one side of it only.
 AWAY = 2.5
-#: The points times lines evaluated at once, at most.
+#: The lines times pieces of the ages evaluated at once, at most.
 CHUNK = 2000
+#: The nodes times pieces of the ages evaluated at once, at most, for the
+#: integrals themselves.
+PART = 100_000
 #: The log weight of a node that only fills its row up: the integrand is 0
 #: there against the others', and its differences are still numbers.
 NOTHING = -1e4
@@ -148,18 +152,26 @@ def placed(
     theta = numeric_theta(theta)
     later = t if steep_at is None else steep_at
 
-    def at_modes(model: Model) -> tuple:
-        return continued_modes(
-            theta, model.layout, model.path, arrays, t, model.centre
-        )
-
-    mode, root = at_modes(model)
+    mode, root = continued_modes(
+        theta, model.layout, model.path, arrays, t, model.centre
+    )
+    mode, root = _alive(theta, model, arrays, t, mode, root)
     cuts = _cuts(theta, model, arrays, mode, root, later)
     if cuts:
         path = copy.copy(model.path)
         path.cuts = tuple(sorted({*path.cuts, *cuts}))
         model = dataclasses.replace(model, path=path)
-        mode, root = at_modes(model)
+        mode, root = modes(
+            theta,
+            model.layout,
+            path,
+            arrays,
+            np.zeros(len(t)),
+            t,
+            model.centre,
+            start=mode,
+        )
+        mode, root = _alive(theta, model, arrays, t, mode, root)
     nodes = model.prediction_nodes(mode, root, theta, arrays, t)
     q = model.layout.q
     if q:
@@ -179,6 +191,104 @@ def placed(
             if warn and not settled:
                 _warn_unsettled()
     return model, nodes
+
+
+def in_parts(
+    theta: dict, model: Model, arrays: JointArrays, nodes: Any, t: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """``(log_I, log_J)``: :func:`log_integrals` of the survival to the ages
+    ``t`` with their readings, and of that times the hazard there. By a few
+    rows at a time where they have many :func:`placed` nodes, each without
+    those that only fill its row up."""
+    N = len(t)
+    if not isinstance(nodes, tuple):
+        size = N
+    else:
+        counts = np.sum(nodes[1] > NOTHING, axis=1)
+        points = nodes[0].shape[1] * (len(model.path.cuts) + 1)
+        size = N if N * points <= PART else max(1, PART // points)
+    each = []
+    for lo in range(0, N, size):
+        rows = np.arange(lo, min(lo + size, N))
+        sub, here = (
+            (arrays, nodes) if size == N else (arrays.take(rows), nodes)
+        )
+        if size < N:
+            K = max(1, int(counts[rows].max()))
+            here = (nodes[0][rows, :K], nodes[1][rows, :K])
+        each.append(
+            [
+                np.asarray(
+                    log_integrals(
+                        theta,
+                        model,
+                        sub,
+                        here,
+                        t[rows],
+                        np.full(len(rows), d),
+                        True,
+                    )
+                )
+                for d in (0.0, 1.0)
+            ]
+        )
+    log_I, log_J = (np.concatenate(v) for v in zip(*each))
+    return log_I, log_J
+
+
+def _alive(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    mode: npt.NDArray,
+    root: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """``(mode, root)``, searched for again from further off for the rows
+    where the item cannot be running to ``t`` at the mode found
+    (:data:`GONE`): at ages far past any life the search stops on a slope
+    so steep that its steps lead nowhere, short of the paths that fall."""
+    q = mode.shape[1]
+    if not q:
+        return mode, root
+    with np.errstate(all="ignore"):
+        log_H = _log_hazard_at(theta, model, arrays, mode[:, None], t)
+    rows = np.flatnonzero(log_H[:, 0] > GONE)
+    if not rows.size:
+        return mode, root
+    sub, at = arrays.take(rows), t[rows]
+    none = np.zeros(rows.size)
+    C, slope, steepness, _ = _slopes(theta, model, sub, at, mode[rows])
+    with np.errstate(all="ignore"):
+        way = np.nan_to_num(slope / steepness[:, None])
+    along = np.einsum("nij,nj->ni", C, way)
+    out = FAR * 0.8 ** np.arange(31)[::-1]
+    a = np.concatenate([[0.0], -out, out])
+    b = mode[rows][:, None] + a[None, :, None] * along[:, None]
+
+    def height(b: npt.NDArray) -> npt.NDArray:
+        with np.errstate(all="ignore"):
+            v = log_integrand(
+                theta, model, sub, (b, np.zeros(b.shape[:2])), at, none, True
+            )
+        return np.nan_to_num(np.asarray(v), nan=-np.inf)
+
+    first = height(b)
+    best = np.argmax(first, axis=1)
+    again, scale = modes(
+        theta,
+        model.layout,
+        model.path,
+        sub,
+        none,
+        at,
+        model.centre,
+        start=b[np.arange(rows.size), best],
+    )
+    better = height(again[:, None])[:, 0] > first[:, 0]
+    mode, root = mode.copy(), root.copy()
+    mode[rows[better]], root[rows[better]] = again[better], scale[better]
+    return mode, root
 
 
 def _warn_unsettled() -> None:
@@ -400,7 +510,7 @@ def _steep(
         """The integrals along the lines at ``y`` ``(n, J, q - 1)`` of
         the steep rows ``some``."""
         parts: list[_Lines] = []
-        size = max(1, CHUNK // y.shape[1])
+        size = max(1, CHUNK // (y.shape[1] * (len(model.path.cuts) + 1)))
         for lo in range(0, len(some), size):
             i = some[lo : lo + size]
             parts += _on_lines(
