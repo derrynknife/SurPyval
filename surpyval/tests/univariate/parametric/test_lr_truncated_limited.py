@@ -345,6 +345,20 @@ def test_the_way_back_from_a_fit_far_out(seed):
     )
 
 
+def test_the_way_back_of_a_scale_by_zero():
+    # The fit has alpha = 3e-16, and the best alpha at beta = 1.48 is 1e15
+    # times that. The upper end was 0.934, where the deviance is 1.71
+    data = x, c, entry = _pareto_tailed(41047)
+    model = quietly(surv.LogLogistic.fit, x, c=c, tl=entry, lfp=True)
+    assert model.params[0] < 1e-12
+    upper = quietly(model.param_cb, "beta", alpha_ci=0.01, method="lr")[1]
+    np.testing.assert_allclose(
+        _held_deviance("LogLogistic", data, model, upper),
+        critical_value(0.01, "two-sided"),
+        atol=6e-3,
+    )
+
+
 def test_points_whose_digits_are_lost_are_not_as_good_as_the_fit():
     # At a large beta the survivals are e^-1e10 and less, and what was left
     # of the likelihood by rounding was taken for the fit's own: alpha's

@@ -1233,9 +1233,13 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         log_q = onp.linspace(onp.log(_LR_SHARE_CELL), onp.log(0.99), 97)
         log_p = onp.log1p(-onp.exp(log_q))
         best, start = onp.inf, None
-        for factor in onp.exp(onp.linspace(-4.0, 4.0, 41)):
+        tl, _ = cast(tuple, self._lr_entries())
+        fit = max(float(theta[j]), _LR_LEAST)
+        # (a scale by 0 goes back to the lives)
+        top = max(onp.log(fit) + 4.0, onp.log(tl.max()))
+        for value in onp.exp(onp.linspace(onp.log(fit) - 4.0, top, 41)):
             at = onp.array(theta, dtype=float)
-            at[j] *= factor
+            at[j] = value
             core, gamma, _, _ = self._split(at)
             terms = self._lr_share_terms(core, gamma)
             if terms is None:
