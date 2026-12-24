@@ -622,4 +622,12 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             sides.discard(side)
             if not at[1] and at[0] != ends[k]:
                 sides.add(side)
+        if ends[0] <= -np.finfo(float).max and isinstance(
+            outline, RegionValleys
+        ):
+            # (a function on a scale with no lower edge, a location's: a
+            # finite end can be any number on the way to none)
+            for k, side in enumerate((-1.0, 1.0)):
+                if np.isfinite(out[k]) and outline.goes_on(psi, crit, side):
+                    sides.add(side)
         return out[0], out[1]

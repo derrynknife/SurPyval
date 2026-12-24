@@ -49,8 +49,8 @@ from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
 from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import critical_value, signed_side
-from surpyval.univariate._lr_edge_start import EdgeStartSearch
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import (
     caller_stacklevel,
@@ -603,8 +603,8 @@ _LR_RIDGE_NOISE = 1e-6
 _LR_RIDGE_POINTS = 32
 
 
-class FarFitSearch(EdgeStartSearch):
-    """``EdgeStartSearch``, which for an offset fit that ran far below the
+class FarFitSearch(ShareStartSearch):
+    """``ShareStartSearch``, which for an offset fit that ran far below the
     data also searches from a point of the region near them
     (``ExtendedLikelihoodRatio._lr_near_start``), and keeps the further
     answer on each side.
@@ -2189,7 +2189,11 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 return value
             if abs(deviance(root) - crit) > _LR_RESOLVED:
                 return value
-            if self._lr_zeros_lost(idx, path):
+            if self._lr_past_the_doubles(idx, path):
+                return value
+            again = 2.0 * (self._lr_refit_by_size(idx, path) - nll_hat)
+            if again < crit - _LR_RESOLVED:
+                # (not the profile's least: no end of it)
                 return value
         key = self._lr_key(idx, crit, direction)
         found = float(coord.from_u(root))
@@ -2200,24 +2204,81 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return found
 
-    def _lr_zeros_lost(self, idx: int, path: _LRPath) -> bool:
-        """Whether the share of zeros at the last point of ``path``, a
-        profile of parameter ``idx``, is held at the smallest a double
-        holds, below what it would go to.
+    def _lr_refit_by_size(self, idx: int, path: _LRPath) -> float:
+        """The negative log-likelihood at the last point of ``path``, a
+        profile of parameter ``idx``, with the others fitted again, each of
+        the distribution's own as a multiple of what it is there.
 
-        With right truncation it goes to 0 with the probability of the
-        window: a LogNormal's was 3.5e-305 at ``sigma`` = 60 and is e^-1661
-        at 92.5, where the deviance, level at 4.57, had risen to 6.63 for
-        that alone and was taken for the end, with no warning."""
-        f0 = self._f0_idx
-        if f0 is None or f0 == idx or f0 in self._held:
-            return False
+        Out on a ridge a location goes as the square of its spread: at a
+        LogNormal's ``sigma`` of 262,482 the best ``mu`` is 1.228
+        ``sigma ** 2``, 1.5e10 from the 1.0045 it had stopped at. In steps
+        of ``mu`` that is level, and the deviance, 3.842 there for 3.5016,
+        was taken for a crossing of 3.841."""
         coords, _ = self._lr_coords()
         free = [
             j for j in range(len(coords)) if j != idx and j not in self._held
         ]
-        share = float(coords[f0].from_u(path.u[-1][free.index(f0)]))
-        return 0.0 < share < _LR_LEAST
+        at, best = path.u[-1], float(path.f[-1])
+        theta = onp.array(self.params, dtype=float)
+        theta[idx] = coords[idx].from_u(path.w[-1])
+        by_size = [j in self._core_idx for j in free]
+
+        def neg_ll(v: npt.NDArray) -> float:
+            point = theta.copy()
+            for j, start, sized, step in zip(free, at, by_size, v):
+                if sized:
+                    point[j] = coords[j].from_u(start) * onp.exp(step)
+                else:
+                    point[j] = coords[j].from_u(start + step)
+            nll = float(self._lr_neg_ll(point))
+            return nll if onp.isfinite(nll) else onp.inf
+
+        if not free:
+            return best
+        for size in (0.2, -0.2):
+            start = onp.zeros(len(free))
+            found = minimize(
+                neg_ll,
+                start,
+                method="Nelder-Mead",
+                options={
+                    "initial_simplex": onp.vstack(
+                        [start, size * onp.eye(len(free))]
+                    ),
+                    "xatol": 1e-6,
+                    "fatol": 1e-7,
+                    "maxiter": 200 * len(free),
+                },
+            )
+            best = min(best, float(found.fun))
+        return best
+
+    def _lr_past_the_doubles(self, idx: int, path: _LRPath) -> bool:
+        """Whether another parameter at the last point of ``path``, a
+        profile of parameter ``idx``, is held by the smallest a double holds,
+        short of what it would go to: a share, or one of the distribution's
+        own whose least value is 0. (Not by the largest: a Weibull's lower
+        end of ``beta`` was right with ``alpha`` at 7e301, the likelihood
+        level in it by then.)
+
+        The deviance rises there for that alone, and was taken for the end,
+        with no warning. With right truncation the share of zeros goes to 0
+        with the probability of the window: a LogNormal's was 3.5e-305 at
+        ``sigma`` = 60 and is e^-1661 at 92.5, where the deviance, level at
+        4.57, had risen to 6.63. An ExpoWeibull's ``alpha`` is e^-1150 on
+        the way to ``beta`` = 0, and ``beta`` ended at 0.0038."""
+        coords, _ = self._lr_coords()
+        free = [
+            j for j in range(len(coords)) if j != idx and j not in self._held
+        ]
+        for j, u in zip(free, path.u[-1]):
+            value = float(coords[j].from_u(u))
+            if j in self._core_idx and self._bounds[j][0] == 0:
+                if value < _LR_LEAST:
+                    return True
+            elif j in (self._f0_idx, self._p_idx) and 0 < value < _LR_LEAST:
+                return True
+        return False
 
     def _offset_to_corner(
         self, idx: int, crit: float, direction: Any, value: float

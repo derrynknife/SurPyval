@@ -1239,9 +1239,9 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
 
     def _valid_spread(self, theta: npt.NDArray) -> bool:
         """Whether the reported parameters ``theta`` give a valid spread:
-        each block's correlation matrix positive semi-definite (at a
-        correlation of +-1, the multiple's other correlations are then
-        the sign times its twin's)."""
+        each block's correlation matrix finite and positive
+        semi-definite (at a correlation of +-1, the multiple's other
+        correlations are then the sign times its twin's)."""
         names = list(self.parameter_names)
         varying = list(self.varying)
         label = block_labels(self.random_effects_structure, varying)
@@ -1256,7 +1256,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     name = f"corr_{members[i]}_{members[j]}"
                     if name in names:
                         R[i, j] = R[j, i] = theta[names.index(name)]
-            if np.linalg.eigvalsh(R)[0] < -1e-12:
+            # (eigvalsh raises on a nan from 4 by 4 on)
+            if not np.isfinite(R).all() or np.linalg.eigvalsh(R)[0] < -1e-12:
                 return False
         return True
 

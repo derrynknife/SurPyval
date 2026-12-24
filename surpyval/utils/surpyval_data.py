@@ -566,13 +566,19 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
             getattr(self, kept, None) is not None
             for kept in ("attributes", "time_varying_covariates", "m")
         ):
+            held = name in inspect.signature(SurpyvalData).parameters
             raise ValueError(
                 f"These rows were sorted (and tied rows merged) from data "
                 f"whose original order is not known here, so {what} given "
                 "separately cannot be matched to their rows. Give "
-                f"{name} with the rows, in their order: to the constructor "
-                f"(SurpyvalData(x, c, n, t, {name}=...)) or to the fit "
-                f"(fit(x, c, n, t, {name}=...))."
+                f"{name} with the rows, in their order: "
+                + (
+                    "to the constructor "
+                    f"(SurpyvalData(x, c, n, t, {name}=...)) or "
+                    if held
+                    else ""
+                )
+                + f"to the fit (fit(x, c, n, t, {name}=...))."
             )
         return len(given[0])
 
@@ -3342,7 +3348,9 @@ def _truncation_bounds(
 # The arguments a fit takes its data in, besides ``x``.
 _DATA_ARGUMENTS = ("c", "n", "t", "tl", "tr", "xl", "xr", "w")
 # A fit's arguments with one value per row that a SurpyvalData given as x
-# may lack, given beside it in the order the caller gave the rows.
+# may lack, given beside it in the order the caller gave the rows. One left
+# out here is paired with other rows, in silence
+# (``tests/utils/test_per_row_beside_surpyval_data.py`` asks each fit).
 _PER_ROW_ARGUMENTS = (
     "Z",
     "e",
@@ -3354,6 +3362,8 @@ _PER_ROW_ARGUMENTS = (
     "strata",
     "group",
     "groups",
+    "random_effects",
+    "markers",
     "weights",
 )
 
@@ -3469,7 +3479,7 @@ def accepts_surpyval_data(method: F) -> F:
         per_row = [
             name
             for name in _PER_ROW_ARGUMENTS
-            if np.ndim(bound.arguments.get(name, 0.0)) >= 1
+            if _is_per_row(bound.arguments.get(name))
         ]
         if per_row:
             # One per row in the order the caller gave the rows: the rows
@@ -3759,6 +3769,15 @@ def lost_message(lost: list, takes_event_types: bool) -> str:
         message += " " + "; ".join(takes) + "."
     message = message.replace(". a regression", ". A regression")
     return message.replace(". the multi-state", ". The multi-state")
+
+
+def _is_per_row(value: Any) -> bool:
+    """Whether a per-row argument's ``value`` holds one per row: anything
+    but nothing and one value (a ``RandomEffect`` holds its rows' groups,
+    and has no dimensions of its own)."""
+    if isinstance(value, np.ndarray):
+        return value.ndim >= 1
+    return value is not None and not np.isscalar(value)
 
 
 def _given_beside_data(arguments: dict, data: SurpyvalData) -> list:

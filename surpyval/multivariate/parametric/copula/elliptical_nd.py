@@ -790,7 +790,13 @@ class EllipticalCopulaND(Copula):
         definite)."""
         if self._cholesky(params) is None:
             return onp.inf
-        ll = self._rows_loglik(params, dims)
+        try:
+            ll = self._rows_loglik(params, dims)
+        except onp.linalg.LinAlgError:
+            # Far out the matrix rounds to a singular one. The Cholesky
+            # factor can still exist there, its last pivot rounding, where
+            # the inverse (or that of the observed series' part) does not.
+            return onp.inf
         return -float(onp.sum(weights * ll))
 
     # -- the copula's functions --------------------------------------------

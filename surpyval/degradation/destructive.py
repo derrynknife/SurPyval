@@ -373,14 +373,22 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     def df(self, x: npt.ArrayLike) -> npt.NDArray:
         """
         Density of the induced lifetime distribution (finite-difference of the
-        CDF; the closed form depends on the time transform).
+        CDF, or of the survival past the median, where the CDF nears 1 and
+        its difference loses its digits; the closed form depends on the time
+        transform).
         """
         x = np.asarray(x, dtype=float)
         # Steps of a millionth of the time (of 1e-6 at 0 only): steps of
         # at least 1e-6 were most of a time measured in millionths of the
         # unit, and the density moved with the unit.
         h = np.where(x != 0, np.abs(x), 1.0) * 1e-6
-        return (self.ff(x + h) - self.ff(x - h)) / (2.0 * h)
+        lower = self.ff(x - h)
+        change = np.where(
+            lower > 0.5,
+            self.sf(x - h) - self.sf(x + h),
+            self.ff(x + h) - lower,
+        )
+        return change / (2.0 * h)
 
     @keeps_query_shape
     def hf(self, x: npt.ArrayLike) -> npt.NDArray:
