@@ -13,6 +13,7 @@ import sys
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,7 +56,7 @@ def test_every_registry_model_is_in_the_data(matrix, data):
         f"{missing}; collect them alone and rebuild "
         "(docs/Contributing.rst, The bounds matrix): "
         "python scripts/bounds_matrix.py collect --case NAME, then extras, "
-        "recheck and recall with --case NAME, then build --commit <dev sha>"
+        "recheck, recall and retime with --case NAME, then build --into"
     )
     classes = {row["model"] for row in matrix.survey_view(data)["rows"]}
     absent = sorted(
@@ -535,7 +536,7 @@ def test_build_marks_what_a_user_can_check(
     }
 
     class Builder:
-        def __init__(self, cache, test_options):
+        def __init__(self, cache, test_options, into=None):
             self.cache = cache
             self.reasons, self.sources = [], []
             self.candidates, self.rows_seen = set(), set()
@@ -558,7 +559,11 @@ def test_build_marks_what_a_user_can_check(
     monkeypatch.setattr(matrix, "JSON_PATH", out)
     monkeypatch.setattr(matrix, "ROOT", tmp_path)
     args = argparse.Namespace(
-        cache="unused", timeout=60.0, commit="abc", date="2026-12-19"
+        cache="unused",
+        timeout=60.0,
+        commit="abc",
+        date="2026-12-19",
+        into=False,
     )
     matrix.build(args)
     built = json.loads(out.read_text())
@@ -568,6 +573,87 @@ def test_build_marks_what_a_user_can_check(
     }
     assert "yes" in states["Weibull"]
     assert states["AMHCopula"] == {"no"}
+
+
+def test_the_helpers_the_script_borrows_are_there(matrix):
+    """The script calls functions of the conformance suite's own; ``build``,
+    which nothing runs in full but a regeneration, raised at its first
+    refusal after one of them was renamed (#1945)."""
+    import inspect
+    import re
+
+    from surpyval.tests.conformance import test_options
+
+    borrowed = set(re.findall(r"\bT\.(\w+)", inspect.getsource(matrix)))
+    assert "_named_methods" in borrowed
+    assert not {name for name in borrowed if not hasattr(test_options, name)}
+
+
+def test_build_into_puts_its_cases_into_the_committed_data(
+    matrix, data, monkeypatch, tmp_path
+):
+    """A new case, or one called again, needs no cache of all the others
+    (#1945): they keep every cell, and the data their commit and date."""
+    import argparse
+    import copy
+
+    before = copy.deepcopy(data)
+    new = next(c for c in data["cases"] if c["case"] == "Weibull")
+    before["cases"].remove(new)
+    out = tmp_path / "bm.json"
+    out.write_text(matrix.dump(before))
+    monkeypatch.setattr(matrix, "JSON_PATH", out)
+    monkeypatch.setattr(matrix, "ROOT", tmp_path)
+    monkeypatch.setattr(matrix, "_decisions", lambda path: [])
+    called = {
+        "meta": {
+            "case": "Weibull",
+            "model_class": "surpyval.Parametric",
+            "fitters": ["surpyval.Weibull"],
+        },
+        "calls": {
+            "fit": {
+                "status": "error",
+                "error": "ValueError",
+                "message": "made up",
+            }
+        },
+        "recalls": {},
+        "retimes": {},
+        "commits": {"abc"},
+    }
+    monkeypatch.setattr(matrix, "_load_cache", lambda _: {"Weibull": called})
+    monkeypatch.setattr(matrix, "REFERENCE_TESTS", {})
+    monkeypatch.setattr(matrix, "COVERAGE_STUDIES", {})
+    args = argparse.Namespace(
+        cache="unused", timeout=60.0, commit="", date="", into=True
+    )
+    matrix.build(args)
+    built = json.loads(out.read_text())
+    assert [c["case"] for c in built["cases"]] == [
+        c["case"] for c in data["cases"]
+    ]
+    for case in built["cases"]:
+        if case["case"] == "Weibull":
+            assert case["fit"] == "error: ValueError made up"
+            continue
+        assert case in before["cases"]
+    for key in ("commit", "date", "reasons", "sources"):
+        assert built[key] == before[key]
+    assert set(built["calls_made_on"]) == {
+        "abc",
+        *data.get("calls_made_on", [None]),
+    }
+    # The evidence of a case that is not in the cache is not astray
+    monkeypatch.setattr(
+        matrix, "REFERENCE_TESTS", {("LogNormal", "cb", "sf", "wald"): ()}
+    )
+    matrix.build(args)
+    monkeypatch.setattr(
+        matrix, "REFERENCE_TESTS", {("LogNormall", "cb", "sf", "wald"): ()}
+    )
+    with pytest.raises(SystemExit, match="LogNormall"):
+        matrix.build(args)
 
 
 def _iter(case):
@@ -762,6 +848,21 @@ def test_the_wald_entries_match_the_packages_own_words(matrix):
             )
         text = f"RuntimeWarning: {caught[0].message}"[:300]
         assert matrix.re.search(matrix.DOCUMENTED_NAN[key][1], text), key
+
+
+def test_the_student_t_entry_matches_the_packages_own_words(matrix):
+    """The warning of the case's own fit, whose nu ran off (#1945)."""
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
+
+    model = fitted(CASE_BY_NAME["StudentTCopula"])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bound = model.param_cb("nu", method="wald")
+    assert np.isnan(bound).all()
+    text = f"RuntimeWarning: {caught[0].message}"
+    for case in ("StudentTCopula", "StudentTCopula[D=3]"):
+        entry = matrix.DOCUMENTED_NAN[(case, "param_cb", "wald")]
+        assert matrix.re.search(entry[1], text)
 
 
 def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):

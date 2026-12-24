@@ -479,9 +479,12 @@ is not ``dev``'s); ``render`` rewrites the page from the JSON alone.
 on their own fit with ``coverage_check`` (and the reason where they cannot),
 fitting only the fixtures of the classes that have the check, and renders;
 ``build`` does the same, and the page then lists them under "What a user can check". A pull
-request that adds a registry case collects only that case into the existing
-cache, with ``collect --case NAME`` (then ``extras``, ``recheck`` and
-``recall`` with the same ``--case``) and ``build``:
+request that adds a registry case, or changes the bounds of a few, needs no
+cache of the others: ``collect --case NAME`` (then ``extras``, ``recheck``,
+``recall`` and ``retime`` with the same ``--case``), and ``build --into``,
+which puts the cases of the cache into the committed JSON and leaves the rest
+of it, its commit and its date as they are (without ``--into`` every case that
+is not in the cache is dropped):
 ``surpyval/tests/test_bounds_matrix.py`` fails, naming these commands, when a
 case is missing from the JSON or the page is not the JSON's rendering. A
 reference or coverage study is credited only when it is recorded in the

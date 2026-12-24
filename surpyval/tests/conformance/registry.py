@@ -207,6 +207,7 @@ from surpyval.tests.conformance.registry_fixtures import (  # noqa: F401
     Z_STRESS,
     Z_STRESS2,
     ah_data,
+    beta4_interior_data,
     beta_geometric_data,
     binary_data,
     copula_data,

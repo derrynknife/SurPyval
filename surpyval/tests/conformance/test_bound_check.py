@@ -55,8 +55,12 @@ REFUSED = {
 }
 #: The cases over ten seconds each when all were run (3.11 and 3.13, at
 #: 0.2, 0.05 and 0.01, 22 Dec 2026): every bound the check could judge
-#: agreed. Their families are kept by a quicker member.
+#: agreed. Their families are kept by a quicker member. (``Beta4[interior]``,
+#: 100 s at 0.05, 23 Dec 2026: every finite end is at the critical value, and
+#: the check calls each "not confirmed", as it says it can miss a part of a
+#: Beta4's region.)
 BY_HAND = {
+    "Beta4[interior]",
     "ExpoWeibull",
     "GammaAFT",
     "GammaDistributional",
