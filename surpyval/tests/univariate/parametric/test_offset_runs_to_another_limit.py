@@ -7,6 +7,7 @@ likelihood can rise towards another limit, a power law, and no Logistic
 then fits as well: on these 25 lives it lies 0.0071 below.
 """
 
+import re
 import warnings
 
 import numpy as np
@@ -14,6 +15,7 @@ import pytest
 from scipy.optimize import minimize_scalar
 
 import surpyval as sp
+from surpyval.univariate.parametric.optimised_fit import OptimisedFitMixin
 
 X = [23.368, 20.749, 22.988, 19.58, 28.374, 44.667, 35.45, 23.301, 20.062]
 X += [38.834, 67.422, 33.872, 55.209, 25.072, 24.025, 19.239, 20.366, 21.394]
@@ -29,6 +31,26 @@ def _said(fit):
     return model, text
 
 
+def _said_of(monkeypatch, fit, **found):
+    """As ``_said``, the LogLogistic's search having ``found`` the
+    parameters named there on their way to a limit. Which it finds so where
+    it stops, or whether any, can hang on the last digits, which differ
+    between processors and versions of numpy; what is said of them, and
+    whether a Logistic is advised, does not."""
+    search = OptimisedFitMixin._fit_numerically
+
+    def as_found(self, *args, **kwargs):
+        results = search(self, *args, **kwargs)
+        if self.name == "LogLogistic" and "_runaway" in results:
+            results.update({"_runaway": [], "_falling_to_0": [], **found})
+            results.update(_runaway_by_limit=False, _warning=None)
+        return results
+
+    with monkeypatch.context() as patch:
+        patch.setattr(OptimisedFitMixin, "_fit_numerically", as_found)
+        return _said(fit)
+
+
 def _power_law(x, tl):
     """The least negative log-likelihood of ``((x - g) / (tl - g))**-k``."""
 
@@ -41,18 +63,31 @@ def _power_law(x, tl):
     return minimize_scalar(neg_ll, bounds=(-3, 12), method="bounded").fun
 
 
-def test_a_scale_falling_to_0_is_said_to_and_no_other_family_is_named():
-    model, text = _said(lambda: sp.LogLogistic.fit(X, offset=True, tl=TL))
+def _on_a_window():
+    return sp.LogLogistic.fit(X, offset=True, tl=TL)
+
+
+def test_a_scale_falling_to_0_is_said_to(monkeypatch):
+    model, text = _said_of(monkeypatch, _on_a_window, _falling_to_0=["alpha"])
     assert model.maximum == "no finite maximum"
-    assert "as alpha (112.3) falls to 0" in text
+    assert re.search(r"as alpha \([^)]*\) falls to 0", text)
     assert "a power law on the window the data are truncated to" in text
+    assert "surpyval.Logistic" not in text
+
+
+def test_no_other_family_is_named_where_the_limit_is_a_power_law():
+    # The whole fit: alpha "falls to 0", or "runs on" on some processors
+    model, text = _said(_on_a_window)
+    assert model.maximum == "no finite maximum"
+    assert "as alpha (" in text
     assert "Logistic distribution" not in text
     assert "surpyval.Logistic" not in text
     assert "likelihood-ratio bounds are measured from this fit, and " in text
     assert "such as cb and quantile_cb, can be short" in text
-    # The power law is what the fit comes up to, and the Logistic is below
+    # The power law is what the fit comes up to (to within rounding, on
+    # either side of it), and the Logistic is below
     limit = _power_law(np.array(X), TL)
-    assert 0 < model.neg_ll() - limit < 1e-6
+    assert model.neg_ll() == pytest.approx(limit, rel=0, abs=1e-6)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         other = sp.Logistic.fit(X, tl=TL)
@@ -77,16 +112,33 @@ def test_the_familys_limit_is_named_where_it_fits_as_well():
         assert sp.Normal.fit(x).neg_ll() <= model.neg_ll() + 1e-6
 
 
-def test_a_limit_with_no_maximum_of_its_own_is_not_advised():
-    # Lives past a window's start as an Exponential's: the offset runs off,
-    # and so does a Logistic's mean
+def _past_a_window():
+    """An offset fit to lives past a window's start as an Exponential's:
+    the offset runs off, and so does a Logistic's mean."""
     rng = np.random.default_rng([2043, 30])
     n = int(rng.integers(12, 60))
     x = np.round(10.0 + rng.exponential(9, n), 3)
-    model, text = _said(lambda: sp.LogLogistic.fit(x, offset=True, tl=10.0))
+    return sp.LogLogistic.fit(x, offset=True, tl=10.0)
+
+
+def test_a_limit_with_no_maximum_of_its_own_is_not_advised(monkeypatch):
+    model, text = _said_of(
+        monkeypatch, _past_a_window, _runaway=["gamma", "beta"]
+    )
     assert model.maximum == "no finite maximum"
     assert "run on" in text and "surpyval.Logistic" not in text
     assert "compare their fits (surpyval.fit_best)" in text
+
+
+def test_nor_is_it_where_the_search_ends_in_rounding():
+    # The whole fit: its offset stops at about -3.5e5, where the last digits
+    # decide whether the search finds that it runs off. Without AVX2 (and
+    # with OPENBLAS_CORETYPE=Sandybridge and numpy's AVX-512 loops off) the
+    # fit is "verified" there and says nothing. That is a fault of the fit,
+    # not of this test, which rightly fails on such a processor
+    model, text = _said(_past_a_window)
+    assert model.maximum in ("no finite maximum", "unverified")
+    assert "surpyval.Logistic" not in text
 
 
 def test_a_parameter_falling_to_0_without_an_offset_says_so_too():
