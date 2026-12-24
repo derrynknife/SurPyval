@@ -508,7 +508,7 @@ class VirtualAgeCount:
         if n_ages * self._points * n_steps > self.max_size:
             raise NotResolved
         edges = np.linspace(0.0, top, n_ages + 1)
-        far = []
+        far: list[float] = []
         while top < self.oldest:
             top = min(top + size * 2.0 ** len(far), self.oldest)
             far.append(top)
@@ -1084,14 +1084,12 @@ def _gap_states(model: Any, x: np.ndarray, item: np.ndarray) -> tuple:
     before = _previous_in_item(x, item)
     family = model._family()
     if family == "ARI":
-        from .ari import _reduction_sequence
+        from .ari import _Reductions
         from .renewal_model import event_positions
 
         cif, rate = _baseline_functions(model)
         position = event_positions(item)
-        reductions = _reduction_sequence(
-            rate(x), position, float(model.rho), model.m
-        )
+        reductions = _Reductions(position, model.m)(rate(x), float(model.rho))
         in_force = np.where(position > 0, np.r_[0.0, reductions[:-1]], 0.0)
 
         def exposure(rows: np.ndarray, t: np.ndarray) -> np.ndarray:
