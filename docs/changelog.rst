@@ -1231,6 +1231,18 @@ v0.35 (unreleased)
   were refused because the grid did not reach its accuracy. A prior much
   narrower than the data's own information could give ``nan`` with no warning.
   Fits whose posterior dies off before the prior's ends are unchanged.
+- **Likelihood-ratio bounds and fits of `InflectionS` (#2043).** Next to one of
+  the model's limits a bound could be `nan`, or up to 24% wrong with no
+  warning, by the last digits of the data: on 29 simulated tests 19 of 174
+  pairs were wrong in silence. They are now worked out over the whole region,
+  and all 174 are right to 0.1%. A fit could stop below a higher peak of its
+  likelihood and now goes to it, so some estimates change. In a `ChangePoint`
+  the bounds are found where they were `nan`. The first bound on a fit to a
+  thousand or more failures takes about a second, for 0.1 to 0.2; several
+  together take about as long as before. A `ChangePoint` with this model takes
+  about 1.6 times as long to fit (0.3 s for 0.2), and so does each refit of its
+  bootstrap. Right-truncated data keep the old search, which can stop short
+  (:doc:`Trusting a Bound`).
 
 v0.34 (22 December 2026)
 ------------------------
