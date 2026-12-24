@@ -1735,9 +1735,16 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                     past = w
             else:
                 return value
-            end = brentq(
-                lambda v: deviance(v) - crit, near, w, xtol=1e-10, rtol=1e-10
-            )
+            try:
+                end = brentq(
+                    lambda v: deviance(v) - crit,
+                    near,
+                    w,
+                    xtol=1e-10,
+                    rtol=1e-10,
+                )
+            except ValueError:  # (a double cannot follow it between the two)
+                return value
             back = [
                 deviance(end - direction * k * _LR_GUARD_STEP)
                 for k in range(3)
@@ -2300,7 +2307,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             last = level
         key = self._lr_key(idx, crit, direction)
         self.__dict__.get("_lr_param_checked", {}).pop(key, None)
-        for _ in range(_LR_TAIL_STEPS if last == value else 0):
+        # (with a share the solve is a little high far out, and could read a
+        # crossing of its own: the side is left open)
+        out = last == value and self._p_idx is None
+        for _ in range(_LR_TAIL_STEPS if out else 0):
             ahead = further(last)
             dev = least(ahead)
             if dev >= crit:
@@ -2340,7 +2350,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             away = least(at, 0.1 * _LR_TAIL_LOST) - least(at)
             return bool(away < _LR_TAIL_BELOW)
 
-        if settled(value):
+        # (with a share a solve that got nowhere can look settled)
+        if self._p_idx is None and settled(value):
             return None
         for _ in range(_LR_TAIL_BACK):
             value = nearer(value)
@@ -2348,8 +2359,13 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             if not direction * (before - float(self.params[idx])) > 0:
                 return None
             if settled(value):
+                # (with a share the solve is a little high out there)
                 change = abs(least(value) - least(before))
-                return value if change < _LR_TAIL_BELOW else None
+                if self._p_idx is not None:
+                    if change < _LR_LEVEL:
+                        return value
+                else:
+                    return value if change < _LR_TAIL_BELOW else None
         return None
 
     def _lr_on_tail(
@@ -2360,9 +2376,13 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         offset's gap to the first entry and the rate of failure at the
         middle of the times, which settle there, where the likelihood has
         its digits (rounding takes less than ``most`` of it). ``None`` for
-        a side with no such way: another family or side, a model with a
-        limited share or zero inflation, a parameter held, or a row with no
-        entry."""
+        a side with no such way: another family or side, a model with zero
+        inflation, a parameter held, or a row with no entry.
+
+        A limited share goes to 1 there, as the survival at the entry goes
+        to 0: what settles is the odds of an immune unit against that
+        survival, and the search is over those (the likelihood keeps them
+        where a double has no share so close to 1, ``_lr_near_one``)."""
         tail = _TAILS.get(self.dist.name)
         j = self._gamma_idx
         if (
@@ -2370,8 +2390,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             or j is None
             or idx not in self._core_idx
             or self._held
-            or self._p_idx is not None
             or self._f0_idx is not None
+        ):
+            return None
+        q = self._p_idx
+        if q is not None and not (
+            self._lr_logs() and onp.all(self.surv_data.tr == onp.inf)
         ):
             return None
         k = self._core_idx.index(idx)
@@ -2390,6 +2414,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         failed = float(n[onp.asarray(data.c) != 1].sum())
         rate = onp.log(max(failed, 1.0) / float(onp.sum(n * (x - entry))))
         nll_hat = self._lr_reference_nll()
+        share: list[tuple] = [()] if q is None else [(-3.0,), (0.0,), (3.0,)]
 
         def least(value: float, most: float = _LR_TAIL_LOST) -> float:
             def theta(v: npt.NDArray) -> npt.NDArray:
@@ -2397,6 +2422,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 out[j] = first - spread * onp.exp(v[0])
                 size = middle - out[j]
                 out[self._core_idx] = member(value, size, onp.exp(v[1]) * size)
+                if q is not None:
+                    past = self.dist.sf(first - out[j], *out[self._core_idx])
+                    out[q] = 1.0 / (1.0 + onp.exp(v[2]) * float(past))
                 return out
 
             def lost(at: npt.NDArray) -> float:
@@ -2412,19 +2440,23 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 nll = float(self._lr_neg_ll(at))
                 return 2.0 * (nll - nll_hat) if onp.isfinite(nll) else onp.inf
 
-            with np.errstate(all="ignore"), ignoring_warnings():
-                found = min(
-                    (
-                        minimize(
-                            deviance,
-                            [gap, rate],
-                            method="Nelder-Mead",
-                            options={"xatol": 1e-5, "fatol": 1e-7},
-                        )
-                        for gap in _LR_TAIL_GAPS
-                    ),
-                    key=lambda res: float(res.fun),
+            def solve(start: Any) -> Any:
+                return minimize(
+                    deviance,
+                    start,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-5, "fatol": 1e-7},
                 )
+
+            with np.errstate(all="ignore"), ignoring_warnings():
+                starts = [
+                    onp.array([gap, rate, *odds])
+                    for gap in _LR_TAIL_GAPS
+                    for odds in share
+                ]
+                if q is not None:
+                    starts = sorted(starts, key=deviance)[:3]
+                found = min(map(solve, starts), key=lambda res: float(res.fun))
             return float(found.fun)
 
         return least
