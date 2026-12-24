@@ -1225,6 +1225,12 @@ v0.35 (unreleased)
   where there is an end: it is found now. So is the upper end of a
   `LogNormal`'s `mu`. The upper end of a `LogLogistic`'s `beta` was too low on
   one fit, with no warning (0.934 for 1.480).
+- **Bayesian fits whose posterior a uniform prior cuts off (#2235).**
+  ``fit_bayes`` is right there now. Predictions could be a few tenths of a
+  percent out (``ff(70)`` 0.43% on the issue's example), and most such fits
+  were refused because the grid did not reach its accuracy. A prior much
+  narrower than the data's own information could give ``nan`` with no warning.
+  Fits whose posterior dies off before the prior's ends are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
