@@ -1219,6 +1219,12 @@ v0.35 (unreleased)
   ``mean()`` (up to 81 s). The bounds of such predictions move with them, one
   likelihood-ratio bound on a survival by 1.2e-4, which takes about 50 s, from
   12 s.
+- **Likelihood-ratio bounds of a limited-failure model on left-truncated data,
+  where the fit itself lies far out (#2043).** The lower end of `sigma` of a
+  `LogNormal`, `Normal`, `Logistic` or `Gumbel` there was 0, with a warning,
+  where there is an end: it is found now. So is the upper end of a
+  `LogNormal`'s `mu`. The upper end of a `LogLogistic`'s `beta` was too low on
+  one fit, with no warning (0.934 for 1.480).
 
 v0.34 (22 December 2026)
 ------------------------
