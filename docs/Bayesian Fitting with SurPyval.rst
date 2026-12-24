@@ -1811,7 +1811,8 @@ what to use.
    * - ``CoxFrailty``, ``CoxMixedEffects``
      - Refuse, naming ``WeibullFrailty.fit_bayes``.
    * - ``AndersenGill``, ``PrenticeWilliamsPeterson``,
-       ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``
+       ``WeiLinWeissfeld``, ``RecurrentCoxFrailty``,
+       ``CauseSpecificAndersenGill``
      - Refuse, naming ``ProportionalIntensityNHPP.fit_bayes`` and
        ``CauseSpecificNHPP.fit_bayes``.
    * - ``CompetingRisksProportionalHazards``, ``FineGray``

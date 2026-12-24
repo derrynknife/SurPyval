@@ -1544,6 +1544,63 @@ a refusal or an absent method rather than a wrong answer:
 - **Weights** and **penalised** fits.
 - **Several failure modes**: ``CauseSpecificAndersenGill``, below.
 
+How much the items differ: a frailty
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The trucks above were given a hidden factor on their breakdown rate, of
+variance 0.6. ``AndersenGill`` widens its standard errors for it;
+``RecurrentCoxFrailty`` estimates it, with the baseline still unspecified:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import RecurrentCoxFrailty
+
+    frail = RecurrentCoxFrailty.fit_from_df(
+        fleet_log, x_col="month", Z_cols="dusty", i_col="truck", c_col="c"
+    )
+    frail
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _lower, _upper = frail.param_cb("theta")
+    assert _lower < 0.6 < _upper, (_lower, _upper)
+    _lower, _upper = frail.param_cb("dusty")
+    assert _lower < 0.5 < _upper, (_lower, _upper)
+    assert frail.frailty_test()["p"].iloc[0] < 1e-6
+
+``frailty_test()`` is the likelihood-ratio test of no difference between the
+trucks, and ``frailties()`` predicts each truck's own factor, with an
+interval: here the three worst trucks.
+
+.. jupyter-execute::
+
+    print(frail.frailty_test().round(4))
+    frail.frailties().sort_values("frailty").tail(3).round(2)
+
+``cif(x, Z)`` is the mean for the population, and ``cif(x, Z, frailty=u)``
+that of a truck whose factor is ``u``. ``cif_cb`` gives bounds on either,
+and ``param_cb`` on the parameters, by ``method="wald"``, ``"bootstrap"``
+or ``"bca"`` (whole trucks resampled); ``param_cb`` also by
+``method="lr"``:
+
+.. jupyter-execute::
+
+    worst = frail.frailties()["frailty"].max()
+    print("a dusty truck by 24 months:", frail.cif(24, [1]).round(1),
+          frail.cif_cb(24, [1]).round(1))
+    print("the worst truck's factor:  ", frail.cif(24, [1], frailty=worst).round(1))
+    print("theta, likelihood ratio:   ", frail.param_cb("theta", method="lr").round(2))
+
+``family="lognormal"`` changes the distribution, ``cluster={item:
+cluster}`` lets the items of one site share a factor, ``tl=`` takes the age
+at which each item came under observation, and ``fit_tvc`` takes start-stop
+rows. There are no left-censored or counted (``c = 2``) failures, weights,
+strata or simulated histories, and no likelihood-ratio bound on the curve.
+``ProportionalIntensityNHPP.fit(..., frailty="gamma")`` is the same model
+with a parametric baseline, which can forecast.
+
 Several failure modes without a baseline shape
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

@@ -496,6 +496,43 @@ mean function 92% to 96% of the time, the model-based ones
 baseline per event number the sum runs over that event number's rows,
 and ``stratum`` selects it.
 
+.. rubric:: How much the items differ: a frailty
+
+The robust standard errors allow for items that differ without saying how
+much they do. ``RecurrentCoxFrailty`` puts the difference in the model: an
+unobserved factor :math:`u_i` on each item's intensity,
+
+.. math::
+    \lambda_i(t \mid Z_i, u_i) = u_i\, \lambda_0(t)\, e^{\beta' Z_i(t)},
+
+gamma with mean 1 and variance :math:`\theta`, or log-normal
+(:math:`\log u \sim N(0, \theta)`), the baseline unspecified as before.
+With :math:`D_i` events and the cumulative intensity
+:math:`A_i = \sum e^{\beta' Z}[H_0(stop) - H_0(start)]` over the item's
+rows, its frailty integrates out of the likelihood as
+:math:`E[u^{D_i} e^{-u A_i}]`, and the fit maximises the product over the
+items in :math:`\beta`, :math:`\theta` and every jump of :math:`H_0`. This
+is the likelihood of ``CoxFrailty`` with an item's rows as its group. For
+the gamma, an item's predicted frailty is
+:math:`(D_i + 1/\theta) / (A_i + 1/\theta)`: its observed over its expected
+count, shrunk towards 1.
+
+An item that enters late adds only the baseline over the time it was
+watched. A *single-event* time that enters late needs a correction, because
+it is in the data only if it survived to its entry, and frail items do so
+less often. A repairable item is there whatever happened before, so there
+is nothing to correct, provided its entry had nothing to do with its
+events. If items were let in, or kept, because they had few failures, the
+model is wrong for them and no correction is made.
+
+The coefficients are rate ratios for items of the same frailty. For the
+gamma they are the ratios of the population's means too, so
+``AndersenGill`` and ``RecurrentCoxFrailty`` estimate the same quantity:
+the first needs no distribution for the frailty, the second uses it to
+weight the items and to predict each one. The two can part where the end of an
+item's observation depends on the events it has had: the frailty model's
+likelihood allows for that, and the mean the first estimates does not.
+
 .. rubric:: Simulating from the fitted model
 
 ``time_terminated_simulation_data(T, Z, items)`` draws event histories

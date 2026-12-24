@@ -545,6 +545,10 @@ with its own ``schema``.
      - ``"model": "ProportionalIntensityModel"``
      - ``kind``, ``dist``, ``param_names``, ``params``, ``coeffs``, ``covariance``, ``maximum``
      - ``feature_names``
+   * - ``RecurrentCoxFrailtyModel``
+     - ``"model": "RecurrentCoxFrailtyModel"``
+     - ``family``, ``tie_method``, ``beta``, ``theta``, ``theta_given``, ``center``, ``x``, ``h0``, ``covariance``, ``_neg_ll``, ``log_likelihood_no_frailty``, ``maximum``, ``n_items``, ``n_events``, ``cluster_ids``, ``cluster_events``, ``cluster_exposure``
+     - ``feature_names``
    * - ``RecurrentCoxModel``
      - ``"model": "RecurrentCoxModel"``
      - ``kind``, ``cox``, ``robust_covariance``, ``n_items``, ``n_events``, ``max_events``
