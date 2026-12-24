@@ -108,10 +108,31 @@ def test_a_point_beside_an_end_the_likelihood_rises_off_is_no_maximum():
         assert not verified_maximum(
             lambda t: neg_ll(inside, t), at, bounds, 60.0
         )
-        # The peak past the end: the end is the maximum
+        # The peak past the end: the end is the maximum, and a point so
+        # near it is as good (one 2.7e-9 away was "unverified" or not as
+        # numpy's version had it)
         past = np.array([-0.02, 0.5])
-        at = [min(beside, 1e-12), 0.5 - 0.3 * 0.02]
+        at = [beside, 0.5 - 0.3 * 0.02]
         assert verified_maximum(lambda t: neg_ll(past, t), at, bounds, 60.0)
+
+
+def test_a_parameter_whose_own_unit_is_below_1e_6_is_not_beside_its_bound():
+    """A rate of 3e-7 a unit is a maximum inside its range, and 5e-7 none,
+    though both are within 1e-6 of 0."""
+
+    def neg_ll(theta):
+        share = float(theta[0]) / 3e-7
+        return 60 * (share - np.log(share)) if share > 0 else np.inf
+
+    for rate, best in ((3e-7, True), (5e-7, False), (1e-7, False)):
+        got = verified_maximum(neg_ll, [rate], ((0.0, None),), 60.0)
+        assert got == best
+
+    # 6e-5 of log-likelihood an observation is 6 in all with 100,000
+    def large(theta):
+        return 1e5 * 0.5 * ((float(theta[0]) + 1e-8) / 1e-5) ** 2
+
+    assert not verified_maximum(large, [1e-7], ((0.0, None),), 1e5)
 
 
 def test_a_pair_beside_its_end_does_not_spoil_the_other_standard_errors():
