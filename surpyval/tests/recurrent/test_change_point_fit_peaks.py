@@ -117,3 +117,23 @@ def test_the_higher_peak_is_not_lost_again(
     assert peak > before + 0.05
     assert model.log_likelihood == pytest.approx(peak, abs=1e-3)
     np.testing.assert_allclose(model.params, better, rtol=2e-2)
+
+
+def test_an_inflection_s_is_climbed_from_the_best_places():
+    # The fit stopped on the level stretch next to b of 0, at "a verified
+    # maximum" 0.020 below this peak, and the likelihood-ratio bound on
+    # cif(40) was 4.4885 to 15.807, with no warning. The peak and the ends
+    # are those of a separate search from many places.
+    from surpyval.recurrent import InflectionS
+
+    times = [6.47, 7.11, 14.22, 18.23, 27.38, 29.3, 29.46, 39.73, 42.82]
+    times += [44.27, 45.61, 46.38, 48.32, 53.94, 57.39, 60.0]
+    model = ChangePoint(InflectionS, tau=25.0).fit(times, c=[0] * 15 + [1])
+    assert model.maximum == "verified"
+    assert -model._neg_ll(np.array(model.params)) == pytest.approx(
+        -35.0421885, abs=1e-6
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = np.ravel(model.cif_cb(40.0, method="lr"))
+    np.testing.assert_allclose(out, [4.48851, 15.76442], rtol=1e-4)

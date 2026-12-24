@@ -44,8 +44,9 @@ def test_goel_okumoto_limit_deviance_is_the_constant_rates():
 @pytest.mark.parametrize(
     "name, call, value",
     [
-        # (the values are as before; at the limit the faults left are
-        # infinite and a grows without bound. The change point's is not
+        # (at the limit the faults left are infinite and a grows without
+        # bound, which its bound says: it was 18.99794752, where a search
+        # stopped. The change point's is not
         # held: its search ends short of the limit where it happens to,
         # at 0.2095 or, on a processor without AVX-512, at 0.1738)
         (
@@ -53,7 +54,7 @@ def test_goel_okumoto_limit_deviance_is_the_constant_rates():
             lambda m, a: m.param_cb(
                 "a", alpha_ci=a, method="lr", bound="upper"
             ),
-            18.99794752,
+            np.inf,
         ),
         (
             "ChangePoint",
