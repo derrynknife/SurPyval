@@ -1293,6 +1293,38 @@ slower than in 0.34, as they search further:
   Right-truncated data keep the old search, which can stop short
   (:doc:`Trusting a Bound`).
 
+  takes about 1.6 times as long to fit (0.3 s for 0.2), and so does each refit
+  of its bootstrap. Right-truncated data keep the old search, which can stop
+  short (:doc:`Trusting a Bound`).
+- **Groups, random effects and readings given beside a ``SurpyvalData`` are
+  matched to its rows** (#2277). With no covariates and lives not in sorted
+  order, ``WeibullFrailty`` and the other parametric frailty fits (and their
+  ``fit_bayes``), ``CoxFrailty``, ``CoxMixedEffects`` (``groups=`` or
+  ``random_effects=``) and the joint models (``JointPH``, ``JointAFT`` and the
+  ready-made ones such as ``WeibullJointPH``; ``markers=`` or ``m=`` as a list)
+  took them in the wrong order, with no warning: on 150 lives ``theta`` was
+  24.2 for 1.18. Fits of plain arrays, and fits with covariates, were right.
+  Make again any such fit of a ``SurpyvalData``. Give the labels in the order
+  of the rows as you gave them, as for ``strata``; labels put by hand in the
+  order of ``data.x`` were right before and are not now.
+- **On truncated data, a likelihood-ratio bound on a function of a regression
+  could stop short, with no warning, where the region runs on along a narrow
+  valley (#2043):** 30.1 for a ``WeibullPO`` quantile where it is 38.8. The
+  search now starts from further points of the region as well. Where it still
+  cannot be sure of the end it says so, and so does a bound on a time that can
+  be negative (a ``LogisticPO``'s, say) that has no end.
+- **The density and hazard of a gamma process's life no longer fall to 0**
+  (#2276). Once nearly every unit has failed, those of a ``GammaProcessModel``
+  and of a ``DestructiveDegradation`` fit lost digits from about ``sf`` = 1e-8
+  and were 0 from about 1e-12, with no warning. Earlier in life they are
+  unchanged.
+- **The likelihood-ratio lower bound on a quantile of a limited-failure model
+  (#2043)** could be infinite, or too high, with no warning, where the failures
+  are right truncated (``tr=``) and the share that ever fails is estimated next
+  to 0, or no life is censored, so that the data say nothing of the share. On
+  15 lives the 95% lower bound on the time by which 40% fail was infinite where
+  it is 6.70 (0.34 raised an error). It is now looked for over every share the
+  data allow. Such a bound takes some seconds longer.
 
 v0.34 (22 December 2026)
 ------------------------

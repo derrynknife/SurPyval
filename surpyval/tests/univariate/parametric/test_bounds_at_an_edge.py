@@ -25,7 +25,10 @@ from scipy.special import betaln, gammaln
 from scipy.stats import beta, chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio.search import PsiBoundSearch
 from surpyval.tests._helpers import no_warnings, quietly
+from surpyval.univariate._lr_edge_start import EdgeStartSearch
+from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 
 LEVELS = [0.2, 0.05, 0.01]
 
@@ -559,3 +562,240 @@ def test_the_greatest_survival_where_the_estimates_is_subnormal(worn, family):
     lower, upper = no_warnings(model.cb, t, method="lr")
     assert lower == 0
     np.testing.assert_allclose(upper, most, rtol=1e-4)
+
+
+def test_issue_2043_a_quantile_past_a_share_whose_likelihood_is_level():
+    # 13 failures seen in a window and two units censored: the likelihood is
+    # level in the share that ever fails, estimated at 1e-11, so the quantile
+    # is infinite at the fit. No walk of the parameters has a share above
+    # 0.4, and both bounds were infinite (0.34 raised an error).
+    x = [5.26, 12.38, 8.52, 8.6, 12.09, 7.0, 4.7, 11.56, 11.17, 4.78, 3.86]
+    x = np.array([*x, 12.69, 7.73, 6.06, 26.22])
+    c = np.array([0] * 13 + [1, 1])
+    tr = np.where(c == 0, 13.1, np.inf)
+    model = sp.Exponential.fit(x, c=c, tl=3.64, tr=tr, lfp=True)
+    assert model.lfp_p < 0.4 and model.qf(0.4) == np.inf
+
+    def ff(t, rate):
+        return -np.expm1(-rate * np.asarray(t))
+
+    def loss(rate, share):
+        # (the share cancels for a failure in the window)
+        seen = np.log(rate) - rate * x[:13]
+        seen = seen - np.log(ff(13.1, rate) - ff(3.64, rate))
+        open_ = np.log1p(-share * ff(x[13:], rate))
+        open_ = open_ - np.log1p(-share * ff(3.64, rate))
+        return -(seen.sum() + open_.sum())
+
+    # (as the rate goes to 0 the failures are uniform over the window)
+    least = 13 * np.log(13.1 - 3.64)
+    assert model.neg_ll() == pytest.approx(least, abs=1e-6)
+
+    def quantile(share, crit):
+        rate = brentq(lambda r: 2 * (loss(r, share) - least) - crit, 1e-6, 1.0)
+        return -np.log1p(-0.4 / share) / rate
+
+    for alpha_ci, known in ((0.2, 17.39), (0.05, 6.70), (0.01, 3.66)):
+        crit = chi2.ppf(1 - alpha_ci, 1)
+        lowest = minimize_scalar(
+            quantile,
+            bounds=(0.41, 1 - 1e-9),
+            args=(crit,),
+            method="bounded",
+            options={"xatol": 1e-9},
+        ).fun
+        assert lowest == pytest.approx(known, abs=0.01)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got = model.quantile_cb(0.4, alpha_ci=alpha_ci, method="lr")
+            # (one-sided at half the level, to 99%: the same end)
+            tail = max(alpha_ci / 2, 0.01)
+            lower = model.quantile_cb(
+                0.4, alpha_ci=tail, bound="lower", method="lr"
+            )
+        assert got[0] == pytest.approx(lowest, rel=1e-5)
+        if tail == alpha_ci / 2:
+            assert lower == pytest.approx(lowest, rel=1e-5)
+        assert got[1] == np.inf
+
+
+def test_issue_2043_a_quantile_past_every_share_allowed_is_infinite():
+    # The 80% interval on the share ends below 0.9: no end is finite, and
+    # nothing is in doubt.
+    x = np.r_[2.1, 3.4, 4.2, 5.0, 5.9, 7.3, [12.0] * 12]
+    c = np.r_[[0] * 6, [1] * 12]
+    model = sp.Weibull.fit(x, c=c, lfp=True)
+    most = model.param_cb("lfp_p", alpha_ci=0.2, bound="upper", method="lr")
+    assert most < 0.9
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.quantile_cb(0.9, alpha_ci=0.2, method="lr")
+    np.testing.assert_array_equal(np.ravel(got), [np.inf, np.inf])
+
+
+# Right truncated failures, and units still alive, with the share that fails
+# estimated next to 0: the 40% quantile's lower ends below are where the
+# deviance, by a likelihood apart from SurPyval's, is the critical value.
+SHORT_GAMMA = [2.84, 0.67, 1.93, 0.92, 12.46, 24.88, 6.99, 3.37, 7.03, 6.2]
+SHORT_GAMMA += [2.64, 8.44, 0.03, 22.42, 13.1, 5.27, 0.26, 3.65, 6.67, 4.91]
+SHORT_GAMMA += [1.92, 12.3, 26.34, 32.24, 7.35]
+GAMMA_TR = [21.37, 12.04, 30.82, 17.81, 23.27, 38.79, 9.04, 40.58, 13.51]
+GAMMA_TR += [10.03, 19.18, 12.91, 33.89, 27.31, 29.12, 37.43, 29.44, 25.38]
+GAMMA_TR += [22.56, 19.83, 28.63]
+FAR_LOGLOGISTIC = [3.87, 7.11, 10.26, 4.33, 3.28, 6.14, 4.8, 12.5, 6.22]
+FAR_LOGLOGISTIC += [3.5, 6.1, 5.49, 4.3, 7.32, 10.53, 14.29, 14.68, 12.79]
+FAR_LOGLOGISTIC += [7.73, 6.92, 6.07, 5.81, 12.09, 3.37, 10.89, 4.52, 11.96]
+FAR_LOGLOGISTIC += [11.18, 4.03, 4.94, 13.88, 11.05, 5.5, 11.41, 10.82]
+FAR_LOGLOGISTIC += [15.06, 4.68, 5.16, 3.93, 8.34, 13.42, 3.31, 4.34, 8.0]
+FAR_LOGLOGISTIC += [4.77, 5.62, 6.48, 11.66, 8.42, 5.37, 13.72, 7.64, 10.04]
+FAR_LOGLOGISTIC += [5.24, 5.7, 12.72, 3.32, 77.24, 23.35, 66.03]
+
+
+@pytest.mark.parametrize(
+    "dist, x, failed, window, known",
+    [
+        # (was 110.89, with no warning)
+        (sp.Gamma, SHORT_GAMMA, 21, {"tr": GAMMA_TR}, 18.268),
+        # (was infinite; a shape going to 0 allows any quantile)
+        (sp.LogLogistic, FAR_LOGLOGISTIC, 57, {"tl": 3.26, "tr": 15.94}, 0),
+    ],
+    ids=["short", "a shape going to 0"],
+)
+def test_issue_2043_the_lower_end_over_every_share(
+    dist, x, failed, window, known
+):
+    alive = len(x) - failed
+    window = dict(window)
+    ends = np.broadcast_to(window["tr"], (failed,))
+    window["tr"] = np.r_[ends, np.full(alive, np.inf)]
+    c = np.r_[np.zeros(failed), np.ones(alive)]
+    model = dist.fit(x, c=c, lfp=True, **window)
+    assert model.lfp_p < 1e-4
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower, upper = np.ravel(model.quantile_cb(0.4, method="lr"))
+    assert lower == pytest.approx(known, rel=1e-4, abs=1e-100)
+    assert upper == np.inf
+
+
+def test_issue_2043_a_window_without_its_digits_is_not_in_the_region():
+    # With a shape of 3e-16 the likelihood of these 25 lives read as inside
+    # the 99% region, at a drop of 4.24 for 7.99, and the lower end as 0.
+    x = [5.91, 5.18, 5.75, 11.15, 14.08, 9.32, 6.82, 13.78, 9.37, 6.1, 7.67]
+    x += [13.71, 11.87, 12.11, 11.63, 4.55, 5.66, 9.44, 20.54, 8.17, 8.74]
+    x += [19.97, 11.92, 10.44, 11.07]
+    tl = [1.54, 4.6, 3.6, 1.91, 0.69, 3.22, 4.8, 3.02, 1.1, 2.89, 4.55, 3.9]
+    tl += [3.56, 3.29, 3.72, 2.13, 4.09, 4.52, 1.09, 4.52, 1.54, 4.6, 3.6]
+    tl += [1.91, 0.69]
+    tr = [11.82, 14.76, 10.55, 13.19, 17.31, 12.21, 16.38, 18.74, 11.27]
+    tr += [12.14, 18.96, 17.74, 21.83, 17.78, 18.13, 17.85, 20.6, 18.24]
+    tr += [22.76, 10.29, *[np.inf] * 5]
+    model = sp.Weibull.fit(x, c=[0] * 20 + [1] * 5, tl=tl, tr=tr, lfp=True)
+    searches = model._lr_extended()
+    crit = float(chi2.ppf(0.99, 1))
+    ends = (-708.0, 709.0)
+    free = [0, 1, 2]
+    box = [(None, None)] * 3
+    search = ShareStartSearch(
+        searches, lambda theta: 0.0, free, crit, ends, box
+    )
+
+    def at(*theta):
+        return np.array(
+            [c.to_u(v) for c, v in zip(search.coords, theta, strict=True)]
+        )
+
+    lost = at(7.5, 3.07e-16, 0.65)
+    assert search.dev_u(lost) < crit
+    assert not search._holds(lost)
+    # (a point of the region, and one outside it)
+    assert search._holds(at(13.35, 2.07, 0.593))
+    assert not search._holds(at(1.0, 1.0, 0.5))
+
+
+@pytest.mark.parametrize("dist", [sp.Exponential, sp.Weibull])
+def test_issue_2043_a_share_the_data_say_nothing_of(dist):
+    # Every life right truncated: the share cancels, and the fit leaves it at
+    # its start, 0.6. A quantile past that is infinite there, and at a share
+    # of 1 just as likely: its lower end is that of the plain model.
+    x = 10 * np.random.default_rng([0, 12]).weibull(1.8, 400)
+    x = x[x < 12.0][:40]
+    model, plain = (dist.fit(x, tr=12.0, lfp=lfp) for lfp in (True, False))
+    assert model.neg_ll() == pytest.approx(plain.neg_ll(), abs=1e-6)
+    assert model.qf(0.7) == np.inf
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = np.ravel(model.quantile_cb(0.7, method="lr"))
+        known = np.ravel(plain.quantile_cb(0.7, method="lr"))
+    assert got[0] == pytest.approx(known[0], rel=1e-5)
+    assert got[1] == np.inf
+
+
+@pytest.mark.parametrize("search", [EdgeStartSearch, ShareStartSearch])
+def test_issue_2043_a_bound_too_large_to_square_is_kept(search, monkeypatch):
+    # Settling a bound along the region's boundary squares differences of it.
+    # A Normal's quantile that ran off with its scale was past what a double
+    # can square, and quantile_cb raised an OverflowError, on some machines
+    # (25 lives seen in a window, lfp=True). The bound stays as it was found.
+    model = sp.Normal.fit([31.0, 49.3, 48.0, 41.1, 51.2, 45.1, 44.3, 40.0])
+    searches = model._lr_searches()
+    crit = float(chi2.ppf(0.95, 1))
+
+    def far(*args):
+        return (1e200) ** 2
+
+    with pytest.raises(OverflowError):
+        far()
+    monkeypatch.setattr(PsiBoundSearch, "_along_boundary", far)
+    found = search(
+        searches,
+        lambda theta: theta[0],
+        [0, 1],
+        crit,
+        (-1e300, 1e300),
+        searches._lr_region([0, 1], crit)[0],
+    )
+    inside = np.array(found.u_hat)
+    answer = found.psi_u(inside)
+    found.known.append((answer, inside))
+    # (out to the boundary, the step before, is still made)
+    assert found.settle(-1.0, answer) < answer
+    # and it is said to be in doubt
+    assert found.unsettled_sides == {-1.0}
+
+
+def test_issue_2043_a_quantile_that_runs_off_says_so(monkeypatch):
+    # The 99% region of 15 lives, all seen in a window, holds a Normal's
+    # quantile as low as you like: the number the search stopped at (-1.5e16
+    # on one machine, -2.9e15 on another) came with no warning.
+    x = [3.1, 4.4, 5.2, 6.9, 7.7, 12.0, 12.0]
+    model = sp.Exponential.fit(x, c=[0] * 5 + [1] * 2, lfp=True)
+    searches = model._lr_extended()
+    crit = float(chi2.ppf(0.99, 1))
+
+    def unsettled(ends, found):
+        search = ShareStartSearch(
+            searches, lambda theta: 0.0, [0, 1], crit, ends, [(None, None)] * 2
+        )
+        monkeypatch.setattr(search, "_found", lambda *args: found)
+        assert search.run(True, True, [], None) == found
+        return search.unsettled_sides
+
+    own, log = (-1e300, 1e300), (-708.0, 709.0)
+    assert unsettled(own, (-1.5e16, np.inf)) == {-1.0}
+    assert unsettled(own, (-1.5e16, 2e12)) == {-1.0, 1.0}
+    assert unsettled(own, (-250.0, 4000.0)) == set()
+    assert unsettled(own, (-np.inf, np.inf)) == set()
+    # (1e300, the end of the scale, is how the search has infinity)
+    assert unsettled(own, (32.0, 1e300)) == set()
+    assert unsettled(log, (-60.0, 600.0)) == set()
+
+
+def test_issue_2043_a_right_infinite_end_has_no_warning():
+    # Ordinary lives, half of them still alive: the upper end is infinite.
+    x = [21.0, 26.5, 30.2, 33.8, 35.1, 38.9, 41.0, 43.7]
+    model = sp.Normal.fit([*x, *[44.0] * 6], c=[0] * 8 + [1] * 6, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = np.ravel(model.quantile_cb(0.5, alpha_ci=0.01, method="lr"))
+    assert np.isfinite(got[0]) and got[1] == np.inf
