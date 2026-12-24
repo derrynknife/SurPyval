@@ -187,13 +187,88 @@ baseline and the log one fit about equally well, and a constant hazard
     ]
     assert np.allclose(aics, [256.72, 264.39, 257.84], atol=0.01), aics
 
+Covariates that change from count to count
+-----------------------------------------
+
+A covariate need not stay the same over a unit's life: a landing is wet or
+dry, a tool is reground, a customer moves to another tariff. The unit then
+has one row for each stretch with the same covariates, ``(xl, xr]``, as in
+the other ``fit_tvc`` methods of the package (see the time-varying
+covariates of :doc:`Regression Modelling with SurPyval`), and
+``DiscreteTimeRegression.fit_tvc`` gives each count the covariates in
+force on it.
+
+The row that applies on count :math:`k` is the one with
+:math:`xl < k \le xr`. A covariate that changes at count 4 keeps its old
+value on count 4 and has the new one from count 5; a change recorded
+between two counts, at 4.5, acts from count 5 too. If the new value was
+already in force on count 4, the change is at 3.
+
+Here landing gear seals fail in landings, and some aircraft move to a base
+with a rough runway part of the way through:
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(12)
+    rows = []
+    for seal in range(150):
+        moves = rng.integers(3, 25)       # landings made before the move
+        watched = rng.integers(15, 40)
+        for k in range(1, watched + 1):
+            rough = int(k > moves)
+            h = 1 - np.exp(-np.exp(-4.0 + 1.0 * rough))
+            failed = rng.uniform() < h
+            if failed or k == watched:
+                break
+        c = 0 if failed else 1
+        if k > moves:
+            rows += [(seal, 0, moves, 1, 0), (seal, moves, k, c, 1)]
+        else:
+            rows += [(seal, 0, k, c, 0)]
+    seals = pd.DataFrame(rows, columns=["seal", "from", "to", "c", "rough"])
+    print(seals.head(4))
+
+    moved = surv.DiscreteTimeRegression.fit_tvc_from_df(
+        seals, i_col="seal", xl_col="from", xr_col="to", c_col="c",
+        Z_cols="rough", baseline="constant",
+    )
+    print(moved.summary().round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    lo, hi = moved.param_cb("rough")
+    assert lo < 1.0 < hi, (lo, hi)
+
+``sf_tvc``, ``Hf_tvc`` and ``cb_tvc`` predict along a path of covariates: a
+``StepSchedule`` or ``CovariatePath``, or rows with ``xl``. Survival to a count is the product of :math:`1 - h` over the
+counts, each at its own covariates, and ``given`` conditions on the counts
+survived so far:
+
+.. jupyter-execute::
+
+    path = surv.StepSchedule.from_changepoints([0, 10], [0, 1])
+    print(moved.sf_tvc([5, 10, 15, 20], path).round(3))
+    print(moved.sf_tvc([15, 20], path, given=10).round(3))
+    print(moved.cb_tvc(20, path, method="lr").round(3))
+
+The path has to be known in advance and not driven by the unit's own state
+(an *external* covariate) for this to be a probability; the fit itself does
+not need that. The bootstrap draws units with all their rows, not rows, so
+``n`` is the number of units with the same history and must be the same on
+each of a unit's rows.
+
 What it does not do
 -------------------
 
 - Left- and interval-censored counts, and right truncation, are refused:
   their likelihood is not a product of Bernoulli trials.
-- Covariates that change from count to count (natural on person-period
-  rows) are not taken yet: each unit has one row of covariates.
+- Several causes of failure are not taken: with a cloglog or logit link
+  for each cause the causes do not separate into binomial regressions.
+- Along a path of covariates there is no quantile, mean or draw, and no
+  bound on the hazard of a count, which is that of its own covariates
+  (``cb(k, z, on="hf")``).
 - The discrete Weibull with covariates (a hazard ratio on its
   :math:`q^{k^\beta}`) is not a binomial regression: it is
   ``PH(DiscreteWeibull)``, which also takes left- and interval-censored

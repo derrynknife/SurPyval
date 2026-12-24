@@ -183,6 +183,12 @@ The later versions, each refused by the SurPyval releases before it:
        (``"misclassification"``): a reader without it has no place for
        the probabilities.
      - 0.33
+   * - 8
+     - A parametric regression on a discrete baseline
+       (``"counts_likelihood": true``), fitted by the probability of each
+       count. One without the entry was saved by 0.34 or before, whose
+       estimates on a discrete baseline are wrong, and is refused.
+     - 0.36
 
 .. _saved-model-dictionary:
 
@@ -432,7 +438,7 @@ with its own ``schema``.
    * - ``ParametricCompetingRisksRegression``
      - ``"model": "ParametricCompetingRisksRegression"``
      - ``causes``, ``models``
-     - --
+     - ``joint``
    * - ``ParametricMultiState``
      - ``"model": "ParametricMultiState"``
      - ``transitions``, ``x``, ``tl``, ``state``, ``e``, ``n``, ``i``, ``clock``, ``models``
@@ -500,10 +506,14 @@ with its own ``schema``.
    * - ``DiscreteTimeRegressionModel``
      - ``"model": "DiscreteTimeRegressionModel"``
      - ``link``, ``baseline``, ``params``, ``parameter_names``, ``x``, ``c``, ``n``, ``tl``, ``Z``, ``columns``
-     - ``feature_names``
+     - ``feature_names``, ``tvc_subject_ids`` (the unit of each row of a ``fit_tvc``, schema 8)
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``
+     - ``support``
+   * - ``TerminalMCF``
+     - ``"model": "TerminalMCF"``
+     - ``x``, ``mcf_hat``, ``var``, ``origin``, ``terminal_survival``
      - ``support``
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``

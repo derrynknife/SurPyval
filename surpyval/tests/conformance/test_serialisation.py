@@ -55,6 +55,7 @@ NOT_SAVED = {
         "turnbull_estimator": 'saved, and read back as data["estimator"]',
     },
     "NonParametricCounting": {"d": _DATA, "r": _DATA},
+    "TerminalMCF": {"d": _DATA, "r": _DATA, "data": _DATA},
     "Parametric": {
         "data": _DATA,
         "surv_data": _DATA,

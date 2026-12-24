@@ -66,7 +66,7 @@ from ._aliasing import (
     warn_aliased,
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
-from ._count_life import is_discrete, refuse_discrete_baseline
+from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
 from ._robust import note_source_rows
 from ._second_peak import higher_peak, in_logs, is_truncated
@@ -1022,15 +1022,8 @@ def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
     refuses nothing.
 
     A discrete baseline takes whole counts only (#2236), as the discrete
-    distributions do, and is refused here by a family that has no
-    likelihood for one and did not refuse it when it was built (a shared
-    frailty)."""
+    distributions do."""
     if is_discrete(fitter.dist):
-        if not getattr(fitter, "takes_discrete_baseline", False):
-            kind = str(getattr(fitter, "fitter_kind", "shared frailty"))
-            refuse_discrete_baseline(
-                fitter.dist, kind.removesuffix(" fitter") + " model"
-            )
         fitter.dist._check_offset_and_grid(data, False)
     check = getattr(fitter.dist, "_check_inside_support", None)
     if check is not None:

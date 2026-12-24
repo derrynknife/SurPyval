@@ -189,7 +189,7 @@ class ProportionalHazardsFitter(
     _penalised_kind = PROPORTIONAL_HAZARD
     name_suffix = "PH"
     _baseline_functions = ("Hf", "hf", "sf", "ff", "df")
-    takes_discrete_baseline = True
+    _takes_discrete_baseline = True
 
     def __init__(
         self,

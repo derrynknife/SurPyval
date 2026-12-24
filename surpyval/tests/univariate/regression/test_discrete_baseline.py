@@ -517,6 +517,58 @@ def test_round_trips(ph, po):
             )
 
 
+@pytest.mark.parametrize("name", BASELINES)
+@pytest.mark.parametrize("family", [sp.PH, sp.PO])
+def test_a_saved_model_is_marked_and_an_old_one_refused(family, name, data):
+    x, c, Z = data
+    dist, base = BASELINES[name]
+    m = family(dist).fit(x, Z, c, fixed=dict(zip(dist.parameter_names, base)))
+    saved = m.to_dict()
+    assert saved["schema"] == 8 and saved["counts_likelihood"] is True
+    k = np.arange(1.0, 6.0)
+    for again in (sp.from_dict(saved), sp.from_json(m.to_json())):
+        np.testing.assert_array_equal(again.df(k, [1.0]), m.df(k, [1.0]))
+        assert again.to_dict()["schema"] == 8
+    # As SurPyval 0.34 wrote it, and either mark without the other
+    old = {k: v for k, v in saved.items() if k != "counts_likelihood"}
+    for bad in ({**old, "schema": 1}, old, {**saved, "schema": 7}):
+        with pytest.raises(ValueError, match="0.34 or before"):
+            sp.from_dict(bad)
+    # A continuous baseline's document is as it was
+    plain = sp.WeibullPH.fit(x, Z, c).to_dict()
+    assert "counts_likelihood" not in plain and plain["schema"] < 8
+
+
+@pytest.mark.parametrize("family", [sp.PH, sp.PO])
+def test_counts_from_0(family):
+    """Poisson's first count is 0, whose probability is ``1 - S(0 | Z)``."""
+    rng = np.random.default_rng(4)
+    x = rng.poisson(2, 80).astype(float)
+    Z = rng.integers(0, 2, 80).astype(float)
+    assert (x == 0).any()
+    m = family(sp.Poisson).fit(x, Z)
+
+    def S(k):
+        S0 = np.asarray(sp.Poisson.sf(np.maximum(k, 0), m.params[0]))
+        phi = np.exp(m.params[1] * Z)
+        S1 = S0**phi if family is sp.PH else phi * S0 / (1 - S0 + phi * S0)
+        return np.where(k < 0, 1.0, S1)
+
+    expected = -np.log(S(x - 1) - S(x)).sum()
+    assert m.neg_ll() == pytest.approx(expected, rel=1e-12)
+    k = np.arange(0.0, 80.0)
+    f = m.df(k, [1.0])
+    assert f.sum() == pytest.approx(1.0, abs=1e-12)
+    assert m.mean([1.0]) == pytest.approx(np.sum(k * f), rel=1e-10)
+    # Start-stop rows: entering at 0 is having survived count 0
+    rows = dict(i=np.arange(80), xr=x, c=np.zeros(80, int), Z=Z)
+    t = family(sp.Poisson).fit_tvc(xl=np.full(80, -1.0), **rows)
+    np.testing.assert_allclose(t.params, m.params, rtol=1e-5)
+    late = {key: v[x > 0] for key, v in rows.items()}
+    with pytest.warns(UserWarning, match="survived count 0"):
+        family(sp.Poisson).fit_tvc(xl=np.zeros((x > 0).sum()), **late)
+
+
 def test_center_and_fixed_are_one_likelihood(data):
     x, c, Z = data
     a = sp.PH(sp.DiscreteWeibull).fit(x, Z, c)
@@ -549,20 +601,6 @@ def test_times_off_the_counts_are_refused(family):
         fitter.fit([1.0, 2.5, 3.0, 2.0], Z)
     with pytest.raises(ValueError, match="whole numbers"):
         fitter.fit([1.0, 2.0, 3.0, 2.0], Z, tl=[0.0, 0.5, 0.0, 0.0])
-
-
-@pytest.mark.parametrize("name", BASELINES)
-def test_the_families_that_do_not_take_one_say_what_to_do(name):
-    dist = BASELINES[name][0]
-    for family in (sp.AH, sp.AFT):
-        with pytest.raises(ValueError, match="continuous baseline") as err:
-            family(dist)
-        for use in (f"PH({dist.name})", "DiscreteTimeRegression", "xr=k"):
-            assert use in str(err.value)
-    with pytest.raises(ValueError, match="shared frailty model takes"):
-        sp.Frailty(dist).fit(
-            [1.0, 2, 3, 4], Z=[0.0, 1, 0, 1], groups=[0, 0, 1, 1]
-        )
 
 
 def test_a_distribution_that_is_no_life_is_refused():

@@ -61,7 +61,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     _penalised_kind = PROPORTIONAL_ODDS
     name_suffix = "PO"
     _baseline_functions = ("Hf", "hf", "sf", "ff", "df", "log_sf")
-    takes_discrete_baseline = True
+    _takes_discrete_baseline = True
 
     def __init__(self, distribution: Any) -> None:
         self._take_distribution(distribution)

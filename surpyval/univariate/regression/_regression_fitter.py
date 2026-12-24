@@ -24,11 +24,8 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.parametric_fitter import Boxable
 from surpyval.utils.surpyval_data import SurpyvalData
 
-from ._count_life import (
-    check_life_on_counts,
-    refuse_discrete_baseline,
-    refuse_on_counts,
-)
+from ._count_life import check_life_on_counts, refuse_on_counts
+from ._discrete_baseline import refuse_discrete_baseline
 from ._fit_skeleton import (
     BaselineInversionMixin,
     LogLinearPhi,
@@ -67,9 +64,9 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
     #: The distribution's functions the family reads as its baseline, kept
     #: on the fitter as ``<name>_dist``.
     _baseline_functions: tuple[str, ...] = ("Hf", "hf")
-    #: Whether the family's likelihood takes a discrete baseline, with a
-    #: failure's probability in place of its density (#2236).
-    takes_discrete_baseline: bool = False
+    #: Whether the family's likelihood is right on a discrete baseline
+    #: (``refuse_discrete_baseline``).
+    _takes_discrete_baseline: bool = False
     # Declared for the type checker; each is set (by _take_distribution)
     # only on a family that names it in _baseline_functions.
     Hf_dist: Callable[..., Any]
@@ -81,13 +78,15 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
 
     def _take_distribution(self, distribution: Any) -> None:
         """Mirror ``distribution``'s metadata onto this fitter and keep
-        its ``_baseline_functions``. A discrete distribution is refused
-        by a family that does not take one."""
-        check_life_on_counts(distribution)
-        if not self.takes_discrete_baseline:
+        its ``_baseline_functions``; a discrete one is refused by a
+        family that does not take one."""
+        if self._takes_discrete_baseline:
+            check_life_on_counts(distribution)
+        else:
             refuse_discrete_baseline(
                 distribution,
-                self.fitter_kind.removesuffix(" fitter") + " model",
+                self.fitter_kind.removesuffix(" fitter"),
+                self.name_suffix,
             )
         mirror_distribution(self, distribution)
         for name in self._baseline_functions:

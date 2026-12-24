@@ -71,7 +71,8 @@ Every competing-risks fit takes the same core arrays:
   strings, ...). A censored row has no cause: use ``None`` (or ``NaN``, or a
   blank cell in a DataFrame);
 - ``c`` -- optional censoring flags, ``0`` observed and ``1`` right-censored
-  (and, for ``ParametricCompetingRisks``, ``-1`` left- and ``2``
+  (and, for ``ParametricCompetingRisks`` and
+  ``ParametricCompetingRisksRegression``, ``-1`` left- and ``2``
   interval-censored).
   When ``c`` is omitted it is derived from ``e``: a missing cause means
   censored. If you do pass ``c``, every row with ``c == 1`` must have a missing
@@ -87,6 +88,8 @@ Every competing-risks fit takes the same core arrays:
 
 Left- and interval-censored rows (``c`` of ``-1`` or ``2``) are taken by
 ``ParametricCompetingRisks`` (see `Failures found at inspections`_),
+``ParametricCompetingRisksRegression`` (`Covariates and failures found at
+inspections`_),
 ``CompetingRisks`` (`The non-parametric estimate for inspection data`_),
 ``gray_test`` and the cause-specific ``CoxPH``; the other regressions
 (``FineGray``, ``CompetingRisksProportionalHazards``,
@@ -2274,8 +2277,7 @@ names, and the covariates as ``Z_cols`` or as a ``formula``; the fitted
 model then predicts from a DataFrame of the raw covariates. Entry times
 (``tl``, ``tl_col``) are taken as in the single-cause regressions. The
 model saves and loads with ``to_dict`` / ``from_dict`` like every other.
-Left- and interval-censored rows are refused (without covariates,
-``ParametricCompetingRisks`` takes them), and so are weights:
+Weights are refused:
 
 .. jupyter-execute::
 
@@ -2289,6 +2291,64 @@ Left- and interval-censored rows are refused (without covariates,
     print(by_site.feature_names)
     new_pumps = pd.DataFrame({"temp": [75, 75], "site": ["coast", "inland"]})
     print(by_site.cif([15, 15], new_pumps, "seal").round(3))
+
+Covariates and failures found at inspections
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Pumps opened at inspections are found failed, with the cause, some time
+since the last one. ``ParametricCompetingRisksRegression.fit`` takes such
+rows as ``ParametricCompetingRisks`` does (`Failures found at
+inspections`_): ``x`` is the row ``[xl, xr]``, ``c = 2`` (or ``c = -1`` for
+one found failed at its first inspection), and ``e`` the cause, or ``None``
+for a failure whose cause was not recorded. The chance of being found with a
+cause depends on every cause's hazard at the pump's covariates, so with any
+such row the causes are fitted together, over all of their parameters at
+once. Without one, nothing changes. The same pumps, inspected every 2 hours:
+
+.. jupyter-execute::
+
+    pump_failed = np.array([k is not None for k in pump_e])
+    pump_hi = 2 * np.ceil(pump_x / 2)
+    pump_windows = np.column_stack([
+        np.where(pump_failed, pump_hi - 2, pump_x),
+        np.where(pump_failed, pump_hi, pump_x),
+    ])
+    opened = ParametricCompetingRisksRegression.fit(
+        pump_windows, pump_Z, pump_e, c=np.where(pump_failed, 2, 1)
+    )
+    for _name in ("exact", "found at inspections"):
+        _model = pcr if _name == "exact" else opened
+        print("%-21s" % _name, _model.params.round(3))
+    print(opened.cb([15, 15], pump_rows, "seal", method="lr").round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert opened.maximum == "verified"
+    assert np.all(
+        np.abs(opened.params - pcr.params) < 2 * pcr.standard_errors()
+    )
+    assert np.abs(opened.covariance()[:3, 3:]).max() > 0
+
+The estimates of different causes are then correlated: ``covariance()`` is
+the inverse of the joint Hessian, and every bound uses it. The
+likelihood-ratio and bootstrap bounds, ``neg_ll`` and ``aic`` are the
+model's, over the joint likelihood; a cause's net survival takes them as
+``opened.cb(x, Z, event="seal", on="sf", method="lr")``, since the cause's
+own model in ``models`` carries its parameters and its block of the
+covariance but no data. Entry times ``tl`` are taken with such rows.
+
+A window with no cause recorded contributes :math:`\{S(x_l \mid Z) - S(x_r
+\mid Z)\} / S(t_l \mid Z)`, the chance of a failure of any cause in it. That
+assumes that whether a cause goes unrecorded does not depend on which
+cause it was. A failure at an exact time needs its cause.
+
+The proportional hazards, accelerated failure time, proportional odds and
+accelerated life regressions on a continuous distribution are supported,
+in any mixture between the causes; an additive hazard or a spline baseline is
+refused with such rows. ``fit_bayes`` refuses them, because its posterior is
+one cause at a time.
 
 Scoring predictions of one cause: Brier score and AUC
 -----------------------------------------------------

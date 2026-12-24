@@ -24,8 +24,8 @@ closed form:
 An accelerated failure time (or life) model rescales time, which takes a
 count off the whole numbers, and an additive hazard is not a probability
 of failing at a count: those families refuse a discrete baseline
-(:func:`refuse_discrete_baseline`), as does a shared frailty, which is not
-built for one.
+(``_discrete_baseline.refuse_discrete_baseline``), as does a shared
+frailty, which is not built for one.
 
 As for the discrete distributions themselves, the functions are those of
 the life at whole counts; between them they follow the baseline's formula.
@@ -33,6 +33,7 @@ the life at whole counts; between them they follow the baseline's formula.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -40,41 +41,22 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval.serialisation import SCHEMA_COUNTS_LIKELIHOOD
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
 )
+from surpyval.utils.warnings import caller_stacklevel
 
 #: A baseline hazard below this is read from the baseline's log functions.
 _SMALL_HAZARD = 1e-50
 #: The most counts a mean is summed over.
 _MAX_COUNTS = 1 << 20
 
-_AS_INTERVALS = (
-    "with each failure at count k given as the interval (k - 1, k] "
-    "(xl=k - 1, xr=k)"
-)
-
 
 def is_discrete(dist: Any) -> bool:
     """Whether ``dist`` is a distribution on the integers."""
     return bool(getattr(dist, "discrete", False))
-
-
-def refuse_discrete_baseline(dist: Any, what: str, instead: str = "") -> None:
-    """Refuse the discrete baseline ``dist`` for ``what`` (the family),
-    whose likelihood is a continuous life's; nothing for a continuous
-    one."""
-    if not is_discrete(dist):
-        return
-    raise ValueError(
-        f"The {what} takes a continuous baseline; {dist.name} is discrete, "
-        "and a count's probability is S(k - 1 | Z) - S(k | Z), not the "
-        "density this model fits. For lives in whole counts use "
-        f"PH({dist.name}) or PO({dist.name}), or DiscreteTimeRegression; or "
-        f"fit this model on a continuous baseline {_AS_INTERVALS}"
-        f"{instead}."
-    )
 
 
 def check_life_on_counts(dist: Any) -> None:
@@ -90,6 +72,38 @@ def check_life_on_counts(dist: Any) -> None:
             "(DiscreteWeibull, Geometric, NegativeBinomial, BetaGeometric, "
             "Poisson or Discretize(distribution)), or BinomialRegression "
             "for covariates on a proportion."
+        )
+
+
+def warn_entry_at_first_count(dist: Any, tl: npt.NDArray) -> None:
+    """Warn that an entry at 0 on a discrete baseline that counts from 0
+    is a unit known to have survived count 0."""
+    if not is_discrete(dist) or float(dist.support[0]) >= 0:
+        return
+    at_0 = int(onp.sum(onp.asarray(tl) == 0))
+    if at_0:
+        warnings.warn(
+            f"{at_0} row(s) enter at xl=0. {dist.name} counts from 0, so "
+            "they were taken as known to have survived count 0, and their "
+            "likelihood is given that. For a unit that could have failed at "
+            "count 0 give xl=-1.",
+            stacklevel=caller_stacklevel(),
+        )
+
+
+def check_saved_on_counts(dist: Any, kind: str, model_dict: dict) -> None:
+    """Refuse a saved regression on a discrete baseline that is not marked
+    as fitted by the probability of each count: SurPyval 0.34 and before
+    fitted a continuous life's density, whose estimates are wrong."""
+    if is_discrete(dist) and not (
+        model_dict.get("counts_likelihood") is True
+        and int(model_dict.get("schema", 0)) >= SCHEMA_COUNTS_LIKELIHOOD
+    ):
+        raise ValueError(
+            f"This {kind} model has a discrete baseline ({dist.name}) and "
+            "was saved by SurPyval 0.34 or before, which fitted the "
+            "likelihood of a continuous life to the counts: its estimates "
+            "are wrong. Fit the data again."
         )
 
 

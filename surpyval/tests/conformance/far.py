@@ -64,6 +64,7 @@ NOT_REACHED = {
             "QuantileRegressionModel",
             "RankAFTModel",
             "RelativeSurvival",
+            "TerminalMCF",
         ),
         _NO_LIKELIHOOD,
     ),
@@ -104,6 +105,10 @@ NOT_REACHED = {
         "a proportion in closed form, with no density for a likelihood"
     ),
     "ParametricCompetingRisks[interval]": (
+        "its causes are fitted together on the intervals, and SEARCHES "
+        "has the causes' separate fits"
+    ),
+    "ParametricCompetingRisksRegression[interval]": (
         "its causes are fitted together on the intervals, and SEARCHES "
         "has the causes' separate fits"
     ),

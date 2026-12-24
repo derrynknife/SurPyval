@@ -210,6 +210,50 @@ SurPyval uses it only for an MCF built directly from ``(x, r, d)`` arrays
 (``NonParametricCounting.from_xrd``), which do not record which item had each
 event.
 
+Histories a Terminal Event Can End
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If a unit's history ends in an event after which no recurrence is possible --
+scrapping, death -- the estimate above treats that end as censoring, and is
+the mean for units on which it never acts. With :math:`D` the time of the
+terminal event, the mean number of events units actually have is
+
+.. math::
+
+    \mu(t) = E[N(\min(t, D))] = \int_0^t S(u-) \, dR(u)
+
+where :math:`S` is the survival function of :math:`D` and :math:`dR(u)` the
+rate of events at :math:`u` among units still without the terminal event.
+Ghosh and Lin (2000) estimate it (``TerminalMCF``) with the Kaplan-Meier
+estimate of :math:`S` and :math:`d\hat{R}(u) = dN(u) / Y(u)`, the events
+over the units at risk. Nothing is assumed about how the two kinds of event
+depend on each other; the *other* ends of observation must be independent of
+both. At a tied time the recurrent events come first, then the terminal
+events, then the ends of observation.
+
+The variance is the sum over the units of their squared influences on the
+estimate, :math:`\sum_i \hat{\psi}_i(t)^2`, with
+
+.. math::
+
+    \hat{\psi}_i(t) = \int_0^t \frac{\hat{S}(u-)}{Y(u)}
+    \left(dN_i(u) - Y_i(u) \, d\hat{R}(u)\right)
+    - \int_0^t \left[\int_0^{u-}
+    \frac{dD_i(v) - Y_i(v) \, dD(v) / Y(v)}{Y(v) - dD(v)}\right]
+    d\hat{\mu}(u),
+
+:math:`D_i` counting unit :math:`i`'s terminal event and :math:`D` all of
+them. The first term is the unit's recurrent events less those expected; the
+second its part in the estimate of :math:`S`. Three special cases show what
+the estimate is: with no terminal events it is the plain MCF with the
+Lawless-Nadeau variance; with no censoring it is the mean count per unit,
+with the variance of a mean; and where the "recurrent" event is one that
+itself ends the unit, it is the Aalen-Johansen cumulative incidence of that
+event.
+
+Reference: Ghosh, D. and Lin, D. Y. (2000), "Nonparametric analysis of
+recurrent events and death", Biometrics 56, 554-562.
+
 Parametric Recurrent Event Models
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

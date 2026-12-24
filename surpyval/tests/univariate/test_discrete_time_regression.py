@@ -766,3 +766,16 @@ def test_bca_contract():
     assert_allclose(two, np.column_stack([lower, upper]), rtol=0)
     with pytest.raises(ValueError, match="no exact bound"):
         m.param_cb("coef_1", method="exact")
+
+
+def test_the_probit_log_baseline_at_infinity():
+    """``Phi(a + g log k)`` with ``g < 0`` falls faster than any power of
+    ``k``, so its sum converges and the survival does not reach 0; the
+    limit is not worked out (``nan``) rather than given as 0."""
+    x = np.array([1] * 30 + [2] * 14 + [3] * 8 + [4] * 5 + [9] * 43)
+    c = np.array([0] * 57 + [1] * 43)
+    m = DiscreteTimeRegression.fit(x, c=c, link="probit", baseline="log")
+    assert -1 < m.params[1] < 0
+    far = m.sf([1e4, 1e5, 1e6])
+    assert np.ptp(far) < 1e-3 and far[-1] > 0.1
+    assert np.isnan(m.sf(np.inf))

@@ -2170,6 +2170,10 @@ cannot be multiplied and stay below 1. So ``PH(DiscreteWeibull)`` is
 ``baseline="constant"``; use :doc:`Discrete-Time Hazard Regression` for a
 baseline left free.
 
+``Poisson`` counts from 0, so a row of ``fit_tvc`` that enters at 0 has
+survived count 0 (a warning says so); give ``xl=-1`` to one that could have
+failed at it. The rest count from 1.
+
 The data must be whole numbers, and so must the times at which a covariate
 changes in ``fit_tvc`` and the ``_tvc`` predictions. Every bound (Wald,
 ``"lr"``, ``"bootstrap"``) is available; those on ``qf`` are the counts at
