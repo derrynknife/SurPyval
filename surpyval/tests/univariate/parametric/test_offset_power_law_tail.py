@@ -160,6 +160,63 @@ def test_a_crossing_too_far_out_to_be_solved_is_no_end_either():
     assert deviance == pytest.approx(2.909, abs=0.05)
 
 
+def test_an_interrupted_call_leaves_no_false_end(monkeypatch):
+    """The walk reads a crossing at 404: a call stopped while that is being
+    checked is not to leave it for the next one as settled."""
+    searches = ExtendedLikelihoodRatio(_fit(surv.LogNormal, FAILED_DATA))
+    crit = critical_value(0.05, "two-sided")
+
+    def stopped(*_):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        patched.setattr(ExtendedLikelihoodRatio, "_tail_side", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            quietly(searches._lr_param_side, 2, crit, 1.0)
+    assert quietly(searches._lr_param_side, 2, crit, 1.0) == np.inf
+    assert searches._lr_key(2, crit, 1.0) in searches._lr_open
+
+
+def test_a_check_stopped_anywhere_has_not_opened_the_side(monkeypatch):
+    model = _fit(surv.LogNormal, RUNNING_DATA)
+    crit = critical_value(0.05, "two-sided")
+    solve = ExtendedLikelihoodRatio._lr_on_tail
+    calls = []
+
+    def stopping_at(last):
+        def on_tail(self, idx, direction):
+            least = solve(self, idx, direction)
+
+            def counted(*args):
+                calls.append(args)
+                if len(calls) == last:
+                    raise KeyboardInterrupt
+                return least(*args)
+
+            return counted
+
+        return on_tail
+
+    def check():
+        calls.clear()
+        searches = ExtendedLikelihoodRatio(model)
+        try:
+            return searches, searches._tail_side(2, crit, 1.0, 3000.0)
+        except KeyboardInterrupt:
+            return searches, None
+
+    monkeypatch.setattr(ExtendedLikelihoodRatio, "_lr_on_tail", stopping_at(0))
+    assert check()[1] == np.inf
+    for last in range(1, len(calls) + 1):
+        monkeypatch.setattr(
+            ExtendedLikelihoodRatio, "_lr_on_tail", stopping_at(last)
+        )
+        searches, end = check()
+        assert end is None
+        assert not searches.__dict__.get("_lr_sides")
+        assert not searches.__dict__.get("_lr_open")
+
+
 def test_the_end_past_a_crossing_read_short_of_it():
     """20 lives, each with its own entry: the deviance goes on up to the
     power law's, 0.323, and is 0.242 at a shape of 0.1."""
