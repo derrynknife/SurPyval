@@ -48,9 +48,10 @@ slower than in 0.34, as they search further:
 - on truncated data, the first bound at a level: two to two and a half times as
   long on a distribution, and two to three times on a regression, up to eight
   on an ``Exponential`` baseline. That is still about a second, and mostly at
-  most some 4 s (#2100). Where a regression's lives are seen only through a
-  narrow window, one on a quantile far out in it takes 2 to 4 times as long,
-  and about 10 at worst (23 s for 3, 72 s for 30) (#2043).
+  most some 4 s (#2100). Where a regression's lives are each seen only through
+  a narrow window, a bound on a quantile that runs far out can take 1.1 to 5.6
+  times as long (39 s for 7, 309 s for 187, among seven chosen because they
+  were slow) (#2043).
 - on truncated data, of a model with an offset: about half as long again at the
   median of 31 random bounds, up to six times on some of a ``LogNormal``, and
   several times on a few left-truncated samples of a ``Gamma`` (#2043).
@@ -1315,9 +1316,9 @@ slower than in 0.34, as they search further:
   could stop short, with no warning, where the region runs on along a narrow
   valley (#2043):** 30.09 for a ``WeibullPO`` quantile where it is 38.77, and
   21.71 for a ``WeibullPH``'s where it is 26.49. The search now starts from
-  further points of the region as well, which takes 1.2 to 1.4 times as long
-  where the lives are seen only through a narrow window, and longer for a
-  quantile far out in it. Where it still cannot be sure of the end it says so,
+  further points of the region as well. These two take no longer than they did;
+  one that runs far out, on lives seen only through narrow windows, can take
+  several times as long. Where it still cannot be sure of the end it says so,
   and so does a bound on a time that can be negative and has no end.
 - **The density and hazard of a gamma process's life no longer fall to 0
   (#2276).** Once nearly every unit has failed, those of a
