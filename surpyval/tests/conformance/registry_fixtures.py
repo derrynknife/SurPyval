@@ -569,6 +569,16 @@ def frailty_recurrent_data(with_Z=False):
     return d
 
 
+def frailty_recurrent_marked_data():
+    """``frailty_recurrent_data`` with its covariate and two event types:
+    every third event of the fleet is of type ``b``."""
+    d = frailty_recurrent_data(True)
+    kinds = np.full(d["x"].size, None, dtype=object)
+    events = np.flatnonzero(d["c"] == 0)
+    kinds[events] = np.where(np.arange(events.size) % 3 == 1, "b", "a")
+    return {**d, "e": kinds}
+
+
 X_REC = np.array([1.0, 5.0, 12.0, 25.0, 40.0, 55.0])
 Z_REC = np.array([[0.0], [1.0], [0.5], [0.0], [1.0], [0.2]])
 

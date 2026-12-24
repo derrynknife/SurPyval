@@ -505,6 +505,10 @@ with its own ``schema``.
      - ``"model": "CauseSpecificProportionalIntensity"``
      - ``baseline``, ``event_types``, ``models``, ``covariances``
      - ``feature_names``
+   * - ``CauseSpecificFrailty``
+     - ``"model": "CauseSpecificFrailty"``
+     - ``event_types``, ``baselines``, ``params``, ``held``, ``n_covariates``, ``covariance``, ``item_ids``, ``item_events``, ``item_exposure``, ``maximum``
+     - ``feature_names``
    * - ``CauseSpecificAndersenGill``
      - ``"model": "CauseSpecificAndersenGill"``
      - ``event_types``, ``models``, ``joint_covariance``

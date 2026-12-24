@@ -136,7 +136,8 @@ Competing Risks (Marked) Models
 -------------------------------
 
 Recurrent processes with several kinds of event, each with its own
-intensity (and, for the last, its own covariate effects).
+intensity (and, for the last two, its own covariate effects; the last with a
+frailty of the item that every kind shares).
 
 .. toctree::
     :maxdepth: 1
@@ -144,6 +145,7 @@ intensity (and, for the last, its own covariate effects).
     counting/cause_specific_mcf
     counting/cause_specific_nhpp
     counting/cause_specific_proportional_intensity
+    counting/cause_specific_frailty
 
 Recurrent Event Regression Models
 ----------------------------------

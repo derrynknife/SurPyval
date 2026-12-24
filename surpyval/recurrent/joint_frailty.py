@@ -1587,7 +1587,7 @@ def _to_standard(
     return out
 
 
-def _minimise(search: Any, start: npt.NDArray) -> Any:
+def minimise(search: Any, start: npt.NDArray) -> Any:
     """BFGS on autograd's gradient, finite answers only."""
     jac = _ag_grad(search)
 
@@ -1904,7 +1904,7 @@ class JointFrailty(FitterRepr):
         search = _Search(lik_std, q)
         best = None
         for s in starts:
-            res = _minimise(search, search.search(s))
+            res = minimise(search, search.search(s))
             if best is None or (np.isfinite(res.fun) and res.fun < best.fun):
                 best = res
         assert best is not None
@@ -1995,7 +1995,7 @@ class JointFrailty(FitterRepr):
             start[:4] = scale
         fixed = {4: 0.0, 5: 0.0}
         search = _Search(lik, q, fixed)
-        res = _minimise(search, search.search(start))
+        res = minimise(search, search.search(start))
         out = np.asarray(getval(search.natural(res.x)), dtype=float)
         return out, -float(res.fun)
 
@@ -3601,7 +3601,7 @@ class JointFrailtyModel(
             start = full.copy()
             start[5] = 0.0
             start[4] = theta0
-            res = _minimise(search, search.search(start))
+            res = minimise(search, search.search(start))
             if np.isfinite(res.fun):
                 best = min(best, float(res.fun))
         return -best

@@ -680,6 +680,7 @@ def _estimate(case, spec, fname, event):
         elif spec.method == "release_time_cb":
             out.append(model.release_time(*args)["time"])
         elif spec.method in (
+            "correlation_cb",
             "expected_events_cb",
             "time_to_intensity_cb",
             "time_to_reliability_cb",

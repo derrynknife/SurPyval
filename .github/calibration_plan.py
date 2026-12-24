@@ -650,6 +650,14 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_shared_frailty.py"),
         ),
     ),
+    # Two tests, 61 minutes in all on one worker of a busy machine.
+    Group(
+        "cause-frailty",
+        (_c("test_coverage_cause_frailty.py"),),
+        workers="2",
+        test_timeout=5400,
+        job_timeout=100,
+    ),
     Group(
         "relative-survival-metrics",
         (

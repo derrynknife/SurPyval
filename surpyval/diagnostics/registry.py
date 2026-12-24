@@ -334,6 +334,17 @@ PENDING: tuple[Pending, ...] = (
         "CompetingRisks, the Aalen-Johansen estimate.",
     ),
     Pending(
+        "recurrent events of several types with a shared frailty",
+        _instance_of(
+            "surpyval.recurrent.competing_risks.regression."
+            "cause_specific_frailty.CauseSpecificFrailty"
+        ),
+        "Check each type's baseline and covariates with diagnose() on a fit "
+        "of that type's events alone (CrowAMSAA or "
+        "ProportionalIntensityNHPP), and compare its frailty variance "
+        "(fit(..., frailty='gamma')) with theta, which every type shares.",
+    ),
+    Pending(
         "parametric competing-risks regressions fitted to left- or "
         "interval-censored rows",
         _instance_of(

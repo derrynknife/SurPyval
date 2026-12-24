@@ -28,6 +28,7 @@ REFUSING = {
     "WeiLinWeissfeld": sp.WeiLinWeissfeld,
     "RecurrentCoxFrailty": sp.RecurrentCoxFrailty,
     "CauseSpecificAndersenGill": sp.CauseSpecificAndersenGill,
+    "CauseSpecificFrailty": sp.CauseSpecificFrailty,
     "CompetingRisksProportionalHazards": sp.CompetingRisksProportionalHazards,
     "MultiStateProportionalHazards": sp.MultiStateProportionalHazards,
     "FineGray": sp.FineGray,

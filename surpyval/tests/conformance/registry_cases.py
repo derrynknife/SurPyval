@@ -88,6 +88,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     equivalence_data,
     exact_event_data,
     frailty_recurrent_data,
+    frailty_recurrent_marked_data,
     genf_data,
     grouped_cr_data,
     grouped_reg_data,
@@ -2459,6 +2460,29 @@ def _recurrent():
                 60.0, [1.0], items=4, random_state=s
             ).x,
             explicit_seed=True,
+        )
+    )
+    # One gamma frailty per item on every event type's intensity; the
+    # types' correlation, of two of them, is checked in its own tests.
+    out.append(
+        Case(
+            name="CauseSpecificFrailty",
+            fitters=("surpyval.recurrent.CauseSpecificFrailty",),
+            model_class="surpyval.recurrent.CauseSpecificFrailty",
+            interface=COUNTING_REGRESSION,
+            data=frailty_recurrent_marked_data,
+            fit=_fit(rc.CauseSpecificFrailty),
+            functions=("total_cif", "total_iif"),
+            event_functions=("cif", "iif"),
+            events=("a", "b"),
+            x=X_REC,
+            Z=Z_REC,
+            rows=("x", "Z", "i", "c", "n", "e"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            coefficients=lambda m: m.coeffs,
+            # Each type's Duane scale b absorbs a constant.
+            intercept=True,
         )
     )
     # The joint frailty model of recurrent and terminal events: the
@@ -5652,6 +5676,7 @@ def _df_paths():
         rc.CauseSpecificProportionalIntensity
     )
     paths["CauseSpecificAndersenGill"] = _col_df(rc.CauseSpecificAndersenGill)
+    paths["CauseSpecificFrailty"] = _col_df(rc.CauseSpecificFrailty)
     paths["DestructiveDegradation"] = lambda d: (
         dg.DestructiveDegradation.fit_from_df(
             pd.DataFrame(d), x_col="x", y_col="y", threshold=20.0
@@ -7766,6 +7791,47 @@ def _bounds(case):
                 **_LR_ONLY,
             ),
         ),
+        # The delta method on each function and parameter, and the
+        # likelihood ratio over every type's parameters and theta.
+        "CauseSpecificFrailty": (
+            # (of the numbers of events of two types by an age)
+            *(
+                Bound(
+                    "correlation_cb",
+                    kind="summary",
+                    query=((25.0, [0.5], "a", "b"), (55.0, [1.0], "a", "b")),
+                    kwargs={"method": how},
+                    wald=how == "wald",
+                    rtol=1e-8 if how == "wald" else 1e-3,
+                    slow=how != "wald",
+                    label=f"correlation_cb[{how}]",
+                )
+                for how in ("wald", "lr")
+            ),
+            Bound("cif_cb", point="cif", per_cause=True),
+            Bound("iif_cb", point="iif", per_cause=True),
+            Bound("total_cif_cb", point="total_cif"),
+            Bound("total_iif_cb", point="total_iif"),
+            Bound(
+                "total_cif_cb",
+                point="total_cif",
+                query=(10.0, 50.0),
+                label="total_cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
+            _PARAM_CB,
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "lr"},
+                label="param_cb[lr]",
+                wald=False,
+                nan_ok=True,
+                rtol=1e-3,
+                slow=True,
+            ),
+        ),
         # Each cause's robust bounds (its AndersenGill model's), and the
         # total's from the items' summed influences, on both scales.
         "CauseSpecificAndersenGill": tuple(
@@ -8768,6 +8834,7 @@ def _starve(case):
         "CoxMixedEffectsModel",
         "RecurrentCoxModel",
         "RecurrentCoxFrailtyModel",
+        "CauseSpecificFrailty",
         # (each failure mode's Andersen-Gill fit)
         "CauseSpecificAndersenGill",
         "MultiStateProportionalHazards",

@@ -28,6 +28,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cif_cb": ("bootstrap",),
         "total_cif_cb": ("bootstrap",),
     },
+    "CauseSpecificFrailty": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "total_cif_cb": ("bootstrap", "bca"),
+        "total_iif_cb": ("lr", "bootstrap", "bca"),
+        "correlation_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "CompetingRisks": {
         "cb": ("bootstrap",),
         "rmtl": ("bootstrap",),

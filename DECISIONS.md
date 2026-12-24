@@ -66,6 +66,16 @@ Design decisions made while working on the open issues, with the reason for each
 | `mcf_diff` of two `TerminalMCF` fits tests equal means, not equal rates or terminal events, and runs on to the end of the other group's follow-up once the terminal event has emptied one. | proposed | An emptied group's mean is known from there. | done, to be confirmed |
 | Coverage (`calibration/test_coverage_ghosh_lin.py`, fixed before the run): Wald 92.5% to 94.1% at 200 units, a little short; 94.0% to 95.8% in a separate run at 800. | proposed | A small-sample effect. | done |
 
+### Several recurrent series on one item: `CauseSpecificFrailty` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A class of its own, not a `frailty=` of `CauseSpecificProportionalIntensity`. | proposed | That model is independent fits of each type side by side; a shared frailty ties them together. | done, to be confirmed |
+| Predictions are the population's unless `item=` or `frailty=` is given. | proposed | As `CompetingRisksFrailty`. | done, to be confirmed |
+| An event without a type is refused. | proposed | Dropping it would bias the frailty. | done, to be confirmed |
+| `frailty_test` keeps the 50:50 mixture of 0 and chi-square(1), its size in small samples documented. | proposed | With 80 items of about 3 events its size is 2.8% at 5% (1000 replicates), and 4% with 1000 items (100 samples). | done, to be confirmed |
+| A correlated effect for each type is not built. | proposed | Not attempted: the accuracy of its quadrature has not been shown. The counts of two types cannot be negatively correlated here, and the docs say so. | open |
+
 ### Joint survival of two lifetimes with any censoring: `BivariateTurnbull` (24 Dec 2026)
 
 | Decision | By | Reason | Status |

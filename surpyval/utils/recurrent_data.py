@@ -74,7 +74,8 @@ _TAKE_COVARIATES = (
 )
 _TAKE_EVENT_TYPES = (
     "the cause-specific models (CauseSpecificMCF, CauseSpecificNHPP, "
-    "CauseSpecificProportionalIntensity) take the event types"
+    "CauseSpecificProportionalIntensity, CauseSpecificFrailty) take the "
+    "event types"
 )
 _TAKE_GAPS = (
     "HPP, CrowAMSAA, Duane, CoxLewis and NonParametricCounting take gaps "
