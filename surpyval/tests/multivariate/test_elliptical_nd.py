@@ -828,3 +828,35 @@ def _far_row(copula, params, c, u, lo, hi):
         for code, v, (a, b) in zip(c, u, ends)
     ]
     return float(copula._rows_loglik(params, dims)[0])
+
+
+@pytest.mark.parametrize("name", ["Gaussian", "StudentT"])
+@pytest.mark.parametrize("censored", [False, True])
+def test_a_matrix_with_no_inverse_has_an_infinite_neg_ll(
+    name, censored, monkeypatch
+):
+    """Far out in the search the correlation matrix rounds to a singular
+    one that can still have a Cholesky factor, its last pivot rounding
+    (which matrices, the processor decides): numpy's "Singular matrix" was
+    raised in place of an infinite negative log-likelihood."""
+    copula = for_axes(name, 3, "unstructured")
+    nu = [5.0] if name == "StudentT" else []
+    rng = np.random.default_rng(0)
+    c = np.zeros((20, 3), dtype=int)
+    c[:5, 2] = int(censored)
+    data = MultivariateSurpyvalData(rng.normal(size=(20, 3)), c=c)
+    dims = _dims(copula, [sp.Normal.from_params([0.0, 1.0])] * 3, data)
+    for rhos in (
+        [0.9640275800758169, 0.2913126124515909, 0.535107223975249],
+        [0.9999999999999966, 0.8853516482022624, 0.8853516867750492],
+    ):
+        with np.errstate(all="ignore"):
+            copula.neg_ll(rhos + nu, dims, data.n)
+    # The first two series the same: singular on every processor
+    same = [1.0, 0.5, 0.5] + nu
+    with pytest.raises(np.linalg.LinAlgError):
+        np.linalg.inv(copula.correlation(*same))
+    monkeypatch.setattr(
+        type(copula), "_cholesky", lambda self, params: np.eye(3)
+    )
+    assert copula.neg_ll(same, dims, data.n) == np.inf
