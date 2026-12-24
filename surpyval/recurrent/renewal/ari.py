@@ -354,8 +354,9 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
     is not a lifetime distribution, as ARA's and GeneralizedRenewal's
     ``dist`` is (#507).
 
-    There is no closed-form marginal intensity, so the mean cumulative function
-    is obtained by simulation (see ``mcf`` and ``plot``).
+    There is no closed-form marginal intensity. The mean cumulative function
+    (``mcf`` and ``plot``) is calculated numerically for ``m = 1`` and ``m =
+    inf``, and simulated for the other memories.
 
     Examples
     --------

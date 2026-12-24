@@ -31,12 +31,9 @@ import scipy.linalg
 import scipy.sparse as sparse
 from numpy.polynomial import legendre
 from scipy.sparse.linalg import splu
+from scipy.stats import poisson
 
-#: The relative change between two refinements at which a count is settled.
-RTOL = 1e-6
-
-#: A count below this is settled to ``RTOL`` of this rather than of itself.
-SMALL = 1e-3
+from surpyval.recurrent.renewal._g1_counts import TOL, _apart
 
 
 class NoDirectCount(ValueError):
@@ -103,12 +100,12 @@ def _differentiation(nodes: np.ndarray) -> np.ndarray:
 
 
 def settle(
-    solve: Callable[[int], np.ndarray], levels: int, rtol: float = RTOL
+    solve: Callable[[int], np.ndarray], levels: int, tol: float = TOL
 ) -> tuple[np.ndarray, float]:
     """``solve(level)`` for ``level = 0, 1, ...`` until two in a row agree
-    to ``rtol`` of themselves (of ``SMALL`` if below it) at every time.
-    Returns the last answer and the largest relative change it was from the
-    one before: above ``rtol`` if ``levels`` refinements were not enough, or
+    to ``tol`` at every time (relative above 1, as G1's counts are).
+    Returns the last answer and the largest change it was from the one
+    before: above ``tol`` if ``levels`` refinements were not enough, or
     a level met its size
     limit (``inf`` if there is no answer at all)."""
     last = None
@@ -121,10 +118,9 @@ def settle(
                 continue
             break
         if last is not None:
-            moved = np.abs(found - last) / np.maximum(found, SMALL)
-            change = float(np.max(moved))
+            change = _apart(found, last)
         last = found
-        if change <= rtol:
+        if change <= tol:
             break
     if last is None:
         raise NotResolved
@@ -298,9 +294,11 @@ class LastFailureCount:
             found.append((edges[k], edges[k + 1] - edges[k], int(k) * _P))
         return found
 
-    def solve(self, tol: float) -> LastFailureCount:
+    def solve(
+        self, tol: float, most_events: float = np.inf
+    ) -> LastFailureCount:
         """March to the horizon with panels whose rate is resolved to
-        ``tol``."""
+        ``tol``, and with at most ``most_events`` expected in each."""
         rule = _panel_rule()
         c, w = rule["c"], rule["w"]
         end = self.horizon
@@ -334,13 +332,19 @@ class LastFailureCount:
             if tail > allowed and h > 1e-10 * a:
                 h *= min(max(grow, 0.2), 0.7)
                 continue
+            if gained > most_events:
+                h *= 0.9 * most_events / gained
+                continue
             rates[n] = rate
             total += gained
+            width = h
             a = end if h == left else a + h
             n += 1
             edges[n] = a
             totals.append(total)
             h *= min(max(grow, 0.5), 2.0)
+            if gained > 0:
+                h = min(h, width * 0.95 * most_events / gained)
         self.edges = edges[: n + 1].copy()
         self.rates = rates[:n].copy()
         self.totals = np.array(totals)
@@ -364,7 +368,9 @@ class LastFailureCount:
 
     def probabilities(self, x: np.ndarray, most: int) -> np.ndarray:
         """``(len(x), most + 1)``: the chance of exactly ``0, ..., most``
-        failures by each ``x``, on the panels ``solve`` chose.
+        failures by each ``x``, on the panels ``solve`` chose (with few
+        enough events in each: the time of one failure is a narrower thing
+        than the rate of them all, which can be constant).
 
         With ``f_n`` the density of the ``n``-th failure's time, exactly
         ``n`` by ``t`` has the chance ``int_0^t survive(s, t) f_n(s) ds``,
@@ -387,6 +393,9 @@ class LastFailureCount:
             at_least = self.first(a + c * h)
             exactly[j, :, 0] = 1.0 - at_least
             for n in range(most):
+                if at_least[-1] < 1e-18:
+                    # (nor can there have been any more)
+                    break
                 density[j, :, n] = to_density @ (at_least - at_end[n]) / h
                 exactly[j, :, n + 1] = known[:, n] + own @ density[j, :, n]
                 at_end[n] = at_least[-1]
@@ -1005,13 +1014,33 @@ def _last_failure_solver(
 _PANEL_TOL = (1e-4, 1e-5, 1e-6, 1e-7, 1e-9)
 
 
-def expected_count(
-    model: Any, x: np.ndarray, rtol: float = RTOL
+def refusal(model: Any) -> str:
+    """Why the model's expected count has no direct calculation, or an
+    empty string if it has one."""
+    family = model._family()
+    if family != "ARI":
+        try:
+            _virtual_age_functions(model)
+        except NoDirectCount as error:
+            return str(error)
+    if family == "GeneralizedRenewal" or np.isinf(model.m) or model.m == 1:
+        return ""
+    if float(model.rho) in (0.0, 1.0):
+        return ""
+    return (
+        f"the expected count of {family} with a memory of m = {model.m} "
+        "failures is not calculated directly: its state is the times of "
+        "the last m failures, not one number"
+    )
+
+
+def _expected_count(
+    model: Any, x: np.ndarray, tol: float = TOL
 ) -> tuple[np.ndarray, float]:
     """
     The expected number of events by each time ``x`` (a 1-D array of
     positive, finite times) of an ARA, ARI or ``GeneralizedRenewal`` model,
-    and the relative change of the last refinement: at most ``rtol``, or
+    and the relative change of the last refinement: at most ``tol``, or
     more where the calculation did not settle.
 
     Raises :class:`NoDirectCount` for a memory of 2 or more failures that
@@ -1019,6 +1048,9 @@ def expected_count(
     memory makes no difference) and for a lifetime whose cumulative hazard
     jumps, and :class:`NotResolved` where no refinement gave an answer.
     """
+    reason = refusal(model)
+    if reason:
+        raise NoDirectCount(reason)
     x = np.asarray(x, dtype=float)
     out = np.full(x.shape, np.inf)
     finite = x < infinite_from(model)
@@ -1047,28 +1079,94 @@ def expected_count(
         out[finite], change = settle(
             lambda level: solver.solve(_PANEL_TOL[level]).count(at),
             len(_PANEL_TOL),
-            rtol,
+            tol,
         )
         return out, change
-    if family != "GeneralizedRenewal" and not np.isinf(model.m):
-        raise NoDirectCount(
-            f"the expected count of {family} with a memory of m = {model.m} "
-            "failures is not calculated directly: its state is the times "
-            "of the last m failures, not one number"
-        )
     if family == "ARI":
         cif, rate = _baseline_functions(model)
         reductions = ReductionCount(cif, rate, horizon)
         out[finite], change = settle(
-            lambda level: reductions.count(at, restoration, level), 5, rtol
+            lambda level: reductions.count(at, restoration, level), 5, tol
         )
         return out, change
     keep = 1.0 - restoration if family == "ARA" else restoration
     hazard, _ = _virtual_age_functions(model)
     ages = VirtualAgeCount(hazard, keep, horizon)
     out[finite], change = settle(
-        lambda level: ages.march(level).count(at), 9, rtol
+        lambda level: ages.march(level).count(at), 9, tol
     )
+    return out, change
+
+
+def expected_count(
+    model: Any, x: np.ndarray, tol: float = TOL
+) -> tuple[np.ndarray, float]:
+    """:func:`_expected_count`, never falling: two times read off
+    different polynomials can differ by less than the tolerance the wrong
+    way round."""
+    at, back = np.unique(np.asarray(x, dtype=float), return_inverse=True)
+    value, change = _expected_count(model, at, tol)
+    return np.maximum.accumulate(np.maximum(value, 0.0))[back], change
+
+
+def count_probabilities(
+    model: Any, x: np.ndarray, most: int, tol: float = TOL
+) -> tuple[np.ndarray, float]:
+    """
+    ``(len(x), most + 1)``: the chance of exactly ``0, ..., most`` events by
+    each time ``x`` (a 1-D array of positive, finite times), and the change
+    of the last refinement.
+
+    For the models whose state is the time of the last failure alone, and
+    for minimal repair, whose counts are Poisson; :class:`NoDirectCount`
+    for the others. From the time the count is infinite on
+    (:func:`infinite_from`) every number of events has the chance 0.
+    """
+    x = np.asarray(x, dtype=float)
+    out = np.zeros((x.size, most + 1))
+    finite = x < infinite_from(model)
+    if not finite.any():
+        return out, 0.0
+    at = x[finite]
+    family = model._family()
+    minimal = 1.0 if family == "GeneralizedRenewal" else 0.0
+    if float(model.restoration) == minimal:
+        mean, change = expected_count(model, at)
+        out[finite] = poisson.pmf(np.arange(most + 1), mean[:, None])
+        return out, change
+    solver = _last_failure_solver(model, float(at.max()))
+    if solver is None:
+        raise NoDirectCount(
+            "the probabilities of each number of events are calculated "
+            "where the next gap depends on the time of the last failure "
+            "alone: Kijima I, a memory of m = 1, and perfect or minimal "
+            "repair"
+        )
+    mean = np.zeros(at.size)
+
+    def solve(level: int) -> np.ndarray:
+        solver.solve(_PANEL_TOL[level], 1.0 / 2.0**level)
+        mean[:] = solver.count(at)
+        return solver.probabilities(at, top)
+
+    # Only as many numbers of events as have any chance: a guess from the
+    # mean, and twice as many until those left out have none.
+    likely = float(np.max(solver.solve(_PANEL_TOL[0]).count(at)))
+    top = min(most, int(likely + 8.0 * np.sqrt(likely)) + 20)
+    while True:
+        found, change = settle(solve, len(_PANEL_TOL), tol)
+        rest = float(np.max(np.abs(1.0 - found.sum(axis=1))))
+        if rest < 1e-9 or top == most:
+            break
+        top = min(most, 2 * top)
+        if top > 4096:
+            raise NotResolved
+    if rest < 1e-9:
+        # Two refinements can agree and be wrong; the mean is a check.
+        change = max(change, _apart(found @ np.arange(top + 1), mean))
+    wide = np.zeros((at.size, most + 1))
+    wide[:, : top + 1] = found
+    out[finite] = wide
     return out, change
 
 

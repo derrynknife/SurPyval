@@ -15,6 +15,18 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-24
 
+### The expected count under imperfect repair (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The expected count of `GeneralizedRenewal`, `ARA` and `ARI` is calculated where the state is one number (Kijima I and `m = 1`: the last failure's time; Kijima II and `ARA` with `m = inf`: the virtual age; `ARI` with `m = inf`: the reduction), for any continuous lifetime or baseline, and the simulation stays as `method="simulation"` with the numbers it gave. | maintainer (24 Dec 2026) | Asked for. | done |
+| It plugs into G1's `mcf(x, items, random_state, *, method)`, and is the default where it applies and the count is finite. Where it is infinite the default simulates and `"exact"` refuses, as for G1 with `q < 0`. | proposed | One API and one rule for the four families. | done |
+| `method="corrected"`: the simulated count less `b` times (count - cumulative intensity), `b` estimated at each time. An option for every imperfect-repair model; for `2 <= m < inf` the plain simulation stays the default. | proposed | Asked for as an option or a default, the maintainer to choose. Principle 24 keeps the default. Recommended as the default for `2 <= m < inf`: the variance fell 7 to over 1000 times there (2 to 6 with a falling baseline), and the bias is below 0.1% with 1000 systems. | done; default open |
+| `method="corrected"` for `ARI` with a falling baseline uses draws that lose no failure (`ari_gaps(reach_peak=True)`); the plain simulation keeps its own. | proposed | The plain draws bracket a gap by doubling from 1, which steps over the stretch where a falling intensity is still above the reduction: 6.30, 6.13 or 1.0 failures for one process, by the unit of time (principle 6). Fixing them changes the numbers of a seed, which was to be kept, so it is left to the maintainer. | done; the plain draws open |
+| A falling `ARI` baseline that drops below the reduction gives an intensity of 0, for good. | proposed | What the sampler means to draw. The likelihood does not have the floor: past that point its cumulative intensity falls. Not changed here. | done |
+| `count_pmf` answers for the models whose state is the last failure's time, and for perfect and minimal repair; full memory refuses. | proposed | The same solver gives them at no new cost. The other two would each need a march per number of events. | done; full memory a gap |
+| `infinite_count_test` stays G1's. | proposed | Its order test and pile-up time rest on G1's gaps being scaled copies. For Kijima II the question also depends on the lifetime's tail, which is a property of the family chosen and not of the data. `mcf` says when the count is infinite. | done |
+
 ### The expected count of the G1 renewal process (24 Dec 2026)
 
 | Decision | By | Reason | Status |

@@ -16,8 +16,17 @@ v0.36 (unreleased)
   the gaps that assumes no lifetime distribution. See
   :doc:`Recurrent Event Modelling with SurPyval`.
 - ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
-  ``"simulation"``. ``"exact"`` is for ``GeneralizedOneRenewal``;
-  ``GeneralizedRenewal``, ``ARA`` and ``ARI`` refuse it and simulate as before.
+  ``"simulation"``. ``ARA`` and ``ARI`` with a finite memory of 2 or more
+  refuse ``"exact"`` and simulate as before.
+- ``mcf`` and ``plot`` of ``GeneralizedRenewal``, ``ARA`` and ``ARI`` also take
+  ``method="corrected"``: a simulation in which each history's count is
+  corrected with the cumulative intensity it was exposed to. It has the same
+  mean and, for the same ``items``, a variance 2 to more than 1000 times
+  smaller in the models tried. It is an option for any of them, and the one to
+  use for a finite memory of 2 or more.
+- ``count_pmf(x, n)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
+  ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
+  repair.
 
 **Changed.**
 
@@ -30,6 +39,19 @@ v0.36 (unreleased)
   of a larger one). A call that gives ``items`` or ``random_state`` still
   simulates and gives the numbers it gave; one that relied on ``np.random.seed`` alone needs
   ``method="simulation"``. With ``q < 0`` nothing changes.
+- **The expected count under imperfect repair is calculated, not simulated**,
+  in the same way: ``mcf(x)`` and ``plot()`` of ``GeneralizedRenewal`` (both
+  Kijima types), and of ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``, for
+  any continuous lifetime distribution or baseline intensity, to about 1e-6
+  (relative, above 1), with a warning if that is not reached. A call that gives
+  ``items`` or ``random_state``, or ``method="simulation"``, gives the numbers
+  it gave. Where the expected count is infinite the default is still the
+  simulation, and ``method="exact"`` refuses and says why: Kijima II with
+  ``q > 1`` and a hazard that keeps rising, and a lifetime with a longest value
+  that the repairs let the age reach. For ``ARI`` with a falling baseline the
+  calculated count can differ from the simulation by more than its error: the
+  simulation can miss failures there, by a number that depends on the unit of
+  time (1.0 failures or 6.3 for one process, by the unit).
 
 v0.35 (24 December 2026)
 ------------------------

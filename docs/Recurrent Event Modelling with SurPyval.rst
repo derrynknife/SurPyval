@@ -1467,10 +1467,14 @@ entry time given in ``tl`` (delayed entry), where it is taken to be **as new**
 its times count from its entry, and the fitted model's ``data`` hold them so.
 They all return a
 :doc:`RenewalModel <counting/renewal_model>`, which has no closed-form
-cumulative intensity. For a ``GeneralizedOneRenewal`` with ``q >= 0`` its
-``mcf`` and ``plot`` solve an equation for the expected number of events; for
-the others they work by simulating many items from the fitted model. Each simulated failure adds an exponential amount to
-the lifetime's cumulative hazard at the item's virtual age and solves for
+cumulative intensity. Its ``mcf`` and ``plot`` solve an equation for the
+expected number of events where the next gap depends on the history through one
+number: the ``GeneralizedOneRenewal`` with ``q >= 0``, both Kijima types of the
+``GeneralizedRenewal``, and ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``.
+For ``ARA`` and ``ARI`` with any other memory, and where the expected number is
+infinite, they simulate many items from the fitted model, as they do for any
+of these models with ``method="simulation"``. Each simulated failure adds an
+exponential amount to the lifetime's cumulative hazard at the item's virtual age and solves for
 the age that reaches it, so the draws stay exact at long horizons, where an
 old item's survival is far too small to hold in a double; past a cumulative
 hazard of 20 the age is found by Newton's method with the hazard rate,
@@ -1629,9 +1633,25 @@ builds a model from known values for simulation; ``GeneralizedOneRenewal``,
 
     assert round(model.q, 2) == 0.16, model.q
 
-We cannot write down the cumulative intensity function of the model since it
-does not have a closed form solution. We can however estimate it with a monte
-carlo simulation of the model. Let's do that and compare it to a
+The expected number of events of the model has no closed form, but it can be
+calculated: ``model.mcf(t)`` gives it to about 1e-6, and ``model.plot()`` draws
+it. ``count_pmf`` gives the probability of each number of events (for Kijima I;
+for Kijima II there is only the mean):
+
+.. jupyter-execute::
+
+    print("expected events by 2, 4, 6:   ", model.mcf([2, 4, 6]).round(3))
+    print("P(7, 8, 9, 10 events by 6):", model.count_pmf(6, [7, 8, 9, 10]).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.isclose(model.count_pmf(6, np.arange(60)) @ np.arange(60), model.mcf(6))
+    _sim = model.mcf([2, 4, 6], items=20000, random_state=1)
+    assert np.allclose(model.mcf([2, 4, 6]), _sim, rtol=0.02)
+
+We can also simulate the model. Let's do that and compare it to a
 non-parametric description of the MCF:
 
 .. jupyter-execute::
@@ -1645,9 +1665,8 @@ the data with the ``count_terminated_simulation`` method. This method takes
 two arguments, the first is the number of failures to simulate up to and the
 second is the number of simulations to run. The more simulations you run the
 more accurate the model will be. The method returns a ``NonParametricCounting``
-model that can be used to plot the results. (``model.plot()`` and
-``model.mcf(t)`` do the same simulation for you, time-terminated at the times
-of interest; pass ``items`` and ``random_state`` to control them.)
+model that can be used to plot the results. (``model.mcf(t)`` simulates too, to
+the latest of the times ``t``, if you give it ``items`` or ``random_state``.)
 
 You can see that the cumulative intensity function of the model is a very good
 fit to the data. You can also see that it is "wavy." This is because the
@@ -1991,6 +2010,22 @@ compares the two Kijima types:
 
 The true memory, ``m=2``, has the lowest AIC.
 
+The expected number of failures is calculated for ``m=1`` and ``m=np.inf``. With
+``m=2`` the next gap depends on the last two failure times, and ``mcf``
+simulates. ``method="corrected"`` simulates the same systems and takes out most
+of the noise: a system's number of failures less the cumulative intensity it
+was exposed to is 0 on average, so that difference, known for every simulated
+system, tells how far its count is off by luck. Ten estimates of each
+kind, from 500 systems each:
+
+.. jupyter-execute::
+
+    seeds = range(10)
+    plain = [ara_true.mcf(20, items=500, random_state=s) for s in seeds]
+    better = [ara_true.mcf(20, items=500, random_state=s, method="corrected") for s in seeds]
+    print(f"simulated: mean {np.mean(plain):.3f}, spread {np.std(plain, ddof=1):.3f}")
+    print(f"corrected: mean {np.mean(better):.3f}, spread {np.std(better, ddof=1):.3f}")
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:
@@ -2103,9 +2138,11 @@ Predicting with a renewal model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 For a renewal model, ``mcf`` gives the expected number of events for a new
-item by simulation (``items`` controls the number of simulated items, default
-1000, and ``random_state`` makes it reproducible). Because the future depends on the
-item's history, a prediction interval for the count also comes from
+item. It is calculated for most of them (see `Arithmetic Reduction Models (ARA /
+ARI) with SurPyval`_); for a memory of two failures, as here, it is simulated
+(``items`` controls the number of simulated items, default 1000, and
+``random_state`` makes it reproducible). A prediction interval for the count
+comes from ``count_pmf`` where the model has it, and otherwise from
 simulation: simulate many new items and read off the spread of their counts.
 Using the ARA model fitted above:
 

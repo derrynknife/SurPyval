@@ -40,7 +40,7 @@ BASELINES = {
 
 def count(model, x=X):
     value, change = rc.expected_count(model, np.asarray(x, dtype=float))
-    assert change <= rc.RTOL
+    assert change <= rc.TOL
     return value
 
 
@@ -86,7 +86,7 @@ def test_ari_minimal_repair_is_the_baseline(name, m):
 @pytest.mark.parametrize("kijima", ["i", "ii"])
 def test_exponential_life_ignores_repair(q, kijima):
     model = GRP([0.3], q, kijima=kijima, dist=sp.Exponential)
-    np.testing.assert_allclose(count(model), 0.3 * X, rtol=rc.RTOL)
+    np.testing.assert_allclose(count(model), 0.3 * X, rtol=rc.TOL)
 
 
 def test_perfect_repair_closed_forms():
@@ -137,7 +137,7 @@ def test_perfect_repair_by_both_solvers(life):
     H, _ = rc._virtual_age_functions(model)
     ages = rc.VirtualAgeCount(H, 0.0, X[-1])
     other, change = rc.settle(lambda k: ages.march(k).count(X), 9)
-    assert change <= rc.RTOL
+    assert change <= rc.TOL
     np.testing.assert_allclose(count(model), other, rtol=5e-6, atol=1e-8)
 
 
@@ -148,7 +148,7 @@ def test_ari_full_repair_by_both_solvers(name):
     cif, rate = rc._baseline_functions(model)
     full = rc.ReductionCount(cif, rate, X[-1])
     other, change = rc.settle(lambda k: full.count(X, 1.0, k), 5)
-    assert change <= rc.RTOL
+    assert change <= rc.TOL
     np.testing.assert_allclose(count(model), other, rtol=5e-6)
     for m in (1, 2):
         same = ARI.from_params(params, 1.0, m=m, baseline=baseline)

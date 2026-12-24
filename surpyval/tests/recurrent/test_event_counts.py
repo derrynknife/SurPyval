@@ -1,6 +1,7 @@
-"""The G1 renewal process's expected count, its count probabilities and
-the test of whether the expected count is infinite
-(``surpyval/recurrent/renewal/event_counts.py`` and ``_g1_counts.py``)."""
+"""The renewal models' expected count (``mcf``) and count probabilities, and
+the test of whether G1's expected count is infinite
+(``surpyval/recurrent/renewal/event_counts.py`` and ``_g1_counts.py``). The
+solvers of the other models are tested in ``test_repair_counts.py``."""
 
 import warnings
 from itertools import permutations
@@ -16,7 +17,7 @@ from surpyval.recurrent import (
     GeneralizedOneRenewal,
     GeneralizedRenewal,
 )
-from surpyval.recurrent.renewal import _g1_counts
+from surpyval.recurrent.renewal import _g1_counts, _repair_counts
 from surpyval.recurrent.renewal.event_counts import gap_trend
 
 X = np.array([1e-3, 0.5, 3.0, 10.0, 47.0, 200.0, 1500.0])
@@ -329,20 +330,198 @@ def test_below_zero_is_exact_before_the_events_can_pile_up():
         model.mcf(5.5, method="exact")
 
 
-@pytest.mark.parametrize("fitter", [GeneralizedRenewal, ARA, ARI])
-def test_other_families_simulate_and_refuse_exact(fitter):
-    model = fitter.from_params([10.0, 2.0], 0.4)
+REPAIRS = {
+    "Kijima I": GeneralizedRenewal.from_params([10.0, 2.0], 0.4),
+    "Kijima II": GeneralizedRenewal.from_params([10.0, 2.0], 0.4, "ii"),
+    "ARA 1": ARA.from_params([10.0, 2.0], 0.4),
+    "ARA inf": ARA.from_params([10.0, 2.0], 0.4, m=np.inf),
+    "ARI 1": ARI.from_params([10.0, 2.0], 0.4),
+    "ARI inf": ARI.from_params([10.0, 2.0], 0.4, m=np.inf),
+}
+FINITE_MEMORY = {
+    "ARA 2": ARA.from_params([10.0, 2.0], 0.4, m=2),
+    "ARI 3": ARI.from_params([10.0, 2.0], 0.4, m=3),
+}
+
+
+@pytest.mark.parametrize("name", REPAIRS)
+def test_imperfect_repair_is_calculated_unless_asked_to_simulate(name):
+    model = REPAIRS[name]
+    x = np.array([5.0, 20.0])
+    got = model.mcf(x)
+    assert np.array_equal(got, model.mcf(x, method="exact"))
+    # The simulation is the one there was, however it is asked for
+    direct = model.time_terminated_simulation(
+        20.0, items=400, random_state=3
+    ).mcf(x)
+    assert np.array_equal(model.mcf(x, 400, 3), direct)
+    np.random.seed(5)
+    a = model.mcf(x, method="simulation")
+    np.random.seed(5)
+    assert np.array_equal(a, model.mcf(x, items=1000))
+    assert np.allclose(a, got, rtol=0.15)
+    with pytest.raises(ValueError, match="takes no items or random_state"):
+        model.mcf(x, random_state=3, method="exact")
+
+
+@pytest.mark.parametrize("name", FINITE_MEMORY)
+def test_a_finite_memory_simulates_and_refuses_exact(name):
+    model = FINITE_MEMORY[name]
     x = np.array([5.0, 20.0])
     np.random.seed(5)
     a = model.mcf(x)
     np.random.seed(5)
     assert np.array_equal(a, model.mcf(x, items=1000, method="simulation"))
-    with pytest.raises(ValueError, match="only.*GeneralizedOneRenewal.*simul"):
+    with pytest.raises(ValueError, match="memory of m = .*'corrected'"):
         model.mcf(x, method="exact")
     with pytest.raises(ValueError, match="time_terminated_simulation_data"):
         model.count_pmf(x, 1)
-    with pytest.raises(ValueError, match="repair_test"):
-        model.infinite_count_test()
+    # rho = 0 and rho = 1 leave the memory nothing to do
+    fitter = ARA if name.startswith("ARA") else ARI
+    for rho in (0.0, 1.0):
+        a, b = (
+            fitter.from_params([10.0, 2.0], rho, m=m) for m in (1, model.m)
+        )
+        assert np.array_equal(a.mcf(x), b.mcf(x, method="exact"))
+        assert np.array_equal(a.count_pmf(x, [0, 2]), b.count_pmf(x, [0, 2]))
+
+
+@pytest.mark.parametrize("name", [*REPAIRS, *FINITE_MEMORY])
+def test_the_corrected_simulation(name):
+    model = {**REPAIRS, **FINITE_MEMORY}[name]
+    x = np.array([5.0, 20.0, 40.0])
+    got = model.mcf(x, method="corrected", items=2000, random_state=4)
+    again = model.mcf(x, method="corrected", items=2000, random_state=4)
+    assert np.array_equal(got, again)
+    best = (
+        model.mcf(x)
+        if name in REPAIRS
+        else model.mcf(x, method="corrected", items=20_000, random_state=8)
+    )
+    assert np.allclose(got, best, rtol=0.02)
+    for bad in (2, 0, 10.5, True):
+        with pytest.raises(ValueError, match="items to be a whole number"):
+            model.mcf(x, method="corrected", items=bad)
+
+
+def test_the_corrected_simulation_is_not_for_g1():
+    with pytest.raises(ValueError, match="'exact'.*'simulation'"):
+        g1("Weibull", [10.0, 2.0], 0.2).mcf(5.0, method="corrected")
+
+
+@pytest.mark.parametrize("name", REPAIRS)
+@pytest.mark.parametrize("method", ["exact", "corrected"])
+def test_imperfect_repair_query_shapes(name, method):
+    model = REPAIRS[name]
+    options = {"method": method}
+    if method == "corrected":
+        options["random_state"] = 1
+    x = np.array([30.0, 1.0, np.nan, -2.0, 0.0, 7.0])
+    got = model.mcf(x, **options)
+    assert np.isnan(got[2]) and got[3] == 0.0 and got[4] == 0.0
+    order = np.array([3, 5, 0, 2, 4, 1])
+    assert np.array_equal(model.mcf(x[order], **options), got[order], True)
+    assert np.array_equal(
+        model.mcf(x.reshape(2, 3), **options).ravel(), got, True
+    )
+    assert np.shape(model.mcf(3.0, **options)) == ()
+    assert model.mcf([], **options).shape == (0,)
+    assert np.isnan(model.mcf(np.nan, **options))
+    fine = model.mcf(np.linspace(0, 60, 801), **options)
+    assert np.all(np.diff(fine) >= 0)
+    with pytest.raises(ValueError, match="needs finite times"):
+        model.mcf([1.0, np.inf], **options)
+
+
+def test_imperfect_repair_count_probabilities():
+    x = np.array([5.0, np.nan, 20.0, 0.0, -1.0])
+    for name in ("Kijima I", "ARA 1", "ARI 1"):
+        model = REPAIRS[name]
+        got = model.count_pmf(x, np.arange(40))
+        assert got.shape == (5, 40)
+        assert np.all(np.isnan(got[1]))
+        assert np.array_equal(got[3:, :2], [[1.0, 0.0], [1.0, 0.0]])
+        assert np.allclose(
+            got[[0, 2]] @ np.arange(40), model.mcf(x[[0, 2]]), atol=1e-5
+        )
+        assert model.count_pmf(5.0, 1) == pytest.approx(got[0, 1], abs=1e-6)
+        assert model.count_pmf(5.0, 3000) == 0.0
+    for name in ("Kijima II", "ARA inf", "ARI inf"):
+        with pytest.raises(ValueError, match="time_terminated_simulation_da"):
+            REPAIRS[name].count_pmf(5.0, 1)
+
+
+def test_count_probabilities_of_more_than_64_events():
+    # An exponential life ignores repair: Poisson, with means to 200
+    model = GeneralizedRenewal.from_params([1.0, 1.0], 0.5)
+    x = np.array([3.0, 100.0, 200.0])
+    for n in (np.arange(350), np.arange(60, 100)):
+        assert np.allclose(
+            model.count_pmf(x, n), poisson.pmf(n, x[:, None]), atol=1e-6
+        )
+
+
+def test_infinite_count_test_is_for_g1():
+    for model in REPAIRS.values():
+        with pytest.raises(ValueError, match="repair_test"):
+            model.infinite_count_test()
+
+
+def test_repairs_that_age_a_system_without_end():
+    model = GeneralizedRenewal.from_params([10.0, 3.0], 1.2, "ii")
+    for method in ("exact", "corrected"):
+        with pytest.raises(ValueError, match="infinite.*multiplies"):
+            model.mcf(5.0, method=method)
+    # as for G1 with q < 0, the default is the simulation there was
+    found = []
+    for options in ({}, {"method": "simulation"}):
+        np.random.seed(1)
+        with pytest.warns(UserWarning, match="near-zero|max_events"):
+            found.append(model.mcf(20.0, **options))
+    assert np.array_equal(*found, equal_nan=True)
+    # Kijima I, whose age is at most q times the time, does not run away
+    kijima_i = GeneralizedRenewal.from_params([10.0, 3.0], 1.2)
+    assert np.isfinite(kijima_i.mcf(30.0, method="exact"))
+
+
+def test_a_longest_lifetime_used_up():
+    model = GeneralizedRenewal.from_params([0.0, 10.0], 0.5, dist=sp.Uniform)
+    assert np.isfinite(model.mcf(19.0, method="exact"))
+    with pytest.raises(ValueError, match="from 20, .*longest possible"):
+        model.mcf([5.0, 20.0], method="exact")
+
+
+def test_a_discrete_lifetime_simulates():
+    model = GeneralizedRenewal.from_params([0.2], 0.5, dist=sp.Geometric)
+    with pytest.raises(ValueError, match="continuous lifetimes"):
+        model.mcf(5.0, method="exact")
+    assert not model._calculates(np.array([5.0]))
+
+
+def test_repair_counts_warn_when_they_do_not_settle(monkeypatch):
+    model = REPAIRS["Kijima II"]
+    monkeypatch.setattr(_repair_counts.VirtualAgeCount, "max_size", 30_000)
+    x = 800.0
+    with pytest.warns(UserWarning, match="did not settle"):
+        model.mcf(x)
+    monkeypatch.setattr(_repair_counts.VirtualAgeCount, "max_size", 10)
+    with pytest.raises(ValueError, match="could not be calculated"):
+        model.mcf(x, method="exact")
+    with pytest.warns(UserWarning, match="simulated instead"):
+        assert model.mcf(x) > 0
+
+
+def test_plot_of_an_imperfect_repair_model_is_calculated():
+    x = np.array([3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60])
+    i = np.array([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2])
+    c = np.array([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+    model = ARA.fit(x, i, c=c, m=1)
+    ax = model.plot()
+    curves = [line.get_xydata() for line in ax.get_lines()]
+    assert any(
+        k.shape == (200, 2) and np.array_equal(k[:, 1], model.mcf(k[:, 0]))
+        for k in curves
+    )
 
 
 def test_negative_lifetimes_are_refused():

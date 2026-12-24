@@ -409,8 +409,10 @@ each repair depends on the full history of the item:
   Entry`_). Gapped observation windows are rejected;
 - the event times must be **exact**, with an optional right-censored row at the
   end of observation (``c=1``); interval and left censoring are not supported;
-- the models have no closed-form mean cumulative function, so SurPyval computes
-  the MCF, and the curve shown by ``plot``, by Monte Carlo simulation.
+- the models have no closed-form mean cumulative function, so SurPyval solves
+  an equation for the MCF, and the curve shown by ``plot``, numerically where
+  there is one, and simulates where there is not (see
+  `The Expected Number of Events under Imperfect Repair`_).
 
 Generalised Renewal Process
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -682,6 +684,76 @@ which lets you dial the model from "the last repair undid only the most recent
 wear" (:math:`m = 1`) up to "every repair reaches back over the whole history"
 (:math:`m = \infty`). A practical approach is to fit a few values and compare
 their information criteria, as shown on the how-to page.
+
+The Expected Number of Events under Imperfect Repair
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The expected number of events :math:`M(x)` of a Kijima, ARA or ARI model can be
+calculated where one number holds all that the history says about the next gap.
+
+**The time of the last failure** (Kijima I, and memory :math:`m = 1`). Let
+:math:`S_s(t)` be the chance of no failure over :math:`(s, t]` after a failure
+at :math:`s`: with :math:`H` the lifetime's cumulative hazard,
+:math:`\exp(-[H(t - s + qs) - H(qs)])` for Kijima I (for ARA, with
+:math:`q = 1 - \rho`), and for ARI
+:math:`\exp(-[\Lambda_0(t) - \Lambda_0(s) - \rho \lambda_0(s)(t - s)])`. Some
+failure has happened by :math:`t` exactly when there is a last one, so
+
+.. math::
+
+    \int_{0}^{t} S_s(t)\, dM(s) = 1 - S_0(t),
+
+which SurPyval solves for :math:`M`. The probability of exactly :math:`n` events
+by :math:`t` is the same integral against the distribution of the time of the
+:math:`n`-th (:math:`S_0(t)` for none).
+
+**The virtual age** (Kijima II, and ARA with :math:`m = \infty`). The expected
+number of failures in the next :math:`t` from age :math:`v`, :math:`U(t, v)`,
+obeys
+
+.. math::
+
+    \frac{\partial U}{\partial t} = \frac{\partial U}{\partial v}
+    + h(v) \left[1 + U(t, qv) - U(t, v)\right], \qquad U(0, v) = 0,
+
+and :math:`M(x) = U(x, 0)`.
+
+**The time and the intensity reduction** (ARI with :math:`m = \infty`). After a
+failure at :math:`t` the reduction :math:`c` becomes
+:math:`c + \rho(\lambda_0(t) - c)`; SurPyval follows the distribution of
+:math:`c / \lambda_0(t)`, which stays between 0 and 1.
+
+Each is refined until it changes by no more than :math:`10^{-6}` (relative,
+above a count of 1). With a finite memory :math:`m \ge 2` the state is the last
+:math:`m` failure times, and the count is simulated.
+
+Where a falling ARI baseline drops below the reduction in force, the intensity
+is taken as 0: the system does not fail again.
+
+**Less noise from a simulation.** Let a simulated system have :math:`N`
+failures by :math:`x` and have been exposed to a cumulative intensity
+:math:`L` along its own path. For any of these models :math:`E[N - L] = 0`, so
+:math:`N - b(N - L)` has the mean of :math:`N` whatever :math:`b`, and the least
+variance with :math:`b = \mathrm{Cov}(N, N - L) / \mathrm{Var}(N - L)`.
+``mcf(x, method="corrected")`` estimates :math:`b` at each time from the
+simulated systems.
+
+**When the expected number is infinite.** With :math:`q \le 1`, or
+:math:`\rho` in :math:`[0, 1]`, a repair never adds age, and the expected number
+is finite if the lifetime can be arbitrarily long. So there are two ways for it
+to be infinite:
+
+- Kijima II with :math:`q > 1` multiplies the age at every repair. If the
+  hazard rises as a power of the age, or faster (a Weibull with
+  :math:`\beta > 1`, a Normal), the gaps shrink geometrically, infinitely many
+  fit in a finite time, and :math:`M(x)` is infinite as soon as a failure is
+  possible. If the hazard falls or levels off (an Exponential, Gamma or
+  LogNormal) it is finite. Kijima I with :math:`q > 1` does not run away: its
+  age is at most :math:`q` times the time.
+- If the lifetime has a longest value :math:`b` (a Uniform, a Beta) and the
+  repairs leave the age growing with time, it reaches :math:`b`, and the
+  failures pile up towards that time: :math:`b / q` for Kijima I, and
+  :math:`b / (1 - \rho)^m` for ARA. This happens at any :math:`q > 0`.
 
 The Geometric Process
 ~~~~~~~~~~~~~~~~~~~~~

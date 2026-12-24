@@ -1193,8 +1193,8 @@ class RenewalModel(
     ``standard_errors``) via the shared mixins.
 
     These processes have no closed-form intensity. The mean cumulative
-    function of a ``GeneralizedOneRenewal`` with ``q >= 0`` is calculated
-    numerically; that of the others is obtained by simulation.
+    function is calculated numerically, or simulated where it cannot be
+    (``ARA`` and ``ARI`` with a finite memory of 2 or more) or is infinite.
 
     Parameters
     ----------
