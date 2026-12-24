@@ -1174,6 +1174,9 @@ v0.35 (unreleased)
   (#2043).** A likelihood-ratio bound could be much too wide, a good fit could
   be said to have no finite maximum, and the bounds could take many times
   longer.
+- **A vine is no longer called "verified" below its maximum with a pair at
+  independence (#2043).** Whether it was depended on the processor: in one
+  example the log-likelihood was 0.24 too low.
 - **On truncated data, a likelihood-ratio bound on a function of a regression
   that is 0 or infinite says when it is not confirmed (#2043):** where the
   likelihood was not followed far enough to show that there is no end, or where
