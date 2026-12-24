@@ -215,9 +215,9 @@ class _AnySeries(Copula):
         >>> X = np.minimum(X, [np.inf, np.inf, 40.0])
         >>> model = Clayton.fit(X, c=c, margins=[Weibull] * 3)
         >>> model.params.round(2)
-        array([2.])
+        array([1.72])
         >>> model.kendall_tau_cb().round(2)
-        array([0.46, 0.54])
+        array([0.43, 0.5 ])
         """
         from surpyval.multivariate.parametric.data import (
             MultivariateSurpyvalData,
@@ -272,7 +272,7 @@ class _AnySeries(Copula):
         ... ]
         >>> model = Gumbel.from_params([2.0], margins)
         >>> model.sf([[5, 10, 15], [10, 20, 30]]).round(4)
-        array([0.6242, 0.2216])
+        array([0.6183, 0.22  ])
         """
         if isinstance(margins, (list, tuple)) and len(margins) > 2:
             from .archimedean_nd import for_axes

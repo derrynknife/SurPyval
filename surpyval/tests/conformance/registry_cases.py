@@ -2743,6 +2743,10 @@ _COPULAS_ND = (
     ("JoeCopula[D=3]", "Joe", None),
 )
 
+_ONE_PARAMETER_ND = tuple(
+    name for name, _, structure in _COPULAS_ND if structure is None
+)
+
 
 def _copulas_nd():
     out = []
@@ -4968,8 +4972,9 @@ def _df_paths():
             getattr(mv, name), margins=[sp.Weibull, sp.Weibull]
         )
     for case_name, name, structure in _COPULAS_ND:
+        options = {} if structure is None else {"structure": structure}
         paths[case_name] = _copula_df(
-            getattr(mv, name), margins=[sp.Weibull] * 3, structure=structure
+            getattr(mv, name), margins=[sp.Weibull] * 3, **options
         )
     paths["VineCopula[D=3]"] = _copula_df(
         mv.Vine, margins=[sp.Weibull] * 3, **_VINE
@@ -7798,6 +7803,14 @@ def _comonotone(d):
     return {**d, "x": x}
 
 
+def _all_comonotone(d):
+    """Every coordinate a multiple of the first: one parameter for every
+    pair of series is at its limit only when every pair is (one
+    concordant pair among discordant ones has a finite maximum)."""
+    x = np.array(d["x"], dtype=float)
+    return {**d, "x": x[:, :1] / np.arange(1.0, x.shape[1] + 1)}
+
+
 def _noise_free(y):
     """Degradation readings exactly on a path: no noise to estimate."""
     return lambda d: {**d, "y": y(np.asarray(d["x"], dtype=float))}
@@ -7900,6 +7913,8 @@ def _starve(case):
             case,
             lambda m: _scaled_start(np.r_[m.restoration, m.model.params], 1),
         )
+    if name in _ONE_PARAMETER_ND:
+        return lambda d: fit(_all_comonotone(d))
     if cls == "CopulaModel" and name != "IndependenceCopula":
         return lambda d: fit(_comonotone(d))
     if cls == "DegradationModel":

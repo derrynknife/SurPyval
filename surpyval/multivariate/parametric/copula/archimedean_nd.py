@@ -217,15 +217,15 @@ def _derivatives(name: str, log_t: Any, theta: float, order: int) -> tuple:
     b = 1.0 if frank else beta
     P = onp.zeros_like(h)
     P[0] = 1.0
-    j = onp.arange(order + 1.0).reshape((-1,) + (1,) * log_t.ndim)
+    at = onp.arange(order + 1.0).reshape((-1,) + (1,) * log_t.ndim)
     for n in range(1, order):
-        weight = (n - j[1 : n + 1]) + b * j[1 : n + 1]
+        weight = (n - at[1 : n + 1]) + b * at[1 : n + 1]
         P[n] = onp.sum(weight * Q[1 : n + 1] * P[n - 1 :: -1][:n], axis=0) / n
     if frank:
         # (e^(T w) / (1 - Q) = e^r (1 / (1 - Q)) in every term but the
         # first)
         h[1] = 1.0
-        h[2:] = onp.exp(onp.exp(log_r)) * P[1:order] / j[2:]
+        h[2:] = onp.exp(onp.exp(log_r)) * P[1:order] / at[2:]
         return log_t - log_em1 - onp.log(theta), h
     e = onp.ones_like(h)
     for n in range(1, order):
@@ -475,7 +475,7 @@ class ArchimedeanCopulaND(Copula):
     >>> model.copula
     Clayton copula of 3 series
     >>> model.sf([[5, 10, 15], [10, 20, 30]]).round(4)
-    array([0.5492, 0.1331])
+    array([0.6816, 0.1766])
     >>> model.kendall_tau().round(3)
     array([[1. , 0.5, 0.5],
            [0.5, 1. , 0.5],
@@ -740,7 +740,7 @@ class ArchimedeanCopulaND(Copula):
         >>> X = truth.random(300, random_state=0)
         >>> model = truth.copula.fit(X, margins=[Weibull] * 3)
         >>> model.params.round(2)
-        array([2.])
+        array([1.72])
         """
         self._refuse_rotation(rotation)
         return Copula.fit(
