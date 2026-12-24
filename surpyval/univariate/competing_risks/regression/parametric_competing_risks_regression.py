@@ -86,7 +86,7 @@ from surpyval.univariate.regression._aliasing import (
     warn_collected,
 )
 from surpyval.univariate.regression._closed_form_qf import closed_form_times
-from surpyval.univariate.regression._discrete_baseline import refuse_on_counts
+from surpyval.univariate.regression._count_life import refuse_on_counts
 from surpyval.univariate.regression.kinds import (
     ACCELERATED_LIFE,
     ADDITIVE_HAZARD,

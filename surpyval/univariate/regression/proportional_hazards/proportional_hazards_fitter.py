@@ -19,8 +19,8 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
+from .._count_life import before, is_discrete, log1mexp, log_step
 from .._covariate_link import CovariateLink
-from .._discrete_baseline import before, is_discrete, log1mexp, log_step
 from .._fit_skeleton import (
     HazardIdentitiesMixin,
     LogLinearPhi,

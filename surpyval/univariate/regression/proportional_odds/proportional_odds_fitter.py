@@ -14,7 +14,7 @@ from surpyval.univariate.regression._penalty_argument import penalty_argument
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
-from .._discrete_baseline import before, is_discrete
+from .._count_life import before, is_discrete
 from .._fit_skeleton import LogLinearPhi, draws_by_row, split_log_linear
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import PROPORTIONAL_ODDS

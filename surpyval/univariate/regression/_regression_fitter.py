@@ -24,7 +24,7 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.parametric_fitter import Boxable
 from surpyval.utils.surpyval_data import SurpyvalData
 
-from ._discrete_baseline import (
+from ._count_life import (
     check_life_on_counts,
     refuse_discrete_baseline,
     refuse_on_counts,

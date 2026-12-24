@@ -389,7 +389,7 @@ def times_at_hazard(
     exp(-H_target)`` as the caller has it, which the inversion takes as
     it is."""
     from ._closed_form_qf import closed_form_times
-    from ._discrete_baseline import count_quantiles, is_discrete
+    from ._count_life import count_quantiles, is_discrete
 
     if is_discrete(model.distribution):
         return count_quantiles(model, params, rows, H_target, p)
@@ -888,7 +888,7 @@ class RestrictedMeanMixin:
         callers say so."""
         from scipy.integrate import quad_vec
 
-        from ._discrete_baseline import count_means, is_discrete
+        from ._count_life import count_means, is_discrete
 
         out = np.full(taus.shape, np.nan)
         ok = ~np.isnan(taus) & np.all(np.isfinite(rows_c), axis=1)
@@ -1616,7 +1616,7 @@ class RestrictedMeanMixin:
         discrete baseline the sum of ``S`` over the counts."""
         from scipy.integrate import quad_vec
 
-        from ._discrete_baseline import count_means, is_discrete
+        from ._count_life import count_means, is_discrete
 
         out = np.full(rows_c.shape[0], np.nan)
         ok = np.all(np.isfinite(rows_c), axis=1)

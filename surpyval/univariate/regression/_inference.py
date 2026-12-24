@@ -47,7 +47,7 @@ from surpyval.utils.warnings import warn_no_covariance
 
 from ._aliasing import aliased_bound
 from ._bounds import logit_sf_bound, logit_transformed_cb
-from ._discrete_baseline import count_quantile_cb, is_discrete
+from ._count_life import count_quantile_cb, is_discrete
 
 if TYPE_CHECKING:
     import pandas as pd

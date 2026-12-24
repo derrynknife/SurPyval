@@ -182,7 +182,7 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
-    from surpyval.univariate.regression._discrete_baseline import (
+    from surpyval.univariate.regression._count_life import (
         refuse_on_counts,
     )
     from surpyval.univariate.regression.regression_data import (

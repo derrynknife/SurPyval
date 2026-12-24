@@ -35,8 +35,8 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from ._accelerated_analysis import AcceleratedLifeAnalysisMixin
 from ._concordance import ConcordanceMixin
+from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
-from ._discrete_baseline import is_discrete
 from ._inference import InferenceMixin
 from ._partial_effects import PartialEffectsMixin
 from ._penalised import PenalisedModelMixin

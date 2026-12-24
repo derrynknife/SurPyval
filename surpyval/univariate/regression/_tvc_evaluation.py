@@ -27,7 +27,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
-from ._discrete_baseline import (
+from ._count_life import (
     check_count_schedule,
     is_discrete,
     refuse_on_counts,

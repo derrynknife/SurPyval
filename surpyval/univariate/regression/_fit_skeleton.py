@@ -66,8 +66,8 @@ from ._aliasing import (
     warn_aliased,
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
+from ._count_life import is_discrete, refuse_discrete_baseline
 from ._covariate_link import CovariateLink
-from ._discrete_baseline import is_discrete, refuse_discrete_baseline
 from ._robust import note_source_rows
 from ._second_peak import higher_peak, in_logs, is_truncated
 from .kinds import (
