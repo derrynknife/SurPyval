@@ -7956,15 +7956,10 @@ def _starve(case):
                 np.r_[m.models["a"].params, m.models["a"].coeffs]
             ),
         )
-    if cls == "RenewalRegressionModel":
-        # [restoration, *distribution parameters, *coefficients]
+    if cls in ("RenewalModel", "RenewalRegressionModel"):
+        # [restoration, *distribution parameters, *coefficients]: the
+        # scale moved.
         return _far_start(case, lambda m: _scaled_start(m.params, 1))
-    if cls == "RenewalModel":
-        # [restoration, *distribution parameters]: the scale moved.
-        return _far_start(
-            case,
-            lambda m: _scaled_start(np.r_[m.restoration, m.model.params], 1),
-        )
     if cls == "CopulaModel" and name != "IndependenceCopula":
         return lambda d: fit(_comonotone(d))
     if cls == "DegradationModel":

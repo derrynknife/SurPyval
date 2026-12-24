@@ -49,7 +49,8 @@ Some details differ between families:
   ``ParametricCompetingRisks``, ``ParametricCompetingRisksRegression``,
   ``ParametricRecurrenceModel``, ``ProportionalIntensityModel``,
   ``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``,
-  ``RenewalModel``, ``JelinskiMorandaModel``, ``LittlewoodVerrallModel``,
+  ``RenewalModel``, ``RenewalRegressionModel``,
+  ``JelinskiMorandaModel``, ``LittlewoodVerrallModel``,
   ``JointModel``, ``WienerProcessModel``, ``GammaProcessModel`` and
   ``InducedFailureDistribution``. Even these can give single values away:
   the number of units, or the first failure (an offset fit's
@@ -549,6 +550,10 @@ with its own ``schema``.
      - ``"model": "RenewalModel"``
      - ``family``, ``dist``, ``params``, ``restoration``, ``how``, ``covariance``, ``maximum``, ``kijima_type``
      - ``m``
+   * - ``RenewalRegressionModel``
+     - ``"model": "RenewalRegressionModel"``
+     - ``family``, ``dist``, ``params``, ``restoration``, ``coeffs``, ``feature_names``, ``how``, ``covariance``, ``maximum``, ``m``
+     - ``kijima_type``
    * - ``JelinskiMorandaModel``
      - ``"model": "JelinskiMorandaModel"``
      - ``params``, ``n``, ``how``, ``maximum``

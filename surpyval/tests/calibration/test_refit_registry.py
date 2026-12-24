@@ -1684,7 +1684,11 @@ PLANS["GeneralizedOneRenewal"] = Plan(
     params=_renewal_params(boundary=False),
     curve=_mcf_curve(N_MCF),
 )
-# (the fixture's restoration, on or off its boundary, is left out)
+# The fixture's restoration is on its boundary, as the plain models' is,
+# and is left out. The others share some of its bias: over 150 replicates
+# of this design beta's standardised bias was 0.37 with q fitted (0.85
+# where q was above 0) and 0.16 with q held at the true 0, the small-
+# sample bias of a Weibull shape.
 for _name in (
     "ProportionalIntensityRenewal",
     "ProportionalIntensityRenewal[kijima ii]",

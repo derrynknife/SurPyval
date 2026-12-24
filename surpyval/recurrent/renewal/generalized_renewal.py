@@ -709,7 +709,8 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         def ages_and_slopes(q: float) -> tuple:
             if kijima == "i":
                 return q * cumulative_previous, cumulative_previous
-            return kijima_ii_ages.derivatives(q, 1)
+            ages, slopes = kijima_ii_ages.derivatives(q, 1)
+            return ages, slopes
 
         # The ages a q leaves, for the fallback starts (``_aged_starts``)
         negll_func.virtual_ages = virtual_ages_at  # type: ignore

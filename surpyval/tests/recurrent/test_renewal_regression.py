@@ -771,7 +771,7 @@ def test_from_params_checks():
     model = ProportionalIntensityRenewal.from_params([10.0, 2.0], [0.7], 0.5)
     assert "coef_0" in repr(model)
     with pytest.raises(ValueError):
-        model.mcf([1.0], [1.0, 2.0])
+        model.mcf([1.0], [[1.0, 2.0]])
 
 
 def test_diagnostics(histories):
