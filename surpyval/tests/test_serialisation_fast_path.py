@@ -413,6 +413,11 @@ def _old_required_schema(model_dict):
             and d.get("strata") is not None
         )
 
+    # Schema 8 (v0.36), before every other rule: a parametric regression
+    # on a discrete baseline, fitted by the probability of each count.
+    def schema_8(d):
+        return d.get("counts_likelihood") is True
+
     # Schema 7 (v0.33), which takes precedence over every other rule: a
     # panel multi-state model with misclassified states.
     def schema_7(d):
@@ -451,6 +456,8 @@ def _old_required_schema(model_dict):
             or d.get("causes") is not None
         )
 
+    if walk(model_dict, schema_8):
+        return 8
     if walk(model_dict, schema_7):
         return 7
     if walk(model_dict, schema_6):

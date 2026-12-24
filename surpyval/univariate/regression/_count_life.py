@@ -272,6 +272,34 @@ def count_means(
     return out
 
 
+def first_reaching(
+    values: Callable[[npt.NDArray], npt.NDArray], level: float, block: int
+) -> float:
+    """The first count at which ``values``, non-decreasing over the counts
+    from 0, reaches ``level``; ``inf`` if not by ``2**40``. ``values`` is
+    asked for at most ``block`` counts at a time: by doubling, then by
+    dividing the interval that holds the count into ``block + 1`` parts."""
+    ladder = onp.r_[0.0, 2.0 ** onp.arange(41)]
+    for i in range(0, ladder.size, block):
+        hit = onp.flatnonzero(values(ladder[i : i + block]) >= level)
+        if hit.size:
+            break
+    else:
+        return onp.inf
+    j = i + int(hit[0])
+    if j == 0:
+        return 0.0
+    lo, hi = ladder[j - 1], ladder[j]
+    while hi - lo > 1:
+        inside = onp.unique(onp.floor(onp.linspace(lo, hi, block + 2)[1:-1]))
+        inside = inside[(inside > lo) & (inside < hi)]
+        reached = onp.flatnonzero(values(inside) >= level)
+        after = int(reached[0]) if reached.size else inside.size
+        lo = inside[after - 1] if after else lo
+        hi = inside[after] if after < inside.size else hi
+    return float(hi)
+
+
 def count_quantile_cb(
     model: Any,
     probs: npt.NDArray,
@@ -284,8 +312,6 @@ def count_quantile_cb(
     the lower bound), as the discrete distributions' own ``quantile_cb``.
     The quantile is a step in the parameters, with no gradient for the
     delta method; its bound is the band's, by every method."""
-    from surpyval.univariate.parametric.parametric import _first_reaching
-
     # (the likelihood-ratio band is a search a count)
     block = 1 if options["method"] == "lr" else 1023
     if options["method"] in ("bootstrap", "bca") and not isinstance(
@@ -307,7 +333,7 @@ def count_quantile_cb(
             band = band[:, end] if bound == "two-sided" else band
             return onp.where(onp.isfinite(band), band, 0.0)
 
-        return _first_reaching(ends, 0.0, p, block)
+        return first_reaching(ends, p, block)
 
     pairs = list(zip(probs, rows))
     if not pairs:

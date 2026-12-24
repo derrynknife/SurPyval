@@ -13,6 +13,7 @@ from scipy.optimize import minimize
 from scipy.special import expit, logit
 
 import surpyval as sp
+from surpyval.univariate.regression._count_life import first_reaching
 from surpyval.univariate.regression.life_at import LifeAtCovariates
 
 Q, BETA, COEF = 0.6, 1.4, 0.6
@@ -427,6 +428,23 @@ def test_bound_check_refits_at_the_bounds(ph):
         assert ph.bound_check(2.0, on=on, Z=[1.0]).agrees
     with pytest.raises(ValueError, match="moves in steps"):
         ph.bound_check(0.5, on="quantile", Z=[1.0])
+
+
+@pytest.mark.parametrize("block", [1, 2, 3, 1023])
+def test_first_reaching_is_the_first_count(block):
+    asked = []
+
+    def values(k):
+        asked.append(k.size)
+        return 1 - 0.999**k
+
+    k = np.arange(0.0, 20000.0)
+    for level in (0.0, 1e-4, 0.001, 0.0011, 0.5, 0.9, 0.99999):
+        expected = k[np.argmax(values(k) >= level)]
+        asked.clear()
+        assert first_reaching(values, level, block) == expected
+        assert max(asked) <= block
+    assert first_reaching(lambda k: 0 * k, 0.5, block) == np.inf
 
 
 def test_wald_bounds_on_the_mass_stay_probabilities():

@@ -346,7 +346,7 @@ with its own ``schema``.
    * - ``ParametricRegressionModel``
      - ``"parameterization": "parametric-regression"``
      - ``kind``, ``distribution``, ``phi_param_map``, ``params``, ``k``, ``k_dist``, ``fixed``, ``gamma``, ``p``, ``f0``, ``covariance``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``
-     - ``reg_model_name``, ``inference_centring``, ``life_model_name``
+     - ``reg_model_name``, ``inference_centring``, ``life_model_name``, ``counts_likelihood``
    * - ``DistributionalRegressionModel``
      - ``"model": "DistributionalRegressionModel"``
      - ``kind``, ``distribution``, ``links``, ``coefficient_signs``, ``covariate_positions``, ``width``, ``phi_param_map``, ``params``, ``aliased_coefficients``, ``k``, ``k_dist``, ``fixed``, ``covariance``, ``inference_centring``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``
