@@ -104,6 +104,7 @@ surpyval.GeneralizedGamma
 surpyval.GeneralizedOneRenewal
 surpyval.GeneralizedRenewal
 surpyval.Geometric
+surpyval.GhoshLin
 surpyval.GoelOkumoto
 surpyval.Gompertz
 surpyval.Gumbel
@@ -503,6 +504,7 @@ surpyval.recurrent.EffortClock
 surpyval.recurrent.EffortTable
 surpyval.recurrent.GeneralizedOneRenewal
 surpyval.recurrent.GeneralizedRenewal
+surpyval.recurrent.GhoshLin
 surpyval.recurrent.GoelOkumoto
 surpyval.recurrent.GompertzGrowth
 surpyval.recurrent.GoodnessOfFitResult

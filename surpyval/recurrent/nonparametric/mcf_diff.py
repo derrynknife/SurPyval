@@ -709,7 +709,8 @@ def mcf_diff(
     terminal event has taken every unit of a group its mean is known from
     then on, so the comparison goes on to the end of the other group's
     follow-up. For more than two groups, or to allow for covariates, fit
-    :data:`GhoshLin` with the groups as covariates.
+    :data:`GhoshLin` with the groups as covariates (each against one of
+    them; there is no single test of them all here).
 
     Parameters
     ----------

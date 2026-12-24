@@ -407,6 +407,7 @@ def _build(name):
         AndersenGill,
         CrowAMSAA,
         GeneralizedRenewal,
+        GhoshLin,
         JointFrailty,
         LloydLipow,
         NonParametricCounting,
@@ -633,6 +634,13 @@ def _build(name):
             [1, 1, 1, 2, 2, 2],
             [0, 0, 1, 0, 0, 1],
             terminal={1: 1, 2: 0},
+        ),
+        "ghosh_lin": lambda: GhoshLin.fit(
+            [2.0, 5.0, 6.0, 3.0, 8.0, 4.0, 5.0, 3.0, 6.0, 9.0],
+            [0, 0, 0, 0, 0, 1, 1, 1, 1, 1],
+            i=[1, 1, 1, 2, 2, 4, 4, 5, 5, 6],
+            c=[0, 0, 1, 0, 1, 0, 1, 0, 1, 1],
+            terminal={1: 1, 2: 0, 4: 1, 5: 1, 6: 0},
         ),
         "panel_count_mcf": lambda: PanelCountMCF.fit(
             [2.0, 5.0, 9.0, 3.0, 8.0, 4.0, 6.0, 10.0],

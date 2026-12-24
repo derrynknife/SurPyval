@@ -35,6 +35,7 @@ REFUSING = {
     "Vine": multivariate.Vine,
     "A joint model": sp.WeibullJointPH,
     "A joint model ": sp.WeibullJointAFT,
+    "GhoshLin": sp.GhoshLin,
     "JointFrailty": sp.JointFrailty,
     "DiscreteTimeCompetingRisks": sp.DiscreteTimeCompetingRisks,
     "DiscreteTimeRegression": sp.DiscreteTimeRegression,

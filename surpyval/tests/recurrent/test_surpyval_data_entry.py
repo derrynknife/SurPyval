@@ -223,6 +223,7 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
         "EffortClock",
         "GeneralizedOneRenewal",
         "GeneralizedRenewal",
+        "GhoshLin",
         "GoelOkumoto",
         "GompertzGrowth",
         "HPP",

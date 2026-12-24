@@ -254,6 +254,9 @@ event.
 Reference: Ghosh, D. and Lin, D. Y. (2000), "Nonparametric analysis of
 recurrent events and death", Biometrics 56, 554-562.
 
+``mcf_diff`` compares two groups' curves, and ``GhoshLin`` is the regression
+on the same mean (:doc:`Recurrent Event Regression Analysis`).
+
 Parametric Recurrent Event Models
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
