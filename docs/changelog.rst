@@ -1137,6 +1137,11 @@ v0.35 (unreleased)
   where it has one and the fit is at it. A fit whose offset ran off to about
   -1e16 is no longer called "verified", with no warning: it says that there is
   no finite maximum.
+- **Limited-failure and zero-inflated models on data truncated on both sides,
+  or interval-censored, keep the digits of their likelihood at parameters far
+  from the data (#2043).** With ``lfp=True`` or ``zi=True`` it could read there
+  as better than the fit's, or as infinite, and a likelihood-ratio bound could
+  be infinite where it has an end.
 
 v0.34 (22 December 2026)
 ------------------------
