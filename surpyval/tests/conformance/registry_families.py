@@ -306,6 +306,7 @@ DIFFERENTIATED = frozenset(
         "surpyval.univariate.regression.ParametricRegressionModel",
         "surpyval.univariate.regression.DistributionalRegressionModel",
         "surpyval.univariate.regression.FrailtyModel",
+        "surpyval.CompetingRisksFrailty",
         "surpyval.univariate.regression.SemiParametricRegressionModel",
         "surpyval.univariate.competing_risks.regression.fine_gray"
         ".FineGrayModel",

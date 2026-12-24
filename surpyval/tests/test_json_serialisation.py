@@ -633,6 +633,16 @@ def _build(name):
                 tl=[0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0],
             )
         ),
+        "competing_risks_frailty": lambda: (
+            surpyval.CompetingRisksFrailty.fit(
+                [2, 5, 3, 8, 1, 2, 9, 6, 4, 7, 12, 10],
+                [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1],
+                ["a", "b", "a", None, "a", "b"]
+                + ["b", None, "a", "b", None, "a"],
+                groups=[1, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4],
+                tl=[0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0],
+            )
+        ),
         "discrete_time_causes": lambda: (
             surpyval.DiscreteTimeCompetingRisks.fit(
                 [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2],
@@ -886,6 +896,7 @@ CASES = [
     "discrete_growth",
     "binomial_regression",
     "discrete_time_regression",
+    "competing_risks_frailty",
     "discrete_time_causes",
     "mcf",
     "terminal_mcf",

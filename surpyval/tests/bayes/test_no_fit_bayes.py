@@ -20,6 +20,7 @@ REFUSING = {
     "BuckleyJames": sp.BuckleyJames,
     "RankAFT": sp.RankAFT,
     "QuantileRegression": sp.QuantileRegression,
+    "CompetingRisksFrailty": sp.CompetingRisksFrailty,
     "CoxFrailty": sp.CoxFrailty,
     "CoxMixedEffects": sp.CoxMixedEffects,
     "AndersenGill": sp.AndersenGill,

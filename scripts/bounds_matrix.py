@@ -1279,6 +1279,7 @@ FAMILY = {
     "MixtureModel": "parametric univariate",
     "NeverOccurs": "parametric univariate",
     "Parametric": "parametric univariate",
+    "CompetingRisksFrailty": "multistate / competing risks",
     "DiscreteTimeCompetingRisksModel": "multistate / competing risks",
     "DiscreteTimeRegressionModel": "regression",
     "DistributionalRegressionModel": "regression",

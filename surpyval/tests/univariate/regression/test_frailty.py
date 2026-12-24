@@ -670,3 +670,20 @@ def test_issue_1602_frailty_text_query_names_x():
     for name in ("sf", "Hf", "hf"):
         with pytest.raises(ValueError, match="'x' must be numbers"):
             getattr(model, name)(bad, Z[:2])
+
+
+@pytest.mark.parametrize("name", ("WeibullFrailty", "CoxFrailty"))
+def test_groups_beside_a_surpyval_data_are_in_the_rows_given_order(name):
+    # A SurpyvalData sorts its rows. The parametric fit read groups= in the
+    # sorted order, so each life took another row's group (theta 92.4 for
+    # 1.08 on data like these).
+    rng = np.random.default_rng(3)
+    groups = np.repeat(np.arange(30), 5)
+    frailty = rng.gamma(1.0, 1.0, 30)[groups]
+    x = 10 * (rng.exponential(size=150) / frailty) ** 0.5
+    Z = rng.normal(size=(150, 1))
+    fitter = getattr(sp, name)
+    arrays = fitter.fit(x, Z, groups=groups)
+    held = fitter.fit(sp.SurpyvalData(x, Z=Z), groups=groups)
+    np.testing.assert_allclose(held.theta, arrays.theta, rtol=1e-6)
+    np.testing.assert_allclose(held.beta, arrays.beta, rtol=1e-6)

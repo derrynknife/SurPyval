@@ -2324,6 +2324,14 @@ EXCLUDED: dict[str, str] = {
         "recurrent/test_shared_frailty.py",
     ),
     **dict.fromkeys(
+        ("CompetingRisksFrailty", "CompetingRisksFrailty[entry]"),
+        "groups which each have a frailty, which a model draw does not give "
+        "(the model has no simulator): univariate/competing_risks/"
+        "test_competing_risks_frailty.py simulates groups from the "
+        "definition, delayed entry among them, and checks the recovery of "
+        "every parameter",
+    ),
+    **dict.fromkeys(
         ("RecurrentCoxFrailty", "RecurrentCoxFrailty[lognormal]"),
         "items which each have a frailty, which a model draw does not give "
         "(the model has no simulator): recurrent/test_recurrent_cox_frailty"

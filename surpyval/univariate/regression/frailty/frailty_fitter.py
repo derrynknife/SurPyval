@@ -382,6 +382,17 @@ _NUMPY = SimpleNamespace(
 _AUTOGRAD = SimpleNamespace(np=anp, gammaln=_ad_gammaln, group_sum=_group_sum)
 
 
+#: The parts of the fit that another shared-frailty model takes (the
+#: competing-risks one, :mod:`surpyval.univariate.competing_risks.regression.
+#: shared_frailty`), under the names it imports: the likelihood's
+#: functions, and what a frailty variance on its boundary 0 needs.
+NUMPY_OPS, AUTOGRAD_OPS = _NUMPY, _AUTOGRAD
+settle_on_zero_variance = _settle_on_zero_variance
+at_zero_variance = _at_zero_variance
+held_covariance = _held_covariance
+warn_boundary = _warn_boundary
+
+
 class _EntryIntervalData(dict):
     """The ``_fit_data`` of rows with delayed entry or left- or
     interval-censoring: it has no ``x`` and ``c``, and asking for them (as
@@ -415,6 +426,9 @@ class GroupedRows:
     #: What survival to entry selected, ``"groups"`` or ``"units"``;
     #: ``None`` for a fit given no ``tl``
     entry_selects: "str | None" = None
+    #: Each row's position in the data as given (what a caller holds
+    #: beside the rows, such as their causes, is put in their order by it)
+    given: Any = None
 
     def surpyval_data(self) -> SurpyvalData:
         """The rows without their groups, in the same order."""
@@ -513,6 +527,7 @@ def grouped_rows(
     n_obs = x.shape[0]
     w = np.asarray(n_h, dtype=float).ravel()
     entry = np.asarray(t_h, dtype=float)[:, 0]
+    given = np.arange(n_obs)
     if groups is None:
         raise ValueError("'groups' (a cluster label per row) is required.")
     # Read element by element: a ``None`` label in an array of numbers
@@ -535,8 +550,8 @@ def grouped_rows(
         check_covariate_rows(Zm, n_obs)
         keep = finite_covariate_mask(Zm)
         if not keep.all():
-            x, c, w, entry, groups, missing, Zm = (
-                a[keep] for a in (x, c, w, entry, groups, missing, Zm)
+            x, c, w, entry, groups, missing, Zm, given = (
+                a[keep] for a in (x, c, w, entry, groups, missing, Zm, given)
             )
             n_obs = x.shape[0]
     if missing.any():
@@ -555,7 +570,9 @@ def grouped_rows(
             stacklevel=caller_stacklevel(),
         )
         keep = ~missing
-        x, c, w, entry, groups = (a[keep] for a in (x, c, w, entry, groups))
+        x, c, w, entry, groups, given = (
+            a[keep] for a in (x, c, w, entry, groups, given)
+        )
         if Z is not None:
             Zm = Zm[keep]
         n_obs = x.shape[0]
@@ -592,6 +609,7 @@ def grouped_rows(
         inv,
         entry if np.any(np.isfinite(entry)) else None,
         entry_selects,
+        given[order],
     )
 
 

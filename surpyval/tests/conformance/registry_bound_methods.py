@@ -43,6 +43,10 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "CopulaRegressionModel": {
         "kendall_tau_cb": ("lr", "bootstrap", "bca"),
     },
+    "CompetingRisksFrailty": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
     "DiscreteTimeCompetingRisksModel": {
         "cb": ("bca",),
         "param_cb": ("bca",),

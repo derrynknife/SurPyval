@@ -456,6 +456,23 @@ def cr_data(with_Z=False):
     return d
 
 
+def grouped_cr_data():
+    """``cr_data``'s rows with a covariate, in six groups of four, whose
+    lives are alike enough for a frailty variance above 0."""
+    d = cr_data(True)
+    d["groups"] = np.argsort(np.argsort(d["x"])) // 4
+    d["groups"][::3] = np.arange(8) % 6
+    return d
+
+
+def entry_grouped_cr_data():
+    """``grouped_cr_data`` with a delayed entry on every third row."""
+    d = grouped_cr_data()
+    late = np.arange(d["x"].size) % 3 == 1
+    d["tl"] = np.where(late, np.round(0.3 * d["x"], 3), 0.0)
+    return d
+
+
 X_CR = np.array([0.5, 2.0, 4.0, 7.0, 10.0, 14.0, 20.0, 30.0])
 Z_CR = np.array([[0.0], [1.0], [0.0], [1.0], [0.0], [1.0], [0.5], [1.0]])
 

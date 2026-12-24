@@ -189,6 +189,7 @@ model exist:
 | Clayton, Gumbel, Frank and Joe copulas of three to ten series (exchangeable: one parameter for every pair, positive dependence; any censoring and truncation in closed form) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
 | Vine copulas (C- and D-vines of bivariate pair-copulas; censoring in any series: in closed form at the vine's ends, by quadrature elsewhere, a row with up to two censored series away from the ends) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
 | WeibullFrailty (and other parametric baselines) | multivariate (clustered) | single_event | single | terminal | with | continuous | parametric |
+| CompetingRisksFrailty (a parametric PH model per cause, one gamma frailty per group on every cause) | multivariate (clustered) | single_event | competing | terminal | with | continuous | parametric |
 | CoxFrailty | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
 | RecurrentCoxFrailty (the Andersen-Gill model with a gamma or log-normal frailty per item, or per cluster of items) | multivariate (clustered) | recurrent | single | recurrent | with | continuous | semiparametric |
 | JointFrailty (recurrent events and a dependent terminal event, a frailty per item, Weibull baselines) | multivariate (two series per item) | recurrent | single | recurrent + terminal | with | continuous | parametric |
@@ -243,7 +244,7 @@ Cells of the axes with nothing built yet, or only part:
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t, exchangeable Archimedean and C-/D-vines: vines with rows censored in more than two series away from the ends or with truncation, nested Archimedean, a survival (180-degree) version of the Archimedean | multivariate, more than two series |
 | Copulas with covariates for more than two series, vines, the Student-t copula or semi-parametric margins, and bounds on one life given the other's (`CopulaRegression` takes two series with PH, AFT or PO margins) | multivariate / single_event / with |
 | The joint survival of two lifetimes with no copula chosen, for data beyond right censoring (`Dabrowska` takes right censoring only) | multivariate / single_event / none / nonparametric |
-| Frailty with competing risks or multi-state models: a random effect shared across the causes or the transitions | multivariate (clustered) / competing or multi_state / with |
+| Frailty with competing risks beyond one gamma frailty shared by the causes (`CompetingRisksFrailty`): a loading for each cause, correlated frailties, interval-censored rows; frailty in multi-state models | multivariate (clustered) / competing or multi_state / with |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Imperfect repair with covariates beyond a proportional hazard at the virtual age in `GeneralizedRenewal` and `ARA`: `ARI` and `GeneralizedOneRenewal`, covariates on the repair parameter, covariates that change over time | univariate / recurrent / with / parametric |
 | The mean of recurrent events with a terminal event (`TerminalMCF`, `GhoshLin`, `mcf_diff`): delayed entry and covariates that change over time in the regression, censoring that depends on covariates, a joint test of more than two groups | univariate / recurrent + terminal / nonparametric and semiparametric |
@@ -282,6 +283,7 @@ weights. Every model here takes exact and right-censored rows and counts
 | AalenAdditive | | yes | | yes |
 | AdditiveHazards, BuckleyJames, RankAFT, QuantileRegression | | | | |
 | WeibullFrailty and the other parametric frailties (interval censoring: not positive stable) | yes | yes | | |
+| CompetingRisksFrailty | | yes | | |
 | CoxFrailty | | | | |
 | CompetingRisks | yes | yes | | yes |
 | ParametricCompetingRisks | yes | yes | | |

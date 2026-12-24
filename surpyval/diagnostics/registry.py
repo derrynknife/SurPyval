@@ -323,6 +323,17 @@ PENDING: tuple[Pending, ...] = (
         "estimates the same ones.",
     ),
     Pending(
+        "competing-risks regressions with a shared frailty",
+        _instance_of(
+            "surpyval.univariate.competing_risks.regression."
+            "shared_frailty.CompetingRisksFrailty"
+        ),
+        "Check each cause's baseline and proportional hazards with "
+        "diagnose() on ParametricCompetingRisksRegression.fit of the same "
+        "rows (the model without the frailty), and compare cif() with "
+        "CompetingRisks, the Aalen-Johansen estimate.",
+    ),
+    Pending(
         "parametric competing-risks regressions fitted to left- or "
         "interval-censored rows",
         _instance_of(

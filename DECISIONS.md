@@ -66,6 +66,15 @@ Design decisions made while working on the open issues, with the reason for each
 | `mcf_diff` of two `TerminalMCF` fits tests equal means, not equal rates or terminal events, and runs on to the end of the other group's follow-up once the terminal event has emptied one. | proposed | An emptied group's mean is known from there. | done, to be confirmed |
 | Coverage (`calibration/test_coverage_ghosh_lin.py`, fixed before the run): Wald 92.5% to 94.1% at 200 units, a little short; 94.0% to 95.8% in a separate run at 800. | proposed | A small-sample effect. | done |
 
+### Competing risks with a shared frailty: `CompetingRisksFrailty` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A class of its own, not `e=` on `WeibullFrailty`. One gamma frailty per group (`groups=`) acts on every cause's hazard; each cause has its own baseline and coefficients. | proposed | A `FrailtyModel` is one baseline and one life. | done, to be confirmed |
+| Predictions are marginal unless `group=` or `frailty=` is given. One cause's net survival is not offered, and a fitted group's own curve has no bound. | proposed | The marginal incidence is not one built from the causes as if independent. | done, to be confirmed |
+| With `entry_selects="groups"` and a late entry in every group the likelihood levels off as the hazards grow; `cb(method="lr")` then says the region has no end. | proposed | A finite bound there would be wrong. | done |
+| `groups=` beside a `SurpyvalData` is read in the order its rows were given. | proposed | It was read in the data's sorted order, so a parametric frailty fit silently took other rows' groups (v0.34 and before). | done |
+
 ### Copulas with covariates: `CopulaRegression` (24 Dec 2026)
 
 | Decision | By | Reason | Status |
