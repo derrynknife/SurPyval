@@ -422,6 +422,13 @@ def test_quantile_bounds_invert_the_band_on_ff(ph, method):
     assert np.all(got[:, 1] >= ph.qf(p, [0.0]))
 
 
+def test_bound_check_refits_at_the_bounds(ph):
+    for on in ("ff", "df"):
+        assert ph.bound_check(2.0, on=on, Z=[1.0]).agrees
+    with pytest.raises(ValueError, match="moves in steps"):
+        ph.bound_check(0.5, on="quantile", Z=[1.0])
+
+
 def test_wald_bounds_on_the_mass_stay_probabilities():
     x = np.array([1.0, 1, 1, 2, 1, 2, 1, 2])
     Z = np.array([0.0, 0, 0, 0, 1, 1, 1, 1])

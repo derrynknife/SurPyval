@@ -2490,6 +2490,14 @@ class ParametricRegressionModel(
         (array([ 4.6 , 11.26]), array([3.8415, 3.8415]))
         """
         check_alpha_ci(alpha_ci)
+        if on == "quantile" and is_discrete(self.distribution):
+            raise ValueError(
+                "bound_check does not take a quantile on a discrete "
+                f"baseline ({self.distribution.name}): it moves in steps, so "
+                "it cannot be held at a value. A bound k on it is read from "
+                "the bounds on ff: check those with bound_check(k, on='ff', "
+                "Z=...)."
+            )
         from surpyval.univariate.parametric._bound_check import bound_check
 
         return bound_check(

@@ -296,6 +296,8 @@ def count_quantile_cb(
         return _first_reaching(ends, 0.0, p, block)
 
     pairs = list(zip(probs, rows))
+    if not pairs:
+        return onp.empty((0, 2) if bound == "two-sided" else (0,))
     if bound != "two-sided":
         return onp.array([first(p, z, 0) for p, z in pairs])
     return onp.array([[first(p, z, 1), first(p, z, 0)] for p, z in pairs])

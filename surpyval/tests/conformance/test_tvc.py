@@ -101,6 +101,33 @@ def _evaluable(case, model):
     return False
 
 
+def _on_counts(model):
+    return bool(
+        getattr(getattr(model, "distribution", None), "discrete", False)
+    )
+
+
+def _takes_paths(case, model):
+    """Whether the model takes a CovariatePath, and has the mean and the
+    quantiles along a path; a regression on a discrete baseline (#2236)
+    refuses each, checked here."""
+    if not _evaluable(case, model):
+        return False
+    if not _on_counts(model):
+        return True
+    z = _rows(case)[0]
+    schedule = StepSchedule.constant(z)
+    for refused in (
+        lambda: model.sf_tvc([1.0], CovariatePath.from_points([0.0], [z])),
+        lambda: model.cb_tvc([1.0], CovariatePath.from_points([0.0], [z])),
+        lambda: model.mean_tvc(schedule),
+        lambda: model.qf_tvc(0.5, schedule),
+    ):
+        with pytest.raises(ValueError, match="discrete baseline"):
+            refused()
+    return False
+
+
 def _real_line(model):
     # A baseline defined below 0 (Normal, Gumbel, Logistic); not Cox.
     dist = getattr(model, "distribution", None)
@@ -245,7 +272,7 @@ def _constant_path(z):
 @pytest.mark.parametrize("case", TVC_CASES)
 def test_constant_path_is_the_fixed_covariate(case):
     model = fitted(case)
-    if not _evaluable(case, model):
+    if not _takes_paths(case, model):
         return
     kw = case.call_kwargs
     x = _path_times(case, model)
@@ -262,7 +289,7 @@ def test_constant_path_is_the_fixed_covariate(case):
 @pytest.mark.parametrize("case", TVC_CASES)
 def test_path_keeps_the_query_shape(case):
     model = fitted(case)
-    if not _evaluable(case, model):
+    if not _takes_paths(case, model):
         return
     kw = case.call_kwargs
     z = _rows(case)[1]
@@ -290,7 +317,7 @@ def test_path_keeps_the_query_shape(case):
 @pytest.mark.parametrize("case", TVC_CASES)
 def test_covariate_path_is_measured_from_zero(case):
     model = fitted(case)
-    if not _evaluable(case, model):
+    if not _takes_paths(case, model):
         return
     kw = case.call_kwargs
     x = _path_times(case, model)
@@ -315,7 +342,7 @@ def test_covariate_path_is_measured_from_zero(case):
 @pytest.mark.parametrize("case", TVC_CASES)
 def test_path_given(case):
     model = fitted(case)
-    if not _evaluable(case, model):
+    if not _takes_paths(case, model):
         return
     kw = case.call_kwargs
     x = np.asarray(case.x, dtype=float)
@@ -362,6 +389,8 @@ def test_conditional_survival_is_one_up_to_given(case):
     given = float(np.median(case.x))
     after = x[x > given]
     for name, path in _changing_paths(case, x).items():
+        if name == "ramp" and _on_counts(model):
+            continue  # refused (_takes_paths)
         got = model.sf_tvc(x, path, given=given, **kw)
         np.testing.assert_array_equal(got[x <= given], 1.0, err_msg=name)
         if not (name == "ramp" and _from_minus_inf(model)):
@@ -399,7 +428,9 @@ def test_constant_path_bounds_are_cb(case):
         return
     z = _rows(case)[1]
     for Z in (_constant_path(z), StepSchedule.constant(z)):
-        if isinstance(Z, CovariatePath) and _from_minus_inf(model):
+        if isinstance(Z, CovariatePath) and (
+            _from_minus_inf(model) or _on_counts(model)
+        ):
             continue
         x = (
             _path_times(case, model)
@@ -422,7 +453,7 @@ def test_constant_path_bounds_are_cb(case):
 @pytest.mark.parametrize("case", TVC_CASES)
 def test_bounds_keep_the_query_shape(case):
     model = fitted(case)
-    if not _has(case, model, "cb_tvc"):
+    if not hasattr(model, "cb_tvc") or not _takes_paths(case, model):
         return
     z = _rows(case)[1]
     x = np.asarray(case.x, dtype=float)
@@ -454,7 +485,7 @@ def test_qf_tvc_inverts_hf_tvc_from_an_age(case):
     # along a constant path and a ramp; Hf_tvc from ``start`` is
     # -log sf_tvc(given=start).
     model = fitted(case)
-    if not _has(case, model, "qf_tvc"):
+    if not hasattr(model, "qf_tvc") or not _takes_paths(case, model):
         return
     kw = case.call_kwargs
     if kw:
@@ -490,7 +521,7 @@ def test_constant_path_mean_is_the_integral_of_sf(case):
     from scipy.integrate import quad
 
     model = fitted(case)
-    if not _has(case, model, "mean_tvc"):
+    if not hasattr(model, "mean_tvc") or not _takes_paths(case, model):
         return
     kw = case.call_kwargs
     z = _rows(case)[1]
