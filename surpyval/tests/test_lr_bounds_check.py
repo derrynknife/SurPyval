@@ -598,8 +598,10 @@ def test_a_data_set_that_gave_no_result_is_red(lr, monkeypatch, capsys):
 
 
 def test_a_call_that_catches_everything_is_stopped(lr, one_level, monkeypatch):
-    # As the searches do: an error inside them does not end them.
-    monkeypatch.setattr(lr, "CALL_LIMIT", 1)
+    # As the searches do: an error inside them does not end them. (The
+    # limit is far above the other calls' time, 0.2 s: a busy machine
+    # took one of them past 1 s)
+    monkeypatch.setattr(lr, "CALL_LIMIT", 10)
     case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
 
     def ask(case, model, target, alpha, side):

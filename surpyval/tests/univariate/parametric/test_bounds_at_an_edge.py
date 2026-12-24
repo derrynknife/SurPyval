@@ -241,7 +241,7 @@ def test_a_residual_life_that_is_infinite_at_the_estimate(loglogistic):
 
 
 def test_a_residual_life_bound_from_shapes_near_1():
-    # The upper end is at a shape of 1.0005, where the integral of the slow
+    # The upper end is at a shape of 1.0011, where the integral of the slow
     # tail did not settle (it warned); the lives are LogLogistic(10, 1.8)
     u = np.random.default_rng(0).uniform(size=30)
     model = sp.LogLogistic.fit(10 * (1 / u - 1) ** (1 / 1.8))
@@ -253,10 +253,12 @@ def test_a_residual_life_bound_from_shapes_near_1():
     # A zero-inflated model's mass at 0 is behind a survivor to t
     x = np.concatenate([model.data["x"], np.zeros(3)])
     inflated = sp.LogLogistic.fit(x, zi=True)
+    # (at a shape of 1.0011 the mean magnifies an error in the shape 900
+    # times: the search's 1e-8 is 1e-5 here, on Python 3.11 without AVX-512)
     np.testing.assert_allclose(
         no_warnings(inflated.mrl_cb, 2.0, method="lr"),
         [lower, upper],
-        rtol=1e-6,
+        rtol=1e-4,
     )
 
 

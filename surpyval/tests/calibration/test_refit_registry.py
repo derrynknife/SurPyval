@@ -1862,6 +1862,9 @@ _ML = (
     "recover"
 )
 EXCLUDED: dict[str, str] = {
+    "Beta4[interior]": "the same model and fit as 'Beta4', planned there; "
+    "this case's data are for the sweeps of the bounds of a fit with a "
+    "finite maximum",
     "CauseSpecificNHPP[HPP]": "each cause's fit is the HPP's, planned at "
     "'HPP', and the cause-by-cause structure is planned at "
     "'CauseSpecificNHPP'; this case is for the sweeps of an HPP cause's "
