@@ -5,6 +5,7 @@ from .bayes import (
 )
 from .competing_risks import (
     CauseSpecificAndersenGill,
+    CauseSpecificFrailty,
     CauseSpecificMCF,
     CauseSpecificNHPP,
     CauseSpecificPanelCountMCF,

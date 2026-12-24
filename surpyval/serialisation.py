@@ -169,6 +169,10 @@ _TAGGED_MODELS: dict[str, str] = {
         "surpyval.recurrent.competing_risks.regression"
         ".cause_specific_andersen_gill"
     ),
+    "CauseSpecificFrailty": (
+        "surpyval.recurrent.competing_risks.regression"
+        ".cause_specific_frailty"
+    ),
     "NonParametricCounting": "surpyval.recurrent.nonparametric.mcf",
     "TerminalMCF": "surpyval.recurrent.nonparametric.terminal_mcf",
     "DiscreteGrowthModel": "surpyval.recurrent.discrete_growth",

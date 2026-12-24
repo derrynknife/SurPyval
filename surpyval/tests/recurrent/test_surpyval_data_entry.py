@@ -212,6 +212,18 @@ def test_cause_specific_andersen_gill():
         )
 
 
+def test_cause_specific_frailty():
+    fitter = rc.CauseSpecificFrailty
+    for with_Z in (True, False):
+        d = _arrays(with_Z=with_Z, with_e=True)
+        with warnings.catch_warnings():
+            # (theta may be 0 on these rows)
+            warnings.simplefilter("ignore")
+            got = fitter.fit(_data(d))
+            ref = fitter.fit(d["x"], d.get("Z"), i=d["i"], c=d["c"], e=d["e"])
+        np.testing.assert_array_equal(got.params, ref.params)
+
+
 def test_every_recurrent_fit_takes_a_surpyval_data():
     # The checklist: every public recurrent fitter with a fit has the
     # entry. CountingProcess is the abstract base of the intensity
@@ -230,6 +242,7 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
         "ARI",
         "AndersenGill",
         "CauseSpecificAndersenGill",
+        "CauseSpecificFrailty",
         "CauseSpecificMCF",
         "CauseSpecificNHPP",
         "CauseSpecificProportionalIntensity",
