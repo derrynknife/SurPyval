@@ -8,6 +8,8 @@ from .renewal_model import RenewalModel
 from .ari import ARI  # noqa: E402
 from .renewal_regression import (  # noqa: E402
     ProportionalIntensityARA,
+    ProportionalIntensityARI,
+    ProportionalIntensityG1Renewal,
     ProportionalIntensityRenewal,
     RenewalRegressionModel,
 )

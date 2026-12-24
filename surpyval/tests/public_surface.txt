@@ -215,6 +215,8 @@ surpyval.PrenticeWilliamsPeterson
 surpyval.PromotionTimeCure
 surpyval.ProportionalHazardsFitter
 surpyval.ProportionalIntensityARA
+surpyval.ProportionalIntensityARI
+surpyval.ProportionalIntensityG1Renewal
 surpyval.ProportionalIntensityHPP
 surpyval.ProportionalIntensityNHPP
 surpyval.ProportionalIntensityRenewal
@@ -534,6 +536,8 @@ surpyval.recurrent.PanelCountRegression
 surpyval.recurrent.PredictionComparison
 surpyval.recurrent.PrenticeWilliamsPeterson
 surpyval.recurrent.ProportionalIntensityARA
+surpyval.recurrent.ProportionalIntensityARI
+surpyval.recurrent.ProportionalIntensityG1Renewal
 surpyval.recurrent.ProportionalIntensityHPP
 surpyval.recurrent.ProportionalIntensityNHPP
 surpyval.recurrent.ProportionalIntensityRenewal

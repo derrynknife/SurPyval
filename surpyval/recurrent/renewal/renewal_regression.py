@@ -1,15 +1,27 @@
 """Imperfect-repair models with covariates: the generalized renewal
-(Kijima I and II) and ARA models with each item's intensity multiplied by
-``exp(beta'Z)``.
+(Kijima I and II), ARA, ARI and G1 models with each item's intensity
+multiplied by ``exp(beta'Z)``.
 
-An item's conditional intensity is the plain model's at its virtual age,
-``h(v + x)`` for a gap ``x`` from the virtual age ``v``, times ``exp(beta'
-Z)``. Covariates do not change the virtual age: a repair takes the same
-share off the age whatever they are. So a gap contributes ``log h(v + x) +
-beta'Z - exp(beta'Z) (H(v + x) - H(v))`` (without the first two terms where
-it is censored), which is the plain model's term (``VirtualAgeLikelihood``)
-with two more, and everything that needs only the virtual ages is the plain
-fitters' own: the ages, the search, the simulation.
+In the virtual-age models an item's conditional intensity is the plain
+model's at its virtual age, ``h(v + x)`` for a gap ``x`` from the virtual age
+``v``, times ``exp(beta'Z)``. Covariates do not change the virtual age: a
+repair takes the same share off the age whatever they are. So a gap
+contributes ``log h(v + x) + beta'Z - exp(beta'Z) (H(v + x) - H(v))``
+(without the first two terms where it is censored), which is the plain
+model's term (``VirtualAgeLikelihood``) with two more, and everything that
+needs only the virtual ages is the plain fitters' own: the ages, the search,
+the simulation.
+
+ARI has no virtual age: a repair takes ``R``, a share of the past
+intensities, off the baseline intensity. The factor multiplies the whole
+reduced intensity, ``exp(beta'Z) (lambda_0(t) - R)``. Multiplying the
+baseline alone is the same model, since ``R`` is a sum of the item's own
+past baseline intensities and takes the factor with them (only a covariate
+that changed between two failures would tell the two apart).
+
+In G1 the ``j``-th gap is a lifetime of the baseline stretched by ``(1 +
+q)**j``. Its hazard is multiplied by ``exp(beta'Z)``: whether the lifetime
+is given proportional hazards before or after it is stretched is the same.
 """
 
 from __future__ import annotations
@@ -21,27 +33,45 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 from autograd import jacobian
+from autograd.tracer import getval
 from numpy.typing import ArrayLike
 from scipy.optimize import linprog
 
 from surpyval import Weibull
 from surpyval.recurrent.inference import bic_sample_size
+from surpyval.recurrent.parametric.cox_lewis import CoxLewis
+from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
+from surpyval.recurrent.parametric.duane import Duane
+from surpyval.recurrent.parametric.hpp import HPP
+from surpyval.recurrent.regression.nhpp_proportional_intensity import (
+    ProportionalIntensityNHPP,
+)
 from surpyval.recurrent.regression.proportional_intensity import (
     ProportionalIntensityModel,
     alias_covariates,
 )
 from surpyval.recurrent.renewal._derivatives import (
+    intensity_derivatives,
     lifetime_derivatives,
     negated,
 )
 from surpyval.recurrent.renewal._search import renewal_search
 from surpyval.recurrent.renewal.ara import ARA
+from surpyval.recurrent.renewal.ari import ARI, _event_layout, _Reductions
 from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
+from surpyval.recurrent.renewal.generalized_one_renewal import (
+    GeneralizedOneRenewal,
+    _outside_open_bounds,
+)
 from surpyval.recurrent.renewal.generalized_renewal import (
     GeneralizedRenewal,
     VirtualAgeLikelihood,
 )
-from surpyval.recurrent.renewal.renewal_model import RenewalModel, UnitStates
+from surpyval.recurrent.renewal.renewal_model import (
+    RenewalModel,
+    UnitStates,
+    event_positions,
+)
 from surpyval.serialisation import (
     dict_numbers,
     require_model_tag,
@@ -76,14 +106,36 @@ from surpyval.utils.recurrent_utils import (
     handle_xicn,
     measure_from_entry,
     reject_gapped_observation,
+    validate_intensity_model,
     validate_lifetime_dist,
     validate_memory,
+    validate_nhpp_data,
     validate_renewal_censoring,
     validate_renewal_times,
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+
+#: As ``ORIGIN_MAPS`` for the baseline intensities ARI takes: the indices
+#: of the parameters that move, and the parameters of the baseline times
+#: ``exp(-s)``.
+_INTENSITY_ORIGINS: dict[type, tuple[tuple[int, ...], Callable]] = {
+    type(CrowAMSAA): ((0,), lambda p, s: [p[0] * anp.exp(s / p[1]), p[1]]),
+    type(Duane): ((1,), lambda p, s: [p[0], p[1] * anp.exp(-s)]),
+    type(CoxLewis): ((0,), lambda p, s: [p[0] - s, p[1]]),
+    type(HPP): ((0,), lambda p, s: [p[0] * anp.exp(-s)]),
+}
+
+
+def baseline_origin(dist: Any) -> Any:
+    """What moves the baseline ``dist``, a lifetime distribution or one
+    of ARI's baseline intensities, to that of its hazard (or intensity)
+    times ``exp(-s)``: ``(indices moved, map(params, s))``, or ``None``
+    for a life that is then not of the same family."""
+    return _INTENSITY_ORIGINS.get(type(dist)) or origin_entry(
+        PROPORTIONAL_HAZARD, dist
+    )
 
 
 def renewal_centring(dist: Any, center: np.ndarray) -> Centring | None:
@@ -93,7 +145,7 @@ def renewal_centring(dist: Any, center: np.ndarray) -> Centring | None:
     LogNormal's hazard times a constant is no LogNormal's): the parametric
     PH regressions' (``ORIGIN_MAPS``), past the restoration parameter,
     which the origin does not move."""
-    entry = origin_entry(PROPORTIONAL_HAZARD, dist)
+    entry = baseline_origin(dist)
     if entry is None:
         return None
     moved, move = entry
@@ -197,6 +249,210 @@ class ProportionalVirtualAgeLikelihood:
         return ll, d_r, grad
 
 
+class ProportionalGapLikelihood:
+    """The G1 log-likelihood with each gap's hazard multiplied by
+    ``exp(beta'Z)``: the ``j``-th gap ``x`` of an item (``j = 0, 1, ...``)
+    is read on the baseline's own time axis, ``y = x / (1 + q)**j``, where
+    it contributes ``exp(beta'Z) log S(y)``, and, for a failure, ``log
+    h(y) + beta'Z - j log(1 + q)`` too.
+
+    ``inf`` stands for no likelihood at ``q <= -1`` or on the life's
+    bounds, as in ``GeneralizedOneRenewal``."""
+
+    def __init__(self, data: Any, dist: Any, Z: np.ndarray) -> None:
+        self.gap = np.asarray(data.get_interarrival_times(), dtype=float)
+        self.j = event_positions(data.i).astype(float)
+        self.failed = np.asarray(data.c) == 0
+        self.dist = dist
+        self.Z = Z
+
+    def scaled_times(self, q: float) -> np.ndarray:
+        """Every gap on the baseline's time axis."""
+        return self.gap * np.exp(-self.j * np.log1p(q))
+
+    def _outside(self, params: Any) -> bool:
+        return bool(
+            not params[0] > -1
+            or _outside_open_bounds(params[1:], self.dist.bounds)
+        )
+
+    def __call__(self, params: Any, beta: Any) -> Any:
+        """The log-likelihood at ``params = [q, *life]`` and ``beta``."""
+        if self._outside(params):
+            return -np.inf
+        o, r = self.failed, ~self.failed
+        life = params[1:]
+        lp = anp.dot(self.Z, beta)
+        ll = 0.0
+        with np.errstate(all="ignore"):
+            log_scale = self.j * anp.log1p(params[0])
+            y = self.gap * anp.exp(-log_scale)
+            if np.any(o):
+                ll = ll + anp.sum(
+                    self.dist.log_df(y[o], *life)
+                    - log_scale[o]
+                    + lp[o]
+                    + anp.expm1(lp[o]) * self.dist.log_sf(y[o], *life)
+                )
+            if np.any(r):
+                ll = ll + anp.sum(
+                    anp.exp(lp[r]) * self.dist.log_sf(y[r], *life)
+                )
+        return ll if anp.isfinite(ll) else -np.inf
+
+    def value_and_grad(
+        self, terms: Any, params: np.ndarray, beta: np.ndarray
+    ) -> tuple[float, float, np.ndarray] | None:
+        """The log-likelihood, its slope in ``q`` and its slopes in the
+        life's parameters, then ``beta``, from the life's hand-written
+        derivatives ``terms``; ``None`` where they do not reach."""
+        q, life = float(params[0]), params[1:]
+        with np.errstate(all="ignore"):
+            log_scale = self.j * np.log1p(q)
+            y = self.gap * np.exp(-log_scale)
+            if self._outside(params) or not np.all(y > 0):
+                return None
+            lp = self.Z @ beta
+            more = np.expm1(lp)
+            end, end_dt, end_dp = terms.log_end(y, life, self.failed)
+            surv, surv_dt, surv_dp = terms.log_sf(y, life)
+            slope = -self.j / (1.0 + q)
+            ll = float(
+                np.sum(end + self.failed * (lp - log_scale) + more * surv)
+            )
+            d_q = float(
+                np.sum(slope * (y * (end_dt + more * surv_dt) + self.failed))
+            )
+            d_p = [np.sum(a + more * b) for a, b in zip(end_dp, surv_dp)]
+            grad = np.r_[d_p, self.Z.T @ (self.failed + np.exp(lp) * surv)]
+        if not (
+            np.isfinite(ll) and np.isfinite(d_q) and np.all(np.isfinite(grad))
+        ):
+            return None
+        return ll, d_q, grad
+
+
+class ProportionalReducedIntensityLikelihood:
+    """The ARI log-likelihood with each item's reduced intensity
+    multiplied by ``exp(beta'Z)``: a row contributes ``-exp(beta'Z)
+    (Lambda_0(x) - Lambda_0(x_prev) - R (x - x_prev))``, with ``R`` the
+    reduction in force before it, and a failure ``log(lambda_0(x) - R) +
+    beta'Z`` too.
+
+    ``inf`` stands for no likelihood: where the reduced intensity would be
+    0 or less at a failure, or below 0 at the end of an item's
+    observation. A baseline here rises or falls all the way, so a gap whose
+    intensity is not negative at its end has none in it that is: where the
+    baseline rises, ``R`` is at most the intensity at the gap's start."""
+
+    def __init__(
+        self, data: Any, baseline: Any, m: int | float, Z: np.ndarray
+    ) -> None:
+        self.x = np.asarray(data.x, dtype=float)
+        prev, self.failed, position, self.in_force = _event_layout(data)
+        self.gap = self.x - prev
+        self.reductions = _Reductions(position, m)
+        # Lambda_0 is 0 where an item starts: left out, since autograd's
+        # second derivative of a power law there is nan (as ``ARI`` has it)
+        self.started = np.flatnonzero(prev != 0)
+        self.prev = prev[self.started]
+        self.baseline = baseline
+        self.Z = Z
+
+    def _supported(self, lam: np.ndarray, active: np.ndarray) -> bool:
+        """Whether the reduced intensity is positive at every failure and
+        not negative at the other rows (past rounding: at ``rho = 1`` it
+        is 0 just after a failure)."""
+        left = lam - active
+        slack = np.where(self.failed, 0.0, 1e-9 * np.abs(lam))
+        return bool(
+            np.all(left[self.failed] > 0)
+            and np.all((left + slack)[~self.failed] >= 0)
+        )
+
+    def __call__(self, params: Any, beta: Any) -> Any:
+        """The log-likelihood at ``params = [rho, *baseline]`` and
+        ``beta``."""
+        rho, base = params[0], params[1:]
+        with np.errstate(all="ignore"):
+            lam = self.baseline.iif(self.x[self.failed], *base)
+            R = self.reductions(lam, rho)
+            acting = self.in_force >= 0
+            active = (
+                anp.where(acting, R[self.in_force], 0.0)
+                if np.any(acting)
+                else np.zeros(self.x.size)
+            )
+            at_ends = self.baseline.iif(self.x, *getval(params)[1:])
+            if not self._supported(
+                np.asarray(at_ends, dtype=float),
+                np.asarray(getval(active), dtype=float),
+            ):
+                return -np.inf
+            factor = anp.exp(anp.dot(self.Z, beta))
+            ends = self.baseline.cif(self.x, *base) - active * self.gap
+            return (
+                anp.sum(anp.log(lam - active[self.failed]))
+                + anp.sum(anp.dot(self.Z[self.failed], beta))
+                - anp.sum(factor * ends)
+                + anp.sum(
+                    factor[self.started] * self.baseline.cif(self.prev, *base)
+                )
+            )
+
+    def value_and_grad(
+        self, terms: Any, params: np.ndarray, beta: np.ndarray
+    ) -> tuple[float, float, np.ndarray] | None:
+        """The log-likelihood, its slope in ``rho`` and its slopes in the
+        baseline's parameters, then ``beta``, from the baseline's
+        hand-written derivatives ``terms``; ``None`` where there is no
+        likelihood or they are not finite. The reductions are linear in
+        the intensities at the failures, as in ``ARI``'s own."""
+        rho, base = float(params[0]), params[1:]
+        failed, acting = self.failed, self.in_force >= 0
+        with np.errstate(all="ignore"):
+            at_ends, ends_dp = terms.iif(self.x, base)
+            lam, lam_dp = at_ends[failed], [d[failed] for d in ends_dp]
+            R = self.reductions.apply(lam, rho, 0)
+            active = np.where(acting, R[self.in_force], 0.0)
+            if not self._supported(at_ends, active):
+                return None
+            factor = np.exp(self.Z @ beta)
+            left = lam - active[failed]
+            cif, cif_dp = terms.cif(self.x, base)
+            before, before_dp = terms.cif(self.prev, base)
+            grown = cif - active * self.gap
+            grown[self.started] -= before
+            ll = float(
+                np.sum(np.log(left))
+                + np.sum(self.Z[failed] @ beta)
+                - np.dot(factor, grown)
+            )
+            # d ll / d active, then d ll / d R
+            d_active = factor * self.gap
+            d_active[failed] -= 1.0 / left
+            d_R = np.bincount(
+                self.in_force[acting],
+                weights=d_active[acting],
+                minlength=lam.size,
+            )
+            d_rho = float(np.dot(d_R, self.reductions.apply(lam, rho, 1)))
+            d_lam = 1.0 / left + self.reductions.transpose(d_R, rho, 0)
+            weight = factor[self.started]
+            d_p = [
+                np.dot(d_lam, dl) - np.dot(factor, dx) + np.dot(weight, db)
+                for dl, dx, db in zip(lam_dp, cif_dp, before_dp)
+            ]
+            grad = np.r_[d_p, self.Z.T @ (failed - factor * grown)]
+        if not (
+            np.isfinite(ll)
+            and np.isfinite(d_rho)
+            and np.all(np.isfinite(grad))
+        ):
+            return None
+        return ll, d_rho, grad
+
+
 class ProportionalLife:
     """The life ``dist`` with each row's hazard multiplied by
     ``exp(beta'Z)``, as ``RenewalFitMixin``'s search reads a lifetime: its
@@ -238,15 +494,17 @@ class ProportionalLife:
 class RenewalRegressionModel(RenewalModel):
     """
     A fitted imperfect-repair model with covariates: the model
-    ``ProportionalIntensityRenewal`` and ``ProportionalIntensityARA``
+    ``ProportionalIntensityRenewal``, ``ProportionalIntensityARA``,
+    ``ProportionalIntensityARI`` and ``ProportionalIntensityG1Renewal``
     return.
 
     It is a :class:`~surpyval.recurrent.RenewalModel` whose intensity is
     multiplied, for each item, by ``exp(beta'Z)`` of its covariates ``Z``.
     ``model`` is the baseline lifetime distribution (that of an item with
-    ``Z = 0``), ``restoration`` (``q`` or ``rho``) the repair, the same for
-    every item, and ``coeffs`` the coefficients ``beta``: one more unit of
-    a covariate multiplies the intensity by ``exp(coefficient)``.
+    ``Z = 0``; for ARI its baseline intensity), ``restoration`` (``q`` or
+    ``rho``) the repair, the same for every item, and ``coeffs`` the
+    coefficients ``beta``: one more unit of a covariate multiplies the
+    intensity by ``exp(coefficient)``.
     ``params`` holds them all, in the order of ``parameter_names``. A
     coefficient the data cannot determine is ``nan`` and listed in
     :attr:`aliased`.
@@ -314,10 +572,12 @@ class RenewalRegressionModel(RenewalModel):
         return _FITTERS[self._family()]
 
     def _options(self) -> dict:
-        """The fit's discrete option: the Kijima type or the memory."""
-        if self._family() == "GeneralizedRenewal":
+        """The fit's discrete option: the Kijima type or the memory (the
+        G1 process has none)."""
+        family = self._family()
+        if family == "GeneralizedRenewal":
             return {"kijima": self.kijima_type}
-        return {"m": self.m}
+        return {} if family == "GeneralizedOneRenewal" else {"m": self.m}
 
     def _coefficient_names(self) -> list[str]:
         return coefficient_names(
@@ -404,11 +664,12 @@ class RenewalRegressionModel(RenewalModel):
         values[aliased] = 0.0
         self._check_with_params(values)
         values[aliased] = np.nan
-        out = self._regression_fitter().from_params(
+        fitter = self._regression_fitter()
+        out = fitter.from_params(
             values[1:k],
             values[k:],
             float(values[0]),
-            dist=self.model.dist,
+            **{fitter._life_argument: self.model.dist},
             **self._options(),
         )
         out.feature_names = self.feature_names
@@ -576,7 +837,7 @@ class RenewalRegressionModel(RenewalModel):
         multiplied by it, and the same repair."""
         dist = self.model.dist
         params = np.asarray(self.model.params, dtype=float)
-        entry = origin_entry(PROPORTIONAL_HAZARD, dist)
+        entry = baseline_origin(dist)
         if entry is not None:
             # (a Weibull's hazard times a constant is a Weibull's)
             life = dist.from_params(
@@ -941,6 +1202,8 @@ class ProportionalRenewalFitter(
     _base: Any
     _restoration: tuple
     _fit_from_recurrent_data: Callable
+    #: The name of ``fit``'s argument for the baseline
+    _life_argument = "dist"
 
     def _judge_maximum(
         self, data: Any, dist: Any, neg_ll: Callable, params: Any, *args: Any
@@ -989,10 +1252,7 @@ class ProportionalRenewalFitter(
             )
 
         negll_func.virtual_ages = plain.virtual_ages  # type: ignore
-        # Each coefficient searched in its own covariate's units
-        negll_func.search_floor = coefficient_floor(  # type: ignore
-            k + Z.shape[1], [(k + j, j) for j in range(Z.shape[1])], Z
-        )
+        negll_func.search_floor = self._search_floor(k, Z)  # type: ignore
         terms = lifetime_derivatives(dist)
         if terms is not None:
 
@@ -1005,6 +1265,14 @@ class ProportionalRenewalFitter(
 
             negll_func.value_and_grad = value_and_grad  # type: ignore
         return negll_func
+
+    @staticmethod
+    def _search_floor(k: int, Z: np.ndarray) -> np.ndarray:
+        """The search's units: 1 for the first ``k`` parameters, and each
+        coefficient's own covariate's."""
+        return coefficient_floor(
+            k + Z.shape[1], [(k + j, j) for j in range(Z.shape[1])], Z
+        )
 
     def _built_neg_ll(self, data: Any, dist: Any, options: dict) -> Callable:
         """The likelihood of the data as given, as the model keeps it."""
@@ -1024,7 +1292,9 @@ class ProportionalRenewalFitter(
         columns."""
         with collect_aliased():
             return self._fit_from_recurrent_data(
-                data, dist=model.model.dist, **model._options()
+                data,
+                **{self._life_argument: model.model.dist},
+                **model._options(),
             )
 
     def _user_init(
@@ -1048,21 +1318,36 @@ class ProportionalRenewalFitter(
         first = len(names) - n_columns
         return values[np.r_[np.arange(first), first + kept]]
 
+    def _check_baseline(self, dist: Any) -> None:
+        """Refuse a baseline the model does not take."""
+        validate_lifetime_dist(dist, type(self).__name__)
+
+    def _check_times(self, data: Any, dist: Any) -> None:
+        """Refuse times (from each item's entry) the baseline has no
+        likelihood for."""
+        validate_renewal_times(data, dist, type(self).__name__)
+
+    def _warn_unidentified(self, dist: Any) -> None:
+        """Warn of a baseline that does not identify the repair."""
+        self._warn_if_memoryless(
+            dist, self._restoration[0], "ProportionalIntensityHPP"
+        )
+
     def _fit_regression(
         self, data: Any, dist: Any, init: ArrayLike | None, **options: Any
     ) -> RenewalRegressionModel:
         name = type(self).__name__
-        validate_lifetime_dist(dist, name)
+        self._check_baseline(dist)
         validate_renewal_censoring(data.c, name)
         reject_gapped_observation(data, name)
         data = measure_from_entry(data, name)
-        validate_renewal_times(data, dist, name)
+        self._check_times(data, dist)
 
         label, bounds, starts, renewal = self._restoration
         Z = np.asarray(data.Z, dtype=float)
         feature_names = fit_columns()
         # A constant column is the baseline's scale, where it has one
-        scaled = origin_entry(PROPORTIONAL_HAZARD, dist) is not None
+        scaled = baseline_origin(dist) is not None
         aliased = alias_covariates(Z, intercept=scaled)
         estimated = np.setdiff1d(np.arange(Z.shape[1]), aliased)
         life_names = [label, *dist.parameter_names]
@@ -1115,7 +1400,7 @@ class ProportionalRenewalFitter(
                 centring, params, neg_ll, raw, estimated, separated
             )
         coeffs = expand(params[k:], estimated, Z.shape[1])
-        self._warn_if_memoryless(dist, label, "ProportionalIntensityHPP")
+        self._warn_unidentified(dist)
         out = RenewalRegressionModel(
             self._plain_model(
                 dist.from_params([float(p) for p in params[1:k]]),
@@ -1609,6 +1894,440 @@ class ProportionalIntensityARA(ProportionalRenewalFitter):
         return RenewalRegressionModel(plain, checked_coefficients(coeffs))
 
 
+@singleton_fitter
+class ProportionalIntensityARI(ProportionalRenewalFitter):
+    """
+    The arithmetic reduction of intensity (ARI) imperfect-repair model
+    with covariates: :class:`~surpyval.recurrent.ARI` with each item's
+    intensity multiplied by its covariates.
+
+    Given its history, an item's intensity at time ``t``, after ``n``
+    failures at ``T_1, ..., T_n``, is
+
+    .. math::
+        \\lambda(t \\mid Z) = e^{\\beta' Z} \\Big[\\lambda_0(t) - \\rho
+        \\sum_{j=0}^{\\min(m, n) - 1} (1 - \\rho)^j
+        \\lambda_0(T_{n-j})\\Big]
+
+    with ``lambda_0`` the baseline intensity, ``baseline``, and ``Z`` its
+    covariates. One more unit of a covariate multiplies the intensity of an
+    item with the same failure times by ``exp(coefficient)``. The repair
+    efficiency ``rho`` is the same for every item: 0 is minimal repair (a
+    proportional-intensity Poisson process, ``ProportionalIntensityNHPP``)
+    and 1 the most an ARI repair can do, which is not a renewal process.
+
+    The factor multiplies the whole reduced intensity. Multiplying only the
+    baseline is the same model: each reduction is a sum of the item's own
+    past intensities, which carry the same factor, so it comes out of the
+    bracket.
+
+    The covariates are fixed for each item (with one that changed, the two
+    readings above would differ). A model whose covariates change during an
+    item's history is not offered: use ``ProportionalIntensityNHPP.fit_tvc``
+    (minimal repair) or ``AndersenGill``.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent import ProportionalIntensityARI
+    >>> x = [12, 25, 41, 60, 18, 33, 47, 60,
+    ...      8, 15, 21, 30, 38, 49, 60, 5, 14, 24, 31, 43, 52, 60]
+    >>> i = [1] * 4 + [2] * 4 + [3] * 7 + [4] * 7
+    >>> c = [0, 0, 0, 1] * 2 + [0, 0, 0, 0, 0, 0, 1] * 2
+    >>> Z = [0] * 8 + [1] * 14
+    >>> model = ProportionalIntensityARI.fit(x, Z, i, c, m=2)
+    >>> model.parameter_names
+    ['rho', 'alpha', 'beta', 'coef_0']
+    """
+
+    _base: Any = ARI
+    # (Minimal repair has a likelihood whatever the baseline: a start next
+    # to it, so that one start always does.)
+    _restoration = ("rho", (0, 1), (0.001, 0.1, 0.5, 0.9), None)
+    _life_argument = "baseline"
+
+    def _check_baseline(self, dist: Any) -> None:
+        name = type(self).__name__
+        validate_intensity_model(dist, name)
+        if type(dist) not in _INTENSITY_ORIGINS:
+            raise ValueError(
+                "{}'s baseline must be CrowAMSAA, Duane, CoxLewis or HPP; "
+                "got {}. Use one of these, or ARI without covariates.".format(
+                    name, getattr(dist, "name", repr(dist))
+                )
+            )
+
+    def _check_times(self, data: Any, dist: Any) -> None:
+        validate_nhpp_data(data, dist)
+
+    def _warn_unidentified(self, dist: Any) -> None:
+        """Nothing to warn of: a constant baseline is reduced too."""
+
+    def _plain_model(
+        self, life: Any, restoration: float, **options: Any
+    ) -> RenewalModel:
+        return self._base._make_model(
+            life.dist, life.params, restoration, options["m"]
+        )
+
+    @staticmethod
+    def _initial_dist_params(data: Any, dist: Any) -> np.ndarray:
+        """The baseline's own fit (minimal repair), without the
+        covariates."""
+        return ProportionalIntensityNHPP._baseline_start(data, dist)
+
+    def create_negll_func(
+        self, data: Any, dist: Any, Z: np.ndarray, **options: Any
+    ) -> Callable:
+        """The negative log-likelihood of ``[rho, *baseline,
+        *coefficients]`` for the rows' covariates ``Z``."""
+        k = 1 + len(dist.parameter_names)
+        likelihood = ProportionalReducedIntensityLikelihood(
+            data, dist, options["m"], Z
+        )
+
+        def negll_func(params: np.ndarray) -> float:
+            return -likelihood(params[:k], params[k:])
+
+        floor = self._search_floor(k, Z)
+        # (Every baseline it takes has them.)
+        terms: Any = intensity_derivatives(dist)
+        if hasattr(terms, "search_floor"):
+            floor[1:k] = terms.search_floor(likelihood.x)
+        negll_func.search_floor = floor  # type: ignore
+
+        def value_and_grad(params: np.ndarray) -> tuple:
+            found = likelihood.value_and_grad(terms, params[:k], params[k:])
+            return negated(found, negll_func, params)
+
+        negll_func.value_and_grad = value_and_grad  # type: ignore
+        return negll_func
+
+    @refuses_unmodelled_data
+    def _fit_from_recurrent_data(
+        self,
+        data: Any,
+        baseline: Any = CrowAMSAA,
+        m: int | float = 1,
+        init: ArrayLike | None = None,
+    ) -> RenewalRegressionModel:
+        """:meth:`fit` on a prepared ``EventHistoryData`` with
+        covariates."""
+        validate_memory(m)
+        return self._fit_regression(data, baseline, init, m=m)
+
+    @ambiguous_item_ids("a regression's fit(x, Z, c, n)")
+    @dataframe_covariates
+    @takes_unit
+    @accepts_recurrent_surpyval_data
+    @accepts_event_history_data
+    def fit(
+        self,
+        x: ArrayLike,
+        Z: ArrayLike,
+        i: ArrayLike | None = None,
+        c: ArrayLike | None = None,
+        n: ArrayLike | None = None,
+        tl: ArrayLike | None = None,
+        baseline: Any = CrowAMSAA,
+        m: int | float = 1,
+        init: ArrayLike | None = None,
+    ) -> RenewalRegressionModel:
+        """
+        Fit the ARI model with covariates by maximum likelihood.
+
+        Parameters
+        ----------
+
+        x, Z, i, c, n, tl
+            The data, as for ``ProportionalIntensityRenewal.fit``: event
+            times pooled over items, a covariate row for each (the same on
+            every row of an item), the items, 1 for the end of an item's
+            observation, and delayed entry (as new at entry).
+        baseline : object, optional
+            The baseline intensity, that of an item with ``Z = 0`` before
+            its first failure: ``CrowAMSAA`` (the default), ``Duane``,
+            ``CoxLewis`` or ``HPP``.
+        m : int or float, optional
+            Memory of the ARI model; a positive integer or ``numpy.inf``.
+            Default is 1.
+        init : list, optional
+            Initial parameters ``[rho, *baseline parameters,
+            *coefficients]``.
+
+        Returns
+        -------
+
+        RenewalRegressionModel
+            The fitted model.
+
+        Notes
+        -----
+        An intensity cannot be negative. With a baseline that falls with
+        time, a reduction can take more off than is left of it later on;
+        parameters at which that happens while an item is observed, up to
+        the end of its observation, have no likelihood here.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import ProportionalIntensityARI, CoxLewis
+        >>> x = [12, 25, 41, 60, 18, 33, 47, 60,
+        ...      8, 15, 21, 30, 38, 49, 60, 5, 14, 24, 31, 43, 52, 60]
+        >>> i = [1] * 4 + [2] * 4 + [3] * 7 + [4] * 7
+        >>> c = [0, 0, 0, 1] * 2 + [0, 0, 0, 0, 0, 0, 1] * 2
+        >>> Z = [0] * 8 + [1] * 14
+        >>> model = ProportionalIntensityARI.fit(
+        ...     x, Z, i, c, baseline=CoxLewis)
+        """
+        # Before the data, as ``ARI.fit`` does
+        self._check_baseline(baseline)
+        data = handle_xicn(x, i, c, n, tl=tl, Z=Z)
+        return self._fit_from_recurrent_data(data, baseline, m, init)
+
+    @takes_unit
+    def from_params(
+        self,
+        baseline_params: ArrayLike,
+        coeffs: ArrayLike,
+        rho: float,
+        m: int | float = 1,
+        baseline: Any = CrowAMSAA,
+    ) -> RenewalRegressionModel:
+        """
+        Build the model from given parameters, for simulation and
+        prediction.
+
+        Parameters
+        ----------
+
+        baseline_params : list
+            The baseline intensity's parameters.
+        coeffs : list
+            The covariates' coefficients.
+        rho : float
+            The repair efficiency in ``[0, 1]``.
+        m : int or float, optional
+            Memory of the ARI model; a positive integer or ``numpy.inf``.
+        baseline : object, optional
+            The baseline intensity. Default is ``CrowAMSAA``.
+
+        Returns
+        -------
+
+        RenewalRegressionModel
+            The model.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import ProportionalIntensityARI
+        >>> model = ProportionalIntensityARI.from_params(
+        ...     [10.0, 2.0], [0.7], 0.4, m=2)
+        >>> model.params
+        array([ 0.4, 10. ,  2. ,  0.7])
+        """
+        self._check_baseline(baseline)
+        plain = self._base.from_params(
+            baseline_params, rho, m=m, baseline=baseline
+        )
+        return RenewalRegressionModel(plain, checked_coefficients(coeffs))
+
+
+@singleton_fitter
+class ProportionalIntensityG1Renewal(ProportionalRenewalFitter):
+    """
+    The G1 renewal (geometric) process with covariates:
+    :class:`~surpyval.recurrent.GeneralizedOneRenewal` with a proportional
+    hazard on each time between failures.
+
+    An item's ``j``-th gap (``j = 0, 1, ...`` counts its failures so far)
+    is a lifetime of the baseline ``dist`` stretched by ``(1 + q)**j``. A
+    time ``x`` after its last failure its intensity is
+
+    .. math::
+        \\lambda_j(x \\mid Z) = \\frac{1}{(1 + q)^j}\\,
+        h_0\\!\\left(\\frac{x}{(1 + q)^j}\\right) e^{\\beta' Z}
+
+    with ``h_0`` the hazard of ``dist`` and ``Z`` the item's covariates.
+
+    What a coefficient means: of two items with the same number of failures
+    so far and the same time since the last one, the item with one more
+    unit of the covariate has ``exp(coefficient)`` times the hazard. It is
+    a hazard ratio for the gap under way. It is not the ratio of the items'
+    expected numbers of failures, nor of their times between failures. With
+    a Weibull baseline of shape ``k`` the covariate multiplies every gap by
+    ``exp(-coefficient / k)``, so the expected number of failures by time
+    ``t`` is that of the baseline item by ``t exp(coefficient / k)``.
+
+    The trend ``q`` is the same for every item: a positive ``q`` is
+    improvement, a negative one deterioration, and ``q = 0`` a renewal
+    process, the proportional hazards regression of the times between
+    failures (``PH(dist)``), which ``repair_test()`` tests. G1 has no
+    minimal repair.
+
+    The covariates are fixed for each item. A model whose covariates change
+    during an item's history is not offered: use
+    ``ProportionalIntensityNHPP.fit_tvc`` or ``AndersenGill``.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent import ProportionalIntensityG1Renewal
+    >>> x = [12, 25, 41, 60, 18, 33, 47, 60,
+    ...      8, 15, 21, 30, 38, 49, 60, 5, 14, 24, 31, 43, 52, 60]
+    >>> i = [1] * 4 + [2] * 4 + [3] * 7 + [4] * 7
+    >>> c = [0, 0, 0, 1] * 2 + [0, 0, 0, 0, 0, 0, 1] * 2
+    >>> Z = [0] * 8 + [1] * 14
+    >>> model = ProportionalIntensityG1Renewal.fit(x, Z, i, c)
+    >>> model.parameter_names
+    ['q', 'alpha', 'beta', 'coef_0']
+    """
+
+    _base: Any = GeneralizedOneRenewal
+    _restoration = ("q", (-1, None), (0.0001, 1.0, 2.0), 0.0001)
+
+    def _check_baseline(self, dist: Any) -> None:
+        super()._check_baseline(dist)
+        self._base._check_dist_eligible(dist)
+
+    def _check_times(self, data: Any, dist: Any) -> None:
+        validate_renewal_times(
+            data, dist, type(self).__name__, every_gap_from_new=True
+        )
+
+    def _warn_unidentified(self, dist: Any) -> None:
+        """Nothing to warn of: an Exponential gap is stretched too."""
+
+    def create_negll_func(
+        self, data: Any, dist: Any, Z: np.ndarray, **options: Any
+    ) -> Callable:
+        """The negative log-likelihood of ``[q, *life, *coefficients]``
+        for the rows' covariates ``Z``."""
+        k = 1 + len(dist.parameter_names)
+        likelihood = ProportionalGapLikelihood(data, dist, Z)
+
+        def negll_func(params: np.ndarray) -> float:
+            return -likelihood(params[:k], params[k:])
+
+        # The times whose proportional hazards likelihood this is at a
+        # given q (``RenewalFitMixin._life_data``)
+        negll_func.scaled_times = likelihood.scaled_times  # type: ignore
+        negll_func.search_floor = self._search_floor(k, Z)  # type: ignore
+        terms = lifetime_derivatives(dist)
+        if terms is not None:
+
+            def value_and_grad(params: np.ndarray) -> tuple:
+                found = likelihood.value_and_grad(
+                    terms, params[:k], params[k:]
+                )
+                return negated(found, negll_func, params)
+
+            negll_func.value_and_grad = value_and_grad  # type: ignore
+        return negll_func
+
+    @refuses_unmodelled_data
+    def _fit_from_recurrent_data(
+        self,
+        data: Any,
+        dist: Any = Weibull,
+        init: ArrayLike | None = None,
+    ) -> RenewalRegressionModel:
+        """:meth:`fit` on a prepared ``EventHistoryData`` with
+        covariates."""
+        return self._fit_regression(data, dist, init)
+
+    @ambiguous_item_ids("a regression's fit(x, Z, c, n)")
+    @dataframe_covariates
+    @takes_unit
+    @accepts_recurrent_surpyval_data
+    @accepts_event_history_data
+    def fit(
+        self,
+        x: ArrayLike,
+        Z: ArrayLike,
+        i: ArrayLike | None = None,
+        c: ArrayLike | None = None,
+        n: ArrayLike | None = None,
+        tl: ArrayLike | None = None,
+        dist: Any = Weibull,
+        init: ArrayLike | None = None,
+    ) -> RenewalRegressionModel:
+        """
+        Fit the G1 renewal process with covariates by maximum likelihood.
+
+        Parameters
+        ----------
+
+        x, Z, i, c, n, tl
+            The data, as for ``ProportionalIntensityRenewal.fit``: event
+            times pooled over items, a covariate row for each (the same on
+            every row of an item), the items, 1 for the end of an item's
+            observation, and delayed entry (as new at entry).
+        dist : object, optional
+            The baseline lifetime distribution, that of the first gap of an
+            item with ``Z = 0``: one of times of at least 0. Default is
+            Weibull.
+        init : list, optional
+            Initial parameters ``[q, *dist parameters, *coefficients]``.
+
+        Returns
+        -------
+
+        RenewalRegressionModel
+            The fitted model.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import ProportionalIntensityG1Renewal
+        >>> x = [12, 25, 41, 60, 18, 33, 47, 60,
+        ...      8, 15, 21, 30, 38, 49, 60, 5, 14, 24, 31, 43, 52, 60]
+        >>> i = [1] * 4 + [2] * 4 + [3] * 7 + [4] * 7
+        >>> c = [0, 0, 0, 1] * 2 + [0, 0, 0, 0, 0, 0, 1] * 2
+        >>> Z = [0] * 8 + [1] * 14
+        >>> model = ProportionalIntensityG1Renewal.fit(x, Z, i, c)
+        """
+        data = handle_xicn(x, i, c, n, tl=tl, Z=Z)
+        return self._fit_from_recurrent_data(data, dist, init)
+
+    @takes_unit
+    def from_params(
+        self,
+        params: ArrayLike,
+        coeffs: ArrayLike,
+        q: float,
+        dist: Any = Weibull,
+    ) -> RenewalRegressionModel:
+        """
+        Build the model from given parameters, for simulation and
+        prediction.
+
+        Parameters
+        ----------
+
+        params : list
+            The baseline lifetime distribution's parameters.
+        coeffs : list
+            The covariates' coefficients.
+        q : float
+            The restoration factor, above -1.
+        dist : object, optional
+            The baseline lifetime distribution. Default is Weibull.
+
+        Returns
+        -------
+
+        RenewalRegressionModel
+            The model.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import ProportionalIntensityG1Renewal
+        >>> model = ProportionalIntensityG1Renewal.from_params(
+        ...     [10.0, 2.0], [0.7], 0.2)
+        >>> model.params
+        array([ 0.2, 10. ,  2. ,  0.7])
+        """
+        plain = self._base.from_params(params, q, dist=dist)
+        return RenewalRegressionModel(plain, checked_coefficients(coeffs))
+
+
 def checked_coefficients(coeffs: ArrayLike) -> np.ndarray:
     """``coeffs`` as a flat array: at least one, none infinite (``nan``
     is an aliased one)."""
@@ -1617,7 +2336,7 @@ def checked_coefficients(coeffs: ArrayLike) -> np.ndarray:
         raise ValueError(
             "coeffs must be the covariates' coefficients, one finite "
             f"number each; got {coeffs!r}. Without covariates use "
-            "GeneralizedRenewal or ARA."
+            "GeneralizedRenewal, GeneralizedOneRenewal, ARA or ARI."
         )
     return values
 
@@ -1626,4 +2345,6 @@ def checked_coefficients(coeffs: ArrayLike) -> np.ndarray:
 _FITTERS: dict[str, Any] = {
     "GeneralizedRenewal": ProportionalIntensityRenewal,
     "ARA": ProportionalIntensityARA,
+    "ARI": ProportionalIntensityARI,
+    "GeneralizedOneRenewal": ProportionalIntensityG1Renewal,
 }

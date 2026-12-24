@@ -192,6 +192,8 @@ class Plan:
     curve_slack: float = 0.02
     note: str = ""
     xfail: str = ""
+    # The model simulated from, given the fixture's fit (the default).
+    truth: Callable[[Any], Any] | None = None
 
 
 def _censor(t: np.ndarray, t1: np.ndarray, t2: np.ndarray) -> dict:
@@ -1760,6 +1762,28 @@ for _name in (
         curve=_mcf_regression_curve(N_MCF),
         note=_AT_BOUND.format("q = 0, rho = 1"),
     )
+
+
+def _at(params):
+    # The fixture's model at chosen parameters.
+    return lambda model: model.with_params(params)
+
+
+# The ARI and G1 regressions are simulated from a repair chosen well inside
+# its range, not the fixture's (rho = 1), and are held to it.
+for _name, _truth in (
+    ("ProportionalIntensityARI", [0.5, 15.0, 2.0, 0.5]),
+    ("ProportionalIntensityG1Renewal", [0.1, 15.0, 2.0, 0.5]),
+):
+    PLANS[_name] = Plan(
+        _pi_own,
+        42,
+        30,
+        params=lambda model: np.asarray(model.params, dtype=float),
+        curve=_mcf_regression_curve(N_MCF),
+        truth=_at(_truth),
+        note="simulated from a chosen repair inside its range",
+    )
 PLANS["NonParametricCounting"] = Plan(
     _superposed,
     40,
@@ -2451,6 +2475,8 @@ def test_refit(name):
     case, plan = CASE_BY_NAME[name], PLANS[name]
     plan = replace(plan, reps=smoke_reps(plan.reps))
     truth = reg.fitted(case)
+    if plan.truth is not None:
+        truth = plan.truth(truth)
     seed = zlib.crc32(name.encode())
     state = np.random.get_state()
     # The package's samplers draw from the global stream; seed it too.

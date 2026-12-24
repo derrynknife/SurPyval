@@ -117,7 +117,7 @@ Worked classifications:
 | Jelinski-Moranda (a whole number of faults, each found at one rate; one test campaign) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Littlewood-Verrall (exponential gaps with gamma rates that fall on average; one test campaign) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Renewal: GeneralizedRenewal, GeneralizedOneRenewal, ARA, ARI | univariate | recurrent | single | recurrent | none | continuous | parametric |
-| ProportionalIntensityRenewal (Kijima I and II), ProportionalIntensityARA: imperfect repair with covariates fixed for each item | univariate | recurrent | single | recurrent | with | continuous | parametric |
+| ProportionalIntensityRenewal (Kijima I and II), ProportionalIntensityARA, ProportionalIntensityARI, ProportionalIntensityG1Renewal: imperfect repair with covariates fixed for each item | univariate | recurrent | single | recurrent | with | continuous | parametric |
 | ProportionalIntensity HPP/NHPP | univariate | recurrent | single | recurrent | with | continuous | parametric |
 | AndersenGill, PrenticeWilliamsPeterson, WeiLinWeissfeld (robust bounds on the scaled cumulative baseline; simulation of histories from the step baselines for the first two) | univariate | recurrent | single | recurrent | with | continuous | semiparametric |
 | CauseSpecificMCF | univariate | recurrent | competing | recurrent | none | continuous | nonparametric |
@@ -246,7 +246,7 @@ Cells of the axes with nothing built yet, or only part:
 | The joint survival of two lifetimes with no copula chosen, for data beyond right censoring (`Dabrowska` takes right censoring only) | multivariate / single_event / none / nonparametric |
 | Frailty with competing risks beyond one gamma frailty shared by the causes (`CompetingRisksFrailty`): a loading for each cause, correlated frailties, interval-censored rows; frailty in multi-state models | multivariate (clustered) / competing or multi_state / with |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
-| Imperfect repair with covariates beyond a proportional hazard at the virtual age in `GeneralizedRenewal` and `ARA`: `ARI` and `GeneralizedOneRenewal`, covariates on the repair parameter, covariates that change over time | univariate / recurrent / with / parametric |
+| Imperfect repair with covariates on the repair parameter, or covariates that change over time | univariate / recurrent / with / parametric |
 | The mean of recurrent events with a terminal event (`TerminalMCF`, `GhoshLin`, `mcf_diff`): delayed entry and covariates that change over time in the regression, censoring that depends on covariates, a joint test of more than two groups | univariate / recurrent + terminal / nonparametric and semiparametric |
 | Joint models: a combined health index of several readings (built: the several-marker model, each marker its own path and effect, correlated random effects, with or without failure modes); a marker modelled with recurrent events | univariate / with / parametric |
 | An additive hazards, accelerated failure time or shared-frailty regression on a discrete baseline (refused by name; `PH` and `PO` fit one by the probability of each count), and Bayesian, competing-risks and multi-state fits of `PH` and `PO` on one | univariate / single_event / with / discrete |

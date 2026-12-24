@@ -82,7 +82,7 @@ not yet built.
 | Continuous time | Single event | Competing | Without | `ParametricCompetingRisks` | `CompetingRisks` (CIF, with confidence bounds) |
 | Continuous time | Single event | Competing | With | `ParametricCompetingRisksRegression` (a parametric regression per cause) | `FineGray`, `CompetingRisksProportionalHazards` (with standard errors and `summary()`) |
 | Continuous time | Recurrent | Single | Without | `HPP`; NHPP: `CrowAMSAA` (with growth projection), `Duane`, `CoxLewis`; renewal, with each unit's next failure: `GeneralizedRenewal`, `GeneralizedOneRenewal`, `ARA`, `ARI` | `NonParametricCounting` (MCF), `TerminalMCF` (with a terminal event), either compared between two groups by `mcf_diff` |
-| Continuous time | Recurrent | Single | With | `ProportionalIntensityHPP`, `ProportionalIntensityNHPP`; imperfect repair: `ProportionalIntensityRenewal`, `ProportionalIntensityARA` | &mdash; |
+| Continuous time | Recurrent | Single | With | `ProportionalIntensityHPP`, `ProportionalIntensityNHPP`; imperfect repair: `ProportionalIntensityRenewal`, `ProportionalIntensityARA`, `ProportionalIntensityARI`, `ProportionalIntensityG1Renewal` | &mdash; |
 | Continuous time | Recurrent | Competing | Without | `CauseSpecificNHPP` | `CauseSpecificMCF`; counts at inspections: `CauseSpecificPanelCountMCF` |
 | Continuous time | Recurrent | Competing | With | `CauseSpecificProportionalIntensity` (each failure mode its own baseline and coefficients) | &mdash; |
 | Discrete time | Single event | Single | Without | `Bernoulli` (single trial), `Binomial` (`n` trials, or a number per row) | &mdash; |

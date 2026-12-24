@@ -128,7 +128,11 @@ Design decisions made while working on the open issues, with the reason for each
 | `ProportionalIntensityRenewal` (Kijima I and II) and `ProportionalIntensityARA` multiply the hazard at the virtual age by `exp(beta'Z)`; the age and the repair parameter, common to every item, are left alone. The names are new. | proposed | `q = 0` is then the PH regression of the gaps and `q = 1` the proportional-intensity NHPP. | done, to be confirmed |
 | `RenewalRegressionModel.params` is `[q or rho, *life, *coefficients]`. | proposed | As `RenewalModel.params` holds every parameter (`ProportionalIntensityModel` keeps the baseline alone there). | done, to be confirmed |
 | The full refit study fails for the shape of both Kijima models (standardised bias 0.835 and 0.908 against 0.748, 30 replicates) and passes for ARA (0.734). No seed, size or tolerance was changed. | proposed | The truth is `q = 0`, on its edge, where fitting `q` moves the shape: 0.37 over 150 replicates, 0.16 with `q` held. An independent likelihood and search give the same estimates, so it is the estimator's bias, not the search's. | open: keep, more replicates, or a truth with `q` inside |
-| `ARI` and `GeneralizedOneRenewal` take no covariates yet. | proposed | Left out rather than rushed. | gap |
+| `ProportionalIntensityARI` multiplies the whole reduced intensity by `exp(beta'Z)`. | proposed | The same model as multiplying the baseline: the reduction is a sum of the item's own past intensities. | done, to be confirmed |
+| `ProportionalIntensityARI` requires a non-negative reduced intensity at censored ends as well as at failures; plain `ARI` checks at failures only. | proposed | A negative intensity is not a model. | done; plain `ARI` open |
+| `ProportionalIntensityG1Renewal` puts a proportional hazard on each time between failures. | proposed | The same before or after the gap is stretched; `q = 0` is the PH regression of the gaps. | done, to be confirmed |
+| The refit studies of these two simulate from a repair inside its range (`rho = 0.5`, `q = 0.1`, the plan's new `truth`), and pass. | proposed | A truth on the edge biases the other parameters. | done |
+| No covariates on the repair parameter, and none that change over time. | proposed | They need per-item repairs throughout. | gap |
 
 ### Archimedean copulas of three to ten series (24 Dec 2026)
 
