@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### The Bayesian grid where a prior cuts the posterior off (24 Dec 2026, #2235)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where a parameter's own prior has an end (`Uniform`) with mass at it, the grid's last cell ends there, its point in the cell's middle, and the last two points carry an end correction. It needs the cut's place only (`BoundPriors.cuts`), so the grid stays even. | proposed | An even sum counts a whole cell wherever the end falls in it: a predictive `ff` was 0.43% out, and most fits with such an end never reached the grid's accuracy and were refused (163 of 238 random ones; 2 are now). Gauss-Legendre points between the ends would need a grid of another layout for the quantiles and the draws. | done |
+| The grid is refined once at least where such an end has mass at it. | proposed | The points next to the end lie in rows along it, so a quantile there is coarse, and comparing the two grids does not show it: an interval's end was 0.7% out with a stated error of 0.05% of the interval's width. | done |
+| A prior narrower than four of the likelihood's standard deviations sets the grid's scale on its axis. | proposed | Its whole width could fall inside one cell: refused, or `nan` with no warning. | done |
+| Not covered: a uniform prior on a quantity (`prior.on_quantities`), and the renewal fits' own grid. | gap | The cut is a curve there, not a value of a parameter: a small `ff` was up to 0.16% out. | gap |
+
 ### A crossing on the way to a power law (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
@@ -384,6 +393,14 @@ Design decisions made while working on the open issues, with the reason for each
 | Whether there is a gap is read from the peak, between the fit and the law, of the least deviance at each `beta`: above the critical value, it cuts the region in two. The parameter's own profile at the peak then says whether its values are cut too, and crosses the level between there and the estimate. Only where the level allows the law, on a fit with a maximum. The shared search is not changed. | proposed | On 120 random samples (1440 intervals), 1437 are the same to the last bit and the other three had gone over a gap; a scanned profile, by a likelihood written separately, found no other, and no more time was measured. | done |
 | A walk that stopped at the gap itself is left as it was, and gives no warning of the second range. | proposed | A bound that was right stays as it is and gets no new warning; the page says that an interval is one piece. | done |
 | Where the walk of a zero-inflated `ExpoWeibull` goes over a gap, its interval is that of the fit of its lives without the zeros. Not with a life censored from the left, or truncated. | proposed | The likelihood is the zeros' in `f0` times the lives' in the other parameters, so the interval is the same. Of 492 intervals of 41 such fits, 475 stay as they were, to the last bit. | done |
+
+### An offset Exponential on truncated lives: its region from the formula (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio bounds of an `Exponential` with an offset on truncated lives come from its region itself (`distributions/_exponential_region.py`), through the hook the `Uniform` uses (`_lr_closed_form`): every end is an extreme over the offset alone, between the entry times, with the rate at one of its two roots. For `cb`'s functions, quantiles, the mean, the mean residual life and both parameters. | coordinator (that it be exact where it can), proposed (how) | Below every entry time the likelihood does not depend on the offset, and at each it has a kink. The search stopped at either in silence: on 24 random fits 13 to 17 of the 95% intervals on a quantile or the mean were wrong. | done |
+| They are measured from the greatest likelihood, not from the fit, and warn where the level leaves the fit out. | coordinator | A fit can stop in the flat part, 0 to 5 of log-likelihood below. | done |
+| Without truncation, with the offset held, a limited failure population or zero inflation, and for the restricted mean and a window's survival, the searches stay. | proposed | The first are right as they are (140 ends the same); the others are not this formula. | done |
 
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 

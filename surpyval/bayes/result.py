@@ -341,6 +341,7 @@ def fit_target(
                 summary,
                 points=points,
                 flat_names=bound.improper_names,
+                cuts=bound.cuts() if rp is None else None,
             )
     except GridError as e:
         raise ValueError(str(e)) from None

@@ -748,8 +748,10 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
     # them at each point: beside this fit, a verified maximum, a point's
     # log-likelihood is 9e-5 better. The shared search takes anything more
     # than 3e-6 better for a likelihood that has failed, and the bound
-    # raised ("The function value at x=0.0031... is NaN"). The number is
-    # 0.33's, whose search did not ask for such a point (#1964).
+    # raised ("The function value at x=0.0031... is NaN", #1964). The
+    # survival at the bound's own parameters is 0.99281068895 by a two
+    # dimensional trapezoid on 801 x 801 points. (It was 0.9929343196 with
+    # the prediction on 15 fixed points: 1.3e-4 too high there, #2234.)
     truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
     items, _ = simulate(n=18, seed=18, every=60.0, truth=truth)
     model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
@@ -765,7 +767,7 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
             bound="upper",
             method="lr",
         )
-    assert upper == pytest.approx([0.9929343196], rel=1e-8)
+    assert upper == pytest.approx([0.9928106889], rel=1e-8)
 
 
 def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():

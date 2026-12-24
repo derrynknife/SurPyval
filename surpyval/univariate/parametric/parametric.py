@@ -5732,11 +5732,11 @@ class Parametric(
             # The same functions of a limit of the family (a plain model)
             return limit._lr_plain_fns(kind, args)
 
+        own = self._lr_closed_form(kind, args, alpha_ci, bound)
+        if own is not None:
+            return own
         fns: list[Callable[..., Any]]
         if extended is None:
-            own = self._lr_closed_form(kind, args, alpha_ci, bound)
-            if own is not None:
-                return own
             fns = self._lr_plain_fns(kind, args)
             out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
