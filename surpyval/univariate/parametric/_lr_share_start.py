@@ -133,7 +133,7 @@ class ShareStartSearch(EdgeStartSearch):
         self.known.append((best, best_u))
         self.psi_hat = best if not np.isfinite(self.psi_hat) else self.psi_hat
         best = self.settle(-1.0, best)
-        if side_confirmed(self, -1.0, best):
+        if -1.0 not in self.too_large and side_confirmed(self, -1.0, best):
             self.unsettled_sides.discard(-1.0)
         else:
             self.unsettled_sides.add(-1.0)

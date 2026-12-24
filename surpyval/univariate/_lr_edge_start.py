@@ -3,6 +3,8 @@ of its range at the estimate (``EdgeStartSearch``)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
 
@@ -57,6 +59,11 @@ class EdgeStartSearch(PsiBoundSearch):
     elsewhere in the region too.
     """
 
+    def __init__(self, *args: Any) -> None:
+        super().__init__(*args)
+        #: The sides whose bound was too large to settle (``_along_boundary``)
+        self.too_large: set[float] = set()
+
     def run(
         self,
         want_lower: bool,
@@ -99,6 +106,7 @@ class EdgeStartSearch(PsiBoundSearch):
             )
             search.u_hat = start
             bound = search.run(away == 0, away == 1, seeds, trace)[away]
+            self.too_large |= search.too_large
             bound = search._or_at_the_jump(bound, -side, start, self.u_hat)
             found.append((bound, bool(search.unsettled_sides)))
         reached = [bound for bound, _ in found if not np.isnan(bound)]
@@ -163,10 +171,13 @@ class EdgeStartSearch(PsiBoundSearch):
         where the function is so large that its square is past the largest
         double (a ``Normal``'s quantile, on its own scale, with the scale
         run off): Python raises for that, where numpy gives infinity. The
-        answer then stays as the search found it."""
+        answer then stays as the search found it, and is not confirmed
+        (``too_large``): a call that raised must not end in a silent number."""
         try:
             return super()._along_boundary(direction, x)
         except OverflowError:
+            self.too_large.add(direction)
+            self.unsettled_sides.add(direction)
             return None
 
     def _or_at_the_jump(

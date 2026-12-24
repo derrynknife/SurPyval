@@ -760,3 +760,5 @@ def test_issue_2043_a_bound_too_large_to_square_is_kept(search, monkeypatch):
     found.known.append((answer, inside))
     # (out to the boundary, the step before, is still made)
     assert found.settle(-1.0, answer) < answer
+    # and it is said to be in doubt
+    assert found.unsettled_sides == {-1.0}
