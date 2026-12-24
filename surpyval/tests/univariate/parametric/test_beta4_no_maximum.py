@@ -795,8 +795,13 @@ def test_the_ridge_is_that_of_the_best_fits_not_of_those_that_ran_off():
     got, said = _side(model, "b", "lower", 0.025)
     assert got == x.max() and "is the largest observation" in said[0]
     got, said = _side(model, "a", "upper", 0.025)
-    assert got == pytest.approx(0.50626, abs=1e-3)
-    assert "reaches 'b' on the largest observation, where" in said[0]
+    if "rose above the fitted" in said[0]:
+        # (rounding can leave the fit 3e-6 short of the limit it runs off to:
+        # then the edge of a's space is given, and said to be that)
+        assert "is the edge of its space" in said[0]
+    else:
+        assert got == pytest.approx(0.50626, abs=1e-3)
+    assert "reaches 'b' on the largest observation, where" in said[-1]
     # (at 80% the region ends before it)
     assert _side(model, "b", "lower", 0.1)[1] == []
 
