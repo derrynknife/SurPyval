@@ -1375,6 +1375,22 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             value = _LR_LEAST
         return super()._profile_neg_ll(idx, value, *args, **kwargs)
 
+    def _lr_open_at_the_least(self, idx: int) -> bool:
+        """Whether the profile of core parameter ``idx`` is still moving
+        where a double can hold it no smaller (``_lr_off_the_doubles``): its
+        side is open and not the 0 it was held by."""
+        path = _LRPath()
+        nll = self._profile_neg_ll(idx, _LR_LEAST, path=path)
+        if not path.u:
+            return True
+        fixed = self._user_fixed_idx()
+        coords, _ = self._lr_coords()
+        theta = onp.array(self.params, dtype=float)
+        free = [j for j in range(len(theta)) if j != idx and j not in fixed]
+        theta[free] = [coords[j].from_u(v) for j, v in zip(free, path.u[-1])]
+        theta[idx] = 0.5 * _LR_LEAST
+        return self._lr_off_the_doubles(*self._split(theta), nll)
+
     def _lr_minimum_guarded(
         self, idx: int, value: float, u: npt.NDArray | None
     ) -> bool:
@@ -1785,7 +1801,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 share_felt.add(self._lr_key(idx, crit, direction))
                 key = self._lr_key(idx, crit, direction)
                 if onp.isnan(value) or (
-                    value == 0 and key not in self.__dict__.get("_lr_open", {})
+                    value == 0
+                    and key not in self.__dict__.get("_lr_open", {})
+                    and self._lr_open_at_the_least(idx)
                 ):
                     value = self._open_side(idx, crit, direction)
                 if key in self.__dict__.get("_lr_open", {}):

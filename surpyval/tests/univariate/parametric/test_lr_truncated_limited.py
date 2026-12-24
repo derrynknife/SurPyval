@@ -412,3 +412,36 @@ def test_a_likelihood_past_the_doubles_stops_no_search(
     monkeypatch.setattr(problem, "_neg_ll_at", lambda *_: next(values))
     core = np.array([1e-305, 0.5])
     assert searches._lr_off_the_doubles(core, 0.0, 0.9, 0.0, there) is lost
+
+
+def test_no_walk_through_the_rounding_below_the_smallest_alpha(monkeypatch):
+    # Below an alpha of 1e-300 the profile was rounding, and the walk went
+    # through every crossing in it: 170,000 likelihoods for this one side
+    x, c, entry = _pareto_tailed(41120)
+    model = quietly(surv.Weibull.fit, x, c=c, tl=entry, lfp=True)
+    calls = []
+    log_likelihood = type(model.dist)._neg_ll_func
+
+    def counted(self, *args, **kwargs):
+        calls.append(1)
+        return log_likelihood(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(model.dist), "_neg_ll_func", counted)
+    with pytest.warns(RuntimeWarning, match="has no lower end"):
+        lower = model.param_cb(
+            "alpha", alpha_ci=0.1, bound="lower", method="lr"
+        )
+    assert lower == 0.0
+    assert 0 < len(calls) < 20_000  # 4,354
+
+
+def test_an_alpha_of_zero_that_is_the_end_is_not_warned_of():
+    # (what a LogLogistic's likelihood gains on the way to 0 dies out)
+    x, c, entry = _pareto_tailed(41111)
+    model = quietly(surv.LogLogistic.fit, x, c=c, tl=entry, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower = model.param_cb(
+            "alpha", alpha_ci=0.1, bound="lower", method="lr"
+        )
+    assert lower == 0.0
