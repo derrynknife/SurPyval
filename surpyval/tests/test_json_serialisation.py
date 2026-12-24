@@ -360,6 +360,24 @@ def _copula_with_km_margin():
     )
 
 
+def _copula_regression():
+    from surpyval import WeibullAFT, WeibullPH
+    from surpyval.multivariate import CopulaRegression, Frank
+
+    rng = np.random.default_rng(1)
+    Z = rng.normal(size=(60, 1))
+    group = np.repeat([0.0, 1.0], 30)
+    shared = rng.exponential(size=60)
+    x = [10.0, 20.0] * np.sqrt(shared[:, None] + rng.exponential(size=(60, 2)))
+    return CopulaRegression.fit(
+        x,
+        Z=[Z, np.column_stack([Z, group])],
+        copula=Frank,
+        margins=[WeibullPH, WeibullAFT],
+        Z_dependence=group,
+    )
+
+
 def _accelerated_life():
     rng = np.random.default_rng(7)
     xs, Zs = [], []
@@ -707,6 +725,7 @@ def _build(name):
         ),
         "destructive": _destructive,
         "copula": _copula_with_km_margin,
+        "copula_regression": _copula_regression,
         "bivariate_non_parametric": _dabrowska,
         "survival_tree": _tree,
         "random_survival_forest": _forest,
@@ -869,6 +888,7 @@ CASES = [
     "gamma_process",
     "destructive",
     "copula",
+    "copula_regression",
     "bivariate_non_parametric",
     "survival_tree",
     "random_survival_forest",

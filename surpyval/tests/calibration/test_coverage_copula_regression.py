@@ -32,7 +32,12 @@ from surpyval.tests.calibration._montecarlo import (
 #: the release run (.github/calibration_plan.py).
 MODULES = (
     "surpyval/multivariate/parametric/copula/",
+    "surpyval/univariate/regression/_fit_skeleton.py",
+    "surpyval/univariate/regression/_penalised_fit.py",
+    "surpyval/univariate/regression/_regression_fitter.py",
     "surpyval/univariate/regression/proportional_hazards/",
+    "surpyval/univariate/regression/regression_data.py",
+    "surpyval/univariate/regression/tvc_fit.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
 
