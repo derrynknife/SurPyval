@@ -8,6 +8,7 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
@@ -185,6 +186,24 @@ def _offset_is_out_of_sight(x: npt.ArrayLike, gamma: float) -> bool:
     width = float(np.max(seen) - np.min(seen))
     distance = float(np.min(seen)) - float(gamma)
     return width > 0 and bool(np.spacing(abs(distance)) > 1e-3 * width)
+
+
+def _running_off(
+    results: dict, x: npt.ArrayLike, free_offset: bool
+) -> tuple[list, list]:
+    """The parameters that a fit's search found running off, and those it
+    found on their way to 0, taken out of its ``results``. An offset that
+    was free (``free_offset``) and ended out of sight of the values ``x``
+    ran off too, where the search names no other."""
+    falling = results.pop("_falling_to_0", [])
+    runaway = results.pop("_runaway", []) or falling
+    if (
+        free_offset
+        and not runaway
+        and _offset_is_out_of_sight(x, results["gamma"])
+    ):
+        runaway = ["gamma"]
+    return runaway, falling
 
 
 class OptimisedFitMixin(FitInputsMixin):
@@ -1001,19 +1020,19 @@ turnbull_estimator, hr
             warning = None
             unverified = False
             maximum = "no finite maximum"
+        # So does one that ran a parameter to where the likelihood is
+        # level in it, at a limit of the family (#2043).
+        if results.pop("_placed", False) and maximum != "no finite maximum":
+            self._warn_of_level(results, fixed or {})
+            warning = None
+            unverified = False
+            maximum = "no finite maximum"
         # And any search that found a parameter running off (``mle``,
         # #584), where the family has not said so in its own words above.
         # Or that ended, verified, with one on its way to 0 (#2098).
-        falling = results.pop("_falling_to_0", [])
-        runaway = results.pop("_runaway", []) or falling
-        if (
-            how == "MLE"
-            and offset
-            and not fixed
-            and not runaway
-            and _offset_is_out_of_sight(surv_data.x, results["gamma"])
-        ):
-            runaway = ["gamma"]
+        runaway, falling = _running_off(
+            results, surv_data.x, how == "MLE" and bool(offset) and not fixed
+        )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
         if runaway and maximum != "no finite maximum":
@@ -1177,6 +1196,18 @@ turnbull_estimator, hr
             model.fitting_info = alt_info
             return alt
         return results
+
+    def _off_level(
+        self, params: npt.NDArray, n: float, held: Sequence[int]
+    ) -> npt.NDArray | None:
+        """``params`` moved to where the likelihood of ``n`` units still
+        depends on each of them, or ``None`` where it does: next to a
+        limit of the family it can be level in one (a GeneralizedF's P
+        next to 0). None of the positions ``held`` is moved."""
+        return None
+
+    def _warn_of_level(self, results: dict, fixed: dict) -> None:
+        """Say that a fit was moved by ``_off_level``."""
 
     def _warn_if_at_limit(
         self,

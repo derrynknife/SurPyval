@@ -599,10 +599,19 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             return []
         fits = []
         with ignoring_warnings(), quiet_maximum_warnings():
+            end = float(x.max())
             for fixed in (
-                {"beta": 1.0, "a": 0.0, "b": float(x.max())},
+                {"beta": 1.0, "a": 0.0, "b": end},
                 {"beta": 1.0, "a": 0.0},
             ):
+                if "b" in fixed and not onp.isfinite(
+                    Beta4._neg_ll_func(data, 1.0, 1.0, 0.0, end, 0.0, 0.0, 1.0)
+                ):
+                    # The likelihood is 0 with the end there, whatever the
+                    # shape, as where the largest time is censored: every
+                    # one of the fitter's searches ran, for seconds, to no
+                    # fit
+                    continue
                 try:
                     fit = Beta4._fit_from_surpyval_data(data, fixed=fixed)
                 except (ValueError, ArithmeticError):
