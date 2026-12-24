@@ -333,8 +333,10 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # (left- or interval-censored rows): its ``"joint"`` entry holds the
 # covariance over every cause's parameters and the joint likelihood, which
 # a reader of schema 7 would silently drop, bounding the incidences
-# without the terms between causes. Every other document keeps the schema
-# it had.
+# without the terms between causes. And by a regression fitted with a group
+# penalty (a ``"penalty"`` with ``"groups"``): a reader of schema 7 would
+# drop the groups and report the penalty as an elastic net's on each
+# column. Every other document keeps the schema it had.
 SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
@@ -876,7 +878,7 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
     if _SCHEMA_JOINT_REGRESSION in stamped_versions or any(
-        _is_joint_regression(d) for d in dicts
+        _is_joint_regression(d) or _has_grouped_penalty(d) for d in dicts
     ):
         return _SCHEMA_JOINT_REGRESSION
     if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
@@ -923,6 +925,13 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
         )
         else _SCHEMA_WITHOUT_NON_FINITE
     )
+
+
+def _has_grouped_penalty(d: dict) -> bool:
+    """Whether ``d`` is a regression fitted with ``penalty_groups`` (which a
+    v0.35 reader would drop, reading a penalty on each column): schema 8."""
+    penalty = d.get("penalty")
+    return isinstance(penalty, dict) and "groups" in penalty
 
 
 def _is_hidden_panel(d: dict) -> bool:
