@@ -25,6 +25,7 @@ from surpyval.utils.validation import check_option
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
 from .fitters import offset_step
+from .fitters._truncated_maximum import windows_decide
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -704,7 +705,12 @@ class FitInputsMixin:
         # parameters. It is also how several distributions seed
         # themselves, and that internal call does not carry the caller's
         # ``fixed``, so checking it would reject well posed fits.
-        if how != "MPP":
+        # So are truncated data whose rows and windows say, better than the
+        # count, whether there is a maximum.
+        if how != "MPP" and not (
+            how == "MLE"
+            and windows_decide(self, surv_data, offset, lfp, zi, fixed)
+        ):
             self._check_identifiable(surv_data, offset, lfp, zi, fixed)
         if how == "MLE":
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)

@@ -1,0 +1,912 @@
+"""Whether truncated data leave a location-scale family with a maximum.
+
+Three things are checked against a second derivation: what the rows settle
+(against the definition, in exact arithmetic), the likelihood of a member far
+out (against 60-digit arithmetic) and the limits that a fit has to beat
+(against a direct search far out, on every small case). Then what the fits
+make of them."""
+
+import itertools
+import warnings
+from fractions import Fraction
+
+import mpmath as mp
+import numpy as np
+import pytest
+from scipy.optimize import minimize, minimize_scalar
+
+import surpyval as sp
+from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
+from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+INF = np.inf
+SEVEN = [
+    "Weibull",
+    "LogNormal",
+    "LogLogistic",
+    "Normal",
+    "Logistic",
+    "Gumbel",
+    "GumbelLEV",
+]
+#: One family for each law, on the ages themselves
+FOUR = {
+    "Normal_": "normal",
+    "Logistic_": "logistic",
+    "Gumbel_": "smallest",
+    "GumbelLEV_": "largest",
+}
+AGES = [1.0, 2.0, 3.5]
+
+
+def every_row():
+    """Every row that says something, on three ages: ``(start, end, tl, tr,
+    exact)``."""
+    out = []
+    for tl, tr in itertools.product([-INF, 1.0, 2.0], [2.0, 3.5, INF]):
+        if not tl < tr:
+            continue
+        inside = [x for x in AGES if tl < x <= tr]
+        out += [(x, x, tl, tr, True) for x in inside]
+        ends = sorted({tl, tr, *inside})
+        out += [
+            (a, b, tl, tr, False)
+            for a, b in itertools.combinations(ends, 2)
+            if (a, b) != (tl, tr)
+        ]
+    return out
+
+
+EVERY_ROW = every_row()
+
+
+def rows_from(chosen, n=None):
+    table = np.array([row[:4] for row in chosen], dtype=float)
+    exact = np.array([row[4] for row in chosen])
+    n = np.ones(len(chosen)) if n is None else np.asarray(n, dtype=float)
+    return Rows(*table.T, n, exact)
+
+
+def fitted(name, **data):
+    """The model, and what its fit warned."""
+    dist = name if not isinstance(name, str) else getattr(sp, name)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = dist.fit(**data)
+    return model, [str(w.message) for w in caught]
+
+
+# What the rows settle, by the definition, in exact arithmetic
+# ------------------------------------------------------------
+
+
+def explained(row, age):
+    """How a law with every failure at ``age`` explains ``row``: 2 where a
+    law close to it gives the row all of its window's probability (or an
+    exact failure's density without end), 1 where it gives it a share, 0
+    where it gives it none."""
+    start, end, tl, tr, exact = row
+    # The failures inside the window gather where it is nearest to the age
+    if age <= tl:
+        return 2 if start == tl else 0
+    if age >= tr:
+        return 2 if end == tr else 0
+    if exact:
+        return 2 if start == age else 0
+    if start < age < end:
+        return 2
+    return 1 if age in (start, end) else 0
+
+
+def ages_to_try(rows):
+    """Every age that the rows can tell from the others, as fractions."""
+    ends = {Fraction(v) for row in rows for v in row[:4] if np.isfinite(v)}
+    ends = sorted(ends)
+    between = [(a + b) / 2 for a, b in zip(ends, ends[1:])]
+    return [ends[0] - 1, *ends, *between, ends[-1] + 1]
+
+
+def settled_by_definition(rows):
+    if any(
+        all(explained(row, age) == 2 for row in rows)
+        or (
+            any(row[4] for row in rows)
+            and all(explained(row, age) > 0 for row in rows)
+        )
+        for age in ages_to_try(rows)
+    ):
+        return False
+    if any(
+        all(explained(row, age) > 0 for row in rows)
+        for age in ages_to_try(rows)
+    ):
+        return None
+    ran = any(tl == -INF and start > -INF for start, _, tl, _, _ in rows)
+    failed = any(tr == INF and end < INF for _, end, _, tr, _ in rows)
+    between = any(
+        start > -INF and end < INF and (tl == -INF or tr == INF)
+        for start, end, tl, tr, _ in rows
+    )
+    return True if ran and failed and between else None
+
+
+def test_what_the_rows_settle_is_what_the_definition_says():
+    """On every set of one, two and three rows."""
+    counts = {True: 0, False: 0, None: 0}
+    for k in (1, 2, 3):
+        for rows in itertools.combinations_with_replacement(EVERY_ROW, k):
+            says = tm.settled(rows_from(rows))
+            assert says is settled_by_definition(rows), rows
+            counts[says] += 1
+    assert counts == {True: 3561, False: 5338, None: 3441}
+
+
+def test_each_reason_to_refuse_holds_for_every_row():
+    """A law spread ever wider, and ranges that only touch, on every set of
+    one, two and three rows: the reason is checked row by row."""
+    wide = touch = 0
+    for k in (1, 2, 3):
+        for rows in itertools.combinations_with_replacement(EVERY_ROW, k):
+            read = rows_from(rows)
+            side = tm.spread_out_fits(read)
+            if side:
+                wide += 1
+                # Inside a window with one limit the law is level, so all of
+                # a range without a second end is in it; outside, everything
+                # is on one side
+                for start, end, tl, tr, _ in rows:
+                    assert tl == -INF or tr == INF
+                    assert start == -INF or end == INF
+                    if tl == -INF and tr == INF:
+                        assert (end == INF) == (side == "after")
+            if tm._only_touch(read):
+                touch += 1
+                (age,) = {
+                    age
+                    for age in ages_to_try(rows)
+                    if all(explained(row, age) > 0 for row in rows)
+                }
+                shares = [row for row in rows if explained(row, age) == 1]
+                # Neither side can do better than its share ...
+                assert all(row[2:4] == (-INF, INF) for row in shares)
+                assert {age} < {age} | {v for r in shares for v in r[:2]}
+                # ... and some row is always short of it
+                assert len(shares) < len(rows) or any(
+                    np.isfinite(row[:2]).all() for row in shares
+                )
+    assert (wide, touch) == (355, 101)
+
+
+# A member's likelihood far out, in 60 digits
+# -------------------------------------------
+
+
+def in_digits(law, m, s):
+    """``(below, above, density)`` of an age under the law, by mpmath."""
+    m, s = mp.mpf(m), mp.mpf(s)
+    gumbel = (
+        lambda z: -mp.expm1(-mp.exp(z)),
+        lambda z: mp.exp(-mp.exp(z)),
+        lambda z: mp.exp(z - mp.exp(z)),
+    )
+    below, above, density = {
+        "normal": (
+            lambda z: mp.erfc(-z / mp.sqrt(2)) / 2,
+            lambda z: mp.erfc(z / mp.sqrt(2)) / 2,
+            lambda z: mp.exp(-z * z / 2) / mp.sqrt(2 * mp.pi),
+        ),
+        "logistic": (
+            lambda z: 1 / (1 + mp.exp(-z)),
+            lambda z: 1 / (1 + mp.exp(z)),
+            lambda z: mp.exp(-z) / (1 + mp.exp(-z)) ** 2,
+        ),
+        "smallest": gumbel,
+        "largest": (
+            lambda z: gumbel[1](-z),
+            lambda z: gumbel[0](-z),
+            lambda z: gumbel[2](-z),
+        ),
+    }[law]
+
+    def at(f, low, high):
+        def value(y):
+            if mp.isinf(y):
+                return mp.mpf(high if y > 0 else low)
+            return f((y - m) / s)
+
+        return value
+
+    return at(below, 0, 1), at(above, 1, 0), at(lambda z: density(z) / s, 0, 0)
+
+
+def likelihood_in_digits(name, rows, m, s, digits=60):
+    law, logs = tm._FAMILIES[name][:2]
+    with mp.workdps(digits):
+        below, above, density = in_digits(law, m, s)
+
+        def scale(v):
+            if np.isinf(v):
+                return mp.mpf(v)
+            return mp.log(mp.mpf(v)) if logs else mp.mpf(v)
+
+        def mass(low, high):
+            # (the tail in which the two are the smaller)
+            if above(low) < below(high):
+                return above(low) - above(high)
+            return below(high) - below(low)
+
+        total = mp.mpf(0)
+        for start, end, tl, tr, n, exact in zip(*rows):
+            a, b, low, high = (scale(v) for v in (start, end, tl, tr))
+            if exact:
+                top = density(a) / (mp.mpf(start) if logs else 1)
+            else:
+                top = mass(a, b)
+            total += mp.mpf(n) * (mp.log(top) - mp.log(mass(low, high)))
+        return float(total) if mp.isfinite(total) else -INF
+
+
+@pytest.mark.parametrize("name", tm._FAMILIES)
+def test_a_members_likelihood_holds_far_out(name):
+    """At spreads from a hundredth of the ages' to 1e12 times it, and
+    locations up to a million spreads away."""
+    rng = np.random.default_rng([1, sorted(tm._FAMILIES).index(name)])
+    checked = 0
+    for _ in range(120):
+        chosen = [EVERY_ROW[k] for k in rng.integers(len(EVERY_ROW), size=3)]
+        rows = rows_from(chosen, rng.integers(1, 4, size=3))
+        s = 10 ** rng.uniform(-2, 12)
+        away = rng.choice([-1, 0, 1]) * s * 10 ** rng.uniform(-2, 6)
+        m = rng.uniform(0, 2) + away
+        expected = likelihood_in_digits(name, rows, m, s)
+        if expected < -1e6:
+            continue
+        found = tm.log_likelihood_of(name, rows, m, s)[0]
+        np.testing.assert_allclose(found, expected, rtol=1e-11, atol=1e-11)
+        checked += 1
+    assert checked > 60
+
+
+def test_it_is_the_packages_likelihood_near_the_data():
+    data = sp.SurpyvalData(
+        x=[[3, 3], [4, 4], [5, 7], [6, 6], [2.5, 2.5], [8, 8]],
+        c=[0, 0, 2, 1, -1, 0],
+        n=[2, 1, 1, 3, 1, 1],
+        tl=[1, 0, 2, 1.5, -INF, 2],
+        tr=[9, INF, 8, 7, 4, INF],
+    )
+    params = {"LogNormal": (1.5, 0.6), "Weibull": (5.0, 2.0)}
+    params["LogLogistic"] = (5.0, 3.0)
+    for name in SEVEN:
+        dist, at = getattr(sp, name), params.get(name, (5.0, 2.0))
+        package = -dist._neg_ll_func(data, *at, 0.0, 0.0, 1.0)
+        found = tm.likelihood_at(dist, data, at)
+        np.testing.assert_allclose(found, package, rtol=1e-12)
+    counts = sp.SurpyvalData([2, 3, 5], c=[0, 1, -1], tl=[0, 2, 1], tr=9)
+    for dist, at in (
+        (sp.DiscreteWeibull, (0.9, 1.4)),
+        (sp.Discretize(sp.LogNormal), (1.2, 0.5)),
+    ):
+        package = -dist._neg_ll_func(counts, *at, 0.0, 0.0, 1.0)
+        found = tm.likelihood_at(dist, counts, at)
+        np.testing.assert_allclose(found, package, rtol=1e-12)
+
+
+# The limits, against a direct search far out
+# -------------------------------------------
+
+#: The factors by which a density in a window falls from one unit of age to
+#: the next that the search far out goes through, in logs
+FALLS = np.geomspace(1e-4, 1e4, 97)
+
+
+def far_out(law, tiny):
+    """``(slope, level)`` of members ``z = slope y + level`` far out: spread
+    ``1 / tiny`` times the ages', or with the ages far in one tail."""
+    level = np.linspace(-9, 9, 73)
+    parts = [(np.full(73, tiny), level)]
+    far = 40.0 if tiny > 1e-4 else 400.0
+    wide = FALLS / FALLS[-1] / tiny
+    for side in (1, -1):
+        if law == "normal":
+            parts.append((np.full(97, tiny), side * FALLS / tiny))
+        elif law == "logistic":
+            parts += [(FALLS, np.full(97, side * far))]
+            parts += [(wide, np.full(97, side * far))]
+        elif (law == "smallest") == (side > 0):
+            parts.append((np.full(97, tiny), side * np.log(FALLS / tiny)))
+        else:
+            parts += [(FALLS, np.full(97, side * far))]
+            parts += [(wide, np.full(97, side * far))]
+    return (np.concatenate(v) for v in zip(*parts))
+
+
+def best_far_out(name, rows, tiny):
+    """The highest log-likelihood that a search far out finds."""
+    ends = np.concatenate([v[np.isfinite(v)] for v in rows[:4]])
+    middle, wide = (ends.min() + ends.max()) / 2, np.ptp(ends)
+
+    def improved(m, s, along):
+        values = tm.log_likelihood_of(name, rows, m, s)
+        k = int(np.argmax(values))
+        if not np.isfinite(values[k]):
+            return values[k]
+        moved = minimize_scalar(
+            lambda t: -tm.log_likelihood_of(name, rows, *along(k, t))[0],
+            bounds=(-0.3, 0.3),
+            method="bounded",
+        )
+        return max(values[k], -moved.fun)
+
+    slope, level = far_out(FOUR[name], tiny)
+
+    def along(k, t):
+        # (in the one that sets how fast the density falls)
+        a, b = slope[k], level[k]
+        if abs(b) in (40.0, 400.0):
+            a = a * np.exp(t)
+        else:
+            b = b * np.exp(t) if abs(b) > 20 else b + t
+        return middle - wide * b / a, wide / a
+
+    spread = improved(middle - wide * level / slope, wide / slope, along)
+    narrow = tiny * wide
+    places = np.concatenate(
+        [age + np.linspace(-6, 6, 49) * narrow for age in np.unique(ends)]
+        + [np.linspace(ends.min() - wide, ends.max() + wide, 61)]
+    )
+    spike = improved(
+        places,
+        np.full(len(places), narrow),
+        lambda k, t: (places[k] + t * narrow, narrow),
+    )
+    return max(spread, spike)
+
+
+def by_the_data(name, rows):
+    """The highest log-likelihood on a grid next to the data."""
+    ends = np.concatenate([v[np.isfinite(v)] for v in rows[:4]])
+    middle, wide = (ends.min() + ends.max()) / 2, np.ptp(ends)
+    s, m = np.meshgrid(np.geomspace(0.02, 20, 30), np.linspace(-3, 3, 41))
+    return tm.log_likelihood_of(
+        name, rows, middle + wide * m.ravel(), wide * s.ravel()
+    ).max()
+
+
+def check_far_out(rows, tally):
+    says, limit = tm.settled(rows), tm.number_to_beat(rows, False)
+    best = limit.log_likelihood
+    # What the rows say and the number agree
+    assert (best == -INF) == (says is True) and (best == INF) == (
+        says is False and bool(rows.exact.any())
+    )
+    if says is None and not rows.exact.any():
+        assert (best == 0) == bool(tm.spread_out_fits(rows))
+    for name in FOUR:
+        if name == "GumbelLEV_" and tm.at_own_end(rows):
+            continue
+        near, far = (best_far_out(name, rows, t) for t in (1e-3, 1e-6))
+        if best == -INF:
+            # The likelihood falls on every way out
+            assert far < near and far < by_the_data(name, rows)
+        elif best == INF:
+            assert far > near + 1
+        else:
+            # It gets as close to the number as this search does, and no
+            # member this far out is above it
+            assert abs(far - best) < 1e-4 * np.sum(rows.n)
+        tally[limit.kind] = tally.get(limit.kind, 0) + 1
+
+
+def tells_two_ages(rows):
+    return tm._tells_two_ages(rows)
+
+
+@pytest.mark.parametrize("part", range(4))
+def test_the_limits_are_what_a_search_far_out_finds(part):
+    """On every fifth pair of rows. (All 820 held when this was written.)"""
+    pairs = list(itertools.combinations_with_replacement(EVERY_ROW, 2))
+    tally: dict = {}
+    for pair in pairs[part::20]:
+        rows = rows_from(pair, (1, 2))
+        if tells_two_ages(rows):
+            check_far_out(rows, tally)
+    assert set(tally) == {"", "one age", "flat", "power"}
+
+
+@pytest.mark.parametrize("size", [3, 5])
+def test_the_limits_on_larger_sets(size):
+    rng = np.random.default_rng([2, size])
+    tally: dict = {}
+    for _ in range(25):
+        chosen = rng.integers(len(EVERY_ROW), size=size)
+        rows = rows_from(
+            [EVERY_ROW[k] for k in chosen], rng.integers(1, 4, size=size)
+        )
+        check_far_out(rows, tally)
+    assert len(tally) >= 3
+
+
+def test_late_entry_with_exact_failures_has_a_formula():
+    """Units that all entered late, failed or running: a power law on the
+    logs with ``h`` the failures over the time watched, on the logs."""
+    x = np.array([30.0, 42.0, 55.0, 61.0, 78.0])
+    c, tl = np.array([0, 0, 1, 0, 0]), np.array([10.0, 20, 25, 40, 50])
+    d, y = np.sum(c == 0), np.log(x)
+    h = d / np.sum(y - np.log(tl))
+    data = sp.SurpyvalData(x, c, tl=tl)
+    for name in ("Weibull", "LogNormal", "LogLogistic"):
+        limit = tm.best_limit(getattr(sp, name), data)
+        assert (limit.kind, limit.side) == ("power", 1)
+        np.testing.assert_allclose(
+            limit.log_likelihood,
+            d * (np.log(h) - 1) - np.sum(y[c == 0]),
+            rtol=1e-13,
+        )
+    h = d / np.sum(x - tl)
+    limit = tm.best_limit(sp.Gumbel, data)
+    np.testing.assert_allclose(
+        limit.log_likelihood, d * (np.log(h) - 1), rtol=1e-13
+    )
+
+
+# What the fits make of it
+# ------------------------
+
+
+def test_the_examples():
+    # Refused: nothing reaches a log-likelihood of 0
+    with pytest.raises(NoFiniteMaximumError, match="spread ever wider"):
+        sp.LogLogistic.fit(x=[3, 1], c=[1, -1], n=[3, 3], tr=[INF, 7])
+    # No maximum that a wide search finds, and never "verified"
+    model, said = fitted(
+        "Normal",
+        x=[[1, 2], [2, 2], [2, 2], [2, 2]],
+        c=[2, 1, 1, -1],
+        n=[1, 3, 2, 2],
+        tl=[1, 0, -INF, -INF],
+        tr=[3, INF, INF, INF],
+    )
+    assert model.maximum == "no finite maximum"
+    assert len(said) == 1 and said[0].startswith("No finite maximum")
+    # Fitted, with one failure time
+    for name, data, params, value in (
+        (
+            "LogNormal",
+            {"x": [1, 5], "c": [0, 1], "n": [3, 2], "tl": [0, 1]},
+            [0.69457, 1.36170],
+            -6.11150,
+        ),
+        (
+            "Weibull",
+            {"x": [[1, 5], [6, 6]], "c": [2, 1], "n": [2, 2], "tl": [0, 4]},
+            [4.97400, 1.20931],
+            -2.35644,
+        ),
+    ):
+        model, said = fitted(name, **data)
+        assert model.maximum == "verified" and said == []
+        np.testing.assert_allclose(model.params, params, rtol=1e-5)
+        assert -model.neg_ll() == pytest.approx(value, abs=5e-6)
+        # From the definition, about the fit: it is the highest point
+        dist = model.dist
+        if name == "LogNormal":
+
+            def ll(p):
+                return 3 * dist.log_df(1.0, *p) + 2 * (
+                    dist.log_sf(5.0, *p) - dist.log_sf(1.0, *p)
+                )
+
+        else:
+
+            def ll(p):
+                failed = dist.ff(5.0, *p) - dist.ff(1.0, *p)
+                return 2 * np.log(failed) + 2 * (
+                    dist.log_sf(6.0, *p) - dist.log_sf(4.0, *p)
+                )
+
+        assert ll(model.params) == pytest.approx(-model.neg_ll(), rel=1e-12)
+        best = minimize(
+            lambda p: -ll(p),
+            model.params * [1.3, 0.8],
+            method="Nelder-Mead",
+            options={"xatol": 1e-9, "fatol": 1e-13},
+        )
+        np.testing.assert_allclose(best.x, model.params, rtol=1e-5)
+
+
+def test_the_examples_that_were_right_stay_as_they_are():
+    late = [10, 20, 25, 40, 50]
+    lives = {"x": [12, 23, 27, 95, 140], "c": [0, 0, 0, 1, 1], "tl": late}
+    model, _ = fitted("LogNormal", **lives)
+    assert model.maximum == "no finite maximum"
+    # One unit more, watched from new, and there is a maximum
+    model, _ = fitted(
+        "LogNormal",
+        x=lives["x"] + [15],
+        c=lives["c"] + [1],
+        tl=late + [0],
+    )
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(model.params, [2.449, 1.558], rtol=1e-3)
+    x = [30, 42, 55, 61, 78]
+    for more, params in (
+        ({"c": [0, 0, 1, 0, 0]}, [55.09, 2.561]),
+        ({"tr": [60, 70, 75, 90, 100]}, [60.31, 2.631]),
+    ):
+        model, said = fitted("Weibull", x=x, tl=late, **more)
+        assert model.maximum == "verified" and said == []
+        np.testing.assert_allclose(model.params, params, rtol=1e-3)
+
+
+def test_a_fit_that_beats_every_law_has_not_run_off():
+    """A likelihood so level that Newton's method does not converge on it
+    was taken for a run-off, with its maximum 5e-5 above every law: found
+    here with the likelihood in 60 digits."""
+    data = sp.SurpyvalData(
+        x=[1, 6, 5, 3],
+        c=[0, 0, 0, 1],
+        n=[1, 2, 1, 2],
+        tl=[0, -INF, 2, 0],
+        tr=[3, 7, 7, INF],
+    )
+    model, said = fitted("GumbelLEV", x=data)
+    assert model.maximum == "verified" and said == []
+    rows = tm.truncated_rows(sp.GumbelLEV, data)
+    top = likelihood_in_digits("GumbelLEV_", rows, 1674.42865, 319.964838)
+    around = [
+        likelihood_in_digits(
+            "GumbelLEV_", rows, 1674.42865 * a, 319.964838 * b
+        )
+        for a in (0.9, 1.0, 1.1)
+        for b in (0.99, 1.0, 1.01)
+    ]
+    assert max(around) == top
+    assert -model.neg_ll() == pytest.approx(top, abs=1e-8)
+    limit = tm.best_limit(sp.GumbelLEV, data).log_likelihood
+    assert limit < top - 4e-5
+
+
+def test_a_verified_fit_beats_every_law():
+    """On random small samples of every kind of row: what the fit says
+    agrees with the rows, the number to beat and a search of its own."""
+    rng = np.random.default_rng(3)
+    seen: dict = {}
+    for k in range(140):
+        chosen = [
+            EVERY_ROW[j]
+            for j in rng.integers(len(EVERY_ROW), size=rng.integers(1, 6))
+        ]
+        start, end, tl, tr, exact = (np.array(v) for v in zip(*chosen))
+        name = SEVEN[k % 7]
+        # (a range that reaches the end of its window is written as censored)
+        c = np.where(exact, 0, np.where(end == tr, 1, 2))
+        c = np.where((c == 2) & (start == tl), -1, c)
+        x = np.stack(
+            [np.where(c == -1, end, start), np.where(c == 1, start, end)], 1
+        )
+        data = sp.SurpyvalData(
+            x=x, c=c, n=rng.integers(1, 4, size=len(c)), tl=tl, tr=tr
+        )
+        dist = getattr(sp, name)
+        rows = tm.truncated_rows(dist, data)
+        if rows is None or not tells_two_ages(rows):
+            continue
+        if name == "GumbelLEV" and tm.at_own_end(rows):
+            continue
+        says = tm.settled(rows)
+        try:
+            model, _ = fitted(name, x=data)
+        except NoFiniteMaximumError:
+            state = "refused"
+            assert (
+                says is False
+                or tm.spread_out_fits(rows)
+                or tm._only_touch(rows)
+            ), chosen
+        else:
+            state = model.maximum
+            assert says is not False, chosen
+            limit = tm.best_limit(dist, data)
+            value = tm.likelihood_at(dist, data, model.params)
+            assert (state == "verified") == limit.beaten_by(value), chosen
+            assert state in ("verified", "no finite maximum")
+            if says:
+                assert state == "verified", chosen
+            if state == "no finite maximum":
+                assert tm.member_above(dist, data) is None
+        seen[state] = seen.get(state, 0) + 1
+    assert seen == {"refused": 70, "verified": 42, "no finite maximum": 9}
+
+
+#: Family, data, what the refusal says, and the least upper bound of the
+#: log-likelihood, worked out by hand
+REFUSED = {
+    "an exact failure that a later age explains too": (
+        "Gumbel",
+        # The first failure is at the end of its own window
+        {
+            "x": [[3, 3], [5, 5], [3, 5], [2, 5]],
+            "c": [0, 1, 2, 2],
+            "tl": [2, 4, 1, -INF],
+            "tr": [3, 6, 5, INF],
+        },
+        r"single failure time \(5\) is consistent with every observation",
+        INF,
+    ),
+    "only running units and later ones": (
+        "Weibull",
+        {"x": [3, 4], "c": [1, 1], "tl": [1, 2], "tr": [9, INF]},
+        r"any time after 4\) is consistent",
+        0.0,
+    ),
+    "ranges that only touch": (
+        "Normal",
+        {
+            "x": [[1, 3], [3, 5], [2, 2]],
+            "c": [2, 2, 1],
+            "tl": [-INF, -INF, 1],
+        },
+        "ends at 3, starts there or contains it",
+        2 * np.log(0.5),
+    ),
+    "a law spread ever wider, all failures before": (
+        "Logistic",
+        {"x": [1, 5], "c": [-1, 1], "tl": [-INF, 3]},
+        "nearly all of its other failures before every time",
+        0.0,
+    ),
+    "a failure at the end of its own window": (
+        "GumbelLEV",
+        {"x": [1, 5, 6], "tr": [1, INF, INF]},
+        "failure at the end of its own window",
+        INF,
+    ),
+    "one count": (
+        "DiscreteWeibull",
+        {"x": [4, 4, 6], "c": [0, 0, -1], "tl": [2, 1, 1]},
+        r"a single count \(4\) is consistent",
+        0.0,
+    ),
+    "counts up to one": (
+        "DiscreteWeibull",
+        {"x": [4, 6], "c": [-1, -1], "tl": [2, -INF], "tr": [6, 8]},
+        r"a single count \(any up to 4\) is consistent",
+        0.0,
+    ),
+    "counts from one": (
+        "DiscreteWeibull",
+        {"x": [4, 6], "c": [1, 1], "tl": [2, 3], "tr": [9, INF]},
+        r"a single count \(any from 7\) is consistent",
+        0.0,
+    ),
+    "counts in a range": (
+        "DiscreteWeibull",
+        {"x": [4, 6], "c": [1, -1], "tl": [2, 3], "tr": [9, INF]},
+        r"a single count \(any from 5 to 6\) is consistent",
+        0.0,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", REFUSED)
+def test_data_with_no_maximum_are_refused_before_the_search(case):
+    name, data, said, top = REFUSED[case]
+    dist = getattr(sp, name)
+    with pytest.raises(NoFiniteMaximumError, match=said) as refused:
+        dist.fit(**data)
+    message = str(refused.value)
+    assert message.startswith(f"The {name} likelihood has no maximum")
+    assert "Provide" in message or "Give" in message
+    # The reason holds. No member of the family reaches the bound ...
+    rows = tm.truncated_rows(dist, sp.SurpyvalData(**data))
+    behind = tm._law_behind(dist)
+    ends = np.concatenate([v[np.isfinite(v)] for v in rows[:4]])
+    ends = np.unique(np.log(ends) if tm._FAMILIES[behind][1] else ends)
+    middles = (ends[1:] + ends[:-1]) / 2
+    ages = np.concatenate([ends[:1] - 1, ends, middles, ends[-1:] + 1])
+
+    def best(s):
+        places = np.concatenate(
+            [age + np.linspace(-60, 60, 601) * s for age in ages]
+        )
+        return tm.log_likelihood_of(behind, rows, places, s).max()
+
+    values = [best(s) for s in np.geomspace(1e-9, 1e9, 37)]
+    for s in (0.5, 1.0, 2.0):
+        assert tm.log_likelihood_of(behind, rows, ages, s).max() < top
+    # ... and those further out come closer to it, or go up for ever
+    out = values[::-1] if "wider" in case else values
+    if np.isinf(top):
+        assert out[0] > out[4] > out[8] > 0
+    else:
+        # (to rounding: a probability of 1 - 1e-20 is 1)
+        assert max(values) <= top + 1e-15
+        assert out[0] == pytest.approx(top, abs=1e-5)
+
+
+def test_the_rate_at_which_a_failure_at_its_own_end_outgrows_the_rest():
+    """The example that a ``GumbelLEV`` ran up without end: 1.6, 35.9 and
+    312.8 at a spread of 1, 0.1 and 0.01 about 5."""
+    data = sp.SurpyvalData([1, 5, 6], tr=[1, INF, INF])
+    rows = tm.truncated_rows(sp.GumbelLEV, data)
+    spreads = [1.0, 0.1, 0.01]
+    values = tm.log_likelihood_of("GumbelLEV_", rows, 5.0, spreads)
+    np.testing.assert_allclose(values, [1.6, 35.9, 312.8], atol=0.06)
+    # (a difference of two numbers next to exp(400) for the last)
+    in_full = [
+        likelihood_in_digits("GumbelLEV_", rows, 5, s, 250) for s in spreads
+    ]
+    np.testing.assert_allclose(values, in_full, rtol=1e-12)
+    assert tm._outgrows(rows)
+    # A failure at 10 in place of 6 loses more than the first gains
+    data = sp.SurpyvalData([1, 5, 10], tr=[1, INF, INF])
+    assert not tm._outgrows(tm.truncated_rows(sp.GumbelLEV, data))
+    model, _ = fitted("GumbelLEV", x=data)
+    assert model.maximum == "verified"
+    # And no other family has it
+    model, _ = fitted("Normal", x=[1, 5, 6], tr=[1, INF, INF])
+    assert model.maximum in ("verified", "no finite maximum")
+
+
+def test_counts_are_fitted_with_one_failure_time():
+    # Failed by 5 while in from 1 on, and running at 4, 6 and 7
+    data = {
+        "x": [7, 6, 5, 4],
+        "c": [1, 1, -1, 1],
+        "n": [1, 2, 3, 2],
+        "tl": [2, 3, 1, 0],
+    }
+
+    def neg_ll(p):
+        q, beta = p
+        if not (0 < q < 1 and beta > 0):
+            return INF
+        log_sf = [k**beta * np.log(q) for k in (1, 2, 3, 4, 5, 6, 7)]
+        failed = 1 - np.exp(log_sf[4] - log_sf[0])
+        return -(
+            log_sf[6]
+            - log_sf[1]
+            + 2 * (log_sf[5] - log_sf[2])
+            + 3 * np.log(failed)
+            + 2 * log_sf[3]
+        )
+
+    model, said = fitted("DiscreteWeibull", **data)
+    assert model.maximum == "verified" and said == []
+    best = minimize(
+        neg_ll,
+        [0.8, 1.3],
+        method="Nelder-Mead",
+        options={"xatol": 1e-9, "fatol": 1e-13},
+    )
+    np.testing.assert_allclose(model.params, best.x, rtol=1e-5)
+    model, _ = fitted(
+        sp.Discretize(sp.LogNormal), x=[5, 9], c=[0, 1], n=[3, 2], tl=[2, 4]
+    )
+    assert model.maximum == "verified"
+
+
+ONE_FAILURE_TIME = {"x": [4, 7, 9], "c": [0, 1, 1], "n": [2, 2, 1]}
+
+
+@pytest.mark.parametrize(
+    "name, unit", [("Gamma", 1.0), ("Beta", 0.1), ("Gompertz", 1.0)]
+)
+def test_the_other_families_that_the_rows_settle(name, unit):
+    x = np.array(ONE_FAILURE_TIME["x"]) * unit
+    c, n = ONE_FAILURE_TIME["c"], np.array(ONE_FAILURE_TIME["n"])
+    late = np.array([0, 5, 8]) * unit
+    model, said = fitted(name, x=x, c=c, n=n, tl=late)
+    assert model.maximum == "verified" and said == []
+    dist = model.dist
+
+    def neg_ll(u):
+        p = (u[0], np.exp(u[1])) if name == "Gompertz" else np.exp(u)
+        with np.errstate(all="ignore"):
+            running = dist.log_sf(x[1:], *p) - dist.log_sf(late[1:], *p)
+            value = 2 * dist.log_df(x[0], *p) + np.sum(n[1:] * running)
+        return -value if np.isfinite(value) else 1e9
+
+    at = np.array(model.params, dtype=float)
+    first = (
+        [at[0], np.log(at[1])] if name == "Gompertz" else np.log(at)
+    ) + np.array([0.2, -0.3])
+    best = minimize(neg_ll, first, method="Nelder-Mead")
+    assert model.neg_ll() == pytest.approx(best.fun, abs=1e-6)
+    # Without the late entries the count stands, as a spike explains them
+    with pytest.raises(NoFiniteMaximumError):
+        dist.fit(x=x, c=c, n=n)
+
+
+@pytest.mark.parametrize(
+    "options, data",
+    [
+        ({"lfp": True}, {"x": [4, 7], "n": [3, 3], "tr": [9, INF]}),
+        (
+            {"zi": True},
+            {
+                "x": [0, 4, 4, 1, 3],
+                "c": [0, 1, -1, 1, 1],
+                "n": [3, 3, 2, 1, 3],
+                "tl": [-INF, 2, 3, 0, 2],
+                "tr": [INF, 7, INF, 7, 9],
+            },
+        ),
+    ],
+)
+def test_a_limited_share_or_zeros_with_few_failure_times(options, data):
+    """Fitted where the rows that neither explains settle a maximum: no
+    higher point is found from 40 starts."""
+    model, _ = fitted("LogNormal", **data, **options)
+    assert model.maximum == "verified"
+    dist, rng = model.dist, np.random.default_rng(4)
+    share = model.lfp_p if "lfp" in options else model.f0
+
+    def neg_ll(u):
+        with np.errstate(all="ignore"):
+            part = 1 / (1 + np.exp(-u[2]))
+            extra = (0.0, part) if "lfp" in options else (part, 1.0)
+            value = dist._neg_ll_func(
+                model.surv_data, u[0], np.exp(u[1]), 0.0, *extra
+            )
+        return float(value) if np.isfinite(value) else 1e9
+
+    least = min(
+        minimize(neg_ll, start, method="Nelder-Mead").fun
+        for start in rng.uniform([0, -4, -3], [3, 1, 4], size=(40, 3))
+    )
+    assert model.neg_ll() <= least + 1e-6
+    assert 0 <= share <= 1
+
+
+def test_the_other_methods_keep_the_count():
+    data = {"x": [4, 4, 7], "c": [0, 0, 1], "tl": 1}
+    with pytest.raises(NoFiniteMaximumError, match="1 distinct"):
+        sp.Weibull.fit(**data, how="MPS")
+    # and so do data that nothing limits
+    whole = {"x": [4, 4, 7], "c": [0, 0, 1], "tl": 0}
+    with pytest.raises(NoFiniteMaximumError):
+        sp.Weibull.fit(**whole)
+
+
+def test_data_outside_the_support_are_refused_as_such():
+    for x in ([-1, 3, 5], [0, 3, 5]):
+        with pytest.raises(ValueError, match="outside the support"):
+            sp.Weibull.fit(x=x, tr=9)
+
+
+def test_a_lognormal_with_one_failure_time_and_a_fixed_parameter():
+    """Its start is a Normal's fit to the logs, which refused them."""
+    model, _ = fitted(
+        "LogNormal", x=[5, 7], c=[0, 1], n=[2, 1], fixed={"sigma": 0.5}
+    )
+    assert model.maximum == "verified"
+    slope = minimize_scalar(
+        lambda mu: (
+            -2 * sp.LogNormal.log_df(5.0, mu, 0.5)
+            - sp.LogNormal.log_sf(7.0, mu, 0.5)
+        ),
+        bounds=(1, 3),
+        method="bounded",
+        options={"xatol": 1e-10},
+    )
+    assert model.params[0] == pytest.approx(slope.x, abs=1e-6)
+
+
+def test_a_search_on_its_way_to_a_law_stops():
+    """No rung of the search can verify a maximum there, and they went on:
+    7.5 s on these eight units."""
+    model, said = fitted(
+        sp.Discretize(sp.LogNormal),
+        x=[1, 1, 2, 1],
+        c=[1, -1, 1, -1],
+        n=[3, 1, 3, 1],
+        tl=[-INF, -INF, -INF, 0],
+        tr=[5, 7, 7, 3],
+    )
+    assert model.maximum == "no finite maximum" and len(said) == 1
+    assert model.optimizer in ("BFGS", "TNC")
+    limit = tm.best_limit(model.dist, model.surv_data)
+    assert 0 < limit.log_likelihood + model.neg_ll() < 1e-2

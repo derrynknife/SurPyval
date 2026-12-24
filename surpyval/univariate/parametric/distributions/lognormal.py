@@ -19,6 +19,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
 )
 from surpyval.utils import normal as norm
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from ._stable import normal_hazard, on_support, positive_or_one
@@ -135,7 +136,13 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
             # (``_offset_seed``), where the log transform is defined
             return self._offset_seed(data)
         x, c, n = data.x, data.c, data.n
-        norm_mod = para.Normal.fit(np.log(x), c=c, n=n, how="MLE")
+        try:
+            norm_mod = para.Normal.fit(np.log(x), c=c, n=n, how="MLE")
+        except NoFiniteMaximumError:
+            # One failure time, say: this start has neither the windows nor
+            # the fixed parameter that can still leave the data a maximum
+            logs = SurpyvalData(np.log(x), c, n, group_and_sort=False)
+            return para.Normal._parameter_initialiser(logs)
         mu, sigma = norm_mod.params
         return np.array([mu, sigma], dtype=float)
 
