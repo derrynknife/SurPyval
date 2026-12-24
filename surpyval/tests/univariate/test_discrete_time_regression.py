@@ -239,7 +239,10 @@ def test_lr_bound_on_log_H_is_the_linear_profile_where_they_agree():
 def test_lr_bound_holds_the_deviance_at_its_critical_value():
     from scipy import stats
 
-    from surpyval.univariate.binomial_regression import _log_likelihood
+    from surpyval.univariate.binomial_regression import (
+        _fisher,
+        _log_likelihood,
+    )
     from surpyval.univariate.discrete_time_regression import _held
 
     m = DiscreteTimeRegression.fit(X, Z, C, baseline="log")
@@ -252,7 +255,13 @@ def test_lr_bound_holds_the_deviance_at_its_critical_value():
     lo, hi = np.log(m.cb(4.0, Z[5], on="Hf", method="lr"))
     crit = stats.norm.ppf(0.975) ** 2
     for t in (lo, hi):
-        b, ll = _held(d.y, d.m, d.X, m.link, g, t, m._bs)
+        b, ll = _held(
+            lambda b: _log_likelihood(d.y, d.m, m.link, d.X @ b),
+            lambda b: _fisher(d.y, d.m, d.X, m.link, d.X @ b),
+            g,
+            t,
+            m._bs,
+        )
         assert abs(g(b)[0] - t) < 1e-10
         assert_allclose(2 * (m.log_likelihood - ll), crit, rtol=1e-7)
         assert ll == _log_likelihood(d.y, d.m, m.link, d.X @ b)
