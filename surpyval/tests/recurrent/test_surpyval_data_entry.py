@@ -114,6 +114,8 @@ def test_renewal_models(name, kw):
         ("ProportionalIntensityRenewal", {}),
         ("ProportionalIntensityRenewal", {"kijima": "ii"}),
         ("ProportionalIntensityARA", {"m": 1}),
+        ("ProportionalIntensityARI", {"m": 2}),
+        ("ProportionalIntensityG1Renewal", {}),
     ),
 )
 def test_renewal_regressions(name, kw):
@@ -258,6 +260,8 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
         "CauseSpecificPanelCountRegression",
         "PrenticeWilliamsPeterson",
         "ProportionalIntensityARA",
+        "ProportionalIntensityARI",
+        "ProportionalIntensityG1Renewal",
         "ProportionalIntensityHPP",
         "ProportionalIntensityNHPP",
         "ProportionalIntensityRenewal",

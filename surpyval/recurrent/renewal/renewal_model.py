@@ -70,7 +70,7 @@ _REPAIR_VALUES: dict[str, dict[str, Any]] = {
 _REPAIR_VALUES.update(
     {
         f"Proportional Intensity {kind}": _REPAIR_VALUES[kind]
-        for kind in ("Generalized Renewal", "ARA Renewal")
+        for kind in list(_REPAIR_VALUES)
     }
 )
 #: The public name of the repair values (``diagnose()``'s repair checks).

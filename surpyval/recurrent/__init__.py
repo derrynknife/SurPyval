@@ -70,6 +70,8 @@ from .renewal import (
     GeneralizedOneRenewal,
     GeneralizedRenewal,
     ProportionalIntensityARA,
+    ProportionalIntensityARI,
+    ProportionalIntensityG1Renewal,
     ProportionalIntensityRenewal,
     RenewalModel,
     RenewalRegressionModel,

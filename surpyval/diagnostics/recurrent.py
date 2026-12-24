@@ -110,6 +110,8 @@ _RENEWAL_FITTERS = {
         "ProportionalIntensityRenewal"
     ),
     "Proportional Intensity ARA Renewal": "ProportionalIntensityARA",
+    "Proportional Intensity ARI Recurrence": "ProportionalIntensityARI",
+    "Proportional Intensity G1 Renewal": "ProportionalIntensityG1Renewal",
 }
 
 
@@ -1123,6 +1125,22 @@ def _ari_minimal(row: Any, ctx: Context) -> str:
     )
 
 
+def _ari_minimal_z(row: Any, ctx: Context) -> str:
+    own = _INTENSITY_FITTERS.get(ctx.model.model.dist.name, "CrowAMSAA")
+    fitter = (
+        "ProportionalIntensityHPP.fit(x, Z, ...)"
+        if own == "HPP"
+        else f"ProportionalIntensityNHPP.fit(x, Z, ..., baseline={own})"
+    )
+    return (
+        "The data are consistent with minimal repair (rho = 0, as bad as "
+        "old): a Poisson process with proportional intensities on the "
+        "baseline intensity alone, {}, with one parameter fewer.".format(
+            fitter
+        )
+    )
+
+
 def _repair_is(which: str) -> Any:
     def when(row: Any, ctx: Context) -> bool:
         return row.get("_which") == which and math.isfinite(row["p"])
@@ -1165,8 +1183,10 @@ def _renewal_misfit_z(row: Any, ctx: Context) -> str:
         "test; see d.plot('fit')). Try another lifetime distribution "
         "(ProportionalIntensityRenewal.fit(..., dist=...)), the other "
         "Kijima type (kijima='ii'), a longer memory "
-        "(ProportionalIntensityARA.fit(..., m=...)), or covariates in Z "
-        "that are missing or enter in another form. Compare the fits with "
+        "(ProportionalIntensityARA.fit(..., m=...)), another repair model "
+        "(ProportionalIntensityARI.fit with a baseline=, "
+        "ProportionalIntensityG1Renewal.fit), or covariates in Z that are "
+        "missing or enter in another form. Compare the fits with "
         "aic().".format(_process(ctx.model))
     )
 
@@ -1200,7 +1220,10 @@ def _repair_rule(which: str, covariates: bool) -> Any:
 
 
 def _ari(ctx: Context) -> bool:
-    return getattr(ctx.model, "kind", None) == "ARI Recurrence"
+    return getattr(ctx.model, "kind", None) in (
+        "ARI Recurrence",
+        "Proportional Intensity ARI Recurrence",
+    )
 
 
 def _ari_baseline(fitter: str) -> Any:
@@ -1208,6 +1231,7 @@ def _ari_baseline(fitter: str) -> Any:
         return (
             _repair_is("minimal")(row, ctx)
             and _ari(ctx)
+            and not _has_covariates(ctx.model)
             and _INTENSITY_FITTERS.get(ctx.model.model.dist.name) == fitter
         )
 
@@ -1397,6 +1421,18 @@ IMPERFECT_REPAIR = register(
                 for fitter in _INTENSITY_FITTERS.values()
             ),
             AdviceRule(
+                "repair",
+                _ari_minimal_z,
+                (
+                    "ProportionalIntensityNHPP.fit(baseline=)",
+                    "ProportionalIntensityHPP.fit",
+                ),
+                when=lambda row, ctx: _repair_is("minimal")(row, ctx)
+                and _ari(ctx)
+                and _has_covariates(ctx.model),
+                on=("warn",),
+            ),
+            AdviceRule(
                 "fit",
                 _renewal_misfit,
                 (
@@ -1416,6 +1452,8 @@ IMPERFECT_REPAIR = register(
                     "ProportionalIntensityRenewal.fit(dist=)",
                     "ProportionalIntensityRenewal.fit(kijima=)",
                     "ProportionalIntensityARA.fit(m=)",
+                    "ProportionalIntensityARI.fit(baseline=)",
+                    "ProportionalIntensityG1Renewal.fit",
                     "aic",
                 ),
                 when=lambda row, ctx: _has_covariates(ctx.model),
