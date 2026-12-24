@@ -19,7 +19,8 @@ Design decisions made while working on the open issues, with the reason for each
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
-| On left-truncated data, a side of a `LogNormal`'s or a `Weibull`'s parameter with an offset that ends on the way to the family's power law is solved again there, over the offset's gap and the rate of failure. Where that is below the critical value the crossing is moved out, or the side is open, with its warning. | principle 2 | The walk's searches start beside its last points, and are left behind there: whether it read a crossing (a sigma of 404, 3,746 or 27,963 for none) depended on its steps. A model with a limited share, a `Gamma` and a `LogLogistic` are left as they were. | done |
+| On left-truncated data, a side of a `LogNormal`'s or a `Weibull`'s parameter with an offset that ends on the way to the family's power law is solved again there, over the offset's gap and the rate of failure. Where that is below the critical value the crossing is moved out, or the side is open, with its warning. | principle 2 | The walk's searches start beside its last points, and are left behind there: whether it read a crossing (a sigma of 404, 3,746 or 27,963 for none) depended on its steps. A `Gamma` and a `LogLogistic` are left as they were. | done |
+| With a limited share the odds of an immune unit against the survival at the entry are searched for too. A crossing shown to be false leaves the side open; no further one is looked for. | proposed | Those odds settle on the way, where the share goes to 1. The solve over three is a little high far out, and could read an end of its own. | done |
 
 ### Failures before 0 of a zero-inflated model with a negative offset (23 Dec 2026, #2043)
 
