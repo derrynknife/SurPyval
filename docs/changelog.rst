@@ -1255,6 +1255,11 @@ v0.35 (unreleased)
   takes about 1.6 times as long to fit (0.3 s for 0.2), and so does each refit
   of its bootstrap. Right-truncated data keep the old search, which can stop
   short (:doc:`Trusting a Bound`).
+- **The density and hazard of a gamma process's life no longer fall to 0**
+  (#2276). Once nearly every unit has failed, those of a ``GammaProcessModel``
+  and of a ``DestructiveDegradation`` fit lost digits from about ``sf`` = 1e-8
+  and were 0 from about 1e-12, with no warning. Earlier in life they are
+  unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
