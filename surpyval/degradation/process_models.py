@@ -3507,7 +3507,9 @@ class GammaProcessModel(FirstPassageProcessModel):
         return out
 
     def _df0(self, t: npt.NDArray, distance: float) -> npt.NDArray:
-        # Density of the first-passage time (numeric derivative of ``ff``),
+        # Density of the first-passage time (numeric derivative of ``ff``,
+        # and of ``sf`` past the median: near 1 the two values of ``ff``
+        # agree to all their digits, and the density was 0 there, #2276),
         # in central steps of a millionth of the time: steps of at least
         # 1e-6 (and a lower end of at least 1e-12) were most of a time
         # measured in millionths of the unit, and the density and hazard
@@ -3519,7 +3521,14 @@ class GammaProcessModel(FirstPassageProcessModel):
         step = tp * h
         f_hi = self._ff_distance(tp + step, distance)
         f_lo = self._ff_distance(tp - step, distance)
-        out[pos] = (f_hi - f_lo) / ((tp + step) - (tp - step))
+        change = f_hi - f_lo
+        late = f_lo > 0.5
+        if late.any():
+            tl, sl = tp[late], step[late]
+            change[late] = self._sf_distance(
+                tl - sl, distance
+            ) - self._sf_distance(tl + sl, distance)
+        out[pos] = change / ((tp + step) - (tp - step))
         out = np.clip(out, 0.0, None)
         return out
 
