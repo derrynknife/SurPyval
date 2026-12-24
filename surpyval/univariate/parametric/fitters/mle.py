@@ -1363,6 +1363,29 @@ def _beside_a_limit(
     return search if start is None else search._replace(off_bound=start)
 
 
+def _off_a_level(
+    model: "Parametric", u_full: npt.NDArray
+) -> npt.NDArray | None:
+    """The search vector ``u_full`` with the family's own parameters
+    moved off a level part of its likelihood, next to a limit it tends to
+    (``dist._off_level``), or ``None`` where they are not on one. There is
+    no information on the parameter that runs to the limit there: the
+    Hessian is singular, and a likelihood-ratio search does not leave
+    (#2043)."""
+    info = model.fitting_info
+    values = np.array(info["inv_trans"](u_full), dtype=float)
+    core = slice(int(model.offset), int(model.offset) + model.dist.k)
+    held = [i - core.start for i in info["fixed_idx"]]
+    moved = model.dist._off_level(values[core], model.surv_data.n.sum(), held)
+    if moved is None:
+        return None
+    changed = np.zeros(len(values), dtype=bool)
+    changed[core] = moved != values[core]
+    values[core] = moved
+    # (the others keep their bits)
+    return np.where(changed, info["transform"](values), u_full)
+
+
 def mle(model: "Parametric") -> Any:
     """
     Maximum Likelihood Estimation (MLE)
@@ -1390,6 +1413,9 @@ def mle(model: "Parametric") -> Any:
         warning, unverified_reason, use_initial = _unverified_outcome(search)
 
         u_full = const(init) if use_initial else const(res.x)
+        placed = None if use_initial else _off_a_level(model, u_full)
+        if placed is not None:
+            u_full = placed
         gamma, f0, p, params = _split_parameters(
             inv_trans(u_full), offset, zi, lfp
         )
@@ -1416,6 +1442,13 @@ def mle(model: "Parametric") -> Any:
                 neg_ll_val = float(fun(init, offset, lfp, zi, True))
         else:
             neg_ll_val = float(res["fun"])
+        if placed is not None:
+            neg_ll_val = float(
+                model.dist._neg_ll_func(
+                    model.surv_data, *params, gamma, f0, p, hr=model.hr
+                )
+            )
+        results["_placed"] = placed is not None
         results["_neg_ll"] = neg_ll_val
         results["log_likelihood"] = -neg_ll_val
         results["res"] = res
