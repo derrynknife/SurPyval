@@ -210,6 +210,17 @@ v0.35 (unreleased)
   offset of 0 or more, or without zero inflation, give what they gave; a fit
   with both ``offset=True`` and ``zi=True`` and censored times before 0 can
   move at any offset, its ``f0`` most (0.108 to 0.135, for example).
+- **``PH``, ``PO``, ``AH`` and ``AFT`` regressions and ``Frailty`` refuse a
+  discrete baseline (#2236)** (``Geometric``, ``DiscreteWeibull``,
+  ``Discretize(...)``). They fitted the likelihood of a continuous life to
+  counts, with no warning, so the estimates could be wrong (they were for every
+  count given as an exact time). Use ``DiscreteTimeRegression``, or the
+  matching continuous baseline with each failure at count ``k`` given as the
+  interval from ``k - 1`` to ``k``; the error says which. A saved fit of this
+  kind is refused on loading.
+- **The first likelihood-ratio bound on an ``ExpoWeibull`` is faster where the
+  longest life is censored (#2043),** by up to 7 seconds on the samples tried.
+  The bounds are the same.
 
 **Fixed.**
 
@@ -1101,6 +1112,92 @@ v0.35 (unreleased)
   value held far from the estimate could be a "better fit" by thousands in the
   drop. The refit now stays where the likelihood can be computed, and where
   that shows nothing the check says so.
+- **A likelihood-ratio bound on a quantile or the mean that ran off with the
+  offset says so (#2043).** On lives truncated from the left the offset of an
+  ``Exponential``, a ``Rayleigh`` and others can fall without limit, and the
+  lower bound with it: it was given as about -3e7, with no warning, where the
+  end is minus infinity.
+- **``mrl`` before 0 of a zero-inflated model with a positive offset and a
+  hazard ratio counts the units dead on arrival as failed at 0 (#2043).** They
+  counted as alive until the offset: ``Gamma.from_params([2, 0.3], gamma=3,
+  f0=0.2, hr=1.7).mrl(-1)`` was 7.17 and is 6.23, its mean plus 1. So do the
+  bounds of ``mrl_cb`` there.
+- **A likelihood-ratio bound on a function of a truncated regression
+  (``quantile_cb``, say) that has no end is infinity, or 0, where that can be
+  shown (#2100).** It could be a huge number such as 1.58e17, with no warning.
+  Where it cannot be shown, an upper bound on a quantile or the mean that is
+  more than a million times both the estimate and the largest value in the data
+  says that it may have no end.
+- **A zero-inflated ``ExpoWeibull``'s likelihood-ratio interval on a parameter
+  no longer goes over values that the level rejects (#2043),** as one without
+  zeros does not. On 15 lives and three zeros the 80% upper bound on ``alpha``
+  was 21.6 for 19.8, with no warning. The first such bound on a fit takes some
+  seconds longer (3.5 to 9.6 s on the fits measured).
+- **An upper likelihood-ratio bound on a quantile or the mean of truncated data
+  that has no end is infinite, or has a warning (#2043).** It could be a huge
+  number such as 2.1e162, with no warning, most of all on small samples
+  truncated on the right.
+- **A ``GeneralizedF`` with ``Q`` and ``P`` both next to 0 takes the functions
+  of the generalised gamma (#2043),** its limit there. Its own had lost their
+  digits: with ``Q`` = 0 the log density was 1.7 off at ``P`` = 1e-15, and a
+  fit with ``fixed={"Q": 0}`` could climb the rounding to a false maximum. A
+  fit whose search runs to that limit is given with ``P`` at 1e-4 or less and
+  says so.
+- **An ``Exponential`` or ``Rayleigh`` with an offset, fitted to values of 0 or
+  less, no longer warns that its likelihood has no finite maximum (#2043)**
+  where it has one and the fit is at it. A fit whose offset ran off to about
+  -1e16 is no longer called "verified", with no warning: it says that there is
+  no finite maximum.
+- **Limited-failure and zero-inflated models on data truncated on both sides,
+  or interval-censored, keep the digits of their likelihood at parameters far
+  from the data (#2043).** With ``lfp=True`` or ``zi=True`` it could read there
+  as better than the fit's, or as infinite, and a likelihood-ratio bound could
+  be infinite where it has an end.
+- **A joint model's bound on a spread is no longer short where a correlation is
+  held at -1 or 1 (#2043).** Where the data say little of the correlation, the
+  likelihood-ratio ``param_cb`` of ``sd_<name>`` kept it there, and could stop
+  well short with no warning: on 9 of 63 such fits simulated, by up to 55%. It
+  now lets the correlation move, as does ``cb(method="lr")``, which could fail
+  on such a fit.
+- **A distribution's function of a plain Python number no longer stops with an
+  ``OverflowError`` (#2043).** ``Weibull.sf(1000, 1, 110)`` is 0, and the
+  likelihood-ratio bound on the mean residual life of a truncated ``Rayleigh``
+  is infinite where the data set no limit. A number given as a Python number
+  always gets a ``numpy.float64`` back; some families gave a ``float``, or an
+  array without dimensions.
+- **Bayesian fits with a limited share (``lfp``) or zero inflation (``zi``) to
+  truncated or interval-censored data keep the digits of a window far in a tail
+  (#2043).** There its likelihood had lost digits, or was infinite. It concerns
+  parameter values far from the data; ordinary fits do not change.
+- **Limited-failure and zero-inflated models (``lfp=True``, ``zi=True``) on
+  truncated data: the likelihood is no longer infinite far from the data
+  (#2043).** A likelihood-ratio bound could be much too wide, a good fit could
+  be said to have no finite maximum, and the bounds could take many times
+  longer.
+- **A vine is no longer called "verified" below its maximum with a pair at
+  independence (#2043).** Whether it was depended on the processor: in one
+  example the log-likelihood was 0.24 too low.
+- **On truncated data, a likelihood-ratio bound on a function of a regression
+  that is 0 or infinite says when it is not confirmed (#2043):** where the
+  likelihood was not followed far enough to show that there is no end, or where
+  it lost its digits on the way. Some of these were wrong with no warning: a
+  lower bound of 0 where the end is near 1e-7. The bounds themselves do not
+  change.
+- **The upper likelihood-ratio bound on the ``sigma`` of a ``LogNormal`` with
+  an offset, fitted to left-truncated lives, could be a number where there is
+  none (#2043).** Where a power law fits the lives nearly as well, ``sigma``
+  can grow without end: the bound is infinite now, with a warning. On one
+  sample the 80% bound was 1.221, with no warning.
+- **The likelihood-ratio bounds of an ``Exponential`` with an offset on
+  truncated lives are exact (#2043).** Below the entry times the data say
+  nothing of the offset, so a quantile, the mean and ``gamma`` have no lower
+  end where the level reaches that far; the bound could be a number near the
+  lives, or -3e7, with no warning. They come from the region's formula now, and
+  take a fraction of a second.
+- **An Exponential with an offset, fitted to lives that are all left truncated
+  (#2238),** is fitted to its maximum. The search could stay at its starting
+  guess, where the likelihood does not depend on the offset, and call it
+  "verified": in one example an offset of 4.83 for 5.38.
 
 v0.34 (22 December 2026)
 ------------------------
