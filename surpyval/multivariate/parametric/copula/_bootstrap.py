@@ -20,7 +20,9 @@ The bounds are the percentile intervals of the refits
 the refits' sample covariance. A refit that fails is left out; one with
 no finite maximum (a parameter running off to its limit) is kept in the
 percentiles, at the end it ran to, and left out of the covariance, which
-it would swamp. Both are counted in one warning.
+it would swamp. Both are counted in one warning. Where a parameter ran
+off in the fit itself (the t copula's ``nu``, to the Gaussian copula) it
+has no variance, and the others' counts the refits where it ran off too.
 """
 
 from __future__ import annotations
@@ -76,14 +78,25 @@ class Refits:
             [m._parameter_layout().values for m in self.models], dtype=float
         ).reshape(len(self.models), -1)
 
-    def covariance(self) -> npt.NDArray:
+    def covariance(self, run_off: npt.NDArray) -> npt.NDArray:
         """The sample covariance of the refits that reached a finite
-        maximum (``nan`` with fewer than two)."""
-        rows = self.vectors()[self.finite]
-        size = rows.shape[1]
-        if rows.shape[0] < 2:
-            return onp.full((size, size), onp.nan)
-        return onp.atleast_2d(onp.cov(rows, rowvar=False, ddof=1))
+        maximum (``nan`` with fewer than two). A parameter that ran off in
+        the fit itself (``run_off``, as ``ParameterLayout.run_off``) has
+        none, and the others' counts the refits where it ran off too, as
+        that says nothing against theirs. A refit where one ran off that
+        did not in the fit is left out: it would swamp that one's."""
+        gone = onp.array(
+            [m._parameter_layout().run_off for m in self.models], dtype=bool
+        ).reshape(len(self.models), run_off.size)
+        as_the_fit = self.finite | (gone & run_off).any(axis=1)
+        rows = self.vectors()[as_the_fit & ~(gone & ~run_off).any(axis=1)]
+        cov = onp.full((run_off.size, run_off.size), onp.nan)
+        left = onp.flatnonzero(~run_off)
+        if rows.shape[0] > 1:
+            # (laid out by rows, the order np.cov adds in)
+            kept = onp.ascontiguousarray(rows[:, left])
+            cov[onp.ix_(left, left)] = onp.cov(kept, rowvar=False, ddof=1)
+        return cov
 
 
 def check_resampled(

@@ -133,6 +133,11 @@ _OUTSIDE_SUPPORT: dict[str, tuple[float, float]] = {
 #: digits to underflow (see ``ll_interval_or_truncated``).
 _TINY = float(np.finfo(float).tiny)
 
+#: The share of the units that can fail below which a window in the upper
+#: tail, a difference of two CDFs near 1, is taken from the survival
+#: function on a model with a limited share or zero inflation too.
+_FEW_DIGITS = 1e-7
+
 
 def _raw(value: Any) -> Any:
     """``value`` with any autograd box removed (a plain float or array)."""
@@ -1080,7 +1085,13 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         self, x: npt.NDArray, n: npt.NDArray, *params: Any
     ) -> Any:
         *dist_params, gamma, f0, p = params
+        early = x < 0
         x = self._shifted_censored(x, gamma)
+        if _raw(f0) != 0 and np.any(early):
+            # (the mass at 0 is still ahead of a unit seen before 0)
+            F = self.ff(x, *dist_params)
+            mass = np.where(early, 0.0, 1.0)
+            return np.sum(n * np.log1p(-(f0 * mass + (p - f0) * F)))
         if p == 1:
             return np.sum(n * (np.log1p(-f0) + self.log_sf(x, *dist_params)))
         else:
@@ -1092,6 +1103,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         self, x: npt.NDArray, n: npt.NDArray, *params: Any
     ) -> Any:
         *dist_params, gamma, f0, p = params
+        mass = np.where(x < 0, 0.0, 1.0)
         x = self._shifted_censored(x, gamma)
         if f0 == 0:
             # No zero-inflation: F_mix = p * F, so the numerically stable
@@ -1101,7 +1113,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 p
             )
         else:
-            return np.sum(n * np.log(f0 + (p - f0) * self.ff(x, *dist_params)))
+            # (before 0 the mass has not arrived)
+            F = self.ff(x, *dist_params)
+            return np.sum(n * np.log(f0 * mass + (p - f0) * F))
 
     @_check_x_not_empty
     def ll_interval_or_truncated(
@@ -1276,11 +1290,28 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # Each form is evaluated only where it is used (a stand-in
         # elsewhere), so the other cannot put a NaN into the gradient.
         plain = self.discrete or _raw(f0) != 0 or _raw(p) != 1
-        upper_tail = (
-            np.zeros(rows, dtype=bool)
-            if plain
-            else lo_finite & (_raw(lower) > 0.5)
-        )
+        # With a limited share or zero inflation, a window closed on both
+        # sides that does not hold the mass at 0 is the share that fails,
+        # ``p - f0``, times the same difference. It is taken so where the
+        # difference has lost some half of its digits: a LogNormal's with
+        # a share, truncated on both sides, had a deviance of 0.53 for 37
+        # far from the data, and the searches took that for a better fit.
+        if not plain:
+            upper_tail = lo_finite & (_raw(lower) > 0.5)
+        else:
+            share = _raw(p) - _raw(f0)
+            upper_tail = _raw(window) < _FEW_DIGITS * share
+            if self.discrete or not np.any(upper_tail):
+                upper_tail = np.zeros(rows, dtype=bool)
+            else:
+                mass = _raw(f0) * (xl > 0)
+                upper_tail = (
+                    upper_tail
+                    & lo_evaluated
+                    & hi_finite
+                    & ((mass > 0) | (xr < 0) | (_raw(f0) == 0))
+                    & (_raw(lower) - mass > 0.5 * share)
+                )
         # In the lower tail the difference keeps its digits, but the CDFs
         # themselves underflow: a window below the smallest normal float
         # has lost them, and at 0 its log is -inf (a truncation window
@@ -1316,6 +1347,8 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             -np.inf,
         )
         tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
+        if plain:
+            tail = tail + np.log(p - f0)
         body = np.log(np.where(upper_tail, 1.0, window))
         return np.where(upper_tail, tail, body)
 
@@ -1462,7 +1495,8 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         model's survival is ``R ** hr``, ``R`` this distribution's at
         ``params = (*dist_params, gamma, f0, p)``. An exact observation
         has the density ``hr f R ** (hr - 1)`` (the mass at 0 ``1 - (1 -
-        f0) ** hr``; a discrete point the window ``(k - 1, k]``), a
+        f0) ** hr``, or its share of those alive at 0 where some fail
+        before; a discrete point the window ``(k - 1, k]``), a
         right-censored one ``R ** hr``, a left-censored one ``1 - R **
         hr``, a window ``R(l) ** hr - R(r) ** hr``, and the truncation
         divides by its window's."""
@@ -1479,12 +1513,18 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             else:
                 at0 = (x == 0) if _raw(f0) != 0 else np.zeros(len(x), bool)
                 if np.any(at0):
+                    alive = 1.0
+                    if _raw(gamma) < 0:
+                        # (some have failed before the mass)
+                        F = self.ff(np.array([0.0]) - gamma, *dist_params)[0]
+                        alive = 1.0 - (p - f0) * F
+                        ll = ll + np.sum(n[at0]) * hr * np.log(alive)
                     ll = ll + np.sum(n[at0]) * np.log(
-                        -np.expm1(hr * np.log1p(-f0))
+                        -np.expm1(hr * np.log1p(-f0 / alive))
                     )
                 xs, ns = x[~at0], n[~at0]
                 if len(ns):
-                    log_r = self._log_sf_mix(xs, dist_params, extra, True)
+                    log_r = self._log_sf_mix(xs, dist_params, extra, xs > 0)
                     ll = ll + np.sum(
                         ns
                         * (
@@ -1497,11 +1537,11 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         x, n = data.x_r, data.n_r
         if len(n):
             ll = ll + np.sum(
-                n * hr * self._log_sf_mix(x, dist_params, extra, True)
+                n * hr * self._log_sf_mix(x, dist_params, extra, x >= 0)
             )
         x, n = data.x_l, data.n_l
         if len(n):
-            log_r = self._log_sf_mix(x, dist_params, extra, True)
+            log_r = self._log_sf_mix(x, dist_params, extra, x >= 0)
             ll = ll + np.sum(n * _log1mexp(-hr * log_r))
         if len(data.n_i):
             ll = ll + np.sum(

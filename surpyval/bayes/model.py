@@ -702,18 +702,25 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         plain = not (self.offset or self.lfp or self.zi)
         before = x[None, :] < 0
 
+        def early() -> Any:
+            return (p - f0) * shifted(d, "ff", xg, dp)
+
         def sf() -> Any:
             if plain:
                 return d.sf(xg, *dp)
             # (each point's sf is 1 below its own offset)
             s = 1 - p + (p - f0) * shifted(d, "sf", xg, dp)
-            return np.where(before, 1.0, s) if self.zi else s
+            if not self.zi:
+                return s
+            # (before 0 the mass is still ahead: what has failed is the
+            # continuous part's, of a point whose offset is below 0)
+            return np.where(before, 1 - early(), s)
 
         def ff() -> Any:
             if plain:
                 return d.ff(xg, *dp)
             f = f0 + (p - f0) * shifted(d, "ff", xg, dp)
-            return np.where(before, 0.0, f) if self.zi else f
+            return np.where(before, early(), f) if self.zi else f
 
         def log_sf() -> Any:
             if plain:
@@ -721,7 +728,9 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             ls = np.logaddexp(
                 np.log1p(-p), np.log(p - f0) + shifted(d, "log_sf", xg, dp)
             )
-            return np.where(before, 0.0, ls) if self.zi else ls
+            if not self.zi:
+                return ls
+            return np.where(before, 0.0 + np.log1p(-early()), ls)
 
         with np.errstate(all="ignore"):
             if fname == "sf":
@@ -738,8 +747,6 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                     dens = d.df(xg, *dp)
                 else:
                     dens = (p - f0) * shifted(d, "df", xg, dp)
-                    if self.zi:
-                        dens = np.where(before, 0.0, dens)
                 if fname == "df":
                     return dens
                 return dens / sf()
@@ -1143,6 +1150,10 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         # (a time typical of the points' own quantiles: the tolerance
         # below is in its units, so it does not depend on the time unit)
         scale = float(np.median(np.abs(comp)))
+        if self.zi and edge < 0:
+            a, b, edge = self._beside_the_mass(u, a, b, edge, scale)
+            if a == b:
+                return a
         span = max(b - a, abs(b), 1e-12)
         fa = f(a)
         for _ in range(_BRACKET_STEPS):
@@ -1187,6 +1198,22 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                 maxiter=1000,
             )
         )
+
+    def _beside_the_mass(
+        self, u: float, a: float, b: float, edge: float, scale: float
+    ) -> tuple[float, float, float]:
+        """The bracket ``(a, b)`` and lower ``edge`` of the predictive
+        quantile at ``u`` where some fail before 0 (a negative offset): the
+        mass at 0 is a step past them, and the quantile is 0 across it
+        (``a == b == 0``), or wholly on one side."""
+        before = float(np.nextafter(0.0, -1.0))
+        step = self._predict("ff", np.array([before, 0.0]))
+        if step[0] <= u <= step[1]:
+            return 0.0, 0.0, edge
+        if u < step[0]:
+            a = max(min(a, before - max(scale, 1e-12)), edge)
+            return a, before, edge
+        return max(a, 0.0), max(b, scale, 1e-12), 0.0
 
     def _qf_failed(self, u: float, why: str) -> float:
         """NaN, with a warning that says why, where the predictive quantile
@@ -1284,11 +1311,17 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         p = th.get("lfp_p", 1.0)
         f0 = th.get("f0", 0.0)
         with np.errstate(all="ignore"):
-            base = np.clip((v - f0) / (p - f0), 0, 1)
-            x = gamma + self.dist.qf(
-                base, *[th[n] for n in self.dist.parameter_names]
+            dp = [th[n] for n in self.dist.parameter_names]
+            # (the share that fails before 0, of a negative offset)
+            early = np.where(
+                (np.asarray(f0) > 0) & (np.asarray(gamma) < 0),
+                (p - f0) * shifted(self.dist, "ff", 0.0 - gamma, dp),
+                0.0,
             )
-            x = np.where(v < f0, 0.0, x)
+            behind = np.where(v < early, 0.0, f0)
+            base = np.clip((v - behind) / (p - f0), 0, 1)
+            x = gamma + self.dist.qf(base, *dp)
+            x = np.where((v >= early) & (v < early + f0), 0.0, x)
             x = np.where(v > p, np.inf, x)
         return np.asarray(x, dtype=float).reshape(shape)
 
@@ -1656,6 +1689,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.cri(100).round(3)
         array([0.441, 0.878])
         """
+        check_alpha_ci(alpha_ci)
         if on not in _ON:
             raise ValueError(
                 f"on must be one of {', '.join(_ON)}; got {on!r}."
@@ -1763,6 +1797,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.quantile_cri(0.1).round(1)
         array([12.9, 81.1])
         """
+        check_alpha_ci(alpha_ci)
         u = np.asarray(p, dtype=float)
         levels = [0.5] if point else _levels(alpha_ci, bound)
         outside = warn_outside_unit_interval(u)
@@ -1808,6 +1843,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.mean_cri().round(0)
         array([122., 770.])
         """
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         exact = self._monotone(
             lambda pts: self._sub(pts)._component_means()[:, None], levels
@@ -1839,6 +1875,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.param_cri("failure_rate").round(5)
         array([0.0013 , 0.00819])
         """
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         if name is None:
             names = self.parameter_names + list(self.extras)
@@ -2375,6 +2412,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         medians and credible intervals, a B-life and the mean life, what
         the prior did against the maximum-likelihood fit, and how the
         posterior was computed."""
+        check_alpha_ci(alpha_ci)
         return _summary(self, alpha_ci)
 
     def __repr__(self) -> str:
@@ -2411,6 +2449,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> ax = model.plot()
         >>> plt.close("all")
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.bayes.plotting import probability_plot
 
         return probability_plot(

@@ -37,6 +37,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     NO_LIKELIHOOD,
+    check_alpha_ci,
     check_bound_method,
     check_option,
     refuse_unused_bootstrap_options,
@@ -633,6 +634,7 @@ class MultiState(SerialisableMixin):
         >>> model.cb(3.5, "b").round(4)
         array([0.009 , 0.7741])
         """
+        check_alpha_ci(alpha_ci)
         method = check_bound_method(
             self, "cb", method, ("wald", "bootstrap"), lr=NO_LIKELIHOOD
         )

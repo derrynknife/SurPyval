@@ -46,6 +46,7 @@ from surpyval.bayes.target import (
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The families with ``fit_bayes``, by ``RenewalModel._family()``.
@@ -730,6 +731,7 @@ class SimulatedCount:
     def interval(self, alpha_ci: float = 0.05) -> tuple[float, float]:
         """A predictive interval for the count: its ``alpha_ci / 2`` and
         ``1 - alpha_ci / 2`` points."""
+        check_alpha_ci(alpha_ci)
         lo, hi = self.quantile(interval_levels(alpha_ci, "two-sided"))
         return float(lo), float(hi)
 
@@ -897,6 +899,7 @@ class BayesianRenewal(BayesianResult):
     def summary(self, alpha_ci: float = 0.05) -> str:
         """The fit in words (see :meth:`BayesianResult.summary`), with
         the posterior probability of the repair parameter's landmarks."""
+        check_alpha_ci(alpha_ci)
         return "\n".join([super().summary(alpha_ci), *self._repair_lines()])
 
     # -- each unit's next failure --------------------
@@ -1071,6 +1074,7 @@ class BayesianRenewal(BayesianResult):
         >>> bool(0 < lo < float(model.next_failure_sf(5.0)[0]) < hi < 1)
         True
         """
+        check_alpha_ci(alpha_ci)
         levels = interval_levels(alpha_ci, bound)
         values = self._ahead(x)
         flat = np.atleast_1d(values).reshape(-1)

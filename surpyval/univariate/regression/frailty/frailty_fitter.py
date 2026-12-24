@@ -62,6 +62,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
 
 from .._aliasing import expand, fit_columns
+from .._discrete_baseline import refuse_discrete_baseline
 from .._fit_skeleton import (
     _gradient,
     alias_coefficients,
@@ -488,6 +489,9 @@ class FrailtyFitter(FitterRepr):
 
     def __init__(self, name: str, dist: Any, family: str = "gamma") -> None:
         family = check_family(family)
+        refuse_discrete_baseline(
+            dist, "shared frailty", "Frailty", intervals=False
+        )
         self.name = name
         self.dist = dist
         self.family = family
