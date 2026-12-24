@@ -2255,9 +2255,11 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
 
     def _lr_past_the_doubles(self, idx: int, path: _LRPath) -> bool:
         """Whether another parameter at the last point of ``path``, a
-        profile of parameter ``idx``, is held by the smallest or the largest
-        a double holds, short of what it would go to: a share, or one of the
-        distribution's own whose least value is 0.
+        profile of parameter ``idx``, is held by the smallest a double holds,
+        short of what it would go to: a share, or one of the distribution's
+        own whose least value is 0. (Not by the largest: a Weibull's lower
+        end of ``beta`` was right with ``alpha`` at 7e301, the likelihood
+        level in it by then.)
 
         The deviance rises there for that alone, and was taken for the end,
         with no warning. With right truncation the share of zeros goes to 0
@@ -2272,7 +2274,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         for j, u in zip(free, path.u[-1]):
             value = float(coords[j].from_u(u))
             if j in self._core_idx and self._bounds[j][0] == 0:
-                if not _LR_LEAST < value < 1.0 / _LR_LEAST:
+                if value < _LR_LEAST:
                     return True
             elif j in (self._f0_idx, self._p_idx) and 0 < value < _LR_LEAST:
                 return True
