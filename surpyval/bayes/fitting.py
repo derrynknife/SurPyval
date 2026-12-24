@@ -549,6 +549,7 @@ def _posterior(
                 check_summary(dist, bound),
                 points=points,
                 flat_names=bound.improper_names,
+                cuts=bound.cuts(),
             )
     except GridError as e:
         raise ValueError(str(e)) from None

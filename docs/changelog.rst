@@ -1233,6 +1233,12 @@ v0.35 (unreleased)
   component on its way to a limit of its parameters, with almost nothing in the
   windows of the lives, is no longer reported as a verified maximum: such a fit
   warns. Fits of truncated mixtures take about twice as long.
+- **Bayesian fits whose posterior a uniform prior cuts off (#2235).**
+  ``fit_bayes`` is right there now. Predictions could be a few tenths of a
+  percent out (``ff(70)`` 0.43% on the issue's example), and most such fits
+  were refused because the grid did not reach its accuracy. A prior much
+  narrower than the data's own information could give ``nan`` with no warning.
+  Fits whose posterior dies off before the prior's ends are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
