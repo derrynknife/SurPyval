@@ -38,9 +38,9 @@ by adaptive Gauss-Hermite quadrature with 30 nodes (accurate to about
 :math:`10^{-10}` in each group's log-likelihood for :math:`\theta \le
 1`, :math:`10^{-7}` at 2 and :math:`10^{-5}` at 5). ``frailty_variance``
 (the variance of the frailty scaled to mean 1) and ``kendall_tau`` put the
-two families on one scale. Only
-observed and right-censored data are supported, and at least two groups
-are needed; a row with a missing group label (``None``, ``NaN``) is dropped,
+two families on one scale. Rows may be exact, right-, left- or
+interval-censored, with or without delayed entry (see `Delayed entry, and
+left and interval censoring`_). At least two groups are needed; a row with a missing group label (``None``, ``NaN``) is dropped,
 with a warning, and a missing ``group=`` at prediction gives ``nan``. The fitted model predicts the *marginal* (population) curve
 by default, or the curve conditional on an observed group's posterior
 frailty (``group=``) or on a given frailty (``frailty=``). Like the
@@ -80,6 +80,73 @@ standard error is from the curvature of its profile likelihood. R's
 partial likelihood but chooses :math:`\theta` by a different rule (an
 approximate REML rather than maximum likelihood); at the same
 :math:`\theta` (``theta=``) the two fits agree.
+
+Delayed entry, and left and interval censoring
+----------------------------------------------
+
+``fit`` takes ``tl``, the time each row came under observation, and rows
+that are left-censored (``c=-1``) or interval-censored (``c=2``, or an
+``x`` of ``[left, right]`` pairs); ``fit_from_df`` takes ``tl_col``,
+``xl_col`` and ``xr_col``. These belong to the parametric baselines:
+``CoxFrailty`` takes exact and right-censored rows only.
+
+**Delayed entry.** With :math:`H_i(t) = e^{\beta' Z_i} H_0(t)`, a group's
+rows are all still at risk at their entries with probability
+:math:`e^{-uA}` given its frailty :math:`u`, :math:`A = \sum_i
+H_i(t_{L,i})`, and so with probability :math:`E[e^{-uA}]`, the frailty's
+Laplace transform at :math:`A`. The group's likelihood is divided by it:
+
+.. math::
+    L_g = \frac{E\big[\prod_i L_i(u)\big]}{E\big[e^{-uA}\big]}
+
+This **assumes** that a group is in the data, with the units it has, because
+all of them had survived to entry. The frailties of such groups are lower
+than the population's, and the likelihood allows for that. The data cannot
+show whether the assumption holds; it rests on how the units were sampled:
+
+- *Units known to have failed before entry* must not be left out of their
+  group. Give each as a left-censored row at the time it was due to enter,
+  and give no row a ``tl``: the groups are then whole.
+- *Groups that are in the data whatever became of their units*, their rows
+  being units picked from among those still alive at a given time, have the
+  population's frailties. This fit takes them to be less frail, and puts the
+  baseline hazard too high and ``theta`` too low.
+- *Successive stretches of one unit's life* are not separate rows here. Its
+  survival to the second stretch is already the first one's censoring, and
+  would be divided out twice.
+
+A Cox model's risk sets count each unit's time at risk from its entry. The
+same treatment here, :math:`E[\prod_i L_i(u) / e^{-u H_i(t_{L,i})}]`, is the
+likelihood of the second kind of data above. For groups selected by their
+survival, which ``fit`` is for, it takes the survivors to be as frail as the
+population and puts the baseline hazard too low. Without a frailty the two
+are the same.
+
+**Left and interval censoring.** An event known to lie in :math:`(l, r]` has
+the probability :math:`e^{-uH(l)} - e^{-uH(r)}` given the frailty (a
+left-censored row is an interval from its entry, or from 0). The product of
+:math:`m` of them expands into :math:`2^m` Laplace transforms of alternating
+sign, which cancel, so the mean over the frailty is computed by quadrature
+over :math:`\log u` instead. Its error in a group's log-likelihood is below
+:math:`10^{-11}`, relative or absolute (:math:`10^{-10}` for the log-normal
+frailty), against 30 and more digits, in groups of up to 300 such rows (40
+for the log-normal). A fit takes several times as long as one to exact times, and
+likelihood-ratio bounds up to a minute or so.
+
+.. code:: python
+
+    # Units inspected at 4, 8, 12, ...: each failed between two inspections
+    pairs = np.column_stack([last_seen_working, found_failed])
+    model = WeibullFrailty.fit(pairs, Z=Z, groups=site, tl=joined)
+
+The bounds, the penalised fit, the predictions and
+``surpyval.diagnostics.frailty.zero_variance_test`` use every row. Not
+available for these rows, each a ``ValueError`` that says what to use:
+
+- left- and interval-censored rows with ``family="positive_stable"``, whose
+  density has no closed form to integrate over (delayed entry is taken);
+- ``fit_bayes``, whose posterior is built on exact and right-censored rows;
+- ``model.diagnose()``, whose residuals and refits are too.
 
 Inverse Gaussian and positive stable frailties
 ----------------------------------------------
