@@ -132,14 +132,13 @@ def test_a_limit_with_no_maximum_of_its_own_is_not_advised(monkeypatch):
 
 def test_nor_is_it_where_the_search_ends_in_rounding():
     # The whole fit: its offset stops at about -3.5e5, where the last digits
-    # decide what the search finds. It nearly always warns, in one of two
-    # ways; with some kernels of OpenBLAS it takes the point for a maximum
-    # and says nothing, so only the advice is tested here
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        model = _past_a_window()
-    assert model.gamma < -1e4
-    assert not any("surpyval.Logistic" in str(w.message) for w in caught)
+    # decide whether the search finds that it runs off. Without AVX2 (and
+    # with OPENBLAS_CORETYPE=Sandybridge and numpy's AVX-512 loops off) the
+    # fit is "verified" there and says nothing. That is a fault of the fit,
+    # not of this test, which rightly fails on such a processor
+    model, text = _said(_past_a_window)
+    assert model.maximum in ("no finite maximum", "unverified")
+    assert "surpyval.Logistic" not in text
 
 
 def test_a_parameter_falling_to_0_without_an_offset_says_so_too():
