@@ -247,11 +247,20 @@ def _support_guarded(
     return guarded
 
 
+# Python's own numbers, as a query is given
+_NUMBERS = (int, float)
+
+
 def _as_array(value: Any) -> Any:
-    """A list or tuple as a float array; anything else (a scalar, an array,
-    an autograd box) as it is."""
+    """A list or tuple as a float array, and a Python float as numpy's;
+    anything else (an array, an autograd box) as it is. The power of a
+    Python float too large for a double is an ``OverflowError``, where
+    numpy's is infinite: ``Weibull.sf(1000.0, 1.0, 110.0)``, which is 0,
+    raised."""
     if isinstance(value, (list, tuple)):
         return np.asarray(value, dtype=float)
+    if type(value) is float:
+        return onp.float64(value)
     return value
 
 
@@ -316,10 +325,14 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(fn)
     def wrapped(self: ParametricFitter, x: Any, *params: Any) -> Any:
         with np.errstate(over="ignore", divide="ignore"):
-            return evaluate(self, x, *params)
+            out = evaluate(self, x, *params)
+        if type(out) is onp.ndarray and not out.ndim and type(x) in _NUMBERS:
+            return out[()]  # a number for a number
+        return out
 
     def evaluate(self: ParametricFitter, x: Any, *params: Any) -> Any:
-        x = _as_array(x)
+        # (a time that is a whole number too: the quotient of two is a float)
+        x = onp.float64(x) if type(x) is int else _as_array(x)
         params = tuple(_as_array(p) for p in params)
         if isinstance(x, ArrayBox):
             return fn(self, x, *params)
