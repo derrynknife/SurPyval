@@ -35,11 +35,18 @@ def refuse_discrete_baseline(
         "of a count. (One saved by SurPyval 0.34 or before has wrong "
         "estimates.) For lives in whole periods use DiscreteTimeRegression"
     )
+    # (the support is open at its lower end: Poisson's is (-1, inf))
+    from_0 = (
+        f" Both count from 1, and {name} from 0: add 1 to each count."
+        if distribution.support[0] < 0
+        else ""
+    )
     if not intervals:
         raise ValueError(
             f"{text}, which has no frailty: give it the groups as "
             "covariates; or, where a period is short beside a life, "
             f"{factory}({twin or 'Weibull'}) on the counts as exact times."
+            f"{from_0}"
         )
     raise ValueError(
         f"{text}, or "
@@ -49,5 +56,5 @@ def refuse_discrete_baseline(
             else f"a continuous baseline, such as {factory}(Weibull),"
         )
         + " with each failure at count k given as the interval from k - 1 "
-        "to k: x=[k - 1, k] and c=2."
+        f"to k: x=[k - 1, k] and c=2.{from_0}"
     )

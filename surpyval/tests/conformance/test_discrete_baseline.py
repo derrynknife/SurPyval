@@ -129,6 +129,22 @@ def test_the_refusal_of_a_frailty_names_no_intervals():
     assert "interval" not in str(said.value)
 
 
+@pytest.mark.parametrize("factory", ["PH", "Frailty"])
+def test_the_refusal_says_to_count_from_1(factory):
+    # A Poisson count can be 0, which neither fit it names takes
+    with pytest.raises(ValueError, match="add 1 to each count"):
+        FACTORIES[factory](sp.Poisson)
+    with pytest.raises(ValueError) as said:
+        FACTORIES[factory](sp.Geometric)
+    assert "add 1" not in str(said.value)
+    x, Z = np.array([0.0, 1, 2, 1, 3, 0, 2, 5]), np.eye(2)[[0, 1] * 4][:, :1]
+    with pytest.raises(ValueError):
+        sp.DiscreteTimeRegression.fit(x, Z)
+    quietly(sp.DiscreteTimeRegression.fit, x + 1, Z)
+    rows = np.column_stack([x, x + 1])
+    quietly(sp.PH(sp.Weibull).fit, rows, Z, np.full(8, 2))
+
+
 @pytest.mark.parametrize("fitter", ["WeibullPH", "WeibullFrailty"])
 def test_a_saved_fit_on_a_discrete_baseline_is_refused(fitter):
     # (one that SurPyval 0.34 fitted)
