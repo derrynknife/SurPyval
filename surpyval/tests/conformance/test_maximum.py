@@ -701,27 +701,26 @@ def _search_frailty(model, data):
     flat towards 0 and not rising away from it."""
     from surpyval.univariate.regression.frailty.frailty_fitter import (
         _AUTOGRAD,
-        grouped_data,
+        grouped_rows,
     )
 
     if data is None:
         return None
     fitter = sp.Frailty(model.dist, family=model.family)
-    x, Z, c, w, _, inv = grouped_data(
-        data["x"], data["Z"], data["c"], data["n"], data["groups"]
+    rows = grouped_rows(
+        *(data[k] for k in ("x", "Z", "c", "n", "groups")), data.get("tl")
     )
+    held = rows.fit_data(rows.Z, model.dist.support, model.family)
     n_beta = model.beta.size
     nat = np.r_[model.dist_params, model.beta, model.theta]
     bounds = [*model.dist.bounds, *[(None, None)] * n_beta, (0, None)]
-    n_obs = float(np.sum(w))
+    n_obs = float(np.sum(rows.w))
 
     def neg_ll(v):
-        return fitter._neg_ll_natural(
-            anp.array(v), x, c, w, Z, inv, n_beta, _AUTOGRAD
-        )
+        return fitter._neg_ll_of(anp.array(v), held, n_beta, _AUTOGRAD)
 
     search = _canonical(neg_ll, nat, bounds, n_obs).in_covariate_units(
-        [(model.dist_params.size + j, j) for j in range(n_beta)], Z
+        [(model.dist_params.size + j, j) for j in range(n_beta)], rows.Z
     )
     f = search.fun(search.x)
     toward = search.x.copy()

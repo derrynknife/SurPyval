@@ -1904,6 +1904,14 @@ EXCLUDED: dict[str, str] = {
         "bounds (#1639)",
     ),
     **dict.fromkeys(
+        ("WeibullFrailty[entry]", "WeibullFrailty[interval]"),
+        "the fixture's frailty variance is 0, on its boundary, where the "
+        "plans' draws have no groups, and delayed entry is drawn with the "
+        "frailty: univariate/regression/test_frailty_entry_interval.py "
+        "simulates groups with a frailty, under each sampling and with "
+        "inspections, and checks the recovery of the parameters",
+    ),
+    **dict.fromkeys(
         ("RelativeSurvival", "ExcessHazard"),
         "the plans draw lifetimes from the model alone, and relative "
         "survival data need each unit's population death time too, drawn "
