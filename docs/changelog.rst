@@ -1266,6 +1266,11 @@ v0.35 (unreleased)
   Make again any such fit of a ``SurpyvalData``. Give the labels in the order
   of the rows as you gave them, as for ``strata``; labels put by hand in the
   order of ``data.x`` were right before and are not now.
+- **The density and hazard of a gamma process's life no longer fall to 0**
+  (#2276). Once nearly every unit has failed, those of a ``GammaProcessModel``
+  and of a ``DestructiveDegradation`` fit lost digits from about ``sf`` = 1e-8
+  and were 0 from about 1e-12, with no warning. Earlier in life they are
+  unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
