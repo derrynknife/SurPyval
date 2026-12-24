@@ -6,6 +6,8 @@ searches started from the fit and stayed at the first: the 95% upper bound on
 ``lfp_p`` below was 0.9365, with no warning, where the region reaches 1.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -65,8 +67,7 @@ def test_the_minimum_near_the_data_is_found():
         own = _neg_ll(x, c, *point, share)
         nll, others = searches._lr_share_near_the_data(share)
         assert nll == pytest.approx(own, abs=1e-5)
-        # (at 1 there is no walk to go on from it)
-        assert (others is None) == (share == 1.0)
+        assert np.isfinite(others).all()
 
 
 def test_a_fit_by_the_data_is_not_searched_from_there():
@@ -133,3 +134,56 @@ def test_a_walk_goes_on_from_the_minimum_near_the_data():
     )
     deviance = 2 * (found.fun - model.neg_ll())
     assert deviance == pytest.approx(chi2.ppf(0.8, 1), abs=1e-4)
+
+
+#: 92 lives entered at 13.42, 67 of them running at 17.19
+SHORT = (
+    "15.821 14.516 13.544 14.01 16.149 14.425 15.524 15.42 15.04 14.114 "
+    "16.058 15.845 15.216 14.651 15.407 16.026 15.418 16.152 15.743 "
+    "15.457 16.437 15.643 14.009 14.111 15.703"
+)
+
+
+def _short():
+    x = np.r_[
+        np.array(SHORT.split(), dtype=float),
+        [17.19] * (92 - len(SHORT.split())),
+    ]
+    c = (x == 17.19).astype(int)
+    fit = surv.Weibull.fit
+    return quietly(fit, x, c, tl=13.42, offset=True, lfp=True)
+
+
+def test_the_share_near_the_data_changes_smoothly():
+    # (from the scale and the shape it did not settle at one share in three,
+    # and the bound was nan on one processor)
+    searches = _short()._lr_extended()
+    shares = np.linspace(0.38, 0.39, 11)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        nlls = [searches._lr_share_near_the_data(p)[0] for p in shares]
+    steps = 2 * np.diff(nlls)
+    assert np.isfinite(nlls).all()
+    assert np.abs(np.diff(steps)).max() < 1e-3
+    assert steps.min() > 0.06 and steps.max() < 0.08
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "ask, least, most",
+    [
+        # (0.6189 with the region cut off where the share's walk ended)
+        (("cb", [17.19], 0.05), 0.6160, 0.6175),
+        # The function's own search is kept as it was: with the share's
+        # walk left out it lost its starts, and ended at 16.015 on one
+        # processor, with no warning, where the region ends at 15.978
+        (("quantile_cb", [0.3], 0.2), 15.970, 15.985),
+        (("param_cb", "lfp_p", 0.05), 0.3835, 0.3839),
+    ],
+)
+def test_a_function_goes_as_far_as_the_share(ask, least, most):
+    model = _short()
+    name, at, alpha_ci = ask
+    bound = quietly(getattr(model, name), at, alpha_ci=alpha_ci, method="lr")
+    side = 1 if name == "param_cb" else 0
+    assert least < np.ravel(bound)[side] < most
