@@ -379,3 +379,61 @@ def test_rows_no_component_explains_are_counted_in_a_warning():
     )
     with pytest.warns(UserWarning, match=r"1 row\(s\) \(3 observation"):
         model._warn_if_unexplained_rows()
+
+
+def _gammas_with_early_lives():
+    x = [3, 4, *range(6, 23), 24]
+    n = [91, 45, 1, 3, 1, 3, 4, 9, 12, 7, 7, 11, 10, 11, 8, 3, 9, 1, 5, 1]
+    return sp.Gamma, dict(x=x, n=n, tl=2.814)
+
+
+def _loglogistics_with_early_lives():
+    x = [2.2243708723240387, *range(3, 14)]
+    n = [5, 12, 11, 36, 35, 24, 5, 2, 3, 1, 1, 1]
+    return sp.LogLogistic, dict(x=x, n=n, tl=2.2243708690996677)
+
+
+def _lognormals_in_a_window():
+    x = [3.8286, 3.8462, 3.9091, 3.9667, 3.9913, 4.0008, 4.181, 4.5555]
+    x += [4.7568, 4.94, 4.9511, 5.0523, 5.1592, 5.596, 5.64, 5.6448]
+    x += [5.7492, 6.332, 6.6825, 6.7029, 7.2392, 7.4581, 7.6848, 8.1499]
+    x += [8.5605, 8.6584, 8.8866, 9.2067, 10.076, 10.2418, 10.3048]
+    x += [11.9841, 13.0473, 13.9581, 14.6069, 14.6466, 15.1772, 15.3027]
+    x += [15.7722, 16.1994, 17.2843, 17.3024, 17.4487, 17.5302, 18.3101]
+    x += [19.6549, 20.1743, 21.0988]
+    return sp.LogNormal, dict(x=x, tl=3.8254, tr=21.1473)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        _gammas_with_early_lives,
+        _loglogistics_with_early_lives,
+        _lognormals_in_a_window,
+    ],
+)
+def test_a_component_at_the_edge_of_its_range_is_not_verified(case):
+    # A component with almost nothing in the window: a Gamma's shape at
+    # 2e-7, a LogLogistic's alpha at 5e-8, a LogNormal's mu at 2570. The
+    # likelihood rises on, by 1e-5 or less, so there is no maximum, but it
+    # is level enough for the gradient and the curvature to pass
+    dist, data = case()
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        fit = sp.MixtureModel.fit(dist=dist, m=2, **data)
+    assert fit.maximum == "unverified"
+
+
+def test_a_true_maximum_with_little_in_the_window_stays_verified():
+    # About 3e-6 of the first component lies in the window. The likelihood
+    # falls either way from there, if by little
+    step = 0.6244
+    first = 4.191 + step * np.array([*range(30), 31, 33, 34, 37, 39, 40])
+    n = [8, 4, 3, 7, 3, 2, 2, 2, 4, 6, 8, 3, 9, 5, 3, 4, 6, 6, 2, 6, 4, 1]
+    n += [4, 4, 2, 2, 1, 4, 3, 1, 1, 2, 1, 2, 1, 1]
+    xl = np.round(first, 3)
+    fit = sp.MixtureModel.fit(
+        xl=xl, xr=np.round(first + step, 3), n=n, tl=4.191, dist=sp.Weibull
+    )
+    inside = np.exp([np.max(fit._log_window_prob(p)) for p in fit.params])
+    assert np.min(inside) < 1e-3
+    assert fit.maximum == "verified"
