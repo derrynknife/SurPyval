@@ -1102,14 +1102,19 @@ def _absent_names(model: Any, refit: Any) -> list:
 
 
 def param_of(model: Any, refit: Any, name: str) -> float:
-    """The refit's parameter ``name``: an initial probability it left out
-    (no drawn unit can have started in that state) is at its limit, 0; a
+    """The refit's parameter ``name``: an initial probability that is not
+    one of its parameters is still its value for that state (0, its limit,
+    where no drawn unit can have started there); a
     coefficient of a covariate absent from its resample is undefined."""
     names = refit.parameter_names
     if name in names:
         return float(refit.params[names.index(name)])
-    if name.endswith(": initial probability"):
-        return 0.0
+    hd = model._hidden
+    if hd is not None and name in hd.initial_probability_names():
+        # (0 where no drawn unit can have started in the state, and what
+        # the others leave where it is the refit's own reference)
+        k = hd.initial_probability_names().index(name)
+        return float(refit.initial_probabilities[hd.initial_states[k]])
     if name in getattr(refit, "_absent_effects", {}):
         return np.nan
     for c in _absent_names(model, refit):

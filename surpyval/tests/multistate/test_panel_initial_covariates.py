@@ -443,3 +443,33 @@ def test_one_possible_starting_state_is_refused():
             misclassification=[("a", "b")], initial_probabilities="estimate",
             initial_covariates=0,
         )  # fmt: skip
+
+
+def test_a_refit_without_the_reference_state_keeps_the_probabilities():
+    """Without covariates: a resample whose units can all have started
+    only in "b" has its initial probability at 1, and one whose units can
+    have started in "b" or "c" at what "c" leaves. Both were read as 0,
+    "b" not being among the refit's own parameters."""
+    model = _quiet(
+        PanelMultiState.fit,
+        x=[0, 1, 2, 3] * 10,
+        s=list("aabc" "abbc" "bbcc" "bbbc" "bccc" "aabb" "abcc" "bbbc")
+        + list("cccc" "cccc"),
+        i=np.repeat(np.arange(10), 4),
+        transitions=[("a", "b"), ("b", "c")],
+        misclassification={("b", "c"): 0.1},
+        initial_probabilities="estimate",
+    )
+    name = "b: initial probability"
+    assert name in model.parameter_names
+    # (a "c" reading can be of "b", so the last two may have started there)
+    only_b = _quiet(refit, model, np.array([2, 3, 4, 7]))
+    assert name not in only_b.parameter_names
+    assert param_of(model, only_b, name) == 1.0
+    no_a = _quiet(refit, model, np.array([2, 3, 4, 7, 8, 9]))
+    assert name not in no_a.parameter_names
+    got = param_of(model, no_a, name)
+    assert_allclose(got, 1 - no_a.params[-1], rtol=1e-12)
+    assert 0.5 < got < 1
+    no_b = _quiet(refit, model, np.array([0, 1, 5, 6]))
+    assert param_of(model, no_b, name) == 0.0

@@ -429,6 +429,10 @@ class Hidden:
         probabilities."""
         return self.effects.names(self.free_pairs, self.tm)
 
+    def initial_probability_names(self) -> list[str]:
+        """The names of the estimated initial probabilities."""
+        return [_initial_name(self.tm, r) for r in self.initial_states]
+
     def initial_effect_names(self) -> list[str]:
         """The names of the coefficients on the initial probabilities."""
         return self.initial_effects.names(self.initial_states, self.tm)
@@ -437,7 +441,7 @@ class Hidden:
         tm = self.tm
         out = [_pair_name(tm, *self.pairs[k]) for k in self.free]
         out += self.effect_names()
-        out += [_initial_name(tm, r) for r in self.initial_free[1:]]
+        out += self.initial_probability_names()
         out += self.initial_effect_names()
         return out
 
