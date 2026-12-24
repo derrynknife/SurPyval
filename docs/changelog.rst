@@ -1255,6 +1255,12 @@ v0.35 (unreleased)
   takes about 1.6 times as long to fit (0.3 s for 0.2), and so does each refit
   of its bootstrap. Right-truncated data keep the old search, which can stop
   short (:doc:`Trusting a Bound`).
+- **On truncated data, a likelihood-ratio bound on a function of a regression
+  could stop short, with no warning, where the region runs on along a narrow
+  valley (#2043):** 30.1 for a ``WeibullPO`` quantile where it is 38.8. The
+  search now starts from further points of the region as well. Where it still
+  cannot be sure of the end it says so, and so does a bound on a time that can
+  be negative (a ``LogisticPO``'s, say) that has no end.
 
 v0.34 (22 December 2026)
 ------------------------
