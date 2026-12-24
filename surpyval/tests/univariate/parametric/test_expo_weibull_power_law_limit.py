@@ -548,7 +548,7 @@ def test_a_bound_measured_from_the_fit_says_so(rows):
     ):
         _, said = _said(bound)
         # Without AVX-512, on Python 3.11, the quantile's lower end stops at
-        # 7.436, not 7.327, and the check after the search says so as well
+        # 7.436 (7.33 to 7.36 elsewhere), and the check after says so as well
         others = [w for w in said if UNSETTLED not in w]
         assert len(others) == 1
         assert "can be too wide, or short of the region's" in others[0]
