@@ -1169,6 +1169,11 @@ v0.35 (unreleased)
   truncated or interval-censored data keep the digits of a window far in a tail
   (#2043).** There its likelihood had lost digits, or was infinite. It concerns
   parameter values far from the data; ordinary fits do not change.
+- **Limited-failure and zero-inflated models (``lfp=True``, ``zi=True``) on
+  truncated data: the likelihood is no longer infinite far from the data
+  (#2043).** A likelihood-ratio bound could be much too wide, a good fit could
+  be said to have no finite maximum, and the bounds could take many times
+  longer.
 
 v0.34 (22 December 2026)
 ------------------------
