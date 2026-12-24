@@ -2053,7 +2053,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 return value
             if abs(deviance(root) - crit) > _LR_RESOLVED:
                 return value
-            if not self._lr_far_end_stands(idx, coord, path, root, crit):
+            if self._lr_zeros_lost(idx, path):
                 return value
         key = self._lr_key(idx, crit, direction)
         found = float(coord.from_u(root))
@@ -2064,33 +2064,24 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return found
 
-    def _lr_far_end_stands(
-        self, idx: int, coord: _LRCoord, path: _LRPath, w: float, crit: float
-    ) -> bool:
-        """Whether a crossing at ``w``, the last point of ``path``, stands
-        where a parameter is far from its estimate, as the shared walk asks
-        of its own (``_lr_check_root``). The end it had refused was found
-        again and given with no warning: a LogNormal's ``sigma`` with zeros
-        and right truncation had an upper end of 92.5, where the share of
-        zeros is lost in a double, the deviance level at 4.57 for 6.63."""
-        from surpyval._likelihood_ratio import precision
+    def _lr_zeros_lost(self, idx: int, path: _LRPath) -> bool:
+        """Whether the share of zeros at the last point of ``path``, a
+        profile of parameter ``idx``, is held at the smallest a double
+        holds, below what it would go to.
 
+        With right truncation it goes to 0 with the probability of the
+        window: a LogNormal's was 3.5e-305 at ``sigma`` = 60 and is e^-1661
+        at 92.5, where the deviance, level at 4.57, had risen to 6.63 for
+        that alone and was taken for the end, with no warning."""
+        f0 = self._f0_idx
+        if f0 is None or f0 == idx or f0 in self._held:
+            return False
         coords, _ = self._lr_coords()
-        held = self._user_fixed_idx()
-        free = [j for j in range(len(coords)) if j != idx and j not in held]
-        theta = onp.array(self.params, dtype=float)
-        theta[idx] = coord.from_u(w)
-        theta[free] = [coords[j].from_u(v) for j, v in zip(free, path.u[-1])]
-        kept, _ = precision.check_root(
-            self._lr_mp_neg_ll()[0],
-            theta,
-            onp.asarray(self.params, dtype=float),
-            free,
-            coords,
-            crit,
-            _LR_RESOLVED,
-        )
-        return bool(kept)
+        free = [
+            j for j in range(len(coords)) if j != idx and j not in self._held
+        ]
+        share = float(coords[f0].from_u(path.u[-1][free.index(f0)]))
+        return 0.0 < share < _LR_LEAST
 
     def _offset_to_corner(
         self, idx: int, crit: float, direction: Any, value: float
