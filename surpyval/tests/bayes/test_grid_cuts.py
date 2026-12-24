@@ -1,5 +1,7 @@
 """The Bayesian grid where a prior cuts the posterior off (#2235)."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -13,10 +15,18 @@ U = sp.Uniform.from_params
 LN = sp.LogNormal.from_params
 
 
-def by_quadrature(x, c, alpha, beta, times, log_prior=lambda la: 0.0 * la):
+def by_quadrature(
+    x,
+    c,
+    alpha,
+    beta,
+    times,
+    log_prior=lambda la: 0.0 * la,
+    log_prior_beta=lambda b: 0.0 * b,
+):
     """The posterior mean of a Weibull's ``ff`` at ``times``: an even sum
     over log alpha (Gauss-Legendre points where ``alpha`` has ends) and
-    Gauss-Legendre points over a uniform beta."""
+    Gauss-Legendre points over beta."""
     g, w = np.polynomial.legendre.leggauss(200)
     b = beta[0] + 0.5 * (g + 1) * (beta[1] - beta[0])
     if alpha is None:
@@ -25,7 +35,7 @@ def by_quadrature(x, c, alpha, beta, times, log_prior=lambda la: 0.0 * la):
         a = alpha[0] + 0.5 * (g + 1) * (alpha[1] - alpha[0])
         la, wa = np.log(a), w
     A, B = np.meshgrid(la, b, indexing="ij")
-    lp = log_prior(A)
+    lp = log_prior(A) + log_prior_beta(B)
     for xi, ci in zip(x, c):
         z = np.log(xi) - A
         lp = lp - np.exp(B * z)
@@ -86,6 +96,33 @@ def test_a_prior_narrower_than_the_grids_cells(beta):
         lambda la: -0.5 * (la - 5.5) ** 2,
     )
     np.testing.assert_allclose(model.ff(times), right, rtol=1e-3)
+
+
+def test_a_prior_with_an_end_on_one_side():
+    # (0.025% out; and no numpy warning of the side without an end)
+    x, c = [100, 120, 300], [0, 0, 1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Weibull.fit_bayes(
+            x,
+            c=c,
+            priors={
+                "alpha": LN([5.5, 1.0]),
+                "beta": sp.Exponential.from_params([1.0], gamma=1.0),
+            },
+        )
+    times = [100.0, 200.0, 900.0]
+    # (past 40 this prior has e**-39 left)
+    right = by_quadrature(
+        x,
+        c,
+        None,
+        (1.0, 40.0),
+        times,
+        lambda la: -0.5 * (la - 5.5) ** 2,
+        lambda b: -b,
+    )
+    np.testing.assert_allclose(model.ff(times), right, rtol=1e-4)
 
 
 def test_one_parameter_cut_off_at_both_ends():

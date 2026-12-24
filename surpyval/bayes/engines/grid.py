@@ -13,8 +13,7 @@ integrated on a fine grid, with a check of its own accuracy.
    difference is more than ``tol`` of the 95% interval's width, refine
    both and repeat; past the budget, refuse with the numbers.
    Where a prior cuts the posterior off (a uniform one), the cells next
-   to the cut end at it
-   (:func:`_cut_cells`).
+   to the cut end at it (:func:`_cut_cells`).
 5. The posterior is the two grids together, every point weighted by its
    density; the integration error reported is half the largest
    difference between the two. Quantiles spread each point's mass over
@@ -553,7 +552,7 @@ def _cut_cells(
         for side, end in ((-1.0, ends[:, 0]), (1.0, ends[:, 1])):
             # the cells from the point to the cut
             t = side * (end - at) / step[j]
-            part = np.where(t >= 0, t, t + 1.0) % 1.0
+            part = np.where(np.abs(t) < 2, t, 0.0) % 1.0
             end_term = 1.0 / (24.0 * (0.75 + 0.5 * part))
             last, second = (t >= 0) & (t < 1), (t >= 1) & (t < 2)
             past = (t >= -1) & (t < 0)
