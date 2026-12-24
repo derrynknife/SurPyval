@@ -51,6 +51,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bca",),
         "param_cb": ("bca",),
     },
+    "DiscreteTimeMultiState": {
+        "cb": ("bca",),
+        "length_of_stay_cb": ("bca",),
+        "param_cb": ("bca",),
+        "probability_of_reaching_cb": ("bca",),
+    },
     "DiscreteTimeRegressionModel": {
         "cb": ("bca",),
         "param_cb": ("bca",),

@@ -1281,6 +1281,7 @@ FAMILY = {
     "Parametric": "parametric univariate",
     "CompetingRisksFrailty": "multistate / competing risks",
     "DiscreteTimeCompetingRisksModel": "multistate / competing risks",
+    "DiscreteTimeMultiState": "multistate / competing risks",
     "DiscreteTimeRegressionModel": "regression",
     "DistributionalRegressionModel": "regression",
     "ExcessHazard": "regression",

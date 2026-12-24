@@ -66,6 +66,16 @@ Design decisions made while working on the open issues, with the reason for each
 | `mcf_diff` of two `TerminalMCF` fits tests equal means, not equal rates or terminal events, and runs on to the end of the other group's follow-up once the terminal event has emptied one. | proposed | An emptied group's mean is known from there. | done, to be confirmed |
 | Coverage (`calibration/test_coverage_ghosh_lin.py`, fixed before the run): Wald 92.5% to 94.1% at 200 units, a little short; 94.0% to 95.8% in a separate run at 800. | proposed | A small-sample effect. | done |
 
+### Discrete-time multi-state models: `DiscreteTimeMultiState` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| One `DiscreteTimeCompetingRisks` regression for each state left, no second engine; `clock="forward"` (Markov, the default) or `"reset"` (semi-Markov). | proposed | The likelihood factors by the state left. | done, to be confirmed |
+| States seen only at some counts are refused, naming `PanelMultiState`. | proposed | The likelihood is another. A panel written as if each move fell on its visit cannot be detected; the docs say so. | done |
+| A transition given but never seen is refused. | proposed | Its estimate is on the boundary, with no standard error. | done, to be confirmed |
+| With a free baseline, a prediction that relies on a count with nobody at risk gives the Aalen-Johansen value with a warning, and no bounds. | proposed | The data say nothing there. `MultiState` gives bounds silently. | done, to be confirmed |
+| Likelihood-ratio bounds profile over every transition's parameters jointly; the bootstrap draws units with all their stays, 200 by default. | proposed | An occupancy depends on them all. | done |
+
 ### Competing risks with a shared frailty: `CompetingRisksFrailty` (24 Dec 2026)
 
 | Decision | By | Reason | Status |

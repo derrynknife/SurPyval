@@ -137,6 +137,7 @@ _TAGGED_MODELS: dict[str, str] = {
     "RelativeSurvival": "surpyval.univariate.relative.net_survival",
     "ExcessHazard": "surpyval.univariate.relative.excess_hazard",
     "RateTable": "surpyval.univariate.relative.rate_table",
+    "DiscreteTimeMultiState": "surpyval.multistate.discrete_time",
     "MultiState": "surpyval.multistate.nonparametric",
     "MultiStateProportionalHazards": "surpyval.multistate.regression",
     "PanelMultiState": "surpyval.multistate.panel",

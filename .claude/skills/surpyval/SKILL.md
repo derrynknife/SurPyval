@@ -510,6 +510,16 @@ crf = sp.CompetingRisksFrailty.fit(
 crf.cif(5, event="a")           # population (frailty integrated out)
 crf.cif(5, event="a", group=1)  # a fitted group; frailty=1.5 for a given value
 crf.param_cb("theta", method="lr")  # also "wald", "bootstrap", "bca"; and cb(...)
+# Units moving between states, and back, the state known on every count (states
+# seen only at visits: PanelMultiState). clock="forward" (Markov) or "reset".
+dms = sp.DiscreteTimeMultiState.fit(
+    x=[2, 6, 3, 4, 5, 7, 6, 2, 5], Z=[0, 0, 1, 1, 1, 0, 0, 1, 1],
+    e=["ill", "dead", "ill", None, "dead", None, "dead", "ill", "dead"],
+    state=["up", "ill", "up", "ill", "up", "up", "up", "up", "ill"],
+    tl=[0, 2, 0, 3, 0, 0, 0, 0, 2], i=[1, 1, 2, 2, 3, 4, 5, 6, 6],
+    baseline="constant")
+dms.transition_probabilities(6, [0]); dms.cb(6, [0], "dead", method="lr")
+dms.length_of_stay(6, [0], "ill"); dms.probability_of_reaching(6, [0], "ill")
 # 0.36: covariates that change over the counts, start-stop rows (xl, xr]: count k
 # takes the row with xl < k <= xr; then sf_tvc / Hf_tvc / cb_tvc along a path.
 dtv = sp.DiscreteTimeRegression.fit_tvc(

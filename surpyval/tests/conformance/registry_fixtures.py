@@ -893,6 +893,26 @@ def ms_data(with_Z=False):
     return d
 
 
+def ms_count_data(twice=False):
+    """``ms_data`` with its covariate and its times counted in whole units,
+    rounded up; ``twice``, the ten units and ten more, a count later in
+    every move and with the covariate turned round (``1 - z``): enough for
+    a baseline parameter for every count."""
+    d = ms_data(True)
+    d.update(x=np.ceil(d["x"]), tl=np.ceil(d["tl"]))
+    if twice:
+        x, tl = d["x"], d["tl"]
+        for name, more in (
+            ("x", x + 1),
+            ("tl", np.where(tl > 0, tl + 1, 0.0)),
+            ("Z", 1.0 - d["Z"]),
+        ):
+            d[name] = np.concatenate([d[name], more])
+        for name in ("e", "state", "n"):
+            d[name] = np.concatenate([d[name], d[name]])
+    return d
+
+
 # The rows of ``ms_data`` whose move is interval censored in
 # ``ms_interval_data``, each known only to lie in (x - 1, x].
 _MS_INTERVAL_ROWS = (0, 7, 9, 12, 15)

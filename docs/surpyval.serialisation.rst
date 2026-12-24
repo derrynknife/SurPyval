@@ -537,6 +537,10 @@ with its own ``schema``.
      - ``"model": "DiscreteTimeCompetingRisksModel"``
      - ``link``, ``baseline``, ``causes``, ``params``, ``parameter_names``, ``x``, ``cause`` (its number in ``causes``, -1 for a censored row), ``n``, ``tl``, ``Z``, ``columns``
      - ``feature_names``, ``tvc_subject_ids`` (the unit of each row of a ``fit_tvc``, schema 8)
+   * - ``DiscreteTimeMultiState``
+     - ``"model": "DiscreteTimeMultiState"``
+     - ``transitions``, ``link``, ``baseline``, ``clock``, ``params``, ``parameter_names``, ``covariate_names``, ``x``, ``tl``, ``state``, ``e`` (their numbers in the states, -1 for a censored row), ``n``, ``Z``
+     - ``i`` (the unit of each row), ``carry_on``
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``

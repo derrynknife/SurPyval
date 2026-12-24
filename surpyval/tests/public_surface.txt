@@ -51,6 +51,7 @@ surpyval.DegradationAnalysis
 surpyval.DestructiveDegradation
 surpyval.DiscreteTimeCompetingRisks
 surpyval.DiscreteTimeCompetingRisksModel
+surpyval.DiscreteTimeMultiState
 surpyval.DiscreteTimeRegression
 surpyval.DiscreteTimeRegressionModel
 surpyval.DiscreteWeibull
@@ -430,6 +431,7 @@ surpyval.metrics.score_predictions
 surpyval.metrics.survival_probability
 surpyval.ml.RandomSurvivalForest
 surpyval.ml.SurvivalTree
+surpyval.multistate.DiscreteTimeMultiState
 surpyval.multistate.MultiState
 surpyval.multistate.MultiStateProportionalHazards
 surpyval.multistate.PanelMultiState

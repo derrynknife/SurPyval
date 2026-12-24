@@ -169,6 +169,7 @@ def test_covariate_rows_are_independent(case):
 #: time, and refuse one time with several rows, saying so.
 ONE_TIME_REFUSED = frozenset(
     {
+        "surpyval.multistate.DiscreteTimeMultiState",
         "surpyval.multistate.MultiStateProportionalHazards",
         "surpyval.multistate.PanelMultiStateRegression",
         "surpyval.multistate.ParametricMultiStateRegression",
