@@ -117,6 +117,11 @@ def test_a_joint_model_s_readings():
     readings = sp.Measurements(dict(zip(units, markers)))
     data = quietly(fitter.fit, SurpyvalData(x, c, i=units), markers=readings)
     assert data.neg_ll() == pytest.approx(arrays.neg_ll(), rel=1e-9)
+    # A model of several markers: each row's readings by marker's name
+    several = sp.JointPH(sp.Weibull, {"wear": PATH_MODELS["linear"]})
+    by_marker = [{"wear": row} for row in markers]
+    data = quietly(several.fit, SurpyvalData(x, c), markers=by_marker)
+    assert data.neg_ll() == pytest.approx(arrays.neg_ll(), rel=1e-6)
 
 
 def test_groups_beside_rows_of_unknown_order_are_refused():
