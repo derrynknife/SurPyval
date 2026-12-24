@@ -76,6 +76,7 @@ from surpyval.serialisation import (
     required_schema,
 )
 from surpyval.tests.conformance.registry_fixtures import (
+    ms_count_data,
     ms_data,
     panel_data,
     relative_data,
@@ -625,14 +626,7 @@ def _build(name):
         ),
         "discrete_time_multistate": lambda: (
             surpyval.DiscreteTimeMultiState.fit(
-                [2, 6, 3, 4, 5, 7, 6],
-                None,
-                ["ill", "dead", "ill", None, "dead", None, "dead"],
-                ["up", "ill", "up", "ill", "up", "up", "up"],
-                [0, 2, 0, 3, 0, 0, 0],
-                [1, 1, 2, 2, 3, 4, 5],
-                baseline="log",
-                clock="reset",
+                **ms_count_data(), baseline="log", clock="reset"
             )
         ),
         "mcf": lambda: NonParametricCounting.fit(
@@ -872,6 +866,7 @@ CASES = [
     "binomial_regression",
     "discrete_time_regression",
     "discrete_time_causes",
+    "discrete_time_multistate",
     "mcf",
     "terminal_mcf",
     "panel_count_mcf",
