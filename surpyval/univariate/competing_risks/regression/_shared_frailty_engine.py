@@ -124,21 +124,23 @@ class Likelihood:
         out[-1] = True
         return out
 
-    def _cumulative(self, v: Any, ops: Any) -> tuple[Any, Any, Any]:
+    def _cumulative(
+        self, v: Any, ops: Any, raised: float = 0.0
+    ) -> tuple[Any, Any, Any]:
         """``(ll, H, A)``: the failures' log hazards, summed (without the
         frailty), and each group's summed all-cause cumulative hazard
         given ``u = 1``, to its rows' times and to their entries (with
         ``by_unit``, ``H`` counts only what is after them and ``A`` is
-        0)."""
+        0). ``raised`` is added to every log hazard."""
         xp = ops.np
         ll: Any = 0.0
         at_x: Any = np.zeros(self.late.size)
         at_tl: Any = np.zeros(self.entry.size)
         for part in self.parts:
             params = v[part.base]
-            log_eta: Any = np.zeros(self.x.size)
+            log_eta: Any = np.full(self.x.size, raised)
             if part.kept.size:
-                log_eta = xp.dot(self.Z[:, part.kept], v[part.coef])
+                log_eta = raised + xp.dot(self.Z[:, part.kept], v[part.coef])
             f = part.failed
             h0 = part.dist.hf(self.x[f], *params)
             ll = ll + xp.sum(self.n[f] * (xp.log(h0) + log_eta[f]))
@@ -162,10 +164,20 @@ class Likelihood:
                 H, A = H - A, np.zeros(groups)
         return ll, H, A
 
-    def neg_ll(self, v: Any, ops: Any = NUMPY_OPS) -> Any:
+    @property
+    def levels_off(self) -> bool:
+        """Whether the likelihood tends to a limit, not to 0, as every
+        hazard grows without bound: where each group is divided by its
+        survival to entry and every group has a row that entered late,
+        ``(1 + theta A)^{1/theta}`` grows as fast as the rest falls."""
+        late = np.unique(self.inv[self.entry]).size
+        return not self.by_unit and late == self.n_groups
+
+    def neg_ll(self, v: Any, ops: Any = NUMPY_OPS, raised: float = 0.0) -> Any:
         """The marginal negative log-likelihood at ``v``; ``ops`` the
-        functions it is written in (numpy's, or autograd's)."""
-        ll, H, A = self._cumulative(v, ops)
+        functions it is written in (numpy's, or autograd's), ``raised``
+        an amount added to every log hazard."""
+        ll, H, A = self._cumulative(v, ops, raised)
         theta = v[-1]
         ll = ll + ops.np.sum(group_frailty_ll(self.D, H, theta, ops))
         if self.entry.size and not self.by_unit:
@@ -222,6 +234,16 @@ class Population:
         )
         return log_expm1 - np.log(self.theta)
 
+    def out_of_reach(self, p: npt.NDArray) -> npt.NDArray:
+        """Which probabilities of one cause ``p`` need a cumulative hazard
+        past the floats: with a large variance (above about 30) the units
+        of the groups with next to no hazard have not failed by any time a
+        float can hold, and the incidence at ``inf`` leaves them out."""
+        if self.theta == 0:
+            return np.zeros(np.shape(p), dtype=bool)
+        left = np.exp(-700.0 / self.theta)
+        return (1.0 - np.asarray(p) < left) & (left > 1e-10)
+
     def others_held(self, own: npt.NDArray, others: npt.NDArray) -> Any:
         """``E[u exp(-u (own + others))] / E[u exp(-u own)]``: the
         integrand of a cause's incidence on that cause's own probability
@@ -248,6 +270,9 @@ class Given:
 
     def log_target(self, h: npt.NDArray) -> npt.NDArray:
         return np.log(h) - np.log(self.u)
+
+    def out_of_reach(self, p: npt.NDArray) -> npt.NDArray:
+        return np.zeros(np.shape(p), dtype=bool)
 
     def others_held(self, own: npt.NDArray, others: npt.NDArray) -> Any:
         return np.exp(-self.u * others)
@@ -372,4 +397,5 @@ class Curves:
                         failure, [(f[0], f[1]) for f in falls], upper
                     ),
                 )
+                failed[some] |= mix.out_of_reach(upper)
         return out, failed

@@ -288,6 +288,27 @@ def test_the_incidences_sum_to_the_failure_probability(model, of):
         np.testing.assert_allclose(whole, 1, atol=1e-10)
 
 
+@pytest.mark.parametrize("theta", [1e-13, 1e-8, 1e-3, 5.0, 25.0])
+def test_the_incidences_at_other_parameters(model, theta):
+    t = np.array([1e-6, 0.1, 1.0, 10.0, 1e3, 1e8, np.inf])
+    for base in ([20, 1, -0.4, 10, 2, 0.7], [1, 0.3, 0, 1e4, 6, 0]):
+        m = model.with_params([*base, theta])
+        total = sum(m.cif(t, [1], k) for k in m.causes)
+        np.testing.assert_allclose(total, m.ff(t, [1]), atol=1e-9)
+
+
+def test_an_eventual_incidence_past_the_floats_is_warned_of(model):
+    """With a variance of 500 a fraction of the units has not failed by
+    the largest float."""
+    m = model.with_params([20, 1, -0.4, 10, 2, 0.7, 500.0])
+    with pytest.warns(RuntimeWarning, match="the first at inf"):
+        m.probability_of_cause([1], "wear")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        total = sum(m.cif([1.0, 1e8], [1], k) for k in m.causes)
+    np.testing.assert_allclose(total, m.ff([1.0, 1e8], [1]), atol=1e-9)
+
+
 def test_the_marginal_is_the_mean_of_the_conditional(model):
     density = gamma(1 / model.theta, scale=model.theta).pdf
 
@@ -592,3 +613,65 @@ def test_a_resample_without_a_cause(data):
     assert lower == 0 < upper < 1
     with pytest.warns(UserWarning, match="bootstrap refits had no failure"):
         model.param_cb("rare: alpha", **of)
+
+
+def _all_late():
+    """Six groups of four, each with a row that entered late, few enough
+    that hazards of any size are inside the 99% likelihood region."""
+    from surpyval.tests.conformance.registry_fixtures import (
+        entry_grouped_cr_data,
+    )
+
+    return entry_grouped_cr_data()
+
+
+def test_a_likelihood_region_with_no_end():
+    """With ``entry_selects="groups"`` and a late entry in every group the
+    likelihood levels off as all the hazards grow: past that deviance the
+    cumulative hazard has no upper bound, and the search's last point is
+    not one."""
+    from scipy.optimize import minimize
+    from scipy.stats import chi2
+
+    model = CompetingRisksFrailty.fit(**_all_late())
+    lik, logged = model._lik, model._lik.positive()
+
+    def deviance(u, log_alpha=-6.0):
+        """At a scale of cause a's baseline of ``exp(-6)``."""
+        full = np.r_[log_alpha, u]
+        full[logged] = np.exp(np.clip(full[logged], -300, 300))
+        with np.errstate(all="ignore"):
+            nll = lik.neg_ll(full)
+        return 2 * (nll - model.neg_ll()) if np.isfinite(nll) else 1e9
+
+    start = np.r_[0.7, 0.9, -5.0, 0.6, 1.0, 0.0]
+    best = minimize(
+        deviance,
+        start,
+        method="Nelder-Mead",
+        options={"maxiter": 9000, "maxfev": 9000, "adaptive": True},
+    ).fun
+    limit = model._limit_deviance()
+    np.testing.assert_allclose(limit, best, rtol=1e-3)
+    assert chi2.ppf(0.95, 1) < limit < chi2.ppf(0.99, 1)
+
+    inside = model.cb(0.5, [0], on="Hf", method="lr")
+    assert np.isfinite(inside).all()
+    of = {"method": "lr", "alpha_ci": 0.01}
+    with pytest.warns(UserWarning, match="has no end"):
+        lower, upper = model.cb(0.5, [0], on="Hf", **of)
+    assert 0 < lower < inside[0] and upper == np.inf
+    with pytest.warns(UserWarning, match="has no end"):
+        survival = model.cb(0.5, [0], on="sf", **of)
+    np.testing.assert_allclose(survival, [0, np.exp(-lower)])
+    with pytest.warns(UserWarning, match="incidence are nan"):
+        assert np.isnan(model.cb(0.5, [0], "a", **of)).all()
+
+
+def test_the_region_ends_where_a_group_has_no_late_entry(data):
+    rows = _all_late()
+    units = CompetingRisksFrailty.fit(**rows, entry_selects="units")
+    assert units._limit_deviance() == np.inf
+    rows["tl"] = np.where(rows["groups"] == 0, 0.0, rows["tl"])
+    assert CompetingRisksFrailty.fit(**rows)._limit_deviance() == np.inf
+    assert CompetingRisksFrailty.fit(**data)._limit_deviance() == np.inf

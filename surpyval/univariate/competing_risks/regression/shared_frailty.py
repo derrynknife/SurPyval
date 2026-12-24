@@ -55,7 +55,7 @@ import numpy as np
 import numpy.typing as npt
 from autograd import grad
 from scipy.special import ndtri
-from scipy.stats import norm
+from scipy.stats import chi2, norm
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
@@ -147,6 +147,10 @@ from .._assembly import (
 from ..labels import label_from_native, label_mask, ordered_labels
 from ..parametric._bounds import lr_curve
 from ._shared_frailty_engine import Curves, Given, Likelihood, Population
+
+#: The steps on the way to hazards without bound, in the log hazard: at
+#: the last the likelihood is its limit to the floats' accuracy.
+_RAISED = (1.0, 3.0, 8.0, 40.0)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -464,7 +468,7 @@ class CompetingRisksFrailty(
         return out
 
     #: What is worked out from the data and kept: none of it is pickled.
-    _KEPT = ("_region", "_refit_bounds", "_aic", "_bic", "_aic_c")
+    _KEPT = ("_region", "_limit", "_refit_bounds", "_aic", "_bic", "_aic_c")
 
     def __getstate__(self) -> dict:
         state = dict(self.__dict__)
@@ -515,8 +519,12 @@ class CompetingRisksFrailty(
             return Given(u)
         if group is None:
             return Population(self.theta)
-        if group not in self.frailties:
-            known = list(self.frailties)
+        try:
+            fitted = group in self.frailties
+        except TypeError:  # (a list: no label)
+            fitted = False
+        if not fitted:
+            known = to_native(list(self.frailties))
             raise ValueError(
                 f"group={group!r} is not a group of the fit"
                 + (
@@ -767,14 +775,16 @@ class CompetingRisksFrailty(
                 ],
                 axis=0,
             )
-        return quantiles_by_inversion(
-            lambda t, k: np.asarray(
-                self.Hf(t, rows[k], group=group, frailty=frailty)
-            ),
-            u,
-            (0.0, np.inf),
-            start,
-        )
+        # (the search doubles its way to a quantile past the floats)
+        with np.errstate(over="ignore"):
+            return quantiles_by_inversion(
+                lambda t, k: np.asarray(
+                    self.Hf(t, rows[k], group=group, frailty=frailty)
+                ),
+                u,
+                (0.0, np.inf),
+                start,
+            )
 
     # -- bounds ------------------------------------------------------------
 
@@ -827,7 +837,11 @@ class CompetingRisksFrailty(
             takes ``theta`` as known to be 0. ``"lr"`` is the
             profile-likelihood bound over every parameter, which lets
             ``theta`` move off 0; on an incidence it is much slower (each
-            step integrates it). ``"bootstrap"`` and ``"bca"`` are the
+            step integrates it). With ``entry_selects="groups"`` and a
+            late entry in every group, hazards of any size can be inside
+            its region at a high level; the cumulative hazard then has no
+            upper bound, and the incidence none (``nan``), with a warning.
+            ``"bootstrap"`` and ``"bca"`` are the
             percentile and BCa intervals of the cluster bootstrap: the
             groups drawn with replacement, each with all its rows. A
             cause with no failure in a resample has incidence 0 there,
@@ -866,7 +880,6 @@ class CompetingRisksFrailty(
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
         method = check_bound_method(self, "cb", method, _METHODS)
-        warn_past_tested(alpha_ci, method)
         if on == "cif":
             validate_cif_event(event)
             self._cause(event)
@@ -881,6 +894,7 @@ class CompetingRisksFrailty(
                 "bound the curve at a value of the frailty."
             )
         self._mix(None, frailty)
+        warn_past_tested(alpha_ci, method)
         flat, restore = flatten_query(x)
         t, rows = self._pairs(flat, Z)
         region = None
@@ -916,8 +930,11 @@ class CompetingRisksFrailty(
                 )
                 return float(np.ravel(out)[0])
 
+            curve = lr_curve
+            if self._region_is_open(alpha_ci, bound):
+                curve = self._open_lr_curve
             return restore(
-                lr_curve(self, region, on, est, value_at, alpha_ci, bound)
+                curve(self, region, on, est, value_at, alpha_ci, bound)
             )
         if method != "wald":
 
@@ -992,12 +1009,12 @@ class CompetingRisksFrailty(
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = check_bound_method(self, "param_cb", method, _METHODS)
-        warn_past_tested(alpha_ci, method)
         if name not in self.parameter_names:
             raise ValueError(
                 f"Unknown parameter {name!r}; name one of "
                 f"{self.parameter_names}."
             )
+        warn_past_tested(alpha_ci, method)
         j = self.parameter_names.index(name)
         est = float(self.params[j])
         size = 2 if bound == "two-sided" else 1
@@ -1108,6 +1125,99 @@ class CompetingRisksFrailty(
             neg_ll_grad=neg_ll_grad,
         )
         return self._region
+
+    def _limit_deviance(self) -> float:
+        """The deviance, over every other parameter, as all the hazards
+        grow without bound: ``inf`` except with ``entry_selects="groups"``
+        and a late entry in every group (``Likelihood.levels_off``)."""
+        lik = self._data("Likelihood-ratio")
+        if not lik.levels_off:
+            return np.inf
+        kept = self.__dict__.get("_limit")
+        if kept is None:
+            positive = lik.positive()
+            at = self.params[~np.isnan(self.params)]
+            u = np.where(positive, np.log(np.maximum(at, 1e-3)), at)
+
+            def neg_ll(u: Any, raised: float) -> Any:
+                xp = AUTOGRAD_OPS.np
+                v = xp.array(
+                    [
+                        xp.exp(u[j]) if pos else u[j]
+                        for j, pos in enumerate(positive)
+                    ]
+                )
+                return lik.neg_ll(v, AUTOGRAD_OPS, raised)
+
+            with np.errstate(all="ignore"), ignoring_warnings():
+                for raised in _RAISED:
+                    res = optimise_ph(
+                        lambda v, r=raised: neg_ll(v, r), u, quiet=True
+                    )
+                    u = np.asarray(res.x, dtype=float)
+            assert self._neg_ll is not None
+            kept = 2 * (float(res.fun) - self._neg_ll)
+            self.__dict__["_limit"] = kept
+        return kept
+
+    def _region_is_open(self, alpha_ci: float, bound: str) -> bool:
+        """Whether the likelihood region at this level holds hazards of
+        any size (:meth:`_limit_deviance`)."""
+        sides = 1 if bound == "two-sided" else 2
+        if sides * alpha_ci >= 1:
+            return False
+        return self._limit_deviance() <= chi2.ppf(1 - sides * alpha_ci, 1)
+
+    def _open_lr_curve(
+        self,
+        model: Any,
+        region: Any,
+        on: str,
+        est: npt.NDArray,
+        value_at: Any,
+        alpha_ci: float,
+        bound: str,
+    ) -> npt.NDArray:
+        """``lr_curve`` where the region holds hazards of any size: the
+        cumulative hazard has no upper bound, its lower one is searched
+        for, and an incidence, whose extreme is somewhere on the way to
+        that limit or in it, has none (``nan``)."""
+        warnings.warn(
+            "The likelihood-ratio region at this level has no end: every "
+            "group has a row with delayed entry, and with "
+            "entry_selects='groups' the data do not rule out hazards of any "
+            f"size (their deviance tends to {self._limit_deviance():.3f}). "
+            + (
+                "The bounds on the incidence are nan."
+                if on == "cif"
+                else "The failure probability has no upper bound short of 1."
+            )
+            + " Use a lower level, or method='bootstrap'.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        certain = (est == 0) | (est == (1.0 if on == "cif" else np.inf))
+        two = bound == "two-sided"
+        # (the side of ``on`` the hazards' limit is on, and its value)
+        limit = {"Hf": np.inf, "ff": 1.0, "sf": 0.0, "cif": np.nan}[on]
+        closed = "upper" if on == "sf" else "lower"
+        if on == "cif":
+            at = est
+            far = np.where(certain, est, limit)
+            near = far
+        else:
+            at = {"Hf": est, "ff": -np.expm1(-est), "sf": np.exp(-est)}[on]
+            far = np.where(certain, at, limit)
+            near = at
+            if two or bound == closed:
+                level = alpha_ci / 2 if two else alpha_ci
+                near = np.ravel(
+                    lr_curve(model, region, on, est, value_at, level, closed)
+                )
+        if not two:
+            return near if bound == closed else far
+        ends = (far, near) if on == "sf" else (near, far)
+        return np.column_stack(ends)
 
     def _cluster_bootstrap(self) -> Any:
         """The cluster bootstrap's refits (``_frailty_bounds``), kept."""
