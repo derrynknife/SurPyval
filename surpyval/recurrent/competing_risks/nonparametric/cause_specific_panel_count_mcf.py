@@ -94,12 +94,8 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         The causes, in a fixed order.
     models : dict
         Each cause's fitted ``PanelCountMCF``.
-    x : numpy array
-        The distinct inspection times, where the estimates are made.
     how : str
         The estimator, ``"MLE"`` or ``"pseudo"``.
-    converged : bool
-        Whether every cause's estimate converged.
 
     Examples
     --------

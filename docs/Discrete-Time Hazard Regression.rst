@@ -188,7 +188,7 @@ baseline and the log one fit about equally well, and a constant hazard
     assert np.allclose(aics, [256.72, 264.39, 257.84], atol=0.01), aics
 
 Covariates that change from count to count
------------------------------------------
+------------------------------------------
 
 A covariate need not stay the same over a unit's life: a landing is wet or
 dry, a tool is reground, a customer moves to another tariff. The unit then

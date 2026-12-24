@@ -713,7 +713,7 @@ The mean number of events with a terminal event: proportional means
 -------------------------------------------------------------------
 
 The coefficients of the models above act on the rate of events while an item
-lives. Ghosh and Lin's (2002) model acts on the number of events items have
+lives. Ghosh and Lin's model [GhoshLin2002]_ acts on the number of events items have
 in the end,
 
 .. math::

@@ -125,6 +125,13 @@ class ProportionalHazardsFitter(
     *params)`` with its own bounds and parameter names. ``fit`` returns a
     :class:`~surpyval.univariate.regression.parametric_regression_model.ParametricRegressionModel`.
 
+    On a discrete baseline (``PH(DiscreteWeibull)``) the model is
+    :math:`S(k \\mid Z) = S_0(k)^{\\phi(Z)}`, fitted by the probability
+    :math:`S(k - 1 \\mid Z) - S(k \\mid Z)` of each failure: it is the
+    cumulative hazard :math:`-\\log S` that is multiplied by
+    :math:`\\phi(Z)`, and the probability of failing at :math:`k` given
+    survival to it is :math:`1 - (1 - h_0(k))^{\\phi(Z)}`.
+
     Parameters
     ----------
     name : str
@@ -147,13 +154,6 @@ class ProportionalHazardsFitter(
     phi_init : callable, optional
         A function of the covariate matrix returning starting values for
         the ``phi`` parameters. Defaults to zeros.
-
-    On a discrete baseline (``PH(DiscreteWeibull)``) the model is
-    :math:`S(k \\mid Z) = S_0(k)^{\\phi(Z)}`, fitted by the probability
-    :math:`S(k - 1 \\mid Z) - S(k \\mid Z)` of each failure: it is the
-    cumulative hazard :math:`-\\log S` that is multiplied by
-    :math:`\\phi(Z)`, and the probability of failing at :math:`k` given
-    survival to it is :math:`1 - (1 - h_0(k))^{\\phi(Z)}`.
 
     A model with a custom ``phi`` predicts, and gives bounds, like the
     pre-built ones, but cannot be serialised (``phi`` cannot be rebuilt

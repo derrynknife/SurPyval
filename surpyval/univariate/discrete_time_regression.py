@@ -772,8 +772,9 @@ class CountModelMixin(SerialisableMixin):
 
     @property
     def log_likelihood(self) -> float:
-        """The maximised log-likelihood: the Bernoulli trials' of the
-        person-period rows, with no constant."""
+        """The maximised log-likelihood: that of the trials of the
+        person-period rows (Bernoulli, or multinomial with several
+        causes), with no constant."""
         return self._log_likelihood
 
     def neg_ll(self) -> float:

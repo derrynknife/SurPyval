@@ -93,11 +93,6 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         order of ``parameter_names``. A coefficient the data do not
         determine (a constant or collinear covariate) is ``nan`` and
         counts as 0.
-    parameter_names : list of str
-        ``"theta"`` (or ``"rho"``), or ``"dependence: intercept"`` and
-        ``"dependence: <covariate>"`` where the dependence follows
-        covariates, then ``"margin 0: alpha"``, ``"margin 0: coef_0"``,
-        ...
     k : int
         The number of parameters estimated.
 
@@ -181,7 +176,10 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
 
     @property
     def parameter_names(self) -> list[str]:
-        """The names of ``params``, entry by entry."""
+        """The names of ``params``, entry by entry: ``"theta"`` (or
+        ``"rho"``), or ``"dependence: intercept"`` and ``"dependence:
+        <covariate>"`` where the dependence follows covariates, then
+        ``"margin 0: alpha"``, ``"margin 0: coef_0"``, ..."""
         return self._parameter_layout().names
 
     @property

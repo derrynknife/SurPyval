@@ -97,16 +97,8 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         The causes, in a fixed order.
     models : dict
         Each cause's fitted ``PanelCountRegression``.
-    x : numpy array
-        The distinct inspection times.
     how : str
         The estimator, ``"pseudo"`` or ``"MLE"``.
-    converged : bool
-        Whether every cause's search converged.
-    aliased : numpy array
-        The columns of ``Z`` that cannot be estimated.
-    feature_names : list of str or None
-        The covariates' column names, where ``fit_from_df`` gave them.
 
     Examples
     --------

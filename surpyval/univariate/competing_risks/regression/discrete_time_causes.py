@@ -236,9 +236,6 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
     aliased : numpy.ndarray
         The columns of ``Z`` whose coefficient the data do not determine
         for some cause.
-    log_likelihood : float
-        The maximised log-likelihood (the multinomial trials', with no
-        constant).
     maximum : str
         ``"verified"``: the score is zero to its tolerance and the
         likelihood is concave (a fit with no finite maximum is refused).

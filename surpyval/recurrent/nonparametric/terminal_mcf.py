@@ -383,9 +383,6 @@ class TerminalMCF(SerialisableMixin):
         model only; not saved).
     mcf_hat, var : numpy.ndarray
         The estimate at each ``x``, and its variance.
-    terminal_survival : NonParametric
-        The Kaplan-Meier model of the time to the terminal event, with its
-        ``sf``, ``ff``, ``Hf``, ``cb`` and ``plot``.
 
     Examples
     --------
