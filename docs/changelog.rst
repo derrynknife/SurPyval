@@ -18,13 +18,15 @@ is described below.
   gave an array of one: drop the ``[0]``. A 3 x 1 column with 3 covariate rows
   gives 3 x 1, not a 3 x 3 table (#2043).
 - Refused now: a prior made from a fit with an offset or a hazard ratio, and a
-  formula that does arithmetic on numbers held as text (#1906, #2043).
-- Estimates move, to a higher maximum, on some fits of truncated
-  ``BirnbaumSaunders`` and truncated mixtures, of ``GompertzGrowth``,
-  ``ModifiedGompertzGrowth``, ``InflectionS`` and ``ChangePoint``, and of vine
-  copulas; and, with zeros and an offset both fitted, where there are censored
-  times before 0. Failure times move on degradation paths that cross the
-  threshold more than once (#2043, #1794).
+  formula that does arithmetic on numbers held as text, or compares them with a
+  number (#1906, #2043).
+- Estimates move, to a higher maximum, on some fits. The main ones are
+  truncated ``BirnbaumSaunders`` and mixtures, ``GompertzGrowth``,
+  ``ModifiedGompertzGrowth``, ``InflectionS`` and ``ChangePoint``, an
+  ``Exponential`` with an offset on left-truncated lives (#2238), vine copulas,
+  and fits of zeros and an offset together with censored times before 0. For
+  the rarer ones see **Fixed** below. Failure times move on degradation paths
+  that cross the threshold more than once (#2043, #1794).
 - A 1-D ``Z`` of several values gave the distributional, cure and zero-inflated
   regressions the answer at its first value for every row. Work out again
   anything predicted that way (#2043).
@@ -34,16 +36,21 @@ is described below.
   which ran, now raises a ``ValueError``, and so does loading such a fit. Its
   estimates were wrong unless every failure was an interval: fit the data again
   as the error says (#2236).
-- A frailty, mixed-effects or joint fit of a ``SurpyvalData`` with no
-  covariates, its groups, random effects or readings given beside it, could
-  take them in the wrong order: make such fits again (#2277).
+- Groups, random effects or readings given beside a ``SurpyvalData`` with no
+  covariates (frailty, mixed-effects and joint fits): give them in the order of
+  the rows you made the data from. If you had put them in the order of
+  ``data.x``, which was right in 0.34, change that: the fit is now wrong, with
+  no warning. If you had not, and the lives were not sorted, the fit was wrong:
+  make it again. A slice of a ``SurpyvalData`` with any of these beside it is
+  refused now: give the plain arrays instead (#2277).
 
 Most of the slowest likelihood-ratio bounds are faster: on the mean of a
 ``WeibullPH``, ``WeibullAFT``, ``LogNormalAFT`` or ``WeibullPO`` under 1 s
 where it took 10 to 25, of a ``RoystonParmarPH`` 4 s for 170, and on a
-competing-risks ``cif`` about 3 s for 50. Those of joint models and of
-``JointFrailty`` take about half as long. These likelihood-ratio bounds are
-slower than in 0.34, as they search further:
+competing-risks ``cif`` about 3 s for 50. Those on a parameter of a joint model
+or a ``JointFrailty`` take a third to a fifth of the time, and those on a curve
+somewhat less than they did. These likelihood-ratio bounds are slower than in
+0.34, as they search further:
 
 - on truncated data, the first bound at a level: two to two and a half times as
   long on a distribution, and two to three times on a regression, up to eight
@@ -54,7 +61,9 @@ slower than in 0.34, as they search further:
   were slow) (#2043).
 - on truncated data, of a model with an offset: about half as long again at the
   median of 31 random bounds, up to six times on some of a ``LogNormal``, and
-  several times on a few left-truncated samples of a ``Gamma`` (#2043).
+  several times on a few left-truncated samples of a ``Gamma`` (#2043). On data
+  without truncation, of a model with an offset and a limited share, the first
+  on the share: about three times (2.9 to 6.1 s for 1.1 to 2.2) (#2074).
 - on truncated lives, of a zero-inflated or limited-failure ``LogNormal`` or
   ``Normal``: minutes, where ``sigma`` has no upper end (65 s for 16 s on one
   sample) (#2043).
@@ -66,6 +75,11 @@ slower than in 0.34, as they search further:
   with ``InflectionS``) (#1922, #2043).
 - on an ordinary fit, one on a survival can take somewhat longer too (17 s for
   14.5 on one model), with the same ends.
+- of a ``Hypoexponential`` (about 1.5 times) (#1993), and on one state of a
+  ``PanelMultiState`` with covariates or periods (about twice, up to 3 times on
+  some fits) (#2029).
+- on a quantile far in the tail of a limited-failure ``ExpoWeibull``: up to
+  about 80 s longer (#2043).
 
 **Added.**
 
@@ -317,17 +331,19 @@ slower than in 0.34, as they search further:
 
 **Fixed.**
 
-- **A likelihood-ratio bound on a parameter could stop short, with no
-  warning, on a model with an offset, a limited-failure proportion or zero
-  inflation** (#2074). With the parameter held at a value, the other
-  parameters can have two best fits, and the search followed one of them to
-  its end while the other was still inside the region. A Weibull's 99% upper
-  bound on ``lfp_p`` was 0.533 where the region ends at 0.565, and an offset
-  Weibull's 80% upper bound on ``alpha`` 0.764 for 0.780. The search now looks
-  for a second fit at the end it finds, from a limited share of 1 and from the
-  share that failed, and goes on where there is one. ``bound_check`` looks for
-  it too, and says "short" of the old values. A bound that was ``nan`` because
-  the best fit there has a share of 1 is now a number.
+- **A likelihood-ratio bound on a parameter could stop short, with no warning,
+  on a model with an offset, a limited-failure proportion or zero inflation**
+  (#2074). With the parameter held at a value, the other parameters can have
+  two best fits, and the search followed one of them to its end while the other
+  was still inside the region. A Weibull's 99% upper bound on ``lfp_p`` was
+  0.533 where the region ends at 0.565, and an offset Weibull's 80% upper bound
+  on ``alpha`` 0.764 for 0.780. The search now looks for a second fit at the
+  end it finds, from a limited share of 1 and from the share that failed, and
+  goes on where there is one. ``bound_check`` looks for it too, and says
+  "short" of the old values. A bound that was ``nan`` because the best fit
+  there has a share of 1 is now a number. So is the lower end of ``gamma`` of
+  an ``Exponential`` with an offset and a limited-failure proportion, which
+  could be ``nan``, with a warning: on 6 of 12 random fits, and on none now.
 - **Likelihood-ratio bounds of an offset model could come from where its
   likelihood is unbounded** (#2075). With a shape below 1 the likelihood grows
   without limit as the offset approaches the first failure. The search could
