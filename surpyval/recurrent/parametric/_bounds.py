@@ -105,7 +105,7 @@ def lr_region(
     )
     from surpyval.utils.warnings import ignoring_warnings
 
-    from ._change_point_region import change_point_region
+    from ._change_point_region import change_point_region, next_to_a_hyperbola
     from .clocks import ChangePoint
     from .parametric_recurrence import ParametricRecurrenceModel
 
@@ -121,8 +121,9 @@ def lr_region(
         except ValueError:
             cov = None
     make: Any = LikelihoodRegion
-    if isinstance(model, ParametricRecurrenceModel) and isinstance(
-        model.dist, ChangePoint
+    if isinstance(model, ParametricRecurrenceModel) and (
+        isinstance(model.dist, ChangePoint)
+        or next_to_a_hyperbola(model, params)
     ):
         # (not a regression's or a shared frailty's likelihood)
         make = partial(change_point_region, model)

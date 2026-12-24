@@ -451,11 +451,11 @@ it can matter, unless its entry says otherwise:
   and on a base model of your own. Every such bound says that it may. An upper
   bound on the expected events is then often a large number where there is no
   limit. Compare it with ``method="parametric_bootstrap"`` (#1922).
-- *InflectionS,* where the estimate of ``psi`` is next to -1, on its own or in a
-  ``ChangePoint``. A likelihood-ratio bound can stop short with no warning. On
-  58 simulated tests one did, with 14 failures: the 95% lower bound on the
-  failures expected by a time was 4.03 where the region reaches 3.76. Compare it
-  with ``method="parametric_bootstrap"``.
+- *InflectionS,* where the estimate of ``psi`` is next to -1. The likelihood is
+  nearly level there, and the fit can stop below a higher peak elsewhere, with no
+  warning. A likelihood-ratio bound can then be short: on 27 simulated tests with
+  ``psi`` below -0.8, 31 of 324 ends were, by up to 8%, 12 of them with a
+  warning. Compare it with ``method="parametric_bootstrap"``.
 - *A distribution with an offset, at a level whose likelihood-ratio region
   reaches the first failure.* The likelihood is unbounded there, and a bound on
   a parameter can stop short of the region. Every one that is a number, and not

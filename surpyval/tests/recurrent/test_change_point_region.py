@@ -342,6 +342,18 @@ def test_a_flat_shape_has_its_bounds_whatever_the_last_digits(seed):
     np.testing.assert_allclose(out, [0.0233789, 0.1438130], rtol=1e-4)
 
 
+def test_an_inflection_s_without_a_change_point_reaches_its_region():
+    # psi of -0.999995. The shared search alone gave 4.0337 for the lower
+    # end, silently, and nan for both before the curve kept its digits. The
+    # ends are those of a separate likelihood.
+    times = [2.549, 5.971, 7.959, 8.028, 12.187, 13.042, 26.087, 26.226]
+    times += [35.669, 40.716, 45.161, 52.885, 53.69, 57.952, 60.0]
+    model = recurrent.InflectionS.fit(times, c=[0] * 14 + [1])
+    assert model.params[2] < -0.99
+    out = _silent(lambda: model.cif_cb(30.0, method="lr"))
+    np.testing.assert_allclose(np.ravel(out), [3.7619, 14.4409], rtol=1e-4)
+
+
 def test_an_inflection_s_curve_keeps_its_digits_next_to_a_hyperbola():
     # b to 0 and psi to -1 with (1 + psi) / b = k: the curve is
     # a x / (k + x). A difference of two near numbers lost nine of its
