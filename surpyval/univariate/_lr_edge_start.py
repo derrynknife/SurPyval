@@ -156,6 +156,19 @@ class EdgeStartSearch(PsiBoundSearch):
             return [second[2]], False
         return [first[2], second[2]], False
 
+    def _along_boundary(
+        self, direction: float, x: npt.NDArray
+    ) -> npt.NDArray | None:
+        """``PsiBoundSearch._along_boundary``, or ``None``, no further point,
+        where the function is so large that its square is past the largest
+        double (a ``Normal``'s quantile, on its own scale, with the scale
+        run off): Python raises for that, where numpy gives infinity. The
+        answer then stays as the search found it."""
+        try:
+            return super()._along_boundary(direction, x)
+        except OverflowError:
+            return None
+
     def _or_at_the_jump(
         self,
         bound: float,

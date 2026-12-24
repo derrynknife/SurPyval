@@ -25,7 +25,9 @@ from scipy.special import betaln, gammaln
 from scipy.stats import beta, chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio.search import PsiBoundSearch
 from surpyval.tests._helpers import no_warnings, quietly
+from surpyval.univariate._lr_edge_start import EdgeStartSearch
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 
 LEVELS = [0.2, 0.05, 0.01]
@@ -727,3 +729,34 @@ def test_issue_2043_a_share_the_data_say_nothing_of(dist):
         known = np.ravel(plain.quantile_cb(0.7, method="lr"))
     assert got[0] == pytest.approx(known[0], rel=1e-5)
     assert got[1] == np.inf
+
+
+@pytest.mark.parametrize("search", [EdgeStartSearch, ShareStartSearch])
+def test_issue_2043_a_bound_too_large_to_square_is_kept(search, monkeypatch):
+    # Settling a bound along the region's boundary squares differences of it.
+    # A Normal's quantile that ran off with its scale was past what a double
+    # can square, and quantile_cb raised an OverflowError, on some machines
+    # (25 lives seen in a window, lfp=True). The bound stays as it was found.
+    model = sp.Normal.fit([31.0, 49.3, 48.0, 41.1, 51.2, 45.1, 44.3, 40.0])
+    searches = model._lr_searches()
+    crit = float(chi2.ppf(0.95, 1))
+
+    def far(*args):
+        return (1e200) ** 2
+
+    with pytest.raises(OverflowError):
+        far()
+    monkeypatch.setattr(PsiBoundSearch, "_along_boundary", far)
+    found = search(
+        searches,
+        lambda theta: theta[0],
+        [0, 1],
+        crit,
+        (-1e300, 1e300),
+        searches._lr_region([0, 1], crit)[0],
+    )
+    inside = np.array(found.u_hat)
+    answer = found.psi_u(inside)
+    found.known.append((answer, inside))
+    # (out to the boundary, the step before, is still made)
+    assert found.settle(-1.0, answer) < answer
