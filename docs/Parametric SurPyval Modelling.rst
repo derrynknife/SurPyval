@@ -1114,10 +1114,9 @@ than estimated, so it has no standard error, the confidence bounds of the other
 parameters are conditional on it, and it does not count in the parameter number
 :math:`k` of ``aic()``, ``aic_c()`` and ``bic()``.
 
-Fixing a parameter also reduces how much data a fit needs. SurPyval refuses to
-fit when there are fewer distinct (non-right-censored) values than free
-parameters, because the answer would be arbitrary; a Weibull cannot be fitted
-to a single value. With the shape fixed -- a common practice in reliability,
+Fixing a parameter also reduces how much data a fit needs. A Weibull cannot be
+fitted to a single value: a distribution ever more concentrated on it explains
+it ever better, so there is no best answer and SurPyval refuses. With the shape fixed -- a common practice in reliability,
 where a "Weibayes" analysis assumes a shape from experience -- one value is
 enough:
 

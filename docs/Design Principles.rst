@@ -209,12 +209,18 @@ Estimation
     model's functions (``properties/test_parametric.py``), and the
     reference tests compare fits with R, lifelines and scikit-survival;
     ``calibration/test_refit_registry.py`` refits every registered model
-    to data drawn from itself (on demand, ``--run-calibration``). Where the likelihood has no
-    finite maximum, univariate MLE refuses where the likelihood is
-    unbounded and warns where it rises towards a limit -- data that bound
-    no failure from one side, and intervals that only meet at one time
-    (abutting intervals such as (1, 3] and (3, 5], whose likelihood rises
-    along a flat ridge towards a spike there) -- and the regression,
+    to data drawn from itself (on demand, ``--run-calibration``). Data
+    whose likelihood has no finite maximum are refused before the search
+    wherever a proven test on the data can tell, and only on a proof: a
+    plain univariate MLE of the main families is refused where one failure
+    time explains every row (intervals that only touch, such as (1, 3] and
+    (3, 5], among them), or where the rows are all left or right censored
+    and the chance of failure does not rise with age
+    (``univariate/parametric/test_maximum_exists.py``, against a direct
+    search on every small case). Where no test tells, the fit runs, and
+    warns if it is no better than a limit that its family does not reach:
+    a univariate fit to data that bound no failure from one side, or with
+    truncated intervals that only touch, and the regression,
     frailty, Fine-Gray, copula, mixture and degradation fits warn "No
     finite maximum" (#392; ``test_no_finite_maximum.py``).
     ``conformance/test_aliasing.py`` refits every registered model
