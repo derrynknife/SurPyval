@@ -10,8 +10,8 @@ estimator accepts arbitrary combinations of observed, censored, and truncated
 data** through one consistent input convention (the "xcnt" data model). Fit a
 model, then call `sf`/`ff`/`hf`/`Hf`/`df`/`qf` on it.
 
-This skill describes SurPyval 0.34. Check the installed version with
-`surpyval.__version__`; a note marked **0.22** to **0.34** says the release
+This skill describes SurPyval 0.35. Check the installed version with
+`surpyval.__version__`; a note marked **0.22** to **0.35** says the release
 whose behaviour it describes, which earlier versions do not share.
 Import as `import surpyval` (commonly `import surpyval as sp`). Every code
 block below runs as written (`surpyval/tests/test_skill.py` executes them).
@@ -35,6 +35,7 @@ model.qf(0.5)       # quantile (median here); nan for p outside [0, 1]
 model.mean(); model.var(); model.moment(1)
 model.cb(10, alpha_ci=0.05)               # Wald bounds on sf at x=10
 model.cb(10, alpha_ci=0.05, method="lr")  # likelihood-ratio: better for small n
+model.bound_check(10, on="sf", alpha_ci=0.05)  # confirms that bound by a refit
 model.aic(); model.bic(); model.neg_ll()  # fit diagnostics
 model.plot()        # probability plot with the empirical overlay
 ```
@@ -51,6 +52,13 @@ Cox, competing-risks and multi-state curves), `"log"` (the MCF's default),
 regression too; `bootstrap_ci` is removed in 0.31), and `diagnose`,
 `compare_concordance`, `compare_predictions` and `calibration_curve` take
 `alpha_ci`.
+
+Likelihood-ratio bounds are tested from 80% to 99% (`alpha_ci` 0.2 to 0.01);
+**0.35:** past that they warn. When a bound warns, or a decision rests on it,
+check it: `model.bound_check("beta")` for a parameter, `on="sf"`,
+`"quantile"`, `"mean"`, ... for a function (parametric distributions and
+regressions; `Z=` for the covariate row), and `model.coverage_check(10)`
+simulates how often the bound holds the truth.
 
 `sp.fit_best(x, ...)` fits the continuous candidates and returns the best by
 AIC (or `metric="bic"`, `"aic_c"`, `"neg_ll"`). **0.23:** a mixture is a

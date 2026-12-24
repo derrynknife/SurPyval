@@ -955,6 +955,10 @@ interval about it has a meaning (#1862). Fit with ``how="MPS"``
 instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
+The first likelihood-ratio bound on a function of a ``Beta4`` fitted to
+interval-censored data can take a few minutes; later ones on the same model
+take about 15 seconds.
+
 A caution: offset parameters can be unidentifiable
 --------------------------------------------------
 
