@@ -33,6 +33,7 @@ from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 #: the release run (.github/calibration_plan.py).
 MODULES = (
     "surpyval/multivariate/parametric/copula/",
+    "surpyval/univariate/parametric/distributions/gumbel.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
 
