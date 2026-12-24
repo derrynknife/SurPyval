@@ -11,6 +11,7 @@ from autograd.tracer import isbox
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.fitter import singleton_fitter
 
+from ._no_best_fit import log_linear_edge
 from .nhpp_fitter import NHPPFitter
 
 
@@ -119,6 +120,12 @@ class CoxLewis(NHPPFitter):
                 np.log1p(safe_arg) / np.where(beta == 0, 1.0, beta),
             )
         return np.where(reached, ratio, np.inf)
+
+    _shape_parameter = "beta"
+    _curve_edges = ("one time", "level", "last")
+
+    def _likelihood_edge(self, s: dict) -> str | None:
+        return log_linear_edge(s)
 
     def _search_units(self, data: Any) -> npt.NDArray:
         """``alpha`` is a log, of unit 1, and ``beta`` a rate per unit

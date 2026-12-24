@@ -35,6 +35,7 @@ from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
     cause_rows,
     event_labels,
     parameter_interval,
+    refuse_no_cause,
 )
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric import HPP, Duane
@@ -471,6 +472,7 @@ class CauseSpecificProportionalIntensity(
                 f"{_NAME} takes exact events (c=0) and end-of-observation "
                 f"rows (c=1) only; c has the code(s) {unsupported}."
             )
+        refuse_no_cause(data, baseline)
         windows = {
             item: CauseSpecificNHPP._item_window(data, item)
             for item in data.ids

@@ -1,0 +1,301 @@
+"""Data on which a growth model has no best fit, told before the search.
+
+Each test here is a proof: where it names an *edge*, the likelihood (or
+the least squares) keeps improving as the parameters run off that way, and
+no parameters are the best. Where it names none there is a best fit for
+the intensities below, or the fit decides (the growth models by least
+squares).
+
+**By maximum likelihood**, events with exact times. An intensity whose log
+is a straight line, ``a + b v``, in the log of time (``CrowAMSAA``,
+``Duane``) or in time itself (``CoxLewis``) has a log-likelihood that is
+concave in ``(a, b)``: ``a + b v`` summed over the events, less an
+integral of ``exp(a + b v)`` over the time watched. So there is one peak
+or none, and only the ends of ``b`` have to be looked at. With ``a`` at
+its best for each ``b``:
+
+- as ``b`` grows without bound it falls to minus infinity, unless every
+  event is at the latest time any system was watched to, where it rises
+  for ever;
+- the power law's ``b`` falls to 0. If some system was watched from time 0
+  the log-likelihood falls to minus infinity there too. If none was, it
+  tends to that of the rate ``c / t``, and there is a maximum exactly when
+  it rises from there: when the events' mean log time is above that of the
+  rate ``c / t`` over the time watched, ``sum(log(end)**2 -
+  log(start)**2) / (2 sum(log(end) - log(start)))``;
+- the Cox-Lewis ``b`` falls without bound, and the log-likelihood with it,
+  unless every event is at the earliest time watched.
+
+A count over an interval makes the log-likelihood no longer concave, and
+right truncation adds a term that is not: such data are not judged here.
+
+**By least squares** the curve is fitted to the mean cumulative function
+(MCF) at each time in the data. As its parameters run off, a curve becomes
+level (it jumps to a constant at 0), or stays at 0 and jumps at the last
+time, or (the growth models) a line or a parabola. The first is the best
+only where the MCF is itself level, and the second only where it is 0
+before the last time: anywhere else a slight tilt, or a slight lift, is
+closer. Neither is a curve of the model, which rises at every time.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal, localcontext
+
+import numpy as np
+import numpy.typing as npt
+
+#: The digits the slope at the rate ``c / t`` is worked out to where
+#: rounding hides its sign, and what is a tie then (events at 3 and 4,
+#: watched from 2 to 6, tie exactly: ``3 * 4 = 2 * 6``).
+_DIGITS = 60
+_TIE = Decimal("1e-40")
+
+
+def exact_history(s: dict) -> tuple | None:
+    """The stretches watched, ``(start, end)``, and the event times of the
+    data split ``s`` (``split_for_nhpp_likelihood``); ``None`` where an
+    event is known only as one of a count, or an item is in the data
+    because it failed (right truncation). An inspection that found
+    nothing is time watched.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent.parametric._no_best_fit import exact_history
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> data = handle_xicn([2.0, 5.0], c=[0, 1], as_recurrent_data=True)
+    >>> start, end, events = exact_history(data.split_for_nhpp_likelihood())
+    >>> start.tolist(), end.tolist(), events.tolist()
+    ([0.0, 2.0], [2.0, 5.0], [2.0])
+    """
+    if np.size(s["sel_to"]) or np.size(s["gap_to"]):
+        return None
+    if np.any(np.asarray(s["n_left"]) > 0) or np.any(np.asarray(s["n_i"]) > 0):
+        return None
+    start = np.concatenate(
+        [s["x_o_prev"], s["x_right_prev"], s["x_left_prev"], s["x_i_l"]]
+    ).astype(float)
+    end = np.concatenate(
+        [s["x_o"], s["x_right"], s["x_left"], s["x_i_r"]]
+    ).astype(float)
+    watched = end > start
+    events = np.asarray(s["x_o"], dtype=float)
+    if not (watched.any() and events.size):
+        return None
+    return start[watched], end[watched], events
+
+
+def power_law_edge(s: dict) -> str | None:
+    """The way the likelihood of a power law runs off on the data split
+    ``s``: ``"end"`` (the shape grows without bound), ``"start"`` (it falls
+    to 0), or ``None`` where there is a maximum, or the data are not
+    judged (:func:`exact_history`).
+
+    Examples
+    --------
+    Events soon after a late start fall faster than any power law:
+
+    >>> from surpyval.recurrent.parametric._no_best_fit import (
+    ...     power_law_edge,
+    ... )
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> data = handle_xicn(
+    ...     [5.1, 5.2, 5.5, 10], c=[0, 0, 0, 1], tl=5, as_recurrent_data=True
+    ... )
+    >>> power_law_edge(data.split_for_nhpp_likelihood())
+    'start'
+    """
+    history = exact_history(s)
+    if history is None:
+        return None
+    start, end, events = history
+    if np.all(events == end.max()):
+        return "end"
+    if np.all(start > 0) and not _above_reciprocal_rate(start, end, events):
+        return "start"
+    return None
+
+
+def log_linear_edge(s: dict) -> str | None:
+    """As :func:`power_law_edge`, for an intensity whose log is a straight
+    line in time: ``"end"`` (the slope grows without bound), ``"start"``
+    (it falls without bound) or ``None``.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent.parametric._no_best_fit import (
+    ...     log_linear_edge,
+    ... )
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> data = handle_xicn([10, 10], c=[0, 1], as_recurrent_data=True)
+    >>> log_linear_edge(data.split_for_nhpp_likelihood())
+    'end'
+    """
+    history = exact_history(s)
+    if history is None:
+        return None
+    start, end, events = history
+    if np.all(events == end.max()):
+        return "end"
+    if np.all(events == start.min()):
+        return "start"
+    return None
+
+
+def reciprocal_rate_mean(
+    start: npt.NDArray, end: npt.NDArray, events: npt.NDArray
+) -> tuple[float, float]:
+    """The events' mean log time, and that of the rate ``c / t`` over the
+    stretches ``(start, end)``, all after time 0."""
+    w, y = np.log(start), np.log(end)
+    limit = np.sum(y * y - w * w) / (2.0 * np.sum(y - w))
+    return float(np.mean(np.log(events))), float(limit)
+
+
+def _above_reciprocal_rate(
+    start: npt.NDArray, end: npt.NDArray, events: npt.NDArray
+) -> bool:
+    """Whether the events' mean log time is above that of the rate ``c /
+    t``. In double precision where that settles it, and in ``_DIGITS``
+    digits where the difference is no larger than its rounding."""
+    # (in units of the last time: the logs are then near 0, and the
+    # difference does not depend on the unit)
+    last = end.max()
+    w, y, v = np.log(start / last), np.log(end / last), np.log(events / last)
+    span = float(np.sum(y - w))
+    widest = 1.0 - float(w.min())
+    if span > 0:
+        slope = float(np.mean(v)) - float(np.sum((y - w) * (y + w))) / (
+            2.0 * span
+        )
+        rounding = 1e-14 * widest * (1.0 + len(w) * widest / span)
+        if abs(slope) > rounding:
+            return slope > 0
+    with localcontext() as context:
+        context.prec = _DIGITS
+
+        def logs(t: npt.NDArray) -> list[Decimal]:
+            return [Decimal(float(u)).ln() for u in t]
+
+        lo, hi, at = logs(start), logs(end), logs(events)
+        total = sum((b - a for a, b in zip(lo, hi)), Decimal(0))
+        square = sum((b * b - a * a for a, b in zip(lo, hi)), Decimal(0))
+        exact = sum(at, Decimal(0)) / len(at) - square / (2 * total)
+        return exact > _TIE
+
+
+def least_squares_edge(q: npt.ArrayLike, d: npt.ArrayLike) -> str | None:
+    """The way a least-squares curve runs off, for ``d`` events at each
+    time ``q`` in the data (in order; the times on the model's own clock,
+    where some may be equal): ``"one time"`` (there is only one after 0,
+    and a curve of any shape passes through it), ``"level"`` (the MCF is
+    the same at every time after 0), ``"last"`` (it is 0 before the last
+    time) or ``None``. Times before 0, which ``CoxLewis`` takes, are not
+    judged.
+
+    Examples
+    --------
+    One event at 4 of a system watched to 9, and one at the end:
+
+    >>> from surpyval.recurrent.parametric._no_best_fit import (
+    ...     least_squares_edge,
+    ... )
+    >>> least_squares_edge([4.0, 9.0], [1, 0])
+    'level'
+    >>> least_squares_edge([4.0, 9.0], [0, 1])
+    'last'
+    >>> least_squares_edge([4.0, 9.0], [1, 1]) is None
+    True
+    """
+    q, d = np.asarray(q, dtype=float), np.asarray(d, dtype=float)
+    if np.any(q < 0):
+        return None
+    after = q > 0
+    if not after.any() or np.all(q[after] == q.max()):
+        return "one time"
+    if not np.any(d[after][1:] > 0):
+        return "level"
+    if not np.any(d[q < q.max()] > 0):
+        return "last"
+    return None
+
+
+def likelihood_message(name: str, shape: str, edge: str, s: dict) -> str:
+    """Why the ``name`` likelihood of the data split ``s`` has no maximum
+    (an ``edge`` of :func:`power_law_edge` or :func:`log_linear_edge`), and
+    what to do; ``shape`` is the parameter that runs off."""
+    history = exact_history(s)
+    assert history is not None
+    start, end, events = history
+    if edge == "end":
+        why = (
+            f"every event is at {end.max():.6g}, the latest time any system "
+            f"was watched to, so the likelihood keeps rising as {shape} "
+            "grows without bound"
+        )
+        fix = (
+            "Fit HPP (a constant rate), or watch for longer, until some "
+            "event comes before the end"
+        )
+    elif np.all(events == start.min()):
+        why = (
+            f"every event is at {start.min():.6g}, the earliest time any "
+            f"system was watched, so the likelihood keeps rising as {shape} "
+            "falls without bound"
+        )
+        fix = (
+            "Fit HPP (a constant rate), or watch for longer, until some "
+            "event comes after the start"
+        )
+    else:
+        seen, limit = reciprocal_rate_mean(start, end, events)
+        why = (
+            "no system was watched from time 0, and the events come so soon "
+            f"after the watch began (their mean log time, {seen:.6g}, is not "
+            f"above the {limit:.6g} that a rate falling as 1 / t would give) "
+            f"that the likelihood keeps rising as {shape} falls to 0"
+        )
+        fix = (
+            "Fit CoxLewis, whose rate can fall faster, or give each "
+            "system's record from time 0 if there is one"
+        )
+    return (
+        f"The {name} model has no maximum-likelihood fit to these data: "
+        f"{why}. {fix}; or give the parameters priors, with fit_bayes."
+    )
+
+
+def least_squares_message(name: str, edge: str, level: float) -> str:
+    """Why no ``name`` curve is the closest to the MCF by least squares (an
+    ``edge`` of :func:`least_squares_edge`), and what to do. ``level`` is
+    the MCF at the last time."""
+    if edge == "one time":
+        why = (
+            "the data have one time only, and a curve of any shape passes "
+            "through one point"
+        )
+    elif edge == "level":
+        why = (
+            "the mean cumulative function (MCF) is the same, "
+            f"{level:.6g}, at every time in the data (no event comes after "
+            "the first of them), and the sooner a curve rises to that and "
+            "levels off, the closer it is"
+        )
+    else:
+        why = (
+            "the mean cumulative function (MCF) is 0 until the last time in "
+            "the data, and the later a curve starts to rise, the closer it "
+            "is"
+        )
+    fix = "Fit HPP (a constant rate), or watch for longer."
+    if edge == "level":
+        # (elsewhere every event is at the last time, and the likelihood
+        # has no maximum either)
+        fix = (
+            "Fit by maximum likelihood (how='MLE'), which uses the whole "
+            "time watched, or fit HPP (a constant rate)."
+        )
+    return (
+        f"The {name} model has no least squares fit to these data: {why}, "
+        f"so none is the closest. {fix}"
+    )

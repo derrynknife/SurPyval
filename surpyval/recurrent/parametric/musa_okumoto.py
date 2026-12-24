@@ -30,9 +30,14 @@ class MusaOkumoto(GrowthNHPPFitter):
     is an instance of this class; ``fit`` and ``from_params`` return a
     ``ParametricRecurrenceModel``.
 
-    Data that show no growth (failures no earlier, on average, than a
-    constant rate would have them) have no positive ``theta``, and the
-    fit is refused, saying so.
+    Data that show no growth have no positive ``theta``, and the fit is
+    refused, saying so: no curve of the model is then more likely than a
+    constant rate. Failures no earlier, on average, than a constant rate
+    would have them mostly show none, but not always (one early failure of
+    a system watched briefly can be enough), so the fit decides. Where no
+    system was watched from time 0 the fit is also refused if the failures
+    thin out as fast as a rate of ``1 / t`` or faster, the model's other
+    limit.
 
     References
     ----------
@@ -55,6 +60,8 @@ class MusaOkumoto(GrowthNHPPFitter):
     _no_estimate = "the decay theta"
     _edge = "theta falls to 0"
     total_parameter = None
+    _mean_time_decides = False
+    _reciprocal_limit = True
 
     def __init__(self) -> None:
         self.name = "Musa-Okumoto"
@@ -78,6 +85,18 @@ class MusaOkumoto(GrowthNHPPFitter):
     def inv_cif(self, N: Boxable, *params: Boxable) -> Boxable:
         lambda0, theta = params
         return np.expm1(theta * np.asarray(N, dtype=float)) / (lambda0 * theta)
+
+    def _too_steep(self) -> str:
+        """The refusal of failures that thin out faster than the model."""
+        return (
+            f"The failures thin out faster than the {self.name} model can: "
+            "no system was watched from time 0, and the fitted likelihood "
+            "is no higher than that of the model's limit, a rate falling "
+            "as 1 / t. The likelihood then keeps rising as lambda0 grows "
+            "without bound, so lambda0 and theta have no estimate. Fit "
+            "GoelOkumoto or CoxLewis, whose rate can fall faster, or give "
+            "each system's record from time 0 if there is one."
+        )
 
     def _default_start(
         self, data: Any, x_unique: npt.NDArray, mcf_hat: npt.NDArray

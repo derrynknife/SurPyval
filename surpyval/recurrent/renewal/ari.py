@@ -10,6 +10,7 @@ from autograd.tracer import isbox
 from numpy.typing import ArrayLike
 
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
+from surpyval.recurrent.parametric.nhpp_fitter import start_from_baseline
 from surpyval.recurrent.renewal.renewal_model import (
     discount_weight_derivatives,
 )
@@ -632,14 +633,13 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
     def _initial_baseline_params(data: Any, baseline: Any) -> np.ndarray:
         """
         Initial parameters for the baseline intensity model: the plain NHPP fit
-        of that baseline if it succeeds, otherwise its own parameter
+        of that baseline if it succeeds, a constant rate where its
+        likelihood has no maximum, otherwise its own parameter
         initialiser. (ARI's baseline is an intensity model, not a lifetime
         distribution, so this differs from the other repair fitters.)
         """
         try:
-            base_params = np.asarray(
-                baseline._fit_from_recurrent_data(data).params, dtype=float
-            )
+            base_params = start_from_baseline(data, baseline)
             if not np.all(np.isfinite(base_params)):
                 raise ValueError
         except Exception:
