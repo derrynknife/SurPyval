@@ -1797,8 +1797,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 # (not where the share could not be followed: the lower fit
                 # is lost there as this one is)
                 value = self._lr_lower_side(idx, crit, direction, value)
+            value = self._tail_side(idx, crit, direction, value)
+            # (only now: an interrupted call leaves it to the next)
             settled[key] = True
-            return self._tail_side(idx, crit, direction, value)
+            return value
         key = self._lr_key(idx, crit, direction)
         cache = self.__dict__.setdefault("_lr_sides", {})
         if key in cache:
@@ -2313,8 +2315,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 self.__dict__.setdefault("_lr_sides", {})[key] = found
                 return found
             last = ahead
+        reached = last, least(last)
         edge = self._side_is_edge(idx, crit, direction)
-        self.__dict__.setdefault("_lr_open", {})[key] = last, least(last)
+        self.__dict__.setdefault("_lr_open", {})[key] = reached
         return edge
 
     def _tail_levels(
