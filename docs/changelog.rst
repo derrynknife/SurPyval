@@ -1266,6 +1266,12 @@ v0.35 (unreleased)
   Make again any such fit of a ``SurpyvalData``. Give the labels in the order
   of the rows as you gave them, as for ``strata``; labels put by hand in the
   order of ``data.x`` were right before and are not now.
+- **On truncated data, a likelihood-ratio bound on a function of a regression
+  could stop short, with no warning, where the region runs on along a narrow
+  valley (#2043):** 30.1 for a ``WeibullPO`` quantile where it is 38.8. The
+  search now starts from further points of the region as well. Where it still
+  cannot be sure of the end it says so, and so does a bound on a time that can
+  be negative (a ``LogisticPO``'s, say) that has no end.
 - **The density and hazard of a gamma process's life no longer fall to 0**
   (#2276). Once nearly every unit has failed, those of a ``GammaProcessModel``
   and of a ``DestructiveDegradation`` fit lost digits from about ``sf`` = 1e-8
