@@ -468,7 +468,6 @@ def _covariate_names(model: Any) -> list[str]:
     return list(coefficient_names(model, len(params)))
 
 
-@removed_arguments("0.31", alpha="'alpha_ci'")
 def _refuse_discrete_baseline(model: Any) -> None:
     """Refuse a parametric regression on a discrete baseline (#2236): the
     checks' residuals and transformed-time tests are a continuous
@@ -489,6 +488,7 @@ def _refuse_discrete_baseline(model: Any) -> None:
         )
 
 
+@removed_arguments("0.31", alpha="'alpha_ci'")
 def diagnose(
     model: Any,
     alpha_ci: float = 0.05,
