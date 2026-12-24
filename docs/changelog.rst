@@ -210,6 +210,13 @@ v0.35 (unreleased)
   offset of 0 or more, or without zero inflation, give what they gave; a fit
   with both ``offset=True`` and ``zi=True`` and censored times before 0 can
   move at any offset, its ``f0`` most (0.108 to 0.135, for example).
+- **``PH``, ``PO``, ``AH`` and ``AFT`` regressions and ``Frailty`` refuse a
+  discrete baseline (#2236)** (``Geometric``, ``DiscreteWeibull``,
+  ``Discretize(...)``). They fitted the likelihood of a continuous life to
+  counts, with no warning, so the estimates were wrong. Use
+  ``DiscreteTimeRegression``, or the matching continuous baseline with each
+  failure at count ``k`` given as the interval from ``k - 1`` to ``k``; the
+  error says which. A saved fit of this kind is refused on loading.
 
 **Fixed.**
 
