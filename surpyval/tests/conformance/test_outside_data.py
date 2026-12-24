@@ -168,6 +168,7 @@ WITHOUT_SET_SUPPORT = {
     "FineGray[strata]": _SEMI,
     "FineGray[cluster]": _SEMI,
     "FineGray[tl]": _SEMI,
+    "GhoshLin": _SEMI,
     "LandmarkCox": "a Cox supermodel: its horizon s + w bounds it, not the "
     "data",
     "SurvivalTree[non-parametric]": "a tree of Kaplan-Meier leaves "

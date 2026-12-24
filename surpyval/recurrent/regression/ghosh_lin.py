@@ -260,6 +260,10 @@ class GhoshLinModel(SerialisableMixin):
     def _param_vector(self) -> npt.NDArray:
         return self.beta
 
+    def _parameter_bounds(self) -> list:
+        """The support of each parameter: the whole line."""
+        return [(None, None)] * self.beta.size
+
     def covariance(self) -> npt.NDArray:
         """
         The robust (sandwich) covariance of the coefficients: the sum over

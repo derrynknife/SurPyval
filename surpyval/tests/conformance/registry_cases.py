@@ -7289,7 +7289,7 @@ def _bounds(case):
         # the bootstrap over the units
         "GhoshLinModel": (
             Bound("mcf_cb", point="mcf"),
-            Bound("param_cb", kind="coef"),
+            _PARAM_CB,
             Bound(
                 "mcf_cb",
                 point="mcf",
@@ -7301,7 +7301,7 @@ def _bounds(case):
             ),
             Bound(
                 "param_cb",
-                kind="coef",
+                kind="param",
                 kwargs={**_BOOT, "method": "bootstrap"},
                 label="param_cb[bootstrap]",
                 wald=False,
