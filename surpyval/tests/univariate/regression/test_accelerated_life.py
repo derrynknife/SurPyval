@@ -385,10 +385,14 @@ def test_accelerated_life_and_gamma_frailty_accept_ragged_x():
         x, Z=[1, 1, 1, 2, 2, 2, 3, 3, 3], c=c
     )
     assert np.all(np.isfinite(model.params))
-    # The frailty likelihood has no interval term, so an interval row is
-    # refused by name; the ragged form itself no longer crashes.
-    with pytest.raises(ValueError, match="right-censored"):
-        GammaFrailty.fit(x, groups=[0, 0, 0, 0, 0, 1, 1, 1, 1], c=c)
+    # The frailty fit reads the ragged form as the two columns it stands for.
+    groups = [0, 0, 0, 0, 0, 1, 1, 1, 1]
+    ragged = GammaFrailty.fit(x, groups=groups, c=c)
+    ends = np.array([xi if isinstance(xi, list) else [xi, xi] for xi in x])
+    np.testing.assert_allclose(
+        ragged.dist_params,
+        GammaFrailty.fit(ends, groups=groups, c=c).dist_params,
+    )
     exact = [10, 11, 12, 9, 20, 30, 14, 15, 16, 3]
     two_col = np.column_stack([exact, exact])
     groups = [0] * 5 + [1] * 5
