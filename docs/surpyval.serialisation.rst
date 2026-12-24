@@ -505,6 +505,10 @@ with its own ``schema``.
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``
      - ``support``
+   * - ``TerminalMCF``
+     - ``"model": "TerminalMCF"``
+     - ``x``, ``mcf_hat``, ``var``, ``origin``, ``terminal_survival``
+     - ``support``
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``
      - ``how``, ``x``, ``i``, ``n``

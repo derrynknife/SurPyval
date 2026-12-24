@@ -414,6 +414,7 @@ def _build(name):
         PanelCountRegression,
         PrenticeWilliamsPeterson,
         ProportionalIntensityHPP,
+        TerminalMCF,
         WeiLinWeissfeld,
     )
     from surpyval.recurrent.competing_risks import (
@@ -616,6 +617,12 @@ def _build(name):
             np.array([1, 1, 1, 2, 2, 2]),
             np.array([0, 0, 1, 0, 0, 1]),
         ),
+        "terminal_mcf": lambda: TerminalMCF.fit(
+            [5.0, 12.0, 20.0, 8.0, 15.0, 25.0],
+            [1, 1, 1, 2, 2, 2],
+            [0, 0, 1, 0, 0, 1],
+            terminal={1: 1, 2: 0},
+        ),
         "panel_count_mcf": lambda: PanelCountMCF.fit(
             [2.0, 5.0, 9.0, 3.0, 8.0, 4.0, 6.0, 10.0],
             [1, 0, 2, 1, 2, 0, 2, 1],
@@ -816,6 +823,7 @@ CASES = [
     "binomial_regression",
     "discrete_time_regression",
     "mcf",
+    "terminal_mcf",
     "panel_count_mcf",
     "panel_count_regression",
     "relative_survival",

@@ -64,6 +64,7 @@ NOT_REACHED = {
             "QuantileRegressionModel",
             "RankAFTModel",
             "RelativeSurvival",
+            "TerminalMCF",
         ),
         _NO_LIKELIHOOD,
     ),

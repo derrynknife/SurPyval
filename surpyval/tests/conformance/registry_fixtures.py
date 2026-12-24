@@ -925,6 +925,12 @@ def joint_frailty_data():
     }
 
 
+def terminal_mcf_data():
+    """The joint frailty fixture's units without their covariate."""
+    d = joint_frailty_data()
+    return {k: v for k, v in d.items() if k != "Z"}
+
+
 X_JF = np.array([1.0, 3.0, 6.0, 9.0, 12.0, 14.0])
 Z_JF = np.array([[0.0], [1.0], [0.5], [0.0], [1.0], [0.2]])
 # Panel data: fourteen units of an illness-death model with recovery seen
