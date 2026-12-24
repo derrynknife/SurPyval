@@ -330,6 +330,23 @@ def test_a_truncated_mixture_does_not_stop_at_a_lower_maximum():
     assert fit.log_likelihood == pytest.approx(-631.6740, abs=1e-4)
 
 
+def test_three_truncated_components_are_searched_from_both_starts():
+    # The first two searches agree on a maximum of -165.1833
+    xl = [3.93, 6.56, 11.83, 14.47, 19.74, 27.65, 32.92, 38.19, 43.46, 46.1]
+    xl += [51.37, 56.64, 61.91, 67.18, 69.82, 72.45, 75.09, 77.73, 80.36]
+    xl += [83.0, 85.63, 90.9, 93.54, 101.45, 106.72, 109.35]
+    xr = [6.56, 9.2, 14.47, 17.1, 22.38, 30.28, 35.55, 40.83, 46.1, 48.73]
+    xr += [54.0, 59.28, 64.55, 69.82, 72.45, 75.09, 77.73, 80.36, 83.0]
+    xr += [85.63, 88.27, 93.54, 96.18, 104.08, 109.35, 111.99]
+    n = [11, 8, 1, 2, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 3, 2]
+    n += [1, 2, 1, 1]
+    fit = sp.MixtureModel.fit(
+        xl=xl, xr=xr, n=n, tl=3.93, dist=sp.LogNormal, m=3
+    )
+    assert fit.maximum == "verified"
+    assert fit.log_likelihood == pytest.approx(-164.41605, abs=1e-4)
+
+
 def test_a_verified_end_does_not_replace_a_higher_one(monkeypatch):
     # The level edge of a parameter's range can pass for a maximum. A
     # later end that is verified but lower must not take the fit's place,

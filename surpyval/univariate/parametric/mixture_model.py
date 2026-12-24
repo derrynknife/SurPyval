@@ -1777,10 +1777,11 @@ class MixtureModel(
         range, where the likelihood is level: a Gamma mixture ended at a
         shape of 5e-7, 15 below its maximum, or elsewhere as far below it
         on another processor. So the polish, on the log scale, is also
-        run straight from that start. Only where the two do not agree on
-        a verified maximum is it run from the split of
-        :meth:`_failure_split_start` too, the EM path's second start
-        (#2043).
+        run straight from that start, and from the split of
+        :meth:`_failure_split_start`, the EM path's second start (#2043).
+        With two components that last one is left out where the first two
+        agree on a verified maximum; with three they can agree on one
+        that is not the highest.
 
         The better end is that of :meth:`_better_start`, but a verified
         one does not replace a higher one that is not: the level edge
@@ -1806,7 +1807,8 @@ class MixtureModel(
                 best = (end, self.w, self.params)
             return bool(agree)
 
-        if not try_from(*start):
+        agree = try_from(*start)
+        if self.m > 2 or not agree:
             other = self._failure_split_start()
             if other is not None and not np.allclose(other[1], start[1]):
                 try_from(*other)
