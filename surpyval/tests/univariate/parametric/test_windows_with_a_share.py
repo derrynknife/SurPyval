@@ -293,3 +293,19 @@ def test_no_end_where_the_other_parameter_stops_short_on_the_ridge():
         ends = model.param_cb("sigma", alpha_ci=0.05, method="lr")
     np.testing.assert_allclose(ends[0], 0.330821, rtol=1e-5)
     assert ends[1] == np.inf
+
+
+def test_no_end_where_a_double_holds_a_scale_up():
+    # The best alpha of an ExpoWeibull falls to e^-1150 on the way to a beta
+    # of 0. It was held at 4.9e-324, and beta had a lower end of 0.0038
+    x = [2.572, 16.2096, 1.918, 0.9802, 4.1086, 2.4394, 4.6873, 2.5436]
+    x += [0.1128, 9.2658, 4.5979, 5.0966, 11.0649, 16.2343, 3.2866, 3.7788]
+    x += [2.885, 9.8594, 3.5632, 10.1015, 1.7518, 15.5071, 3.6498, 9.2232]
+    x += [5.24] + 19 * [18.0252]
+    c = (np.array(x) == 18.0252).astype(int)
+    tr = np.where(c == 1, np.inf, 18.035)
+    model = quietly(surv.ExpoWeibull.fit, x, c=c, tr=tr, lfp=True)
+    with pytest.warns(RuntimeWarning, match="has no lower end short of"):
+        ends = model.param_cb("beta", alpha_ci=0.05, method="lr")
+    assert ends[0] == 0.0
+    np.testing.assert_allclose(ends[1], 6.718086, rtol=1e-4)

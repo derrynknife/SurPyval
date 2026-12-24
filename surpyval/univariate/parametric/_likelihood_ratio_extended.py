@@ -2189,7 +2189,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 return value
             if abs(deviance(root) - crit) > _LR_RESOLVED:
                 return value
-            if self._lr_zeros_lost(idx, path):
+            if self._lr_past_the_doubles(idx, path):
                 return value
             again = 2.0 * (self._lr_refit_by_size(idx, path) - nll_hat)
             if again < crit - _LR_RESOLVED:
@@ -2253,24 +2253,30 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             best = min(best, float(found.fun))
         return best
 
-    def _lr_zeros_lost(self, idx: int, path: _LRPath) -> bool:
-        """Whether the share of zeros at the last point of ``path``, a
-        profile of parameter ``idx``, is held at the smallest a double
-        holds, below what it would go to.
+    def _lr_past_the_doubles(self, idx: int, path: _LRPath) -> bool:
+        """Whether another parameter at the last point of ``path``, a
+        profile of parameter ``idx``, is held by the smallest or the largest
+        a double holds, short of what it would go to: a share, or one of the
+        distribution's own whose least value is 0.
 
-        With right truncation it goes to 0 with the probability of the
-        window: a LogNormal's was 3.5e-305 at ``sigma`` = 60 and is e^-1661
-        at 92.5, where the deviance, level at 4.57, had risen to 6.63 for
-        that alone and was taken for the end, with no warning."""
-        f0 = self._f0_idx
-        if f0 is None or f0 == idx or f0 in self._held:
-            return False
+        The deviance rises there for that alone, and was taken for the end,
+        with no warning. With right truncation the share of zeros goes to 0
+        with the probability of the window: a LogNormal's was 3.5e-305 at
+        ``sigma`` = 60 and is e^-1661 at 92.5, where the deviance, level at
+        4.57, had risen to 6.63. An ExpoWeibull's ``alpha`` is e^-1150 on
+        the way to ``beta`` = 0, and ``beta`` ended at 0.0038."""
         coords, _ = self._lr_coords()
         free = [
             j for j in range(len(coords)) if j != idx and j not in self._held
         ]
-        share = float(coords[f0].from_u(path.u[-1][free.index(f0)]))
-        return 0.0 < share < _LR_LEAST
+        for j, u in zip(free, path.u[-1]):
+            value = float(coords[j].from_u(u))
+            if j in self._core_idx and self._bounds[j][0] == 0:
+                if not _LR_LEAST < value < 1.0 / _LR_LEAST:
+                    return True
+            elif j in (self._f0_idx, self._p_idx) and 0 < value < _LR_LEAST:
+                return True
+        return False
 
     def _offset_to_corner(
         self, idx: int, crit: float, direction: Any, value: float
