@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import functools
 import warnings
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -176,14 +177,19 @@ def _influence(
     return np.cumsum(steps, axis=1)
 
 
-def _variance(h: _Histories, s: _Steps) -> npt.NDArray:
-    """The sum over the units of their squared influences, a block of
-    units at a time."""
-    out = np.zeros(h.grid.size)
+def _influence_blocks(h: _Histories, s: _Steps) -> Iterator[npt.NDArray]:
+    """:func:`_influence` of every unit, a block of units at a time."""
     block = max(1, _CELLS // h.grid.size)
     for start in range(0, h.n_units, block):
         units = np.arange(start, min(start + block, h.n_units))
-        out += np.sum(_influence(h, s, units) ** 2, axis=0)
+        yield _influence(h, s, units)
+
+
+def _variance(h: _Histories, s: _Steps) -> npt.NDArray:
+    """The sum over the units of their squared influences."""
+    out = np.zeros(h.grid.size)
+    for psi in _influence_blocks(h, s):
+        out += np.sum(psi**2, axis=0)
     return out
 
 
@@ -288,7 +294,9 @@ class TerminalMCF(SerialisableMixin):
     ``terminal_survival``. ``JointFrailty`` is the parametric model of the
     same data (it takes the same arrays): it says how the terminal event
     depends on the recurrences, takes covariates and extrapolates, at the
-    price of Weibull baselines and a frailty distribution.
+    price of Weibull baselines and a frailty distribution. ``mcf_diff``
+    compares the estimates of two groups, and ``GhoshLin`` is the
+    regression on covariates of the mean estimated here.
 
     **How the data are given** (as for ``JointFrailty``). The rows of each
     unit ``i`` are its recurrent events (``c = 0``) and one row that
