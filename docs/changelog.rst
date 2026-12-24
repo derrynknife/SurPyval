@@ -1188,6 +1188,12 @@ v0.35 (unreleased)
   none (#2043).** Where a power law fits the lives nearly as well, ``sigma``
   can grow without end: the bound is infinite now, with a warning. On one
   sample the 80% bound was 1.221, with no warning.
+- **The likelihood-ratio bounds of an ``Exponential`` with an offset on
+  truncated lives are exact (#2043).** Below the entry times the data say
+  nothing of the offset, so a quantile, the mean and ``gamma`` have no lower
+  end where the level reaches that far; the bound could be a number near the
+  lives, or -3e7, with no warning. They come from the region's formula now, and
+  take a fraction of a second.
 
 v0.34 (22 December 2026)
 ------------------------
