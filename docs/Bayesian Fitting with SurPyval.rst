@@ -1815,6 +1815,8 @@ what to use.
        ``CauseSpecificAndersenGill``
      - Refuse, naming ``ProportionalIntensityNHPP.fit_bayes`` and
        ``CauseSpecificNHPP.fit_bayes``.
+   * - ``CauseSpecificFrailty``
+     - Refuses, naming ``CauseSpecificNHPP.fit_bayes``, without the frailty.
    * - ``CompetingRisksProportionalHazards``, ``FineGray``
      - Refuse, naming ``ParametricCompetingRisksRegression.fit_bayes``.
    * - ``MultiStateProportionalHazards``

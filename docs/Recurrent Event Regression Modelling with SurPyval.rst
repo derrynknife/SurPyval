@@ -1289,6 +1289,134 @@ says what to use instead:
   models; there is no penalised fit, and the ``_from_df`` forms take
   ``Z_cols`` only (no ``formula``).
 
+Machines that are good or bad as a whole: a frailty on every mode
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The model above takes the modes of one pump to be independent once its
+covariates are known. Often they are not: a badly installed pump leaks *and*
+trips, and what is known of one mode says something of the other.
+``CauseSpecificFrailty`` gives each item one unseen multiplier of **every**
+mode's intensity, its *frailty*: gamma distributed with mean 1 and a variance
+``theta`` estimated with the baselines and coefficients. ``theta = 0`` is the
+model above.
+
+We give 60 pumps such a multiplier (``theta = 0.7``), on the seal failures and
+trips of the last example:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import CauseSpecificFrailty
+
+    rng_u = np.random.default_rng(7)
+    multiplier = rng_u.gamma(1 / 0.7, 0.7, 60)
+    rows_u = []
+    for pump in range(60):
+        abrasive = float(pump % 2)
+        for mode, (alpha, beta, coef) in truth.items():
+            expected = (months / alpha) ** beta * np.exp(coef * abrasive)
+            count = rng_u.poisson(multiplier[pump] * expected)
+            times = months * rng_u.uniform(size=count) ** (1 / beta)
+            rows_u += [(pump, t, 0, mode, abrasive) for t in np.sort(times)]
+        rows_u.append((pump, months, 1, None, abrasive))
+    log_u = pd.DataFrame(
+        rows_u, columns=["pump", "month", "c", "mode", "abrasive"])
+
+    shared_fit = CauseSpecificFrailty.fit_from_df(
+        log_u, x_col="month", Z_cols="abrasive", e_col="mode",
+        i_col="pump", c_col="c", baseline=CrowAMSAA,
+    )
+    print(shared_fit)
+    print(shared_fit.frailty_test())
+
+``frailty_test()`` is the likelihood-ratio test of ``theta = 0``. As 0 is the
+edge of what ``theta`` can be, its p-value is half the usual one. Where the
+estimate itself is 0 the fit warns and is the model without the frailty.
+Without the frailty the intervals are too short, as the failures of one pump
+are taken for so many independent ones:
+
+.. jupyter-execute::
+
+    without = CauseSpecificProportionalIntensity.fit_from_df(
+        log_u, x_col="month", Z_cols="abrasive", e_col="mode",
+        i_col="pump", c_col="c", baseline=CrowAMSAA,
+    )
+    for fitted in (without, shared_fit):
+        print(type(fitted).__name__)
+        print(fitted.coefficients()[["coef", "se(coef)"]].round(3))
+
+**Which pump is a prediction for?** ``cif(x, Z, event)`` and ``total_cif(x,
+Z)`` (and the rates ``iif`` and ``total_iif``) are the *population's* by
+default: averaged over the frailty, for a pump of which nothing is known. With
+``item=`` they are a fitted pump's, at the frailty its history of both modes
+gives it, and with ``frailty=`` those of a pump of that frailty. For a pump
+not in the fit, ``expected_frailty`` turns its own history into one:
+
+.. jupyter-execute::
+
+    worst = shared_fit.frailties()["frailty"].idxmax()
+    print(shared_fit.frailties().loc[[worst]].round(2))
+    Zw = [worst % 2]
+    print("seal failures by month 48, population:",
+          shared_fit.cif(months, Zw, "seal").round(2))
+    print("seal failures by month 48, that pump :",
+          shared_fit.cif(months, Zw, "seal", item=worst).round(2))
+
+    # another pump: 14 failures of either mode in its first 24 months
+    u_new = shared_fit.expected_frailty(24, 14, Z=[0])
+    print("its frailty:", u_new.round(2), "; seal failures by month 48:",
+          shared_fit.cif(months, [0], "seal", frailty=u_new).round(2))
+
+``forecast(horizon, event=)`` counts the failures ahead of the fitted pumps,
+each from its own history, or of new ones (``age=``), with prediction
+intervals that carry the frailty. They do not carry the parameters'
+uncertainty.
+
+**How the modes go together** is ``correlation(x, Z, event, other)``: the
+correlation, over pumps alike in their covariates, of their numbers of failures
+of two modes by age ``x``.
+
+.. jupyter-execute::
+
+    print(shared_fit.correlation([12, 48], [0], "seal", "trip").round(2))
+    print(shared_fit.correlation_cb(48, [0], "seal", "trip").round(2))
+
+It cannot be negative, and that is the model, not the data: one multiplier
+raises every mode or lowers every mode, and by the same factor. Two things
+are therefore worth a look. Modes that go *against* each other (a pump prone
+to one is spared the other) push ``theta`` towards 0. And modes whose rates
+vary by different amounts are given one ``theta`` between them; fit each mode
+alone to compare:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import ProportionalIntensityNHPP
+
+    for mode in ("seal", "trip"):
+        own = log_u[(log_u["mode"] == mode) | (log_u["c"] == 1)]
+        alone = ProportionalIntensityNHPP.fit(
+            own["month"], own["abrasive"], i=own["pump"], c=own["c"],
+            baseline=CrowAMSAA, frailty="gamma")
+        print(mode, "alone:", round(alone.theta, 2),
+              alone.param_cb("theta").round(2))
+
+A random effect of each mode, with a correlation of its own that could be
+negative, is not built. Bounds (``cif_cb``, ``iif_cb``, their totals,
+``correlation_cb``, ``param_cb``) are Wald by default, ``method="lr"`` by the
+likelihood ratio, or ``"bootstrap"`` and ``"bca"`` by refits to resampled
+pumps. The full description is in :doc:`counting/cause_specific_frailty`.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert shared_fit.maximum == "verified"
+    _lo, _hi = shared_fit.param_cb("theta")
+    assert _lo < 0.7 < _hi
+    assert shared_fit.frailty_test()["p"].iloc[0] < 0.001
+    assert (shared_fit.coefficients()["se(coef)"].to_numpy()
+            > without.coefficients()["se(coef)"].to_numpy()).all()
+    assert u_new > 1.2
+
 Without a baseline shape: Andersen-Gill, Prentice-Williams-Peterson and Wei-Lin-Weissfeld
 ------------------------------------------------------------------------------------------
 
