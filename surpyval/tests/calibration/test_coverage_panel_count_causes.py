@@ -25,6 +25,20 @@ replicates:
 
 The design, the seed, the replicates, ``n_boot`` and the slack (0.01, the
 suite's rule) were fixed before any run.
+
+The first full run (24 December 2026) failed one cell and the seed was
+kept: the regression's total at t = 4 covered 0.900 of 300 (tolerance to
+0.902), at t = 6 0.923, the contrast 0.957; the MCF's total 0.923, 0.947
+and 0.937. An independent fit of the same data (a Poisson regression of the
+cumulative counts with a factor for each time, not held non-decreasing, and
+its own bootstrap of units) agrees with the estimates to 6e-9 on the 32 of
+40 data sets checked that need no pooling. On these 300 data sets, with 200
+resamples, it covers 0.903 to 0.920 at t = 4 over six seeds of its
+resampling (0.913 with 1000); on 6000 fresh data sets 0.939, 0.938 and
+0.944. So the interval is about a point short of its level at 150 units,
+missing more often above than below, and the rest is these data sets (0.900
+or less has probability 0.005 at a coverage of 0.939). Each cause's own
+bounds in the independent fit are as short (0.938 to 0.942).
 """
 
 import os
