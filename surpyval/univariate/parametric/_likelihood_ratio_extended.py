@@ -1220,13 +1220,14 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         the way to the ordinary models. A search from the fit's own share
         stays where the likelihood is flat in it: with a LogNormal's ``mu``
         at -20 the deviance was 31, for 0.03, and the walk took ``mu``'s
-        upper side as open for that peak."""
+        upper side as open for that peak. With ``sigma`` held it stays by
+        the fit's own ``mu`` as well, where the profile is nearly level, and
+        a lower end was 4.77 for 1.37."""
         others = [j for j in self._core_idx if j != idx]
         if (
             idx not in self._core_idx
             or len(others) != 1
             or others[0] in self._held
-            or self._bounds[others[0]][0] != 0
         ):
             return []
         j = others[0]
@@ -1234,10 +1235,21 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         log_p = onp.log1p(-onp.exp(log_q))
         best, start = onp.inf, None
         tl, _ = cast(tuple, self._lr_entries())
-        fit = max(float(theta[j]), _LR_LEAST)
-        # (a scale by 0 goes back to the lives)
-        top = max(onp.log(fit) + 4.0, onp.log(tl.max()))
-        for value in onp.exp(onp.linspace(onp.log(fit) - 4.0, top, 41)):
+        entry = float(tl.max())
+        if self._bounds[j][0] == 0:
+            fit = max(float(theta[j]), _LR_LEAST)
+            # (a scale by 0 goes back to the lives)
+            top = max(onp.log(fit) + 4.0, onp.log(entry))
+            values = onp.exp(onp.linspace(onp.log(fit) - 4.0, top, 41))
+        else:
+            # a location: the entry from 4 spreads below it to past where
+            # it is at the fit
+            if self.dist.name == "LogNormal":
+                entry = float(onp.log(entry))
+            z = (entry - theta[j]) / float(self.params[idx])
+            with onp.errstate(all="ignore"):
+                values = entry - theta[idx] * onp.linspace(-4.0, z + 2.0, 41)
+        for value in values:
             at = onp.array(theta, dtype=float)
             at[j] = value
             core, gamma, _, _ = self._split(at)

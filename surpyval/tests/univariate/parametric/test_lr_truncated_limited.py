@@ -363,6 +363,37 @@ def test_the_way_back_of_a_scale_by_zero():
     )
 
 
+# (times past 5 of fits far out, those of 80 censored)
+SLOPE = """7.618 80 7.4116 5.2629 5.2629 23.6313 23.6313 23.6313 80 80 60.3392
+80 80 80 8.3083 8.3083 24.1086 80 80 80 80 9.6326 9.6326 80 80 11.8907 11.8907
+11.8907 80 80 6.8154 21.091 21.091 21.091 80 49.1241 49.1241 8.598 8.598 80 80
+80 80 80 18.6007 18.6007 28.5466 5.3283 5.3283 15.3909 80 80 80 80 80 24.9501
+52.8732 52.8732 52.8732 80 80 80 80 80 80 80 80 80 48.7796 48.7796 48.7796 80
+6.0726 6.0726 6.0726 80 80 80 80 29.2363 29.2363 29.2363 80 80 80 80 80 80 80
+6.0317 6.0317"""
+OPEN = """6.2586 80 42.4143 38.06 80 11.0495 80 5.8404 80 16.6407 80 29.4016 80
+6.5428 71.8054 80 80 80 80 80 80 12.8294 80 80 80 8.4874 80 80 7.4842 80 80 80
+80 80 21.3694 80 5.1785 80 15.1219 80 28.5916 80 31.5817 5.7128 80 80 7.9451"""
+
+
+@pytest.mark.parametrize("lives, wanted", [(SLOPE, 1.3656), (OPEN, 1.0756)])
+def test_the_way_back_of_a_location(lives, wanted):
+    # With sigma held the searches stayed by the fit's own mu, -96 and -76,
+    # where the profile is nearly level: the lower end was 4.77, where the
+    # deviance is 0.06, and open on the second
+    x = np.array(lives.split(), dtype=float)
+    data = x, c, entry = x, (x == 80).astype(int), 5.0
+    model = quietly(surv.LogNormal.fit, x, c=c, tl=entry, lfp=True)
+    lower, upper = quietly(model.param_cb, "sigma", alpha_ci=0.2, method="lr")
+    np.testing.assert_allclose(lower, wanted, rtol=2e-3)
+    assert upper == np.inf
+    np.testing.assert_allclose(
+        _held_deviance("LogNormal", data, model, lower),
+        critical_value(0.2, "two-sided"),
+        atol=6e-3,
+    )
+
+
 def test_points_whose_digits_are_lost_are_not_as_good_as_the_fit():
     # At a large beta the survivals are e^-1e10 and less, and what was left
     # of the likelihood by rounding was taken for the fit's own: alpha's
