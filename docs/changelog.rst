@@ -191,6 +191,36 @@ v0.35 (unreleased)
   bounds (``rmst_cb``, ``mrl_cb``) take seconds where they took minutes. The
   bounds are the same, but for one of 44 compared: on a fit next to a power law
   the lower end was 6.8% short, with a warning, and is now the region's.
+- **Likelihood-ratio bounds on a regression's quantile are faster (#2043).**
+  ``quantile_cb(method="lr")`` of a proportional hazards, accelerated failure
+  time, proportional odds, accelerated life or distributional model uses the
+  quantile's closed form in its search, where it solved for it numerically at
+  each step: 12 s for 91 s on one truncated fit, 3 s for 39 s on another.
+  Ordinary bounds are the same.
+- **A zero-inflated model with a negative offset counts the failures before 0
+  (#2043).** Units can fail before 0 where times are measured from a point
+  after the start of life. ``random()`` and ``mean()`` counted them, while
+  ``sf`` was 1 until 0 and ``qf`` was never below 0. Now every function, the
+  likelihood and every bound do; the units dead on arrival stay at 0. *What
+  changes for whom:* the functions of a model with ``gamma`` below 0 and
+  ``f0``, at times before 0, its hazard at 0, and its quantiles below
+  ``ff(0)``; and fits with both ``offset=True`` and ``zi=True`` that have
+  censored times before 0, whose estimates move (``sf`` by 0.008 in the median,
+  and 0.03 at most, on 60 random samples with 30% censored). Models with an
+  offset of 0 or more, or without zero inflation, give what they gave; a fit
+  with both ``offset=True`` and ``zi=True`` and censored times before 0 can
+  move at any offset, its ``f0`` most (0.108 to 0.135, for example).
+- **``PH``, ``PO``, ``AH`` and ``AFT`` regressions and ``Frailty`` refuse a
+  discrete baseline (#2236)** (``Geometric``, ``DiscreteWeibull``,
+  ``Discretize(...)``). They fitted the likelihood of a continuous life to
+  counts, with no warning, so the estimates could be wrong (they were for every
+  count given as an exact time). Use ``DiscreteTimeRegression``, or the
+  matching continuous baseline with each failure at count ``k`` given as the
+  interval from ``k - 1`` to ``k``; the error says which. A saved fit of this
+  kind is refused on loading.
+- **The first likelihood-ratio bound on an ``ExpoWeibull`` is faster where the
+  longest life is censored (#2043),** by up to 7 seconds on the samples tried.
+  The bounds are the same.
 
 **Fixed.**
 
@@ -266,9 +296,9 @@ v0.35 (unreleased)
   negative failure rate** (#1987). The intervals of ``cs_cb`` (its default,
   Wald), ``rmst`` and ``rmst_diff`` now give the warning that ``cb``,
   ``quantile_cb`` and ``rmst_cb`` give since 0.34, once a call, with the count
-  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it counts the
-  times, and takes each covariate row only while it is in force. No number
-  changes.
+  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it
+  counts the times, and takes each covariate row only while it is in force. No
+  number changes.
 - **An ExpoWeibull fit that is not the best says so (#2083).** As ``beta``
   grows and ``mu`` falls to 0 the family tends to a power law that ends,
   ``F(x) = (x / b)**c``. On some data that limit fits better than the
@@ -328,14 +358,14 @@ v0.35 (unreleased)
   scaled as the original fit's, where the refit's coefficients are on the scale
   of its own resample. The bounds are now the percentiles of the curves that
   ``fit`` gives on the same resamples, a covariate that is constant on a
-  resample included, and the warning that they are approximate is gone. For
-  the 48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``,
-  ``z = [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``,
-  ``c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
+  resample included, and the warning that they are approximate is gone. For the
+  48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``, ``z =
+  [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``, ``c =
+  [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
   ``baseline="constant"``, ``cb(2, [45], method="bootstrap", random_state=1)``
-  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by ``"wald"`` and
-  ``"lr"``, are unchanged. ``cb(method="bca")``, which was refused for this
-  reason, is now offered (#1894).
+  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by
+  ``"wald"`` and ``"lr"``, are unchanged. ``cb(method="bca")``, which was
+  refused for this reason, is now offered (#1894).
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step
@@ -423,26 +453,26 @@ v0.35 (unreleased)
 - ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
   age and a scalar draw give a scalar gap, where they raised a
   ``TypeError`` for any lifetime but a mixture (#1912).
-- **The failure time of a degradation path that crosses its threshold more
-  than once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path,
-  the first passage into the failed side of the threshold after age 0, or after
-  the unit's first reading where its path is on the good side there. It took
-  the first crossing after age 0 whichever way it went, and read the failed
-  side from those crossings. So eight units falling through 400 and read at
-  ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before
-  their first readings) and a rising failure side, with no warning, and have
-  11,142, 10,930 and 11,036. A unit whose path crosses both ways now says which
-  side is the failed one by its first crossing within its readings, or by the
-  way they move where it has none there; so units first read past the threshold
-  that then recover are read as starting out working. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
-  ``predict_failure_time`` follow. A unit on the failed side at its first
-  reading whose path was there since age 0 had failed by that reading (left
-  censored). Paths that cross once do not change, nor does ``inv_path`` itself
-  (#1794).
+- **The failure time of a degradation path that crosses its threshold more than
+  once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path, the
+  first passage into the failed side of the threshold after age 0, or after the
+  unit's first reading where its path is on the good side there. It took the
+  first crossing after age 0 whichever way it went, and read the failed side
+  from those crossings. So eight units falling through 400 and read at ages
+  10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before their
+  first readings) and a rising failure side, with no warning, and have 11,142,
+  10,930 and 11,036. A unit whose path crosses both ways now says which side is
+  the failed one by its first crossing within its readings, or by the way they
+  move where it has none there; so units first read past the threshold that
+  then recover are read as starting out working. The life model, ``cb``,
+  ``induced_life``, ``predict_rul`` and ``predict_failure_time`` follow. A unit
+  on the failed side at its first reading whose path was there since age 0 had
+  failed by that reading (left censored). Paths that cross once do not change,
+  nor does ``inv_path`` itself (#1794).
 - **A failed prediction no longer breaks a model fitted with a formula.** After
-  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same model
-  refused covariates it had taken before. Every family with a formula did so,
-  and now none does. A row of dtype ``object``
+  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same
+  model refused covariates it had taken before. Every family with a formula did
+  so, and now none does. A row of dtype ``object``
   (``df.iloc[0].to_frame().T``) whose columns hold numbers raised
   ``FactorEncodingError: Term `load` has generated columns that are
   inconsistent with specification``, and now gives the value that the same row
@@ -1049,6 +1079,204 @@ v0.35 (unreleased)
   ran off (#2043).** ``nu`` gets none, with a warning, and every such refit
   counts for the other parameters: one correlation's standard error was 0.017,
   for 0.038.
+- **An ``ExpoWeibull``'s likelihood-ratio interval on a parameter no longer
+  goes over values that the level rejects (#2091).** Near a power law it could
+  step over them to a second range, in silence: on 185 lives the 80% upper
+  bound on ``alpha`` was 203.9 for 198.7. It now ends at the first value
+  rejected, and a warning gives a value in the second range.
+- **An offset fit with no finite maximum no longer advises a family that fits
+  worse (#2043).** On truncated data the warning could say to fit a
+  ``Logistic`` for a ``LogLogistic``, or a ``Normal`` for a ``Gamma``, that had
+  not been compared and was up to 4.7 lower in log-likelihood. It names the
+  family's limit only where that fits at least as well, and says when a
+  parameter falls to 0 rather than runs on.
+- **``JointFrailty``'s likelihood-ratio bounds warn of the frailty integral
+  only where it bears on the bound (#2043).** A trial step of the search, far
+  from anything the level allows, could give a ``FrailtyIntegralWarning`` on a
+  bound that was exact.
+- **``ModifiedGompertzGrowth``: likelihood-ratio bounds are no longer too wide
+  where the best curve is a step (#2043).** Where the reliability jumps from
+  one level to another between two stages, no curve with a ``b`` that a
+  computer can hold reaches the best likelihood, and the bounds were measured
+  from the fit, below it, with no warning: on one test a 95% upper bound was
+  0.364 where 0.276 is right. This was so on about half of simulated tests,
+  mostly by a few percent. ``reliability_cb``, ``next_reliability_cb`` and
+  ``param_cb`` are now measured from the best curve. A level that rejects the
+  fit itself is warned of.
+- **Lower likelihood-ratio bounds of a limited-failure model on left-truncated
+  data that were 0 are found (#2043).** A lower end of ``beta`` of a ``Gamma``
+  or a ``LogLogistic`` was 0 where the region ends before it (at 0.00415 on one
+  fit).
+- **``bound_check`` of a regression no longer takes lost digits for a better
+  fit (#2043).** On rows with ``tl`` and ``tr``, or known to an interval, a
+  value held far from the estimate could be a "better fit" by thousands in the
+  drop. The refit now stays where the likelihood can be computed, and where
+  that shows nothing the check says so.
+- **A likelihood-ratio bound on a quantile or the mean that ran off with the
+  offset says so (#2043).** On lives truncated from the left the offset of an
+  ``Exponential``, a ``Rayleigh`` and others can fall without limit, and the
+  lower bound with it: it was given as about -3e7, with no warning, where the
+  end is minus infinity.
+- **``mrl`` before 0 of a zero-inflated model with a positive offset and a
+  hazard ratio counts the units dead on arrival as failed at 0 (#2043).** They
+  counted as alive until the offset: ``Gamma.from_params([2, 0.3], gamma=3,
+  f0=0.2, hr=1.7).mrl(-1)`` was 7.17 and is 6.23, its mean plus 1. So do the
+  bounds of ``mrl_cb`` there.
+- **A likelihood-ratio bound on a function of a truncated regression
+  (``quantile_cb``, say) that has no end is infinity, or 0, where that can be
+  shown (#2100).** It could be a huge number such as 1.58e17, with no warning.
+  Where it cannot be shown, an upper bound on a quantile or the mean that is
+  more than a million times both the estimate and the largest value in the data
+  says that it may have no end.
+- **A zero-inflated ``ExpoWeibull``'s likelihood-ratio interval on a parameter
+  no longer goes over values that the level rejects (#2043),** as one without
+  zeros does not. On 15 lives and three zeros the 80% upper bound on ``alpha``
+  was 21.6 for 19.8, with no warning. The first such bound on a fit takes some
+  seconds longer (3.5 to 9.6 s on the fits measured).
+- **An upper likelihood-ratio bound on a quantile or the mean of truncated data
+  that has no end is infinite, or has a warning (#2043).** It could be a huge
+  number such as 2.1e162, with no warning, most of all on small samples
+  truncated on the right.
+- **A ``GeneralizedF`` with ``Q`` and ``P`` both next to 0 takes the functions
+  of the generalised gamma (#2043),** its limit there. Its own had lost their
+  digits: with ``Q`` = 0 the log density was 1.7 off at ``P`` = 1e-15, and a
+  fit with ``fixed={"Q": 0}`` could climb the rounding to a false maximum. A
+  fit whose search runs to that limit is given with ``P`` at 1e-4 or less and
+  says so.
+- **An ``Exponential`` or ``Rayleigh`` with an offset, fitted to values of 0 or
+  less, no longer warns that its likelihood has no finite maximum (#2043)**
+  where it has one and the fit is at it. A fit whose offset ran off to about
+  -1e16 is no longer called "verified", with no warning: it says that there is
+  no finite maximum.
+- **Limited-failure and zero-inflated models on data truncated on both sides,
+  or interval-censored, keep the digits of their likelihood at parameters far
+  from the data (#2043).** With ``lfp=True`` or ``zi=True`` it could read there
+  as better than the fit's, or as infinite, and a likelihood-ratio bound could
+  be infinite where it has an end.
+- **A joint model's bound on a spread is no longer short where a correlation is
+  held at -1 or 1 (#2043).** Where the data say little of the correlation, the
+  likelihood-ratio ``param_cb`` of ``sd_<name>`` kept it there, and could stop
+  well short with no warning: on 9 of 63 such fits simulated, by up to 55%. It
+  now lets the correlation move, as does ``cb(method="lr")``, which could fail
+  on such a fit.
+- **A distribution's function of a plain Python number no longer stops with an
+  ``OverflowError`` (#2043).** ``Weibull.sf(1000, 1, 110)`` is 0, and the
+  likelihood-ratio bound on the mean residual life of a truncated ``Rayleigh``
+  is infinite where the data set no limit. A number given as a Python number
+  always gets a ``numpy.float64`` back; some families gave a ``float``, or an
+  array without dimensions.
+- **Bayesian fits with a limited share (``lfp``) or zero inflation (``zi``) to
+  truncated or interval-censored data keep the digits of a window far in a tail
+  (#2043).** There its likelihood had lost digits, or was infinite. It concerns
+  parameter values far from the data; ordinary fits do not change.
+- **Limited-failure and zero-inflated models (``lfp=True``, ``zi=True``) on
+  truncated data: the likelihood is no longer infinite far from the data
+  (#2043).** A likelihood-ratio bound could be much too wide, a good fit could
+  be said to have no finite maximum, and the bounds could take many times
+  longer.
+- **A vine is no longer called "verified" below its maximum with a pair at
+  independence (#2043).** In 0.34 such a fit could be, in silence, and for some
+  data whether it was depended on the processor. In one example (three series,
+  60 rows) the log-likelihood was 0.24 too low, and a pair with a ``theta`` of
+  0.10 was put at independence. Nor is a fit called "unverified", with a
+  warning, at its maximum because a parameter stopped a hair from its bound, as
+  0.34 does with some vines and a few renewal models.
+- **On truncated data, a likelihood-ratio bound on a function of a regression
+  that is 0 or infinite says when it is not confirmed (#2043):** where the
+  likelihood was not followed far enough to show that there is no end, or where
+  it lost its digits on the way. Some of these were wrong with no warning: a
+  lower bound of 0 where the end is near 1e-7. The bounds themselves do not
+  change.
+- **The upper likelihood-ratio bound on the ``sigma`` of a ``LogNormal`` with
+  an offset, fitted to left-truncated lives, could be a number where there is
+  none (#2043).** Where a power law fits the lives nearly as well, ``sigma``
+  can grow without end: the bound is infinite now, with a warning. On one
+  sample the 80% bound was 1.221, with no warning.
+- **The likelihood-ratio bounds of an ``Exponential`` with an offset on
+  truncated lives are exact (#2043).** Below the entry times the data say
+  nothing of the offset, so a quantile, the mean and ``gamma`` have no lower
+  end where the level reaches that far; the bound could be a number near the
+  lives, or -3e7, with no warning. They come from the region's formula now, and
+  take a fraction of a second.
+- **An Exponential with an offset, fitted to lives that are all left truncated
+  (#2238),** is fitted to its maximum. The search could stay at its starting
+  guess, where the likelihood does not depend on the offset, and call it
+  "verified": in one example an offset of 4.83 for 5.38.
+- **``JointModel.predict`` is right where the marker acts strongly (#2234).** A
+  prediction averages over an item's path by a fixed 15 points, which was up to
+  several percent out, with no warning, where the log hazard changes by more
+  than 1 or so per standard deviation of the path (7% in a small chance of
+  failure at a slope of 4.5; more beyond). Its points now follow the edge at
+  which the survival falls, closer until the average settles, and the hazard's
+  integral over age is split where it climbs or falls steeply. On 260 random
+  models with two varying path parameters and effects of up to 20 times a
+  fitted one, the chances of failure and of survival were within 0.05% of
+  brute-force integrals. A prediction that does not settle, or one with more
+  than five varying parameters where the marker acts strongly, warns that it
+  may be more than 0.1% out. The density is less exact than that, though closer
+  than it was. A joint model's ``mean()`` that was a number can now be
+  infinite, where some items never fail: a warning gives that chance, and
+  ``mean(tau)`` is finite there, as ``qf`` is up to the share that fails.
+  Ordinary fits' chances are the same. Predictions where the marker acts
+  strongly take longer (0.1 s for 0.016), as do long age arrays with three or
+  more varying parameters (3 to 12 s for 200 ages) and, on some strong models,
+  ``mean()`` (up to 81 s). The bounds of such predictions move with them, one
+  likelihood-ratio bound on a survival by 1.2e-4, which takes about 50 s, from
+  12 s.
+- **Likelihood-ratio bounds of a limited-failure model on left-truncated data,
+  where the fit itself lies far out (#2043).** The lower end of ``sigma`` of a
+  ``LogNormal``, ``Normal``, ``Logistic`` or ``Gumbel`` there was 0, with a
+  warning, where there is an end: it is found now. So is the upper end of a
+  ``LogNormal``'s ``mu``. The upper end of a ``LogLogistic``'s ``beta`` was too
+  low on one fit, with no warning (0.934 for 1.480).
+- **A mixture on truncated data searches from more than one start (#2043).**
+  ``MixtureModel.fit`` had one start on truncated data and could stop well
+  below the maximum, "unverified" or "verified" at a lower one; where it
+  stopped could depend on the processor. It now has more than one start, as
+  without truncation, so estimates of truncated mixtures can change. A
+  component on its way to a limit of its parameters, with almost nothing in the
+  windows of the lives, is no longer reported as a verified maximum: such a fit
+  warns. Fits of truncated mixtures take about twice as long.
+- **Bayesian fits whose posterior a uniform prior cuts off (#2235).**
+  ``fit_bayes`` is right there now. Predictions could be a few tenths of a
+  percent out (``ff(70)`` 0.43% on the issue's example), and most such fits
+  were refused because the grid did not reach its accuracy. A prior much
+  narrower than the data's own information could give ``nan`` with no warning.
+  Fits whose posterior dies off before the prior's ends are unchanged.
+- **Likelihood-ratio bounds and fits of ``InflectionS`` (#2043).** Next to one
+  of the model's limits a bound could be ``nan``, or up to 24% wrong with no
+  warning, by the last digits of the data: on 29 simulated tests 19 of 174
+  pairs were wrong in silence. They are now worked out over the whole region,
+  and all 174 are right to 0.1%. A fit could stop below a higher peak of its
+  likelihood and now goes to it, so some estimates change. In a ``ChangePoint``
+  the bounds are found where they were ``nan``. The first bound on a fit to a
+  thousand or more failures takes about a second, for 0.1 to 0.2; several
+  together take about as long as before. A ``ChangePoint`` with this model
+  takes about 1.6 times as long to fit (0.3 s for 0.2), and so does each refit
+  of its bootstrap. Right-truncated data keep the old search, which can stop
+  short (:doc:`Trusting a Bound`).
+- **Groups, random effects and readings given beside a ``SurpyvalData`` are
+  matched to its rows** (#2277). With no covariates and lives not in sorted
+  order, ``WeibullFrailty`` and the other parametric frailty fits (and their
+  ``fit_bayes``), ``CoxFrailty``, ``CoxMixedEffects`` (``groups=`` or
+  ``random_effects=``) and the joint models (``JointPH``, ``JointAFT`` and the
+  ready-made ones such as ``WeibullJointPH``; ``markers=`` or ``m=`` as a list)
+  took them in the wrong order, with no warning: on 150 lives ``theta`` was
+  24.2 for 1.18. Fits of plain arrays, and fits with covariates, were right.
+  Make again any such fit of a ``SurpyvalData``. Give the labels in the order
+  of the rows as you gave them, as for ``strata``; labels put by hand in the
+  order of ``data.x`` were right before and are not now.
+- **On truncated data, a likelihood-ratio bound on a function of a regression
+  could stop short, with no warning, where the region runs on along a narrow
+  valley (#2043):** 30.1 for a ``WeibullPO`` quantile where it is 38.8. The
+  search now starts from further points of the region as well. Where it still
+  cannot be sure of the end it says so, and so does a bound on a time that can
+  be negative (a ``LogisticPO``'s, say) that has no end.
+- **The density and hazard of a gamma process's life no longer fall to 0**
+  (#2276). Once nearly every unit has failed, those of a ``GammaProcessModel``
+  and of a ``DestructiveDegradation`` fit lost digits from about ``sf`` = 1e-8
+  and were 0 from about 1e-12, with no warning. Earlier in life they are
+  unchanged.
 
 v0.34 (22 December 2026)
 ------------------------

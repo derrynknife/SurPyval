@@ -28,6 +28,12 @@ and column names or a formula) returns a
 whose ``params`` are the distribution parameters followed by the
 covariate coefficients.
 
+**A continuous baseline.** The families take a continuous distribution, and
+refuse a discrete one (``Geometric``, ``DiscreteWeibull``, ``Poisson``). For
+lives counted in whole periods, use :doc:`../Discrete-Time Hazard Regression`,
+or give each failure at count :math:`k` as the interval from :math:`k - 1` to
+:math:`k` (``c = 2``) with a continuous baseline.
+
 **Signs.** In PH, AFT and AH a positive coefficient shortens life; in PO
 a positive coefficient *lengthens* it (it multiplies the survival odds).
 
@@ -360,10 +366,11 @@ vectorised function of time (``from_callable``), either optionally periodic.
 ``sf_tvc`` / ``Hf_tvc`` integrate the model's hazard along it to a relative
 error of about ``1e-10`` (``cb_tvc`` and ``mean_tvc`` build on them), and Cox
 sums its baseline jumps along it exactly. A function of time with kinks or
-jumps needs them listed in ``breakpoints`` for an exact answer. With none
-listed they are looked for: a jump is reached to about ``1e-10`` and a kink to
-a few ``1e-9``, and a brief change, one that comes and goes between a few of
-the times sampled, can be missed whole, with no warning.
+jumps needs them listed in ``breakpoints`` for an exact answer. Any not
+listed are looked for: a jump is reached to about ``1e-10`` and a kink to a
+few ``1e-9``. A brief change, one that comes and goes between a few of the
+times sampled, can be missed whole; the call warns, unless the change is
+briefer than about 1/2,500 of the time asked.
 It is a known, external path. A fitted model is evaluated along it, and
 item records whose ``time_varying_covariates`` are paths are fitted on
 them, each path cut into steps (``to_steps``) that are halved until the

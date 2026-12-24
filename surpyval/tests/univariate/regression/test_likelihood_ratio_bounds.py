@@ -930,6 +930,476 @@ def test_a_quantile_on_the_whole_line_is_where_the_hazard_rises(start):
     assert got == pytest.approx(want, rel=1e-12)
 
 
+@pytest.mark.parametrize("shape", [0.004, 0.5, 3.0, 80.0])
+@pytest.mark.parametrize("start", [1e-3, 5.0, 1e4])
+def test_a_quantile_far_from_the_estimates_takes_few_evaluations(shape, start):
+    # A hazard that only rises: log H of a Weibull is straight in log t,
+    # so Newton's step from anywhere is right at once. Clipped to a factor
+    # of e, it took as many steps as there were factors on the way, on
+    # each of the thousands of quantiles that a bound with no end asks for
+    # (99 s for one WeibullPH bound on 11 truncated units, #2043).
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    asked = []
+
+    def H(t):
+        asked.append(t)
+        return (t / 7.0) ** shape
+
+    def h(t):
+        return shape / t * (t / 7.0) ** shape
+
+    want = 7.0 * np.log(2.0) ** (1.0 / shape)
+    got = _invert_H(H, h, np.log(2.0), start, 0.0, rising=True)
+    # (a shape of 0.004 has an error in log H 250 times that in log t)
+    assert got == pytest.approx(want, rel=1e-11)
+    assert len(asked) <= 5
+
+
+def test_a_quantile_already_found_is_not_searched_again():
+    # A start at the crossing is an end of the bracket: the step of 0 from
+    # it was not inside, and the bracket was bisected back to it.
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    for rising, most in ((True, 1), (False, 2)):
+        asked = []
+
+        def H(t):
+            asked.append(t)
+            return t
+
+        got = _invert_H(H, lambda t: np.ones(1), 2.0, 2.0, 0.0, rising=rising)
+        assert got == pytest.approx(2.0, rel=1e-15)
+        assert len(asked) <= most
+
+
+@pytest.mark.parametrize("target", [1e-6, 0.05, 1.4, 30.0])
+@pytest.mark.parametrize("start", [1e-8, 0.3, 2.0, 1e5])
+def test_a_rising_hazard_with_steps_in_it_is_inverted(target, start):
+    # Nearly level stretches between steps throw Newton far off: the
+    # bracket holds it.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        s = np.log(t)
+        return np.exp(s + 0.999 * np.sin(s))
+
+    def h(t):
+        return H(t) * (1.0 + 0.999 * np.cos(np.log(t))) / t
+
+    want = np.exp(brentq(lambda s: np.log(H(np.exp(s)) / target), -40, 40))
+    got = _invert_H(H, h, target, start, 0.0, rising=True)
+    assert got == pytest.approx(want, rel=1e-8)
+
+
+def test_a_hazard_that_falls_after_all_is_searched_as_before():
+    # A spline baseline can have a negative hazard somewhere
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.sqrt(t / 10.0) - 0.01 * t
+
+    def h(t):
+        return 0.5 / np.sqrt(10.0 * t) - 0.01
+
+    with np.errstate(all="ignore"):
+        for start in (1.0, 400.0):
+            assert _invert_H(H, h, 1.0, start, 0.0, rising=True) == _invert_H(
+                H, h, 1.0, start, 0.0
+            )
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        sp.WeibullPH,
+        sp.LogNormalAFT,
+        sp.WeibullPO,
+        sp.AcceleratedLife(sp.Gamma, sp.life_models.Linear),
+        sp.LogNormalDistributional,
+    ],
+    ids=str,
+)
+def test_a_quantile_bound_uses_the_closed_form(fitter, monkeypatch):
+    # The quantile of these is solved for, not searched, at each point the
+    # bound tries, to the same bound.
+    from surpyval.univariate.regression import _likelihood_ratio
+
+    asked = []
+    at = _likelihood_ratio._HCrossing.at
+
+    def counted(self, s):
+        asked.append(s)
+        return at(self, s)
+
+    monkeypatch.setattr(_likelihood_ratio._HCrossing, "at", counted)
+    rng = np.random.default_rng(0)
+    Z = np.repeat([1.0, 1.5, 2.0, 2.5], 10)[:, None]
+    x = (5 * rng.weibull(2, 40) * np.exp(-0.3 * Z[:, 0])).round(4)
+
+    def bound():
+        model = fitter.fit(x, Z)
+        return np.ravel(model.quantile_cb(0.3, [1.4], method="lr"))
+
+    solved = bound()
+    assert not asked
+    monkeypatch.setattr(_likelihood_ratio, "_closed_quantile", lambda m: None)
+    np.testing.assert_allclose(solved, bound(), rtol=1e-9)
+    assert asked
+
+
+#: 11 truncated units: the region of the median at Z = 0 has no upper end.
+_NO_END = {
+    "x": [
+        2.5035,
+        1.2943,
+        3.1189,
+        5.0593,
+        2.3981,
+        4.7465,
+        5.7151,
+        5.0516,
+        0.9005,
+        1.9951,
+        5.0126,
+    ],
+    "z": [
+        0.346,
+        0.905,
+        0.581,
+        0.028,
+        -0.163,
+        0.04,
+        1.294,
+        -1.889,
+        0.647,
+        -1.648,
+        0.036,
+    ],
+    "tr": [
+        9.692,
+        8.966,
+        4.165,
+        5.978,
+        6.721,
+        5.221,
+        9.77,
+        5.661,
+        7.172,
+        7.848,
+        8.918,
+    ],
+}
+#: 15 truncated units. The 0.1 quantile at Z = 0 has no lower end at 99%:
+#: the deviance never passes 5.47, and 6.63 is allowed.
+_NO_LOWER_END = {
+    "x": [
+        8.9416,
+        3.7813,
+        3.4485,
+        5.2705,
+        5.6056,
+        4.5928,
+        1.6103,
+        6.485,
+        1.5709,
+        4.9433,
+        2.9879,
+        5.0051,
+        4.7087,
+        3.0392,
+        5.5554,
+    ],
+    "z": [
+        0.1161,
+        2.037,
+        -0.8585,
+        0.5135,
+        0.5827,
+        -1.5135,
+        -0.5819,
+        1.2557,
+        0.3722,
+        0.4818,
+        0.9147,
+        0.5024,
+        -0.5204,
+        0.373,
+        0.5069,
+    ],
+    "tr": [
+        16.187,
+        5.454,
+        13.515,
+        6.422,
+        15.055,
+        15.304,
+        5.506,
+        11.56,
+        4.183,
+        13.484,
+        5.293,
+        7.25,
+        13.922,
+        10.511,
+        9.898,
+    ],
+    "tl": [
+        4.928,
+        1.969,
+        1.267,
+        3.094,
+        3.602,
+        2.447,
+        1.191,
+        0.856,
+        0.175,
+        3.526,
+        1.384,
+        3.54,
+        2.821,
+        1.476,
+        0.307,
+    ],
+}
+#: 28 truncated units. The 0.99 quantile at Z = 1 has no lower end: the
+#: deviance is at most 3.30 (60 digits), and 3.84 is allowed.
+_ACROSS_A_VALLEY = {
+    "x": [
+        4.86,
+        5.31,
+        7.19,
+        7.39,
+        8.23,
+        9.95,
+        1.51,
+        4.28,
+        8.21,
+        2.34,
+        6.88,
+        12.14,
+        0.58,
+        7.84,
+        5.98,
+        3.04,
+        10.18,
+        4.61,
+        3.24,
+        9.15,
+        3.59,
+        5.75,
+        14.28,
+        5.66,
+        4.71,
+        5.3,
+        8.88,
+        7.81,
+    ],
+    "z": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+    ],
+    "tl": [
+        3.2,
+        1.91,
+        4.04,
+        0.04,
+        1.21,
+        3.68,
+        0.69,
+        4.01,
+        2.2,
+        1.27,
+        1.34,
+        5.93,
+        0.21,
+        3.56,
+        5.85,
+        1.27,
+        2.77,
+        2.57,
+        0.65,
+        0.31,
+        0.38,
+        3.76,
+        1.15,
+        4.47,
+        3.62,
+        3.83,
+        2.37,
+        0.65,
+    ],
+    "tr": [
+        7.52,
+        7.0,
+        9.93,
+        12.55,
+        13.82,
+        11.45,
+        9.04,
+        9.25,
+        11.65,
+        11.15,
+        15.23,
+        14.91,
+        10.37,
+        13.79,
+        12.36,
+        14.11,
+        11.95,
+        11.95,
+        13.89,
+        14.79,
+        7.72,
+        7.89,
+        14.61,
+        11.83,
+        6.61,
+        13.93,
+        11.08,
+        13.91,
+    ],
+}
+#: 11 left-truncated units.
+_ELEVEN = {
+    "x": [
+        1.5614,
+        6.1513,
+        1.5185,
+        3.2538,
+        1.9937,
+        3.0508,
+        5.6348,
+        11.8105,
+        6.8763,
+        3.0644,
+        8.9285,
+    ],
+    "z": [
+        1.053,
+        -0.138,
+        0.654,
+        -0.847,
+        1.272,
+        -0.026,
+        -0.816,
+        -1.599,
+        -0.862,
+        0.307,
+        -0.153,
+    ],
+    "tl": [
+        1.476,
+        1.32,
+        0.207,
+        0.192,
+        1.73,
+        0.745,
+        2.159,
+        0.559,
+        1.277,
+        1.817,
+        1.104,
+    ],
+}
+
+
+def _with(fitter, units):
+    given = dict(units)
+    return fitter.fit(given.pop("x"), np.c_[given.pop("z")], **given)
+
+
+@pytest.mark.parametrize(
+    "fitter, units, ask, stop",
+    [
+        (sp.WeibullPH, _NO_END, (0.5, 0.0, 0.05, "upper"), 7.8e180),
+        (sp.WeibullPO, _NO_LOWER_END, (0.1, 0.0, 0.005, "lower"), 2.4e-29),
+        (sp.WeibullPO, _NO_LOWER_END, (0.1, 0.0, 0.005, "lower"), 1e-60),
+        (sp.WeibullPO, _ACROSS_A_VALLEY, (0.99, 1.0, 0.025, "lower"), 1.6e-83),
+        (sp.WeibullPO, _ACROSS_A_VALLEY, (0.99, 1.0, 0.025, "lower"), 1e-20),
+    ],
+)
+def test_a_quantile_with_no_end_there_says_so(
+    fitter, units, ask, stop, monkeypatch
+):
+    # Where the search comes to rest far out, the region is looked at there
+    # (``_far_end.py``). The stop stays: an end put nearer, where the
+    # refits came out above the critical value, was wrong (15.47 on the
+    # last sample, whose other valley has a coefficient of -40).
+    from surpyval.univariate.regression import _likelihood_ratio
+
+    def ran_away(*args):
+        return np.array([stop]), np.array([stop]), [], []
+
+    monkeypatch.setattr(
+        _likelihood_ratio.RegressionLikelihoodRatio, "_lr_band_rows", ran_away
+    )
+    model = _with(fitter, units)
+    p, z, alpha, side = ask
+    with pytest.warns(RuntimeWarning, match="on qf at p"):
+        bound = model.quantile_cb(
+            p, [z], alpha_ci=alpha, bound=side, method="lr"
+        )
+    assert np.ravel(bound)[0] == stop
+
+
+def test_a_far_end_that_is_one_is_confirmed(monkeypatch):
+    # The quantile at 1e-60 is e^47 below the estimate at its lower end,
+    # and the region closes there
+    from surpyval.univariate.regression import _far_end
+
+    seen = []
+    confirms = _far_end.FarEnd.confirms
+
+    def noted(self, stop):
+        seen.append(confirms(self, stop))
+        return seen[-1]
+
+    monkeypatch.setattr(_far_end.FarEnd, "confirms", noted)
+    model = _with(sp.WeibullPH, _ELEVEN)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower = np.ravel(
+            model.quantile_cb(1e-60, [0.0], alpha_ci=0.1, method="lr")
+        )[0]
+    assert seen == [True]
+    assert np.log(lower) == pytest.approx(-110.1789, rel=1e-6)
+    # (not so past its budget)
+    monkeypatch.setattr(_far_end, "_BUDGET", 50)
+    with pytest.warns(RuntimeWarning, match="on qf at p"):
+        _with(sp.WeibullPH, _ELEVEN).quantile_cb(
+            1e-60, [0.0], alpha_ci=0.1, method="lr"
+        )
+
+
 def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
     # The 95% upper bound of the WeibullAH case's 5% quantile at its first
     # row: 4.840 and 4.866 were each the extreme of the part of the region

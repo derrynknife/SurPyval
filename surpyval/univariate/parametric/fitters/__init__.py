@@ -1,11 +1,12 @@
 import warnings
-from typing import Any
 from collections.abc import Callable, Sequence
+from typing import Any
 
 import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian, value_and_grad
 from scipy.optimize import OptimizeResult, minimize
+
 from surpyval.utils.warnings import ignoring_warnings
 
 
@@ -389,11 +390,13 @@ def verified_maximum(
     -- an ARA repair efficiency of 1, a Kijima ``q`` of 0, a copula at its
     independence end -- is held out of the test (:func:`at_boundary_maximum`:
     the likelihood the same a millionth of the way closer to the bound,
-    and not rising ``1e-6`` off it). The others must have a zero gradient
-    and a positive-definite Hessian (:func:`is_local_minimum`), by central
-    differences (:func:`numerical_derivatives`), with each searched as the
-    log of its distance from a one-sided bound, the logit between two, or
-    as it is.
+    and not rising ``1e-6`` off it). One nearer its bound than that is
+    held too where the likelihood is no lower on the bound, and is no
+    maximum where it rises off it. The others must have a
+    zero gradient and a positive-definite Hessian
+    (:func:`is_local_minimum`), by central differences
+    (:func:`numerical_derivatives`), with each searched as the log of its
+    distance from a one-sided bound, the logit between two, or as it is.
     """
     x = np.asarray(mle, dtype=float)
     if not np.all(np.isfinite(x)):
@@ -413,6 +416,27 @@ def verified_maximum(
             if at_boundary_maximum(natural, x, toward, away, 1e-6, n_obs):
                 held.append(j)
                 break
+            if abs(x[j] - bound) < 1e-6:
+                # Nearer the bound than ``away``. Searched as the log of
+                # its distance the parameter has no gradient so near, and
+                # a curvature that is rounding: whether the point then
+                # passed as a maximum depended on the processor and on
+                # numpy's version (#2043). So the likelihood itself says.
+                with np.errstate(all="ignore"):
+                    here = natural(x)
+                    slope = (natural(away) - here) / 1e-6 / n_obs
+                    gain = (here - natural(toward)) / n_obs
+                if slope <= -OPTIMUM_GTOL:
+                    # It rises off the bound: no maximum
+                    return False
+                rounding = 1e-12 * max(abs(here), 1.0) / n_obs
+                if slope >= 0 and -rounding <= gain < 1e-3 / n_obs:
+                    # It falls off the bound, and all the way from it to
+                    # the point by less than 1e-3 in all (not an
+                    # observation: a large sample can lose much by little
+                    # from each)
+                    held.append(j)
+                    break
     free = [j for j in range(x.size) if j not in held]
     if not free:
         return True

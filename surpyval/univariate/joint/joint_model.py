@@ -53,9 +53,7 @@ from ._likelihood import (
     check_lag,
     check_random_effects,
     check_weight,
-    continued_modes,
     log1mexp,
-    log_integrals,
     log_integrand,
     scatter,
 )
@@ -67,6 +65,7 @@ from ._multi import (
     weight_to_dict,
     weight_words,
 )
+from ._predict_nodes import in_parts, integrals, placed
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -1240,9 +1239,9 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
 
     def _valid_spread(self, theta: npt.NDArray) -> bool:
         """Whether the reported parameters ``theta`` give a valid spread:
-        each block's correlation matrix positive semi-definite (at a
-        correlation of +-1, the multiple's other correlations are then
-        the sign times its twin's)."""
+        each block's correlation matrix finite and positive
+        semi-definite (at a correlation of +-1, the multiple's other
+        correlations are then the sign times its twin's)."""
         names = list(self.parameter_names)
         varying = list(self.varying)
         label = block_labels(self.random_effects_structure, varying)
@@ -1257,7 +1256,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     name = f"corr_{members[i]}_{members[j]}"
                     if name in names:
                         R[i, j] = R[j, i] = theta[names.index(name)]
-            if np.linalg.eigvalsh(R)[0] < -1e-12:
+            # (eigvalsh raises on a nan from 4 by 4 on)
+            if not np.isfinite(R).all() or np.linalg.eigvalsh(R)[0] < -1e-12:
                 return False
         return True
 
@@ -2790,15 +2790,10 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         model = self._likelihood_model()
         theta = self._theta()
         with np.errstate(all="ignore"):
-            mode, root = continued_modes(
-                theta, model.layout, model.path, many, times, model.centre
-            )
-            nodes = model.prediction_nodes(mode, root, theta, many, times)
-            log_I = log_integrals(
-                theta, model, many, nodes, times, np.zeros(M), readings=True
-            )
-            log_J = log_integrals(
-                theta, model, many, nodes, times, np.ones(M), readings=True
+            model, nodes = placed(theta, model, many, times)
+            log_I, log_J = (
+                integrals(theta, model, many, nodes, times, np.full(M, d))
+                for d in (0.0, 1.0)
             )
             # (an age the item cannot survive to: log sf -inf, and its
             # hazard there not defined, nan)
@@ -2825,10 +2820,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         theta = self._theta()
         t = np.array([u])
         with np.errstate(all="ignore"):
-            mode, root = continued_modes(
-                theta, model.layout, model.path, one, t, model.centre
-            )
-            nodes = model.prediction_nodes(mode, root, theta, one, t)
+            model, nodes = placed(theta, model, one, t)
             if isinstance(nodes, tuple):
                 log_g = np.asarray(
                     log_integrand(
@@ -2936,17 +2928,13 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         M = times.size
         many = self._item_arrays(times, zc, ages, values)
         model, theta = self._model_and_theta(at)
-        mode, root = continued_modes(
-            theta, model.layout, model.path, many, times, model.centre
-        )
-        nodes = model.prediction_nodes(mode, root, theta, many, times)
+        # (a search's other parameters say nothing more than the fit's)
+        model, nodes = placed(theta, model, many, times, warn=at is None)
         zero = np.zeros(M)
 
         def f(params: Any) -> Any:
             th = internal_theta(params, model.layout, self._refs)
-            log_I = log_integrals(
-                th, model, many, nodes, times, zero, readings=True
-            )
+            log_I = integrals(th, model, many, nodes, times, zero)
             return log_I[1:] - log_I[0]
 
         return f, after, False
@@ -3015,11 +3003,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         xs = np.asarray(x, dtype=float)[after]
         n = xs.size
         model, theta = self._model_and_theta(at)
-        at_u = self._item_arrays(np.array([u]), zc, ages, values)
-        mode, root = continued_modes(
-            theta, model.layout, model.path, at_u, np.array([u]), model.centre
+        rows = np.repeat(np.array([u]), n)
+        base = self._item_arrays(rows, zc, ages, values)
+        model, nodes = placed(
+            theta, model, base, rows, steep_at=xs, warn=at is None
         )
-        nodes = model.prediction_nodes(mode, root, theta, at_u, np.array([u]))
         if not isinstance(nodes, tuple):
             raise NotImplementedError(
                 "The chance of each failure mode is integrated on a grid "
@@ -3028,10 +3016,6 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 "use Laplace's approximation). Fit with fewer varying "
                 "parameters, or use sf for the chance of failing at all."
             )
-        b, logw = nodes
-        rows = np.repeat(np.array([u]), n)
-        same = (np.repeat(b, n, axis=0), np.repeat(logw, n, axis=0))
-        base = self._item_arrays(rows, zc, ages, values)
         by_mode = []
         for k in range(n_modes):
             each = self._item_arrays(rows, zc, ages, values)
@@ -3039,24 +3023,34 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             by_mode.append(each)
         zero = np.zeros(n)
 
-        def f(params: Any) -> Any:
-            th = internal_theta(params, model.layout, self._refs)
+        def share(th: Any, i: Any, here: Any) -> Any:
+            """The log of each mode's share, of the ages ``i``."""
+            base_i, u_i, x_i, zero_i = base.take(i), rows[i], xs[i], zero[i]
             # log weight, prior, readings and S(u | b) at each node
-            at = log_integrand(th, model, base, same, rows, zero, True)
+            at = log_integrand(th, model, base_i, here, u_i, zero_i, True)
             # S(x | b) on the same nodes
-            to_x = log_integrand(th, model, base, same, xs, zero, True)
+            to_x = log_integrand(th, model, base_i, here, x_i, zero_i, True)
             log_F = log1mexp(anp.log(at - to_x))
             log_G = anp.stack(
                 [
-                    log_integrand(th, model, arr, same, rows, zero, True, xs)
+                    log_integrand(
+                        th, model, arr.take(i), here, u_i, zero_i, True, x_i
+                    )
                     - at
                     for arr in by_mode
                 ]
             )
             log_split = log_G - logsumexp(log_G, axis=0)
-            log_share = (
+            return (
                 logsumexp((at + log_F)[None] + log_split, axis=-1)
                 - logsumexp(at + log_F, axis=-1)[None]
+            )
+
+        def f(params: Any) -> Any:
+            th = internal_theta(params, model.layout, self._refs)
+            log_share = anp.concatenate(
+                [share(th, *part) for part in in_parts(nodes, model, n)],
+                axis=1,
             )
             log_total = log1mexp(anp.log(-f_sf(params)))
             return log_total[None] + log_share

@@ -31,6 +31,7 @@ import pytest
 from scipy.optimize import minimize
 from scipy.stats import chi2
 
+import surpyval as sp
 from surpyval import JointPH, Weibull
 from surpyval.degradation import LinearPath
 from surpyval.tests.univariate.joint._fleet import simulate_path
@@ -225,6 +226,42 @@ def test_a_correlation_on_its_edge_needs_a_valid_spread():
     # in diagonal blocks no correlation is read
     fake.random_effects_structure = "diagonal"
     assert valid(1.0, 0.3, -0.9)
+
+
+def test_a_correlation_that_is_not_a_number_is_outside():
+    # A search can ask for such a point. The eigenvalues of a matrix with
+    # a nan raise LinAlgError from about 4 by 4 on, which the exact
+    # gradient let out of param_cb, and are nan for a smaller one, which
+    # then read as valid.
+    from itertools import combinations
+    from types import SimpleNamespace
+
+    from surpyval.tests._helpers import fresh_conformance_fit
+    from surpyval.univariate.joint import _bounds
+    from surpyval.univariate.joint.joint_model import JointModel
+
+    for m in (2, 3, 4):
+        varying = tuple("abcd"[:m])
+        names = [f"corr_{a}_{b}" for a, b in combinations(varying, 2)]
+        fake = SimpleNamespace(
+            parameter_names=names,
+            varying=varying,
+            random_effects_structure="full",
+        )
+        at = np.full(len(names), 0.1)
+        assert JointModel._valid_spread(fake, at)
+        for value in (np.nan, np.inf):
+            at[-1] = value
+            assert not JointModel._valid_spread(fake, at)
+
+    # the region there: no likelihood, no slope, and no error
+    model = fresh_conformance_fit("WeibullJointPH")
+    region = _bounds.region(model)
+    k = list(model.parameter_names).index("corr_a_b")
+    at = np.array(region.params)
+    at[k] = np.nan
+    assert region.neg_ll(at) == np.inf
+    assert np.isnan(region.neg_ll_grad(at)).all()
 
 
 def test_laplace_integration_on_an_edge_has_its_region():
@@ -449,3 +486,84 @@ def test_cb_is_over_the_same_region(spread_at_zero):
     assert other.spreads_at_zero == []
     expected = float(np.log(other.sf(x, **item)[0]))
     assert log_sf(theta) == pytest.approx(expected, abs=1e-10)
+
+
+def _short_lives(seed, n):
+    """``n`` items with lines of level 2 and slope 1 (sds 0.6 and 0.04,
+    correlation 0.2) read eight times over lives up to 5."""
+    r = np.random.default_rng(seed)
+    cov = 0.2 * 0.6 * 0.04
+    spread = np.array([[0.6**2, cov], [cov, 0.04**2]])
+    ages = np.linspace(1e-9, 60, 6001)
+    data = {"x": [], "c": [], "markers": []}
+    for _ in range(n):
+        a, b = r.multivariate_normal([2.0, 1.0], spread)
+        effect = np.exp(np.clip(0.8 * (a + b * ages - 3), -50, 50))
+        hazard = 0.5 * (ages / 4) * effect
+        steps = (hazard[1:] + hazard[:-1]) / 2 * np.diff(ages)
+        cumulative = np.concatenate([[0], np.cumsum(steps)])
+        life = float(np.interp(r.exponential(), cumulative, ages))
+        end = min(life, 5.0)
+        data["x"].append(end)
+        data["c"].append(int(life > 5.0))
+        data["markers"].append(
+            {
+                float(t): float(a + b * t + r.normal(0, 0.4))
+                for t in np.linspace(0.0, end, 8)
+            }
+        )
+    return data
+
+
+def test_a_correlation_the_data_hardly_know_leaves_its_edge():
+    # #2043: 16 items, the correlation held at -1. The deviance rises by
+    # less than 1 whatever the correlation is, so the search had no scale
+    # for it, kept it at -1, and sd_b's upper end was 0.1045, with no
+    # warning, where the deviance is 1.27 and not 1.64.
+    model = _quiet(sp.WeibullJointPH.fit, **_short_lives(1045, 16))
+    assert model.perfect_correlations == ["corr_a_b"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        (upper,) = model.param_cb(
+            "sd_b", alpha_ci=0.1, bound="upper", method="lr"
+        )
+    assert upper == pytest.approx(0.1165063708, rel=1e-6)
+    region = _bounds.region(model)
+    names = list(model.parameter_names)
+    k, corr = names.index("sd_b"), names.index("corr_a_b")
+    free = [j for j in range(len(names)) if j != k]
+    scale = np.maximum(np.abs(region.params), 1e-3)
+    fit = region.neg_ll(np.array(region.params))
+
+    def deviance(value, correlation):
+        """The least over the other parameters, from that correlation."""
+        start = np.array(region.params)
+        start[k], start[corr] = value, correlation
+
+        def at(v):
+            there = start.copy()
+            there[free] = v * scale[free]
+            return 2 * (region.neg_ll(there) - fit)
+
+        lows, highs = zip(*model.parameter_bounds)
+        res = minimize(
+            at,
+            start[free] / scale[free],
+            method="L-BFGS-B",
+            bounds=[
+                (
+                    None if lows[j] is None else lows[j] / scale[j] + 1e-6,
+                    None if highs[j] is None else highs[j] / scale[j] - 1e-6,
+                )
+                for j in free
+            ],
+            options={"ftol": 1e-14, "gtol": 1e-8, "eps": 1e-6},
+        )
+        return res.fun
+
+    critical = chi2.ppf(0.8, 1)
+    assert deviance(upper, 0.0) == pytest.approx(critical, abs=1e-5)
+    # On the correlation's edge that value is well past the critical one
+    held = region.params.copy()
+    held[k] = upper
+    assert 2 * (region.neg_ll(held) - fit) > critical + 0.05

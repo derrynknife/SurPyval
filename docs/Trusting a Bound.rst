@@ -257,7 +257,8 @@ says less.
   behind them are far apart. An ``ExpoWeibull`` fitted to few lives can have a
   second range near a simpler model, a power law. Where the two overlap, the
   bound goes to the end of both; where values between them are rejected, a
-  warning says that there is a second, and gives its ends where it can (#2091).
+  warning says that there is a second, and gives its ends where it can. A bound
+  on one of its parameters ends at the first value rejected as well (#2091).
   On truncated data the same is said where the search had stepped over the
   rejected values into a second range and was brought back. That finds about
   half of such cases. A search that stops at the gap by itself has not seen a
@@ -386,11 +387,25 @@ it can matter, unless its entry says otherwise:
   with none where it is a tiny number in place of 0. That second look is not
   taken with an offset, a limited-failure proportion or zero inflation: compare
   those bounds with ``method="bootstrap"`` (#2100).
+  A regression's bound can still stop short of the values the data allow, with
+  no warning, for example along a narrow ridge where the coefficients of two
+  covariates run off together. On 46 lives, a ``WeibullPO``'s 99% lower bound
+  on a quantile was 0.044 where there is none. On 20 other random samples like
+  it (26 to 85 lives) the 68 ends that came with no warning were all right, but
+  that is no promise. And on 45 lives, each seen only in a narrow window of its
+  own, a ``WeibullPH``'s 99% upper bound on a quantile was 11.05 where there is
+  none. Compare such a bound with ``method="bootstrap"`` where it matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
   for a shape). Read these as no upper or no lower bound. There is not always a
-  warning.
+  warning. With three parameters or more on truncated data (a regression's
+  quantile, say) some such bounds on a function are infinity, or 0, instead.
+  An upper bound on a quantile or the mean of a truncated regression that is
+  still a million times the estimate, and the largest value in the data, says
+  that it may be one with no end. A distribution's, on truncated data, that is
+  1e100 times the largest time or more is given as infinite where that can be
+  shown, and has a warning where it cannot.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
@@ -436,6 +451,14 @@ it can matter, unless its entry says otherwise:
   and on a base model of your own. Every such bound says that it may. An upper
   bound on the expected events is then often a large number where there is no
   limit. Compare it with ``method="parametric_bootstrap"`` (#1922).
+- *InflectionS on right-truncated data.* The bounds of any other
+  ``InflectionS`` fit are worked out over the whole of its likelihood-ratio
+  region, which is often long, curved and open. With right truncation the best
+  ``a`` has no closed form, and they come from the same search as other models',
+  which can stop short in such a region: on data with no truncation by up to a
+  third, and by a quarter with no warning. With several systems, compare them
+  with ``method="bootstrap"``; one system's right-truncated data have no
+  bootstrap (#2043).
 - *A distribution with an offset, at a level whose likelihood-ratio region
   reaches the first failure.* The likelihood is unbounded there, and a bound on
   a parameter can stop short of the region. Every one that is a number, and not
@@ -448,6 +471,10 @@ it can matter, unless its entry says otherwise:
   end, so it is stopped after it has tried 20,000 sets of parameter values a
   side, which takes some minutes. The bound is then the furthest point it had
   found, and may be short: compare it with ``method="bootstrap"``.
+- *ModifiedGompertzGrowth.* A likelihood-ratio bound on a stage's reliability
+  can stop short of its region, with no warning: on 48 simulated tests 3 of 576
+  ends did, by 0.3% to 4%. Compare it with ``method="parametric_bootstrap"``
+  (#1831).
 - *Cure regressions.* At a probability that the fitted share of units that ever
   fail does not reach, the quantile is infinite, and so is its upper bound. The
   likelihood-ratio lower bound is then ``nan``, with a warning, even where the

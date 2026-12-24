@@ -170,9 +170,19 @@ def test_a_gamma_short_of_a_maximum_above_the_law_goes_to_it():
     x = x[(x > tl) & (x < tr)][:n]
     model, said = fitted(sp.Gamma, x=x, tl=tl, tr=tr)
     assert model.maximum == "verified" and said == []
-    np.testing.assert_allclose(model.params, [16.8802, 0.0789257], rtol=1e-3)
     limit = exponential_limit(model.surv_data, True)[0]
-    assert model.neg_ll() < limit - 2e-5
+    assert model.neg_ll() < limit
+    # From where the old search stopped, the way on is to the maximum: by
+    # mpmath at (16.8797, 0.0789168). (Its top is flat. Where the search of
+    # the whole fit stops is the processor's, up to 2.5e-5 below it.)
+    old = np.array([25.6, 0.231])
+
+    def neg_ll(at):
+        return sp.Gamma._neg_ll_func(model.surv_data, *at, 0.0, 0.0, 1.0)
+
+    assert past_the_family(sp.Gamma, model.surv_data, neg_ll(old)) == ()
+    peak = another_peak(sp.Gamma, model.surv_data, neg_ll(old), old)
+    assert neg_ll(peak) == pytest.approx(551.612151354, abs=1e-6)
     # A maximum: the times' mean is the model's in the window (the slope in
     # the rate), and so is that of their logs (in the shape)
     u = np.linspace(tl, tr, 200001)
