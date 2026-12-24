@@ -73,6 +73,13 @@ _SMALL = 1e-5
 #: A regression's bound this far from the estimate on the search's scale, a
 #: log (a factor of 5e21), stands for one with no end, and is not confirmed.
 _LONG_WAY = 50.0
+#: How many standard errors from the estimate a profile's last point inside
+#: the region is, for the function's extreme to be looked for from it too.
+_FAR_OUT = 8.0
+#: How many times as far as the bound, to the other side of the estimate, the
+#: function can be there. (It was 1.7 at most where the search from there
+#: found more on every processor, and 8 to 700 where it took up to 20 s.)
+_OTHER_SIDE = 5.0
 #: A function that grows by less than this for each unit of a parameter's
 #: search coordinate (a log's, a factor of e) is not said to have no end.
 _GROWS = 1e-2
@@ -1247,14 +1254,22 @@ class RegionValleys:
     ) -> tuple[tuple[float, bool] | None, tuple[float, bool] | None]:
         """As ``RegionOutline.beyond``: for each side, a search for the
         function's extreme from the point of the profiles inside the region
-        where it is furthest out. A stretch of a profile past a rise above
-        ``crit`` may be of another piece of the region: it counts only where
-        the function comes back to the bound within it."""
+        where it is furthest out, and from the last one inside of each profile
+        that went far: where the likelihood is a long and narrow valley, the
+        last digits of the refits decide which profile follows it, and the
+        function can be larger near the estimate than on the valley's first
+        stretch. (Not where the function is there many times as far to the
+        other side as the bound is to this one: the search comes back from it
+        slowly, and to the same place.) A stretch of a profile past a rise
+        above ``crit`` may be of another piece of the region: it counts only
+        where the function comes back to the bound within it."""
         # (the function there, the point, whether it is past a rise, and
         # whether its profile ends at it)
         found: list[tuple[float, npt.NDArray, bool, bool]] = []
+        far_out = []
         for profile, gaps in zip(self.profiles(), self._gap_after(crit)):
             past = False
+            before = len(found)
             for n, (u, d) in enumerate(profile):
                 past = past or gaps[n]
                 if d > crit:
@@ -1263,6 +1278,10 @@ class RegionValleys:
                 value = psi(self.theta_of(u))
                 if np.isfinite(value):
                     found.append((value, u, past, n == len(profile) - 1))
+            if len(found) > before and np.any(
+                np.abs(found[-1][1] - self.u_hat) > _FAR_OUT * self.sd
+            ):
+                far_out.append(found[-1])
         centre = psi(self.theta)
         out: list = [None, None]
         for side, (sign, bound) in enumerate(zip((-1.0, 1.0), bounds)):
@@ -1274,11 +1293,21 @@ class RegionValleys:
                 out[side] = (sign * np.inf, gone > _LONG_WAY)
                 continue
             slack = _slack(bound, centre)
+            starts = []
+            gap = abs(bound - centre)
             for other in (False, True):
                 points = [q for q in found if q[2] == other]
-                if not points:
-                    continue
-                value, u, _, last = max(points, key=lambda q: sign * q[0])
+                if points:
+                    top = max(points, key=lambda q: sign * q[0])
+                    starts.append(top)
+                    starts += [
+                        q
+                        for q in far_out
+                        if q[2] == other
+                        and q is not top
+                        and sign * (q[0] - centre) > -_OTHER_SIDE * gap
+                    ]
+            for value, u, other, last in starts:
                 now = bound if out[side] is None else out[side][0]
                 if other and sign * (value - now) > slack:
                     # (whether its values come back to the bound, before
@@ -1342,6 +1371,29 @@ class RegionValleys:
                 ):
                     gone = max(gone or 0.0, searched, v[-1] - sign * centre)
         return gone
+
+    def goes_on(
+        self, psi: Callable[[npt.NDArray], float], crit: float, sign: float
+    ) -> bool:
+        """Whether a profile was left where its deviance is level inside the
+        region (``_follow``) with ``psi`` still going out on the side
+        ``sign``, and no slower: nothing there says that it has an end."""
+        for n, profile in enumerate(self.profiles()):
+            k, last = n // 2, profile[-4:]
+            if (
+                (k, 1.0 if n % 2 else -1.0) in self._out
+                or len(last) < 4
+                or max(d for _, d in profile) > crit
+                or np.ptp([d for _, d in last]) >= _VALLEY_LEVEL
+                or any(self._gap_after(crit)[n])
+            ):
+                continue
+            w = [abs(u[k] - self.u_hat[k]) for u, _ in last]
+            v = [sign * psi(self.theta_of(u)) for u, _ in last]
+            first, second, third = np.diff(v) / np.diff(w)
+            if min(first, second, third) > _GROWS and third > 0.5 * first:
+                return True
+        return False
 
     def _climb(
         self,
