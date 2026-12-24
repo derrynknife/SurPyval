@@ -1332,6 +1332,16 @@ slower than in 0.34, as they search further:
   no life is censored, so that the data say nothing of the share. On 15 lives
   the 95% lower bound on the time by which 40% fail is 6.70, where 0.34 raised
   an error. Such a bound takes some seconds longer.
+  (#2043)** could be infinite, or too high, with no warning, where the failures
+  are right truncated (``tr=``) and the share that ever fails is estimated next
+  to 0, or no life is censored, so that the data say nothing of the share. On
+  15 lives the 95% lower bound on the time by which 40% fail was infinite where
+  it is 6.70 (0.34 raised an error). It is now looked for over every share the
+  data allow. Such a bound takes some seconds longer.
+- **The likelihood-ratio upper bound on a limited share (``lfp_p``) could stop
+  short, with no warning, with an offset that ran far below the data (#2043):**
+  0.859 for 1 at 80% on a left-truncated ``Weibull``. The share is now also
+  looked for with the offset near the first failure.
 
 v0.34 (22 December 2026)
 ------------------------
