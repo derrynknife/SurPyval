@@ -5355,6 +5355,80 @@ labels, not the path).
     assert np.all(adaptive.coefficients[0] == 0)
     assert adaptive.best('bic').maximum == 'verified'
 
+**Groups of columns: a categorical covariate in or out as one.** A
+categorical covariate of ``k`` levels is ``k - 1`` dummy columns, and the
+lasso takes them one by one: it can keep one level of a site and drop the
+others, and which it keeps depends on the level chosen as the reference.
+``penalty_groups=`` names the columns that belong together, and a group's
+coefficients are then all 0 or, in general, none of them is (the group
+lasso, Yuan and Lin 2006). The penalty is
+
+.. math::
+
+    \sum_g \lambda_g \left( \frac{1 - a}{2} \lVert\gamma_g\rVert^2
+    + a \sqrt{p_g} \, \lVert\gamma_g\rVert \right),
+
+with :math:`p_g` the number of columns in the group and
+:math:`\lVert\gamma_g\rVert` the length of its coefficients. Give one label
+per column (``None`` for a column on its own), or a dict of each group's name
+to its columns, by position or, with a DataFrame, by name; the columns left
+out are on their own. A group of one column is penalised as without groups.
+It needs ``l1_ratio`` above 0: 1 is the group lasso.
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(3)
+    site = pd.Categorical(rng.choice(list('ABCD'), 400))
+    shift = pd.Categorical(rng.choice(['day', 'late', 'night'], 400))
+    load = rng.normal(size=400)
+    effect = np.array([0.0, 0.9, -0.6, 0.4])[site.codes]
+    t_site = rng.exponential(np.exp(-effect))
+
+    Z_site = pd.get_dummies(
+        pd.DataFrame({'site': site, 'shift': shift, 'load': load}),
+        drop_first=True, dtype=float)
+    groups = {'site': ['site_B', 'site_C', 'site_D'],
+              'shift': ['shift_late', 'shift_night']}
+    grouped = CoxPH.fit(t_site, Z_site, penalizer=0.1, l1_ratio=1.0,
+                        penalty_groups=groups)
+    pd.Series(grouped.params, index=Z_site.columns).round(4)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _b = pd.Series(grouped.params, index=Z_site.columns)
+    assert (_b[groups['site']] != 0).all(), _b
+    assert (_b[groups['shift']] == 0).all() and _b['load'] == 0, _b
+
+*What the length is.* There are two ways to standardise a group and they give
+different answers. With ``standardise=True`` the length is the standard
+deviation, over the units, of what the group adds to the linear predictor,
+:math:`\operatorname{sd}(Z_g \beta_g)`: the group's columns are
+orthonormalised, not only each divided by its own standard deviation (Simon
+and Tibshirani 2012). The fit then does not depend on the reference level, or
+on any other coding of the group, wherever the unpenalised fit does not (a
+``WeibullPO`` fit does: its baseline cannot take up a constant factor on the
+odds); for one column it is the usual standardisation. The columns of a group must be linearly independent (leave
+out the reference level's dummy), and the fit refuses, naming the column,
+where they are not. ``standardise=False`` takes the length of the
+coefficients as they are; for the other kind, divide the columns by their
+standard deviations first and use that. ``model.penalty.group_norms`` holds
+the lengths, 0 for a group left out.
+
+``penalty_groups`` works on ``CoxPH`` and the parametric proportional hazards,
+AFT and proportional odds families (Royston-Parmar's included): ``fit``,
+``fit_tvc`` and ``fit_tvc_timeline``, with weights and, for Cox, strata. Other
+penalised models refuse it by name. ``penalty_path(CoxPH.fit, ...,
+penalty_groups=groups)`` follows the groups down the path (its table counts the
+``nonzero_groups``), and with ``adaptive=True`` divides each group's penalty by
+the length of its unpenalised coefficients. With ``l1_ratio=1`` a group kept
+counts between 1 and :math:`p_g` effective degrees of freedom, because the
+penalty also shrinks it.
+As with any penalty there are no standard errors, and
+``stability_selection``, whose bound counts single columns, does not take
+groups.
+
 **Many covariates: sure independence screening.** With more covariates
 than units, ``sure_screening`` ranks each covariate by the maximised
 partial likelihood of the Cox model with it alone and keeps the ``d``
