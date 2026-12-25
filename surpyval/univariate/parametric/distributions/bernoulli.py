@@ -93,6 +93,10 @@ class Bernoulli_(  # type: ignore[misc]
             The probability of the ``1`` outcome
         """
 
+    #: An outcome, not a time: there is nothing between its 0 and its 1
+    #: (:meth:`_check_x` refuses it).
+    _on_counts = False
+
     @staticmethod
     def _check_x(x: Numeric) -> npt.NDArray:
         """Reject anything that is not a Bernoulli outcome."""

@@ -99,6 +99,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -858,6 +859,7 @@ def _restore_neg_ll(model: Any, model_dict: dict) -> None:
     model._neg_ll = float(model_dict["_neg_ll"])
 
 
+@names_its_missing_bounds
 class CoxNPMLEModel(
     InformationCriteriaMixin, LinearPredictorMixin, SerialisableMixin
 ):

@@ -24,7 +24,11 @@ RayleighAH = sp.AH(sp.Rayleigh)
 
 
 def _lr(call, *args, alpha_ci=0.05, **kwargs):
-    out = no_warnings(call, *args, method="lr", alpha_ci=alpha_ci, **kwargs)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # (of the law the region is read against, not of the search for it)
+        warnings.filterwarnings("ignore", "These likelihood-ratio bounds can")
+        out = call(*args, method="lr", alpha_ci=alpha_ci, **kwargs)
     return np.ravel(out)
 
 
@@ -515,7 +519,8 @@ def test_a_row_with_no_mean_at_the_estimate():
     asked = Z[[np.argmin(effect), np.argmax(effect)]]
     with pytest.warns(RuntimeWarning, match="not defined at the est") as said:
         got = model.mean_cb(asked, method="lr")
-    assert len(said) == 1 and "at 1 of the 2" in str(said[0].message)
+    law, row = sorted(str(w.message) for w in said)
+    assert "boundary of its support" in law and "at 1 of the 2" in row
     assert np.all(np.isnan(got[0])) and np.all(np.isfinite(got[1]))
 
 

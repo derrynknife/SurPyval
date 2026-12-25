@@ -1,6 +1,11 @@
 """A GeneralizedGamma's fit against the laws cut off at one end that it tends
 to as ``Q`` runs off: a Pareto law from an age on, and a power law up to one.
-A search could verify a maximum below them and say nothing."""
+A search could verify a maximum below them and say nothing.
+
+On failures at known ages alone, whether a member is above them is proven
+before the fit (``_generalized_gamma_maximum``), and data without a maximum
+are refused. With a unit still running the fit is made and compared with
+them afterwards, as here."""
 
 import warnings
 
@@ -12,13 +17,21 @@ import surpyval as sp
 from surpyval.univariate.parametric.distributions._cut_off_laws import (
     best_cut_off_law,
 )
-from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    estimates_only,
+    quiet_maximum_warnings,
+)
 
 LIVES = np.array(
     [88.036, 106.325, 104.638, 114.539, 94.252, 116.882, 95.667]
     + [115.125, 106.609, 93.127, 88.683, 98.603]
 )
 AGES = np.exp((LIVES - LIVES.mean()) / LIVES.std())
+#: The same failures and one unit still running just after the first: the
+#: fit is made (the proof before it is for failures alone)
+WITH_ONE_RUNNING = (np.r_[AGES, 0.2473], np.r_[np.zeros(12, int), 1])
 
 
 def fitted(dist, x, **options):
@@ -56,34 +69,66 @@ def nearest_member(data, law, far):
     return -minimize(neg_ll, start, method="Nelder-Mead", options=options).fun
 
 
-def test_a_verified_fit_below_a_pareto_law_says_so():
-    model, said = fitted(sp.GeneralizedGamma, AGES)
-    assert model.maximum == "local maximum"
-    # (the estimates are what they were)
-    assert -model.neg_ll() == pytest.approx(-16.96196, abs=1e-5)
-    assert model.params[2] == pytest.approx(-0.4665, abs=1e-4)
-    assert len(said) == 1 and said[0].startswith("A local maximum")
-    assert "Q falls to -inf, sigma * Q held, a Pareto law from" in said[0]
-    assert "-16.09906 against -16.96196" in said[0]
-    assert "compare an offset fit (offset=True)" in said[0]
-    law = best_cut_off_law(model.surv_data, logs=True)
+def test_failures_alone_without_a_maximum_are_refused():
+    """No member is above the Pareto law on the failures alone: proven
+    before the fit, which is refused, and names the law and what to fit."""
+    with pytest.raises(NoFiniteMaximumError) as refused:
+        sp.GeneralizedGamma.fit(AGES)
+    said = str(refused.value)
+    assert "a Pareto law that starts at the first failure" in said
+    assert "1 - F(x) = (0.244833 / x)**0.7106 from x = 0.244833" in said
+    assert "nothing is wrong with the data" in said
+    assert "the LogNormal fits these data best" in said
+    # A caller that reads ``maximum`` (a bootstrap's refit) has the fit,
+    # held to the law
+    with quiet_maximum_warnings():
+        model = sp.GeneralizedGamma.fit(AGES)
+    assert model.maximum == "no finite maximum"
+    law = best_cut_off_law(sp.SurpyvalData(AGES), logs=True)
     v = np.log(AGES)
     by_hand = pareto_by_hand(v, np.zeros(len(v), int))
     assert law.log_likelihood == pytest.approx(by_hand, rel=1e-13)
+    assert law.log_likelihood == pytest.approx(-16.09906, abs=1e-5)
     assert (law.side, law.cut) == (1, v.min())
+    assert -model.neg_ll() < law.log_likelihood
     # Members of the family come as near it as any
     for far, value in ((30, -16.16227), (300, -16.10031)):
+        found = nearest_member(sp.SurpyvalData(AGES), law, far)
+        assert found == pytest.approx(value, abs=2e-5)
+
+
+def test_a_verified_fit_below_a_pareto_law_says_so():
+    x, c = WITH_ONE_RUNNING
+    model, said = fitted(sp.GeneralizedGamma, x, c=c)
+    assert model.maximum == "local maximum"
+    # (the estimates are what they were)
+    assert -model.neg_ll() == pytest.approx(-17.03019, abs=1e-5)
+    assert model.params[2] == pytest.approx(-0.5124, abs=1e-4)
+    assert len(said) == 1 and said[0].startswith("A local maximum")
+    assert "Q falls to -inf, sigma * Q held, a Pareto law from" in said[0]
+    assert "-16.10618 against -17.03019" in said[0]
+    assert "compare an offset fit (offset=True)" in said[0]
+    law = best_cut_off_law(model.surv_data, logs=True)
+    v = np.log(x)
+    by_hand = pareto_by_hand(v, c)
+    assert law.log_likelihood == pytest.approx(by_hand, rel=1e-13)
+    assert (law.side, law.cut) == (1, v.min())
+    # Members of the family come as near it as any
+    for far, value in ((30, -16.17351), (300, -16.10752)):
         found = nearest_member(model.surv_data, law, far)
         assert found == pytest.approx(value, abs=2e-5)
 
 
 def test_the_mirror_image_is_a_power_law():
-    x = 1 / AGES
-    model, said = fitted(sp.GeneralizedGamma, x)
+    with pytest.raises(NoFiniteMaximumError) as refused:
+        sp.GeneralizedGamma.fit(1 / AGES)
+    assert "a power law that stops at the last failure" in str(refused.value)
+    x, c = WITH_ONE_RUNNING
+    model, said = fitted(sp.GeneralizedGamma, np.r_[1 / AGES, 1 / 4.6466], c=c)
     assert model.maximum == "local maximum"
     assert "Q runs to inf, sigma * Q held, a power law up to" in said[0]
     assert "a family with an upper limit" in said[0]
-    law = best_cut_off_law(model.surv_data, logs=True)
+    law = best_cut_off_law(sp.SurpyvalData(1 / AGES), logs=True)
     other = best_cut_off_law(sp.SurpyvalData(AGES), logs=True)
     assert law.side == -1
     assert law.cut == pytest.approx(-other.cut, rel=1e-14)
@@ -118,17 +163,29 @@ def test_a_verified_fit_is_above_both():
         t, c = sample(k)
         if np.sum(c == 0) < 4:
             continue
-        model, said = fitted(sp.GeneralizedGamma, t, c=c)
         v = np.log(t)
         best = pareto_by_hand(v, c)
         if not c.any():
             best = max(best, pareto_by_hand(-v, c) - 2 * v.sum())
+        try:
+            model, said = fitted(sp.GeneralizedGamma, t, c=c)
+        except NoFiniteMaximumError:
+            # (proven before the fit, on failures alone: the fit made all
+            # the same is below the better law)
+            assert not c.any()
+            with quiet_maximum_warnings():
+                model = sp.GeneralizedGamma.fit(t)
+            assert model.maximum == "no finite maximum"
+            assert -model.neg_ll() <= best
+            seen["refused"] = seen.get("refused", 0) + 1
+            continue
         above = -model.neg_ll() > best - 1e-9 * abs(best)
         assert (model.maximum in PASSED_CHECKS) <= above
         assert (model.maximum == "local maximum") <= (not above)
         assert len(said) == int(model.maximum not in PASSED_CHECKS)
         seen[model.maximum] = seen.get(model.maximum, 0) + 1
-    assert seen["not proven"] > 20 and seen["local maximum"] > 5
+    assert seen["not proven"] > 20
+    assert seen.get("local maximum", 0) + seen["refused"] > 5
 
 
 def mixed(k):
@@ -213,7 +270,8 @@ def test_what_is_left_out():
     for more in ({"lfp_p": 0.9}, {"f0": 0.1}, {"hr": 2.0}):
         assert not check(whole, {**plain, **more})
     with estimates_only():
-        model, said = fitted(sp.GeneralizedGamma, AGES)
+        x, c = WITH_ONE_RUNNING
+        model, said = fitted(sp.GeneralizedGamma, x, c=c)
     assert model.maximum in PASSED_CHECKS and said == []
 
 

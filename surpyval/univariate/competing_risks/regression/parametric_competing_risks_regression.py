@@ -127,6 +127,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ..parametric._bounds import (
     Refit,
@@ -190,6 +191,7 @@ def _cause_inits(init: Any, causes: list) -> dict:
     return {k: init for k in causes}
 
 
+@names_its_missing_bounds
 class ParametricCompetingRisksRegression(
     SummedCriteriaMixin, ParameterBoundsMixin, DiagnoseMixin, SerialisableMixin
 ):
@@ -1234,6 +1236,13 @@ class ParametricCompetingRisksRegression(
                     sorted(search._held_idx),
                 )
             )
+        from surpyval.univariate.regression.additive_hazards._boundary import (
+            warn_ratio_on_the_boundary,
+        )
+
+        warn_ratio_on_the_boundary(
+            (f"of cause {k!r}", self.models[k]) for k in self.causes
+        )
         try:
             cov = self.covariance()
         except ValueError:

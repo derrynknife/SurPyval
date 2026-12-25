@@ -191,6 +191,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -759,6 +760,7 @@ def _warn_no_covariance(V: npt.NDArray, columns: npt.NDArray) -> None:
 # -- the model --------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class RankAFTModel(ResidualAFTModel):
     """
     A fitted rank-based (Gehan or log-rank) accelerated-failure-time model.

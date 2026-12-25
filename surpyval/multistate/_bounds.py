@@ -325,6 +325,14 @@ def likelihood_region(model: Any) -> Any:
             )
         )
         starts.append(np.asarray(search.params, dtype=float))
+    from surpyval.univariate.regression.additive_hazards._boundary import (
+        warn_ratio_on_the_boundary,
+    )
+
+    labels = model.transitions.transition_names()
+    warn_ratio_on_the_boundary(
+        (f"of {name}", m) for name, m in zip(labels, models)
+    )
     return joint_region(names, np.concatenate(starts), parts, cov)
 
 

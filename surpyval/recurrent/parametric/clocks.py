@@ -40,6 +40,7 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -193,6 +194,13 @@ _NOT_EVENT_DATA = (
 )
 
 
+@refuses_fit_bayes(
+    "WeibullEffort",
+    "it is a curve through the effort of each period, fitted by least "
+    "squares: there is no likelihood",
+    "Use fit; an intensity model on that clock has a Bayesian fit, as "
+    "CrowAMSAA.fit_bayes: EffortClock(CrowAMSAA, effort).",
+)
 class WeibullEffort:
     """
     A Weibull-type curve of cumulative testing effort, ``W(t) = N (1 -
