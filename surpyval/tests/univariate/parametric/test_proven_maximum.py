@@ -360,6 +360,13 @@ def test_each_listed_likelihood_is_concave(name, which):
             middle = value(ends.mean(axis=0))
             if not np.all(np.isfinite([low, high, middle])):
                 continue
+            # (a coordinate that the parameters do not hold is of another
+            # point: a Geometric's p within 3.3e-16 of 1, not 2.98e-16)
+            if not all(
+                np.allclose(known.to(known.back(t)), t, rtol=1e-11, atol=1e-11)
+                for t in (*ends, ends.mean(axis=0))
+            ):
+                continue
             checked += 1
             level = 1e-9 * max(1.0, abs(low), abs(high))
             assert middle >= 0.5 * (low + high) - level
