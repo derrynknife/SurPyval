@@ -32,6 +32,10 @@ from surpyval.utils.window_sums import WindowSums
 #: spare.
 _SPREAD = 600.0
 
+#: The most that a step of :func:`newton` moves the linear predictors of two
+#: rows apart: a hazard ratio of e^50.
+_REACH = 50.0
+
 
 class WeightedCox:
     """The weighted partial likelihood of right censored, left truncated
@@ -320,7 +324,11 @@ def newton(
 ) -> tuple[npt.NDArray, bool, int]:
     """Newton-Raphson with step halving on the weighted partial likelihood,
     from 0, stopping when a step is at most ``tol`` standard errors long
-    (as the unweighted fit): ``(beta, converged, iterations)``."""
+    (as the unweighted fit): ``(beta, converged, iterations)``. No step
+    moves the rows' linear predictors apart by more than ``_REACH``: far out
+    the likelihood is a straight line, and a step made there from what is
+    left of its information went to where there is none. Where that is only
+    rounding, and the step would go down, it is up the slope."""
     beta = np.zeros(p)
     ll, score, info = lik.derivatives(beta)
     for it in range(1, max_iter + 1):
@@ -329,6 +337,12 @@ def newton(
         except np.linalg.LinAlgError:
             return beta, False, it
         length = float(np.sqrt(abs(step @ info @ step)))
+        with np.errstate(invalid="ignore", over="ignore"):
+            if step @ score < 0:
+                step, length = score * _REACH, np.inf
+            reach = float(np.ptp(lik.Z @ step))
+        if reach > _REACH:
+            step = step * (_REACH / reach)
         trial = beta + step
         for _ in range(30):
             ll_t, score_t, info_t = lik.derivatives(trial)
