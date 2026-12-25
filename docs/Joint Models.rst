@@ -2002,7 +2002,7 @@ The two part company where a reading rises and falls, or where the
 baseline is not a Weibull; with paths that only rise, choose the model by
 what the reading is rather than by a few units of AIC.
 
-Four things to know:
+Five things to know:
 
 - **The links.** ``link="value"`` (the default) and ``"slope"`` (or both)
   set the ageing rate; ``"cumulative"`` is refused, because the
@@ -2018,6 +2018,16 @@ Four things to know:
   whole path from age 0, so ages are ages since new, and the readings
   should start early in the item's life: before the first reading the
   item's path is the path model's, extended back from its readings.
+- **A shape that runs to 0.** On few failures, all of them at a high
+  reading, the likelihood can rise as ``beta`` goes to 0, with ``log
+  alpha`` and the effects growing as ``1 / beta``. In that limit an item
+  fails when its marker reaches a level of its own, whatever its age,
+  and no Weibull does that. A fit whose search does not end at a maximum
+  works out the log-likelihood of the limit. Where it is higher than any
+  the search found, ``maximum`` is ``"no finite maximum"``, a warning
+  gives both, and the parameters are those at a small shape (about
+  0.005), with no standard errors. This is strong evidence that there is
+  no best fit, and not a proof.
 - **Which model.** By what the reading is: a symptom of the present
   damage (proportional hazards), or a stress that uses up life
   (accelerated); and by ``aic()`` where the readings move enough for

@@ -213,6 +213,14 @@ def region(model: JointModel) -> Any:
     )
     from .joint_model import internal_theta
 
+    if model.maximum == "no finite maximum":
+        raise ValueError(
+            "This fit has no likelihood-ratio bounds: they are of the "
+            "parameters whose log-likelihood is close to its maximum, and it "
+            "has none on these data (maximum='no finite maximum': it rises "
+            "as beta goes to 0). Use method='bootstrap', or fit "
+            "WeibullJointPH, in which the marker multiplies the hazard."
+        )
     params = np.asarray(model.params, dtype=float)
     point = np.nan_to_num(params, nan=0.0).tobytes()
     kept = model.__dict__.get("_lr_region")

@@ -34,6 +34,7 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     reached,
+    warn_no_maximum,
     warn_unverified,
 )
 from surpyval.utils.no_maximum_proof import Model as Law
@@ -77,6 +78,7 @@ from ._markers import (
     survival_stage,
     survival_start,
 )
+from ._no_shape import Straight, limit_of
 from .compare import LinkComparison, compare_links
 from .joint_model import (
     HOWS,
@@ -95,6 +97,8 @@ from .joint_model import (
 _AGE_KNOWN = 1e-6
 #: The most rounds of placing the nodes and searching from them.
 _ROUNDS = 10
+#: ... and from it along the way to a shape of 0 (:func:`_towards_no_shape`).
+_STRAIGHT_ROUNDS = 40
 #: Rounds stop once the log-likelihood moves less than this between them
 #: (relative, with an absolute floor of the same in log-likelihood units).
 _ROUND_TOL = 1e-10
@@ -2216,6 +2220,13 @@ def _refuse_shared_names(
         )
 
 
+def _say_no_covariance(maximum: str) -> None:
+    """Warn that a fit has no standard errors, unless what it says of its
+    ``maximum`` has said so."""
+    if maximum != "no finite maximum":
+        warn_no_covariance()
+
+
 def _fit(
     fitter: JointPHFitter,
     records: list,
@@ -2419,6 +2430,9 @@ def _fit(
                 model, arrays, (u, value, cov_u, maximum), kept_warnings
             )
         )
+        (u, value, cov_u, maximum), kept_warnings = _towards_no_shape(
+            fit_model, arrays, (u, value, cov_u, maximum), kept_warnings
+        )
         if maximum in PASSED_CHECKS:
             # an edge of the spreads that is not held is not certified
             with collecting_warnings() as edge_warnings:
@@ -2451,7 +2465,7 @@ def _fit(
             covariance[:n_marker, :] = np.nan
             covariance[:, :n_marker] = np.nan
     else:
-        warn_no_covariance()
+        _say_no_covariance(maximum)
     kept_covariates = list(kept_names)
     # every parameter, nan for an aliased covariate's
     full_names = parameter_names(
@@ -3370,6 +3384,135 @@ def _from_the_lifetimes(
         return _maximise(model, arrays, start)
 
 
+def _evaluator(model: Model, arrays: JointArrays, start: npt.NDArray) -> Any:
+    """The likelihood by nodes placed at a point, for a search from the
+    internal parameters ``start``: ``evaluated(u, starts)`` gives ``(value,
+    placed, starts)``, the negative log-likelihood at ``u`` (``inf`` where
+    the nodes cannot be placed, a varying parameter's own spread is below
+    what they resolve, :func:`_resolved_spreads`, or the hazard is too steep
+    over an item's life, or in the path parameters, for its integrals to be
+    known), with the nodes and the modes."""
+    layout = model.layout
+    diagonal = layout.P + layout.n_shifts + np.arange(layout.q)
+    # (a start below them is let be: the search only does not step down)
+    floors = np.minimum(
+        _resolved_spreads(model, arrays, _theta_of(layout, start)),
+        np.exp(start[diagonal]),
+    )
+
+    def evaluated(u: npt.NDArray, starts: tuple) -> tuple:
+        u = np.asarray(u, dtype=float)
+        if np.any(np.exp(u[diagonal]) < floors):
+            return np.inf, None, starts
+        try:
+            with np.errstate(all="ignore"):
+                placed, starts = place(u, model, arrays, starts)
+                if placed.lost:
+                    return np.inf, None, starts
+                value = float(neg_ll(u, model, arrays, placed))
+        except (np.linalg.LinAlgError, ValueError, FloatingPointError):
+            return np.inf, None, starts
+        return (value if np.isfinite(value) else np.inf), placed, starts
+
+    return evaluated
+
+
+def _searched_straight(
+    model: Model, arrays: JointArrays, u: npt.NDArray, line: Straight
+) -> tuple | None:
+    """A search from the internal parameters ``u`` in the coordinates of
+    ``line`` (:class:`~._no_shape.Straight`): ``(u, value, settled)``, where
+    it ended with the negative log-likelihood there, and whether the
+    likelihood is at a maximum over those coordinates; ``None`` where it
+    cannot start."""
+
+    def objective(v: Any, placed: tuple) -> Any:
+        return neg_ll(line.to_u(v), model, arrays, placed)
+
+    own = _evaluator(model, arrays, u)
+
+    def evaluated(v: npt.NDArray, starts: tuple) -> tuple:
+        return own(np.asarray(line.to_u(v)), starts)
+
+    v = line.from_u(u)
+    value, placed, starts = evaluated(v, (None, None))
+    if placed is None:
+        return None
+    search, curvature = value_and_grad(objective), hessian(objective)
+    v, value, placed, _, converged = _descend(
+        v,
+        value,
+        placed,
+        starts,
+        search,
+        curvature,
+        evaluated,
+        rounds=_STRAIGHT_ROUNDS,
+    )
+    with np.errstate(all="ignore"):
+        info = np.asarray(curvature(v, placed), dtype=float)
+    _, _, _, positive, flat = _check_maximum(v, placed, search, info)
+    return np.asarray(line.to_u(v)), value, converged and positive and flat
+
+
+def _towards_no_shape(
+    model: Model, arrays: JointArrays, answer: tuple, kept: list
+) -> tuple:
+    """The search's ``answer`` ``(u, value, cov_u, maximum)`` with its
+    warnings ``kept``; for an accelerated model's that has not passed the
+    checks, once the way to a shape of 0 is searched (:mod:`._no_shape`):
+    ``(answer, warnings)``.
+
+    The likelihood has a limit there, on a curve that the search stalls on.
+    So it is searched again in coordinates in which that is a straight line.
+    Where this ends at a maximum, or at a higher likelihood, that is the
+    answer. Otherwise the highest likelihood at each of three small shapes is
+    found, and where they rise towards 0, to a limit above every point that
+    either search met, the fit has no finite maximum as far as can be told,
+    and says so. (It is no proof: a search can miss a maximum.)"""
+    if answer[3] in PASSED_CHECKS or not Straight.of(model.layout):
+        return answer, kept
+    u, value = answer[0], answer[1]
+    best, least = u, value
+    line = Straight(model.layout)
+    again = _searched_straight(model, arrays, u, line)
+    if again is not None and again[1] < least:
+        best, least = again[0], again[1]
+        got = _maximised(model, arrays, _theta_of(model.layout, best))
+        if got is not None and got[0][1] <= value:
+            answer, kept = got
+            best, least = answer[0], min(least, answer[1])
+        if answer[3] in PASSED_CHECKS:
+            return answer, kept
+    at, found = best, []
+    shapes = line.small_shapes(best)
+    for shape in shapes:
+        held = _searched_straight(
+            model, arrays, at, Straight(model.layout, shape)
+        )
+        if held is None or not held[2]:
+            return answer, kept
+        at = held[0]
+        found.append(-held[1])
+    limit = limit_of(found) if found else None
+    if limit is None or not limit > -least:
+        return answer, kept
+    with collecting_warnings() as caught:
+        warn_no_maximum(
+            "the joint log-likelihood rises as the Weibull's shape beta goes "
+            f"to 0, to {limit:.7g} in that limit; the highest found at any "
+            f"shape is {max(found[-1], -least):.7g}. In the limit an item "
+            "fails when its marker reaches a level of its own, whatever its "
+            "age, and no Weibull joint model does that",
+            f"The parameters reported are those at beta = {shapes[-1]:.3g}, "
+            "with no standard errors; alpha, beta and the effects mean "
+            "nothing by themselves",
+            "fit WeibullJointPH, in which the marker multiplies the hazard, "
+            "or collect data on more failures",
+        )
+    return (at, -found[-1], None, "no finite maximum"), list(caught)
+
+
 def _maximise(
     model: Model,
     arrays: JointArrays,
@@ -3391,30 +3534,7 @@ def _maximise(
 
     search = value_and_grad(objective)
     curvature = hessian(objective)
-
-    diagonal = layout.P + layout.n_shifts + np.arange(layout.q)
-    # (a start below them is let be: the search only does not step down)
-    floors = np.minimum(
-        _resolved_spreads(model, arrays, theta), np.exp(u[diagonal])
-    )
-
-    def evaluated(v: npt.NDArray, starts: tuple) -> tuple:
-        """The likelihood at ``v`` by the nodes placed there (``inf``
-        where they cannot be placed, a varying parameter's own spread
-        is below what they resolve, :func:`_resolved_spreads`, or the hazard
-        is too steep over an item's life, or in the path parameters, for its
-        integrals to be known), with the nodes and the modes."""
-        if np.any(np.exp(np.asarray(v, dtype=float)[diagonal]) < floors):
-            return np.inf, None, starts
-        try:
-            with np.errstate(all="ignore"):
-                placed, starts = place(v, model, arrays, starts)
-                if placed.lost:
-                    return np.inf, None, starts
-                value = float(objective(v, placed))
-        except (np.linalg.LinAlgError, ValueError, FloatingPointError):
-            return np.inf, None, starts
-        return (value if np.isfinite(value) else np.inf), placed, starts
+    evaluated = _evaluator(model, arrays, u)
 
     value, placed, starts = evaluated(u, (None, None))
     if placed is None:
@@ -3597,14 +3717,16 @@ def _descend(
     curvature: Any,
     evaluated: Any,
     on_an_edge: bool = False,
+    rounds: int | None = None,
 ) -> tuple:
     """Rounds of search from ``u`` (its likelihood ``value`` by the
     nodes ``placed``): ``(u, value, placed, starts, converged)``.
     ``search`` and ``curvature`` are the likelihood's value and gradient
     and its Hessian by given nodes, ``evaluated`` the likelihood by nodes
-    placed at a point (``_fit``'s)."""
+    placed at a point (:func:`_evaluator`'s), ``rounds`` the most of them
+    (:data:`_ROUNDS`)."""
     converged = False
-    for _ in range(_ROUNDS):
+    for _ in range(_ROUNDS if rounds is None else rounds):
         # A search with the nodes held where they are, then the step it
         # proposes taken as far as the likelihood by nodes placed at the
         # new point improves on this one's (backtracking where not):

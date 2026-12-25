@@ -1431,6 +1431,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         Hessian of the negative log-likelihood, by autograd) at the
         maximum, ``nan`` for an aliased coefficient. Raises a
         ``ValueError`` where the model has none."""
+        if self._covariance is None and self.maximum == "no finite maximum":
+            raise no_covariance_error("the likelihood has no finite maximum")
         if self._covariance is None:
             raise no_covariance_error()
         return np.array(self._covariance)
@@ -2505,7 +2507,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         """What the printout's ``Fit`` line says."""
         if self.how != "two-stage":
             held = self.spreads_at_zero
-            line = f"maximum {self.maximum}"
+            line = (
+                self.maximum
+                if self.maximum == "no finite maximum"
+                else f"maximum {self.maximum}"
+            )
             if held:
                 sds = ", ".join(f"sd_{v}" for v in held)
                 common = ", ".join(held)

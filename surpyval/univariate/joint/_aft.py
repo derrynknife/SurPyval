@@ -48,7 +48,9 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
+from autograd.extend import defjvp, defvjp, primitive
 from autograd.scipy.special import logsumexp
+from autograd.tracer import getval
 
 from ._likelihood import (
     JointArrays,
@@ -62,18 +64,38 @@ from ._likelihood import (
 # -- the baseline (Weibull), as functions of the log effective age ------------
 
 
+@primitive
+def _inverse(x: Any) -> Any:
+    return 1.0 / x
+
+
+@primitive
+def _log(x: Any) -> Any:
+    """``log x``, with a second derivative for an ``x`` whose square is past
+    the largest double: ``alpha`` is, on the way to a shape of 0."""
+    return np.log(x)
+
+
+defvjp(_inverse, lambda ans, x: lambda g: -(g * _inverse(x)) * _inverse(x))
+defjvp(_inverse, lambda g, ans, x: -(g * _inverse(x)) * _inverse(x))
+defvjp(_log, lambda ans, x: lambda g: g * _inverse(x))
+defjvp(_log, lambda g, ans, x: g * _inverse(x))
+
+
 def _log_H0(log_a: Any, theta: dict) -> Any:
     """``log H0(a)``: the Weibull's ``beta (log a - log alpha)``."""
-    return theta["beta"] * (log_a - anp.log(theta["alpha"]))
+    return theta["beta"] * (log_a - _log(theta["alpha"]))
 
 
 def _log_h0(log_a: Any, theta: dict) -> Any:
     """``log h0(a)``: the Weibull's ``log(beta / alpha) + (beta - 1)
     (log a - log alpha)``."""
-    alpha, beta = theta["alpha"], theta["beta"]
-    return (
-        anp.log(beta) - anp.log(alpha) + (beta - 1) * (log_a - anp.log(alpha))
-    )
+    beta, log_alpha = theta["beta"], _log(theta["alpha"])
+    return anp.log(beta) - log_alpha + (beta - 1) * (log_a - log_alpha)
+
+
+#: The log of a share below which 1 plus it is 1.
+_LOST = -40.0
 
 
 def _log_expm1(x: Any) -> Any:
@@ -96,12 +118,16 @@ def _log_H0_between(
     up over it; where ``start`` is ``False`` the interval starts at age
     0 (``a = 0``, ``log_lo`` ignored). For the Weibull, ``H0(a) (expm1(
     beta log1p(da / a)))``, which keeps its digits when ``da`` is small
-    beside ``a``."""
+    beside ``a``, and is ``H0(a) beta da / a`` where it is lost in it."""
     beta = theta["beta"]
     from_zero = _log_H0(log_width, theta)
     lo = anp.where(start[:, None], log_lo, 0.0)
-    grown = beta * anp.logaddexp(0.0, log_width - lo)
-    later = _log_H0(lo, theta) + _log_expm1(grown)
+    ratio = anp.where(start[:, None], log_width - lo, 0.0)
+    lost = getval(ratio) < _LOST
+    grown = beta * anp.logaddexp(0.0, anp.where(lost, 0.0, ratio))
+    later = _log_H0(lo, theta) + anp.where(
+        lost, anp.log(beta) + ratio, _log_expm1(grown)
+    )
     return anp.where(start[:, None], later, from_zero)
 
 
