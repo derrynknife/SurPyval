@@ -1,17 +1,5 @@
 Changelog
 =========
-v0.36 (unreleased)
-------------------
-
-**Fixed.**
-
-- **An offset** ``GeneralizedGamma`` **or** ``GeneralizedF`` **is compared with
-  the whole of its limit.** As its offset runs to minus infinity the family
-  tends to a log-gamma law of the times themselves, at any ``Q``. It was
-  compared with the Normal alone, so a fit below the best such law could say it
-  was verified. It now says ``"local maximum"``, or ``"no finite maximum"``
-  where the offset runs off, and how to fit that law.
-
 v0.35 (24 December 2026)
 ------------------------
 

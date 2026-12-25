@@ -13,15 +13,6 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
-## 2026-12-25
-
-### The limit of an offset GeneralizedGamma (25 Dec 2026)
-
-| Decision | By | Reason | Status |
-|---|---|---|---|
-| The limit of an offset GeneralizedGamma is a private family (`_LogGamma`), not a public model. The GeneralizedF is compared with the same law, a part of its own wider limit. | proposed | It is the GeneralizedGamma of `exp((x - m) / s)`, which the warning says. | done |
-| The limit is fitted from one start, the Normal. | proposed | 70 of 70 samples with a maximum gave the same one as three starts, at a third of the cost. A sample whose likelihood is higher still at a cut-off power law is not found by three starts either. | done |
-
 ## 2026-12-23
 
 ### A second `Beta4` case in the conformance suite (23 Dec 2026, #1945)
