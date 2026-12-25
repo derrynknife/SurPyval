@@ -204,3 +204,31 @@ def test_the_generalized_f_density_below_the_limit_is_the_formula(v):
         got = sp.GeneralizedF._mp_log_df(x, mu, sigma, Q, P)
         assert mpmath.isfinite(got)
         assert abs(got - want) <= abs(want) * mpmath.mpf(10) ** -40
+
+
+@pytest.mark.parametrize("log10_z", [-60, -200, -1000])
+def test_the_expo_weibull_log_cdf_at_a_tiny_z(log10_z):
+    """``log(1 - exp(-z)) = log z - z / 2 + z^2 / 24 - ...``; by ``log1p``
+    it was minus infinity once ``exp(-z)`` rounded to 1."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    with mpmath.workdps(50):
+        z = mpmath.mpf(10) ** log10_z
+        log_q = mpmath.log(z) - z / 2 + z**2 / 24
+        for mu in (mpmath.mpf(1), mpmath.mpf("2.5")):
+            got = sp.ExpoWeibull._mp_log_ff(z, 1, 1, mu)
+            assert abs(got - mu * log_q) <= abs(mu * log_q) * 1e-45
+            # the density is (mu - 1) log q and terms of z, not a nan
+            got = sp.ExpoWeibull._mp_log_df(z, 1, 1, mu)
+            want = mpmath.log(mu) - z + (mu - 1) * log_q
+            assert abs(got - want) <= abs(log_q) * 1e-45
+
+
+@pytest.mark.parametrize("z", [200, 10**5])
+def test_the_expo_weibull_log_cdf_keeps_its_tail_at_a_large_z(z):
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    with mpmath.workdps(50):
+        tail = mpmath.exp(-z)
+        got = sp.ExpoWeibull._mp_log_ff(mpmath.mpf(z), 1, 1, mpmath.mpf(2))
+        assert abs(got + 2 * tail + tail**2) <= tail * 1e-45
