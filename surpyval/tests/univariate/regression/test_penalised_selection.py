@@ -37,7 +37,7 @@ from surpyval import (
 )
 from surpyval.datasets import load_rossi_static
 from surpyval.univariate.regression._r_concave import largest_tail
-from surpyval.univariate.regression.screening import default_d
+from surpyval.univariate.regression.screening import _iterated, default_d
 from surpyval.univariate.regression.stability_selection import (
     pfer_bound,
     stabsel_parameters,
@@ -165,6 +165,89 @@ def test_screening_refusals_and_warnings():
     ours = [w for w in caught if "marginal fits warned" in str(w.message)]
     assert len(ours) == 1 and "1 of 8" in str(ours[0].message)
     assert s.kept[0] == "sep"
+
+
+def _masked(seed, p=12, N=120):
+    """Covariates 3 and 9 matter with opposite signs and are correlated so
+    that covariate 3 has no marginal effect to speak of."""
+    rng = np.random.default_rng(seed)
+    Z = rng.normal(size=(N, p))
+    Z[:, 9] = 0.8 * Z[:, 3] + 0.6 * Z[:, 9]
+    x = rng.exponential(np.exp(-(2 * Z[:, 3] - 2.5 * Z[:, 9])))
+    return x, Z
+
+
+def test_iterated_screening_follows_its_steps():
+    """Each round against the steps done by hand: the marginal ranking, the
+    lasso chosen by BIC, the likelihoods given the kept set."""
+    x, Z = _masked(1)
+    d = 5
+    s = sure_screening(CoxPH.fit, x, Z, d=d, iterate=True, adaptive=True)
+    one = sure_screening(CoxPH.fit, x, Z, d=d)
+    np.testing.assert_array_equal(s.utility, one.utility)
+    kept, joined = [], [int(j) for j in one.order[: 2 * d // 3]]
+    for row in s.iterations:
+        assert row["added"] == [f"coef_{j}" for j in joined]
+        cols = sorted(kept + joined)
+        path = penalty_path(
+            CoxPH.fit, x, Z[:, cols], l1_ratio=1, adaptive=True
+        )
+        beta = path.best("bic").params
+        kept = [j for j, b in zip(cols, beta) if b != 0]
+        assert row["kept"] == [f"coef_{j}" for j in kept]
+        assert row["penalizer"] == path.best_penalizer("bic")
+        rest = [j for j in range(Z.shape[1]) if j not in kept]
+        gain = [-CoxPH.fit(x, Z[:, [*kept, j]]).neg_ll() for j in rest]
+        best = np.argsort(-np.array(gain), kind="stable")[: d - len(kept)]
+        joined = [rest[k] for k in best]
+    assert sorted(s.kept_index) == kept and s.d == len(kept) <= d
+    assert s.table()["kept"].sum() == s.d
+    assert "Iterated" in repr(s) and s.stopped in ("full", "repeated")
+
+
+def test_iterated_screening_finds_a_masked_covariate():
+    # (ten seeds, fixed before the result was seen)
+    once = again = 0
+    for seed in range(10):
+        x, Z = _masked(100 + seed)
+        once += {3, 9} <= set(sure_screening(CoxPH.fit, x, Z, d=3).kept_index)
+        s = sure_screening(CoxPH.fit, x, Z, d=3, iterate=True)
+        again += {3, 9} <= set(s.kept_index)
+    assert again == 10 and once < 5
+
+
+def test_iterated_screening_stops():
+    names = list("abcdef")
+    u = np.array([6.0, 5.0, 4.0, 3.0, 2.0, 1.0])
+
+    def gains(base, others):
+        return u[others]
+
+    # The penalised fit always leaves column 0 alone: a set seen before
+    out = _iterated(u, 4, gains, lambda cols: ([0], 1.0), 10, names)
+    assert out[0] == [0] and out[2] == "repeated" and len(out[1]) == 2
+    assert out[1][0]["added"] == ["a", "b"]  # floor(2 * 4 / 3)
+    assert out[1][1]["added"] == ["b", "c", "d"]
+    # It keeps everything: full
+    out = _iterated(u, 4, gains, lambda cols: (cols, 1.0), 10, names)
+    assert out[0] == [0, 1, 2, 3] and out[2] == "full"
+    # It keeps nothing, twice
+    out = _iterated(u, 4, gains, lambda cols: ([], 1.0), 10, names)
+    assert out[0] == [] and out[2] == "repeated"
+    out = _iterated(u, 4, gains, lambda cols: ([0], 1.0), 1, names)
+    assert out[2] == "max_iter"
+
+
+def test_iterated_screening_refusals():
+    x, Z = _masked(1)
+    for kw, match in (
+        ({"utility": "correlation"}, "utility='likelihood'"),
+        ({"l1_ratio": 0}, "`l1_ratio`"),
+        ({"criterion": "cv"}, "criterion"),
+        ({"max_iter": 0}, "`max_iter`"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            sure_screening(CoxPH.fit, x, Z, iterate=True, **kw)
 
 
 # -- stability selection: the bounds ------------------------------------------

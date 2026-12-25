@@ -39,10 +39,10 @@ the unimodal bound is refused and ``"none"`` named). These are R
 "SS"``, ``assumption = "unimodal"``, 50 pairs). Their r-concave bound
 (``assumption="r-concave"``) assumes more about the shape of those
 distributions, between unimodal and log-concave, and is tighter still,
-often several times. It has no closed form: it is found by a search
-(:mod:`~surpyval.univariate.regression._r_concave`), and holds for any
-``q`` and any cutoff above 1/2. Of ``q``, ``cutoff`` and ``pfer`` two are given and the third
-follows, as ``stabs::stabsel_parameters``.
+often several times. It has no closed form: it is found by a search, and
+holds for any ``q`` and any cutoff above 1/2. Of ``q``, ``cutoff`` and
+``pfer`` two are given and the third follows, as
+``stabs::stabsel_parameters``.
 
 The frequencies are statistics of the data, not estimates of a model: no
 standard errors or intervals. The bound is on the expected count of false

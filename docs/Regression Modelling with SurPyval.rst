@@ -5520,8 +5520,18 @@ strongest (Fan, Feng and Wu 2010), by default ``floor(n / (4 log n))`` as
 R's ``SIS``; a penalised fit then chooses among them. ``utility=
 "correlation"`` ranks by the absolute correlation of each covariate with
 the time, censored or not, which is what R ``SIS`` 1.5 does for a Cox
-model; the likelihood, the paper's choice, is the default. The iterated
-screening (ISIS) is not offered.
+model; the likelihood, the paper's choice, is the default.
+
+One pass misses a covariate that matters only together with another, such as
+two correlated ones with opposite effects. ``iterate=True`` (iterated
+screening, ISIS; Fan, Samworth and Wu 2009) alternates screening with a
+penalised fit: keep the strongest two thirds of ``d``, drop those a lasso
+sets to 0, then rank every other covariate by what it adds to the ones left,
+and so on until ``d`` are kept or the set repeats. The papers and R's ``SIS``
+use the SCAD penalty, which SurPyval does not have; it uses the lasso,
+elastic net or adaptive lasso (``adaptive=True``), chosen by BIC or AIC, so
+the kept set can differ from ``SIS``'s. Each round fits every covariate
+again. ``iterations`` shows what joined and left in each.
 
 .. jupyter-execute::
 
