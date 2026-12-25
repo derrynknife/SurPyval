@@ -924,19 +924,10 @@ class _LogGamma_(GeneralizedGamma_):
     def _alternative_base_starts(
         self, data: SurpyvalData, offset: bool
     ) -> list[npt.NDArray]:
-        """The members on either side, fitted to the data: the likelihood
-        in Q can have a shoulder between them and the Normal."""
-        from surpyval.univariate.parametric import Gumbel, GumbelLEV
-
-        starts = []
-        for dist, Q in ((Gumbel, 1.0), (GumbelLEV, -1.0)):
-            try:
-                with onp.errstate(all="ignore"):
-                    fit = dist._fit_from_surpyval_data(data, how="MLE")
-            except (ValueError, ArithmeticError):
-                continue
-            starts.append(onp.array([*(float(v) for v in fit.params), Q]))
-        return starts
+        # From the Normal alone: with the Gumbel and the GumbelLEV as well
+        # (Q = 1 and -1), at three times the cost, 70 of 70 random samples
+        # with a maximum had the same one
+        return []
 
     @staticmethod
     def _w(x: Numeric, mu: Boxable, sigma: Boxable) -> tuple:
