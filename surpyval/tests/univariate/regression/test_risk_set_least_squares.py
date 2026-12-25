@@ -11,20 +11,26 @@ z-score, rounding made a singular matrix look regular, and the fit went on.
 """
 
 import math
+import re
 import warnings
 from fractions import Fraction
 
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy.stats import norm
 
-from surpyval import AalenAdditive, CoxAalen
+from surpyval import AalenAdditive, AdditiveHazards, CoxAalen
 from surpyval.diagnostics.odds_additive import aalen_cumulative_coefficients
 from surpyval.tests.univariate.regression.test_aalen_exact import exact_fit
+from surpyval.univariate.regression.proportional_hazards._curve_variance import (  # noqa: E501
+    survival_bounds,
+)
 from surpyval.univariate.regression.proportional_hazards.diagnostics import (
     _risk_set_means,
 )
 from surpyval.utils.ipcw import censoring_factors
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 #: A covariate ``z`` of about 1 in other units, or from another origin.
 CHANGES = {
@@ -313,6 +319,155 @@ def test_the_weights_do_not_decide_whether_units_differ():
         times, _ = exact_fit(x, c, np.zeros(6), Z, w)
         assert len(times) == 3
         assert_allclose(AalenAdditive.fit(x, Z, c=c, w=w).x, times)
+
+
+def test_a_run_off_is_told_in_the_units_given():
+    """The warning says which combination of the columns every failure has the
+    highest value of. It was one of the columns as the fit scales them, and
+    false of those given."""
+    x = np.array([4.33, 0.13, 0.42, 0.76, 3.31, 0.1, 0.51])
+    c = np.array([0, 1, 0, 0, 1, 1, 0])
+    small = [0, -1, 1, 2, -1, -1, 2]
+    large = np.array([1, -1, 2, 0, 1, 0, 1]) * 2.0**20
+    Z = np.c_[[-2, -4, -1, 0, -1, 1, 1], large, small]
+    with pytest.warns(UserWarning, match="highest value") as said:
+        model = CoxAalen.fit(x, Z, c=c, additive=[0])
+    text = next(str(w.message) for w in said if "highest" in str(w.message))
+    terms = re.findall(r"([\d.e+-]+) x column (\d)", text)
+    assert [k for _, k in terms] == ["1", "2"]
+    # (to the three digits it gives)
+    told = sum(float(a) * Z[:, int(k)] for a, k in terms)
+    for t in x[(c == 0) & (x <= model.x[-1])]:
+        there = told[x >= t]
+        assert told[x == t][0] >= there.max() - 1e-3 * np.ptp(told)
+    # (not so of the columns with their sizes exchanged)
+    ratio = float(terms[1][0]) / float(terms[0][0])
+    assert ratio > 1e4
+
+
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+@pytest.mark.parametrize("additive", [False, True])
+@pytest.mark.parametrize("unit", [1e-8, 1e-5, 1.0, 1e6, 1e8])
+def test_a_run_off_names_the_same_combination_in_any_unit(unit, additive):
+    """Every failure has the highest value of ``a + b`` among those at risk,
+    with ``a`` in other units: refused with nothing additive, and warned of
+    beside an additive covariate."""
+    a = np.array([5, 1, 6, 0, 3, 4, 0, 2, 1, 0], float)
+    b = np.arange(9.0, -1.0, -1.0) - a
+    x, c = np.arange(1.0, 11.0), np.array([0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+    Z, more = np.c_[unit * a, b], {}
+    if additive:
+        Z, more = np.c_[Z, np.tile([0.3, 1.1, 0.7, 0.2, 0.9], 2)], {
+            "additive": [2]
+        }
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        try:
+            CoxAalen.fit(x, Z, c=c, **more)
+        except NoFiniteMaximumError as e:
+            assert not additive
+            text = str(e)
+        else:
+            text = next(
+                m for m in (str(w.message) for w in said) if "value of" in m
+            )
+    terms = re.findall(r"([\d.e+-]+) x column (\d)", text)
+    size = {k: float(v) for v, k in terms}
+    assert set(size) == {"0", "1"}
+    told = size["0"] * unit * a + size["1"] * b
+    for i in range(9):
+        assert told[i] >= told[i:].max() - 0.01 * np.ptp(told)
+
+
+def test_two_clocks_in_milliseconds_are_told_apart():
+    """Times about 1.7e12, and another clock up to 1 ms behind: what tells
+    them apart is 4,000 times their last digit. Every event was dropped with
+    1,000 units, as the last digits were counted once for each."""
+    r = np.random.default_rng(1)
+    a = 1.7e12 + r.integers(0, 1_000_000, 1000)
+    b = a + r.integers(0, 2, 1000)
+    x = np.arange(1, 1001) / 1000
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        far = AalenAdditive.fit(x, np.c_[a, b])
+        near = AalenAdditive.fit(x, np.c_[a, b] - 1.7e12)
+    assert far.x.size == near.x.size > 990
+    at = [0.25, 0.5, 0.75]
+    assert_allclose(
+        far.cb(at, [[a[0], b[0]]]),
+        near.cb(at, [[a[0] - 1.7e12, b[0] - 1.7e12]]),
+        # (a last digit counts 1 / 2e-6 ** 2 times in a fit of clocks whose
+        # difference is 2e-6 of their spread)
+        rtol=1e-3,
+    )
+
+
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+@pytest.mark.parametrize("fit", [AalenAdditive, CoxAalen, AdditiveHazards])
+def test_no_band_is_a_point_where_the_estimate_is_not_above_0(fit):
+    """Ten lives whose estimate for a unit of covariate 0 falls below 0: its
+    survival is 1, and the band was 1 to 1, or 0 to 1 where rounding left the
+    estimate a hair above."""
+    x = np.arange(1.0, 11.0)
+    z = np.array([0, 2, 2, 1, 2, 1, 1, 0, 1, 0], float)
+    c = np.array([1, 0, 0, 0, 0, 0, 0, 1, 1, 1])
+    more = {"additive": [0]} if fit is CoxAalen else {}
+    model = fit.fit(x, z, c=c, **more)
+    at = [2.0, 4.0, 7.0]
+    assert_allclose(model.sf(at, [[0.0]]), 1.0)
+    if fit is AdditiveHazards:
+        se = model._hazard_with_se(np.array(at), np.zeros((3, 1)))[1]
+    elif fit is CoxAalen:
+        H, X, Zm, t, risk = model._cumulative_hazard(np.array(at), [[0.0]])[1:]
+        se = model._H_se(t, X, Zm, H, risk)
+    else:
+        rows, t = model._cumulative_hazard(np.array(at), [[0.0]])[2:]
+        se = model._H_se(t, rows)
+    assert np.all(se > 0.01)
+    for level, bound in ((0.025, "two-sided"), (0.05, "lower")):
+        low = np.exp(-norm.isf(level) * se)
+        got = model.cb(at, [[0.0]], bound=bound)
+        assert_allclose(got if bound == "lower" else got[:, 0], low)
+        if bound == "two-sided":
+            assert_allclose(got[:, 1], 1.0)
+    assert_allclose(model.cb(at, [[0.0]], bound="upper"), 1.0)
+    # before the first event nothing has happened, for sure
+    if fit is not AdditiveHazards:
+        assert_allclose(model.cb(1.5, [[0.0]]), [1.0, 1.0])
+    if fit is not AalenAdditive:
+        for scale in ("log", "plain"):
+            band = model.cb(at, [[0.0]], bound_type=scale)
+            assert np.all(band[:, 0] < 0.999) and np.all(band[:, 1] == 1)
+
+
+def test_a_hair_above_0_is_0():
+    """The last digit of an estimate that is 0 does not open its band."""
+    se = np.array([0.1, 0.1, 0.1, 0.0])
+    H = np.array([0.0, 9e-18, 1e-13, 9e-18])
+    lo, hi = survival_bounds(H, se, 2.0, "log-log")
+    assert_allclose(lo, [0, 0, 0, 9e-18])
+    assert_allclose(hi, [0.2, 0.2, 0.2, 9e-18])
+
+
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+def test_the_hazard_of_an_estimate_that_stays_level_is_not_0():
+    """In two arms an event of one leaves the other's estimate where it was,
+    in exact arithmetic. It came out below its running maximum by its last
+    digit at 5% of the times, and there the hazard was 0."""
+    level = 0
+    for seed in range(40):
+        r = np.random.default_rng([2026, 12, 300, seed])
+        arm = (r.random(60) < 0.5).astype(float)
+        x = r.exponential(1 / (0.3 + 0.2 * arm))
+        c = (r.random(60) < 0.2).astype(int)
+        model = AalenAdditive.fit(x, arm, c=c)
+        for a in (0.0, 1.0):
+            H = model._cumulative_hazard(model.x, [[a]])[1]
+            level += np.sum(H < np.maximum.accumulate(H))
+            hf = model.hf(model.x, [[a]])
+            b = model.smoothed_coefficients(model.x).values @ [1.0, a]
+            assert_allclose(hf, np.maximum(b, 0.0), rtol=1e-9, atol=1e-12)
+    assert level > 50
 
 
 def test_the_curves_beside_a_parametric_fit_take_any_units():

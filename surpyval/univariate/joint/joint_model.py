@@ -3271,7 +3271,14 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
 
             def fails(of: Model, lo: Any, hi: Any) -> Any:
                 return log_each_cause_fails_between(
-                    thetas, of.path, path_params, some, lo, hi, of.centre
+                    thetas,
+                    of.path,
+                    path_params,
+                    some,
+                    lo,
+                    hi,
+                    of.centre,
+                    of.layout.survival,
                 )
 
             if edges.shape[1] == 2:
@@ -3314,6 +3321,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                         lo,
                         hi,
                         whole.centre,
+                        whole.layout.survival,
                     )
                 )
             every = anp.concatenate(each, axis=1)
@@ -4469,11 +4477,10 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     cause: np.nan if count is None else float(count)
                     for cause, count in zip(out.causes, counts)
                 }
-            if len(out.causes) < 2 or survival != "PH":
+            if len(out.causes) < 2:
                 raise ValueError(
                     "A joint model with failure modes ('causes') has two "
-                    "or more and the proportional hazards survival part; "
-                    f"the dict has {out.causes!r} and {survival!r}."
+                    f"or more; the dict has {out.causes!r}."
                 )
             expected = out._names()
             if expected != out.parameter_names:

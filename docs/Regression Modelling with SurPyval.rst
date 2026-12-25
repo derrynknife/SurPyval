@@ -270,11 +270,14 @@ fitter accepts:
 
 - the parametric families (PH, AFT, PO, AH and AL) accept every censoring
   type, and truncation through ``t`` (a two-column ``[tl, tr]`` array);
-- ``CoxPH`` and ``ProportionalOdds`` take observed and right-censored data,
-  with left truncation through a 1-D ``tl``, and refuse left- or
-  interval-censored rows (their likelihoods have no term for them);
-- the Lin-Ying (``AdditiveHazards``), Buckley-James and frailty fitters take
-  observed and right-censored data only, and say so if given anything else.
+- so does ``CoxPH.fit`` (with left- or interval-censored rows, or right
+  truncation ``tr``, by the full likelihood with a non-parametric baseline);
+- the parametric frailty fitters accept every censoring type, with left
+  truncation ``tl``;
+- ``ProportionalOdds`` takes observed and right-censored data, with left
+  truncation ``tl``;
+- the Lin-Ying (``AdditiveHazards``), Buckley-James and ``CoxFrailty`` fitters
+  take observed and right-censored data only, and say so if given anything else.
 
 A row with a missing (``NaN``) or infinite covariate cannot enter any of
 these likelihoods, so every fitter drops it — from the times, flags, counts
@@ -288,8 +291,8 @@ categorical -- gives ``nan`` for that row, in its place.
 A covariate that separates the events from the survivors -- a level of a
 factor with no events, say -- has no finite estimate: the likelihood keeps
 increasing as its coefficient grows. The regressions refuse such data and name
-the covariate (`When There Is No Best Fit`_). Where only the search shows it (the
-additive hazards fits, say) the fit warns "No finite maximum" and returns the
+the covariate (`When There Is No Best Fit`_). Where only the search shows it (a
+``CoxPH`` with right truncation, say) the fit warns "No finite maximum" and returns the
 model where the search stopped, whose value for that coefficient, its standard
 error and its bounds mean nothing. Remove or coarsen the covariate (merge the
 level with another), or fit a penalised model.
@@ -628,10 +631,7 @@ one-sided or two-sided. Its default is the Wald interval of the table, which
 is symmetric about the estimate. With few failures, or a strong effect, the
 likelihood is not: ``method='lr'`` gives the values that the partial
 likelihood-ratio test does not reject, the other coefficients refitted at each
-(Cox 1972; Venzon and Moolgavkar 1988). It is also the one to use when a
-coefficient runs off to infinity (a group with no failure, say): the Wald
-interval is then undefined, while this one has a finite end on one side and is
-infinite on the other. ``method='bootstrap'`` and ``method='bca'`` resample the
+(Cox 1972; Venzon and Moolgavkar 1988). ``method='bootstrap'`` and ``method='bca'`` resample the
 units and refit. ``np.exp`` of the bounds are those on the hazard ratio:
 
 .. jupyter-execute::
@@ -767,10 +767,11 @@ upper bound has come down that far, the interval has no upper end, and it is
 
 The other models with a step baseline have ``cb`` and ``quantile_cb`` too:
 ``AdditiveHazards`` a Wald bound, from Lin and Ying's variance, and
-``ProportionalOdds``, ``BuckleyJames``, ``RankAFT``, ``CoxFrailty``,
-``CoxMixedEffects`` and ``CompetingRisksProportionalHazards`` the case
+``ProportionalOdds``, ``BuckleyJames``, ``RankAFT``, ``CoxFrailty`` and
+``CoxMixedEffects`` the case
 bootstrap alone (``n_boot`` refits from the seed ``random_state``), whole
-groups drawn at a time where there are groups. A bound of a curve's end rests
+groups drawn at a time where there are groups.
+``CompetingRisksProportionalHazards`` has ``cb``, by the same bootstrap. A bound of a curve's end rests
 on the few units that failed first, or that run longest, by any method. Past
 the last observed time these models' bounds are ``nan``.
 
@@ -2549,6 +2550,25 @@ cannot separate the PO description from the PH/AFT one.
 
     assert np.all(np.sign(model.params[2:]) == -np.sign(ph_fit.params[2:]))
 
+The origin of a covariate matters with any baseline but those two. A Weibull
+baseline at :math:`Z = 0` is no Weibull at another :math:`Z`, so on a calendar
+year or a temperature in kelvin the baseline fitted lies at the year 0, or at 0 K,
+far from every life in the data. The likelihood can then have a peak near where
+the search starts that shows next to no effect of the covariate, and a higher one
+far away. SurPyval searches from both; where the higher one cannot be reached in
+floating point the fit is ``"unverified"`` and says to use ``center=True``, which
+has the baseline at the covariate means (``model.center``). That is the better
+model for such a covariate as a rule. The same goes for a PH fit whose baseline
+is not a Weibull, Exponential, Rayleigh, Gompertz or Gumbel.
+
+A PO model with a baseline on the whole line (Normal, Gumbel, Logistic) has the
+same trouble where the rows were seen in a window (``tl=``, ``tr=``): fitted
+without the covariates, where the search starts, such a baseline can lie far below
+every life in the data. Where that search reaches no maximum, SurPyval searches
+from the baseline fitted without the windows. Where it reaches one, and there is
+a higher one that way, the fit stays, and warns of ``"A local maximum"`` with the
+``init=`` of the higher one.
+
 The fading effect is easiest to see on data simulated from a PO model. Below,
 a log-logistic baseline has its survival odds multiplied by :math:`e^{1}` for
 exposed units. The hazard ratio of exposed to unexposed units starts near
@@ -3031,11 +3051,8 @@ likelihood-ratio bounds).
     assert np.isclose(_t['p'].iloc[-1],
                       m_b.robust_p_values(cluster=batch)[-1])
 
-The other families quantify uncertainty their own way: Cox by ``param_cb``
-(Wald, the partial likelihood ratio, or a bootstrap) and the robust sandwich; Lin-Ying through its sandwich ``standard_errors()``; Buckley-James by
-``param_cb`` (a bootstrap); and the frailty model (below) through ``standard_errors()``
-and the bounds of the parametric regressions (``param_cb``, ``cb``,
-``quantile_cb``, ``cs_cb``).
+The bounds of the semi-parametric and the frailty models are in the sections on
+those models.
 
 
 The life of one unit: ``at(Z)`` and ``with_params``
@@ -3526,9 +3543,9 @@ sets (#617), the Wald bound covered 0.880 and the likelihood-ratio bound
 
 With 11 failures on average no bound holds. In 28% of the repetitions the
 failures all fell at stresses that leave the activation energy or the
-voltage exponent without a finite estimate; the fit warns that its
-likelihood has no finite maximum, and the bootstrap bounds from it are
-about that meaningless estimate (and warn so). Over all the repetitions the
+voltage exponent without a finite estimate. Such data are refused now; when
+the study ran the fit warned, and the bootstrap bounds from it were
+about that meaningless estimate. Over all the repetitions the
 Wald bound covered 0.87 (it is near [0, 1] or ``nan`` for those fits) and
 the likelihood-ratio bound 0.85; where the estimate exists, they covered
 0.917 and 0.934. The remedy there is a design with more failures, not
@@ -5297,9 +5314,8 @@ whose rows are intervals rather than units. A model fitted on arrays names
 its covariates by position: ``model.plot_partial_effects(0, [0.5, 1.0])``,
 labelled ``Z[:, 0] = 0.5`` and so on.
 
-**The Cox model** draws its step curves at every fitted time; it has no
-``cb``, so ``plot_bounds=True`` is refused. A stratified fit is refused too
-(draw each stratum with ``sf(x, Z, stratum=...)``):
+**The Cox model** draws its step curves at every fitted time. A stratified fit
+is refused (draw each stratum with ``sf(x, Z, stratum=...)``):
 
 .. jupyter-execute::
 
@@ -5328,8 +5344,8 @@ eight.
 model draw a cause's cumulative incidence, ``event=`` naming the cause (a
 Fine-Gray model's own cause by default). They do not keep the covariates they
 were fitted to, so every other covariate needs a ``reference`` (a formula's
-categorical variable is held at its reference level), and they have no
-``cb``, so no bands:
+categorical variable is held at its reference level). The bands are not drawn
+(``cb`` gives them):
 
 .. jupyter-execute::
 
@@ -5528,7 +5544,8 @@ with ``tl=start``; with no subject ids, ``N`` is then the number of *rows*
 (weighted by ``n``), as in glmnet, so a subject split into ten rows counts
 ten times in the penalty's scale, and the same ``penalizer`` shrinks less
 the more rows the follow-up is split into. For start-stop data use
-``CoxPH.fit_tvc(i, start, stop, c, Z)``, which counts subjects. Like ``CoxPH.fit``, it refuses truncation on the right,
+``CoxPH.fit_tvc(i, start, stop, c, Z)``, which counts subjects. With a penalty it refuses left- and
+interval-censored rows and truncation on the right,
 for which the partial likelihood has no term: the parametric penalised fits
 take every kind of censoring and truncation (left, right or both).
 
@@ -5635,7 +5652,8 @@ has the coefficients but cannot choose the penalty by them.
   model's profile likelihood (the baseline odds maximised out at each
   ``beta``), with its exact gradient and Hessian, so the solver and its
   check are those of the other fits; delayed entry ``tl`` is taken.
-- ``WeibullFrailty.fit(..., penalizer=...)`` (any ``Frailty(dist, family=...)``):
+- ``WeibullFrailty.fit(..., penalizer=...)`` (any ``Frailty(dist)``, with a gamma
+  or a log-normal frailty):
   the marginal likelihood of the shared-frailty model, the frailty
   variance ``theta`` and the baseline not penalised. ``theta = 0``, no
   shared frailty, is the edge of its space; where the objective is

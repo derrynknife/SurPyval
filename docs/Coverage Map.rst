@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,847 of the 6,815 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,849 of the 6,831 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 2001
+     - 2005
      - 577
      - 72
-     - 1352
+     - 1356
    * - Likelihood ratio
-     - 1741
+     - 1745
      - 301
      - 22
-     - 1418
+     - 1422
    * - Exact
      - 60
      - 24
      - 12
      - 24
    * - Bootstrap
-     - 2256
+     - 2260
      - 150
      - 9
-     - 2097
+     - 2101
    * - BCa
-     - 1888
+     - 1892
      - 27
      - 0
-     - 1861
+     - 1865
    * - Credible
      - 143
      - 95
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 8113
+     - 8129
      - 1178
      - 120
-     - 6815
+     - 6831
 
 .. list-table::
    :header-rows: 1
@@ -119,15 +119,15 @@ Totals
      - 3
      - 42
    * - other
-     - 197
+     - 213
      - 8
      - 0
-     - 189
+     - 205
    * - **All**
-     - 8113
+     - 8129
      - 1178
      - 120
-     - 6815
+     - 6831
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -2310,28 +2310,28 @@ Other
      -
      - 0 of 1
      -
-   * - ``JointModel`` (12)
+   * - ``JointModel`` (13)
      - ``cb``: ff, sf
-     - 0 of 12
-     - 0 of 12
-     - 0 of 12
-     - 0 of 12
+     - 0 of 13
+     - 0 of 13
+     - 0 of 13
+     - 0 of 13
      -
      -
    * -
      - ``param_cb``
-     - 5 of 12
-     - 0 of 12
-     - 0 of 12
-     - 0 of 12
+     - 5 of 13
+     - 0 of 13
+     - 0 of 13
+     - 0 of 13
      -
      -
    * -
      - ``quantile_cb``: qf
-     - 1 of 12
-     - 0 of 12
-     - 0 of 12
-     - 0 of 12
+     - 1 of 13
+     - 0 of 13
+     - 0 of 13
+     - 0 of 13
      -
      -
 

@@ -115,6 +115,7 @@ from ..proportional_hazards._cox_bootstrap import (
     curve_draws,
     on_scale,
 )
+from ..proportional_hazards._curve_variance import survival_bounds
 from ..regression_data import (
     NoLikelihoodMixin,
     check_covariate_width,
@@ -131,6 +132,11 @@ BASELINE = "baseline"
 _BOUNDS = ("two-sided", "lower", "upper")
 _ON = ("sf", "R", "ff", "F", "Hf")
 _ON_ALIASES = {"R": "sf", "F": "ff"}
+
+
+#: How far below its running maximum, relative to it (or to 1, if larger), an
+#: estimated cumulative hazard has to be to have fallen.
+_LEVEL = 1e-10
 
 
 def _validate(
@@ -857,7 +863,10 @@ class AalenAdditiveModel(
         b = self._smoothed(x, bandwidth, self._curves()[0])
         rate = np.sum(np.where(np.isnan(b), 0.0, b) * rows, axis=1)
         with np.errstate(invalid="ignore"):
-            rate = np.where((rate < 0) | (H < H_star), 0.0, rate)
+            # (an estimate that stays level is below its maximum by its last
+            # digit half the time, and is not held)
+            held = H_star - H > _LEVEL * np.maximum(H_star, 1.0)
+            rate = np.where((rate < 0) | held, 0.0, rate)
         rate = np.where((x > self.x[-1]) | (x <= 0), 0.0, rate)
         rate = np.where(self._beyond(x), np.nan, rate)
         return np.where(np.isnan(H_star), np.nan, rate)
@@ -959,8 +968,10 @@ class AalenAdditiveModel(
         covariance of ``B`` (the robust covariance for a fit with weights
         ``w``); the bound is a Wald bound on ``log H`` about
         the predicted ``Hf``, so that ``H`` stays positive and ``sf`` in
-        ``(0, 1]``, and ``sf`` and ``ff`` are taken from it. Where the
-        predicted ``Hf`` is 0 (before the first event) both bounds are 0.
+        ``(0, 1]``, and ``sf`` and ``ff`` are taken from it. Before the first
+        event both bounds are 0. Where the estimate has not risen above 0
+        since, its logarithm has no bound, and that of ``Hf`` is from 0 to
+        ``z`` standard errors.
 
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         instead (Efron 1981; Efron and Tibshirani 1993, ch. 13; for this
@@ -1029,17 +1040,13 @@ class AalenAdditiveModel(
         if t.size != x_arr.size:
             shape = t.shape
         se = self._H_se(t, rows)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = np.where(H_star > 0, se / H_star, 0.0)
-        if bound == "two-sided":
-            z = norm.isf(alpha_ci / 2)
-            lo, hi = H_star * np.exp(-z * ratio), H_star * np.exp(z * ratio)
-        else:
+        z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
+        lo, hi = survival_bounds(H_star, se, z, "log-log")
+        if bound != "two-sided":
             # The side of H that gives the side asked for: sf falls as H
             # rises, so a lower bound on sf is an upper bound on H.
-            z = norm.isf(alpha_ci)
             up = (bound == "upper") != (on == "sf")
-            lo = hi = H_star * np.exp((z if up else -z) * ratio)
+            lo = hi = hi if up else lo
         out = _from_H(lo, hi, on, bound)
         if bound == "two-sided":
             return out.reshape(shape + (2,))
@@ -1579,7 +1586,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     total = float(n.sum())
     Zc = Z - (n @ Z) / total
     gram = (n[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 @refuses_fit_bayes(
@@ -1675,7 +1682,9 @@ class AalenAdditive_(FitterRepr):
             martingale residuals, R's ``timereg::aalen(..., weights = w,
             robust = 1)``), which does not depend on the weights' scale.
             :meth:`~AalenAdditiveModel.constant_effects_test` refuses a
-            weighted fit. Defaults to no weights.
+            weighted fit. The hazards have no digits left where weights of
+            units at risk together are 1e18 or more apart. Defaults to no
+            weights.
 
         Returns
         -------

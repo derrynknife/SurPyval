@@ -914,8 +914,7 @@ models. It does not produce a likelihood, so the likelihood-based inference
 fit. The HPP has no MSE option: its maximum-likelihood estimate is already
 the simple ratio of events to exposure. For the
 renewal models the complication is that the MCF has no closed form, so an MSE
-fit would need a Monte Carlo simulation for each set of parameters. This can
-get quite time consuming and expensive; SurPyval fits the renewal models by
+fit would have to calculate it numerically at each set of parameters. SurPyval fits the renewal models by
 maximum likelihood only.
 
 Maximum Likelihood Estimation also provides an excellent way to estimate

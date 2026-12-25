@@ -912,6 +912,8 @@ class DistributionalFitter(
                 one_sided=(),
                 baseline=baseline,
             )
+            if verdict.no_maximum:
+                verdict = _unless_climbed(fun, verdict, floor)
             if verdict.maximum in PASSED_CHECKS:
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
@@ -1831,7 +1833,7 @@ def _alias(
         constant = constant_columns(Zf)
         Zc = Zf - covariate_center(Zf, n)
         gram = Zc.T @ (n[:, None] * Zc)
-        out += free[aliased_columns(gram, Z.shape[0], constant)].tolist()
+        out += free[aliased_columns(gram, Zf, constant)].tolist()
     if out:
         warn_aliased(
             sorted({int(column_of[j]) for j in out}),
@@ -2112,11 +2114,16 @@ def _refuse_or_tie(
 
 
 def _profile_walk(
-    fun: Any, x: npt.NDArray, e: npt.NDArray, size: npt.NDArray
-) -> list[float]:
+    fun: Any,
+    x: npt.NDArray,
+    e: npt.NDArray,
+    size: npt.NDArray,
+    steps: tuple[float, ...] = _STEPS,
+) -> list[tuple[float, npt.NDArray]]:
     """The profile of ``fun`` along the direction ``e`` from ``x``: at each
     step, the minimum over the other directions (from the last step's
-    answer), so the walk follows a curved valley rather than leaving it."""
+    answer), so the walk follows a curved valley rather than leaving it, and
+    the point it is at."""
     from autograd import grad as _grad
     from scipy.optimize import minimize
 
@@ -2125,8 +2132,8 @@ def _profile_walk(
     basis = np.linalg.svd((unit / size).reshape(1, -1))[2][1:].T
     other = basis * size[:, None]
     y = np.zeros(other.shape[1])
-    out: list[float] = []
-    for s in _STEPS:
+    out: list[tuple[float, npt.NDArray]] = []
+    for s in steps:
         base = x + s * unit
 
         def g(v: Any, base: Any = base) -> Any:
@@ -2140,8 +2147,93 @@ def _profile_walk(
             # Off the end of what can be evaluated: the walk so far
             return out
         y = res.x
-        out.append(float(res.fun))
+        out.append((float(res.fun), base + other @ y))
     return out
+
+
+#: The most steps of the climb from where a search stopped, and what is left
+#: to gain where it has arrived.
+_CLIMB = 200
+_ARRIVED = 1e-9
+#: The least fall of the log-likelihood one standard error from a maximum
+#: (0.5 where it is a parabola, 0.05 beside a long flat side; towards a
+#: limit there is none).
+_FALLS = 0.01
+
+
+def _unless_climbed(fun: Any, verdict: Any, floor: Any) -> Any:
+    """``verdict``, that the likelihood has no finite maximum, unless a climb
+    from where the search stopped arrives at one.
+
+    The checks behind it (``runaways_in_units``) follow Newton's method along
+    one parameter at a time from there. On a steep slope well short of the
+    maximum that does not converge either: with a row of 1,700 units beside
+    rows of one, the likelihood of an ordinary distributional fit has a ridge
+    so narrow that the search stopped on its side, 32 below the top. So the
+    climb goes on, by Newton's method in every parameter together, each
+    direction of negative curvature turned round. It has arrived where nothing
+    is left to gain and, one standard error from there either way along every
+    axis of the curvature, the log-likelihood has fallen, the other directions
+    at their best: a likelihood that rises towards a limit does not fall on
+    that side. (It does along the straight line, where the ridge to the limit
+    curves away from it: the standard error there is thousands of units.)"""
+    if verdict.derivatives is None:
+        return verdict
+    x = np.asarray(verdict.res.x, dtype=float)
+    now, derivatives = float(verdict.res.fun), verdict.derivatives
+    with np.errstate(all="ignore"):
+        for _ in range(_CLIMB):
+            H, g = derivatives
+            size = np.sqrt(np.abs(np.diag(H)))
+            size = np.where(
+                size > 0, 1.0 / size, np.broadcast_to(floor, x.shape)
+            )
+            Hu = H * np.outer(size, size)
+            if not (np.all(np.isfinite(Hu)) and np.all(np.isfinite(g))):
+                return verdict
+            bend, ways = np.linalg.eigh(0.5 * (Hu + Hu.T))
+            bent = np.maximum(np.abs(bend), 1e-14 * np.max(np.abs(bend)))
+            along = ways.T @ (g * size)
+            step = -size * (ways @ (along / bent))
+            gain = float(np.sum(along**2 / bent))
+            if gain < max(_ARRIVED, 64 * onp.finfo(float).eps * abs(now)):
+                break
+            share, there = 1.0, float(fun(x + step))
+            while not there < now - 1e-4 * share * gain and share > 1e-10:
+                share *= 0.5
+                there = float(fun(x + share * step))
+            if not there < now:
+                # (nothing left that rounding does not hide)
+                if gain < _FALLS:
+                    break
+                return verdict
+            x, now = x + share * step, there
+            found = search_derivatives(fun, x)
+            if found is None:
+                return verdict
+            derivatives = found
+        else:
+            return verdict
+        if not bend[0] > 0:
+            return verdict
+        for k in range(x.size):
+            away, error = size * ways[:, k], 1.0 / float(np.sqrt(bend[k]))
+            if not min(fun(x + error * away), fun(x - error * away)) > (
+                now + _FALLS
+            ):
+                return verdict
+            # (in steps that double, from one unit or less, to stay with it)
+            halvings = range(max(1, int(np.ceil(np.log2(error)))), -1, -1)
+            steps = tuple(error * 0.5**h for h in halvings)
+            for sign in (1.0, -1.0):
+                walked = _profile_walk(fun, x, sign * away, size, steps)
+                if len(walked) < len(steps) or not (
+                    walked[-1][0] > now + _FALLS
+                ):
+                    return verdict
+    res = copy.copy(verdict.res)
+    res.x, res.fun, res.success = x, now, True
+    return SearchVerdict(res, reached(True), derivatives, [])
 
 
 def _joint_run_off(
@@ -2150,6 +2242,7 @@ def _joint_run_off(
     floor: Any,
     coefs: list[tuple[int, int]],
     baseline: list[tuple[int, str]],
+    tries: int = 5,
 ) -> Any:
     """A verified answer that is not a maximum: the likelihood still rises,
     towards a limit, along a direction of several parameters at once.
@@ -2160,10 +2253,15 @@ def _joint_run_off(
     of the supremum, its gradient zero to rounding, and the shared checks,
     which follow one parameter's profile at a time, call it a maximum.
     Each direction of near-zero curvature has its profile walked out both
-    ways; where the likelihood along one never falls below the answer's
-    and is higher at the end, every parameter with a share of the
-    direction is named as running off. (At a maximum the profile falls
-    away on both sides, however flat.)"""
+    ways; where the likelihood along one never falls and is higher at the
+    end, every parameter with a share of the direction is named as running
+    off. (At a maximum the profile falls away on both sides, however flat.)
+
+    A profile that rises and falls again has gone over a higher peak than
+    the answer's. So the search first goes on from the highest point seen
+    (``tries`` times at most), and what it arrives at is the answer. Where it
+    does not arrive and nothing runs off, an answer known to be lower than
+    another is ``"unverified"``."""
     if verdict.derivatives is None:
         return verdict
     H, _ = verdict.derivatives
@@ -2178,6 +2276,7 @@ def _joint_run_off(
     f0 = float(verdict.res.fun)
     tol = 64 * np.finfo(float).eps * max(1.0, abs(f0))
     running: set = set()
+    higher: tuple[float, Any] = (f0 - max(tol, PROVEN_WITHIN), None)
     flat = [V[:, k] for k in np.flatnonzero(w <= _FLAT * top)]
     # The flat directions, and each parameter with a share of one alone
     # (the valley a run-off follows can curve away from both)
@@ -2188,19 +2287,37 @@ def _joint_run_off(
     ]
     for direction, share in candidates:
         for sign in (1.0, -1.0):
-            values = _profile_walk(fun, x, sign * direction * size, size)
+            walked = _profile_walk(fun, x, sign * direction * size, size)
+            higher = min([higher, *walked], key=lambda step: step[0])
             # The walk until it first rises (far out, the inner search can
-            # lose the valley): eight units out at least, never above the
-            # answer, and higher in likelihood at its end
+            # lose the valley): eight units out at least, never less likely
+            # than the step before, and more likely than the answer at its end
             kept: list = []
-            for v in values:
-                if v > f0 + tol:
+            for v, _ in walked:
+                if v > (kept[-1] if kept else f0) + tol:
                     break
                 kept.append(v)
             if len(kept) >= _MIN_STEPS and kept[-1] < f0 - tol:
                 running |= set(np.flatnonzero(share).tolist())
-    if not running:
-        return verdict
+    if higher[1] is None:
+        if not running:
+            return verdict
+    else:
+        res = copy.copy(verdict.res)
+        res.fun, res.x = higher
+        there = _unless_climbed(
+            fun,
+            SearchVerdict(
+                res, "unverified", search_derivatives(fun, res.x), []
+            ),
+            floor,
+        )
+        if there.maximum in PASSED_CHECKS and tries:
+            return _joint_run_off(
+                fun, there, floor, coefs, baseline, tries - 1
+            )
+        if there.maximum in PASSED_CHECKS or not running:
+            return there
     numbers = [j for pos, j in coefs if pos in running]
     names = tuple(name for pos, name in baseline if pos in running)
     return SearchVerdict(

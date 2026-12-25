@@ -3412,7 +3412,8 @@ def _joint():
     to all items (``[spline]``); or the marker's value speeds up the
     item's ageing (``WeibullJointAFT``); or the items fail by one of two
     failure modes, each with a baseline, a coefficient and an effect of
-    its own (``[causes]``: the fit of data with event types ``e``)."""
+    its own (``[causes]``: the fit of data with event types ``e``), the
+    accelerated ones each ageing the item at a rate of its own."""
     fitters = {
         "WeibullJointPH": sp.WeibullJointPH,
         "WeibullJointAFT": sp.WeibullJointAFT,
@@ -3436,6 +3437,7 @@ def _joint():
             varying=("level", "rate"),
         ),
         "WeibullJointPH[causes]": sp.WeibullJointPH,
+        "WeibullJointAFT[causes]": sp.WeibullJointAFT,
     }
     out = []
     for name, fitter in fitters.items():
@@ -4977,7 +4979,7 @@ def _bayes_panel():
     def data(with_Z=False):
         return {**panel_data(with_Z), "prior_time": 1.0}
 
-    def options(d):
+    def priors(d):
         unit = float(np.asarray(d["prior_time"]))
         effect = {}
         z = np.ravel(np.asarray(d.get("Z", []), dtype=float))
@@ -4989,15 +4991,16 @@ def _bayes_panel():
             name = str(getattr(d["Z"], "columns", ["z0"])[0])
             most = 1.0 / float(np.ptp(z))
             effect = {name: sp.prior.between(-most, most)}
+        # (fourteen units: priors that say something, without which the
+        # posterior is too skewed and the fit is refused)
         return {
-            **{k: d[k] for k in ("transitions", "censored", "exact_entry")},
-            # (fourteen units: priors that say something, without which
-            # the posterior is too skewed and the fit is refused)
-            "priors": {
-                "failure_rate": sp.prior.between(0.1 / unit, 1.0 / unit),
-                **effect,
-            },
+            "failure_rate": sp.prior.between(0.1 / unit, 1.0 / unit),
+            **effect,
         }
+
+    def options(d):
+        held = ("transitions", "censored", "exact_entry")
+        return {**{k: d[k] for k in held}, "priors": priors(d)}
 
     def frame(d):
         df = pd.DataFrame({"x": d["x"], "s": d["s"], "i": d["i"]})
@@ -5029,7 +5032,7 @@ def _bayes_panel():
             interface=STATES,
             data=data,
             fit=lambda d: ms.ParametricPanelMultiState.fit_bayes(
-                d["x"], d["s"], d["i"], dist=sp.Exponential, **options(d)
+                **_data_only(d), dist=sp.Exponential, priors=priors(d)
             ),
             rows=("x", "s", "i"),
             paths={
@@ -5053,12 +5056,7 @@ def _bayes_panel():
             interface=STATES_REGRESSION,
             data=functools.partial(data, True),
             fit=lambda d: ms.ParametricPanelMultiStateRegression.fit_bayes(
-                d["x"],
-                d["Z"],
-                d["s"],
-                d["i"],
-                model=sp.ExponentialPH,
-                **options(d),
+                **_data_only(d), model=sp.ExponentialPH, priors=priors(d)
             ),
             Z=Z_MS[: X_PANEL.size],
             z_style="single",
@@ -5112,9 +5110,7 @@ def _bayes_degradation():
             model_class=path,
             interface=UNIVARIATE,
             data=path_data,
-            fit=lambda d: fitter.fit_bayes(
-                d["x"], d["y"], d["i"], threshold=150.0
-            ),
+            fit=lambda d: fitter.fit_bayes(**d, threshold=150.0),
             functions=("sf", "ff", "qf"),
             x=X_PATH,
             rows=("x", "y", "i"),
@@ -5140,7 +5136,7 @@ def _bayes_software():
 
     def case(name, fitter, model, data, functions, priors, why):
         def fit(d):
-            return fitter.fit_bayes(d["x"], d["c"], priors=priors)
+            return fitter.fit_bayes(**d, priors=priors)
 
         def from_df(d):
             return fitter.fit_bayes_from_df(

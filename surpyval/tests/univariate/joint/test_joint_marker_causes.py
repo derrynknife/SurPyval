@@ -508,14 +508,6 @@ def test_compare_links_of_one_marker_takes_modes():
     assert "seal: temperature.marker_effect" in slope.parameter_names
 
 
-def test_what_the_fit_of_modes_cannot_take_is_refused():
-    from surpyval import JointAFT
-
-    data = _data(60, seed=5)
-    with pytest.raises(ValueError, match="JointAFT.*JointPH"):
-        JointAFT(Weibull, PATHS).fit(**data)
-
-
 def test_two_stages_fit_each_mode_by_itself():
     # the second stage of a mode is that of the model without modes to the
     # same items, the other mode's failures as items still running

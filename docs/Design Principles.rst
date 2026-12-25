@@ -320,8 +320,8 @@ Estimation
     maximum"``, or
     ``"local maximum"`` for an additive hazards fit, an offset fit, a
     mixture or a change point at an estimated time on a likelihood with no
-    highest point and for an ``ExpoWeibull`` that a limit of its family
-    fits better than), warns
+    highest point and for a distribution, an ``ExpoWeibull`` say, that a
+    limit of its family fits better than), warns
     exactly when it did not reach a maximum, its fixture's fit, its
     starved fit and its time-varying-covariate fit alike; and a fit that
     says it is at a maximum passes an independent check at the reported parameters (the
@@ -347,9 +347,15 @@ Estimation
     log-likelihood, ``h`` the curvature per observation in the same
     scaled units, so a point that passes is within ``n * gtol^2 /
     (2h)``: of order ``n * 1e-8`` where ``h`` is of order one, more for
-    a weakly identified parameter. That is all that passing the checks
-    says, to that tolerance and not to the last digit of the parameters
-    (#1702), and on its own it is called ``"not proven"``.
+    a weakly identified parameter. A parametric regression is held to a
+    figure in log-likelihood as well, the same for any number of rows: Newton's
+    method takes its answer on to the maximum, and it passes only where what
+    that method says is left to gain is at most 1e-6, or the rounding of the
+    log-likelihood where that is more, as it is from tens of millions of rows
+    (``gain_tol``, ``univariate/regression/_fit_skeleton.py``; *checked* by
+    ``univariate/regression/test_one_figure.py``). That is all that passing
+    the checks says, to that tolerance and not to the last digit of the
+    parameters (#1702), and on its own it is called ``"not proven"``.
 
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the

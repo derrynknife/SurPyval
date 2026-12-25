@@ -551,7 +551,7 @@ When proportional hazards fails for a *nuisance* covariate — a study site, a b
 
     \ell(\beta) = \sum_{g} \ell_g(\beta),
 
-each :math:`\ell_g` being the ordinary partial likelihood of stratum :math:`g` alone. There is one Breslow baseline per stratum, so a prediction must say which stratum it is for. The price is that the stratifying variable gets no coefficient — you learn nothing about its effect, which is the point when it is a nuisance and a loss when it is not. The residual diagnostics and robust variance above assume a single baseline, so they are not available on a stratified fit.
+each :math:`\ell_g` being the ordinary partial likelihood of stratum :math:`g` alone. There is one Breslow baseline per stratum, so a prediction must say which stratum it is for. The price is that the stratifying variable gets no coefficient — you learn nothing about its effect, which is the point when it is a nuisance and a loss when it is not. ``diagnose()`` and ``summary(robust=True)`` take a stratified fit too.
 
 Time-varying covariates
 -----------------------

@@ -275,3 +275,66 @@ def test_a_bent_splines_mean_from_an_age_just_above_0():
     assert model.next_failure_mean(age=[age])[0] == pytest.approx(
         expected, rel=1e-9
     )
+
+
+def test_a_splines_upper_lr_bound_reaches_a_point_of_its_region():
+    # One system, 8 rows. The region holds slopes past the last knot near
+    # 0.021, where the mean is 1e24 times the estimate: the upper bound was
+    # nan (the search failed from every start). ``inside`` is a point of the
+    # region, found by a search of its own, so the bound is no less than the
+    # mean there
+    x = [3.6392, 8.7233, 16.726, 20.6446, 23.9666, 27.0804, 46.7278, 51.3371]
+    model = SplineNHPP(knots=2).fit(x=x, i=[0] * 8, c=[0] * 7 + [1])
+    inside = [-2.4994413, 1.2401015, -1.666411, 2.3977301]
+    deviance = 2.0 * (
+        model._neg_ll(np.array(inside)) - model._neg_ll(model._mle)
+    )
+    assert deviance < 3.8414
+    there = model.dist.from_params(inside).next_failure_mean(age=[x[-1]])[0]
+    assert there > 1e25
+    lower, upper = model.next_failure_mean_cb(age=[x[-1]], method="lr")[0]
+    assert there <= upper < 10.0 * there
+    assert lower == pytest.approx(3.93156, rel=1e-4)
+
+
+def test_a_splines_lr_bound_past_every_double_is_inf():
+    # The region holds splines that flatten so far past the last knot that
+    # the mean is beyond the largest double; and its lower end is a time, not
+    # the 0 that a search on exp(-estimate / mean) underflows to
+    x = [0.38, 0.85, 2.02, 116.56]
+    model = SplineNHPP(knots=1).fit(x=x, i=[0] * 4, c=[0] * 3 + [1])
+    lower, upper = model.next_failure_mean_cb(age=[x[-1]], method="lr")[0]
+    assert upper == np.inf
+    assert lower == pytest.approx(136.22, rel=1e-3)
+
+
+def test_a_splines_mean_on_a_long_record_that_levels_off():
+    # 1,100 failures that all but stop, so the count at the last knot is
+    # large and its slope small: count ** (1 / slope) passes the largest
+    # double, and the mean was inf. 4.18435 by a 60-digit quadrature
+    n, late = 1100, 40
+    early = -np.log1p(-(np.arange(n) + 0.5) / n)
+    x = np.sort(np.r_[early, np.geomspace(6.0, 29.0, late)])
+    x = np.r_[x[x < 30.0], 30.0]
+    c = np.r_[np.zeros(len(x) - 1), 1]
+    model = SplineNHPP(knots=1).fit(x, c=c)
+    assert model.next_failure_mean(age=[30.0])[0] == pytest.approx(
+        4.18434979, rel=1e-6
+    )
+    lower, upper = model.next_failure_mean_cb(age=[30.0], method="lr")[0]
+    assert lower == pytest.approx(2.20810940, rel=1e-4)
+    assert upper == pytest.approx(11.35704703, rel=1e-4)
+
+
+@pytest.mark.parametrize("count", [1e2, 1e3, 1.1e3, 1e4, 1e6])
+def test_a_splines_tail_against_mpmath(count):
+    # Past the last knot Lambda(t) = count t^slope (from t = 1), and the
+    # tail's integral of exp(-(Lambda(t) - count)) is
+    # e^count count^(-1 / slope) Gamma(1 / slope, count) / slope
+    dist = SplineNHPP(knots=np.log([0.1, 1.0]))
+    for slope in [1e-3, 0.0054, 0.01, 0.05, 0.3, 1.0, 5.0]:
+        with mp.workdps(60):
+            s, u = 1 / mp.mpf(slope), mp.mpf(count)
+            exact = u + mp.log(mp.gammainc(s, u)) - s * mp.log(u) + mp.log(s)
+        got = dist._log_tail(1.0, count, [float(np.log(count)), slope])
+        assert got == pytest.approx(float(exact), abs=1e-9), slope

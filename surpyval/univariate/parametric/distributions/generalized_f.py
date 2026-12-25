@@ -773,6 +773,21 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
                 out += laplace_regions(data, law, inside, member)
         return out
 
+    def _lr_endless(
+        self, neg_ll: Any, most: float, params: Any, data: Any
+    ) -> tuple[int, ...]:
+        """Q, where the likelihood-ratio region of the members whose negative
+        log-likelihood is ``most`` or less has every value of it.
+
+        As P runs to infinity with Q held, whatever it is, the family tends
+        to the symmetric Laplace law of the log of the time (``_shapes``: the
+        two are then as good as equal). With that law in the region no Q is
+        out of it. The searches stopped at a Q of -2.4 on 17 lives, where the
+        law's deviance is 2.64 for 3.84."""
+        found = self._ridge_limits(neg_ll, params, data)
+        inside = found is not None and found["symmetric"][0] < most
+        return (2,) if inside else ()
+
     @staticmethod
     def _log_df_gradient(
         x: npt.NDArray, mu: float, sigma: float, Q: float, P: float
@@ -1148,10 +1163,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
             v = z + mpmath.log(s1) - mpmath.log(s2)
             # s1 v - (s1 + s2) log(1 + e^v), which is -s2 v at a huge v
-            if v > 0 and mp_beyond(v):
-                powers = -s2 * v
+            if mp_beyond(v):
+                powers = -s2 * v if v > 0 else s1 * v
             else:
-                powers = s1 * v - (s1 + s2) * mpmath.log1p(mp_exp(v))
+                powers = s1 * v - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
             value = (
                 mpmath.log(delta)
                 - mpmath.log(sigma)
