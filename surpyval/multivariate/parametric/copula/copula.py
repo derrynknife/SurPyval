@@ -111,6 +111,14 @@ def _log_density_of(margin: Any, x: Any) -> npt.NDArray:
     return out
 
 
+def _at_rows(params: Any, rows: npt.NDArray) -> Any:
+    """``params`` for some of the rows: itself, but for a parameter with a
+    value for each row (``RowTheta``), which is taken at ``rows``."""
+    if not any(onp.ndim(p) for p in params):
+        return params
+    return [p[rows] if onp.ndim(p) else p for p in params]
+
+
 def _describe(margin: Any) -> str:
     """A margin as the user wrote it: ``the string 'Weibull'``, ``the
     Weibull fitter``, ``a Parametric model``, ..."""
@@ -613,7 +621,29 @@ class Copula:
         (:meth:`_tail_is_known`)."""
         from surpyval.multivariate.parametric.copula._scores import log_factor
 
-        return log_factor(self, a, b, ends0, ends1, params)
+        if not any(onp.ndim(p) for p in params):
+            return log_factor(self, a, b, ends0, ends1, params)
+        # (a parameter for each row, ``RowTheta``: the forms in logs take one
+        # number, and the rows that need them are few)
+        out = onp.full(onp.shape(ends0[0]), onp.nan)
+        values = onp.column_stack(
+            [onp.broadcast_to(p, out.shape) for p in params]
+        )
+        each, of = onp.unique(values, axis=0, return_inverse=True)
+        for i, value in enumerate(each):
+            rows = onp.ravel(of) == i
+            logs = log_factor(
+                self,
+                a,
+                b,
+                tuple(e[rows] for e in ends0),
+                tuple(e[rows] for e in ends1),
+                value,
+            )
+            if logs is None:
+                return None
+            out[rows] = logs
+        return out
 
     def _operator_likelihood(
         self, a: int, b: int, d0: Any, d1: Any, mask: Any, params: Any
@@ -658,7 +688,10 @@ class Copula:
                         tuple(d[k][mask][lost] for k in ("u", "ulo", "uhi"))
                         for d in (d0, d1)
                     ]
-                    logs = self._log_factor(a, b, ends[0], ends[1], params)
+                    at = onp.flatnonzero(mask)[lost]
+                    logs = self._log_factor(
+                        a, b, ends[0], ends[1], _at_rows(params, at)
+                    )
                     found = onp.zeros(int(lost.sum()), dtype=bool)
                     if logs is not None:
                         found = onp.isfinite(logs)
@@ -673,7 +706,7 @@ class Copula:
                             )
                         L = onp.broadcast_to(L, mask[mask].shape)[lost]
                         gone = ~(found | (L > max(least, _LOG_FLOOR)))
-                        known[onp.flatnonzero(mask)[lost][gone]] = False
+                        known[at[gone]] = False
                 if a == 0:
                     logL = logL + d0["logf"][mask]
                 if b == 0:

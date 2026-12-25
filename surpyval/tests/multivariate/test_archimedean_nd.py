@@ -607,9 +607,14 @@ def test_negative_dependence_ends_at_independence():
 
 def test_perfect_dependence():
     x = np.sort(sp.Weibull.random(30, 10, 2, random_state=0))
-    comonotone = np.column_stack([x, 2 * x, x + 3])
+    comonotone = np.column_stack([x, 2 * x, x**1.5])
     with pytest.warns(UserWarning, match="No finite maximum.*every pair"):
         Clayton.fit(comonotone, margins=[sp.Weibull] * 3)
+    # Weibull margins do not map x onto x + 3: a maximum, set by how nearly
+    comonotone[:, 2] = x + 3
+    with pytest.warns(UserWarning, match="in the same order in every one"):
+        model = Clayton.fit(comonotone, margins=[sp.Weibull] * 3)
+    assert model.maximum == "not proven"
     # one such pair of three has a maximum: one theta serves them all
     X = Clayton.from_params([2.0], MARGINS).random(100, random_state=7)
     X[:, 1] = 2 * X[:, 0]

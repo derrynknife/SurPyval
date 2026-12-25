@@ -16,6 +16,7 @@ References, none of which uses the estimate's own algorithms:
 import itertools
 import json
 import warnings
+from fractions import Fraction
 
 import numpy as np
 import pandas as pd
@@ -556,7 +557,8 @@ def test_saved_and_read_back():
     np.testing.assert_array_equal(again.sf(q), model.sf(q))
     np.testing.assert_allclose(again.sf_range(q), model.sf_range(q))
     np.testing.assert_array_equal(again.identified, model.identified)
-    assert again.maximum == model.maximum and again.gap == model.gap
+    assert again.maximum == model.maximum == "verified"
+    assert again.gap == model.gap and again.maximum_gap == model.maximum_gap
     np.testing.assert_array_equal(
         again.cb(q[:2], n_boot=5, random_state=1),
         model.cb(q[:2], n_boot=5, random_state=1),
@@ -568,3 +570,58 @@ def test_plot():
     lower, upper = _pairs()
     ax = _fit(lower, upper).plot()
     assert ax.get_title() == "Joint survival (Bivariate Turnbull)"
+
+
+# -- the proof of the maximum ------------------------------------------------
+def _exact_excess(model, lower, upper, n):
+    """The certificate in exact arithmetic, over every point where the rows'
+    ends could put any mass (not the fit's own rectangles)."""
+    A = np.array(
+        [[i in s for s in _brute(lower, upper)] for i in range(len(lower))]
+    )
+    mass = [Fraction(float(p)) for p in model.mass]
+    middle = [
+        tuple(
+            b if np.isfinite(b) else (a + 1 if np.isfinite(a) else 0.0)
+            for a, b in rectangle
+        )
+        for rectangle in model.rectangles.tolist()
+    ]
+    held = _holds(lower, upper, np.array(middle))
+    u = [
+        sum((p for p, h in zip(mass, row) if h), Fraction(0)) / sum(mass)
+        for row in held
+    ]
+    slopes = [
+        sum(Fraction(int(n[i])) / u[i] for i in np.flatnonzero(column))
+        for column in A.T
+    ]
+    return max(slopes) - int(n.sum())
+
+
+@pytest.mark.parametrize("most", [3, 1000, 100000])
+@pytest.mark.parametrize("seed", range(8))
+def test_the_gap_covers_the_exact_one(seed, most):
+    rng = np.random.default_rng(7100 + seed)
+    N = int(rng.integers(3, 14))
+    lower, upper = _random(rng, N, 6)
+    n = rng.integers(1, most, N)
+    model = _fit(lower, upper, n)
+    assert model.maximum == "verified"
+    assert model.gap <= model.maximum_gap <= 1e-6
+    assert _exact_excess(model, lower, upper, n) <= model.maximum_gap
+
+
+def test_too_many_units_are_not_said_to_be_proven():
+    """The rounding of the certificate grows with the number of units: past
+    some 10 million it is above the 0.000001 that is promised."""
+    lower = np.array([[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]])
+    upper = np.array([[2.0, 2.0], [3.0, 3.0], [4.0, 1.0]])
+    model = _fit(lower, upper, np.full(3, 10**9))
+    assert model.maximum == "not proven" and model.maximum_gap is None
+
+
+def test_a_search_out_of_steps_is_not_proven():
+    lower, upper = _random(np.random.default_rng(3), 12, 6)
+    model = _fit(lower, upper, max_iter=1)
+    assert model.maximum == "unverified" and model.maximum_gap is None

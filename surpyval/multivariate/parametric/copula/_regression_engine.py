@@ -23,6 +23,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval.univariate.parametric.fitters import verify_or_polish
+from surpyval.univariate.regression._likelihood import log_window
 from surpyval.utils.linalg import numerical_gradient, numerical_hessian
 
 from ._inference import ParameterLayout
@@ -34,7 +35,7 @@ from .archimedean import (
     JoeCopula,
     RowTheta,
 )
-from .copula import _LOG_FLOOR, _U_CLIP, Copula
+from .copula import _U_CLIP, Copula
 
 #: The families whose formulas take a parameter for each row at once
 #: (``RowTheta``); any other is evaluated once per distinct value.
@@ -152,7 +153,8 @@ class SeriesAt:
 
     def row_log_likelihoods(self, dimension: tuple) -> npt.NDArray:
         """Each row's log-likelihood under this margin alone, as the
-        univariate regression has it."""
+        univariate regression has it (``_inference.margin_rows`` asks for
+        it): a window far out in either tail from the logs of its ends."""
         x, c, xl, xr, tl, tr = dimension
         c = onp.asarray(c, dtype=int)
         out = onp.zeros(c.shape)
@@ -161,19 +163,38 @@ class SeriesAt:
             if rows.any():
                 out[rows] = self._on(name, x, rows)
         rows = c == 2
-        with onp.errstate(divide="ignore", invalid="ignore"):
+        if rows.any():
+            out[rows] = self._log_window(xl, xr, rows)
+        starts, stops = onp.isfinite(tl), onp.isfinite(tr)
+        for rows, name, at in (
+            (starts & ~stops, "log_sf", tl),
+            (stops & ~starts, "log_ff", tr),
+        ):
             if rows.any():
-                mass = self._on("ff", xr, rows) - self._on("ff", xl, rows)
-                out[rows] = onp.log(onp.maximum(mass, _LOG_FLOOR))
-            left = onp.isfinite(tl) & ~onp.isfinite(tr)
-            both = onp.isfinite(tr)
-            if left.any():
-                out[left] -= self._on("log_sf", tl, left)
-            if both.any():
-                hi = self._ff_where_finite(tr, 1.0)[both]
-                lo = self._ff_where_finite(tl, 0.0)[both]
-                out[both] -= onp.log(onp.maximum(hi - lo, _LOG_FLOOR))
+                out[rows] -= self._on(name, at, rows)
+        both = starts & stops
+        if both.any():
+            out[both] -= self._log_window(tl, tr, both)
         return out
+
+    def _log_window(
+        self, low: Any, high: Any, rows: npt.NDArray
+    ) -> npt.NDArray:
+        """The log probability of the windows ``(low, high]`` of ``rows``
+        (a mask)."""
+        at = onp.flatnonzero(rows)
+        Z = self.series.Z
+
+        def named(name: str) -> Any:
+            return lambda x, some: self.series.call(
+                name, x, self.params, None if Z is None else Z[at[some]]
+            )
+
+        low = onp.asarray(low, dtype=float)[rows]
+        high = onp.asarray(high, dtype=float)[rows]
+        with onp.errstate(all="ignore"):
+            out = log_window(low, high, named, self.series.lower)
+        return onp.asarray(out, dtype=float)
 
 
 # -- the dependence ------------------------------------------------------
@@ -241,19 +262,28 @@ class Dependence:
     def _prepare_dim(self, margin: SeriesAt, *dimension: Any) -> dict:
         return margin.prepare(*dimension)
 
-    def _rows_loglik(self, entries: Any, dims: list) -> npt.NDArray:
+    def _rows_loglik(
+        self, entries: Any, dims: list, known: Any = None
+    ) -> npt.NDArray:
         """Each row's log-likelihood: the family's, at the row's
-        parameter."""
+        parameter. ``known`` as for ``Copula._pair_loglik``."""
         theta = self.theta(entries)
         if not self.inside(theta):
             return onp.full(len(dims[0]["c"]), -onp.inf)
         with onp.errstate(all="ignore"):
             if self.W is None:
-                return onp.asarray(self.family._pair_loglik(theta, *dims))
+                return onp.asarray(
+                    self.family._pair_loglik(theta, dims[0], dims[1], known)
+                )
             out = onp.empty(theta.size)
             for rows, value in self._parts(theta, dims):
-                own = [_rows_of(d, rows) for d in dims]
-                out[rows] = self.family._pair_loglik([value], *own)
+                first, second = (_rows_of(d, rows) for d in dims)
+                seen = None if known is None else known[rows]
+                out[rows] = self.family._pair_loglik(
+                    [value], first, second, seen
+                )
+                if known is not None:
+                    known[rows] = seen
         return out
 
     def _parts(self, theta: npt.NDArray, dims: list) -> list:

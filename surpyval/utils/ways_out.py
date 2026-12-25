@@ -584,13 +584,49 @@ MISSING: dict[str, dict[str, Entry]] = {
     },
     # -- several lives, and trees -----------------------------------------
     "CopulaModel": {
-        name: (
-            "a copula joins the probabilities of several lives, and models "
-            "none of them",
-            "param_cb(name) for its parameters, and the bounds of the "
-            "distribution fitted to each life",
-        )
-        for name in ("quantile_cb", "mean_cb")
+        "correlation_cb": (
+            "a bound is on one number, not on a matrix of correlations",
+            "param_cb(name) for each of parameter_names",
+        ),
+        **{
+            name: (
+                "a copula joins the probabilities of several lives, and "
+                "models none of them",
+                "param_cb(name) for its parameters, and the bounds of the "
+                "distribution fitted to each life",
+            )
+            for name in ("quantile_cb", "mean_cb")
+        },
+    },
+    "CopulaRegressionModel": {
+        "spearman_rho_cb": (
+            "its measure of the dependence with a bound is Kendall's tau, "
+            "which rises with Spearman's rho",
+            "kendall_tau_cb()",
+        ),
+        **{
+            name: (
+                "it is of the joint survival of two lives, not of one life",
+                f"WeibullPH.fit(x, Z).{call} on each",
+            )
+            for name, call in (
+                ("quantile_cb", "quantile_cb(p, Z)"),
+                ("mean_cb", "mean_cb(Z)"),
+            )
+        },
+    },
+    "BivariateTurnbullModel": {
+        "param_cb": (_NO_PARAMETERS, "cb(x) for the joint survival"),
+        **{
+            name: (
+                "it estimates the joint survival of two lives, not one life",
+                f"Turnbull.fit(x).{call} on each",
+            )
+            for name, call in (
+                ("quantile_cb", "quantile_cb(p)"),
+                ("mean_cb", "mean_cb()"),
+            )
+        },
     },
     "BivariateNonParametric": {
         "param_cb": (_NO_PARAMETERS, "cb(x) for the joint survival"),

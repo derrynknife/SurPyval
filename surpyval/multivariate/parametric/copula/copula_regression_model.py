@@ -23,7 +23,11 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
     warn_wald_undefined,
 )
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.validation import (
@@ -35,6 +39,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._inference import jacobian, joint_covariance
 from ._regression_engine import (
@@ -66,6 +71,7 @@ class Query(NamedTuple):
     W: npt.NDArray | None
 
 
+@names_its_missing_bounds
 class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
     """Two lives of one unit whose margins, or whose dependence, follow
     covariates: a univariate regression for each series, joined by a
@@ -130,6 +136,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         self.method = how
         self.k = k
         self.maximum = "not applicable"
+        self.maximum_gap: float | None = None
         self.unit: str | None = None
         self._dependence = dependence
         values = [onp.asarray(m.params, dtype=float) for m in margins]
@@ -1350,7 +1357,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             "dependence": self.params[: len(dep.parameter_names)].tolist(),
             "how": self.method,
             "margins": [m.to_dict() for m in self.margins],
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self.copula.rotation:
             out["rotation"] = int(self.copula.rotation)
@@ -1396,6 +1403,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             k=model_dict.get("k"),
         )
         model.maximum = restored_maximum(model_dict)
+        model.maximum_gap = restored_gap(model_dict)
         if "_neg_ll" in model_dict:
             model._neg_ll = float(model_dict["_neg_ll"])
             model._n_obs = float(model_dict["ic_n"])
