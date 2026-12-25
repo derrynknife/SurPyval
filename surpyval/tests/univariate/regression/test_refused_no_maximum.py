@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from scipy.optimize import minimize
+from scipy.special import log_ndtr
 
 import surpyval as sp
 from surpyval.univariate.regression import _no_maximum, kinds
@@ -518,6 +519,27 @@ def test_ages_below_0_are_left_to_the_fit(name):
     x[0] = 3.0
     with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows"):
         answer(x)
+
+
+def test_a_failure_at_0_holds_its_groups_coefficient():
+    # An age of 0 stays where it is as the lives grow, but its density
+    # falls: the group has a best coefficient, and was refused for having
+    # none
+    x, c = np.array([-1.0, 2.0, 4.0, 0.0, 5.0]), [0, 0, 0, 0, 1]
+    Z = np.array([0.0, 0, 0, 1, 1])[:, None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.NormalAFT.fit(x, Z, c=c)
+    assert model.maximum == "verified"
+
+    def neg_ll(p):
+        mu, sigma, gamma = p[0], np.exp(p[1]), p[2]
+        z = (x * np.exp(gamma * Z[:, 0]) - mu) / sigma
+        out = np.sum(z[:4] ** 2) / 2 + 4 * (p[1] + np.log(2 * np.pi) / 2)
+        return out - gamma - log_ndtr(-z[4])
+
+    best = minimize(neg_ll, [1.0, 0.5, 0.0], tol=1e-10)
+    assert model.neg_ll() == pytest.approx(best.fun, rel=1e-9)
 
 
 def test_a_covariate_far_out_is_not_taken_for_one_that_separates():
