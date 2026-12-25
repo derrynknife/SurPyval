@@ -5491,8 +5491,7 @@ levels, such as a supplier or a grade, enters as one column per level but
 one. The lasso penalises each column by itself, so it can keep one supplier
 and drop another, and which one it drops depends on the level left out as
 the reference. ``groups=`` penalises such columns together (the group
-lasso, Yuan and Lin 2006): with ``l1_ratio=1`` all of a group's coefficients
-are 0 or none is.
+lasso, Yuan and Lin 2006): all of a group's coefficients are 0 or none is.
 
 .. jupyter-execute::
 
@@ -5514,7 +5513,7 @@ are 0 or none is.
         "colour": ["colour_grey", "colour_red"],
     }
     path = penalty_path(
-        CoxPH.fit, life, columns, l1_ratio=1, groups=together
+        CoxPH.fit, life, columns, groups=together
     )
     pd.Series(path.best("bic").params, index=columns.columns).round(3)
 
@@ -5535,7 +5534,8 @@ level makes no difference (with ``standardise=True``, the default, and for a
 model whose fit without a penalty does not depend on it either). It is
 taken by ``CoxPH``, the parametric PH, AFT and PO fits and
 ``RoystonParmarPH`` / ``RoystonParmarPO``, with one penalty as well as on a
-path.
+path, and without an ``l1_ratio``: a mix with a ridge or lasso penalty is
+not built.
 
 **The adaptive lasso.** ``penalty_path(..., adaptive=True)`` multiplies each
 column's penalty by one over the size of its unpenalised coefficient (Zou

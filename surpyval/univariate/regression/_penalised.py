@@ -144,18 +144,17 @@ def penalty_line(penalty: Penalty) -> str:
     """The printout's line for a penalised model."""
     pen = np.unique(penalty.penalizer)
     shown = f"{pen[0]:g}" if pen.size == 1 else "per column"
-    grouped = (
-        ""
+    kind = (
+        f"l1_ratio {penalty.l1_ratio:g}"
         if penalty.groups is None
-        else f", {len(set(penalty.groups))} groups of columns"
+        else f"group lasso, {len(set(penalty.groups))} groups of columns"
     )
     return (
-        "penalizer {}, l1_ratio {:g}{}{}; no standard errors or tests "
+        "penalizer {}, {}{}; no standard errors or tests "
         "(the estimates are penalised)".format(
             shown,
-            penalty.l1_ratio,
+            kind,
             ", standardised" if penalty.standardise else "",
-            grouped,
         )
     )
 
@@ -568,8 +567,7 @@ def penalised_fit(
                 index,
                 groups,
                 roots,
-                l1[first] * np.sqrt(sizes),
-                l2[first],
+                pen[first] * np.sqrt(sizes),
                 tol=tol,
             )
     else:

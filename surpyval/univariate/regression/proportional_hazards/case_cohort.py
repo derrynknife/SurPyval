@@ -1066,7 +1066,9 @@ class NestedCaseControlModel(_DesignRefusals, SemiParametricRegressionModel):
     cohorts of 600 with 6 to 7 cases a set, 95% bounds held the true curve
     93 to 96% of the time with two controls a case, 92 to 95% with two a
     set (at three times and three covariate rows), and 96 to 99% with one
-    control a set: too wide.
+    control a set: too wide. With 17 cases a set coverage falls to 82
+    to 96%, as that of the whole cohort's own Cox fit does there (80 to
+    97%): times that coarse bias the Cox model itself.
     """
 
     design = "nested case-control"

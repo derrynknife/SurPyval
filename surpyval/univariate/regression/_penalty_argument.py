@@ -61,13 +61,14 @@ _GROUPS_DOC = """
         groups : array_like or dict, optional
             Columns of ``Z`` that are penalised together, so that all of a
             group's coefficients are kept or all are 0 (the group lasso,
-            with ``l1_ratio=1``): the columns of one categorical
+            Yuan and Lin 2006): the columns of one categorical
             covariate, say. One label per column (the same label, the same
             group), or a dict ``{label: [its columns]}`` by name for a
             DataFrame, the columns it does not name each on their own.
             With ``standardise=True`` the fit does not depend on which
             level of a category is the reference, where the unpenalised fit
-            does not. Give every level but one. Only with ``penalizer``.
+            does not. Give every level but one. Only with ``penalizer``,
+            and without ``l1_ratio``.
 """
 
 _FIRTH_DOC = """
@@ -102,6 +103,22 @@ def _with_parameters(doc: str | None, extra: str) -> str | None:
         if at >= 0:
             return doc[:at] + extra.rstrip("\n") + "\n" + doc[at:]
     return doc + extra
+
+
+def _check_grouped(where: str, penalised: bool, l1_ratio: Any) -> None:
+    """Refuse ``groups`` without a penalty, or with an ``l1_ratio``."""
+    if not penalised:
+        raise ValueError(
+            f"{where}: groups are columns penalised together, which needs a "
+            "penalizer: give penalizer=... (0.1, say), or leave groups out."
+        )
+    if _given(l1_ratio, _PENALTY["l1_ratio"]):
+        raise ValueError(
+            f"{where}: l1_ratio cannot be given with groups: they have the "
+            "group lasso's penalty, which keeps or drops a group as a whole; "
+            "a mix of it with a ridge or lasso penalty is not built. Leave "
+            "l1_ratio out, or groups for a lasso on each column."
+        )
 
 
 def penalty_argument(
@@ -166,12 +183,9 @@ def penalty_argument(
                     "Royston-Parmar fits; this fit penalises each column by "
                     "itself. Leave groups out."
                 )
-            if together is not None and not penalised:
-                raise ValueError(
-                    f"{where}: groups are columns penalised together, which "
-                    "needs a penalizer: give penalizer=... (0.1, say) and "
-                    "l1_ratio=1, or leave groups out."
-                )
+            if together is not None:
+                _check_grouped(where, penalised, penalty["l1_ratio"])
+                penalty["l1_ratio"] = 1.0
             if not penalised:
                 for k in ("l1_ratio", "standardise"):
                     if _given(penalty[k], _PENALTY[k]):

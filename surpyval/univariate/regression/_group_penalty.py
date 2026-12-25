@@ -8,14 +8,13 @@ the size of a group's coefficients together. With groups :math:`g` of
 :math:`p_g` columns the penalty of ``_penalised`` becomes
 
 .. math::
-    \sum_g \lambda_g \Big( \frac{1 - a}{2} \lVert b_g \rVert_g^2 +
-        a \sqrt{p_g}\, \lVert b_g \rVert_g \Big),
+    \sum_g \lambda_g \sqrt{p_g}\, \lVert b_g \rVert_g,
 
-:math:`\lambda_g` the ``penalizer`` (the same for a group's columns) and
-:math:`a` the ``l1_ratio``: 1 is the group lasso, 0 a ridge penalty that
-drops nothing. The factor :math:`\sqrt{p_g}` keeps a group from being
-favoured for its number of columns (Yuan and Lin's choice). A group of one
-column has the lasso's own penalty.
+:math:`\lambda_g` the ``penalizer`` (the same for a group's columns). The
+factor :math:`\sqrt{p_g}` keeps a group from being favoured for its number
+of columns (Yuan and Lin's choice). A group of one column has the lasso's
+own penalty. There is no ``l1_ratio``: neither a ridge part nor a lasso
+within the groups (the sparse group lasso) is built.
 
 **The size of a group.** With ``standardise=True`` it is
 :math:`\lVert b_g \rVert_g = \sqrt{b_g' S_g b_g}`, :math:`S_g` the
@@ -37,11 +36,18 @@ coefficients :math:`u_g` whose plain length is the group's size, with
 :math:`f` the negative log-likelihood over :math:`N`,
 
 .. math::
-    \nabla_g f + \lambda_g (1 - a) u_g + \lambda_g a \sqrt{p_g}\,
-        \frac{u_g}{\lVert u_g \rVert} = 0 \text{ where } u_g \ne 0,
-    \qquad
-    \lVert \nabla_g f \rVert \le \lambda_g a \sqrt{p_g}
+    \nabla_g f + \lambda_g \sqrt{p_g}\, \frac{u_g}{\lVert u_g \rVert} = 0
+        \text{ where } u_g \ne 0, \qquad
+    \lVert \nabla_g f \rVert \le \lambda_g \sqrt{p_g}
         \text{ where } u_g = 0.
+
+**The degrees of freedom** that AIC and BIC count are :math:`\operatorname{tr}
+[H (H + P)^{-1}]` over what is not at 0, :math:`H` the likelihood's second
+derivatives and :math:`P` the penalty's (Vaiter, Deledalle and Peyré
+2012). On an orthonormal design that is Yuan and Lin's: one for each group
+kept, and :math:`(p_g - 1) \lVert b_g \rVert / \lVert b_g^{0} \rVert`,
+:math:`b^{0}` the unpenalised estimates; and it needs no unpenalised fit,
+which more covariates than the data support do not have.
 
 :func:`solve_grouped` starts with every group at 0, and lets the groups
 in that break the second condition, the worst first. The coefficients let
@@ -274,18 +280,16 @@ class _Problem:
         groups: list[npt.NDArray],
         roots: list[npt.NDArray],
         l1: npt.NDArray,
-        l2: npt.NDArray,
         tol: float,
     ) -> None:
         self.fun, self.grad, self.hess, self.tol = fun, grad, hess, tol
-        self.T, self.ridge = np.eye(k), np.zeros(k)
+        self.T = np.eye(k)
         always = np.ones(k, dtype=bool)
         # The groups that can be 0: (their entries, their weight)
         self.held: list[tuple[npt.NDArray, float]] = []
-        for g, A, weight, r in zip(groups, roots, l1, l2):
+        for g, A, weight in zip(groups, roots, l1):
             rows = index[g]
             self.T[np.ix_(rows, rows)] = A
-            self.ridge[rows] = r
             if weight > 0:
                 self.held.append((rows, float(weight)))
                 always[rows] = False
@@ -293,13 +297,11 @@ class _Problem:
         self.peak = np.zeros(len(self.held))
 
     def smooth_slope(self, phi: npt.NDArray) -> npt.NDArray:
-        slope = self.T.T @ np.asarray(self.grad(self.T @ phi), dtype=float)
-        return np.asarray(slope + self.ridge * phi, dtype=float)
+        slope = np.asarray(self.grad(self.T @ phi), dtype=float)
+        return np.asarray(self.T.T @ slope, dtype=float)
 
     def total(self, phi: npt.NDArray) -> float:
-        value = float(self.fun(self.T @ phi))
-        value += 0.5 * float(self.ridge @ phi**2)
-        return value + sum(
+        return float(self.fun(self.T @ phi)) + sum(
             float(weight * np.linalg.norm(phi[rows]))
             for rows, weight in self.held
         )
@@ -314,7 +316,7 @@ class _Problem:
 
     def bend(self, phi: npt.NDArray) -> npt.NDArray:
         """The penalty's own second derivatives."""
-        P = np.diag(self.ridge)
+        P = np.zeros((phi.size, phi.size))
         for rows, weight in self.held:
             u = phi[rows]
             size = np.linalg.norm(u)
@@ -433,12 +435,11 @@ def solve_grouped(
     groups: list[npt.NDArray],
     roots: list[npt.NDArray],
     l1: npt.NDArray,
-    l2: npt.NDArray,
     tol: float = 1e-9,
 ) -> Any:
     r"""Minimise ``fun(theta)`` plus the penalty of the module's docstring,
-    ``l1`` (:math:`\lambda_g a \sqrt{p_g}`) and ``l2`` (:math:`\lambda_g
-    (1 - a)`) one value per group, on the entries ``index`` of ``theta``:
+    ``l1`` (:math:`\lambda_g \sqrt{p_g}`) one value per group, on the
+    entries ``index`` of ``theta``:
     a ``PenalisedResult``. The other arguments are ``solve_penalised``'s;
     as there, a search whose answer fails the check is run again from the
     unpenalised fit, and the better answer kept."""
@@ -449,7 +450,7 @@ def solve_grouped(
         hess, how = finite_difference_hessian(grad), "finite differences"
     start = np.asarray(start, dtype=float)
     problem = _Problem(
-        fun, grad, hess, start.size, index, groups, roots, l1, l2, tol
+        fun, grad, hess, start.size, index, groups, roots, l1, tol
     )
     back = np.linalg.inv(problem.T)
     empty = np.where(problem.always, back @ start, 0.0)

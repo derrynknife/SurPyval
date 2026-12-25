@@ -393,7 +393,7 @@ The `fit_penalised`, `fit_tvc_penalised`, `fit_tvc_timeline_penalised` and
 `fit_firth` methods warn until 0.31. A penalised model has no standard
 errors or bounds; `penalty_path(CoxPH.fit, x, Z, ...)` picks the penalty by
 AIC/BIC (`adaptive=True` for the adaptive lasso). `groups=` (one label per
-column, or `{"supplier": ["supplier_B", "supplier_C"]}`) with `l1_ratio=1`
+column, or `{"supplier": ["supplier_B", "supplier_C"]}`), without `l1_ratio`,
 keeps or drops a category's columns together, for `CoxPH`, the parametric
 PH/AFT/PO and Royston-Parmar fits. Many covariates:
 `sure_screening(CoxPH.fit, x, Z, c=c)` keeps the strongest by marginal

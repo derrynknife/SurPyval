@@ -41,10 +41,11 @@ def _design(cat, noise, z, reference=0):
 # -- closed forms -----------------------------------------------------------
 def test_two_groups_on_an_orthonormal_design():
     """``f = |b - y|^2 / 2``: each group is ``y_g`` shortened by the weight,
-    ``max(1 - l1 / |y_g|, 0) y_g / (1 + l2)``."""
+    ``max(1 - l1 / |y_g|, 0) y_g``. Its degrees of freedom are Yuan and Lin's
+    there: 1 a group kept and ``(p_g - 1) |b_g| / |y_g|``."""
     y = np.array([3.0, 4.0, 0.3, -0.2, 0.4])
     groups = [np.array([0, 1]), np.array([2, 3, 4])]
-    l1, l2 = np.array([1.0, 0.6]), np.array([0.5, 0.25])
+    l1 = np.array([1.0, 0.6])
     for scale in (1.0, 0.5):  # (with the second group out, and in)
         found = solve_grouped(
             lambda b: 0.5 * float(np.sum((b - y) ** 2)),
@@ -55,34 +56,47 @@ def test_two_groups_on_an_orthonormal_design():
             groups,
             [np.eye(2), np.eye(3)],
             l1 * scale,
-            l2,
         )
         want = np.empty(5)
         df = 0.0
-        for g, w, r in zip(groups, l1 * scale, l2):
+        for g, w in zip(groups, l1 * scale):
             size = np.linalg.norm(y[g])
-            want[g] = max(1 - w / size, 0) * y[g] / (1 + r)
+            want[g] = max(1 - w / size, 0) * y[g]
             if size > w:
-                # 1 along the group; across it, less by the length's bend
-                bend = w / ((size - w) / (1 + r))
-                df += 1 / (1 + r) + (g.size - 1) / (1 + r + bend)
+                df += 1 + (g.size - 1) * np.linalg.norm(want[g]) / size
         np.testing.assert_allclose(found.x, want, atol=1e-12)
         assert found.verified
         assert found.effective_df == pytest.approx(df, rel=1e-10)
         assert not found.x[2:].any() == (scale == 1.0)
 
 
-@pytest.mark.parametrize("l1_ratio", [1.0, 0.4])
-def test_groups_of_one_are_the_lasso(l1_ratio):
+@pytest.mark.parametrize("fitter", [CoxPH, sp.WeibullPH])
+def test_groups_of_one_are_the_lasso(fitter):
     x, c, *rest = _data()
     Z = _design(*rest)
-    kw = {"c": c, "penalizer": 0.04, "l1_ratio": l1_ratio}
-    ours = CoxPH.fit(x, Z, groups=range(6), **kw)
-    lasso = CoxPH.fit(x, Z, **kw)
-    np.testing.assert_allclose(ours.params, lasso.params, atol=1e-10)
+    kw = {"c": c, "penalizer": 0.04}
+    ours = fitter.fit(x, Z, groups=range(6), **kw)
+    lasso = fitter.fit(x, Z, l1_ratio=1, **kw)
+    np.testing.assert_allclose(ours.params, lasso.params, atol=1e-8)
     assert ours.penalty.effective_df == pytest.approx(
         lasso.penalty.effective_df, rel=1e-8
     )
+
+
+@pytest.mark.parametrize("fitter", [CoxPH, sp.WeibullPH, sp.WeibullPO])
+def test_no_penalty_is_the_unpenalised_fit(fitter):
+    x, c, *rest = _data()
+    Z = _design(*rest)
+    ours = fitter.fit(x, Z, c=c, penalizer=0, groups=GROUPS)
+    plain = fitter.fit(x, Z, c=c)
+    # The two are different searches. The plain one may stop with a gradient
+    # of about 1e-4 (WeibullPO: 7e-5, where the penalised one reaches
+    # 1e-14), so they agree to about 1e-5 in the coefficients, and the
+    # penalised fit is never the higher of the two.
+    np.testing.assert_allclose(ours.params, plain.params, rtol=0, atol=1e-5)
+    value, _ = _neg_ll(ours)
+    assert value(np.array(ours.params)) <= value(np.array(plain.params)) + 1e-9
+    assert ours.penalty.effective_df == pytest.approx(len(plain.params))
 
 
 # -- the defining conditions ------------------------------------------------
@@ -106,11 +120,8 @@ def _neg_ll(model):
 
 
 @pytest.mark.parametrize("standardise", [True, False])
-@pytest.mark.parametrize("l1_ratio", [1.0, 0.5])
 @pytest.mark.parametrize("name", FITS)
-def test_the_fit_meets_the_conditions_of_the_minimum(
-    name, l1_ratio, standardise
-):
+def test_the_fit_meets_the_conditions_of_the_minimum(name, standardise):
     x, c, *rest = _data()
     Z = _design(*rest)
     fitter, extra = FITS[name]
@@ -123,7 +134,6 @@ def test_the_fit_meets_the_conditions_of_the_minimum(
             Z,
             c=c,
             penalizer=lam,
-            l1_ratio=l1_ratio,
             standardise=standardise,
             groups=GROUPS,
             **extra,
@@ -143,8 +153,8 @@ def test_the_fit_meets_the_conditions_of_the_minimum(
             X = Z[:, g] - weights @ Z[:, g]
             M = (X * weights[:, None]).T @ X if standardise else np.eye(g.size)
             size = math.sqrt(b[g] @ M @ b[g])
-            pull = slope[k + g] + lam * (1 - l1_ratio) * M @ b[g]
-            weight = lam * l1_ratio * math.sqrt(g.size)
+            pull = slope[k + g]
+            weight = lam * math.sqrt(g.size)
             if b[g].any():
                 assert np.all(b[g] != 0)
                 np.testing.assert_allclose(
@@ -157,14 +167,13 @@ def test_the_fit_meets_the_conditions_of_the_minimum(
     assert seen == {True, False}  # both conditions were looked at
 
 
-@pytest.mark.parametrize("l1_ratio", [1.0, 0.3, 0.0])
 @pytest.mark.parametrize("fitter", [CoxPH, sp.WeibullPH, sp.WeibullAFT])
-def test_the_reference_level_does_not_matter(fitter, l1_ratio):
+def test_the_reference_level_does_not_matter(fitter):
     """Another reference level is the same model, group for group: its
     coefficients are the differences to the new level. (Of the fits whose
     baseline takes up a constant.) The plain lasso does depend on it."""
     x, c, *rest = _data()
-    kw = {"c": c, "penalizer": 0.05, "l1_ratio": l1_ratio}
+    kw = {"c": c, "penalizer": 0.05}
     fits = [
         fitter.fit(x, _design(*rest, reference=r), groups=GROUPS, **kw)
         for r in (0, 2)
@@ -177,12 +186,11 @@ def test_the_reference_level_does_not_matter(fitter, l1_ratio):
     assert fits[0].penalty.effective_df == pytest.approx(
         fits[1].penalty.effective_df, abs=1e-4
     )
-    if l1_ratio == 1.0:
-        plain = [
-            fitter.fit(x, _design(*rest, reference=r), **kw).neg_ll()
-            for r in (0, 2)
-        ]
-        assert abs(plain[0] - plain[1]) > 0.01
+    plain = [
+        fitter.fit(x, _design(*rest, reference=r), l1_ratio=1, **kw).neg_ll()
+        for r in (0, 2)
+    ]
+    assert abs(plain[0] - plain[1]) > 0.01
 
 
 # -- the path ---------------------------------------------------------------
@@ -193,7 +201,6 @@ def test_a_path_keeps_or_drops_whole_groups():
         x,
         _design(*rest),
         c=c,
-        l1_ratio=1,
         n_penalties=12,
         groups=GROUPS,
     )
@@ -213,7 +220,6 @@ def test_a_path_keeps_or_drops_whole_groups():
         _design(*rest),
         c=c,
         penalizer=0.999 * top,
-        l1_ratio=1,
         groups=GROUPS,
     )
     assert np.any(np.asarray(below.params) != 0)
@@ -223,7 +229,7 @@ def test_a_group_can_go_unpenalised():
     x, c, *rest = _data()
     Z = _design(*rest)
     pen = np.array([0, 0, 0, 5, 5, 5.0])
-    model = CoxPH.fit(x, Z, c=c, penalizer=pen, l1_ratio=1, groups=GROUPS)
+    model = CoxPH.fit(x, Z, c=c, penalizer=pen, groups=GROUPS)
     plain = CoxPH.fit(x, Z[:, :3], c=c)
     np.testing.assert_allclose(model.params[:3], plain.params, atol=1e-6)
     assert not np.any(model.params[3:])
@@ -234,7 +240,7 @@ def test_groups_by_name():
     x, c, *rest = _data()
     names = ["b", "c", "d", "n1", "n2", "z"]
     Z = pd.DataFrame(_design(*rest), columns=names)
-    kw = {"c": c, "penalizer": 0.05, "l1_ratio": 1}
+    kw = {"c": c, "penalizer": 0.05}
     by_label = CoxPH.fit(x, Z, groups=GROUPS, **kw)
     by_name = CoxPH.fit(
         x, Z, groups={"cat": ["b", "c", "d"], "noise": [3, 4]}, **kw
@@ -243,7 +249,9 @@ def test_groups_by_name():
     assert by_name.penalty.groups == ("cat",) * 3 + ("noise",) * 2 + ("z",)
     back = sp.from_dict(json.loads(json.dumps(by_name.to_dict())))
     assert back.penalty.groups == by_name.penalty.groups
-    assert repr(back) == repr(by_name) and "3 groups" in repr(by_name)
+    assert repr(back) == repr(by_name) and "group lasso, 3 groups" in repr(
+        by_name
+    )
     assert "groups" not in CoxPH.fit(x, Z, **kw).to_dict()["penalty"]
     # A group with a column's name does not take that column in
     assert group_labels({"z": ["b"]}, names)[-1] != "z"
@@ -278,17 +286,22 @@ def test_groups_refused_by_name():
         CoxPH.fit(x, Z, c=c, groups={"g": ["b", "c"]})
     with pytest.raises(ValueError, match="penalises each column by itself"):
         sp.ProportionalOdds.fit(x, Z, groups={"g": ["b", "c"]}, **kw)
+    for l1_ratio in (0.5, 1.0):
+        with pytest.raises(ValueError, match="l1_ratio cannot be given"):
+            CoxPH.fit(x, Z, groups=GROUPS, l1_ratio=l1_ratio, **kw)
+        with pytest.raises(ValueError, match="l1_ratio cannot be given"):
+            penalty_path(
+                CoxPH.fit, x, Z, c=c, l1_ratio=l1_ratio, groups=GROUPS
+            )
     with pytest.raises(ValueError, match="leave adaptive out"):
-        penalty_path(
-            CoxPH.fit, x, Z, c=c, l1_ratio=1, adaptive=True, groups=GROUPS
-        )
+        penalty_path(CoxPH.fit, x, Z, c=c, adaptive=True, groups=GROUPS)
 
 
 def test_every_level_of_a_category_is_refused():
     x, c, cat, *_ = _data()
     Z = np.column_stack([cat == k for k in range(4)]).astype(float)
     with pytest.raises(ValueError, match="leave one out, the reference"):
-        CoxPH.fit(x, Z, c=c, penalizer=0.1, l1_ratio=1, groups=["g"] * 4)
+        CoxPH.fit(x, Z, c=c, penalizer=0.1, groups=["g"] * 4)
 
 
 def test_a_bootstrap_refits_with_the_groups():
@@ -297,9 +310,7 @@ def test_a_bootstrap_refits_with_the_groups():
     )
 
     x, c, *rest = _data()
-    model = CoxPH.fit(
-        x, _design(*rest), c=c, penalizer=0.05, l1_ratio=1, groups=GROUPS
-    )
+    model = CoxPH.fit(x, _design(*rest), c=c, penalizer=0.05, groups=GROUPS)
     data = model._fit_data
     rows = [data[k] for k in ("x", "Z", "c", "n", "tl")]
     again = _cox_bootstrap._refit(model, *rows, None, None)
