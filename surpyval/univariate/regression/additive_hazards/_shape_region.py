@@ -228,6 +228,8 @@ class ShapeRegion:
     def __init__(self, search: Any, family: Shapes) -> None:
         self.search, self.family = search, family
         data = search.surv_data
+        #: What each slice is a likelihood of: the fitter and its data
+        self.fit = search.fitted.model, data
         params = np.array(search.params, dtype=float)
         self.coefs, self.other = params[2:], float(params[1 - family.at])
         free = {int(j) for j in search._free()}
@@ -276,7 +278,7 @@ class ShapeRegion:
         )
         w = 0.0 if 0 in self.free else baseline.weight(self.other)
         region = LinearRegion(
-            self.search, baseline, np.r_[w, self.coefs], self.free
+            *self.fit, baseline, np.r_[w, self.coefs], self.free
         )
         region.shape = self.family.at, self.family.shape(place, self.T)
         return region
@@ -462,7 +464,7 @@ class ShapeRegion:
                 family.rises,
             )
             return self._settled(
-                LinearRegion(self.search, start, estimate, self.free)
+                LinearRegion(*self.fit, start, estimate, self.free)
             )
         g, G = _spent_at(T)
         if T in np.asarray(self.search.surv_data.x_o, dtype=float):
@@ -473,7 +475,7 @@ class ShapeRegion:
         last = Baseline(
             g, G, lambda _: 0.0, lambda w: family.at_last(w, T), family.rises
         )
-        found = self._settled(_Last(self.search, last, estimate, self.free))
+        found = self._settled(_Last(*self.fit, last, estimate, self.free))
         if found is None:
             return None
         found.last = T
@@ -487,7 +489,7 @@ class ShapeRegion:
             )
             free = self.free[self.free > 0]
             found.without = self._settled(
-                LinearRegion(self.search, none, estimate, free)
+                LinearRegion(*self.fit, none, estimate, free)
             )
             if found.without is None:
                 # (not found, or there is none: no coefficients give every

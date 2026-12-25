@@ -103,6 +103,7 @@ from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
     combined_gap,
+    combined_held,
     combined_maximum,
     estimates_only,
     refused_in,
@@ -980,7 +981,7 @@ class ParametricCompetingRisksRegression(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1478,6 +1479,13 @@ class ParametricCompetingRisksRegression(
         that is proven of every cause's fit (:attr:`maximum`
         ``"verified"``); otherwise ``None``."""
         return combined_gap(self._parts())
+
+    @property
+    def held_at(self) -> dict | None:
+        """The causes whose fit an observation holds on the boundary of its
+        support, each with the time of that observation (its own model's
+        ``held_at``): additive hazards ones; ``None`` where none is."""
+        return combined_held((k, self.models[k]) for k in self.causes)
 
     def _parts(self) -> list:
         return [self.models[k] for k in self.causes]

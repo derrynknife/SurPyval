@@ -157,10 +157,10 @@ def _values(
     then made of the values is made of all of them together: differences of
     them over :data:`STEP` squared make their rounding, and that of the
     products they enter, ten thousand times larger."""
-    from ._likelihood import log_integrand
+    from ._likelihood import age_pieces, log_integrand
 
     n = len(mode)
-    size = max(1, AT_ONCE // (len(z) * (len(model.path.cuts) + 1)))
+    size = max(1, AT_ONCE // (len(z) * age_pieces(model.path)))
     if n > size:
         return anp.concatenate(
             [

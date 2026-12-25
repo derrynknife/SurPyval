@@ -41,6 +41,17 @@ _PROCESSES = {
 }
 
 
+#: What :func:`~surpyval.utils.no_maximum.warn_unverified` says of a fit
+#: whose best parameters no float holds (:func:`held_by_the_model`): a Duane
+#: process, whose ``b`` is an age to the power of minus the shape.
+BEYOND_A_FLOAT = {
+    "reason": "the best value of a parameter is too small for a float: a "
+    "Duane process's b, on events that come late in the time watched",
+    "advice": "fit CrowAMSAA instead, the same law with an age in the place "
+    "of b",
+}
+
+
 class _Windows(NamedTuple):
     """The stretches of age that were watched, each with one value of the
     covariates, and how many events each holds."""
@@ -197,6 +208,33 @@ def _prove(
             values = np.r_[np.exp(values[0]), values[2:]]
     values[held] = params[held]
     return values, proof.short_by
+
+
+def held_by_the_model(
+    proven: ArrayLike, held: ArrayLike, value: float, before: float
+) -> bool:
+    """Whether a proof of the parameters ``proven`` is one of the model's:
+    ``held`` is what they are once through the scale that they were
+    searched on, ``value`` the model's own negative log-likelihood there,
+    and ``before`` where its search stopped.
+
+    A Duane process that rises late has a ``b`` below the smallest number
+    that a float holds, 1e-327 for a shape of 83 over 8,760 hours: its
+    maximum is known, and no parameters are at it.
+
+    Examples
+    --------
+    >>> from surpyval.utils.intensity_proof import held_by_the_model
+    >>> held_by_the_model([83.0, 0.0], [83.0, 1e-12], 1e300, 4.9)
+    False
+    >>> held_by_the_model([1.5, 2e-3], [1.5, 2e-3], 4.9, 4.9)
+    True
+    """
+    return bool(
+        value < 1e300
+        and value <= before + 1e-9 * max(abs(before), 1.0)
+        and np.allclose(held, proven, rtol=1e-11, atol=0.0)
+    )
 
 
 def _derivatives(

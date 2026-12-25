@@ -1280,10 +1280,14 @@ def _public_methods(model):
 
 
 def _call(method, args):
+    # (a fifth of the default refits: both models' bounds are compared to
+    # rounding, however few they rest on)
+    n_boot = inspect.signature(method).parameters.get("n_boot")
+    fewer = n_boot is not None and n_boot.default == 1000
     np.random.seed(0)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return method(*args)
+        return method(*args, **({"n_boot": 200} if fewer else {}))
 
 
 def _compare_every_method(model, restored, expected=None, strict=False):

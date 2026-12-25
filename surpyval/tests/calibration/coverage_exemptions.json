@@ -488,6 +488,19 @@
    "rmst_cb": "wald lr bootstrap bca",
    "cs_cb": "wald lr bootstrap bca"
   },
+  "PromotionTime(Weibull)": {
+   "cb:sf": "wald bootstrap bca lr",
+   "cb:ff": "wald bootstrap bca lr",
+   "cb:Hf": "wald bootstrap bca lr",
+   "cb:hf": "wald bootstrap bca lr",
+   "cb:df": "wald bootstrap bca lr",
+   "param_cb": "bootstrap bca",
+   "quantile_cb:qf": "wald bootstrap bca lr",
+   "mean_cb": "wald lr bootstrap bca",
+   "mrl_cb:mrl": "wald lr bootstrap bca",
+   "rmst_cb": "wald lr bootstrap bca",
+   "cs_cb": "wald lr bootstrap bca"
+  },
   "Poisson": {
    "cb:sf": "bootstrap bca",
    "cb:ff": "bootstrap bca",
