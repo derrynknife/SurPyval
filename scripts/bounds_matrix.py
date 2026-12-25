@@ -100,6 +100,29 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+# The package beside the script, not an installed one: an editable install
+# of another checkout would otherwise answer every call (its cache then
+# records this checkout's commit for that other code).
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def _check_package() -> None:
+    """Refuse to run on a ``surpyval`` that is not the one beside the
+    script."""
+    import surpyval
+
+    found = Path(surpyval.__file__).resolve().parent
+    if found != (ROOT / "surpyval").resolve():
+        raise SystemExit(
+            f"scripts/bounds_matrix.py imported surpyval from {found}, not "
+            f"from the checkout it belongs to ({ROOT / 'surpyval'}): its "
+            "calls would be of other code, recorded as this checkout's "
+            f"commit. Run it with PYTHONPATH={ROOT}, or from a checkout "
+            "whose own package is the one installed."
+        )
+
+
 JSON_PATH = ROOT / "docs" / "_data" / "bounds_matrix.json"
 PAGE_PATH = ROOT / "docs" / "Bounds Matrix.rst"
 TESTS = ROOT / "surpyval" / "tests"
@@ -5203,6 +5226,7 @@ def check():
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    _check_package()
     workers = {
         "_worker": lambda a: probe_case(a[0], a[1], float(a[2])),
         "_extras": lambda a: extras_case(a[0], a[1], float(a[2])),
