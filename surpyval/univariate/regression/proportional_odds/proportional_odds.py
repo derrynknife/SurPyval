@@ -259,9 +259,11 @@ class _POLikelihood:
         w = np.bincount(self.K, -aq * q, m + 1)[1:]
         # -d2l/du dgamma = -g * (U B), B the per-K sums of a q (1-p) Z.
         w_b = aq * (1.0 - p)
-        B = np.column_stack(
-            [np.bincount(self.K, w_b * z, m + 1) for z in self.Zt.T]
-        )
+        # (no column at all where every covariate is aliased)
+        B = np.reshape(
+            [np.bincount(self.K, w_b * z, m + 1) for z in self.Zt.T],
+            (self.Zt.shape[1], m + 1),
+        ).T
         N_ug = -g[:, None] * _rev_cumsum(B)[1:]
         N_gg = -(self.Zt * (apq * (1.0 - p))[:, None]).T @ self.Zt
         return {
