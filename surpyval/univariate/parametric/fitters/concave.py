@@ -608,7 +608,7 @@ def life_coordinates(
 
         return equation
 
-    positive = () if at is None else (at,)
+    positive: tuple[int, ...] = () if at is None else (at,)
     if not summed and form.of_log:
         positive += tuple(range(k, k + len(names)))
     return Coordinates(
@@ -633,7 +633,11 @@ def _lives_at_each(
         return None
     D = onp.empty((len(rows), len(names)))
     D[:, names.index(form.constant)] = signs[0]
-    how = {"log": onp.log, "inverse": onp.reciprocal, "as it is": onp.array}
+    how: "dict[str, Callable]" = {
+        "log": onp.log,
+        "inverse": onp.reciprocal,
+        "as it is": onp.array,
+    }
     for j, (name, kind) in enumerate(form.terms):
         D[:, names.index(name)] = signs[j + 1] * how[kind](rows[:, j])
     known = form.power * onp.log(rows[:, 0]) if form.power else 0.0
@@ -860,7 +864,7 @@ def _by_slopes(
 
 def prove_in(
     neg_ll: Callable[[Any], Any],
-    where: "tuple[Callable, Callable, tuple]",
+    where: "tuple[Callable, Callable, tuple | Callable]",
     flat: Flat,
     params: npt.ArrayLike,
     covariance: "npt.ArrayLike | None" = None,

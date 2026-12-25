@@ -816,11 +816,12 @@ class AdditiveHazardsFitter(
         if family_of(self.dist) != "Exponential_":
             return None, False
         state = reached(converged)
+        rows = onp.asarray(data.Z, dtype=float)
         verdict = prove_verdict(
             neg_ll,
             SearchVerdict(res, state, search_derivatives(neg_ll, res.x), []),
             self,
-            lambda params, held: rate_coordinates(data.Z, params, held),
+            lambda params, held: rate_coordinates(rows, params, held),
             data,
             maps,
             free,

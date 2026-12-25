@@ -980,10 +980,13 @@ def spline_objective(data: Any, knots: npt.NDArray, scale: str) -> Any:
 
 def _refuse_gathered(data: Any) -> None:
     """Refuse data that one failure time explains: every row's range holds
-    it. A straight line through 0 at that log time, whatever the scale, is
-    one of the splines; as it steepens every unit's probability rises to 1,
-    or, of an exact failure there, without limit, so no coefficients have
-    the highest likelihood. (Not where the caller reads what the fit
+    it. The straight lines in log time are among the splines: the Weibulls
+    on the hazard scale, the LogLogistics on the odds scale, the LogNormals
+    on the normal one, whose refusal this is. As the line through 0 at that
+    age steepens every unit's probability rises to 1 (given its window,
+    where it was seen through one), or, of an exact failure there, without
+    limit, so no coefficients have the highest likelihood. (Not where the
+    caller reads what the fit
     reached from the model, or keeps such a refit at its limit.)"""
     if fitted_anyway() or maximum_warnings_quiet() or estimates_only_active():
         return

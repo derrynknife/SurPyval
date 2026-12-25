@@ -15,6 +15,7 @@ from scipy.optimize import minimize
 import surpyval as surv
 from surpyval.tests.univariate.regression._exact_rise import rise_near
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 INF = float("inf")
 
@@ -191,3 +192,209 @@ def rises(m):
     y = np.linspace(knots[0] - 1, knots[-1] + 1, 4001)
     slope = spline(np.exp(y), knots, m.params[: len(knots)], np)[1]
     return bool(np.min(slope) > 0)
+
+
+SPLINES = [
+    (scale, df, p, kind)
+    for scale in ("hazard", "odds", "normal")
+    for df in (1, 2, 3)
+    for p in (0, 1, 2)
+    for kind in ("right", "any")
+    if p == 0 or scale != "normal"
+]
+
+
+@pytest.mark.parametrize("case", SPLINES, ids=lambda c: "-".join(map(str, c)))
+def test_the_maximum_of_a_spline_is_no_higher_than_the_fit_says(case):
+    rng = np.random.default_rng([20261228, SPLINES.index(case)])
+    m, likelihood = fit_spline(rng, *case, 25)
+    if not rises(m):
+        assert m.maximum == "not proven" and m.maximum_gap is None
+        return
+    assert m.maximum == "verified"
+    assert 0 <= m.maximum_gap <= PROVEN_WITHIN
+    assert 0 <= short_by(m, likelihood) <= m.maximum_gap
+
+
+@pytest.mark.parametrize(
+    "scale, df, p, proven",
+    [
+        ("hazard", 1, 0, True),
+        ("hazard", 1, 2, True),
+        ("odds", 1, 1, False),
+        ("hazard", 2, 0, False),
+        ("odds", 3, 1, False),
+    ],
+)
+def test_late_entry_is_proven_of_the_weibull_among_the_splines(
+    scale, df, p, proven
+):
+    rng = np.random.default_rng([20261229, df, p])
+    m, likelihood = fit_spline(rng, scale, df, p, "right", 40, late=True)
+    assert m.maximum == ("verified" if proven else "not proven")
+    assert (m.maximum_gap is not None) == proven
+    if proven:
+        assert 0 <= short_by(m, likelihood) <= m.maximum_gap
+
+
+def test_a_spline_that_falls_somewhere_is_not_claimed():
+    """The best survival curve is then on the edge of the model, where the
+    fit does not look for it."""
+    x = [1.0, 1.1, 1.2, 1.3, 30.0, 31.0, 32.0, 33.0]
+    m = quiet(surv.RoystonParmar.fit, x, df=3)
+    assert not rises(m)
+    assert m.maximum != "verified" and m.maximum_gap is None
+
+
+@pytest.mark.parametrize("scale", ["hazard", "odds"])
+def test_no_search_goes_above_a_proven_spline(scale):
+    rng = np.random.default_rng([20261230, scale == "odds"])
+    for _ in range(4):
+        x, Z, c, _, _ = sample(rng, "right", 30, 1)
+        fitter = surv.RoystonParmarRegression(2, scale)
+        m = quiet(fitter.fit, x, Z, c=c)
+        assert m.maximum == "verified"
+        sign = 1 if scale == "hazard" else -1
+        knots = m.distribution.knots
+
+        def negative(q):
+            value, slope = spline(x, knots, q[:3], np)
+            eta = value + sign * Z[:, 0] * q[3]
+            if not np.all(slope[c == 0] > 0):
+                return np.inf
+            with np.errstate(over="ignore"):
+                if scale == "hazard":
+                    each = -np.exp(eta) + (c == 0) * eta
+                else:
+                    each = (c == 0) * eta - (1 + (c == 0)) * np.logaddexp(
+                        0, eta
+                    )
+            failed = c == 0
+            return -float(
+                np.sum(each) + np.sum(np.log(slope[failed] / x[failed]))
+            )
+
+        here = negative(np.asarray(m.params))
+        assert here == pytest.approx(m.neg_ll(), abs=1e-8)
+        for _ in range(6):
+            start = np.r_[rng.normal(-4, 2), rng.uniform(0.3, 4), 0, 0]
+            start[3] = rng.normal()
+            found = minimize(
+                negative,
+                start,
+                method="Nelder-Mead",
+                options={"maxiter": 3000},
+            )
+            assert here - found.fun <= m.maximum_gap + 1e-9
+
+
+def test_a_saved_spline_keeps_its_proof():
+    x = np.random.default_rng(3).weibull(1.5, 40) + 0.1
+    m = surv.RoystonParmar.fit(x, df=2)
+    again = surv.from_dict(m.to_dict())
+    assert again.maximum == "verified" and again.maximum_gap == m.maximum_gap
+
+
+@pytest.mark.parametrize(
+    "x, c",
+    [
+        ([1, 2, 3, 4], [1, 1, -1, -1]),
+        ([1, 2, 3, 4], [-1, -1, -1, -1]),
+        ([[1, 5], [2, 2], [3, 9]], [2, 1, 2]),
+    ],
+)
+@pytest.mark.parametrize("scale", ["hazard", "odds", "normal"])
+def test_data_that_one_age_explains_are_refused(x, c, scale):
+    """The straight line through 0 at that age, ever steeper, comes as near
+    to the highest value there is, 0, as asked for."""
+    knots = np.log([1.0, 3.0, 9.0])
+    with pytest.raises(NoFiniteMaximumError, match="single failure"):
+        surv.RoystonParmar.fit(np.array(x, float), c, knots=knots, scale=scale)
+
+
+def test_data_that_no_one_age_explains_are_fitted():
+    x, c = [1, 2, 3, 4, 2, 5], [1, 1, -1, -1, -1, 1]
+    m = quiet(surv.RoystonParmar.fit, x, c, df=1)
+    assert m.maximum == "verified"
+
+
+@pytest.mark.parametrize("scale", ["hazard", "odds"])
+def test_a_regression_that_age_and_covariates_separate_is_refused(scale):
+    x = [1.0, 2, 3, 4, 3, 4, 6, 8]
+    Z, c = [0.0] * 4 + [1.0] * 4, [1, 1, -1, -1] * 2
+    fitter = surv.RoystonParmarRegression(2, scale)
+    x += [2.5, 5.0]
+    # An exact failure in each group, which the direction leaves still
+    with pytest.raises(NoFiniteMaximumError, match="without end"):
+        fitter.family(np.log([1.0, 3.0, 8.0])).fit(
+            np.array(x), np.array([*Z, 0.0, 1.0]), c=[*c, 0, 0]
+        )
+
+
+# -- a constant hazard and an additive effect ---------------------------------
+
+RATES = [
+    (kind, windows, p)
+    for kind in ("right", "any", "exact")
+    for windows in ((), ("entry",), ("end",), ("entry", "end"))
+    for p in (1, 2)
+]
+
+
+@pytest.mark.parametrize("case", range(len(RATES)))
+def test_the_maximum_of_a_rate_is_no_higher_than_the_fit_says(case):
+    kind, windows, p = RATES[case]
+    rng = np.random.default_rng([20261231, case])
+    x, Z, c, kwargs, rows = sample(rng, kind, 40, p, windows)
+    m = quiet(surv.ExponentialAH.fit, x, Z, c=c, **kwargs)
+    hazards = m.params[0] + Z @ m.params[1:]
+    if m.maximum != "verified":
+        # on the edge of the model: no rate, or a row with no hazard
+        assert m.maximum_gap is None
+        assert min(m.params[0], hazards.min()) < 1e-6 * hazards.max()
+        return
+    assert 0 <= m.maximum_gap <= PROVEN_WITHIN
+    short = short_by(m, lambda q: rate_likelihood(rows, q[0], q[1:]))
+    assert 0 <= short <= m.maximum_gap
+
+
+def test_a_group_only_ever_found_failed_is_refused():
+    x, Z = [2.0, 5, 9, 7, 8], [0, 0, 0, 1, 1]
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows"):
+        surv.ExponentialAH.fit(x, Z, c=[0, 0, 0, -1, -1])
+    # (the same one about the covariate means)
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows"):
+        surv.ExponentialAH.fit(x, Z, c=[0, 0, 0, -1, -1], center=True)
+    # an age at which one of them was still running bounds its hazard
+    m = surv.ExponentialAH.fit([*x, 6.0], [*Z, 1], c=[0, 0, 0, -1, -1, 1])
+    assert m.maximum == "verified"
+
+
+def test_a_hazard_that_can_only_rise_with_the_rate_falling_is_fitted():
+    """A group found failed at Z = -1, and none seen at Z = 0: its hazard
+    can only rise if the rate, at 0, does not fall."""
+    x, Z = [2.0, 5, 9, 7, 8], [1, 1, 1, -1, -1]
+    with pytest.raises(NoFiniteMaximumError):
+        surv.ExponentialAH.fit(x, Z, c=[0, 0, 0, -1, -1])
+    # beyond Z = 0 from the failures the rate would have to fall
+    x, Z = [2.0, 5, 9, 7, 8], [1, 1, 1, 2, 2]
+    m = quiet(surv.ExponentialAH.fit, x, Z, c=[0, 0, 0, -1, -1])
+    assert m.maximum != "verified" and m.params[0] < 1e-6
+
+
+def test_a_group_with_no_failure_has_its_maximum_on_the_edge():
+    """No hazard at all: in the model, and the best there is."""
+    x, Z = np.array([2.0, 5, 9, 7, 8]), np.array([0, 0, 0, 1, 1])
+    with pytest.warns(UserWarning, match="maximum is on the boundary"):
+        m = surv.ExponentialAH.fit(x, Z, c=[0, 0, 0, 1, 1])
+    assert m.maximum == "unverified" and m.maximum_gap is None
+    assert m.params == pytest.approx([3 / 16, -3 / 16], rel=1e-4)
+
+
+def test_a_best_rate_of_0_is_said_with_what_to_do():
+    x, Z = [1, 0.9, 1.1, 300, 200, 250.0], [2, 2, 2, 1, 1, 1]
+    with pytest.warns(UserWarning, match="highest where the rate.*center"):
+        m = surv.ExponentialAH.fit(x, Z)
+    assert m.maximum == "unverified"
+    about = surv.ExponentialAH.fit(x, Z, center=True)
+    assert about.maximum == "verified" and about.neg_ll() < m.neg_ll() - 10

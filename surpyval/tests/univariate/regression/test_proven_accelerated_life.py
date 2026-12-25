@@ -180,7 +180,9 @@ def _split(name, model):
     k = model.k_dist
     at = SHAPE.get(name, 1)
     shape = 1.0 if name == "Exponential" else model.params[at]
-    return mp.mpf(float(shape)), [mp.mpf(float(v)) for v in model.params[k:]]
+    # (an aliased parameter is reported as nan, and predicts as 0)
+    life = np.nan_to_num(model.params[k:])
+    return mp.mpf(float(shape)), [mp.mpf(float(v)) for v in life]
 
 
 def short_by(name, model, rows, fitted):

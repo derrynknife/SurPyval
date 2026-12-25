@@ -691,8 +691,9 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             return lambda params, held: None
         names = sorted(life.phi_param_map, key=life.phi_param_map.__getitem__)
         place = self.param_map[self.life_parameter]
+        rows = np.asarray(data.Z, dtype=float)
         return lambda params, held: life_coordinates(
-            self.dist, place, form, names, data.Z, data, held
+            self.dist, place, form, names, rows, data, held
         )
 
     def _judge(
