@@ -48,6 +48,7 @@ from surpyval.univariate.discrete_time_parts import (
     row_log_likelihood,
     row_products,
 )
+from surpyval.univariate.regression._aliasing import Rows
 from surpyval.univariate.trial_newton import (
     climb,
     failed_cloglog,
@@ -321,7 +322,7 @@ class Design:
         )
         gone = aliased_columns(
             left,
-            self.k.size * self.C,
+            self._seen(asked, sizes, Zr),
             flat[column],
             spread=np.diag(gram)[rest],
         )
@@ -333,6 +334,37 @@ class Design:
             out.append(own[:here][stays[start : start + here]])
             start += here
         return out
+
+    def _seen(
+        self, asked: list[npt.NDArray], sizes: list[int], Zr: npt.NDArray
+    ) -> Rows:
+        """The covariates ``asked`` of each cause that has coefficients, on
+        the rows where it is at work, one cause below another: each has
+        columns of its own, and its own baseline."""
+        causes = [j for j, size in enumerate(sizes) if size]
+        work = self.working(self.k)
+        width = sum(asked[j].size for j in causes)
+        Z, groups, beside = [], [], []
+        at = 0
+        for i, j in enumerate(causes):
+            here = work[:, j]
+            block = np.zeros((int(here.sum()), width))
+            block[:, at : at + asked[j].size] = Zr[here][:, asked[j]]
+            at += asked[j].size
+            Z.append(block)
+            free = self.baseline == "free"
+            count = self.k[here] if free else np.zeros(len(block))
+            groups.append(i + len(causes) * count)
+            own = np.zeros((len(block), len(causes)))
+            if self.q[j] == 2 and not free:
+                own[:, i] = np.log(self.k[here])
+            beside.append(own)
+        with_age = np.vstack(beside)
+        return Rows(
+            np.vstack(Z),
+            np.concatenate(groups),
+            beside=with_age if with_age.any() else None,
+        )
 
     def _contrasts(self, blocks: list, ends: npt.NDArray) -> Any:
         """The differences of the outcomes' linear predictors on each row,

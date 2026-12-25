@@ -27,6 +27,7 @@ from surpyval.serialisation import (
     SerialisableMixin,
 )
 from surpyval.univariate.regression._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     not_estimated_bound,
@@ -86,7 +87,9 @@ def alias_covariates(Z: ArrayLike, intercept: bool) -> np.ndarray:
     else:
         Zc = Z
         constant = np.all(Z == 0, axis=0)
-    aliased = aliased_columns(Zc.T @ Zc, Z.shape[0], constant)
+    aliased = aliased_columns(
+        Zc.T @ Zc, Rows(Z, intercept=bool(intercept)), constant
+    )
     if aliased.size:
         warn_aliased(
             aliased,

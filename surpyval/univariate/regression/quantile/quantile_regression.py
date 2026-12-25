@@ -152,7 +152,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     the others (the centred Gram matrix is singular in its direction)."""
     Zc = Z - (n[:, None] * Z).sum(axis=0) / n.sum()
     gram = (n[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 def _merged_rows(

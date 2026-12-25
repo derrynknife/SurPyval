@@ -808,7 +808,7 @@ def _aliased(d: _Data) -> np.ndarray:
         return np.empty(0, dtype=int)
     centred = d.Z - np.average(d.Z, axis=0, weights=d.n)
     gram = (centred * d.n[:, None]).T @ centred
-    return aliased_columns(gram, len(d.Z), constant_columns(d.Z))
+    return aliased_columns(gram, d.Z, constant_columns(d.Z))
 
 
 def _log_lik(dist: Any, d: _Data, theta: Any, k: Any, beta: Any = None) -> Any:

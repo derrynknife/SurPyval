@@ -515,7 +515,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
         return np.array([], dtype=int)
     Zc = Z - (n @ Z) / float(n.sum())
     gram = (n[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 #: A search has run off where the log hazard ratio between two units is

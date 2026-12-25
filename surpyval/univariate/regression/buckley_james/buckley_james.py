@@ -142,7 +142,7 @@ def aliased_design_columns(Z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
     """
     Zc = Z - (w[:, None] * Z).sum(axis=0) / w.sum()
     gram = (w[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 def bj_covariance(
@@ -183,7 +183,7 @@ def bj_covariance(
     A = (wu[:, None] * Zc).T @ Zc
     # Full rank judged as the fit judges aliasing: each column scaled by
     # its spread, so that its units do not matter
-    if aliased_columns(A, int(u.sum()), constant_columns(Z[u])).size:
+    if aliased_columns(A, Z[u], constant_columns(Z[u])).size:
         return None
     return sigma2 * np.linalg.inv(A)
 
