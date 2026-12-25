@@ -1038,7 +1038,9 @@ class AdditiveHazardsFitter(
             verdict = judge_search(
                 true_neg_ll, res, coefs, init, n_obs, verified=converged
             )
-            verdict = unless_level(verdict, data, self.dist, COVARIATES)
+            verdict = unless_level(
+                true_neg_ll, verdict, data, self.dist, COVARIATES
+            )
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if verdict.no_maximum:
