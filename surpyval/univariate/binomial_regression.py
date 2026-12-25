@@ -185,7 +185,9 @@ def fit_glm(
 ) -> tuple[npt.NDArray, float, bool]:
     """Maximise the binomial log-likelihood (without its constant) of
     ``eta = offset + X b`` by Fisher scoring, halving a step that does
-    not raise it. Returns ``(b, log-likelihood, converged)``: converged
+    not raise it, and where that does not converge by Newton's method
+    (:mod:`~surpyval.univariate.trial_newton`). Returns ``(b, log-likelihood,
+    converged)``: converged
     when the squared Newton decrement is below ``_DECREMENT``. On data
     with no finite maximum the coefficients run off and the search stops
     at ``_MAX_ITER`` steps, the probabilities close to their limits."""
@@ -204,6 +206,7 @@ def fit_glm(
         b = np.linalg.lstsq(X * root[:, None], target * root, rcond=None)[0]
     else:
         b = np.asarray(start, dtype=float).copy()
+    first = b
     ll = _log_likelihood(y, m, link, off + X @ b)
     converged = False
     for _ in range(_MAX_ITER):
@@ -231,6 +234,33 @@ def fit_glm(
         else:
             break
         b, ll = trial, ll_trial
+    if not converged and link != "logit" and np.all(np.isfinite(b)):
+        # (the expected information can be far from the second derivative)
+        from surpyval.univariate.trial_newton import (
+            climb,
+            trial_curvature,
+            trial_score,
+        )
+
+        def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+            eta = off + X @ b
+            W = trial_curvature(y, m, link, eta)
+            return (
+                X.T @ trial_score(y, m, link, eta),
+                X.T @ (W[:, None] * X),
+            )
+
+        # from where the scoring stopped, and where it began
+        for at in (b, first):
+            found = climb(
+                lambda b: _log_likelihood(y, m, link, off + X @ b),
+                slopes,
+                lambda step: float(np.max(np.abs(X @ step))),
+                at,
+                _DECREMENT,
+            )
+            if found[2]:
+                return found
     return b, ll, converged
 
 
