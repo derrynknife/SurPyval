@@ -708,7 +708,7 @@ Some further points worth knowing:
   (about :math:`10^{-4}` off, different on every call), which an optimiser
   cannot use.
 - Only bivariate models are supported; more than two series raise a
-  ``NotImplementedError``.
+  ``ValueError``.
 
 For worked examples — fitting a copula, checking each censoring pattern's
 likelihood contribution, IFM against MLE under truncation and dependent

@@ -58,13 +58,16 @@ from surpyval.univariate.binomial_regression import (
     _log_likelihood,
     _pick,
     _profile,
-    _separated,
     fit_glm,
+    fit_proven,
+    fitted_state,
     link_pieces,
     score_and_information,
+    separated,
     wald_summary,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.no_maximum import reached
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -72,6 +75,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -229,6 +233,17 @@ class _Design:
         out[inside] = self.fixed[ki[inside]]
         return out
 
+    def separated(self) -> bool:
+        """Whether the covariates (and the count, for a log baseline)
+        separate the rows that failed from the others, so that there is no
+        finite maximum: proven, on the values as given."""
+        # (the constant is one of a free baseline's columns)
+        periods = self.B(self.k)[:, 1:] if self.baseline == "free" else None
+        Z = self.Zr if periods is None else np.hstack([periods, self.Zr])
+        return separated(
+            self.y, self.m, Z, self.k if self.baseline == "log" else None
+        )
+
     def T(self) -> npt.NDArray:
         """``b = T bs``: the user's coefficients from the fit's own."""
         p = self.mean.size
@@ -295,7 +310,7 @@ class _Curve:
         self.bs = np.asarray(bs, dtype=float)
         #: What the fit reached (a bootstrap refit may have no finite
         #: maximum).
-        self.maximum = "verified"
+        self.maximum = reached(True)
         #: Whether its hazards are at the limit itself, 0 or 1 at every
         #: count, and not near it: no unit failed, or a free baseline has
         #: no count left to estimate.
@@ -580,7 +595,7 @@ def _solve(
                 "baseline='constant' or 'log'."
             )
         return design, np.zeros(design.X.shape[1]), False
-    open_ = _separated(design.y, design.m, design.X)
+    open_ = design.separated()
     if open_ and strict:
         raise ValueError(
             "The discrete-time regression has no finite maximum: the "
@@ -591,7 +606,10 @@ def _solve(
             "separating covariate out (surpyval.KaplanMeier fits the "
             "curve without covariates)."
         )
-    bs, _, converged = fit_glm(design.y, design.m, design.X, link)
+    if strict:
+        bs, converged = fit_proven(design.y, design.m, design.X, link)
+    else:
+        bs, _, converged = fit_glm(design.y, design.m, design.X, link)
     if strict and not converged:
         raise ValueError(
             f"The discrete-time regression did not converge in {_MAX_ITER} "
@@ -667,6 +685,7 @@ def _aliased(
 # ---------------------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class DiscreteTimeRegressionModel(SerialisableMixin):
     r"""A fitted discrete-time hazard regression: from
     :meth:`DiscreteTimeRegression.fit` or ``fit_from_df``.
@@ -710,8 +729,12 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         The maximised log-likelihood (the Bernoulli trials', with no
         constant: the survival likelihood of the lives).
     maximum : str
-        ``"verified"``: the score is zero to its tolerance (a fit with no
-        finite maximum is refused).
+        ``"verified"``: the log-likelihood is proven to be nowhere more
+        than 1e-6 above the fit's (a fit with no finite maximum is
+        refused); ``"not proven"`` where it could not be shown.
+    maximum_gap : float or None
+        The most the log-likelihood can be below its maximum, where that
+        is proven.
 
     Examples
     --------
@@ -785,7 +808,9 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             alpha[est] = params[: d.q]
             self.alpha = alpha
         self._log_likelihood = _log_likelihood(d.y, d.m, link, d.X @ self._bs)
-        self.maximum = "verified"
+        self.maximum, self.maximum_gap = fitted_state(
+            d.y, d.m, d.X, link, self._bs
+        )
         _, info = score_and_information(d.y, d.m, d.X, link, d.X @ self._bs)
         p = d.X.shape[1]
         try:
@@ -1470,7 +1495,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             # (a covariate level, or the whole resample, left with no
             # failures: the hazards at those limits, so a bound may be 0
             # or 1)
-            curve.maximum = "verified" if ok else "no finite maximum"
+            curve.maximum = reached(True) if ok else "no finite maximum"
             return curve
 
         return Resampling(self.n, refit, multinomial=True)

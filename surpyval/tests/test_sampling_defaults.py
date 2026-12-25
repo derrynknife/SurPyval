@@ -144,7 +144,12 @@ def unsettled(monkeypatch):
 def test_a_repair_forecast_simulates_ten_thousand_futures(unsettled):
     """Where its counts cannot be calculated."""
     model = GeneralizedOneRenewal.from_params([10.0, 1.8], 0.1)
-    ask = {"age": [0.0, 4.0], "horizon": [2.0, 5.0], "random_state": 1}
+    ask = {
+        "age": [0.0, 4.0],
+        "horizon": [2.0, 5.0],
+        "random_state": 1,
+        "uncertainty": None,
+    }
     left_out = forecast(model, **ask)
     given = forecast(model, **ask, items=10_000)
     assert left_out.simulations == 10_000
@@ -155,10 +160,12 @@ def test_a_repair_forecast_simulates_ten_thousand_futures(unsettled):
 def test_a_fleet_simulated_a_few_units_at_a_time(fleet, monkeypatch):
     """The units are independent, so a fleet simulated in groups has the
     same forecast to within the simulation's error, and the expected
-    numbers, which are calculated, are the same."""
-    whole = forecast(fleet, horizon=[2.0, 5.0], items=20_000, random_state=1)
+    numbers, which are calculated, are the same (at the fitted
+    parameters: those drawn from the fit are simulated draw by draw)."""
+    ask = {"horizon": [2.0, 5.0], "items": 20_000, "uncertainty": None}
+    whole = forecast(fleet, **ask, random_state=1)
     monkeypatch.setattr(forecasting, "_HISTORIES_AT_ONCE", 20_000)
-    parts = forecast(fleet, horizon=[2.0, 5.0], items=20_000, random_state=1)
+    parts = forecast(fleet, **ask, random_state=1)
     np.testing.assert_array_equal(parts.expected, whole.expected)
     assert not np.array_equal(parts.variance, whole.variance)
     # (the standard error of a variance is about sqrt(2 / items) of it
@@ -174,7 +181,12 @@ def test_each_units_average_is_its_own_whatever_the_groups(
     """The averages, reported where the expected numbers are simulated:
     a unit's is the same alone in its group as beside others."""
     model = GeneralizedOneRenewal.from_params([10.0, 1.8], 0.1)
-    ask = {"age": [0.0, 4.0, 8.0], "horizon": [5.0], "items": 20_000}
+    ask = {
+        "age": [0.0, 4.0, 8.0],
+        "horizon": [5.0],
+        "items": 20_000,
+        "uncertainty": None,
+    }
     whole = forecast(model, **ask, random_state=1)
     monkeypatch.setattr(forecasting, "_HISTORIES_AT_ONCE", 20_000)
     parts = forecast(model, **ask, random_state=1)

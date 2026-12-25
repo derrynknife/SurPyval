@@ -28,6 +28,7 @@ from surpyval.serialisation import (
     declared_to_dict,
     to_native,
 )
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -36,6 +37,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._data import Lives, check_landmarks, stack
 
@@ -169,6 +171,13 @@ def _warn_effects_not_estimated(names: list[str]) -> None:
     )
 
 
+@refuses_fit_bayes(
+    "LandmarkCox",
+    "it counts each unit once for every landmark it reaches, so what it "
+    "maximises is not the likelihood of the data for a prior to multiply",
+    "Use CoxPH.fit_bayes on the units still at risk at one landmark.",
+)
+@names_its_missing_bounds
 class LandmarkCox(SerialisableMixin):
     r"""
     Landmark Cox models and the dynamic predictions they give
@@ -406,6 +415,7 @@ class LandmarkCox(SerialisableMixin):
         from surpyval import CoxPH
         from surpyval.univariate.regression.proportional_hazards import (
             cox_ph,
+            cox_separation,
         )
 
         strata_set_internally = cox_ph.strata_set_internally
@@ -513,9 +523,18 @@ class LandmarkCox(SerialisableMixin):
             tie_method=tie_method,
             strata=strata,
         )
+        refused_as = cox_separation.refused_as(
+            f"{cox_separation.LEAVE_OUT}. To compare groups without a "
+            "coefficient, use landmark_kaplan_meier on each.",
+            model.parameter_names,
+            event="every failure within the window",
+            among="the units at risk"
+            + ("" if strata is None else " from the same landmark"),
+        )
         with (
             ignoring_warnings(message=".*cannot be estimated"),
             strata_set_internally(),
+            refused_as,
         ):
             # Aliased columns are said in the covariates' terms below; a
             # landmark without events was said above, in its terms

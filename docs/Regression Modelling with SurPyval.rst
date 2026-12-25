@@ -287,13 +287,12 @@ categorical -- gives ``nan`` for that row, in its place.
 
 A covariate that separates the events from the survivors -- a level of a
 factor with no events, say -- has no finite estimate: the likelihood keeps
-increasing as its coefficient grows. The parametric regressions refuse such data
-and name the coefficient (`When There Is No Best Fit`_). The others say so with
-one warning naming the coefficient (``CoxPH`` and ``FineGray`` as a "monotone
-partial likelihood", the additive hazards fits as "no finite maximum") and return
-the model where the search stopped, whose value for that coefficient, its
-standard error and its bounds mean nothing. Remove or coarsen the covariate
-(merge the level with another), or fit a penalised model.
+increasing as its coefficient grows. The regressions refuse such data and name
+the covariate (`When There Is No Best Fit`_). Where only the search shows it (the
+additive hazards fits, say) the fit warns "No finite maximum" and returns the
+model where the search stopped, whose value for that coefficient, its standard
+error and its bounds mean nothing. Remove or coarsen the covariate (merge the
+level with another), or fit a penalised model.
 
 A covariate's units do not change the fit: multiplying a column by a
 constant divides its coefficient by it and leaves the maximised likelihood
@@ -2563,7 +2562,7 @@ baseline profiled out), ``concordance`` and ``to_dict`` / ``from_dict``; ``fit_f
 ``formula``. Before the first event time the survival is 1, and after the
 last observed time it holds its last value. A covariate that separates the
 events from the survivors (a level with no events) leaves the likelihood
-without a maximum, and the fit warns "No finite maximum".
+without a maximum, and the fit refuses the data (`When There Is No Best Fit`_).
 
 
 When There Is No Best Fit
@@ -2630,14 +2629,32 @@ estimate pulled towards 0 and no confidence bounds:
 
 The same check refuses data that one law and the covariates explain exactly (as
 many covariates as failures, say), and units each looked at once whose failures
-don't come with age. What it proves is this: some way of moving the parameters
-never lowers any unit's likelihood, and raises one. No fit can then be the best,
-because moving on from it is better. The error is a ``NoFiniteMaximumError``, a
-kind of ``ValueError``.
+don't come with age. Where the baseline has a shape, failures that are all at one
+age are refused too if no unit ran past it: the law tightens around that age
+without end, unless its shape is given (``fixed={"beta": 2}``).
+
+What the check proves is this: some way of moving the parameters never lowers any
+unit's likelihood, and raises one. No fit can then be the best, because moving on
+from it is better. The error is a ``NoFiniteMaximumError``, a kind of
+``ValueError``.
+
+It also refuses what the baseline alone would be refused for in
+truncated data: a failure at the very end of its own window (``x``
+equal to its ``tr``), under a ``GeneralizedGamma``, ``GeneralizedF``,
+``ExpoWeibull`` or ``Uniform`` baseline, where the data prove that
+the likelihood has no upper limit. With every coefficient at 0 the
+regression is that baseline. Give such a failure as an interval that
+ends there.
 
 Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
 stress, so they are refused, and the error names the life model's parameter.
+
+Sometimes there is a highest likelihood, but laws of many spreads reach it. That
+is so where all you know of each group is the share that failed by one age, or in
+one stretch of ages (``tl`` to the inspection). The refusal then says "No single
+best fit". Look at units of a group at more than one age, or give the law's shape
+or spread (``fixed={"beta": 2}``): with it held the fit goes through.
 
 The frailty, distributional, cure and zero-inflated regressions refuse a group
 that separates in the same way, where no unit's window is truncated. So do the
@@ -2646,6 +2663,65 @@ time-varying covariates. Where the check can't tell, the fit runs and warns "No
 finite maximum" if its search runs off. A
 bootstrap doesn't stop at a resample with no maximum: it keeps that resample's
 coefficient at its limit, and says how many there were.
+
+The Cox model refuses them too. It has no baseline to fit, so what counts is
+only who failed among the units at risk: if every failure had the highest (or
+the lowest) value of a covariate among the units then at risk, a larger
+coefficient always fits better.
+
+.. jupyter-execute::
+
+    import numpy as np
+    import pandas as pd
+    from surpyval import CoxPH
+
+    # Nothing failed on the coated units
+    trial = pd.DataFrame({
+        "hours":  [120, 180, 210, 260, 300, 340, 400, 400, 400, 400],
+        "failed": [1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
+        "load":   [1.2, 0.7, 1.1, 0.4, 0.9, 0.8, 1.0, 0.6, 1.3, 0.5],
+        "coated": [0, 0, 0, 0, 0, 0, 1, 1, 1, 1],
+    })
+    trial["running"] = 1 - trial["failed"]
+    try:
+        CoxPH.fit_from_df(trial, "hours", ["load", "coated"], c_col="running")
+    except ValueError as err:
+        print(err)
+
+Each way out that the message names works on the data it refused. Firth's fit
+keeps the coefficient finite, and tests it:
+
+.. jupyter-execute::
+
+    kept = CoxPH.fit(trial["hours"], trial[["load", "coated"]],
+                     c=trial["running"], firth=True)
+    kept.summary()
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.all(np.isfinite(kept.params)) and kept.params[1] < 0
+
+The same goes for the fits built on the Cox model: stratified, weighted,
+time-varying and competing-risks fits, ``FineGray``, ``CoxFrailty``,
+``CoxMixedEffects``, ``LandmarkCox``, the recurrent-event models
+(``AndersenGill`` and its relatives), multi-state and case-cohort fits. And it
+goes for those that fit a free baseline with the coefficients
+(``IntervalCoxPH``, ``CoxPH`` with interval-censored rows,
+``ProportionalOdds``, ``PanelCountRegression``), where a unit known to have
+failed by an age is compared with those known to be running then.
+
+- The refusal is a proof, worked out exactly from the covariates as you typed
+  them. A covariate that falls short of separating the events by a hair is
+  fitted, and the fit warns if its coefficient has run off.
+- Two groups that were only ever inspected at different ages leave a free
+  baseline to explain any difference between them. Then every coefficient from
+  some point on fits equally well, and the refusal says "No single best fit".
+- A penalised fit is refused only if the penalty leaves that covariate alone
+  (a ``penalizer`` of 0).
+- With right truncation, or late entry in ``ProportionalOdds``, some such data
+  can't be told beforehand. Those fits warn "No finite maximum".
 
 
 Confidence Bounds
@@ -2735,8 +2811,8 @@ baseline (``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull
 baselines where they were checked against an independent search of the region.
 On every other one compared the search could stop
 short of the region's extreme with no warning (95% bounds were found 21%
-short on ``NormalAH``, 7.3% on ``LogisticAH`` and 17% on ``LogNormalAH``,
-and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
+short on ``NormalAH``, 7.3% on ``LogisticAH``, 17% on ``LogNormalAH`` and 23%
+on ``GammaAH``, and a 99% bound 4.5% off on ``GumbelAH``).
 Every ``method='lr'`` on another baseline, one of your own included, or on
 a competing-risks or multi-state model built on any but an Exponential,
 raises a ``ValueError`` naming the bootstrap (``method='bootstrap'`` or
@@ -3615,7 +3691,7 @@ from ``-inf``, a constant covariate reproduces the ordinary ``fit``.
 An accelerated life model whose life parameter scales time (Weibull,
 Exponential, Gamma, LogNormal) accumulates an age like AFT, at the rate
 :math:`1 / L(V)` (see :ref:`tvc-bounds-mean`); one whose life parameter is a
-location (Normal, Gumbel, Logistic) raises ``NotImplementedError``.
+location (Normal, Gumbel, Logistic) raises a ``ValueError``.
 
 .. _tvc-coverage:
 
@@ -4350,8 +4426,8 @@ above is evaluated along a test in which the temperature is ramped from
 A step schedule gives a step-stress test the same way. For the location
 families (Normal, Gumbel, Logistic) the life parameter :math:`\mu` shifts the
 distribution rather than rescaling time. A change of stress then carries no
-accumulated age from one level to the next, so those models raise
-``NotImplementedError`` along a path.
+accumulated age from one level to the next, so those models raise a
+``ValueError`` along a path.
 
 A family that rescales time (AFT, and accelerated life) also accumulates the
 same age over every period of a periodic path, so along one it integrates a
@@ -5278,7 +5354,7 @@ has the coefficients but cannot choose the penalty by them.
                                    c=rossi['censored'], w=10 * w,
                                    penalizer=0.05, l1_ratio=0.5)
     assert np.allclose(rescaled.params, weighted.params, atol=1e-10)
-    assert weighted.weighted and weighted.maximum == 'verified'
+    assert weighted.weighted and weighted.maximum == 'not proven'
 
 **More models.** The same objective, standardisation and refusals apply to
 
@@ -5367,7 +5443,7 @@ has the coefficients but cannot choose the penalty by them.
     :hide-code:
     :hide-output:
 
-    assert shape_too.maximum == 'verified', shape_too.maximum
+    assert shape_too.maximum == 'not proven', shape_too.maximum
     assert np.all(shape_too.params[5:] == 0), shape_too.params
 
 **Choosing the penalty: the path and AIC or BIC.** ``penalty_path`` fits
@@ -5406,17 +5482,70 @@ penalties AIC and BIC choose marked. The arguments after the fit are the
 fit's own (the data, ``tie_method``, ``strata``, ...); ``penalizers=`` gives
 the penalties instead of the default path, and ``penalty_factor=`` one
 factor per column (0 leaves a column unpenalised), as glmnet's
-``penalty.factor``. The chosen model is a penalised model like any other:
+``penalty.factor``. With no penalty on it, a covariate that separates the
+failures from the units still running has no best coefficient, and the fit is
+refused as it is without a penalty. The chosen model is a penalised model like any other:
 no standard errors or bounds (choosing the penalty from the same data is
 one more reason for that). Cross-validation is not offered.
+
+**Keeping or dropping a category as a whole.** A category with several
+levels, such as a supplier or a grade, enters as one column per level but
+one. The lasso penalises each column by itself, so it can keep one supplier
+and drop another, and which one it drops depends on the level left out as
+the reference. ``groups=`` penalises such columns together (the group
+lasso, Yuan and Lin 2006): all of a group's coefficients are 0 or none is.
+
+.. jupyter-execute::
+
+    import pandas as pd
+
+    rng = np.random.default_rng(4)
+    parts = pd.DataFrame({
+        "supplier": rng.choice(["A", "B", "C", "D"], 300),
+        "colour": rng.choice(["red", "blue", "grey"], 300),
+        "load": rng.normal(size=300),
+    })
+    worse = parts["supplier"].map({"A": 0.0, "B": 0.8, "C": 0.7, "D": 0.1})
+    life = rng.exponential(np.exp(-(worse + 0.5 * parts["load"])))
+    columns = pd.get_dummies(
+        parts, columns=["supplier", "colour"], drop_first=True
+    ).astype(float)
+    together = {
+        "supplier": ["supplier_B", "supplier_C", "supplier_D"],
+        "colour": ["colour_grey", "colour_red"],
+    }
+    path = penalty_path(
+        CoxPH.fit, life, columns, groups=together
+    )
+    pd.Series(path.best("bic").params, index=columns.columns).round(3)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _kept = pd.Series(path.best("bic").params, index=columns.columns) != 0
+    assert _kept[["load"] + together["supplier"]].all()
+    assert not _kept[together["colour"]].any()
+
+``groups`` is one label per column, or a dict of columns by name as here;
+a column in no group is on its own. A group's penalty grows with the square
+root of its number of columns, so that a category is not favoured for
+having many levels, and a group of one column has the lasso's. The size of a
+group is measured by its effect on the linear predictor, so the reference
+level makes no difference (with ``standardise=True``, the default, and for a
+model whose fit without a penalty does not depend on it either). It is
+taken by ``CoxPH``, the parametric PH, AFT and PO fits and
+``RoystonParmarPH`` / ``RoystonParmarPO``, with one penalty as well as on a
+path, and without an ``l1_ratio``: a mix with a ridge or lasso penalty is
+not built.
 
 **The adaptive lasso.** ``penalty_path(..., adaptive=True)`` multiplies each
 column's penalty by one over the size of its unpenalised coefficient (Zou
 2006; Zhang and Lu 2007 for the Cox model), so a strong effect is shrunk
 less than a weak one and the lasso's bias on large coefficients falls.
 ``adaptive=`` also takes a penalised model (a ridge fit, for more
-covariates than the unpenalised fit takes) or an array of initial
-coefficients, and ``adaptive_power=`` the power of the weights (1 by
+covariates than the unpenalised fit takes, or where a covariate separates the
+data) or an array of initial coefficients, and ``adaptive_power=`` the power of the weights (1 by
 default). With ``standardise=True`` the weights are of the standardised
 coefficients, so the path does not depend on the covariates' units. It is
 glmnet's ``penalty.factor = 1 / abs(b * sd(x))`` (glmnet rescales the
@@ -5435,7 +5564,7 @@ labels, not the path).
     :hide-output:
 
     assert np.all(adaptive.coefficients[0] == 0)
-    assert adaptive.best('bic').maximum == 'verified'
+    assert adaptive.best('bic').maximum == 'not proven'
 
 **Many covariates: sure independence screening.** With more covariates
 than units, ``sure_screening`` ranks each covariate by the maximised
@@ -5444,8 +5573,18 @@ strongest (Fan, Feng and Wu 2010), by default ``floor(n / (4 log n))`` as
 R's ``SIS``; a penalised fit then chooses among them. ``utility=
 "correlation"`` ranks by the absolute correlation of each covariate with
 the time, censored or not, which is what R ``SIS`` 1.5 does for a Cox
-model; the likelihood, the paper's choice, is the default. The iterated
-screening (ISIS) is not offered.
+model; the likelihood, the paper's choice, is the default.
+
+One pass misses a covariate that matters only together with another, such as
+two correlated ones with opposite effects. ``iterate=True`` (iterated
+screening, ISIS; Fan, Samworth and Wu 2009) alternates screening with a
+penalised fit: keep the strongest two thirds of ``d``, drop those a lasso
+sets to 0, then rank every other covariate by what it adds to the ones left,
+and so on until ``d`` are kept or the set repeats. The papers and R's ``SIS``
+use the SCAD penalty, which SurPyval does not have; it uses the lasso,
+elastic net or adaptive lasso (``adaptive=True``), chosen by BIC or AIC, so
+the kept set can differ from ``SIS``'s. Each round fits every covariate
+again. ``iterations`` shows what joined and left in each.
 
 .. jupyter-execute::
 
@@ -5471,8 +5610,11 @@ expected number of noise covariates in it is at most ``pfer``: give two of
 ``q``, ``cutoff`` and ``pfer`` and the third follows. The halves are drawn
 as complementary pairs, a half and the other half, with Shah and
 Samworth's (2013) bound under unimodality by default (50 pairs, as R's
-``stabs``); ``sampling="halves"`` and ``assumption="none"`` give
-Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
+``stabs``). ``assumption="r-concave"`` gives their bound under a stronger
+assumption on how a noise covariate's selection frequency is spread; it is
+often several times tighter, so more covariates per half (``q``) or a lower
+cutoff keep within the same ``pfer``. ``sampling="halves"`` and
+``assumption="none"`` give Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
 
 .. jupyter-execute::
 
@@ -5523,7 +5665,7 @@ weighted, and they refuse them rather than ignore them.
     :hide-code:
     :hide-output:
 
-    assert lin_ying.maximum == odds.maximum == 'verified'
+    assert lin_ying.maximum == odds.maximum == 'not proven'
     assert np.any(lin_ying.params == 0) and np.any(odds.params == 0)
 
 
@@ -5533,8 +5675,8 @@ Firth's penalty: Cox regression when a covariate separates the events
 Sometimes every event happens in one group: all the deaths are among the
 treated patients, or every failure is on the units from one supplier.
 Then the partial likelihood keeps rising as that group's hazard ratio
-grows, the ordinary Cox estimate is infinite, and ``CoxPH.fit`` warns "No
-finite maximum" (it names the coefficients and suggests ``fit(..., firth=True)``).
+grows, the ordinary Cox estimate is infinite, and ``CoxPH.fit`` refuses the
+data (it names the covariates and suggests ``fit(..., firth=True)``).
 This is called *monotone likelihood*, or separation, and it is common in
 small studies with a rare event.
 
@@ -5586,7 +5728,7 @@ and reports the Wald intervals and p-values.
     :hide-code:
     :hide-output:
 
-    assert firth.maximum == 'verified', firth.maximum
+    assert firth.maximum == 'not proven', firth.maximum
     assert np.all(np.isfinite(firth.firth.upper))
 
 ``fit(..., firth=True)`` takes delayed entry ``tl`` (so start-stop rows, as
@@ -5602,7 +5744,10 @@ likelihood, which is not a likelihood to compare models by, and at the
 penalised estimate the ordinary likelihood is not at its maximum, so a
 criterion from either would mislead. To compare models by AIC or BIC,
 refit them with ``CoxPH.fit``; to ask whether the covariates matter, use
-the penalised ``likelihood_ratio_test()``, as R's ``coxphf`` does.
+the penalised ``likelihood_ratio_test()``, as R's ``coxphf`` does. Under
+separation that is the likelihood-ratio test to use: the ordinary fit it
+would need is refused, though the test of an infinite estimate is
+meaningful. ``p_values`` has the same test of each covariate alone.
 
 
 Model Selection
@@ -6606,8 +6751,8 @@ prediction/inference state is serialised — the empirical overlay in ``plot``
 needs the fitted data, so re-fit if you need that. An Accelerated Life model is
 rebuilt from its distribution and life-model names, so the built-in life models
 round-trip but a custom ``LifeModel`` subclass (like ``InverseSquareRoot``
-above) cannot be rebuilt from a name and raises ``NotImplementedError`` when
-serialised:
+above) cannot be rebuilt from a name and raises a ``ValueError`` when
+serialised (keep such a model with ``pickle``):
 
 .. jupyter-execute::
 
@@ -6616,8 +6761,8 @@ serialised:
           np.allclose(al_restored.sf([1e4], [use]), model_arr.sf([1e4], [use])))
     try:
         model_custom.to_dict()
-    except NotImplementedError as err:
-        print('custom life model:', type(err).__name__)
+    except ValueError as err:
+        print('custom life model:', err)
 
 A model fitted from a DataFrame keeps its covariate names, and a formula model
 keeps everything its formula learned from the data -- the levels of each

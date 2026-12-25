@@ -18,11 +18,14 @@ import numpy.typing as npt
 
 import surpyval
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fitted_anyway,
     maximum_warnings_quiet,
     quiet_maximum_warnings,
     warn_no_maximum,
+    zeros_alone_refusal,
 )
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -43,6 +46,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -345,15 +349,16 @@ class FitInputsMixin:
         data can be read for one (``_maximum_exists.read_data``, which has
         the tests and their proofs, or ``fitters._truncated_maximum`` for a
         plain fit to truncated data). A fit whose caller reads its
-        ``maximum`` (a bootstrap's refit) is made where it runs to a
-        simpler law, and is held to it afterwards
-        (``_warn_if_limit_not_beaten``)."""
+        ``maximum`` (a bootstrap's refit), or asks for one all the same
+        (``fit_anyway``), is made where it runs to a simpler law, and is
+        held to it afterwards (``_warn_if_limit_not_beaten``)."""
         answer = read_data(self, surv_data, offset, lfp, zi, fixed, hr)
         if answer is None and not (offset or lfp or zi or fixed):
             answer = windows_prove_none(self, surv_data, hr)
         if answer is None or answer.refusal is None:
             return
-        if answer.limit is None or not maximum_warnings_quiet():
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if answer.limit is None or not wanted:
             raise NoFiniteMaximumError(answer.refusal)
 
     def _warn_if_limit_not_beaten(
@@ -366,6 +371,19 @@ class FitInputsMixin:
         though a search can stop next to it, or at a lower peak, and
         verify that. A Beta fitted to a unit found failed by 0.2 and
         others working at 0.1 and 0.4 came back so."""
+        held = results.get("offset") or {"f0", "lfp_p"} & set(
+            results.get("fixed") or {}
+        )
+        if zi and not held and zeros_alone(surv_data):
+            # (a refit whose caller reads its ``maximum``: the user's own
+            # fit was refused)
+            warn_no_maximum(
+                "every unit but the zeros entered late, so nothing in the "
+                "data speaks against a share f0 of 1",
+                "The reported f0 is where the search stopped",
+                "give the share with `fixed={'f0': ...}`",
+            )
+            return True
         limit = limit_to_beat(
             self,
             surv_data,
@@ -748,6 +766,12 @@ class FitInputsMixin:
             refusal = own_end_proves_none(self, surv_data, offset, lfp, hr)
             if refusal is not None:
                 raise NoFiniteMaximumError(refusal)
+        # (with an offset the fit is made: its likelihood-ratio bounds hold
+        # though the best share is 1)
+        given = offset or {"f0", "lfp_p"} & set(fixed or {})
+        if how == "MLE" and zi and not given:
+            if zeros_alone(surv_data) and not maximum_warnings_quiet():
+                raise NoFiniteMaximumError(zeros_alone_refusal(self.name))
 
         return heuristic
 
@@ -841,8 +865,11 @@ class FitInputsMixin:
             raise ValueError(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MSE":
-            detail = "Mean square error doesn't yet support truncation"
-            raise NotImplementedError(detail)
+            detail = (
+                "Mean square error (MSE) doesn't yet support truncation. Use"
+                " how='MLE', which takes it."
+            )
+            raise NotAvailable(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MOM":
             detail = "Method of moments doesn't support truncation"
@@ -1264,6 +1291,35 @@ class FitInputsMixin:
         ``_parameter_initialiser`` by default."""
         return self._parameter_initialiser(data)
 
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        """A start for the distribution's own parameters that the family
+        knows to be more likely than the maximum-likelihood fit
+        ``results`` (``_neg_ll``), searched from once more; ``None`` by
+        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
+        return None
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood over every parameter value
+        the fit ``params`` (the distribution's own, with no offset, share
+        or fixed parameter) is at most, by a proof of the family's own,
+        where it is no more than ``PROVEN_WITHIN``; ``None`` where there is
+        none (the default) or it does not show that. The answer is then
+        proven to be the maximum (``fitters.mle``). ``memo`` is a dict for
+        the rest of this fit (``fitters.mle.one_fit``; ``None`` outside one),
+        for what the proof learnt of the data, keyed by them."""
+        return None
+
+    def _warn_if_nearly_level(self, results: dict) -> None:
+        """Warn of a maximum, a proven one too, that the data hardly
+        determine; nothing by default."""
+
     def _alternative_base_starts(
         self, data: SurpyvalData, offset: bool
     ) -> list[npt.NDArray]:
@@ -1286,7 +1342,9 @@ class FitInputsMixin:
         Complete alternative starting vectors for a maximum-likelihood fit:
         the distribution's own alternatives, with the default's ``p`` /
         ``f0`` seeds appended, and for a limited failure population a start
-        from the failures alone and one from the fit without it.
+        from the failures alone and one from the fit without it. With zeros
+        too, where they split off the likelihood, the start from the
+        failures is that of the other units, and ``f0`` the zeros' share.
         """
         bases = self._alternative_base_starts(surv_data, offset)
         starts: list = []
@@ -1304,6 +1362,14 @@ class FitInputsMixin:
             whole = None if offset else self._lfp_whole_start(surv_data)
             if whole is not None:
                 starts.append(whole)
+        split = split_zeros(surv_data) if lfp and zi and not offset else None
+        if split is not None:
+            failures = self._lfp_failures_start(split.rest, False)
+            if failures is not None:
+                f0 = zero_share(split, 0.0)[0]
+                f0 = float(np.clip(f0, 1e-3, 0.999))
+                p = f0 + (1.0 - f0) * failures[-1]
+                starts.append(np.array([*failures[:-1], p, f0]))
         return starts
 
     def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:

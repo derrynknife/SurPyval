@@ -14,6 +14,8 @@ from scipy.special import log_ndtr
 
 from surpyval.utils.no_maximum_proof import (
     Model,
+    direction_of,
+    fractions_of,
     prove,
     raising_direction,
     rows_of,
@@ -365,3 +367,54 @@ def test_windows_and_a_law_whose_shares_may_fall():
     assert prove(on_one, model).why == "law"
     ranges = rows_of([1, 2], [2, 3], [[0], [1]], opens=[0.5, 0])
     assert not prove(ranges, model).why
+
+
+# -- rows that all but tie ----------------------------------------------------
+
+
+@pytest.mark.parametrize("hair", [1e-7, 1e-9, 1e-12])
+def test_groups_a_hair_apart_are_told_apart(hair):
+    """Failed by 1, or still running at 1, at covariates that differ by less
+    than the linear programme can tell: the exact arithmetic decides."""
+    ran = [0.0, 1.0, 2.0]
+    for by, apart in ((hair, True), (-hair, False)):
+        Z = np.array([*ran, 2.0 + by, 3.0])[:, None]
+        rows = rows_of([1, 1, 1, 0, 0], [INF, INF, INF, 1, 1], Z)
+        d = direction_of(Model(), rows)
+        assert (d is not None) == apart
+        moves = raising_direction(Model(), rows, spread=False)
+        assert (moves is not None) == apart
+        if apart:
+            assert d.shape == (1,) and d[0] > 0
+
+
+def test_a_column_without_weight_may_tell_two_rows_apart():
+    # The second column separates all but two rows, which are 1e-9 the
+    # wrong way in it and 1 apart in the first
+    Z = np.array([[1, 1.0], [0, 1 - 1e-9], [0, 0], [2, 0], [0, 2], [2, 2]])
+    rows = rows_of([0, 1, 1, 1, 0, 0], [1, INF, INF, INF, 1, 1], Z)
+    d = direction_of(Model(), rows)
+    assert d is not None
+    v = Z @ (d / d[1])
+    assert max(v[1:4]) <= min(v[[0, 4, 5]])
+    rows = rows._replace(Z=Z[:, 1:])
+    assert direction_of(Model(), rows) is not None
+    wrong = Z[:, 1:].copy()
+    wrong[0] = 1 - 2e-9
+    assert direction_of(Model(), rows._replace(Z=wrong)) is None
+
+
+def test_differences_are_worked_out_in_fractions():
+    # 0.3 - 0.1 and 0.2 are one number, though not as doubles
+    given = np.array([[0.3], [0.1], [0.2], [0.0]])
+    exact = fractions_of(given)
+    assert exact[0, 0] == Fraction(3, 10)
+    Z = np.array([given[0] - given[1], given[2] - given[3]])
+    assert Z[0, 0] != Z[1, 0]
+    rows = rows_of([1, 0], [INF, 1], Z)
+    assert direction_of(Model(), rows) is not None
+
+    def worked_out():
+        return np.array([exact[0] - exact[1], exact[2] - exact[3]])
+
+    assert direction_of(Model(), rows, worked_out) is None

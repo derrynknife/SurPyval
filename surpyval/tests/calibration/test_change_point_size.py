@@ -13,7 +13,9 @@ count is printed. The rate is checked at 10% and at 5% by the suite's
 rule (3 Monte Carlo standard errors of the nominal rate, and 0.01).
 
 The design, the seed and the rule were fixed before any run. As it came
-out: 100 of the 120 data sets tested; 8% rejected at 10%, 3% at 5%.
+out: 109 of the 120 data sets tested; 11% rejected at 10%, 5.5% at 5%.
+(100 tested, 8% and 3%, when the fit compared changes just after a failure
+only, and so often missed the best.)
 """
 
 import os
@@ -22,6 +24,7 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import ChangePoint, GoelOkumoto, change_point_test
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
@@ -31,10 +34,13 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/parametric/",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the size or the power of a test")
 
 A, B, T_END = 40.0, 0.04, 60.0
 # A replicate (a fit and 19 bootstrap refits of the change point) takes
-# about a minute locally: the smoke run is two rounds of the pool of four.
+# about 3 seconds locally, the whole study a minute and a half; the smoke
+# run is two rounds of the pool of four.
 REPS, N_BOOT, SEED = smoke_reps(120, smoke=8), 19, 5364
 
 

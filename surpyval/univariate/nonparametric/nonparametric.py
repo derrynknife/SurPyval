@@ -35,6 +35,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._bands import BandsMixin
 from ._scales import SCALES, survival_bound
@@ -235,6 +236,7 @@ def warn_bounds_past_data(
     )
 
 
+@names_its_missing_bounds
 class NonParametric(
     BandsMixin,
     SerialisableMixin,

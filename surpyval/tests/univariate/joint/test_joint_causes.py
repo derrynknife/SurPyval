@@ -440,7 +440,7 @@ def test_a_fit_with_some_modes_unknown():
     hidden = float(np.sum(arrays["n"][failed[::3]]))
     model = WeibullJointPH.fit(**dict(arrays, e=e), marker_reference=CENTRE)
     known = _model()
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.causes == known.causes
     assert sum(model.n_events_by_cause.values()) == (
         sum(known.n_events_by_cause.values()) - hidden
@@ -521,7 +521,7 @@ def _truth(names):
 
 def test_recovers_the_modes():
     model = _recovered()
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.causes == ["bearing", "seal"]
     z = (model.params - _truth(model.parameter_names)) / (
         model.standard_errors()
@@ -537,7 +537,7 @@ def test_recovers_the_modes():
 def test_recovers_the_modes_from_inspections():
     data = _data(300, seed=0, inspect=90.0)
     model = WeibullJointPH.fit(data, marker_reference=CENTRE)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert set(np.unique(data.c)) == {-1, 1, 2}
     z = (model.params - _truth(model.parameter_names)) / (
         model.standard_errors()
@@ -554,7 +554,7 @@ def test_a_shared_effect_is_nested_and_tested():
     one = WeibullJointPH.fit(
         data, marker_reference=CENTRE, shared=["marker_effect"]
     )
-    assert one.maximum == "verified"
+    assert one.maximum == "not proven"
     assert one.shared == ("marker_effect",)
     assert one.parameter_names[-5:] == [
         "bearing: alpha",

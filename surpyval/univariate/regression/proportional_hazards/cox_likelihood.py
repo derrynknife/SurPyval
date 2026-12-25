@@ -34,6 +34,7 @@ from surpyval.utils import is_missing_event
 from surpyval.utils.no_maximum import maximum_warnings_quiet
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.window_sums import tree_cover, tree_size
 
 from .._fit_skeleton import baseline_at_origin_error
 
@@ -333,8 +334,8 @@ class _RiskSetRows:
         if self.entered is None:
             grouped = _grouped_logsumexp(self.exit, log_w, m)
             return np.logaddexp.accumulate(grouped[::-1], axis=0)[::-1]
-        size = _tree_size(m)
-        nodes, owners = _tree_cover(self.entered, self.exit, size)
+        size = tree_size(m)
+        nodes, owners = tree_cover(self.entered, self.exit, size)
         tree = _grouped_logsumexp(nodes, log_w[owners], 2 * size)
         leaf = np.arange(m) + size
         out = tree[leaf]
@@ -353,7 +354,7 @@ class _RiskSetRows:
         m = log_v.shape[0]
         if self.entered is None:
             return np.logaddexp.accumulate(log_v, axis=0)[self.exit]
-        size = _tree_size(m)
+        size = tree_size(m)
         tree = np.full((2 * size,) + log_v.shape[1:], -np.inf)
         tree[size : size + m] = log_v
         level = size
@@ -365,40 +366,8 @@ class _RiskSetRows:
                 tree[2 * level : 2 * top : 2],
                 tree[2 * level + 1 : 2 * top : 2],
             )
-        nodes, owners = _tree_cover(self.entered, self.exit, size)
+        nodes, owners = tree_cover(self.entered, self.exit, size)
         return _grouped_logsumexp(owners, tree[nodes], self.exit.size)
-
-
-def _tree_size(m: int) -> int:
-    """The number of leaves of a segment tree over ``m`` times: the least
-    power of two at least ``m``."""
-    return 1 << max(int(m) - 1, 0).bit_length()
-
-
-def _tree_cover(
-    lo: npt.NDArray, hi: npt.NDArray, size: int
-) -> tuple[npt.NDArray, npt.NDArray]:
-    """The nodes of a segment tree with ``size`` leaves (node ``j`` has
-    children ``2j`` and ``2j + 1``, leaf ``i`` is node ``size + i``) that
-    cover each range ``lo..hi`` (inclusive) exactly once, at most two per
-    level, and for each node the range it covers part of."""
-    lo_n = np.asarray(lo, dtype=np.int64) + size
-    hi_n = np.asarray(hi, dtype=np.int64) + size + 1
-    which = np.arange(lo_n.size)
-    nodes, owners = [], []
-    while lo_n.size:
-        left = (lo_n & 1) == 1
-        nodes.append(lo_n[left])
-        owners.append(which[left])
-        lo_n = lo_n + left
-        right = (hi_n & 1) == 1
-        hi_n = hi_n - right
-        nodes.append(hi_n[right])
-        owners.append(which[right])
-        lo_n, hi_n = lo_n >> 1, hi_n >> 1
-        keep = lo_n < hi_n
-        lo_n, hi_n, which = lo_n[keep], hi_n[keep], which[keep]
-    return np.concatenate(nodes), np.concatenate(owners)
 
 
 def _grouped_logsumexp(

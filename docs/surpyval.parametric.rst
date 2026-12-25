@@ -73,6 +73,7 @@ Continuous lifetime distributions.
    univariate/rayleigh
    univariate/beta
    univariate/beta4
+   univariate/promotion_time
 
 Discrete Distribution Classes
 -----------------------------

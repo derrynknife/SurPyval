@@ -181,7 +181,7 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -191,6 +191,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -759,6 +760,7 @@ def _warn_no_covariance(V: npt.NDArray, columns: npt.NDArray) -> None:
 # -- the model --------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class RankAFTModel(ResidualAFTModel):
     """
     A fitted rank-based (Gehan or log-rank) accelerated-failure-time model.
@@ -1120,7 +1122,7 @@ class RankAFTModel(ResidualAFTModel):
             # estimate
             return SimpleNamespace(
                 beta=expand(-g, kept, p),
-                maximum="verified" if settled else "unverified",
+                maximum=reached(settled),
             )
 
         return Resampling(w, refit)

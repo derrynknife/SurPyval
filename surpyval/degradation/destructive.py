@@ -91,6 +91,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._maximum import verified_search
 from ._measurements import validate_xy
@@ -218,6 +219,7 @@ def _data_arrays(data: dict) -> dict:
     }
 
 
+@names_its_missing_bounds
 class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     """
     Result of :meth:`DestructiveDegradation.fit`.
@@ -227,7 +229,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     ``random``) plus the fitted *degradation* distribution over time
     (``degradation_quantile``). The fitted parameters
     are the location intercept and slope ``beta`` and the scale ``sigma``;
-    ``maximum`` says what the fit reached (``"verified"``, ``"unverified"``
+    ``maximum`` says what the fit reached (``"not proven"``, ``"unverified"``
     or ``"no finite maximum"``; ``"not applicable"`` for a model built
     from its parameters).
 
@@ -951,7 +953,7 @@ class DestructiveDegradation_(FitterRepr):
             checked as a maximum (a zero gradient and a positive-definite
             Hessian of the likelihood in ``(beta0, beta1, log sigma)``);
             one that is not warns that the fit "did not reach a verified
-            maximum", and ``maximum`` is ``"unverified"`` (``"verified"``
+            maximum", and ``maximum`` is ``"unverified"`` (``"not proven"``
             when it is).
 
         Examples

@@ -95,6 +95,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_coverage,
@@ -108,6 +109,27 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = (
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_bootstrap_coverage[{name}-100]",
+            name,
+            ("param_cb", "cb:sf", "quantile_cb:qf"),
+            "bootstrap",
+        )
+        for name in ("Weibull", "LogNormal")
+    ),
+    *(
+        covers(
+            f"test_bca_coverage[{name}-30]",
+            name,
+            ("param_cb", "cb:sf", "quantile_cb:qf"),
+            "bca",
+        )
+        for name in ("Weibull", "LogNormal")
+    ),
 )
 
 # A replicate takes about 6 CPU seconds locally with 200 refits and 35

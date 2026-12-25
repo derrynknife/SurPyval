@@ -42,6 +42,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.bayes._quantile import predictive_quantile
 from surpyval.bayes.engines.grid import weighted_quantile
 from surpyval.bayes.posterior import Posterior
 from surpyval.bayes.prior import (
@@ -73,6 +74,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The default prior on a coefficient of ``exp(beta'Z)`` is
 #: ``Normal(0, COEFFICIENT_SCALE / sd)``, ``sd`` the covariate's standard
@@ -1770,6 +1772,7 @@ def _distributional_from_mle(
     return model
 
 
+@names_its_missing_bounds
 class BayesianRegression(BayesianResult):
     """
     A Bayesian fit of a parametric regression (proportional hazards,
@@ -2067,8 +2070,9 @@ class BayesianRegression(BayesianResult):
         at covariates ``Z``: the time by which a new unit with those
         covariates has failed with probability ``p``.
 
-        It inverts :meth:`ff` numerically, between the smallest and the
-        largest of the draws' own quantiles.
+        It inverts :meth:`ff` numerically. Where some units never fail (a
+        mixture-cure model) and ``p`` is above the share that ever does,
+        it is ``inf``.
 
         Parameters
         ----------
@@ -2090,8 +2094,6 @@ class BayesianRegression(BayesianResult):
         >>> bool(abs(model.ff(b10, [[0.0]]) - 0.1) < 1e-8)
         True
         """
-        from scipy.optimize import brentq
-
         from surpyval.utils.validation import warn_outside_unit_interval
 
         p = np.atleast_1d(np.asarray(p, dtype=float))
@@ -2101,28 +2103,14 @@ class BayesianRegression(BayesianResult):
         rows = np.broadcast_to(rows, (len(p), rows.shape[1]))
         out = np.full(len(p), np.nan)
         for i, pi in enumerate(p):
-            q = per_draw[:, i]
             if not np.isfinite(pi) or not 0 <= pi <= 1:
-                continue
-            if pi in (0.0, 1.0) or not np.all(np.isfinite(q)):
-                out[i] = np.nanmin(q) if pi == 0 else np.nanmax(q)
-                continue
-            lo, hi = float(q.min()), float(q.max())
-            if lo == hi:
-                out[i] = lo
                 continue
             z = rows[i : i + 1]
 
-            def gap(t: float, pi: float = pi, z: Any = z) -> float:
-                return float(self.ff(t, z)) - pi
+            def curve(name: str, t: float, z: Any = z) -> float:
+                return float(getattr(self, name)(t, z))
 
-            if gap(lo) >= 0:
-                # an atom at the lowest of the draws' quantiles (a
-                # zero-inflated model's failures at time 0): the
-                # predictive distribution has reached p there
-                out[i] = lo
-                continue
-            out[i] = brentq(gap, lo, hi, xtol=1e-300, rtol=1e-13)
+            out[i] = predictive_quantile(curve, float(pi), per_draw[:, i])
         return out
 
     def random(
@@ -2581,7 +2569,12 @@ class BayesianMixtureCure(BayesianRegression):
     def _cure_draws(self, Z: Any) -> npt.NDArray:
         """The cured fraction at ``Z`` (one row) at every posterior
         draw, ``(draws,)``."""
-        return _probability_draws(self, "cure_probability", Z)
+        mle = self.mle
+        with np.errstate(all="ignore"):
+            value = mle._parameter_at_draws(
+                mle._cure_parameter, self._draws(), Z
+            )
+            return np.asarray(mle._cured_from_value(value), dtype=float)
 
     def cure_probability(self, Z: Any) -> float:
         """The posterior mean of the cured fraction (the probability of
@@ -2595,19 +2588,6 @@ class BayesianMixtureCure(BayesianRegression):
         (one row): the posterior's quantiles of it."""
         check_alpha_ci(alpha_ci)
         return _probability_cri(self, self._cure_draws(Z), alpha_ci, bound)
-
-
-def _probability_draws(model: Any, method: str, Z: Any) -> npt.NDArray:
-    """The maximum-likelihood model's ``method(Z)`` (a probability at
-    one covariate row) at every posterior draw of ``model``,
-    ``(draws,)``."""
-    points = model._draws()
-    with ignoring_warnings(), np.errstate(all="ignore"):
-        values = [
-            float(np.asarray(getattr(model.mle.with_params(p), method)(Z)))
-            for p in points
-        ]
-    return np.asarray(values, dtype=float)
 
 
 def _probability_cri(
@@ -2656,7 +2636,10 @@ class BayesianZeroInflated(BayesianRegression):
     def _doa_draws(self, Z: Any) -> npt.NDArray:
         """The probability of a failure at time 0 at ``Z`` (one row) at
         every posterior draw, ``(draws,)``."""
-        return _probability_draws(self, "doa_probability", Z)
+        with np.errstate(all="ignore"):
+            return np.asarray(
+                self.mle._parameter_at_draws("f0", self._draws(), Z)
+            )
 
     def doa_probability(self, Z: Any) -> float:
         """The posterior mean of the probability that a unit with

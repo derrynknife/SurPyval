@@ -34,6 +34,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import no_registered_bound
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -43,6 +44,8 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/semi_parametric_regression_model.py",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("one posterior against a sampler's, not coverage")
 
 pytestmark = pytest.mark.calibration
 

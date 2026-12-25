@@ -3,7 +3,8 @@
 On intervals of data close to a power law the likelihood is level, to 1e-5
 and less, along a line on which Q runs off with sigma Q held. A search
 stops somewhere on it and verifies a maximum there. The standard errors
-were then hundreds of times the estimates, and up to 43% off, in silence."""
+were then hundreds of times the estimates, and up to 43% off, in silence:
+it had stopped short of the top, where the curvature is another."""
 
 import warnings
 
@@ -86,6 +87,53 @@ def test_a_fit_that_the_data_determine_says_nothing(seed):
     np.testing.assert_allclose(
         model.standard_errors()[2], right[seed], rtol=2e-3
     )
+
+
+@pytest.mark.parametrize(
+    "ends, n, params, error, says",
+    [
+        # Newton's method at 50 digits. The search alone stopped at a Q of
+        # 7.7340 with a standard error of 75.2, and at 7.9484 with 72.8, and
+        # said nothing
+        (
+            [0.002, 0.047, 0.366, 1.692, 5.731],
+            [916, 627, 623, 624, 623, 297],
+            [1.89604846, 0.77862127, 7.77165252],
+            99.745796,
+            True,
+        ),
+        (
+            [0.001, 0.019, 0.109, 0.407, 1.177, 2.86, 6.139],
+            [837, 598, 541, 539, 539, 539, 539, 359],
+            [1.96234483, 0.68352634, 7.99259026],
+            97.088552,
+            True,
+        ),
+        (  # (9.1 times Q: below the ten that is told)
+            [
+                11.586,
+                64.044,
+                496.968,
+                6408.31,
+                192488.874,
+                31596647.61,
+                1121962439797.072,
+            ],
+            [229, 402, 402, 402, 402, 402, 402, 229],
+            [2.22219908, 1.37104712, -7.54809729],
+            68.769034,
+            False,
+        ),
+    ],
+)
+def test_a_fit_on_a_level_ridge_ends_at_the_top(ends, n, params, error, says):
+    low, high = [0.0, *ends], [*ends, np.inf]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = sp.GeneralizedGamma.fit(xl=low, xr=high, n=n)
+    np.testing.assert_allclose(model.params, params, rtol=1e-6)
+    np.testing.assert_allclose(model.standard_errors()[2], error, rtol=1e-4)
+    assert [SAYS in str(w.message) for w in caught] == [True] * says
 
 
 @pytest.mark.parametrize(

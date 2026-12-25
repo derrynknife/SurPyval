@@ -476,6 +476,7 @@ pass both to :func:`~surpyval.recurrent.mcf_diff`. It gives two answers:
 whether the same systems changed at an intervention.)
 
 .. jupyter-execute::
+    :stderr:
 
     from surpyval.recurrent import NonParametricCounting, mcf_diff
 
@@ -504,7 +505,9 @@ whether the same systems changed at an intervention.)
 
 Here site A has had two-thirds of a failure more per pump than site B by
 month 10, but with three pumps per site the interval runs from below zero
-and neither test finds a clear difference (p-values 0.22 and 0.19). ``result.plot()`` draws the difference with its interval and a
+and neither test finds a clear difference (p-values 0.22 and 0.19). The
+warnings say that three items are too few for either answer: the interval is
+too narrow and the p-values too small. ``result.plot()`` draws the difference with its interval and a
 line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
@@ -533,9 +536,21 @@ same. The robust variance of :math:`U` (the default) sums the square of
 each item's weighted deviations from its group's steps, so it allows for
 items differing in their rates; ``test_variance="poisson"`` assumes every
 item follows one Poisson process and is too small when they do not. The
-numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``. With
-few items per group (about 20) the robust tests reject a true null a
-little more often than the nominal level.
+numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``.
+
+The robust variance is told from how the items of a group differ, so it
+takes a number of them. In simulations of groups that are the same, a 5%
+test rejected about 19% of the time with 3 items per group, 12% with 5, 8%
+with 10 and 7% with 20. Below 10 items in either group a warning says so.
+It also says so where the items of a group do not differ at all, as in a
+group without events: that group's share of the variance is then 0. Where
+the items of neither group differ (three machines with three failures each,
+against three with none) the whole variance is 0, which does not mean that
+the difference is known exactly: the bounds and the p-value are NaN, and
+``test_variance="poisson"`` still gives a test if every item of a group has
+events at the same rate. The bounds of one group's own MCF, ``mcf_cb``, are
+NaN for the same reason at a time by which every item had had the same
+number of events, as they are for a single item.
 
 Trend tests before fitting
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1258,8 +1273,24 @@ items, each from the end of its own observation (and, for a
 proportional-intensity model, with its own covariates). ``per_unit`` holds
 each unit's expected count (``unit_expected`` times ``n``, the units at each
 age), and ``probability`` its chance of at least one failure. Because counts
-are whole numbers the interval covers *at least* 90%. It treats the fitted
-parameters as exact, so with little data it is somewhat too narrow.
+are whole numbers the interval covers *at least* 90%.
+
+The interval carries the uncertainty of the fitted parameters as well as the
+count's: the expected count's logarithm is taken as normal about its estimate,
+with its delta-method standard error, and the count as Poisson given it.
+``uncertainty=None`` takes the parameters as exact, and gives the Poisson
+interval of the expected count. That one is too narrow with little data, and
+the more the further ahead: of the 90% intervals of a Crow-AMSAA fleet's
+failures one test length ahead (from 4 to 55 failures seen), it held 56% to
+59%, the default 94% to 95%.
+
+.. jupyter-execute::
+
+    known = surv.forecast(ca, age=[50, 50, 50, 50], horizon=[5, 10],
+                          alpha_ci=0.1, uncertainty=None)
+    print("by 60 hours, parameters taken as exact:", known.lower[-1], "to",
+          known.upper[-1], "; with their uncertainty:", fleet.lower[-1], "to",
+          fleet.upper[-1])
 
 .. jupyter-execute::
     :hide-code:
@@ -1269,11 +1300,15 @@ parameters as exact, so with little data it is somewhat too narrow.
 
     expected = float(ca.cif(60) - ca.cif(50))
     assert np.isclose(fleet.per_unit[0, -1], expected)
-    assert fleet.upper[-1] == poisson.ppf(0.95, 4 * expected)
-    _cover = poisson.cdf(fleet.upper[-1], 4 * expected) - poisson.cdf(
-        fleet.lower[-1] - 1, 4 * expected
+    assert np.allclose(fleet.expected, known.expected)
+    assert fleet.uncertainty == "fit"
+    assert known.upper[-1] == poisson.ppf(0.95, 4 * expected)
+    _cover = poisson.cdf(known.upper[-1], 4 * expected) - poisson.cdf(
+        known.lower[-1] - 1, 4 * expected
     )
     assert _cover >= 0.9, _cover
+    assert np.all(fleet.lower <= known.lower)
+    assert np.all(fleet.upper >= known.upper)
 
 Units that differ: a shared frailty
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1350,7 +1385,7 @@ counts are then negative binomial for the gamma frailty, not Poisson):
     :hide-code:
     :hide-output:
 
-    assert frail.maximum == "verified" and frail.theta > 0.3
+    assert frail.maximum == "not proven" and frail.theta > 0.3
     assert frail.frailty_test()["p"].iloc[0] < 0.01
     assert frail.standard_errors()[0] > plain.standard_errors()[0]
     assert table["frailty"][6] > 2 and table["frailty"][1] < 0.5
@@ -1366,7 +1401,9 @@ cluster bootstrap's (``method="bootstrap"`` or ``"bca"``: the clusters
 resampled, each copy with a frailty of its own). The plain fits' residual diagnostics and
 ``diagnose()`` assume Poisson counts and are not offered on the frailty fit;
 compare the two fits with ``frailty_test()`` and ``aic()``. The forecast
-interval takes the fitted parameters as exact, as the Poisson one does. See
+interval of a gamma frailty carries the fitted parameters' uncertainty, as the
+Poisson one does (``uncertainty=None`` takes them as exact); a log-normal
+frailty's takes them as exact, with a warning that says so. See
 :doc:`counting/shared_frailty`.
 
 Inference and model checking
@@ -2303,31 +2340,44 @@ From there, ``next_failure_sf(x)`` is each item's chance of running a further
 ``x`` without a failure (for the virtual-age models, the lifetime's
 conditional survival from its virtual age) and ``next_failure_hf(x)`` its
 intensity then. :func:`surpyval.forecast` starts each item from its own state:
-``per_unit`` is each item's expected number of failures. The probability of
-each number is calculated too, and the interval is that of the sum over the
-fleet:
+``per_unit`` is each item's expected number of failures, calculated. The
+interval carries the uncertainty of the fitted parameters: it is read off
+10,000 simulated futures of each item, shared among 1000 sets of parameters
+drawn from the fit (``random_state`` seeds them). With ``uncertainty=None``
+the parameters are taken as known, and the probability of each number of
+failures is calculated, so the interval is that of the sum over the fleet,
+with nothing simulated:
 
 .. jupyter-execute::
 
     print("P(no failure in the next 5):", ara.next_failure_sf(5.0).round(3))
 
-    ahead = surv.forecast(ara, horizon=[5, 10])
+    ahead = surv.forecast(ara, horizon=[5, 10], random_state=1)
     print(ahead)
     print("expected failures in the next 10, each item:",
           ahead.per_unit[:, -1].round(2))
+    known = surv.forecast(ara, horizon=[5, 10], uncertainty=None)
+    print("in the next 10, parameters taken as known:", known.lower[-1], "to",
+          known.upper[-1])
 
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
-past which failures are not counted. The calculation takes about 0.1 to 2
-seconds an item. For a large fleet ``items=10000`` takes the variance and the
-intervals from that many simulated futures of each item instead, which is
-quicker (and is what happens where an item is expected to have more than 50
-failures). An item that entered observation late
-(``tl``) is as new at its entry (see above), and its times, and so its state,
-count from there. Under a model whose expected number can be infinite (see
-above) the forecast's ``expected`` is ``inf`` too, its interval is still that of
-the count, and ``infinite`` and ``finite_expected`` give the chance of
-infinitely many failures and the expected number without them.
+past which failures are not counted. The default takes a few seconds for tens
+of items and about half a minute for 500; ``items=1000, draws=100`` gives a
+rougher interval of the same kind in a fraction of that. The calculation with
+``uncertainty=None`` takes about 0.1 to 2 seconds an item, and
+``uncertainty=None, items=10000`` takes its variance and interval from that
+many simulated futures of each item instead, which is quicker for a large fleet
+(and is what happens where an item is expected to have more than 50 failures).
+An item that entered observation late (``tl``) is as new at its entry (see
+above), and its times, and so its state, count from there.
+Under a model whose expected number can be infinite (see above) the forecast's
+``expected`` is ``inf`` too, its interval is still that of the count, and
+``infinite`` and ``finite_expected`` give the chance of infinitely many
+failures and the expected number without them. By default that chance carries
+the uncertainty of the fit as well: it is the share of the futures, at
+parameters drawn from the fit, in which the failures pile up, so it can be
+above 0 where the fitted model itself has no asymptote.
 
 .. jupyter-execute::
     :hide-code:
@@ -2339,10 +2389,14 @@ infinitely many failures and the expected number without them.
     assert np.allclose(ahead.expected, ahead.per_unit.sum(axis=0))
     assert np.all(ahead.lower <= ahead.expected)
     assert np.all(ahead.expected <= ahead.upper)
-    assert ahead.simulations is None
-    _drawn = surv.forecast(ara, horizon=[5, 10], items=20000, random_state=3)
-    assert np.allclose(ahead.variance, _drawn.variance, rtol=0.05)
-    assert np.all(np.abs(ahead.upper - _drawn.upper) <= 1)
+    assert ahead.uncertainty == "fit"
+    assert np.allclose(ahead.expected, known.expected)
+    assert np.all(ahead.variance > known.variance)
+    assert known.simulations is None
+    _drawn = surv.forecast(ara, horizon=[5, 10], items=20000, random_state=3,
+                           uncertainty=None)
+    assert np.allclose(known.variance, _drawn.variance, rtol=0.05)
+    assert np.all(np.abs(known.upper - _drawn.upper) <= 1)
 
 When the items are part of a larger simulation of your own -- repairs that
 take time, shared crews, planned maintenance, other components -- step them
@@ -2772,12 +2826,13 @@ months:
         print(f"{mode:8s} next 12 months: expect {f.expected[-1]:.1f},"
               f" 90% prediction interval {f.lower[-1]:.0f} to {f.upper[-1]:.0f}")
 
-The modes' expected counts add up to the total's. The count of each mode is
-Poisson, and because the modes are independent so is the total, with the
-sum of their means; the interval is the Poisson one. As for a single
-process, the forecast treats the fitted parameters as exact, so with little
-data the interval is somewhat too narrow; ``total_cif_cb`` shows how
-uncertain the expected number itself is. ``surpyval.forecast(pumps, ...)``
+The modes' expected counts add up to the total's. Given its intensity the
+count of each mode is Poisson, and because the modes are independent so is
+the total, with the sum of their means. As for a single process the interval
+carries the uncertainty of the fitted parameters too, each mode's fitted
+apart (``uncertainty=None`` takes them as exact, and gives the Poisson
+interval, too narrow with little data); ``total_cif_cb`` shows how uncertain
+the expected number itself is. ``surpyval.forecast(pumps, ...)``
 is the same forecast of all modes, and ``age``, ``n`` and ``limit`` describe
 other units (a new pump is ``age=0``).
 

@@ -18,6 +18,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.removed_names import removed_arguments
 
 from .report import COLUMNS, VERDICTS, Advice, Diagnosis, make_table, verdict
@@ -372,7 +373,7 @@ def model_label(model: Any) -> str:
 
 
 def family_for(model: Any) -> Family:
-    """The registered family of ``model``; raises ``NotImplementedError``
+    """The registered family of ``model``; raises a ``ValueError``
     for a model whose family is not built yet, saying what to check it
     with meanwhile.
 
@@ -390,13 +391,13 @@ def family_for(model: Any) -> Family:
     label = model_label(model)
     for pending in PENDING:
         if pending.applies(model):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "diagnose() is not yet available for {}: the diagnostics "
                 "of {} are not built yet. {}".format(
                     label, pending.label, pending.instead
                 )
             )
-    raise NotImplementedError(
+    raise NotAvailable(
         "diagnose() is not yet available for {}. {}".format(
             label, _NO_FAMILY_INSTEAD
         )

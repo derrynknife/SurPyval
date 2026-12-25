@@ -427,6 +427,7 @@ Contents:
    Trusting a Bound
    Coverage
    Bounds Matrix
+   Coverage Map
    changelog
    Deprecation Policy
 

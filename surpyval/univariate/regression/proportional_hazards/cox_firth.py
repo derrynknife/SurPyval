@@ -48,7 +48,7 @@ from scipy.stats import chi2, norm
 
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.utils import validate_coxph
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.validation import check_alpha_ci
 
@@ -624,7 +624,7 @@ def fit_cox_firth(
         se,
         covariance,
         result,
-        "verified" if verified else "unverified",
+        reached(bool(verified)),
         center,
     )
     # The fit's own tol, for the bootstrap's refits, and a stratified

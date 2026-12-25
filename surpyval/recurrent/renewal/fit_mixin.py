@@ -10,6 +10,7 @@ from scipy.optimize import OptimizeResult, minimize
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.renewal._search import renewal_search
+from surpyval.recurrent.renewal.renewal_model import event_positions
 from surpyval.univariate.parametric.fitters import (
     bounds_convert,
     verified_maximum,
@@ -18,12 +19,31 @@ from surpyval.univariate.parametric.fitters import (
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    fit_anyway,
+    maximum_warnings_quiet,
     quiet_maximum_warnings,
+    reached,
     warn_no_maximum,
     warn_unverified,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import collecting_warnings
+
+
+def shows_repair(data: Any) -> bool:
+    """Whether anything in ``data`` depends on what a repair does.
+
+    The repair parameter enters the likelihood through the age, or the
+    intensity, that a repair leaves an item at, and that is read only over
+    what is watched of it afterwards: the time to the next row, or a
+    failure at the same instant (a density at the age the repair left).
+    Where no item has either, the likelihood is that of the times to first
+    failure, whatever the parameter."""
+    gap = np.asarray(data.get_interarrival_times(), dtype=float)
+    failed = np.asarray(data.c) == 0
+    return bool(np.any((event_positions(data.i) > 0) & (failed | (gap > 0))))
+
 
 #: The Nelder-Mead runs up a life's run-off ridge (``_climb_run_off``)
 _RUN_OFF_RESTARTS = 5
@@ -77,6 +97,29 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             "Weibull).".format(name=restoration_name),
             UserWarning,
             stacklevel=caller_stacklevel(),
+        )
+
+    @staticmethod
+    def _refuse_unseen_repair(data: Any, name: str, label: str) -> None:
+        """Refuse data in which no item was watched after a failure
+        (:func:`shows_repair`): every value of the repair parameter
+        ``label`` is as good, and the fit reported the one its search
+        started from.
+
+        Not where the caller holds the warnings of a maximum back and reads
+        what the fit reached (``fit_bayes``, which starts from it: a prior
+        can say what the data do not). It is then ``"unverified"``
+        (``_attach_inference``). A bootstrap's resample is refused, and
+        counted."""
+        if shows_repair(data) or maximum_warnings_quiet():
+            return
+        raise NoFiniteMaximumError(
+            f"The {name} likelihood has no single best answer on this data: "
+            "no item was watched after a failure, so nothing shows what a "
+            f"repair does, and every {label} fits equally well. Give each "
+            "item's rows on from its first failure (and a c=1 row for the "
+            "end of its observation), or fit the times to first failure "
+            "with a lifetime distribution such as Weibull."
         )
 
     @staticmethod
@@ -311,7 +354,8 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             neg_ll, [r, *seed]
         ):
             return seed
-        return np.asarray(dist.fit(x, c, n, tl=tl).params, dtype=float)
+        with fit_anyway():
+            return np.asarray(dist.fit(x, c, n, tl=tl).params, dtype=float)
 
     @staticmethod
     def _life_data(data: Any, neg_ll: Callable, r: float) -> "tuple | None":
@@ -342,7 +386,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         n_obs: float,
     ) -> tuple:
         """``(params, maximum, said)``: what the search's answer
-        ``params`` is, ``"verified"``, ``"unverified"`` or ``"no finite
+        ``params`` is, ``"not proven"``, ``"unverified"`` or ``"no finite
         maximum"`` (``MAXIMUM_STATES``), for ``_attach_inference``, with
         what the life's own fit said of a run-off (``said``).
 
@@ -357,7 +401,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         are further up the ridge (the restoration as it is)."""
         params = np.asarray(params, dtype=float)
         if self._verified_maximum(neg_ll, params, bounds, n_obs):
-            return params, "verified", None
+            return params, reached(True), None
         try:
             given = self._life_data(data, neg_ll, float(params[0]))
         except Exception:
@@ -367,7 +411,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         x, c, n, tl = given
         with collecting_warnings() as caught:
             try:
-                with np.errstate(all="ignore"):
+                with np.errstate(all="ignore"), fit_anyway():
                     life = dist.fit(x, c, n, tl=tl)
             except Exception:
                 return params, "unverified", None
@@ -750,7 +794,9 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                 model._parameter_bounds(),
                 max(float(model._n_obs), 1.0),
             )
-            maximum = "verified" if verified else "unverified"
+            maximum = reached(verified)
+        if not shows_repair(data):
+            maximum = "unverified"
         model.maximum = maximum
         if maximum == "unverified":
             warn_unverified(f"The {model.kind} fit")

@@ -156,6 +156,24 @@ def test_no_frailty_limit_is_minus_H():
     )
 
 
+def test_everyone_has_failed_at_an_infinite_age():
+    # (nan: the rule's terms were infinite, with opposite signs)
+    assert lognormal_log_integral(0.0, np.inf, 0.5) == -np.inf
+    H = np.array([0.0, 0.3, 40.0, np.inf])
+    value = lognormal_log_integral(np.zeros(4), H, 0.5)
+    np.testing.assert_array_equal(
+        value[:3], lognormal_log_integral(np.zeros(3), H[:3], 0.5)
+    )
+    assert value[3] == -np.inf
+    x, c, Z, g = _simulate(5)
+    model = Frailty(Weibull, family="lognormal").fit(x, Z=Z, c=c, groups=g)
+    ages = [1.0, np.inf, np.nan]
+    np.testing.assert_array_equal(model.sf(ages, Z[0])[1:], [0.0, np.nan])
+    np.testing.assert_array_equal(model.ff(ages, Z[0])[1:], [1.0, np.nan])
+    np.testing.assert_array_equal(model.Hf(ages, Z[0])[1:], [np.inf, np.nan])
+    assert model.sf(ages, Z[0])[0] == model.sf([1.0], Z[0])[0]
+
+
 def test_kidney_matches_lme4_adaptive_quadrature():
     # Reference: R lme4 glmer (nAGQ = 25) of the equivalent Poisson model,
     # profiled over the Weibull shape (scripts/reference/

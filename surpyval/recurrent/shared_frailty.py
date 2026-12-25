@@ -64,6 +64,7 @@ from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from numpy.typing import ArrayLike
 
+from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
@@ -73,6 +74,11 @@ from surpyval.recurrent.joint_frailty import (
     _is_maximum,
     _minimise,
     log_frailty_integral,
+)
+from surpyval.recurrent.regression._separation import (
+    no_maximum,
+    refuse_or_flag,
+    watched_of,
 )
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
@@ -97,6 +103,7 @@ from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_unverified,
 )
@@ -109,6 +116,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = [
     "SharedFrailtyModel",
@@ -707,6 +715,15 @@ def fit_shared_frailty(
     kept = np.setdiff1d(np.arange(p), aliased)
     q = kept.size
     Zk = layout.Z[:, kept]
+    ran_off = q > 0 and refuse_or_flag(
+        no_maximum(
+            dist,
+            watched_of(data),
+            kept,
+            names or [f"coef_{j}" for j in range(p)],
+            frailty=True,
+        )
+    )
     # Each coefficient searched in its covariate's own scale
     sd = Zk.std(axis=0) if q else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
@@ -814,8 +831,8 @@ def fit_shared_frailty(
     out.regression = bool(regression)
     out.feature_names = names
     out.how = "MLE"
-    out.maximum = "verified" if verified else "unverified"
-    if not verified:
+    out.maximum = "no finite maximum" if ran_off else reached(verified)
+    if not verified and not ran_off:
         warn_unverified("The shared-frailty fit")
     lik = _Likelihood(dist, layout, layout.Z, family)
     out.data = data
@@ -844,6 +861,7 @@ def _coefficients(model: Any) -> npt.NDArray:
     return np.asarray(model.coeffs, dtype=float)
 
 
+@names_its_missing_bounds
 class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     """
     A fitted shared-frailty Poisson process: the result of
@@ -887,7 +905,9 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     cluster_ids : list
         The clusters, in the order of :meth:`frailties`.
     maximum : str
-        ``"verified"`` where the fit reached a verified maximum.
+        ``"not proven"`` where the fit's answer passed the checks of a
+        maximum (it has no proof that no other fits better), otherwise
+        ``"unverified"``.
 
     Examples
     --------
@@ -2051,6 +2071,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         cluster: ArrayLike | None = None,
         limit: ArrayLike | None = None,
         alpha_ci: float = 0.05,
+        *,
+        uncertainty: str | None = FIT_BY_DEFAULT,
     ) -> Any:
         """
         Forecast the number of failures over the time ahead, with
@@ -2063,12 +2085,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         negative binomial). With ``age`` the units are new ones of the
         population, each its own cluster unless ``cluster`` groups them;
         a label of a fitted cluster stands for that cluster, with its
-        history. The interval is that of the count at the fitted
-        parameters, wider than a Poisson one by the frailty's spread. It
-        does not carry the parameters' uncertainty: for one new unit
-        that hardly matters, but a 95% interval for the fitted fleet's
-        total held 90% in the calibration study (the Poisson interval
-        of the fit without frailty held 82%).
+        history. The interval is wider than a Poisson one by the
+        frailty's spread and, for a gamma frailty, by default carries the
+        parameters' uncertainty too: a 95% interval for the fitted
+        fleet's total held 95% in the calibration study, 90% with
+        ``uncertainty=None`` (the parameters taken as known) and 82% for
+        the Poisson interval of the fit without frailty.
 
         A forecast is for a fleet over calendar periods; ``count``, on the
         models that have it, gives the distribution of the number of
@@ -2090,6 +2112,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             An age past which a unit's failures are not counted.
         alpha_ci : float, optional
             The prediction intervals' significance level. Default 0.05.
+        uncertainty : {'fit', None}, optional
+            ``'fit'`` (the default): the intervals carry the fitted
+            parameters' uncertainty too, for a gamma frailty (any other
+            family gives the range at the fitted parameters, with a
+            warning); ``None``: the parameters are taken as known (see
+            :func:`surpyval.forecast`). Keyword only.
 
         Returns
         -------
@@ -2107,10 +2135,11 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> i = np.repeat(np.arange(1, 7), counts + 1)
         >>> c = (x == 60).astype(int)
         >>> model = CrowAMSAA.fit(x, i, c, frailty="gamma")
-        >>> ahead = model.forecast(30.0)
+        >>> ahead = model.forecast(30.0, uncertainty=None)
         >>> plain = CrowAMSAA.fit(x, i, c)
         >>> import surpyval
-        >>> poisson = surpyval.forecast(plain, horizon=30.0)
+        >>> poisson = surpyval.forecast(plain, horizon=30.0,
+        ...                             uncertainty=None)
         >>> bool(ahead.variance[0] > poisson.variance[0])
         True
         """
@@ -2125,6 +2154,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             limit=limit,
             alpha_ci=alpha_ci,
             cluster=cluster,
+            uncertainty=uncertainty,
         )
 
     # -- saving and showing --------------------------------------------------

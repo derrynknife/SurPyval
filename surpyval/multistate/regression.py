@@ -33,6 +33,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
@@ -46,6 +47,7 @@ _CB_METHODS = ("wald", "bootstrap")
     "Use ParametricMultiStateRegression.fit_bayes, each transition "
     "a parametric regression.",
 )
+@names_its_missing_bounds
 class MultiStateProportionalHazards(SerialisableMixin):
     r"""
     Multi-state proportional-hazards regression: a Cox model for each
@@ -357,8 +359,26 @@ class MultiStateProportionalHazards(SerialisableMixin):
             covariate_columns,
             warn_aliased,
         )
+        from surpyval.univariate.regression.proportional_hazards import (
+            cox_separation,
+        )
 
-        with covariate_columns(None), collect_aliased() as found:
+        ways = (
+            f"{cox_separation.LEAVE_OUT}; or give it one effect on several "
+            "transitions (shared=), where it does not separate the moves of "
+            "them all; or fit that transition alone with CoxPH.fit(..., "
+            "firth=True), the other moves as right censored."
+        )
+        with (
+            covariate_columns(None),
+            collect_aliased() as found,
+            cox_separation.refused_as(
+                ways,
+                out.parameter_names,
+                event="every move",
+                among="the units at risk of it",
+            ),
+        ):
             out.cox = CoxPH.fit(
                 stacked["x"],
                 stacked["U"],
@@ -590,6 +610,12 @@ class MultiStateProportionalHazards(SerialisableMixin):
     def maximum(self) -> str:
         """What the fit of the Cox model reached (as ``CoxPH``'s)."""
         return self.cox.maximum
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the partial log-likelihood can be below its maximum,
+        where that is proven (as ``CoxPH``'s)."""
+        return self.cox.maximum_gap
 
     def neg_ll(self) -> float:
         """The negative of the maximised partial log-likelihood: the sum

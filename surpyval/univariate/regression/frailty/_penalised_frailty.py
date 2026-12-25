@@ -25,12 +25,22 @@ from autograd import grad as ag_grad
 from autograd import hessian as ag_hessian
 
 from surpyval.utils.covariates import coefficient_names
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._aliasing import fit_columns
-from .._fit_skeleton import check_baseline_support
+from .._fit_skeleton import check_baseline_support, origin_entry
+from .._no_maximum import (
+    FRAILTY,
+    UNPENALISED,
+    baseline_start,
+    refusal_wanted,
+    refuse_separated,
+)
 from .._penalised import PenalisedObjective, Penalty, penalised_fit
+from ..kinds import PROPORTIONAL_HAZARD
+from ..proportional_hazards.cox_separation import unpenalised
 from .families import lognormal_posterior_mean
 from .frailty_fitter import _AUTOGRAD, _make_transforms, grouped_data
 from .frailty_model import FrailtyModel
@@ -64,8 +74,22 @@ def fit_frailty_penalised(
     )
     k = fitter.k_dist
     p = Zm.shape[1]
+    coefs = coefficient_names(
+        p, fit_columns(), [*fitter.dist.parameter_names, "theta"]
+    )
+    free = unpenalised(penalizer, p)
+    if free.size and refusal_wanted():
+        # As FrailtyFitter.fit, of the coefficients the penalty leaves alone
+        refuse_separated(
+            rows_of(x, np.where(np.asarray(c) == 0, x, np.inf), Zm[:, free]),
+            origin_entry(PROPORTIONAL_HAZARD, fitter.dist) is not None,
+            [coefs[j] for j in free],
+            UNPENALISED,
+        )
     to_unc, to_nat = _make_transforms(fitter.dist, k)
-    base = np.asarray(fitter.dist.fit(x=x, c=c, n=w).params, dtype=float)
+    alone = SurpyvalData(x, c, w, None, group_and_sort=True)
+    found = baseline_start(fitter.dist, alone, refusal_wanted(), words=FRAILTY)
+    base = np.asarray(found.params, dtype=float)
     start = to_unc(np.concatenate([base, np.zeros(p), [0.5]]), p)
     index = np.arange(k, k + p)
 
@@ -160,9 +184,6 @@ def fit_frailty_penalised(
     else:
         post = (1.0 + D * theta) / (1.0 + H * theta)
 
-    coefs = coefficient_names(
-        p, fit_columns(), [*fitter.dist.parameter_names, "theta"]
-    )
     model = FrailtyModel()
     model.family = fitter.family
     model.dist = fitter.dist
@@ -181,7 +202,7 @@ def fit_frailty_penalised(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._neg_ll = neg_ll_value
-    model.maximum = "verified" if verified else "unverified"
+    model.maximum = reached(verified)
     model.penalty = penalty
     model._fit_data = {"x": x, "c": c, "w": w, "Z": Zm, "inv": inv}
     return model

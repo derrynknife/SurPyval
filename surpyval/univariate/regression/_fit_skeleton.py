@@ -82,10 +82,13 @@ from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
 from ._likelihood import tail_is_known
 from ._no_maximum import (
+    COVARIATES,
+    LIFE,
     Answer,
     baseline_start,
     one_look_start,
     refusal_wanted,
+    refuse_level,
     refuse_no_maximum,
 )
 from ._robust import note_source_rows
@@ -962,6 +965,7 @@ def alias_coefficients(
     pmap: dict,
     per_column: bool = True,
     absorbs: "Callable[[], bool] | None" = None,
+    center: bool = False,
 ) -> dict:
     """``fixed`` with the coefficients the data cannot determine held at
     0 and named, with one warning (#476; see :mod:`._aliasing`).
@@ -974,6 +978,11 @@ def alias_coefficients(
     R's ``survreg`` and ``lm`` treat an intercept) -- and otherwise only a
     column of zeros is. Columns whose coefficient the caller fixed are
     offsets, left out.
+
+    With ``center`` the model is one of the columns less their means, so
+    those are judged, whatever the family: a constant column is one of
+    zeros there, and two whose sum is constant (an indicator of each of two
+    groups) are each the other's negative.
 
     ``absorbs`` is given for a family whose baseline takes in a constant
     only while a parameter of it stays in its range (an additive hazards
@@ -994,17 +1003,18 @@ def alias_coefficients(
     n = np.asarray(n, dtype=float).reshape(-1)
     Zf = Z[:, free]
 
-    def found(intercept: bool) -> npt.NDArray:
-        Zi = Zf - covariate_center(Zf, n) if intercept else Zf
-        constant = (
-            constant_columns(Zf) if intercept else np.all(Zf == 0, axis=0)
-        )
+    def found(centred: bool) -> npt.NDArray:
+        Zi = Zf - covariate_center(Zf, n) if centred else Zf
+        constant = constant_columns(Zf) if centred else np.all(Zf == 0, axis=0)
         gram = Zi.T @ (n[:, None] * Zi)
         return free[aliased_columns(gram, Z.shape[0], constant)]
 
     intercept = origin_entry(kind, fitter.dist) is not None
-    aliased = found(intercept)
-    if absorbs is not None and not intercept:
+    aliased = found(intercept or center)
+    if center:
+        # (an Exponential's rate takes in a constant about the means)
+        intercept = intercept or absorbs is not None
+    elif absorbs is not None and not intercept:
         within = found(True)
         if within.size > aliased.size and absorbs():
             intercept, aliased = True, within
@@ -1018,8 +1028,14 @@ def alias_coefficients(
             "model's intercept) or a linear combination of the other "
             "columns"
             if intercept
-            else "they are all zero or a linear combination of the other "
-            "columns"
+            else (
+                "they are constant (center=True takes each column's mean "
+                "from it, which leaves nothing of a constant one) or a "
+                "linear combination of the other columns and a constant"
+                if center
+                else "they are all zero or a linear combination of the "
+                "other columns"
+            )
         ),
     )
     held = tuple(names[j] for j in aliased.tolist())
@@ -1123,6 +1139,7 @@ def prepare_regression_fit(
         pmap,
         per_column,
         None if absorbs is None else functools.partial(absorbs, data, fixed),
+        center,
     )
     centring = Centring.plan(fitter, kind, Z_data, data.n, fixed, center)
     if centring is None and getattr(fixed, "absorbed", False):
@@ -1158,11 +1175,11 @@ def prepare_regression_fit(
         # says what its own search reached: the start's fit does not
         # (principle 22).
         with few_effective_said_later(), quiet_maximum_warnings():
-            if kind is None:
-                ps = fitter.dist._fit_from_surpyval_data(data).params
-            else:
-                free = not any(name in fixed for name in fitter.param_map)
-                ps = baseline_start(fitter.dist, data, refuse, free).params
+            free = not any(name in fixed for name in fitter.param_map)
+            # (a family that is not checked starts as its baseline fits,
+            # but for a baseline held where its own fit has it free)
+            wanted = refuse and not (kind is None and free)
+            ps = baseline_start(fitter.dist, data, wanted, fixed).params
         if callable(phi_init):
             init_phi = phi_init(Z_data)
         else:
@@ -1322,6 +1339,12 @@ def check_fixed_and_init(
             )
 
 
+#: A negative log-likelihood above this has too few digits left for a search
+#: to see which way it falls (a unit's share of it changes in the sixth
+#: decimal place and later ones)
+_NO_WAY_DOWN = 1e10
+
+
 def finite_start(
     fun: Callable,
     init_t: npt.ArrayLike,
@@ -1337,22 +1360,30 @@ def finite_start(
     fitted parameter vector from another family, say, with the
     coefficients of the opposite sign) falls back to the default start,
     with a warning; if that is non-finite too the fit cannot begin, and
-    says so instead of returning a model that was never fitted.
+    says so instead of returning a model that was never fitted. A start where
+    it is finite but past ``_NO_WAY_DOWN`` falls back the same way, if the
+    likelihood of the default start is higher.
     """
     start: npt.NDArray = np.asarray(init_t)
     with np.errstate(all="ignore"):
-        if np.isfinite(fun(start)):
+        here = float(fun(start))
+        finite = np.isfinite(here)
+        if finite and (default_init_t is None or here < _NO_WAY_DOWN):
             return start
         if default_init_t is not None:
             alt = default_init_t()
-            if np.isfinite(fun(alt)):
+            there = fun(alt)
+            if np.isfinite(there) and not (finite and here <= there):
+                is_what = f"{-here:.3g}" if finite else "not finite"
                 warnings.warn(
-                    "The log-likelihood is not finite at the supplied "
+                    f"The log-likelihood is {is_what} at the supplied "
                     "`init`, so the fit cannot start there; starting from "
                     "the default initial values instead.",
                     stacklevel=caller_stacklevel(),
                 )
                 return alt
+            if finite:
+                return start
     raise ValueError(
         "The log-likelihood is not finite at the initial parameter values, "
         "so the fit cannot start. Supply an `init` at which the model gives "
@@ -1426,6 +1457,13 @@ def assemble_regression_model(
         if J is not None:
             fit_centring = (params_c, centring.center, J)
         data = raw
+    check_fitted = getattr(fitter.dist, "check_fitted", None)
+    if check_fitted is not None:
+        # (a spline baseline can fit best where it is no distribution)
+        check_fitted(
+            np.asarray(params, dtype=float)[: fitter.k_dist],
+            float(res.fun) if neg_ll is None else neg_ll,
+        )
     model = ParametricRegressionModel()
     model.center = center
     model._fit_centring = fit_centring
@@ -2352,19 +2390,50 @@ def newton_finish(
     return out, at
 
 
+#: Why a fit that others equal is not the maximum, where it is not refused.
+_LEVEL = "laws of different spreads fit the data equally well"
+
+
+def unless_level(
+    fun: Callable,
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    dist: Any,
+    words: Any,
+) -> SearchVerdict:
+    """``verdict``, of a fit that is not one of many with the highest
+    likelihood there is (``_no_maximum.refuse_level``). Along the curve of
+    those the profiles have no curvature, as those of a parameter that has
+    run far off have none, and :func:`judge_search` took it for that: "the
+    likelihood keeps increasing" was said of a value that it had reached.
+    Such a fit is refused, or, where a refusal is not wanted, "unverified":
+    its parameters are one choice of many."""
+    if not refuse_level(data, dist, fun, verdict.res.x, words):
+        return verdict
+    return verdict._replace(
+        maximum="unverified", runaway=[], baseline=(), reason=_LEVEL
+    )
+
+
 def with_the_answer(
-    verdict: SearchVerdict, data: SurpyvalData, fitter: Any, fixed: dict
+    fun: Callable,
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    fitter: Any,
+    fixed: dict,
 ) -> SearchVerdict:
     """``verdict`` put right by what the check before the search proved of
     the data (``data._answer``, an
     :class:`~surpyval.univariate.regression._no_maximum.Answer`): where
     there is a maximum, a search that ran off is "unverified", not "no
-    finite maximum"; and where a law spread out for ever is level with its
-    neighbours, a fit no higher than it is not a maximum: the likelihood is
-    concave, so that law is its highest point, and none of the family is
-    it."""
+    finite maximum"; and where the laws can run to one that none of the
+    family is, and the data do not settle whether one of the family is
+    better (``answer.to_beat``), a fit no higher than that limit is not a
+    maximum."""
+    words = LIFE if hasattr(fitter, "life_model") else COVARIATES
+    verdict = unless_level(fun, verdict, data, fitter.dist, words)
     answer = getattr(data, "_answer", None)
-    if answer is None:
+    if answer is None or verdict.reason == _LEVEL:
         return verdict
     if answer.exists and verdict.no_maximum:
         return verdict._replace(maximum="unverified", runaway=[], baseline=())
@@ -2935,7 +3004,7 @@ def fit_log_linear(
         )
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
-        verdict = with_the_answer(verdict, data, fitter, fixed)
+        verdict = with_the_answer(fun, verdict, data, fitter, fixed)
         if log_linear:
             verdict = prove_verdict(
                 fun,

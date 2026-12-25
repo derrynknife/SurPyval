@@ -42,6 +42,7 @@ from scipy import optimize
 import surpyval as sp
 from surpyval.recurrent import ARA, ARI, CrowAMSAA, GeneralizedRenewal
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -57,6 +58,15 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/beta.py",
     "surpyval/univariate/parametric/distributions/exponential.py",
     "surpyval/univariate/parametric/distributions/lognormal.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_sbc",
+        ("GeneralizedRenewal[bayes]", "ARA[bayes]", "ARI[bayes]"),
+        "param_cri",
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration

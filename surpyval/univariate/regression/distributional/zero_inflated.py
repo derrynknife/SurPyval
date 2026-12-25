@@ -73,8 +73,15 @@ from .._aliasing import (
     fit_columns,
 )
 from .._fit_skeleton import covariate_center
+from .._no_maximum import (
+    COVARIATES,
+    UNPENALISED,
+    Words,
+    baseline_start,
+    refusal_wanted,
+)
 from ..regression_data import truncation_window
-from . import _links
+from . import _concave, _links, _ways_out
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
 
@@ -199,7 +206,23 @@ class ZeroInflatedDistribution:
         *lat, f0 = params
         return float((1.0 - f0) * self.latency.mean(*lat))
 
-    def _fit_from_surpyval_data(self, data: Any) -> Any:
+    def _latency_start(
+        self, data: Any, held: dict | None, words: Words
+    ) -> Any:
+        """The latency fitted to the units that worked, or a guess at it.
+        (``held`` and ``words``: see ``baseline_start``.)"""
+        return baseline_start(
+            self.latency,
+            data[~_doa_rows(data)],
+            refusal_wanted(),
+            held,
+            words,
+            failures="every failure after 0",
+        )
+
+    def _fit_from_surpyval_data(
+        self, data: Any, held: dict | None = None, words: Words = COVARIATES
+    ) -> Any:
         """The start of the search: the zero-inflated fit without
         covariates, its share kept off the ends."""
         with ignoring_warnings():
@@ -208,14 +231,11 @@ class ZeroInflatedDistribution:
                 params = [float(v) for v in fitted.params]
                 f0 = float(fitted.f0)
             except Exception:
-                worked = data[~_doa_rows(data)]
-                fitted = self.latency._fit_from_surpyval_data(worked)
+                fitted = self._latency_start(data, held, words)
                 params = [float(v) for v in fitted.params]
                 f0 = 0.1
         if not onp.all(onp.isfinite(params)) or not onp.isfinite(f0):
-            fitted = self.latency._fit_from_surpyval_data(
-                data[~_doa_rows(data)]
-            )
+            fitted = self._latency_start(data, held, words)
             params, f0 = [float(v) for v in fitted.params], 0.1
 
         class _Start:
@@ -509,13 +529,37 @@ class ZeroInflatedFitter(DistributionalFitter):
             covariates = {INCIDENCE: list(range(p)), life: list(range(p))}
         return super()._resolve_covariates(covariates, p, names)
 
-    def _likelier(self, name: str, data: SurpyvalData) -> npt.NDArray | None:
-        # The share that fails at 0: a unit that did, or had by some age
+    def _likelier(
+        self, name: str, data: SurpyvalData
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        # The share that fails at 0: a unit that did, or had by some age. (It
+        # cancels for a unit that entered after 0.)
         if name != INCIDENCE:
             return None
         more = onp.asarray(data.mask_l, dtype=bool).copy()
         more[data.mask_o] = data.x_o == 0
-        return more
+        return more, ~(onp.asarray(data.t, dtype=float)[:, 0] > 0)
+
+    def _refuse_no_maximum(
+        self,
+        data: SurpyvalData,
+        held: Any,
+        names: list[str],
+        words: Words = COVARIATES,
+    ) -> None:
+        super()._refuse_no_maximum(data, held, names, words)
+        if words is UNPENALISED:
+            # (with a penalty, only of the covariates that it leaves alone)
+            return
+        kinds = row_kinds(data.x, data.c, data.t)
+        counted = onp.asarray(data._likelihood_counts(), dtype=float) > 0
+        if not onp.any(kinds.coupled & counted):
+            _ways_out.refuse_latency(self, data, held, kinds.doa)
+        _ways_out.refuse_tightening(self, data, held, "failed")
+
+    def _concave(self, data: SurpyvalData, held: dict) -> Any:
+        kinds = row_kinds(data.x, data.c, data.t)
+        return _concave.zero_inflated(self, data, held, kinds)
 
     def _call(self, fn: str, x: Numeric, Z: Numeric, params: tuple) -> Any:
         """As the family's, with the jump at 0: at ``x = 0`` the

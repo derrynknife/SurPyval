@@ -76,6 +76,13 @@ def test_an_unconverged_nhpp_fit_warns(monkeypatch):
     monkeypatch.setattr(
         nhpp_fitter, "verify_or_polish", lambda fun, res, *a, **k: (res, 0)
     )
+    # (the proof takes the answer the rest of the way, whatever was said of
+    # the search)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.recurrent.Duane.fit(**recurrent_data())
+    assert model.maximum == "verified"
+    monkeypatch.setattr(nhpp_fitter, "prove_intensity", lambda *a: None)
     with pytest.warns(UserWarning, match="did not reach a verified maximum"):
         model = sp.recurrent.Duane.fit(**recurrent_data())
     assert model.maximum == "unverified"
@@ -140,9 +147,17 @@ def test_554_an_unverified_hpp_proportional_intensity_fit_warns(
     monkeypatch.setattr(
         hpp_proportional_intensity, "verify_or_polish", unpolished
     )
+    # (nor is it proven, which would: Newton's method goes the whole way)
+    fit = sp.recurrent.ProportionalIntensityHPP.fit
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert fit(**_rossi()).maximum == "verified"
+    monkeypatch.setattr(
+        hpp_proportional_intensity, "prove_intensity", lambda *a: None
+    )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        sp.recurrent.ProportionalIntensityHPP.fit(**_rossi())
+        fit(**_rossi())
     assert len(caught) == 1, [str(w.message) for w in caught]
     message = str(caught[0].message)
     assert message.startswith("The proportional intensity fit did not")

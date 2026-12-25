@@ -79,28 +79,30 @@ def _refit(
     penalty = getattr(model, "penalty", None)
     with nullcontext() if ident is None else _subjects(ident):
         if penalty is not None:
+            from .._group_penalty import grouped_columns
             from .cox_penalised import fit_cox_penalised
 
-            return fit_cox_penalised(
-                CoxPH,
-                x,
-                Z,
-                c,
-                n,
-                tl,
-                penalty.penalizer,
-                penalty.l1_ratio,
-                penalty.standardise,
-                model.tie_method,
-                False,
-                tol,
-                strata=strata,
-                units=(
-                    None
-                    if ident is None
-                    else _subject_covariates(x, tl, Z, n, ident)
-                ),
-            )
+            with grouped_columns(penalty.groups):
+                return fit_cox_penalised(
+                    CoxPH,
+                    x,
+                    Z,
+                    c,
+                    n,
+                    tl,
+                    penalty.penalizer,
+                    penalty.l1_ratio,
+                    penalty.standardise,
+                    model.tie_method,
+                    False,
+                    tol,
+                    strata=strata,
+                    units=(
+                        None
+                        if ident is None
+                        else _subject_covariates(x, tl, Z, n, ident)
+                    ),
+                )
         if getattr(model, "firth", None) is not None:
             from .cox_firth import fit_cox_firth
 
