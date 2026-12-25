@@ -27,7 +27,6 @@ from surpyval.recurrent.panel_count import (
     Panel,
     PanelCountConvergenceWarning,
     PanelCountRegression,
-    _aliased,
     boot_bounds,
     check_boot_args,
     check_curve_bound,
@@ -42,7 +41,9 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import (
+    aliased_columns,
     collect_aliased,
+    constant_columns,
     covariate_columns,
     describe_columns,
     warn_collected,
@@ -83,7 +84,11 @@ def _refuse_separated(panel: Panel, cause: Any) -> None:
     if not refusal_wanted() or run_offs_are_kept():
         return
     assert panel.Z is not None
-    columns = np.setdiff1d(np.arange(panel.Z.shape[1]), _aliased(panel.Z))
+    centred = panel.Z - panel.Z.mean(axis=0)
+    aliased = aliased_columns(
+        centred.T @ centred, len(panel.Z), constant_columns(panel.Z)
+    )
+    columns = np.setdiff1d(np.arange(panel.Z.shape[1]), aliased)
     seen = np.unique(
         np.column_stack([panel.total > 0, panel.Z[:, columns]]), axis=0
     )

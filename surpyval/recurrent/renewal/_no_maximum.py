@@ -47,7 +47,6 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.recurrent.renewal.renewal_model import event_positions
-from surpyval.univariate.regression._no_maximum import _GATHER
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import (
@@ -65,6 +64,23 @@ POWER_LIVES = {"Weibull": None, "Exponential": 1.0, "Rayleigh": 2.0}
 #: The lives whose proportional hazards regression is linear in all its
 #: parameters, and whether in the log of the time.
 _TIGHTENS = {"Weibull": True, "Gumbel": False}
+
+#: The other lives that can concentrate on any one time, with part of them
+#: on each side of it.
+_GATHERS = (
+    "LogNormal",
+    "LogLogistic",
+    "Normal",
+    "Logistic",
+    "GumbelLEV",
+    "Gamma",
+    "Gompertz",
+    "BirnbaumSaunders",
+    "InverseGaussian",
+    "ExpoWeibull",
+    "GeneralizedGamma",
+    "GeneralizedF",
+)
 
 
 class RunOff(NamedTuple):
@@ -160,7 +176,7 @@ def run_off(
             return trend
     if life in _TIGHTENS:
         moved = _moving(until, gap, Z, scaled, True, _TIGHTENS[life])
-    elif life in _GATHER and one_age(rows_of(gap, until, Z)):
+    elif life in _GATHERS and one_age(rows_of(gap, until, Z)):
         moved = np.zeros(Z.shape[1], dtype=bool)
     else:
         moved = None

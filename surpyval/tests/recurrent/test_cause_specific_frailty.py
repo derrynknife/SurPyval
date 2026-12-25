@@ -4,6 +4,7 @@ and one gamma frailty of the item on all of them."""
 import json
 import pickle
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -22,6 +23,11 @@ from surpyval.recurrent import (
     Duane,
     ProportionalIntensityNHPP,
 )
+from surpyval.recurrent.competing_risks.regression import (
+    _cause_frailty_engine,
+)
+from surpyval.recurrent.regression import _separation
+from surpyval.recurrent.regression._separation import Watched
 from surpyval.tests.recurrent import _cause_frailty_sims as sims
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
@@ -281,6 +287,36 @@ def test_a_type_at_the_end_of_the_watch_has_no_maximum():
         x, i=i, c=c, e=e, baseline={"a": CrowAMSAA, "b": HPP}
     )
     assert model.maximum == "not proven"
+
+
+def test_the_run_offs_are_those_of_a_process_without_the_frailty():
+    """The directions along which one type's likelihood never falls are
+    those of the proportional intensity process of its events, whose test
+    (``test_covariates_no_maximum.py``) is against a direct search. The
+    items' windows and events here are random."""
+    rng = np.random.default_rng(17)
+    ran_off = set()
+    for _ in range(300):
+        n = rng.integers(2, 6)
+        end = rng.integers(2, 6, n).astype(float)
+        start = np.where(rng.random(n) < 0.3, 1.0, 0.0)
+        Z = rng.integers(0, 2, (n, 2)).astype(float)
+        of = rng.integers(0, n, rng.integers(1, 5))
+        times = rng.integers(start[of] + 1, end[of] + 1).astype(float)
+        history = SimpleNamespace(
+            start=start, end=end, Z=Z, times=[times], event_Z=[Z[of]]
+        )
+        kept = np.arange(rng.integers(1, 3))
+        watched = Watched(start, end, Z[:, kept], times, Z[of][:, kept])
+        for line in (None, "time", "log time"):
+            alone = _separation._running_off(watched, True, line)
+            found = _cause_frailty_engine._running_off(history, 0, line, kept)
+            assert (alone is None) == (found is None)
+            if alone is not None:
+                assert (alone[0] != "covariates") == found[0]
+                np.testing.assert_array_equal(alone[1], found[1])
+                ran_off.add((line, alone[0]))
+    assert {("log time", "end"), ("time", "shape")} <= ran_off
 
 
 def test_an_aliased_column():

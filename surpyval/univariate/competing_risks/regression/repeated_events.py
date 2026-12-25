@@ -103,7 +103,7 @@ def _risk(h: Histories) -> _Part:
     return _Part(sets.order, sets)
 
 
-def _start_stop(h: Histories, cols: npt.NDArray) -> tuple:
+def start_stop_rows(h: Histories, cols: npt.NDArray) -> tuple:
     """The histories as rows the exact test of a run-off reads
     (``_runoff_of_cause``): one for each stretch up to an event, and one
     for the stretch after the last. A unit's events at one time are one
@@ -185,7 +185,7 @@ import (
         h.Z,
         [Z[h.event_unit].sum(axis=0)],
         float(h.event_time.size),
-        lambda cols: _start_stop(h, cols),
+        lambda cols: start_stop_rows(h, cols),
     )
     if found.runaway:
         warn_monotone(

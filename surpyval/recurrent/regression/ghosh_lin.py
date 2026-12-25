@@ -47,9 +47,9 @@ from surpyval.serialisation import (
 from surpyval.univariate.competing_risks.regression.repeated_events import (
     Histories,
     RepeatedFit,
-    _start_stop,
     fit_repeated,
     log_mean_influence,
+    start_stop_rows,
 )
 from surpyval.univariate.regression._aliasing import (
     aliased_bound,
@@ -171,7 +171,7 @@ def _fit(h: Histories, center: bool, robust: bool = True) -> RepeatedFit:
         )
 
     def rows() -> tuple:
-        x, Z, event, dead, _, _, entry = _start_stop(
+        x, Z, event, dead, _, _, entry = start_stop_rows(
             h, np.arange(h.Z.shape[1])
         )
         # A unit that had its terminal event stays at risk

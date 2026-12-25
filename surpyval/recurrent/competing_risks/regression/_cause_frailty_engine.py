@@ -26,7 +26,6 @@ from autograd.tracer import getval
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.joint_frailty import minimise
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
-from surpyval.recurrent.regression._separation import Watched, _running_off
 from surpyval.recurrent.regression.nhpp_proportional_intensity import (
     ProportionalIntensityNHPP,
 )
@@ -38,6 +37,7 @@ from surpyval.univariate.regression._fit_skeleton import (
 )
 from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.no_maximum import NoFiniteMaximumError, no_maximum_refusal
+from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -231,6 +231,49 @@ class Search:
             return self.lik(self.natural(u))
 
 
+def _running_off(
+    h: CauseHistories, k: int, line: str | None, kept: npt.NDArray
+) -> tuple[bool, npt.NDArray] | None:
+    """A proven direction for :func:`refuse_run_off`, or ``None``: whether
+    the baseline's shape moves along it, and which of the covariates
+    ``kept`` do. ``line`` is what the log of the baseline intensity is a
+    straight line in, ``"log time"`` or ``"time"`` (``None`` for a constant
+    one)."""
+    # (an item with no entry given is watched from 0)
+    start = np.where(np.isfinite(h.start), h.start, 0.0)
+    some = h.end > start
+    start, end, Z = start[some], h.end[some], h.Z[some][:, kept]
+    events, columns = h.times[k], np.vstack([h.event_Z[k][:, kept], Z])
+
+    def moved(
+        ages: npt.NDArray, columns: npt.NDArray, spread: bool = False
+    ) -> npt.NDArray | None:
+        # The events' rows come first, each as a failure at its age; the
+        # others are items still watched at theirs
+        until = np.where(np.arange(ages.size) < events.size, ages, np.inf)
+        found = raising_direction(
+            Model(True, spread), rows_of(ages, until, columns), spread
+        )
+        return None if found is None else np.flatnonzero(found)
+
+    found = moved(np.ones(len(columns)), columns)
+    if found is not None:
+        return False, found
+    if line == "log time":
+        # (a power law's shape only rises)
+        found = moved(np.concatenate([events, end]), columns, spread=True)
+        return None if found is None else (True, found)
+    if line == "time":
+        # Time as one more covariate, whose coefficient has either sign:
+        # an item is then looked at where its watch starts too
+        columns = np.column_stack(
+            [np.concatenate([events, end, start]), np.vstack([columns, Z])]
+        )
+        found = moved(np.ones(len(columns)), columns)
+        return None if found is None else (True, found[found > 0] - 1)
+    return None
+
+
 def refuse_run_off(
     h: CauseHistories, k: int, dist: Any, kept: npt.NDArray, names: list
 ) -> None:
@@ -247,27 +290,15 @@ def refuse_run_off(
     the best."""
     if not refusal_wanted() or run_offs_are_kept():
         return
-    # (an item with no entry given is watched from 0)
-    start = np.where(np.isfinite(h.start), h.start, 0.0)
-    some = h.end > start
-    found = _running_off(
-        Watched(
-            start[some],
-            h.end[some],
-            h.Z[some][:, kept],
-            h.times[k],
-            h.event_Z[k][:, kept],
-        ),
-        True,
-        getattr(dist, "_log_intensity_line", None),
-    )
+    line = getattr(dist, "_log_intensity_line", None)
+    found = _running_off(h, k, line, kept)
     if found is None:
         return
-    way, moved = found
+    with_shape, moved = found
     cause = h.event_types[k]
     listed = ", ".join(repr(names[kept[j]]) for j in moved)
     coefficients = f"the coefficient{'' if len(moved) == 1 else 's'} of "
-    if way == "covariates":
+    if not with_shape:
         why = (
             f"it keeps rising as {coefficients}{listed} for {cause!r} "
             f"run{'s' if len(moved) == 1 else ''} off (a covariate separates "

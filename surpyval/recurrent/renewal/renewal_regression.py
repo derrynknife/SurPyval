@@ -2359,9 +2359,10 @@ class ProportionalIntensityG1Renewal(ProportionalRenewalFitter):
         """With a Weibull or Exponential baseline the model is a
         proportional hazards regression whose maximum can be proven
         (``g1_shortfall``): that is the answer, and how far it can be from
-        the highest is kept."""
+        the highest is kept. (Not for a bootstrap's refits, whose estimates
+        alone are used.)"""
         dist.maximum_gap = None
-        if dist.runs_off is None:
+        if dist.runs_off is None and refusal_wanted():
             at = np.asarray(params, dtype=float)
             for _ in range(2):
                 proof = g1_shortfall(
