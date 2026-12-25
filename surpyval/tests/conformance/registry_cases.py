@@ -4303,10 +4303,15 @@ def _bayes_panel():
     def options(d):
         unit = float(np.asarray(d["prior_time"]))
         effect = {}
-        if "Z" in d:
-            # (a log hazard ratio within 1 of 0 over the covariate's range)
-            most = 1.0 / float(np.ptp(np.asarray(d["Z"], dtype=float)))
-            effect = {"z0": sp.prior.between(-most, most)}
+        z = np.ravel(np.asarray(d.get("Z", []), dtype=float))
+        z = z[np.isfinite(z)]
+        if z.size and np.ptp(z) > 0:
+            # (a log hazard ratio within 1 of 0 over the covariate's range:
+            # one level of it is not seen to make every move, so the
+            # default prior, which is wide, leaves a long tail)
+            name = str(getattr(d["Z"], "columns", ["z0"])[0])
+            most = 1.0 / float(np.ptp(z))
+            effect = {name: sp.prior.between(-most, most)}
         return {
             **{k: d[k] for k in ("transitions", "censored", "exact_entry")},
             # (fourteen units: priors that say something, without which

@@ -349,21 +349,50 @@ def evaluate(
     if grid.times.size == 0:
         return out
     top = int(grid.last.max()) + 1
-    nodes = grid.nodes[:top]
-    if nodes.size > 1:
-        H = _checked(cumhaz, nodes)
-        steps = _two_steps(cumhaz, nodes, H, frm, to, k)
-        P = _product(steps, k)
-    else:
-        P = np.eye(k)[None]
+    # (the grid's intervals and every partial step's in one evaluation of
+    # the hazards)
+    pieces = [grid.nodes[:top]] + [t for t in grid.tails if t is not None]
+    steps = _pieces_steps(cumhaz, pieces, frm, to, k)
+    P = _product(steps[0], k)
+    tails = iter(steps[1:])
     for n, (j, tail) in enumerate(zip(grid.last, grid.tails)):
-        if tail is None:
-            out[n] = P[j]
-            continue
-        H = _checked(cumhaz, tail)
-        steps = _two_steps(cumhaz, tail, H, frm, to, k)
-        out[n] = P[j] @ _chain(steps)
+        out[n] = P[j] if tail is None else P[j] @ _chain(next(tails))
     return out
+
+
+def _pieces_steps(
+    cumhaz: Hazards,
+    pieces: list,
+    frm: npt.NDArray,
+    to: npt.NDArray,
+    k: int,
+) -> list:
+    """:func:`_two_steps` of each of the ``pieces`` (sets of nodes), the
+    hazards of all of them evaluated together: a model's functions cost
+    much the same for one time as for hundreds."""
+    a = np.concatenate([t[:-1] for t in pieces])
+    b = np.concatenate([t[1:] for t in pieces])
+    if a.size == 0:
+        return [np.empty((0, k, k)) for _ in pieces]
+    mid = 0.5 * (a + b)
+    m = a.size
+    H = _checked(cumhaz, np.concatenate([a, mid, b]))
+    Ha, Hm, Hb = H[:m], H[m : 2 * m], H[2 * m :]
+    lo, hi = np.concatenate([a, mid]), np.concatenate([mid, b])
+    c1, c2 = gauss_points(lo, hi)
+    r = _checked(cumhaz, np.concatenate([c1, c2]), True)
+    half = _step_values(
+        hi - lo,
+        r[: 2 * m],
+        r[2 * m :],
+        np.concatenate([Ha, Hm]),
+        np.concatenate([Hm, Hb]),
+        frm,
+        to,
+        k,
+    )
+    both = half[:m] @ half[m:]
+    return np.split(both, np.cumsum([t.size - 1 for t in pieces])[:-1])
 
 
 def _chain(steps: npt.NDArray) -> npt.NDArray:

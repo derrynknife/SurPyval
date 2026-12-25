@@ -687,25 +687,35 @@ def _estimate(case, spec, fname, event):
             # now, at the latest time observed, or at a later time; for
             # one covariate set first where the model has covariates)
             out.append(_bayes_mtbf(model, args))
-        elif spec.method == "param_cri":
-            # (one cause's parameter, by its name: its posterior median)
-            event, name = args
-            if not hasattr(model, "models"):
-                # (one posterior over every transition's parameters)
-                s, own, _ = model.target.parts[event]
-                out.append(model.params[s.start + own.index(name)])
-                continue
-            fit = model.models[event]
-            out.append(fit.params[fit.parameter_names.index(name)])
-        elif spec.method in ("remaining_faults_cri", "current_rate_cri"):
-            out.append(getattr(model, spec.method.removesuffix("_cri"))())
-        elif spec.method == "quantile_cri":
-            # (a software model's time to the next failure)
-            out.append(model.next_failure_qf(*args))
+        elif spec.method in _CREDIBLE:
+            out.append(_CREDIBLE[spec.method](model, args))
         else:
             # (a regression's mean_cb is at the covariates of its query)
             out.append(model.mean(*args))
     return np.asarray(out, float)
+
+
+def _bayes_param(model, args):
+    """One cause's (transition's) parameter, by its name: its posterior
+    median."""
+    event, name = args
+    if not hasattr(model, "models"):
+        # (one posterior over every transition's parameters)
+        s, own, _ = model.target.parts[event]
+        return model.params[s.start + own.index(name)]
+    fit = model.models[event]
+    return fit.params[fit.parameter_names.index(name)]
+
+
+#: The estimate inside a Bayesian fit's interval of a number, by the
+#: interval's name (the software models' time to the next failure is
+#: ``quantile_cri``'s).
+_CREDIBLE = {
+    "param_cri": _bayes_param,
+    "remaining_faults_cri": lambda model, args: model.remaining_faults(),
+    "current_rate_cri": lambda model, args: model.current_rate(),
+    "quantile_cri": lambda model, args: model.next_failure_qf(*args),
+}
 
 
 def _bayes_mtbf(model, args):

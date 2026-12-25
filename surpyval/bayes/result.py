@@ -273,31 +273,7 @@ def fit_target(
             model = cls._from_target(target, post, bound.spec, defaults, diag)
             return finish_result(model, bound, started)
     log_post = log_posterior(target, bound)
-    starts = []
-    theta = target.start()
-    if theta is not None:
-        with np.errstate(all="ignore"):
-            starts.append(bound.to_phi(np.asarray(theta, float)[None, :])[0])
-    starts.append(bound.centre())
-    if theta is not None:
-        # the maximum-likelihood start with every parameter that has a
-        # prior moved to its prior's centre: a start where a strong
-        # prior far from the estimate still gives a density
-        centres = bound.centres()
-        if np.isfinite(centres).any():
-            starts.append(np.where(np.isnan(centres), starts[0], centres))
-    starts = [s for s in starts if s is not None]
-    starts = [
-        s
-        for s in starts
-        if np.all(np.isfinite(s)) and np.isfinite(log_post(s)[0])
-    ]
-    if not starts:
-        raise ValueError(
-            "No starting point: the priors give no density to the "
-            "maximum-likelihood fit's parameters "
-            f"({', '.join(bound.free_names)}). Check the priors' ranges."
-        )
+    starts = _starting_points(target, bound, log_post)
     free_t = [bound.transforms[i] for i in bound.free_idx]
     # The engines work in the target's working coordinates u where it
     # has them (phi = inverse(u), with the change of variables in the
@@ -424,6 +400,42 @@ def fit_target(
     if method == "laplace":
         warn_laplace(model.diagnostics)
     return model
+
+
+def _starting_points(
+    target: Any, bound: BoundPriors, log_post: Any
+) -> list[npt.NDArray]:
+    """Where the search for the posterior's peak starts, on the free
+    parameters' unconstrained scale: the maximum-likelihood fit, the
+    priors' centres, and the first with each parameter that has a prior
+    moved to its centre; those with a finite density. Refuses where there
+    is none."""
+    starts = []
+    theta = target.start()
+    if theta is not None:
+        with np.errstate(all="ignore"):
+            starts.append(bound.to_phi(np.asarray(theta, float)[None, :])[0])
+    starts.append(bound.centre())
+    if theta is not None:
+        # the maximum-likelihood start with every parameter that has a
+        # prior moved to its prior's centre: a start where a strong
+        # prior far from the estimate still gives a density
+        centres = bound.centres()
+        if np.isfinite(centres).any():
+            starts.append(np.where(np.isnan(centres), starts[0], centres))
+    starts = [s for s in starts if s is not None]
+    starts = [
+        s
+        for s in starts
+        if np.all(np.isfinite(s)) and np.isfinite(log_post(s)[0])
+    ]
+    if not starts:
+        raise ValueError(
+            "No starting point: the priors give no density to the "
+            "maximum-likelihood fit's parameters "
+            f"({', '.join(bound.free_names)}). Check the priors' ranges."
+        )
+    return starts
 
 
 def _checked_twice(target: Any, work: Any, approx: Any, where: Any) -> Any:
