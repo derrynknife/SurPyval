@@ -13,6 +13,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-25
+
+### Hypoexponential far past its life (25 Dec 2026, #2269)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where the entries of the scaled matrix exponential could pass the largest double, they are taken over a bound on their growth, and only there. Past rate * time = 1e20 the time is held at that. | proposed | The entries grow as the time to the number of slow stages. Returning the limits past the range of `exp`, as the issue suggests, would be wrong with many stages: at 100 stages and rate * time = 800 the survival is still about e^-497. | done |
+| `hf` with repeated or close rates is the ratio of the density's and the survival's sums, not the exponential of a difference of logs. | proposed | The difference has the rounding of rate * time. | done |
+
 ## 2026-12-23
 
 ### A second `Beta4` case in the conformance suite (23 Dec 2026, #1945)
