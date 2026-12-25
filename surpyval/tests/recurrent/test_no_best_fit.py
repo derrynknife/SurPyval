@@ -287,7 +287,7 @@ def test_a_likelihood_with_no_maximum_is_refused_and_no_other(fitter):
             assert type(model) is NoFiniteMaximumError, history
             continue
         assert not isinstance(model, Exception), (history, model)
-        assert model.maximum == "not proven", history
+        assert model.maximum in PASSED_CHECKS, history
         best = greatest_log_likelihood(fitter, history)
         assert -model.neg_ll() > best - 1e-7, history
     assert min(counts.values()) > 10
@@ -328,7 +328,7 @@ def test_musa_okumoto_is_refused_only_where_no_curve_beats_its_limits():
         elif gain > 1e-5:
             fits += 1
             assert not isinstance(model, Exception), (history, model)
-            assert model.maximum in PASSED_CHECKS, history
+            assert model.maximum == "not proven", history
             best = greatest_log_likelihood(MusaOkumoto, history)
             assert -model.neg_ll() > best - 1e-7, history
             # Failures that are early on average prove a maximum; late

@@ -163,7 +163,7 @@ def test_hpp_rate_does_not_depend_on_the_unit(k):
     ref, _ = _fit(case, 1.0)
     model, said = _fit(case, k)
     assert not said, said
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     np.testing.assert_allclose(model.params * k, ref.params, rtol=1e-12)
 
 
