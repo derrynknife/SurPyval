@@ -1588,7 +1588,6 @@ def _refuse_runoff(data: _Data, kept: npt.NDArray) -> None:
             (np.arange(atoms.a.size), atoms.w, atoms.a - 1),
             data.Z,
             np.ones(atoms.left.size, dtype=bool),
-            np.ones(at.size, dtype=bool),
         )
         if found is None:
             return

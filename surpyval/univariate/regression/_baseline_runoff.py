@@ -49,7 +49,8 @@ age ``u`` where the curve may rise (an *atom*) by ``exp(s h(u))``, for any
   rises with the hazard there: the time of a failure under the higher hazard
   can be drawn to be never later.)
 - A failure of another cause asks ``h(u) + v <= 0`` in its interval too, of
-  this cause's hazard, which competes with it.
+  this cause's hazard, which competes with it, up to the last atom at which
+  that other cause can strike.
 
 The comparison is made at each atom. Of one cause's curve and coefficients
 alone, the other causes held, it proves as much of the model. The likelihood
@@ -112,25 +113,36 @@ def curve_rows(
     )
 
 
+Range = tuple[npt.NDArray, npt.NDArray, npt.NDArray]
+
+
 def atom_rows(
-    fails: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
-    runs: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
+    fails: Range,
+    runs: Range,
     Z: npt.NDArray,
     allowed: npt.NDArray,
-    sure: npt.NDArray,
+    sure: npt.NDArray | None = None,
+    rivals: Range | None = None,
 ) -> tuple[tuple, Callable[[npt.NDArray], bool]] | None:
-    """The rows of the comparison at each atom, for units that ``fails``
-    ``(unit, first, last)`` somewhere in the atoms ``first..last``, and that
-    ``runs`` ``(unit, first, last)`` through others (empty where ``last <
-    first``), the curve rising only where ``allowed`` (and surely in the
-    interval of each failure that is ``sure``: of the cause in hand); and the test, on the
-    values of ``d'z`` of those rows, of whether the curve is known to rise
-    where a pair is apart. ``None`` where nothing is to be compared, or too
-    much."""
+    """The rows of the comparison at each atom, for units that failed of the
+    cause in hand somewhere in the atoms ``first..last`` (``fails``, ``(unit,
+    first, last)``), that ran through others (``runs``), or that failed of
+    another cause in some (``rivals``), empty where ``last < first``; and the
+    test, on the values of ``d'z`` of those rows, of whether the likelihood
+    is known to rise. The curve rises only where ``allowed``, and surely
+    somewhere in the interval of each failure that is ``sure`` (all of them
+    by default: not one whose cause is not known). ``None`` where nothing is
+    to be compared, or too much.
+
+    The likelihood rises where, at an atom at which the curve does, a failure
+    lies above every unit it is compared with, or a unit that ran through it
+    lies below every failure. A rival below them does not tell: its cause may
+    have no chance from there on."""
     m = allowed.size
     unit, first, last = fails
+    sure = np.ones(unit.size, dtype=bool) if sure is None else sure
     length = last - first + 1
-    if length.sum() > _MOST_ROWS or not length.size:
+    if not length.size or length.sum() > _MOST_ROWS:
         return None
     where = np.repeat(np.arange(unit.size), length)
     atom = np.arange(where.size) - np.repeat(
@@ -139,8 +151,15 @@ def atom_rows(
     atom = atom + first[where]
     held = allowed[atom]
     where, atom = where[held], atom[held]
-    r_unit, r_first, r_last = (part[runs[2] >= runs[1]] for part in runs)
-    k = where.size
+    empty = np.zeros(0, dtype=int)
+    ran = [part[runs[2] >= runs[1]] for part in runs]
+    other = (
+        [empty, empty, empty]
+        if rivals is None
+        else [part[rivals[2] >= rivals[1]] for part in rivals]
+    )
+    k, certain = where.size, ran[0].size
+    r_unit, r_first, r_last = (np.r_[a, b] for a, b in zip(ran, other))
     rows = (
         np.r_[atom, r_last].astype(float),
         Z[np.r_[unit[where], r_unit]],
@@ -151,13 +170,18 @@ def atom_rows(
     )
 
     def rises(v: npt.NDArray) -> bool:
-        top = np.full(m, -np.inf)
-        np.maximum.at(top, atom, v[:k])
-        below = np.full(m, np.inf)
-        for value, a, b in zip(v[k:], r_first, r_last):
-            below[a : b + 1] = np.minimum(below[a : b + 1], value)
+        most, least = np.full(m, -np.inf), np.full(m, np.inf)
+        np.maximum.at(most, atom, v[:k])
+        np.minimum.at(least, atom, v[:k])
+        highest, lowest = np.full(m, -np.inf), np.full(m, np.inf)
+        for i, (value, a, b) in enumerate(zip(v[k:], r_first, r_last)):
+            at = slice(a, b + 1)
+            highest[at] = np.maximum(highest[at], value)
+            if i < certain:
+                lowest[at] = np.minimum(lowest[at], value)
+        apart = (highest > -np.inf) & (most > highest) | (lowest < least)
         # (the last atom's rise is infinite, or the causes' shares of it)
-        apart = (below < top) & (np.arange(m) < m - 1)
+        apart[m - 1] = False
         every = np.ones(unit.size, dtype=bool)
         np.logical_and.at(every, where, apart[atom])
         some = np.bincount(where, minlength=unit.size) > 0

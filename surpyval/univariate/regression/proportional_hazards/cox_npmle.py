@@ -623,13 +623,22 @@ def _refuse_runoff(
             mine = (cause == k) | ((cause < 0) & (b < last))
             stop = np.where((b == last) & ~shared, last - 1, b)
             at = np.flatnonzero(mine & (stop >= a))
-            other = (cause >= 0) & (cause != k)
+            other = np.flatnonzero((cause >= 0) & (cause != k))
+            # (the last atom at which that cause can strike)
+            until = np.array(
+                [
+                    np.flatnonzero(s.allowed[cause[i], : b[i] + 1])[-1]
+                    for i in other
+                ],
+                dtype=np.int64,
+            )
             found = atom_rows(
                 (at, a[at], stop[at]),
-                (every, enters, np.where(other, b, a - 1)),
+                (every, enters, a - 1),
                 rows.Z,
                 s.allowed[k],
                 cause[at] == k,
+                (other, a[other], until),
             )
             if found is None:
                 continue
