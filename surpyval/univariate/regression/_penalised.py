@@ -581,7 +581,7 @@ def penalised_fit(
     scale = covariate_scale(Z, weights, standardise)
     N = float(np.sum(weights))
     if penalty_groups is not None:
-        from ._aliasing import fit_columns
+        from ._aliasing import fit_columns, fit_terms
         from ._group_penalty import resolve_groups
 
         return _grouped_fit(
@@ -594,7 +594,9 @@ def penalised_fit(
                 a,
                 bool(standardise),
                 scale,
-                groups=resolve_groups(penalty_groups, p, fit_columns()),
+                groups=resolve_groups(
+                    penalty_groups, p, fit_columns(), fit_terms()
+                ),
             ),
             N,
             tol,

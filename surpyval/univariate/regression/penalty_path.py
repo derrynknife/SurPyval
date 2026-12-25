@@ -413,15 +413,17 @@ def _adaptive_group_weights(
 ) -> npt.NDArray:
     """:func:`_adaptive_weights` with ``penalty_groups``: one factor per
     column, the same within a group."""
+    from ._aliasing import formula_terms
     from ._group_penalty import group_columns, resolve_groups
 
     penalty = getattr(initial, "penalty", None)
     names = getattr(initial, "feature_names", None)
+    terms = formula_terms(names, getattr(initial, "_model_spec", None))
     if (
         penalty is None
         or penalty.groups is None
         or penalty.groups
-        != resolve_groups(penalty_groups, len(penalty.groups), names)
+        != resolve_groups(penalty_groups, len(penalty.groups), names, terms)
     ):
         raise ValueError(
             "With `penalty_groups`, `adaptive` takes True (the fit at "
@@ -465,6 +467,9 @@ def penalty_path(
     ``fit_penalised`` is any fit that takes a ``penalizer`` (``CoxPH.fit``,
     ``WeibullAFT.fit``, ``CoxPH.fit_tvc``, ``ProportionalIntensityHPP.fit``,
     ...; the ``fit_penalised`` methods, deprecated in v0.30, still work);
+    a ``fit_from_df`` with its columns works as well
+    (``penalty_groups="terms"`` then groups the columns of each term of its
+    ``formula``);
     ``args`` and ``kwargs`` are passed to it (the data, ``standardise``,
     ``tie_method``, ...), with each penalty of the path as its
     ``penalizer``. Every fit starts afresh, so each is the same model the

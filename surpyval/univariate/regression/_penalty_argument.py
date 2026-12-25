@@ -15,13 +15,17 @@ called with every argument the caller gave, so a penalised call gives the
 twin's model to the last digit. :func:`penalised_entry` declares the
 twin's old public name, deprecated in v0.30 and removed in v0.31: using it
 raises the ``AttributeError`` Python would, naming what to call.
+:func:`penalty_from_df` gives a ``fit_from_df`` the penalty of its ``fit``.
 """
 
 from __future__ import annotations
 
 import functools
 import inspect
+import re
+import textwrap
 from collections.abc import Callable
+from contextvars import ContextVar
 from typing import Any, TypeVar
 
 from surpyval.utils.removed_names import RemovedName, removed_message
@@ -31,6 +35,27 @@ F = TypeVar("F", bound=Callable[..., Any])
 
 #: The penalty's arguments, each with its default (no penalty).
 _PENALTY = {"penalizer": None, "l1_ratio": 0.0, "standardise": True}
+
+#: The penalty given to a ``fit_from_df`` (:func:`penalty_from_df`), taken
+#: by the ``fit`` it calls.
+_FROM_DF: ContextVar[dict[str, Any] | None] = ContextVar(
+    "surpyval_penalty_from_df", default=None
+)
+
+_FROM_DF_DOC = """
+        penalizer, l1_ratio, standardise : optional
+            A ridge, lasso or elastic-net penalty on the coefficients, as
+            for :meth:`fit`; a ``penalizer`` with one value per column
+            follows the order of the design's columns. Refused by a model
+            whose ``fit`` takes no penalty.
+        penalty_groups : dict, array_like or "terms", optional
+            Columns penalised together (the group lasso), for a model whose
+            ``fit`` has that penalty: ``{label: [columns]}`` by name. With
+            a ``formula`` a term (``"C(supplier)"``) stands for all its
+            columns, and the columns not named are grouped by their term, a
+            category's together; ``"terms"`` groups every column so. Only
+            with ``penalizer``.
+"""
 
 _DOC = """
         penalizer : float or array_like, optional
@@ -60,7 +85,8 @@ _GROUPS_DOC = """
             covariate: one label per column of ``Z`` (``None`` for a column
             on its own), or a dict of each group's name to its columns, by
             position or, with a DataFrame ``Z``, by name (columns left out
-            are on their own). The lasso's part of the penalty is then
+            are on their own; ``fit_from_df`` with a ``formula`` takes the
+            names of its terms too). The lasso's part of the penalty is then
             :math:`\\lambda a \\sum_g \\sqrt{{p_g}} \\lVert\\gamma_g\\rVert`,
             with :math:`p_g` the columns of the group and
             :math:`\\lVert\\gamma_g\\rVert` the length of its coefficients.
@@ -100,14 +126,86 @@ def _given(value: Any, default: Any) -> bool:
 
 def _with_parameters(doc: str | None, extra: str) -> str | None:
     """``doc`` with ``extra`` added at the end of its Parameters section
-    (before Returns), or at the end."""
+    (before Returns or Raises), or at the end; ``extra`` is indented as
+    ``doc`` is, whose indentation Python 3.13 and later strips."""
     if not doc:
         return doc
-    for header in ("\n        Returns\n", "\n        Raises\n"):
-        at = doc.find(header)
-        if at >= 0:
-            return doc[:at] + extra.rstrip("\n") + "\n" + doc[at:]
-    return doc + extra
+    header = re.search(r"\n+( *)(?:Returns|Raises)\n *-{3,}", doc)
+    if header is None:
+        margin = min((len(m) for m in re.findall(r"\n( *)\S", doc)), default=8)
+        return doc + _indented(extra, margin)
+    at = header.start()
+    return doc[:at] + _indented(extra, len(header[1])).rstrip("\n") + doc[at:]
+
+
+def _indented(text: str, margin: int) -> str:
+    """``text`` moved to the left ``margin``, blank lines left empty."""
+    lines = textwrap.dedent(text).split("\n")
+    return "\n".join(" " * margin + v if v.strip() else "" for v in lines)
+
+
+def penalty_from_df(fit_from_df: F) -> F:
+    """
+    Decorate a ``fit_from_df`` (or ``fit_tvc_from_df``,
+    ``fit_tvc_timeline_from_df``) so that it takes its ``fit``'s penalty:
+    ``penalizer``, ``l1_ratio``, ``standardise`` and ``penalty_groups``.
+
+    They are handed to the ``fit`` it calls (:data:`_FROM_DF`), which knows
+    the names of the design's columns and terms by then; the refusals are
+    that fit's. The ``fit_from_df`` passes its own options on whether they
+    were given or not, so the ones at their default are left out of a
+    penalised call, as they are of a call of ``fit`` that does not name
+    them. Put it outermost, above every other decorator but
+    ``classmethod``.
+    """
+    signature = inspect.signature(fit_from_df)
+    fit_name = fit_from_df.__name__.removesuffix("_from_df")
+    defaults = {**_PENALTY, "penalty_groups": None}
+
+    @functools.wraps(fit_from_df)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        given = {k: kwargs.pop(k) for k in defaults if k in kwargs}
+        grouped = given.get("penalty_groups") is not None
+        given = {
+            k: v
+            for k, v in given.items()
+            # (an l1_ratio of 0 beside groups is asked for)
+            if _given(v, defaults[k]) or (grouped and k == "l1_ratio")
+        }
+        if not given:
+            return fit_from_df(*args, **kwargs)
+        where = f"{_owner_name(args[0])}.{fit_from_df.__name__}"
+        fit = getattr(args[0], fit_name)
+        if "penalizer" not in inspect.signature(fit).parameters:
+            raise ValueError(
+                f"{where}: {', '.join(given)} cannot be given: this model "
+                "is fitted without a penalty. Leave "
+                + ("it" if len(given) == 1 else "them")
+                + " out, or fit a model that takes one (CoxPH, or a "
+                "parametric PH, AFT or PO model)."
+            )
+        if grouped:
+            _check_groups_taken(where, getattr(fit, "_groups", False), True)
+        token = _FROM_DF.set(given)
+        try:
+            return fit_from_df(*args, **kwargs)
+        finally:
+            _FROM_DF.reset(token)
+
+    params = list(signature.parameters.values())
+    variable = inspect.Parameter.VAR_KEYWORD
+    wrapper.__signature__ = signature.replace(  # type: ignore[attr-defined]
+        parameters=[p for p in params if p.kind != variable]
+        + [
+            inspect.Parameter(k, inspect.Parameter.KEYWORD_ONLY, default=v)
+            for k, v in defaults.items()
+        ]
+        + [p for p in params if p.kind == variable]
+    )
+    if "Parameters\n" in (fit_from_df.__doc__ or ""):
+        # (a docstring without the section describes them in its text)
+        wrapper.__doc__ = _with_parameters(fit_from_df.__doc__, _FROM_DF_DOC)
+    return wrapper  # type: ignore[return-value]
 
 
 def penalty_argument(
@@ -160,6 +258,19 @@ def penalty_argument(
         @functools.wraps(fit)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             owner = args[0] if bound_method else None
+            passed = _FROM_DF.get()
+            if passed is not None:
+                # (a fit_from_df's penalty is for this fit, not for the
+                # fits it makes)
+                token = _FROM_DF.set(None)
+                try:
+                    return wrapper(
+                        *args[: int(bound_method)],
+                        **_named(signature, args, kwargs),
+                        **passed,
+                    )
+                finally:
+                    _FROM_DF.reset(token)
             if kwargs.get("penalty_groups") is not None:
                 # (alone they ask for the group lasso; a ridge part is given)
                 kwargs.setdefault("l1_ratio", 1.0)
@@ -251,6 +362,7 @@ def penalty_argument(
         wrapper.__signature__ = new_signature  # type: ignore[attr-defined]
         doc = _DOC.format(twin=old_name)
         doc += _GROUPS_DOC.format() if groups else ""
+        wrapper._groups = groups  # type: ignore[attr-defined]
         doc += _FIRTH_DOC if firth else ""
         wrapper.__doc__ = _with_parameters(fit.__doc__, doc)
         return wrapper  # type: ignore[return-value]
@@ -275,6 +387,21 @@ def _check_groups_taken(where: str, taken: bool, penalised: bool) -> None:
             "penalizer: give penalizer=... (0.1, say), or leave "
             "penalty_groups out."
         )
+
+
+def _named(signature: inspect.Signature, args: tuple, kwargs: dict) -> dict:
+    """The arguments of a call by name, without the ones at their
+    default (and without ``self``)."""
+    known = signature.parameters
+    bound = signature.bind_partial(
+        *args, **{k: v for k, v in kwargs.items() if k in known}
+    )
+    given = {
+        k: v
+        for k, v in bound.arguments.items()
+        if k not in ("self", "cls") and _given(v, known[k].default)
+    }
+    return {**given, **{k: v for k, v in kwargs.items() if k not in known}}
 
 
 def _owner_name(owner: Any) -> str:
@@ -335,4 +462,4 @@ class _PenalisedEntry(RemovedName):
         )
 
 
-__all__ = ["penalty_argument", "penalised_entry"]
+__all__ = ["penalty_argument", "penalty_from_df", "penalised_entry"]

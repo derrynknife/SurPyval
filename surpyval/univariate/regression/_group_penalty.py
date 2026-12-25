@@ -66,24 +66,40 @@ CARRIED_BY = (
 
 
 def resolve_groups(
-    penalty_groups: Any, p: int, names: list[str] | None = None
+    penalty_groups: Any,
+    p: int,
+    names: list[str] | None = None,
+    terms: dict[str, list[str]] | None = None,
 ) -> tuple:
     """``penalty_groups`` as one label (a string or an integer) per column
     of ``Z``, ``None`` for a column on its own, or a ``ValueError``.
 
     It is given so, or as a mapping of each group's name to its columns, by
     their positions or their ``names`` (those of a DataFrame ``Z``); the
-    columns it leaves out are on their own."""
+    columns it leaves out are on their own.
+
+    With a formula (``terms``, the names of each term's columns) a mapping
+    may name a term for all its columns, the columns that it leaves out are
+    grouped by their term, and ``"terms"`` groups every column so."""
+    if isinstance(penalty_groups, str) and penalty_groups == "terms":
+        if terms is None:
+            raise ValueError(
+                "penalty_groups='terms' makes a group of each term of a "
+                "formula, and this fit has none: give the covariates to "
+                "fit_from_df as `formula`, or `penalty_groups` as a dict of "
+                "each group's name to its columns."
+            )
+        penalty_groups = {}
     if isinstance(penalty_groups, Mapping):
-        return _labels_of_mapping(penalty_groups, p, names)
+        labels = _labels_of_mapping(penalty_groups, p, names, terms or {})
+        return _with_terms(labels, names, terms or {})
     if isinstance(penalty_groups, (str, bytes)) or not hasattr(
         penalty_groups, "__len__"
     ):
         raise ValueError(
             "`penalty_groups` must be one label per covariate column, or a "
-            "dict of each group's name to its columns; got {!r}.".format(
-                penalty_groups
-            )
+            "dict of each group's name to its columns (or 'terms', with a "
+            "formula); got {!r}.".format(penalty_groups)
         )
     given = list(penalty_groups)
     if len(given) != p:
@@ -109,8 +125,34 @@ def _label(value: Any) -> Any:
     )
 
 
+def _with_terms(
+    labels: tuple, names: list[str] | None, terms: dict[str, list[str]]
+) -> tuple:
+    """``labels`` with the columns in no group, of a term of several columns,
+    in a group of their term's name (which no group has yet)."""
+    if names is None:
+        return labels
+    out = list(labels)
+    for term, columns in terms.items():
+        left = [
+            j
+            for j, name in enumerate(names)
+            if labels[j] is None and name in columns
+        ]
+        if len(left) > 1:
+            label = term
+            while label in labels:
+                label += " (the rest)"
+            for j in left:
+                out[j] = label
+    return tuple(out)
+
+
 def _labels_of_mapping(
-    groups: Mapping, p: int, names: list[str] | None
+    groups: Mapping,
+    p: int,
+    names: list[str] | None,
+    terms: dict[str, list[str]],
 ) -> tuple:
     labels: list = [None] * p
     for key, columns in groups.items():
@@ -127,8 +169,18 @@ def _labels_of_mapping(
                 "The group {!r} of `penalty_groups` has no columns; leave "
                 "it out.".format(key)
             )
+        # (a term stands for its columns, unless a column has its name)
+        columns = [
+            column
+            for given in columns
+            for column in (
+                terms[given]
+                if given in terms and given not in (names or [])
+                else [given]
+            )
+        ]
         for column in columns:
-            j = _position(column, p, names)
+            j = _position(column, p, names, terms)
             if labels[j] is not None:
                 raise ValueError(
                     "Column {!r} is given twice in `penalty_groups` (in {!r} "
@@ -140,7 +192,12 @@ def _labels_of_mapping(
     return tuple(labels)
 
 
-def _position(column: Any, p: int, names: list[str] | None) -> int:
+def _position(
+    column: Any,
+    p: int,
+    names: list[str] | None,
+    terms: dict[str, list[str]],
+) -> int:
     """The position in ``Z`` of a column named, or numbered, in a group."""
     if isinstance(column, (int, np.integer)):
         if not 0 <= column < p:
@@ -159,10 +216,15 @@ def _position(column: Any, p: int, names: list[str] | None) -> int:
     if len(at) != 1:
         raise ValueError(
             "`penalty_groups` names the column {!r}, which is {} of Z "
-            "({}).".format(
+            "({}){}.".format(
                 column,
                 "not a column" if not at else "the name of several columns",
                 ", ".join(names),
+                (
+                    f", nor a term of the formula ({', '.join(terms)})"
+                    if terms and not at
+                    else ""
+                ),
             )
         )
     return at[0]

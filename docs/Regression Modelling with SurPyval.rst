@@ -5686,9 +5686,8 @@ formula); one between 0 and 1 adds the ridge part.
     effect = np.array([0.0, 0.9, -0.6, 0.4])[site.codes]
     t_site = rng.exponential(np.exp(-effect))
 
-    Z_site = pd.get_dummies(
-        pd.DataFrame({'site': site, 'shift': shift, 'load': load}),
-        drop_first=True, dtype=float)
+    sites = pd.DataFrame({'site': site, 'shift': shift, 'load': load})
+    Z_site = pd.get_dummies(sites, drop_first=True, dtype=float)
     groups = {'site': ['site_B', 'site_C', 'site_D'],
               'shift': ['shift_late', 'shift_night']}
     grouped = CoxPH.fit(t_site, Z_site, penalizer=0.1, penalty_groups=groups)
@@ -5701,6 +5700,24 @@ formula); one between 0 and 1 adds the ridge part.
     _b = pd.Series(grouped.params, index=Z_site.columns)
     assert (_b[groups['site']] != 0).all(), _b
     assert (_b[groups['shift']] == 0).all() and _b['load'] == 0, _b
+
+With a formula each term can be a group, whose columns you then need not know:
+``penalty_groups='terms'``. (A dict may name terms too, and the columns it
+leaves out go with their term.) Every ``fit_from_df`` takes the penalty that
+its ``fit`` takes.
+
+.. jupyter-execute::
+
+    by_term = CoxPH.fit_from_df(
+        sites.assign(life=t_site), x_col='life',
+        formula='site + shift + load', penalizer=0.1, penalty_groups='terms')
+    pd.Series(by_term.params, index=by_term.feature_names).round(4)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose(by_term.params, grouped.params, atol=1e-6)
 
 *What the length is.* There are two ways to standardise a group and they give
 different answers. With ``standardise=True`` the length is the standard

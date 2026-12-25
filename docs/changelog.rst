@@ -1022,6 +1022,10 @@ v0.36 (unreleased)
   Royston-Parmar regressions, and in ``penalty_path``: the group lasso (Yuan and Lin 2006).
   The columns of one categorical covariate are kept or dropped together, whichever level is
   the reference. An ``l1_ratio`` below 1 adds a ridge part.
+- **Every** ``fit_from_df`` **takes the penalty of its fit**, the time-varying ones
+  (``fit_tvc_from_df``, ``fit_tvc_timeline_from_df``) included: ``penalizer``, ``l1_ratio``,
+  ``standardise`` and ``penalty_groups``. A group may name columns or terms of the
+  ``formula``, and ``penalty_groups="terms"`` makes a group of each term.
 - ``stability_selection(assumption="r-concave")``: Shah and Samworth's tighter bound.
   ``sure_screening(iterate=True)``: iterated sure independence screening.
   ``gonen_heller_concordance(ties="exclude")``: the concordance over the pairs with
