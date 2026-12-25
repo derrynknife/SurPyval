@@ -229,6 +229,13 @@ at a lower peak, and the search goes on from that member.
 
 Not used anywhere: that there is one peak, or that there is a maximum.
 
+### 4e. A line instead of the plane
+
+The Exponential is a Weibull of shape 1 and the Rayleigh one of shape 2: `b` is held. So it is with a spread the user fixes; a
+fixed position `m` is `a + b m = 0`. Each leaves a line of `(a, b)`. Sections 4a to 4d hold on it word for word, with a segment for the
+triangle (two corners, its middle, halved in the middle), one direction and `phi` in 4c, and the two tangents at either
+side of the fit for the polygon. A function concave in the plane is concave on the line. Claim A is not needed for it.
+
 ## 5. Where the numbers are only numbers
 
 As in the package's other proofs: exact up to the rounding of the terms. A
@@ -243,6 +250,9 @@ eigenvalue in 4c, with the diagonal scaled to 1, has to be above 1e-6.
   bound. (Run before the way by (6) was added; seeds 1000 to 1199 and 1500 to 1699 again after it, the same.)
 - `check_verdicts.py`: seeds 5000 to 5399, 400 fits of all seven families with a share, zeros, or both, against a separate search in
   ordinary precision, whatever it found within 1e-7 of the fit or above being worked out again in 60 digits. No member above a verified fit.
+- `check_lines.py`: seeds 9000 to 9089, 9100 to 9189 and 9200 to 9289, one number of the law free: 265 verified, 5 refused; a grid of 161,001 members, refined, has
+  nothing above any of the 265.
+- After the code was made faster: `check_ceilings.py`, 180 seeds from each of 1000, 1250, 1500 and 1750, the same.
 - The refusals: the package's tests run every small sample of one or two rows on three ages against a separate search.
 
 ## 6. The case users meet: failures that have not levelled off
@@ -290,6 +300,7 @@ often though the truth is well below 1, and a `p` well below 1 comes up where th
 - *Windows that end*, the same.
 - *Inspections only* (no exact failure, no interval among the failed): the polygon of 4a is not bounded.
 - *`lfp` and `zi` with rows found failed by an age*: both shares in one term.
-- *The Exponential with `lfp` and rows other than exact and running*; Gompertz, BirnbaumSaunders and the
-  discrete families with `lfp`: a maximum may be known to exist, but no ceiling is.
+- *Gompertz, BirnbaumSaunders and the discrete families with `lfp`*; Gamma, Beta and InverseGaussian with `lfp` and rows other than exact and running, or with zeros and a row found failed by an age: a maximum may be known to exist, but no ceiling is.
+- *A share held at a value by the user.*
+- *More than about 3,000 different ages*, for the families without claim C: the triangles cost too much, and the package does not try.
 - *How many peaks a Weibull with a share can have.* Not needed here.
