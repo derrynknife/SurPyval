@@ -451,6 +451,94 @@ def test_late_entry_with_exact_failures_has_a_formula():
     )
 
 
+def late_entry_in_digits(x, tl, n, logs):
+    """The formula in 60 digits, for failures alone."""
+    with mp.workdps(60):
+        x, tl, n = ([mp.mpf(float(v)) for v in w] for w in (x, tl, n))
+        seen = [
+            mp.log(a) - mp.log(b) if logs else a - b for a, b in zip(x, tl)
+        ]
+        d = mp.fsum(n)
+        h = d / mp.fsum(k * v for k, v in zip(n, seen))
+        taken = mp.fsum(k * mp.log(a) for k, a in zip(n, x)) if logs else 0
+        return float(d * (mp.log(h) - 1) - taken)
+
+
+@pytest.mark.parametrize("logs", [False, True])
+def test_the_limits_hold_for_ages_close_together_and_far_apart(logs):
+    """A search over a grid of rates missed the best where each unit entered
+    just before it failed, in ages far apart. And the ages' differences are
+    taken before they are scaled: up to 1e-13 of them, and 1e8 units a row."""
+    dist = sp.Weibull if logs else sp.Normal
+    if logs:
+        x = np.array([1.0, 2.0, 1000.0])
+        tl, value = x * np.exp(-1e-5), 23.937873935
+    else:
+        x, value = np.array([10.0, 1e5, 5e5]), -3.0
+        tl = x - 1
+    limit = tm.best_limit(dist, sp.SurpyvalData(x, tl=tl))
+    assert limit.log_likelihood == pytest.approx(value, rel=1e-10)
+    rng = np.random.default_rng([5, int(logs)])
+    checked = 0
+    for _ in range(200):
+        size = rng.integers(1, 7)
+        x = 10 ** rng.uniform(0, rng.choice([1, 3, 6]), size)
+        tl = x * (1 - 10 ** rng.uniform(-13, -0.1, size))
+        n = (10 ** rng.uniform(0, rng.choice([1, 8]), size)).astype(int)
+        limit = tm.best_limit(dist, sp.SurpyvalData(x, n=n, tl=tl))
+        if limit.kind != "power" or limit.side < 0:
+            continue
+        exact = late_entry_in_digits(x, tl, n, logs)
+        assert limit.log_likelihood == pytest.approx(exact, rel=1e-12)
+        checked += 1
+    assert checked > 150
+
+
+def test_ages_a_millionth_apart_settle_as_any_others():
+    """A linear programme's tolerance is about that, and it read them as
+    one age."""
+    data = sp.SurpyvalData(
+        [1, 1 + 1e-7, 1000], c=[0, 0, -1], tl=[-INF, -INF, 0.5]
+    )
+    assert tm.settled(tm.truncated_rows(sp.Weibull, data)) is True
+
+
+def test_a_limit_allows_for_the_rounding_of_many_units():
+    """Where 30 million units share a row, its last digits add up to more
+    than the margin of the comparison."""
+    n = [693, 30099360, 2, 1]
+    data = sp.SurpyvalData(
+        x=[[1.37, 44313.0], [2.11, 45.9], [2.13, 2.13], [1.39, 1.39]],
+        c=[2, 2, 0, 0],
+        n=n,
+        tl=[1.37, 2.11, 1.37, 1.37],
+        tr=[INF, 787376.0, 787376.0, INF],
+    )
+    limit = tm.best_limit(sp.Normal, data)
+    best = limit.log_likelihood
+    assert limit.rounding == pytest.approx(1e-14 * sum(n))
+    assert not limit.beaten_by(best + 1e-7)
+    assert limit.beaten_by(best + 1e-6)
+
+
+def test_the_limit_as_the_law_to_beat():
+    """In the form of the law that data without windows give."""
+    late = {"x": [12, 23, 27, 95, 140], "c": [0, 0, 0, 1, 1]}
+    data = sp.SurpyvalData(**late, tl=[10, 20, 25, 40, 50])
+    law = tm.limit_to_beat(sp.LogNormal, data)
+    assert law.log_likelihood == pytest.approx(-11.11085, abs=1e-5)
+    assert law.what.startswith("a density that falls as a power of the age")
+    assert not law.beaten_by(-11.11094) and law.beaten_by(-11.1108)
+    law = tm.limit_to_beat(sp.Gumbel, data)
+    assert "falls exponentially with the age" in law.what
+    # None where the rows settle it, with an option, and for other data
+    assert tm.limit_to_beat(sp.LogNormal, data, offset=True) is None
+    assert tm.limit_to_beat(sp.Gamma, data) is None
+    assert tm.limit_to_beat(sp.LogNormal, sp.SurpyvalData(**late)) is None
+    settles = sp.SurpyvalData([1, 5], c=[0, 1], tl=[0, 1])
+    assert tm.limit_to_beat(sp.LogNormal, settles) is None
+
+
 # What the fits make of it
 # ------------------------
 
@@ -740,6 +828,16 @@ def test_the_rate_at_which_a_failure_at_its_own_end_outgrows_the_rest():
     ]
     np.testing.assert_allclose(values, in_full, rtol=1e-12)
     assert tm._outgrows(rows)
+    # On the logs, 1 and 3 at the ends of their windows and one failed by 2
+    data = sp.SurpyvalData(
+        np.log([1, 2, 3]), c=[0, -1, 0], tr=np.log([1, 3, 3])
+    )
+    rows = tm.truncated_rows(sp.GumbelLEV, data)
+    far = tm.log_likelihood_of("GumbelLEV_", rows, np.log(2), 1e-5)[0]
+    assert far == pytest.approx(28790, abs=10)
+    assert tm._outgrows(rows) and not tm.limits_bound(sp.GumbelLEV, data)
+    with pytest.raises(NoFiniteMaximumError, match="without end"):
+        sp.GumbelLEV.fit(x=data)
     # A failure at 10 in place of 6 loses more than the first gains
     data = sp.SurpyvalData([1, 5, 10], tr=[1, INF, INF])
     assert not tm._outgrows(tm.truncated_rows(sp.GumbelLEV, data))

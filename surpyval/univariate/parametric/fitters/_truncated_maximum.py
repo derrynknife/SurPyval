@@ -57,6 +57,10 @@ _FAMILIES = {
 #: than a limit's.
 _MARGIN = 1e-9
 
+#: What a unit's log-likelihood can be off by: some digits of terms up to
+#: about 40. (With 30 million units in a row a limit was 5e-8 off.)
+_ROUNDING = 1e-14
+
 
 class Rows(NamedTuple):
     """The rows of the data that say something of the law, a row a unit (or
@@ -199,12 +203,15 @@ class Limit(NamedTuple):
     a density that falls, the family's failures mostly before the ages in the
     data, and -1 for one that rises), or ``""`` where none is left. ``at`` is
     the share of the failures before the one age, or before the flat law's
-    windows, and the power law's ``h``, on the scale of :func:`_scaled`."""
+    windows, and the power law's ``h``, on the scale of :func:`_scaled`.
+    ``rounding`` is what the log-likelihoods can be off by: each unit's, in
+    its last digits, times the units."""
 
     log_likelihood: float
     kind: str = ""
     side: int = 0
     at: float = 0.0
+    rounding: float = 0.0
 
     def beaten_by(self, value: float) -> bool:
         """Whether a member of log-likelihood ``value`` is more likely than
@@ -213,7 +220,8 @@ class Limit(NamedTuple):
         best = self.log_likelihood
         if not np.isfinite(best):
             return best < 0 and value > best
-        return bool(value > best + _MARGIN * max(1.0, abs(best)))
+        margin = _MARGIN * max(1.0, abs(best)) + self.rounding
+        return bool(value > best + margin)
 
 
 def _shares(before: float, after: float) -> float:
@@ -223,24 +231,68 @@ def _shares(before: float, after: float) -> float:
     return sum(k * float(np.log(k / total)) for k in (before, after) if k > 0)
 
 
-def _scaled(rows: Rows, logs: bool) -> tuple[Rows, float, float, float]:
+class Spans(NamedTuple):
+    """The lengths between the ends of each row, on the scaled rows' scale:
+    from the start of its window to the start of its range (``late``), across
+    the range, from the end of the range to the end of the window (``early``)
+    and across the window. Each is taken from the two ages themselves, as two
+    that are close keep no digits of their difference once they are scaled."""
+
+    late: npt.NDArray
+    across: npt.NDArray
+    early: npt.NDArray
+    window: npt.NDArray
+
+    def where(self, keep: npt.NDArray) -> "Spans":
+        """Those of the rows that ``keep`` marks."""
+        return Spans(*(v[keep] for v in self))
+
+
+class _Scaled(NamedTuple):
     """The rows on the family's scale, in units of the spread of their finite
-    ends from the middle of them, that middle and spread, and the log of the
-    density of an age over that of the scaled one, summed over the exact
-    failures."""
+    ends (``wide``) from the ``middle`` of them, the lengths between them,
+    and the log of the density of an age over that of the scaled one, summed
+    over the exact failures."""
+
+    rows: Rows
+    spans: Spans
+    middle: float
+    wide: float
+    density: float
+
+
+def _scaled(rows: Rows, logs: bool) -> _Scaled:
+    """``rows`` on the scale of a family, on the logs of the ages with
+    ``logs``."""
     ends = list(rows[:4])
-    if logs:
-        with np.errstate(divide="ignore", invalid="ignore"):
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if logs:
             ends = [np.where(np.isinf(v), v, np.log(v)) for v in ends]
-    seen = np.concatenate([v[np.isfinite(v)] for v in ends])
-    middle = float(np.min(seen)) / 2.0 + float(np.max(seen)) / 2.0
-    wide = float(np.ptp(seen))
+        seen = np.concatenate([v[np.isfinite(v)] for v in ends])
+        middle = float(np.min(seen)) / 2.0 + float(np.max(seen)) / 2.0
+        wide = float(np.ptp(seen))
+        unit = wide or 1.0
+
+        def span(low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
+            length = high - low
+            if logs:
+                length = np.where(
+                    np.isinf(length), np.inf, np.log1p(length / low)
+                )
+            # (two ends that are both infinite are one)
+            return np.where(low == high, 0.0, length) / unit
+
+        start, end, tl, tr = rows[:4]
+        spans = Spans(
+            span(tl, start), span(start, end), span(end, tr), span(tl, tr)
+        )
     exact, n = rows.exact, rows.n
-    density = -float(np.sum(n[exact])) * float(np.log(wide or 1.0))
+    density = -float(np.sum(n[exact])) * float(np.log(unit))
     if logs:
         density -= float(np.sum(n[exact] * ends[0][exact]))
-    start, end, tl, tr = ((v - middle) / (wide or 1.0) for v in ends)
-    return Rows(start, end, tl, tr, n, exact), middle, wide, density
+    start, end, tl, tr = ((v - middle) / unit for v in ends)
+    scaled = Rows(start, end, tl, tr, n, exact)
+    return _Scaled(scaled, spans, middle, wide, density)
 
 
 #: Below this ``t`` the functions of ``_mean_from_start`` and ``_log_length``
@@ -284,25 +336,25 @@ def _mean_from_start(h: float, wide: npt.NDArray) -> npt.NDArray:
     return np.where(small, ended * np.where(small, series, 0), exactly)
 
 
-def _power_law(rows: Rows, side: int) -> tuple[float, float]:
+def _power_law(rows: Rows, spans: Spans, side: int) -> tuple[float, float]:
     """The best log-likelihood of the densities ``exp(-side h y)``, ``h``
     above 0, inside the windows, the family's other failures before every age
     in the data (``side`` 1) or after them (-1); minus infinity where they
     rule some row out, or where ``h`` falls to 0 (the flat law's, which
     counts it). And that ``h``.
 
-    ``rows`` are the scaled ones. The log-likelihood is concave in ``h``: a
-    row's second derivative is the variance of the law inside the row's range
-    less that inside its window, which is the wider."""
-    if side < 0:  # the same law, mirrored
-        rows = Rows(-rows.end, -rows.start, -rows.tr, -rows.tl, *rows[4:])
-    start, end, tl, tr, n, exact = rows
-    outside = np.isinf(tl)
-    if (outside & np.isfinite(start)).any() or outside.all():
+    ``rows`` are the scaled ones and ``spans`` theirs. The log-likelihood is
+    concave in ``h``: a row's second derivative is the variance of the law
+    inside the row's range less that inside its window, which is the wider."""
+    # (the same law, mirrored, for one that rises)
+    outside = np.isinf(rows.tl if side > 0 else rows.tr)
+    held = np.isinf(rows.start if side > 0 else rows.end)
+    if (outside & ~held).any() or outside.all():
         return -np.inf, 0.0
-    seen = Rows(*(v[~outside] for v in rows))
-    start, end, tl, tr, n, exact = seen
-    late, wide, window = start - tl, end - start, tr - tl
+    n, exact = rows.n[~outside], rows.exact[~outside]
+    late, wide, early, window = spans.where(~outside)
+    if side < 0:
+        late = early
 
     def slope(q: float) -> float:
         h = float(np.exp(q))
@@ -348,7 +400,7 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
         else:
             share = ends / (ends + starts)
             found.append(Limit(_shares(ends, starts), "one age", 0, share))
-    scaled, _, wide, density = _scaled(rows, logs)
+    scaled, spans, _, wide, density = _scaled(rows, logs)
     if not wide > 0:
         return max(found)
     start, end, tl, tr = scaled[:4]
@@ -356,17 +408,18 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
     no_start, no_end = np.isinf(tl), np.isinf(tr)
     if not (ran & failed & (no_start | no_end)).any():
         inside, free = ~(no_start | no_end), no_start & no_end
-        length = np.where(exact, 1.0, end - start)[inside]
-        flat = float(np.sum(n[inside] * np.log(length / (tr - tl)[inside])))
+        length = np.where(exact, 1.0, spans.across)[inside]
+        flat = float(np.sum(n[inside] * np.log(length / spans.window[inside])))
         before = float(np.sum(n[free & failed]))
         after = float(np.sum(n[free & ran]))
         flat += _shares(before, after) + density
         share = before / (before + after) if before + after > 0 else 0.5
         found.append(Limit(flat, "flat", 0, share))
     for side in (1, -1):
-        value, h = _power_law(scaled, side)
+        value, h = _power_law(scaled, spans, side)
         found.append(Limit(value + density, "power", side, h))
-    return max(found, key=lambda limit: limit.log_likelihood)
+    best = max(found, key=lambda limit: limit.log_likelihood)
+    return best._replace(rounding=_ROUNDING * float(np.sum(n)))
 
 
 def at_own_end(rows: Rows) -> bool:
@@ -565,44 +618,44 @@ def _given_the_window(
 
 
 def _member_terms(
-    name: str, rows: Rows, m: npt.NDArray, s: npt.NDArray
+    name: str, rows: Rows, spans: Spans, m: npt.NDArray, s: npt.NDArray
 ) -> npt.NDArray:
     """Each row's log-likelihood at the location ``m`` and scale ``s``, two
-    columns, on the scale of ``rows``."""
+    columns, on the scale of ``rows``, whose lengths are ``spans``."""
     laws = _LAWS[name], _LAWS[_MIRROR[name]]
     shape = np.broadcast_shapes(m.shape, rows.start.shape)
     out = np.empty(shape)
     upper, lower = rows.tl >= m, rows.tr <= m
 
-    def of(mask: npt.NDArray) -> list[npt.NDArray]:
-        return [
-            np.broadcast_to(v, shape)[mask]
-            for v in (*rows[:4], rows.exact, m, s)
-        ]
+    def of(mask: npt.NDArray, *values: npt.NDArray) -> list[npt.NDArray]:
+        return [np.broadcast_to(v, shape)[mask] for v in values]
 
     # A window in the upper tail, one in the lower, mirrored, and the others
+    late, across, early, window = spans
     if upper.any():
-        start, end, tl, tr, exact, at, size = of(upper)
-        spans = (start - tl) / size, (end - start) / size, (tr - tl) / size
-        out[upper] = _given_the_window(laws[0], (tl - at) / size, spans, exact)
+        size, at, tl, exact = of(upper, s, m, rows.tl, rows.exact)
+        lengths = tuple(v / size for v in of(upper, late, across, window))
+        out[upper] = _given_the_window(
+            laws[0], (tl - at) / size, lengths, exact
+        )
     if lower.any():
-        start, end, tl, tr, exact, at, size = of(lower)
-        spans = (tr - end) / size, (end - start) / size, (tr - tl) / size
-        out[lower] = _given_the_window(laws[1], (at - tr) / size, spans, exact)
+        size, at, tr, exact = of(lower, s, m, rows.tr, rows.exact)
+        lengths = tuple(v / size for v in of(lower, early, across, window))
+        out[lower] = _given_the_window(
+            laws[1], (at - tr) / size, lengths, exact
+        )
     about = ~(upper | lower)
     if about.any():
-        start, end, tl, tr, exact, at, size = of(about)
-        low, high = (start - at) / size, (end - at) / size
+        size, at, exact = of(about, s, m, rows.exact)
+        low, high, first, last = (
+            (v - at) / size for v in of(about, *rows[:4])
+        )
+        inside, whole = (v / size for v in of(about, across, window))
         terms = np.array(laws[0].log_density(low), dtype=float)
         part = ~exact
-        terms[part] = _log_mass(
-            laws, low[part], high[part], ((end - start) / size)[part]
-        )
-        part = np.isfinite(tl) | np.isfinite(tr)
-        first, last = (tl - at) / size, (tr - at) / size
-        terms[part] -= _log_mass(
-            laws, first[part], last[part], ((tr - tl) / size)[part]
-        )
+        terms[part] = _log_mass(laws, low[part], high[part], inside[part])
+        part = np.isfinite(first) | np.isfinite(last)
+        terms[part] -= _log_mass(laws, first[part], last[part], whole[part])
         out[about] = terms
     return out - np.where(rows.exact, np.log(s), 0.0)
 
@@ -624,7 +677,7 @@ def log_likelihood_of(
     likelihood is made for a member near the data: a Weibull of shape 4e-16
     came out 0.54 too high, above every law it could tend to."""
     law, logs = _FAMILIES[name][:2]
-    scaled, middle, wide, density = _scaled(rows, logs)
+    scaled, spans, middle, wide, density = _scaled(rows, logs)
     wide = wide or 1.0
     m, s = np.broadcast_arrays(
         (np.atleast_1d(np.asarray(places, dtype=float)) - middle) / wide,
@@ -636,7 +689,7 @@ def log_likelihood_of(
     with np.errstate(all="ignore"):
         for k in range(0, len(m), each):
             some = slice(k, k + each), None
-            terms = _member_terms(law, scaled, m[some], s[some])
+            terms = _member_terms(law, scaled, spans, m[some], s[some])
             out[k : k + each] = np.sum(scaled.n * terms, axis=1) + density
     return np.where(np.isnan(out), -np.inf, out)
 
@@ -878,6 +931,45 @@ def best_limit(dist: Any, data: Any) -> Limit | None:
     return number_to_beat(rows, _FAMILIES[behind][1])
 
 
+def limit_to_beat(
+    dist: Any,
+    surv_data: Any,
+    offset: bool = False,
+    lfp: bool = False,
+    zi: bool = False,
+    fixed: dict[str, float] | None = None,
+) -> _maximum_exists.LimitLaw | None:
+    """:func:`best_limit` as ``_maximum_exists.limit_to_beat`` gives it for
+    data without windows: the law that a fit of truncated data has to beat to
+    be a maximum. ``None`` where the rows settle that there is one, and for a
+    fit with an option, a distribution of no location-scale family and data
+    without windows, where this module knows no such law.
+
+    A fit that is not above it is not the maximum. One that is proves that
+    there is a maximum, only where :func:`limits_bound` holds."""
+    if offset or lfp or zi or fixed:
+        return None
+    limit = best_limit(dist, surv_data)
+    if limit is None or limit.log_likelihood == -np.inf:
+        return None
+    if _FAMILIES[_law_behind(dist)][1]:
+        flat, power = "log age", "as a power of the age"
+    else:
+        flat, power = "age", "exponentially with the age"
+    way, where = ("falls", "before") if limit.side > 0 else ("rises", "after")
+    what = {
+        "one age": "failures that all gather at one age",
+        "flat": f"a law whose failures are equally likely at every {flat} "
+        "inside a window",
+        "power": f"a density that {way} {power} inside the windows, with "
+        f"the other failures {where} every age in the data",
+    }[limit.kind]
+    # (what the sums round by counts against the fit)
+    return _maximum_exists.LimitLaw(
+        limit.log_likelihood + limit.rounding, what
+    )
+
+
 def limits_bound(dist: Any, data: Any) -> bool:
     """Whether no member of ``dist`` far out is more likely than
     :func:`best_limit`, so that one that is proves that there is a maximum:
@@ -965,11 +1057,11 @@ def member_above(
         return None
     law, logs = _FAMILIES[behind][:2]
     limit = number_to_beat(rows, logs)
-    scaled, middle, wide, _ = _scaled(rows, logs)
+    scaled, _, middle, wide, _ = _scaled(rows, logs)
     if not wide > 0 or limit.log_likelihood == np.inf:
         return None
     if value > limit.log_likelihood:
-        beaten = Limit(value).beaten_by
+        beaten = limit._replace(log_likelihood=value).beaten_by
     else:
         beaten = limit.beaten_by
 
