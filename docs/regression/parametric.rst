@@ -188,7 +188,10 @@ account for a failure where the baseline's hazard is 0.
 
 Likelihood-ratio bounds are offered on an Exponential baseline alone
 (``ExponentialAH``), where they were checked against an independent search
-of the likelihood-ratio region. On every other baseline, one of your own
+of the likelihood-ratio region. There the hazard is linear in the parameters,
+so the region has no second piece and each of its extremes can be found
+exactly, on a fit at the edge of its support too (unless a unit could only be
+seen if it failed before some time, ``tr``). On every other baseline, one of your own
 included, they are a known gap: the search can stop short of the region's
 extreme with no warning. A 95% bound was found 7.8% short on
 ``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
