@@ -65,7 +65,10 @@ from surpyval.univariate.parametric.royston_parmar import (
 )
 from surpyval.utils.maximum_proof import prove
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 from surpyval.utils.splines import natural_cubic_basis, natural_cubic_bends
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -667,10 +670,13 @@ class SplineNHPP(NHPPFitter):
         off = self._runs_off(data, -float(both(best / units)[0]))
         if off and not run_offs_are_kept():
             raise NoFiniteMaximumError(_NO_BEST.format(what="Spline NHPP"))
-        model = super()._fitted(data, how, best, searched=True)
         if off:
+            # (a refit or a start, whose caller reads ``maximum``)
+            with quiet_maximum_warnings():
+                model = super()._fitted(data, how, best, searched=True)
             model.maximum = "no finite maximum"
             return model
+        model = super()._fitted(data, how, best, searched=True)
         # (a bootstrap's refits are not proven)
         proven = (
             None if run_offs_are_kept() else self._prove(data, model.params)
