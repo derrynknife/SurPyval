@@ -385,6 +385,23 @@ class _Spell(NamedTuple):
         some = np.any(came > -np.inf, axis=1)
         return np.where(np.isneginf(whole), some, miss > _MISSED)
 
+    def lost_after(
+        self,
+        read: _Read,
+        before: npt.NDArray,
+        after: npt.NDArray,
+        whole: npt.NDArray,
+    ) -> bool:
+        """Whether more than ``_MISSED`` of the likelihood is of moves made
+        before the first node of an interval that was cut: a hazard so flat
+        (a shape below 0.04) that no number is near enough to the start."""
+        assert self.ends is not None
+        if self.mesh is None or self.mesh.size.size == 1:
+            return False
+        early = read.log_leave(self.ends[..., :1], self.pairs[..., :1])
+        part = np.sum(np.exp(before + early[..., 0] - whole), axis=1)
+        return bool(np.any(part * np.exp(after[:, 0]) > _MISSED))
+
     def off_halved(
         self, terms: npt.NDArray, whole: npt.NDArray
     ) -> npt.NDArray:
@@ -562,26 +579,29 @@ class _Terms:
 
     def log_likelihood(
         self, models: list, check: bool = True
-    ) -> tuple[float, npt.NDArray, list[list[npt.NDArray | None]]]:
+    ) -> tuple[float, npt.NDArray, list[list[npt.NDArray | None]], bool]:
         """The log-likelihood of the spells on their own, that of each
-        chain, and which panels of each of its spells' exits the integrals
-        are not right on (none are said to be without ``check``). NaN where
-        a hazard is negative."""
+        chain, which panels of each of its spells' exits the integrals are
+        not right on (none are said to be without ``check``), and whether
+        some cannot be made so. NaN where a hazard is negative."""
         read = self.points.read(models, check)
         total = 0.0
         for kind, at, n in self.alone:
             total += float(np.sum(n * read.log_term(kind, at)[:, 0]))
         values = np.empty(len(self.lik.chains))
         wrong: list = [[]] * values.size
+        lost = False
         for members, spells, tail in self.groups:
-            values[members], off = self._group(read, spells, tail, check)
+            values[members], off, gone = self._group(read, spells, tail, check)
+            lost |= gone
             for i, c in enumerate(members):
                 wrong[c] = [None if w is None else w[i] for w in off]
-        return total, values, wrong
+        return total, values, wrong, lost
 
     @staticmethod
     def _group(read: _Read, spells: list, tail: Any, check: bool) -> tuple:
-        """:meth:`log_likelihood` of a group's chains. The product is
+        """:meth:`log_likelihood` of a group's chains, and whether no panels
+        can make it right (:meth:`_Spell.lost_after`). The product is
         taken forward (``before[j]``: the likelihood of a chain up to each
         entry into its ``j``-th spell, times the node's weight), and then
         back (``after``: that of what follows each exit). It is taken in
@@ -601,20 +621,22 @@ class _Terms:
         value = _log_sum(before[-1] + after, axis=1)
         whole = value[:, None]
         wrong: list = [None] * len(spells)
+        lost = False
         if not check:
-            return value, wrong
+            return value, wrong, lost
         for j in reversed(range(len(spells))):
             s = spells[j]
             if s.mesh is not None:
                 off = s.off_after(read, before[j], after, whole)
                 off |= s.off_halved(before[j + 1] + after, whole)
+                lost |= s.lost_after(read, before[j], after, whole)
                 wrong[j] = off if wrong[j] is None else wrong[j] | off
             if s.starts is not None:
                 wrong[j - 1] = s.off_before(
                     read, spells[j - 1], before[j], after, whole
                 )
             after = _log_sum(kernels[j] + after[:, None, :], axis=2)
-        return value, wrong
+        return value, wrong, lost
 
 
 class IntervalLikelihood:
@@ -719,9 +741,9 @@ class IntervalLikelihood:
         self.whole = _Terms(
             self, [[_WHOLE_INTERVAL] * len(c) for c in self.chains]
         )
-        #: The last parameters whose integrals were found right, and the
-        #: panels that they were found right with
-        self.right: tuple[npt.NDArray, _Terms] | None = None
+        #: The last parameters whose integrals were checked, and the panels
+        #: that they were read with
+        self.last: tuple[npt.NDArray, _Terms] | None = None
 
     def apart(self) -> npt.NDArray:
         """Whether each transition has a likelihood of its own, a factor
@@ -739,7 +761,7 @@ class IntervalLikelihood:
         out = copy.copy(self)
         out.rows = ~np.isin(self.g, self.frm[transitions])
         out.whole = _Terms(out, self.whole.cuts)
-        out.right = None
+        out.last = None
         return out
 
     # -- evaluation -----------------------------------------------------------
@@ -748,8 +770,8 @@ class IntervalLikelihood:
         at = np.concatenate([np.ravel(m._estimates()) for m in models])
         starts = [self.whole]
         with np.errstate(all="ignore"):
-            if self.right is not None:
-                was, last = self.right
+            if self.last is not None:
+                was, last = self.last
                 moved = _change(was, at)
                 if moved <= (_NEAR_WHOLE if last is self.whole else _NEAR):
                     total = self._total(last, models, False)[0]
@@ -757,44 +779,43 @@ class IntervalLikelihood:
                 if moved <= _CLOSE and last is not self.whole:
                     starts.insert(0, last)
             for start in starts:
-                total, terms = self._read(models, start)
-                if terms is not None:
+                total, terms, right = self._read(models, start)
+                if right:
                     break
-        self.right = None if terms is None else (at, terms)
+        self.last = (at, terms)
         return -total if np.isfinite(total) else np.inf
 
     def checked(self, models: list) -> tuple[float, bool]:
         """:meth:`neg_ll`, and whether every integral in it is what it is
         known to be (:class:`_Spell`): not where a hazard is too steep for
-        the most panels an interval is cut into."""
+        the most panels an interval is cut into, or too flat for the
+        smallest number."""
         with np.errstate(all="ignore"):
-            total, terms = self._read(models, self.whole)
-        return (-total if np.isfinite(total) else np.inf), terms is not None
+            total, _, right = self._read(models, self.whole)
+        return (-total if np.isfinite(total) else np.inf), right
 
     def _total(
         self, terms: _Terms, models: list, check: bool = True
-    ) -> tuple[float, list]:
-        """The log-likelihood, and :meth:`_Terms.log_likelihood`'s panels
-        that are not right."""
-        alone, values, wrong = terms.log_likelihood(models, check)
-        return alone + float(np.sum(self.n_chains * values)), wrong
+    ) -> tuple[float, list, bool]:
+        """The log-likelihood, and what :meth:`_Terms.log_likelihood` says
+        of its integrals."""
+        alone, values, wrong, lost = terms.log_likelihood(models, check)
+        return alone + float(np.sum(self.n_chains * values)), wrong, lost
 
-    def _read(
-        self, models: list, terms: _Terms
-    ) -> tuple[float, _Terms | None]:
+    def _read(self, models: list, terms: _Terms) -> tuple[float, _Terms, bool]:
         """The log-likelihood, the panels of ``terms`` cut until the
-        integrals are right, and the terms with those panels; ``None``
-        where they could not be made right."""
+        integrals are right, the terms with those panels, and whether the
+        integrals are right."""
         for time in range(_TIMES + 1):
-            total, wrong = self._total(terms, models)
-            if np.isnan(total):
+            total, wrong, lost = self._total(terms, models)
+            if lost or np.isnan(total):
                 break
             cuts = [
                 [p if w is None else _cut(p, w) for p, w in zip(old, off)]
                 for old, off in zip(terms.cuts, wrong)
             ]
             if cuts == terms.cuts:
-                return total, terms
+                return total, terms, True
             # (a chain with too many keeps those that it has)
             cuts = [
                 old if self._too_many(new) else new
@@ -804,7 +825,7 @@ class IntervalLikelihood:
             if cuts == terms.cuts or points > _POINTS or time == _TIMES:
                 break
             terms = _Terms(self, cuts)
-        return total, None
+        return total, terms, False
 
     @staticmethod
     def _points(cuts: list[_Cuts]) -> int:

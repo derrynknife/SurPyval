@@ -830,6 +830,10 @@ search:
   with a warning that names the transition. Its estimates may be right,
   but nothing proves it; a distribution with one parameter
   (``Exponential``) does not gather anywhere.
+- Where a transition's moves were all made by the first look and those
+  still in the state were looked at later, the likelihood can rise as its
+  hazard flattens, to a chance of moving at once and never after. Such a
+  fit is ``"unverified"`` or has "no finite maximum" too.
 
 The model takes each move to be direct: in the interval the unit went
 from one state to the next with nothing in between. Where it might have

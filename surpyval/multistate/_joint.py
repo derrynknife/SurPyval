@@ -228,10 +228,10 @@ def warn_not_proven(
         )
     if rough:
         why.append(
-            "a hazard at the answer is too steep for the integrals over "
-            "the unknown times of the moves to be right. Use a simpler "
-            "distribution (Exponential) for the transition whose estimates "
-            "are extreme"
+            "a hazard at the answer is too steep, or too flat, for the "
+            "integrals over the unknown times of the moves to be right. Use "
+            "a simpler distribution (Exponential) for the transition whose "
+            "estimates are extreme"
         )
     warn_unverified(what, advice="; and ".join(why))
 

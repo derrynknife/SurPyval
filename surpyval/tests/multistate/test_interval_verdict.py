@@ -305,6 +305,30 @@ def test_intervals_that_share_a_time_are_not_verified(dist):
     assert "'ill -> dead'" not in text and "Exponential" in text
 
 
+@pytest.mark.parametrize("clock", ["forward", "reset"])
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.LogNormal], ids=["W", "LN"])
+def test_a_chance_that_does_not_rise_with_time_is_not_verified(dist, clock):
+    """All who fell ill were ill at the first look, by 3, and those still
+    well were looked at later: the likelihood rises as the hazard flattens
+    towards one chance of falling ill at once. The moves made in the first
+    instants were lost, and the search stopped there."""
+    units = [
+        ("ill", 0, 1, "dead", 4),
+        ("ill", 0, 3, "dead", 9),
+        ("ill", 0, 2, "dead", 5),
+        ("ill", 0, 3, "alive", 8),
+        ("ill", 0, 1, "dead", 7),
+        ("dead", 4),
+        ("dead", 6),
+        ("dead", 9),
+        ("alive", 7),
+        ("alive", 9),
+        ("alive", 9),
+    ]
+    maximum, *_, said = _outcome(_three(units, dist, clock)[1])
+    assert maximum in ("unverified", "no finite maximum") and said == 1
+
+
 def test_the_data_are_not_refused_for_what_starts_the_search():
     """Every move put at the middle of its interval is one time, 2, and the
     intervals are not; and a move made once has a maximum too."""
