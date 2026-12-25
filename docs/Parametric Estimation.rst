@@ -1185,9 +1185,11 @@ worth knowing what they are, because they explain the warnings you may see.
    start cancels that of the row still running there. Where every start above
    0 meets such a row, and there is no ``tr``, an MLE fit is judged as that of
    the untruncated data it is, by the tests above. The model keeps the rows as
-   given. (Weighted rows are not joined; nor are those of a Normal, Logistic,
-   Gumbel or GumbelLEV with a start at 0, which is late for them: leave the
-   first ``tl`` of each unit at ``-np.inf``.)
+   given: its AIC, BIC, likelihood-ratio and Wald bounds are those of the units
+   in one row each, while the bootstrap draws rows and the goodness-of-fit tests
+   take each row from its entry. (Weighted rows are not joined; nor are those of
+   a Normal, Logistic, Gumbel or GumbelLEV with a start at 0, which is late for
+   them: leave the first ``tl`` of each unit at ``-np.inf``.)
 
    With truncation, an MLE fit of the first seven families above (Weibull to
    GumbelLEV) and the DiscreteWeibull, and of a ``Discretize`` of them, reads

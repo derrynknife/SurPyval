@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.diagnostics.univariate import transform
 from surpyval.univariate.parametric._start_stop import joined_rows
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -133,3 +134,59 @@ def test_with_an_option_too(options):
     assert model.maximum == whole.maximum
     np.testing.assert_allclose(model.params, whole.params, rtol=1e-12)
     np.testing.assert_allclose(model.neg_ll(), whole.neg_ll(), rtol=1e-12)
+
+
+def fitted_both_ways():
+    """Forty lives, a quarter cut off, in a row each, and with 23 of them in
+    two."""
+    rng = np.random.default_rng(8)
+    life = np.round(100 * rng.weibull(2, 40), 1) + 0.1
+    c = (rng.random(40) < 0.25).astype(int)
+    cut = np.round(life * rng.random(40) * 0.9, 1)
+    two = (rng.random(40) < 0.6) & (cut > 0)
+    whole = sp.LogNormal.fit(life, c=c)
+    rows = sp.LogNormal.fit(
+        np.r_[life, cut[two]],
+        c=np.r_[c, np.ones(two.sum(), dtype=int)],
+        tl=np.r_[np.where(two, cut, 0), np.zeros(two.sum())],
+    )
+    assert two.sum() == 23
+    return whole, rows
+
+
+def test_criteria_and_bounds_are_those_of_the_units():
+    # (the criteria count the failures, as many in rows)
+    whole, rows = fitted_both_ways()
+    for name in ("aic", "aic_c", "bic"):
+        a, b = getattr(whole, name)(), getattr(rows, name)()
+        np.testing.assert_allclose(b, a, rtol=1e-12)
+    for method in ("lr", "wald"):
+        a, b = (m.cb([50.0], on="sf", method=method) for m in (whole, rows))
+        np.testing.assert_allclose(b, a, rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "heuristic", ["Nelson-Aalen", "Kaplan-Meier", "Fleming-Harrington"]
+)
+def test_the_probability_plot_has_the_same_failures(heuristic):
+    whole, rows = (
+        m.get_plot_data(heuristic=heuristic) for m in fitted_both_ways()
+    )
+    for name in ("x_", "F"):
+        np.testing.assert_allclose(
+            np.asarray(rows[name])[np.asarray(rows["failed"])],
+            np.asarray(whole[name])[np.asarray(whole["failed"])],
+            rtol=1e-12,
+        )
+    # with a mark for each row that ended still running
+    assert len(rows["x_censored"]) == len(whole["x_censored"]) + 23
+
+
+def test_the_residuals_of_a_units_rows_add_up_to_its_own():
+    """The goodness-of-fit tests take the rows, each from its entry."""
+    totals = []
+    for model in fitted_both_ways():
+        d = model.data
+        seen = -np.log1p(-transform(model, d["x"], d["t"]))
+        totals.append(np.sum(d["n"] * seen))
+    np.testing.assert_allclose(totals[1], totals[0], rtol=1e-12)
