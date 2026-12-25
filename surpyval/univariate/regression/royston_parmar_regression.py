@@ -58,6 +58,7 @@ from surpyval.univariate.regression._penalty_argument import (
 )
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import fixed_order_dot
+from surpyval.utils.no_maximum import estimates_only
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
@@ -206,14 +207,15 @@ class SplineBaseline(ParametricFitter):
     ) -> Any:
         """The univariate Royston-Parmar fit on these knots: the start of
         a regression fit."""
-        model = RoystonParmar.fit(
-            x=data.x,
-            c=data.c,
-            n=data.n,
-            t=data.t,
-            knots=self.knots,
-            scale=self.scale,
-        )
+        with estimates_only():
+            model = RoystonParmar.fit(
+                x=data.x,
+                c=data.c,
+                n=data.n,
+                t=data.t,
+                knots=self.knots,
+                scale=self.scale,
+            )
         return SimpleNamespace(params=np.asarray(model.params, dtype=float))
 
     def _parameter_initialiser(

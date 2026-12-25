@@ -52,6 +52,7 @@ from .._fit_skeleton import (
     check_fixed_and_init,
     covariate_center,
     drop_nonfinite_covariates,
+    finish_by_slopes,
     finite_start,
     free_baseline,
     free_coefficients,
@@ -687,10 +688,10 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         if form is None or not type(life).__module__.startswith(
             LIFE_MODELS_HERE
         ):
-            return lambda size, held: None
+            return lambda params, held: None
         names = sorted(life.phi_param_map, key=life.phi_param_map.__getitem__)
         place = self.param_map[self.life_parameter]
-        return lambda size, held: life_coordinates(
+        return lambda params, held: life_coordinates(
             self.dist, place, form, names, data.Z, data, held
         )
 
@@ -737,6 +738,28 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         )
         if verdict.gap is None:
             return verdict._replace(res=res)
+        if not verified and verdict.derivatives is not None:
+            # An answer that the search did not verify, and so did not
+            # take on to the rounding as it does one that it verified
+            # (:func:`_search`), each parameter in units of no more than one
+            # observation's standard error: that of a sensitivity to the
+            # inverse of a stress in thousandths is far below 1. The answer
+            # is no worse, so the proof holds of it.
+            curvature = np.diag(verdict.derivatives[0])
+            res, derivatives = newton_finish(
+                fun,
+                verdict.res,
+                verdict.derivatives,
+                n_obs,
+                (),
+                np.minimum(floor, np.sqrt(n_obs / np.abs(curvature))),
+                one_sided,
+                fine=0.0,
+            )
+            res, derivatives = finish_by_slopes(
+                fun, res, derivatives, one_sided
+            )
+            return verdict._replace(res=res, derivatives=derivatives)
         return verdict
 
     def _one_level_message(self, Z: Any, free_phi: list) -> str:

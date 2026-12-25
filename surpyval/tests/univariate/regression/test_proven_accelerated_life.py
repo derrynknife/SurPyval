@@ -14,6 +14,7 @@ from scipy.optimize import minimize
 
 import surpyval as surv
 from surpyval import AcceleratedLife, life_models
+from surpyval.tests.univariate.regression._exact_rise import rise_near
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 #: The life of each model, of the parameters as the fit gives them and a
@@ -200,31 +201,7 @@ def short_by(name, model, rows, fitted):
                 q[i] = q[i] * mp.exp(move) if i in logged else q[i] + move
             return log_likelihood(name, model, rows, q[0], q[1:])
 
-        d = len(free)
-        at = [mp.mpf(0)] * d
-        value = here = fun(at)
-        h = mp.mpf(10) ** -12
-
-        def ahead(*steps):
-            u = list(at)
-            for i, v in steps:
-                u[i] += v
-            return fun(u)
-
-        for _ in range(3):
-            up = [ahead((i, h)) for i in range(d)]
-            down = [ahead((i, -h)) for i in range(d)]
-            g = mp.matrix([(up[i] - down[i]) / (2 * h) for i in range(d)])
-            H = mp.matrix(d, d)
-            for i in range(d):
-                H[i, i] = (up[i] - 2 * here + down[i]) / h**2
-                for j in range(i):
-                    both = ahead((i, h), (j, h)) - up[i] - up[j] + here
-                    H[i, j] = H[j, i] = both / h**2
-            step = mp.lu_solve(-H, g)
-            at = [a + b for a, b in zip(at, step)]
-            here = fun(at)
-        return float(here - value)
+        return rise_near(fun, len(free))
 
 
 def _root_of(fitted, name, logged, start, free):
@@ -412,7 +389,7 @@ def test_a_fit_with_a_fixed_parameter_is_proven_in_the_others(
     assert m.maximum == "verified"
     assert m.maximum_gap <= PROVEN_WITHIN
     for key, value in fixed.items():
-        at = m.param_map.get(key)
+        at = m.distribution_param_map.get(key)
         if at is None:
             at = m.k_dist + m.reg_model.phi_param_map[key]
         assert m.params[at] == pytest.approx(value, rel=1e-12)

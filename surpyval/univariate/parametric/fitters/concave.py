@@ -39,6 +39,8 @@ parameter at a value is, where it is a linear equation in them.
 - *Regressions*: as their distribution, with ``z`` (or the log hazard)
   linear in the coefficients too.
 - *Accelerated life models*: see :func:`life_coordinates`.
+- *Splines (Royston-Parmar)*: see :func:`spline_coordinates`.
+- *Additive hazards, constant baseline*: see :func:`rate_coordinates`.
 """
 
 from collections.abc import Callable
@@ -50,6 +52,7 @@ import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 
 from surpyval.utils.maximum_proof import Proof, prove
+from surpyval.utils.splines import lowest_slopes
 
 #: What rows, and what windows, a log-likelihood is concave on.
 _WATCHED = frozenset({"exact", "right"})
@@ -63,8 +66,9 @@ class Coordinates(NamedTuple):
 
     #: The kinds of rows and windows (:func:`kinds_of_data`) for which it is.
     data: frozenset
-    #: The coordinates that must be above 0.
-    positive: tuple
+    #: The coordinates that must be above 0; or whether a point of them all
+    #: is inside the convex set on which the log-likelihood is concave.
+    positive: "tuple | Callable"
     #: From the parameters to the coordinates.
     to: Callable
     #: And back.
@@ -649,6 +653,141 @@ def _lives_at_each(
     )
 
 
+def _themselves(size: int, data: frozenset, inside: Callable) -> Coordinates:
+    """The parameters as their own coordinates, inside a convex set."""
+
+    def held(i: int) -> Callable:
+        return lambda v: (tuple(float(j == i) for j in range(size)), v)
+
+    return Coordinates(
+        data, inside, _itself, _itself, {i: held(i) for i in range(size)}
+    )
+
+
+def spline_coordinates(
+    knots: npt.NDArray,
+    scale: str,
+    data: Any,
+    params: npt.NDArray,
+    fixed: "dict[int, float]",
+) -> "Coordinates | None":
+    r"""The coordinates in which the log-likelihood of a Royston-Parmar
+    model is concave on ``data``, or ``None`` where none are known or the
+    ``params`` are not a survival curve. The parameters are the spline's
+    coefficients, one for each of the ``knots``, then any covariates'.
+
+    The model is :math:`S(t) = 1 - G(s(\log t) + \beta' Z)`, with
+    ``s`` linear in its coefficients and so the whole argument
+    :math:`\eta` linear in all the parameters. ``G`` is
+    :math:`1 - \exp(-e^\eta)` on the hazard scale, the logistic
+    distribution on the odds scale and the normal one on the normal scale,
+    each with a log-concave density ``g``. So, in the parameters
+    themselves:
+
+    - *an exact failure* adds :math:`\log g(\eta) + \log s'`: a concave
+      function of ``eta``, and the log of a linear function, where the
+      slope :math:`s'` is above 0;
+    - *a unit still running* adds :math:`\log(1 - G(\eta))` and *one found
+      failed* :math:`\log G(\eta)`, both concave as ``g`` is log-concave;
+    - *a failure between two ages* adds :math:`\log(G(\eta_2) -
+      G(\eta_1))`, concave in the two together where :math:`\eta_1 <
+      \eta_2` (Prekopa), and both are linear in the parameters.
+
+    *The set.* The coefficients of a survival curve are those of a spline
+    that rises everywhere, which is a convex set: any mix of two rising
+    splines rises. It lies inside the set on which the log-likelihood is
+    concave (slopes above 0 at the failures alone), and the proof is about
+    both: no coefficients of either have a higher log-likelihood.
+
+    *Its edge.* A slope of 0 at an exact failure is no maximum: the
+    log-likelihood falls to minus infinity there. Between the failures
+    nothing in the data keeps a spline from falling, and the highest point
+    of the likelihood can be one that does. The best survival curve is then
+    on the edge of the set, where the slope touches 0, and the fit, which
+    does not look for it there, is not it: nothing is claimed of such a
+    fit.
+
+    *Late entry* adds :math:`-\log(1 - G(\eta))` at the entry, which is
+    convex, and nothing is known to make up for it: no proof. The one
+    exception is a spline with no inner knot on the hazard scale, a
+    Weibull: its log hazard per unit of log age is :math:`\log \gamma_1 +
+    \eta`, linear once :math:`\log \gamma_1` goes into the first
+    coordinate, and failures and suspensions with late entry are concave as
+    a Weibull's are. *Right truncation* is not proven."""
+    k = len(knots)
+    size = params.size
+    kinds = kinds_of_data(data, (0.0, onp.inf))
+
+    def rises(t: npt.NDArray) -> bool:
+        return bool(lowest_slopes(knots, t[None, :k])[0][0] > 0)
+
+    if not (onp.all(onp.isfinite(params)) and rises(params)):
+        return None
+    if kinds <= _ANY:
+        return _themselves(size, _ANY, rises)
+    if k > 2 or scale != "hazard" or not kinds <= _LATE:
+        return None
+    if 0 in fixed and 1 not in fixed:
+        return None
+    first = onp.eye(size)[0]
+    known = _themselves(size, _LATE, rises)
+    equations = dict(known.held)
+    if 0 in fixed:
+        at = float(onp.log(fixed[1]))
+        equations[0] = lambda v: (tuple(first), v + at)
+    return known._replace(
+        to=lambda p: p + first * np.log(p[1]),
+        back=lambda t: t - first * np.log(t[1]),
+        held=equations,
+    )
+
+
+def rate_coordinates(
+    Z: npt.NDArray,
+    params: npt.NDArray,
+    fixed: "dict[int, float]",
+    no_rate: bool = False,
+) -> Coordinates:
+    r"""The coordinates in which the log-likelihood of an additive hazards
+    model with a constant baseline is concave: its own parameters, the
+    ``rate`` and the covariates' ``beta``, whatever the censoring and the
+    windows.
+
+    A unit's hazard, :math:`h = \text{rate} + \beta' Z`, is the same at
+    every age and linear in the parameters, and its age an exponential one.
+    The log-likelihood of a row in the rate ``h`` of an Exponential has the
+    second derivative :math:`V_r - V_w`: the variance of the law inside the
+    row's range less that inside its window. (With no window, an exact
+    failure is :math:`\log h - h x` and a unit running from its entry to
+    ``x`` is ``-h`` times the time it was watched.) The range is inside the
+    window, and an Exponential cut to a shorter range has a smaller variance.
+    So each row is concave in ``h``, and a concave function of a linear one
+    is concave.
+
+    *The set* is that of the models: a rate above 0, and a hazard that is
+    not below 0 at any row of ``Z``: half spaces, and so convex.
+
+    *Its edge.* A hazard of 0 at an exact failure is no maximum: the
+    log-likelihood is minus infinity there. At a row whose units are all
+    still running the likelihood can be highest with no hazard at all. That
+    is a maximum, in the model but on its edge, where the slope need not be
+    0: the fit says so in its own words, and it is not proven here. A rate
+    of 0 is not in the model, and where the likelihood is highest there
+    (``no_rate``, for the proof of that) it has no maximum."""
+    rows = onp.unique(onp.asarray(Z, dtype=float), axis=0)
+
+    def inside(t: npt.NDArray) -> bool:
+        hazards = t[0] + rows @ t[1:]
+        if no_rate:
+            # (0 to the rounding of the flat that holds it there)
+            rate = abs(t[0]) <= 1e-12 * onp.max(hazards)
+        else:
+            rate = t[0] > 0
+        return bool(rate and onp.all(hazards > 0))
+
+    return _themselves(params.size, _ANY | _WINDOWS, inside)
+
+
 class Flat(NamedTuple):
     """The flat ``t = A s + k`` that parameters held at their values leave
     of the coordinates ``t``; the columns of ``A`` are at right angles."""
@@ -759,9 +898,11 @@ def prove_in(
 
     def inside(s: npt.NDArray) -> bool:
         t = flat.up(s)
-        return bool(onp.all(onp.isfinite(t))) and all(
-            t[i] > 0 for i in positive
-        )
+        if not onp.all(onp.isfinite(t)):
+            return False
+        if callable(positive):
+            return bool(positive(t))
+        return all(t[i] > 0 for i in positive)
 
     with onp.errstate(all="ignore"):
         t = onp.asarray(to(params), dtype=float)

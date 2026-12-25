@@ -55,6 +55,13 @@ _LINEAR = {
     (PROPORTIONAL_ODDS, "LogLogistic"): "logit",
 }
 _ON_THE_AGE = ("Gumbel", "Logistic")
+#: The spline baselines: ``z`` is linear in the log age and the numbers
+#: fitted as in a Weibull's or LogLogistic's regression, and in more beside,
+#: the inner knots' coefficients. So the directions of those are its own
+#: too, along which the spline rises ever more steeply, by the same amount
+#: everywhere (a rising spline goes on rising); but where there is none it
+#: may have others, and no maximum is said to exist.
+_SPLINE = "RoystonParmar"
 
 #: The baselines that can gather around any one age, with a share of the
 #: units on each side of it that does not go to 0 as they do.
@@ -73,6 +80,7 @@ _GATHER = (
     "ExpoWeibull",
     "GeneralizedGamma",
     "GeneralizedF",
+    "RoystonParmar",
 )
 
 #: The baselines whose log age has a log-concave density: an accelerated
@@ -166,7 +174,7 @@ def _model_of(
     free = constant and not any(name in fixed for name in names)
     given = any(value != 0 for key, value in fixed.items())
     link = _LINEAR.get((kind, name))
-    spread = free and link is not None
+    spread = free and (link is not None or name == _SPLINE)
     log = not np.isneginf(rows.start)
     if kind == ACCELERATED_FAILURE_TIME:
         # A coefficient held at a value is worth ``b`` times it in ``z``
@@ -376,6 +384,19 @@ LIFE = Words(
 )
 
 
+RATE = Words(
+    because=(
+        "every unit of a group was found failed and none is known to have "
+        "been running at any age, so any higher hazard fits it better"
+    ),
+    instead=(
+        "Give an age at which some of its units were still running (c=1), "
+        "or between which they failed (c=2), merge the group with another, "
+        "or leave the covariate out."
+    ),
+)
+
+
 def _refuse(
     proof: Proof,
     names: list[str],
@@ -410,6 +431,59 @@ def refuse_separated(
     if not rows.windows:
         proof = prove(rows, Model(constant, spread=False))
         _refuse(proof, names, "", rows, words)
+
+
+def refuse_unlimited_rate(
+    data: Any,
+    Z: npt.NDArray,
+    origin: npt.NDArray,
+    constant: bool,
+    names: list[str],
+) -> None:
+    """Refuse data for which some constant hazards ``rate + beta'Z`` rise
+    without limit (:class:`NoFiniteMaximumError`): an additive hazards
+    model with a constant baseline, whose rate is the hazard at the
+    covariates ``origin`` and is free to move with ``constant``. ``Z`` are
+    the columns free to move, called ``names``.
+
+    A row's likelihood rises with its hazard for ever where it says only
+    that the unit had failed by an age, and falls to 0 where it gives an
+    age at which the unit was still running, an exact failure's among them.
+    So the direction looked for leaves the hazard of the second kind where
+    it is and lowers none of the first, nor the rate. Each hazard along it
+    is no lower than it was, so it stays inside the model, and each row's
+    likelihood is no lower: there is no maximum if one of the first kind
+    moves. This is as true in windows, as an Exponential's share of its
+    window below a point rises with its rate."""
+    rows = read_rows(data, Z, (0.0, np.inf))
+    found = rows.has_high & ~rows.has_low
+    if not found.any():
+        return
+    # (the rate is one more hazard that may not fall)
+    size = len(rows.n)
+    rate = rows.kept(np.zeros(1, dtype=int))._replace(
+        low=np.zeros(1),
+        high=np.ones(1),
+        has_low=np.zeros(1, dtype=bool),
+        has_high=np.ones(1, dtype=bool),
+        opens=np.zeros(1),
+        closes=np.full(1, np.inf),
+        Z=np.asarray(origin, dtype=float).reshape(1, -1),
+    )
+    every = Rows(
+        *(
+            np.concatenate([a, b]) if isinstance(a, np.ndarray) else a
+            for a, b in zip(rows, rate)
+        )
+    )
+    proof = prove(
+        every._replace(exact=every.has_low), Model(constant, spread=False)
+    )
+    if proof.along is None:
+        return
+    by = every.Z[:size] @ proof.along[2:] + proof.along[0]
+    if np.any(by[found] > 1e-9 * np.max(np.abs(by))):
+        _refuse(proof, names, "", rows, RATE)
 
 
 def refuse_separated_share(

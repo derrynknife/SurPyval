@@ -34,6 +34,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
     prove_in,
     regression_coordinates,
+    spline_coordinates,
 )
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
@@ -55,6 +56,7 @@ from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    UNPROVEN,
     NoFiniteMaximumError,
     estimates_only_active,
     maximum_warnings_quiet,
@@ -2001,19 +2003,30 @@ def judge_search(
     return SearchVerdict(res, reached(verified), derivatives, [])
 
 
-#: What is said of an answer that the checks at it take for a maximum,
-#: where the likelihood is concave and the proof of one fails.
-_UNPROVEN = (
-    "for this model and these data a maximum can be proven where there is "
-    "one, and here it could not be"
-)
+def _log_linear_coordinates(
+    kind: str,
+    fitter: Any,
+    data: SurpyvalData,
+    params: npt.NDArray,
+    held: dict,
+) -> Any:
+    """The coordinates in which the likelihood of a log-linear regression
+    is concave, for :func:`prove_verdict`."""
+    from .royston_parmar_regression import SplineBaseline
+
+    dist = fitter.dist
+    if type(dist) is SplineBaseline:
+        return spline_coordinates(dist.knots, dist.scale, data, params, held)
+    return regression_coordinates(
+        kind, dist, data, params.size - fitter.k_dist, held
+    )
 
 
 def prove_verdict(
     fun: Callable,
     verdict: SearchVerdict,
     fitter: Any,
-    coordinates_of: "Callable[[int, dict], Any]",
+    coordinates_of: "Callable[[npt.NDArray, dict], Any]",
     data: SurpyvalData,
     maps: "tuple[Callable, Callable]",
     free: "list[int]",
@@ -2021,8 +2034,8 @@ def prove_verdict(
     """``verdict``, with its answer proven to be the maximum of the
     likelihood, over every parameter value there is, where the likelihood of
     ``fitter`` is concave on ``data``: in the coordinates
-    ``coordinates_of(size, held)`` of its ``size`` parameters with those
-    ``held`` (by position) at their values
+    ``coordinates_of(params, held)`` of its parameters, ``params`` at the
+    answer, with those ``held`` (by position) at their values
     (``parametric.fitters.concave``); as it is, where that is ``None``.
 
     ``maps`` are the search's ``(transform, natural)``: from the
@@ -2041,7 +2054,7 @@ def prove_verdict(
     with np.errstate(all="ignore"):
         params = np.asarray(natural(x), dtype=float)
     held = {i: params[i] for i in range(params.size) if i not in free}
-    known = coordinates_of(params.size, held)
+    known = coordinates_of(params, held)
     if known is None or not free:
         return verdict
     covariance = None
@@ -2062,7 +2075,7 @@ def prove_verdict(
     if proven is None or not proven[0].holds:
         if verdict.maximum not in PASSED_CHECKS:
             return verdict
-        return verdict._replace(maximum="unverified", reason=_UNPROVEN)
+        return verdict._replace(maximum="unverified", reason=UNPROVEN)
     proof, values = proven
     res, derivatives = verdict.res, verdict.derivatives
     if proof.moved:
@@ -2320,6 +2333,35 @@ def newton_finish(
     out = copy.copy(res)
     out.x, out.fun = x, f
     return out, at
+
+
+def finish_by_slopes(
+    fun: Callable,
+    res: Any,
+    derivatives: "tuple[npt.NDArray, npt.NDArray]",
+    one_sided: "tuple[int, ...]" = (),
+) -> "tuple[Any, tuple[npt.NDArray, npt.NDArray]]":
+    """``(res, derivatives)``: the answer ``res``, at the maximum to the
+    rounding of the log-likelihood, taken on by Newton steps for as long as
+    the gain left, read from the slopes alone, falls (three at most). The
+    slopes have digits left there: a parameter of a tiny unit can still be
+    where they are far from 0 in units of 1."""
+    keep = list(range(np.size(res.x)))
+    out = res
+    for _ in range(3):
+        step = _newton_step(out.x, derivatives, keep, one_sided)
+        if step is None:
+            break
+        point, gain = step
+        there = search_derivatives(fun, point)
+        if (
+            there is None
+            or not newton_gain(point, there, keep, one_sided) < 0.5 * gain
+        ):
+            break
+        out = copy.copy(res)
+        out.x, out.fun, derivatives = point, float(fun(point)), there
+    return out, derivatives
 
 
 def with_the_answer(
@@ -2911,8 +2953,8 @@ def fit_log_linear(
                 fun,
                 verdict,
                 fitter,
-                lambda size, held: regression_coordinates(
-                    kind, fitter.dist, data, size - fitter.k_dist, held
+                lambda params, held: _log_linear_coordinates(
+                    kind, fitter, data, params, held
                 ),
                 data,
                 (transform, lambda u: inv_trans(const(u))),

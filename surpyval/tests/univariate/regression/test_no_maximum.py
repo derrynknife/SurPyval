@@ -826,7 +826,7 @@ def test_634_an_accelerated_life_c_far_above_1_is_found():
     # WeibullAFT of the same model does.
     model, w = _power_exponential(0)
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     x, c, Z = _alt(0)
     aft = sp.WeibullAFT.fit(x, _alt_terms(Z), c=c)
     assert model.neg_ll() == pytest.approx(aft.neg_ll(), abs=1e-4)

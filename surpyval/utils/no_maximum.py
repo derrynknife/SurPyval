@@ -80,6 +80,14 @@ AT_A_MAXIMUM = ("verified", "not proven", "local maximum")
 PASSED_CHECKS = ("verified", "not proven")
 
 
+#: What is said of an answer that the checks at it take for a maximum,
+#: where the likelihood is concave and the proof of one fails.
+UNPROVEN = (
+    "for this model and these data a maximum can be proven where there is "
+    "one, and here it could not be"
+)
+
+
 def reached(passed: bool, proven: bool = False) -> str:
     """What a maximum-likelihood fit reached, for its ``maximum``:
     ``"unverified"`` where its answer did not pass the checks at it, and
