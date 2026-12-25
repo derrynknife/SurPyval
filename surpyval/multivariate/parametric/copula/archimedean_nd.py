@@ -482,6 +482,16 @@ def _log_difference(high: Any, low: Any) -> Any:
         )
 
 
+def _kept(logs: npt.NDArray, known: Any = None) -> npt.NDArray:
+    """``logs``, with the floor's where there is no value (a probability of
+    0, or one the arithmetic could not give); ``known`` is made False
+    there."""
+    good = onp.isfinite(logs)
+    if known is not None:
+        known &= good
+    return onp.where(good, logs, onp.log(_LOG_FLOOR))
+
+
 class ArchimedeanCopulaND(Copula):
     """The exchangeable Clayton, Gumbel, Frank or Joe copula of ``axes``
     series (three to ten), made by ``Clayton.fit``, ``Gumbel.fit``,
@@ -576,7 +586,11 @@ class ArchimedeanCopulaND(Copula):
         )
 
     # -- the likelihood ----------------------------------------------------
-    def _rows_loglik(self, params: Any, dims: list) -> Any:
+    def _rows_loglik(self, params: Any, dims: list, known: Any = None) -> Any:
+        """Each row's log-likelihood, its probability worked out in logs, so
+        that one far below the smallest float is itself and not a floor.
+        ``known`` (a mask) is made False where even that has no value: the
+        row is then at the floor, which is no likelihood."""
         theta = self._theta(params)
         codes = onp.column_stack([d["c"] for d in dims])
         U = onp.column_stack([d["u"] for d in dims])
@@ -599,13 +613,12 @@ class ArchimedeanCopulaND(Copula):
             ll = self._grouped(
                 fixed, width, right | inside, seen.sum(axis=1), theta
             )
-            ll = onp.maximum(
-                ll + onp.sum(onp.where(seen, log_dt, 0.0), axis=1),
-                onp.log(_LOG_FLOOR),
+            ll = _kept(
+                ll + onp.sum(onp.where(seen, log_dt, 0.0), axis=1), known
             )
         ll = ll + onp.sum(onp.where(seen, logf, 0.0), axis=1)
         if any(d["has_trunc"] for d in dims):
-            ll = ll - self._truncation_logmass(theta, dims)
+            ll = ll - _kept(self._truncation_logmass(theta, dims), known)
         return ll
 
     def _grouped(
@@ -641,10 +654,9 @@ class ArchimedeanCopulaND(Copula):
             low = onp.where(ur < 1.0, low, -onp.inf)
             differ = ul > 0.0
             width = onp.where(ur < 1.0, _log_difference(high, low), high)
-            mass = self._grouped(
+            return self._grouped(
                 low, width, differ, onp.zeros(ul.shape[0], dtype=int), theta
             )
-        return onp.maximum(mass, onp.log(_LOG_FLOOR))
 
     # -- the copula's functions --------------------------------------------
     def _logs(self, U: Any, params: Any) -> tuple:
@@ -670,13 +682,18 @@ class ArchimedeanCopulaND(Copula):
 
     def pdf(self, U: Any, *params: Any) -> Any:
         """The copula's density at the points ``U``."""
+        with onp.errstate(all="ignore"):
+            return onp.exp(self._log_pdf(U, params))
+
+    def _log_pdf(self, U: Any, params: Any) -> npt.NDArray:
+        """The log of :meth:`pdf`, itself where that is too small for a
+        float."""
         U, log_t, theta = self._logs(U, params)
         with onp.errstate(all="ignore"):
             total = onp.logaddexp.reduce(log_t, axis=1)
-            return onp.exp(
-                _log_derivative(self.name, total, theta, U.shape[1])
-                + onp.sum(_log_dt(self.name, U, theta), axis=1)
-            )
+            return _log_derivative(
+                self.name, total, theta, U.shape[1]
+            ) + onp.sum(_log_dt(self.name, U, theta), axis=1)
 
     def conditional_cdf(
         self, U: Any, of: int, given: Any, params: Any

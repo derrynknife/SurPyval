@@ -50,6 +50,7 @@ from surpyval.recurrent import (
     CauseSpecificPanelCountMCF,
     CauseSpecificPanelCountRegression,
 )
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -65,6 +66,21 @@ MODULES = (
     "cause_specific_panel_count_mcf.py",
     "surpyval/recurrent/competing_risks/regression/"
     "cause_specific_panel_count_regression.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_total_mcf_bootstrap_coverage",
+        "CauseSpecificPanelCountMCF",
+        "total_mcf_cb:total_mcf",
+        "bootstrap",
+    ),
+    covers(
+        "test_regression_total_and_contrast_bootstrap_coverage",
+        "CauseSpecificPanelCountRegression",
+        "total_cif_cb:total_cif",
+        "bootstrap",
+    ),
 )
 
 N = 150

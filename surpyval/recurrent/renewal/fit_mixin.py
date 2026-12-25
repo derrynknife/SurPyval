@@ -20,6 +20,7 @@ from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fit_anyway,
     maximum_warnings_quiet,
     quiet_maximum_warnings,
     reached,
@@ -356,7 +357,8 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             neg_ll, [r, *seed]
         ):
             return seed
-        return np.asarray(dist.fit(x, c, n, tl=tl).params, dtype=float)
+        with fit_anyway():
+            return np.asarray(dist.fit(x, c, n, tl=tl).params, dtype=float)
 
     @staticmethod
     def _life_data(data: Any, neg_ll: Callable, r: float) -> "tuple | None":
@@ -412,7 +414,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         x, c, n, tl = given
         with collecting_warnings() as caught:
             try:
-                with np.errstate(all="ignore"):
+                with np.errstate(all="ignore"), fit_anyway():
                     life = dist.fit(x, c, n, tl=tl)
             except Exception:
                 return params, "unverified", None

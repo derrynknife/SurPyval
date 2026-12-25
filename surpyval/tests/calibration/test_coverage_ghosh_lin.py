@@ -30,6 +30,7 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import GhoshLin, TerminalMCF, mcf_diff
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
@@ -47,6 +48,14 @@ MODULES = (
     "surpyval/recurrent/nonparametric/terminal_mcf.py",
     "surpyval/univariate/competing_risks/regression/repeated_events.py",
     "surpyval/univariate/competing_risks/regression/fine_gray.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = tuple(
+    covers(test, "GhoshLin", ("param_cb", "mcf_cb:mcf"), method)
+    for test, method in (
+        ("test_wald_coverage", "wald"),
+        ("test_bootstrap_coverage", "bootstrap"),
+    )
 )
 
 N = 200

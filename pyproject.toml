@@ -100,6 +100,8 @@ where = ["."]
 "surpyval.tests" = ["public_surface.txt"]
 # The reference values from ArviZ that test_criteria.py reads
 "surpyval.tests.bayes" = ["arviz_loo.json"]
+# The declared bounds with no coverage study (test_coverage_map.py)
+"surpyval.tests.calibration" = ["coverage_exemptions.json"]
 
 # pytest
 [tool.pytest.ini_options]
