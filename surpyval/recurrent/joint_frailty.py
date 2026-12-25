@@ -1784,7 +1784,7 @@ def _run_off(
     maybe = []
     if late.any() and not proven[1][1]:
         maybe.append(("terminal", moved(ended)))
-    out = []
+    out: list[str | None] = []
     for parts, rises in ((proven, "keeps rising"), (maybe, "may keep rising")):
         parts = [(part, gone) for part, gone in parts if gone]
         if not parts:
