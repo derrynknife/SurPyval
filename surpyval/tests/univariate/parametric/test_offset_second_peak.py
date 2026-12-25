@@ -84,7 +84,7 @@ def test_the_higher_of_two_peaks_is_the_fit(which, apart):
     past, at = _peak(x, t, 0.05 * gap, gap)
     assert 2 * (before - past) == pytest.approx(apart, abs=1e-3)
     model, said = _fit(sp.Weibull, x, tl=t)
-    assert model.maximum == "verified" and not said
+    assert model.maximum == "local maximum" and not said
     assert model.neg_ll() == pytest.approx(past, abs=1e-6)
     assert x.min() - model.gamma == pytest.approx(at, rel=1e-3)
 
@@ -93,7 +93,7 @@ def test_the_higher_of_two_peaks_is_the_fit(which, apart):
 def test_the_other_samples_have_no_higher_one(which):
     x, t = SAMPLES[which]
     model, said = _fit(sp.Weibull, x, tl=t)
-    assert model.maximum == "verified" and not said
+    assert model.maximum == "local maximum" and not said
     gaps = np.geomspace(1e-3 * (x.min() - t), 100.0, 60)
     least = min(_best_shape(x, t, gap) for gap in gaps)
     assert model.neg_ll() <= least + 1e-6
@@ -162,7 +162,7 @@ def test_a_peak_past_the_entry_time_beats_the_limit():
     x = np.round(x, 2)
     x = x[x > 63.2][:n]
     model, said = _fit(sp.Gamma, x, tl=63.2)
-    assert model.maximum == "verified" and not said
+    assert model.maximum == "local maximum" and not said
     assert 63.2 < model.gamma < x.min()
 
     def neg_ll(shape, rate, offset):
@@ -189,7 +189,7 @@ def test_the_higher_peak_can_be_the_one_before_the_entry_time():
     died = x < 145.32
     x = np.minimum(x, 145.32)
     model, said = _fit(sp.Weibull, x, c=(~died).astype(int), tl=77.7)
-    assert model.maximum == "verified" and not said
+    assert model.maximum == "local maximum" and not said
 
     def best(gap):
         return minimize_scalar(
