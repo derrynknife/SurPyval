@@ -22,9 +22,9 @@ stresses, shape 1.5: 1, 2 and 3 with life ``20 V^-1.2`` (asked about at
 
 The 95% Wald bounds checked, one line each: ``param_cb`` of every
 parameter; ``cb`` on the survival, the hazard and the density at 6 (at 3
-for the two exponential models: a rate's density at ``t`` has a zero
-derivative at ``1 / t``, which 6 is close to here, and a Wald bound no
-first-order width);
+for the two exponential models: 6 is close to one over their rate, where
+the density hardly changes with the rate and the Wald bound is too narrow,
+which ``test_the_density_beside_its_highest_point`` is about);
 ``quantile_cb`` at 0.1 and 0.5; ``mean_cb``; ``rmst_cb`` to 15; and
 ``cs_cb``, survival for 3 more after 3. (``ff`` and ``Hf`` are the
 survival's bound transformed, which the conformance suite checks.) The
@@ -172,11 +172,11 @@ COVERS = (
         )
     ),
     covers(
-        "test_the_density_where_it_does_not_depend_on_the_rate",
+        "test_the_density_beside_its_highest_point",
         "ExponentialPH",
         "cb:df",
         "lr",
-        "at one over the rate, where the density does not depend on it",
+        "near one over the rate, where the Wald bound is too narrow",
     ),
 )
 
@@ -301,34 +301,52 @@ def test_every_function(name):
 
 
 FLAT_REPS = smoke_reps(300)
-FLAT_SEED = 160104
+FLAT_SEED = 160105
+#: Times, in units of one over the true rate.
+BESIDE = (0.8, 1.2)
 
 
-def _flat(job):
+def _beside(job):
     method, r = job
     warnings.simplefilter("ignore")  # (in the replicate's own process)
     rng = np.random.default_rng([FLAT_SEED, r])
     t, Z = _lives(rng, *MODELS["ExponentialPH"])
     x, c = random_right_censoring(t, rng, 25.0)
     model = sp.ExponentialPH.fit(x, Z, c=c)
-    at = 1 / _hazard(*MODELS["ExponentialPH"], ASKED)(1.0)
-    return [np.ravel(model.cb(at, [ASKED], on="df", method=method))]
-
-
-def test_the_density_where_it_does_not_depend_on_the_rate():
-    """``ExponentialPH``'s density at one over the true rate at Z = (1,
-    0.5), where its derivative in the rate is 0: the same design, 300
-    replicates, seed ``[160104, r]``. The likelihood-ratio bound is held
-    to the rule. The Wald bound, whose width is that derivative's, is
-    printed beside it and not checked. Fixed before any run."""
     rate = _hazard(*MODELS["ExponentialPH"], ASKED)(1.0)
-    truth = rate * np.exp(-1.0)
+    return [
+        np.ravel(model.cb(u / rate, [ASKED], on="df", method=method))
+        for u in BESIDE
+    ]
+
+
+def test_the_density_beside_its_highest_point():
+    """``ExponentialPH``'s density on each side of one over the true rate
+    at Z = (1, 0.5), the time at which the density is highest in the rate
+    and its derivative 0: at 0.8 and 1.2 of it, the same design, 300
+    replicates, seed ``[160105, r]``. The likelihood-ratio bound is held
+    to the rule. The Wald bound, whose width is that derivative's, is
+    printed beside it and not checked: on 1,000 other samples it covered
+    0.842 and 0.863 there. Fixed before any run.
+
+    A first version asked at one over the rate itself (300 replicates,
+    seed ``[160104, r]``) and was withdrawn: the true density is then the
+    highest it can be, so the upper end of a right interval equals it and
+    rounding decides which is larger. The likelihood-ratio bound "covered"
+    0.037 there, and the Wald bound 1.000."""
+    rate = _hazard(*MODELS["ExponentialPH"], ASKED)(1.0)
+    truth = [rate * np.exp(-u) for u in BESIDE]
     lr, wald = (
         with_truth(
-            replicates(_flat, [(method, r) for r in range(FLAT_REPS)]), [truth]
+            replicates(_beside, [(method, r) for r in range(FLAT_REPS)]),
+            truth,
         )
         for method in ("lr", "wald")
     )
-    held = np.mean((wald[:, 0, 1] <= truth) & (truth <= wald[:, 0, 2]))
-    print(f"ExponentialPH Wald df at 1 / rate (not checked): {held:.4f}")
-    check_lines(lr, ["ExponentialPH lr df at 1 / rate"], 0.95)
+    for k, u in enumerate(BESIDE):
+        lower, upper = wald[:, k, 1], wald[:, k, 2]
+        held = np.mean((lower <= truth[k]) & (truth[k] <= upper))
+        print(f"ExponentialPH Wald df at {u} / rate (not checked): {held:.4f}")
+    check_lines(
+        lr, [f"ExponentialPH lr df at {u} / rate" for u in BESIDE], 0.95
+    )

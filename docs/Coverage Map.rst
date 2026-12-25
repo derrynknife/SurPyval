@@ -1888,7 +1888,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - ExponentialAH: ``param_cb``, ``cb:sf``, ``cb:hf``, ``cb:df``, ``quantile_cb:qf``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` (wald)
    - WeibullAL[Power]: ``param_cb``, ``cb:sf``, ``cb:hf``, ``cb:df``, ``quantile_cb:qf``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` (wald)
    - WeibullAL[InverseExponential]: ``param_cb``, ``cb:sf``, ``cb:hf``, ``cb:df``, ``quantile_cb:qf``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` (wald)
-   - ExponentialPH: ``cb:df`` (lr); at one over the rate, where the density does not depend on it
+   - ExponentialPH: ``cb:df`` (lr); near one over the rate, where the Wald bound is too narrow
 
 ``test_coverage_relative_survival``
    - RelativeSurvival: ``cb:sf`` (wald)
