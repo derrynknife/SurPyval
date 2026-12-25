@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
 if TYPE_CHECKING:
@@ -258,7 +259,9 @@ def sure_screening(
     warned: list[str] = []
     first = ""
     for j in range(p):
-        with collecting_warnings() as caught:
+        # (a covariate that separates the events has a likelihood to rank by,
+        # though no estimate)
+        with collecting_warnings() as caught, fit_anyway():
             model = fit(times, values[:, [j]], **kwargs)
         if caught:
             warned.append(names[j])

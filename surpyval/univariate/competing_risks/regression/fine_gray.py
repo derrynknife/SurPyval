@@ -136,8 +136,10 @@ from surpyval.univariate.regression.proportional_hazards.cox_ph import (
 )
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
     FAR,
+    LEAVE_OUT,
     information_collapsed,
     newton_converged,
+    refuse_if_separated,
     runoff_direction,
 )
 from surpyval.univariate.regression.regression_data import (
@@ -679,7 +681,13 @@ def _fit_cause(
             Z_sorted[:, kept],
             float(n_event.sum()),
             floor,
-            (x, Z[:, kept], is_event, is_competing, counts, strata, tl),
+            (Z_raw, kept, cause)
+            + (x, is_event, is_competing, counts, strata, tl),
+            (
+                FINE_GRAY_WAYS
+                if w is None and cluster is None
+                else FINE_GRAY_WAYS_ALONE
+            ),
         )
         off = runoff[0]
         runaway = [int(kept[k]) for k in off]
@@ -1613,6 +1621,51 @@ def _wald_variance(
     return (totals**2).sum(axis=0)
 
 
+#: The ways out of data on which a covariate separates the events of a cause.
+FINE_GRAY_WAYS = (
+    f"{LEAVE_OUT}; or keep it with FineGray.fit(..., penalizer=0.1), whose "
+    "penalty keeps the coefficient finite. To compare groups without a "
+    "coefficient, use gray_test."
+)
+#: Those of a fit with weights or clusters, which a penalised one does not
+#: take.
+FINE_GRAY_WAYS_ALONE = f"{LEAVE_OUT}."
+
+
+def _said(cause: Any) -> dict[str, str]:
+    """How the run-off of the fit of ``cause`` is spoken of."""
+    return {
+        "event": f"every failure from cause {to_native(cause)!r}",
+        "among": (
+            "the units at risk, those that failed from another cause among "
+            "them"
+        ),
+    }
+
+
+def subdistribution_rows(
+    x: npt.NDArray,
+    is_event: npt.NDArray,
+    is_competing: npt.NDArray,
+    n: npt.NDArray,
+    strata: npt.NDArray | None,
+    tl: npt.NDArray | None,
+    Z: npt.NDArray,
+) -> tuple:
+    """The rows whose Cox partial likelihood runs off where the weighted one
+    of Fine and Gray does (:func:`_runoff_of_cause`), as
+    ``cox_separation.refuse_if_separated`` takes them: each competing
+    failure at risk to the end, censored at infinity."""
+    return (
+        np.where(is_competing, np.inf, x),
+        Z,
+        np.where(is_event, 0, 1),
+        n,
+        np.full(len(x), -np.inf) if tl is None else tl,
+        strata,
+    )
+
+
 def _runoff_of_cause(
     res: Any,
     maximum: str,
@@ -1624,6 +1677,7 @@ def _runoff_of_cause(
     n_events: float,
     floor: npt.NDArray,
     data: tuple,
+    ways: str = FINE_GRAY_WAYS,
 ) -> tuple[npt.NDArray, str, npt.NDArray | None]:
     """The positions of the coefficients that run off, the fit's
     ``maximum`` and, where they run off together and none alone, their
@@ -1651,9 +1705,11 @@ def _runoff_of_cause(
     collapsed against ``info_at_start``. A run-off the judge saw that the
     data do not have is a search that stopped short: the answer is then
     verified or not afresh, with the derivatives, ``n_events`` and
-    ``floor`` the judge uses. ``data`` are the rows ``(x, Z, is_event,
-    is_competing, n, strata, tl)`` (``strata`` an integer code per row,
-    or ``None``: the risk sets do not cross strata; ``tl`` the entry
+    ``floor`` the judge uses. A run-off proven in exact arithmetic is
+    refused (``cox_separation.refuse_if_separated``). ``data`` are the
+    covariates as given, the columns fitted, the cause and the rows ``(x,
+    is_event, is_competing, n, strata, tl)`` (``strata`` an integer code
+    per row, or ``None``: the risk sets do not cross strata; ``tl`` the entry
     times, or ``None``: a row is in no risk set before its entry)."""
     with np.errstate(over="ignore", invalid="ignore"):
         eta = Z_sorted @ np.atleast_1d(res.x)
@@ -1671,16 +1727,11 @@ def _runoff_of_cause(
     none = np.zeros(0, dtype=int)
     if not suspect:
         return none, maximum, None
-    x, Z, is_event, is_competing, n, strata, tl = data
-    found = runoff_direction(
-        np.where(is_competing, np.inf, x),
-        Z,
-        np.where(is_event, 0, 1),
-        n,
-        np.full(len(x), -np.inf) if tl is None else tl,
-        strata,
-        "breslow",
-    )
+    Z, kept, cause = data[:3]
+    rows = subdistribution_rows(*data[3:], Z=Z)
+    refuse_if_separated(rows, ways, kept=kept, **_said(cause))
+    x, _, c, n, tl, strata = rows
+    found = runoff_direction(x, Z[:, kept], c, n, tl, strata, "breslow")
     if found is not None:
         direction, alone = found
         off = np.flatnonzero(direction)

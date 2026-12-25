@@ -357,8 +357,26 @@ class MultiStateProportionalHazards(SerialisableMixin):
             covariate_columns,
             warn_aliased,
         )
+        from surpyval.univariate.regression.proportional_hazards import (
+            cox_separation,
+        )
 
-        with covariate_columns(None), collect_aliased() as found:
+        ways = (
+            f"{cox_separation.LEAVE_OUT}; or give it one effect on several "
+            "transitions (shared=), where it does not separate the moves of "
+            "them all; or fit that transition alone with CoxPH.fit(..., "
+            "firth=True), the other moves as right censored."
+        )
+        with (
+            covariate_columns(None),
+            collect_aliased() as found,
+            cox_separation.refused_as(
+                ways,
+                out.parameter_names,
+                event="every move",
+                among="the units at risk of it",
+            ),
+        ):
             out.cox = CoxPH.fit(
                 stacked["x"],
                 stacked["U"],

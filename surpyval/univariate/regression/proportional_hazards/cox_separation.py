@@ -94,6 +94,7 @@ _TIED_EQUAL = ("efron", "breslow")
 _CUTS_PER_ROUND = 2000
 _MAX_ROUNDS = 100
 
+
 class _RiskSets:
     """The event times of every stratum laid end to end on one axis, and
     where each row sits on it.
@@ -594,6 +595,58 @@ def refuse_runoff(
     error = NoFiniteMaximumError(runoff_message(runoff, given, ways))
     error.runoff = runoff
     raise error
+
+
+def refuse_if_separated(
+    rows: tuple,
+    ways: str,
+    tie_method: str = "breslow",
+    kept: npt.NDArray | None = None,
+    names: Sequence[str] | None = None,
+    **said: str,
+) -> None:
+    """Refuse (:func:`refuse_runoff`) the ``rows``, ``(x, Z, c, n, tl,
+    strata)``, where a run-off is proven (:func:`proven_runoff`), unless the
+    caller wants such data fitted all the same (a bootstrap, which counts
+    them: :func:`~surpyval.univariate.regression._no_maximum.\
+refusal_wanted`). ``kept`` are the columns of ``Z`` that are free to run
+    off (all by default: not the aliased ones, nor any that a penalty holds
+    back), and ``said`` what of :class:`Runoff` is said differently."""
+    from .._no_maximum import refusal_wanted
+
+    if not refusal_wanted():
+        return
+    x, Z, c, n, tl, strata = rows
+    Z = np.asarray(Z, dtype=float)
+    Z = Z.reshape(len(Z), -1)
+    free = np.arange(Z.shape[1]) if kept is None else kept
+    found = proven_runoff(x, Z[:, free], c, n, tl, strata, tie_method)
+    if found is not None:
+        direction = np.zeros(Z.shape[1])
+        direction[free] = found[0]
+        refuse_runoff(Runoff(direction, found[1], **said), ways, names)
+
+
+#: The ways out for a covariate that marks a group, or any other.
+LEAVE_OUT = (
+    "If it marks a group in which nothing failed, merge that group with "
+    "another, or leave the covariate out"
+)
+#: Those of a penalised fit that leaves such a coefficient unpenalised.
+PENALISE_IT = (
+    "Give it a penalizer above 0, which keeps the coefficient finite, or "
+    "leave the covariate out."
+)
+
+
+def unpenalised(penalizer: Any, p: int) -> npt.NDArray:
+    """The columns, of ``p``, that ``penalizer`` leaves unpenalised."""
+    try:
+        size = np.broadcast_to(np.asarray(penalizer, dtype=float), (p,))
+    except (TypeError, ValueError):
+        # (refused by the fit, in its words)
+        return np.zeros(0, dtype=int)
+    return np.flatnonzero(size == 0)
 
 
 @contextlib.contextmanager

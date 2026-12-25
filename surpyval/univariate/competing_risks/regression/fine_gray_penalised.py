@@ -24,6 +24,11 @@ from surpyval.univariate.regression._penalised import (
     PenalisedObjective,
     penalised_fit,
 )
+from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+    PENALISE_IT,
+    refuse_if_separated,
+    unpenalised,
+)
 from surpyval.utils.no_maximum import warn_unverified
 
 
@@ -66,7 +71,9 @@ def fit_fine_gray_penalised(
         _breslow_baseline,
         _partial_likelihood,
         _risk_set_sums,
+        _said,
         _strata_parts,
+        subdistribution_rows,
     )
 
     is_cause = label_mask(e, cause)
@@ -78,6 +85,17 @@ def fit_fine_gray_penalised(
         x, c, n, is_event, is_competing, strata, common_censoring, tl
     )
     fitted = [part for part in parts if part.sets.times.size]
+    free = unpenalised(penalizer, Z.shape[1])
+    if free.size:
+        # The penalty does not hold these back
+        refuse_if_separated(
+            subdistribution_rows(
+                x, is_event, is_competing, n, strata, tl, Z=Z
+            ),
+            PENALISE_IT,
+            kept=free,
+            **_said(cause),
+        )
     p = Z.shape[1]
     # Centred at the count-weighted means, as the unpenalised fit (which
     # changes nothing in the partial likelihood); the penalty's scale is

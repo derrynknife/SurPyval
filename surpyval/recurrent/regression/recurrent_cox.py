@@ -1436,6 +1436,10 @@ def fit_layout(
     from surpyval.univariate.regression.proportional_hazards.cox_ph import (
         strata_set_internally,
     )
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        LEAVE_OUT,
+        refused_as,
+    )
 
     layout = _layout(kind, rows, _check_max_events(max_events))
     if not (layout["c"] == 0).any():
@@ -1446,7 +1450,23 @@ def fit_layout(
     # (the strata are event numbers: the last ones often hold only the
     # censored tail after the last event, which is not the user's to fix
     # with strata=None)
-    with strata_set_internally():
+    ways = f"{LEAVE_OUT}."
+    if kind == ANDERSEN_GILL:
+        ways = (
+            f"{LEAVE_OUT}; or keep it with CoxPH.fit(stop, Z, c=c, tl=start, "
+            "firth=True), Firth's fit to the items' (start, stop] rows, "
+            "whose estimates are finite."
+        )
+    with (
+        strata_set_internally(),
+        refused_as(
+            ways,
+            None if names is None else [str(name) for name in names],
+            event="every event",
+            among="the items at risk"
+            + (" of the same event number" if kind != ANDERSEN_GILL else ""),
+        ),
+    ):
         cox = CoxPH.fit(
             layout["x"],
             layout["Z"],

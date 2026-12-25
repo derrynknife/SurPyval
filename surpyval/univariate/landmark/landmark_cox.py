@@ -406,6 +406,7 @@ class LandmarkCox(SerialisableMixin):
         from surpyval import CoxPH
         from surpyval.univariate.regression.proportional_hazards import (
             cox_ph,
+            cox_separation,
         )
 
         strata_set_internally = cox_ph.strata_set_internally
@@ -513,9 +514,18 @@ class LandmarkCox(SerialisableMixin):
             tie_method=tie_method,
             strata=strata,
         )
+        refused_as = cox_separation.refused_as(
+            f"{cox_separation.LEAVE_OUT}. To compare groups without a "
+            "coefficient, use landmark_kaplan_meier on each.",
+            model.parameter_names,
+            event="every failure within the window",
+            among="the units at risk"
+            + ("" if strata is None else " from the same landmark"),
+        )
         with (
             ignoring_warnings(message=".*cannot be estimated"),
             strata_set_internally(),
+            refused_as,
         ):
             # Aliased columns are said in the covariates' terms below; a
             # landmark without events was said above, in its terms
