@@ -1365,6 +1365,10 @@ class DiscreteTimeMultiState(CountModelMixin):
             of refits to the units drawn with replacement, each with all
             its stays (without ``i`` every row is a unit). A transition
             not made in a resample is at its limit there, never made.
+            With a free baseline, a probability that relies on a count on
+            which no unit was at risk of a move (see
+            :meth:`transition_probabilities`) has no bound of any kind:
+            ``nan``, with a warning.
         n_boot : int, optional
             The number of bootstrap refits. Defaults to 1000.
         random_state : int, numpy Generator or None, optional

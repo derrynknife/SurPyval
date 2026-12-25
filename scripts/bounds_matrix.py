@@ -1688,6 +1688,18 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         )
         for case in ("StudentTCopula", "StudentTCopula[D=3]")
     },
+    # a free baseline at counts where no unit was at risk of a move
+    **{
+        ("DiscreteTimeMultiState[free]", fn, "lr"): (
+            "DiscreteTimeMultiState.cb's docstring (with a free baseline, a "
+            "probability that relies on a count on which no unit was at risk "
+            "of a move has no bound of any kind: nan, with a warning)",
+            r"\d+ of the \d+ predictions \(from count \d+\) give a chance of "
+            r"up to \S+ to a state on a count where no unit was at risk of "
+            r"leaving it",
+        )
+        for fn in ("cb", "length_of_stay_cb", "probability_of_reaching_cb")
+    },
     # the restoration parameter at the edge of its range: its variance
     # from the inverse information is not finite
     ("ARA", "param_cb", "wald"): (
