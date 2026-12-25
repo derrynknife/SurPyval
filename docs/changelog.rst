@@ -1311,6 +1311,22 @@ v0.36 (unreleased)
   says so, and the expected count after it is ``nan``.
 - ``MixtureModel.hf`` far into the tail (a cumulative hazard past about 1e16) lost the
   components' shares to rounding, and could be half of what it is.
+- ``covariance()`` and ``standard_errors()`` of a parametric model refuse a matrix that is
+  not finite and positive definite, and warn where the fit is not at a maximum of its
+  likelihood, or where the curvature had to be taken by finite differences.
+- ``covariance(offset=True)`` gives the covariance with the offset's row and column, where
+  the offset is a regular parameter.
+- ``log_likelihood_at(params, gamma=None, relative=False)``: the log-likelihood of a
+  parametric model's data at any parameter values or on a grid, absolute or relative to the
+  fit's.
+- ``PriorCheck.rows(alpha_ci=0.1, bound="two-sided")``: a prior check as plain rows, ready
+  for a table.
+- ``MixtureModel.fit`` warns where the data barely determine a component, as for one
+  narrower than the inspection interval that its failures fall in, and names the parameters.
+- The robust standard errors of the parametric regressions are taken by differentiation, not
+  by finite differences, which lost digits far out in a tail and in narrow intervals.
+- A mixture of a family with a location (``Normal``, ``Gumbel``, ``Logistic``) could be
+  called "unverified", or stop below its maximum, for times in very small units.
 
 v0.35 (24 December 2026)
 ------------------------
