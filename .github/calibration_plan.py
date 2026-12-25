@@ -469,6 +469,17 @@ _NAMED: tuple[Group, ...] = (
     ),
     # 16 minutes.
     Group("copula", (_c("test_coverage_copula.py"),)),
+    # The MCF's tests and intervals with few items: about 30 and 15
+    # minutes on four local cores (25 Dec 2026), most of it the
+    # permutation test of 30 items against 60.
+    Group(
+        "mcf-few-items",
+        (
+            _c("test_coverage_mcf_diff.py"),
+            _c("test_coverage_mcf_few_items.py"),
+        ),
+        job_timeout=100,
+    ),
     # 20 minutes.
     Group("refit", (_c("test_refit_registry.py"),)),
     # The Bayesian fits' simulation-based calibration: 5 minutes. Its

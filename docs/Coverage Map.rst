@@ -1714,6 +1714,9 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - WeibullPO[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
    - ExponentialAH[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
 
+``test_coverage_mcf_few_items``
+   - NonParametricCounting: ``mcf_cb:mcf`` (wald); 3 to 30 items, and ages where few are still watched; the default (jackknife, t) and variance='robust'
+
 ``test_coverage_mixture_cure``
    - WeibullMixtureCure: ``cb:sf``, ``param_cb`` (wald)
 

@@ -164,8 +164,9 @@ def test_windowed_items_are_one_cluster(weight):
 
 
 def test_pointwise_bounds_are_wald_on_the_summed_variance():
+    """The robust variance with z (reda's bounds), asked for by name."""
     a, b = _fit(A), _fit(B)
-    result = mcf_diff(a, b, alpha_ci=0.1)
+    result = _quietly(a, b, alpha_ci=0.1)
     q = [2, 5, 9]
 
     def var_at(model):
@@ -176,19 +177,23 @@ def test_pointwise_bounds_are_wald_on_the_summed_variance():
     var = var_at(a) + var_at(b)
     centre = a.mcf(q) - b.mcf(q)
     z = 1.6448536269514722
-    assert_allclose(
-        result.diff_cb(q),
-        np.column_stack(
-            [centre - z * np.sqrt(var), centre + z * np.sqrt(var)]
-        ),
-    )
-    assert_allclose(
-        result.diff_cb(q, "upper"), centre + 1.2815515655446004 * np.sqrt(var)
-    )
-    assert_allclose(
-        result.diff_cb(q, "lower", alpha_ci=0.1),
-        centre - 1.2815515655446004 * np.sqrt(var),
-    )
+    robust = dict(variance="robust")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert_allclose(
+            result.diff_cb(q, **robust),
+            np.column_stack(
+                [centre - z * np.sqrt(var), centre + z * np.sqrt(var)]
+            ),
+        )
+        assert_allclose(
+            result.diff_cb(q, "upper", **robust),
+            centre + 1.2815515655446004 * np.sqrt(var),
+        )
+        assert_allclose(
+            result.diff_cb(q, "lower", alpha_ci=0.1, **robust),
+            centre - 1.2815515655446004 * np.sqrt(var),
+        )
     assert result.diff_cb(5.0).shape == (2,)
     assert result.diff(5.0).shape == ()
 
@@ -449,7 +454,7 @@ def test_the_permutation_p_value_counts_every_arrangement():
 def test_too_few_arrangements_give_the_t_reference_saying_so():
     """3 items against 3: 20 splits, none below 0.1. The t reference
     answers (it holds its level too), and the result, not a warning, says
-    why."""
+    why, unless the caller wrote method='permutation'."""
     rng = np.random.default_rng(1230)
     a, b = _groups(rng, (3, 3))
     with warnings.catch_warnings():
@@ -462,6 +467,10 @@ def test_too_few_arrangements_give_the_t_reference_saying_so():
         assert test["smallest"] == pytest.approx(0.1)
         assert test["p_value"] == t.tests[w]["p_value"]
     assert "the 20 splits cannot give one below 0.1" in repr(result)
+    # asked for by name, the permutation test it does not get is warned of
+    with pytest.warns(UserWarning, match="leave method out"):
+        asked = mcf_diff(_fit(a), _fit(b), method="permutation")
+    assert asked.tests == result.tests
     # too few random ones, the caller's choice, are warned of
     rng = np.random.default_rng(1232)
     a, b = _groups(rng, (9, 9))
@@ -505,3 +514,45 @@ def test_a_result_saved_before_the_references_reads_as_chi_squared():
 def test_the_chi_squared_warning_names_the_permutation_test():
     with pytest.warns(UserWarning, match="method='permutation'"):
         mcf_diff(_fit(A), _fit(B), method="chi2")
+
+
+def test_default_bounds_are_jackknife_with_satterthwaite_s_t():
+    """Each group's jackknife variance of its MCF, summed, with Student's t
+    on Satterthwaite's degrees of freedom, each group's on its items less
+    one; the robust variance with z by name."""
+    from scipy.stats import t as student
+
+    rng = np.random.default_rng(1234)
+    a, b = _groups(rng, (4, 7))
+    ma, mb = _fit(a), _fit(b)
+    result = mcf_diff(ma, mb, random_state=1)
+    q = 5.0
+
+    def at(model, values):
+        k = np.searchsorted(model.x, q, side="right") - 1
+        return 0.0 if k < 0 else float(np.asarray(values)[k])
+
+    va, vb = at(ma, ma.var_jackknife), at(mb, mb.var_jackknife)
+    df = (va + vb) ** 2 / (va**2 / 3 + vb**2 / 6)
+    centre = ma.mcf([q])[0] - mb.mcf([q])[0]
+    half = student.ppf(0.975, df) * np.sqrt(va + vb)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = result.diff_cb([q])
+    assert_allclose(got[0], [centre - half, centre + half], rtol=1e-12)
+    assert "jackknife" in repr(result)
+    # a result saved before 0.36 has the robust bounds only
+    d = result.to_dict()
+    del d["var_jackknife"], d["df"]
+    old = MCFDiffResult.from_dict(d)
+    assert_allclose(
+        _quietly_cb(old, [q]), _quietly_cb(result, [q], variance="robust")
+    )
+    with pytest.raises(ValueError, match="variance='robust'"):
+        old.diff_cb([q], variance="jackknife")
+
+
+def _quietly_cb(result, x, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return result.diff_cb(x, **kwargs)
