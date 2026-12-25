@@ -411,7 +411,10 @@ def check_far_out(rows, tally):
 
 
 def tells_two_ages(rows):
-    return tm._tells_two_ages(rows)
+    """Whether the rows and their windows have more than one age between
+    them: with one, the likelihood depends on one number alone."""
+    ends = np.concatenate([v[np.isfinite(v)] for v in rows[:4]])
+    return np.ptp(ends) > 0
 
 
 @pytest.mark.parametrize("part", range(4))
@@ -1580,3 +1583,80 @@ def test_newtons_method_is_not_run_on_the_way_to_a_law(monkeypatch):
     assert limit.kind == "power"
     at = tm.likelihood_at(model.dist, model.surv_data, model.params)
     assert at == pytest.approx(limit.log_likelihood, abs=1e-6)
+
+
+#: For the families that units all looked at once leave with no single best
+#: answer: the parameter that the refusal says to fix, and two values of it
+#: at each of which the share that failed by 5 can be had
+LEVEL = {
+    "Weibull": ("beta", 3, 6),
+    "LogLogistic": ("beta", 3, 6),
+    "LogNormal": ("sigma", 0.2, 0.4),
+    "Normal": ("sigma", 0.8, 1.5),
+    "Logistic": ("sigma", 0.4, 0.8),
+    "Gumbel": ("sigma", 0.5, 1),
+    "GumbelLEV": ("sigma", 0.5, 1),
+    "DiscreteWeibull": ("beta", 3, 6),
+    "Gamma": ("alpha", 8, 20),
+    "Beta": ("alpha", 5, 9),
+    "Gompertz": ("shape", 0.8, 1.5),
+    "BirnbaumSaunders": ("alpha", 0.2, 0.4),
+    "InverseGaussian": ("lam", 60, 150),
+    "NegativeBinomial": ("r", 8, 20),
+    "BetaGeometric": ("a", 3, 6),
+}
+
+
+@pytest.mark.parametrize("name", LEVEL)
+def test_units_looked_at_once_have_no_single_best_answer(name):
+    """Two of five found failed at 5, all seen through one window: the
+    likelihood depends on one number, and is as high at two members."""
+    dist, unit = getattr(sp, name), 0.1 if name == "Beta" else 1.0
+    spread, *values = LEVEL[name]
+    x, c = np.full(5, 5.0) * unit, [-1, -1, 1, 1, 1]
+    best = 2 * np.log(0.4) + 3 * np.log(0.6)
+    windows = {
+        "": {},
+        "for a unit still running at 2": {"tl": 2.0},
+        "for a unit that fails by 9": {"tr": 9.0},
+        "for a unit that fails between 2 and 9": {"tl": 2.0, "tr": 9.0},
+    }
+    for said, window in windows.items():
+        limits = {k: np.full(5, v) * unit for k, v in window.items()}
+        if name == "BetaGeometric" and "tr" in window:
+            # its failures only fall: fewer than two in five fail so soon
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                model = dist.fit(x, c=c, **limits)
+            assert model.maximum in ("no finite maximum", "unverified")
+            assert -model.neg_ll() < best - 1e-3
+            continue
+        if name != "Beta":
+            said = said and f"0.4 by 5, {said}, fits equally well"
+        else:
+            said = "fits equally well"
+        with pytest.raises(NoFiniteMaximumError) as error:
+            dist.fit(x, c=c, **limits)
+        text = str(error.value)
+        assert "has no single best answer" in text and said in text
+        assert f"fix {spread} with `fixed={{'{spread}': ...}}`" in text
+        # with that fixed, as it says, it is fitted
+        for value in values:
+            model = dist.fit(x, c=c, fixed={spread: value}, **limits)
+            assert model.maximum in ("verified", "not proven")
+            assert abs(-model.neg_ll() - best) < 1e-6
+
+
+def test_another_window_or_age_is_not_level():
+    x, c = [5.0, 5.0, 5.0], [-1, 1, 1]
+    # A unit that entered earlier lasted longer than that share has it: no
+    # member does as well as failures ever closer to 5
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Weibull.fit(x, c=c, tl=[2.0, 1.0, 2.0])
+    assert model.maximum == "no finite maximum"
+    assert -model.neg_ll() < np.log(1 / 3) + 2 * np.log(2 / 3)
+    # The one that failed entered first: some members are above that, and a
+    # power law, with that failure before 2, above them all
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Weibull.fit(x, c=c, tl=[1.0, 2.0, 2.0])
+    assert -model.neg_ll() > np.log(1 / 3) + 2 * np.log(2 / 3) + 1e-3

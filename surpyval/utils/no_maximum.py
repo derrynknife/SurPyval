@@ -23,6 +23,7 @@ its own words.
 
 import contextlib
 import contextvars
+import math
 import warnings
 from collections.abc import Iterable, Iterator
 
@@ -649,14 +650,28 @@ def touching_refusal(
     )
 
 
-def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
+def one_age_refusal(
+    name: str,
+    at: float,
+    share: float,
+    spread: str,
+    window: tuple[float, float] = (-math.inf, math.inf),
+) -> str:
     """The refusal of units all inspected at the one age ``at``, a
-    ``share`` of them found failed."""
+    ``share`` of them found failed, and all seen through the one truncation
+    ``window``."""
+    entered, last = window
+    seen = ""
+    if last < math.inf:
+        since = "by" if entered == -math.inf else f"between {entered:g} and"
+        seen = f", for a unit that fails {since} {last:g},"
+    elif entered > -math.inf:
+        seen = f", for a unit still running at {entered:g},"
     return no_maximum_refusal(
         name,
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
-        f"{share:.3g} by {at:g} fits equally well",
+        f"{share:.3g} by {at:g}{seen} fits equally well",
         "Provide observations at a second age, or fix "
         f"{spread} with `fixed={{'{spread}': ...}}`",
         # (the highest value is reached, by a whole curve of parameters)
