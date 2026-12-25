@@ -2241,7 +2241,7 @@ def _mode_objective(
             g = g - np.einsum("nr,nrj->nj", r / s2m, J)
             H = H + np.einsum("nri,nrj->nij", J / s2m[:, None], J)
         elif readings:
-            s2 = float(theta["sigma"]) ** 2
+            s2 = np.square(float(theta["sigma"]))  # (a float's is an error)
             ages = arrays.ages
             P = np.broadcast_to(params[:, None, :], ages.shape + (layout.P,))
             m = path.model.path(ages, *np.moveaxis(P, -1, 0))

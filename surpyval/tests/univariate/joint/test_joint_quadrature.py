@@ -22,6 +22,7 @@ from surpyval.tests.univariate.joint._few_items import few_items
 from surpyval.tests.univariate.joint.test_joint_steep import by_hand
 from surpyval.univariate.joint import _likelihood as lk
 from surpyval.univariate.joint.joint_ph import (
+    _evaluator,
     _say_no_predictions,
     likelihood_parts,
 )
@@ -445,3 +446,17 @@ def test_failures_close_to_one_law_end_at_a_likelihood_that_is_true(k, was):
     true = by_hand(records, lik.layout.unpack(u), "PH", lik.centre).sum()
     assert model.log_likelihood == pytest.approx(true, abs=1e-3)
     assert true < was - 40
+
+
+def test_a_step_to_a_noise_past_any_double_is_no_error():
+    # A search near failures on one law steps to a noise of e^400, whose
+    # square was an OverflowError
+    data = few_items(0)
+    model = sp.WeibullJointPH.fit(**data)
+    lik, arrays, u = likelihood_parts(model, **data)
+    evaluated = _evaluator(lik, arrays, u)
+    layout, far = lik.layout, u.copy()
+    far[layout.P + layout.n_shifts + layout.n_spread] = 400.0
+    assert evaluated(far, (None, None))[0] == np.inf
+    assert np.isfinite(evaluated(u, (None, None))[0])
+'''
