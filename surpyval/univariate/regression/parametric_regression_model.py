@@ -17,6 +17,7 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_maximum import (
     maximum_entry,
@@ -457,14 +458,14 @@ class ParametricRegressionModel(
 
         Encodes just enough to rebuild the covariate link: for the fixed-form
         families the link name; for Accelerated Life the built-in life-model
-        name. Raises ``NotImplementedError`` for any link that cannot be
+        name. Raises a ``ValueError`` for any link that cannot be
         reconstructed from a name.
         """
         phi_param_map = self.reg_model.phi_param_map
         if not isinstance(phi_param_map, dict):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "This model's covariate coefficients are not a fixed name map "
-                "and cannot be serialised."
+                "and cannot be serialised. Keep the model with pickle."
             )
         reg_name = self.reg_model.name
         base: dict[str, Any] = {
@@ -490,10 +491,11 @@ class ParametricRegressionModel(
             )
 
             if reg_name not in LIFE_MODELS:
-                raise NotImplementedError(
+                raise NotAvailable(
                     "Serialisation of an Accelerated Life model requires a "
                     "built-in life model (one of {}); the {!r} life model "
-                    "cannot be rebuilt from a name.".format(
+                    "cannot be rebuilt from a name. Keep the model with "
+                    "pickle, or refit it with a built-in one.".format(
                         sorted(LIFE_MODELS), reg_name
                     )
                 )
@@ -506,18 +508,19 @@ class ParametricRegressionModel(
             return base
 
         if self.kind not in _SERIALISABLE_KINDS:
-            raise NotImplementedError(
+            raise NotAvailable(
                 "Serialisation is implemented for the fixed-form regression "
                 "families (Accelerated Failure Time, Proportional Hazard, "
                 "Proportional Odds, Additive Hazard) and Accelerated Life; "
                 "the {!r} model's covariate link cannot be rebuilt from a "
-                "name.".format(self.kind)
+                "name. Keep the model with pickle.".format(self.kind)
             )
         if reg_name not in _SERIALISABLE_REG_NAMES:
-            raise NotImplementedError(
+            raise NotAvailable(
                 "This {} model carries a non-standard covariate link ({!r}) "
                 "that cannot be serialised; only the built-in log-linear / "
-                "additive links round-trip.".format(self.kind, reg_name)
+                "additive links round-trip. Keep the model with "
+                "pickle.".format(self.kind, reg_name)
             )
         base["reg_model_name"] = reg_name
         return base
@@ -544,7 +547,7 @@ class ParametricRegressionModel(
         which are rebuilt from the distribution and life-model names. A model
         with a genuinely bespoke covariate link (e.g. a custom life model whose
         parameterisation is not a fixed name map) cannot be rebuilt from a name
-        and raises ``NotImplementedError``.
+        and raises a ``ValueError``.
 
         See Also
         --------
@@ -1466,10 +1469,12 @@ class ParametricRegressionModel(
             # Additive-hazards reg models have no multiplier: the
             # covariate effect enters as beta'Z added to the hazard, so
             # phi() is undefined rather than an AttributeError (#277).
-            raise NotImplementedError(
+            raise NotAvailable(
                 "phi() is not defined for additive-hazards models: the "
                 "covariate effect is additive (beta'Z on the hazard), "
-                "not a multiplier."
+                "not a multiplier. Read the coefficients, what each "
+                "covariate adds to the hazard, from summary(), or compare "
+                "hf(x, Z) at two rows of covariates."
             )
         # Relative to the centre for a baseline kept there (#463).
         return phi(self._centred(Z), *self._eval_params()[self.k_dist :])
@@ -2619,8 +2624,9 @@ class ParametricRegressionModel(
                 random_state=random_state,
             )
             return x, Z_out + self.center
-        raise NotImplementedError(
-            f"random() is not implemented for {self.kind} models."
+        raise NotAvailable(
+            f"random() is not implemented for {self.kind} models. Draw "
+            "by inversion instead: qf(u, Z) at uniform random numbers u."
         )
 
     def _require_data(self, what: str) -> None:

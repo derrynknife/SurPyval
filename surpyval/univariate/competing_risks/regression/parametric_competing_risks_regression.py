@@ -127,6 +127,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ..parametric._bounds import (
     Refit,
@@ -190,6 +191,7 @@ def _cause_inits(init: Any, causes: list) -> dict:
     return {k: init for k in causes}
 
 
+@names_its_missing_bounds
 class ParametricCompetingRisksRegression(
     SummedCriteriaMixin, ParameterBoundsMixin, DiagnoseMixin, SerialisableMixin
 ):

@@ -562,7 +562,7 @@ the discrete distributions.
 
 Like MPP, MSE handles censoring through the non-parametric estimate, so right,
 left and interval censoring are all accepted. It does not yet support
-truncation (SurPyval raises ``NotImplementedError``), and like MPP it carries
+truncation (SurPyval raises a ``ValueError``), and like MPP it carries
 no likelihood-based measure of uncertainty, so an MSE fit has no confidence
 bounds. The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method

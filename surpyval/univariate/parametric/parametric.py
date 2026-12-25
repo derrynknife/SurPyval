@@ -45,6 +45,7 @@ from surpyval.utils import fsli_to_xcnt, refuse_time_values
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.deprecation import positional_option
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import (
     bound_signs,
     cb_link,
@@ -5457,19 +5458,28 @@ class Parametric(
                     what, t[bad].tolist()
                 )
             )
+        self._refuse_probability_model(what)
         if self.dist.discrete:
             raise ValueError(
                 "{} is not available for a discrete distribution ({}): "
                 "its restricted mean is a sum of sf over the counts below "
                 "tau, model.sf(numpy.arange(tau)).sum() for integer "
-                "tau.".format(what, self.dist.name)
+                "tau. No bound on that sum is derived: use mean_cb() for "
+                "bounds on the whole mean, or cb(x) for bounds on each "
+                "sf.".format(what, self.dist.name)
             )
-        self._refuse_probability_model(what)
         return t
 
     def _rmst_default_tau(self, what: str) -> float:
         """The default horizon: the largest observed time."""
-        self._require_data(f"{what} with tau left out")
+        if self.data is None:
+            raise ValueError(
+                f"{what} with tau left out takes the largest time in the "
+                "data the model was fitted to, which this model does not "
+                "have (it was built from parameters, or restored from a "
+                "dict saved without its data -- save it with "
+                "to_dict(with_data=True) to keep them). Give tau."
+            )
         x = onp.asarray(self.data["x"], dtype=float)
         x = x[onp.isfinite(x)]
         if not x.size:
@@ -7567,8 +7577,15 @@ class Parametric(
             hasattr(self.dist, "mpp_y_transform")
             and hasattr(self.dist, "mpp_inv_y_transform")
         ):
-            raise NotImplementedError(
-                f"{self.dist.name} does not support probability plotting"
+            raise NotAvailable(
+                f"{self.dist.name} does not support probability plotting. "
+                + (
+                    "It has no time axis: bound its probability with "
+                    "param_cb('p')."
+                    if self.dist.name in ("Bernoulli", "FixedEventProbability")
+                    else "Plot sf(x) against x, beside KaplanMeier.fit of "
+                    "the data where there are any."
+                )
             )
 
         if self.data is None:

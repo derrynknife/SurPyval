@@ -63,6 +63,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The Laplace engine's draws for a spline fit.
 DRAWS = 1024
@@ -783,6 +784,7 @@ def _log_time_at(
     return out
 
 
+@names_its_missing_bounds
 class BayesianRoystonParmar(BayesianResult):
     """
     A Bayesian fit of a Royston-Parmar (spline) model: the posterior of

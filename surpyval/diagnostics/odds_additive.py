@@ -89,6 +89,7 @@ import numpy as np
 from scipy.stats import chi2, norm
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -855,7 +856,7 @@ def _validate(model: Any) -> None:
             )
         c = np.asarray(model.data.c)
         if np.any((c == -1) | (c == 2)):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "diagnose() does not check a parametric proportional odds "
                 "or additive hazards model fitted to left- or "
                 "interval-censored data: its trend tests split each row's "
@@ -864,7 +865,7 @@ def _validate(model: Any) -> None:
             )
         t = np.asarray(model.data.t, dtype=float)
         if np.any(np.isfinite(t[:, 1])):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "diagnose() does not check a parametric proportional odds "
                 "or additive hazards model fitted to right-truncated data "
                 "(a finite tr): its trend tests split each row at the cut "

@@ -51,6 +51,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     reached,
@@ -69,6 +70,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The ways a row can be observed: a snapshot of the state (``"panel"``),
 #: a move timed exactly with the earlier state held until it
@@ -953,6 +955,7 @@ def _crude_start(data: _PanelData, scale: float) -> npt.NDArray:
 # ---------------------------------------------------------------------------
 # The models
 # ---------------------------------------------------------------------------
+@names_its_missing_bounds
 class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     """What the panel-data multi-state models share."""
 
@@ -2485,6 +2488,12 @@ def _inverse_information(H: npt.NDArray) -> npt.NDArray | None:
     return 0.5 * (cov + cov.T)
 
 
+@refuses_fit_bayes(
+    "PanelMultiState",
+    NO_TARGET,
+    "Use fit and its bounds; or, where the time of each move is known, "
+    "ParametricMultiState.fit_bayes.",
+)
 class PanelMultiState(_PanelMultiStateBase):
     r"""
     A multi-state Markov model for panel data: units whose state is seen
@@ -3009,6 +3018,13 @@ class PanelMultiState(_PanelMultiStateBase):
         )
 
 
+@refuses_fit_bayes(
+    "PanelMultiStateRegression",
+    NO_TARGET,
+    "Use fit and its bounds; or, where the time of each move is known, "
+    "ParametricMultiStateRegression.fit_bayes.",
+)
+@names_its_missing_bounds
 class PanelMultiStateRegression(_PanelMultiStateBase):
     r"""
     A multi-state Markov model for panel data with covariates on the

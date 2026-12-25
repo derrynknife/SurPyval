@@ -74,6 +74,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The default prior on a coefficient of ``exp(beta'Z)`` is
 #: ``Normal(0, COEFFICIENT_SCALE / sd)``, ``sd`` the covariate's standard
@@ -1771,6 +1772,7 @@ def _distributional_from_mle(
     return model
 
 
+@names_its_missing_bounds
 class BayesianRegression(BayesianResult):
     """
     A Bayesian fit of a parametric regression (proportional hazards,

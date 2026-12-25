@@ -48,6 +48,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _SIDES = ("two-sided", "lower", "upper")
 #: The most times qf's root bracket is widened before it gives up (each
@@ -93,6 +94,7 @@ def _bound_text(lo: float | None, hi: float | None) -> str:
     )
 
 
+@names_its_missing_bounds
 class BayesianParametric(DiagnoseMixin, SerialisableMixin):
     """
     A Bayesian fit of a parametric distribution: the posterior of its

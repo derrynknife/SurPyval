@@ -18,6 +18,7 @@ import numpy as _np
 import numpy.typing as npt
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     BOUNDS,
@@ -178,17 +179,18 @@ class TVCEvaluationMixin:
     def _check_tvc_evaluable(self) -> None:
         """Refuse a family with no form along a covariate path."""
         if self.kind not in self._TVC_EVALUABLE_KINDS:
-            raise NotImplementedError(
+            raise NotAvailable(
                 "time-varying-covariate evaluation is defined for the "
                 "proportional-hazards, additive-hazards, proportional-odds, "
                 "accelerated-failure-time and accelerated-life families "
-                "(this model is '{}').".format(self.kind)
+                "(this model is '{}'). Fit one of them, or use sf(x, Z), "
+                "which takes covariates that do not change.".format(self.kind)
             )
         name = self.distribution.name
         if self._is_accelerated_life() and canonical_name(
             self.distribution
         ) not in (self._TVC_SCALE_LIFE):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "An Accelerated Life model is evaluated along a changing "
                 "stress by cumulative exposure, S(t) = S_1(int_0^t du / "
                 "L(V(u))), which needs a life parameter that scales time "
@@ -456,7 +458,7 @@ class TVCEvaluationMixin:
         and Gamma rates, LogNormal's ``exp(mu)``) does the same with the rate
         :math:`1 / L(z)` and the distribution at unit life, Nelson's
         cumulative exposure; one whose life parameter is a location (Normal,
-        Gumbel, Logistic) raises ``NotImplementedError``. Either way a
+        Gumbel, Logistic) raises a ``ValueError``. Either way a
         single constant segment reduces exactly to ``Hf(x, Z)``.
 
         Along a
@@ -1862,7 +1864,7 @@ class TVCEvaluationMixin:
         about ``1e-10`` on ``H`` (see :meth:`Hf_tvc`). A constant path gives
         ``sf(x, Z)``. An accelerated life model follows cumulative exposure
         where its life parameter scales time, and raises
-        ``NotImplementedError`` where it is a location (see :meth:`Hf_tvc`).
+        a ``ValueError`` where it is a location (see :meth:`Hf_tvc`).
         :meth:`cb_tvc` bounds this survival and :meth:`mean_tvc` integrates
         it.
 
