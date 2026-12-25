@@ -49,6 +49,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._aliasing import covariate_columns
+from ._penalty_argument import penalty_from_df
 
 if TYPE_CHECKING:
     from .parametric_regression_model import ParametricRegressionModel
@@ -1729,7 +1730,7 @@ def _materialise_spec(
     return model_matrix.model_spec
 
 
-def _regression_times(
+def regression_times(
     df: pd.DataFrame,
     x_col: str | None,
     xl_col: str | None,
@@ -1767,6 +1768,7 @@ class DataFrameRegressionMixin:
     # Provided by the host fitter class this mixin is combined with.
     fit: Callable[..., ParametricRegressionModel]
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -1868,7 +1870,7 @@ class DataFrameRegressionMixin:
         df, x_col, xl_col, xr_col = exact_or_range_frame(
             df, x_col, xl_col, xr_col, c_col
         )
-        x = _regression_times(df, x_col, xl_col, xr_col)
+        x = regression_times(df, x_col, xl_col, xr_col)
         check_columns(df, c_col=c_col, n_col=n_col, tl_col=tl_col)
         check_columns(df, tr_col=tr_col)
         Z, feature_names, model_spec = design_matrix_from_df(

@@ -62,7 +62,7 @@ def test_likelihood_regression_is_near_spef_sieve_mle_and_higher():
     np.testing.assert_allclose(model.params, ref["coef"], atol=0.01)
 
     df = _df()
-    panel = pc._panel_data(df["time"], df["id"], df["count"], df[Z_COLS])
+    panel = pc.panel_data(df["time"], df["id"], df["count"], df[Z_COLS])
     parts = pc._likelihood_parts(panel)
 
     def profile(beta):

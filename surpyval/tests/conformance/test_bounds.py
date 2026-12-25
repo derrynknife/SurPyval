@@ -74,16 +74,30 @@ def test_joint_distribution_is_valid(case):
     # Each coordinate rises along the first five query points.
     X = case.x[:5]
     assert np.all(np.diff(X, axis=0) > 0)
-    cdf = np.asarray(model.cdf(X), float)
-    sf = np.asarray(model.sf(X), float)
+    cdf = np.asarray(model.cdf(X, **case.call_kwargs), float)
+    sf = np.asarray(model.sf(X, **case.call_kwargs), float)
     check_valid("cdf", cdf, (0.0, 1.0, 1))
     check_valid("sf", sf, (0.0, 1.0, -1))
     if hasattr(model, "pdf"):
         # (a non-parametric step estimate has no density)
         check_valid(
-            "pdf", np.asarray(model.pdf(case.x), float), (0.0, np.inf, 0)
+            "pdf",
+            np.asarray(model.pdf(case.x, **case.call_kwargs), float),
+            (0.0, np.inf, 0),
         )
-    F1 = np.asarray(model.margins[0].ff(X[:, 0]), float)
-    F2 = np.asarray(model.margins[1].ff(X[:, 1]), float)
-    assert np.all(cdf >= np.maximum(F1 + F2 - 1, 0) - 1e-10)
-    assert np.all(cdf <= np.minimum(F1, F2) + 1e-10)
+    # (the Frechet bounds, for as many series as the model has)
+    at = "Z" in case.call_kwargs
+    F = np.column_stack(
+        [
+            np.asarray(
+                # (a margin that is a regression: at its series' covariates)
+                m.ff(X[:, j], *([case.call_kwargs["Z"][j]] if at else [])),
+                float,
+            )
+            for j, m in enumerate(model.margins)
+        ]
+    )
+    assert np.all(
+        cdf >= np.maximum(F.sum(axis=1) - (F.shape[1] - 1), 0) - 1e-10
+    )
+    assert np.all(cdf <= F.min(axis=1) + 1e-10)

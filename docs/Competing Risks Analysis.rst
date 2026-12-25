@@ -479,7 +479,9 @@ the same as fitting each cause's distribution with them and combining the
 fits with ``ParametricCompetingRisks.from_fitted``, and the how-to page shows
 it. (Interval censoring does *not* factorise in this way, because the
 probability of a cause-:math:`k` failure inside an interval involves every
-cause's survival across the interval.)
+cause's survival across the interval. With such rows
+``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` fit
+every cause's parameters together.)
 
 Computing the model's quantities
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

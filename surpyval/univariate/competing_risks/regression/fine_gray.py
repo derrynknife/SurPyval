@@ -583,156 +583,41 @@ def _fit_cause(
     mean = (n @ Z) / n.sum()
     Z = Z - mean
     n_event = n[is_event]
-    # The rows of every stratum with events, each in time order, which the
-    # risk-set sums run over; and per stratum the rows, their counts and
-    # the events' sum of n * Z, the linear term of the log-likelihood.
-    rows = np.concatenate([part.rows for part in fitted])
-    Z_sorted = Z[rows]
-    nZ_events = [(n * is_event)[part.rows] @ Z[part.rows] for part in fitted]
-    # The optimiser minimises the negative log-likelihood less its value at
-    # beta = 0, sum d log(denom0): near the maximum its steps change the
-    # likelihood (5e4 at 1e4 rows) by less than its last digit. BFGS
-    # stopped there on "precision loss" in 10 of 450 fits at 3e3 rows
-    # before #517, and in 17 with plain cumulative sums; with this and the
-    # blocked sums of _cumsum, in 1.
-    denom0s = [_risk_set_sums(n[part.rows], part.sets) for part in fitted]
-    offset = float(
-        sum(
-            part.sets.d @ np.log(denom0)
-            for part, denom0 in zip(fitted, denom0s)
-        )
-    )
-
-    def partial_neg_ll(cols: npt.NDArray) -> tuple:
-        # The objective on the columns cols (_partial_likelihood)
-        return _partial_likelihood(n, fitted, denom0s, Z, nZ_events, cols)
-
-    # Coefficients the weighted partial likelihood does not depend on are
-    # aliased, as CoxPH's are (#476): fitted on the other columns, and
-    # reported as nan. (Within strata, a column constant in every stratum
-    # carries no information, and is aliased too.)
-    p = Z.shape[1]
-    every = np.arange(p)
-    neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(every)
-    aliased = aliased_columns(
-        sum(
-            _information_at_zero(Z[part.rows], n[part.rows], part.sets)
-            for part in fitted
+    found = _search_coefficients(
+        n,
+        fitted,
+        Z,
+        Z_raw,
+        [(n * is_event)[part.rows] @ Z[part.rows] for part in fitted],
+        float(n_event.sum()),
+        lambda cols: subdistribution_rows(
+            Z_raw[:, cols], x, is_event, is_competing, counts, strata, tl
         ),
-        Z.shape[0],
-        constant_columns(Z_raw),
-        float(n_event.sum()) * (n @ Z**2) / n.sum(),
-    )
-    kept = np.setdiff1d(every, aliased)
-    if aliased.size:
-        warn_aliased(
-            aliased,
-            "the partial likelihood does not depend on them (a constant "
-            "column"
-            + ("" if strata is None else ", or one constant within strata")
-            + ", or a linear combination of the others within the "
-            "risk sets, as the columns of every level of a factor are)",
-        )
-        neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(kept)
-
-    beta0 = np.zeros(kept.size)
-    gap: float | None = None
-    if kept.size:
-        # Newton-Raphson with step-halving, as cmprsk::crr and CoxPH: its
-        # steps are those of the covariates' own units, whatever they are,
-        # where BFGS's first step is 1 in each coefficient, which on a
-        # covariate of order 1e4 moved the linear predictor by 1e4 (#606).
-        # It gives up where the likelihood has no finite maximum, and BFGS
-        # takes over, as before.
-        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            score0, information0 = newton_derivatives(beta0)
-            res = newton_raphson(
-                lambda b: value_and_gradient(b)[0],
-                newton_derivatives,
-                beta0,
-                _NEWTON_TOL,
-                score0,
-                information0,
-            )
-        converged = res is not None and newton_converged(res)
-        if res is None:
-            res = minimize(value_and_gradient, beta0, jac=True, method="BFGS")
-        # The answer must be a verified maximum, polished if it is not
-        # (BFGS's absolute tolerance on the gradient is not scale free),
-        # each coefficient in its own covariate's units (#577).
-        floor = coefficient_floor(
-            kept.size, [(k, k) for k in range(kept.size)], Z_sorted[:, kept]
-        )
-        verdict = judge_search(
-            neg_ll,
-            res,
-            [(k, int(kept[k])) for k in range(kept.size)],
-            beta0,
-            float(n_event.sum()),
-            floor=floor,
-        )
-        res, derivatives = verdict.res, verdict.derivatives
-        # A covariate, or a combination of them, that separates the events
-        # of interest from the rest of their risk sets (a level with none
-        # of them) drives the coefficients to infinity; BFGS stops where
-        # the rise is below its tolerance and reports success (-12.9 on
-        # such data). Where the search gives cause, the data decide, as
-        # for CoxPH (#746).
-        runoff = _runoff_of_cause(
-            res,
-            verdict.maximum,
-            converged,
-            information0,
-            derivatives,
-            newton_derivatives,
-            Z_sorted[:, kept],
-            float(n_event.sum()),
-            floor,
-            (Z_raw, kept, cause)
-            + (x, is_event, is_competing, counts, strata, tl),
+        strata is not None,
+        refuse=lambda kept: refuse_if_separated(
+            subdistribution_rows(
+                Z_raw, x, is_event, is_competing, counts, strata, tl
+            ),
             (
                 FINE_GRAY_WAYS
                 if w is None and cluster is None
                 else FINE_GRAY_WAYS_ALONE
             ),
-        )
-        off = runoff[0]
-        runaway = [int(kept[k]) for k in off]
-        maximum, proportion = runoff[1], runoff[2]
+            kept=kept,
+            **_said(cause),
+        ),
         # The weights are fixed when the coefficients are fitted. Where none
         # is negative the partial likelihood is concave, and its maximum is
         # proven as CoxPH's is
-        concave = all(
+        prove=all(
             np.all(part.sets.G_t >= 0)
             and np.all(part.sets.competing_over_G >= 0)
             for part in fitted
-        )
-        if (
-            concave
-            and maximum != "no finite maximum"
-            and not (maximum in PASSED_CHECKS and estimates_only_active())
-        ):
-            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                score, info = newton_derivatives(res.x)
-                proven, score, info, gap = prove_partial_maximum(
-                    newton_derivatives,
-                    (res.x, score, info),
-                    Z_sorted[:, kept],
-                    ("breslow", 1.0),
-                    float(n_event.sum()),
-                )
-            if gap is not None:
-                maximum, derivatives = "verified", (info, score)
-                if not np.array_equal(proven, res.x):
-                    res.x, res.fun = proven, float(neg_ll(proven))
-    else:
-        # Every coefficient aliased: nothing to fit.
-        res = OptimizeResult(
-            x=beta0, fun=float(neg_ll(beta0)), success=True, nit=0
-        )
-        derivatives, runaway = None, []
-        maximum, gap = "verified", 0.0
-        off, proportion = np.zeros(0, dtype=int), None
+        ),
+    )
+    res, kept, aliased, derivatives, runaway, off = found[:6]
+    proportion, maximum, neg_ll, offset, gap = found[6:]
+    p = Z.shape[1]
     # The negative log-likelihood itself.
     res.fun = float(res.fun) + offset
     beta = res.x
@@ -855,6 +740,206 @@ def _fit_cause(
     if cluster is not None:
         out["n_clusters"] = int(cluster.max()) + 1
     return out
+
+
+class _Search(NamedTuple):
+    """What :func:`_search_coefficients` finds."""
+
+    res: Any
+    #: The columns fitted, and those the likelihood does not depend on.
+    kept: npt.NDArray
+    aliased: npt.NDArray
+    #: The verdict's derivatives (``None`` with nothing to fit).
+    derivatives: Any
+    #: The coefficients running off: their columns, their positions among
+    #: ``kept`` and their proportion.
+    runaway: list
+    off: npt.NDArray
+    proportion: "npt.NDArray | None"
+    maximum: str
+    #: The objective, and its value at 0 (which it is taken less of).
+    neg_ll: Any
+    offset: float
+    #: How far below the highest the fit can be, where that was proven.
+    gap: float | None
+
+
+def _search_coefficients(
+    n: npt.NDArray,
+    fitted: list,
+    Z: npt.NDArray,
+    Z_raw: npt.NDArray,
+    nZ_events: list,
+    n_events: float,
+    runoff_rows: Callable[[npt.NDArray], tuple],
+    stratified: bool = False,
+    refuse: Callable[[npt.NDArray], None] | None = None,
+    prove: bool = False,
+) -> _Search:
+    """The maximum of the weighted partial likelihood of the risk sets
+    ``fitted`` (each stratum's with events) over the coefficients of the
+    centred covariates ``Z`` (``Z_raw`` as given; a row per row, of count
+    ``n``), with ``nZ_events`` each stratum's events' sum of ``n Z``,
+    ``n_events`` the events, and ``runoff_rows(columns)`` the rows
+    :func:`_runoff_of_cause` reads for those columns, which ``refuse``, where
+    given, raises on if they prove that the coefficients of the columns run
+    off. ``prove`` asks for the proof of the maximum too.
+
+    The fit of one cause (:func:`_fit_cause`) and the proportional means
+    model of events that repeat (``repeated_events``) differ in what
+    their events are, and share this search."""
+    # The rows of every stratum with events, each in time order, which the
+    # risk-set sums run over; and per stratum the rows, their counts and
+    # the events' sum of n * Z, the linear term of the log-likelihood.
+    rows = np.concatenate([part.rows for part in fitted])
+    Z_sorted = Z[rows]
+    # The optimiser minimises the negative log-likelihood less its value at
+    # beta = 0, sum d log(denom0): near the maximum its steps change the
+    # likelihood (5e4 at 1e4 rows) by less than its last digit. BFGS
+    # stopped there on "precision loss" in 10 of 450 fits at 3e3 rows
+    # before #517, and in 17 with plain cumulative sums; with this and the
+    # blocked sums of _cumsum, in 1.
+    denom0s = [_risk_set_sums(n[part.rows], part.sets) for part in fitted]
+    offset = float(
+        sum(
+            part.sets.d @ np.log(denom0)
+            for part, denom0 in zip(fitted, denom0s)
+        )
+    )
+
+    def partial_neg_ll(cols: npt.NDArray) -> tuple:
+        # The objective on the columns cols (_partial_likelihood)
+        return _partial_likelihood(n, fitted, denom0s, Z, nZ_events, cols)
+
+    # Coefficients the weighted partial likelihood does not depend on are
+    # aliased, as CoxPH's are (#476): fitted on the other columns, and
+    # reported as nan. (Within strata, a column constant in every stratum
+    # carries no information, and is aliased too.)
+    p = Z.shape[1]
+    every = np.arange(p)
+    neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(every)
+    aliased = aliased_columns(
+        sum(
+            _information_at_zero(Z[part.rows], n[part.rows], part.sets)
+            for part in fitted
+        ),
+        Z.shape[0],
+        constant_columns(Z_raw),
+        n_events * (n @ Z**2) / n.sum(),
+    )
+    kept = np.setdiff1d(every, aliased)
+    if aliased.size:
+        warn_aliased(
+            aliased,
+            "the partial likelihood does not depend on them (a constant "
+            "column"
+            + ("" if not stratified else ", or one constant within strata")
+            + ", or a linear combination of the others within the "
+            "risk sets, as the columns of every level of a factor are)",
+        )
+        neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(kept)
+
+    beta0 = np.zeros(kept.size)
+    gap: float | None = None
+    if kept.size:
+        # Newton-Raphson with step-halving, as cmprsk::crr and CoxPH: its
+        # steps are those of the covariates' own units, whatever they are,
+        # where BFGS's first step is 1 in each coefficient, which on a
+        # covariate of order 1e4 moved the linear predictor by 1e4 (#606).
+        # It gives up where the likelihood has no finite maximum, and BFGS
+        # takes over, as before.
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            score0, information0 = newton_derivatives(beta0)
+            res = newton_raphson(
+                lambda b: value_and_gradient(b)[0],
+                newton_derivatives,
+                beta0,
+                _NEWTON_TOL,
+                score0,
+                information0,
+            )
+        converged = res is not None and newton_converged(res)
+        if res is None:
+            res = minimize(value_and_gradient, beta0, jac=True, method="BFGS")
+        # The answer must be a verified maximum, polished if it is not
+        # (BFGS's absolute tolerance on the gradient is not scale free),
+        # each coefficient in its own covariate's units (#577).
+        floor = coefficient_floor(
+            kept.size, [(k, k) for k in range(kept.size)], Z_sorted[:, kept]
+        )
+        verdict = judge_search(
+            neg_ll,
+            res,
+            [(k, int(kept[k])) for k in range(kept.size)],
+            beta0,
+            n_events,
+            floor=floor,
+        )
+        res, derivatives = verdict.res, verdict.derivatives
+        # A covariate, or a combination of them, that separates the events
+        # of interest from the rest of their risk sets (a level with none
+        # of them) drives the coefficients to infinity; BFGS stops where
+        # the rise is below its tolerance and reports success (-12.9 on
+        # such data). Where the search gives cause, the data decide, as
+        # for CoxPH (#746).
+        runoff = _runoff_of_cause(
+            res,
+            verdict.maximum,
+            converged,
+            information0,
+            derivatives,
+            newton_derivatives,
+            Z_sorted[:, kept],
+            n_events,
+            floor,
+            runoff_rows(kept),
+            None if refuse is None else lambda: refuse(kept),
+        )
+        off = runoff[0]
+        runaway = [int(kept[k]) for k in off]
+        maximum, proportion = runoff[1], runoff[2]
+        # The weights, all positive, are fixed when the coefficients are
+        # fitted, so the partial likelihood is concave, and its maximum is
+        # proven as CoxPH's is
+        if (
+            prove
+            and maximum != "no finite maximum"
+            and not (maximum in PASSED_CHECKS and estimates_only_active())
+        ):
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                score, info = newton_derivatives(res.x)
+                proven, score, info, gap = prove_partial_maximum(
+                    newton_derivatives,
+                    (res.x, score, info),
+                    Z_sorted[:, kept],
+                    ("breslow", 1.0),
+                    n_events,
+                )
+            if gap is not None:
+                maximum, derivatives = "verified", (info, score)
+                if not np.array_equal(proven, res.x):
+                    res.x, res.fun = proven, float(neg_ll(proven))
+    else:
+        # Every coefficient aliased: nothing to fit.
+        res = OptimizeResult(
+            x=beta0, fun=float(neg_ll(beta0)), success=True, nit=0
+        )
+        derivatives, runaway = None, []
+        maximum, gap = "verified", 0.0
+        off, proportion = np.zeros(0, dtype=int), None
+    return _Search(
+        res,
+        kept,
+        aliased,
+        derivatives,
+        runaway,
+        off,
+        proportion,
+        maximum,
+        neg_ll,
+        offset,
+        gap,
+    )
 
 
 def _strata_parts(
@@ -1699,8 +1784,8 @@ def _runoff_of_cause(
     Z_sorted: npt.NDArray,
     n_events: float,
     floor: npt.NDArray,
-    data: tuple,
-    ways: str = FINE_GRAY_WAYS,
+    rows: tuple,
+    refuse: Callable[[], None] | None = None,
 ) -> tuple[npt.NDArray, str, npt.NDArray | None]:
     """The positions of the coefficients that run off, the fit's
     ``maximum`` and, where they run off together and none alone, their
@@ -1729,11 +1814,11 @@ def _runoff_of_cause(
     data do not have is a search that stopped short: the answer is then
     verified or not afresh, with the derivatives, ``n_events`` and
     ``floor`` the judge uses. A run-off proven in exact arithmetic is
-    refused (``cox_separation.refuse_if_separated``). ``data`` are the
-    covariates as given, the columns fitted, the cause and the rows ``(x,
-    is_event, is_competing, n, strata, tl)`` (``strata`` an integer code
-    per row, or ``None``: the risk sets do not cross strata; ``tl`` the entry
-    times, or ``None``: a row is in no risk set before its entry)."""
+    refused (``refuse()``, ``cox_separation.refuse_if_separated``). ``rows``
+    are those of :func:`subdistribution_rows`, of the columns fitted
+    (``strata`` an integer code per row, or ``None``: the risk sets do not
+    cross strata; ``tl`` the entry times: a row is in no risk set before its
+    entry)."""
     with np.errstate(over="ignore", invalid="ignore"):
         eta = Z_sorted @ np.atleast_1d(res.x)
         info = (
@@ -1750,11 +1835,10 @@ def _runoff_of_cause(
     none = np.zeros(0, dtype=int)
     if not suspect:
         return none, maximum, None
-    Z, kept, cause = data[:3]
-    rows = subdistribution_rows(Z, *data[3:])
-    refuse_if_separated(rows, ways, kept=kept, **_said(cause))
-    x, _, c, n, tl, strata = rows
-    found = runoff_direction(x, Z[:, kept], c, n, tl, strata, "breslow")
+    if refuse is not None:
+        refuse()
+    x, Z, c, n, tl, strata = rows
+    found = runoff_direction(x, Z, c, n, tl, strata, "breslow")
     if found is not None:
         direction, alone = found
         off = np.flatnonzero(direction)

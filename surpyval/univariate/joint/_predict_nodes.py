@@ -79,6 +79,7 @@ from surpyval.utils.warnings import caller_stacklevel
 
 from ._likelihood import (
     GH_PREDICT,
+    SHAPES,
     JointArrays,
     Model,
     _path_params,
@@ -168,13 +169,17 @@ PIECES = 32
 EARLY = 10.0
 MOST_HALVES = 80
 #: The shape of a hazard up to which that rule does for the hazard's own rise
-#: with age (within 3e-6); the most that the log of one with a larger shape
-#: rises by it over a piece (within 1e-6); and the cumulative hazard past
-#: which nothing is left of an item, or, below 0, the log of one that has done
-#: nothing to it yet.
-LARGE_SHAPE = 4.0
+#: with age (within 1e-5); the most that the log of one with a larger shape
+#: rises by it over a piece (within 1e-6); the cumulative hazard past which
+#: nothing is left of an item; and how far below 0 the log of one is that has
+#: done nothing to it yet (1e-7 of what follows), and that has done so little
+#: that the rule for the hazard alone does, where that needs no split
+#: (:data:`~._likelihood.SHAPES`).
+LARGE_SHAPE = 5.0
 SHAPE_RISE = 4.0
 NO_MORE = 45.0
+NOTHING_YET = 16.0
+LITTLE_YET = 4.0
 #: The log of a cumulative hazard past which the survival is nothing: how
 #: steeply it came there is of no matter.
 GONE = 4.0
@@ -430,6 +435,29 @@ def fails_in_pieces(
     return np.stack([np.pad(r, (0, most - len(r)), "edge") for r in rows])
 
 
+def all_in_pieces(
+    theta: dict,
+    whole: Model,
+    model: Model,
+    arrays: JointArrays,
+    nodes: tuple,
+    u: float,
+    x: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`fails_in_pieces` for ages ``x`` that share their ``nodes``: one
+    row of ages for them all, those of the last of ``x`` with every ``x``
+    among them, and how many of its pieces come before each."""
+    last = np.array([np.argmax(x)])
+    own = tuple(each[last] for each in nodes)
+    row = fails_in_pieces(
+        theta, whole, model, arrays.take(last), own, u, x[last]
+    )[0]
+    # (past its last age every path has failed)
+    x = np.minimum(x, row[-1])
+    row = np.union1d(row, x)
+    return row, np.searchsorted(row, x)
+
+
 def _by_shape(
     shape: float,
     p: npt.NDArray,
@@ -444,7 +472,7 @@ def _by_shape(
     (or ``u``). They all come in the last ``1 / shape`` or so of that,
     wherever in ``(u, x]`` it is. ``p``: the paths' shares; ``hazard(t)``:
     their cumulative hazards from ``u`` to the ages ``t``."""
-    counts = p > 1e-12
+    counts = p > 1e-9
 
     def least(t: npt.NDArray) -> npt.NDArray:
         H = np.nan_to_num(hazard(t), nan=np.inf)
@@ -465,7 +493,8 @@ def _by_shape(
     H = np.where(counts, np.nan_to_num(hazard(none), nan=np.inf), 1.0)
     # (a double's largest is e^710)
     most = np.log(np.clip(np.max(H), 1.0, 1e300))
-    count = int(np.ceil((NO_MORE + most) / SHAPE_RISE))
+    yet = LITTLE_YET if shape <= SHAPES[0][0] else NOTHING_YET
+    count = int(np.ceil((yet + most) / SHAPE_RISE))
     down = np.exp(-SHAPE_RISE / shape * np.arange(count + 1))
     return np.maximum(none[:, None] * down, u)
 

@@ -46,6 +46,10 @@ FACTORIES = {
         lambda: sp.Equivalence(sp.Weibull),
         "WeibullEquivalence",
     ),
+    "surpyval.ServiceAgeing": (
+        lambda: sp.ServiceAgeing(sp.Weibull),
+        "WeibullServiceAgeing",
+    ),
     "surpyval.ZeroInflated": (
         lambda: sp.ZeroInflated(sp.Weibull),
         "WeibullZeroInflated",

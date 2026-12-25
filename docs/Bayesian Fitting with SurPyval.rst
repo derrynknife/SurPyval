@@ -1358,6 +1358,7 @@ belief lies near each end?
     model.next_failure_sf(10.0)       # each pump: no failure in 10 weeks
     model.count(20.0)                 # failures in the next 20 weeks
     model.count([5.0, 10.0, 20.0])    # in the next 5, 10 and 20 weeks
+    model.mcf([20.0, 60.0])           # expected failures of a new pump
 
 The repair efficiency's maximum-likelihood estimate is 1, on the end of
 its range; the posterior's median is 0.97, its 95% credible interval
@@ -1372,10 +1373,25 @@ failure), with the uncertainty in the parameters averaged in;
 ``next_failure_cri`` its credible interval and ``next_failure_qf`` its
 quantiles. ``count`` is the predictive distribution of the number of
 failures over the three pumps in the next 20 weeks (mean 5.6, 90%
-between 4 and 8), simulated from 400 posterior draws with a fixed seed;
-its ``mean_se`` is the Monte Carlo error of the mean, from the spread of
-the draws' own means (the futures simulated under one draw share its
-parameters, so they are not independent).
+between 4 and 8), from 10,000 simulated futures with a fixed seed, each
+under a posterior draw of its own; its ``mean_se`` is the Monte Carlo error of
+the mean. (``draws=400`` simulates 25 futures under each of 400 draws, which is
+quicker. They share the draw's parameters, so they are not independent, and
+the error is larger.)
+
+``mcf`` is the expected number of failures of a new pump, averaged over the
+posterior. It is calculated, not simulated: at a few hundred parameter sets
+(:doc:`Recurrent Event Analysis` says how), a smooth surface is put through
+those, and the surface is averaged over the whole posterior. Parameter sets the
+surface has not seen check it, until the average is within about 0.1%.
+
+Where the posterior gives any weight to repairs under which infinitely many
+failures fit in a finite time (a Kijima II ``q`` above 1 with a wear-out life),
+the expected number is infinite, and ``mcf`` gives ``inf`` with a warning.
+``count`` is still the thing to use: its probabilities and limits are finite,
+``infinite`` is the chance of infinitely many failures, and ``finite_mean`` the
+mean without them. A prior that rules such repairs out
+(``priors={"q": sp.prior.uniform(0, 1)}``) makes the expected number finite.
 
 **Why the life's prior matters.** With an Exponential life (a Weibull
 ``beta`` of 1) the age a repair leaves makes no difference, so every
@@ -1417,6 +1433,34 @@ perfect repair from 0.70735 to 0.70736. With more parameters (a three-parameter 
 the fit is the Laplace approximation, with its checks; fix one
 (``prior.fixed``) to keep the grid.
 
+**Do the times between failures grow or shrink?** That is the question the G1
+renewal process asks (``GeneralizedOneRenewal``): each time between failures is
+``1 + q`` times the one before, so ``q = 0`` is a renewal process, a ``q`` below
+0 a system that gets worse at every repair, and one above 0 a system that gets
+better. On the same pumps:
+
+.. code-block:: python
+
+    from surpyval.recurrent import GeneralizedOneRenewal
+
+    model = GeneralizedOneRenewal.fit_bayes(x, i, c=c)
+    model.param_cri("q")              # 0.30 to 0.81
+    print(model.summary())            # that q < 0: 0.00017
+
+Each time between failures is 1.3 to 1.8 times the one before (95%), and the
+probability that they shrink is 0.0002. Neither end of the range of ``q`` is a
+kind of repair, so ``repair_mass`` gives only the probability that ``q`` is near
+0, and the summary adds that it is below. Given no prior, ``q`` is uniform from
+-0.5 to 1 (each time half the one before, to each twice it), and the fit warns
+where the posterior lies against either end.
+
+With a ``q`` below 0, infinitely many failures fit in a finite time. So the
+expected number is infinite, and ``mcf`` gives ``inf``, for almost every fit
+whose prior allows it, this one included. ``count`` says how much that matters
+(here not at all: ``infinite`` is 0, and ``finite_mean`` is 4.25 failures of a
+new pump in 60 weeks), and a prior of ``sp.prior.uniform(0, 1)`` gives a finite
+``mcf`` (4.26).
+
 ``model.loo()`` and ``model.waic()`` take one system as the unit, and
 ``model.diagnose()`` checks the number of failures, the most on one
 system and the shortest gap between failures against replicates.
@@ -1435,7 +1479,10 @@ perfect repair (in a reduced run of 40 repetitions a scenario, the
 repair parameter's 90% intervals held the truth in 0.95 and 0.90 of them
 with truths piled against perfect repair for Kijima I and ARA, 0.875 for
 Kijima II and 0.95 for ARI, every parameter inside the rule; the full
-study, 300 a scenario, runs with the calibration studies).
+study, 300 a scenario, runs with the calibration studies). G1 is checked
+against a brute-force integration of its own, and by the same calibration:
+in the full study its 90% intervals held the truth in 0.90 (``q``), 0.91
+(``alpha``) and 0.91 (``beta``) of 300 repetitions.
 
 Degradation processes: Wiener and gamma
 ---------------------------------------
@@ -1814,7 +1861,8 @@ what to use.
    * - ``ProportionalIntensityNHPP``, ``ProportionalIntensityHPP``,
        ``CauseSpecificNHPP``
      - The grid or Laplace, by the shared rule.
-   * - ``GeneralizedRenewal``, ``ARA``, ``ARI``
+   * - ``GeneralizedRenewal``, ``GeneralizedOneRenewal``, ``ARA``,
+       ``ARI``
      - The grid or Laplace, by the shared rule.
    * - ``WienerProcess``, ``GammaProcess``
      - Closed form, the grid or Laplace.
@@ -1834,9 +1882,12 @@ what to use.
    * - ``CoxFrailty``, ``CoxMixedEffects``
      - Refuse, naming ``WeibullFrailty.fit_bayes``.
    * - ``AndersenGill``, ``PrenticeWilliamsPeterson``,
-       ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``
+       ``WeiLinWeissfeld``, ``RecurrentCoxFrailty``, ``GhoshLin``,
+       ``CauseSpecificAndersenGill``
      - Refuse, naming ``ProportionalIntensityNHPP.fit_bayes`` and
        ``CauseSpecificNHPP.fit_bayes``.
+   * - ``CauseSpecificFrailty``
+     - Refuses, naming ``CauseSpecificNHPP.fit_bayes``, without the frailty.
    * - ``CompetingRisksProportionalHazards``, ``FineGray``
      - Refuse, naming ``ParametricCompetingRisksRegression.fit_bayes``.
    * - ``MultiStateProportionalHazards``
@@ -1847,10 +1898,23 @@ what to use.
      - Refuse (margins fitted first and held, a two-stage
        pseudo-likelihood), naming ``fit`` and each margin's own
        ``fit_bayes``.
+   * - ``CopulaRegression``
+     - Refuses (no Bayesian target is written for its joint likelihood),
+       naming ``fit`` and its bounds, and each margin's own ``fit_bayes``.
    * - The joint models (``WeibullJointPH``, ``WeibullJointAFT``,
        ``JointFrailty``)
      - Refuse (random effects integrated for every unit), naming
        ``fit``.
+   * - ``CompetingRisksFrailty``
+     - Refuses, naming ``WeibullFrailty.fit_bayes`` on the failures of any
+       cause and ``ParametricCompetingRisksRegression.fit_bayes`` without
+       the frailty.
+   * - ``DiscreteTimeCompetingRisks``
+     - Refuses, naming ``ParametricCompetingRisksRegression.fit_bayes`` on
+       the counts as times.
+   * - ``DiscreteTimeMultiState``
+     - Refuses, naming ``ParametricMultiStateRegression.fit_bayes`` on the
+       counts as times.
    * - ``DiscreteTimeRegression``
      - Refuses, naming ``WeibullPH.fit_bayes`` on the periods as
        interval-censored times.
@@ -1864,8 +1928,7 @@ what to use.
        the panel-count models, ``LandmarkCox``, ``RelativeSurvival``
      - Refuse (no likelihood of a fixed set of parameters), each naming
        a parametric fit with a ``fit_bayes``, or ``fit``.
-   * - ``CauseSpecificProportionalIntensity``,
-       ``GeneralizedOneRenewal``, ``JelinskiMoranda``,
+   * - ``CauseSpecificProportionalIntensity``, ``JelinskiMoranda``,
        ``LittlewoodVerrall``, ``BinomialRegression``, ``ExcessHazard``,
        ``Dabrowska``, the discrete growth models and the equivalence
        fits

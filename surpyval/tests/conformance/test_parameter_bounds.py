@@ -38,6 +38,7 @@ JOINT = {
     "Binomial": "n is a whole number",
     "MixtureModel": "the weights sum to 1",
     "RoystonParmar": "the spline does not fall",
+    "SplineNHPP": "the spline does not fall",
 }
 
 
