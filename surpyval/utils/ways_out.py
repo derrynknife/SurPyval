@@ -428,6 +428,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         "cif_cb(x, Z)", "1 / iif_cb(x, Z)", "mcf_cb"
     ),
     "SharedFrailtyModel": _recurrent("mcf_cb(x)"),
+    "NestedFrailtyModel": _recurrent("mcf_cb(x)"),
     "RenewalModel": {
         **{
             name: (

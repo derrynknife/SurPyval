@@ -1323,6 +1323,7 @@ FAMILY = {
     "GhoshLinModel": "recurrent",
     "JointFrailtyModel": "recurrent",
     "LittlewoodVerrallModel": "recurrent",
+    "NestedFrailtyModel": "recurrent",
     "NonParametricCounting": "recurrent",
     "PanelCountMCF": "recurrent",
     "PanelCountRegression": "recurrent",

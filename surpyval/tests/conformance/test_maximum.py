@@ -1078,6 +1078,47 @@ def _search_recurrent_cox_frailty(model, data):
     return [Search(fun, u, float(model.n_events), jac=jac, hess=hess)]
 
 
+def _search_nested_frailty(model, data):
+    """As :func:`_search_shared_frailty`, with the logs of the two
+    variances (of the one above 0, where the other is on its boundary)."""
+    from surpyval.recurrent._bounded import unconstraining_maps
+
+    lik = model._lik
+    k = len(model.dist.parameter_names)
+    estimated = model._estimated()
+    p_hat = model._p()
+    free = [j for j in (k, k + 1) if estimated[j]]
+    if not free:
+        return None
+    units = (
+        np.asarray(model.dist._search_units(model.data), dtype=float)
+        if hasattr(model.dist, "_search_units")
+        else np.ones(k)
+    )
+    to_natural, to_search = unconstraining_maps(list(model.dist.bounds))
+    kept = np.flatnonzero(estimated[k + 2 :])
+    first = k + len(free)
+
+    def natural(u):
+        base = to_natural(u[:k] * units)
+        pair = [0.0 * u[0]] * 2
+        for at, j in enumerate(free):
+            pair[j - k] = anp.exp(u[k + at])
+        coefs = [0.0 * u[0]] * model.n_covariates
+        for at, j in enumerate(kept):
+            coefs[j] = u[first + at]
+        return anp.array([base[j] for j in range(k)] + pair + coefs)
+
+    u = np.r_[
+        to_search(p_hat[:k]) / units,
+        np.log(p_hat[free]),
+        p_hat[k + 2 :][kept],
+    ]
+    search = Search(lambda u: lik(natural(u)), u, model._n_obs)
+    coefs = [(first + at, int(j)) for at, j in enumerate(kept)]
+    return [search.in_covariate_units(coefs, lik.Z)]
+
+
 def _search_panel_multistate(model, data):
     """The panel likelihood (the forward recursion over each unit's
     visits) in the space the fit searches: log intensities in units of
@@ -1849,6 +1890,7 @@ SEARCHES: dict[str, Callable] = {
     "ParametricMultiState": _search_parametric_multistate,
     "JointFrailtyModel": _search_joint_frailty,
     "SharedFrailtyModel": _search_shared_frailty,
+    "NestedFrailtyModel": _search_nested_frailty,
     "ParametricMultiStateRegression": (
         _search_parametric_multistate_regression
     ),

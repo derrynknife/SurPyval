@@ -607,6 +607,10 @@ with its own ``schema``.
      - ``"model": "GhoshLinModel"``
      - ``beta``, ``center``, ``x``, ``mcf0``, ``covariance``, ``maximum``, ``n_units``, ``n_events``, ``n_terminal``, ``origin``, ``last``
      - ``feature_names``
+   * - ``NestedFrailtyModel``
+     - ``"model": "NestedFrailtyModel"``
+     - ``baseline``, ``family``, ``how``, ``params``, ``n_covariates``, ``regression``, ``held``, ``covariance``, ``cluster_ids``, ``item_ids``, ``item_cluster``, ``item_events``, ``item_exposure``, ``maximum``
+     - ``feature_names``
    * - ``JointFrailtyModel``
      - ``"model": "JointFrailtyModel"``
      - ``family``, ``time_scale``, ``params``, ``n_covariates``, ``held``, ``covariance``, ``frailty_ids``, ``frailty_values``, ``maximum``

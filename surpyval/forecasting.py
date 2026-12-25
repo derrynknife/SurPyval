@@ -440,17 +440,7 @@ def forecast(
     (array([15.833]), array([9.]), array([24.]))
     """
     check_alpha_ci(alpha_ci)
-    if horizon is None:
-        raise ValueError(
-            "horizon is required: the time ahead to forecast over, or "
-            "several increasing times ahead"
-        )
-    h = _finite(horizon, "horizon").reshape(-1)
-    if h.size == 0 or np.any(h <= 0) or np.any(np.diff(h) <= 0):
-        raise ValueError(
-            "horizon must be positive times ahead, increasing; got "
-            "{}".format(h.tolist())
-        )
+    h = _horizons(horizon)
     kind = _recurrent_kind(model)
     # random_state is ignored where the forecast is exact (#666): a loop
     # over model types passes it to every one.
@@ -460,7 +450,7 @@ def forecast(
             "model's forecast; this model's forecast is exact, so there is "
             "nothing to simulate"
         )
-    if kind != "frailty" and cluster is not None:
+    if kind not in ("frailty", "nested") and cluster is not None:
         raise ValueError(
             "cluster names the units that share a frailty, for a "
             "shared-frailty model's forecast (a fit with frailty=...); "
@@ -470,6 +460,10 @@ def forecast(
         return _renewal_forecast(
             model, age, h, Z, n, limit, alpha_ci, items, random_state
         )
+    if kind == "nested":
+        if n is not None:
+            raise ValueError(_NO_N.format("a nested-frailty"))
+        return _nested_forecast(model, age, h, Z, limit, alpha_ci, cluster)
     if kind == "frailty":
         return _frailty_forecast(model, age, h, Z, n, limit, alpha_ci, cluster)
     if kind == "intensity":
@@ -541,6 +535,22 @@ def _finite(values: Any, name: str) -> npt.NDArray:
     return arr
 
 
+def _horizons(horizon: Any) -> npt.NDArray:
+    """The horizons as positive, increasing times ahead."""
+    if horizon is None:
+        raise ValueError(
+            "horizon is required: the time ahead to forecast over, or "
+            "several increasing times ahead"
+        )
+    h = _finite(horizon, "horizon").reshape(-1)
+    if h.size == 0 or np.any(h <= 0) or np.any(np.diff(h) <= 0):
+        raise ValueError(
+            "horizon must be positive times ahead, increasing; got "
+            "{}".format(h.tolist())
+        )
+    return h
+
+
 def _ages(age: Any) -> npt.NDArray:
     """The ages as a 1-D array: finite and at least 0, for every model
     type (the renewal models refused a negative age; the others read it
@@ -590,6 +600,7 @@ def _recurrent_kind(model: Any) -> str | None:
         CauseSpecificProportionalIntensity,
         cause_specific_frailty,
     )
+    from surpyval.recurrent.nested_frailty import NestedFrailtyModel
     from surpyval.recurrent.parametric.parametric_recurrence import (
         ParametricRecurrenceModel,
     )
@@ -599,6 +610,8 @@ def _recurrent_kind(model: Any) -> str | None:
     from surpyval.recurrent.renewal.renewal_model import RenewalModel
     from surpyval.recurrent.shared_frailty import SharedFrailtyModel
 
+    if isinstance(model, NestedFrailtyModel):
+        return "nested"
     if isinstance(
         model,
         (
@@ -731,6 +744,13 @@ def _intensity_forecast(
     )
 
 
+#: Why a frailty forecast takes no counts of units.
+_NO_N = (
+    "n is not taken for {} model: units that share a frailty are named by "
+    "cluster, and each other unit has its own, so give one age per unit"
+)
+
+
 def _convolved(a: npt.NDArray, b: npt.NDArray) -> npt.NDArray:
     """The distribution of the sum of two counts with probabilities ``a``
     and ``b`` on ``0 .. len - 1``, on the same range (exact there: a sum
@@ -801,42 +821,19 @@ def _frailty_count_summary(
     return mean, variance, min(ends[0], size), min(ends[1], size)
 
 
-def _frailty_forecast(
+def _frailty_units(
     model: Any,
     age: Any,
     h: npt.NDArray,
     Z: Any,
-    n: Any,
     limit: Any,
-    alpha_ci: float,
     cluster: Any,
-) -> Forecast:
-    """:func:`forecast` for a Poisson process with a shared frailty:
-    every failure counted, the clusters' counts mixed over what is known
-    of their frailties."""
-    from surpyval.recurrent.shared_frailty import (
-        frailty_moments,
-        mixed_poisson_log_moment,
-    )
-
-    if callable(getattr(model, "_superposed", None)):
-        # A frailty shared by several event types: events of every type
-        model = model._superposed()
-    if n is not None:
-        raise ValueError(
-            "n is not taken for a shared-frailty model: units that share "
-            "a frailty are named by cluster, and each other unit has its "
-            "own, so give one age per unit"
-        )
-    fitted = {}
-    if model.cluster_ids is not None:
-        fitted = {
-            label: (float(e), float(a))
-            for label, e, a in zip(
-                model.cluster_ids, model.cluster_events, model.cluster_exposure
-            )
-        }
-    units = None
+) -> tuple:
+    """What a forecast with a frailty reads of its units: their ids (``None``
+    for new ones), each one's cluster, the fitted item each is (``None`` for
+    new ones), and their cumulative intensities at frailty 1 to each horizon
+    and over each period."""
+    units = items = None
     if age is None:
         data = event_data(model)
         if data is None or getattr(data, "window_map", None) is not None:
@@ -855,6 +852,7 @@ def _frailty_forecast(
         age_arr = np.asarray(age_arr, dtype=float)
         units = np.asarray(data.ids)
         labels = [model._item_cluster[item] for item in plain_ids(data.ids)]
+        items = plain_ids(data.ids)
         if model.regression:
             Z = np.asarray(data.Z, dtype=float)[first]
     else:
@@ -893,6 +891,44 @@ def _frailty_forecast(
         end = np.asarray(model.cif(age_arr + span, **kwargs), dtype=float)
         at_one[:, j] = np.where(span > 0, end - start, 0.0)
     period_one = np.diff(np.column_stack([np.zeros(k), at_one]), axis=1)
+    return units, labels, items, at_one, period_one
+
+
+def _frailty_forecast(
+    model: Any,
+    age: Any,
+    h: npt.NDArray,
+    Z: Any,
+    n: Any,
+    limit: Any,
+    alpha_ci: float,
+    cluster: Any,
+) -> Forecast:
+    """:func:`forecast` for a Poisson process with a shared frailty:
+    every failure counted, the clusters' counts mixed over what is known
+    of their frailties."""
+    from surpyval.recurrent.shared_frailty import (
+        frailty_moments,
+        mixed_poisson_log_moment,
+    )
+
+    if callable(getattr(model, "_superposed", None)):
+        # A frailty shared by several event types: events of every type
+        model = model._superposed()
+    if n is not None:
+        raise ValueError(_NO_N.format("a shared-frailty"))
+    fitted = {}
+    if model.cluster_ids is not None:
+        fitted = {
+            label: (float(e), float(a))
+            for label, e, a in zip(
+                model.cluster_ids, model.cluster_events, model.cluster_exposure
+            )
+        }
+    units, labels, _, at_one, period_one = _frailty_units(
+        model, age, h, Z, limit, cluster
+    )
+    k = len(labels)
     # The clusters: what is known of each one's frailty
     names = list(dict.fromkeys(labels))
     position = {label: g for g, label in enumerate(names)}
@@ -939,6 +975,182 @@ def _frailty_forecast(
         period_upper=np.array([c[3] for c in per]),
         alpha_ci=float(alpha_ci),
         per_unit=at_one * m1[of_unit][:, None],
+        units=units,
+    )
+
+
+def _nested_count_summary(
+    clusters: list,
+    level: tuple[float, float],
+) -> tuple[float, float, float, float]:
+    """The mean, variance and equal-tailed interval of a count that is a sum
+    over ``clusters``, independent of each other: for each, the values of its
+    frailty ``v`` and their probabilities, and its units' ``(shape, scale)``
+    given ``v`` (a row per unit, a column per value), the count of one being
+    Poisson with a gamma mean of that shape and scale (or, with an infinite
+    shape, Poisson with the mean ``scale``).
+
+    The distribution comes from its generating function on the unit circle,
+    where the sum over units is a product and the frailty a mean: exact but
+    for rounding once the circle has more points than the count can reach."""
+    mean = variance = 0.0
+    for p, shape, scale in clusters:
+        gamma = np.isfinite(shape)
+        each = np.where(gamma, np.where(gamma, shape, 0.0) * scale, scale)
+        given = each.sum(axis=0)
+        spread = np.where(gamma, each * scale, 0.0).sum(axis=0)
+        m = float(p @ given)
+        mean += m
+        variance += float(p @ (given + spread + (given - m) ** 2))
+    if not (np.isfinite(mean) and np.isfinite(variance)):
+        return mean, variance, np.nan, np.nan
+    if mean == 0:
+        return 0.0, 0.0, 0.0, 0.0
+    size = 64
+    while size < mean + 12.0 * np.sqrt(variance) + 30:
+        size *= 2
+    before = None
+    while True:
+        # (half the circle: the other half is its mirror image)
+        total = np.zeros(size // 2 + 1, dtype=complex)
+        for start in range(0, total.size, 64):
+            turn = np.arange(start, min(start + 64, total.size)) / size
+            z = np.exp(-2j * np.pi * turn)
+            part, most = np.ones(z.size, dtype=complex), 1.0
+            for p, shape, scale in clusters:
+                log_g = np.zeros((z.size, p.size), dtype=complex)
+                for a, b in zip(shape, scale):
+                    if np.isfinite(a).all():
+                        log_g -= a * np.log1p(np.outer(1.0 - z, b))
+                    else:
+                        log_g -= np.outer(1.0 - z, b)
+                part *= np.exp(log_g) @ p
+                most *= float(np.exp(log_g[-1].real) @ p)
+            total[start : start + z.size] = part
+            # (``most`` bounds the size of all that is further round)
+            if most < 1e-18:
+                break
+        pmf = np.fft.irfft(total, size)
+        cdf = np.cumsum(np.clip(pmf, 0.0, None))
+        ends = [
+            float(np.searchsorted(cdf, q - 1e-12, side="left")) for q in level
+        ]
+        # A circle too small folds the upper tail back onto small counts
+        if ends == before or size > 2**24:
+            return mean, variance, ends[0], ends[1]
+        before = ends
+        size *= 2
+
+
+def _nested_forecast(
+    model: Any,
+    age: Any,
+    horizon: Any,
+    Z: Any,
+    limit: Any,
+    alpha_ci: float,
+    cluster: Any,
+    chosen: Any = None,
+) -> Forecast:
+    """:func:`forecast` for a Poisson process with a frailty of each unit
+    within its cluster's: every failure counted, the counts mixed over what
+    is known of both."""
+    h = _horizons(horizon)
+    if chosen is not None and age is not None:
+        raise ValueError(
+            "units picks fitted items to forecast, so it goes without age; "
+            "with age the units are new ones: leave out units"
+        )
+    units, labels, items, at_one, period_one = _frailty_units(
+        model, age, h, Z, limit, cluster
+    )
+    if chosen is not None:
+        wanted = [chosen] if np.ndim(chosen) == 0 else plain_ids(chosen)
+        place = {item: j for j, item in enumerate(items)}
+        unknown = [item for item in wanted if item not in place]
+        if unknown or not wanted:
+            raise ValueError(
+                f"units must name fitted items; {unknown[:5]} are not among "
+                f"the {len(place)} (item_ids lists them)"
+            )
+        picked = [place[item] for item in dict.fromkeys(wanted)]
+        units = np.asarray(units)[picked]
+        labels = [labels[j] for j in picked]
+        items = [items[j] for j in picked]
+        at_one, period_one = at_one[picked], period_one[picked]
+    names = list(dict.fromkeys(labels))
+    of_unit = np.array([names.index(label) for label in labels], dtype=int)
+
+    # Each cluster's frailty given its fitted items' histories
+    n_all = np.asarray(model.item_events, dtype=float)
+    A_all = np.asarray(model.item_exposure, dtype=float)
+    group = np.asarray(model._of_cluster, dtype=int)
+    fitted = {label: g for g, label in enumerate(model.cluster_ids or [])}
+    v, p = model._known(n_all, A_all, group, len(fitted))
+    v_new, p_new = model._known(
+        np.zeros(1), np.zeros(1), np.zeros(1, dtype=int), 1
+    )
+    place = {item: j for j, item in enumerate(model.item_ids or [])}
+    theta = model.theta_item
+    parts = []
+    for g, label in enumerate(names):
+        at = fitted.get(label)
+        v_g, p_g = (v_new[0], p_new[0]) if at is None else (v[at], p[at])
+        keep = p_g > 1e-16 * p_g.max()
+        v_g, p_g = v_g[keep], p_g[keep] / p_g[keep].sum()
+        rows = np.flatnonzero(of_unit == g)
+        n_g, A_g = np.zeros(rows.size), np.zeros(rows.size)
+        if items is not None:
+            mine = [place[items[j]] for j in rows]
+            n_g, A_g = n_all[mine], A_all[mine]
+        # The mean of a unit's count ahead is its cumulative intensity
+        # times a gamma variable of this shape and scale
+        if theta > 0:
+            shape, rate = model._own(n_g[:, None], v_g * A_g[:, None])
+            shape = np.broadcast_to(shape, rate.shape)
+            scale = v_g / rate
+        else:
+            scale = np.broadcast_to(v_g, (rows.size, v_g.size))
+            shape = np.full(scale.shape, np.inf)
+        parts.append((rows, p_g, shape, scale))
+    level = (alpha_ci / 2, 1 - alpha_ci / 2)
+
+    def summaries(ahead: npt.NDArray) -> list:
+        return [
+            _nested_count_summary(
+                [
+                    (p_g, shape, scale * ahead[rows, j][:, None])
+                    for rows, p_g, shape, scale in parts
+                ],
+                level,
+            )
+            for j in range(h.size)
+        ]
+
+    expected = np.empty(at_one.shape)
+    none = np.empty(at_one.shape)
+    for rows, p_g, shape, scale in parts:
+        m = at_one[rows][:, :, None] * scale[:, None, :]
+        if theta > 0:
+            expected[rows] = (m * shape[:, None, :]) @ p_g
+            none[rows] = np.exp(-shape[:, None, :] * np.log1p(m)) @ p_g
+        else:
+            expected[rows] = m @ p_g
+            none[rows] = np.exp(-m) @ p_g
+    cum, per = summaries(at_one), summaries(period_one)
+    return Forecast(
+        horizon=h,
+        probability=1.0 - none,
+        n=np.ones(len(labels)),
+        expected=np.array([c[0] for c in cum]),
+        variance=np.array([c[1] for c in cum]),
+        lower=np.array([c[2] for c in cum]),
+        upper=np.array([c[3] for c in cum]),
+        period_expected=np.array([c[0] for c in per]),
+        period_lower=np.array([c[2] for c in per]),
+        period_upper=np.array([c[3] for c in per]),
+        alpha_ci=float(alpha_ci),
+        per_unit=expected,
         units=units,
     )
 

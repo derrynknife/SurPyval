@@ -193,6 +193,7 @@ _TAGGED_MODELS: dict[str, str] = {
         "surpyval.recurrent.software.littlewood_verrall"
     ),
     "SharedFrailtyModel": "surpyval.recurrent.shared_frailty",
+    "NestedFrailtyModel": "surpyval.recurrent.nested_frailty",
     "PanelCountMCF": "surpyval.recurrent.panel_count",
     "PanelCountRegression": "surpyval.recurrent.panel_count",
     "ParametricRecurrenceModel": (

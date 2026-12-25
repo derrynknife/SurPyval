@@ -79,6 +79,7 @@ from .renewal import (
     RenewalRegressionModel,
 )
 from .renewal.renewal_model import conditional_gaps
+from .nested_frailty import NestedFrailtyModel
 from .shared_frailty import SharedFrailtyModel
 from .software import (
     JelinskiMoranda,

@@ -164,6 +164,7 @@ Intensities that depend on covariates.
     counting/ghosh_lin
     counting/joint_frailty
     counting/shared_frailty
+    counting/nested_frailty
 
 Trend Tests and Diagnostics
 ---------------------------

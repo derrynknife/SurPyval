@@ -1620,6 +1620,18 @@
    "mcf_cb:mcf": "wald lr bootstrap bca",
    "param_cb": "wald bootstrap bca lr"
   },
+  "CrowAMSAA[frailty=gamma,nested]": {
+   "cif_cb:cif": "bootstrap bca",
+   "iif_cb:iif": "wald lr bootstrap bca",
+   "mcf_cb:mcf": "wald lr bootstrap bca",
+   "param_cb": "bootstrap bca"
+  },
+  "ProportionalIntensityNHPP[frailty=gamma,nested]": {
+   "cif_cb:cif": "wald lr bootstrap bca",
+   "iif_cb:iif": "wald lr bootstrap bca",
+   "mcf_cb:mcf": "wald lr bootstrap bca",
+   "param_cb": "wald bootstrap bca lr"
+  },
   "DegradationAnalysis[linear]": {
    "cb:sf": "bootstrap bca",
    "cb:ff": "bootstrap bca",

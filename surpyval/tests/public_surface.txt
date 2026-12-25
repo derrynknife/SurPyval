@@ -536,6 +536,7 @@ surpyval.recurrent.LloydLipow
 surpyval.recurrent.MCFDiffResult
 surpyval.recurrent.ModifiedGompertzGrowth
 surpyval.recurrent.MusaOkumoto
+surpyval.recurrent.NestedFrailtyModel
 surpyval.recurrent.NonParametricCounting
 surpyval.recurrent.PanelCountMCF
 surpyval.recurrent.PanelCountRegression

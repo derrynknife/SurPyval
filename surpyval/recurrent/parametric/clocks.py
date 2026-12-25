@@ -576,11 +576,12 @@ class EffortClock(_ClockFitter):
         init: Any = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         fit = super()._fit_from_recurrent_data
         growth = isinstance(self.base, GrowthNHPPFitter)
-        if not growth or frailty is not None or cluster is not None:
-            return fit(data, how, init, frailty, cluster)
+        if not growth or frailty is not None or cluster is not None or nested:
+            return fit(data, how, init, frailty, cluster, nested)
         # As the model's own fit, against its limits, here powers of the
         # effort.
         return fit_against_limits(self, data, how, init, fit)
@@ -935,8 +936,9 @@ class ChangePoint(_ClockFitter):
         init: Any = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
-        if frailty is not None or cluster is not None:
+        if frailty is not None or cluster is not None or nested:
             raise ValueError(
                 "A change-point fit takes no frailty: fit the model "
                 "itself with frailty=, or the change point without it."

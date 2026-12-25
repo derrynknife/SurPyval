@@ -106,6 +106,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     ms_data,
     ms_interval_data,
     ms_truncated_data,
+    nested_recurrent_data,
     offset_data,
     panel_causes_data,
     panel_count_data,
@@ -2713,6 +2714,77 @@ def _recurrent():
                 intercept=True,
             )
         )
+    # A frailty for each item within its cluster's (``nested=True``)
+    nested = {"frailty": "gamma", "nested": True}
+    of_item = {k + 1: k // 3 for k in range(15)}
+    model = "surpyval.recurrent.NestedFrailtyModel"
+    out.append(
+        Case(
+            name="CrowAMSAA[frailty=gamma,nested]",
+            fitters=("surpyval.recurrent.CrowAMSAA",),
+            model_class=model,
+            interface=COUNTING,
+            data=nested_recurrent_data,
+            fit=_fit(rc.CrowAMSAA, **nested),
+            functions=("cif", "iif", "mcf"),
+            x=X_REC,
+            rows=("x", "i", "c", "n", "cluster"),
+            # (an item without a cluster is refused, not dropped)
+            paths={
+                "fit(data)": _recurrent_data_path(
+                    rc.CrowAMSAA, cluster=of_item, **nested
+                ),
+                "fit_from_df": lambda d: rc.CrowAMSAA.fit_from_df(
+                    pd.DataFrame({k: d[k] for k in ("x", "i", "c", "n")}),
+                    "x",
+                    "i",
+                    "c",
+                    "n",
+                    cluster=d["cluster"],
+                    **nested,
+                ),
+            },
+        )
+    )
+    out.append(
+        Case(
+            name="ProportionalIntensityNHPP[frailty=gamma,nested]",
+            fitters=("surpyval.recurrent.ProportionalIntensityNHPP",),
+            model_class=model,
+            interface=COUNTING_REGRESSION,
+            data=functools.partial(nested_recurrent_data, True),
+            fit=_fit(rc.ProportionalIntensityNHPP, **nested),
+            functions=("cif", "iif", "mcf"),
+            x=X_REC,
+            Z=Z_REC,
+            paths={
+                "fit_from_df": lambda d: (
+                    rc.ProportionalIntensityNHPP.fit_from_df(
+                        pd.DataFrame(
+                            {
+                                **{k: d[k] for k in ("x", "i", "c", "n")},
+                                "z": np.asarray(d["Z"])[:, 0],
+                            }
+                        ),
+                        "x",
+                        ["z"],
+                        "i",
+                        "c",
+                        "n",
+                        cluster=d["cluster"],
+                        **nested,
+                    )
+                ),
+            },
+            rows=("x", "Z", "i", "c", "n", "cluster"),
+            # (an item without a cluster is refused, not dropped)
+            covariates="Z",
+            drops_missing_covariate=False,
+            coefficients=lambda m: m.coeffs,
+            # The Duane scale b absorbs a constant.
+            intercept=True,
+        )
+    )
     # A count above one is refused on an observed recurrent event (the
     # xicn convention: several events at one instant are not a count).
     no_counts = {
@@ -7527,6 +7599,31 @@ def _bounds(case):
                 slow=True,
             ),
         ),
+        # As the shared frailty's
+        "NestedFrailtyModel": (
+            Bound("cif_cb", point="cif"),
+            Bound("iif_cb", point="iif"),
+            Bound("mcf_cb", point="mcf"),
+            # The likelihood ratio (#1634)
+            Bound(
+                "cif_cb",
+                point="cif",
+                label="cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
+            _PARAM_CB,
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "lr"},
+                label="param_cb[lr]",
+                wald=False,
+                nan_ok=True,
+                rtol=1e-3,
+                slow=True,
+            ),
+        ),
         "JointFrailtyModel": (
             Bound("cif_cb", point="cif"),
             Bound("iif_cb", point="iif"),
@@ -8931,7 +9028,7 @@ def _starve(case):
         )
     if cls == "JointFrailtyModel":
         return _far_start(case, lambda m: _scaled_start(m.params))
-    if cls == "SharedFrailtyModel":
+    if cls in ("SharedFrailtyModel", "NestedFrailtyModel"):
         return _far_start(case, lambda m: _scaled_start(m.params))
     if cls == "CauseSpecificNHPP":
         return _far_start(case, lambda m: _scaled_start(m.models["a"].params))
