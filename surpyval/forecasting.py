@@ -379,8 +379,15 @@ def forecast(
         the delta-method standard error of the log of the expected total
         (through the baseline, the frailty variance and each cluster's
         exposure): the count is that mixture of sums of negative
-        binomials, each worked out exactly. Other models refuse ``'fit'``,
-        saying what to use. Keyword only.
+        binomials, each worked out exactly. A fitted cluster with no event
+        has its own posterior too (it was watched, and nothing happened);
+        only a unit outside the fitted clusters has the frailty
+        distribution itself. Where :math:`\hat\theta` is 0, its edge, the
+        delta method does not hold for it: the range is then the Poisson
+        process's own, with the baseline's uncertainty, and a warning says
+        so; where :math:`\theta` has no standard error it is taken as
+        known, with a warning that the range is narrower for it. Other
+        models refuse ``'fit'``, saying what to use. Keyword only.
 
     Returns
     -------
@@ -417,11 +424,13 @@ def forecast(
     Notes
     -----
     The units are taken to fail independently given their ages (and
-    covariates), and the model as known: the interval is that of the
-    count, not of the model's estimate, so it is narrower than an
-    interval that also carried the uncertainty of the fit. Comparing the
-    forecasts of several plausible models shows how much the
-    extrapolation depends on the choice.
+    covariates). By default (``uncertainty=None``) the model is taken as
+    known: the interval is that of the count, not of the model's
+    estimate, so it is narrower than an interval that also carried the
+    uncertainty of the fit. ``uncertainty="fit"`` carries it, for a
+    Poisson process and a shared gamma frailty. Comparing the forecasts
+    of several plausible models shows how much the extrapolation depends
+    on the choice.
 
     With ``uncertainty="fit"`` the interval carries the fit too. For an
     HPP it is then close to the exact prediction interval (given the
@@ -1292,8 +1301,31 @@ def _frailty_fit_mixed(
             return np.log(post @ ahead)
 
     estimate = np.nan_to_num(np.asarray(model._mle, dtype=float), nan=0.0)
-    cov = np.asarray(model.covariance(), dtype=float)
-    held = np.asarray(getattr(model, "_held", np.zeros(cov.shape[0], bool)))
+    cov = np.array(model.covariance(), dtype=float)
+    held = np.array(getattr(model, "_held", np.zeros(cov.shape[0], bool)))
+    if estimate[k] < 1e-12 or held[k]:
+        # theta on its edge: no frailty, and no delta method for it there
+        held[k] = True
+        warnings.warn(
+            "The frailty variance theta is estimated at 0, its edge, where "
+            "the delta method does not hold for it: the fit is that of the "
+            "Poisson process without frailty, and so is the range, with "
+            "the uncertainty of the baseline's parameters (as "
+            "surpyval.forecast(model fitted without frailty, "
+            "uncertainty='fit') gives it).",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    elif not np.isfinite(cov[k, k]):
+        held[k] = True
+        warnings.warn(
+            "The frailty variance theta has no standard error (its entry "
+            "of model.covariance() is not a number), so the range takes "
+            "theta as known: it carries the baseline's uncertainty but "
+            "not theta's, and is narrower for it.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
     # (a parameter held on its edge, or a coefficient aliased away, is
     # taken as known)
     cov = np.where(held[:, None] | held[None, :], 0.0, cov)

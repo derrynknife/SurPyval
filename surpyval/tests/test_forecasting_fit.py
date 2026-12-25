@@ -41,23 +41,39 @@ def _exact(N, T, tau, alpha):
     return int(ys[ok].min()), int(ys[ok].max())
 
 
-@pytest.mark.parametrize("N", [3, 10, 50])
-@pytest.mark.parametrize("ratio", [0.25, 1.0, 4.0])
-def test_an_hpp_s_interval_is_near_the_exact_one(N, ratio):
-    """The ends found at these nine designs (the mixture's against the
-    exact): equal, or the mixture's lower end above the exact one by 1
-    or 2, or its upper end below it by 1. The exact interval is
-    conservative (it covers at least 90%); the mixture's covers about
-    as often (see the module of the calibration study)."""
+#: The HPP's 90% ranges after N failures in a time T, for a time ahead
+#: of tau: (N, tau / T, the exact interval, the forecast's with the fit).
+#: The exact ends are worked out here (``_exact``); the forecast's are
+#: the reference numbers of the first run.
+HPP_TABLE = [
+    (3, 0.25, (0, 3), (0, 3)),
+    (3, 1.0, (0, 9), (0, 9)),
+    (3, 4.0, (2, 33), (3, 32)),
+    (10, 0.25, (0, 6), (0, 6)),
+    (10, 1.0, (4, 19), (4, 19)),
+    (10, 4.0, (20, 71), (21, 70)),
+    (50, 0.25, (6, 20), (7, 20)),
+    (50, 1.0, (34, 68), (35, 68)),
+    (50, 4.0, (151, 259), (153, 258)),
+]
+
+
+@pytest.mark.parametrize("N, ratio, exact, mixed", HPP_TABLE)
+def test_an_hpp_s_interval_is_near_the_exact_one(N, ratio, exact, mixed):
+    """The forecast's range against the exact one (given the failures
+    seen and to come in all, those to come are binomial): its lower end
+    0 to 2 above, its upper 0 to 1 below. The exact interval covers at
+    least 90%; summed over the counts seen and to come, the forecast's
+    covers 90.4% to 98.1% at these designs, and the range of the model
+    taken as known 54.7% to 95.1%."""
     T, alpha = 100.0, 0.1
     tau = ratio * T
     model = _hpp_seen(N, T)
     got = surv.forecast(
         model, age=[T], horizon=tau, alpha_ci=alpha, uncertainty="fit"
     )
-    lo, hi = _exact(N, T, tau, alpha)
-    assert 0 <= got.lower[0] - lo <= 2, (got.lower[0], lo)
-    assert 0 <= hi - got.upper[0] <= 1, (got.upper[0], hi)
+    assert _exact(N, T, tau, alpha) == exact
+    assert (got.lower[0], got.upper[0]) == mixed
     # wider than the interval of the model as known
     known = surv.forecast(model, age=[T], horizon=tau, alpha_ci=alpha)
     assert got.lower[0] <= known.lower[0] and got.upper[0] >= known.upper[0]
@@ -393,3 +409,66 @@ def test_other_frailties_refuse_the_fit_s_uncertainty(frail):
     restored = SharedFrailtyModel.from_dict(model.to_dict())
     with pytest.raises(ValueError, match="Refit it to the data"):
         restored.forecast(10.0, age=[1.0], uncertainty="fit")
+
+
+def test_theta_at_its_edge_gives_the_poisson_process_s_range():
+    """Data with no frailty: theta is estimated at 0, where the delta
+    method does not hold for it. The range is then that of the fit
+    without frailty, with a warning naming it."""
+    rng = np.random.default_rng(1093000)
+    ends = rng.uniform(60, 120, 30)
+    x, i, c = _frailty_data(rng, 20.0, 1.3, 1e-9, ends)
+    with pytest.warns(UserWarning):
+        model = CrowAMSAA.fit(x, i, c, frailty="gamma")
+    assert model.theta == 0
+    with pytest.warns(UserWarning, match="estimated at 0, its edge"):
+        got = model.forecast([10.0, 30.0], alpha_ci=0.1, uncertainty="fit")
+    plain = surv.forecast(
+        CrowAMSAA.fit(x, i, c),
+        horizon=[10.0, 30.0],
+        alpha_ci=0.1,
+        uncertainty="fit",
+    )
+    np.testing.assert_array_equal(got.lower, plain.lower)
+    np.testing.assert_array_equal(got.upper, plain.upper)
+    np.testing.assert_array_equal(got.period_upper, plain.period_upper)
+
+
+def test_theta_with_no_standard_error_is_taken_as_known(frail, monkeypatch):
+    model, _ = frail
+    cov = model.covariance()
+    gone = cov.copy()
+    gone[2, :] = gone[:, 2] = np.nan
+    known_theta = cov.copy()
+    known_theta[2, :] = known_theta[:, 2] = 0.0
+    monkeypatch.setattr(model, "covariance", lambda: known_theta)
+    expected = model.forecast(30.0, alpha_ci=0.1, uncertainty="fit")
+    monkeypatch.setattr(model, "covariance", lambda: gone)
+    with pytest.warns(UserWarning, match="takes theta as known"):
+        got = model.forecast(30.0, alpha_ci=0.1, uncertainty="fit")
+    assert (got.lower, got.upper) == (expected.lower, expected.upper)
+    # a baseline parameter with none is refused
+    gone[0, :] = gone[:, 0] = np.nan
+    with pytest.warns(UserWarning, match="takes theta as known"):
+        with pytest.raises(ValueError, match="gives none"):
+            model.forecast(30.0, alpha_ci=0.1, uncertainty="fit")
+
+
+def test_a_cluster_seen_with_no_event_has_its_posterior(frail):
+    """A fitted cluster with no event was watched, and nothing happened:
+    its frailty is gamma with shape 1/theta and rate 1/theta + a, below
+    the frailty distribution's mean of 1, so it expects fewer failures
+    ahead than a new unit at the same age, and its range is narrower."""
+    model, ends = frail
+    events = np.asarray(model.cluster_events)
+    g = int(np.flatnonzero(events == 0)[0])
+    label = model.cluster_ids[g]
+    age = [ends[int(label)]]
+    seen = model.forecast(30.0, age=age, cluster=[label], uncertainty="fit")
+    new = model.forecast(30.0, age=age, uncertainty="fit")
+    a = model.cluster_exposure[g]
+    theta = model.theta
+    assert seen.expected[0] == pytest.approx(
+        new.expected[0] * (1 / theta) / (a + 1 / theta)
+    )
+    assert seen.upper[0] <= new.upper[0]
