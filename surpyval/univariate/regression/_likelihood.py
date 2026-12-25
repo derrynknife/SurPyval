@@ -34,6 +34,10 @@ from surpyval.utils.surpyval_data import SurpyvalData
 # ``log`` stays finite for impossible (zero-width) intervals.
 _TINY = np.finfo(float).tiny
 
+#: The log of the smallest number there is, 4.9e-324: a log below it was not
+#: taken of a double.
+_LOG_LEAST = -744.45
+
 #: A distribution's function at the rows of some of the windows: called
 #: with times and which windows they are of.
 AtRows = Callable[[npt.NDArray, npt.NDArray], Any]
@@ -277,6 +281,13 @@ def log_window_error(
             below[inside] = at("log_ff", low, rows[inside])
             above = at("log_ff", high, rows)
             out[rows] = of_logs(above, below, unit * (1.0 - above))
+            # (a log taken of an ``F`` below the normal range has the few
+            # digits that such a number has)
+            steps = onp.finfo(float).smallest_subnormal / upper[rows]
+            steps = onp.where(upper[rows] < _TINY, steps, 0.0)
+            steps[~onp.isfinite(above) | (above < _LOG_LEAST)] = 0.0
+            gap = onp.minimum(above - below, 1.0)
+            out[rows] += steps * (1.0 + 1.0 / gap)
     return onp.where(onp.isnan(out), onp.inf, out)
 
 
@@ -323,7 +334,12 @@ def model_log_window_error(
     if own is not None:
         return own(low, high, Z, *params)
     functions = _at_rows(model, Z, params)
-    return log_window_error(low, high, functions, support_start(model))
+    off = log_window_error(low, high, functions, support_start(model))
+    in_range = getattr(model, "ages_in_range", None)
+    if in_range is None:
+        return off
+    fits = in_range(low, Z, *params) & in_range(high, Z, *params)
+    return onp.where(fits, off, onp.inf)
 
 
 def support_start(model: Any) -> float:

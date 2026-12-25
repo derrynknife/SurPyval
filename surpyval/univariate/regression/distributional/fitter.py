@@ -87,6 +87,7 @@ from .._likelihood import (
     regression_neg_ll,
     support_start,
 )
+from .._log_age import in_range
 from .._robust import note_source_rows
 from ..kinds import DISTRIBUTIONAL
 from ..regression_data import (
@@ -508,8 +509,13 @@ class DistributionalFitter(
     ) -> npt.NDArray:
         """How far off :meth:`log_window` can be by rounding: as far as the
         latency's window is, or less."""
-        functions = self._latency_at_rows(self._dist_params_at(Z, params))
-        return log_window_error(low, high, functions, support_start(self))
+        at = self._dist_params_at(Z, params)
+        functions = self._latency_at_rows(at)
+        off = log_window_error(low, high, functions, support_start(self))
+        dist = getattr(self.dist, "latency", self.dist)
+        fits = in_range(str(dist.name), low, [], at)
+        fits &= in_range(str(dist.name), high, [], at)
+        return np.where(fits, off, np.inf)
 
     def _latency_at_rows(self, at: Any) -> Any:
         """The functions, by name and at the rows asked, of the
