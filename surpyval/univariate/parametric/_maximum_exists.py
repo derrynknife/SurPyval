@@ -162,7 +162,7 @@ from surpyval.utils.no_maximum import (
 )
 
 from . import _edge_laws
-from .fitters.share_proof import split_zeros
+from .fitters.share_proof import Split, split_zeros, zero_share
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -806,19 +806,18 @@ def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:
 
 
 def _with_zeros(
-    zeros: float, reader: _Reader, dist: Any, rows: Ranges
+    split: Split, reader: _Reader, dist: Any, rows: Ranges
 ) -> Answer:
     """What ``reader`` says of the rows that are not zeros, where the zeros
-    (their weight) split off the likelihood
-    (``fitters.share_proof.split_zeros``): their share is theirs of all."""
+    split off the likelihood (``fitters.share_proof.split_zeros``): their
+    share is theirs of the units seen from the start."""
     answer = reader(dist, rows)
     if answer.limit is None:
         return answer
-    others = float(np.sum(rows.weight))
-    share = zeros / (zeros + others)
-    added = others * float(np.log1p(-share))
-    if zeros:
-        added += zeros * float(np.log(share))
+    share = zero_share(split, 0.0)[0]
+    added = split.others * float(np.log1p(-share))
+    if split.zeros:
+        added += split.zeros * float(np.log(share))
     limit = answer.limit
     return answer._replace(
         limit=limit._replace(log_likelihood=limit.log_likelihood + added)
@@ -1080,7 +1079,7 @@ def _split_reader(
         return None
     if not failure_ranges(dist, surv_data, True).start.size:
         return None
-    return partial(_with_zeros, split.zeros, reader)
+    return partial(_with_zeros, split, reader)
 
 
 def _option_reader(
