@@ -40,7 +40,7 @@ UNIT = np.random.default_rng([13, 2]).beta(2.0, 3.0, 60)
         # Families with no proof on these data
         (sp.Gamma, LIVES, CENSORED, {}),
         (sp.Beta, UNIT, CENSORED, {}),
-        (sp.GeneralizedGamma, LIVES, None, {}),
+        (sp.GeneralizedGamma, LIVES, CENSORED, {}),
         # ... with a limited share, or zeros, on data that have none
         (sp.Weibull, LIVES, CENSORED, {"lfp": True, "tl": 0.5}),
         (sp.Gompertz, LIVES, CENSORED, {"lfp": True}),
