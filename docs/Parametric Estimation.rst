@@ -1226,7 +1226,10 @@ worth knowing what they are, because they explain the warnings you may see.
    :math:`\sum(y^2-y_l^2)/(2\sum(y-y_l))` over all the units, the middle of the
    time watched. A law whose hazard is constant in :math:`y` then explains the
    data better than any member of the family, all of which tend to it as they
-   spread out. (And a failure exactly at its own right truncation can raise the
+   spread out. Where the mean is above it there is a maximum, and no fit says
+   otherwise, but where it is only just above, the maximum is far out and
+   hardly higher than that law, and a fit that stops short of it warns that its
+   parameters can be far from the best. (And a failure exactly at its own right truncation can raise the
    likelihood of some families without end, a GumbelLEV, a GeneralizedGamma or
    a Uniform among them: such data are refused too.) Units all seen through
    one window (one ``tl``, or none, and one ``tr``, or none) and looked at

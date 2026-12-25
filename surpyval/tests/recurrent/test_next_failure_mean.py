@@ -19,6 +19,7 @@ from surpyval.recurrent import (
     JelinskiMoranda,
     MusaOkumoto,
     RayleighDefects,
+    SplineNHPP,
     YamadaDelayedS,
 )
 from surpyval.recurrent.parametric.next_failure_answers import (
@@ -227,3 +228,50 @@ def test_scaled_upper_gamma_against_mpmath():
                 assert float(scaled_upper_gamma(s, u)) == pytest.approx(
                     float(exact), rel=1e-13
                 )
+
+
+@pytest.mark.parametrize(
+    "alpha, beta",
+    [(10.0, 0.16), (10.0, 0.5), (50.0, 1.0), (50.0, 2.5), (100.0, 9.0)],
+)
+def test_a_straight_spline_has_the_power_laws_mean(alpha, beta):
+    # A spline with no bend is the power law, whose mean is written out in
+    # ``exact_mean``: the spline's integral is by its own rule, cut at its
+    # knots, so the knots are put inside the stretch it integrates over
+    knots = np.log([0.1 * alpha, alpha, 3.0 * alpha])
+    params = [-beta * np.log(alpha), beta, 0.0]
+    model = SplineNHPP(knots=knots).from_params(params)
+    # (not far past ``alpha``: there the count ahead is the small
+    # difference of two large ones, to fewer digits than asked here)
+    ages = [0.0, 1e-9, alpha, 3.0 * alpha]
+    expected = [exact_mean("CrowAMSAA", [alpha, beta], a) for a in ages]
+    assert np.allclose(
+        model.next_failure_mean(age=ages), expected, rtol=1e-9, atol=0.0
+    )
+
+
+def test_a_bent_splines_mean_from_an_age_just_above_0():
+    # Adaptive quadrature over the whole stretch, as was used, was 6.6% off
+    # here: the mass is in the first 1e-5 of the range. The reference is cut
+    # into pieces that each hold a smooth part of the integrand
+    knots = [2.2737, 3.7184, 4.9443, 5.064, 5.261]
+    params = [1.5523, 0.2843, 0.0272, -0.0129, -0.0222]
+    model = SplineNHPP(knots=knots).from_params(params)
+    cif, age = model.dist.cif, 1e-9
+    base = cif(age, *params)
+
+    def chance_of_none(x):
+        return np.exp(-(cif(age + x, *params) - base))
+
+    levels = model.dist.inv_cif(
+        base + np.array([1e-3, 0.3, 1, 2, 4, 8, 16, 30, 45, 60]), *params
+    )
+    cuts = np.unique(np.r_[0.0, levels - age, np.exp(knots) - age])
+    cuts = cuts[(cuts >= 0) & (cuts <= levels[-1] - age)]
+    expected = sum(
+        quad(chance_of_none, a, b, epsabs=0.0, epsrel=1e-12, limit=400)[0]
+        for a, b in zip(cuts, cuts[1:])
+    )
+    assert model.next_failure_mean(age=[age])[0] == pytest.approx(
+        expected, rel=1e-9
+    )

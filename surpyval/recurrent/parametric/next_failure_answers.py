@@ -350,6 +350,13 @@ class NextFailureAnswersMixin:
                 "failure may not exist; use next_failure_qf for its "
                 "quantiles.".format(self.dist.name, now)
             )
+        # A model that can take the whole integral at once does (the
+        # spline: thousands of times a likelihood-ratio search asks)
+        rule = getattr(self.dist, "_survival_integral", None)
+        if rule is not None:
+            value = rule(now, end, params)
+            if value is not None:
+                return float(value)
         value, _ = quad(
             lambda x: np.exp(-ahead(x)),
             0.0,
