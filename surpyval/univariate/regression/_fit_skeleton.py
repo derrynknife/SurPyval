@@ -80,7 +80,13 @@ from ._aliasing import (
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
-from ._far_start import FarStart, far_start
+from ._far_start import (
+    FarStart,
+    can_begin_below,
+    far_start,
+    is_far,
+    without_windows,
+)
 from ._likelihood import tail_is_known
 from ._no_maximum import (
     COVARIATES,
@@ -93,7 +99,7 @@ from ._no_maximum import (
     refuse_no_maximum,
 )
 from ._robust import note_source_rows
-from ._second_peak import higher_peak, in_logs, is_truncated
+from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -2921,14 +2927,15 @@ def _say_higher_peak(
     logs: "tuple[int, ...]",
     natural: Callable[[npt.NDArray], Any],
     centring: "Centring | None",
+    elsewhere: "Callable[[], SearchVerdict | None]",
 ) -> None:
     """Look for a higher peak of the likelihood than a verified fit to
     truncated data stopped at (``higher_peak``), and where there is one say
     so and call the fit's ``maximum`` ``"local maximum"`` (#2101). The
     estimates stay: the other peak can describe the data only inside the
-    window they were seen in. Not looked for where no one is told
-    (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
-    refits)."""
+    window they were seen in. ``elsewhere`` is one more search, from another
+    start. Not looked for where no one is told (``quiet_maximum_warnings``,
+    ``estimates_only``: a bootstrap's refits)."""
     if (
         verdict.maximum not in PASSED_CHECKS
         or verdict.gap is not None
@@ -2951,6 +2958,11 @@ def _say_higher_peak(
         units,
         logs,
     )
+    other = elsewhere()
+    if other is not None and other.maximum in PASSED_CHECKS:
+        gain = float(verdict.res.fun - other.res.fun)
+        if gain > (HIGHER if found is None else found[1]):
+            found = np.asarray(other.res.x, dtype=float), gain
     if found is None:
         return
     at, gain = found
@@ -2984,6 +2996,28 @@ _TOO_FAR = (
     "log-likelihood: use fit(..., center=True), which has the baseline at "
     "the covariate means"
 )
+
+
+def _from_another(
+    searched: Callable,
+    transform: Callable,
+    params: "npt.ArrayLike | None",
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """``(verdict, start)`` of a fit searched from ``params`` too (if any):
+    the answer from there and its start, where it passes the checks or runs
+    off, and is higher, else those given."""
+    if params is None:
+        return verdict, start
+    second = np.asarray(transform(np.asarray(params)), dtype=float)
+    other = searched(second)
+    if (
+        other.maximum != "unverified"
+        and other.res.fun < verdict.res.fun - GAIN_TOL
+    ):
+        return other, second
+    return verdict, start
 
 
 def _searched_again(
@@ -3105,9 +3139,42 @@ def fit_log_linear(
 
         verdict = searched(init_t)
         better = None
-        if log_linear and centring is None and not fixed and init is None:
-            began = np.asarray(inv_trans(const(init_t)), dtype=float)
-            far = far_start(kind, fitter.dist, data, began[: fitter.k_dist])
+        began = np.asarray(inv_trans(const(init_t)), dtype=float)
+        law = functools.partial(
+            far_start, kind, fitter.dist, data, began[: fitter.k_dist]
+        )
+        odds = kind == PROPORTIONAL_ODDS
+        below = log_linear and not fixed and can_begin_below(fitter.dist, data)
+
+        def among_the_data() -> "npt.NDArray | None":
+            near = without_windows(fitter.dist, data) if below else None
+            if near is None:
+                return None
+            return np.append(near, np.zeros(len(init_t) - near.size))
+
+        if below and verdict.maximum not in PASSED_CHECKS:
+            # (whatever start was given: the fit is then no worse)
+            verdict, init_t = _from_another(
+                searched, transform, among_the_data(), verdict, init_t
+            )
+            settled = verdict.maximum in PASSED_CHECKS
+            if odds and centring is None and not settled:
+                far = law()
+                verdict, init_t = _from_another(
+                    searched,
+                    transform,
+                    None if far is None else far.params,
+                    verdict,
+                    init_t,
+                )
+        if (
+            log_linear
+            and centring is None
+            and not fixed
+            and init is None
+            and is_far(kind, np.asarray(data.Z, dtype=float))
+        ):
+            far = law()
             if far is not None:
                 verdict, init_t, better = _searched_again(
                     searched, transform, far, verdict, init_t
@@ -3171,6 +3238,16 @@ def fit_log_linear(
     )
     model.maximum = verdict.maximum
     model.maximum_gap = verdict.gap
+
+    def elsewhere() -> "SearchVerdict | None":
+        # (only of proportional odds has such a fit been seen to end at a
+        # peak below its data)
+        start = among_the_data() if odds else None
+        if start is None:
+            return None
+        with np.errstate(all="ignore"):
+            return searched(np.asarray(transform(start), dtype=float))
+
     _say_higher_peak(
         model,
         fitter,
@@ -3180,6 +3257,7 @@ def fit_log_linear(
         one_sided_positions(bounds, free_parameters(fitter, fixed, pmap)),
         lambda u: inv_trans(const(u)),
         centring,
+        elsewhere,
     )
     # What ran off, at its limit, for a bootstrap's refits (#1684)
     origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))

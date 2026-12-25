@@ -1,5 +1,6 @@
-"""A second start for a regression whose covariates are far from 0.
+"""More starts for a regression whose search can begin far from its data.
 
+**Covariates far from 0.**
 A PH or PO baseline that the move from the covariate means to ``Z = 0`` takes
 out of its family (a WeibullPO's, a LogNormalPH's: every one not in
 ``_fit_skeleton.ORIGIN_MAPS``) is searched at ``Z = 0``, from the fit without
@@ -15,6 +16,19 @@ close to it over the few times in the data where they are far out in its lower
 tail. So that law is fitted, and the start is the member of the family that
 has its level and slope at a time in the middle of the data, with its
 coefficients.
+
+**Rows seen in a window.** A baseline on the whole line fitted on its own to
+truncated rows can lie far below them: a Normal of mean -318 for lives of 1 to
+20 with entry times, nearly an exponential law over them. The search begins
+there, and can end there too: of 1,012 random PO fits of a Normal, Gumbel,
+GumbelLEV or Logistic baseline, 35 said "no finite maximum" of data that have
+one, and so did 3 of some 850 of an AFT, all of them refits to resamples, which
+can be given a baseline that has run off. (None of some 500 of a PH did, and
+none of a baseline on the times above 0.) So where the first search ends at no
+peak there is another, from the baseline fitted without the windows, and for PO
+one from the law above where that ends at none either; 2 of the 35 are left.
+Where the first search of a PO fit ends at a peak, it stays, and the user is
+told of a higher one that the other start finds.
 """
 
 from __future__ import annotations
@@ -46,6 +60,30 @@ def is_far(kind: str, Z: npt.NDArray) -> bool:
     spread = np.std(Z, axis=0)
     far = np.abs(np.mean(Z, axis=0)) >= _FAR.get(kind, np.inf) * spread
     return bool(np.any(far & (spread > 0)))
+
+
+def can_begin_below(dist: Any, data: SurpyvalData) -> bool:
+    """Whether the search of a regression with the baseline ``dist`` can
+    begin far below the data: a baseline on the whole line, and rows seen in
+    a window."""
+    return (
+        float(dist.support[0]) == -np.inf
+        and not getattr(dist, "discrete", False)
+        and bool(np.any(np.isfinite(np.asarray(data.t, dtype=float))))
+    )
+
+
+def without_windows(dist: Any, data: SurpyvalData) -> npt.NDArray | None:
+    """The parameters of ``dist`` fitted to ``data`` as if no row had been
+    seen in a window; ``None`` where that has no maximum."""
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        try:
+            found = dist.fit(data.x, c=data.c, n=data.n, w=data.w)
+        except ValueError:
+            return None
+    if found.maximum == "no finite maximum":
+        return None
+    return np.asarray(found.params, dtype=float)
 
 
 def _level_and_slope(
@@ -82,16 +120,15 @@ class FarStart(NamedTuple):
 def far_start(
     kind: str, dist: Any, data: SurpyvalData, params: npt.NDArray
 ) -> FarStart | None:
-    """The second start for ``dist``'s regression of ``kind`` on ``data``;
-    ``params`` is the baseline that the first search started from. ``None``
-    where no covariate is far from 0, and for all but a continuous family of
-    two parameters."""
+    """The start for ``dist``'s regression of ``kind`` on ``data`` from the
+    law that it is close to; ``params`` is the baseline that the first search
+    started from. ``None`` for all but a continuous family of two
+    parameters."""
     import surpyval as sp
 
     low, high = (float(v) for v in dist.support)
     if (
-        not is_far(kind, np.asarray(data.Z, dtype=float))
-        or getattr(dist, "discrete", False)
+        getattr(dist, "discrete", False)
         or len(params) != 2
         or low not in (0.0, -np.inf)
         or high != np.inf

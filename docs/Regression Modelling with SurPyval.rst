@@ -2435,6 +2435,14 @@ has the baseline at the covariate means (``model.center``). That is the better
 model for such a covariate as a rule. The same goes for a PH fit whose baseline
 is not a Weibull, Exponential, Rayleigh, Gompertz or Gumbel.
 
+A PO model with a baseline on the whole line (Normal, Gumbel, Logistic) has the
+same trouble where the rows were seen in a window (``tl=``, ``tr=``): fitted
+without the covariates, where the search starts, such a baseline can lie far below
+every life in the data. Where that search reaches no maximum, SurPyval searches
+from the baseline fitted without the windows. Where it reaches one, and there is
+a higher one that way, the fit stays, and warns of ``"A local maximum"`` with the
+``init=`` of the higher one.
+
 The fading effect is easiest to see on data simulated from a PO model. Below,
 a log-logistic baseline has its survival odds multiplied by :math:`e^{1}` for
 exposed units. The hazard ratio of exposed to unexposed units starts near
