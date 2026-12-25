@@ -149,6 +149,8 @@ def two_component_starts(model: MixtureModel, count: int) -> list[tuple]:
     starts: list[tuple] = []
     taken: list[npt.NDArray] = []
     for k in np.argsort(-best, kind="stable"):
+        if len(starts) >= count:
+            break
         pair = [first[k], second[k]]
         place = places[pair]
         if any(
@@ -159,8 +161,6 @@ def two_component_starts(model: MixtureModel, count: int) -> list[tuple]:
         taken.append(place)
         w = np.array([share[k], 1 - share[k]]) * np.exp(-window[pair])
         starts.append((w / w.sum(), params[pair]))
-        if len(starts) == count:
-            break
     return starts
 
 

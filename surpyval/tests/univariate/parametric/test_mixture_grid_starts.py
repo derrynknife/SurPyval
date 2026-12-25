@@ -48,8 +48,10 @@ def _own_neg_ll(model, data):
 
 
 @pytest.mark.parametrize("unit", [1.0, 1e-6, 24.0, 1e7])
-def test_the_highest_peak_known_is_reached_in_any_unit(unit):
-    # It stopped at -176.9946, "verified" or not by the processor
+def test_a_peak_no_cut_of_the_lives_leads_to_is_reached(unit):
+    # It stopped at -176.9946, "verified" or not by the processor. (Not the
+    # highest there is: a component on the one life of the last bin has
+    # -175.3484)
     data = {
         k: v if k == "n" else np.multiply(v, unit) for k, v in BINS.items()
     }
@@ -186,6 +188,7 @@ def test_the_starts_are_the_most_likely_pairs_and_apart():
     assert values == sorted(values)
     # The first is by the peak that no cut of the lives leads to
     assert values[0] < 176.99
+    assert _mixture_starts.two_component_starts(model, 0) == []
     for w, params in starts:
         assert w.sum() == pytest.approx(1.0) and np.all(w > 0)
 
