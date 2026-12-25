@@ -81,7 +81,12 @@ from .._fit_skeleton import (
     uniform_draws,
     verdict_limits,
 )
-from .._likelihood import log_window, regression_neg_ll, support_start
+from .._likelihood import (
+    log_window,
+    log_window_error,
+    regression_neg_ll,
+    support_start,
+)
 from .._robust import note_source_rows
 from ..kinds import DISTRIBUTIONAL
 from ..regression_data import (
@@ -488,25 +493,38 @@ class DistributionalFitter(
         jump at 0."""
         at = self._dist_params_at(Z, params)
         from_latency = getattr(self.dist, "window_from_latency", None)
-        dist = self.dist if from_latency is None else self.dist.latency
-        own = at[: len(dist.parameter_names)]
-
-        def at_rows(name: str) -> Any:
-            fn = getattr(dist, name)
-            return lambda x, rows: fn(x, *[p[rows] for p in own])
-
-        alone = log_window(
-            low,
-            high,
-            at_rows("ff"),
-            at_rows("log_sf"),
-            at_rows("log_ff"),
-            at_rows("hf"),
-            support_start(self),
-        )
+        functions = self._latency_at_rows(at)
+        alone = log_window(low, high, functions, support_start(self))
         if from_latency is None:
             return alone
         return from_latency(alone, low, high, *at)
+
+    def log_window_error(
+        self,
+        low: npt.NDArray,
+        high: npt.NDArray,
+        Z: npt.NDArray,
+        *params: float,
+    ) -> npt.NDArray:
+        """How far off :meth:`log_window` can be by rounding: as far as the
+        latency's window is, or less."""
+        functions = self._latency_at_rows(self._dist_params_at(Z, params))
+        return log_window_error(low, high, functions, support_start(self))
+
+    def _latency_at_rows(self, at: Any) -> Any:
+        """The functions, by name and at the rows asked, of the
+        distribution that :meth:`log_window` is worked out with: the
+        latency's of units that may never fail or fail at 0, else its
+        own. ``at`` is its parameters at every row."""
+        own = getattr(self.dist, "window_from_latency", None) is None
+        dist = self.dist if own else self.dist.latency
+        given = at[: len(dist.parameter_names)]
+
+        def named(name: str) -> Any:
+            fn = getattr(dist, name)
+            return lambda x, rows: fn(x, *[p[rows] for p in given])
+
+        return named
 
     def neg_ll(self, data: SurpyvalData, *params: Boxable) -> Boxable:
         """The negative log-likelihood of ``data`` (with covariates) at
