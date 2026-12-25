@@ -8,7 +8,7 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 from __future__ import annotations
 
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
@@ -27,7 +27,7 @@ from surpyval.utils.surpyval_data import (
     refuses_what_fit_cannot_take,
 )
 from surpyval.utils.units import takes_unit
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
 from .fitters import bounds_convert
@@ -935,16 +935,7 @@ turnbull_estimator, hr
 
             for start in starts:
                 results = self._better_fit(model, results, *from_start(start))
-            # A parameter left on a bound of its range (a ``p`` of 1) where
-            # the likelihood rises off it is searched once more, from the
-            # middle of its range (``_OnBounds.off``): in its own units the
-            # search cannot leave the bound, where the parameter no longer
-            # moves the likelihood (#579).
-            off_bound = results.get("_off_bound")
-            if how == "MLE" and not fixed and off_bound is not None:
-                results = self._better_fit(
-                    model, results, *from_start(off_bound)
-                )
+            results = self._searched_again(model, results, fixed, from_start)
         else:
             model.fitting_info = fitting_info
 
@@ -972,6 +963,7 @@ turnbull_estimator, hr
         )
         results.pop("_verified", None)
         results.pop("_off_bound", None)
+        results.pop("_higher_peak", None)
         # What the fit reached, recorded as ``model.maximum`` so that a
         # caller (``fit_best``) need not read it from the warnings; it
         # follows them exactly. An answer with nothing to verify (a closed
@@ -1147,6 +1139,35 @@ turnbull_estimator, hr
             make_robust(model)
 
         return model
+
+    def _searched_again(
+        self,
+        model: Parametric,
+        results: dict,
+        fixed: dict | None,
+        from_start: Callable[[Any], tuple[dict, dict]],
+    ) -> dict:
+        """``results``, or those of one more search from where a
+        maximum-likelihood fit itself says that the likelihood is higher.
+
+        A parameter left on a bound of its range (a ``p`` of 1) where the
+        likelihood rises off it is searched from the middle of its range
+        (``_OnBounds.off``): in its own units the search cannot leave the
+        bound, where the parameter no longer moves the likelihood (#579).
+
+        An offset fit on lives entered late is searched from a member that
+        is more likely, with its offset on the other side of an entry time:
+        the likelihood can have a peak on each (``fitters._offset_peaks``,
+        #2043)."""
+        for name in ("_off_bound", "_higher_peak"):
+            start = results.get(name)
+            if start is None or (fixed and name == "_off_bound"):
+                continue
+            # (numpy's own say nothing of the answer; the fit's come with it)
+            with ignoring_warnings():
+                found = from_start(start)
+            results = self._better_fit(model, results, *found)
+        return results
 
     @staticmethod
     def _with_fixed(
