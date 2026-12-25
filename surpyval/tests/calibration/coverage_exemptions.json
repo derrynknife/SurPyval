@@ -1735,9 +1735,9 @@
   },
   "CopulaRegression[dependence]": {
    "kendall_tau_cb": "wald lr bootstrap bca",
-   "cb:sf": "wald lr bootstrap bca",
    "cb:ff": "wald",
-   "param_cb": "wald lr bootstrap bca"
+   "cb:sf": "lr bootstrap bca",
+   "param_cb": "lr bootstrap bca"
   },
   "GaussianCopula[D=3]": {
    "cb:ff": "wald bootstrap",

@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,433 of the 5,853 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,431 of the 5,851 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -21,9 +21,9 @@ Totals
      - No study yet
    * - Wald
      - 1725
-     - 514
+     - 516
      - 64
-     - 1147
+     - 1145
    * - Likelihood ratio
      - 1521
      - 255
@@ -61,9 +61,9 @@ Totals
      - 4
    * - **All**
      - 6986
-     - 1026
+     - 1028
      - 107
-     - 5853
+     - 5851
 
 .. list-table::
    :header-rows: 1
@@ -105,9 +105,9 @@ Totals
      - 364
    * - copulas / multivariate
      - 248
-     - 38
+     - 40
      - 0
-     - 210
+     - 208
    * - degradation
      - 77
      - 12
@@ -125,9 +125,9 @@ Totals
      - 139
    * - **All**
      - 6986
-     - 1026
+     - 1028
      - 107
-     - 5853
+     - 5851
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -1362,7 +1362,7 @@ Copulas / multivariate
      -
    * -
      - ``cb``: sf
-     - 1 of 2
+     - 2 of 2
      - 0 of 2
      - 0 of 2
      - 0 of 2
@@ -1374,7 +1374,7 @@ Copulas / multivariate
      - 0 of 2
    * -
      - ``param_cb``
-     - 1 of 2
+     - 2 of 2
      - 0 of 2
      - 0 of 2
      - 0 of 2
@@ -1717,6 +1717,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_coverage_copula_regression``
    - CopulaRegression: ``param_cb``, ``cb:sf`` (wald)
+   - CopulaRegression[dependence]: ``param_cb``, ``cb:sf`` (wald)
 
 ``test_coverage_cox_aalen``
    - CoxAalen: ``param_cb``, ``cumulative_coefficients_cb`` (wald)
