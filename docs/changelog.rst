@@ -298,7 +298,8 @@ v0.36 (unreleased)
   likelihood-ratio bounds can be too narrow, and the p-value of its
   ``likelihood_ratio_test()`` too small: the chi-squared distribution they are read
   against does not hold there. The warning names the Wald bounds and tests, which are
-  wide but were not too narrow in simulations. No bound or p-value changes.
+  wide but were not too narrow in simulations, or says that there are none, as where a
+  group has no failures. No bound or p-value changes.
 - **Discrete distributions hold steady between whole counts.** For ``Geometric``,
   ``DiscreteWeibull``, ``NegativeBinomial``, ``BetaGeometric`` and any ``Discretize``,
   ``sf(2.5)`` is now ``sf(2)``, where it was a value in between, and ``df(2.5)`` is 0.
