@@ -107,7 +107,7 @@ Worked classifications:
 | Survival trees and forests (`surpyval.ml`: log-rank, deviance and conditional-inference splits, or extremely randomised random cuts; parametric or step leaves; minimal depth, partial dependence and ICE curves, permutation importance overall or by horizon) | univariate | single_event | single | terminal | with | continuous | nonparametric |
 | Survival trees and forests grown with causes (`e=`: cause-specific or Gray splits, a cumulative incidence per leaf) | univariate | single_event | competing | terminal | with | continuous | nonparametric |
 | LandmarkCox (a Cox model of the units at risk at each landmark) | univariate | single_event | single | terminal | with (as known at the landmark) | continuous | semiparametric |
-| JointPH, JointAFT (a reading's path with random effects, and a Weibull hazard that follows it; several readings, each with its own path and effect; a hazard per failure mode with event types, with one reading or several) | univariate | single_event | single/competing | terminal | with | continuous | parametric |
+| JointPH, JointAFT (a reading's path with random effects, and a Weibull hazard that follows it; several readings, each with its own path and effect; a hazard, or in `JointAFT` a rate of ageing, per failure mode with event types, with one reading or several) | univariate | single_event | single/competing | terminal | with | continuous | parametric |
 | ParametricCompetingRisks | univariate | single_event | competing | terminal | none | continuous | parametric |
 | CompetingRisks (CIF) | univariate | single_event | competing | terminal | none | continuous | nonparametric |
 | ParametricCompetingRisksRegression | univariate | single_event | competing | terminal | with | continuous | parametric |
