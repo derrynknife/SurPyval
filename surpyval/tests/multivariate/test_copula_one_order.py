@@ -367,7 +367,8 @@ def test_a_function_of_the_other_is_still_caught(power, units):
         top = 1.01 * x.max()
         data = np.vstack([data, [top, 2 * top**power]])
         c, n = np.vstack([c, [1, 1]]), np.append(n, units)
-    with warnings.catch_warnings(record=True) as caught:
+    # (data proven to have no maximum may be refused)
+    with fit_anyway(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = Clayton.fit(data, c=c, n=n, margins=[W, W])
     assert model.maximum == "no finite maximum", [
