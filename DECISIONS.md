@@ -13,6 +13,18 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-25
+
+### ARI's likelihood under a falling baseline, and simulations in any unit (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| ARI's likelihood takes the intensity as `max(lambda_0(t) - R, 0)`: the compensator of the spell after a unit's last failure stops where the intensity reaches 0. The same in the residuals and in `fit_bayes`. | proposed | It is what the draws, the predictions and the expected count take it to be (principles 8 and 9). Counting on below 0 made a long spell without a failure more likely the longer it lasted: on 60 simulated sets of 20 units with `rho = 0.2` the fits averaged 0.72, and average 0.22 now. | done |
+| Not chosen: to refuse such parameters (a likelihood of 0). | proposed | A unit that has stopped failing is something the model gives. In data simulated from four falling baselines, 21% to 69% of the units were watched past that time, so the true parameters would have been ruled out. | - |
+| The derivatives follow the time at which the intensity reaches 0. | principle | The gradient does not see it move (the intensity is 0 there); the second derivatives, and so the Wald bounds, do. | done |
+| Where the plain fit of the baseline leaves none of the usual starts of `rho` a positive intensity at every failure, `ARI.fit` starts from smaller ones, with that fit and with the baseline fitted to the units' first failures alone. | proposed | 56 of 60 fits with `m = inf` found no start. From the plain fit alone 1 of 120 ended at the lower of two maxima, 5.6 below; with both, none of 235 fresh data sets fell short of the best answer known. Data that had a start keep theirs. | done |
+| A simulated sequence is ended early only where its events pile up: 50 events in a row that do not move the time in double precision. `tol=` is `None` by default, and a value ends a sequence at the first gap below it, as before. | principle | Principle 6: the fixed 1e-8 made the answer depend on the unit (12% of the systems ended early in one case, and an `mcf` 1% low). One short gap says nothing where the hazard is infinite at 0; 50 in a row do. Seeded results change only where a sequence had a gap below 1e-8. | done |
+
 ## 2026-12-24
 
 ### The expected count under imperfect repair (24 Dec 2026)
@@ -29,6 +41,8 @@ Design decisions made while working on the open issues, with the reason for each
 | A falling `ARI` baseline that drops below the reduction gives an intensity of 0 from there on, which holds for a baseline that does not rise again. | proposed | What the draws and predictions take it to be. The likelihood does not have the floor: past that point its cumulative intensity falls. Not changed here. | done |
 | `ARI` refuses a baseline on a clock (`EffortClock`, and `ChangePoint` of anything but `HPP`), to fit, build or load. | proposed | Its intensity can fall and rise again, which would wake a unit at 0. The simulated count was low (1.34 for 1.38), changed with the unit of time, and `next_failure_sf` passed 1, before this work too; the calculated count was 1.23. Right answers need every solver, draw and prediction to follow repeated stretches at 0. It also refuses such baselines that only rise, which were right. | done; handling them a gap |
 | `count` answers for the models whose state is the last failure's time, and for perfect and minimal repair; full memory refuses. | proposed | The same solver gives them at no new cost. The other two would each need a march per number of events. | done; full memory a gap |
+| A falling `ARI` baseline that drops below the reduction gives an intensity of 0, for good. | proposed | What the draws and predictions take it to be. The likelihood had no such floor; it has it since 25 Dec 2026 (below). | done |
+| `count_pmf` answers for the models whose state is the last failure's time, and for perfect and minimal repair; full memory refuses. | proposed | The same solver gives them at no new cost. The other two would each need a march per number of events. | done; full memory a gap |
 | `infinite_count_test` stays G1's. | proposed | Its order test and pile-up time rest on G1's gaps being scaled copies. For Kijima II the question also depends on the lifetime's tail, which is a property of the family chosen and not of the data. `mcf` says when the count is infinite. | done |
 ### `count` over several periods (25 Dec 2026)
 

@@ -1128,9 +1128,11 @@ refitted; the others return the non-parametric MCF of the simulated items:
   time-terminated versions for it.
 
 Pass ``random_state`` for a reproducible result. The time-terminated versions also
-take ``tol`` and ``max_events``: a sequence whose gaps shrink below ``tol``
-(a process heading for an asymptote) or that reaches ``max_events`` events
-before ``T`` is stopped at its last event, with a warning. Simulation is a good way to check
+take ``tol`` and ``max_events``: a sequence whose events pile up before ``T`` (a
+process heading for an asymptote: 50 events in a row that do not move the time at
+all in double precision) or that reaches ``max_events`` events before it is
+stopped at its last event, with a warning. With a ``tol``, in the model's unit
+of time, a sequence also stops at its first gap below it. Simulation is a good way to check
 that a model does what you think, or to see how much data you need to
 estimate it — here, how precisely one system watched for 50 hours pins down
 the shape parameter:
