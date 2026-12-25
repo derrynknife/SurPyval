@@ -59,6 +59,13 @@ _ROUNDING, _NEAR_A_SIDE = 1e-13, 1e-3
 #: The rounding of the probabilities whose difference is the likelihood of a
 #: row with an interval, with a factor for the log of the nearest side.
 _DIFFERENCE = 1.5e-14
+#: A rotated family reads a turned series at ``1 - u``, which is off by up to
+#: half a unit in the last place of 1: a share ``5.6e-17/d`` of what is left,
+#: that a power ``theta`` multiplies. This is four times that.
+_TURNED = 2.3e-16
+#: The AMH's own factor: its upper quadrant is a difference next to
+#: ``theta = 1``, where the others' have none.
+_AMH = 4.0
 
 #: Rows of a kind beyond this many are put in about this many boxes, or
 #: about a fifteenth of the rows if that is more.
@@ -240,6 +247,26 @@ class _Work:
             raise _Stopped
 
 
+def _to_a_side(d: dict) -> npt.NDArray:
+    """How far each row's numbers in the series ``d`` are from the nearest
+    of 0 and 1."""
+    near = np.full(np.shape(d["c"]), 0.5)
+    for name in ("u", "ulo", "uhi", "ul", "ur"):
+        x = np.asarray(d[name], dtype=float)
+        if name in ("ulo", "uhi"):
+            x = np.where(d["c"] == 2, x, 0.5)
+        inner = (x > 0.0) & (x < 1.0)
+        near = np.minimum(near, np.where(inner, np.minimum(x, 1.0 - x), 0.5))
+    return near
+
+
+def _width(d: dict) -> npt.NDArray:
+    """The width of each row's interval in the series ``d``; 1 for a row
+    that has none."""
+    width = np.asarray(d["uhi"], float) - np.asarray(d["ulo"], float)
+    return np.where(d["c"] == 2, np.maximum(width, 1e-300), 1.0)
+
+
 class Problem:
     """The log-likelihood of one family on given rows, as a function of one
     number ``t``: the parameter, but ``atanh(rho)`` for the Gaussian and
@@ -257,26 +284,24 @@ class Problem:
         self.family = family
         self.weights = np.asarray(weights, dtype=float)
         # How far each row is from the nearest side of the square
-        near = np.full(self.weights.shape, 0.5)
-        for d in dims:
-            for name in ("u", "ulo", "uhi", "ul", "ur"):
-                x = np.asarray(d[name], dtype=float)
-                if name in ("ulo", "uhi"):
-                    x = np.where(d["c"] == 2, x, 0.5)
-                inner = (x > 0.0) & (x < 1.0)
-                x = np.where(inner, np.minimum(x, 1.0 - x), 0.5)
-                near = np.minimum(near, x)
+        near = np.minimum(*(_to_a_side(d) for d in dims))
         self.rounding = _ROUNDING * self.weights * (1.0 + _NEAR_A_SIDE / near)
         # An interval's likelihood is a difference, the finer the less of it
         for d in dims:
-            width = np.asarray(d["uhi"], float) - np.asarray(d["ulo"], float)
-            width = np.where(d["c"] == 2, np.maximum(width, 1e-300), 1.0)
-            self.rounding = self.rounding / width
+            self.rounding = self.rounding / _width(d)
         # ... and it is off by about this over itself (``_DIFFERENCE``)
         wide = (dims[0]["c"] == 2) | (dims[1]["c"] == 2)
         self.difference = np.where(
             wide, _DIFFERENCE * self.weights * (1.0 - np.log(near)), 0.0
         )
+        rotation = family.rotation
+        turns = (rotation in (90, 180), rotation in (180, 270))
+        self.turned = np.zeros(self.weights.shape)
+        for d, turn in zip(dims, turns):
+            if turn:
+                self.turned += _TURNED * self.weights / _to_a_side(d)
+        for d in dims:
+            self.turned = self.turned / _width(d)
         # The margins' densities do not depend on the parameter
         self.dims = [
             {**d, "logf": np.zeros_like(np.asarray(d["logf"], dtype=float))}
@@ -286,13 +311,14 @@ class Problem:
         self.base = base
         self.name = base.name
         self.mirrored = mirrored
-        rotation = family.rotation
         self.gaussian = self.name == "Gaussian"
+        if self.name == "AMH":
+            self.rounding = _AMH * self.rounding
         rows = rows_of(
             dims,
             weights,
-            rotation in (90, 180),
-            (rotation in (180, 270)) != mirrored,
+            turns[0],
+            turns[1] != mirrored,
         )
         self.known = rows is not None
         self.rows = rows or []
@@ -372,7 +398,8 @@ class Problem:
                 self.rounding @ (1.0 + np.abs(rows))
                 + self.difference
                 @ np.exp(-np.maximum(rows, np.log(_SMALL_DIFFERENCE)))
-            ),
+            )
+            + (1.0 + abs(t)) * float(self.turned.sum()),
         )
 
     def strain(self, t: float) -> float:
