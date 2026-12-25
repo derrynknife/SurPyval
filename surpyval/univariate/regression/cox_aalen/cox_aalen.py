@@ -191,6 +191,7 @@ from .._prediction import (
     unique_rows,
 )
 from .._risk_set_least_squares import (
+    OwnUnits,
     RiskSetLeastSquares,
     from_the_middle,
     own_units,
@@ -683,12 +684,31 @@ def _raise_undetermined(columns: npt.NDArray, additive: bool) -> None:
     )
 
 
+def _runoff(
+    x: npt.NDArray,
+    Z: OwnUnits,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    groups: npt.NDArray | None = None,
+) -> tuple[npt.NDArray, bool] | None:
+    """``proven_runoff`` of the covariates in units of their own, with the
+    direction for them as they were given: what is said of it is said of
+    those."""
+    found = proven_runoff(x, Z.U[:, 1:], c, n, tl, groups)
+    if found is None or found[1]:
+        # (a column alone runs off whatever its unit)
+        return found
+    direction = found[0] / Z.size
+    return direction / np.max(np.abs(direction)), False
+
+
 def _refuse_runoff(
     x: npt.NDArray,
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
-    Z: npt.NDArray,
+    Z: OwnUnits,
     last: float,
     groups: npt.NDArray,
     columns: npt.NDArray,
@@ -699,7 +719,7 @@ def _refuse_runoff(
     stratified by them (see the module docstring for the proof), over the
     event times used (those up to ``last``)."""
     used = np.where((c == 0) & (x <= last), 0, 1)
-    found = proven_runoff(x, Z, used, n, tl, groups)
+    found = _runoff(x, Z, used, n, tl, groups)
     if found is None:
         return
     direction, alone = found
@@ -724,7 +744,7 @@ def _warn_runoff(
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
-    Z: npt.NDArray,
+    Z: OwnUnits,
     last: float,
     beta: npt.NDArray,
     off: npt.NDArray,
@@ -734,7 +754,7 @@ def _warn_runoff(
     """Say that the search ran off along the columns ``off``, and why
     where the data show it."""
     used = np.where((c == 0) & (x <= last), 0, 1)
-    found = proven_runoff(x, Z, used, n, tl)
+    found = _runoff(x, Z, used, n, tl)
     why = ""
     if found is not None:
         why = " ({})".format(
@@ -1460,7 +1480,9 @@ class CoxAalenModel(
         ``bound_type`` as for ``CoxPH.cb`` (``"log-log"``, the default,
         bounds ``log H``; ``"log"`` bounds ``log S``; ``"plain"`` bounds
         ``S``). With the additive part the baseline alone these are
-        ``CoxPH``'s bounds (Breslow ties).
+        ``CoxPH``'s bounds (Breslow ties). Where the estimated hazard has not
+        risen above 0 ``log H`` has no bound, and that of ``H`` is from 0 to
+        ``z`` standard errors.
 
         ``method='bootstrap'``: the case bootstrap's percentile interval,
         the units refitted as for :meth:`param_cb` (``n_boot`` resamples,
@@ -2042,7 +2064,7 @@ class CoxAalen_(FitterRepr):
             if none.size:
                 _raise_undetermined(mult_k[none], X.shape[1] > 1)
             if refuse and groups is not None:
-                _refuse_runoff(*rows, Zm, last, groups, mult_k)
+                _refuse_runoff(*rows, scaled, last, groups, mult_k)
         beta_k, pieces, n_iter, converged = _solve(
             x_a, c_a, n_a, tl_a, X, Zm, times, tol, max_iter
         )
@@ -2070,7 +2092,7 @@ class CoxAalen_(FitterRepr):
         if off.size:
             converged = False
             ran = beta_k / scaled.size
-            _warn_runoff(*rows, Zm, last, ran, off, n_iter, mult_k)
+            _warn_runoff(*rows, scaled, last, ran, off, n_iter, mult_k)
         elif not converged:
             stuck = n_iter < max_iter
             warnings.warn(
