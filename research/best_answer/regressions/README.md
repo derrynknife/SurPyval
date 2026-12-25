@@ -1,6 +1,6 @@
 # Regressions on truncated data
 
-What to build from this, and what not yet: `guide.md`.
+What to build from this, and what to leave out: `guide.md`.
 
 ## Part 1: units that joined late (exact failures and running units)
 
@@ -1429,8 +1429,9 @@ The second reader compared 1,565 decided samples of 2 to 8 rows with their own v
 all, and one more left open next to `b = 0`.
 
 The median time was 0.1 seconds or less for most, the longest 19. But of the second reader's 2,900 samples three took much longer:
-one 73 seconds, and two had no answer after two minutes, such as (3, 24] entered at 3 to be known of by 25, (27, 40] from the start by
-41, and (46, 69] from the start by 69, with a failure at 19. Anyone who uses this needs a limit on the work, and "it can't tell" beyond it.
+one 73 seconds, and two had no answer after two minutes. One of these has a failure at 19 and one between 3 and 24 (known of
+only by 25) in one group, and one between 27 and 40 (by 41) and one between 46 and 69 (by 69) in another, all watched from the
+start. Anyone who uses this needs a limit on the work, and "it can't tell" beyond it.
 
 ## What next
 - **LogisticPO with two covariates or more:** the far ends of a pattern's boxes.
