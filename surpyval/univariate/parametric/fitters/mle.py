@@ -1104,6 +1104,40 @@ def _at_corner(res: Any, judge: _Judge) -> bool:
     return bool(judge.space[4](res.x))
 
 
+def _where_none_verified(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    best: tuple[Any, "str | None"],
+    first_success: "tuple[Any, str] | None",
+    args: tuple,
+    floor: Any,
+    obj_scale: float,
+) -> tuple[Any, "str | None", bool]:
+    """The answer of a ladder in which no rung was verified, its method, and
+    whether it is verified after all: the ``best`` point found, as a search
+    can stop at the top and not show it, and a later one report success
+    short of it.
+
+    Not where an end of the support is a parameter, a Uniform's: its best
+    value is on the data, where the derivatives that its Wald bounds are
+    made of end, and the first success is next to it. Nor on truncated data
+    with a known hazard ratio: this likelihood alone is compared with that
+    of the laws the family tends to, and far out its rounding, 1e-3, puts it
+    above them."""
+    edge = np.isnan(np.asarray(model.dist.support, float)).any()
+    far = np.any(model.hr != 1) and np.any(np.isfinite(model.surv_data.t))
+    if (edge or far) and first_success is not None:
+        return (*first_success, False)
+    result, method = best
+    top = _verified_beside(fun, derivatives, result, args, floor, obj_scale)
+    if top is not None:
+        result = top
+    # (no worse than a point that a search called a success)
+    result.success = bool(result.success or first_success is not None)
+    return result, method, top is not None
+
+
 def _search(
     model: "Parametric",
     fun: Callable[..., Any],
@@ -1289,27 +1323,16 @@ def _search(
         below = gap is not None and not gap[0]
 
     if best_result is not None and not (verified or runaway or by_limit):
-        # (Not where an end of the support is a parameter, a Uniform's: its
-        # best value is on the data, where the derivatives that its Wald
-        # bounds are made of end, and the first success is next to it. Nor on
-        # truncated data with a known hazard ratio: this likelihood alone is
-        # compared with that of the laws the family tends to, and far out
-        # its rounding, 1e-3, puts it above them.)
-        edge = np.isnan(np.asarray(model.dist.support, float)).any()
-        far = np.any(model.hr != 1) and np.any(np.isfinite(model.surv_data.t))
-        if (edge or far) and first_success is not None:
-            best_result, best_method = first_success
-        else:
-            # The best point found: a search can stop at the top and not
-            # show it, and a later one report success short of it
-            top = _verified_beside(
-                fun, derivatives, best_result, args, floor, obj_scale
-            )
-            if top is not None:
-                best_result, verified = top, True
-            # (no worse than a point that a search called a success)
-            called = best_result.success or first_success is not None
-            best_result.success = called
+        best_result, best_method, verified = _where_none_verified(
+            model,
+            fun,
+            derivatives,
+            (best_result, best_method),
+            first_success,
+            args,
+            floor,
+            obj_scale,
+        )
     off_bound = None
     falling: tuple[int, ...] = ()
     if best_result is not None:
