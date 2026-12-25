@@ -66,7 +66,10 @@ def test_one_failure_time_is_exponential():
     )
     full = Weibull._fit_from_surpyval_data(data)
     assert full.maximum == "verified"
-    np.testing.assert_allclose(full.params, [3.4425, 2.3374], rtol=1e-3)
+    # The root of the shape's own equation, solved in 30 digits
+    np.testing.assert_allclose(
+        full.params, [3.43673924858, 2.33748914503], rtol=1e-6
+    )
     leaf = TerminalNode(data, "weibull")
     assert leaf.model.dist is Exponential
     np.testing.assert_allclose(leaf.model.params, [3 / 13])
