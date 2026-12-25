@@ -44,6 +44,17 @@ the log time as :math:`w = \ln(G/q)/Q`, so
 where :math:`P` is the regularised lower incomplete gamma function and
 :math:`\Phi` the standard normal distribution function.
 
+.. note::
+   Three parameters can be more than the data determine, most of all where
+   the data are intervals and look like a power law, the limit as ``Q``
+   runs off. The likelihood is then nearly level along a line on which
+   ``mu``, ``sigma`` and ``Q`` change together, and where on it the fit
+   stops means little. The fit says so where the standard error of ``Q`` is
+   more than ten times ``Q`` (or than 10): the standard errors and Wald
+   bounds of the parameters can then be wrong by a factor of two, while
+   those of the curve inside the range of the data (``cb``,
+   ``quantile_cb``) hardly depend on it.
+
 Special cases
 -------------
 
