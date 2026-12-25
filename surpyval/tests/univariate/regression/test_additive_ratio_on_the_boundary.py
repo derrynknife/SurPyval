@@ -91,6 +91,46 @@ def test_the_test_says_it():
     assert not _said(_fit(protects=False).likelihood_ratio_test)
 
 
+@pytest.mark.parametrize("fitter", [sp.WeibullAH, sp.ExponentialAH])
+def test_no_wald_bound_is_named_where_there_is_none(fitter):
+    # Nobody in the second group failed: its hazard is at 0 at the last time
+    # it was seen, where nothing curves the likelihood, and there is no
+    # covariance
+    x, Z = _groups(True)
+    model = quietly(fitter.fit, x, Z, c=Z[:, 0].astype(int))
+    assert np.all(np.isnan(quietly(model.param_cb, "coef_0")))
+    (said,) = _said(lambda: model.param_cb("coef_0", method="lr"))
+    assert "There is no Wald bound to use in its place" in said
+    assert "method='wald'" not in said
+    (said,) = _said(model.likelihood_ratio_test)
+    assert "There is no Wald test" in said and "p_values" not in said
+
+
+@pytest.mark.parametrize(
+    "fitter", [sp.WeibullAH, sp.ExponentialAH, RayleighAH]
+)
+def test_a_baseline_estimated_at_0_is_on_the_boundary(fitter):
+    # Nobody in the first group failed: the same data, the groups the other
+    # way round. No observation holds the fit, whose baseline is at 0
+    x, Z = _groups(True)
+    c = Z[:, 0].astype(int)
+    model = quietly(fitter.fit, x, 1.0 - Z, c=c)
+    assert held_point(model) is None
+    (said,) = _said(lambda: model.param_cb("coef_0", method="lr"))
+    assert "support (the baseline hazard is estimated at 0)" in said
+    (said,) = _said(model.likelihood_ratio_test)
+    assert "support (the baseline hazard is estimated at 0)" in said
+    if fitter is sp.ExponentialAH:
+        # One model whichever group is called 0, and one answer
+        other = quietly(fitter.fit, x, Z, c=c)
+        for group in (0.0, 1.0):
+            np.testing.assert_allclose(
+                quietly(model.cb, 6.0, [[1.0 - group]], method="lr"),
+                quietly(other.cb, 6.0, [[group]], method="lr"),
+                atol=1e-5,
+            )
+
+
 def test_what_is_not_affected_says_nothing():
     model = _fit()
     # (outside the support there is no bound to be too narrow)
@@ -121,6 +161,7 @@ def test_a_model_of_several_causes_names_the_cause():
     assert held_point(model.models[2]) is not None
     (said,) = _said(model._lr_region)
     assert "held by the observation of cause 2 at x = " in said
+    assert "There is no Wald bound" in said
 
 
 def test_the_law_that_does_not_hold():

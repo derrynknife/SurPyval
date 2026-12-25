@@ -50,6 +50,11 @@ _ON = 1e-6
 #: for 0 the curvature is below the same tolerance. On 88 random fits held
 #: on the limit it was 0.4 to 5, and 58 on one.
 _FLAT = OPTIMUM_GTOL**-0.5
+#: The failures a baseline estimated at 0 still expects, for each unit (of 100
+#: at least): a fit stops there once its slope passes for 0. With 10 to
+#: 20,000 units, on four baselines, it was at most 2e-6, and the least of a
+#: baseline above 0 was 1e-4 (0.19 failures).
+_NO_FAILURES = 1e-5
 
 
 def least_share(fitter: Any, data: Any, params: Any) -> tuple[float, float]:
@@ -93,6 +98,62 @@ def held_point(model: Any) -> float | None:
     return at if held else None
 
 
+def _no_baseline(model: Any) -> bool:
+    """Whether the baseline of the additive hazards fit ``model`` is
+    estimated at 0, the covariates giving all of the hazard: in all it
+    expects fewer than ``_NO_FAILURES`` failures for each unit. (At a maximum
+    with a baseline it expects as many as its share of the failures seen.)"""
+    data, k = model.data, model.model.k_dist
+    base = model._eval_params()[:k]
+    count = failures = 0.0
+    with onp.errstate(all="ignore"):
+        for part, times in (("o", "o"), ("r", "r"), ("l", "l"), ("i", "ir")):
+            n = onp.asarray(getattr(data, f"n_{part}"), dtype=float)
+            x = onp.asarray(getattr(data, f"x_{times}"), dtype=float)
+            if n.size:
+                H = onp.asarray(model.model.Hf_dist(x, *base), dtype=float)
+                failures += float(onp.sum((n * H)[onp.isfinite(x)]))
+                count += float(onp.sum(n))
+    return failures < _NO_FAILURES * max(count, 100.0)
+
+
+def on_the_boundary(models: Iterable[tuple[str, Any]]) -> str:
+    """What puts one of the fitted regressions ``models``, each with its name
+    (``""`` or ``"of cause 2"``), on the boundary of its support, in words:
+    an observation that holds it, or a baseline estimated at 0. ``""`` where
+    none is on it."""
+    why = []
+    for name, model in models:
+        of = name + " " if name else ""
+        additive = getattr(model, "_is_additive", None)
+        at = held_point(model)
+        if at is not None:
+            why.append(f"held by the observation {of}at x = {at:.4g}")
+        elif (
+            getattr(model, "data", None) is not None
+            and callable(additive)
+            and additive()
+            and _no_baseline(model)
+        ):
+            why.append(f"the baseline hazard {of}is estimated at 0")
+    return " and ".join(why)
+
+
+def _has_wald(model: Any) -> bool:
+    """Whether ``model`` has a standard error for each parameter it
+    estimated. An additive hazards fit has none where nothing curves the
+    likelihood along a limit that holds it, as in a group with no failures;
+    a model that is no regression is not looked at."""
+    errors = getattr(model, "_summary_se", None)
+    if errors is None:
+        return True
+    held = model._held()
+    return all(
+        name in held or onp.isfinite(se)
+        for name, se in zip(model.parameter_names, errors())
+    )
+
+
 def warn_ratio_on_the_boundary(
     models: Iterable[tuple[str, Any]], test: bool = False
 ) -> None:
@@ -108,29 +169,35 @@ def warn_ratio_on_the_boundary(
     and in 88% on one of shape 3. The bootstrap was no better (the
     percentile interval 89% and 77%, BCa 89% and 83%). The Wald interval was
     wide (98% and 100%)."""
-    held = [(name, held_point(model)) for name, model in models]
-    held = [(name, at) for name, at in held if at is not None]
-    if not held:
+    models = list(models)
+    why = on_the_boundary(models)
+    if not why:
         return
-    where = " and ".join(
-        f"{name + ' ' if name else ''}at x = {at:.4g}" for name, at in held
-    )
     answer = "This p-value" if test else "These likelihood-ratio bounds"
     wrong = "too small" if test else "too narrow"
-    instead = (
-        "p_values has the Wald test of each coefficient, which did not "
-        "reject too often in simulations of two groups with no difference "
-        "between them (it has little power there)."
-        if test
-        else "method='wald' gives wider bounds, which were not too narrow in "
-        "simulations of two groups with no difference between them; "
-        "'bootstrap' and 'bca' were no better than these."
-    )
+    if not all(_has_wald(model) for _, model in models):
+        instead = (
+            f"There is no Wald {'test' if test else 'bound'} to use in its "
+            "place, as the fit has no covariance (where a group has no "
+            f"failures, say): take {'it' if test else 'these'} as rough."
+        )
+    elif test:
+        instead = (
+            "p_values has the Wald test of each coefficient, which did not "
+            "reject too often in simulations of two groups with no "
+            "difference between them (it has little power there)."
+        )
+    else:
+        instead = (
+            "method='wald' gives wider bounds, which were not too narrow in "
+            "simulations of two groups with no difference between them; "
+            "'bootstrap' and 'bca' were no better than these."
+        )
     warnings.warn(
         f"{answer} can be {wrong}. The additive hazards fit is on the "
-        f"boundary of its support (held by the observation {where}), where "
-        "the likelihood ratio does not follow the chi-squared distribution "
-        f"it is read against. {instead}",
+        f"boundary of its support ({why}), where the likelihood ratio does "
+        "not follow the chi-squared distribution it is read against. "
+        f"{instead}",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
     )
