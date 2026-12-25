@@ -310,16 +310,21 @@ Estimation
     the two-parameter families, for seven parametric regressions, for
     ``CoxPH`` and for ``BinomialRegression`` and
     ``DiscreteTimeRegression``, on the data listed under "Proof of the maximum" in
-    :doc:`Parametric Estimation`. The most the fit can be short by is kept
-    as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
-    formula's answer). There a fit without a proof is ``"unverified"``
-    whatever its gradient, and one with a proof is never ``"no finite
-    maximum"``. *Checked* by
-    ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
-    a maximum exists, on random small samples of the seven main families;
-    no independent search above a ceiling; three answers enclosed in
-    interval arithmetic; every listed likelihood concave in its
-    coordinates), and for the regressions by
+    :doc:`Parametric Estimation`. A fit with zeros or a limited share
+    has a proof of its own there, though its log-likelihood is not
+    concave (``fitters/share_proof.py``), and one without it is ``"not
+    proven"``. The most the fit can be short by is kept as
+    ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
+    formula's answer). Where the log-likelihood is concave a fit without
+    a proof is ``"unverified"`` whatever its gradient, and one with a
+    proof is never ``"no finite maximum"``. *Checked* by
+    ``univariate/parametric/test_proven_maximum.py`` (a proof exactly
+    where a maximum exists, on random small samples of the seven main
+    families; no independent search above a ceiling; three answers
+    enclosed in interval arithmetic; every listed likelihood concave in
+    its coordinates), by ``univariate/parametric/test_share_proof.py``
+    for zeros and a limited share (no independent search, and no random
+    member, above a ceiling), and for the regressions by
     ``univariate/regression/test_proven_maximum_regression.py`` and
     ``univariate/test_proven_glm.py``; and
     ``conformance/test_maximum.py`` checks of every registered model that
