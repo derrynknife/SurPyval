@@ -3424,8 +3424,8 @@ def _resolved_spreads(
 #: The shape of the lifetimes' own regression above which they are nearly on
 #: one Weibull law: the joint likelihood then has a peak at such a shape,
 #: narrow in ``alpha`` and the covariates' coefficients, that a search from
-#: anywhere else passes by. (Of 45 fits of such data that ended unverified
-#: most had stopped below the regression alone, by up to 69.)
+#: anywhere else passes by. (Of 69 fits of such data that ended unverified 59
+#: are higher from the regression, by up to 80, and 27 pass their checks.)
 _NEARLY_ONE_LAW = 200.0
 
 
