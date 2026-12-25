@@ -1288,23 +1288,28 @@ def _search(
         gap = judge._over_the_laws(best_result.x)
         below = gap is not None and not gap[0]
 
-    # (An end of the support that is a parameter, a Uniform's, has its best
-    # value on the data, where the derivatives that its Wald bounds are made
-    # of end: the first success is next to it)
-    unsure = not (verified or runaway or by_limit) and best_result is not None
-    on_an_edge = bool(np.isnan(np.asarray(model.dist.support, float)).any())
-    if unsure and on_an_edge and first_success is not None:
-        best_result, best_method = first_success
-    elif unsure:
-        # The best point found: a search can stop at the top and not show
-        # it, and a later one report success short of it
-        top = _verified_beside(
-            fun, derivatives, best_result, args, floor, obj_scale
-        )
-        if top is not None:
-            best_result, verified = top, True
-        # (no worse than a point that a search called a success)
-        best_result.success = best_result.success or first_success is not None
+    if best_result is not None and not (verified or runaway or by_limit):
+        # (Not where an end of the support is a parameter, a Uniform's: its
+        # best value is on the data, where the derivatives that its Wald
+        # bounds are made of end, and the first success is next to it. Nor on
+        # truncated data with a known hazard ratio: this likelihood alone is
+        # compared with that of the laws the family tends to, and far out
+        # its rounding, 1e-3, puts it above them.)
+        edge = np.isnan(np.asarray(model.dist.support, float)).any()
+        far = np.any(model.hr != 1) and np.any(np.isfinite(model.surv_data.t))
+        if (edge or far) and first_success is not None:
+            best_result, best_method = first_success
+        else:
+            # The best point found: a search can stop at the top and not
+            # show it, and a later one report success short of it
+            top = _verified_beside(
+                fun, derivatives, best_result, args, floor, obj_scale
+            )
+            if top is not None:
+                best_result, verified = top, True
+            # (no worse than a point that a search called a success)
+            called = best_result.success or first_success is not None
+            best_result.success = called
     off_bound = None
     falling: tuple[int, ...] = ()
     if best_result is not None:
