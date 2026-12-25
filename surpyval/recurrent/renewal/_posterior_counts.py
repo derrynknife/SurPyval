@@ -55,9 +55,14 @@ def count_at(model: Any, times: np.ndarray) -> np.ndarray:
     parts in 10,000."""
     if _repair_counts.refusal(model):
         raise NotResolved
-    if _repair_counts.tolerance(model) > _repair_counts.TOL or np.isinf(
-        float(getattr(model, "m", None) or 1)
-    ):
+    one = (
+        model.m == 1
+        if model._family() != "GeneralizedRenewal"
+        else (model.kijima_type == "i")
+    )
+    if not (one or _repair_counts._is_minimal(model)):
+        # (the next gap depends on more than the last failure: the other
+        # calculation can take seconds where many gaps are short)
         solver = _repair_counts.memory_solver(model, float(times[-1]))
         try:
             return solver.counts(times, _LEVEL)
