@@ -125,7 +125,7 @@ def test_what_says_more_than_the_shares():
     for data in (LATE, ONCE):
         found = shares(**data)
         assert found.neg_ll == pytest.approx(SHARES, abs=1e-12)
-        assert found.groups == 2
+        assert found.looks == 2
         for change in (
             # a failure at a known age; a group that all failed; one looked
             # at at two ages

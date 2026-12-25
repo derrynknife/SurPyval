@@ -116,6 +116,7 @@ from .._no_maximum import (
     refusal_wanted,
     refuse_separated,
     refuse_separated_share,
+    shares_reached,
 )
 from .._robust import note_source_rows
 from ..kinds import DISTRIBUTIONAL
@@ -2000,6 +2001,16 @@ def _settle(
     asked = level(verdict)
     if asked is not verdict:
         return asked, None
+    if verdict.derivatives is not None and not estimates_only_active():
+        short = shares_reached(data, bound.dist, fun, verdict.res.x)
+        if short is not None:
+            # As likely as any law can make them: nothing runs off
+            return (
+                SearchVerdict(
+                    verdict.res, "verified", verdict.derivatives, [], (), short
+                ),
+                None,
+            )
     verdict, higher = _prove(bound, fun, verdict, centred, held, space), None
     if verdict.gap is None:
         before = verdict.res

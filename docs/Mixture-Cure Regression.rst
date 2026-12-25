@@ -372,6 +372,12 @@ The fit also refuses data in which
   those ages without end, however many units were still running: they
   count as ones that never fail. (An Exponential cannot.)
 
+Units that were each looked at once, failed by then or not, at a few ages say
+no more than the share that had failed at each. Where the model has more
+parameters than there are such looks (a group at an age counts once) and
+reaches the shares, many fits are equally good, and the fit refuses with "No
+single best fit". Look at units at more ages, or fix a parameter.
+
 Is it the best fit?
 -------------------
 
