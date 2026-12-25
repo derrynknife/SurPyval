@@ -1184,7 +1184,14 @@ def _search(
         model,
         [],
     )
+    below = False
     for method, jac_name, hess_name in _LADDER:
+        # On its way to a law, the likelihood is nearly level in one
+        # direction and Newton's method crawls along it: 12 s of the 13 s
+        # that a Weibull on 35 units took, to end no nearer the law. The
+        # rungs after it need no derivatives.
+        if below and method == "Newton-CG":
+            continue
         jac_i, hess_i = by_name[jac_name], by_name[hess_name]
         for x0 in _rung_starts(method, init, first_success):
             res = _run_rung(
@@ -1259,6 +1266,8 @@ def _search(
         if judge.nears_a_law(best_result.x):
             by_limit = True
             break
+        gap = judge._over_the_laws(best_result.x)
+        below = gap is not None and not gap[0]
 
     if not (verified or runaway or by_limit) and first_success is not None:
         best_result, best_method = first_success
