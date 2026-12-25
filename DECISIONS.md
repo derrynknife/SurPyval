@@ -152,6 +152,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A look is a group at one age; parameters are counted against looks, not groups. | proposed; for the maintainer to confirm | No law gives a look more than its share. | done |
 | Equal shares at two ages keep "no finite maximum". | proposed; for the maintainer to confirm | No law gives both; it is a limit only. | done |
 | Where the limit is proven beaten and the best fit is too far to reach: "not proven", no warning. | proposed; for the maintainer to confirm | A warning that there is no maximum would be false. | done |
+| The share of each failure mode in a joint model's chance of failing is integrated over pieces of age placed about the peak of a mode with a shape above 4 (`LARGE_SHAPE`), each no wider than its hazard rises by e^4 in; at 4 and below as before. | proposed; for the maintainer to confirm | Such failures come in a narrow peak that the pieces' 15 ages passed by; splitting the rule itself takes memory by the square. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 

@@ -1081,6 +1081,9 @@ v0.36 (unreleased)
   ``Poisson`` fitted to 300 counts of mean 5, and one known to lie between 45 and 60, gave a
   mean of 9.8. It is 5.2. The same loss beside a limited share, zeros or a known hazard
   ratio is cured too.
+- **Joint models with failure modes:** the chance of failing by each mode was wrong where a
+  mode's shape is large. With shapes of 50 and 1.5 a mode was given 0.14 for 0.33. The
+  chance of failing at all was right.
 
 v0.35 (24 December 2026)
 ------------------------
