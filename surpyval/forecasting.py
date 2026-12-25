@@ -46,7 +46,7 @@ from surpyval.utils.ids import plain_ids
 from surpyval.utils.model_data import event_data
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import check_alpha_ci
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: The most simulated futures of a renewal model held at once: a fleet with
 #: more is simulated a group of units at a time.
@@ -2047,8 +2047,7 @@ def _simulated_counts_with_fit(
         ran_away = False
         for first in range(0, k, step):
             units = np.arange(first, min(first + step, k))
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
+            with ignoring_warnings():
                 unit, replicate, ahead, stop = drawn._simulate_from_states(
                     own.take(units), until, size, rng, ends=True
                 )

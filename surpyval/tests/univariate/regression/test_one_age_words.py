@@ -265,14 +265,14 @@ def test_a_unit_that_ran_on_does_not_save_a_cure_model(name, monkeypatch):
     # Units only inspected, one of them after that age: the chances of
     # failure of the others are to be told from the covariate, so that is
     # not proven, and the fit is made
-    refused = _no_maximum._refuse_one_age
+    refused = _no_maximum.refuse_one_age
     seen = []
 
     def judged(*args):
         seen.append(refused(*args))
         return seen[-1]
 
-    monkeypatch.setattr(_no_maximum, "_refuse_one_age", judged)
+    monkeypatch.setattr(_no_maximum, "refuse_one_age", judged)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         fit(x, Z=z, c=[-1, -1, 1, 1, 1, 1])

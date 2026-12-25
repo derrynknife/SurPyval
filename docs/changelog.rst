@@ -1095,6 +1095,19 @@ v0.36 (unreleased)
   ``"verified"`` with a ``maximum_gap``. Before they were ``"not proven"``. Their
   log-likelihood is not known to be concave, but it has one peak at most, and the fit is
   shown to be at it.
+- **AalenAdditive and CoxAalen with late entry** (``tl``) **could give coefficients made of
+  rounding: fit again.** Where, at some event time, fewer different units were at risk than
+  the model has coefficients (one unit, for a baseline and one covariate) while others were
+  still to enter, the fit should have stopped there and said so. It often went on, and
+  everything from that time on was wrong, without weights too: with one unit at risk at the
+  first event, in 13% of fits of 6 units and 64% of 20. If the new fit warns that it stopped
+  earlier (``model.stopped_at``), the old curves after that time have no meaning. If it
+  doesn't, they were right. To have the curves from a later time ``s``, leave out the units
+  gone by then and give ``tl = max(tl, s)``.
+- ``CoxPH.fit_bayes`` with late entry no longer refuses a posterior because units that enter
+  later have far larger hazards.
+- ``CoxLewis`` fits whose events come late in a long watch (a growth of more than e^700 over
+  it) reach their maximum; their curve was ``nan``.
 
 v0.35 (24 December 2026)
 ------------------------

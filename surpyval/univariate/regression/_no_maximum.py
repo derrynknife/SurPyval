@@ -961,7 +961,7 @@ def _in_their_windows(rows: Rows) -> Rows:
     )
 
 
-def _refuse_one_age(
+def refuse_one_age(
     dist: Any, data: Any, words: Words, failures: str, cured: bool
 ) -> bool:
     """Refuse data that one age explains (:func:`_at_one_age`), if the
@@ -1026,11 +1026,11 @@ def baseline_start(
     gathers = gathers and not held
     if cured and refuse and gathers:
         # (the baseline alone can have a maximum where a unit ran on)
-        _refuse_one_age(dist, data, words, failures, cured)
+        refuse_one_age(dist, data, words, failures, cured)
     try:
         found = fit(data)
     except NoFiniteMaximumError:
-        if gathers and _refuse_one_age(dist, data, words, failures, cured):
+        if gathers and refuse_one_age(dist, data, words, failures, cured):
             raise
         if not (refuse or _one_look(dist, data)):
             raise
