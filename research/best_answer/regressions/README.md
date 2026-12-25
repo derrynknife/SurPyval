@@ -931,7 +931,8 @@ starts, and the first line is enough.
 
 Both are linear in `delta`, so a linear programme tells. `rises.py` takes the way
 that the programme gives and checks, in as many digits as it needs, that `L` is above
-`B` on it: 34 Weibull and 13 LogNormal ways, and 4 for the coin, all did.
+`B` on it: 47 Weibull and 13 LogNormal ways, and 4 for the coin, all did (seeds 1 to
+4).
 
 **When no law gets above it.** No covariates; let the rows touch at the age `q`.
 Suppose every touching running unit joined at an `l` no later than every `s` of a
