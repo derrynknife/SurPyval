@@ -86,7 +86,10 @@ v0.36 (unreleased)
     covariates. ``mcf``, ``count`` and the forecasts take an item's covariates.
   - ``TerminalMCF`` and ``GhoshLin``: the mean number of events where a death or a
     retirement ends the history, and its regression. ``mcf_diff`` compares two
-    ``TerminalMCF`` fits.
+    ``TerminalMCF`` fits, by default with a permutation test that moves whole units
+    (events, terminal event and follow-up together) between the groups. With 5 to 20 units
+    a group that are the same it rejected 2.6 to 5.4% at 5%, where the chi-squared test
+    (``method="chi2"``) rejected 11 to 13% with 5 units and 7 to 8% with 10.
   - ``RecurrentCoxFrailty``: ``AndersenGill`` with a frailty for each item or cluster.
   - ``CauseSpecificFrailty``: several types of event on an item, tied by one frailty.
   - ``frailty="gamma", nested=True`` with ``cluster=`` on the repairable-system models: each
@@ -644,6 +647,8 @@ v0.36 (unreleased)
   The result of ``count`` has the chance of it, ``infinite``, and the mean
   without it, ``finite_mean``. Simulated histories were cut short there, and
   counted as finite.
+- ``SplineNHPP`` raises ``FallingCurveError``, as ``RoystonParmar`` does, for a spline that
+  falls. It is a ``ValueError``, as before.
 
 **Fixed.**
 
@@ -1121,7 +1126,9 @@ v0.36 (unreleased)
 - **Fine-Gray and case-cohort fits say when they are proven.** ``FineGray``, with strata,
   weights and late entry, and ``CoxPH.fit_case_cohort`` with any of its methods are
   ``"verified"`` with a ``maximum_gap``, by the proof of ``CoxPH``. Estimates are
-  unchanged. Penalised fits are ``"not proven"`` as before.
+  unchanged. Penalised fits are ``"not proven"`` as before. ``GhoshLin`` is
+  ``"verified"`` too: no other coefficients solve its equation, with the weights of the
+  units that had the terminal event held as estimated.
 - An ``AcceleratedLife`` fit no longer warns of its starting fit's maximum ("No finite
   maximum") where its own answer is fine, and a weighted fit with few effective units
   gives that warning once, not twice.
