@@ -69,6 +69,17 @@ _NORMAL_VARIANCE = 100.0
 _MOST_AHEAD = 50.0
 
 
+class _FitByDefault(str):
+    """The default of ``uncertainty``: ``"fit"``, told apart from one asked
+    for by name, so that a model of units that fail once, whose forecast
+    has no fit's uncertainty, keeps its range without a refusal."""
+
+
+#: ``uncertainty``'s default: the fit's uncertainty wherever the forecast
+#: has it (a repairable fleet's)
+FIT_BY_DEFAULT = _FitByDefault("fit")
+
+
 @dataclass
 class Forecast:
     """The failures a fleet is expected to have over a horizon.
@@ -275,7 +286,7 @@ def forecast(
     items: int | None = None,
     random_state: Any = None,
     cluster: npt.ArrayLike | None = None,
-    uncertainty: str | None = None,
+    uncertainty: str | None = FIT_BY_DEFAULT,
     draws: int | None = None,
 ) -> Forecast:
     r"""
@@ -374,29 +385,45 @@ def forecast(
         The significance level of the prediction intervals (default 0.05,
         a 95% interval).
     items : int, optional
-        For a renewal model only: simulate this many futures of each unit
-        for the variance and the intervals, in place of calculating them.
-        Not given, they are calculated, or taken from 10,000 where they
-        cannot be. Keyword only.
+        For a renewal model only: the number of simulated futures of each
+        unit the variance and the intervals are read off (see *Simulated
+        futures* in the Notes). Keyword only.
     random_state : int or numpy.random.Generator, optional
-        The seed of a renewal model's simulation. Keyword only. Every
-        other model's forecast is exact, with nothing to simulate, so it
-        ignores ``random_state`` (it is accepted so that one call serves a
-        loop over model types; #666).
+        The seed of a renewal model's simulated futures and parameter
+        draws (see *Simulated futures* in the Notes). Keyword only. Every
+        other model's forecast is calculated, with nothing to simulate, so
+        it ignores ``random_state`` (it is accepted so that one call serves
+        a loop over model types; #666).
     cluster : array_like, optional
         For a shared-frailty model only, with ``age``: the cluster of
         each unit, whose units share a frailty. A label of a fitted
         cluster stands for that cluster, with its history; any other is
         a new cluster. By default each unit is a new cluster of its own.
         Keyword only.
-    uncertainty : {None, 'fit'}, optional
-        ``None`` (the default): the model is taken as known, and the
-        intervals are those of the count alone. ``'fit'``: they carry the
-        uncertainty of the fitted parameters too, for a Poisson process
-        (``ParametricRecurrenceModel``). Each expected count ahead
+    uncertainty : {'fit', None}, optional
+        ``'fit'`` (the default for a repairable fleet): the intervals
+        carry the uncertainty of the fitted parameters as well as the
+        count's. ``None`` (or ``'none'``): the model is taken as known,
+        and the intervals are those of the count alone, narrower than
+        they should be (see the Notes); the expected numbers are the same
+        either way. Where the fit's uncertainty cannot be had (a model
+        built from its parameters or restored without a covariance, a
+        penalised fit, a frailty other than gamma, a covariance with no
+        standard error), the range is that of the model taken as known,
+        with a warning that says so; ``None`` asks for it without the
+        warning. A model of units that fail once (a distribution, a
+        regression model) has no fit's uncertainty in its forecast: its
+        range is that of the model taken as known, and it refuses
+        ``'fit'`` given by name.
+
+        For a Poisson process (``ParametricRecurrenceModel``; with ``Z``,
+        a ``ProportionalIntensityModel``, whose expected counts carry the
+        coefficients' uncertainty too) each expected count ahead
         :math:`\mu` (each horizon's, and each period's on its own) has
         its delta-method standard error :math:`s` on the log scale, from
-        the parameters' covariance, and the count is Poisson with a mean
+        the parameters' covariance (for a ``CauseSpecificNHPP``, whose
+        causes are fitted apart, :math:`s^2 = \sum_c \mu_c^2 s_c^2 /
+        \mu^2` over its causes), and the count is Poisson with a mean
         spread as :math:`\log \mu \sim N(\log \hat\mu, s^2)`: its
         distribution is that mixture, worked out (not simulated) on a
         grid fine enough for the Poisson's own spread. ``expected`` stays
@@ -459,18 +486,12 @@ def forecast(
         the refits' parameters, and so their futures, have far heavier
         tails than a normal approximation. With so few failures use the
         posterior predictive of a Bayesian fit, ``fit_bayes(...).count(
-        duration)``, which carries the parameters' whole posterior. Other
-        models refuse ``'fit'``, saying what to use. Keyword only.
-    draws : int, optional
-        For a renewal model with ``uncertainty="fit"`` only: the number of
-        parameter draws the ``items`` futures are shared among (default
-        1000, or ``items`` if fewer; ``items`` gives each future its own).
-        A draw costs a few milliseconds whatever its futures (each event
-        of a future is a round of the simulation). 1000 draws leave the
-        variance about 3% from the mixture's (it agreed with a 27-point
-        quadrature of calculated distributions to 1%); the upper tail
-        rests on the few draws far out, so fewer draws make it shorter.
+        duration)``, which carries the parameters' whole posterior.
         Keyword only.
+    draws : int, optional
+        For a renewal model with the fit's uncertainty only: the number of
+        parameter draws the ``items`` futures are shared among (see
+        *Simulated futures* in the Notes). Keyword only.
 
     Returns
     -------
@@ -508,16 +529,20 @@ def forecast(
     Notes
     -----
     The units are taken to fail independently given their ages (and
-    covariates). By default (``uncertainty=None``) the model is taken as
-    known: the interval is that of the count, not of the model's
-    estimate, so it is narrower than an interval that also carried the
-    uncertainty of the fit. ``uncertainty="fit"`` carries it, for a
-    Poisson process and a shared gamma frailty. Comparing the forecasts
-    of several plausible models shows how much the extrapolation depends
-    on the choice.
+    covariates). A repairable fleet's interval carries the uncertainty of
+    the fit by default (``uncertainty="fit"``, the default since 0.36):
+    the interval of the model taken as known (``uncertainty=None``) is
+    that of the count, not of the model's estimate, and falls short of
+    its level, the more the further ahead. Of the 90% intervals of a
+    Crow-AMSAA fleet's failures (data sets of 4 to 55 failures, simulated
+    and refitted), the model taken as known held 56% to 59% one test
+    length ahead and 20% to 22% four ahead, the fit's 94% to 95% and 92%
+    to 96%. A forecast of units that fail once takes the model as known.
+    Comparing the forecasts of several plausible models shows how much
+    the extrapolation depends on the choice.
 
-    With ``uncertainty="fit"`` the interval carries the fit too. For an
-    HPP it is then close to the exact prediction interval (given the
+    With the fit's uncertainty, for an HPP the interval is close to the
+    exact prediction interval (given the
     total of the failures seen and to come, those to come are binomial;
     Nelson, 1970): with 3, 10 or 50 failures seen and a time ahead a
     quarter of, equal to or four times that seen, its lower end is up to
@@ -526,6 +551,32 @@ def forecast(
     the time (summed exactly over the counts seen and to come), where the
     interval of the model as known covers it 54.7% to 95.1% (the more the
     time ahead exceeds that seen, the less).
+
+    *Simulated futures* (``items``, ``random_state``, ``draws``). Only a
+    renewal model's forecast simulates: every other model's is
+    calculated, refuses ``items`` and ``draws`` and ignores
+    ``random_state``. A renewal model's expected numbers are calculated
+    whatever these are. By default (the fit's uncertainty) its variance
+    and intervals are read off ``items`` simulated futures of each unit
+    (10,000 if not given), shared among ``draws`` parameter draws (1000,
+    or ``items`` if fewer; ``draws=items`` gives each future its own),
+    all seeded by ``random_state``. A draw costs a few milliseconds
+    whatever its futures; 1000 draws leave the variance about 3% from the
+    mixture's (it agreed with a 27-point quadrature of calculated
+    distributions to 1%), and the upper tail rests on the few draws far
+    out, so fewer draws make it shorter. With ``uncertainty=None`` the
+    variance and intervals are calculated from each unit's state where
+    few failures are ahead, with no simulation, at about 0.1 to 2
+    seconds a unit, unless ``items`` is given: that asks for that many
+    simulated futures in place of the calculation (``random_state``
+    seeds them; ``draws`` is refused, as no parameters are drawn). A
+    seeded range of a renewal model is reproducible, but not the one the
+    same call gave before the fit's uncertainty became the default. For
+    a large fleet the default takes a few seconds for tens of units and
+    about half a minute for 500 (on one core); ``items=1000, draws=100``
+    gives a rougher range of the same kind in a fraction of that, and
+    ``uncertainty=None, items=1000`` is quickest of all, with the
+    parameters taken as known.
 
     The interval is the equal-tailed one of the exact distribution of the
     count (Hong, 2013), so its ends are whole numbers of failures. That
@@ -574,12 +625,14 @@ def forecast(
     array([0.6187])
 
     A repairable fleet under a Crow-AMSAA process: every failure in the
-    next 100 hours of three systems at 200, 500 and 900 hours.
+    next 100 hours of three systems at 200, 500 and 900 hours. A model
+    given by its parameters has no fit's uncertainty to carry:
+    ``uncertainty=None`` takes them as known without a warning.
 
     >>> from surpyval.recurrent import CrowAMSAA
     >>> nhpp = CrowAMSAA.from_params([50.0, 1.3])
     >>> repairs = surv.forecast(nhpp, age=[200.0, 500.0, 900.0],
-    ...                         horizon=100.0)
+    ...                         horizon=100.0, uncertainty=None)
     >>> repairs.per_unit.round(3)
     array([[4.208],
            [5.337],
@@ -600,14 +653,21 @@ def forecast(
             "{}".format(h.tolist())
         )
     kind = _recurrent_kind(model)
-    _check_uncertainty(model, kind, uncertainty)
-    if draws is not None and not (kind == "renewal" and uncertainty == "fit"):
+    if draws is not None and kind != "renewal":
         raise ValueError(
             "draws sets how many parameter draws a renewal model's "
             "simulated futures are shared among with uncertainty='fit'; "
             "this forecast draws no parameters (its fit's uncertainty, "
             "where it has one, is calculated), so leave draws out"
         )
+    if draws is not None and _known_asked(uncertainty):
+        raise ValueError(
+            "draws sets how many parameter draws the simulated futures are "
+            "shared among with uncertainty='fit'; with uncertainty=None the "
+            "parameters are taken as known and none are drawn, so leave "
+            "draws out (or give items= for more futures)"
+        )
+    uncertainty, known_why = _resolve_uncertainty(model, kind, uncertainty)
     # random_state is ignored where the forecast is exact (#666): a loop
     # over model types passes it to every one.
     if kind != "renewal" and items is not None:
@@ -622,28 +682,34 @@ def forecast(
             "shared-frailty model's forecast (a fit with frailty=...); "
             "this model has no frailty"
         )
-    if kind == "renewal":
-        return _renewal_forecast(
-            model,
-            age,
-            h,
-            Z,
-            n,
-            limit,
-            alpha_ci,
-            items,
-            random_state,
-            uncertainty,
-            draws,
-        )
-    if kind == "frailty":
-        return _frailty_forecast(
-            model, age, h, Z, n, limit, alpha_ci, cluster, uncertainty
-        )
-    if kind == "intensity":
-        return _intensity_forecast(
-            model, age, h, Z, n, limit, alpha_ci, uncertainty
-        )
+    if kind is not None:
+        if kind == "renewal":
+            result = _renewal_forecast(
+                model,
+                age,
+                h,
+                Z,
+                n,
+                limit,
+                alpha_ci,
+                items,
+                random_state,
+                uncertainty,
+                draws,
+            )
+        elif kind == "frailty":
+            result = _frailty_forecast(
+                model, age, h, Z, n, limit, alpha_ci, cluster, uncertainty
+            )
+        else:
+            result = _intensity_forecast(
+                model, age, h, Z, n, limit, alpha_ci, uncertainty
+            )
+        if known_why is not None:
+            # (once the forecast is made: a call refused for its input
+            # says only that)
+            _warn_known(known_why)
+        return result
     if age is None:
         raise ValueError(
             "age is required: the current age of each unit or cohort (only "
@@ -804,62 +870,98 @@ def _poisson_summary(
     return tuple(np.where(mean > 0, e, 0.0) for e in ends)  # type: ignore
 
 
-def _check_uncertainty(model: Any, kind: str | None, uncertainty: Any) -> None:
-    """Refuse an ``uncertainty`` the model's forecast does not offer."""
-    if uncertainty is None:
-        return
-    if uncertainty != "fit":
-        raise ValueError(
-            "uncertainty must be None (the model taken as known, the "
-            "default) or 'fit' (the intervals carry the fitted "
-            "parameters' uncertainty too); got {!r}".format(uncertainty)
-        )
-    from surpyval.recurrent.parametric.parametric_recurrence import (
-        ParametricRecurrenceModel,
+def _warn_known(reason: str) -> None:
+    """The one warning of a forecast whose range takes the parameters as
+    known though the fit's uncertainty was asked for (by default)."""
+    reason = reason.strip()
+    if not reason.endswith("."):
+        reason += "."
+    warnings.warn(
+        "The forecast's range takes the parameters as known, as "
+        "uncertainty=None does, so it leaves out the fit's uncertainty and "
+        f"is narrower than one that carried it. {reason} Pass "
+        "uncertainty=None to ask for this range without the warning.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
     )
 
-    if kind == "intensity" and isinstance(model, ParametricRecurrenceModel):
-        # (the fit's covariance: refused, saying why, where it has none)
-        model._check_inference()
-        return
-    if kind == "renewal":
-        # (the covariance: refused, saying why, where the fit has none)
-        model._check_inference()
-        return
-    if kind == "frailty" and model.family == "gamma":
-        model._check_inference()
-        if getattr(model, "_lik", None) is None:
-            raise ValueError(
-                "uncertainty='fit' needs each fitted cluster's exposure at "
-                "parameters other than the estimate, which is worked out "
-                "from the data: this model was restored without them. "
-                "Refit it to the data, or use uncertainty=None."
-            )
-        return
-    if kind == "frailty":
-        raise ValueError(
-            "uncertainty='fit' is built for a shared gamma frailty, whose "
-            "clusters' counts ahead are negative binomial in closed form; "
-            "this model's frailty is {!r}, whose counts would each be "
-            "worked out by quadrature at every point of the mixture. Use "
-            "uncertainty=None (each cluster's frailty given its history, "
-            "the parameters taken as known), or fit frailty='gamma'."
-            "".format(model.family)
+
+def _no_covariance(error: Exception) -> str:
+    """The reason :func:`_warn_known` gives for a model whose covariance
+    is refused with ``error``."""
+    return f"The model has no covariance: {error}"
+
+
+def _fit_available(model: Any, kind: str) -> str | None:
+    """Why the forecast of ``model`` (a repairable fleet's, of ``kind``)
+    cannot carry the fit's uncertainty, or ``None`` where it can."""
+    if kind == "frailty" and model.family != "gamma":
+        return (
+            f"Its frailty is {model.family!r}, and the fit's uncertainty is "
+            "built for a shared gamma frailty, whose clusters' counts are "
+            "negative binomial in closed form: refit with frailty='gamma' "
+            "for a range with it."
         )
-    what = {
-        "frailty": "a shared-frailty model",
-        "renewal": "a renewal model",
-        "intensity": "a Poisson process with covariates or several event "
-        "types",
-    }.get(kind or "", "a model of units that fail once")
-    raise ValueError(
-        "uncertainty='fit' is built for a Poisson process without "
-        "covariates (a ParametricRecurrenceModel: HPP, CrowAMSAA, Duane, "
-        "CoxLewis, the growth models, ...), one with a shared gamma "
-        "frailty and a renewal model; this is {}, whose forecast "
-        "takes the model as known. Use uncertainty=None, and read its "
-        "intervals as narrower than ones that carried the fit.".format(what)
+    if kind == "frailty" and getattr(model, "_lik", None) is None:
+        return (
+            "The model was restored without its data, from which each "
+            "fitted cluster's exposure at other parameters is worked out: "
+            "forecast with the fitted model for a range with it."
+        )
+    causes = getattr(model, "models", None)
+    fits = list(causes.values()) if isinstance(causes, dict) else [model]
+    for fit in fits:
+        try:
+            fit._check_inference()
+        except ValueError as error:
+            return _no_covariance(error)
+    return None
+
+
+def _known_asked(uncertainty: Any) -> bool:
+    """Whether ``uncertainty`` asks for the parameters taken as known:
+    ``None``, or ``"none"`` by name."""
+    return uncertainty is None or (
+        isinstance(uncertainty, str)
+        and uncertainty is not FIT_BY_DEFAULT
+        and uncertainty.lower() == "none"
     )
+
+
+def _resolve_uncertainty(
+    model: Any, kind: str | None, uncertainty: Any
+) -> tuple[str | None, str | None]:
+    """The ``uncertainty`` the forecast of ``model`` gives, ``"fit"`` or
+    ``None`` (the parameters as known), and why it is ``None`` where the
+    fit's was asked for (for the warning, :func:`_warn_known`). ``None``
+    (or ``"none"``) asks for the latter; ``"fit"`` for the former, which a
+    model of units that fail once refuses by name and keeps its range by
+    default, and a repairable fleet's that cannot have it gives the
+    latter, saying why."""
+    by_default = uncertainty is FIT_BY_DEFAULT
+    if _known_asked(uncertainty):
+        return None, None
+    if uncertainty != "fit":
+        raise ValueError(
+            "uncertainty must be 'fit' (the default: the ranges carry the "
+            "fitted parameters' uncertainty as well as the count's) or "
+            "None (the parameters taken as known); got {!r}".format(
+                uncertainty
+            )
+        )
+    if kind is None:
+        if by_default:
+            return None, None
+        raise ValueError(
+            "uncertainty='fit' is built for a repairable fleet's forecast "
+            "(a Poisson process, with or without covariates or several "
+            "causes, a shared gamma frailty, a renewal model); this model's "
+            "units fail once, and its forecast takes the model as known. "
+            "Use uncertainty=None, and read its intervals as narrower than "
+            "ones that carried the fit."
+        )
+    reason = _fit_available(model, kind)
+    return ("fit", None) if reason is None else (None, reason)
 
 
 def _intensity_forecast(
@@ -878,9 +980,11 @@ def _intensity_forecast(
     )
 
     regression = isinstance(model, ProportionalIntensityModel)
+    causes = None
     if callable(getattr(model, "_superposed", None)):
         # A cause-specific model: events of every type, the sum of its
         # independent Poisson processes, which is one too.
+        causes = list(model.models.values())
         model = model._superposed()
     units = None
     if age is None:
@@ -937,14 +1041,27 @@ def _intensity_forecast(
     variance = total.copy()
     pmf: Callable[[], npt.NDArray] | None = None
     if uncertainty == "fit":
-        (
-            variance,
-            lower,
-            upper,
-            period_lower,
-            period_upper,
-            pmf,
-        ) = _fit_mixed(model, age_arr, counts, end_limit, h, level)
+        try:
+            (
+                variance,
+                lower,
+                upper,
+                period_lower,
+                period_upper,
+                pmf,
+            ) = _fit_mixed(
+                model,
+                age_arr,
+                counts,
+                end_limit,
+                h,
+                level,
+                Z=args[0] if regression else None,
+                causes=causes,
+            )
+        except _NoFitRange as error:
+            _warn_known(str(error))
+            uncertainty = None
     return Forecast(
         horizon=h,
         probability=-np.expm1(-mean),
@@ -964,6 +1081,81 @@ def _intensity_forecast(
     )
 
 
+class _NoFitRange(ValueError):
+    """Raised where a forecast's range cannot carry the fit's uncertainty
+    (no covariance, a family without it, a covariance with no standard
+    error, ...): :func:`forecast` then gives the range at known
+    parameters, with one warning that says why and what to use."""
+
+
+def _held_covariance(model: Any, estimate: npt.NDArray) -> npt.NDArray:
+    """The fit's covariance, refused (:class:`_NoFitRange`) where it has
+    none, with an aliased coefficient (``nan`` in the estimate, taken as 0
+    by the predictions) held as known."""
+    try:
+        cov = np.array(model.covariance(), dtype=float)
+    except ValueError as error:
+        raise _NoFitRange(_no_covariance(error)) from None
+    aliased = np.isnan(estimate)
+    return np.where(aliased[:, None] | aliased[None, :], 0.0, cov)
+
+
+def _log_means(
+    model: Any,
+    start: npt.NDArray,
+    ahead: npt.NDArray,
+    weight: npt.NDArray,
+    Z: npt.NDArray | None,
+    shape: tuple[int, int, int],
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """``(log mu, its delta-method se)`` of each horizon's expected count
+    and then each period's: the sum over units of ``exp(weight)`` (the log
+    of each row's count of units) times the failures expected from
+    ``start`` over ``ahead`` (flat, unit by unit), at the fitted
+    parameters and as a function of them, for a Poisson process (its
+    ``_log_gained``) or one with covariates ``Z`` (its baseline's
+    cumulative intensity times ``exp(Z beta)``)."""
+    from scipy.special import logsumexp
+
+    from surpyval.utils.linalg import delta_method_se
+
+    twice, k, m = shape
+    estimate = np.asarray(model._mle, dtype=float)
+    if Z is None:
+        log_gained = model._log_gained(start, ahead)
+    else:
+        base = len(np.atleast_1d(model.params))
+        rows = np.repeat(np.asarray(Z, dtype=float), m, axis=0)
+        rows = np.concatenate([rows, rows])
+
+        def log_gained(params: npt.NDArray) -> npt.NDArray:
+            own = np.nan_to_num(params, nan=0.0)
+            with np.errstate(all="ignore"):
+                gained = np.asarray(
+                    model.dist.cif(start + ahead, *own[:base]), dtype=float
+                ) - np.asarray(model.dist.cif(start, *own[:base]), dtype=float)
+                return np.log(gained) + rows @ own[base:]
+
+    def log_mu(params: npt.NDArray) -> npt.NDArray:
+        gained = np.asarray(log_gained(params), float).reshape(twice, k, m)
+        with np.errstate(invalid="ignore"):
+            return logsumexp(weight + gained, axis=1).reshape(-1)
+
+    cov = _held_covariance(model, estimate)
+    at = np.nan_to_num(estimate, nan=0.0)
+    centre = log_mu(at)
+    with np.errstate(all="ignore"):
+        se = delta_method_se(log_mu, at, cov, True)
+    bad = np.isfinite(centre) & ~(np.isfinite(se) & (se >= 0))
+    if bad.any():
+        raise _NoFitRange(
+            "The fit's covariance gives no standard error for {} of the "
+            "expected counts (it is not finite: see model.covariance())."
+            "".format(int(bad.sum()))
+        )
+    return centre, se
+
+
 def _fit_mixed(
     model: Any,
     age: npt.NDArray,
@@ -971,16 +1163,18 @@ def _fit_mixed(
     end_limit: npt.NDArray,
     h: npt.NDArray,
     level: tuple[float, float],
+    Z: npt.NDArray | None = None,
+    causes: list | None = None,
 ) -> tuple:
     """``forecast(..., uncertainty="fit")`` for a Poisson process: the
     variance and intervals of each horizon's count and each period's, and
     the distribution of the last horizon's, each count Poisson with a
     mean :math:`\\mu(\\theta)` whose log is normal about its estimate,
-    with its delta-method standard error."""
-    from scipy.special import logsumexp
-
-    from surpyval.utils.linalg import delta_method_se
-
+    with its delta-method standard error. A process with covariates
+    (``Z``, one row a unit) has them in it; one of several independent
+    causes (``causes``, each a fitted process) has the sum of theirs, its
+    variance the sum of theirs, :math:`s^2 = \\sum_c \\mu_c^2 s_c^2 /
+    \\mu^2`."""
     k, m = age.size, h.size
     # Each unit's time counted to each horizon (0 past its limit)
     span = np.clip(np.minimum(age[:, None] + h, end_limit[:, None]), 0, None)
@@ -990,27 +1184,24 @@ def _fit_mixed(
         [np.repeat(age, m), (age[:, None] + before).reshape(-1)]
     )
     ahead = np.concatenate([span.reshape(-1), (span - before).reshape(-1)])
-    log_gained = model._log_gained(start, ahead)
     with np.errstate(divide="ignore"):
         weight = np.log(counts)[None, :, None]
-
-    def log_mu(params: npt.NDArray) -> npt.NDArray:
-        # the log of each horizon's expected count, then each period's
-        gained = np.asarray(log_gained(params), float).reshape(2, k, m)
-        with np.errstate(invalid="ignore"):
-            return logsumexp(weight + gained, axis=1).reshape(-1)
-
-    centre = log_mu(model._mle)
-    with np.errstate(all="ignore"):
-        se = delta_method_se(log_mu, model._mle, model.covariance(), True)
-    bad = np.isfinite(centre) & ~(np.isfinite(se) & (se >= 0))
-    if bad.any():
-        raise ValueError(
-            "uncertainty='fit' needs the standard error of each expected "
-            "count, and the fit's covariance gives none for {} of them "
-            "(it is not finite: see model.covariance()). Use "
-            "uncertainty=None.".format(int(bad.sum()))
-        )
+    shape = (2, k, m)
+    if causes is None:
+        centre, se = _log_means(model, start, ahead, weight, Z, shape)
+    else:
+        parts = [
+            _log_means(cause, start, ahead, weight, None, shape)
+            for cause in causes
+        ]
+        means = np.array([np.exp(c) for c, _ in parts])
+        spread = np.array([np.exp(c) * s for c, s in parts])
+        total = means.sum(axis=0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            centre = np.log(total)
+            se = np.where(
+                total > 0, np.sqrt(np.sum(spread**2, axis=0)) / total, 0.0
+            )
     out = [_mixed_poisson_summary(c, s, level) for c, s in zip(centre, se)]
     variance = np.array([o[0] for o in out[:m]])
     lower = np.array([o[1] for o in out[:m]])
@@ -1336,20 +1527,25 @@ def _frailty_forecast(
             0,
             None,
         )
-        mixed = _frailty_fit_mixed(
-            model,
-            names,
-            of_unit,
-            events,
-            age_arr,
-            spans,
-            kwargs.get("Z"),
-            level,
-        )
-        cum = [(c[0], *m[:3]) for c, m in zip(cum, mixed[: h.size])]
-        per = [(c[0], *m[:3]) for c, m in zip(per, mixed[h.size :])]
-        total = mixed[h.size - 1][3]
-        pmf_of = lambda: total  # noqa: E731 - (worked out already)
+        try:
+            mixed = _frailty_fit_mixed(
+                model,
+                names,
+                of_unit,
+                events,
+                age_arr,
+                spans,
+                kwargs.get("Z"),
+                level,
+            )
+        except _NoFitRange as error:
+            _warn_known(str(error))
+            uncertainty = None
+        else:
+            cum = [(c[0], *m[:3]) for c, m in zip(cum, mixed[: h.size])]
+            per = [(c[0], *m[:3]) for c, m in zip(per, mixed[h.size :])]
+            total = mixed[h.size - 1][3]
+            pmf_of = lambda: total  # noqa: E731 - (worked out already)
 
     base = mixed_poisson_log_moment(events, exposure, theta, family)[of_unit]
     none = np.exp(
@@ -1453,7 +1649,10 @@ def _frailty_fit_mixed(
             return np.log(post @ ahead)
 
     estimate = np.nan_to_num(np.asarray(model._mle, dtype=float), nan=0.0)
-    cov = np.array(model.covariance(), dtype=float)
+    try:
+        cov = np.array(model.covariance(), dtype=float)
+    except ValueError as error:
+        raise _NoFitRange(_no_covariance(error)) from None
     held = np.array(getattr(model, "_held", np.zeros(cov.shape[0], bool)))
     if estimate[k] < 1e-12 or held[k]:
         # theta on its edge: no frailty, and no delta method for it there
@@ -1486,11 +1685,10 @@ def _frailty_fit_mixed(
     centre = log_mu(estimate)
     bad = np.isfinite(centre) & ~(np.isfinite(se) & (se >= 0))
     if bad.any():
-        raise ValueError(
-            "uncertainty='fit' needs the standard error of each expected "
-            "count, and the fit's covariance gives none for {} of them "
-            "(it is not finite: see model.covariance()). Use "
-            "uncertainty=None.".format(int(bad.sum()))
+        raise _NoFitRange(
+            "The fit's covariance gives no standard error for {} of the "
+            "expected counts (it is not finite: see model.covariance())."
+            "".format(int(bad.sum()))
         )
     ahead, n_g, a_g, theta = pieces(estimate)
     return [
@@ -1543,14 +1741,13 @@ def _mixed_negative_binomial_summary(
     w = norm.pdf(z)
     work = float(z.size) * m.size * size
     if work > _MIXTURE_WORK:
-        raise ValueError(
-            "uncertainty='fit' would need about {:.1e} operations for this "
-            "forecast: the standard error of the log of its expected count "
-            "is {:.2f}, so the count's range spans a factor of about {:.0f} "
-            "while its own spread at known parameters is {:.0%} of its "
-            "mean. Forecast a shorter horizon (the error grows with it), "
-            "or use uncertainty=None, whose range leaves the fit's "
-            "uncertainty out.".format(
+        raise _NoFitRange(
+            "The fit's uncertainty would need about {:.1e} operations for "
+            "this forecast: the standard error of the log of its expected "
+            "count is {:.2f}, so the count's range spans a factor of about "
+            "{:.0f} while its own spread at known parameters is {:.0%} of "
+            "its mean. Forecast a shorter horizon for a range with it (the "
+            "error grows with the horizon).".format(
                 work, se, np.exp(2 * 1.645 * se), np.sqrt(var1) / mean1
             )
         )
@@ -1628,9 +1825,14 @@ def _renewal_forecast(
     spread = None
     if uncertainty == "fit":
         # (simulated: every future at parameters drawn from the fit)
-        totals, averages = _simulated_counts_with_fit(
-            model, states, span, items, draws, random_state
-        )
+        try:
+            totals, averages = _simulated_counts_with_fit(
+                model, states, span, items, draws, random_state
+            )
+        except _NoFitRange as error:
+            _warn_known(str(error))
+            uncertainty = None
+    if uncertainty == "fit":
         period = np.diff(
             np.concatenate([np.zeros((items, 1)), totals], axis=1), axis=1
         )
@@ -1730,7 +1932,10 @@ def _renewal_parameter_draws(
     restoration parameter held on the edge of its range) stays at its
     estimate, with a warning."""
     estimate = np.asarray(model._estimates(), dtype=float)
-    cov = np.asarray(model.covariance(), dtype=float)
+    try:
+        cov = np.asarray(model.covariance(), dtype=float)
+    except ValueError as error:
+        raise _NoFitRange(_no_covariance(error)) from None
     bounds = model.parameter_bounds
     names = list(model.covariance_names)
     k = estimate.size
@@ -1778,10 +1983,10 @@ def _renewal_parameter_draws(
     block = cov[np.ix_(free, free)] * np.outer(slope[free], slope[free])
     values, vectors = np.linalg.eigh(0.5 * (block + block.T))
     if np.any(values < -1e-10 * max(1.0, float(np.abs(values).max()))):
-        raise ValueError(
-            "uncertainty='fit' draws the renewal model's parameters from "
-            "its covariance, which is not positive semi-definite here "
-            "(see model.covariance()). Use uncertainty=None."
+        raise _NoFitRange(
+            "The renewal model's parameters are drawn from its covariance, "
+            "which is not positive semi-definite here (see "
+            "model.covariance())."
         )
     root = vectors * np.sqrt(np.clip(values, 0.0, None))
     z = rng.standard_normal((draws, int(free.sum())))

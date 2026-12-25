@@ -1,5 +1,6 @@
 """Coverage of what a fitted Poisson process says of the time ahead: the
-ranges of ``forecast(..., uncertainty="fit")`` (#1093), and the bounds on
+ranges of ``forecast`` by default, which carry the fit's uncertainty
+(``uncertainty="fit"``, #1093), and the bounds on
 the time to a unit's next failure, ``next_failure_qf_cb`` and
 ``next_failure_mean_cb`` (#1306).
 
@@ -12,10 +13,12 @@ seed ``[1306, r]``.
 
 Checked, at the 90% level:
 
-- the forecast's ranges with ``uncertainty="fit"``, of the fleet's
-  failures in each period and to the end of each: 8 rates. A count is
-  discrete, so an equal-tailed range holds at least its level: the
-  check is one sided. Beside each, the range of the model taken as known
+- the forecast's ranges by default (with the fit's uncertainty, the
+  default since 25 December 2026), of the fleet's failures in each
+  period and to the end of each: 8 rates. A count is discrete, so an
+  equal-tailed range holds at least its level: the check is one sided.
+  A forecast whose range falls back to known parameters counts as a
+  miss. Beside each, the range of the model taken as known
   (``uncertainty=None``) is printed, not asserted;
 - the median time to the next failure of a system at 100, and the mean
   time to it, by the Wald and the likelihood-ratio bounds (two-sided
@@ -98,10 +101,13 @@ def _one(r):
             model = CrowAMSAA.fit(x, i, c=c)
         except ValueError:
             return out
-        for key, how in (("fit", "fit"), ("known", None)):
+        for key, how in (("fit", {}), ("known", {"uncertainty": None})):
+            # (the default carries the fit's uncertainty)
             f = surpyval.forecast(
-                model, horizon=HORIZON, alpha_ci=LEVEL, uncertainty=how
+                model, horizon=HORIZON, alpha_ci=LEVEL, **how
             )
+            if key == "fit" and f.uncertainty != "fit":
+                continue
             out[key][:, 0] = np.concatenate([f.lower, f.period_lower])
             out[key][:, 1] = np.concatenate([f.upper, f.period_upper])
         for k, method in enumerate(("wald", "lr")):

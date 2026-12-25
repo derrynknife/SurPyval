@@ -64,6 +64,7 @@ from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from numpy.typing import ArrayLike
 
+from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
@@ -2057,7 +2058,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         limit: ArrayLike | None = None,
         alpha_ci: float = 0.05,
         *,
-        uncertainty: str | None = None,
+        uncertainty: str | None = FIT_BY_DEFAULT,
     ) -> Any:
         """
         Forecast the number of failures over the time ahead, with
@@ -2070,12 +2071,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         negative binomial). With ``age`` the units are new ones of the
         population, each its own cluster unless ``cluster`` groups them;
         a label of a fitted cluster stands for that cluster, with its
-        history. The interval is that of the count at the fitted
-        parameters, wider than a Poisson one by the frailty's spread. It
-        does not carry the parameters' uncertainty: for one new unit
-        that hardly matters, but a 95% interval for the fitted fleet's
-        total held 90% in the calibration study (the Poisson interval
-        of the fit without frailty held 82%).
+        history. The interval is wider than a Poisson one by the
+        frailty's spread and, for a gamma frailty, by default carries the
+        parameters' uncertainty too: a 95% interval for the fitted
+        fleet's total held 95% in the calibration study, 90% with
+        ``uncertainty=None`` (the parameters taken as known) and 82% for
+        the Poisson interval of the fit without frailty.
 
         A forecast is for a fleet over calendar periods; ``count``, on the
         models that have it, gives the distribution of the number of
@@ -2097,9 +2098,11 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             An age past which a unit's failures are not counted.
         alpha_ci : float, optional
             The prediction intervals' significance level. Default 0.05.
-        uncertainty : {None, 'fit'}, optional
-            ``'fit'``: the intervals carry the fitted parameters'
-            uncertainty too, for a gamma frailty (see
+        uncertainty : {'fit', None}, optional
+            ``'fit'`` (the default): the intervals carry the fitted
+            parameters' uncertainty too, for a gamma frailty (any other
+            family gives the range at the fitted parameters, with a
+            warning); ``None``: the parameters are taken as known (see
             :func:`surpyval.forecast`). Keyword only.
 
         Returns
@@ -2118,10 +2121,11 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> i = np.repeat(np.arange(1, 7), counts + 1)
         >>> c = (x == 60).astype(int)
         >>> model = CrowAMSAA.fit(x, i, c, frailty="gamma")
-        >>> ahead = model.forecast(30.0)
+        >>> ahead = model.forecast(30.0, uncertainty=None)
         >>> plain = CrowAMSAA.fit(x, i, c)
         >>> import surpyval
-        >>> poisson = surpyval.forecast(plain, horizon=30.0)
+        >>> poisson = surpyval.forecast(plain, horizon=30.0,
+        ...                             uncertainty=None)
         >>> bool(ahead.variance[0] > poisson.variance[0])
         True
         """

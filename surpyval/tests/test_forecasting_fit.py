@@ -1,11 +1,14 @@
-"""``forecast(..., uncertainty="fit")`` for a Poisson process: intervals
-that carry the fitted parameters' uncertainty as well as the count's.
+"""``forecast(..., uncertainty="fit")``, the default for a repairable
+fleet: intervals that carry the fitted parameters' uncertainty as well
+as the count's.
 
 The references are worked out here: an HPP's exact prediction interval
 (given the failures seen and to come in all, those to come are
 binomial), the mixture's distribution by scipy's adaptive quadrature,
 and refits of the model to data simulated from the fit with Poisson
 draws at each refit."""
+
+import warnings
 
 import numpy as np
 import pytest
@@ -75,7 +78,9 @@ def test_an_hpp_s_interval_is_near_the_exact_one(N, ratio, exact, mixed):
     assert _exact(N, T, tau, alpha) == exact
     assert (got.lower[0], got.upper[0]) == mixed
     # wider than the interval of the model as known
-    known = surv.forecast(model, age=[T], horizon=tau, alpha_ci=alpha)
+    known = surv.forecast(
+        model, age=[T], horizon=tau, alpha_ci=alpha, uncertainty=None
+    )
     assert got.lower[0] <= known.lower[0] and got.upper[0] >= known.upper[0]
 
 
@@ -182,7 +187,7 @@ def test_the_ranges_are_those_of_refits_and_poisson_draws(fleet):
 
 def test_the_expected_counts_stay_the_fitted_ones(fleet):
     h = [20.0, 40.0, 60.0]
-    known = surv.forecast(fleet, horizon=h)
+    known = surv.forecast(fleet, horizon=h, uncertainty=None)
     fit = surv.forecast(fleet, horizon=h, uncertainty="fit")
     np.testing.assert_array_equal(fit.expected, known.expected)
     np.testing.assert_array_equal(fit.period_expected, known.period_expected)
@@ -200,18 +205,24 @@ def test_the_expected_counts_stay_the_fitted_ones(fleet):
     assert np.searchsorted(cdf, 0.975) == fit.upper[-1]
 
 
-def test_without_uncertainty_the_forecast_is_as_before(fleet):
-    known = surv.forecast(fleet, horizon=[20.0, 40.0])
-    same = surv.forecast(fleet, horizon=[20.0, 40.0], uncertainty=None)
+def test_the_default_carries_the_fit_and_none_is_as_before(fleet):
+    known = surv.forecast(fleet, horizon=[20.0, 40.0], uncertainty=None)
+    same = surv.forecast(fleet, horizon=[20.0, 40.0], uncertainty="none")
     assert known.to_dict() == same.to_dict()
     assert (
         "pmf" not in known.to_dict() and "uncertainty" not in known.to_dict()
     )
     assert known.pmf is None and known.uncertainty is None
+    # the Poisson interval of the fitted mean, as before the default
+    mean = known.expected
+    np.testing.assert_array_equal(known.variance, mean)
+    np.testing.assert_array_equal(known.upper, poisson.ppf(0.975, mean))
     fit = surv.forecast(fleet, horizon=[20.0, 40.0], uncertainty="fit")
     d = fit.to_dict()
     assert d["uncertainty"] == "fit" and isinstance(d["pmf"], list)
     assert "with the fit's uncertainty" in repr(fit)
+    default = surv.forecast(fleet, horizon=[20.0, 40.0])
+    assert default.to_dict() == d
 
 
 def test_a_limit_and_cohorts(fleet):
@@ -246,7 +257,9 @@ def test_a_finite_count_model_is_forecast_too():
     got = surv.forecast(
         model, age=[8.0], horizon=[2.0, 50.0], uncertainty="fit"
     )
-    known = surv.forecast(model, age=[8.0], horizon=[2.0, 50.0])
+    known = surv.forecast(
+        model, age=[8.0], horizon=[2.0, 50.0], uncertainty=None
+    )
     assert np.all(got.upper >= known.upper)
     # (no more than the faults the data allow are left to find)
     assert np.isfinite(got.upper).all()
@@ -254,23 +267,125 @@ def test_a_finite_count_model_is_forecast_too():
 
 def test_what_is_refused():
     model = CrowAMSAA.fit(CROW_X, c=CROW_C)
-    with pytest.raises(ValueError, match="uncertainty must be None"):
+    with pytest.raises(ValueError, match="uncertainty must be 'fit'"):
         surv.forecast(model, horizon=10.0, uncertainty="parameters")
+    weibull = surv.Weibull.from_params([10.0, 2.0])
     with pytest.raises(ValueError, match="Use uncertainty=None"):
-        surv.forecast(
-            surv.Weibull.from_params([10.0, 2.0]),
-            age=[1.0],
-            horizon=1.0,
-            uncertainty="fit",
+        surv.forecast(weibull, age=[1.0], horizon=1.0, uncertainty="fit")
+    # ... whose forecast takes the model as known by default, silently
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = surv.forecast(weibull, age=[1.0], horizon=1.0)
+    assert got.uncertainty is None
+
+
+@pytest.mark.parametrize("asked", [{}, {"uncertainty": "fit"}])
+def test_a_model_with_no_covariance_gives_the_known_range_saying_so(asked):
+    """A model built from its parameters has no covariance: the range is
+    that of the model taken as known, with one warning that says so and
+    what to use, whether "fit" is the default or given by name."""
+    nhpp = CrowAMSAA.from_params([10.0, 1.2])
+    ask = dict(age=[5.0], horizon=[1.0, 3.0])
+    with pytest.warns(UserWarning) as record:
+        got = surv.forecast(nhpp, **ask, **asked)
+    assert len(record) == 1
+    message = str(record[0].message)
+    assert "takes the parameters as known" in message
+    assert "no covariance" in message and "uncertainty=None" in message
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        known = surv.forecast(nhpp, **ask, uncertainty=None)
+    assert got.to_dict() == known.to_dict() and got.uncertainty is None
+
+
+# -- covariates and causes ---------------------------------------------------
+
+#: Two systems, the second with a covariate of 1, and the types of their
+#: events (the two-cause example of ``CauseSpecificNHPP.forecast``)
+TWO_X = [3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 70]
+TWO_I = [1] * 6 + [2] * 5
+TWO_C = [0] * 5 + [1] + [0] * 4 + [1]
+TWO_Z = np.array([0] * 6 + [1] * 5).reshape(-1, 1)
+TWO_E = ["a", "b", "a", "b", "a", None, "b", "a", "b", "a", None]
+
+
+def test_a_proportional_intensity_range_carries_the_coefficients():
+    """An HPP with a covariate: the fleet's expected count is
+    :math:`h \\lambda \\sum_k e^{\\beta z_k}`, whose log has the
+    gradient :math:`(1 / \\lambda, \\sum_k z_k e^{\\beta z_k} / \\sum_k
+    e^{\\beta z_k})` in the rate and the coefficient: the range is the
+    mixture's at the delta method's standard error, worked out here."""
+    from surpyval.recurrent import ProportionalIntensityHPP
+
+    model = ProportionalIntensityHPP.fit(TWO_X, TWO_Z, i=TWO_I, c=TWO_C)
+    cov = model.covariance()
+    rate, beta = float(model.params[0]), float(model.coeffs[0])
+    for z, ask in (
+        (np.array([0.0, 1.0]), {}),
+        (np.array([1.0, 1.0, 1.0]), {"age": [60.0, 70.0, 10.0], "Z": [[1]]}),
+    ):
+        h = np.array([10.0, 40.0])
+        got = surv.forecast(model, horizon=h, alpha_ci=0.1, **ask)
+        weight = np.exp(beta * z)
+        grad = np.array([1 / rate, np.sum(z * weight) / np.sum(weight)])
+        se = float(np.sqrt(grad @ cov @ grad))
+        for j in range(h.size):
+            log_mu = np.log(h[j] * rate * np.sum(weight))
+            assert got.expected[j] == pytest.approx(np.exp(log_mu))
+            variance, lower, upper, _ = _mixed_poisson_summary(
+                log_mu, se, (0.05, 0.95)
+            )
+            assert (got.lower[j], got.upper[j]) == (lower, upper)
+            assert got.variance[j] == pytest.approx(variance, rel=1e-9)
+        assert got.uncertainty == "fit"
+
+
+def test_a_cause_specific_range_adds_the_causes_variances():
+    """Causes fitted apart: each cause's expected count (Crow-AMSAA,
+    :math:`(t / \\alpha)^\\beta`) has its own delta-method standard
+    error on the log scale, by central differences here, and the
+    fleet's, of every type, :math:`s^2 = \\sum_c \\mu_c^2 s_c^2 /
+    \\mu^2`."""
+    from surpyval.recurrent import CauseSpecificNHPP
+
+    x = list(TWO_X[:-1]) + [60]
+    model = CauseSpecificNHPP.fit(x, i=TWO_I, c=TWO_C, e=TWO_E)
+    h, ends = 20.0, np.array([60.0, 60.0])
+
+    def mean(params):
+        a, b = params
+        return np.sum(((ends + h) / a) ** b - (ends / a) ** b)
+
+    mu, spread = 0.0, 0.0
+    for cause in model.event_types:
+        fit = model.models[cause]
+        at = np.asarray(fit.params, dtype=float)
+        assert mean(at) == pytest.approx(
+            float(np.sum(fit.cif(ends + h) - fit.cif(ends)))
         )
-    # a model built from its parameters has no covariance
-    with pytest.raises(ValueError):
-        surv.forecast(
-            CrowAMSAA.from_params([10.0, 1.2]),
-            age=[5.0],
-            horizon=1.0,
-            uncertainty="fit",
+        step = 1e-6 * np.abs(at)
+        grad = np.array(
+            [
+                (np.log(mean(at + d)) - np.log(mean(at - d))) / (2 * d[k])
+                for k, d in enumerate(np.diag(step))
+            ]
         )
+        s_c = float(np.sqrt(grad @ fit.covariance() @ grad))
+        mu += mean(at)
+        spread += (mean(at) * s_c) ** 2
+    se = np.sqrt(spread) / mu
+    got = model.forecast(horizon=h)
+    assert got.expected[0] == pytest.approx(mu)
+    variance, lower, upper, _ = _mixed_poisson_summary(
+        np.log(mu), se, (0.025, 0.975)
+    )
+    assert (got.lower[0], got.upper[0]) == (lower, upper)
+    assert got.variance[0] == pytest.approx(variance, rel=1e-6)
+    assert got.to_dict() == surv.forecast(model, horizon=h).to_dict()
+    # one cause alone is that cause's own process
+    one = model.forecast(horizon=h, event="a")
+    own = surv.forecast(model.models["a"], horizon=h)
+    assert one.to_dict() == own.to_dict()
 
 
 # -- a shared gamma frailty ------------------------------------------------
@@ -331,7 +446,7 @@ def test_a_frailty_forecast_at_known_parameters_is_today_s(frail):
     from surpyval.forecasting import _mixed_negative_binomial_summary
 
     model, ends = frail
-    known = model.forecast([10.0, 30.0], alpha_ci=0.1)
+    known = model.forecast([10.0, 30.0], alpha_ci=0.1, uncertainty=None)
     ages = np.asarray([ends[int(g)] for g in model.cluster_ids])
     for j, h in enumerate((10.0, 30.0)):
         m = model.cif(ages + h, frailty=1.0) - model.cif(ages, frailty=1.0)
@@ -356,7 +471,7 @@ def test_a_frailty_forecast_s_range_is_that_of_refits(frail):
     draws' quantiles; the range at known parameters holds fewer."""
     model, ends = frail
     got = model.forecast(30.0, alpha_ci=0.1, uncertainty="fit")
-    known = model.forecast(30.0, alpha_ci=0.1)
+    known = model.forecast(30.0, alpha_ci=0.1, uncertainty=None)
     rng = np.random.default_rng(25)
     n_g = np.asarray(model.cluster_events, float)
     ages = np.asarray([ends[int(g)] for g in model.cluster_ids])
@@ -383,8 +498,12 @@ def test_a_frailty_forecast_s_range_is_that_of_refits(frail):
 
 def test_a_frailty_forecast_keeps_its_expected_counts(frail):
     model, _ = frail
-    known = model.forecast([10.0, 20.0], alpha_ci=0.1)
+    known = model.forecast([10.0, 20.0], alpha_ci=0.1, uncertainty=None)
     fit = model.forecast([10.0, 20.0], alpha_ci=0.1, uncertainty="fit")
+    # the default
+    assert model.forecast([10.0, 20.0], alpha_ci=0.1).to_dict() == (
+        fit.to_dict()
+    )
     np.testing.assert_array_equal(fit.expected, known.expected)
     np.testing.assert_array_equal(fit.per_unit, known.per_unit)
     assert np.all(fit.lower <= known.lower) and np.all(
@@ -394,21 +513,29 @@ def test_a_frailty_forecast_keeps_its_expected_counts(frail):
     assert "uncertainty" not in known.to_dict()
     # a new unit's frailty is the frailty distribution itself
     new = model.forecast(50.0, age=[0.0], uncertainty="fit")
-    assert new.upper[0] >= model.forecast(50.0, age=[0.0]).upper[0]
+    assert (
+        new.upper[0]
+        >= model.forecast(50.0, age=[0.0], uncertainty=None).upper[0]
+    )
 
 
-def test_other_frailties_refuse_the_fit_s_uncertainty(frail):
+def test_other_frailties_give_the_known_range_saying_so(frail):
     model, ends = frail
     rng = np.random.default_rng(3)
     x, i, c = _frailty_data(rng, 20.0, 1.3, 0.5, ends[:20])
     lognormal = CrowAMSAA.fit(x, i, c, frailty="lognormal")
-    with pytest.raises(ValueError, match="built for a shared gamma frailty"):
-        lognormal.forecast(10.0, uncertainty="fit")
+    known = lognormal.forecast(10.0, uncertainty=None)
+    for asked in ({}, {"uncertainty": "fit"}):
+        with pytest.warns(UserWarning, match="refit with frailty='gamma'"):
+            got = lognormal.forecast(10.0, **asked)
+        assert got.to_dict() == known.to_dict()
     from surpyval.recurrent.shared_frailty import SharedFrailtyModel
 
     restored = SharedFrailtyModel.from_dict(model.to_dict())
-    with pytest.raises(ValueError, match="Refit it to the data"):
-        restored.forecast(10.0, age=[1.0], uncertainty="fit")
+    known = restored.forecast(10.0, age=[1.0], uncertainty=None)
+    with pytest.warns(UserWarning, match="restored without its data"):
+        got = restored.forecast(10.0, age=[1.0])
+    assert got.to_dict() == known.to_dict()
 
 
 def test_theta_at_its_edge_gives_the_poisson_process_s_range():
@@ -447,11 +574,15 @@ def test_theta_with_no_standard_error_is_taken_as_known(frail, monkeypatch):
     with pytest.warns(UserWarning, match="takes theta as known"):
         got = model.forecast(30.0, alpha_ci=0.1, uncertainty="fit")
     assert (got.lower, got.upper) == (expected.lower, expected.upper)
-    # a baseline parameter with none is refused
+    # with a baseline parameter with none, the range is the known one
     gone[0, :] = gone[:, 0] = np.nan
-    with pytest.warns(UserWarning, match="takes theta as known"):
-        with pytest.raises(ValueError, match="gives none"):
-            model.forecast(30.0, alpha_ci=0.1, uncertainty="fit")
+    with pytest.warns(UserWarning) as record:
+        got = model.forecast(30.0, alpha_ci=0.1)
+    said = " ".join(str(w.message) for w in record)
+    assert "takes theta as known" in said
+    assert "gives no standard error" in said
+    known = model.forecast(30.0, alpha_ci=0.1, uncertainty=None)
+    assert got.to_dict() == known.to_dict()
 
 
 def test_a_cluster_seen_with_no_event_has_its_posterior(frail):
@@ -474,13 +605,15 @@ def test_a_cluster_seen_with_no_event_has_its_posterior(frail):
     assert seen.upper[0] <= new.upper[0]
 
 
-def test_a_frailty_mixture_too_large_is_refused_saying_why(frail, monkeypatch):
+def test_a_frailty_mixture_too_large_gives_the_known_range(frail, monkeypatch):
     import surpyval.forecasting as forecasting
 
     model, _ = frail
     monkeypatch.setattr(forecasting, "_MIXTURE_WORK", 1.0)
-    with pytest.raises(ValueError, match="Forecast a shorter horizon"):
-        model.forecast(30.0, uncertainty="fit")
+    with pytest.warns(UserWarning, match="Forecast a shorter horizon"):
+        got = model.forecast(30.0)
+    known = model.forecast(30.0, uncertainty=None)
+    assert got.to_dict() == known.to_dict()
 
 
 # -- renewal models ----------------------------------------------------------
@@ -503,8 +636,9 @@ def _renewal_fit(name):
     return fitter.fit(d.x, d.i, d.c, **kw)
 
 
-#: Today's seeded ranges (items=2000, random_state=7, 90%, horizons 10
-#: and 20), from the code before uncertainty="fit": unchanged by it.
+#: The seeded ranges at known parameters (items=2000, random_state=7, 90%,
+#: horizons 10 and 20), from the code before uncertainty="fit": unchanged
+#: by it, with uncertainty=None.
 RENEWAL_TODAY = {
     "GRP": ([24.0, 60.0], [43.0, 88.0]),
     "ARA": ([39.0, 92.0], [61.0, 126.0]),
@@ -516,7 +650,12 @@ RENEWAL_TODAY = {
 def test_a_renewal_forecast_without_uncertainty_is_today_s(name):
     model = _renewal_fit(name)
     got = surv.forecast(
-        model, horizon=[10.0, 20.0], alpha_ci=0.1, random_state=7, items=2000
+        model,
+        horizon=[10.0, 20.0],
+        alpha_ci=0.1,
+        random_state=7,
+        items=2000,
+        uncertainty=None,
     )
     assert (got.lower.tolist(), got.upper.tolist()) == RENEWAL_TODAY[name]
     assert got.uncertainty is None and "pmf" not in got.to_dict()
@@ -528,7 +667,9 @@ def test_a_renewal_forecast_with_the_fit_is_seeded_and_wider():
     a = surv.forecast(model, random_state=7, uncertainty="fit", **kw)
     b = surv.forecast(model, random_state=7, uncertainty="fit", **kw)
     assert a.to_dict() == b.to_dict()
-    known = surv.forecast(model, random_state=7, **kw)
+    # the default
+    assert surv.forecast(model, random_state=7, **kw).to_dict() == a.to_dict()
+    known = surv.forecast(model, random_state=7, uncertainty=None, **kw)
     np.testing.assert_array_equal(a.expected, known.expected)
     assert np.all(a.lower <= known.lower) and np.all(a.upper >= known.upper)
     assert a.uncertainty == "fit" and a.simulations == 600
@@ -612,8 +753,10 @@ def test_draws_is_for_a_renewal_model_s_fit_only():
         surv.forecast(
             model, horizon=10.0, items=100, uncertainty="fit", draws=500
         )
-    with pytest.raises(ValueError, match="leave draws out"):
-        surv.forecast(model, horizon=10.0, items=100, draws=10)
+    with pytest.raises(ValueError, match="none are drawn"):
+        surv.forecast(
+            model, horizon=10.0, items=100, uncertainty=None, draws=10
+        )
     crow = CrowAMSAA.fit(CROW_X, c=CROW_C)
     with pytest.raises(ValueError, match="leave draws out"):
         surv.forecast(crow, horizon=10.0, uncertainty="fit", draws=10)
@@ -639,7 +782,12 @@ def test_a_renewal_range_is_that_of_refits():
         uncertainty="fit",
     )
     known = surv.forecast(
-        model, horizon=10.0, alpha_ci=0.1, items=2000, random_state=11
+        model,
+        horizon=10.0,
+        alpha_ci=0.1,
+        items=2000,
+        random_state=11,
+        uncertainty=None,
     )
     states = model._states()
     rng = as_generator(12)

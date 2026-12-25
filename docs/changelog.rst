@@ -65,6 +65,18 @@ v0.36 (unreleased)
 
 **Changed.**
 
+- **The prediction ranges of existing ``forecast`` calls on a repairable fleet
+  change; the expected numbers do not.** The ranges carry the fit's uncertainty
+  by default (``uncertainty="fit"``): Poisson processes with and without
+  covariates or several causes, a shared gamma frailty and the repair models. A
+  90% range of a Crow-AMSAA fleet's failures one test length ahead held 56 to 59%
+  of them with the parameters taken as known, and 92 to 96% with the fit's (one
+  to four test lengths ahead). ``uncertainty=None`` gives the earlier range. Where
+  the fit's uncertainty cannot be had (a model built from its parameters, a
+  penalised fit, a frailty other than gamma) the range is the earlier one, with a
+  warning that says so. A repair model's ranges are then read off 10,000
+  simulated futures a unit among 1000 parameter draws; the calculation below is
+  that of ``uncertainty=None``. A forecast of units that fail once is unchanged.
 - ``GeneralizedGamma`` **fits to failures at known ages are proven.** Where the data have
   a maximum, the fit is now shown to be within 1e-6 of it over every parameter value, and
   ``maximum`` is ``"verified"`` with ``maximum_gap`` the bound, where it said ``"not

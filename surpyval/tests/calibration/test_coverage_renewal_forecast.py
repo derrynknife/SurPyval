@@ -1,5 +1,6 @@
-"""Coverage of a renewal model's forecast range with the fit's
-uncertainty (``forecast(..., uncertainty="fit")``, #1093).
+"""Coverage of a renewal model's forecast range by default, which carries
+the fit's uncertainty (``uncertainty="fit"``, #1093; the default since 25
+December 2026).
 
 Data: 6 systems, each a generalized renewal process (Kijima I, ``q =
 0.4``; Weibull lifetime ``alpha = 10``, ``beta = 2``), each simulated from
@@ -9,11 +10,12 @@ from new to 50: the failures by 40 are the data (about 40 in all), those
 in (40, 50] the future the forecast is of. 300 data sets, each with its
 own seed ``[2329, r]``.
 
-Checked: the 90% range of the fleet's failures in the next 10, with the
-fit's uncertainty (``items=2000``, the default draws), holds them at
-least 90% of the time: one sided, as the count is discrete. Beside it
-the range at known parameters (``uncertainty=None``, the same items and
-seed) is printed, not asserted. A data set whose fit or forecast fails
+Checked: the 90% range of the fleet's failures in the next 10, by
+default (with the fit's uncertainty; ``items=2000``, the default draws),
+holds them at least 90% of the time: one sided, as the count is
+discrete. Beside it the range at known parameters (``uncertainty=None``,
+the same items and seed) is printed, not asserted. A data set whose fit
+or forecast fails, or whose range falls back to known parameters,
 counts as a miss.
 
 The seeds, the design, the replicates and the tolerance (the suite's: 3
@@ -82,15 +84,18 @@ def _one(r):
         warnings.simplefilter("ignore")
         try:
             model = GeneralizedRenewal.fit(x, i, c, kijima="i")
-            for row, how in enumerate(("fit", None)):
+            # (the default carries the fit's uncertainty)
+            for row, how in enumerate(({}, {"uncertainty": None})):
                 f = surpyval.forecast(
                     model,
                     horizon=AHEAD,
                     alpha_ci=LEVEL,
                     items=2000,
                     random_state=[SEED, r, 1],
-                    uncertainty=how,
+                    **how,
                 )
+                if row == 0 and f.uncertainty != "fit":
+                    continue
                 out[row] = f.lower[0], f.upper[0]
         except ValueError:
             pass
