@@ -1463,9 +1463,12 @@ class AalenAdditiveModel(
     # -- concordance --------------------------------------------------------
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
+        # The mean cumulative hazard over the ages of failure. At the last
+        # of them alone it is mostly the noise of the last few units at
+        # risk, and could rank the units backwards.
         rows, (B, _) = self._design(self._rows(Z)), self._curves()
-        last = B[-1] if self.B.shape[0] else 0.0
-        return np.broadcast_to(rows @ np.atleast_1d(last), x.shape)
+        mean = B.mean(axis=0) if self.B.shape[0] else 0.0
+        return np.broadcast_to(rows @ np.atleast_1d(mean), x.shape)
 
     def _concordance_data(self) -> tuple | None:
         if self._fit_data is None:

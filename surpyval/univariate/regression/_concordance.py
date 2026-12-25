@@ -77,8 +77,11 @@ class ConcordanceMixin:
           :math:`-\\beta'Z` for PO), and :math:`t^*` does not matter; it
           can only matter for an accelerated life model whose life model
           sets a shape parameter;
-        - ``BuckleyJames``: :math:`-\\beta'Z`, since the model is linear in
-          the log time;
+        - ``BuckleyJames`` and ``RankAFT``: :math:`\\beta'Z`, whose
+          coefficients are positive where a covariate shortens life;
+        - ``AalenAdditive`` and ``CoxAalen``: the mean of the cumulative
+          hazard :math:`H(t \\mid Z)` over the ages at which units failed,
+          as the random survival forest's mortality;
         - ``ProportionalOdds``: :math:`-\\beta'Z`, the log of the odds of
           failure relative to the baseline's.
 

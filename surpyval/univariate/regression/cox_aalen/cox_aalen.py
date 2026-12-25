@@ -1795,9 +1795,10 @@ class CoxAalenModel(
     # -- concordance ------------------------------------------------------
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
+        # the mean over the ages of failure, as AalenAdditive's
         (X, Zm), (A, _, _) = self._design(*self._rows(Z)), self._curves()
-        last = A[-1] if A.shape[0] else np.zeros(X.shape[1])
-        risk = (X @ last) * np.exp(Zm @ self._coef())
+        mean = A.mean(axis=0) if A.shape[0] else np.zeros(X.shape[1])
+        risk = (X @ mean) * np.exp(Zm @ self._coef())
         return np.broadcast_to(risk, x.shape)
 
     def _concordance_data(self) -> tuple | None:
