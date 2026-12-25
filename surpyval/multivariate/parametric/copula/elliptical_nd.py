@@ -604,11 +604,12 @@ class EllipticalCopulaND(Copula):
             mean = z @ B.T
             scale = onp.sqrt(onp.diag(S) * (own + q) / (nu + len(O)))
         sd = onp.sqrt(onp.diag(S))
-        signs, logs = [], []
+        signs, logs, raw = [], [], []
         for p, none in ((lo, 0.0), (hi, 1.0)):
             inside = onp.where(p == none, 0.5, p)
             sign, size = _t_scores(_normal_score(inside, 1.0 - inside), nu)
             size = size - most
+            raw.append((sign, size, p == none))
             with onp.errstate(under="ignore", divide="ignore"):
                 near = sign * onp.exp(onp.minimum(size, 700.0)) - mean
                 past = size > 700.0
@@ -617,9 +618,22 @@ class EllipticalCopulaND(Copula):
             out = p == none
             signs.append(onp.where(out, 2.0 * none - 1.0, sign))
             logs.append(onp.where(out, onp.inf, size - onp.log(scale)))
-        return _log_mass_of_far(
+        # An interval that has lost its digits by now: its ends' logs next to
+        # each other, or its width next to nothing beside what was taken from
+        # both ends
+        (s0, l0, n0), (s1, l1, n1) = raw
+        with onp.errstate(all="ignore"):
+            same = ~n0 & ~n1 & (s0 == s1)
+            apart = onp.abs(l1 - l0)
+            wide = onp.exp(onp.maximum(l0, l1)) * -onp.expm1(-apart)
+            beside = onp.maximum(
+                scale, onp.maximum(onp.abs(mean), onp.exp(onp.minimum(l0, l1)))
+            )
+            thin = same & ((apart < 1e-6) | (wide < 1e-9 * beside))
+        mass, lost = _log_mass_of_far(
             signs, logs, S / onp.outer(sd, sd), nu + len(O)
         )
+        return mass, lost | thin.any(axis=1)
 
     def _rows_loglik(self, params: Any, dims: list, known: Any = None) -> Any:
         R, nu = self._split(params)

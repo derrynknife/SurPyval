@@ -625,3 +625,13 @@ def test_three_t_coordinates_far_out_whatever_their_order():
         values.append(out[0])
     assert 0 < values[0] < 1e-20
     np.testing.assert_allclose(values, values[0], rtol=1e-8)
+
+
+@pytest.mark.parametrize("w", [1e-6, 1e-8, 1e-10, 1e-12])
+def test_a_narrow_t_interval_beside_a_far_one(w):
+    """The probability is a multiple of the width: 2.75664e-16 of it (mpmath,
+    the second reader's). From two CDFs it was 14% off at 1e-10, and 0 at
+    1e-12."""
+    corr = [[1.0, 0.5], [0.5, 1.0]]
+    found = rectangle([[-1e8, -w]], [[-1e5, w]], corr, 2.0)[0]
+    assert found == pytest.approx(2.75664e-16 * w, rel=5e-6)
