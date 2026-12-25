@@ -86,6 +86,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _covariate_kind, _draw_form, _fmt, _gap, _note
@@ -248,7 +249,7 @@ def _refit(ctx: Context, candidate: str) -> tuple[float, str, str]:
     data = b.data
     fitter = getattr(surpyval, candidate + "Distributional")
     try:
-        with np.errstate(all="ignore"), ignoring_warnings():
+        with np.errstate(all="ignore"), ignoring_warnings(), fit_anyway():
             fitted = fitter.fit(
                 data.x,
                 b.raw,

@@ -30,7 +30,7 @@ from surpyval import (
     WeibullPH,
 )
 from surpyval._bootstrap import percentile_interval
-from surpyval.univariate.regression._no_maximum import fit_anyway
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.rng import as_generator
 
 CRIT = float(chi2.ppf(0.95, 1))

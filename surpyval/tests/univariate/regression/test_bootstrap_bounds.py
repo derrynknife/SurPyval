@@ -30,7 +30,7 @@ from surpyval._bootstrap import (
 )
 from surpyval.tests._helpers import quietly
 from surpyval.univariate.regression import _bootstrap
-from surpyval.univariate.regression._no_maximum import fit_anyway
+from surpyval.utils.no_maximum import fit_anyway
 
 BOOT = {"method": "bootstrap", "n_boot": 40, "random_state": 3}
 

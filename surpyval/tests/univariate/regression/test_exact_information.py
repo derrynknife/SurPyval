@@ -32,7 +32,7 @@ from surpyval.univariate.regression._fit_skeleton import (
     centred_copy,
     natural_information,
 )
-from surpyval.univariate.regression._no_maximum import fit_anyway
+from surpyval.utils.no_maximum import fit_anyway
 
 FAMILIES = [
     name

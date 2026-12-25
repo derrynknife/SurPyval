@@ -46,9 +46,9 @@ from surpyval.univariate.parametric._coverage_check import (
     censoring_times,
     check_points,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 from . import kinds
-from ._no_maximum import fit_anyway
 
 #: The families the check reproduces.
 KINDS = (kinds.PROPORTIONAL_HAZARD, kinds.ACCELERATED_FAILURE_TIME)
