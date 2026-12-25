@@ -125,6 +125,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import PASSED_CHECKS, fit_anyway
 from surpyval.utils.removed_names import removed_arguments
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.window_sums import WindowSums
 
 from ._shared import _fmt, _is_cox, _note
 from .registry import AdviceRule, Check, Context, Panel
@@ -385,16 +386,10 @@ def _risk_set_means(
     """The ``w``-weighted mean of the rows of ``B`` at risk (``tl < t <=
     x``) at each of ``times``."""
 
-    def suffix(key: np.ndarray, values: np.ndarray) -> np.ndarray:
-        order = np.argsort(key, kind="stable")
-        sums = np.cumsum(values[order][::-1], axis=0)[::-1]
-        sums = np.vstack([sums, np.zeros((1, values.shape[1]))])
-        return sums[np.searchsorted(key[order], times, side="left")]
-
     values = np.column_stack([w, w[:, None] * B])
-    sums = suffix(x, values)
-    if np.isfinite(tl).any():
-        sums = sums - suffix(tl, values)
+    first = np.searchsorted(times, tl, side="right")
+    last = np.searchsorted(times, x, side="right")
+    sums = WindowSums(first, last, len(times)).by_time(values)
     return sums[:, 1:] / sums[:, :1]
 
 

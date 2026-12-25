@@ -530,7 +530,7 @@ def test_a_life_model_parameter_running_off_is_missing_and_counted():
         model = sp.AcceleratedLife(sp.Weibull, lm.InversePower).fit(
             t, s[:, None], c=c
         )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
         lo, hi = model.param_cb(

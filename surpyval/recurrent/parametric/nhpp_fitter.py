@@ -34,7 +34,7 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.intensity_proof import (
-    BEYOND_A_FLOAT,
+    beyond_a_float,
     held_by_the_model,
     prove_intensity,
 )
@@ -490,7 +490,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             elif not self._beats_its_limits(data, -float(res.fun)):
                 maximum = "no finite maximum"
             elif not verified:
-                warn_unverified(what, **(BEYOND_A_FLOAT if beyond else {}))
+                warn_unverified(what, **beyond_a_float(self, beyond))
         elif not (res.success and res.fun < 1e300):
             warn_unverified(what)
         params = to_natural(res.x * units if how == "MLE" else res.x)
