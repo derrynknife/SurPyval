@@ -523,6 +523,21 @@ class SplineNHPP(NHPPFitter):
     def parameter_initialiser(self, x: npt.ArrayLike) -> npt.NDArray:
         return onp.r_[0.0, 1.0, onp.zeros(self.n_knots)]
 
+    def create_negll_func(self, data: Any) -> Any:
+        s = data.split_for_nhpp_likelihood()
+        if onp.size(s["sel_to"]) or onp.size(s["gap_to"]):
+            return super().create_negll_func(data)
+        # The likelihood's own terms, from the basis at the data's times
+        # worked out once
+        exact = _Likelihood(self, s, onp.ones(len(self.parameter_names)))
+
+        def negll_func(params: npt.ArrayLike) -> float:
+            if not self._rises(params):
+                return onp.nan
+            return exact.value(np.array(params))
+
+        return negll_func
+
     def _any_spline(self, data: Any) -> tuple[Any, Any]:
         """The negative log-likelihood of any spline that rises at the
         events, whatever it does between them, in units of the coefficients'
@@ -808,6 +823,19 @@ class _Likelihood:
         rise = onp.where(self.begun, self.across @ v, onp.inf)
         with onp.errstate(over="ignore", divide="ignore"):
             return rise, 1.0 / onp.expm1(rise)
+
+    def value(self, v: Any) -> Any:
+        """The value alone, for coefficients ``v`` of a spline that rises
+        everywhere (or what autograd puts in their place)."""
+        out = self.level + np.dot(self.linear, v)
+        out = out + np.sum(np.log(np.dot(self.slopes, v)))
+        out = out - np.dot(self.watched, np.exp(np.dot(self.times, v)))
+        if self.n.size:
+            rise = np.dot(self.across, v)
+            some = np.log(-np.expm1(-np.where(self.begun, rise, 1.0)))
+            some = np.where(self.begun, some, 0.0)
+            out = out + np.dot(self.n, np.dot(self.high, v) + some)
+        return -out
 
     def both(self, v: npt.NDArray) -> tuple[float, npt.NDArray]:
         slope = self.slopes @ v
