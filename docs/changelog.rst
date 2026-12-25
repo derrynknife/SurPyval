@@ -707,6 +707,15 @@ v0.36 (unreleased)
   1 and 1 in 1 at 2, the coefficient was 1.7e14; it is 1.996. Fit such data again. Some
   data with a maximum were refused with "did not converge in 200 Fisher scoring steps",
   and now fit. Fits that were at their maximum are unchanged.
+- **Likelihood-ratio bounds of a competing-risks regression with** ``ExponentialAH``
+  **causes, where nobody in a group failed of one of them.** ``cb(..., method="lr")`` on
+  the cumulative incidence stopped at or next to the estimate, after 20 to 60 seconds,
+  with at most a warning that it was not confirmed: an upper bound of 0.181 for 0.310, on
+  two groups of 15. Where the group is the one whose covariates are 0 it stopped in
+  "ValueError: with_params got parameters the model is not defined at". Where every cause
+  is an ``ExponentialAH`` these bounds are now found exactly, in a fraction of a second,
+  for any covariates. Where one is mixed with another family, and in a multi-state model,
+  they are NaN, with a warning that says why and what to use.
 
 v0.35 (24 December 2026)
 ------------------------

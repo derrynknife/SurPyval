@@ -378,6 +378,14 @@ Design decisions made while working on the open issues, with the reason for each
 | Not covered: a life that is itself a sum of terms and must stay above 0, life models of the user's own, joint models with late entry or right truncation, an excess hazard that the population's rate explains. | proposed | A direction proves nothing there. These warn as before. | done |
 | Repeated fits (bootstrap, cross-validation, simulated test plans) keep such data at their limit. | proposed | Leaving them out would shift the results. | done |
 
+### Likelihood-ratio bounds over several parts, one an additive fit on its edge (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where every cause is an `ExponentialAH`, the bound is a convex programme over every cause's parameters: the incidence rises with its own cause's hazard and falls with the others' sum, so its extremes are on the edge of the region between those two. | proposed | The likelihood is concave in all of them and the hazards are linear. Exact, and about 100 times faster than the walk. | done |
+| A mixed competing-risks model, or a multi-state one, with an additive part on the boundary of its support, or with its baseline estimated at 0, gives `nan` with the reason. | proposed | The walk from the estimate cannot leave that limit: 0.181 for 0.310. Off the boundary it was right on 24 of 26 random fits, and within 0.0013 with a "not confirmed" warning on the other two. | done |
+| The joint fit of a multi-state model gives no such warning. | proposed | Its transitions do not keep the data the check reads; said in the docs. | gap |
+
 ### Bounds on a quantile of a truncated regression (25 Dec 2026)
 
 | Decision | By | Reason | Status |
