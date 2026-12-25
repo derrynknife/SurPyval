@@ -407,3 +407,50 @@ def test_text_outputs():
 def test_refusals_name_the_argument(kwargs, match):
     with pytest.raises(ValueError, match=match):
         pooled_rate(**kwargs)
+
+
+# -- whether the search arrived (#1602) ---------------------------------------
+def _pooled(x, T, **how):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = pooled_rate(x, T, **how)
+    said = [str(w.message) for w in caught]
+    return out, [m for m in said if "did not reach a verified maximum" in m]
+
+
+@pytest.mark.parametrize("kind", ["rate", "probability"])
+def test_the_mle_says_whether_it_is_a_maximum(kind):
+    x, T = [2, 5, 9, 4, 0, 30], [1000, 1200, 900, 1500, 800, 1100]
+    pooled, said = _pooled(x, T, kind=kind, method="MLE", n_boot=20)
+    assert pooled.maximum == "not proven" and not said
+    saved = pooled.to_dict()
+    assert PooledRate.from_dict(saved).maximum == "not proven"
+    del saved["maximum"]
+    assert PooledRate.from_dict(saved).maximum == "unknown"
+    bayes, _ = _pooled(x, T, kind=kind)
+    assert bayes.maximum == "not applicable"
+    assert PooledRate.from_dict(bayes.to_dict()).maximum == "not applicable"
+
+
+def test_a_stopped_search_of_the_mle_says_so(monkeypatch):
+    from surpyval.tests.conformance.test_stopped_searches import (
+        stopped_searches,
+    )
+
+    x, T = [2, 5, 9, 4, 0, 30], [1000, 1200, 900, 1500, 800, 1100]
+    with stopped_searches():
+        pooled, said = _pooled(x, T, method="MLE", n_boot=20)
+    assert pooled.maximum == "unverified"
+    (message,) = said
+    assert "method='Bayes'" in message
+
+
+def test_sources_with_no_spread_have_none_to_rounding():
+    # The likelihood rises to the end of no spread. At a shape of 5e7 its
+    # rounding is 4e-6, by which that beat the end, with a spread of 1e-4
+    x, n = [2, 2, 0, 5], [58, 29, 10, 82]
+    pooled, said = _pooled(x, n, kind="probability", method="MLE", n_boot=20)
+    assert np.isinf(pooled.population_params["a"])
+    assert pooled.population_params["cv"] == 0.0
+    assert pooled.population_params["mean"] == pytest.approx(9 / 179)
+    assert pooled.maximum == "not proven" and not said
