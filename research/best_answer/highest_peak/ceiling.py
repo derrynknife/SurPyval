@@ -22,8 +22,8 @@ class Fam:
         s.lg,s.lG,s.lS,s.rho,s.lamS,s.lamG,s.K,s.gm={
         "normal":(lambda z:-.5*z*z-.9189385332046727,log_ndtr,lambda z:log_ndtr(-z),lambda z:-z,.79788,.79788,np.exp(.5),.398943),
         "logistic":(lambda z:log_expit(z)+log_expit(-z),log_expit,lambda z:log_expit(-z),lambda z:-np.tanh(z/2),.5,.5,1.27155,.25),
-        "smallest":(lambda z:z-np.exp(np.minimum(z,700)),lambda z:l1m(-np.exp(np.clip(z,-700,700))),lambda z:-np.exp(np.minimum(z,700)),lambda z:1-np.exp(np.minimum(z,700)),1.,.58197,2.0511,.367880),
-        "largest":(lambda z:-z-np.exp(np.minimum(-z,700)),lambda z:-np.exp(np.minimum(-z,700)),lambda z:l1m(-np.exp(np.clip(-z,-700,700))),lambda z:-1+np.exp(np.minimum(-z,700)),.58197,1.,2.0511,.367880)}[name]
+        "smallest":(lambda z:z-np.exp(np.minimum(z,700)),lambda z:np.where(z<-37,z,l1m(-np.exp(np.clip(z,-700,700)))),lambda z:-np.exp(np.minimum(z,700)),lambda z:1-np.exp(np.minimum(z,700)),1.,.58197,2.0511,.367880),
+        "largest":(lambda z:-z-np.exp(np.minimum(-z,700)),lambda z:-np.exp(np.minimum(-z,700)),lambda z:np.where(z>37,-z,l1m(-np.exp(np.clip(-z,-700,700)))),lambda z:-1+np.exp(np.minimum(-z,700)),.58197,1.,2.0511,.367880)}[name]
     def rel(s,m,d):  # log g(m+d) - log g(m)
         if s.name=="normal": return -d*(m+d/2)
         if s.name=="smallest": return d-np.exp(np.minimum(m,700))*np.expm1(d)
@@ -143,7 +143,7 @@ def refine(f,x1,x2,thr,most=60000,rounds=26):
     """The highest ceiling over cells [x1,x2] of f, with the cells above thr halved; stops early where that does not help."""
     top=-inf; n=0
     for _ in range(rounds):
-        u=f(x1,x2); n+=len(u); k=u>=thr
+        u=f(x1,x2); u=np.where(np.isnan(u),inf,u); n+=len(u); k=u>=thr
         if (~k).any(): top=max(top,u[~k].max())
         if not k.any(): return top,n
         if n>most or np.isinf(x2[k]).any(): return u[k].max(),n
@@ -265,7 +265,7 @@ def L_mp(P,a,b,dps=80):
     import mpmath as mp
     with mp.workdps(dps):
         nm=P.law
-        if nm in("smallest","largest") and max(abs(b),abs(a+b))>300: return -inf
+        if nm in("smallest","largest") and max(abs(b),abs(a+b))>5000: return -inf   # exp(exp(5000)): slow, but right
         a,b=mp.mpf(float(a)),mp.mpf(float(b))
         def G(z,up):
             if nm=="normal": return mp.ncdf(-z) if up else mp.ncdf(z)
