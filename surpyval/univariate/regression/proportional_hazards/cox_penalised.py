@@ -17,6 +17,7 @@ from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 
 from .._fit_skeleton import covariate_center
+from .._no_maximum import PENALISE_IT
 from .._penalised import (
     PenalisedObjective,
     Penalty,
@@ -25,7 +26,7 @@ from .._penalised import (
 )
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
 from .cox_likelihood import baseline_at_origin, combined_generators
-from .cox_separation import PENALISE_IT, refuse_if_separated, unpenalised
+from .cox_separation import refuse_if_separated, unpenalised
 
 if TYPE_CHECKING:
     from .cox_ph import CoxPH_

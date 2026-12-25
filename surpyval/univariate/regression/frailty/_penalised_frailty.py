@@ -26,12 +26,21 @@ from autograd import hessian as ag_hessian
 
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._aliasing import fit_columns
-from .._fit_skeleton import check_baseline_support
-from .._no_maximum import FRAILTY, baseline_start, refusal_wanted
+from .._fit_skeleton import check_baseline_support, origin_entry
+from .._no_maximum import (
+    FRAILTY,
+    UNPENALISED,
+    baseline_start,
+    refusal_wanted,
+    refuse_separated,
+)
 from .._penalised import PenalisedObjective, Penalty, penalised_fit
+from ..kinds import PROPORTIONAL_HAZARD
+from ..proportional_hazards.cox_separation import unpenalised
 from .frailty_fitter import _AUTOGRAD, GroupedRows, _make_transforms
 from .frailty_model import FrailtyModel
 
@@ -59,6 +68,19 @@ def fit_frailty_penalised(
     data = rows.fit_data(Zm, fitter.dist.support, fitter.family)
     k = fitter.k_dist
     p = Zm.shape[1]
+    coefs = coefficient_names(
+        p, fit_columns(), [*fitter.dist.parameter_names, "theta"]
+    )
+    free = unpenalised(penalizer, p)
+    if free.size and refusal_wanted():
+        # As FrailtyFitter.fit, of the coefficients the penalty leaves alone
+        begins = fitter.dist.support[0]
+        refuse_separated(
+            rows_of(*rows.ends(begins), Zm[:, free], w, start=begins),
+            origin_entry(PROPORTIONAL_HAZARD, fitter.dist) is not None,
+            [coefs[j] for j in free],
+            UNPENALISED,
+        )
     to_unc, to_nat = _make_transforms(fitter.dist, k)
     alone = SurpyvalData(rows.x, c, w, rows.truncation(), group_and_sort=True)
     found = baseline_start(fitter.dist, alone, refusal_wanted(), words=FRAILTY)
@@ -150,9 +172,6 @@ def fit_frailty_penalised(
     n_groups = labels.shape[0]
     post = fitter._posterior_frailties(params, data, p)
 
-    coefs = coefficient_names(
-        p, fit_columns(), [*fitter.dist.parameter_names, "theta"]
-    )
     model = FrailtyModel()
     model.family = fitter.family
     model.dist = fitter.dist

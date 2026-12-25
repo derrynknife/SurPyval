@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.warnings import ignoring_warnings
 
 if TYPE_CHECKING:
@@ -336,7 +336,18 @@ _penalised.Penalty`'s ``group_norms``)."""
             "{!r}.".format(power)
         )
     if adaptive is True:
-        initial = fit_penalised(*args, penalizer=0.0, **kwargs)
+        instead = (
+            "Give a ridge fit instead, adaptive=fit(..., penalizer=0.1, "
+            "l1_ratio=0), or an array of initial coefficients."
+        )
+        try:
+            initial = fit_penalised(*args, penalizer=0.0, **kwargs)
+        except NoFiniteMaximumError as refusal:
+            raise NoFiniteMaximumError(
+                "adaptive=True takes the unpenalised fit's coefficients as "
+                "the initial estimates, and that fit has no maximum: the "
+                f"covariates separate the data. {instead}"
+            ) from refusal
         if getattr(
             initial, "maximum", "verified"
         ) not in PASSED_CHECKS or not (
@@ -346,10 +357,8 @@ _penalised.Penalty`'s ``group_norms``)."""
                 "adaptive=True takes the unpenalised fit's coefficients as "
                 "the initial estimates, and that fit has no verified "
                 "maximum (maximum={!r}): with more covariates than the "
-                "data support, or separation, it does not exist. Give a "
-                "ridge fit instead, adaptive=fit(..., penalizer=0.1, "
-                "l1_ratio=0), or an array of initial coefficients.".format(
-                    getattr(initial, "maximum", None)
+                "data support, or separation, it does not exist. {}".format(
+                    getattr(initial, "maximum", None), instead
                 )
             )
     else:

@@ -636,6 +636,9 @@ def test_separated_units_picked_among_survivors_are_refused(
     fitter = sp.Frailty(sp.Weibull, family=family)
     with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows without"):
         fitter.fit(**data, entry_selects="units")
+    if family in ("gamma", "lognormal"):  # (which take a penalty)
+        with pytest.raises(NoFiniteMaximumError, match="penalizer above 0"):
+            fitter.fit(**data, entry_selects="units", penalizer=0.0)
     # (by the integral written out: it rises at every step)
     x = np.column_stack([data["x"], data["x"]])
     data.update(x=x, Z=data["Z"][:, None], n=np.ones(6))

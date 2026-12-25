@@ -683,6 +683,9 @@ class ProportionalIntensityHPP(
             PenalisedObjective,
             penalised_fit,
         )
+        from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+            unpenalised,
+        )
 
         validate_nhpp_data(data, self)
         Z_rows = onp.asarray(data.Z, dtype=float)
@@ -691,6 +694,15 @@ class ProportionalIntensityHPP(
         _, first = onp.unique(data.i, return_index=True)
         Z_items = Z_rows[first]
         p = Z_rows.shape[1]
+        out = ProportionalIntensityModel()
+        out.feature_names = fit_columns()
+        free = unpenalised(penalizer, p)
+        if free.size:
+            # The penalty does not hold these back
+            names = coefficient_names(out, p)
+            refuse_or_flag(
+                no_maximum(None, watched_of(data), free, names, penalised=True)
+            )
 
         def build(scale: onp.ndarray, N: float) -> PenalisedObjective:
             scaled = copy.copy(data)
@@ -720,9 +732,7 @@ class ProportionalIntensityHPP(
             tol,
         )
         res = fit.result
-        out = ProportionalIntensityModel()
         out.data = data
-        out.feature_names = fit_columns()
         out._rate_names = ["lambda"]
         out.bounds = ((0, None),)
         out.support = (-np.inf, np.inf)
