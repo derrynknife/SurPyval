@@ -426,6 +426,26 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | The hazard is kept from below 0 where a life was seen: at a failure, a last sighting and an inspection. Where its window opens or closes (0, `tl`, `tr`) only the cumulative hazard is. | maintainer | Nothing was seen there, and one statement should give one fit however it is written. | done |
 
+### Bayesian fits from a model's likelihood region, and of degradation fleets (25 Dec 2026, #1785)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Extend `fit_bayes`; no generic PyMC helper now; refuse where the accuracy check fails. | maintainer, 25 Dec 2026 | In a speed test PyMC took 10 s to half an hour a fit, and the package's own engine 20 to 200 times less with matching intervals. | done |
+| Priors are on the reported parameters; a region in other coordinates needs its map, checked against the fit. | proposed; for the maintainer to confirm | A prior on a region's own coordinates would be silently wrong. | done |
+| Beside Pareto k, a second set of draws (Student t, 5 degrees of freedom) must agree within 10% of the interval's width, or the fit is refused. | proposed; for the maintainer to confirm | k passed 20 of 189 Littlewood-Verrall fits with a limit more than half a posterior standard deviation off; this flags 18 of them and none within a quarter. It was chosen after several were compared on those fits; on 360 new ones the worst limit answered was 0.34 off. | done |
+| The result is the second set's draws. | proposed; for the maintainer to confirm | They were closer to the exact grid on average. | done |
+| `N` and `alpha` need proper priors on any data. | proposed; for the maintainer to confirm | The likelihood tends to a positive constant as each grows. | done |
+| Panel baseline parameters need proper priors, except an Exponential rate under conditions (a) to (d) of `panel_bayes.py`. | proposed; for the maintainer to confirm | Those are the conditions under which properness is proven. | done |
+| `beta0` and `beta1` default to flat on their ratio to `alpha`. | proposed; for the maintainer to confirm | Flat on their own scale multiplies `alpha`'s prior by `alpha**2`: a stated 1 to 11 gave an upper limit near 25, against 9. | done |
+| A prior on `N` is its density read at the whole numbers; its interval is of whole numbers holding at least the stated probability. | proposed; for the maintainer to confirm | `N` is a whole number, as `fit` treats it. | done |
+| For region targets, prior and data conflict only if the 99% likelihood region also excludes the prior's nearest end. | proposed; for the maintainer to confirm | An estimate of 0, or one that ran off, may say nothing against the prior. | done |
+| No predictive check for a panel. | proposed; for the maintainer to confirm | Visits stop when a unit reaches its last state, so replicates at the visits made would fail a right model. | gap |
+| Degradation fleets, default priors: flat on each spread itself, uniform on the correlation, flat on the means and on the log of the noise. | proposed; for the maintainer to confirm | A prior flat on the log of a spread puts infinite mass at 0. These are proper from three units with lines and a spare reading. They are wide with few units: a new unit's 95% life interval is 1.3 times a known fleet's at 10 units, 2.5 times at 5, and has no upper end at 3; a prior from an earlier fleet cures that. | done |
+| A unit's readings given to `predict_rul` update the fleet too; two units asked about one after another never see each other. | proposed; for the maintainer to confirm | The readings are data on the fleet, and an answer must not depend on what was asked before. | done |
+| Degradation paths not linear in their parameters are refused by name, not approximated. | proposed; for the maintainer to confirm | The posterior of a line's coefficients is exact given the fleet's; that of others is not. | gap |
+| A degradation fleet's posterior has no mean life. | proposed; for the maintainer to confirm | A rate can be 0 or negative, and such a unit never fails. | done |
+| A baseline that no number can hold at covariates of 0 is held at the covariates' means; that parameter is reported as not representable, and every prediction is kept. A prior or fixed value on it, or an earlier fit's data as the prior, keeps the refusal. | proposed; for the maintainer to confirm | The predictions at the covariates seen are well defined; only the number at 0 is not. | done |
+
 ### Efron's ties for `CoxPH.fit_bayes` (#1644, 25 Dec 2026)
 
 | Decision | By | Reason | Status |

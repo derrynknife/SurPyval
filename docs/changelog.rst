@@ -134,6 +134,33 @@ v0.36 (unreleased)
   ``q`` is uniform from -0.5 to 1. The expected number of failures is infinite
   where the posterior gives any weight to ``q < 0``, so ``mcf`` then gives
   ``inf`` with a warning, and ``count`` how likely that is.
+- **Bayesian fits of five more models** (#1785), each with ``fit_bayes`` and
+  ``fit_bayes_from_df``:
+
+  - ``DegradationAnalysis``: a posterior over a fleet of degradation paths, each unit on
+    a line of its own, for the ``linear``, ``logarithmic`` and ``lloyd-lipow`` paths.
+    ``predict_rul`` gives a unit's remaining life, and ``sf``, ``ff``, ``qf``, ``cri``
+    and ``quantile_cri`` the fleet's lives, all with the uncertainty of the fleet's own
+    mean and spread. In 600 simulated fleets of 5 units its 95% interval for a remaining
+    life held the truth 93.7% of the time, where that of ``DegradationAnalysis.fit``
+    held it 77.5%; with 20 units, 95.3% and 94.3%. Priors go on the paths' mean, spreads,
+    correlation and noise, or come from an earlier fleet (``prior.from_model``). It has
+    no mean life, as a unit that never degrades never fails, and paths that are not
+    linear in their parameters are refused by name.
+  - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``: one
+    posterior over every transition's parameters for states seen only at visits, with
+    ``occupancy_cri``, ``length_of_stay_cri``, ``param_cri``, ``waic`` and ``loo``. Every
+    baseline parameter needs a proper prior, except the rate of an Exponential
+    transition where the posterior is proven proper without one. A fit without a needed
+    prior is refused, with the parameter's name and a prior to give.
+  - ``JelinskiMoranda``: the exact posterior, a sum over the whole numbers of faults. It
+    gives a finite interval for the faults left on any data, those with no growth among
+    them. ``N`` needs a proper prior.
+  - ``LittlewoodVerrall``: its predictions of the next failure carry the uncertainty of
+    the parameters, and it answers where ``alpha`` has no estimate. ``alpha`` needs a
+    proper prior.
+- ``surpyval.bayes.region.RegionTarget``: a Bayesian target made from the likelihood
+  region a fitted model holds, with priors on the parameters reported.
 
 **Changed.**
 
@@ -1364,6 +1391,13 @@ v0.36 (unreleased)
   and ``Weibull`` said so. They now say ``"not proven"`` or ``"unverified"``, with a warning:
   there is a maximum, but the likelihood is nearly level on the way to it, so the parameters
   can be far from the best. The warning says what to do.
+- **A Bayesian regression with covariates so far from 0 that no number holds the baseline
+  there** (a covariate near 1000, say) is fitted, with every prediction, where it was
+  refused. A warning says so. The baseline's parameters that move with the covariates'
+  origin are reported at the covariates' means (``param_cri("alpha_at_means")``,
+  ``model.center``), and their intervals at 0 refuse and say why.
+- The state occupation probabilities of the Bayesian multi-state models, and their credible
+  intervals, are 8 to 12 times faster on the forward clock.
 
 v0.35 (24 December 2026)
 ------------------------
