@@ -56,6 +56,17 @@ v0.36 (unreleased)
 
 **Changed.**
 
+- **``ChangePoint`` with** ``tau`` **left out finds the best time of the change.** It
+  tried a change just after each failure and mostly missed one just before a failure,
+  which is where a rate that rises changes. On random data about half of the fits were
+  short of the best, by up to 5 in log-likelihood, and said ``"verified"``. **Estimates
+  change, so fit again.** Some data that were refused for no growth are now fitted,
+  ``change_point_test`` uses the same search, and an end of ``change_point_cb`` is where
+  the likelihood crosses the level rather than the nearest failure, so its intervals are
+  wider. For ``HPP`` the estimate is now exact. The other models say ``"not proven"``;
+  ``MusaOkumoto``, ``CrowAMSAA`` and ``Duane`` say ``"local maximum"``, as their
+  likelihood has no highest point when the time is unknown. A fit with ``tau`` given does
+  not change.
 - **Regressions with interval-censored rows, or truncated on both sides, read
   those rows accurately far out.** The likelihood took such a row as a
   difference of two values of ``ff``. For a unit far past the others that

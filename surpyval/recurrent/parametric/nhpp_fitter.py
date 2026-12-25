@@ -351,6 +351,18 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         check_option("how", how, ("MLE", "MSE"))
         if frailty is not None or cluster is not None:
             return self._frailty_fit(data, how, init, frailty, cluster)
+        return self._fitted(data, how, init)
+
+    def _fitted(
+        self,
+        data: EventHistoryData,
+        how: str,
+        init: ArrayLike | None,
+        searched: bool = False,
+    ) -> ParametricRecurrenceModel:
+        """The fit to ``data``. With ``searched``, ``init`` is the maximum
+        that a search of the caller's own has found: it is not searched for
+        again, and checked all the same."""
         validate_nhpp_data(data, self)
         self._check_identified(data, how)
         x_unqiue, r, d = data.to_xrd()
@@ -425,12 +437,16 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                 res = minimize(fun, res.x, method="Nelder-Mead")
             return res
 
-        res = search(param_init)
+        if searched:
+            u = to_search(param_init) / units
+            res = OptimizeResult(x=u, fun=search_ll(u), success=True)
+        else:
+            res = search(param_init)
         # A start the user gave is followed by the default one, and the
         # better answer kept: from a start far from the optimum the search
         # can stay where it began -- Duane from alpha = 7.8e5, where the
         # intensity overflows -- and that was returned in silence (#429).
-        if init is not None:
+        if init is not None and not searched:
             res = better_result(res, search(default_init))
         if how == "MSE":
             # The squared error can have several dips (one early event, and

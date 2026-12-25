@@ -412,14 +412,10 @@ def test_a_fit_at_the_models_limit_is_refused():
     that changes: its faults run off to infinity, and it is refused,
     naming the model that is its limit. That model's likelihood is the
     limit's, in closed form."""
-    for fitter in (
-        ChangePoint(GoelOkumoto, tau=105.0),
-        ChangePoint(GoelOkumoto),
-    ):
-        with pytest.raises(ValueError, match="no reliability growth") as err:
-            fitter.fit(NTDS)
-        assert "ChangePoint(HPP, tau=...)" in str(err.value)
-        assert "tau = 105" in str(err.value)
+    with pytest.raises(ValueError, match="no reliability growth") as err:
+        ChangePoint(GoelOkumoto, tau=105.0).fit(NTDS)
+    assert "ChangePoint(HPP, tau=...)" in str(err.value)
+    assert "tau = 105" in str(err.value)
     steps = ChangePoint(HPP).fit(NTDS)
     assert steps.change_point["tau"] == 105.0
     limit = ChangePoint(GoelOkumoto, tau=105.0)._limit_log_likelihood(
@@ -428,6 +424,12 @@ def test_a_fit_at_the_models_limit_is_refused():
     closed = 20 * np.log(20 / 105) + 6 * np.log(6 / 145) - 26
     assert limit == pytest.approx(closed, rel=1e-10)
     assert -steps._neg_ll(steps.params) == pytest.approx(closed, rel=1e-8)
+    # With the time left to find there is a better one, just before the last
+    # three failures, on days 247, 249 and 250 after 91 quiet days: the fit
+    # used to miss it, and was refused at 105
+    late = ChangePoint(GoelOkumoto).fit(NTDS)
+    assert late.change_point["tau"] == np.nextafter(247.0, 0.0)
+    assert -late._neg_ll(late.params) > closed + 2.4
     # a model with growth to show is well above its limit
     delayed = ChangePoint(YamadaDelayedS, tau=105.0).fit(NTDS)
     assert delayed.params[0] < 1e4
