@@ -1228,8 +1228,13 @@ worth knowing what they are, because they explain the warnings you may see.
    data better than any member of the family, all of which tend to it as they
    spread out. (And a failure exactly at its own right truncation can raise the
    likelihood of some families without end, a GumbelLEV, a GeneralizedGamma or
-   a Uniform among them: such data are refused too.) Where the rows prove
-   neither, the fit runs, and is held to the laws of step 4. With a limited
+   a Uniform among them: such data are refused too.) Units all seen through
+   one window (one ``tl``, or none, and one ``tr``, or none) and looked at
+   once, at one age, are refused as without a window, for every family of two
+   parameters that is refused there (but a BetaGeometric with a ``tr``): the
+   fit is as good on a whole curve of parameters, and there is no single best
+   answer. Where the rows prove none
+   of these, the fit runs, and is held to the laws of step 4. With a limited
    failure population or zero inflation the count below is passed over where
    the rows that neither can explain have the four properties: all but the
    units still running without a right truncation, and all but the zeros and
@@ -1362,6 +1367,10 @@ as for ten.
        change with time
    * - ``HPP``, ``ProportionalIntensityHPP``
      - Any but right truncated
+   * - ``ExponentialAH``, ``AH(Rayleigh)``, also on the boundary of their
+       support (``model.held_at``)
+     - Any censoring, with or without left truncation, unless the baseline
+       is estimated at 0
 
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with

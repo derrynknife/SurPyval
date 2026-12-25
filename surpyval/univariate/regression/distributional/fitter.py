@@ -95,6 +95,7 @@ from .._no_maximum import (
     DISTRIBUTION,
     PENALISED,
     PENALISED_DISTRIBUTION,
+    SHARED_OUT,
     baseline_start,
     read_rows,
     refusal_wanted,
@@ -833,7 +834,9 @@ class DistributionalFitter(
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
                 )
-            verdict = unless_level(verdict, data, self.dist, COVARIATES)
+            shared = hasattr(self.dist, "latency")
+            words = SHARED_OUT if shared else DISTRIBUTION
+            verdict = unless_level(fun, verdict, data, self.dist, words)
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
             verdict = verdict._replace(

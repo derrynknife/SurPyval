@@ -203,13 +203,12 @@ class _Sample:
                 "members and the cases outside it): give the size of the "
                 "whole cohort."
             )
-        # Half the smallest gap between distinct event times (as cch):
-        # a case from outside the subcohort enters this long before its
-        # event, so that it is in its own risk set and no other.
-        times = np.unique(x[self.case])
-        self.delta = (
-            float(np.min(np.diff(times)) / 2) if times.size > 1 else 1.0
-        )
+        # Just before each unit's time: a case from outside the subcohort
+        # enters then, so that it is in its own risk set and no other. The
+        # next number below, and not (as cch) half the smallest gap
+        # between event times: that gap can be lost to rounding, as for
+        # 0.1 * 3 and 0.3, and the cases then left their own risk sets.
+        self.before = np.nextafter(x, -np.inf)
 
 
 def _refuse_degenerate(s: _Sample, method: str) -> None:
@@ -263,13 +262,13 @@ def _rows(sample: _Sample, kind: str) -> dict:
       (never a death), as cch's Self-Prentice; ``"borgan-i"`` the same
       with the subcohort member weighted ``N_s / n_s``.
     * ``"prentice"``: each unit once; a case outside the subcohort enters
-      ``delta`` before its event.
+      just before its event.
     * ``"lin-ying"``: each unit once, a non-case of the subcohort at risk
       ``(N - D) / (n - d)`` times over (``rho``), as cch's offset;
       ``"borgan-ii"`` the same by stratum, as a weight.
     * ``"barlow"``: a subcohort member at weight ``N / n`` until it fails
-      or leaves, and each case at weight 1 from ``delta`` before its
-      event (Therneau and Li 1999).
+      or leaves, and each case at weight 1 from just before its event
+      (Therneau and Li 1999).
     """
     s = sample
     unit = np.arange(s.x.shape[0])
@@ -292,7 +291,7 @@ def _rows(sample: _Sample, kind: str) -> dict:
             ),
         }
     if kind == "prentice":
-        tl = np.where(sub, s.tl, np.maximum(s.tl, s.x - s.delta))
+        tl = np.where(sub, s.tl, np.maximum(s.tl, s.before))
         ones = np.ones(unit.shape)
         return {
             "x": s.x,
@@ -325,9 +324,9 @@ def _rows(sample: _Sample, kind: str) -> dict:
         # a subcohort member N / n (per stratum for Borgan I's baseline)
         # until its event, a case 1 at its event.
         wt = (s.N / s.n_sub)[s.code]
-        stop = np.where(case, s.x - s.delta, s.x)
+        stop = np.where(case, s.before, s.x)
         keep = sub & (stop > s.tl)
-        enter = np.maximum(s.tl[case], s.x[case] - s.delta)
+        enter = np.maximum(s.tl[case], s.before[case])
         k = int(case.sum())
         return {
             "x": np.concatenate([stop[keep], s.x[case]]),
@@ -357,7 +356,7 @@ def _likelihood(rows: dict, mean: npt.NDArray, tie_method: str) -> WeightedCox:
     )
 
 
-def _refuse_separated(rows: dict, delta: float) -> None:
+def _refuse_separated(rows: dict) -> None:
     """Refuse ``rows`` whose estimating equation has no finite root, a
     covariate separating the cases from the subcohort at risk. A case that
     is in no risk set (``rho = 0``) is compared with those at risk at its
@@ -370,7 +369,9 @@ def _refuse_separated(rows: dict, delta: float) -> None:
             rows["c"],
             rows["w"],
             np.where(
-                outside, np.maximum(rows["tl"], rows["x"] - delta), rows["tl"]
+                outside,
+                np.maximum(rows["tl"], np.nextafter(rows["x"], -np.inf)),
+                rows["tl"],
             ),
             None,
         ),
@@ -497,8 +498,8 @@ def fit_case_cohort(
       it is from outside the subcohort,
       :math:`U(\beta) = \sum_{\text{cases}} (Z_i - \bar Z_{S \cup i})`,
       solved as a Cox fit in which a case from outside the subcohort
-      enters just before its event (half the smallest gap between event
-      times; ties by ``tie_method``). Its variance is Self-Prentice's
+      enters just before its event (after any earlier event time, however
+      close; ties by ``tie_method``). Its variance is Self-Prentice's
       below: the two have the same asymptotic variance (Self and
       Prentice 1988), and R's ``cch`` takes it, with its information and
       dfbetas, at the Self-Prentice estimate, as here.
@@ -627,8 +628,8 @@ def fit_case_cohort(
     if method == "prentice":
         # (its variance is taken at Self-Prentice's estimate, which has to
         # exist too)
-        _refuse_separated(_rows(s, "self-prentice"), s.delta)
-    _refuse_separated(_rows(s, method), s.delta)
+        _refuse_separated(_rows(s, "self-prentice"))
+    _refuse_separated(_rows(s, method))
     mean = s.Z.mean(axis=0)
     what = f"The case-cohort fit (method={method!r})"
     # For the curves' variance: each unit's weighted dfbeta as one who

@@ -1439,7 +1439,7 @@ class SemiParametricRegressionModel(
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -1610,7 +1610,7 @@ class SemiParametricRegressionModel(
             on_scale,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         self._baseline_arrays(stratum)  # checks the stratum
         t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
         rows = covariate_rows(self._prepare_Z(Z), onp.size(self.params))

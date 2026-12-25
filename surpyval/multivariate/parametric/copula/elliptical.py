@@ -987,6 +987,12 @@ class StudentTCopula(_AnyAxes):
         shape = u.shape
         u, v = u.ravel(), v.ravel()
         y = self._quantile(nu, v, 1.0 - v)
+        return self._cdf_to(u, v, y, rho, nu).reshape(shape)
+
+    def _cdf_to(self, u: Any, v: Any, y: Any, rho: float, nu: float) -> Any:
+        """:meth:`cdf` with the t quantile ``y`` of ``v`` given: far out,
+        ``v`` rounds to 1 while ``y`` still matters, where the first margin
+        is as far out."""
         # Above u = 1/2 the shorter integral is taken, over (u, 1):
         # C(u, v) = v - int_u^1 P(V <= v | U = s) ds.
         upper = u > 0.5
@@ -995,7 +1001,7 @@ class StudentTCopula(_AnyAxes):
         else:
             total = self._integral_over_scale(u, y, upper, rho, nu)
         total = onp.where(upper, v - total, total)
-        return onp.clip(total, 0.0, onp.minimum(u, v)).reshape(shape)
+        return onp.clip(total, 0.0, onp.minimum(u, v))
 
     def _integral_over_s(
         self,

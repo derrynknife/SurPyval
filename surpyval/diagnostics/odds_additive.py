@@ -90,7 +90,7 @@ from scipy.stats import chi2, norm
 
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.errors import NotAvailable
-from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.no_maximum import ordinary_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _covariate_kind, _fmt
@@ -328,7 +328,7 @@ def _fit_split(
         )
     if (
         _is_parametric(model)
-        and fit.maximum not in AT_A_MAXIMUM
+        and not ordinary_maximum(fit)
         and _UNVERIFIED not in ctx.notes
     ):
         ctx.notes.append(_UNVERIFIED)
@@ -336,9 +336,9 @@ def _fit_split(
 
 
 _UNVERIFIED = (
-    "A parametric refit behind the trend tests did not reach a verified "
-    "maximum (as the additive hazards fits often end on the boundary of "
-    "their support); its likelihood-ratio test is approximate."
+    "A parametric refit behind the trend tests did not reach an ordinary "
+    "maximum (additive hazards fits often end on the boundary of their "
+    "support); its likelihood-ratio test is approximate."
 )
 
 
