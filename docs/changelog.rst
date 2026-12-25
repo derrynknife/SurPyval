@@ -1131,6 +1131,24 @@ v0.36 (unreleased)
   later have far larger hazards.
 - ``CoxLewis`` fits whose events come late in a long watch (a growth of more than e^700 over
   it) reach their maximum; their curve was ``nan``.
+- **More fits are proven to be the maximum of their likelihood**: most accelerated life
+  models, the Royston-Parmar splines (``RoystonParmar``, ``RoystonParmarPH``,
+  ``RoystonParmarPO``), ``ExponentialAH`` and ``GammaAFT`` on exact failures (with the shape
+  fixed, any censoring). ``model.maximum`` is then ``"verified"`` and ``model.maximum_gap``
+  is at most 0.000001. "Proof of the maximum" in the chapter on parametric estimation lists
+  the models and data. A fit of one of these on data where a proof is possible, but was not
+  found, is now ``"unverified"``, with a warning.
+- ``RoystonParmar``, its regressions and ``ExponentialAH`` refuse
+  (``NoFiniteMaximumError``) data proven to have no maximum: failures that one age explains,
+  and for ``ExponentialAH`` a group in which every unit was found failed and none is known
+  to have been running at any age. The error says what to do.
+- ``ExponentialAH`` on right-truncated data says so where its best baseline rate is 0, and
+  suggests ``center=True``.
+- A regression with a unit whose chance of failing in its range is below the smallest
+  floating-point number could stop far below the maximum and still pass its checks: an
+  accelerated life fit ended at a log-likelihood of -1714.7 where the maximum is -22.2. Such
+  a chance is now taken from the distribution's own logarithm. Where that is not known the
+  fit says ``"unverified"``.
 
 v0.35 (24 December 2026)
 ------------------------
