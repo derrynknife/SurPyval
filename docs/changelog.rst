@@ -988,6 +988,16 @@ v0.36 (unreleased)
   or a 0 for one column), as the fit without a penalty is. The parametric regressions, the
   frailty models and ``ProportionalIntensityHPP`` gave a coefficient of some size, at
   times with no warning.
+- ``cure_probability_cb``: **a Wald bound is refused where the fit has no finite
+  maximum**; it was ``[0, 0]`` for a promotion-time model. It warns where more than 15% of
+  the failures came in the last fifth of the study. No warning is no assurance: unless the
+  units were followed well past the last failures, use ``method='lr'``. With units
+  followed to the median life, Wald bounds at 95% held the true share in 37 to 81% of
+  simulated studies (a fit without such a bound counted as a miss), and likelihood-ratio
+  bounds in 96 to 97%.
+- ``cure_probability``, ``cure_cri``, ``doa_probability`` and ``doa_cri`` of a Bayesian
+  cure or zero-inflated regression are computed for all draws at once: 0.15 ms where one
+  took 0.1 s.
 
 v0.35 (24 December 2026)
 ------------------------
