@@ -6131,10 +6131,10 @@ def _first_failure_bounds(Z):
 def _frailty_curve_bounds(case):
     """A shared-frailty model's bounds on its curves, quantiles and
     within-group dependence: the Wald ones, and the likelihood ratio at
-    one time, one quantile (the bootstraps in registry_bound_methods)."""
+    two times, one quantile (the bootstraps in registry_bound_methods)."""
     lr = {"kwargs": {"method": "lr"}, "wald": False, "rtol": 1e-3}
     windows = _window_query(case, case.Z[0])
-    middle = (float(np.median(case.x)),)
+    times = tuple(np.quantile(case.x, (0.25, 0.75)).tolist())
     return (
         Bound("cb", on=_ON_ALL),
         Bound("quantile_cb", point="qf"),
@@ -6143,7 +6143,7 @@ def _frailty_curve_bounds(case):
         Bound(
             "cb",
             on=("sf", "hf"),
-            query=middle,
+            query=times,
             label="cb[lr]",
             slow=True,
             **lr,
