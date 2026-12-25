@@ -25,11 +25,12 @@ v0.36 (unreleased)
   ``ARA`` and ``ARI`` gives that of a new unit in its first ``duration``, with
   the ``mean``, ``pmf``, ``cdf``, ``quantile`` and ``interval`` that the
   Bayesian fits' ``count`` has. It is calculated, to about 1e-6, or 2e-5 for
-  Kijima II and a memory ``m`` of 2 or more. For a ``GeneralizedOneRenewal``
-  with ``q < 0``, whose expected count is infinite, the probabilities are still
-  finite, and ``infinite`` is the probability of infinitely many failures.
-  Kijima II with ``q > 1`` is refused where its failures can run away to
-  infinitely many (a wear-out lifetime).
+  Kijima II and a memory ``m`` of 2 or more. Under a ``GeneralizedOneRenewal``
+  with ``q < 0``, or Kijima II with ``q > 1`` and a hazard that keeps rising, the
+  failures can run away to infinitely many and the expected count is infinite.
+  The probabilities are still finite (to about 1e-4 for that Kijima II):
+  ``infinite`` is that of infinitely many, and ``finite_mean`` the expected
+  number without them.
 - **Whether a G1 renewal model's expected count is infinite**:
   ``infinite_count_test()`` tests ``q < 0``, where the gaps shrink so fast that
   infinitely many events fit in a finite time. It gives the one-sided
@@ -391,26 +392,47 @@ v0.36 (unreleased)
 
   Giving ``items``, ``random_state`` or ``method="simulation"`` still simulates.
   Code that relied on ``np.random.seed`` alone needs ``method="simulation"``.
-  The default is still the simulation where the expected count is infinite, and
-  ``method="exact"`` then refuses and says why: a ``GeneralizedOneRenewal`` with
-  ``q < 0``, Kijima II with ``q > 1`` and a hazard that keeps rising, and a
-  lifetime with a longest value that the repairs let the age reach.
+- **An infinite expected count is given as** ``inf``. Under a
+  ``GeneralizedOneRenewal`` with ``q < 0``, Kijima II with ``q > 1`` and a hazard
+  that keeps rising, and a lifetime with a longest value that the repairs let the
+  age reach, infinitely many failures fit in a finite time, and however small the
+  chance of that, the expected number is infinite. ``mcf`` gave the average of
+  simulated histories, which are cut short once the gaps are tiny: a finite
+  number that depended on where. It now gives ``inf``, with a warning that says
+  how likely infinitely many failures are and what the expected number is
+  without them, which is also what ``plot`` draws. ``method="simulation"`` still
+  gives the average.
+- **When a repair model's failures pile up**: ``model.asymptote(p)`` is the time
+  by which a new unit has had infinitely many failures with probability ``p``
+  (0.5 if not given), where each repair leaves it worse than the last did: a
+  ``GeneralizedOneRenewal`` with ``q < 0``, or Kijima II with ``q > 1`` and a
+  hazard that keeps rising. ``model.infinite_from`` is the earliest that can
+  happen, from when the expected number over all units is infinite: 0 for a life
+  that can be arbitrarily short. Both are ``inf`` where it never does.
 - **A repair model's forecast is calculated, not simulated** (with
   ``uncertainty=None``): the expected numbers, the variance and the prediction
   limits of ``forecast`` for the same four models came from 1000 simulated
   futures of each unit, different on every call (the expected numbers 0.5% to
   1.5% out). They now come from the probability of each number of failures of
   each unit, from its current state, and ``simulations`` is ``None``. It takes
-  longer: about 0.1 to 2 seconds a unit in the models tried.
+  longer: about 0.1 to 2 seconds a unit in most of the models tried, and up to
+  half a minute for a G1 with ``q < 0`` and a life that has a minimum.
 
   ``items=`` simulates the variance and the limits, which is quicker for a large
   fleet; the expected numbers stay calculated. ``random_state=`` alone does not
   ask for the simulation, as it does for ``mcf``, and changes nothing where the
   forecast is calculated. The variance and the limits are also simulated where a
-  unit is expected to have more than 50 failures. Where the expected count can
-  be infinite (as above), or a ``GeneralizedOneRenewal`` has a discrete
-  lifetime, the expected numbers are simulated too, and the result's new
-  ``expected_simulated`` is ``True``.
+  unit is expected to have more than 50 failures. Where a
+  ``GeneralizedOneRenewal`` has a discrete lifetime the expected numbers are
+  simulated too, and the result's new ``expected_simulated`` is ``True``.
+
+  Where the expected count is infinite (as above) so are ``expected`` and
+  ``variance``, with a warning, and the limits are calculated all the same. The
+  result's new ``infinite`` is the chance of infinitely many failures, and
+  ``finite_expected`` the expected number without them. With the uncertainty of
+  the fit (the default) both are over the futures at the parameters drawn from
+  it, so ``infinite`` can be above 0 where the expected number, which is at the
+  estimate, is finite.
 - **Where a repair model is still simulated, it is from 10,000 histories by
   default**, not 1,000, so the error is about a third of what it was. A
   ``forecast`` of more than 500,000 simulated futures in all is simulated a

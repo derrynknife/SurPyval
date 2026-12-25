@@ -1116,6 +1116,8 @@ def tolerance(model: Any, chances: bool = False) -> float:
     """The change of the last refinement at which the model's expected count
     has settled, or the ``chances`` of each number."""
     if chances:
+        if certain_from(model) > infinite_from(model):
+            return _memory_counts.AWAY_TOL
         one = _is_minimal(model) or _last_failure_solver(model, 1.0)
         return TOL if one else _memory_counts.TOL
     return _memory_counts.TOL if _by_memory(model) else TOL
@@ -1157,7 +1159,14 @@ def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
             cif, rate, rho, m, ari=True, falls=falls
         )
     hazard, hazard_rate, ends = _lifetime(model)
-    return _memory_counts.MemoryCount(hazard, hazard_rate, rho, m, ends=ends)
+    return _memory_counts.MemoryCount(
+        hazard,
+        hazard_rate,
+        rho,
+        m,
+        ends=ends,
+        away=np.isinf(m) and rho < 0.0 and _explodes(hazard, ends[1]),
+    )
 
 
 def _expected_count(
@@ -1245,21 +1254,16 @@ def _is_minimal(model: Any) -> bool:
     return float(model.restoration) == same
 
 
-def count_refusal(model: Any) -> str:
-    """Why the probabilities of the model's number of events are not
-    calculated, or an empty string if they are."""
-    reason = refusal(model)
-    if (
-        not reason
-        and getattr(model, "kijima_type", None) == "ii"
-        and np.isfinite(infinite_from(model))
-        and not _is_minimal(model)
+def certain_from(model: Any) -> float:
+    """The time from which infinitely many events are certain: ``inf`` if
+    they never are. From :func:`infinite_from` on, except under Kijima II
+    with ``q > 1``, where they only have a chance: until the end of the
+    lifetime's support, which the virtual age is past by then."""
+    if model._family() == "GeneralizedRenewal" and (
+        model.kijima_type == "ii" and float(model.q) > 1.0
     ):
-        reason = (
-            "with Kijima II and q > 1 the failures of a unit can run away "
-            "to infinitely many in a finite time"
-        )
-    return reason
+        return _virtual_age_functions(model)[1]
+    return infinite_from(model)
 
 
 def at_least(
@@ -1268,11 +1272,11 @@ def at_least(
     """
     The chance of at least 0, 1, 2, ... events by ``x`` (positive and
     finite), and the change of the last refinement, for a model that
-    :func:`count_refusal` does not refuse. The last entry is the chance of
-    infinitely many: 0, or 1 from the time the count is infinite on
-    (:func:`infinite_from`).
+    :func:`refusal` does not refuse. The last entry is the chance of
+    infinitely many: 0 except under Kijima II with ``q > 1``, or 1 from the
+    time they are certain on (:func:`certain_from`).
     """
-    if x >= infinite_from(model):
+    if x >= certain_from(model):
         return np.ones(2), 0.0
     at = np.array([x])
     if _is_minimal(model):
@@ -1323,11 +1327,15 @@ def _at_least_by_memory(
         found = solver.march(at, level, by_number=True)[0]
         if found.size > most:
             raise NotResolved
-        return np.r_[found, np.zeros(most - found.size)]
+        # (the chance of any number past those followed: of infinitely many)
+        away = solver.lost[0]
+        return np.r_[found, np.full(most - found.size, away)]
 
     found, change = _memory_counts.settled(solve, tol)
-    found = np.minimum.accumulate(np.clip(np.trim_zeros(found, "b"), 0, 1))
-    return np.r_[1.0, found, 0.0], change
+    away = found[-1]
+    found = found[: int(np.flatnonzero(np.r_[1.0, found] != away)[-1])]
+    found = np.clip(np.minimum.accumulate(np.r_[1.0, found, away]), 0, 1)
+    return found, change
 
 
 # -- less noise from the same simulation -------------------------------------
