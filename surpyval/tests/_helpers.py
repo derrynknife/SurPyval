@@ -86,6 +86,20 @@ def lift_weibull_ah_lr_gap(monkeypatch):
     )
 
 
+def search_from_the_estimate(monkeypatch):
+    """Let an ExponentialAH fit's likelihood-ratio bounds be searched for from
+    the estimate, as those of a fit whose likelihood is not concave are, and
+    not read from its convex region (``additive_hazards/_linear_region``):
+    for the tests that use its fixture to check those searches."""
+    from surpyval.univariate.regression._likelihood_ratio import (
+        RegressionLikelihoodRatio,
+    )
+
+    monkeypatch.setattr(
+        RegressionLikelihoodRatio, "_linear", lambda self: None
+    )
+
+
 def finite_difference_covariance(model, rel_step=1e-3):
     """A parametric regression model's covariance and an independent one.
 

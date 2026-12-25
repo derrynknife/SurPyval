@@ -27,7 +27,11 @@ from scipy.integrate import quad
 import surpyval as sp
 from surpyval._bootstrap import percentile_interval
 from surpyval._likelihood_ratio import engine
-from surpyval.tests._helpers import lift_weibull_ah_lr_gap, quietly
+from surpyval.tests._helpers import (
+    lift_weibull_ah_lr_gap,
+    quietly,
+    search_from_the_estimate,
+)
 from surpyval.tests.conformance.registry import CASE_BY_NAME
 from surpyval.tests.univariate.regression import (
     test_additive_hazards_boundary as boundary,
@@ -628,6 +632,7 @@ def test_the_fallback_reports_each_query_at_its_own_place(monkeypatch):
         lo, hi = np.array([-0.5 - i]), np.array([-0.1 - i])
         return lo, hi, [], ([(0, 1.0)] if i == 3 else [])
 
+    search_from_the_estimate(monkeypatch)
     monkeypatch.setattr(lr.RegressionLikelihoodRatio, "_lr_band", band)
     model = _fit("ExponentialAH")
     got, said = _said(
@@ -657,7 +662,9 @@ def test_another_error_of_a_search_is_not_swallowed(monkeypatch):
     def fails(*args, **kwargs):
         raise ValueError("another fault")
 
+    search_from_the_estimate(monkeypatch)
     monkeypatch.setattr(RegressionLikelihoodRatio, "_lr_band", fails)
+    _fit("ExponentialAH")._lr_searches = None  # (what it has kept)
     with pytest.raises(ValueError, match="another fault"):
         quietly(_fit("ExponentialAH").cb, 5.0, [0.0, 1.8], method="lr")
 

@@ -60,6 +60,7 @@ from ._far_end import WALK, FarEnd
 from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
+    from .additive_hazards._linear_region import LinearRegion
     from .parametric_regression_model import ParametricRegressionModel
 
 # The ends of the scales the searches move a function on (as the
@@ -650,6 +651,39 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
     def _regression_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.fitted.model.neg_ll(self.surv_data, *theta))
 
+    def _linear(self) -> LinearRegion | None:
+        """The region of an additive hazards model linear in its parameters
+        (an Exponential baseline), whose extremes need no walk from the
+        estimate (``_linear_region``); ``None`` for any other."""
+        if "_linear_region" not in self.__dict__:
+            from .additive_hazards._linear_region import linear_region
+
+            self.__dict__["_linear_region"] = linear_region(self)
+        return self.__dict__["_linear_region"]
+
+    def _linear_sides(
+        self,
+        n: int,
+        ends_of: Callable[[LinearRegion, int, tuple[bool, bool]], tuple],
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]] | None:
+        """The bounds of ``n`` queries over the region of :meth:`_linear`,
+        ``ends_of(region, i, want)`` the two of the ``i``-th, as ``band``
+        returns them; ``None`` for a model that has no such region, or
+        where one of them was not found, which the searches then look
+        for."""
+        region = self._linear() if self._free() else None
+        if region is None:
+            return None
+        with np.errstate(all="ignore"):
+            found = np.array([ends_of(region, i, want) for i in range(n)])
+        found = np.asarray(found, dtype=float).reshape(n, 2)
+        if np.any(np.isnan(found[:, list(want)])):
+            return None
+        lower, upper = found.T
+        nan = np.full(n, np.nan)
+        return (lower if want[0] else nan), (upper if want[1] else nan), [], []
+
     def band(
         self,
         x: npt.NDArray,
@@ -703,6 +737,22 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                     return self._density_rows(psi_of, x, rows, crit, want)
             else:
                 ends, value = (_LN_TINY, _LN_MAX), np.exp
+
+        def linear_ends(
+            region: LinearRegion, i: int, want: tuple[bool, bool]
+        ) -> tuple:
+            if not survival:
+                return region.hazard(rows[i], crit, want)
+            rising = on in ("ff", "Hf")
+            low, high = region.hazard(
+                rows[i], crit, want if rising else want[::-1]
+            )
+            ends = value(-x[i] * low), value(-x[i] * high)
+            return ends if rising else ends[::-1]
+
+        linear = self._linear_sides(len(x), linear_ends, want)
+        if linear is not None:
+            return linear
 
         def key_of(i: int) -> tuple:
             return float(x[i]), rows[i].tobytes()
@@ -802,6 +852,16 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             v = model.hf(x[i : i + 1], rows[i : i + 1], *theta)
             return float(np.asarray(v, dtype=float).reshape(-1)[0])
 
+        def hazard_side(i: int, k: int) -> _Side:
+            found = self._linear_sides(
+                1,
+                lambda region, _, want: region.hazard(rows[i], crit, want),
+                (k == 0, k == 1),
+            )
+            if found is None:
+                return search(i, k, hazard, "hf")
+            return float(found[k][0]), False, []
+
         def side_of(i: int, k: int) -> _Side:
             if not constant:
                 return search(i, k, psi_of, "df")
@@ -809,7 +869,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 float(x[i]),
                 hazard(i, self.params),
                 k,
-                lambda j: search(i, j, hazard, "hf"),
+                partial(hazard_side, i),
             )
 
         order = np.argsort(x, kind="stable")
@@ -976,6 +1036,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         to keep them by), but the region they search is."""
         additive = self.fitted._is_additive()
         to_psi, ends, value = _survival_scale(on, additive)
+        linear = self._linear_path(H_of, on, crit, want, value)
+        if linear is not None:
+            return linear
 
         def H_at(i: int, theta: npt.NDArray) -> float:
             return float(np.asarray(H_of(theta), dtype=float).reshape(-1)[i])
@@ -1010,6 +1073,46 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             for key in [k for k in bands if k[0].split("/")[0] == kind]:
                 del bands[key]
                 unsure.discard(key)
+
+    def _linear_path(
+        self,
+        H_of: Callable[[npt.NDArray], npt.NDArray],
+        on: str,
+        crit: float,
+        want: tuple[bool, bool],
+        value: Callable[[Any], Any],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]] | None:
+        """``path_band`` over the region of :meth:`_linear`: what the
+        cumulative hazard along the path reads of each parameter is read
+        from ``H_of`` at one of each in turn, beside a rate that keeps the
+        hazard above 0 (``None`` where it does not)."""
+        if self._linear() is None:
+            return None
+        size = np.maximum(np.abs(self.params), 1e-300)
+        rate = 1e4 * float(np.max(size))
+
+        def read(theta: npt.NDArray) -> npt.NDArray:
+            return np.asarray(H_of(theta), dtype=float).reshape(-1)
+
+        alone = read(np.eye(1, size.size)[0] * rate)
+        each = [alone / rate]
+        for j in range(1, size.size):
+            theta = np.zeros(size.size)
+            theta[0], theta[j] = rate, size[j]
+            each.append((read(theta) - alone) / size[j])
+        reads = np.column_stack(each)
+        rising = on in ("ff", "Hf")
+
+        def ends_of(
+            region: LinearRegion, i: int, want: tuple[bool, bool]
+        ) -> tuple:
+            low, high = region.ends(
+                reads[i], crit, want if rising else want[::-1]
+            )
+            ends = value(-low), value(-high)
+            return ends if rising else ends[::-1]
+
+        return self._linear_sides(len(reads), ends_of, want)
 
     def _lr_band_rows(
         self, *args: Any
@@ -1119,10 +1222,19 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         the support (the quantile itself for a baseline on the whole
         line), as the univariate ``quantile_cb(method="lr")`` searches
         it. Returned as ``band`` returns its bounds."""
+        target = -np.log1p(-np.asarray(p, dtype=float))
+        linear = self._linear_sides(
+            len(p),
+            lambda region, i, want: region.time(
+                float(target[i]), rows[i], crit, want
+            ),
+            want,
+        )
+        if linear is not None:
+            return linear
         model = self.fitted.model
         lower_edge = float(self.dist.support[0])
         logged = np.isfinite(lower_edge)
-        target = -np.log1p(-np.asarray(p, dtype=float))
         rising = not self.fitted._is_additive()
         closed = _closed_quantile(model) if rising else None
 
@@ -1210,6 +1322,15 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         region, searched on its log (on itself for an additive hazards
         model, whose hazard can be negative). Returned as ``band``
         returns its bounds."""
+        linear = self._linear_sides(
+            len(xs),
+            lambda region, i, want: tuple(
+                xs[i] * h for h in region.hazard(rows[i], crit, want)
+            ),
+            want,
+        )
+        if linear is not None:
+            return linear
         fitted = self.fitted
         additive = fitted._is_additive()
 
@@ -1272,6 +1393,13 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         itself for a baseline on the whole line), as the univariate
         ``mean_cb(method="lr")`` searches it. Returned as ``band``
         returns its bounds."""
+        linear = self._linear_sides(
+            len(rows),
+            lambda region, i, want: region.time(1.0, rows[i], crit, want),
+            want,
+        )
+        if linear is not None:
+            return linear
         fitted = self.fitted
         lower_edge = float(self.dist.support[0])
         logged = np.isfinite(lower_edge)
@@ -1384,6 +1512,17 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         sides = self.__dict__.setdefault("_lr_sides", {})
         if key in sides:
             return sides[key]
+        region = self._linear()
+        if region is not None:
+            way = float(direction)
+            a = way * np.eye(1, len(self.params), idx)[0]
+            with np.errstate(all="ignore"):
+                end = way * region.most(a, crit) + 0.0
+            if np.isfinite(end):
+                # (nothing to say of how it was found)
+                self.__dict__.setdefault("_lr_side_from", {})[key] = None
+                sides[key] = end
+                return end
         value = None
         far = self._far_from_the_means(crit)
         if not far:

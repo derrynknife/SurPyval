@@ -29,6 +29,7 @@ from surpyval.tests._helpers import (
     PAST_TESTED,
     fresh_conformance_fit,
     lift_weibull_ah_lr_gap,
+    search_from_the_estimate,
 )
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     FarFitSearch,
@@ -754,6 +755,7 @@ def test_the_check_finds_a_planted_short_bound_on_a_models_support():
     x = np.asarray(model.data.x, dtype=float)[:4]
     Z = np.asarray(model.data.Z, dtype=float)[:4]
     with pytest.MonkeyPatch.context() as mp:
+        search_from_the_estimate(mp)
         mp.setattr(_PsiBoundSearch, "_checked", plant)
         _call(lambda: model.cb(x, Z, on="sf", alpha_ci=0.05, method="lr"))
     assert len(found) == 16
@@ -852,6 +854,7 @@ def test_a_probe_step_off_the_support_is_taken_back_onto_it():
     x = np.asarray(model.data.x, dtype=float)[:4]
     Z = np.asarray(model.data.Z, dtype=float)[:4]
     with pytest.MonkeyPatch.context() as mp:
+        search_from_the_estimate(mp)
         mp.setattr(_PsiBoundSearch, "_checked", step_off)
         _call(lambda: model.cb(x, Z, on="sf", alpha_ci=0.05, method="lr"))
     assert len(restored) >= 2

@@ -30,7 +30,11 @@ from scipy.optimize import brentq, minimize
 from scipy.stats import chi2
 
 import surpyval as sp
-from surpyval.tests._helpers import fresh_conformance_fit, quietly
+from surpyval.tests._helpers import (
+    fresh_conformance_fit,
+    quietly,
+    search_from_the_estimate,
+)
 
 FUNCTIONS = {
     "sf": lambda h, x: np.exp(-h * x),
@@ -238,9 +242,12 @@ def test_the_lower_end_of_the_density_moves_out_with_the_level():
 
 
 def _stub(monkeypatch, sides):
-    """``cb`` with the sides of ``h``'s interval given: ``sides[k]`` is the
-    answer (0 lower, 1 upper), and what was found where it is in doubt."""
+    """``cb`` with the sides of ``h``'s interval given, as the search from
+    the estimate gives them: ``sides[k]`` is the answer (0 lower, 1 upper),
+    and what was found where it is in doubt."""
     from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    search_from_the_estimate(monkeypatch)
 
     def side(self, i, k, psi_of, key_of, kind, crit, ends):
         assert kind == "hf"
@@ -301,6 +308,7 @@ def test_a_search_that_stops_says_why(monkeypatch, on):
             "The function value at x=0.1 is NaN; solver cannot continue."
         )
 
+    search_from_the_estimate(monkeypatch)
     monkeypatch.setattr(lr.RegressionLikelihoodRatio, "_lr_band", stopping)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
