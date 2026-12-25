@@ -26,7 +26,7 @@ from surpyval import (
     WeibullPO,
     life_models,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 Fit = ParametricCompetingRisksRegression.fit
 TRUE = {"a": (10.0, 2.0, 0.8, -0.4), "b": (18.0, 1.2, -0.5, 0.3)}
@@ -656,6 +656,9 @@ def test_a_cause_that_separates_is_said_to_have_no_maximum():
     X, c = windows(x, e, 4.0)
     Z = Z[:, :1]
     e[(e == "b") & (Z[:, 0] == 1)] = "a"
-    with pytest.warns(UserWarning, match="b: "):
+    with pytest.raises(NoFiniteMaximumError, match="cause 'b'.*'coef_0'"):
+        Fit(X, Z, e, c=c)
+    # (as a bootstrap's refit it runs, and says so)
+    with fit_anyway(), pytest.warns(UserWarning, match="b: "):
         model = Fit(X, Z, e, c=c)
     assert model.maximum == "no finite maximum"

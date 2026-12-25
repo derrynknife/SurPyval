@@ -888,6 +888,14 @@ class FrailtyFitter(FitterRepr):
           With ``"groups"`` the unit's survival to the second stretch, which
           is already the first one's censoring, would be divided out twice.
 
+        **Data with no best fit.** A covariate that separates the failures
+        from the units still running is refused (``NoFiniteMaximumError``,
+        a ``ValueError``): the likelihood keeps increasing as its
+        coefficient grows. With ``"groups"`` a unit that entered late does
+        not count towards that, since a larger coefficient also makes it
+        less likely that its group was kept, and the likelihood can have a
+        maximum.
+
         Returns
         -------
         FrailtyModel

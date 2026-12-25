@@ -1635,6 +1635,14 @@ class CompetingRisksFrailty(
         whose p-value is half of the :math:`\chi^2_1` one (Self and Liang
         1987).
 
+        **Data with no best fit.** A covariate that separates the failures
+        from one cause from all the other units, or failures from one cause
+        that are all at one age with no unit running on past it, are refused
+        (``NoFiniteMaximumError``, a ``ValueError``), naming the cause: the
+        likelihood keeps increasing as that cause's parameters run off. With
+        ``entry_selects="groups"`` a unit that entered late does not count
+        towards the first, as the likelihood can then have a maximum.
+
         Examples
         --------
         >>> import numpy as np

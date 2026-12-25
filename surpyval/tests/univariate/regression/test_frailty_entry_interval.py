@@ -1069,5 +1069,24 @@ def test_other_readers_of_the_rows_refuse(fitted):
         model.diagnose()
     with pytest.raises(ValueError, match="exact and right-censored"):
         FrailtyTarget(model)
-    with pytest.raises(ValueError, match="x, c and Z"):
+    with pytest.raises(ValueError, match="delayed entry.*pass x, c and Z"):
         model.concordance()
+
+
+def test_the_concordance_of_the_rows_fitted_to():
+    # (it said that the model did not keep them)
+    rng = np.random.default_rng(65)
+    z, twin = rng.normal(size=60), np.ones(60)
+    x = 10 * rng.exponential(size=60) * np.exp(-z)
+    c, n = (rng.random(60) < 0.3).astype(int), rng.integers(1, 3, 60)
+    groups = np.arange(60) % 12
+    Z = np.column_stack([twin, z])
+    with pytest.warns(UserWarning, match="cannot be estimated"):
+        model = sp.WeibullFrailty.fit(x, Z, c=c, n=n, groups=groups)
+    rows = np.repeat(np.arange(60), n)
+    again = model.concordance(x[rows], c[rows], Z[rows])
+    assert model.concordance() == again
+    assert model.beta[1] > 0 and again > 0.6
+    restored = type(model).from_dict(model.to_dict())
+    with pytest.raises(ValueError, match="restored with from_dict"):
+        restored.concordance()

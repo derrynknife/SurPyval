@@ -1024,12 +1024,31 @@ class FrailtyModel(_SharedFrailty):
 
         return profile_bounds(self._lr_region(), name, alpha_ci, bound)
 
+    def _covariates_of(self, data: dict) -> np.ndarray:
+        """The covariates of the fit's ``data``, a column for each
+        coefficient (0 where it is aliased, whose column is not kept)."""
+        Z = np.zeros((data["w"].size, self.beta.size))
+        Z[:, np.setdiff1d(np.arange(self.beta.size), self.aliased)] = data["Z"]
+        return Z
+
+    def _concordance_data(self) -> "tuple | None":
+        data = self._fit_data
+        if data is None:
+            return None
+        if "rows" in data:
+            raise ValueError(
+                "Harrell's C ranks times that are exact or right-censored, "
+                "of units followed from the start, and this model was fitted "
+                "to rows with delayed entry (tl) or left- or interval "
+                "censoring; pass x, c and Z to score data."
+            )
+        return data["x"], data["c"], data["w"], self._covariates_of(data)
+
     def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
         from .frailty_fitter import FrailtyFitter
 
         data = self._fit_rows()
-        Z = np.zeros((data["w"].size, self.beta.size))
-        Z[:, np.setdiff1d(np.arange(self.beta.size), self.aliased)] = data["Z"]
+        Z = self._covariates_of(data)
         fitter = FrailtyFitter.create(self.dist, self.family)
         held = data.get("rows")
         # From the fit's own start, as the model was fitted: a start at an

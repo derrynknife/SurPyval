@@ -1812,6 +1812,11 @@ class ParametricCompetingRisksRegression(
         another regression (an additive hazard, a spline baseline) is
         refused with such rows.
 
+        Data proven to have no best fit are refused
+        (``NoFiniteMaximumError``, a ``ValueError``), naming the cause: a
+        covariate that separates its failures from all the other units,
+        say.
+
         Examples
         --------
         Two causes: the covariate shortens the time to cause ``a`` and
