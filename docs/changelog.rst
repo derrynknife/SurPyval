@@ -767,6 +767,15 @@ v0.36 (unreleased)
   the subcohort out of their own risk sets, and gave a wrong coefficient (1.17 for
   1.13 in one sample of 160 units, and up to 0.8 standard errors out in small
   ones). Other data give the same estimates as before.
+- **Copula fits no longer say "No finite maximum" because a few rows are in one
+  order.** Any two rows seen in both series are, so fits with few such rows among
+  censored ones were told so in about a third of samples, although they had a
+  maximum. It is now said only where the likelihood does grow without bound: where
+  every row seen in both series has the same probability in each and no censored
+  row rules perfect dependence out, or, with ``how="MLE"``, where the margins can
+  be chosen so. Where all the data could lie on one curve and the margins were
+  fitted to them, a warning says that the parameter may only reflect how nearly
+  the margins follow it.
 
 v0.35 (24 December 2026)
 ------------------------
