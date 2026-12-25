@@ -272,9 +272,10 @@ Keys any model writes when they apply
    * - ``no_highest_point``
      - A fit with an offset, or a mixture, whose ``maximum`` is
        ``"local maximum"`` because its likelihood has no highest point:
-       ``true``. SurPyval 0.35 ignores it: its estimates and bounds are the
-       same, but it takes the fit for one that a simpler model fits better
-       than, and warns so.
+       ``true``. Without it a ``"local maximum"`` is read as a fit that a
+       simpler model fits better than, and its likelihood-ratio bounds warn
+       so. SurPyval 0.35 ignores the key and reads every such file that way;
+       the estimates and bounds are the same.
 
 Names shared between families
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
