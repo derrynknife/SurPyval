@@ -112,7 +112,12 @@ and a step is taken only as far as the likelihood with the nodes placed
 again at the new point improves; this repeats until the log-likelihood
 stops moving. A common path parameter is searched through the path model
 itself (its Jacobian, and differences of it for the Hessian). The
-cumulative hazard along a path is by 15-point Gauss--Legendre quadrature.
+cumulative hazard along a path is by 15-point Gauss--Legendre quadrature,
+in several pieces where the hazard is steep over an item's life (a shape
+above about 10, or a marker that changes it a few thousand times over): as
+many as bring the log-likelihood within 1e-6. Where it cannot be known so
+well the search does not go, and a fit that ends next to there says so and
+is ``"unverified"``.
 The fit starts from the path fitted to each item alone (the path model's
 own ``fit``; items with too few readings for it are left out of this
 step), the spread of those fits about the covariates' means, and a

@@ -390,9 +390,11 @@ def test_ordinary_predictions_are_on_the_grid_as_they_were(name, monkeypatch):
     def refuse(*args):
         raise AssertionError("an ordinary prediction left the grid")
 
+    # (the fit first: it may copy)
+    fit = _fit(name)
     monkeypatch.setattr(_predict_nodes, "_steep", refuse)
     monkeypatch.setattr(_predict_nodes.copy, "copy", refuse)
-    chance = no_warnings(_fit(name).ff, [15.0, 365.0, 730.0, 1500.0], Z=[1.0])
+    chance = no_warnings(fit.ff, [15.0, 365.0, 730.0, 1500.0], Z=[1.0])
     assert np.all(np.diff(chance) > 0)
 
 

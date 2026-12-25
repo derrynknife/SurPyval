@@ -44,7 +44,9 @@ The hazard is integrated over age by 15 points (``GL_NODES``), which is off
 by 1e-3 where its log rises or falls by 24 on the way. Where it moves by
 more than :data:`SPLIT_FROM` the interval is split, as it is split at a lag
 (``PathFunction.cuts``): evenly where it rises, into pieces of at most
-:data:`RISE`, and by halves towards the first age where it falls.
+:data:`RISE`, and by halves towards the first age where it falls. For a
+large shape, whose hazard is all at the end of an item's life, it is split
+towards both ends (:data:`SHAPES`).
 
 The ages of one call share these decisions (the pieces of the age integral
 are those of the steepest of them, and the lines' points those that the
@@ -80,6 +82,7 @@ from ._likelihood import (
     _path_params,
     _whitened_objective,
     adaptive_nodes,
+    age_pieces,
     cause_thetas,
     continued_modes,
     gh_grid,
@@ -148,6 +151,10 @@ SPLIT_FROM = 12.0
 RISE = 8.0
 #: The most pieces.
 PIECES = 32
+#: The shape of a Weibull hazard up to which 15 points are within 1e-7, and
+#: how finely the integral is split up to each larger one
+#: (``PathFunction.finer``), within as much.
+SHAPES = ((12.0, 0), (34.0, 1), (200.0, 2), (2000.0, 3), (np.inf, 4))
 #: The log of a cumulative hazard past which the survival is nothing: how
 #: steeply it came there is of no matter.
 GONE = 4.0
@@ -179,6 +186,9 @@ def placed(
     out."""
     theta = numeric_theta(theta)
     later = t if steep_at is None else steep_at
+    if model.layout.survival == "PH":
+        shape = float(np.max(theta["beta"]))
+        model = model.split(next(k for most, k in SHAPES if shape <= most))
 
     mode, root = continued_modes(
         theta, model.layout, model.path, arrays, t, model.centre
@@ -208,7 +218,7 @@ def placed(
 def _few(rows: npt.NDArray, model: Model, each: int) -> Iterator[Any]:
     """``rows`` as many at a time as :data:`PART` takes at ``each`` nodes a
     row."""
-    size = max(1, PART // (each * (len(model.path.cuts) + 1)))
+    size = max(1, PART // (each * age_pieces(model.path)))
     for lo in range(0, len(rows), size):
         yield rows[lo : lo + size]
 
@@ -485,7 +495,7 @@ def _log_hazard_at(
     """The log of the cumulative hazard to ``t``, of every cause, at the
     nodes ``b`` ``(N, K, q)``."""
     n, K = b.shape[:2]
-    if n * K * (len(model.path.cuts) + 1) > PART and n > 1:
+    if n * K * age_pieces(model.path) > PART and n > 1:
 
         def of(i: Any) -> tuple:
             return (_log_hazard_at(theta, model, arrays.take(i), b[i], t[i]),)
@@ -703,7 +713,7 @@ def _steep(
     ) -> Iterator[tuple[npt.NDArray, list[_Lines]]]:
         """The integrals along the lines at ``y`` ``(n, J, q - 1)`` of
         the steep rows ``some``, a few of them at a time."""
-        size = max(1, CHUNK // (y.shape[1] * (len(model.path.cuts) + 1)))
+        size = max(1, CHUNK // (y.shape[1] * age_pieces(model.path)))
         for lo in range(0, len(some), size):
             i = some[lo : lo + size]
             yield (
@@ -846,7 +856,7 @@ def _own_parts(
     """The parts of ``rows`` with nodes ``(b, log_w)`` of their ``own``, as
     many each time as :data:`PART` takes at the most nodes any of them
     has."""
-    pieces = len(model.path.cuts) + 1
+    pieces = age_pieces(model.path)
     counts = np.array([len(w) for _, w in own], dtype=int)
     lo = 0
     while lo < len(rows):

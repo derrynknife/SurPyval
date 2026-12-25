@@ -84,6 +84,9 @@ from .joint_model import (
     structure_words,
 )
 
+#: How far off the log-likelihood of a verified fit may be by its integrals
+#: over age.
+_AGE_KNOWN = 1e-6
 #: The most rounds of placing the nodes and searching from them.
 _ROUNDS = 10
 #: Rounds stop once the log-likelihood moves less than this between them
@@ -2325,8 +2328,8 @@ def _fit(
     else:
         with collecting_warnings() as first_warnings:
             try:
-                u, value, cov_u, maximum = _maximise(
-                    model, arrays, survival_start(model, arrays, theta)
+                u, value, cov_u, maximum = _from_the_lifetimes(
+                    model, arrays, theta
                 )
             except _NoStart:
                 if given_start:
@@ -2346,8 +2349,8 @@ def _fit(
                     )
                 else:
                     theta = settled_marker_start(model, arrays, ages, values)
-                u, value, cov_u, maximum = _maximise(
-                    model, arrays, survival_start(model, arrays, theta)
+                u, value, cov_u, maximum = _from_the_lifetimes(
+                    model, arrays, theta
                 )
         kept_warnings = list(first_warnings)
         # a spread at 0, or a correlation at +-1, held on its edge
@@ -3291,8 +3294,27 @@ def _resolved_spreads(
     return np.maximum(_RESOLVED_TO_VALUE * value, by_reach)
 
 
+def _from_the_lifetimes(
+    model: Model, arrays: JointArrays, theta: dict
+) -> tuple:
+    """:func:`_maximise`'s answer from the marker part ``theta`` and the
+    lifetimes given each item's likely path (:func:`survival_start`); or,
+    where the likelihood is not known there, from their own Weibull with no
+    effect of anything. (On a few items whose marker nearly tells their
+    failures apart the first runs off, to a shape of 1e10, and the search
+    stayed there, at a log-likelihood of -11,000.)"""
+    try:
+        return _maximise(model, arrays, survival_start(model, arrays, theta))
+    except _NoStart:
+        start = survival_start(model, arrays, theta, plain=True)
+        return _maximise(model, arrays, start)
+
+
 def _maximise(
-    model: Model, arrays: JointArrays, theta: dict, on_an_edge: bool = False
+    model: Model,
+    arrays: JointArrays,
+    theta: dict,
+    on_an_edge: bool = False,
 ) -> tuple:
     """The joint likelihood's maximum from the start ``theta``:
     ``(u, value, cov_u, maximum)``, the internal parameters, the negative
@@ -3318,14 +3340,17 @@ def _maximise(
 
     def evaluated(v: npt.NDArray, starts: tuple) -> tuple:
         """The likelihood at ``v`` by the nodes placed there (``inf``
-        where they cannot be placed, or a varying parameter's own spread
-        is below what they resolve, :func:`_resolved_spreads`), with the
-        nodes and the modes."""
+        where they cannot be placed, a varying parameter's own spread
+        is below what they resolve, :func:`_resolved_spreads`, or the hazard
+        is too steep over an item's life, or in the path parameters, for its
+        integrals to be known), with the nodes and the modes."""
         if np.any(np.exp(np.asarray(v, dtype=float)[diagonal]) < floors):
             return np.inf, None, starts
         try:
             with np.errstate(all="ignore"):
                 placed, starts = place(v, model, arrays, starts)
+                if placed.lost:
+                    return np.inf, None, starts
                 value = float(objective(v, placed))
         except (np.linalg.LinAlgError, ValueError, FloatingPointError):
             return np.inf, None, starts
@@ -3334,8 +3359,9 @@ def _maximise(
     value, placed, starts = evaluated(u, (None, None))
     if placed is None:
         raise _NoStart(
-            "The joint fit could not start: the likelihood is not finite at "
-            "its starting values (check the readings and the path model)."
+            "The joint fit could not start: the likelihood is not finite, or "
+            "not known, at its starting values (check the readings and the "
+            "path model)."
         )
     u, value, placed, starts, converged = _descend(
         u, value, placed, starts, search, curvature, evaluated, on_an_edge
@@ -3401,8 +3427,10 @@ def _maximise(
     if verified and runaway:
         verified = False
     # The nodes at the answer are where each item's integrand is
-    settled = at_their_modes(layout.unpack(u), model, arrays, starts)
-    verified = verified and settled
+    split = model.split(placed.finer)
+    settled = at_their_modes(layout.unpack(u), split, arrays, starts)
+    known = placed.error <= _AGE_KNOWN
+    verified = verified and settled and known
     if not verified:
         reason = None
         if runaway:
@@ -3421,6 +3449,13 @@ def _maximise(
             reason = (
                 "the search for an item's own path parameters did not "
                 "settle, so its part of the likelihood may be off"
+            )
+        elif not known:
+            reason = (
+                "the log-likelihood is known no better than to "
+                f"{placed.error:.1g}: the hazard changes very steeply over "
+                "an item's life, or the path has a corner that its class does "
+                "not name ('breaks')"
             )
         warn_unverified("The joint fit", reason)
     return u, value, cov_u, reached(bool(verified))
@@ -3546,12 +3581,15 @@ def _descend(
             # to 8e-20, where the nodes give a likelihood 107 too high.)
             tried = _descent(u, value, placed, starts, S, search, evaluated)
             if tried is not None:
-                trial, new_value, new_placed, new_starts, size, _, step = tried
+                trial, new_value, new_placed, new_starts, size, ok, step = (
+                    tried
+                )
         moved = float(np.max(np.abs(size * step), initial=0.0))
         settled = abs(value - new_value) <= _ROUND_TOL * max(1.0, abs(value))
         u, value, placed, starts = trial, new_value, new_placed, new_starts
-        if settled and moved < 1e-3:
-            converged = True
+        converged = settled and moved < 1e-3
+        if converged or not ok:
+            # (no part of the step improves: the next round would be this one)
             break
     return u, value, placed, starts, converged
 

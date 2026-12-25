@@ -129,6 +129,12 @@ _BESIDE_THE_FIT = 1e-3
 _MOST_LIKELIHOODS = 20_000
 
 
+#: How far below the fit's a log-likelihood is outside every region, so that
+#: how far does not matter: its integrals are not split for it. (Splitting
+#: them as finely as there is took ten times as long, for most of a search.)
+_BEYOND = 1e4
+
+
 class _Enough(BaseException):
     """A side's search has taken ``_MOST_LIKELIHOODS`` likelihoods. (Not an
     ``Exception``: the searches take one of those for a likelihood that
@@ -201,9 +207,8 @@ def region(model: JointModel) -> Any:
 
     from ._gradient import NoGradient, bounded_differences, neg_ll_gradient
     from ._likelihood import (
-        find_modes,
         neg_ll_at,
-        nodes_at,
+        settled_nodes,
         unsettled_searches,
     )
     from .joint_model import internal_theta
@@ -215,6 +220,7 @@ def region(model: JointModel) -> Any:
         return kept
     arrays = model._fit_data.arrays
     refs = model._refs
+    beyond = float(model.neg_ll()) + _BEYOND
 
     def placement(lik: Any, own: npt.NDArray, start: tuple) -> tuple:
         """The internal parameters of the likelihood's model ``lik`` at
@@ -226,8 +232,10 @@ def region(model: JointModel) -> Any:
             {k: np.asarray(v, dtype=float) for k, v in th.items()}
         )
         at_u = lik.layout.unpack(u)
-        found = find_modes(at_u, lik, arrays, start, far=True)
-        return th, nodes_at(at_u, lik, arrays, found), found
+        _, found, placed = settled_nodes(
+            at_u, lik, arrays, start, far=True, beyond=beyond
+        )
+        return th, placed, found
 
     # Where each item's mode is searched from: its mode at the fit, on the
     # model the fit is on, or the prior's mean where that is the better
@@ -254,7 +262,7 @@ def region(model: JointModel) -> Any:
 
     # The last point's modes, for its gradient, which a search asks for
     # next (one tuple, replaced whole: another thread's is another point's)
-    last: list[tuple] = [(b"", None)]
+    last: list[tuple] = [(b"", None, 0)]
 
     def at(theta: npt.NDArray) -> float:
         theta = np.asarray(theta, dtype=float)
@@ -268,7 +276,7 @@ def region(model: JointModel) -> Any:
             try:
                 th, placed, found = placement(lik, theta[mask], start)
                 value = float(neg_ll_at(th, lik, arrays, placed))
-                last[0] = (theta.tobytes(), found)
+                last[0] = (theta.tobytes(), found, placed.finer)
             except (ValueError, np.linalg.LinAlgError, ArithmeticError):
                 # (an overflow or a division by 0 too: a noise sd whose
                 # square is no double, an alpha that underflows to 0)
@@ -319,16 +327,17 @@ def region(model: JointModel) -> Any:
         differenced = free.copy()
         if model._valid_spread(theta):
             lik, mask = model._model_at(theta)
-            key, found = last[0]
+            key, found, finer = last[0]
             try:
                 with np.errstate(all="ignore"):
                     if key != theta.tobytes():
                         start = at_fit if lik is fitted else at_prior
-                        found = placement(lik, theta[mask], start)[-1]
+                        _, placed, found = placement(lik, theta[mask], start)
+                        finer = placed.finer
                     slopes[mask] = neg_ll_gradient(
                         theta[mask],
                         lambda own: internal_theta(own, lik.layout, refs),
-                        lik,
+                        lik.split(finer),
                         arrays,
                         found,
                         size[mask],
