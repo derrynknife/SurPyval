@@ -89,6 +89,7 @@ from surpyval.univariate.competing_risks.parametric import (
 )
 from surpyval.univariate.competing_risks.rmtl import rmtl_result
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
+from surpyval.univariate.nonparametric.nonparametric import NonParametric
 from surpyval.univariate.parametric import (
     ExactEventTime,
     Uniform,
@@ -2439,6 +2440,18 @@ class ParametricCompetingRisks(
                         k, missing
                     )
                 )
+        stepped = [k for k, m in mapping.items() if _is_nonparametric(m)]
+        if stepped:
+            raise ValueError(
+                "from_fitted takes parametric models, and the model for "
+                "cause(s) {} is a non-parametric estimate (Kaplan-Meier and "
+                "the like), whose incidence this model cannot integrate. "
+                "Estimate the incidences from the data with "
+                "surpyval.CompetingRisks.fit(x, e) (Aalen-Johansen), or fit "
+                "a distribution to each cause.".format(
+                    ", ".join(repr(k) for k in stepped)
+                )
+            )
         check_masses_at_zero(mapping)
         return cls._assembled(mapping)
 
@@ -3039,6 +3052,11 @@ def _has_no_density(model: Any) -> bool:
     """Whether the cause ``model`` is one with all its probability at a
     point, an ``ExactEventTime``."""
     return getattr(model, "dist", None) is ExactEventTime
+
+
+def _is_nonparametric(model: Any) -> bool:
+    """Whether ``model`` is a non-parametric estimate of a distribution."""
+    return isinstance(model, NonParametric)
 
 
 class _Beside:
