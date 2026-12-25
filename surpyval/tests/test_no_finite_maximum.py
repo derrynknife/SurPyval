@@ -92,11 +92,29 @@ def test_the_joint_fit_warns_once_too():
     _one_no_maximum(caught, "Clayton", "theta grows without bound")
 
 
+# A decreasing function that two Weibull margins map onto each other's upper
+# tail: F(x) = 1 - F(y)
+_COUNTER = 5.0 * (-np.log(-np.expm1(-((_X1 / 10.0) ** 2)))) ** 0.5
+_KNOWN = [sp.Weibull.from_params([10, 2]), sp.Weibull.from_params([5, 2])]
+
+
 @pytest.mark.parametrize("copula", [Frank, Gaussian])
 def test_countermonotone_data_warn_where_the_family_reaches_them(copula):
-    X = np.column_stack([_X1, 100.0 - _X1])
-    _, caught = _caught(copula.fit, X, margins=_MARGINS)
+    X = np.column_stack([_X1, _COUNTER])
+    _, caught = _caught(copula.fit, X, margins=_KNOWN)
     _one_no_maximum(caught, "perfectly discordant", "countermonotone")
+
+
+@pytest.mark.parametrize("copula", [Frank, Gaussian])
+def test_a_curve_the_margins_do_not_follow_has_a_maximum(copula):
+    # 100 - x1 is no Weibull where x1 is one: the likelihood has a maximum,
+    # which says how nearly the fitted margins map one onto the other. It
+    # was called "no finite maximum".
+    X = np.column_stack([_X1, 100.0 - _X1])
+    model, caught = _caught(copula.fit, X, margins=_MARGINS)
+    assert len(caught) == 1, [str(w.message)[:80] for w in caught]
+    assert "in opposite orders in every one" in str(caught[0].message)
+    assert model.maximum == "not proven"
 
 
 def test_a_family_without_negative_dependence_is_not_told_about_it():
@@ -125,8 +143,8 @@ def test_541_perfectly_dependent_elliptical_fit_reaches_a_valid_rho(
 ):
     # rho was clipped to +-0.9999 inside the formulas; the search now runs
     # it as far as a double goes, keeps it inside (-1, 1), and warns once.
-    X = np.column_stack([_X1, _X1 / 2 if sign > 0 else 100.0 - _X1])
-    model, caught = _caught(copula.fit, X, margins=_MARGINS)
+    X = np.column_stack([_X1, _X1 / 2 if sign > 0 else _COUNTER])
+    model, caught = _caught(copula.fit, X, margins=_KNOWN)
     kind = "comonotone" if sign > 0 else "countermonotone"
     _one_no_maximum(caught, kind)
     rho = model.params[0]
