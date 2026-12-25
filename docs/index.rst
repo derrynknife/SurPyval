@@ -167,7 +167,7 @@ so on.
        item that keeps failing, a patient with repeated admissions): the
        mean cumulative
        function, homogeneous and non-homogeneous Poisson processes
-       (Crow-AMSAA, Duane, Cox-Lewis), software reliability growth
+       (Crow-AMSAA, Duane, Cox-Lewis, a spline), software reliability growth
        (Goel-Okumoto, the S-shaped models, Musa-Okumoto), imperfect repair (Kijima, G1, ARA,
        ARI), trend tests, proportional-intensity regression (parametric,
        and the Andersen-Gill, Prentice-Williams-Peterson and

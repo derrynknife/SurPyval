@@ -913,6 +913,77 @@ check any long-range forecast against more than one plausible model.
     assert abs(ca.cif(50.0) - cl.cif(50.0)) < 0.5
     assert cl.cif(100.0) > 1.5 * ca.cif(100.0)
 
+A rate that falls and rises again
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each of these models can only rise or only fall. A machine often has early
+faults that thin out, a quiet middle life, and then wear. ``SplineNHPP`` lets
+the data give the shape: the log of the cumulative intensity is a restricted
+cubic spline in the log of time, with as many knots as you ask for between the
+first and the last failure. Six machines, each watched for 1,000 hours:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import SplineNHPP
+
+    x_b = [5, 21, 402, 811, 958, 1000, 12, 95, 733, 902, 1000,
+           2, 48, 640, 871, 989, 1000, 31, 150, 780, 940, 1000,
+           9, 60, 550, 850, 1000, 17, 270, 700, 925, 975, 1000]
+    i_b = [1] * 6 + [2] * 5 + [3] * 6 + [4] * 5 + [5] * 5 + [6] * 6
+    c_b = [int(t == 1000) for t in x_b]
+
+    spline = SplineNHPP(knots=2).fit(x_b, i_b, c_b)
+    power = CrowAMSAA.fit(x_b, i_b, c_b)
+    t = [10, 50, 200, 500, 900]
+    print("failures per 1,000 hours at", t)
+    print("  spline    :", (1000 * spline.iif(t)).round(1))
+    print("  power law :", (1000 * power.iif(t)).round(1))
+
+The spline's rate falls from about 37 to about 1 failure per 1,000 hours and
+rises again to about 5. The power law sees only the average of the two.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _r = 1000 * spline.iif([10, 200, 900])
+    assert _r.round(0).tolist() == [37.0, 1.0, 5.0], _r
+    _p = power.iif(t)
+    assert np.all(np.diff(_p) < 0) or np.all(np.diff(_p) > 0)
+
+With no interior knots ``SplineNHPP`` *is* the power law. How many to use is
+your choice; ``compare`` fits a few numbers and lists their AIC:
+
+.. jupyter-execute::
+
+    print(SplineNHPP.compare(x_b, i_b, c_b, knots=(0, 1, 2, 3)).round(1))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _table = SplineNHPP.compare(x_b, i_b, c_b, knots=(0, 1, 2, 3))
+    assert _table["aic"][2] < _table["aic"][0] - 10
+    assert abs(_table["aic"][3] - _table["aic"][2]) < 2
+
+Two knots do much better than none, and a third adds little. Three
+cautions:
+
+- The bounds take the number of knots as given. After choosing it from the
+  same data they are somewhat too narrow.
+- Too many knots for the data can give a curve that falls in a gap between
+  failures, which a cumulative intensity cannot do. The fit then refuses and
+  asks for fewer.
+- Beyond the last failure the curve goes on as a power law, at the slope that
+  the last few failures happened to have. ``forecast`` and
+  ``expected_events`` warn when they go there; compare such a forecast with a
+  simpler model's.
+
+``SplineNHPP`` takes late entry, counts between inspections and ``frailty=``
+as the others do, and is a ``baseline=`` of ``ProportionalIntensityNHPP``. It
+has no ``fit_bayes``, no least squares and no ``time_to_intensity`` (a rate
+that falls and rises can pass a target twice), and says so when asked.
+
 Delayed entry and right truncation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

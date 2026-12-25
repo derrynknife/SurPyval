@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,433 of the 5,853 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,456 of the 5,878 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 1725
-     - 514
+     - 1731
+     - 517
      - 64
-     - 1147
+     - 1150
    * - Likelihood ratio
-     - 1521
-     - 255
+     - 1527
+     - 257
      - 22
-     - 1244
+     - 1248
    * - Exact
      - 58
      - 24
      - 12
      - 22
    * - Bootstrap
-     - 1919
+     - 1931
      - 114
      - 4
-     - 1801
+     - 1813
    * - BCa
-     - 1618
+     - 1624
      - 27
      - 0
-     - 1591
+     - 1597
    * - Credible
      - 122
      - 89
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 6986
-     - 1026
+     - 7016
+     - 1031
      - 107
-     - 5853
+     - 5878
 
 .. list-table::
    :header-rows: 1
@@ -94,10 +94,10 @@ Totals
      - 10
      - 71
    * - recurrent
-     - 881
-     - 50
+     - 911
+     - 55
      - 0
-     - 831
+     - 856
    * - multistate / competing risks
      - 398
      - 28
@@ -124,10 +124,10 @@ Totals
      - 0
      - 139
    * - **All**
-     - 6986
-     - 1026
+     - 7016
+     - 1031
      - 107
-     - 5853
+     - 5878
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -903,48 +903,48 @@ Recurrent
      -
      - 1 of 1
      -
-   * - ``ParametricRecurrenceModel`` (11)
+   * - ``ParametricRecurrenceModel`` (12)
      - ``cif_cb``: cif
-     - 4 of 11
-     - 0 of 11
+     - 5 of 12
+     - 1 of 12
      - 0 of 1
-     - 0 of 22
-     - 0 of 11
+     - 0 of 24
+     - 0 of 12
    * -
      - ``expected_events_cb``
-     - 0 of 11
-     - 0 of 11
+     - 0 of 12
+     - 0 of 12
      -
-     - 0 of 22
-     - 0 of 11
+     - 0 of 24
+     - 0 of 12
    * -
      - ``iif_cb``: iif
-     - 4 of 11
-     - 0 of 11
+     - 5 of 12
+     - 1 of 12
      - 0 of 2
-     - 0 of 22
-     - 0 of 11
+     - 0 of 24
+     - 0 of 12
    * -
      - ``mtbf_cb``: mtbf
-     - 0 of 11
-     - 0 of 11
+     - 0 of 12
+     - 0 of 12
      - 1 of 2
-     - 0 of 22
-     - 0 of 11
+     - 0 of 24
+     - 0 of 12
    * -
      - ``next_failure_sf_cb``
-     - 1 of 11
-     - 0 of 11
+     - 1 of 12
+     - 0 of 12
      -
-     - 0 of 22
-     - 0 of 11
+     - 0 of 24
+     - 0 of 12
    * -
      - ``param_cb``
-     - 5 of 11
-     - 0 of 11
+     - 6 of 12
+     - 0 of 12
      - 1 of 1
-     - 0 of 22
-     - 0 of 11
+     - 0 of 24
+     - 0 of 12
    * -
      - ``release_time_cb``
      - 1 of 7
@@ -2116,6 +2116,11 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_shared_frailty``
    - CrowAMSAA[frailty=gamma]: ``param_cb``, ``cif_cb:cif`` (wald)
    - CrowAMSAA[frailty=gamma]: ``param_cb`` (lr); theta
+
+``test_coverage_spline_nhpp``
+   - SplineNHPP: ``cif_cb:cif``, ``iif_cb:iif``, ``param_cb`` (wald)
+   - SplineNHPP: ``cif_cb:cif``, ``iif_cb:iif``, ``param_cb`` (wald); with two interior knots, given
+   - SplineNHPP: ``cif_cb:cif``, ``iif_cb:iif`` (lr)
 
 ``test_coverage_vine_censored``
    - VineCopula[D=3,censored]: ``param_cb`` (wald); censored in the vine's ends

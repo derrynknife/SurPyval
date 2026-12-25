@@ -25,6 +25,16 @@ is refused, as the coefficients are of no process. The set of splines that
 rise everywhere is convex, so where the best of all splines falls somewhere,
 the best that rises is one that stops rising at a point, on the edge of the
 set, where no bound of this package holds.
+
+Where no system is watched from time 0 there can be no best spline. Take
+``s = log(M) + q / M`` for a spline ``q`` that rises: as ``M`` grows the
+expected events of a stretch, ``exp(s(b)) - exp(s(a))``, tend to ``q(b) -
+q(a)``, and the intensity to ``q'(u) / t``. So the likelihood tends to that
+of a process whose cumulative intensity is ``q`` itself, not its exponential
+(for a power law, the rate ``c / t``). That likelihood is concave in ``q``
+and has its own best; where the fit is no likelier than it, the likelihood
+keeps rising that way, and the data are refused. A system watched from 0
+would have ``M`` events before the first failure, which stops it.
 """
 
 from __future__ import annotations
@@ -40,7 +50,10 @@ from autograd import hessian, value_and_grad
 from autograd.tracer import getval
 from scipy.special import gammaln
 
-from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
+from surpyval.recurrent.parametric._no_best_fit import (
+    LIMIT_MARGIN,
+    run_offs_are_kept,
+)
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.recurrent.parametric.nhpp_fitter import (
     NHPPFitter,
@@ -52,6 +65,7 @@ from surpyval.univariate.parametric.royston_parmar import (
 )
 from surpyval.utils.maximum_proof import prove
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.splines import natural_cubic_basis, natural_cubic_bends
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -65,9 +79,23 @@ if TYPE_CHECKING:
 #: without a peak, has stopped at their edge.
 _AT_THE_EDGE = 1e-2
 
+#: A spline that rises by less than this from the first knot to the last is
+#: on its way to the limit of the module's notes.
+_LEVEL = 1e-2
+
 _FEWER = (
     "Fit with fewer knots: SplineNHPP(knots={}), say. With knots=0 it is "
     "the power law of CrowAMSAA"
+)
+
+
+_NO_BEST = (
+    "The {what} has no maximum-likelihood fit to these data: no system was "
+    "watched from time 0, and the failures come so soon after the watch "
+    "began that the likelihood keeps rising as the spline flattens and its "
+    "level grows without bound (gamma_1 to 0, gamma_0 to infinity). Give "
+    "each system's record from time 0 if there is one, or fit CoxLewis or "
+    "GoelOkumoto, whose rates can start high and fall."
 )
 
 
@@ -171,7 +199,9 @@ class SplineNHPP(NHPPFitter):
     *The maximum.* With every system watched from time 0 the log-likelihood
     is concave, and the fit is proven to be its maximum (``maximum`` is
     ``"verified"``). With late entry, covariates or a frailty it is ``"not
-    proven"``.
+    proven"``. Where no system at all was watched from time 0 the likelihood
+    can rise without end as the spline flattens, and the fit then refuses,
+    as ``CrowAMSAA`` does.
 
     Bounds from the bootstrap refit on the knots of the fit, as the others
     take them as given.
@@ -452,13 +482,17 @@ class SplineNHPP(NHPPFitter):
 
     def _refuse_edge(self, params: Any, passed: bool) -> None:
         """Refuse a fit whose search, inside the splines that rise, stopped
-        at their edge without a peak."""
+        at their edge without a peak, or ran off to the limit of the module's
+        notes."""
         lowest = self._lowest_slope(params)[0]
         knots = self._placed()
         ends = onp.asarray(
             self._sum(knots[[0, -1]], [float(p) for p in params], 0)
         )
-        mean = float(ends[1] - ends[0]) / float(knots[-1] - knots[0])
+        rise = float(ends[1] - ends[0])
+        if rise < _LEVEL and not run_offs_are_kept():
+            raise NoFiniteMaximumError(_NO_BEST.format(what="spline model"))
+        mean = rise / float(knots[-1] - knots[0])
         if passed or lowest > _AT_THE_EDGE * mean:
             return
         if run_offs_are_kept():
@@ -630,7 +664,13 @@ class SplineNHPP(NHPPFitter):
                 f"intensity: {self._said_to_fall(best)}. "
                 f"{_FEWER.format(max(self.n_knots - 1, 0))}."
             )
+        off = self._runs_off(data, -float(both(best / units)[0]))
+        if off and not run_offs_are_kept():
+            raise NoFiniteMaximumError(_NO_BEST.format(what="Spline NHPP"))
         model = super()._fitted(data, how, best, searched=True)
+        if off:
+            model.maximum = "no finite maximum"
+            return model
         # (a bootstrap's refits are not proven)
         proven = (
             None if run_offs_are_kept() else self._prove(data, model.params)
@@ -638,6 +678,25 @@ class SplineNHPP(NHPPFitter):
         if proven is not None:
             model.maximum, model.maximum_gap = "verified", proven
         return model
+
+    def _runs_off(self, data: Any, reached: float) -> bool:
+        """Whether the log-likelihood ``reached`` is no higher than the one
+        the data tend to as the spline flattens (the module's notes)."""
+        s = data.split_for_nhpp_likelihood()
+        if onp.size(s["sel_to"]) or onp.size(s["gap_to"]):
+            return False
+        entry = onp.asarray(data.item_observation_windows()[0], dtype=float)
+        if not onp.all(entry > 0):
+            return False
+        limit = _Limit(self, s, self._search_units(data))
+        start = limit.start()
+        if start is None:
+            return False
+        best = _newton(limit.both, limit.curved, start)
+        # (a limit whose own spline falls is none that the model tends to)
+        slopes = [b[:, 1:] @ (best * limit.units) for b in self._slopes]
+        rises = min(float(onp.min(q)) for q in slopes) > 0
+        return rises and reached <= -limit.both(best)[0] + LIMIT_MARGIN
 
     def _is_peak(self, data: Any, params: npt.NDArray) -> bool:
         both, curved = self._any_spline(data)
@@ -857,6 +916,42 @@ class _Likelihood:
         _, r = self._counts(v)
         out = scaled.T @ scaled + (self.times.T * expected) @ self.times
         return out + (self.across.T * (self.n * r * (1.0 + r))) @ self.across
+
+
+class _Limit:
+    """The negative log-likelihood of a process whose cumulative intensity
+    is a spline itself, up to a constant that no stretch shows: what a
+    ``SplineNHPP`` tends to where no system is watched from time 0."""
+
+    def __init__(self, dist: Any, s: dict, units: npt.NDArray) -> None:
+        exact = _Likelihood(dist, s, units)
+        self.units = units[1:]
+        self.slopes, self.across = exact.slopes[:, 1:], exact.across[:, 1:]
+        self.expected = (exact.watched @ exact.times)[1:]
+        self.level, self.n = exact.level, exact.n
+
+    def start(self) -> "npt.NDArray | None":
+        """The rate ``c / t`` with as many events as were seen."""
+        events = len(self.slopes) + float(onp.sum(self.n))
+        if not self.expected[0] > 0:
+            return None
+        return onp.r_[
+            events / self.expected[0], onp.zeros(self.expected.size - 1)
+        ]
+
+    def both(self, v: npt.NDArray) -> tuple[float, npt.NDArray]:
+        slope, gained = self.slopes @ v, self.across @ v
+        if onp.any(slope <= 0) or onp.any(gained <= 0):
+            return onp.inf, onp.full(v.size, onp.nan)
+        value = self.level + onp.sum(onp.log(slope)) - self.expected @ v
+        value += self.n @ onp.log(gained)
+        up = (1.0 / slope) @ self.slopes - self.expected
+        return -float(value), -(up + (self.n / gained) @ self.across)
+
+    def curved(self, v: npt.NDArray) -> npt.NDArray:
+        a = self.slopes / (self.slopes @ v)[:, None]
+        b = self.across / (self.across @ v)[:, None]
+        return a.T @ a + (b.T * self.n) @ b
 
 
 def _newton(both: Any, curved: Any, start: npt.NDArray) -> npt.NDArray:

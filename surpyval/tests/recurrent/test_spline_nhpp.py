@@ -35,6 +35,7 @@ from surpyval.recurrent import (
 )
 from surpyval.tests._helpers import no_warnings
 from surpyval.tests.calibration._montecarlo import simulate_nhpp
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
 
 # Six machines watched for 1,000 hours, with failures early and late
@@ -474,3 +475,44 @@ def test_a_spline_that_falls_is_refused():
             np.repeat([1, 2], 16),
             baseline=SplineNHPP(3),
         )
+
+
+def _watched_late(rng, scale):
+    """Three systems watched from 10 to 30, six failures each, sooner after
+    the start the smaller ``scale`` is."""
+    x, i, c = [], [], []
+    for k in range(3):
+        t = 10 + 20 * rng.beta(1.0, 1 / scale, 6)
+        x, i, c = x + [*np.sort(t), 30.0], i + [k] * 7, c + [0] * 6 + [1]
+    return np.array(x), np.array(i), np.array(c)
+
+
+def test_data_with_no_best_spline_are_refused():
+    # Nothing watched from time 0: with no knots the refusal is
+    # CrowAMSAA's, whose own test for it is another
+    rng = np.random.default_rng(4)
+    refused = 0
+    for scale in np.linspace(0.3, 1.0, 40):
+        x, i, c = _watched_late(rng, scale)
+        try:
+            crow = CrowAMSAA.fit(x, i, c, tl=10.0)
+        except NoFiniteMaximumError:
+            refused += 1
+            with pytest.raises(NoFiniteMaximumError, match="from time 0"):
+                SplineNHPP(0).fit(x, i, c, tl=10.0)
+        else:
+            model = SplineNHPP(0).fit(x, i, c, tl=10.0)
+            assert_allclose(
+                model.log_likelihood, crow.log_likelihood, atol=1e-6
+            )
+    assert 5 < refused < 35
+    x, i, c = _watched_late(rng, 0.1)
+    for fit in (
+        lambda: SplineNHPP(1).fit(x, i, c, tl=10.0),
+        lambda: SplineNHPP(1).fit(x, i, c, tl=10.0, frailty="gamma"),
+        lambda: ProportionalIntensityNHPP.fit(
+            x, i % 2, i, c, tl=10.0, baseline=SplineNHPP(1)
+        ),
+    ):
+        with pytest.raises(NoFiniteMaximumError, match="from time 0"):
+            fit()
