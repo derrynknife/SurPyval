@@ -219,6 +219,33 @@ def test_two_states_is_the_interval_censored_exponential():
     assert_allclose(model.log_likelihood, -expo.neg_ll(), rtol=1e-9)
 
 
+def test_at_other_parameters_the_likelihood_is_theirs(illness_data):
+    """``with_params``: the log-likelihood at the parameters given, from
+    the matrix exponential, and not the fit's; and no word of a fit."""
+    x, s, i, _ = illness_data
+    model = PanelMultiState.fit(x, s, i, transitions=ILLNESS)
+    other = model.with_params(1.4 * model.params)
+    index = {state: k for k, state in enumerate(model.states)}
+    Q = np.zeros((len(index),) * 2)
+    for (a, b), rate in zip(model.transitions.transitions, other.params):
+        Q[index[a], index[b]] = rate
+        Q[index[a], index[a]] -= rate
+    total = 0.0
+    for unit in np.unique(i):
+        at = np.flatnonzero(i == unit)
+        at = at[np.argsort(x[at])]
+        for before, after in zip(at[:-1], at[1:]):
+            P = expm(Q * (x[after] - x[before]))
+            total += np.log(P[index[s[before]], index[s[after]]])
+    assert_allclose(other.log_likelihood, total, rtol=1e-10)
+    assert other.neg_ll() > model.neg_ll() + 1
+    assert other.maximum == "not applicable"
+    same = model.with_params(model.params)
+    assert_allclose(same.neg_ll(), model.neg_ll(), rtol=1e-12)
+    # (the fit's covariance is kept, of the logs of the rates)
+    assert_allclose(other.covariance(), 1.4**2 * model.covariance())
+
+
 def test_transition_probabilities_are_the_matrix_exponential(illness_data):
     x, s, i, _ = illness_data
     model = PanelMultiState.fit(x, s, i, transitions=ILLNESS)

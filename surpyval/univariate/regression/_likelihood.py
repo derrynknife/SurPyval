@@ -24,6 +24,7 @@ import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
+    ParametricFitter,
     log1mexp,
     unboxed,
 )
@@ -33,6 +34,8 @@ from surpyval.utils.surpyval_data import SurpyvalData
 # Smallest positive float; used to floor probability masses so that
 # ``log`` stays finite for impossible (zero-width) intervals.
 _TINY = np.finfo(float).tiny
+
+_EPS = float(np.finfo(float).eps)
 
 #: The log of the smallest number there is, 4.9e-324: a log below it was not
 #: taken of a double.
@@ -62,7 +65,11 @@ def _window_forms(
     tail = lower > 0.5
     narrow = ~tail & (window < FEW_DIGITS * upper)
     narrow &= upper > _TINY / FEW_DIGITS
-    small = ~(tail | narrow) & (window < _TINY)
+    # (an ``F(low)`` below the normal range has few digits, or is 0 where
+    # its own function gave up, at 5e-311 say: nothing to one of 1e-290, and
+    # as much as all of one of 1e-308)
+    lost = (lower < _TINY) & (upper < _TINY / _EPS)
+    small = ~(tail | narrow) & ((window < _TINY) | lost)
     return tail, small, narrow
 
 
@@ -230,6 +237,13 @@ def _log_lower_window(
     return at_high + np.where(both, inside, 0.0)
 
 
+def has_own_log_ff(dist: Any) -> bool:
+    """Whether ``dist`` has a ``log F`` of its own, which keeps its digits
+    where ``F`` underflows, and not the log of ``F``."""
+    own = getattr(type(dist), "log_ff", None)
+    return own is not None and own is not ParametricFitter.log_ff
+
+
 def _has_far(functions: Functions) -> bool:
     """Whether the model has ``log F`` where ``F`` underflows, from its
     distribution (``log_ff_far``)."""
@@ -334,6 +348,10 @@ def log_window_error(
                 steps[:] = 0.0
             gap = onp.minimum(above - below, 1.0)
             out[rows] += steps * (1.0 + 1.0 / gap)
+            # (where the lower end's ``F`` was lost it can be anything below
+            # the normal range)
+            lost = inside & ~(below > -onp.inf)
+            out[rows] += onp.where(lost, _TINY / upper[rows], 0.0)
     return onp.where(onp.isnan(out), onp.inf, out)
 
 
@@ -361,6 +379,8 @@ def _at_rows(
     """``model``'s functions by name, each at the rows of ``Z`` asked."""
 
     def named(name: str) -> AtRows:
+        if name == "log_ff_far" and not has_own_log_ff(model.dist):
+            raise AttributeError(name)
         fn = getattr(model, name)
         return lambda x, rows: fn(x, Z[rows], *params)
 

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
 import numpy.typing as npt
+from autograd.tracer import getval
 
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -330,8 +331,22 @@ class OptimisedFitMixin(FitInputsMixin):
         # distribution, so survivor/CDF terms are renormalised exactly
         # like the spacings (previously they were left unconditioned,
         # biasing every truncated + censored fit, #268).
-        Dr = (F_tr - self.ff(x[c == 1], *params)) / denom
-        Dl = (self.ff(x[c == -1], *params) - F_tl) / denom
+        #
+        # An offset can lie above the age of a unit still running, whose
+        # shifted age is then below the support: its chance of failure is
+        # 0. ``ff`` gives that for a number, but in autograd's trace an
+        # Exponential's or a Rayleigh's (or a custom distribution's) is
+        # the formula carried on below the support, and the search
+        # followed its value and its slope.
+        def by(at: Any) -> Any:
+            below = getval(at) < self.support[0]
+            if not np.any(below):
+                return self.ff(at, *params)
+            inside = np.where(below, np.max(getval(x_obs)), at)
+            return np.where(below, 0.0, self.ff(inside, *params))
+
+        Dr = (F_tr - by(x[c == 1])) / denom
+        Dl = (by(x[c == -1]) - F_tl) / denom
 
         # Cheng-Amin sum form: one log-spacing per distinct observed
         # value (plus the two boundary spacings), (n - 1) conditional

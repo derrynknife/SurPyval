@@ -70,7 +70,17 @@ Inputs
    not have is Python's own ``TypeError`` naming it, which the check
    accepts: what it fails is a fit that swallows the keyword.
    ``properties/test_validation.py`` generates invalid data for the
-   univariate, Cox, competing-risks and recurrent fitters. Not checked:
+   univariate, Cox, competing-risks and recurrent fitters.
+
+   A question a model has no answer to is refused the same way.
+   ``conformance/test_missing_bounds.py`` asks every registered model for
+   the bounds it lacks (``cb``, ``param_cb``, ``quantile_cb``,
+   ``mean_cb``, and any that another model has of a quantity this one has
+   too): each is named, with the reason and what to use, and what it says
+   to use has to be there (the list is ``surpyval/utils/ways_out.py``).
+   ``conformance/test_missing_fit_bayes.py`` does it for the ``fit_bayes``
+   of every public fitter, and ``test_not_available.py`` finds a refusal
+   that is a ``NotImplementedError`` alone. Not checked:
    the alternate ways of fitting (``fit_from_df``, a formula,
    ``fit_tvc``), whose own tests refuse their inputs; that a message
    says how to fix the input (it is read in review); and ``method=`` on
@@ -199,7 +209,8 @@ Estimation
     If the estimator has no optimum on the data, the fit refuses or warns;
     it never returns a silent degenerate answer. Where the data do not
     determine a coefficient -- a covariate column that is constant where
-    the model has an intercept, or a combination of the others -- the fit
+    the model has an intercept or is one of the covariates about their means
+    (``center=True``), or a combination of the others -- the fit
     says so: the coefficient is ``nan`` and listed in ``aliased``, with
     one warning naming the column, rather than an arbitrary value.
 
@@ -248,7 +259,8 @@ Estimation
     that has coefficients with a repeated covariate column, and with a
     constant one where it has an intercept, and requires the aliasing and
     otherwise the fit without the column; the time-varying fits are
-    checked in ``univariate/regression/test_aliasing.py``. The
+    checked in ``univariate/regression/test_aliasing.py``, and those with
+    ``center=True`` in ``test_centred_aliasing.py`` beside it. The
     derivatives a fit takes -- the gradient and Hessian with which it
     searches, verifies its maximum and computes its covariance -- agree
     with finite differences at the fit, for every registered model that

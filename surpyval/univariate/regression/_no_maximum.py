@@ -64,24 +64,27 @@ _ON_THE_AGE = ("Gumbel", "Logistic")
 _SPLINE = "RoystonParmar"
 
 #: The baselines that can gather around any one age, with a share of the
-#: units on each side of it that does not go to 0 as they do.
-_GATHER = (
-    "Weibull",
-    "LogNormal",
-    "LogLogistic",
-    "Normal",
-    "Logistic",
-    "Gumbel",
-    "GumbelLEV",
-    "Gamma",
-    "Gompertz",
-    "BirnbaumSaunders",
-    "InverseGaussian",
-    "ExpoWeibull",
-    "GeneralizedGamma",
-    "GeneralizedF",
-    "RoystonParmar",
-)
+#: units on each side of it that does not go to 0 as they do: the parameter
+#: that runs off as they gather and where to, and those to hold so that they
+#: cannot (with one held, a law of three can gather by the others).
+_UP, _DOWN = "grows without bound", "falls to 0"
+_GATHER = {
+    "Weibull": ("beta", _UP, ("beta",)),
+    "LogNormal": ("sigma", _DOWN, ("sigma",)),
+    "LogLogistic": ("beta", _UP, ("beta",)),
+    "Normal": ("sigma", _DOWN, ("sigma",)),
+    "Logistic": ("sigma", _DOWN, ("sigma",)),
+    "Gumbel": ("sigma", _DOWN, ("sigma",)),
+    "GumbelLEV": ("sigma", _DOWN, ("sigma",)),
+    "Gamma": ("alpha", _UP, ("alpha",)),
+    "Gompertz": ("shape", _UP, ("shape",)),
+    "BirnbaumSaunders": ("alpha", _DOWN, ("alpha",)),
+    "InverseGaussian": ("lam", _UP, ("lam",)),
+    "ExpoWeibull": ("beta", _UP, ("beta", "mu")),
+    "GeneralizedGamma": ("sigma", _DOWN, ("sigma", "Q")),
+    "GeneralizedF": ("sigma", _DOWN, ("sigma", "Q", "P")),
+    "RoystonParmar": ("gamma_1", _UP, ("gamma_1",)),
+}
 
 #: The baselines whose log age has a log-concave density: an accelerated
 #: failure time model's ``z``. (A proportional hazards or odds model's is a
@@ -251,7 +254,7 @@ def refuse_no_maximum(
         and not any(key in fixed for key in fitter.param_map)
         and one_age(rows)
     ):
-        raise NoFiniteMaximumError(_message([], name, rows, "one age"))
+        raise NoFiniteMaximumError(_at_one_age(name, rows))
     if (
         kind == ACCELERATED_FAILURE_TIME
         and np.isneginf(rows.start)
@@ -365,9 +368,24 @@ class Words(NamedTuple):
     #: What tells the units apart, and what to do with too much of it.
     them: str = "the covariates"
     fewer: str = "leave covariates out, "
+    #: What to do about parameters of the law that run off: give them values
+    #: (``{held}`` in words, ``{fixed}`` as the fit takes them).
+    give: str = "give {held} ({fixed})"
 
 
 COVARIATES = Words()
+#: A fit with a penalty, which holds no parameter.
+PENALISED = Words(give="leave the penalty out and give {held} ({fixed})")
+#: A distributional fit, whose covariates can move those parameters too.
+_NO_COVARIATES = "give {held} ({fixed}) and no covariates (covariates=)"
+DISTRIBUTION = Words(give=_NO_COVARIATES)
+PENALISED_DISTRIBUTION = Words(
+    give="leave the penalty out and " + _NO_COVARIATES
+)
+#: A frailty fit, which holds none either.
+FRAILTY = Words(
+    give="use a baseline with no shape of its own, such as the Exponential"
+)
 #: A regression whose fit takes no penalty.
 NO_PENALTY = Words(
     instead="Merge the group with another, or leave the covariate out."
@@ -500,6 +518,45 @@ def refuse_separated_share(
     refuse_separated(rows_of(low, high, Z), True, names)
 
 
+def _at_one_age(
+    name: str,
+    rows: Rows,
+    words: Words = COVARIATES,
+    failures: str = "every failure",
+    cured: bool = False,
+) -> str:
+    """What is said of data that one age explains: which, what of the law
+    runs off as it gathers there, and what to do."""
+    if not np.any(rows.has_high) or not (cured or np.any(rows.has_low)):
+        return _message([], name, rows, "one age", words)
+    param, runs, hold = _GATHER[name]
+    listed = " and ".join(", ".join(hold).rsplit(", ", 1))
+    held = f"{listed} {'a value' if len(hold) == 1 else 'values'}"
+    fixed = ", ".join(f"'{key}': ..." for key in hold)
+    if rows.exact.any():
+        sure = np.array_equal(rows.has_high, rows.exact)
+        where = f"{'is' if sure else 'can have been'} at the age "
+        where += f"{rows.low[rows.exact][0]:g}"
+    else:
+        where = "can have been at one age, "
+        high = f"{np.min(rows.high[rows.has_high]):g}"
+        if np.any(rows.has_low):
+            low = f"{np.max(rows.low[rows.has_low]):g}"
+            where += f"between {low} and {high}"
+        else:
+            where += f"{high} or before"
+    if not cured:
+        # (else it is one of those that never fail)
+        where += ", and no unit is known to have been running after it"
+    return (
+        f"No finite maximum: {failures} {where}, so the likelihood keeps "
+        f"increasing as the {name} baseline's {param} {runs}: the law "
+        "tightens around that age. Take failures at other ages, or "
+        + words.give.format(held=held, fixed=f"fixed={{{fixed}}}")
+        + "."
+    )
+
+
 def _message(
     runs: list[str],
     name: str,
@@ -561,9 +618,7 @@ def _message(
             f"some units of a group at another age, {words.fewer}or fix the "
             "law's shape or scale (fixed={...})."
         )
-    if why == "one age":
-        what = "one age explains every row"
-    elif np.any(rows.exact):
+    if np.any(rows.exact):
         what = f"{words.them} and one law reproduce every failure age exactly"
     else:
         what = (
@@ -624,31 +679,76 @@ def one_look_start(
     return out if np.all(np.isfinite(out)) and out[0] != 0 else None
 
 
+def _refuse_one_age(
+    dist: Any, data: Any, words: Words, failures: str, cured: bool
+) -> bool:
+    """Refuse data that one age explains (:func:`_at_one_age`), if the
+    baseline ``dist`` is one known to gather there; and whether one does."""
+    rows = read_rows(data, np.zeros((len(data.c), 0)), dist.support)
+    found = one_age(rows)
+    if cured and rows.has_high.any():
+        # A unit that ran on past the failures' age may be one that never
+        # fails. With a failure at a known age the likelihood has no upper
+        # limit then either; without one that is not known.
+        rows = rows.kept(rows.has_high)
+        found |= bool(rows.exact.any()) and one_age(rows)
+    name = canonical_name(dist) or ""
+    if found and name in _GATHER:
+        raise NoFiniteMaximumError(
+            _at_one_age(name, rows, words, failures, cured)
+        ) from None
+    return found
+
+
 def baseline_start(
-    dist: Any, data: Any, refuse: bool, gathers: bool = True
+    dist: Any,
+    data: Any,
+    refuse: bool,
+    held: dict | None = None,
+    words: Words = COVARIATES,
+    failures: str = "every failure",
+    cured: bool = False,
+    gathers: bool = True,
 ) -> Any:
     """The fit of the baseline ``dist`` to ``data`` without the covariates,
     to start a regression's search from. Where the baseline alone has no
-    maximum though the regression can have one, a guess: the fit to every
-    row's age taken as that of a failure, and to a fifth earlier and later,
-    so that they differ. Data that one age explains are refused as the
-    baseline refuses them: no regression has a maximum on them if its law
-    can gather at that age as the baseline can (``gathers``: not where one
-    of its parameters is held). And so are any that it refuses where a
-    refusal of the regression's is not wanted (``refuse``,
-    :func:`refusal_wanted`)."""
+    maximum though the regression can have one, a guess: the fit with the
+    parameters ``held`` that the regression holds, or that to every row's
+    age taken as that of a failure, and to a fifth earlier and later, so
+    that they differ. Data that one age explains are refused: no regression
+    has a maximum on them if its law can gather at that age as the baseline
+    can (``gathers``, and none of its parameters is held).
+    And so are any that the baseline refuses where a refusal of the
+    regression's is not wanted (``refuse``, :func:`refusal_wanted`).
+
+    ``words`` say what to do in this kind of fit, and ``failures`` which are
+    at one age. Where some units never fail (``cured``) those still running
+    say nothing against it, whatever their ages, where a failure's age is
+    known."""
     fit = dist._fit_from_surpyval_data
+    own = getattr(dist, "param_map", {})
+    held = {key: v for key, v in (held or {}).items() if key in own}
+    gathers = gathers and not held
+    if cured and refuse and gathers:
+        # (the baseline alone can have a maximum where a unit ran on)
+        _refuse_one_age(dist, data, words, failures, cured)
     try:
         found = fit(data)
     except NoFiniteMaximumError:
-        rows = read_rows(data, np.zeros((len(data.c), 0)), dist.support)
-        if not refuse or (gathers and one_age(rows)):
+        if gathers and _refuse_one_age(dist, data, words, failures, cured):
+            raise
+        if not refuse:
             raise
         found = None
     if found is not None and (
         getattr(found, "maximum", None) != "no finite maximum" or not refuse
     ):
         return found
+    if held:
+        try:
+            return fit(data, fixed=held)
+        except ValueError:
+            pass
     from surpyval.utils.surpyval_data import SurpyvalData
 
     x = np.asarray(data.x, dtype=float)
@@ -661,4 +761,5 @@ def baseline_start(
     x = np.where(x != 0, x, 1e-3 * size) if np.all(x >= 0) else x
     step = 0.2 * np.where(x != 0, np.abs(x), size)
     ages = np.concatenate([x, x, x - step, x + step])
-    return fit(SurpyvalData(ages, None, None, None, group_and_sort=True))
+    spread = SurpyvalData(ages, None, None, None, group_and_sort=True)
+    return fit(spread, fixed=held) if held else fit(spread)

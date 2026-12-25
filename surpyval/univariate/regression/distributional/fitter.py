@@ -65,6 +65,8 @@ from .._covariate_link import CovariateLink
 from .._fit_skeleton import (
     LOG_MAX,
     MirroredDistributionAttrs,
+    at_known_tail,
+    below_floats,
     canonical_order,
     centred_copy,
     check_baseline_support,
@@ -83,6 +85,7 @@ from .._fit_skeleton import (
     verdict_limits,
 )
 from .._likelihood import (
+    has_own_log_ff,
     log_window,
     log_window_error,
     regression_neg_ll,
@@ -90,6 +93,10 @@ from .._likelihood import (
 )
 from .._log_age import in_range
 from .._no_maximum import (
+    COVARIATES,
+    DISTRIBUTION,
+    PENALISED,
+    PENALISED_DISTRIBUTION,
     baseline_start,
     read_rows,
     refusal_wanted,
@@ -265,6 +272,23 @@ class DistributionalFitter(
                     refuse_separated(rows, name not in held, called)
             elif name not in held:
                 refuse_separated_share(more[counted], Zf[counted], called)
+
+    def _start(
+        self,
+        data: SurpyvalData,
+        refuse: bool,
+        held: dict,
+        penalised: bool = False,
+    ) -> npt.NDArray:
+        """The parameters without covariates, to start from
+        (``baseline_start``), some of them ``held``."""
+        words = PENALISED_DISTRIBUTION if penalised else DISTRIBUTION
+        if hasattr(self.dist, "latency"):
+            words = PENALISED if penalised else COVARIATES
+            start = self.dist._fit_from_surpyval_data(data, held, words)
+        else:
+            start = baseline_start(self.dist, data, refuse, held, words)
+        return start.params
 
     #: The parameters beside the latency's a rise of which makes every life
     #: shorter (longer) while a failure at a known age can fall.
@@ -580,6 +604,10 @@ class DistributionalFitter(
         given = at[: len(dist.parameter_names)]
 
         def named(name: str) -> Any:
+            if name == "log_ff_far":
+                if not has_own_log_ff(dist):
+                    raise AttributeError(name)
+                name = "log_ff"
             fn = getattr(dist, name)
             return lambda x, rows: fn(x, *[p[rows] for p in given])
 
@@ -764,10 +792,7 @@ class DistributionalFitter(
         def default_init() -> npt.NDArray:
             # The model warns of few effective units itself, once.
             with few_effective_said_later():
-                if hasattr(self.dist, "latency"):
-                    base = self.dist._fit_from_surpyval_data(data).params
-                else:
-                    base = baseline_start(self.dist, data, refuse).params
+                base = self._start(data, refuse, held)
             return space.start(base)
 
         user_init = init is not None and len(np.atleast_1d(init)) > 0
@@ -825,6 +850,7 @@ class DistributionalFitter(
         require_finite_fit(float(res.fun))
         with np.errstate(all="ignore"):
             params_c = np.asarray(space.to_natural(res.x), dtype=float)
+        verdict = at_known_tail(verdict, bound, data_c, params_c)
 
         fit_centring = None
         model_center = np.zeros(p)
@@ -1047,7 +1073,7 @@ class DistributionalFitter(
             gradient = ag_grad(objective)
             curvature = ag_hessian(objective)
             with np.errstate(all="ignore"):
-                base = self.dist._fit_from_surpyval_data(data).params
+                base = self._start(data, refusal_wanted(), {}, True)
             return PenalisedObjective(
                 lambda tv: float(objective(np.asarray(tv))),
                 lambda tv: onp.asarray(gradient(np.asarray(tv)), dtype=float),
@@ -1091,11 +1117,13 @@ class DistributionalFitter(
             None,
         )
         model.penalty = fit.penalty
-        model.maximum = reached(res.verified)
-        if not res.verified:
+        reason = below_floats(bound, data, params)
+        passed = res.verified and reason is None
+        model.maximum = reached(passed)
+        if not passed:
             from surpyval.utils.no_maximum import warn_unverified
 
-            warn_unverified("The penalised fit")
+            warn_unverified("The penalised fit", reason)
         return model
 
     def fit_from_df(

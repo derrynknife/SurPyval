@@ -106,6 +106,7 @@ from .._fit_skeleton import (
     SearchVerdict,
     _gradient,
     assemble_regression_model,
+    below_floats,
     free_baseline,
     free_coefficients,
     free_parameters,
@@ -1017,6 +1018,10 @@ class AdditiveHazardsFitter(
             the baseline's family (and for the Exponential the positivity
             bound moves), so, unlike the log-linear families, the additive
             model is never centred by default.
+            About the means nothing is left of a constant column, nor of
+            one of the indicators of every group, so its coefficient is
+            aliased there (``nan``, with a warning), where the fit at
+            ``Z = 0`` can estimate it.
 
         w : array_like or float, optional
             Sampling, propensity or censoring weights, one positive number
@@ -1179,6 +1184,10 @@ class AdditiveHazardsFitter(
                 maximum="unverified", runaway=[], baseline=()
             )
             converged = False
+        reason = below_floats(self, data, params)
+        if reason is not None and verdict.maximum in PASSED_CHECKS:
+            verdict = verdict._replace(maximum="unverified")
+            warn_unverified("The additive hazards fit", reason)
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if denied and maximum in PASSED_CHECKS:

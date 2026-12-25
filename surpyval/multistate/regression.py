@@ -33,6 +33,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
@@ -46,6 +47,7 @@ _CB_METHODS = ("wald", "bootstrap")
     "Use ParametricMultiStateRegression.fit_bayes, each transition "
     "a parametric regression.",
 )
+@names_its_missing_bounds
 class MultiStateProportionalHazards(SerialisableMixin):
     r"""
     Multi-state proportional-hazards regression: a Cox model for each

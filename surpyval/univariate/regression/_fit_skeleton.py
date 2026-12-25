@@ -960,6 +960,7 @@ def alias_coefficients(
     pmap: dict,
     per_column: bool = True,
     absorbs: "Callable[[], bool] | None" = None,
+    center: bool = False,
 ) -> dict:
     """``fixed`` with the coefficients the data cannot determine held at
     0 and named, with one warning (#476; see :mod:`._aliasing`).
@@ -972,6 +973,11 @@ def alias_coefficients(
     R's ``survreg`` and ``lm`` treat an intercept) -- and otherwise only a
     column of zeros is. Columns whose coefficient the caller fixed are
     offsets, left out.
+
+    With ``center`` the model is one of the columns less their means, so
+    those are judged, whatever the family: a constant column is one of
+    zeros there, and two whose sum is constant (an indicator of each of two
+    groups) are each the other's negative.
 
     ``absorbs`` is given for a family whose baseline takes in a constant
     only while a parameter of it stays in its range (an additive hazards
@@ -992,17 +998,18 @@ def alias_coefficients(
     n = np.asarray(n, dtype=float).reshape(-1)
     Zf = Z[:, free]
 
-    def found(intercept: bool) -> npt.NDArray:
-        Zi = Zf - covariate_center(Zf, n) if intercept else Zf
-        constant = (
-            constant_columns(Zf) if intercept else np.all(Zf == 0, axis=0)
-        )
+    def found(centred: bool) -> npt.NDArray:
+        Zi = Zf - covariate_center(Zf, n) if centred else Zf
+        constant = constant_columns(Zf) if centred else np.all(Zf == 0, axis=0)
         gram = Zi.T @ (n[:, None] * Zi)
         return free[aliased_columns(gram, Z.shape[0], constant)]
 
     intercept = origin_entry(kind, fitter.dist) is not None
-    aliased = found(intercept)
-    if absorbs is not None and not intercept:
+    aliased = found(intercept or center)
+    if center:
+        # (an Exponential's rate takes in a constant about the means)
+        intercept = intercept or absorbs is not None
+    elif absorbs is not None and not intercept:
         within = found(True)
         if within.size > aliased.size and absorbs():
             intercept, aliased = True, within
@@ -1016,8 +1023,14 @@ def alias_coefficients(
             "model's intercept) or a linear combination of the other "
             "columns"
             if intercept
-            else "they are all zero or a linear combination of the other "
-            "columns"
+            else (
+                "they are constant (center=True takes each column's mean "
+                "from it, which leaves nothing of a constant one) or a "
+                "linear combination of the other columns and a constant"
+                if center
+                else "they are all zero or a linear combination of the "
+                "other columns"
+            )
         ),
     )
     held = tuple(names[j] for j in aliased.tolist())
@@ -1121,6 +1134,7 @@ def prepare_regression_fit(
         pmap,
         per_column,
         None if absorbs is None else functools.partial(absorbs, data, fixed),
+        center,
     )
     centring = Centring.plan(fitter, kind, Z_data, data.n, fixed, center)
     if centring is None and getattr(fixed, "absorbed", False):
@@ -1156,11 +1170,11 @@ def prepare_regression_fit(
         # says what its own search reached: the start's fit does not
         # (principle 22).
         with few_effective_said_later(), quiet_maximum_warnings():
-            if kind is None:
-                ps = fitter.dist._fit_from_surpyval_data(data).params
-            else:
-                free = not any(name in fixed for name in fitter.param_map)
-                ps = baseline_start(fitter.dist, data, refuse, free).params
+            free = not any(name in fixed for name in fitter.param_map)
+            # (a family that is not checked starts as its baseline fits,
+            # but for a baseline held where its own fit has it free)
+            wanted = refuse and not (kind is None and free)
+            ps = baseline_start(fitter.dist, data, wanted, fixed).params
         if callable(phi_init):
             init_phi = phi_init(Z_data)
         else:
@@ -2053,6 +2067,37 @@ _BELOW_FLOATS = (
 )
 
 
+def at_known_tail(
+    verdict: SearchVerdict,
+    fitter: Any,
+    data: SurpyvalData,
+    params: npt.ArrayLike,
+) -> SearchVerdict:
+    """``verdict``, "unverified" with the reason where a row of ``data`` is
+    so far down the lower tail at the answer, ``params``, that its
+    probability is not known (``tail_is_known``): the checks that the answer
+    passed were made of a likelihood that is not the data's. Every fit that
+    takes interval- or left-censored rows or windows asks this before it
+    says what it reached (a fit of exact and running units, as a frailty or
+    a time-varying one, has no such row)."""
+    if verdict.maximum not in (*PASSED_CHECKS, "unverified"):
+        return verdict
+    if below_floats(fitter, data, params) is None:
+        return verdict
+    return verdict._replace(maximum="unverified", reason=_BELOW_FLOATS)
+
+
+def below_floats(
+    fitter: Any, data: SurpyvalData, params: npt.ArrayLike
+) -> "str | None":
+    """What to say of an answer at which :func:`at_known_tail` finds such a
+    row; ``None`` for any other."""
+    with np.errstate(all="ignore"):
+        at = np.asarray(params, dtype=float)
+        known = tail_is_known(fitter, data, PROVEN_WITHIN, *at)
+    return None if known else _BELOW_FLOATS
+
+
 def prove_verdict(
     fun: Callable,
     verdict: SearchVerdict,
@@ -2086,12 +2131,7 @@ def prove_verdict(
         return verdict
     with np.errstate(all="ignore"):
         params = np.asarray(natural(x), dtype=float)
-    if verdict.maximum in (*PASSED_CHECKS, "unverified"):
-        with np.errstate(all="ignore"):
-            if not tail_is_known(fitter, data, PROVEN_WITHIN, *params):
-                verdict = verdict._replace(
-                    maximum="unverified", reason=_BELOW_FLOATS
-                )
+    verdict = at_known_tail(verdict, fitter, data, params)
     held = {i: params[i] for i in range(params.size) if i not in free}
     known = coordinates_of(params, held)
     if known is None or not free:
