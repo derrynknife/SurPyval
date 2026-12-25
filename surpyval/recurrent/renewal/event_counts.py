@@ -381,8 +381,8 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         if reason:
             raise ValueError(
                 f"{asked} is not available here: {reason}. Use "
-                "method='corrected', a simulation whose counts are "
-                "corrected for most of their noise."
+                "method='simulation' (the default here), or "
+                "method='corrected', a simulation with its noise reduced."
             )
         at = self._repair_times(x, asked)
         self._refuse_infinite(x, asked)
@@ -390,7 +390,7 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         if at.any():
             out[at], change = _repair_counts.expected_count(self, x[at])
             self._settled(
-                change, "expected count", "method='corrected' is a check."
+                change, "expected count", "method='simulation' is a check."
             )
         return out
 
@@ -587,11 +587,10 @@ class EventCountsMixin(RecurrenceSimulationMixin):
                 )
                 if method == "exact":
                     raise ValueError(
-                        f"{what} Use method='corrected', or shorter times."
+                        f"{what} Use method='simulation', or shorter times."
                     ) from None
                 warnings.warn(
-                    f"{what} It is simulated instead, with items={items}; "
-                    "method='corrected' has less noise.",
+                    f"{what} It is simulated instead, with items={items}.",
                     UserWarning,
                     stacklevel=caller_stacklevel(),
                 )

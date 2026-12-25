@@ -22,8 +22,7 @@ v0.36 (unreleased)
   ``method="corrected"``: a simulation in which each history's count is
   corrected with the cumulative intensity it was exposed to. It has the same
   mean and, for the same ``items``, a variance 2 to more than 1000 times
-  smaller in the models tried. It is an option for any of them, and the one to
-  use for a finite memory of 2 or more.
+  smaller in the models tried. It is used only when asked for by name.
 - ``count_pmf(x, n)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
   ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
   repair.

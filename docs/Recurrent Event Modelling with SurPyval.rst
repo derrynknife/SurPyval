@@ -2012,7 +2012,7 @@ The true memory, ``m=2``, has the lowest AIC.
 
 The expected number of failures is calculated for ``m=1`` and ``m=np.inf``. With
 ``m=2`` the next gap depends on the last two failure times, and ``mcf``
-simulates. ``method="corrected"`` simulates the same systems and takes out most
+simulates. As an option, ``method="corrected"`` simulates the same systems and takes out most
 of the noise: a system's number of failures less the cumulative intensity it
 was exposed to is 0 on average, so that difference, known for every simulated
 system, tells how far its count is off by luck. Ten estimates of each
@@ -2022,9 +2022,9 @@ kind, from 500 systems each:
 
     seeds = range(10)
     plain = [ara_true.mcf(20, items=500, random_state=s) for s in seeds]
-    better = [ara_true.mcf(20, items=500, random_state=s, method="corrected") for s in seeds]
+    corrected = [ara_true.mcf(20, items=500, random_state=s, method="corrected") for s in seeds]
     print(f"simulated: mean {np.mean(plain):.3f}, spread {np.std(plain, ddof=1):.3f}")
-    print(f"corrected: mean {np.mean(better):.3f}, spread {np.std(better, ddof=1):.3f}")
+    print(f"corrected: mean {np.mean(corrected):.3f}, spread {np.std(corrected, ddof=1):.3f}")
 
 .. jupyter-execute::
     :hide-code:
