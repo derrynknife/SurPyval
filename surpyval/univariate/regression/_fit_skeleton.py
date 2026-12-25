@@ -78,7 +78,7 @@ from ._aliasing import (
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
-from ._likelihood import windows_known
+from ._likelihood import tail_is_known
 from ._no_maximum import (
     Answer,
     baseline_start,
@@ -2004,12 +2004,14 @@ def judge_search(
     return SearchVerdict(res, reached(verified), derivatives, [])
 
 
-def _inside_and_known(known: Any, fitter: Any, data: SurpyvalData) -> Any:
-    """The convex set of ``known`` coordinates, less the points at which the
-    probability of a row's window is a floor (``windows_known``): from its
-    slopes nothing would be proven."""
-    if not data.x_il.size and not np.any(np.isfinite(data.x_tr)):
-        return known.positive
+def inside_and_known(
+    known: Any, fitter: Any, data: SurpyvalData
+) -> "Callable[[npt.NDArray], bool]":
+    """The convex set of ``known`` coordinates, less the points at which a
+    row's probability is not known (``tail_is_known``): a row at the floor of
+    its probability gives no slope to go by. The proof asks this of the
+    answer, of every point it takes a slope at, and of the corners of the
+    region that is left for the maximum."""
 
     def inside(t: npt.NDArray) -> bool:
         within = known.positive
@@ -2018,7 +2020,7 @@ def _inside_and_known(known: Any, fitter: Any, data: SurpyvalData) -> Any:
                 return False
         elif not all(t[i] > 0 for i in within):
             return False
-        return windows_known(fitter, data, *known.back(t))
+        return tail_is_known(fitter, data, PROVEN_WITHIN, *known.back(t))
 
     return inside
 
@@ -2040,6 +2042,15 @@ def _log_linear_coordinates(
     return regression_coordinates(
         kind, dist, data, params.size - fitter.k_dist, held
     )
+
+
+#: What is said of an answer at which a row's probability is not known.
+_BELOW_FLOATS = (
+    "at it an interval- or left-censored row, or a truncation window, has a "
+    "probability too small for floating point, so the likelihood there is "
+    "not known. Another answer is likely to fit better: fit without init=, "
+    "or with one nearer to that row, and check that the row is right"
+)
 
 
 def prove_verdict(
@@ -2064,7 +2075,9 @@ def prove_verdict(
     more than 1e-6 short is taken there by Newton's method, whatever the
     search said of it, and one without a proof is ``"unverified"`` where it
     passed the checks. A bootstrap's refit that passes them is left at
-    that: only its estimates are used."""
+    that: only its estimates are used. Where a row is so far down the lower
+    tail that its probability is not known, nothing is proven, and the
+    answer has passed no check worth the name: ``"unverified"``."""
     if verdict.maximum in PASSED_CHECKS and estimates_only_active():
         return verdict
     transform, natural = maps
@@ -2073,6 +2086,12 @@ def prove_verdict(
         return verdict
     with np.errstate(all="ignore"):
         params = np.asarray(natural(x), dtype=float)
+    if verdict.maximum in (*PASSED_CHECKS, "unverified"):
+        with np.errstate(all="ignore"):
+            if not tail_is_known(fitter, data, PROVEN_WITHIN, *params):
+                verdict = verdict._replace(
+                    maximum="unverified", reason=_BELOW_FLOATS
+                )
     held = {i: params[i] for i in range(params.size) if i not in free}
     known = coordinates_of(params, held)
     if known is None or not free:
@@ -2085,9 +2104,10 @@ def prove_verdict(
                 covariance = J @ np.linalg.inv(verdict.derivatives[0]) @ J.T
             except np.linalg.LinAlgError:
                 pass
+
     proven = prove_in(
         lambda p: fitter.neg_ll(data, *p),
-        (known.to, known.back, _inside_and_known(known, fitter, data)),
+        (known.to, known.back, inside_and_known(known, fitter, data)),
         flat_of(params.size, [known.held[i](v) for i, v in held.items()]),
         params,
         covariance,

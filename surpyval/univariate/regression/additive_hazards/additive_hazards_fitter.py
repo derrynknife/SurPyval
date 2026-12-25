@@ -109,6 +109,7 @@ from .._fit_skeleton import (
     free_baseline,
     free_coefficients,
     free_parameters,
+    inside_and_known,
     judge_search,
     keep_information,
     make_objective,
@@ -888,7 +889,7 @@ class AdditiveHazardsFitter(
 
         found = prove_in(
             negative,
-            (known.to, known.back, known.positive),
+            (known.to, known.back, inside_and_known(known, self, data)),
             flat_of(params.size, [known.held[i](v) for i, v in held.items()]),
             start,
         )

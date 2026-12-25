@@ -11,6 +11,8 @@ from scipy import stats
 from scipy.optimize import minimize
 
 import surpyval as surv
+from surpyval.univariate.regression import _likelihood
+from surpyval.univariate.regression._likelihood import tail_is_known
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
     runoff_direction,
 )
@@ -275,3 +277,93 @@ def test_a_large_fit_is_finished_to_the_same_figure():
             fun, res, search_derivatives(fun, at), n_obs=1e6
         )
         assert fun(finished.x) < 1e-12
+
+
+#: Lives close together near 1,000 and a unit known only to have failed
+#: between 0.5 and 1: a law as narrow as the 20 gives that unit a chance
+#: too small for floating point.
+CLOSE = {
+    "WeibullPH": [1000.0, 1000.0, 0.1],
+    "WeibullAFT": [1000.0, 1000.0, 0.1],
+    "LogNormalAFT": [6.9, 0.005, 0.0],
+    "LogisticPO": [1000.0, 1.0, 0.1],
+    "GumbelPH": [1000.0, 1.0, 0.1],
+    # (nothing is proven of this one: it passed the checks there)
+    "GumbelAFT": [1000.0, 1.0, 0.0],
+}
+
+
+def _close():
+    u = (np.arange(20) + 0.5) / 20
+    z = np.resize([0.0, 1.0, 1.0, 0.0, 1.0], 20)
+    lives = 1000.0 * np.exp(0.001 * np.log(-np.log(1 - u)))
+    return [[0.5, 1.0], *lives.tolist()], np.append(0.0, z)[:, None]
+
+
+@pytest.fixture
+def no_far_tail(monkeypatch):
+    """The regressions without their distribution's own ``log F`` where
+    ``F`` underflows, as one whose distribution has none is."""
+    monkeypatch.setattr(_likelihood, "_has_far", lambda functions: False)
+
+
+@pytest.mark.parametrize("name", sorted(CLOSE))
+def test_a_row_too_unlikely_for_floating_point_is_still_known(name):
+    """From its distribution's own log: a poor start may stop short, but
+    says "verified" at the maximum alone."""
+    x, Z = _close()
+    c = [2] + [0] * 20
+    fitter = getattr(surv, name)
+    best = quiet_fit(fitter, x, Z, c=c)
+    started = quiet_fit(fitter, x, Z, c=c, init=CLOSE[name])
+    if started.maximum == "verified":
+        assert started.neg_ll() == pytest.approx(best.neg_ll(), abs=2e-6)
+    else:
+        assert started.neg_ll() >= best.neg_ll() - 1e-6
+    if name in PROVEN:
+        assert best.maximum == started.maximum == "verified"
+
+
+@pytest.mark.usefixtures("no_far_tail")
+@pytest.mark.parametrize("name", sorted(CLOSE))
+def test_a_row_too_unlikely_for_floating_point_proves_nothing(name):
+    """An interval row far down the lower tail stands at the log of the
+    smallest float, -708, with a slope of 0. A search started at a law
+    that narrow stops there, and the fit was "verified" hundreds below
+    the maximum."""
+    x, Z = _close()
+    c = [2] + [0] * 20
+    fitter = getattr(surv, name)
+    best = quiet_fit(fitter, x, Z, c=c)
+    assert best.maximum == ("verified" if name in PROVEN else "not proven")
+    with pytest.warns(UserWarning, match="too small for floating point"):
+        short = fitter.fit(x, Z, c=c, init=CLOSE[name])
+    assert short.maximum == "unverified"
+    assert short.neg_ll() > best.neg_ll() + 400
+
+
+@pytest.mark.parametrize("far", [False, True])
+def test_which_rows_have_a_probability_that_is_known(far, monkeypatch):
+    """A Weibull of scale 1 and shape 100 has ``F(x) = x ** 100`` far down
+    its tail: known in full down to 2.2e-308, to a few digits below that
+    and not at all below 4.9e-324, for each kind of row that ends in the
+    tail; and all the way (``far``) from the distribution's own log."""
+    if not far:
+        monkeypatch.setattr(_likelihood, "_has_far", lambda functions: False)
+    Z = np.zeros((6, 1))
+    Z[::2] = 1.0
+    others = [1.0, 2.0, 0.7, 1.4, 1.2]
+    never = [np.inf] * 5
+    for tenth, known in ((-300, True), (-322, False), (-400, False)):
+        end = 10.0 ** (tenth / 100)
+        for rows in (
+            {"x": [end, *others], "c": [-1, 0, 0, 0, 0, 0]},
+            {"x": [[end / 4, end], *others], "c": [2, 0, 0, 0, 0, 0]},
+            {"x": [end / 2, *others], "tr": [end, *never]},
+            {"x": [end / 2, *others], "tl": end / 4, "tr": [end, *never]},
+        ):
+            data = surv.SurpyvalData(**rows)
+            data.add_covariates(Z)
+            at = (1.0, 100.0, 0.0)
+            fitter = surv.WeibullPH
+            assert tail_is_known(fitter, data, 1e-6, *at) is (known or far)

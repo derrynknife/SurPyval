@@ -237,26 +237,6 @@ def _eta_of_probability(p: npt.NDArray, scale: str) -> npt.NDArray:
     return _ndtri(p)
 
 
-def _sf_at(
-    times: np.ndarray, knots: np.ndarray, gamma: np.ndarray, scale: str
-) -> Any:
-    """Survival at arbitrary times, with the boundary conventions the
-    censoring/truncation likelihoods need: ``S = 1`` at times ``<= 0`` (and
-    ``-inf``) and ``S = 0`` at ``+inf``. Finite positive times go through the
-    spline as usual.
-    """
-    times = np.asarray(times, dtype=float)
-    pos = np.isfinite(times) & (times > 0.0)
-    ends = np.where(np.isposinf(times[~pos]), 0.0, 1.0)
-    eta = rcs_basis(np.log(times[pos]), knots) @ gamma
-    # (put together, not filled in, so that autograd can follow it)
-    out = anp.concatenate([_sf_from_eta(eta, scale), ends])
-    place = np.empty(times.size, dtype=int)
-    place[np.flatnonzero(pos)] = np.arange(eta.size)
-    place[np.flatnonzero(~pos)] = np.arange(eta.size, times.size)
-    return anp.reshape(out[place], times.shape)
-
-
 #: The link scale's functions under the names other packages import
 #: (the Bayesian fits, :mod:`surpyval.bayes.spline`).
 scale_terms = _scale_terms
@@ -525,7 +505,7 @@ class RoystonParmarModel(
     def sf(self, x: Any) -> np.ndarray:
         """Survival function at ``x``: 1 at and before time 0 (the spline
         is in ``log x``, which does not exist there, so this came back nan)
-        and 0 at infinity, as in the likelihood (see ``_sf_at``)."""
+        and 0 at infinity, as in the likelihood."""
         x = np.asarray(x, dtype=float)
         with np.errstate(all="ignore"):
             out = _sf_from_eta(self._eta(x), self.scale)
@@ -934,6 +914,25 @@ class RoystonParmarModel(
             self._ic_n = ic_sample_size([0], [self.n_events], n_rows=self.n)
 
 
+def _window_kinds(
+    low: npt.NDArray, high: npt.NDArray, n: npt.NDArray
+) -> "list[tuple]":
+    """The windows that cut off some lives, by which ends they have: the
+    ages at which they open and close (``None`` for no such end) and the
+    units seen through them."""
+    opens, closes = low > 0, np.isfinite(high)
+    kinds = (
+        (opens & ~closes, True, False),
+        (~opens & closes, False, True),
+        (opens & closes, True, True),
+    )
+    return [
+        (low[at] if start else None, high[at] if end else None, n[at])
+        for at, start, end in kinds
+        if at.any()
+    ]
+
+
 class _SplineNegLL:
     """The negative log-likelihood of the spline coefficients ``g``.
 
@@ -981,9 +980,18 @@ class _SplineNegLL:
         if B_il is not None:  # interval-censored: log(S(l) - S(r))
             ll = ll + anp.sum(n_i * _log_between(B_il @ g, B_ir @ g, scale))
         if x_tl.size:  # truncation: divide by P(entry <= T <= exit)
-            S_tl = _sf_at(x_tl, knots, g, scale)
-            S_tr = _sf_at(x_tr, knots, g, scale)
-            ll = ll - anp.sum(n_t * anp.log(S_tl - S_tr))
+            for low, high, n in _window_kinds(x_tl, x_tr, n_t):
+                ends = [
+                    None if x is None else rcs_basis(np.log(x), knots) @ g
+                    for x in (low, high)
+                ]
+                if ends[1] is None:
+                    log_p = _scale_terms(ends[0], scale)[0]
+                elif ends[0] is None:
+                    log_p = _log_ff_from_eta(ends[1], scale)
+                else:
+                    log_p = _log_between(ends[0], ends[1], scale)
+                ll = ll - anp.sum(n * log_p)
         return -ll
 
 
