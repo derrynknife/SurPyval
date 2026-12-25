@@ -6,14 +6,16 @@ covariates (``ParametricCompetingRisks``), with one cause (the regression
 itself), with windows shrinking to a point (the exact-time fit), and with
 no window at all (the fit a cause at a time)."""
 
+import contextlib
 import json
 import math
+import warnings
 
 import numpy as np
 import numpy.testing as npt
 import pandas as pd
 import pytest
-from scipy.integrate import quad
+from scipy.integrate import IntegrationWarning, quad
 
 from surpyval import (
     AcceleratedLife,
@@ -29,6 +31,15 @@ from surpyval import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 Fit = ParametricCompetingRisksRegression.fit
+
+
+@contextlib.contextmanager
+def quietened(kind):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", kind)
+        yield
+
+
 TRUE = {"a": (10.0, 2.0, 0.8, -0.4), "b": (18.0, 1.2, -0.5, 0.3)}
 
 
@@ -192,6 +203,24 @@ def test_the_estimate_is_the_maximum_and_the_covariance_its_curvature(mixed):
     npt.assert_allclose(
         model.covariance() / np.outer(se, se), np.linalg.inv(hess), atol=1e-3
     )
+
+
+@pytest.mark.parametrize("seed", [23, 24])
+def test_the_nodes_are_set_again_where_the_search_moved_far(seed):
+    # Every failure of cause "b" was found at the first inspection, so its
+    # law spreads out without end. The search went on to a scale of 1e24
+    # with the nodes set at 1e5, where the likelihood it saw was 0.007 to
+    # 0.009 off, and the fit was said to have passed the checks.
+    _, x, Z, e = draw(40, seed)
+    X, c = windows(x, e, 6.0)
+    assert set(X[e == "b", 1]) == {6.0}
+    with pytest.warns(UserWarning, match="did not reach|No finite maximum"):
+        model = Fit(X, Z, e, c=c)
+    assert model.maximum not in ("verified", "not proven")
+    with quietened(IntegrationWarning):
+        own = brute(model.params, X, Z, e, c, np.ones(40), np.zeros(40))
+    # (its integrand is all but infinite at 0)
+    assert model.neg_ll() == pytest.approx(own, abs=1e-3)
 
 
 def test_exponential_causes_have_a_closed_form():
