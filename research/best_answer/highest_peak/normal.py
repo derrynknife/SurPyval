@@ -237,7 +237,7 @@ class Touch:
     def above(t):
         """A member above B, far out, if there is one there: near s*, one Newton step along s, as the gain can be of second order."""
         import mpmath as mp
-        for d in(3,4,6,8,12,16,24,40):
+        for d in(3,4,6,8,12,16):
             with mp.workdps(60+d*d):
                 u,v=mp.mpf(float(t.u)),mp.mpf(float(t.v)); B=u*mp.log(u/(u+v))+v*mp.log(v/(u+v)); G=lambda z:mp.erfc(-z/mp.sqrt(2))/2; g=lambda z:mp.exp(-z*z/2)/mp.sqrt(2*mp.pi); at=mp.mpf(t.s)
                 for _ in range(8): at-=(G(at)-u/(u+v))/g(at)

@@ -176,17 +176,7 @@ rises with `a`. So a product of gains over a loss `e(D)` is at most its value at
 law's `S(s + a d) = e^(-e^(s + a d))` falls doubly exponentially: as a gain it is held at its value at
 `a0`; as a loss it only counts against gains of its own kind, farther out.
 
-*To second order.* Where the nearest terms cancel at `s*`, those of second order decide: a range's `log(1-x)` is at most
-`-x - x^2/2`, a touching window's `-log(1-x)` at most `x + x^2/(2(1-x))`, and for a row whose range and window have the same
-mass, `x' >= x` being what each lacks, `log((1-x')/(1-x)) <= -(x'-x) - (x'^2-x^2)/2`. They are added up for each pair of ends,
-with `(c1 e)^2/(4 c2)` for the move of `s`, and count only if the sum is above 0.
-
-**Windows that agree on one side.** Let the ranges below `c` have windows from `l >= l*` and
-those above from `l <= l*`. By "one window for all that touch", each share is at most the one with
-its window begun at `l*`. Then `L <= u log P + v log(1-P) + ...`, `P = P(l*, c]/P(l*, inf)`, and the first
-two are at most `B`, whatever `s` is. What is left are the gains of the windows' *upper* ends, each
-`1/(1 - e(l*))` times what it was, less the losses of all other rows. So the terms at `l*`, which cancel at
-`s*` to every order, are gone. The same with the sides exchanged.
+The second order, and windows that agree on one side, are as in `normal.md`.
 
 A row whose window does not hold `c` loses `G(q)/G(l) >= e^(-a (q-l))` (`(1 - e^-w)/w` falls).
 

@@ -176,26 +176,36 @@ Let `c` be the age and `s = a c + b`. As `a` grows with `s` fixed, `L` goes to
 `e(d) = G(s - a d)` (or `S(s + a d)` above). With `w` the mass the range or
 window has in the limit (1, `G(s)` or `S(s)`):
 
-- a range's end is a **loss** of at least `n e/w`;
-- a window's end is a **gain** of at most `n e/w`, and `n x^2` more where `x`, all
-  the window lacks, is at most 1/2 (`-log(1-x) <= x + x^2`). That second part is
-  not there if range and window have the same `w`;
+- a range's end is a **loss**: `log(1-x) <= -x - x^2/2`, `x` all that it lacks over `w`;
+- a window's end is a **gain**: `-log(1-x) <= x + x^2/(2(1-x))`;
+- where range and window have the same `w`, `log((1-x')/(1-x)) <= -(x'-x) - (x'^2-x^2)/2`,
+  as `x' >= x`: every later term is a loss too;
 - a row whose window does not hold `c` has at most 0, and a loss
   `S(s + a q)/S(s + a l) (1 - ...)` if its range ends inside the window.
 
-`L - T` is at most gains less losses. *For all `a >= a0` at once*: pick one loss
-`e(d)`. A product of gains `e(d1) e(d2)..` over it falls with `a` as soon as
-`sum d_i hz(z_i) >= d hz(z)`. By `z < hz(z) < z + 0.8` (`z >= 0`; here all are at
-least 1) that is a condition linear
-in `a`: it holds from `a0` on if it holds at `a0` and `sum d_i^2 >= d^2`. So if
-the gains add up to less than that loss at `a0`, `L < T(s) <= B` for all
-`a >= a0` (`under`).
+The first-order terms are added up for each end, those of second order for each
+pair of ends; where the losses are the larger the sum is a loss, else a gain.
+
+`L - T` is at most gains less losses. *For all `a >= a0` at once*: pick one loss,
+`e(d)` or `e(d) e(d')`. A product of gains over it falls with `a` as soon as the
+gains' `sum d_i hz(z_i)` is at least the loss's. By `z < hz(z) < z + 0.8` (`z >= 0`; here
+all are at least 1) that is a condition linear in `a`: it holds from `a0` on if it
+holds at `a0` and the gains' `sum d_i^2` is at least the loss's. So if the gains add up
+to less than that loss at `a0`, `L < T(s) <= B` for all `a >= a0` (`under`).
 
 *Where the nearest terms cancel at `s*` itself.* This is the common case of one
 truncation age for everyone: each unit's window gains `e(d)`, and the `u` below
 lose `e(d)/G(s*)`, `u/G(s*) = u + v`. Then the net gain at `s = s* + x` is at most
 `c1 |x| e(d)`, and `T(s) <= B - c2 x^2`. As `c1 x e - c2 x^2 <= c1^2 e^2/(4 c2)`,
-that gain counts as a square, and the next loss beats it.
+that gain joins the second order of its end, and the sign of the sum decides.
+
+*Windows that agree on one side.* Let the ranges below `c` have windows from `l >= l*`
+and those above from `l <= l*`. By "one window for all that touch" (section 1), each
+share is at most what it is with its window begun at `l*`. Then the best shares below
+and above are `P` and `1 - P`, `P = P(l*, c]/P(l*, inf)`, which add at most `B` whatever `s`
+is. What is left are the gains of the windows' *upper* ends, each `1/(1 - e(l*))` times
+what it was, less the losses of all other rows. So the terms at `l*`, which cancel at
+`s*` to every order, are gone. The same with the sides exchanged.
 
 *Away from `s*`* the gains need only be less than `B - T(s)`, and they fall with
 `a`. *If the gains win*, `L > B` at some member far out, by as little as 1e-20:
@@ -278,7 +288,10 @@ looked at, Normal and LogNormal (`table.py`): `ordinary` 10001 to 10352, `small`
 and `odd` 10001 to 13500. All in ball arithmetic. Four of them were open at first; each
 showed a kind of its own (a tie at the corner of the flat law; ranges that fit one
 window; one window filled by two ranges; counts that the flat law meets), and has an
-argument above now. The table is the run after that.
+argument above now. The table is the run after that. Of 1,772 more (`small` and `odd` from
+50000) three were open, for want of a second-order loss to hold gains against, of windows
+that agree on one side, and of counts that an exponential law meets in an open window. All
+three are in now.
 
 | | ordinary (3 to 40 units) | small (2 to 5 rows) | hard (3 to 8 rows of every kind) |
 |---|---|---|---|

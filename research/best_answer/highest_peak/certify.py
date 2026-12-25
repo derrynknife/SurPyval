@@ -25,6 +25,10 @@ def top(*v):
     return m
 def low(*v): return -top(*[-x for x in v])                          # top is at least the highest, low at most the lowest
 def shares(u,v): return sum((k*(arb(k)/(u+v)).log() for k in(u,v) if k),zero)
+class Normal:
+    """What Touch needs of a law: G, S, g, -(log G)'' and -(log S)'', and where G is u/(u+v)."""
+    G=staticmethod(G_); S=staticmethod(lambda z:G_(-z)); g=staticmethod(g_); gG=staticmethod(lambda z:hz(-z)*(hz(-z)+z)); gS=staticmethod(lambda z:hz(z)*(hz(z)-z)); quant=staticmethod(lambda u,v:ndtri(u/(u+v)))
+def around(x,y): return x.union(y)
 class Open(Exception): pass
 class Data:
     """Rows (p, q, l, r, n, exact): the first four are places in t, the ages in order, from 0 to 1; -1 and M are the infinities."""
@@ -206,8 +210,8 @@ def far_tail(s,A,H):
 # ---- ranges that only touch: section 6 -----------------------------------------------------------------------------------
 class Touch:
     def __init__(o,s,c):
-        o.s,o.c=s,c; t,M=s.t,s.M; o.u=sum(w[4] for w in s.rows if w[1]==c and w[3]>c); o.v=sum(w[4] for w in s.rows if w[0]==c and w[2]<c); o.B=shares(o.u,o.v); o.mid=float(ndtri(o.u/(o.u+o.v)))
-        d=[t[c]-t[c-1]] if c else []; d+=[t[c+1]-t[c]] if c+1<M else []; o.d=low(*d); o.terms={}; o.square=[]; o.open=[]; o.beyond=[]
+        o.s,o.c=s,c; t,M=s.t,s.M; o.u=sum(w[4] for w in s.rows if w[1]==c and w[3]>c); o.v=sum(w[4] for w in s.rows if w[0]==c and w[2]<c); o.B=shares(o.u,o.v); o.F=F=getattr(s,"law",Normal); o.mid=float(F.quant(o.u,o.v)) if o.u and o.v else 0.
+        d=[t[c]-t[c-1]] if c else []; d+=[t[c+1]-t[c]] if c+1<M else []; o.d=low(*d); o.terms={}; o.open=[]; o.beyond=[]
         kind=lambda lo,hi:"S" if lo==c else "G" if hi==c else "1"
         for p,q,l,r,n,ex in s.rows:
             if l>c or r<c:
@@ -217,7 +221,29 @@ class Touch:
             far=lambda lo,hi:([("L",lo)] if 0<=lo<c else [])+([("R",hi)] if c<hi<M else []); f=far(l,r)
             for k in far(p,q): o.terms.setdefault(k,[]).append((n,kind(p,q)))
             for k in f: o.terms.setdefault(k,[]).append((-n,kind(l,r)))
-            if kind(p,q)!=kind(l,r): o.open.append((f,n)); o.square+=[((x,y),arb(n)) for x in f for y in f]
+            if kind(p,q)!=kind(l,r): o.open.append((f,n))
+        # windows that agree on one side: (side, terms, pairs, the age l* or r*)
+        E=[w for w in s.rows if w[1]==c<w[3]]; T=[w for w in s.rows if w[0]==c>w[2]]; o.sides=[]; o.pairs=[]
+        def pairs(w,skip=None):
+            """The second order: half of each range's (lost/its mass)^2 as a loss, of its window's as a gain."""
+            p,q,l,r,n,ex=w; far=lambda lo,hi:[k for k in ([("L",lo)] if 0<=lo<c else [])+([("R",hi)] if c<hi<M else []) if k[0]!=skip]; kind=lambda lo,hi:"S" if lo==c else "G" if hi==c else "1"
+            return [((j,k),-n,kind(p,q),False) for j in far(p,q) for k in far(p,q)]+[((j,k),n,kind(l,r),kind(l,r)!=kind(p,q)) for j in far(l,r) for k in far(l,r)]
+        for w in s.rows:
+            if not(w[2]>c or w[3]<c): o.pairs+=pairs(w)
+        for side,i in(("L",2),("R",3)):
+            if not E or not T or max(w[i] for w in T)>min(w[i] for w in E): continue
+            terms={}; square=[]
+            for w in s.rows:
+                if not(w[2]>c or w[3]<c): square+=pairs(w,side if w in E or w in T else None)
+            for w in s.rows:
+                p,q,l,r,n,ex=w
+                if l>c or r<c: continue
+                far=lambda lo,hi:([("L",lo)] if 0<=lo<c else [])+([("R",hi)] if c<hi<M else []); touches=w in E or w in T
+                for lo,hi,g in((p,q,n),(l,r,-n)):
+                    kind="S" if lo==c else "G" if hi==c else "1"
+                    for k in far(lo,hi):
+                        if not(touches and k[0]==side): terms.setdefault(k,[]).append((g,kind,touches))
+            o.sides.append((side,terms,square,max(w[i] for w in T)))
     def common(o):
         """Section 1: do all that touch at c fit one window? None if not, else whether every member falls short of the best split."""
         c=o.c; E=[w for w in o.s.rows if w[1]==c<w[3]]; T=[w for w in o.s.rows if w[0]==c>w[2]]; lo,hi=max(w[2] for w in T),max(w[3] for w in T)
@@ -227,54 +253,87 @@ class Touch:
     def farther(o,i,j):
         """Is the age i at least as far from c as j, exactly?"""
         x=[Fraction(o.s.ages[k]) for k in(i,j,o.c)]; d=lambda v:max(v/x[2],x[2]/v) if o.s.log else abs(v-x[2]); return d(x[0])>=d(x[1])
-    def T(o,s): return o.u*G_(s).log()+o.v*G_(-s).log()
-    def most(o,s1,s2):
-        """The highest T over [s1, s2]."""
-        w=G_(s2)<arb(o.u)/(o.u+o.v); v=G_(s1)>arb(o.u)/(o.u+o.v); return o.T(s2) if w else o.T(s1) if v else o.B
-    def z(o,k,s,a): d=o.dist(k[1]); return a*d-s if k[0]=="L" else a*d+s
+    def T(o,s): return o.u*o.F.G(s).log()+o.v*o.F.S(s).log()
+    def most(o,s1,s2): p=arb(o.u)/(o.u+o.v); return o.T(s2) if o.F.G(s2)<p else o.T(s1) if o.F.G(s1)>p else o.B
+    def e(o,k,s,a): d=o.dist(k[1]); return o.F.G(s-a*d) if k[0]=="L" else o.F.S(s+a*d)
     def over(o,a,s1,s2):
         U=o.most(s1,s2)
         for f,n in o.open:
-            y=sum((G_(-o.z(k,s2 if k[0]=="L" else s1,a)) for k in f),zero)
+            y=sum((o.e(k,s2 if k[0]=="L" else s1,a) for k in f),zero)
             if not y<=half: return None
-            U=U+n*(y+y*y)
+            U=U+n*(y+sq(y))
         return U
+    def z(o,k,s,a): d=o.dist(k[1]); return a*d-s if k[0]=="L" else a*d+s
     def under(o,a,s1,s2):
-        S=(s1,s2); m=top(abs(s1),abs(s2)); d=lambda k:o.dist(k[1])
-        if not a*o.d-m>=1 or not 2*G_(m-a*o.d)/G_(-m)<=half: return False
-        w={"1":[one,one],"G":[1/G_(s) for s in S],"S":[1/G_(-s) for s in S]}; N={}; at=o.most(s1,s2)
-        # a lower bound of losses less gains, for each end; those with the same weight cancel exactly
-        for k,v in o.terms.items():
+        """under_, with the ends of both sides, or without those of one on which the windows agree: L <= B + the other side's gains, less losses."""
+        if o.under_(a,s1,s2,{k:[(n,i,False) for n,i in v] for k,v in o.terms.items()},o.pairs,one,True): return True
+        for side,terms,square,i in o.sides:
+            y=zero if not 0<=i<o.s.M else top(*[o.e((side,i),s,a) for s in(s1,s2)])
+            if y<half and o.under_(a,s1,s2,terms,square,1/(1-y),False): return True
+        return False
+    def under_(o,a,s1,s2,terms,square,more,both):
+        """L < B for every a' >= a and s in [s1, s2]? Losses against gains, each a product of terms, compared at a where their ratio is at most its
+        value at a for every a' >= a (refs)."""
+        F=o.F; S=(s1,s2); share=arb(o.u)/(o.u+o.v); m=top(abs(s1),abs(s2)); W=low(F.G(s1),F.S(s2))
+        if not a*o.d-m>=1 or not (F.G(m-a*o.d)+F.S(a*o.d-m))/W<=half: return False
+        at=o.most(s1,s2) if both else o.B; box=around(s1,s2); w={"1":one,"G":1/F.G(box),"S":1/F.S(box)}; N={}
+        w={k:(low(v),top(v)) for k,v in w.items()}
+        for k,v in terms.items():                                      # losses less gains; a window that touches gains `more` times its own
             tot={}
-            for n,i in v: tot[i]=tot.get(i,0)+n
-            if any(tot.values()): N[k]=sum((n*(low(*w[i]) if n>0 else top(*w[i])) for i,n in tot.items() if n),zero)
-        hi=lambda k:top(*[G_(-o.z(k,s,a)) for s in S]); lo=lambda k:low(*[G_(-o.z(k,s,a)) for s in S])
-        gains=[((k,),-v) for k,v in N.items() if not v>=0]+o.square
-        if at<o.B and sum((abs(g)*np.prod([hi(k) for k in ks]) for ks,g in gains),zero)<o.B-at: return True
-        if G_(s1)<arb(o.u)/(o.u+o.v) and G_(s2)>arb(o.u)/(o.u+o.v):
-            # where the net is 0 at s* itself: c1 x e - c2 x^2 <= (c1 e)^2/(4 c2)
-            f=lambda s:g_(s)/G_(s)*(g_(s)/G_(s)+s); c2=(o.u*f(s2)+o.v*f(-s1))/2; at0={"1":Fraction(1),"G":Fraction(o.u+o.v,o.u),"S":Fraction(o.u+o.v,o.v)}
-            nil=[k for k,v in o.terms.items() if k in N and sum(n*at0[i] for n,i in v)==0]; new=[]; gm=1/(2*arb.pi()).sqrt()
+            for n,i,own in v: j=(i,own and n<0); tot[j]=tot.get(j,0)+n
+            if any(tot.values()): N[k]=sum((n*w[i][0 if n>0 else 1]*(more if own else 1) for (i,own),n in tot.items() if n),zero)
+        hi=lambda k:top(*[o.e(k,s,a) for s in S]); gains=[((k,),-v) for k,v in N.items() if not v>=0]
+        # -log(1-x) <= x + x^2/(2(1-x)) for a touching window; for the others (1-x')/(1-x) is at most what its first two orders say, x' >= x
+        gm_=1/(1-(F.G(m-a*o.d)+F.S(a*o.d-m))/W); two={}
+        for ks,n,i,own in square:
+            c_=arb(n)/2; j=tuple(sorted(ks)); x=two.setdefault(j,[zero,zero]); x[0]=x[0]+c_*sq(w[i][1] if n>0 else w[i][0])*(sq(more)*gm_ if own else 1)
+        extra={}
+        def size(ks,g):
+            x=abs(g)
+            for j in ks: x=x*hi(j)
+            return x
+        if at<o.B and sum((size(*x) for x in gains),zero)+sum((size(j,x[0]) for j,x in two.items() if not x[0]<=0),zero)<o.B-at: return True
+        if both and F.G(s1)<share and F.G(s2)>share:
+            c2=low(o.u*F.gG(box)+o.v*F.gS(box))/2; at0={"1":Fraction(1),"G":Fraction(o.u+o.v,o.u),"S":Fraction(o.u+o.v,o.v)}; gm=top(F.g(box))
+            nil=[k for k,v in o.terms.items() if k in N and sum(n*at0[i] for n,i in v)==0]; new=[]
+            if nil and not c2>0: return False
             for ks,g in gains:
-                if len(ks)==1 and ks[0] in nil: c1=sum((abs(n)*gm*top(*w[i])**2 for n,i in o.terms[ks[0]] if i!="1"),zero); new.append((ks*2,sq(c1)*len(nil)/(4*c2)))
+                if len(ks)==1 and ks[0] in nil: c1=sum((abs(n)*gm*sq(w[i][1]) for n,i in o.terms[ks[0]] if i!="1"),zero); extra[ks*2]=sq(c1)*len(nil)/(4*c2)
                 else: new.append((ks,g))
             gains=new
-        refs=[(v*lo(k),d(k)**2,[d(k)*(o.z(k,s,a)+EIGHT) for s in S],k) for k,v in N.items() if v>0]
+        less=[]                                                            # second-order losses, to hold gains against
+        for j,x in two.items():
+            g=x[0]+extra.pop(j,zero)
+            if g<0: less.append((j,-g))
+            elif not g<=0: gains.append((j,g))
+        gains+=list(extra.items())
+        for v,ok,most in o.refs(N,S,a,m,less):
+            tot=zero
+            for ks,g in gains:
+                if not ok(ks): tot=None; break
+                x=abs(g)
+                for j in ks: x=x*most(j)
+                tot=tot+x
+            if tot is not None and tot<v: return True
+        return False
+    def refs(o,N,S,a,m,less):
+        """[(a loss, which products of gains it can be held against, the most of a term)]: the ratio falls with a if the gains' hazards times their
+        distances add up to more; z < hazard < z + 0.8 at z >= 0 makes that a condition linear in a, and farther ends on either side meet it."""
+        d=lambda k:o.dist(k[1]); hi=lambda k:top(*[o.e(k,s,a) for s in S]); lo=lambda k:low(*[o.e(k,s,a) for s in S]); out=[]
+        def test(D2,rate,k):
+            def ok(ks):
+                if k and len(ks)==1 and o.farther(ks[0][1],k[1]) and all((-s if ks[0][0]=="L" else s)>=(-s if k[0]=="L" else s) or o.z(ks[0],s,a)>=o.z(k,s,a) for s in S): return True
+                return sum((d(j)**2 for j in ks),zero)>=D2 and all(sum((d(j)*o.z(j,s,a) for j in ks),zero)>=f for s,f in zip(S,rate))
+            return ok
+        for k,v in N.items():
+            if v>0: out.append((v*lo(k),test(d(k)**2,[d(k)*(o.z(k,s,a)+EIGHT) for s in S],k),hi))
+        for ks,g in less: out.append((g*lo(ks[0])*lo(ks[1]),test(sum((d(k)**2 for k in ks),zero),[sum((d(k)*(o.z(k,s,a)+EIGHT) for k in ks),zero) for s in S],None),hi))
         for side,l,q,r,n in o.beyond:
             zl,zq=([o.z((side,i),s,a) for s in S] for i in(l,q))
             if all(v>=0 for v in zl):
                 rho=top(*[G_(-o.z((side,r),s,a))/G_(-y) for s,y in zip(S,zq)]) if 0<=r<o.s.M else zero
-                refs.append((n*low(*[G_(-y)/G_(-x) for x,y in zip(zl,zq)])*(1-rho),o.dist(q)**2-o.dist(l)**2,[o.dist(q)*(y+EIGHT)-o.dist(l)*x for x,y in zip(zl,zq)],None))
-        for v,D2,rate,k in refs:
-            tot=zero
-            for ks,g in gains:
-                ok=k and len(ks)==1 and o.farther(ks[0][1],k[1]) and all((-s if ks[0][0]=="L" else s)>=(-s if k[0]=="L" else s) or o.z(ks[0],s,a)>=o.z(k,s,a) for s in S)
-                if not ok and not (sum((d(j)**2 for j in ks),zero)>=D2 and all(sum((d(j)*o.z(j,s,a) for j in ks),zero)>=f for s,f in zip(S,rate))): tot=None; break
-                x=abs(g)
-                for j in ks: x=x*hi(j)
-                tot=tot+x
-            if tot is not None and tot<v: return True
-        return False
+                out.append((n*low(*[G_(-y)/G_(-x) for x,y in zip(zl,zq)])*(1-rho),test(o.dist(q)**2-o.dist(l)**2,[o.dist(q)*(y+EIGHT)-o.dist(l)*x for x,y in zip(zl,zq)],None),hi))
+        return out
     def reach(o,a):
         w=arb(1)/64; m=arb(round(o.mid*64))/64
         if not o.under(a,m-w,m+w): return None
@@ -342,8 +401,8 @@ def counted(s,law):
     D,h=law[1:]; at=[w for w in D.rows if w[2]>=0]; a=sorted({w[:4] for w in at})
     if any(w[2]<0<=w[0] for w in D.rows) or len(a)!=2: return False
     (p,q,l,r),(p2,q2,l2,r2)=a; u,v=(sum(w[4] for w in at if w[:4]==k) for k in a); t=D.t
-    if not (l==l2==p and r==r2==q2 and q==p2 and r<D.M): return False
-    low_=lambda h:(1-(-h*(t[q]-t[l])).exp())/(1-(-h*(t[r]-t[l])).exp()); return bool(low_(h*(1-2.**-20))<arb(u)/(u+v)) and bool(low_(h*(1+2.**-20))>arb(u)/(u+v))
+    if not (l==l2==p and r==r2==q2 and q==p2): return False
+    low_=lambda h:(1-(-h*(t[q]-t[l])).exp())/((1-(-h*(t[r]-t[l])).exp()) if r<D.M else 1); return bool(low_(h*(1-2.**-20))<arb(u)/(u+v)) and bool(low_(h*(1+2.**-20))>arb(u)/(u+v))
 # ---- the whole half-plane ------------------------------------------------------------------------------------------------
 def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,hint=None):
     t0=time.perf_counter(); s=Data(family,x,c,n,tl,tr); s.source=(family,x,c,n,tl,tr); info={}
@@ -352,7 +411,7 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,hint=None):
     if lo<=hi and exact: return "no limit",None,info
     if lo<hi: return "none",zero,info
     P=problem(family,x,c,n,tl,tr); word,_,at,_,why=hint or normal.decide(P); info["hint"]=word
-    if word.startswith("open") or word=="none by tol": return "open: no hint, "+word,None,info
+    if word.startswith("open") or word=="none by tol": word="none"        # (its strict test is in ordinary floating point: this one is not)
     m=s.mirrored(); s.ownends=m.ownends=any(w[5] and (w[0]==w[2] or w[1]==w[3]) for w in s.rows); touch=Touch(s,lo) if lo==hi else None; c1=s.balanced(); m_c1=-c1 if not isinstance(c1,int) else 0
     if touch and touch.common() is not None: return ("none" if touch.common() else "highest"),touch.B,dict(info,common=True)
     # the limit laws: values that L gets as near to as you like

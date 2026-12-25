@@ -241,40 +241,6 @@ def far_tail(s,A,H,Z):
 # ---- ranges that only touch ----------------------------------------------------------------------------------------------------
 def around(x,y): return x.union(y)
 class Touch(base.Touch):
-    def __init__(o,s,c):
-        super().__init__(s,c); o.F=s.law; o.mid=float(s.law.quant(o.u,o.v)) if o.u and o.v else 0.; M=s.M
-        # section 8: windows that agree on one side. (terms, products, the age l* or r*)
-        E=[w for w in s.rows if w[1]==c<w[3]]; T=[w for w in s.rows if w[0]==c>w[2]]; o.sides=[]; o.pairs=[]
-        def pairs(w,skip=None):
-            """The second order: half of each range's (lost/its mass)^2 as a loss, of its window's as a gain."""
-            p,q,l,r,n,ex=w; far=lambda lo,hi:[k for k in ([("L",lo)] if 0<=lo<c else [])+([("R",hi)] if c<hi<M else []) if k[0]!=skip]; kind=lambda lo,hi:"S" if lo==c else "G" if hi==c else "1"
-            return [((j,k),-n,kind(p,q),False) for j in far(p,q) for k in far(p,q)]+[((j,k),n,kind(l,r),kind(l,r)!=kind(p,q)) for j in far(l,r) for k in far(l,r)]
-        for w in s.rows:
-            if not(w[2]>c or w[3]<c): o.pairs+=pairs(w)
-        for side,i in(("L",2),("R",3)):
-            if not E or not T or max(w[i] for w in T)>min(w[i] for w in E): continue
-            terms={}; square=[]
-            for w in s.rows:
-                if not(w[2]>c or w[3]<c): square+=pairs(w,side if w in E or w in T else None)
-            for w in s.rows:
-                p,q,l,r,n,ex=w
-                if l>c or r<c: continue
-                far=lambda lo,hi:([("L",lo)] if 0<=lo<c else [])+([("R",hi)] if c<hi<M else []); touches=w in E or w in T
-                for lo,hi,g in((p,q,n),(l,r,-n)):
-                    kind="S" if lo==c else "G" if hi==c else "1"
-                    for k in far(lo,hi):
-                        if not(touches and k[0]==side): terms.setdefault(k,[]).append((g,kind,touches))
-            o.sides.append((side,terms,square,max(w[i] for w in T)))
-    def T(o,s): return o.u*o.F.G(s).log()+o.v*o.F.S(s).log()
-    def most(o,s1,s2): p=arb(o.u)/(o.u+o.v); return o.T(s2) if o.F.G(s2)<p else o.T(s1) if o.F.G(s1)>p else o.B
-    def e(o,k,s,a): d=o.dist(k[1]); return o.F.G(s-a*d) if k[0]=="L" else o.F.S(s+a*d)
-    def over(o,a,s1,s2):
-        U=o.most(s1,s2)
-        for f,n in o.open:
-            y=sum((o.e(k,s2 if k[0]=="L" else s1,a) for k in f),zero)
-            if not y<=half: return None
-            U=U+n*(y+sq(y))
-        return U
     def gap(o,plus,minus):
         """Is the sum of the stretches in plus at least that in minus, exactly? A stretch: two places of ages."""
         k={}
@@ -285,72 +251,28 @@ class Touch(base.Touch):
         v=Fraction(1)
         for y,m in x: v*=y**m
         return v>=1
-    def under(o,a,s1,s2):
-        """under_, with the ends of both sides, or without those of one on which the windows agree: L <= B + the other side's gains, less losses."""
-        if o.under_(a,s1,s2,{k:[(n,i,False) for n,i in v] for k,v in o.terms.items()},o.pairs,one,True): return True
-        for side,terms,square,i in o.sides:
-            y=zero if not 0<=i<o.s.M else top(*[o.e((side,i),s,a) for s in(s1,s2)])
-            if y<half and o.under_(a,s1,s2,terms,square,1/(1-y),False): return True
-        return False
-    def under_(o,a,s1,s2,terms,square,more,both):
-        """L < B for every a' >= a and s in [s1, s2]? Below, an end's term e is at most e^-(a d -+ s) (the double-exponential one: at most its value at
-        a, falling faster still), and the loss it is held against at least a fraction f of e^-(a D -+ s). So their ratio is at most its value at a if
-        the gains' distances add up to D or more."""
-        F=o.F; S=(s1,s2); share=arb(o.u)/(o.u+o.v); m=top(abs(s1),abs(s2)); W=low(F.G(s1),F.S(s2))
-        if not a*o.d-m>=1 or not (F.G(m-a*o.d)+F.S(a*o.d-m))/W<=half: return False
-        at=o.most(s1,s2) if both else o.B; box=around(s1,s2); w={"1":one,"G":1/F.G(box),"S":1/F.S(box)}; N={}
-        w={k:(low(v),top(v)) for k,v in w.items()}
-        for k,v in terms.items():                                      # losses less gains; a window that touches gains `more` times its own
-            tot={}
-            for n,i,own in v: j=(i,own and n<0); tot[j]=tot.get(j,0)+n
-            if any(tot.values()): N[k]=sum((n*w[i][0 if n>0 else 1]*(more if own else 1) for (i,own),n in tot.items() if n),zero)
-        hi=lambda k:top(*[o.e(k,s,a) for s in S]); gains=[((k,),-v) for k,v in N.items() if not v>=0]
-        # -log(1-x) <= x + x^2/(2(1-x)) for a touching window; for the others (1-x')/(1-x) is at most what its first two orders say, x' >= x
-        gm_=1/(1-(F.G(m-a*o.d)+F.S(a*o.d-m))/W); two={}
-        for ks,n,i,own in square:
-            c_=arb(n)/2; j=tuple(sorted(ks)); x=two.setdefault(j,[zero,zero]); x[0]=x[0]+c_*sq(w[i][1] if n>0 else w[i][0])*(sq(more)*gm_ if own else 1)
-        extra={}
-        def size(ks,g):
-            x=abs(g)
-            for j in ks: x=x*hi(j)
-            return x
-        if at<o.B and sum((size(*x) for x in gains),zero)+sum((size(j,x[0]) for j,x in two.items() if not x[0]<=0),zero)<o.B-at: return True
-        if both and F.G(s1)<share and F.G(s2)>share:
-            c2=low(o.u*F.gG(box)+o.v*F.gS(box))/2; at0={"1":Fraction(1),"G":Fraction(o.u+o.v,o.u),"S":Fraction(o.u+o.v,o.v)}; gm=top(F.g(box))
-            nil=[k for k,v in o.terms.items() if k in N and sum(n*at0[i] for n,i in v)==0]; new=[]
-            if nil and not c2>0: return False
-            for ks,g in gains:
-                if len(ks)==1 and ks[0] in nil: c1=sum((abs(n)*gm*sq(w[i][1]) for n,i in o.terms[ks[0]] if i!="1"),zero); extra[ks*2]=sq(c1)*len(nil)/(4*c2)
-                else: new.append((ks,g))
-            gains=new
-        for j,x in two.items():
-            g=x[0]+extra.pop(j,zero)
-            if not g<=0: gains.append((j,g))
-        gains+=list(extra.items())
-        sgn=lambda k:-1 if k[0]=="L" else 1; double=lambda k:k[0]=="R" and not F.sym
-        # at a' >= a: e(L) >= f e^(s - a' d), f = its fraction at a; the same for S in the logistic law
-        refs=[]
+    def refs(o,N,S,a,m,less):
+        """[(a loss, which products of gains it can be held against, the most of a term)]. Below, an end's term e is at most e^-(a d -+ s) (the
+        double-exponential one: at most its value at a, falling faster still), and the loss at least a fraction of e^-(a D -+ s) that rises with a. So
+        their ratio is at most its value at a if the gains' distances add up to D or more."""
+        F=o.F; sgn=lambda k:-1 if k[0]=="L" else 1; double=lambda k:k[0]=="R" and not F.sym; out=[]; hi=lambda k:top(*[o.e(k,s,a) for s in S]); lo=lambda k:low(*[o.e(k,s,a) for s in S])
+        most=lambda j:hi(j) if double(j) else top(*[exp(-sgn(j)*s-a*o.dist(j[1])) for s in S])
+        def plain(D,k):
+            def ok(ks):
+                if o.gap([(o.c,j[1]) for j in ks if not double(j)],D): return True
+                return bool(k) and any(double(j) and o.dist(j[1])*exp(low(S[0])+a*o.dist(j[1]))>=sum((o.dist(y) for _,y in D),zero) for j in ks)
+            return ok
         for k,v in N.items():
-            if v>0:
-                if double(k): refs.append((v*low(*[o.e(k,s,a) for s in S]),[],k))
-                else: refs.append((v*low(*[o.e(k,s,a) for s in S]),[(o.c,k[1])],k))
+            if not v>0: continue
+            if double(k): out.append((v*lo(k),lambda ks,k=k:any(double(j) and o.farther(j[1],k[1]) for j in ks),most))   # e^-(e^z): the farther end falls faster
+            else: out.append((v*lo(k),plain([(o.c,k[1])],k),most))
+        for ks,g in less:
+            if not any(double(k) for k in ks): out.append((g*lo(ks[0])*lo(ks[1]),plain([(o.c,k[1]) for k in ks],None),most))
         for side,l,q,r,n in o.beyond:
-            if side=="R" and not F.sym: continue
-            if not (o.dist(l)*a-m>=0): continue
+            if side=="R" and not F.sym or not o.dist(l)*a-m>=0: continue
             f=(lambda i,s:F.G(s-a*o.dist(i))) if side=="L" else (lambda i,s:F.S(s+a*o.dist(i))); rho=top(*[f(r,s)/f(q,s) for s in S]) if 0<=r<o.s.M else zero
-            refs.append((n*exp(-a*(o.dist(q)-o.dist(l)))*(1-rho),[(l,q)],None))     # G(q)/G(l) >= e^-(a (q-l)): (1-e^-w)/w and 1/(1+e^z) fall
-        for v,D,k in refs:
-            tot=zero
-            for ks,g in gains:
-                if k and double(k): ok=any(double(j) and o.farther(j[1],k[1]) for j in ks)            # e^-(e^z): the farther end falls faster, at every s
-                else:
-                    plain=[(o.c,j[1]) for j in ks if not double(j)]; ok=o.gap(plain,D) or any(double(j) and o.dist(j[1])*exp(low(s1)+a*o.dist(j[1]))>=sum((o.dist(y) for _,y in D),zero) if k else False for j in ks)
-                if not ok: tot=None; break
-                x=abs(g)                                               # the most of each factor at a: e^(+-s - a d) for the plain ones
-                for j in ks: x=x*(top(*[exp(-sgn(j)*s-a*o.dist(j[1])) for s in S]) if not double(j) else hi(j))
-                tot=tot+x
-            if tot is not None and tot<v: return True
-        return False
+            out.append((n*exp(-a*(o.dist(q)-o.dist(l)))*(1-rho),plain([(l,q)],None),most))     # G(q)/G(l) >= e^-(a (q-l)): (1-e^-w)/w and 1/(1+e^z) fall
+        return out
     def reach(o,a):
         w=arb(1)/64; m=arb(round(o.mid*64))/64; out=[]
         if not o.under(a,m-w,m+w): return None
