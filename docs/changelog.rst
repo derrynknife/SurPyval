@@ -308,6 +308,12 @@ v0.36 (unreleased)
   incidences now add to the chance of failing. A ``Geometric(0.3)`` with a
   ``Weibull(5, 2)`` gave the Weibull 0.274; it is 0.330. The mean with such causes is
   right too (it was 24% low for two Geometrics).
+- **Every parametric regression refuses failures that are all at one age in the same
+  words:** the age, the parameter that runs off, and what to do. The time-varying,
+  penalised, additive, distributional, cure, zero-inflated and frailty fits gave their
+  baseline's message, which spoke of a fit without covariates.
+- A cure model refuses failures at one age also where other units ran past it: those
+  may be units that never fail.
 
 **Fixed.**
 
@@ -616,6 +622,11 @@ v0.36 (unreleased)
 - ``PanelMultiState.with_params`` kept the fit's log-likelihood and ``maximum``. It now
   has the log-likelihood of the parameters given, and ``maximum`` is
   ``"not applicable"``.
+- Penalised distributional and frailty fits of a single failure with units that ran
+  past it are fitted, and so is a ``WeibullAH`` with its shape given. They were refused
+  for their starting values.
+- A joint fit no longer stops with a ``ZeroDivisionError`` where the marker alone
+  explains the lifetimes.
 
 v0.35 (24 December 2026)
 ------------------------

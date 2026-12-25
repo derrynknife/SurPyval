@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### A regression's start, and failures at one age (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A regression's start says nothing of its own. Where the baseline alone has no maximum, the regression refuses only what is proven for the regression, in its own words; otherwise it starts from a guess. | proposed | The baseline's refusal spoke of a fit without covariates, and refused data that the regression can fit. | done |
+| Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
+
 ### Discrete families between whole counts (25 Dec 2026)
 
 | Decision | By | Reason | Status |
