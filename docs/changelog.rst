@@ -249,8 +249,8 @@ v0.36 (unreleased)
   ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
   ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
 - **Simulated counts average 10,000 histories by default**, not 1,000, so their
-  error is about a third of what it was: the variance and intervals of a repair
-  model's ``forecast``, and ``mcf`` and ``plot`` where the count is simulated.
+  error is about a third of what it was: ``mcf``, ``plot`` and a repair model's
+  ``forecast``, where the count is simulated.
   ``items=1000`` with the same ``random_state`` gives the old numbers, for a
   fleet of up to 500 units. A forecast of more than 500,000 simulated futures in
   all is simulated a group of units at a time, which bounds the memory it takes.
@@ -503,17 +503,18 @@ v0.36 (unreleased)
   ``Z``. It was the average of 1000 simulated histories, about 1.5% out and
   different on every call. ``items=``, ``random_state=`` or
   ``method="simulation"`` still asks for the simulation.
-- **The expected numbers of a repair model's forecast are calculated**:
-  ``forecast`` of a ``GeneralizedRenewal``, ``GeneralizedOneRenewal``, ``ARA`` or
-  ``ARI`` model gave averages over 1000 simulated futures of each unit, 0.5% to
-  1.5% out and different on every call. ``expected``, ``period_expected`` and
-  ``per_unit`` are now calculated from each unit's current state. The variance
-  and the intervals still come from ``items`` simulated futures. Where the
-  expected number is not calculated (``GeneralizedOneRenewal`` with ``q < 0`` or
-  a discrete lifetime, and a lifetime with a longest value) it is simulated as
-  before, and the result's new ``expected_simulated`` is ``True``. A large fleet
-  takes longer: up to about 0.15 seconds a unit, or 0.1 to 1.1 seconds in the
-  ``ARA`` and ``ARI`` models tried with a finite memory of 2 to 5.
+- **A repair model's forecast is calculated, not simulated**: ``forecast`` of a
+  ``GeneralizedRenewal``, ``GeneralizedOneRenewal``, ``ARA`` or ``ARI`` model came
+  from 1000 simulated futures of each unit, different on every call. The
+  expected numbers (0.5% to 1.5% out before), the variance and the intervals now
+  come from the probability of each number of failures of each unit, from its
+  current state, and ``simulations`` is ``None``. It takes longer: about 0.1 to 2
+  seconds a unit in the models tried. ``items=`` still simulates the variance
+  and the intervals, which is quicker for a large fleet. So does a forecast
+  with more than 50 failures expected of one unit. Where the counts are not
+  calculated at all (``GeneralizedOneRenewal`` with ``q < 0`` or a discrete
+  lifetime, and a lifetime with a longest value) the expected numbers are
+  simulated too, and the result's new ``expected_simulated`` is ``True``.
 - **A degradation model's remaining life and induced life are exact** for the
   ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths without ``links``:
   ``predict_rul``'s medians, intervals and probabilities, and ``induced_life``'s

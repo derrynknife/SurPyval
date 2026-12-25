@@ -1121,12 +1121,29 @@ def tolerance(model: Any, chances: bool = False) -> float:
     return _memory_counts.TOL if _by_memory(model) else TOL
 
 
+def _lifetime(model: Any) -> tuple[Callable, Callable, tuple[float, float]]:
+    """The lifetime's cumulative hazard, its hazard rate and its support."""
+    from .renewal_model import _lifetime_functions
+
+    hazard, _ = _virtual_age_functions(model)
+    both = _lifetime_functions(model.model)[2]
+
+    def hazard_rate(t: np.ndarray) -> np.ndarray:
+        with np.errstate(all="ignore"):
+            return np.asarray(both(t)[1], dtype=float)  # type: ignore
+
+    ends = np.asarray(getattr(model.model, "support", (0.0, np.inf)))
+    return hazard, hazard_rate, (max(float(ends[0]), 0.0), float(ends[1]))
+
+
 def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
     """The solver of a model whose next gap depends on the last ``m``
-    failure times, or on all of them through one number (``m = inf``, and
-    Kijima II, which is ARA with full memory and ``rho = 1 - q``)."""
+    failure times, or on all of them through one number (``m = inf``).
+    Kijima's repairs are ARA's with ``rho = 1 - q``: type I with a memory of
+    1 and type II with full memory."""
     if model._family() == "GeneralizedRenewal":
-        rho, m = 1.0 - float(model.q), np.inf
+        rho = 1.0 - float(model.q)
+        m = 1 if model.kijima_type == "i" else np.inf
     else:
         rho, m = float(model.rho), model.m
         # (where a failure has next to no weight by the time it is forgotten)
@@ -1139,23 +1156,8 @@ def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
         return _memory_counts.MemoryCount(
             cif, rate, rho, m, ari=True, falls=falls
         )
-    from .renewal_model import _lifetime_functions
-
-    hazard, _ = _virtual_age_functions(model)
-    both = _lifetime_functions(model.model)[2]
-
-    def hazard_rate(t: np.ndarray) -> np.ndarray:
-        with np.errstate(all="ignore"):
-            return np.asarray(both(t)[1], dtype=float)  # type: ignore
-
-    ends = np.asarray(getattr(model.model, "support", (0.0, np.inf)))
-    return _memory_counts.MemoryCount(
-        hazard,
-        hazard_rate,
-        rho,
-        m,
-        ends=(max(float(ends[0]), 0.0), float(ends[1])),
-    )
+    hazard, hazard_rate, ends = _lifetime(model)
+    return _memory_counts.MemoryCount(hazard, hazard_rate, rho, m, ends=ends)
 
 
 def _expected_count(

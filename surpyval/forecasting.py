@@ -27,8 +27,8 @@ the fleet's count is Poisson with the sum of those means. For a renewal or
 imperfect-repair model (``GeneralizedRenewal``, ``GeneralizedOneRenewal``,
 ``ARA``, ``ARI``) the future depends on each unit's own history, so each
 starts from its current state (its virtual age now, or the intensity
-reduction in force). The expected numbers are calculated from it, and the
-variance and the intervals are read off simulated futures.
+reduction in force), from which the probability of each number of failures
+is calculated, or simulated where it cannot be.
 """
 
 from __future__ import annotations
@@ -62,6 +62,10 @@ _CHUNK = 1_000_000
 # interval's ends, that is used instead.
 _EXACT_BUDGET = 4_000_000
 _NORMAL_VARIANCE = 100.0
+# The most failures expected of a repairable unit for which the chance of
+# each number is calculated: the time it takes grows with the square of them,
+# and is about 5 seconds at 40.
+_MOST_AHEAD = 50.0
 
 
 @dataclass
@@ -107,7 +111,8 @@ class Forecast:
     #: taken from the model's data; ``None`` otherwise.
     units: npt.NDArray | None = None
     #: The number of simulated futures per unit behind ``variance`` and
-    #: the intervals (a renewal model); ``None`` where they are exact.
+    #: the intervals of a renewal model, where they are not calculated;
+    #: ``None`` where they are.
     simulations: int | None = None
     #: Whether the expected numbers are averages over those futures too:
     #: a renewal model whose expected number is not calculated.
@@ -269,12 +274,17 @@ def forecast(
       depends on its own history, and starts from its current state (see
       :meth:`RenewalModel.unit_states
       <surpyval.recurrent.renewal.renewal_model.RenewalModel.unit_states>`).
-      The expected numbers are calculated from it, as the model's ``mcf``
-      is from new; the variance and the intervals are those of ``items``
-      simulated futures of each unit. For the few models whose expected
-      number is not calculated (``GeneralizedOneRenewal`` with ``q < 0``
-      or a discrete lifetime, and a lifetime with a longest value) it is
-      the average over those futures too, and the result's
+      The probability of each number of failures of each unit is calculated
+      from it, as the model's ``count`` is from new, to about 3e-4; the
+      fleet's count is the sum over its units, and its variance and
+      interval are those of its distribution. That takes about 0.1 to 2
+      seconds a unit, so ``items=`` is there for a large fleet: the variance
+      and the intervals are then those of that many simulated futures of
+      each unit. So they are, from 10,000, where a unit is expected to have
+      more than 50 failures, and for the few models whose counts are not
+      calculated (``GeneralizedOneRenewal`` with ``q < 0`` or a discrete
+      lifetime, and a lifetime with a longest value), whose expected number
+      is the average over those futures too: the result's
       ``expected_simulated`` is ``True``.
     - a Poisson process with a shared frailty (a ``SharedFrailtyModel``,
       from ``fit(..., frailty=...)``): the units of a cluster share an
@@ -326,9 +336,10 @@ def forecast(
         The significance level of the prediction intervals (default 0.05,
         a 95% interval).
     items : int, optional
-        For a renewal model only: the number of simulated futures of
-        each unit behind the variance and the intervals (default 10,000).
-        Keyword only.
+        For a renewal model only: simulate this many futures of each unit
+        for the variance and the intervals, in place of calculating them.
+        Not given, they are calculated, or taken from 10,000 where they
+        cannot be. Keyword only.
     random_state : int or numpy.random.Generator, optional
         The seed of a renewal model's simulation. Keyword only. Every
         other model's forecast is exact, with nothing to simulate, so it
@@ -370,8 +381,9 @@ def forecast(
         cannot be in service under it): their probability, and the
         totals, are ``nan``.
     UserWarning
-        If the calculation of a renewal model's expected numbers does not
-        settle: they are then the averages of the simulated futures.
+        If the calculation of a renewal model's expected numbers, or of
+        its variance and intervals, does not settle: they are then those
+        of the simulated futures.
 
     Notes
     -----
@@ -959,6 +971,7 @@ def _renewal_forecast(
         )
     from surpyval.recurrent.simulation import SIMULATED_HISTORIES
 
+    given = items is not None
     items = SIMULATED_HISTORIES if items is None else int(items)
     if items < 2:
         raise ValueError(f"items must be at least 2; got {items}")
@@ -971,21 +984,30 @@ def _renewal_forecast(
     with np.errstate(all="ignore"):
         prob = -np.expm1(-model._next_failure_hazard(states, span))
     prob = np.where(span > 0, prob, 0.0)
-    totals, averages = _simulated_counts(
-        model, states, span, items, random_state
-    )
-    period = np.diff(
-        np.concatenate([np.zeros((items, 1)), totals], axis=1), axis=1
-    )
     level = [alpha_ci / 2, 1 - alpha_ci / 2]
-    lower, upper = np.quantile(totals, level, axis=0, method="inverted_cdf")
-    p_lower, p_upper = np.quantile(
-        period, level, axis=0, method="inverted_cdf"
-    )
     per_unit = _calculated_counts(model, states, span)
     simulated = per_unit is None
+    spread = None
+    few = per_unit is not None and np.max(per_unit, initial=0) <= _MOST_AHEAD
+    if few and not given:
+        spread = _calculated_spread(model, states, span, level)
+    if spread is None:
+        totals, averages = _simulated_counts(
+            model, states, span, items, random_state
+        )
+        period = np.diff(
+            np.concatenate([np.zeros((items, 1)), totals], axis=1), axis=1
+        )
+        spread = (
+            totals.var(axis=0, ddof=1),
+            *np.quantile(totals, level, axis=0, method="inverted_cdf"),
+            *np.quantile(period, level, axis=0, method="inverted_cdf"),
+        )
+    else:
+        items = None
     if per_unit is None:
         per_unit = averages
+    variance, lower, upper, p_lower, p_upper = spread
     expected = per_unit.sum(axis=0)
     units = None if states.units is None else np.asarray(states.units)
     return Forecast(
@@ -993,7 +1015,7 @@ def _renewal_forecast(
         probability=prob,
         n=np.ones(k),
         expected=expected,
-        variance=totals.var(axis=0, ddof=1),
+        variance=variance,
         lower=lower.astype(float),
         upper=upper.astype(float),
         period_expected=np.diff(expected, prepend=0.0),
@@ -1036,6 +1058,59 @@ def _simulated_counts(
                 np.bincount(unit[keep], minlength=units.size) / items
             )
     return totals, averages
+
+
+def _calculated_spread(
+    model: Any, states: Any, span: npt.NDArray, level: list[float]
+) -> tuple[npt.NDArray, ...] | None:
+    """The variance of the failures of all the units together over each
+    ``span`` ahead, their quantiles at ``level``, and those of the failures
+    in each period; or ``None`` where they have to be simulated."""
+    from surpyval.recurrent.renewal._ahead_counts import chances_ahead
+    from surpyval.recurrent.renewal._settling import NotResolved
+
+    try:
+        totals, periods = chances_ahead(model, states, span)
+    except NotResolved:
+        warnings.warn(
+            "The calculation of the variance and the intervals did not "
+            "settle, so they are from simulated futures. The horizon is "
+            "long, or the lifetime or baseline changes very fast; more "
+            "items makes them closer.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return None
+    out = []
+    for units in (totals, periods):
+        for j in range(span.shape[1]):
+            out.append(
+                _sum_of_counts([chances[j] for chances in units], level)
+            )
+    total, period = np.split(np.array(out).T, 2, axis=1)
+    return (*total, *period[1:])
+
+
+def _sum_of_counts(
+    chances: list[npt.NDArray], level: list[float]
+) -> tuple[float, float, float]:
+    """The variance and the two quantiles of a sum of independent counts,
+    each with its ``chances`` of 0, 1, 2, ..."""
+    variance = 0.0
+    least, total = 0, np.ones(1)
+    for chance in chances:
+        n = np.arange(chance.size)
+        mean = chance @ n
+        variance += float(chance @ (n - mean) ** 2)
+        total = np.convolve(total, chance)
+        # (without the tails that have next to no chance)
+        below = np.cumsum(total)
+        low = int(np.searchsorted(below, 1e-15))
+        high = int(np.searchsorted(below, below[-1] - 1e-15)) + 1
+        total, least = total[low:high], least + low
+    at = np.searchsorted(np.cumsum(total) / total.sum(), level)
+    at = np.minimum(at, total.size - 1)
+    return variance, float(least + at[0]), float(least + at[1])
 
 
 def _calculated_counts(

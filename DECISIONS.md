@@ -327,6 +327,22 @@ Design decisions made while working on the open issues, with the reason for each
 | The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
 | A regression's answer at which an interval- or left-censored row, or a truncation window, has a log probability not known to within 1e-6 is `"unverified"`, and no proof reads the likelihood there (`_likelihood.tail_is_known`). | principle 12 | Far down the lower tail `ff` is 0 and the row stands at a floor with a slope of 0. The proof took that for the likelihood: from a poor `init=`, five of the proven regressions were "verified" 450 to 620 below the maximum. Default fits were right. Not chosen here: the row's true probability from the log of the cumulative hazard, which would let the search climb out. | done |
 | The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
+### Forecasts from each unit's distribution (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The variance and the intervals of a repair model's `forecast` come from the chance of each number of failures of each unit, summed over the fleet as independent counts (`chances_ahead`). `items=` still simulates them; `random_state=` alone does not. | maintainer | Asked for as a follow-up, kept because it matches: every limit of three fleets equals that of 200,000 simulated futures. | done |
+| One method for every repair: the weighted points of `_memory_counts.py`, a G1 process carrying its stretch in place of a reduction. A period starts from the points that stand for the unit at the end of the one before. | proposed | The counts in two periods are not independent, so a period's distribution needs the state it starts from. | done |
+| The chances settle to 3e-4 (of each number or fewer), not 2e-5. | proposed | 10,000 futures give 5e-3. It takes 0.1 to 2 seconds a unit; closer would take several times that, for the same limits. | done |
+| A fleet with a unit expected to have more than 50 failures is simulated, as before. | proposed | The time grows with the square of the number: 5 seconds a unit at 40, minutes at 200. | open |
+
+### The chance of each count with full memory (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `count` answers for Kijima II, and `ARA` and `ARI` with full memory: each weighted point carries the reduction in force, the one number that is the whole past. | maintainer | Asked for as a follow-up. The points agree with the solvers `mcf` has for these models to about 1e-5. | done |
+| Kijima II with `q > 1` and a wear-out lifetime is still refused. | principle | Its failures can run away to infinitely many, and the chance of that is not calculated. | done |
+
 ### Repairs with any memory (25 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -357,7 +373,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A value that can be calculated is not sampled by default: a sampled one carries an error the caller does not see, and can change from call to call. | maintainer | The error was 0.1% to 3% in the functions measured. | done |
 | `mcf` of a proportional intensity model is its `cif` at `Z`. `items=` or `random_state=` still simulates, as for the repair models' `mcf`. | maintainer | Its events are a Poisson process, whose expected number is the cumulative intensity. | done |
 | `forecast` of a repair model calculates the expected numbers from each unit's state (`_ahead_counts.py`: the solvers of `mcf`, started from the unit's failure time, virtual age or intensity reduction; G1 averages its count from new over the unit's next failure). | maintainer | The solvers `mcf` has needed only another start. | done |
-| Its variance and intervals stay simulated, and `items` and `random_state` set those. `expected_simulated` says where the expected numbers are simulated too. | proposed | They need the distribution of the whole fleet's count, which is known for only some of the memories. | open |
+| Its variance and intervals stay simulated, and `items` and `random_state` set those. `expected_simulated` says where the expected numbers are simulated too. | proposed | They need the distribution of the whole fleet's count, which is known for only some of the memories. | superseded (Forecasts from each unit's distribution) |
 | `predict_rul` and `induced_life` are exact for the three paths `a + b g(t)` with normal `(a, b)` (`_linear_passage.py`, Owen's T). `samples`, `mean` and `random` still come from the draws. | maintainer | The crossing time is a ratio of two normals. The mean of such a ratio is infinite whenever the rate can be 0, so an exact `mean` would be `inf` for every model. | done |
 | `test_induced_life_agrees_with_pseudo_failure_fit` allows 0.11 between the exact curve and the Weibull fitted to the pseudo failure times (it allowed 0.1, of 20,000 draws). | maintainer | The gap is 0.1017 at 30; the draws gave 0.0979. The two are different fits to 50 units, so they need not agree more closely. | done |
 | A `Logarithmic` path that crosses before the smallest number or after the largest is failed from the start or never fails, as with the draws. | principle | There is no time to report. | done |

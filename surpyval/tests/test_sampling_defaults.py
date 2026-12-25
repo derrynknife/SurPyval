@@ -126,9 +126,12 @@ def fleet():
     return GeneralizedRenewal.fit(**FLEET)
 
 
-def test_a_repair_forecast_simulates_ten_thousand_futures(fleet):
-    left_out = forecast(fleet, horizon=[2.0, 5.0], random_state=1)
-    given = forecast(fleet, horizon=[2.0, 5.0], items=10_000, random_state=1)
+def test_a_repair_forecast_simulates_ten_thousand_futures():
+    """Where its counts cannot be calculated."""
+    model = GeneralizedOneRenewal.from_params([10.0, 1.8], -0.1)
+    ask = {"age": [0.0, 4.0], "horizon": [2.0, 5.0], "random_state": 1}
+    left_out = forecast(model, **ask)
+    given = forecast(model, **ask, items=10_000)
     assert left_out.simulations == 10_000
     np.testing.assert_array_equal(left_out.variance, given.variance)
     np.testing.assert_array_equal(left_out.upper, given.upper)
