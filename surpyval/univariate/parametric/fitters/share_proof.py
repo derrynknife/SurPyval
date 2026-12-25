@@ -1230,6 +1230,34 @@ def zero_share(split: Split, f0: float) -> "tuple[float, float]":
     return best, abs(slope * (best - f0))
 
 
+def zeros_alone(data: Any) -> bool:
+    """Whether the zeros of ``data`` are the only units seen from the start:
+    a zero-inflated likelihood then has no maximum. A unit that entered
+    late, at ``tl`` above 0, is counted given that it was past 0 then, and
+    says nothing of the share ``f0`` that failed at 0: the zeros push it to
+    1.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval import SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.share_proof import (
+    ...     zeros_alone,
+    ... )
+    >>> late = [-np.inf, -np.inf, 1, 1]
+    >>> zeros_alone(SurpyvalData([0, 0, 3, 5], tl=late))
+    True
+    >>> zeros_alone(SurpyvalData([0, 0, 3, 5]))
+    False
+    """
+    from_start = np.asarray(data.tl, dtype=float) <= 0
+    first = data.x if data.x.ndim == 1 else data.x[:, 0]
+    zero = (np.asarray(data.c) == 0) & (np.asarray(first) == 0)
+    if not np.any(zero) or np.any(np.isfinite(np.asarray(data.tr)[zero])):
+        return False
+    return bool(np.any(~zero) and not np.any(from_start & ~zero))
+
+
 class ShareProof(NamedTuple):
     """What :func:`prove_shares` found."""
 
@@ -1546,6 +1574,7 @@ def prove_shares(
     options: "tuple[bool, bool]",
     covariance: "npt.ArrayLike | None" = None,
     held: "dict[int, float] | None" = None,
+    f0_held: bool = False,
 ) -> ShareProof:
     """The proof that a fit of ``dist`` to ``data`` with a limited share,
     zeros or both is the maximum, at any value of the parameters.
@@ -1567,6 +1596,8 @@ def prove_shares(
     held : dict, optional
         The distribution's parameters that were not estimated, by position,
         with their values.
+    f0_held : bool, optional
+        Whether the share of zeros was not estimated but given.
 
     Returns
     -------
@@ -1598,10 +1629,12 @@ def prove_shares(
     with np.errstate(all="ignore"):
         split = split_zeros(data) if zi else Split(0.0, 0.0, data)
         if split is None:
-            if lfp or f0 >= 1 or _windowed(dist, data):
+            if lfp or f0_held or f0 >= 1 or _windowed(dist, data):
                 return nothing
             return _prove_mirrored(dist, data, params, f0, held)
-        best, short_f0 = zero_share(split, f0) if zi else (0.0, 0.0)
+        best, short_f0 = f0, 0.0
+        if zi and not f0_held:
+            best, short_f0 = zero_share(split, f0)
         if short_f0 > 0.5 * PROVEN_WITHIN:
             short_f0, f0_to = 0.0, best
         else:

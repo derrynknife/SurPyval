@@ -1807,10 +1807,10 @@ def _prove_with_shares(
         model.offset
         or model.hr != 1
         or not np.all(np.isfinite(x))
-        or any(i >= model.dist.k for i in info["fixed_idx"])
+        or (model.lfp and model.param_map["lfp_p"] in info["fixed_idx"])
     ):
-        # (with a share held at a value the others are not known to have one
-        # peak)
+        # (a share that can fail that is held ties the zeros' share to the
+        # rest, and is not known to leave one peak)
         return search, None, on_an_end
     full = np.asarray(info["const"](x), dtype=float)
     values = np.asarray(info["inv_trans"](full), dtype=float)
@@ -1825,7 +1825,8 @@ def _prove_with_shares(
         (values[:k], p, f0),
         options,
         _covariance_at(model, hess_at, x, k),
-        _held_values(model),
+        {i: v for i, v in _held_values(model).items() if i < k},
+        bool(model.zi) and names["f0"] in info["fixed_idx"],
     )
     if proof.short_by is None and not proof.higher:
         return search, None, on_an_end
@@ -1847,7 +1848,7 @@ def _prove_with_shares(
             u = np.asarray(info["transform"](found), dtype=float)[free]
         for name, end, side in (("lfp_p", 1.0, 1.0), ("f0", 0.0, -1.0)):
             i = names.get(name) if options[name == "f0"] else None
-            if i is None:
+            if i is None or i not in free:
                 continue
             on_an_end = tuple(j for j in on_an_end if j != i)
             if found[i] == end:

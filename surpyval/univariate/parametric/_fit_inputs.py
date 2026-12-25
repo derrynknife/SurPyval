@@ -23,6 +23,7 @@ from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
     quiet_maximum_warnings,
     warn_no_maximum,
+    zeros_alone_refusal,
 )
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -42,7 +43,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
-from .fitters.share_proof import split_zeros, zero_share
+from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -366,6 +367,17 @@ class FitInputsMixin:
         though a search can stop next to it, or at a lower peak, and
         verify that. A Beta fitted to a unit found failed by 0.2 and
         others working at 0.1 and 0.4 came back so."""
+        held = {"f0", "lfp_p"} & set(results.get("fixed") or {})
+        if zi and not held and zeros_alone(surv_data):
+            # (a refit whose caller reads its ``maximum``: the user's own
+            # fit was refused)
+            warn_no_maximum(
+                "every unit but the zeros entered late, so nothing in the "
+                "data speaks against a share f0 of 1",
+                "The reported f0 is where the search stopped",
+                "give the share with `fixed={'f0': ...}`",
+            )
+            return True
         limit = limit_to_beat(
             self,
             surv_data,
@@ -744,6 +756,9 @@ class FitInputsMixin:
             _check_mps_data(surv_data)
         if read:
             self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
+        if how == "MLE" and zi and not {"f0", "lfp_p"} & set(fixed or {}):
+            if zeros_alone(surv_data) and not maximum_warnings_quiet():
+                raise NoFiniteMaximumError(zeros_alone_refusal(self.name))
 
         return heuristic
 

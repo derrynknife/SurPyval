@@ -688,6 +688,20 @@ def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
     )
 
 
+def zeros_alone_refusal(name: str) -> str:
+    """The refusal of a zero-inflated fit whose zeros are the only units
+    that were seen from the start."""
+    return no_maximum_refusal(
+        name,
+        "it keeps rising as f0, the share that fails at 0, tends to 1. Every "
+        "unit that did not fail at 0 entered late (tl), and is counted "
+        "given that it had passed 0 when it was first seen, so nothing in "
+        "the data speaks against a share of 1",
+        "Provide units seen from the start (without a tl) that did not fail "
+        "at 0, or give the share with `fixed={'f0': ...}`",
+    )
+
+
 #: The share of a bootstrap's refits that may stop at an unverified
 #: maximum, or fail for a reason other than the data, before the bounds
 #: warn: a few in a thousand are expected of small samples. A refit with

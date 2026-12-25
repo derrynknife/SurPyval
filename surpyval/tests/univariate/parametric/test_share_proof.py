@@ -13,7 +13,10 @@ import surpyval as surv
 from surpyval.univariate.parametric._maximum_exists import read_data
 from surpyval.univariate.parametric.fitters import share_proof as proof
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 
 LAWS = ("normal", "logistic", "smallest", "largest")
 MIRROR = {"smallest": "largest", "largest": "smallest"}
@@ -421,6 +424,52 @@ def test_with_one_number_of_the_law_free(name, law, fixed, line, mode):
     top = log_likelihood(law, rows, a, b, model.lfp_p, model.f0)
     highest = np.max(found[np.isfinite(found)])
     assert top - 0.05 < highest <= top + PROVEN_WITHIN
+
+
+def test_a_share_of_zeros_that_is_given_is_no_hindrance():
+    x = [0, 0, 3, 5, 8, 9.0]
+    model = quiet_fit(surv.Weibull, x, zi=True, fixed={"f0": 0.4})
+    alone = quiet_fit(surv.Weibull, x[2:])
+    assert model.maximum == "verified" and model.f0 == 0.4
+    assert model.params == pytest.approx(alone.params, rel=1e-5)
+    both = quiet_fit(surv.Weibull, x, zi=True, fixed={"f0": 0.4, "beta": 2.0})
+    assert both.maximum == "verified" and both.beta == 2
+
+
+#: Two units failed at 0, and every other one entered late
+LATE = dict(
+    x=[0, 0, 3, 5, 8, 9],
+    c=[0, 0, 0, 0, 0, 1],
+    tl=[-np.inf, -np.inf, 1, 1, 2, 2],
+)
+
+
+@pytest.mark.parametrize("options", [{}, {"lfp": True}])
+def test_zeros_beside_late_entries_alone_are_refused(options):
+    says = "f0, the share that fails at 0, tends to 1.*seen from the start"
+    for dist in (surv.Weibull, surv.Exponential, surv.Gamma):
+        with pytest.raises(NoFiniteMaximumError, match=says):
+            dist.fit(**LATE, zi=True, **options)
+    # One unit running at 1 that was seen from the start is enough
+    data = {
+        k: [*v, extra] for (k, v), extra in zip(LATE.items(), (1, 1, -np.inf))
+    }
+    model = quiet_fit(surv.Weibull, **data, zi=True, **options)
+    assert model.f0 == pytest.approx(2 / 3, abs=1e-5)
+
+
+def test_a_given_share_goes_through_beside_late_entries():
+    model = quiet_fit(surv.Weibull, **LATE, zi=True, fixed={"f0": 0.3})
+    rest = {k: v[2:] for k, v in LATE.items()}
+    alone = quiet_fit(surv.Weibull, **rest)
+    assert model.f0 == 0.3 and np.isfinite(model.neg_ll())
+    assert model.params == pytest.approx(alone.params, rel=1e-4)
+
+
+def test_a_refit_of_zeros_beside_late_entries_says_so_itself():
+    with quiet_maximum_warnings():
+        model = surv.Weibull.fit(**LATE, zi=True)
+    assert model.maximum == "no finite maximum"
 
 
 # -- what is not proven -------------------------------------------------------
