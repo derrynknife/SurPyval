@@ -518,6 +518,27 @@ def test_the_derivatives_past_the_end_of_failures(name, m, rho):
     )
 
 
+@pytest.mark.parametrize("m", [1, np.inf])
+def test_an_intensity_that_steps_down_to_zero(m):
+    """A rate that drops to 0.4 of itself at 20, with 0.7 of it or more
+    taken off by then: the exposure ends at 20."""
+    from surpyval.recurrent import HPP, ChangePoint
+
+    rho, rate = 0.7, 0.3
+    want = 0.0
+    for failures in ([1.0, 4.0, 11.0], [2.0]):
+        before, left, history = 0.0, rate, []
+        for t in failures:
+            want += left * (t - before) - np.log(left)
+            history.append(rate)
+            left = rate - ari_reduction(history, rho, m)
+            before = t
+        want += left * (20.0 - before)
+    baseline = ChangePoint(HPP, tau=20.0)
+    negll = ARI.create_negll_func(_watched_to(300.0), baseline, m)
+    assert negll(np.array([rho, rate, 0.4])) == pytest.approx(want, rel=1e-12)
+
+
 @pytest.mark.parametrize("name", FALLING)
 @pytest.mark.parametrize("m, rho", MEMORIES)
 def test_the_residuals_and_the_bayesian_likelihood_agree(name, m, rho):

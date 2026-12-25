@@ -586,10 +586,14 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
             # parameters. The gradient does not see that (the intensity is 0
             # there), but the second derivatives do. A Newton step from the
             # time found, its slope held, is the same time with its own
-            # derivative.
+            # derivative. (An intensity that steps down past 0, at a change
+            # point, does so at a time that is given: it does not move.)
             values = [_plain(p) for p in baseline_params]
-            ends = active_ends(values, _plain(active))
+            reduced = _plain(active)
+            ends = active_ends(values, reduced)
             moving = np.flatnonzero((ends < x) & (ends > prev))
+            left = baseline.iif(ends[moving], *values) - reduced[moving]
+            moving = moving[left <= 1e-6 * reduced[moving]]
             if not moving.size:
                 return ends
             at = ends[moving]
