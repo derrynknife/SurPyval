@@ -31,8 +31,8 @@ fit's log-likelihood, inside a polygon. It is cut into triangles. On each,
 ``C`` is below its tangent plane, ``log F(c)`` above the plane through its
 values at the corners, and ``h`` falls and is below its tangent: a plane is
 left, whose highest corner is a ceiling for every ``a``, ``b`` and ``p``. A
-triangle whose ceiling is no higher than the fit is done, and any other is
-halved. Next to the fit (:func:`_around`) the log-likelihood is concave in
+triangle whose ceiling is no higher than the fit (but for 2.5e-7) is done,
+and any other is halved. Next to the fit (:func:`_around`) the log-likelihood is concave in
 all three, which bounds on its second derivative show, and planes finish it.
 
 Zeros next to units found failed by some age are the mirror image: ``1 -
@@ -241,8 +241,9 @@ _FAMILIES: "dict[str, tuple[str, bool, Callable, Callable]]" = {
 
 
 def _odds(v: Any) -> Any:
-    """``e^v / (1 - e^v)``."""
-    return np.exp(v) / -np.expm1(v)
+    """``e^v / (1 - e^v)``, infinite where ``v`` is 0 (``-expm1(0.0)`` is
+    ``-0.0``, and odds of minus infinity would pass for small ones)."""
+    return np.exp(v) / np.abs(np.expm1(v))
 
 
 def _log_rest(v: Any) -> Any:
@@ -818,7 +819,8 @@ def _ends_around(rows: _Rows, peak: _Peak) -> "_Array | None":
             return None
         # Where the tangent there is as high as the peak
         s = min(s + (float(height[0]) - peak.value) / -falls, most)
-        ends.append(peak.t + s * (1.0 + 1e-6) * to)
+        # (a little further, for rounding, but not past b = 0)
+        ends.append(peak.t + min(s * (1.0 + 1e-6), most) * to)
     out = np.array(ends)
     out[:, 1] = np.maximum(out[:, 1], 0.0)
     return out if np.all(np.isfinite(out)) else None
@@ -901,6 +903,9 @@ def _between_planes(
     )
     size = np.linalg.norm(A, axis=1)
     A, B = A / size[:, None], B / size
+    # The planes a little lower, for the rounding of the corners; b = 0 is
+    # exact
+    B[:-1] -= 1e-6 * (1.0 + np.abs(B[:-1]))
     if not (np.all(np.isfinite(A)) and np.all(np.isfinite(B))):
         return None
     facing = np.sort(np.arctan2(A[:, 1], A[:, 0]))
@@ -919,14 +924,18 @@ def _between_planes(
         axis=1,
     )
     slack = 1e-9 * (1.0 + np.sum(np.abs(corners), axis=1))
-    corners = corners[np.all(corners @ A.T - B >= -slack[:, None], axis=1)]
+    over = corners @ A.T - B
+    # (a corner on b = 0 is on it but for rounding; any other is above it)
+    over[(i == len(B) - 1) | (j == len(B) - 1), -1] = 0.0
+    slack = np.broadcast_to(slack[:, None], over.shape).copy()
+    slack[:, -1] = 0.0
+    corners = corners[np.all(over >= -slack, axis=1)]
     if len(corners) < 3:
         return None
     middle = corners.mean(axis=0)
     off = corners - middle
     off = off[np.argsort(np.arctan2(off[:, 1], off[:, 0]))]
-    # (a little larger, for the rounding of the corners)
-    out = centre + (middle + off * (1.0 + 1e-6)) @ X.T
+    out = centre + (middle + off) @ X.T
     out[:, 1] = np.maximum(out[:, 1], 0.0)
     return out
 
@@ -940,10 +949,20 @@ _AT_ONCE = 200_000
 
 class _Covered(NamedTuple):
     """What :func:`_cover` found: whether nothing outside the neighbourhood
-    is higher than the fit, or an ``(a, b)`` that is."""
+    is higher than the fit by more than ``above``, or an ``(a, b)`` that
+    is."""
 
     done: bool
     higher: "_Array | None" = None
+    #: The most that a ceiling was above the fit, at most :data:`_ALLOWED`
+    above: float = 0.0
+
+
+#: How far above the fit a triangle's ceiling may be. Where hardly any of the
+#: units that can fail have, the share and the scale trade off along a ridge
+#: that is level to 1e-9: nothing there is worth telling from the fit, and
+#: no ceiling can.
+_ALLOWED = 0.25 * PROVEN_WITHIN
 
 
 #: The most that the rounding of a sum can be, as a share of the sum of the
@@ -1109,7 +1128,7 @@ def _cover(rows: _Rows, peak: _Peak, near: _Neighbourhood) -> _Covered:
     slack = _ROUNDING * float(
         rows.failures_and_sizes(peak.t[None])[2][0] - failed * peak.phi
     )
-    seen = 0
+    seen, above = 0, 0.0
     while len(triangles):
         if seen > limit:
             return _Covered(False)
@@ -1121,7 +1140,9 @@ def _cover(rows: _Rows, peak: _Peak, near: _Neighbourhood) -> _Covered:
             continue
         seen += len(T)
         top = _ceilings(rows, T, G, coarse)
-        left = ~(top.highest <= peak.value - slack)
+        over = top.highest - (peak.value - slack)
+        left = ~(over <= _ALLOWED)
+        above = max(above, float(np.max(over[~left], initial=0.0)))
         T, G, c, phi = (w[left] for w in (T, G, *top[1:]))
         if not len(T):
             continue
@@ -1136,7 +1157,7 @@ def _cover(rows: _Rows, peak: _Peak, near: _Neighbourhood) -> _Covered:
             return _Covered(False, c[best[k]])
         cut = _longest(coarse, T, c, phi)
         triangles, log_G = _halved(rows, (T, G, cut), (triangles, log_G))
-    return _Covered(True)
+    return _Covered(True, above=above)
 
 
 def _longest(rows: _Rows, T: _Array, c: _Array, phi: _Array) -> _Array:
@@ -1486,10 +1507,12 @@ def _by_triangles(
         return found, float(np.exp(phi[0])), None, True, True
     if not covered.done:
         return None
-    short = near.short_by + max(peak.value - given, 0.0)
+    # (above the peak: within the neighbourhood, or outside it)
+    top = max(near.short_by, covered.above)
+    short = top + max(peak.value - given, 0.0)
     if short <= PROVEN_WITHIN:
         return params, share, short, False, False
-    return natural(peak.t), float(np.exp(peak.phi)), near.short_by, True, False
+    return natural(peak.t), float(np.exp(peak.phi)), top, True, False
 
 
 def _by_tangent(

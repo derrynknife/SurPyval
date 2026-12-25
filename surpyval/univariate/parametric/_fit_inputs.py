@@ -367,7 +367,9 @@ class FitInputsMixin:
         though a search can stop next to it, or at a lower peak, and
         verify that. A Beta fitted to a unit found failed by 0.2 and
         others working at 0.1 and 0.4 came back so."""
-        held = {"f0", "lfp_p"} & set(results.get("fixed") or {})
+        held = results.get("offset") or {"f0", "lfp_p"} & set(
+            results.get("fixed") or {}
+        )
         if zi and not held and zeros_alone(surv_data):
             # (a refit whose caller reads its ``maximum``: the user's own
             # fit was refused)
@@ -756,7 +758,10 @@ class FitInputsMixin:
             _check_mps_data(surv_data)
         if read:
             self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
-        if how == "MLE" and zi and not {"f0", "lfp_p"} & set(fixed or {}):
+        # (with an offset the fit is made: its likelihood-ratio bounds hold
+        # though the best share is 1)
+        given = offset or {"f0", "lfp_p"} & set(fixed or {})
+        if how == "MLE" and zi and not given:
             if zeros_alone(surv_data) and not maximum_warnings_quiet():
                 raise NoFiniteMaximumError(zeros_alone_refusal(self.name))
 
