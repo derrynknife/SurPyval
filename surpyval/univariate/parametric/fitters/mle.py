@@ -1699,7 +1699,10 @@ def _at_the_ends(
             found = _held_at(model, at, natural, (x, free), some)
             if found is None:
                 continue
-            if found.fun <= f + 1e-12 * max(abs(f), 1.0):
+            # (as good as the search's answer, and better than with more
+            # of them on their ends)
+            tie = 1e-12 * max(abs(f), 1.0)
+            if found.fun <= f + (-tie if set_there else tie):
                 best = search._replace(res=found, verified=True)
                 f, set_there = float(found.fun), tuple(some)
     return best, set_there
@@ -1767,15 +1770,27 @@ def _polished(
     fun: Callable[[Any], Any], res: Any, n: float, floor: npt.NDArray
 ) -> Any:
     """``res``, taken to a verified minimum of ``fun`` from where it is, or
-    ``None`` where that is not reached."""
+    ``None`` where that is not reached. A last step of Newton's method takes
+    it there to rounding: the search stops within its tolerance, which is
+    not the same place in other units."""
     jac = Gradient(fun)
     better = preconditioned_bfgs(fun, res.x, (), jac, floor=floor, obj_scale=n)
     if _usable(better) and better.fun <= res.fun:
         res = better
-    verified = is_local_minimum(
-        fun, jac, hessian(fun), res.x, floor=floor, obj_scale=n
-    )
-    return res if verified else None
+    H = np.atleast_2d(hessian(fun)(res.x))
+    if not is_local_minimum(
+        fun, jac, lambda x: H, res.x, floor=floor, obj_scale=n
+    ):
+        return None
+    try:
+        x = res.x - np.linalg.solve(H, np.asarray(jac(res.x), dtype=float))
+    except np.linalg.LinAlgError:
+        return res
+    f = float(fun(x)) if np.all(np.isfinite(x)) else np.inf
+    if f <= res.fun + 1e-12 * max(abs(res.fun), 1.0):
+        res = OptimizeResult(res)
+        res.x, res.fun = x, f
+    return res
 
 
 def _concave_in(model: "Parametric") -> "Coordinates | None":

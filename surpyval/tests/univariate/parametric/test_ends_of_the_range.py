@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import surpyval as surv
+from surpyval.univariate.parametric.fitters import mle as mle_module
 from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 
 
@@ -170,3 +171,110 @@ def test_a_share_never_fits_worse_than_none(option):
         assert m.neg_ll() <= plain.neg_ll() + 1e-6
         at_the_end += m.lfp_p == 1.0 if option == "lfp" else m.f0 == 0.0
     assert at_the_end >= 10
+
+
+def _said(call, *args, **kwargs):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = call(*args, **kwargs)
+    return np.ravel(out), " ".join(str(w.message) for w in caught)
+
+
+def test_a_mean_with_the_share_estimated_at_1_has_no_upper_bound():
+    """The mean is infinite at any share below 1, and the data allow some.
+    The delta method cannot see that with the share exactly at 1, and gave
+    the bounds of a share known to be 1; the likelihood ratio does."""
+    x = np.random.default_rng([20261226, 1]).weibull(2.0, 30) * 10
+    model = surv.Weibull.fit(x, lfp=True)
+    assert model.lfp_p == 1
+    plain = surv.Weibull.fit(x)
+    for of in (
+        lambda m, **kw: m.mean_cb(**kw),
+        lambda m, **kw: m.mrl_cb(4.0, **kw),
+    ):
+        wald, ratio, alone = of(model), of(model, method="lr"), of(plain)
+        assert wald[1] == ratio[1] == np.inf
+        assert wald[0] == pytest.approx(alone[0], rel=1e-4)
+        assert of(model, bound="upper") == np.inf
+        lower = of(model, bound="lower")
+        assert lower == pytest.approx(of(plain, bound="lower"), rel=1e-4)
+        # (past one half a one-sided bound is on the other side)
+        assert of(model, bound="lower", alpha_ci=0.6) == np.inf
+        assert np.isfinite(of(model, bound="upper", alpha_ci=0.6))
+
+
+@pytest.mark.parametrize("extra, asked", [("lfp", 0.95), ("zi", 0.05)])
+def test_a_quantile_still_warns_of_a_share_estimated_at_its_end(extra, asked):
+    x = np.random.default_rng([20261226, 1]).weibull(2.0, 30) * 10
+    model = surv.Weibull.fit(x, **{extra: True})
+    assert (model.lfp_p, model.f0) == (1, 0)
+    for bound in ("two-sided", "lower", "upper"):
+        _, text = _said(model.quantile_cb, asked, bound=bound)
+        told = "is itself estimated" in text and "cannot say" in text
+        # The share failed at 0 can only be larger, which only makes a
+        # quantile smaller; the share that can fail only smaller, which
+        # only makes it larger
+        assert told is (bound != ("upper" if extra == "zi" else "lower"))
+
+
+#: Every Wald bound, as asked of a model at the ages ``t``. (Not ``cs_cb``:
+#: beside the end it depends on where the search happened to stop, 0.02 or
+#: 0.89 for the same data.)
+_WALD = {
+    "cb sf": lambda m, t, side: m.cb(t, on="sf", bound=side),
+    "cb ff": lambda m, t, side: m.cb(t, on="ff", bound=side),
+    "cb hf": lambda m, t, side: m.cb(t, on="hf", bound=side),
+    "cb Hf": lambda m, t, side: m.cb(t, on="Hf", bound=side),
+    "quantile_cb": lambda m, t, side: m.quantile_cb([0.1, 0.95], bound=side),
+    "mean_cb": lambda m, t, side: m.mean_cb(bound=side),
+    "mrl_cb": lambda m, t, side: m.mrl_cb(t, bound=side),
+    "rmst_cb": lambda m, t, side: m.rmst_cb(t[0], bound=side),
+    "param_cb own": lambda m, t, side: m.param_cb(
+        m.dist.parameter_names[0], bound=side
+    ),
+    "param_cb lfp_p": lambda m, t, side: m.param_cb("lfp_p", bound=side),
+    "param_cb f0": lambda m, t, side: m.param_cb("f0", bound=side),
+}
+
+
+@pytest.mark.parametrize("extra", ["lfp", "zi", "lfp zi"])
+@pytest.mark.parametrize("family", ["Weibull", "LogNormal", "Exponential"])
+def test_no_wald_bound_at_an_end_is_short_in_silence(
+    family, extra, monkeypatch
+):
+    """Against the same fit stopped just beside the end, as the search
+    leaves it: no bound is further in, and no warning is lost, unless the
+    bound says something for itself."""
+    x = np.random.default_rng([20261226, 2]).weibull(2.0, 40) * 10
+    c = (x > 13).astype(int)
+    x, dist = np.minimum(x, 13), getattr(surv, family)
+    options = dict.fromkeys(extra.split(), True)
+    at = dist.fit(x, c=c, **options)
+    monkeypatch.setattr(
+        mle_module, "_at_the_ends", lambda model, fun, search: (search, ())
+    )
+    beside = dist.fit(x, c=c, **options)
+    ends = {"lfp": ("lfp_p", 1), "zi": ("f0", 0)}
+    for name, end in (ends[option] for option in options):
+        assert getattr(at, name) == end
+        assert 0 < abs(getattr(beside, name) - end) < 1e-3
+    t = [4.0, 12.0]
+    for name, bound in _WALD.items():
+        if name[9:] in ("lfp_p", "f0") and name[9:] not in [
+            ends[option][0] for option in options
+        ]:
+            continue
+        for side in ("lower", "upper"):
+            got, told = _said(bound, at, t, side)
+            was, told_then = _said(bound, beside, t, side)
+            assert told or not told_then, (name, side, told_then)
+            if told:
+                continue
+            assert np.all(np.isfinite(got) | np.isinf(got)), (name, side)
+            size = 1e-4 * np.where(np.isinf(was), 0, np.abs(was) + 1e-3)
+            if side == "upper":
+                assert np.all(got >= was - size), (name, got, was)
+            elif name not in ("mean_cb", "mrl_cb"):
+                # (the lower bound of a mean was infinite: the mean of the
+                # fit beside the end is)
+                assert np.all(got <= was + size), (name, got, was)
