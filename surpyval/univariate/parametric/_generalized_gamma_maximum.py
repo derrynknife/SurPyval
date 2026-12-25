@@ -62,6 +62,9 @@ _EULER = 0.5772156649015329
 #: What a claim has to clear ``B`` by, a unit
 MARGIN = 1e-10
 #: Relative rounding allowed for in ``D`` where it is bounded from below
+#: (the rounding of the log ages themselves can move ``D`` by up to 1e-12
+#: relative, the second reading found: 200 times below MARGIN in
+#: :func:`decide`, and inside the cells' slack in :func:`gap`)
 _D_ROUND = 1e-13
 #: The most cells kept at once before the answer is "can't tell"
 _CELLS = 8192
