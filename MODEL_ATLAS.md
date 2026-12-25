@@ -198,7 +198,7 @@ model exist:
 | CoxFrailty | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
 | RecurrentCoxFrailty (the Andersen-Gill model with a gamma or log-normal frailty per item, or per cluster of items) | multivariate (clustered) | recurrent | single | recurrent | with | continuous | semiparametric |
 | JointFrailty (recurrent events and a dependent terminal event, a frailty per item, Weibull baselines) | multivariate (two series per item) | recurrent | single | recurrent + terminal | with | continuous | parametric |
-| Shared-frailty Poisson process (`frailty=` on CrowAMSAA, Duane, CoxLewis, SplineNHPP, ProportionalIntensityNHPP; a frailty per item or cluster of items) | multivariate (clustered) | recurrent | single | recurrent | none / with | continuous | parametric |
+| Shared-frailty Poisson process (`frailty=` on CrowAMSAA, Duane, CoxLewis, SplineNHPP, ProportionalIntensityNHPP; a frailty per item or cluster of items, or with `nested=True` one per item within its cluster's) | multivariate (clustered) | recurrent | single | recurrent | none / with | continuous | parametric |
 | CoxMixedEffects (nested, crossed, random slopes) | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
 | Dabrowska (non-parametric joint survival of two right-censored lifetimes, no copula chosen; also Prentice-Cai and Lin-Ying) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |
 | BivariateTurnbull (non-parametric joint survival of two lifetimes with any censoring, no copula chosen) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |
@@ -284,7 +284,7 @@ Cells of the axes with nothing built yet, or only part:
 | Copulas with covariates for more than two series, vines, the Student-t copula or semi-parametric margins, and bounds on one life given the other's (`CopulaRegression` takes two series with PH, AFT or PO margins) | multivariate / single_event / with |
 | The joint survival of two lifetimes with no copula chosen, for truncated data (`Dabrowska` takes right censoring, `BivariateTurnbull` any censoring) | multivariate / single_event / none / nonparametric |
 | Frailty with competing risks beyond one gamma frailty shared by the causes (`CompetingRisksFrailty`): a loading for each cause, correlated frailties, interval-censored rows; frailty in multi-state models | multivariate (clustered) / competing or multi_state / with |
-| Shared frailty and correlated series for repairable systems, beyond one gamma frailty shared by the event types (`CauseSpecificFrailty`): a random effect per type with its own correlation (which could be negative), a frailty nested in a group's, spline baselines | multivariate / recurrent |
+| Shared frailty and correlated series for repairable systems, beyond one gamma frailty shared by the event types (`CauseSpecificFrailty`): a random effect per type with its own correlation (which could be negative), nested frailties other than gamma, spline baselines | multivariate / recurrent |
 | Imperfect repair with covariates on the repair parameter, or covariates that change over time | univariate / recurrent / with / parametric |
 | The mean of recurrent events with a terminal event (`TerminalMCF`, `GhoshLin`, `mcf_diff`): delayed entry and covariates that change over time in the regression, censoring that depends on covariates, a joint test of more than two groups | univariate / recurrent + terminal / nonparametric and semiparametric |
 | Joint models: a combined health index of several readings (built: the several-marker model, each marker its own path and effect, correlated random effects, with or without failure modes); a marker modelled with recurrent events | univariate / with / parametric |
@@ -517,8 +517,9 @@ the packages that use SurPyval's models).
 - **Effect type** — fixed vs random effects (frailty). Frailty is both the
   *clustered* kind of `multivariate` data and a random-effect modality of the
   covariate axis; the single-event frailty regressions above exist, and
-  for repairable systems a frailty per item or cluster of items exists on
-  the Poisson-process models (`frailty=`) and in the joint model of
+  for repairable systems a frailty per item or cluster of items, or one
+  within the other (`nested=True`), exists on the Poisson-process models
+  (`frailty=`) and in the joint model of
   recurrent and terminal events (`JointFrailty`). (Shared-frailty models coincide with Archimedean copulas — a
   reason the multivariate-dependence machinery could be framed as
   `none / frailty / copula`.)

@@ -612,6 +612,7 @@ class SplineNHPP(NHPPFitter):
         init: "npt.ArrayLike | None" = None,
         frailty: "str | None" = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         if how == "MSE":
             raise ValueError(
@@ -622,9 +623,11 @@ class SplineNHPP(NHPPFitter):
         if self.knots is None:
             return self._for_events(
                 event_times(data)
-            )._fit_from_recurrent_data(data, how, init, frailty, cluster)
+            )._fit_from_recurrent_data(
+                data, how, init, frailty, cluster, nested
+            )
         return super()._fit_from_recurrent_data(
-            data, how, init, frailty, cluster
+            data, how, init, frailty, cluster, nested
         )
 
     _fit_from_recurrent_data.__doc__ = (

@@ -256,6 +256,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "mcf_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
     },
+    "NestedFrailtyModel": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "mcf_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "JointFrailtyModel": {
         "cif_cb": ("lr", "bootstrap", "bca"),
         "iif_cb": ("lr", "bootstrap", "bca"),

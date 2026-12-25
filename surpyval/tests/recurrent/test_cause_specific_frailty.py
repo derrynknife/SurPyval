@@ -423,13 +423,15 @@ def test_the_correlation_is_that_of_the_counts(simulated):
     assert model.correlation(0.0, [z], "seize", "leak") == 0
 
 
-def test_the_forecast_is_negative_binomial():
+def test_the_forecast_at_known_parameters_is_negative_binomial():
     model = _pumps(baseline=HPP)
     rates = dict(zip("ab", model.params[:2]))
     table, theta = model.frailties(), model.theta
     # One fitted item, of one type and of both
     for event, rate in (("a", rates["a"]), (None, sum(rates.values()))):
-        got = model.forecast([10.0, 30.0], age=[60.0], event=event, item=[4])
+        got = model.forecast(
+            [10.0, 30.0], age=[60.0], event=event, item=[4], uncertainty=None
+        )
         shape = 1 / theta + table["events"][4]
         u = table["frailty"][4]
         mean = u * rate * np.array([10.0, 30.0])
@@ -452,6 +454,53 @@ def test_the_forecast_is_negative_binomial():
     # A new item has the frailty distribution itself
     new = model.forecast(20.0, age=[0.0], event="a")
     np.testing.assert_allclose(new.expected, 20 * rates["a"])
+
+
+def test_the_forecast_carries_the_fits_uncertainty():
+    model, ahead = _pumps(baseline=HPP), np.array([10.0, 30.0])
+    a, b, theta = model.params
+    cov = model.covariance()
+    for event, rate, grad in (
+        ("a", a, [1.0, 0.0, 0.0]),
+        (None, a + b, [1.0, 1.0, 0.0]),
+    ):
+        # A new item: its mean count ahead m W, log W normal with the
+        # standard error of the log of the rate, times a gamma frailty
+        s2 = np.array(grad) @ cov @ grad / rate**2
+        m = rate * ahead
+        got = model.forecast(ahead, age=[0.0], event=event)
+        assert got.uncertainty == "fit"
+        np.testing.assert_allclose(got.expected, m)
+        first, second = m * np.exp(s2 / 2), m**2 * np.exp(2 * s2)
+        np.testing.assert_allclose(
+            got.variance, first + (1 + theta) * second - first**2, rtol=1e-6
+        )
+        known = model.forecast(ahead, age=[0.0], event=event, uncertainty=None)
+        assert known.uncertainty is None
+        assert (
+            np.all(got.upper >= known.upper) and got.upper[1] > known.upper[1]
+        )
+    # A fitted item's exposure moves with the parameters too: its expected
+    # count is u rate h, u = (1 / theta + n) / (1 / theta + (a + b) 60)
+    n = model.frailties()["events"][4]
+
+    def log_mean(p):
+        return np.log(
+            (1 / p[2] + n) / (1 / p[2] + (p[0] + p[1]) * 60.0) * p[0] * 30.0
+        )
+
+    step = 1e-6 * model.params
+    slope = [
+        (log_mean(model.params + d) - log_mean(model.params - d)) / (2 * d[j])
+        for j, d in enumerate(np.diag(step))
+    ]
+    s2 = np.array(slope) @ cov @ slope
+    got = model.forecast(30.0, age=[60.0], event="a", item=[4])
+    m, shape = np.exp(log_mean(model.params)), 1 / theta + n
+    first, second = m * np.exp(s2 / 2), m**2 * np.exp(2 * s2)
+    np.testing.assert_allclose(
+        got.variance, first + (1 + 1 / shape) * second - first**2, rtol=1e-6
+    )
 
 
 # -- bounds -----------------------------------------------------------------

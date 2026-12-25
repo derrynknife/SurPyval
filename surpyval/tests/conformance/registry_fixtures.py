@@ -616,12 +616,13 @@ def scattered_campaign_data():
     return {"x": x, "c": c}
 
 
-def frailty_recurrent_data(with_Z=False):
+def frailty_recurrent_data(
+    with_Z=False, counts=(1, 2, 2, 3, 4, 5, 7, 8, 10, 12)
+):
     """Ten repairable items watched to 60, with 1 to 12 failures each
     (more spread than Poisson counts have, so a frailty is estimated):
     item k's j-th of n failures at ``60 ((j + 0.5 + 0.3 frac(0.618 k j))
     / (n + 0.6)) ** 0.8``, rounded to 3 places."""
-    counts = [1, 2, 2, 3, 4, 5, 7, 8, 10, 12]
     x, i, c, Z = [], [], [], []
     for k, n in enumerate(counts):
         j = np.arange(n)
@@ -650,6 +651,16 @@ def frailty_recurrent_marked_data():
     events = np.flatnonzero(d["c"] == 0)
     kinds[events] = np.where(np.arange(events.size) % 3 == 1, "b", "a")
     return {**d, "e": kinds}
+
+
+def nested_recurrent_data(with_Z=False):
+    """As :func:`frailty_recurrent_data`, fifteen items on five sites: the
+    sites differ, and so do the items of each, so both variances of a
+    nested frailty are estimated."""
+    counts = (1, 4, 0, 3, 9, 2, 12, 5, 21, 4, 1, 7, 26, 9, 15)
+    d = frailty_recurrent_data(with_Z, counts)
+    d["cluster"] = (d["i"] - 1) // 3
+    return d
 
 
 X_REC = np.array([1.0, 5.0, 12.0, 25.0, 40.0, 55.0])

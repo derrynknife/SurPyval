@@ -335,6 +335,22 @@ defvjp(
 )
 
 
+def _refuse_missing(pairs: Any) -> None:
+    """Refuse an item whose cluster is missing (``None`` or ``nan``)."""
+    missing = [
+        item
+        for item, label in pairs
+        if label is None or bool(np.all(label != label))
+    ]
+    if missing:
+        named = ", ".join(item_label(m) for m in dict.fromkeys(missing[:5]))
+        raise ValueError(
+            f"'cluster' is missing (None or nan) for item {named}: name the "
+            "cluster of every item, one of its own for an item that shares "
+            "with no other, or leave out the item's rows."
+        )
+
+
 def cluster_of_items(
     cluster: Any, items: Any, n_rows: int, how: str
 ) -> dict | None:
@@ -370,7 +386,9 @@ def cluster_of_items(
     if cluster is None:
         return None
     if isinstance(cluster, Mapping):
-        return dict(cluster)
+        out = dict(cluster)
+        _refuse_missing(out.items())
+        return out
     labels = np.asarray(cluster, dtype=object).reshape(-1)
     if items is None or labels.size != n_rows:
         raise ValueError(
@@ -380,8 +398,10 @@ def cluster_of_items(
             + ("." if items is not None else " and no i.")
             + how
         )
-    out: dict = {}
-    for item, label in zip(np.asarray(items, dtype=object).tolist(), labels):
+    out = {}
+    rows = list(zip(np.asarray(items, dtype=object).tolist(), labels))
+    _refuse_missing(rows)
+    for item, label in rows:
         if item in out and out[item] != label:
             raise ValueError(
                 f"'cluster' changes within item {item_label(item)} "
@@ -483,6 +503,10 @@ class _Likelihood:
     ``[*baseline, theta, *coefficients]``, differentiable by autograd. A
     class rather than a closure, so that a fitted model pickles."""
 
+    #: How many frailty variances stand between the baseline's parameters
+    #: and the coefficients
+    n_frailty = 1
+
     def __init__(
         self, dist: Any, layout: _Layout, Z: npt.NDArray, family: str
     ) -> None:
@@ -512,7 +536,7 @@ class _Likelihood:
         base = [params[j] for j in range(self.k)]
         p = self.Z.shape[1]
         if p:
-            eta = anp.dot(self.Z, params[self.k + 1 :])
+            eta = anp.dot(self.Z, params[self.k + self.n_frailty :])
             weight = anp.exp(eta)
         else:
             eta = 0.0 * d.x
@@ -851,6 +875,9 @@ def fit_shared_frailty(
     ].astype(bool)
     out._n_obs = n_obs
     out._ll_null = ll_null
+    out._null_params = np.full(k + 1 + p, np.nan)
+    out._null_params[: k + 1] = null_nat[: k + 1]
+    out._null_params[k + 1 + kept] = null_nat[k + 1 :] / sd
     out.cluster_ids = list(layout.labels)
     out.cluster_events = layout.n_events.copy()
     out.cluster_exposure = lik.exposure(np.nan_to_num(params, nan=0.0))
@@ -953,6 +980,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     _held: npt.NDArray
     _lik: _Likelihood
     _ll_null: float
+    #: The fit without frailty (``theta`` 0)
+    _null_params: npt.NDArray
     _item_cluster: dict
     #: What ``fit(data)`` made of the data's terminal flags ``a`` (empty
     #: from arrays); not serialised.
@@ -966,29 +995,39 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         state.pop("_cov_cache", None)
         return state
 
+    #: The frailty variances, between the baseline's parameters and the
+    #: coefficients
+    _frailty_names: tuple[str, ...] = ("theta",)
+
     # -- names and parts ----------------------------------------------------
     @property
     def _k(self) -> int:
         return len(self.dist.parameter_names)
 
+    @property
+    def _at(self) -> int:
+        """Where the coefficients start among the parameters."""
+        return self._k + len(self._frailty_names)
+
     def _coefficient_names(self) -> list[str]:
         return coefficient_names(
             self.n_covariates,
             self.feature_names,
-            [*self.dist.parameter_names, "theta"],
+            [*self.dist.parameter_names, *self._frailty_names],
         )
 
     def _parameter_names(self) -> list[str]:
         return [
             *self.dist.parameter_names,
-            "theta",
+            *self._frailty_names,
             *self._coefficient_names(),
         ]
 
     def _parameter_bounds(self) -> list:
         return [
             *self.dist.bounds,
-            (0, 1) if self.family == "positive_stable" else (0, None),
+            *[(0, 1) if self.family == "positive_stable" else (0, None)]
+            * len(self._frailty_names),
             *[(None, None)] * self.n_covariates,
         ]
 
@@ -1013,7 +1052,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     def coeffs(self) -> npt.NDArray:
         """The covariates' coefficients (``nan`` where aliased); empty
         without covariates."""
-        return self.params[self._k + 1 :].copy()
+        return self.params[self._at :].copy()
 
     @property
     def aliased(self) -> npt.NDArray:
@@ -1025,7 +1064,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         """The names of the aliased columns' coefficients (for
         ``param_cb``: they follow the baseline parameters and theta)."""
         names = self.parameter_names
-        return [names[self._k + 1 + j] for j in self.aliased.tolist()]
+        return [names[self._at + j] for j in self.aliased.tolist()]
 
     @property
     def mean_frailty(self) -> float:
@@ -1121,7 +1160,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             value = np.asarray(
                 getattr(self.dist, name)(at, *base), dtype=float
             )
-            phi = np.exp(Zr @ params[k + 1 :]) if Zr.shape[1] else 1.0
+            phi = np.exp(Zr @ params[self._at :]) if Zr.shape[1] else 1.0
             if (
                 u is None
                 and self.family == "positive_stable"
@@ -1298,7 +1337,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         region = getattr(self, "_lr_region", None)
         if region is None:
             held = set(
-                (self._k + 1 + np.flatnonzero(np.isnan(self.coeffs))).tolist()
+                (self._at + np.flatnonzero(np.isnan(self.coeffs))).tolist()
             )
             cov, _ = self._covariance_matrix()
             region = LikelihoodRegion(

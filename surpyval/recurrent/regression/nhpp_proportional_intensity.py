@@ -245,6 +245,7 @@ class ProportionalIntensityNHPP(
         init: ArrayLike | None = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         """
         Fit from a prepared
@@ -266,6 +267,8 @@ class ProportionalIntensityNHPP(
             A shared frailty, as for :meth:`fit`.
         cluster : mapping or array_like, optional
             Each item's cluster, as for :meth:`fit`.
+        nested : bool, optional
+            A frailty of each item within its cluster's, as for :meth:`fit`.
 
         Returns
         -------
@@ -279,14 +282,28 @@ class ProportionalIntensityNHPP(
                 "`baseline` must be a CountingProcess instance "
                 "(e.g. Duane, CrowAMSAA, CoxLewis); got {!r}".format(dist)
             )
-        if frailty is not None or cluster is not None:
+        if frailty is not None or cluster is not None or nested:
             from surpyval.recurrent.shared_frailty import fit_shared_frailty
 
+            if frailty is None and nested:
+                raise ValueError(
+                    "nested=True gives each item a frailty within its "
+                    "cluster's, so it needs frailty='gamma' and 'cluster': "
+                    "give both, or leave out 'nested'."
+                )
             if frailty is None:
                 raise ValueError(
                     "'cluster' names the clusters that share a frailty, so "
                     "it needs 'frailty': give frailty='gamma' (or "
                     "'lognormal'), or leave out 'cluster'."
+                )
+            if nested:
+                from surpyval.recurrent.nested_frailty import (
+                    fit_nested_frailty,
+                )
+
+                return fit_nested_frailty(
+                    dist, data, frailty, cluster, init, regression=True
                 )
             return fit_shared_frailty(
                 dist, data, frailty, cluster, init, regression=True
@@ -507,6 +524,7 @@ class ProportionalIntensityNHPP(
         init: ArrayLike | None = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         """
         Fit the model using the provided data and initial parameters.
@@ -581,6 +599,13 @@ class ProportionalIntensityNHPP(
             With ``frailty``, the items that share one: ``{item:
             cluster}``, or one label per row of ``x`` (the same on every
             row of an item). By default each item has its own.
+        nested : bool, optional
+            With ``frailty="gamma"`` and ``cluster``, give each item a frailty
+            of its own within its cluster's: two variances,
+            ``theta_cluster`` between the clusters and ``theta_item``
+            between the items of one. The fit is a
+            :class:`~surpyval.recurrent.NestedFrailtyModel`. It needs a
+            cluster with at least two items. Default ``False``.
 
         Returns
         -------
@@ -603,7 +628,7 @@ class ProportionalIntensityNHPP(
             )
         data = handle_xicn(x, i, c, n, t=t, tl=tl, tr=tr, Z=Z)
         return self._fit_from_recurrent_data(
-            data, baseline, init, frailty, cluster
+            data, baseline, init, frailty, cluster, nested
         )
 
     @takes_unit

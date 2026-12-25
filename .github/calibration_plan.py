@@ -657,6 +657,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_change_point_size.py"),
             _c("test_coverage_change_point.py"),
             _c("test_coverage_growth_answers.py"),
+            _c("test_coverage_nested_frailty.py"),
             _c("test_coverage_shared_frailty.py"),
             _c("test_infinite_count_size.py"),
         ),

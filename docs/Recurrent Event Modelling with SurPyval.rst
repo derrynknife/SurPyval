@@ -1668,6 +1668,54 @@ Poisson one does (``uncertainty=None`` takes them as exact); a log-normal
 frailty's takes them as exact, with a warning that says so. See
 :doc:`counting/shared_frailty`.
 
+Where the units differ *and* so do the sites they stand on, one frailty is
+not enough: one per unit ignores that neighbours are alike, and one per site
+that they are not the same. ``nested=True`` gives each unit its own frailty
+within its site's. Here are fifteen pumps on five sites:
+
+.. jupyter-execute::
+
+    counts = np.array([1, 4, 0, 3, 9, 2, 12, 5, 21, 4, 1, 7, 26, 9, 15])
+    x_n = np.concatenate(
+        [np.r_[60 * (np.arange(n) + 0.5) / max(n, 1), 60] for n in counts]
+    )
+    i_n = np.repeat(np.arange(1, 16), counts + 1)
+    c_n = (x_n == 60).astype(int)
+    site = {pump: "ABCDE"[(pump - 1) // 3] for pump in range(1, 16)}
+
+    nested = CrowAMSAA.fit(
+        x_n, i_n, c_n, frailty="gamma", cluster=site, nested=True
+    )
+    print(nested)
+    print(nested.frailty_test().round(4).to_string())
+
+``theta_cluster`` is the variance between sites and ``theta_item`` that
+between the pumps of a site. ``frailty_test()`` tests each with the other
+estimated, and both together. ``frailties()`` predicts each pump's factor from
+its own history and its neighbours', and ``frailties(level="cluster")`` each
+site's. A pump with no failure yet is expected to fail more on a bad site than
+on a good one, and the forecast says so; ``units=`` picks the pumps to
+forecast, one site's for example:
+
+.. jupyter-execute::
+
+    print(nested.frailties(level="cluster").round(2))
+    print(nested.forecast(horizon=30, units=[1, 2, 3]))
+    for place in ("A", "E"):
+        ahead = nested.forecast(horizon=60, age=[0.0], cluster=[place])
+        print("a new pump on site", place, ":", ahead.expected.round(1),
+              "failures in 60 hours,", ahead.lower, "to", ahead.upper)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert nested.maximum == "not proven"
+    assert min(nested.theta_cluster, nested.theta_item) > 0.1
+
+The bounds are the shared frailty's; the bootstrap resamples whole sites with
+their pumps. See :doc:`counting/nested_frailty`.
+
 Inference and model checking
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

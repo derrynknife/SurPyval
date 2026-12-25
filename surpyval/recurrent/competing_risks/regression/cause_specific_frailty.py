@@ -47,6 +47,7 @@ import numpy.typing as npt
 from autograd import hessian as _ag_hessian
 from numpy.typing import ArrayLike
 
+from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
@@ -218,7 +219,9 @@ class FrailtyEvents:
     """The model's events of the types ``causes`` as
     :func:`surpyval.forecast` reads a process with a shared frailty: their
     cumulative intensity, and what is known of each fitted item's frailty
-    (from its events of every type)."""
+    (from its events of every type). At other parameters too, by the names
+    a :class:`~surpyval.recurrent.shared_frailty.SharedFrailtyModel` has
+    for them, for the range that carries the fit's uncertainty."""
 
     family = "gamma"
 
@@ -231,14 +234,30 @@ class FrailtyEvents:
         self.cluster_exposure = model.item_exposure
         self._item_cluster = {k: k for k in model.item_ids or []}
         self.data = event_data(model)
+        #: The likelihood, for its ``exposure`` (``None`` once restored)
+        self._lik = None if model._lik is None else self
+        self._rows = model._rows
+        self.covariance = model.covariance
+        self._check_inference = model._check_inference
+        self._mle, self._held = model.params, model._held
+        #: Where theta is among the parameters
+        self._k = len(model.params) - 1
 
     def cif(self, x: Any, Z: Any = None, frailty: float = 1.0) -> Any:
         """The types' cumulative intensity, at ``frailty``."""
         x = np.asarray(x, dtype=float)
         m = self._model
-        return m._sum("cif", m._p(), x, m._rows(Z, x.size), self._causes) * (
-            frailty
-        )
+        return self._f("cif", m._p(), x, m._rows(Z, x.size), frailty)
+
+    def _f(self, name: str, p: Any, x: Any, rows: Any, frailty: Any) -> Any:
+        """The types' ``cif`` at the parameters ``p``, at ``frailty``."""
+        return self._model._sum(name, p, x, rows, self._causes) * frailty
+
+    def exposure(self, params: Any) -> npt.NDArray:
+        """Each fitted item's cumulative intensity over every type of the
+        model, at frailty 1, at the parameters ``params``."""
+        assert self._model._lik is not None
+        return np.asarray(self._model._lik.item_exposure(params), dtype=float)
 
 
 @refuses_fit_bayes(
@@ -1182,16 +1201,18 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         item: ArrayLike | None = None,
         limit: ArrayLike | None = None,
         alpha_ci: float = 0.05,
+        *,
+        uncertainty: str | None = FIT_BY_DEFAULT,
     ) -> Any:
         """
         Forecast the number of events over the time ahead, of one type or
-        of all, with prediction intervals that carry the frailty.
+        of all, with prediction intervals that carry the frailty and the
+        fitted parameters' uncertainty.
 
         Without ``age`` the units are the fitted items, each at the end of
         its observation and with the frailty its whole history gives it.
-        Given its history an item's count ahead is negative binomial. The
-        intervals are at the fitted parameters, whose uncertainty they do
-        not carry.
+        At known parameters an item's count ahead given its history is
+        negative binomial.
 
         Parameters
         ----------
@@ -1212,6 +1233,10 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
             An age past which a unit's events are not counted.
         alpha_ci : float, optional
             The prediction intervals' significance level. Default 0.05.
+        uncertainty : {'fit', None}, optional
+            ``'fit'`` (the default): the intervals carry the fitted
+            parameters' uncertainty too; ``None``: the parameters are taken
+            as known (see :func:`surpyval.forecast`). Keyword only.
 
         Returns
         -------
@@ -1244,6 +1269,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
             limit=limit,
             alpha_ci=alpha_ci,
             cluster=item,
+            uncertainty=uncertainty,
         )
 
     # -- the test of no frailty --------------------------------------------
