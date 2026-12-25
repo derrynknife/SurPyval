@@ -401,7 +401,7 @@ it can matter, unless its entry says otherwise:
   peaks, and the bounds are those of the one that the fit is at, with no
   warning where another fits the lives much better. They can be far too wide
   then. ``model.plot()`` shows it: the line runs past a bend or a step of the
-  points. It is rare with 200 lives or more.
+  points. It is less common with more lives, and not unknown with 200.
 - *Truncated data* (``tl=``, ``tr=``). The data can also allow a simpler model
   that the family only tends to (a Pareto for a ``Weibull``, say), and the
   values it adds can lie far from the estimate, or in a second piece of the
