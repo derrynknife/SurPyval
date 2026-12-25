@@ -4016,13 +4016,22 @@ def _how(sigs):
 
 CONVENTIONS = {
     # The Cox summary's level defaults to None: 0.05, or a Firth fit's own
-    # level, whose profile-likelihood intervals were found at fit time.
+    # level, whose profile-likelihood intervals were found at fit time. (The
+    # sampled-cohort models inherit it.)
     "alpha_ci": (
         "the level of an interval is alpha_ci=0.05",
         lambda sigs: [
             o
             for o in _level_name(sigs)
-            if o != "SemiParametricRegressionModel.summary(alpha_ci=None)"
+            if o
+            not in {
+                f"{owner}.summary(alpha_ci=None)"
+                for owner in (
+                    "SemiParametricRegressionModel",
+                    "CaseCohortModel",
+                    "NestedCaseControlModel",
+                )
+            }
         ],
     ),
     "bound": (
@@ -4299,10 +4308,15 @@ def test_issue_1693_a_regression_without_data_offers_what_it_runs():
     import surpyval as sp
 
     x, Z, _ = _regression_data()
+    # (some units still running: a cure fit to failures alone has no
+    # maximum, and is refused)
+    end = 12.0
+    c = (x > end).astype(int)
+    x = np.minimum(x, end)
     for fitter in (sp.WeibullPH, sp.WeibullMixtureCure):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            model = fitter.fit(x=x, Z=Z)
+            model = fitter.fit(x=x, c=c, Z=Z)
         name = list(model.parameter_names)[-1]
         label = model._bound_label
         # with_params: no likelihood or covariance, so every method is

@@ -53,6 +53,8 @@ RULES = {
     "Turnbull": "hold",
     "CoxPH": "hold",
     "CoxPH[strata]": "hold",
+    "CoxPH[case-cohort]": "hold",
+    "CoxPH[nested case-control]": "hold",
     "CoxPH[bayes]": "hold",
     # The full-likelihood route (NPMLE baselines), held after its last
     # innermost interval as CompetingRisks[interval] is.
@@ -124,6 +126,8 @@ HF_ZERO_AFTER = frozenset(
     {
         "CoxPH",
         "CoxPH[strata]",
+        "CoxPH[case-cohort]",
+        "CoxPH[nested case-control]",
         "CoxFrailty",
         "CoxFrailty[inverse_gaussian]",
         "CoxFrailty[positive_stable]",
@@ -148,6 +152,8 @@ _SEMI += "estimates only"
 WITHOUT_SET_SUPPORT = {
     "CoxPH": _SEMI,
     "CoxPH[strata]": _SEMI,
+    "CoxPH[case-cohort]": _SEMI,
+    "CoxPH[nested case-control]": _SEMI,
     "CoxPH[bayes]": _SEMI,
     "CoxPH[interval, causes]": _SEMI,
     "CoxPH[interval]": _SEMI,

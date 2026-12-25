@@ -1075,7 +1075,7 @@ v0.36 (unreleased)
   (``HPP``) the exact interval. Parameters or refits that never reach the quantile count as
   infinite: an upper bound of ``inf`` says the data allow it.
 - ``next_failure(...)``: these answers in one call, as plain data (a dictionary a unit),
-  with 90% one-sided bounds on the cautious side by default.
+  with their bounds; ``bound="lower"`` gives the cautious side of each.
 - ``forecast(..., uncertainty="fit")``: prediction ranges that carry the fitted parameters'
   uncertainty as well as the count's, for each period and to each horizon, with the
   distribution of the total (``pmf``). They are calculated for the Poisson processes and a
@@ -1087,6 +1087,8 @@ v0.36 (unreleased)
 - **Log-logistic proportional odds and accelerated failure time fits with the shape held**
   (``fixed={"beta": ...}``) refuse units that entered late if more of them failed than that
   shape lets fail. They gave a scale such as 1e-28, at times with no warning.
+- The density of a ``GeneralizedGamma`` was too high, or ``nan``, at a ``sigma`` so small
+  that a square overflows (1e-152 and the like); it is right there now.
 - **Limited-failure fits** (``lfp=True``) **where fewer than 1 in 10 million units would
   still be alive at a censored time**: the likelihood kept 1 to 3 digits there and was up
   to 0.1 too high, so a worse point could be taken for the fit, and likelihood-ratio bounds
@@ -1116,10 +1118,12 @@ v0.36 (unreleased)
   run off.
 - Cure regressions no longer refuse data in which a unit that entered late was found
   failed, as if one failure age explained them.
-- Cure and zero-inflated regressions of units each looked at once, at few ages: a fit that
-  reaches the shares that failed is ``"verified"`` where it has as many parameters as there
-  are looks, and refused with "No single best fit" where it has more. Regressions of groups
-  looked at at several ages are refused so too, where they have parameters to spare.
+- Cure, zero-inflated and distributional regressions of units each looked at once, at few
+  ages: a fit that reaches the shares that failed is found even where the search runs off,
+  and is ``"verified"`` where it has as many parameters as there are looks, and refused with
+  "No single best fit" where it has more. Such fits warned of a likelihood that keeps
+  increasing. Regressions of groups looked at at several ages are refused so too, where they
+  have parameters to spare.
 - ``AFT(LogLogistic)``, ``GammaAFT`` on failures at known ages, and ``Distributional``
   regressions with covariates on the life alone say ``"verified"`` where the fit is proven to
   be the highest point of the likelihood.

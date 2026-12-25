@@ -5723,7 +5723,9 @@ its ``fit`` takes.
     :hide-code:
     :hide-output:
 
-    assert np.allclose(by_term.params, grouped.params, atol=1e-6)
+    # (the formula puts load last, get_dummies first)
+    _order = groups['site'] + groups['shift'] + ['load']
+    assert np.allclose(by_term.params, _b[_order], atol=1e-6)
 
 *What the length is.* There are two ways to standardise a group and they give
 different answers. With ``standardise=True`` the length is the standard
