@@ -367,15 +367,21 @@ def _tail_by_search(theta, t, B, r, rng):
         (4, 3, 0.3, -0.25),
         (5, 4, 0.05, -0.5),
         (4, 2, 0.25, -0.5),
+        (5, 3, 0.15, -0.5),
+        (6, 4, 0.2, -0.25),
     ],
 )
 def test_the_r_concave_tail_is_the_largest(B, t, theta, r):
     """No r-concave distribution found by a free search has a larger tail
-    than ``largest_tail``, and the search gets there."""
+    than ``largest_tail``, and the search gets there (beyond twice the
+    mean: nearer it ``largest_tail`` gives no bound but 1)."""
     ours = largest_tail(theta, t, B, r)
     free = _tail_by_search(theta, t, B, r, np.random.default_rng(1))
     assert free <= ours * (1 + 1e-6)
-    assert free == pytest.approx(ours, rel=1e-3)
+    if t > math.ceil(round(2 * theta * B, 9)):
+        assert free == pytest.approx(ours, rel=1e-3)
+    else:
+        assert ours == 1.0
 
 
 def test_r_concave_bound_is_between_no_noise_and_unimodal():
@@ -393,6 +399,24 @@ def test_r_concave_bound_is_between_no_noise_and_unimodal():
             )
     # Nothing is bounded where a subsample can take half the covariates
     assert pfer_bound(p, p, 0.9, "r-concave", B) == p
+
+
+def test_r_concave_tail_near_the_mean_is_not_bounded():
+    """A law that rises first can hold more at a tail near the mean than
+    the falling ones searched: (0.02, 0.98) on 0 and 1/7 is r-concave with
+    mean 0.14. No bound but 1 is given up to twice the mean."""
+    assert largest_tail(0.14, 1, 7, -0.5) == 1.0
+    assert largest_tail(0.14, 2, 7, -0.5) == 1.0
+    assert largest_tail(0.14, 3, 7, -0.5) < 1.0
+    # Nor for a q near half of p at a cutoff near 1/2 (it gave 8.79 for 9
+    # of 20 at 0.51), where only p bounds the count
+    assert pfer_bound(9, 20, 0.51, "r-concave", 50) == 20
+    # The bound that assumes nothing is never the smaller
+    for q in range(1, 20):
+        for cutoff in (0.51, 0.6, 0.75, 0.9):
+            plain = min(20, pfer_bound(q, 20, cutoff, "none", 50))
+            ours = pfer_bound(q, 20, cutoff, "r-concave", 50)
+            assert ours <= plain * (1 + 1e-12)
 
 
 def test_r_concave_third_parameter():

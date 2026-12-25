@@ -923,10 +923,20 @@ class CaseCohortModel(_DesignRefusals, SemiParametricRegressionModel):
     ``tie_method``, so with the whole cohort sampled the bounds are
     ``CoxPH.fit``'s with ``tie_method="breslow"`` (or without ties).
 
+    **What is published and what is SurPyval's own.** The estimators, the
+    coefficients' covariances and the weighted baseline are the published
+    ones, as R's ``cch`` has them. The variance of the curve is not taken
+    from a paper: it is SurPyval's own derivation, by the same influence
+    functions as those covariances. Its own are the influence of a member
+    on the baseline, the mean taken off (:math:`\bar v`), without which
+    the variance is up to 1.7 times too large at ``Z = 0``, and Barlow's
+    correction with its floor.
+
     From the first death on at which nobody who stands for others is at
     risk, only the cases themselves (the one dying may be the subcohort's
-    last), the variance cannot be estimated: the bounds are ``nan`` there,
-    with a warning that says from when. ``method="bootstrap"`` is refused,
+    last), or (Borgan's) after all of one stratum's have left, the variance
+    cannot be estimated: the bounds are ``nan`` there, with a warning that
+    says from when. ``method="bootstrap"`` is refused,
     as it needs the units of the cohort that were not sampled.
 
     In simulations (a cohort of 800, a 15% subcohort, about 145 cases,
@@ -1047,7 +1057,15 @@ class NestedCaseControlModel(_DesignRefusals, SemiParametricRegressionModel):
     the other cases standing for themselves. It is the published estimator
     for one case a set, and Breslow's where the set is everyone at risk;
     in the same simulations it was within 1.5% of the whole cohort's
-    curve, and 95% intervals held it 93 to 95% of the time.
+    curve. The variance then has two terms more, also SurPyval's own: the
+    :math:`d` cases share their controls, so the error of the risk sum
+    enters :math:`d` times at once, and the hazard goes with the
+    coefficients, both depending on which of the set's units are its
+    cases. In 700 simulated
+    cohorts of 600 with 6 to 7 cases a set, 95% bounds held the true curve
+    93 to 96% of the time with two controls a case, 92 to 95% with two a
+    set (at three times and three covariate rows), and 96 to 99% with one
+    control a set: too wide.
     """
 
     design = "nested case-control"
@@ -1355,6 +1373,7 @@ def fit_nested_case_control(
             Z_arr[rows_used],
             beta,
             Z_arr[rows_used].mean(axis=0),
+            np.asarray(out.covariance(), dtype=float),
         )
         out._sampled_parts = parts
         out.x, out.d, out.r = parts["times"], deaths, risk

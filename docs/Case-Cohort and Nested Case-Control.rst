@@ -131,13 +131,17 @@ squares, about their mean, times the share of the cohort that was not
 sampled. When the whole cohort is sampled nothing is added and the bounds
 are ``CoxPH.fit``'s (with Breslow ties, as the baseline here is always
 Breslow's). With delayed entry a member counts only while it is at risk.
-The formula is in the reference of
+The estimators and the coefficients' variances are the published ones;
+this variance of the curve is SurPyval's own derivation. The formula is in
+the reference of
 :class:`~surpyval.univariate.regression.proportional_hazards.case_cohort.CaseCohortModel`.
 
 - **Late in the study** the last cases may die when no other member of
   the subcohort is left. Nobody then stands for the units that were not
   sampled, and the variance cannot be estimated: the bounds are ``nan``
-  from that death on, with a warning that says from when.
+  from that death on, with a warning that says from when. For Borgan's
+  methods this is so as soon as every sampled member of one stratum has
+  left.
 - **How well they hold.** In simulations of small studies (a cohort of
   800, a subcohort of 120, about 145 cases) 95% intervals held the average
   estimate 93 to 97% of the time, with delayed entry and heavy ties too.
@@ -145,7 +149,7 @@ The formula is in the reference of
   94.2%.
   Against the true curve, in 1000 cohorts of 1000 with delayed entry and
   ties, Prentice, Lin-Ying, Borgan II and nested case-control bounds held
-  it 93.9 to 96.4% of the time at two times and two covariate rows.
+  it 94.2 to 96.4% of the time at two times and two covariate rows.
 - ``method="bootstrap"`` is refused: a resample of the cohort needs the
   units that were never sampled.
 
@@ -222,8 +226,12 @@ term for the sampling. The coefficients do not change.
   is weighted up to the rest of the risk set. With one case a set it is
   the published estimator, and with everyone at risk in the set it is
   Breslow's. It was within 1.5% of the whole cohort's curve in the same
-  simulations, and its 95% intervals held that curve 93 to 95% of the
-  time.
+  simulations. The bounds allow for what the cases of a set share: the
+  same controls, and that both the curve and the hazard ratio turn on
+  which of the set's units are the cases. With 6 to 7 cases a set, 95%
+  bounds held the true curve 93 to 96% of the time with two controls a
+  case and 92 to 95% with two controls a set. With a single control a set
+  they are too wide (96 to 99%).
 
 Saving a model
 --------------

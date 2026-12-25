@@ -43,7 +43,8 @@ Borgan's. The part in :math:`q` alone is the one in the fit's own
 are drawn afresh at each event time, so each set's error is a new one and
 :math:`\hat\beta` and :math:`\hat\Lambda` vary as in a whole cohort:
 :math:`V = \sum 1 / S_0^2`, :math:`C = 0` (Borgan, Goldstein and Langholz
-1995; Langholz and Borgan 1997).
+1995; Langholz and Borgan 1997). That is for one case a set; where a set
+holds several, :func:`_several_cases` adds what they share.
 """
 
 from __future__ import annotations
@@ -121,7 +122,8 @@ def case_cohort_parts(
         the floor needs: the squares' own ``V0`` and ``C0``, and the whole
         cohort's ``V1`` and ``N``). ``V`` is ``nan`` from the
         first death on at which nobody who stands for others is at risk
-        (where some of the cohort were not sampled).
+        (where some of the cohort were not sampled), or that comes after
+        all of them in some sampling stratum have left.
     """
     ones = np.ones(rows["x"].shape[0])
     parts = curve_components(
@@ -165,11 +167,16 @@ def case_cohort_parts(
         lik.event_index[lik.died][order], np.arange(steps + 1)
     )
     sampled = any(factor != 0 for _, factor in sampling)
+    # When the last of each stratum's who stand for others leaves
+    ends_at = np.full(size, -np.inf)
+    np.maximum.at(ends_at, unit[stands], rows["x"][stands])
+    last = min((ends_at[u].max() for u, f_ in sampling if f_), default=np.inf)
     lost = False
     for j in range(steps):
         inside = (lik.first <= j) & (j < lik.last)
         standing = inside & stands
         lost = lost or (sampled and not standing.any())
+        lost = lost or lik.times[j] > last
         # (a unit has at most one row in a risk set)
         g[unit[standing]] -= r[standing] * v[j] * k
         if whole is not None:
@@ -195,6 +202,68 @@ def case_cohort_parts(
     return parts
 
 
+def _chosen_covariance(
+    r: npt.NDArray, a: npt.NDArray, b: npt.NDArray, d: int
+) -> npt.NDArray:
+    """The covariance of the sums of ``a`` (one value a row) and of ``b``
+    (a row of values each) over ``d`` of the rows, drawn with a chance
+    proportional to the product of their ``r``: the law of which units of a
+    matched set are its ``d`` cases. Exact, by the recursion over the rows
+    of the sums over all subsets that the exact likelihood uses."""
+    r = r / r.max()
+    one = np.zeros(d + 1)
+    one[0] = 1.0
+    A, C = np.zeros(d + 1), np.zeros((d + 1, b.shape[1]))
+    AC = np.zeros_like(C)
+    for ri, ai, bi in zip(r, a, b):
+        AC[1:] += ri * (AC[:-1] + ai * C[:-1] + np.outer(A[:-1], bi))
+        AC[1:] += ri * ai * np.outer(one[:-1], bi)
+        A[1:] += ri * (A[:-1] + ai * one[:-1])
+        C[1:] += ri * (C[:-1] + np.outer(one[:-1], bi))
+        one[1:] += ri * one[:-1]
+        scale = one.max()
+        one, A, C, AC = one / scale, A / scale, C / scale, AC / scale
+    return AC[d] / one[d] - A[d] * C[d] / one[d] ** 2
+
+
+def _several_cases(
+    n: float, r: npt.NDArray, dead: npt.NDArray, Z: npt.NDArray
+) -> tuple[float, npt.NDArray]:
+    r"""What a set of ``d > 1`` cases adds to the variance of the baseline
+    beyond :math:`\sum_i 1 / S_{0i}^2`, and to its covariance with the
+    score: ``r`` the risks of its rows, ``dead`` its cases, ``n`` the
+    number at risk.
+
+    * The cases share their controls, so the error of the set's risk sum
+      :math:`S` enters all ``d`` terms at once: :math:`d (d - 1)
+      \mathrm{Var}(\bar S) / S^4`. With :math:`f = (n - d + 1) / (m - d +
+      1)`, :math:`\bar S` moves by :math:`(f - 1)` times the cases' mean
+      risk and by :math:`f` times the sum over the controls, a random
+      sample of the ``n - d`` others.
+    * A unit counts once as another case and ``f`` times otherwise, so the
+      hazard depends on which of the set's units are the cases, as the
+      score does: given the set, their covariance is :math:`(f - 1) (d -
+      1) / S^2` times that of the cases' summed risk and covariates
+      (:func:`_chosen_covariance`)."""
+    d, q = int(dead.sum()), int((~dead).sum())
+    f = (n - d + 1) / (q + 1)
+    own = r[dead]
+    S = d / float(np.sum(1 / (own.sum() - own + f * (own + r[~dead].sum()))))
+    if q > 1:
+        spread = float(r[~dead].var(ddof=1))
+    else:
+        # From the cases, who are drawn by their risk: the mean over the
+        # risk set of r is S / n, and of r^2 S / n times the cases' mean
+        spread = max(S / n * (float(own.mean()) - S / n), 0.0)
+    moves = (f - 1) ** 2 * float(own.var(ddof=1)) / d
+    moves += f**2 * q * spread * (1 - q / (n - d))
+    shared = d * (d - 1) * moves / S**4
+    if not q:
+        return shared, np.zeros(Z.shape[1])
+    both = _chosen_covariance(r, r, Z, d)
+    return shared, (f - 1) * (d - 1) / S**2 * both
+
+
 def nested_case_control_parts(
     x: npt.NDArray,
     at_risk: npt.NDArray,
@@ -203,6 +272,7 @@ def nested_case_control_parts(
     Z: npt.NDArray,
     beta: npt.NDArray,
     mean: npt.NDArray,
+    covariance: npt.NDArray,
 ) -> tuple[Parts, npt.NDArray, npt.NDArray]:
     r"""The baseline of a nested case-control sample and the running sums
     of its variance: ``(parts, deaths, risk sums)``, each at the distinct
@@ -224,7 +294,10 @@ def nested_case_control_parts(
     case :math:`i` with the controls is a sample of the :math:`n - d + 1`
     others. (SurPyval's own extension of the published estimator, which
     has one case a set.) It is the published one for :math:`d = 1`, and
-    Breslow's for a set that holds everyone at risk."""
+    Breslow's for a set that holds everyone at risk. Its variance has the
+    terms of :func:`_several_cases` more; ``covariance`` is the
+    coefficients', which take its covariance with the score to that with
+    them."""
     sets = x.shape[0]
     Zc = Z - mean
     eta = Zc @ beta
@@ -259,13 +332,25 @@ def nested_case_control_parts(
         moved = np.zeros((steps, beta.size))
         np.add.at(moved, at, S1 / S0[:, None] ** 2)
         deaths = np.bincount(at, minlength=steps).astype(float)
+        shared, score = np.zeros(steps), np.zeros((steps, beta.size))
+        for s in np.flatnonzero((d > 1) & (at_risk > m)):
+            rows = code == s
+            more, both = _several_cases(
+                at_risk[s], r[rows], case[rows], Zc[rows]
+            )
+            j = int(np.searchsorted(times, x[s]))
+            shared[j] += more
+            score[j] += both
         A = np.cumsum(h)
         parts = {
             "times": times,
             "A": A * k,
-            "V": np.cumsum(var) * k**2,
+            "V": np.cumsum(var + shared) * k**2,
             "B": (np.cumsum(moved, axis=0) + np.outer(A, mean)) * k,
         }
+        if shared.any():
+            known = np.where(np.isnan(covariance), 0.0, covariance)
+            parts["C"] = np.cumsum(score, axis=0) @ known * k
         return parts, deaths, deaths / (h * k)
 
 
@@ -281,12 +366,13 @@ def warn_where_no_bounds(parts: Parts, t: npt.NDArray) -> None:
     if count:
         warnings.warn(
             f"The bounds are nan at {count} of {t.size} time(s), those from "
-            f"{start:g} on: only cases are at risk in the sample at the "
-            f"death at {start:g}, nobody who stands for the units of the "
-            "cohort that were not sampled, so the variance due to the "
-            "sampling cannot be estimated from there on. Ask for bounds "
+            f"{start:g} on: at the death at {start:g} nobody is at risk in "
+            "the sample who stands for the units of the cohort (or of one "
+            "of its sampling strata) that were not sampled, so the variance "
+            "due to the sampling cannot be estimated from there on. Ask for "
+            "bounds "
             f"before {start:g}; the curve itself (sf, Hf) is given, but "
-            "rests on the cases alone there.",
+            "rests there on those who are left.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )

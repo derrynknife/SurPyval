@@ -27,7 +27,10 @@ r-concave :math:`X` on :math:`\{0, 1/B, \dots, 1\}` with mean at most
 least that makes the mean :math:`\theta` (their appendix; R ``stabs``
 searches the same family). For each :math:`k`, :math:`u` runs between the
 two values at which there is nothing at :math:`k + 1` and at which it is on
-the line too, and the tail is maximised over it. The tests compare the
+the line too, and the tail is maximised over it. These fall from 0 on, and are
+the largest for a tail from beyond twice the mean; nearer the mean a mass
+function that rises first can have a larger tail (one with all but a little
+at the tail's start), and :math:`D` is taken as 1 there. The tests compare the
 result with a search over every convex :math:`f^r`.
 """
 
@@ -46,9 +49,8 @@ _LOOK = 25
 def largest_tail(theta: float, t: int, B: int, r: float) -> float:
     r"""``D``: the largest :math:`P(X \ge t / B)` over the r-concave mass
     functions on :math:`\{0, 1/B, \dots, 1\}` with mean at most ``theta``
-    (``r < 0``). 1, which bounds any probability, where the mean allows
-    everything at ``t / B`` or the uniform one (``theta`` of 1/2 or
-    more).
+    (``r < 0``). 1, which bounds any probability, for ``t / B`` up to
+    twice ``theta``, where the largest is not one of those searched.
 
     Examples
     --------
@@ -57,7 +59,7 @@ def largest_tail(theta: float, t: int, B: int, r: float) -> float:
     0.006131
     """
     mean = theta * B
-    if t <= mean or 2 * mean >= B:
+    if t <= np.ceil(round(2 * mean, 9)) or 2 * mean >= B:
         return 1.0
     power = 1.0 / r
     i = np.arange(B + 1.0)
@@ -107,7 +109,10 @@ def r_concave_pfer(q: float, p: int, cutoff: float, B: int) -> float:
     """The r-concave bound on the expected number of false selections of a
     stable set at ``cutoff``, each of ``B`` complementary pairs' halves
     selecting at most ``q`` of ``p`` covariates (R ``stabs``'
-    ``assumption = "r-concave"``)."""
+    ``assumption = "r-concave"``), or Meinshausen and Bühlmann's, which
+    assumes nothing, where that is smaller (a cutoff near 1/2 and a ``q``
+    of 0.4 ``p`` or more, where neither tail can be bounded by the
+    search)."""
     theta = q / p
     # The least count over 2B at or above the cutoff; both halves of a
     # pair select it in at least that count less B of the B pairs
@@ -115,4 +120,5 @@ def r_concave_pfer(q: float, p: int, cutoff: float, B: int) -> float:
     return p * min(
         largest_tail(theta**2, count - B, B, -0.5),
         largest_tail(theta, count, 2 * B, -0.25),
+        theta**2 / (2.0 * cutoff - 1.0),
     )

@@ -10,6 +10,7 @@ baseline in each unit's weight. Their coverage of a known curve is
 measured in ``tests/calibration/test_coverage_cox_sampled.py``.
 """
 
+import itertools
 import json
 import math
 
@@ -18,7 +19,10 @@ import pytest
 
 from surpyval import CoxPH
 from surpyval.serialisation import from_dict
-from surpyval.univariate.regression.proportional_hazards import case_cohort
+from surpyval.univariate.regression.proportional_hazards import (
+    _sampled_curves,
+    case_cohort,
+)
 from surpyval.univariate.regression.proportional_hazards.case_cohort import (
     CASE_COHORT_METHODS,
     CaseCohortModel,
@@ -516,6 +520,100 @@ def test_every_set_whole_is_coxph(ties, joint):
     )
 
 
+def _chosen(r, a, b, d):
+    """The covariance of two sums over ``d`` rows chosen with a chance
+    proportional to the product of their ``r``: every subset listed."""
+    sets = list(itertools.combinations(range(len(r)), d))
+    p = np.array([math.prod(r[i] for i in s) for s in sets])
+    p = p / p.sum()
+    A = np.array([sum(a[i] for i in s) for s in sets])
+    Bs = np.array([sum(b[i] for i in s) for s in sets])
+    return p @ (A[:, None] * Bs) - (p @ A) * (p @ Bs)
+
+
+def _set_terms(data, at, dead, n, beta):
+    """What a set of several cases adds, by the formulas of its class."""
+    r = np.exp(data["Z"][at] @ beta)
+    d, m = len(dead), len(at)
+    f = (n - d + 1) / (m - d + 1)
+    case = data["case"][at] == 1
+    own, rest = r[case], r[~case]
+    S = d / sum(1 / (own.sum() - v + f * (v + rest.sum())) for v in own)
+    if n == m:
+        return 0.0, np.zeros(2)
+    spread = (
+        np.var(rest, ddof=1)
+        if m - d > 1
+        else max(S / n * (own.mean() - S / n), 0.0)
+    )
+    moves = (f - 1) ** 2 * np.var(own, ddof=1) / d
+    moves += f**2 * (m - d) * spread * (1 - (m - d) / (n - d))
+    both = _chosen(r, r, data["Z"][at], d)
+    return d * (d - 1) * moves / S**4, (f - 1) * (d - 1) / S**2 * both
+
+
+@pytest.mark.parametrize("d", [1, 2, 3, 6])
+def test_the_law_of_which_units_are_the_cases(d):
+    rng = np.random.default_rng(8)
+    r, a, b = (
+        rng.exponential(size=7),
+        rng.normal(size=7),
+        rng.normal(size=(7, 2)),
+    )
+    np.testing.assert_allclose(
+        _sampled_curves._chosen_covariance(1e200 * r, a, b, d),
+        _chosen(r, a, b, d),
+        rtol=1e-9,
+        atol=1e-12,
+    )
+
+
+def test_several_cases_in_a_set_vary_as_the_bounds_say():
+    """One cohort, the controls and the cases' draw repeated: the variance
+    of the curve at a high and a low covariate against the mean of the
+    bounds' own. Without the set's two terms it was 0.7 and 1.2 times the
+    right one there. (Seed, sizes and limits fixed before the first run.)"""
+    rng = np.random.default_rng(31)
+    beta, grid = 0.7, 0.05
+    log_h, var = [], []
+    for _ in range(250):
+        z = rng.normal(size=300)
+        t = np.ceil(2 * rng.exponential(size=300) * np.exp(-beta * z) / grid)
+        end = np.floor(rng.uniform(1, 3, 300) / grid) + 0.5
+        x, c = np.minimum(t, end) * grid, (t > end).astype(int)
+        data = _sets(
+            x, z[:, None], c, np.zeros(300), 2, True, seed=rng.integers(1e9)
+        )
+        model = CoxPH.fit_nested_case_control(**data)
+        row = [model.Hf(1.0, [v]) for v in (1.5, -1.5)]
+        width = [
+            np.ptp(np.log(model.cb(1.0, [v], on="Hf"))) for v in (1.5, -1.5)
+        ]
+        log_h.append(np.log(row))
+        var.append((np.array(width) / 2 / 1.959963984540054) ** 2)
+    ratio = np.mean(var, axis=0) / np.var(log_h, axis=0, ddof=1)
+    assert np.all((ratio > 0.75) & (ratio < 1.33)), ratio
+
+
+def test_nan_from_where_a_sampling_stratum_has_left():
+    """Borgan's: the last of one stratum's subcohort leaves at 3 while the
+    other's go on; from the next death nobody stands for the stratum."""
+    x = [1.0, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5, 8.0]
+    model = CoxPH.fit_case_cohort(
+        x,
+        [0.1, 0.5, -0.2, 0.3, 0.6, 0.4, -0.5, 0.2, 0.1, -0.3],
+        subcohort=[1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        c=[0, 1, 0, 1, 0, 1, 0, 1, 1, 1],
+        cohort_size={"a": 12, "b": 14},
+        sampling_strata=["a", "a", "b", "a", "b", "b", "b", "b", "b", "b"],
+        method="borgan-i",
+    )
+    with pytest.warns(UserWarning, match="from 4 on.*strata"):
+        bounds = model.cb([1.0, 2.7, 4.0, 6.0], [0.0])
+    assert np.isnan(bounds[:, 0]).tolist() == [False, False, True, True]
+    assert np.isfinite(model.sf([4.0, 6.0], [0.0])).all()
+
+
 @pytest.mark.parametrize("joint", [False, True], ids=["own", "shared"])
 def test_nested_baseline_is_the_definition(joint):
     x, z, c, tl = _cohort(N=150)
@@ -526,13 +624,16 @@ def test_nested_baseline_is_the_definition(joint):
     for t in (1.0, 3.0, 6.0):
         for row in QUERY:
             H = first = 0.0
-            q = np.zeros(2)
+            q, C = np.zeros(2), np.zeros(2)
             for s in np.unique(data["sets"]):
                 at = np.flatnonzero(data["sets"] == s)
                 if data["x"][at[0]] > t:
                     continue
                 dead = [i for i in at if data["case"][i]]
                 n, m, d = data["at_risk"][at[0]], len(at), len(dead)
+                if d > 1:
+                    more, both = _set_terms(data, at, dead, n, beta)
+                    first, C = first + more, C + both
                 for i in dead:
                     w = {
                         j: (
@@ -552,7 +653,8 @@ def test_nested_baseline_is_the_definition(joint):
             assert model.Hf(t, row) == pytest.approx(scale * H, rel=1e-10)
             hi = model.cb(t, row, on="Hf", bound_type="log")[1]
             assert (hi - scale * H) / 1.959963984540054 == pytest.approx(
-                scale * math.sqrt(first + q @ V @ q), rel=1e-10
+                scale * math.sqrt(first + q @ V @ q + 2 * q @ V @ C),
+                rel=1e-10,
             )
 
 
