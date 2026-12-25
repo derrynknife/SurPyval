@@ -1,7 +1,8 @@
 """What a fitted Poisson process says of each unit's next failure beyond
 its chance (``next_failure_sf``): the mean time to it, the chance of none,
-and bounds on its quantiles and its mean. Methods of every fitted Poisson
-process (``ParametricRecurrenceModel``), written here once.
+bounds on its quantiles and its mean, and all of these in one call
+(``next_failure``). Methods of every fitted Poisson process
+(``ParametricRecurrenceModel``), written here once.
 
 The time to a unit's next failure from its age :math:`a` has the survival
 function :math:`S(x) = \\exp(-[\\Lambda(a + x) - \\Lambda(a)])` (each
@@ -856,3 +857,181 @@ class NextFailureAnswersMixin:
                 stacklevel=caller_stacklevel(),
             )
         return out if bound == "two-sided" else out[:, 0]
+
+    # -- the one call -------------------------------------------------------
+
+    def next_failure(
+        self,
+        age: ArrayLike | None = None,
+        within: float | None = None,
+        quantiles: ArrayLike = (0.1, 0.5, 0.9),
+        alpha_ci: float = 0.1,
+        bound: str = "lower",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> list[dict]:
+        """
+        What the model says of each unit's next failure, as plain data:
+        one dictionary per unit, of numbers (``float('inf')`` where a time
+        is never reached), lists and ``None``.
+
+        The bounds are on the cautious side by default: with ``bound=
+        "lower"`` (the default, at ``alpha_ci=0.1``, a 90% one-sided
+        bound) the times (``quantile_bounds``, ``mean_bound``) are lower
+        bounds, and the chance of failing within ``within``
+        (``p_within_bound``) an upper bound, as a life's are read.
+        ``bound="upper"`` gives the other side of each, and
+        ``"two-sided"`` both, as ``[lower, upper]``.
+
+        Parameters
+        ----------
+        age : array_like, optional
+            Each unit's time now. By default the fitted data's items, each
+            at the end of its observation (then each dictionary has the
+            item's label too).
+        within : float, optional
+            A time ahead: the chance of a failure within it is given, and
+            bounded. By default none is.
+        quantiles : array_like, optional
+            Probabilities of the quantiles of the time to the next
+            failure (:meth:`next_failure_qf`). Default ``(0.1, 0.5,
+            0.9)``.
+        alpha_ci : float, optional
+            The bounds' total tail probability. Default 0.1.
+        bound : {'lower', 'upper', 'two-sided'}, optional
+            The side of the times; the chance is bounded on the other
+            side. Default ``'lower'``.
+        method, n_boot, random_state : optional
+            The kind of bound, as :meth:`next_failure_qf_cb`,
+            :meth:`next_failure_mean_cb` and :meth:`next_failure_sf_cb`
+            take it (``'wald'`` by default).
+
+        Returns
+        -------
+        list of dict
+            One per unit, with the keys ``age``; ``within``, ``p_within``
+            and ``p_within_bound`` (``None`` without ``within``);
+            ``quantiles`` and ``quantile_bounds`` (each a dictionary by
+            probability); ``mean`` and ``mean_bound``;
+            ``p_no_further_failure`` (:meth:`next_failure_none`); and
+            ``alpha_ci``, ``bound`` and ``method``. With the fitted items,
+            ``item`` too.
+
+        Examples
+        --------
+        Goel-Okumoto with 30 faults in all and b = 0.01: at an age of 200
+        a further failure is all but sure, and the median time to it is
+        about 19; by 400 the chance of none is 0.58, so the median is
+        never reached:
+
+        >>> from surpyval.recurrent import GoelOkumoto
+        >>> model = GoelOkumoto.from_params([30, 0.01])
+        >>> early, late = model.next_failure(
+        ...     age=[200.0, 400.0], within=50.0, quantiles=[0.5]
+        ... )
+        >>> round(early["quantiles"][0.5], 1), round(early["p_within"], 3)
+        (18.7, 0.798)
+        >>> late["quantiles"][0.5], round(late["p_no_further_failure"], 3)
+        (inf, 0.577)
+
+        Bounds need a fitted model (a model built by ``from_params`` has
+        ``None`` for each, but an HPP's ``method="exact"``):
+
+        >>> import numpy as np
+        >>> weeks = np.arange(8.0)
+        >>> x = np.column_stack([weeks, weeks + 1])
+        >>> fitted = GoelOkumoto.fit(
+        ...     x, c=[2] * 8, n=[12, 9, 8, 5, 4, 4, 2, 1]
+        ... )
+        >>> (unit,) = fitted.next_failure(age=[8.0], quantiles=[0.5])
+        >>> round(unit["quantiles"][0.5], 3), round(
+        ...     unit["quantile_bounds"][0.5], 3)
+        (0.517, 0.286)
+        """
+        check_option("bound", bound, BOUNDS)
+        # (the bounds, called from here, leave the warning to their caller)
+        warn_past_tested(alpha_ci, method)
+        now = self._ages(age)
+        probs = np.atleast_1d(np.asarray(quantiles, dtype=float)).reshape(-1)
+        params = np.asarray(self.params, dtype=float)
+        times = self.next_failure_qf(probs, age=now)
+        means = self._next_mean(now, params)
+        none = self.next_failure_none(age=now)
+        try:
+            self._check_inference()
+            bounded = True
+        except ValueError:
+            # (a model with no likelihood and no saved covariance, as
+            # from_params builds: no bound, but an HPP's exact one)
+            bounded = method == "exact"
+        kw = {
+            "alpha_ci": alpha_ci,
+            "bound": bound,
+            "method": method,
+            "n_boot": n_boot,
+            "random_state": random_state,
+        }
+        q_cb = m_cb = s_cb = None
+        if bounded:
+            q_cb = self.next_failure_qf_cb(probs, age=now, **kw)
+            m_cb = self.next_failure_mean_cb(age=now, **kw)
+        chance = None
+        if within is not None:
+            ahead = float(within)
+            chance = 1.0 - self.next_failure_sf(ahead, age=now)
+            if bounded and method == "exact":
+                s_cb = self._hpp_exact_cb(
+                    lambda rate: np.exp(-rate * ahead) * np.ones(now.size),
+                    alpha_ci,
+                    bound,
+                    "next_failure",
+                    rising=False,
+                )
+            elif bounded:
+                # (a lower bound on a time is one on the reliability)
+                s_cb = self.next_failure_sf_cb(ahead, age=now, **kw)
+        labels = None
+        if age is None:
+            from surpyval.utils.model_data import event_data
+
+            labels = np.unique(np.asarray(event_data(self).i)).tolist()
+
+        def plain(value: Any) -> Any:
+            if value is None:
+                return None
+            array = np.asarray(value, dtype=float)
+            return array.tolist() if array.ndim else float(array)
+
+        out = []
+        for k, t in enumerate(now):
+            row: dict[str, Any] = {}
+            if labels is not None:
+                row["item"] = labels[k]
+            row["age"] = float(t)
+            row["within"] = None if within is None else float(within)
+            row["p_within"] = None if chance is None else float(chance[k])
+            if s_cb is None:
+                row["p_within_bound"] = None
+            else:
+                # the chance of failing is 1 - the reliability: its sides
+                # swap
+                kept = np.asarray(s_cb[k], dtype=float)
+                row["p_within_bound"] = plain(
+                    1.0 - (kept[::-1] if kept.ndim else kept)
+                )
+            row["quantiles"] = {
+                float(p): float(times[k, j]) for j, p in enumerate(probs)
+            }
+            row["quantile_bounds"] = {
+                float(p): None if q_cb is None else plain(q_cb[k, j])
+                for j, p in enumerate(probs)
+            }
+            row["mean"] = float(means[k])
+            row["mean_bound"] = None if m_cb is None else plain(m_cb[k])
+            row["p_no_further_failure"] = float(none[k])
+            row["alpha_ci"] = float(alpha_ci)
+            row["bound"] = bound
+            row["method"] = method
+            out.append(row)
+        return out

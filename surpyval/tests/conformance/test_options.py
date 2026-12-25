@@ -126,6 +126,11 @@ NOT_SWEPT = {
     "tests/bayes/test_renewal_bayes.py",
     "next_failure_sf_cb": "the reliability over a mission from each unit's "
     "age, " + _GROWTH_ANSWERS,
+    "next_failure": "the next failure's answers in one call, as plain "
+    "data (a dictionary for each unit), whose bounds are those of "
+    "next_failure_qf_cb, next_failure_mean_cb and next_failure_sf_cb (or "
+    "Jelinski-Moranda's mtbf_cb), checked against them in "
+    "recurrent/test_next_failure_bounds.py",
     "next_failure_qf_cb": "a quantile of the time to each unit's next "
     "failure from its age, " + _NEXT_FAILURE,
     "next_failure_mean_cb": "the mean time to each unit's next failure from "

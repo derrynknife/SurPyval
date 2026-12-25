@@ -1,5 +1,6 @@
 """Bounds on the time to a unit's next failure (``next_failure_qf_cb``,
-``next_failure_mean_cb``), for the Poisson processes and Jelinski-Moranda.
+``next_failure_mean_cb``) and the one call of its answers
+(``next_failure``), for the Poisson processes and Jelinski-Moranda.
 
 The references are worked out here: an HPP's exact bounds from Garwood's
 chi-square quantiles, the delta method on a Crow-AMSAA process written
@@ -266,3 +267,79 @@ def test_jelinski_moranda_s_mean_bounds_are_its_mtbf_cb():
         assert model.next_failure_mean_cb(
             alpha_ci=0.1, method=method
         ) == pytest.approx(model.mtbf_cb(alpha_ci=0.1, method=method))
+
+
+def test_the_one_call_holds_the_separate_answers(growth):
+    (unit,) = growth.next_failure(
+        age=[8.0], within=1.0, quantiles=[0.1, 0.5], bound="two-sided"
+    )
+    assert unit["age"] == 8.0
+    assert unit["p_within"] == pytest.approx(
+        1 - growth.next_failure_sf(1.0, age=[8.0])[0]
+    )
+    sf = growth.next_failure_sf_cb(1.0, age=[8.0], alpha_ci=0.1)[0]
+    assert unit["p_within_bound"] == pytest.approx([1 - sf[1], 1 - sf[0]])
+    qf = growth.next_failure_qf_cb([0.1, 0.5], age=[8.0], alpha_ci=0.1)[0]
+    assert unit["quantile_bounds"][0.1] == pytest.approx(list(qf[0]))
+    assert unit["quantile_bounds"][0.5] == pytest.approx(list(qf[1]))
+    assert unit["quantiles"][0.5] == pytest.approx(
+        growth.next_failure_qf(0.5, age=[8.0])[0]
+    )
+    assert unit["mean"] == np.inf and unit["mean_bound"] == [np.inf] * 2
+    assert unit["p_no_further_failure"] == pytest.approx(
+        growth.next_failure_none(age=[8.0])[0]
+    )
+    # the cautious side by default: a lower bound on the times, an upper
+    # one on the chance of failing
+    (low,) = growth.next_failure(age=[8.0], within=1.0, quantiles=[0.5])
+    assert low["bound"] == "lower" and low["alpha_ci"] == 0.1
+    assert low["quantile_bounds"][0.5] < low["quantiles"][0.5]
+    assert low["p_within_bound"] > low["p_within"]
+    assert low["quantile_bounds"][0.5] == pytest.approx(
+        growth.next_failure_qf_cb(0.5, age=[8.0], alpha_ci=0.1, bound="lower")[
+            0
+        ]
+    )
+
+
+def test_the_one_call_names_the_fitted_items():
+    d = CrowAMSAA.from_params([5.0, 1.3]).time_terminated_simulation_data(
+        50.0, items=3, random_state=2
+    )
+    model = CrowAMSAA.fit(d.x, d.i, d.c)
+    answers = model.next_failure()
+    assert [a["item"] for a in answers] == sorted(set(np.asarray(d.i)))
+    assert [a["age"] for a in answers] == [50.0] * 3
+    assert all(a["within"] is None and a["p_within"] is None for a in answers)
+
+
+def test_a_model_from_params_gives_no_bound():
+    (unit,) = GoelOkumoto.from_params([30.0, 0.01]).next_failure(
+        age=[200.0], within=50.0
+    )
+    assert unit["quantile_bounds"] == {0.1: None, 0.5: None, 0.9: None}
+    assert unit["mean_bound"] is None and unit["p_within_bound"] is None
+    assert unit["p_within"] == pytest.approx(
+        1 - np.exp(-30 * (np.exp(-2.0) - np.exp(-2.5)))
+    )
+
+
+def test_jelinski_moranda_s_one_call():
+    """An exponential gap at the rate phi (N - n): each quantile is
+    -log(1 - p) times the mean, and so are its bounds (mtbf_cb's)."""
+    x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+    model = JelinskiMoranda.fit(x)
+    out = model.next_failure(within=10.0, bound="two-sided")
+    mtbf = model.mtbf_cb(alpha_ci=0.1)
+    assert out["mean"] == pytest.approx(model.mtbf())
+    assert out["mean_bound"] == pytest.approx(list(mtbf))
+    assert model.next_failure_mean_cb(alpha_ci=0.1) == pytest.approx(mtbf)
+    for p in (0.1, 0.5, 0.9):
+        h = -np.log1p(-p)
+        assert out["quantiles"][p] == pytest.approx(h * model.mtbf())
+        assert out["quantile_bounds"][p] == pytest.approx(list(h * mtbf))
+    assert out["p_within"] == pytest.approx(1 - np.exp(-10.0 / model.mtbf()))
+    assert out["p_within_bound"] == pytest.approx(
+        [1 - np.exp(-10.0 / mtbf[1]), 1 - np.exp(-10.0 / mtbf[0])]
+    )
+    assert out["p_no_further_failure"] == 0.0
