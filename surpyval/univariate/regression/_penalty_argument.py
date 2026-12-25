@@ -126,11 +126,17 @@ def _given(value: Any, default: Any) -> bool:
 
 def _with_parameters(doc: str | None, extra: str) -> str | None:
     """``doc`` with ``extra`` added at the end of its Parameters section
-    (before Returns or Raises), or at the end; ``extra`` is indented as
-    ``doc`` is, whose indentation Python 3.13 and later strips."""
+    (before the section that follows it, or, without one, before Returns or
+    Raises), or at the end; ``extra`` is indented as ``doc`` is, whose
+    indentation Python 3.13 and later strips."""
     if not doc:
         return doc
-    header = re.search(r"\n+( *)(?:Returns|Raises)\n *-{3,}", doc)
+    own = re.search(r"\n *Parameters\n *-{3,}", doc)
+    sections = "Returns|Raises"
+    if own is not None:
+        sections += "|Warns|Notes|See Also|References|Examples"
+    after = re.compile(rf"\n+( *)(?:{sections})\n *-{{3,}}")
+    header = after.search(doc, own.end() if own is not None else 0)
     if header is None:
         margin = min((len(m) for m in re.findall(r"\n( *)\S", doc)), default=8)
         return doc + _indented(extra, margin)
