@@ -5,10 +5,13 @@ with distribution function `F0` on the ages above 0, `F0(0) = 0`:
 
     F(x) = f0 + (1 - f0) F0(x),   S(x) = (1 - f0) S0(x)   for x >= 0.
 
-`f0` is in `[0, 1)`. `F0` may itself have a limited share (`lfp=True`):
+`f0` is in `[0, 1)`. An offset must be 0 or more, or `F0(0) = 0` fails; no
+proof is given with one. `F0` may itself have a limited share (`lfp=True`):
 `F0 = q G` with `G` a proper law and `q` in `(0, 1]`. In the package's own
 parameter `p` (the share that ever fails, zeros included) `p = f0 + (1 - f0) q`,
 so `(f0, q)` and `(f0, p)` with `f0 < p <= 1` are one to one.
+
+*Read by a second reader (at 719c60da): it holds. The points on a fixed total share, the offset and `n0 = m = 0` are theirs.*
 
 ## 1. What a row says
 
@@ -47,7 +50,7 @@ So the maximum over `(f0, theta)` is the maximum over each by itself:
 - `n0 = 0`, `m > 0`: it is 0, which is a member.
 - `n0 > 0`, `m = 0`: `L` rises all the way to `f0 = 1`, which is not a member:
   there is no maximum. (Every unit that isn't a zero entered late. Such data
-  say nothing against "every unit fails at 0".)
+  say nothing against "every unit fails at 0". The package refuses them, unless `f0` is held.)
 - `n0 = m = 0`: `f0` is not in `L` at all.
 
 In the first two cases:
@@ -57,7 +60,10 @@ In the first two cases:
 - **How far a fit can be short.** `L0`'s own proof bounds `L0`'s part. `f0`'s part
   is concave in `f0`, so it is at most `|d/df0| * |best f0 - f0|`, the slope taken
   at the fit's `f0`. The two add up.
-- *A fixed `f0`* leaves `L0` alone, and so does a fixed parameter of the law.
+- *A fixed `f0`* leaves `L0` alone, and so does a fixed parameter of the law. **A fixed total share does not**: with
+  `p = P` held, `q = (P - f0)/(1 - f0)` has `f0` in it. Example (the second reader's): two zeros, failures at 1, 2, 3 and
+  4.5, two running at 6, a Weibull, `P = 0.8`: the best `f0` is 0.26164, not 2/8. (At `P = 1` it splits again.)
+- *`n0 = m = 0`*: where `L0` has a maximum every `f0` reaches it: many best answers, not one.
 
 ## 3. Late entry
 
@@ -89,6 +95,8 @@ it, with the smallest-value law and the largest-value law changing places.
 For the Exponential and the Rayleigh `log S0(x)` is linear in the rate, and
 `log(1 - e^v)` is concave in `v`, so `L` is concave in `(psi, rate)` together,
 whatever the censoring. One proof by planes is enough.
+
+With late entry too: `-log S0(tl)` is linear in the rate.
 
 ## 6. Open
 

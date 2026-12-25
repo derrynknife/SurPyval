@@ -204,8 +204,10 @@ and those above from `l <= l*`. By "one window for all that touch" (section 1), 
 share is at most what it is with its window begun at `l*`. Then the best shares below
 and above are `P` and `1 - P`, `P = P(l*, c]/P(l*, inf)`, which add at most `B` whatever `s`
 is. What is left are the gains of the windows' *upper* ends, each `1/(1 - e(l*))` times
-what it was, less the losses of all other rows. So the terms at `l*`, which cancel at
-`s*` to every order, are gone. The same with the sides exchanged.
+what it was, less the losses of all other rows. A window that ends lacks
+`e(q)/(1 - e(l*))` of the part from `l*` on, so its second order is counted with that,
+not with `e(q)` alone. So the terms at `l*`, which cancel at `s*` to every order, are
+gone. The same with the sides exchanged.
 
 *Away from `s*`* the gains need only be less than `B - T(s)`, and they fall with
 `a`. *If the gains win*, `L > B` at some member far out, by as little as 1e-20:

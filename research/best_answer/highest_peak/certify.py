@@ -275,7 +275,8 @@ class Touch:
         """L < B for every a' >= a and s in [s1, s2]? Losses against gains, each a product of terms, compared at a where their ratio is at most its
         value at a for every a' >= a (refs)."""
         F=o.F; S=(s1,s2); share=arb(o.u)/(o.u+o.v); m=top(abs(s1),abs(s2)); lacks=[sum((o.e(k,s2 if k[0]=="L" else s1,a) for k in f),zero) for f,n in o.open]; lacks=top(*lacks) if lacks else zero
-        if not o.enough(a,m) or not lacks<=half: return False                                     # (what a touching window lacks of 1: less for a larger a)
+        lacks=lacks*more                                                                          # (what a touching window lacks of 1, or of the part the windows agree on: less for a larger a)
+        if not o.enough(a,m) or not lacks<=half: return False
         at=o.most(s1,s2) if both else o.B; box=around(s1,s2); w={"1":one,"G":1/F.G(box),"S":1/F.S(box)}; N={}
         w={k:(low(v),top(v)) for k,v in w.items()}
         for k,v in terms.items():                                      # losses less gains; a window that touches gains `more` times its own
