@@ -2186,23 +2186,26 @@ From there, ``next_failure_sf(x)`` is each item's chance of running a further
 ``x`` without a failure (for the virtual-age models, the lifetime's
 conditional survival from its virtual age) and ``next_failure_hf(x)`` its
 intensity then. :func:`surpyval.forecast` starts each item from its own state:
-``per_unit`` is each item's expected number of failures, calculated, and the
-interval is that of the fleet's count over simulated futures:
+``per_unit`` is each item's expected number of failures. The probability of
+each number is calculated too, and the interval is that of the sum over the
+fleet:
 
 .. jupyter-execute::
 
     print("P(no failure in the next 5):", ara.next_failure_sf(5.0).round(3))
 
-    ahead = surv.forecast(ara, horizon=[5, 10], random_state=3)
+    ahead = surv.forecast(ara, horizon=[5, 10])
     print(ahead)
     print("expected failures in the next 10, each item:",
           ahead.per_unit[:, -1].round(2))
 
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
-past which failures are not counted. ``items`` sets the number of simulated
-futures per unit (10,000 by default) behind the variance and the intervals.
-An item that entered observation late
+past which failures are not counted. The calculation takes about 0.1 to 2
+seconds an item. For a large fleet ``items=10000`` takes the variance and the
+intervals from that many simulated futures of each item instead, which is
+quicker (and is what happens where an item is expected to have more than 50
+failures). An item that entered observation late
 (``tl``) is as new at its entry (see above), and its times, and so its state,
 count from there.
 
@@ -2216,6 +2219,10 @@ count from there.
     assert np.allclose(ahead.expected, ahead.per_unit.sum(axis=0))
     assert np.all(ahead.lower <= ahead.expected)
     assert np.all(ahead.expected <= ahead.upper)
+    assert ahead.simulations is None
+    _drawn = surv.forecast(ara, horizon=[5, 10], items=20000, random_state=3)
+    assert np.allclose(ahead.variance, _drawn.variance, rtol=0.05)
+    assert np.all(np.abs(ahead.upper - _drawn.upper) <= 1)
 
 When the items are part of a larger simulation of your own -- repairs that
 take time, shared crews, planned maintenance, other components -- step them
