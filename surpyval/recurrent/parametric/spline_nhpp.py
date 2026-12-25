@@ -70,6 +70,7 @@ from surpyval.recurrent.parametric.nhpp_fitter import (
     nhpp_log_likelihood,
 )
 from surpyval.univariate.parametric.royston_parmar import (
+    FallingCurveError,
     check_knots,
     place_knots,
 )
@@ -619,10 +620,10 @@ class SplineNHPP(NHPPFitter):
         if passed or lowest > _AT_THE_EDGE * mean:
             return False
         if run_offs_are_kept():
-            raise ValueError(
+            raise FallingCurveError(
                 "the best spline is at the edge of those that rise"
             )
-        raise ValueError(
+        raise FallingCurveError(
             "The best spline for these data is on the edge of those that are "
             f"a cumulative intensity: {self._said_to_fall(params)}. "
             f"{_FEWER.format(max(self.n_knots - 1, 0))}."
@@ -640,7 +641,7 @@ class SplineNHPP(NHPPFitter):
         if not onp.all(onp.isfinite(values)):
             raise ValueError(f"params must be finite; got {values.tolist()}.")
         if not self._rises(values):
-            raise ValueError(
+            raise FallingCurveError(
                 "These coefficients are not a cumulative intensity: "
                 f"{self._said_to_fall(values)}. Leave this draw out (and "
                 "count it); if many draws are left out, the spline has more "
@@ -783,18 +784,20 @@ class SplineNHPP(NHPPFitter):
             starts.append(given)
         starts += self._other_starts(data)
         best = units * _best(both, curved, [v / units for v in starts])
-        if not self._rises(best) and run_offs_are_kept():
-            # (one text for all of a bootstrap's refits, which it counts)
-            raise ValueError(
+        if not self._rises(best):
+            # (the rule and the error of the Royston-Parmar fits, whose
+            # splines have the same slope)
+            error = FallingCurveError(
+                # (one text for all of a bootstrap's refits, which it counts)
                 "the best spline falls somewhere, so it is no cumulative "
                 "intensity"
-            )
-        if not self._rises(best):
-            raise ValueError(
-                "The best spline for these data is not a cumulative "
+                if run_offs_are_kept()
+                else "The best spline for these data is not a cumulative "
                 f"intensity: {self._said_to_fall(best)}. "
                 f"{_FEWER.format(max(self.n_knots - 1, 0))}."
             )
+            error.neg_ll = float(both(best / units)[0])
+            raise error
         off = self._runs_off(data, -float(both(best / units)[0]))
         with quiet_maximum_warnings():
             model = super()._fitted(data, how, best, searched=True)

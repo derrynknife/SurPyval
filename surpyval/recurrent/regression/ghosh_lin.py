@@ -37,9 +37,9 @@ from surpyval.serialisation import (
     FLOAT,
     INT,
     LIST,
-    RAW,
     Constant,
     Field,
+    Maximum,
     SerialisableMixin,
     declared_from_dict,
     declared_to_dict,
@@ -73,7 +73,6 @@ from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import MAXIMUM_STATES
 from surpyval.utils.recurrent_data import (
     accepts_terminal_surpyval_data,
     notes_text,
@@ -237,7 +236,13 @@ class GhoshLinModel(SerialisableMixin):
     feature_names: list[str] | None = None
     x: npt.NDArray
     mcf0: npt.NDArray
+    #: Whether ``beta`` is the solution (``surpyval.utils.no_maximum``):
+    #: ``"verified"`` where it is proven to be the only one, the weights of
+    #: the units that had the terminal event held as estimated; then
+    #: ``maximum_gap`` is the most that the weighted log partial likelihood,
+    #: whose gradient the estimating equation is, can be below its maximum.
     maximum: str = "unknown"
+    maximum_gap: float | None = None
     n_units: int
     n_events: int
     n_terminal: int
@@ -839,7 +844,7 @@ class GhoshLinModel(SerialisableMixin):
         Field("x", ARRAY.numbers()),
         Field("mcf0", ARRAY.numbers()),
         Field("covariance", ARRAY.numbers(matrix=True), attr="_covariance"),
-        Field("maximum", RAW),
+        Maximum(),
         Field("n_units", INT),
         Field("n_events", INT),
         Field("n_terminal", INT),
@@ -849,7 +854,6 @@ class GhoshLinModel(SerialisableMixin):
 
     @classmethod
     def _from_fields(cls, values: dict[str, Any]) -> GhoshLinModel:
-        check_option("maximum", values["maximum"], MAXIMUM_STATES)
         size = values["beta"].size
         if values["_covariance"].shape != (size, size):
             raise ValueError(
@@ -908,11 +912,14 @@ class GhoshLin(FitterRepr):
     at :math:`x_i` stays at risk, with the weight :math:`w_i(t) =
     \\hat{G}(t-) / \\hat{G}(x_i-)`, the estimated chance that it would
     still have been under observation; a unit whose observation has ended
-    has left. :math:`\\hat{G}` is the Kaplan-Meier of the ends of
-    observation, one for all the units: they must be independent of the
-    events, the terminal event and the covariates. Where the ends of
-    observation differ with a covariate (one group followed for less time)
-    the weights are wrong.
+    has left. The weights do not depend on the coefficients, so with them
+    held the equation has one solution, and ``maximum`` is ``"verified"``
+    where the fit is proven to be at it. :math:`\\hat{G}` is the
+    Kaplan-Meier of the ends of observation, one for all the units: they
+    must be independent of the events, the terminal event and the
+    covariates. Where the ends of observation differ with a covariate (one
+    group followed for less time) the weights are wrong, which
+    ``"verified"`` does not rule out.
 
     **Covariance.** The sandwich, each unit one term, with the term for
     the estimated :math:`\\hat{G}` in the weights. It assumes nothing of how a
@@ -1026,7 +1033,7 @@ class GhoshLin(FitterRepr):
         model.center = fit.center
         model.x = h.grid[(fit.times / 2).astype(int)]
         model.mcf0 = fit.baseline
-        model.maximum = fit.maximum
+        model.maximum, model.maximum_gap = fit.maximum, fit.maximum_gap
         model.n_units = h.n_units
         model.n_events = int(h.event_at.size)
         model.n_terminal = int(ended.sum())

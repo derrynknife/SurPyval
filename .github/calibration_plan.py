@@ -471,11 +471,13 @@ _NAMED: tuple[Group, ...] = (
     Group("copula", (_c("test_coverage_copula.py"),)),
     # The MCF's tests and intervals with few items: about 30 and 15
     # minutes on four local cores (25 Dec 2026), most of it the
-    # permutation test of 30 items against 60.
+    # permutation test of 30 items against 60; and the tests of two MCFs
+    # with a terminal event, 7 minutes.
     Group(
         "mcf-few-items",
         (
             _c("test_coverage_mcf_diff.py"),
+            _c("test_coverage_terminal_mcf_diff.py"),
             _c("test_coverage_mcf_few_items.py"),
         ),
         job_timeout=100,
