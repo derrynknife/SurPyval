@@ -300,6 +300,23 @@ WIDEST_U = 9.0
 #: may count.
 POINTS = 2**14
 LEAST_SHARE = 0.25
+#: The most the log density is taken to rise across a cell.
+STEEPEST = 6.0
+
+
+def _log_tilted(g: npt.NDArray) -> npt.NDArray:
+    """The log of the integral of ``exp(g t)`` over ``t`` from -1/2 to
+    1/2."""
+    half = np.maximum(np.abs(g) / 2.0, 1e-8)
+    return np.log(np.sinh(half) / half)
+
+
+def _tilted(q: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
+    """The ``q`` quantiles of the density ``exp(g t)`` on ``t`` from -1/2 to
+    1/2."""
+    size = np.where(np.abs(g) < 1e-6, 1e-6, g)
+    out = np.log1p(q * np.expm1(size)) / size - 0.5
+    return np.clip(out, -0.5, 0.5)
 
 
 class NotSettled(ValueError):
@@ -495,31 +512,47 @@ class Lattice:
         weights, two standard normals (N, 2), the share that counts)``.
 
         They are spread evenly (a Sobol sequence) over the lattice's cells
-        by their mass and inside each cell, and each is weighted by its own
-        exact density over its cell's, so a point is not tied to the
-        lattice."""
+        by their mass, and inside each cell as the density slopes across it,
+        and each is weighted by its own exact density over the one it was
+        spread by, so a point is not tied to the lattice."""
         from scipy.stats import qmc
 
         axes, w = self._shifted
+        with np.errstate(divide="ignore"):
+            log_mass = np.log(w)
+        # how much the log density rises across a cell, along each axis
+        slopes = []
+        for k in range(4):
+            if w.shape[k] < 2:
+                slopes.append(np.zeros(w.shape))
+                continue
+            with np.errstate(invalid="ignore"):
+                rise = np.gradient(log_mass, axis=k)
+            rise = np.where(np.isfinite(rise), rise, 0.0)
+            slopes.append(np.clip(rise, -STEEPEST, STEEPEST))
+            log_mass = log_mass + _log_tilted(slopes[-1])
+        log_mass = (log_mass - logsumexp(log_mass)).ravel()
         # (a fixed seed: the same data and priors give the same numbers)
         sobol = qmc.Sobol(7, scramble=True, seed=20251225)
         q = sobol.random(POINTS)
-        cdf = np.cumsum(w.ravel())
+        cdf = np.cumsum(np.exp(log_mass))
         cell = np.minimum(
             np.searchsorted(cdf, q[:, 0] * cdf[-1], side="right"),
             w.size - 1,
         )
         index = np.unravel_index(cell, w.shape)
         at = np.empty((POINTS, 4))
-        log_width = 0.0
+        log_spread = log_mass[cell]
         for k in range(4):
             if self.held[k] is not None:
                 at[:, k] = self.held[k]
                 continue
             h = (self.ranges[k][1] - self.ranges[k][0]) / self.cells[k]
-            at[:, k] = axes[k][index[k]] + (q[:, k + 1] - 0.5) * h
-            log_width += np.log(h)
-        log_w = self.log_density(*at.T) + log_width - np.log(w.ravel()[cell])
+            g = slopes[k].ravel()[cell]
+            inside = _tilted(q[:, k + 1], g)
+            at[:, k] = axes[k][index[k]] + inside * h
+            log_spread = log_spread + g * inside - _log_tilted(g) - np.log(h)
+        log_w = self.log_density(*at.T) - log_spread
         log_w = np.where(np.isnan(log_w), -np.inf, log_w)
         log_w = log_w - logsumexp(log_w)
         share = float(np.exp(-logsumexp(2.0 * log_w)) / POINTS)
