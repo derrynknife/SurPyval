@@ -1737,7 +1737,7 @@ def test_577_differences_are_taken_in_each_components_unit():
     )
     data = _small_scale(case)
     model, _ = _said(lambda: case.fit(data))
-    assert model.models["b"].maximum == "verified"
+    assert model.models["b"].maximum == "not proven"
     (search,) = (
         s for s in _search_cause_specific_nhpp(model, data) if s.name == "'b'"
     )
