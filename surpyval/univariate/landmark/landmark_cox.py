@@ -39,7 +39,11 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    MEANING,
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 from ._data import Lives, check_landmarks, stack
 
@@ -82,9 +86,17 @@ def _refuse_unknown(unknown: dict, qualname: str, weights: str = "w") -> None:
     if weights in unknown:
         raise refuse_unsupported_weights(LandmarkCox, qualname, weights)
     if unknown:
+        letters = [k for k in unknown if k in MEANING]
         raise TypeError(
-            "{}() got unexpected keyword argument(s) {}.".format(
-                qualname, sorted(unknown)
+            "{}() got unexpected keyword argument(s) {}.{}".format(
+                qualname,
+                sorted(unknown),
+                (
+                    " The data's letters go in life: SurpyvalData(x, c, "
+                    f"{letters[0]}=...)."
+                    if letters
+                    else ""
+                ),
             )
         )
 
@@ -348,6 +360,7 @@ class LandmarkCox(SerialisableMixin):
         )
 
     @classmethod
+    @refuses_other_letters()
     def fit_from_df(
         cls,
         df: Any,

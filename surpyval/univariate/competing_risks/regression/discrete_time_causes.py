@@ -86,7 +86,11 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+    who_takes,
+)
 
 from ._discrete_time_engine import Design, Fit, Path, remembered
 
@@ -671,6 +675,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         H, _ = self._path_values(self._curve, at, j, rows)
         return shaped(np.where(np.isnan(k), np.nan, np.exp(-H)))
 
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: Any,
@@ -1458,9 +1463,9 @@ def _refuse_forms(x: Any, c: Any, tr: Any) -> None:
         raise ValueError(
             "Right truncation (a finite tr) is not taken: the likelihood "
             "of a life seen only if it failed by tr divides by F(tr), which "
-            "is not a product of trials, one per count, and no "
-            "competing-risks regression here takes it. Fit the units seen "
-            "whether or not they failed (their tr infinite)."
+            "is not a product of trials, one per count. Fit the units seen "
+            "whether or not they failed (their tr infinite). "
+            + who_takes("tr", "causes-regression")
         )
 
 
@@ -1677,6 +1682,11 @@ class DiscreteTimeCompetingRisks_:
             "covariates on the hazard of each cause per count"
         )
 
+    _data_kind = "causes-regression"
+    #: ``w`` is an argument of the fits only to be refused
+    _refuses_weights = True
+
+    @refuses_other_letters()
     @dataframe_covariates
     @_refuses_changing_covariates
     @accepts_surpyval_data
@@ -1796,6 +1806,7 @@ class DiscreteTimeCompetingRisks_:
             names,
         )
 
+    @refuses_other_letters()
     def fit_from_df(
         self,
         df: Any,

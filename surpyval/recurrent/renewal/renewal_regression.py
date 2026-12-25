@@ -952,6 +952,21 @@ class RenewalRegressionModel(RenewalModel):
         assert states.intensity_ratio is not None
         return self._ratio_sampler(states.intensity_ratio, states)
 
+    def _units_covariates(self, age: ArrayLike | None) -> np.ndarray:
+        if age is not None:
+            raise ValueError(
+                "The bounds on the next failure are of the fitted data's "
+                "items, whose covariates are known: leave age out. For a "
+                "unit of another age next_failure_sf(x, states=model.states("
+                "age, Z=...)) gives the estimate, without a bound."
+            )
+        return self._items_covariates()
+
+    def _units_after(self, histories: tuple, covariates: Any) -> UnitStates:
+        states = super()._units_after(histories, covariates)
+        ratios = self._ratios(covariates, states.now.size)
+        return replace(states, intensity_ratio=ratios)
+
     def _states(self, age: ArrayLike | None = None, Z: Any = None) -> Any:
         states = super()._states(age)
         if age is None:

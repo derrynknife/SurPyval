@@ -1061,6 +1061,14 @@ def failures_came(rows: Rows, logs: bool) -> str:
     return ""
 
 
+#: The other families that can gather their failures at any time, with a
+#: hazard past it, and one backwards in time before it, that grow without end
+#: as they do. So a time that explains every row (:func:`settled`) leaves them
+#: with no maximum as well. Nothing else is proven here of their truncated
+#: data, which are fitted, and the search says what it finds.
+_GATHER = ("BirnbaumSaunders_", "InverseGaussian_", "Gamma_", "Beta_")
+
+
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     """Whether truncated ``data`` prove that the likelihood of ``dist``, of a
     location-scale family or a discrete one made of it, has no maximum: why,
@@ -1068,7 +1076,8 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     one (``_maximum_exists.Answer``). ``None`` where they do not, for any
     other distribution, and for data without windows. The data must lie
     inside the support. (Of any other distribution, only units all looked at
-    once, at one age, are read: :func:`_why_level`.)
+    once, at one age, are read (:func:`_why_level`), and of ``_GATHER`` one
+    time that explains every row.)
 
     Every reason but the last holds row by row, by comparisons of the ages
     alone; that one, :func:`failures_came`, compares two means of them.
@@ -1082,6 +1091,9 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
         return Answer(refusal=refusal)
     behind = _law_behind(dist)
     if not behind:
+        if type(dist).__name__ in _GATHER and settled(rows) is False:
+            spread = spread_of_any_share(dist)
+            return Answer(refusal=_one_time_explains(dist, rows, spread))
         return None
     refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
@@ -1107,14 +1119,8 @@ def _why_none(dist: Any, behind: str, rows: Rows, hr: float) -> str | None:
             "inside their windows",
             wrong="has no single best answer",
         )
-    latest, earliest = _shared_age(rows)
     if settled(rows) is False:
-        when = range_in_words(
-            latest, earliest, "value" if dist.discrete else "time"
-        )
-        if latest == earliest or (dist.discrete and earliest == latest + 1):
-            when = f"{earliest:g}"
-        return one_time_refusal(name, when, spread)
+        return _one_time_explains(dist, rows, spread)
     if behind == "GumbelLEV_" and _outgrows(rows, hr):
         return no_maximum_refusal(
             name,
@@ -1124,6 +1130,17 @@ def _why_none(dist: Any, behind: str, rows: Rows, hr: float) -> str | None:
             f"{spread} with `fixed={{'{spread}': ...}}`",
         )
     return None
+
+
+def _one_time_explains(dist: Any, rows: Rows, spread: str) -> str:
+    """The refusal of ``rows`` that one time explains (:func:`settled`)."""
+    latest, earliest = _shared_age(rows)
+    when = range_in_words(
+        latest, earliest, "value" if dist.discrete else "time"
+    )
+    if latest == earliest or (dist.discrete and earliest == latest + 1):
+        when = f"{earliest:g}"
+    return one_time_refusal(dist.name, when, spread)
 
 
 def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
@@ -1182,10 +1199,10 @@ def windows_decide(
       inflation. (A dropped row adds at most 0 to the log-likelihood.)
     - units all looked at once, at one age, are for every family that they
       leave without a single best answer (:func:`_why_level`);
-    - those of a Gamma and a Beta are where they settle a maximum, and a
-      Gompertz's where no single age explains them all and some unit without
-      an upper window limit had failed by an age, and was running at an
-      earlier one after its entry.
+    - those of ``_GATHER`` are, and refused where one age explains them all;
+    - a Gompertz's are where no single age explains them all and some unit
+      without an upper window limit had failed by an age, and was running at
+      an earlier one after its entry.
 
     Everything else is left to the checks of data without windows: ``False``.
     """
@@ -1208,8 +1225,8 @@ def windows_decide(
         return False
     if _why_level(dist, rows) is not None:
         return True
-    if name in ("Gamma_", "Beta_"):
-        return settled(rows) is True
+    if name in _GATHER:
+        return True
     if name == "Gompertz_":
         latest, earliest = _shared_age(rows)
         after = np.isinf(rows.tr) & (rows.start > rows.tl)

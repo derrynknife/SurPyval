@@ -116,3 +116,55 @@ def test_an_event_type_with_a_maximum_keeps_its_bounds():
         found, told(lambda: alone.cif_cb([5.0], [[1.0]]))[0], rtol=1e-6
     )
     assert not any("no finite maximum" in s for s in said)
+
+
+def _said_to_have_none(model):
+    model.maximum = "no finite maximum"
+    return model
+
+
+@pytest.mark.parametrize("fitter", [sp.WeibullPH, sp.CoxPH])
+def test_adjusted_curves_ask_the_fit_they_are_made_from(fitter):
+    rng = np.random.default_rng(1)
+    Z = rng.binomial(1, 0.5, (80, 2)).astype(float)
+    x = 10 * rng.weibull(2.0, 80) * np.exp(-0.3 * Z[:, 0])
+    model = fitter.fit(x, Z)
+    adjusted = sp.direct_adjustment(model, group=0)
+    level = adjusted.levels[0], adjusted.levels[1]
+    before = adjusted.sf_diff(5.0, *level), adjusted.rmst_diff(5.0, *level)
+    assert np.isfinite([before[0]["lower"], before[1]["lower"]]).all()
+    _said_to_have_none(model)
+    for name, given, estimates in (
+        ("cb", (5.0, level[0]), ()),
+        ("sf_diff", (5.0, *level), ("difference", "sf_a", "sf_b")),
+        ("rmst", (5.0, level[0]), ("rmst",)),
+        ("rmst_diff", (5.0, *level), ("difference", "ratio", "rmst_a")),
+    ):
+        with pytest.warns(UserWarning, match="no finite maximum") as caught:
+            out = getattr(adjusted, name)(*given)
+        assert len(caught) == 1
+        if name == "cb":
+            assert np.isnan(out).all()
+            continue
+        assert np.isnan([out["se"], out["lower"], out["upper"]]).all()
+        assert np.isfinite([out[k] for k in estimates]).all()
+
+
+def test_a_difference_of_restricted_means_takes_no_error_from_such_a_fit():
+    a = _said_to_have_none(sp.Weibull.fit([2, 3, 4, 5, 6, 7]))
+    b = sp.Weibull.fit([1, 2, 2, 3, 4, 5])
+    with pytest.warns(UserWarning, match="rmst_cb with method='lr'"):
+        out = sp.rmst_diff(a, b)
+    assert np.isfinite(out["difference"])
+    assert np.isnan([out[k] for k in ("lower", "upper", "p_value")]).all()
+
+
+def test_a_life_at_a_usage_asks_its_fit():
+    rng = np.random.default_rng(1)
+    rate = rng.choice([0.02, 0.1, 0.5], 100)
+    hours = 2000 * rng.weibull(2.0, 100) / (1 + 10 * rate)
+    model = _said_to_have_none(sp.WeibullEquivalence.fit(hours, rate * hours))
+    with pytest.warns(UserWarning, match="no finite maximum"):
+        out = model.at_usage(0.1).rmst(500)
+    assert np.isfinite(out["rmst"])
+    assert np.isnan([out["lower"], out["upper"]]).all()

@@ -235,9 +235,9 @@ def test_ages_together_with_a_large_shape_share_their_pieces(
     rows = []
     fails = joint_model.log_each_cause_fails_between
 
-    def counted(thetas, path, params, arrays, lo, hi, centre):
+    def counted(thetas, path, params, arrays, lo, hi, *rest):
         rows.append(len(lo))
-        return fails(thetas, path, params, arrays, lo, hi, centre)
+        return fails(thetas, path, params, arrays, lo, hi, *rest)
 
     monkeypatch.setattr(joint_model, "log_each_cause_fails_between", counted)
     prediction = moved.predict()

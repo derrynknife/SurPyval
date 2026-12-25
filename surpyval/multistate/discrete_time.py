@@ -102,7 +102,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 _CLOCKS = ("forward", "reset")
 # The chance of having been in a state on a count nothing is known of its
@@ -117,7 +117,8 @@ _PANEL = (
     "seen only at some counts (a panel), the moves between two of them "
     "are not known and its likelihood does not hold. "
     "surpyval.PanelMultiState (PanelMultiStateRegression with "
-    "covariates) fits states seen at visits, in continuous time."
+    "covariates) fits states seen at visits, in continuous time, and "
+    + who_takes("range", "states-regression")
 )
 
 

@@ -116,7 +116,11 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+    who_takes,
+)
 
 __all__ = ["JointFrailty", "JointFrailtyModel"]
 
@@ -1119,11 +1123,22 @@ def _rows_of(arg: str, values: Any, n: int) -> npt.NDArray:
     return out
 
 
+def _pairs_refused() -> ValueError:
+    return ValueError(
+        "'x' holds pairs [left, right], events counted in an interval "
+        "(c = 2), which the joint frailty model does not take: give the "
+        "exact event times. " + who_takes("inspected", "recurrent-regression")
+    )
+
+
 def _checked_rows(
     x: Any, i: Any, c: Any, terminal: Any
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """``x``, ``i`` and ``c`` as arrays, checked."""
-    x = numeric_array(x, "x").reshape(-1)
+    x = numeric_array(x, "x")
+    if x.ndim == 2 and x.shape[1] == 2:
+        raise _pairs_refused()
+    x = x.reshape(-1)
     n = x.size
     if n == 0:
         raise ValueError(
@@ -1168,7 +1183,8 @@ def _checked_rows(
             "'c' must be 0 (a recurrent event) or 1 (the end of a unit's "
             f"observation); rows {np.flatnonzero(bad).tolist()} are not. "
             "Left- and interval-censored counts are not modelled by the "
-            "joint frailty model: give the exact event times."
+            "joint frailty model: give the exact event times. "
+            + who_takes("inspected", "recurrent-regression")
         )
     c = c.astype(int)
     if not np.all(np.isfinite(x)) or np.any(x <= 0):
@@ -2241,6 +2257,7 @@ class JointFrailty(FitterRepr):
         return out, -float(res.fun), bool(passed)
 
     @_summarising_not_found
+    @refuses_other_letters()
     def fit_from_df(
         self,
         df: Any,
@@ -2304,6 +2321,8 @@ class JointFrailty(FitterRepr):
         from surpyval.utils.dataframe import require_frame
 
         df = require_frame(df)
+        if isinstance(x_col, (list, tuple)):
+            raise _pairs_refused()  # (the ends of ranges, xl_col and xr_col)
         if (terminal_col is None) == (a_col is None):
             raise TypeError(
                 "Give terminal_col (1 on the row c = 1 that closes a "

@@ -66,6 +66,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import refuses_other_letters
 from surpyval.utils.weights import as_weighted, few_effective_said_later
 
 from .._aliasing import (
@@ -1232,6 +1233,7 @@ class DistributionalFitter(
             warn_unverified("The penalised fit", reason)
         return model
 
+    @refuses_other_letters()
     def fit_from_df(
         self,
         df: Any,
@@ -1332,6 +1334,8 @@ class DistributionalFitter(
     #: What ``fit_bayes`` hands to ``fit`` beside the data and ``fixed``.
     _bayes_fit_options = ("covariates", "links")
 
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -1468,6 +1472,7 @@ class DistributionalFitter(
             **options,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

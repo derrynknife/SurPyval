@@ -29,8 +29,10 @@ WITHOUT = {
     "AMPMProjection": _NO_LIKELIHOOD,
     "BuckleyJamesModel": _NO_LIKELIHOOD,
     "QuantileRegressionModel": _NO_LIKELIHOOD,
+    "PseudoRegressionResult": _NO_LIKELIHOOD,
     "RankAFTModel": _NO_LIKELIHOOD,
     "RelativeSurvival": _NO_LIKELIHOOD,
+    "DynamicPrediction": "asks its JointModel, which has it",
     "DegradationModel": "bounds lives fitted to each path's failure time",
     "DestructiveDegradationModel": "refuses, in its own words",
     "MixtureCureModel": "refuses, in its own words",
@@ -39,6 +41,10 @@ WITHOUT = {
     "LittlewoodVerrallModel": "never says it has no finite maximum",
     "DiscreteGrowthModel": "never says it has no finite maximum",
 }
+
+
+#: The methods that give an estimate and its Wald interval.
+INTERVALS = {"rmst", "rmst_diff", "rmtl", "sf_diff"}
 
 
 PACKAGES = [
@@ -67,12 +73,22 @@ def _wald_methods():
     found = {}
     for cls in _classes():
         for name, method in vars(cls).items():
-            if not re.search(r"^(?!_)(\w*_)?cb(_|$)", name):
+            if not re.search(r"^(?!_)(\w*_)?cb(_|$)", name) and (
+                name not in INTERVALS
+            ):
                 continue
             if not inspect.isfunction(method):
                 continue
-            kind = inspect.signature(method).parameters.get("method")
-            if kind is not None and "wald" in (method.__doc__ or "").lower():
+            asks = inspect.signature(method).parameters
+            if "alpha_ci" not in asks:  # (another's bound, by its name)
+                continue
+            kind = asks.get("method")
+            told = "wald" in (method.__doc__ or "").lower()
+            if (
+                told
+                or name in INTERVALS
+                or (kind is not None and kind.default == "wald")
+            ):
                 found[f"{cls.__name__}.{name}"] = (cls, method)
     return found
 
@@ -115,6 +131,22 @@ STAYS = {
 }
 
 
+def _mark_a_part(model):
+    """Say it of the first part alone of a model fitted in parts (a cause,
+    an event type), whose ``maximum`` is the worst of its parts'."""
+    parts = getattr(model, "models", None)
+    if not isinstance(parts, dict) or not parts:
+        return False
+    model.models = dict(parts)
+    first = next(iter(parts))
+    model.models[first] = copy.copy(parts[first])
+    try:
+        model.models[first].maximum = "no finite maximum"
+    except AttributeError:
+        return False
+    return model.maximum == "no finite maximum"
+
+
 def _asked():
     """The registry's Wald bounds, a case and a bound each."""
     for case in CASES:
@@ -135,7 +167,8 @@ def test_a_registered_fit_said_to_have_none_gives_no_wald_bound(case, spec):
     try:
         model.maximum = "no finite maximum"
     except AttributeError:
-        pytest.skip("its parts have the maximum (their own tests)")
+        if not _mark_a_part(model):
+            pytest.skip("its parts are not to be reached by name")
     if case.name in STAYS or type(model).__name__ in WITHOUT:
         return
     fname, event = _functions(case, spec)[0]
@@ -154,3 +187,39 @@ def test_a_registered_fit_said_to_have_none_gives_no_wald_bound(case, spec):
     assert any(
         re.search("no finite maximum|nan is returned", s) for s in said
     ), said
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(case, id=case.name)
+        for case in CASES
+        if any("rmst" in s.name for s in case.bounds)
+    ],
+)
+def test_nor_has_its_restricted_mean_an_interval(case):
+    """``rmst`` at one horizon: the estimate as ever, and what comes from the
+    curvature nan, with the one warning."""
+    model = copy.copy(fitted(case))
+    if getattr(model, "maximum", "not applicable") == "not applicable":
+        pytest.skip("not fitted by maximum likelihood")
+    if (
+        "alpha_ci"
+        not in inspect.signature(getattr(model, "rmst", len)).parameters
+        or "Z" in inspect.signature(model.rmst).parameters
+    ):
+        pytest.skip("no rmst of a horizon alone")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            before = model.rmst(3.0)
+        except ValueError:
+            pytest.skip("no interval on this fit")
+    model.maximum = "no finite maximum"
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        after = model.rmst(3.0)
+    assert after["rmst"] == before["rmst"] and after["tau"] == before["tau"]
+    assert np.isnan([after[k] for k in ("se", "lower", "upper")]).all()
+    said = [str(w.message) for w in caught]
+    assert sum("no finite maximum" in s for s in said) == 1, said

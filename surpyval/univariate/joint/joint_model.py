@@ -3276,7 +3276,14 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
 
             def fails(of: Model, lo: Any, hi: Any) -> Any:
                 return log_each_cause_fails_between(
-                    thetas, of.path, path_params, some, lo, hi, of.centre
+                    thetas,
+                    of.path,
+                    path_params,
+                    some,
+                    lo,
+                    hi,
+                    of.centre,
+                    of.layout.survival,
                 )
 
             if edges.shape[1] == 2:
@@ -3319,6 +3326,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                         lo,
                         hi,
                         whole.centre,
+                        whole.layout.survival,
                     )
                 )
             every = anp.concatenate(each, axis=1)
@@ -3764,6 +3772,119 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         out[forever] = self._cb_at_infinity(item, options)
         return out
 
+    @keeps_query_shape
+    @wald_needs_a_maximum
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        Z: Any = None,
+        markers: dict | None = None,
+        given: float | None = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the age by which one item has failed with
+        probability ``p``, :meth:`qf`, given its covariates, its readings so
+        far and that it was still running at age ``given``.
+
+        ``method="wald"`` (the default) and ``"lr"`` are the ages at which
+        the bound of :meth:`cb` on the item's survival is ``1 - p``; for the
+        likelihood ratio that is the earliest and latest age over the
+        parameters that the data do not reject. It takes some searches for
+        each end: minutes, where :meth:`cb` takes one.
+        ``"bootstrap"`` and ``"bca"`` are the percentile and BCa intervals
+        of the refits' own ages. An upper end is ``inf`` where the bound on
+        the survival never falls to ``1 - p``.
+
+        Parameters
+        ----------
+        p : array_like
+            The probabilities of failure; the bounds are ``nan`` at 0 and
+            1, and, with a warning, outside them.
+        Z, markers, given : optional
+            The item, as for :meth:`sf`.
+        alpha_ci, bound, method, n_boot, random_state : optional
+            As for :meth:`cb`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import ItemLifetime, SurpyvalData, WeibullJointPH
+        >>> rng = np.random.default_rng(3)
+        >>> items = []
+        >>> for k in range(60):
+        ...     start, rate = rng.normal(2.0, 0.4), rng.normal(0.02, 0.005)
+        ...     life = 100 * rng.weibull(2.0) * np.exp(-0.9 * (start - 2))
+        ...     end = min(life, 120.0)
+        ...     ages = np.arange(0.0, end, 10.0)
+        ...     y = start + rate * ages + rng.normal(0, 0.2, ages.size)
+        ...     outcome = "observed" if life < 120 else "right_censored"
+        ...     items.append(
+        ...         ItemLifetime(k, **{outcome: end},
+        ...                      markers=dict(zip(ages, y)))
+        ...     )
+        >>> model = WeibullJointPH.fit(SurpyvalData.from_items(items))
+        >>> low, high = model.quantile_cb(0.1, markers={0: 2.0}, given=40)
+        >>> bool(40 < low < model.qf(0.1, markers={0: 2.0}, given=40) < high)
+        True
+        """
+        from surpyval._function_bounds import within_one
+        from surpyval.utils.quantile_bounds import inverted_curve
+
+        method = self._bound_method("quantile_cb", method)
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        u = within_one(p)
+        two = bound == "two-sided"
+        item = (Z, markers, given)
+        if method in ("bootstrap", "bca"):
+            out = np.full(u.shape + ((2,) if two else ()), np.nan)
+            ok = np.isfinite(u)
+            if ok.any():
+                out[ok] = self._boot_bounds(
+                    lambda m: m.predict(*item).qf(u[ok]),
+                    item,
+                    alpha_ci,
+                    bound,
+                    method,
+                    n_boot,
+                    random_state,
+                )
+            return out
+        question = self._question(*item)
+        if not np.all(np.isfinite(question[0])):
+            return np.full(u.shape + ((2,) if two else ()), np.nan)
+
+        def ends(how: str, guesses: Any = None) -> npt.NDArray:
+            def sf_bound(t: float, side: str, level: float) -> float:
+                options = ("sf", None, level, side, how)
+                age = self._bounded_from(np.array([t]), item)
+                return float(np.ravel(self._cb_at(age, item, options))[0])
+
+            return inverted_curve(
+                sf_bound,
+                self.qf(u, *item),
+                u,
+                float(question[-1]),
+                self._scale(),
+                alpha_ci,
+                bound,
+                guesses,
+            )
+
+        if method == "wald":
+            return ends("wald")
+        try:
+            near = ends("wald").reshape(u.size, -1)
+        except ValueError:  # (no covariance: from the estimate itself)
+            near = None
+        return ends("lr", near)
+
     def _cb_at(
         self, x: npt.NDArray, item: tuple, options: tuple
     ) -> npt.NDArray:
@@ -3904,13 +4025,34 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         """:meth:`cb` by the bootstrap (``method`` ``"bootstrap"``, the
         percentile interval, or ``"bca"``) of the items: each refit's own
         prediction for the item."""
+        return self._boot_bounds(
+            lambda m: m._prediction(x, Z, markers, given, on, k),
+            (Z, markers, given),
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+        )
+
+    def _boot_bounds(
+        self,
+        prediction: Any,
+        item: tuple,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """The bootstrap's bounds on ``prediction(model)`` for ``item``."""
         from ._bounds import boot_cb
 
-        z = np.asarray(self._question(Z, markers, given)[0], dtype=float)
+        z = np.asarray(self._question(*item)[0], dtype=float)
         own = {int(j) for j in np.asarray(self.aliased, int)}
 
         def value(m: JointModel) -> npt.NDArray:
-            out = m._prediction(x, Z, markers, given, on, k)
+            out = prediction(m)
             # a coefficient absent from the refit (its covariate all 0 in
             # the resample) leaves it no prediction for an item off 0
             absent = {int(j) for j in np.asarray(m.aliased, int)} - own
@@ -4342,11 +4484,10 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     cause: np.nan if count is None else float(count)
                     for cause, count in zip(out.causes, counts)
                 }
-            if len(out.causes) < 2 or survival != "PH":
+            if len(out.causes) < 2:
                 raise ValueError(
                     "A joint model with failure modes ('causes') has two "
-                    "or more and the proportional hazards survival part; "
-                    f"the dict has {out.causes!r} and {survival!r}."
+                    f"or more; the dict has {out.causes!r}."
                 )
             expected = out._names()
             if expected != out.parameter_names:

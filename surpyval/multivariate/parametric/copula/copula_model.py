@@ -40,7 +40,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
-    BCA_OFFERED,
+    BCA_NOT_BUILT,
     BOUNDS,
     PARAMETRIC_NOT_BUILT,
     check_alpha_ci,
@@ -606,9 +606,7 @@ class CopulaModel(
             use = "method={!r}".format(
                 next(m for m in offered if m not in refused)
             )
-            refusals.setdefault(
-                "bca", (f"method='bca' is offered by {BCA_OFFERED}", use)
-            )
+            refusals.setdefault("bca", (BCA_NOT_BUILT, use))
             refusals.setdefault(
                 "exact",
                 ("no closed-form (exact) interval is built for it", use),

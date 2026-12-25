@@ -36,6 +36,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.validation import check_alpha_ci, check_option
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
@@ -930,6 +931,7 @@ class AdjustedCurves:
         ``1 - sf(x, level)``."""
         return 1.0 - self.sf(x, level)
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1014,6 +1016,7 @@ class AdjustedCurves:
         out = np.where(edge[:, None], value[:, None], out)
         return np.where(np.isnan(value + se)[:, None], np.nan, out)
 
+    @wald_needs_a_maximum
     def sf_diff(
         self,
         x: npt.ArrayLike,
@@ -1129,6 +1132,7 @@ class AdjustedCurves:
                 value = var = float("nan")
         return value, var, means
 
+    @wald_needs_a_maximum
     def rmst(
         self, tau: float | None, level: Any, alpha_ci: float = 0.05
     ) -> dict:
@@ -1180,6 +1184,7 @@ class AdjustedCurves:
             "tau": tau,
         }
 
+    @wald_needs_a_maximum
     def rmst_diff(
         self,
         tau: float | None,
@@ -1299,8 +1304,7 @@ class AdjustedCurves:
             else:
                 (line,) = ax.plot(t, S, color=color, label=label)
             if band and alpha_ci is not None:
-                cb = self._cb(t, g, "sf", alpha_ci, "two-sided")
-                cb[undefined[g]] = np.nan
+                cb = self.cb(t, level, "sf", alpha_ci)
                 ax.fill_between(
                     t,
                     cb[:, 0],

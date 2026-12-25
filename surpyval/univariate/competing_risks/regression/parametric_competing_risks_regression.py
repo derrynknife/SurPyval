@@ -171,6 +171,7 @@ from ..parametric._bounds import (
 )
 from ..parametric.parametric_competing_risks import check_some_cause
 from . import _interval_likelihood as joint
+from ._life_bounds import RegressionLifeBoundsMixin
 from .competing_risks_proportional_hazard import _entry_or_none
 from .fine_gray import _validated
 
@@ -318,7 +319,11 @@ def _cause_inits(init: Any, causes: list) -> dict:
 
 @names_its_missing_bounds
 class ParametricCompetingRisksRegression(
-    SummedCriteriaMixin, ParameterBoundsMixin, DiagnoseMixin, SerialisableMixin
+    RegressionLifeBoundsMixin,
+    SummedCriteriaMixin,
+    ParameterBoundsMixin,
+    DiagnoseMixin,
+    SerialisableMixin,
 ):
     """
     A parametric competing-risks regression: one parametric regression
@@ -1156,7 +1161,7 @@ class ParametricCompetingRisksRegression(
         on what ran off (``utils.wald_maximum``): as the causes' own models
         say, the one cause's for a net function and every cause's for the
         others, which are functions of them all."""
-        event, on = given["event"], given["on"]
+        event, on = given.get("event"), given.get("on", "cif")
         if event is not None and on != "cif" and event in self.models:
             return stays_in_every_part([self.models[event]], name, given)
         parts = [self.models[k] for k in self.causes]
@@ -1993,6 +1998,7 @@ class ParametricCompetingRisksRegression(
 
     @classmethod
     @takes_unit
+    @accepts_surpyval_data
     def fit_bayes(
         cls,
         x: npt.ArrayLike,

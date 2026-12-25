@@ -243,11 +243,11 @@ def test_one_unit_at_risk_at_the_first_event_estimates_nothing():
 
 def test_cox_aalen_sums_the_rows_at_risk_on_their_own():
     """Its weights hold exp(beta'Z) as well."""
-    from surpyval.univariate.regression.additive_hazards.aalen_additive import (  # noqa: E501
+    from surpyval.univariate.regression._risk_set_least_squares import (
         risk_set_sums,
     )
 
     x, tl = np.array([1.0, 2.0, 3.0, 9.0]), np.array([0.0, 0.0, 0.0, 5.0])
     values = np.array([0.1, 0.2, 0.4, 1e18])
-    sums = risk_set_sums(x, tl, values, np.array([1.0, 2.0, 3.0, 9.0]))
+    sums = risk_set_sums(x, tl, np.array([1.0, 2.0, 3.0, 9.0]))(values)
     assert_allclose(sums, [0.7, 0.6, 0.4, 1e18], rtol=1e-15)

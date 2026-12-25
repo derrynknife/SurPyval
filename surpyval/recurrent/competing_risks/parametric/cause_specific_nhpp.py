@@ -89,7 +89,7 @@ from surpyval.utils.wald_maximum import (
     wald_needs_a_maximum,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 # The parameter of each intensity model that carries its trend, and the
 # value at which the intensity is constant. Above that value the intensity
@@ -488,7 +488,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             The intensity model fitted per cause (``CrowAMSAA`` by default;
             ``HPP``, ``Duane``, ``CoxLewis`` are also valid).
         how : str, optional
-            ``"MLE"`` or ``"MSE"``; passed through to the per-cause fit.
+            ``"MLE"`` or ``"MSE"``; passed through to the per-cause fit,
+            which says what each takes (``"MSE"`` refuses right
+            truncation).
         init : array_like, optional
             Initial parameters for each per-cause optimisation.
 
@@ -504,7 +506,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         if data.x.ndim != 1:
             raise ValueError(
                 "Cause-specific intensity models require exact (1D) event "
-                "times."
+                "times, not counts in an interval (c=2). "
+                + who_takes("inspected", "recurrent-causes")
             )
         from surpyval.utils.recurrent_utils import refuse_right_truncation
 
@@ -516,7 +519,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             raise ValueError(
                 "Cause-specific intensity models support only exact (c=0) "
                 "and right-censored (c=1) rows; got censoring code(s) "
-                "{}.".format(unsupported)
+                "{}. {}".format(
+                    unsupported, who_takes("inspected", "recurrent-causes")
+                )
             )
 
         out = cls()
@@ -697,7 +702,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         dist : counting-process fitter, optional
             The intensity model fitted per cause (``CrowAMSAA`` by default).
         how : str, optional
-            ``"MLE"`` or ``"MSE"``.
+            ``"MLE"`` or ``"MSE"``, as for :meth:`fit`.
         init : array_like, optional
             Initial parameters for each per-cause optimisation.
 

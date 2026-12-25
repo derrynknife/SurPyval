@@ -104,9 +104,17 @@ def has_no_maximum(model: Any) -> bool:
     """Whether the rule acts on ``model``'s Wald bounds: its fit has no
     finite maximum, and nobody asked for them as computed."""
     return (
-        getattr(model, "maximum", None) == "no finite maximum"
+        getattr(_fit_of(model), "maximum", None) == "no finite maximum"
         and not _AS_COMPUTED.get()
     )
+
+
+def _fit_of(model: Any) -> Any:
+    """The fit whose maximum is asked for: ``model``, or the one that it was
+    made from and holds as ``model`` (a life at a usage, adjusted curves)."""
+    if hasattr(model, "maximum"):
+        return model
+    return getattr(model, "model", model)
 
 
 def wald_needs_a_maximum(method: F, default: str = "wald") -> F:
@@ -145,6 +153,7 @@ def wald_needs_a_maximum(method: F, default: str = "wald") -> F:
     """
     signature = inspect.signature(method)
     name = method.__name__
+    one_kind = "method" not in signature.parameters
 
     @functools.wraps(method)
     def bound(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -172,7 +181,7 @@ def wald_needs_a_maximum(method: F, default: str = "wald") -> F:
                     out = method(self, *args, **kwargs)
         out, lost, rows = _without(out, stays)
         if lost:
-            _warn(self, name, asked, lost, rows, own)
+            _warn(self, name, asked, lost, rows, own, one_kind)
         return out
 
     # (what ``conformance/test_wald_without_maximum.py`` looks for)
@@ -248,9 +257,18 @@ def stays_in_every_part(parts: Iterable[Any], name: str, given: dict) -> Any:
     return out
 
 
+#: What an interval's result holds that comes from the curvature
+_FROM_IT = ("se", "lower", "upper", "p_value")
+
+
 def _without(out: Any, stays: Any) -> tuple[Any, int, int]:
     """``out`` with ``nan`` in the rows that do not stay, and how many of
-    how many those are."""
+    how many those are. Of a result that has an estimate beside its interval
+    (``rmst``), what comes from the curvature alone (``_FROM_IT``)."""
+    if isinstance(out, dict) and "lower" in out and "upper" in out:
+        found = {k: _without(out[k], stays) for k in _FROM_IT if k in out}
+        kept = {k: part[0] for k, part in found.items()}
+        return {**out, **kept}, found["lower"][1], found["lower"][2]
     if isinstance(out, dict):
         parts = {k: _without(v, stays) for k, v in out.items()}
         return (
@@ -273,14 +291,33 @@ def _without(out: Any, stays: Any) -> tuple[Any, int, int]:
     return values, int((~stays).sum()), int(stays.size)
 
 
+def _ways(model: Any, name: str, asked: dict, one_kind: bool) -> str:
+    """The bounds that answer in place of the Wald one, in words. A method
+    that has the ``one_kind`` has none, but for those of its ``*_cb``."""
+    says = getattr(model, "_ways_without_wald", None)
+    if says is None:
+        return ""
+    if not one_kind:
+        return says(name, asked)
+    twin = f"{name}_cb"
+    ways = says(twin, asked) if hasattr(model, twin) else ""
+    return f"{twin} with {ways}" if ways else ""
+
+
 def _warn(
-    model: Any, name: str, asked: dict, lost: int, rows: int, own: list
+    model: Any,
+    name: str,
+    asked: dict,
+    lost: int,
+    rows: int,
+    own: list,
+    one_kind: bool,
 ) -> None:
     """The one warning of the bounds that are ``nan``. Where the model has no
     other bound to name and its ``own`` warnings say why there is none, the
     first that does is it."""
-    said = getattr(model, "_no_maximum_said", None)
-    ways = getattr(model, "_ways_without_wald", lambda *_: "")(name, asked)
+    said = getattr(_fit_of(model), "_no_maximum_said", None)
+    ways = _ways(model, name, asked, one_kind)
     says = [w for w in own if "nan is returned" in str(w.message)]
     if says and not ways and said is None:
         warnings.warn(

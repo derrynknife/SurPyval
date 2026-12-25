@@ -120,7 +120,7 @@ from surpyval.utils.wald_maximum import (
     wald_needs_a_maximum,
 )
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 _NAME = "CauseSpecificProportionalIntensity"
 
@@ -487,7 +487,8 @@ class CauseSpecificProportionalIntensity(
         if unsupported:
             raise ValueError(
                 f"{_NAME} takes exact events (c=0) and end-of-observation "
-                f"rows (c=1) only; c has the code(s) {unsupported}."
+                f"rows (c=1) only; c has the code(s) {unsupported}. "
+                + who_takes("inspected", "recurrent-causes-regression")
             )
         refuse_no_cause(data, baseline)
         windows = {
@@ -2077,6 +2078,7 @@ class CauseSpecificProportionalIntensity(
             return self.models[event].iif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "iif", Z, event, alpha_ci, bound)
 
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: ArrayLike,
@@ -2443,6 +2445,7 @@ class CauseSpecificProportionalIntensity(
         return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cb_tvc(
         self,
         x: ArrayLike,

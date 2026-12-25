@@ -50,7 +50,9 @@ class Straight:
     @staticmethod
     def of(layout: Layout) -> bool:
         """Whether ``layout`` is of a model that has such a limit: the
-        accelerated one, of one cause of failure."""
+        accelerated one, of one cause of failure. (With several causes each
+        shape may run to 0 while the others stay, which these coordinates
+        do not cover: such a fit is not looked at for the limit.)"""
         return layout.survival == "AFT" and layout.n_causes == 1
 
     @property

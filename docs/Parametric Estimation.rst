@@ -1191,6 +1191,17 @@ worth knowing what they are, because they explain the warnings you may see.
      every row is left or right censored the chance of failure must rise
      with age about it.
 
+   A unit whose time is kept in several rows (start-stop rows: ``x`` the stop
+   and ``tl`` the start) is truncated in name only: the chance of lasting to a
+   start cancels that of the row still running there. Where every start above
+   0 meets such a row, and there is no ``tr``, an MLE fit is judged as that of
+   the untruncated data it is, by the tests above. The model keeps the rows as
+   given: its AIC, BIC, likelihood-ratio and Wald bounds are those of the units
+   in one row each, while the bootstrap draws rows and the goodness-of-fit tests
+   take each row from its entry. (Weighted rows are not joined; nor are those of
+   a Normal, Logistic, Gumbel or GumbelLEV with a start at 0, which is late for
+   them: leave the first ``tl`` of each unit at ``-np.inf``.)
+
    With truncation, an MLE fit of the first seven families above (Weibull to
    GumbelLEV) and the DiscreteWeibull, and of a ``Discretize`` of them, reads
    the rows and their windows. There is a maximum where four things hold: some
@@ -1241,10 +1252,11 @@ worth knowing what they are, because they explain the warnings you may see.
    failure population or zero inflation the count below is passed over where
    the rows that neither can explain have the four properties: all but the
    units still running without a right truncation, and all but the zeros and
-   the units found failed without a left one. A Gamma and a Beta are fitted
-   where the four hold, and a Gompertz where the last does and some unit
-   without a right truncation, running after its entry, is known to have failed
-   by a later time.
+   the units found failed without a left one. A Gamma, Beta, BirnbaumSaunders
+   and InverseGaussian are refused where a single time explains every row, or
+   the units were all looked at once as above, and fitted otherwise. A Gompertz
+   is fitted where no single time does and some unit without a right truncation,
+   running after its entry, is known to have failed by a later time.
 
    Every other fit (another family, two options at once, an option or truncated
    data not named above, or MPS, MSE and MOM) needs at least as many distinct
@@ -1409,6 +1421,9 @@ proof is as sharp for a billion units as for ten.
    * - ``FineGray``, with strata, late entry and weights, and
        ``CoxPH.fit_case_cohort`` with any of its methods
      - Any that they take
+   * - ``GhoshLin``, with the weights of the units that had the terminal
+       event held as estimated
+     - Any that it takes
    * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
      - Any that they take
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and

@@ -1473,6 +1473,7 @@ class ServicedLife:
         self.model._warn_beyond(self._plan, tau)
         return self.model._mean(self._plan, tau)
 
+    @wald_needs_a_maximum
     def rmst(self, tau: float, alpha_ci: float = 0.05) -> dict:
         """
         The mean life up to the age ``tau`` with its Wald interval, by the

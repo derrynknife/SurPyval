@@ -149,6 +149,7 @@ from .._prediction import (
     unique_rows,
 )
 from .._ran_off import at_its_limit
+from .._resampled_curves import ResampledCurvesMixin
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
 from ..kinds import PROPORTIONAL_ODDS
 from ..life_at import (
@@ -547,6 +548,7 @@ def _baseline_at_origin(
 
 @names_its_missing_bounds
 class ProportionalOddsModel(
+    ResampledCurvesMixin,
     ParameterBoundsMixin,
     PenalisedModelMixin,
     AtCovariatesMixin,
@@ -1101,7 +1103,9 @@ class ProportionalOddsModel(
         run off (``utils.wald_maximum``; ``regression._ran_off`` has the
         argument)."""
         names = list(self.parameter_names)
-        if not self._ran_off or given["name"] not in names:
+        if name != "param_cb" or not self._ran_off:
+            return False
+        if given["name"] not in names:
             return False
         if names.index(given["name"]) in self._ran_off:
             return False
@@ -1280,6 +1284,40 @@ class ProportionalOddsModel(
             self.covariance()
         elif method != "lr":
             self._case_bootstrap().check(n_boot, random_state)
+
+    # The hooks of the curves' bounds (_resampled_curves.py)
+    _CURVE_ALTERNATIVE = "WeibullPO.fit(x, Z), whose bounds need no refits"
+    _CURVE_NO_WALD = (
+        "the covariance of the baseline, one parameter for each event time, "
+        "is not kept with the coefficients'",
+        "method='bootstrap'",
+    )
+    _CURVE_NO_LR = (
+        "a search over the baseline, one parameter for each event time, is "
+        "not built",
+        "method='bootstrap'",
+    )
+
+    def _curve_method(self, name: str, method: Any) -> str:
+        self._refuse_if_penalised()
+        return super()._curve_method(name, method)
+
+    def _curve_refits(self) -> Any:
+        return self._case_bootstrap()
+
+    def _curve_steps(self, row: npt.NDArray) -> npt.NDArray:
+        return np.asarray(self.x, dtype=float)
+
+    def _curve_known(self, x: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
+        """:meth:`sf`, ``nan`` at a time with no unit of the data at
+        risk."""
+        data = self._fit_data
+        assert data is not None
+        out = np.array(self.sf(x, rows), dtype=float)
+        out[x > np.max(data["x"])] = np.nan
+        if data["tl"] is not None:
+            out[x < np.min(data["tl"])] = np.nan
+        return out
 
     def _case_bootstrap(self) -> Any:
         """The case bootstrap's refits, kept while the coefficients are as

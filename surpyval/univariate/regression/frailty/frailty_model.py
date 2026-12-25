@@ -87,6 +87,7 @@ from ..regression_data import (
     serialise_covariate_meta,
 )
 from . import _frailty_bounds
+from ._curve_bounds import CurveBoundsMixin
 from ._entry_interval import ENTRY_SELECTS
 from .families import (
     LAPLACE_FAMILIES,
@@ -168,8 +169,8 @@ class _SharedFrailty(
         the argument): the coefficients that did not, the frailty's
         ``theta`` and the baseline's parameters, where every failure has a 0
         in the columns of those that did."""
-        asked = given["name"]
-        if not self._ran_off or asked in self._ran_off:
+        asked = given.get("name")
+        if name != "param_cb" or not self._ran_off or asked in self._ran_off:
             return False
         names = list(self.parameter_names)
         data = getattr(self, "_fit_data", None)
@@ -892,7 +893,7 @@ class _SharedFrailty(
 
 
 @names_its_missing_bounds
-class FrailtyModel(_SharedFrailty):
+class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
     """A fitted shared-frailty proportional-hazards model.
 
     See :class:`FrailtyFitter` for how one is produced. Prediction methods

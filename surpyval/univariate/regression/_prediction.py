@@ -985,6 +985,7 @@ class RestrictedMeanMixin:
         out = np.where(np.isnan(value)[:, None], np.nan, out)
         return out if bound == "two-sided" else out[:, 0]
 
+    @wald_needs_a_maximum
     def rmst(
         self,
         tau: float | None,
@@ -2423,6 +2424,7 @@ class RestrictedMeanMixin:
             stacklevel=caller_stacklevel(),
         )
 
+    @wald_needs_a_maximum
     def rmst_diff(
         self,
         tau: float | None,

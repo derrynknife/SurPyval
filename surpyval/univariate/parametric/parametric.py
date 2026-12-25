@@ -5750,6 +5750,7 @@ class Parametric(
             out[i] = onp.ravel(found)
         return value, sd, out
 
+    @wald_needs_a_maximum
     def rmst(self, tau: float | None = None, alpha_ci: float = 0.05) -> dict:
         r"""
         Restricted mean survival time up to ``tau`` with inference: the
