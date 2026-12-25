@@ -29,6 +29,7 @@ from ._stable import (
     power_at_zero,
     softplus,
 )
+from .generalized_gamma import _LogGamma, warn_if_below_log_gamma
 
 #: Past this |v| = |z + ln(s1 / s2)| the beta variable (or its complement)
 #: is below e^-700, where it underflows; the tails are then the first
@@ -139,9 +140,19 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         self.supports_mpp = False
 
     def _offset_limit_family(self) -> Any:
-        from surpyval.univariate.parametric import Normal
+        """The log-gamma law of the times themselves, what the
+        GeneralizedGamma tends to as its offset runs to -inf, and so this
+        family as P falls to 0 with it. (The limit with P held is the law of
+        the log of a GeneralizedF, which contains it: an offset fit above
+        the one can still be below the other.)"""
+        return _LogGamma
 
-        return Normal
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """Warn when an offset fit is a local maximum, and the likelihood
+        is higher as the offset runs to -inf (``_offset_limit_family``)."""
+        return warn_if_below_log_gamma(self, surv_data, results)
 
     def _check_method(
         self,
@@ -181,6 +192,14 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
                 "as P falls to 0 the generalised F approaches the "
                 "generalised gamma with the same mu, sigma and Q: fit "
                 "surpyval.GeneralizedGamma instead"
+            )
+        if offset:
+            return (
+                "the data do not support an offset: as gamma runs to -inf "
+                f"the {self.name} approaches a log-gamma distribution of the "
+                "times themselves, which fits these data at least as well as "
+                f"any {self.name} the search reached: "
+                f"{_LogGamma.offset_advice}"
             )
         return super()._runaway_advice(runaway, values, offset)
 
