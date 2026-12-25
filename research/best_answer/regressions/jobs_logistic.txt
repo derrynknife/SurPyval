@@ -1,0 +1,6 @@
+plane 101 300 0
+plane 102 300 0
+plane 103 200 0.2
+limits 111 30 0
+limits 112 30 0
+limits 113 60 0.2

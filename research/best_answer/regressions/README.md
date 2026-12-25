@@ -433,6 +433,8 @@ A random test can show an error. It proves nothing.
   at many points, its steps, and the count of stationary points.
 - Part 2: `ranges.py`, `test_ranges.py`, `jobs_ranges.txt`, `test_ranges_b.py` and
   `example_ranges.py`, in the same order.
+- Part 3: `logistic.py`, `test_logistic.py`, `jobs_logistic.txt` and
+  `example_logistic.py`. They need python-flint.
 - Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt` and `tally.py`.
 
 ### Using it
@@ -645,11 +647,12 @@ have hidden or faked one:
   missed. With that right, all tests of all parts were run again from the start.
 - The ceiling failed where a row's part in it was 1e-105.
 
-## Part 3: LogisticPO with late entry, the argument only
+## Part 3: LogisticPO with late entry
 
 **Status:** a written argument, not yet read by anyone else, for exact failures
-and running units. No code for it here. It holds for LogLogisticAFT too, with `y`
-the log age.
+and running units. It holds for LogLogisticAFT too, with `y` the log age. The
+numbers are computed in `logistic.py`, in ball arithmetic: every bound holds with
+its rounding.
 
 **Why it differs.** The logistic's hazard `h(z) = 1/(1 + exp(-z))` goes to 1, not
 to infinity. So a unit with `x'c` running to plus infinity keeps the hazard `b`,
@@ -716,12 +719,79 @@ and a `-` unit takes away `exp(x'c) (exp(b y) - exp(b l))`. The units with the
 smallest `|x'rho|` count most. If their sum is above 0, `L` is above `B`
 somewhere and there's a maximum. If it isn't, nothing is proven.
 
-**What makes it harder than parts 1 and 2.** Each pattern is a fit in `b` and `p`
-numbers that isn't concave, so its best value has a floor but no ceiling yet.
+### A ceiling for a pattern
 
-**A quick look,** with one covariate and every unit late: on 337 samples a search
-with one group held and the rest far out found what the patterns give, to 1e-12.
-That search only went where this argument says to look, so it's weak evidence.
+Each pattern is a fit in `b` and `p` numbers that isn't concave. Still, its value can
+be capped as sharply as one likes. With `F` failures and `T` of exposure on the `+`
+side, and `z = b v + x'c0`, it is
+
+    F log b - b T
+    + sum over the 0 units: log b + log f(z(y))     if failed       concave
+                            - log(1 + exp(z(y)))    if running      concave
+                            + log(1 + exp(z(l)))    if it joined late   convex, in one number
+
+*On a box* of `(b, c0)`, a tangent plane at its middle caps the concave terms. For
+each unit that joined late, `z(l)` runs over an interval there, and the chord over
+it caps the convex term. The chord is linear in `z(l)`, so in `(b, c0)`. The sum is
+linear, and its highest value on the box is that at the middle plus the slopes times
+the half widths. What it gives away falls with the square of the box's size, so
+halving the boxes that are still too high closes in on the value.
+
+*Outside a box* (one covariate, so `c0` is one number `u`; ages from the group's
+least one):
+
+- `b` small: the value is at most `(F + f) log b`. `b` large: at most
+  `(F + f) log b - b T`, and `T > 0` because some unit has a `+`.
+- `u >= U`: at most `(F + f) log b - b (T + T0)` and `exp(-U)` for each late unit. That's the
+  pattern with these units at `+`, in closed form. A unit from new loses `u` as well.
+- `u <= -V`: with a failure in the group, below any number for a large enough `V`.
+  With running units only, at most `F log b - b T`, the pattern with these units at `-`.
+
+So `B` has a floor and a ceiling 1e-7 apart. A fit above the ceiling proves that there
+is a maximum. With one covariate that takes a median of 0.1 to 0.7 seconds a sample.
+With more covariates the boxes have more sides, and the far ends are patterns of their
+own; that isn't written.
+
+### Without covariates: settled by computing
+
+The same boxes cover the whole of `b > 0` and `c`. With no mix, `L` is at most
+`f log b + n log 2 - k b` for a `k > 0` found from the ages, which closes the far end in
+`b`. That gives (`plane()`):
+
+- *A maximum,* with a floor and a ceiling for the highest `L`, 1e-7 apart: so a fit
+  can be shown to be the best to that figure.
+- *None.* `B = f log(f/T) - f` is reached as `c` runs off at the rate `b = f/T`. Let
+
+      S(b) = sum of [exp(-b l) - (1 + d) exp(-b y)],   d = 1 failed, 0 running
+
+  Far out, `L - (f log b - b T) <= exp(-c) [S(b) + n exp(-c)]`. If `S(f/T) < 0`, that keeps `L`
+  below `B` next to the rate `f/T`; for other rates `f log b - b T` is below `B` itself; and
+  the boxes cover the rest.
+- `S(f/T) > 0` proves a maximum without any boxes, because `L` comes down to `B`.
+
+**`S(f/T) < 0` alone proves nothing.** It gave the right answer on all 494 samples
+where I compared the two, but not on this one (`example_logistic.py`): one unit joined at 1 and
+failed at 1.1; eight joined at 5 and failed at 10; three joined at 3 and ran at 8. `S`
+is -0.152, and yet the highest `L` is -7.880172, above `B` = -8.573004.
+
+### Checks
+
+`test_logistic.py` with `jobs_logistic.txt`, seeds and counts fixed before the run.
+Nothing disagreed with the searches.
+
+| | samples | a maximum | none | open |
+|---|---|---|---|---|
+| no covariate | 800 | 660 | 136 | 4 |
+
+The four are left open by a limit of 60,000 boxes. The median time was 0.14 to 0.19
+seconds.
+
+| | samples | no way out: a maximum | a point above the ceiling of `B` | none found |
+|---|---|---|---|---|
+| one covariate | 120 | 23 | 69 | 28 |
+
+A search far out never came above the ceiling. It often stopped below the floor,
+which is a value that is reached, so the patterns find what such a search misses.
 
 ## Part 4: no exact failure
 
@@ -881,8 +951,7 @@ in `jobs_seen.txt`, fixed before the run.
   ages leave a gap of only 0.005 to gather in, and `b` = 1,000 isn't far enough.
 
 ## What next
-- **A separate search for part 3,** as `test_late.py` has, and a ceiling for one
-  pattern's value.
+- **LogisticPO with two covariates or more:** the far ends of a pattern's boxes.
 - **More of "no maximum" with covariates.** For LogNormal the test with `K` has a
   form for covariates: the flat law against all sums of functions
   `max(beta v + x'kappa, 0)`, `beta >= 0`, among which are its own flat laws. It's a
