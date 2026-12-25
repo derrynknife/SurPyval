@@ -302,6 +302,45 @@ don't enclose a peak) at 0.2%.
    allows `N k log(1/k)`. So a refusal still needs the rate at `k = 0` made
    exact: the signs of section 2 with constants.
 
+## 2c. The rate at `k = 0`, with running units
+
+On failures alone a refusal comes from the ceiling of section 2. With running
+units, where `B` is the limit of the branch itself, the profile `Lam(k)` nears
+`B` as `k` falls to 0. A refusal then needs to know from which side, and how
+fast. The bounds of section 2b don't settle it: below a shape `k1` they allow
+`N k1 log(1/k1)` above `Lam(k1)`. `rate_at_zero.py` (40 digits) shows two kinds:
+
+| Data (log ages) | `Lam(k) - B` at k = 0.05, 0.01, 0.002 | |
+|---|---|---|
+| failed 0, 0.4, 0.9, 1; running 0.2, 0.5 (cut-off at the failure at 1) | -0.39, -0.134, -0.038 | about `-3 k log(1/k)` |
+| failed 0, 0.3, 0.6; running 0.2, 0.55, 0.62 (cut-off at 0.739, between rows) | -1.4e-5, then +2e-12 at 0.02, then level to rounding | `+-e^(-rho d / k)` |
+
+**The cut-off at an exact failure.** In `u = k z = rho y - a` a member's density
+is `e^(u - e^(u/k)) / Gamma(1 + k)`, a power law rounded off within about `k` of
+`u = 0`. The failure at the cut-off is best at `u = k log k`, below the rounding,
+and every other exact failure then pays about `k log(1/k)`. A unit still running
+at `u_j` gives back about `k log(1/k) F_j / S_j` (its chances under the cut-off
+law). So, to first order, `Lam(k) - B` is
+`-(N_e - n_T - sum over running units of F_j / S_j) k log(1/k)`, with `N_e`
+exact failures, `n_T` of them at the cut-off. That is -3.55 here, against about
+-3.0 measured; the terms of order `k` aren't small at these `k`. Where it is below
+0, the limit is approached from below, and a refusal is possible with a bound of
+this form that holds for every `k` up to some `k0`. Cells above `k0` cover the
+rest.
+
+**The cut-off between rows.** Then only the nearest row feels the rounding, by
+about `e^(-rho d / k)`, `d` its distance from the cut-off. If that row is a
+running unit `L` rises from the limit: there is a maximum, which is worth
+nothing (+2e-12 here, and 1e-301 in `tiny_rise.py`). If it is an exact failure
+`L` falls, but by an amount that no cell can see at moderate `k`. Only an
+analytic bound settles it.
+
+**Not done.** The bound for the first kind, with constants, valid for all `k`
+up to `k0`. A first attempt bounded the member by the cut-off law at the top
+failure plus an excess. Taken apart, the excess has no upper limit as `rho`
+falls (a running unit's term), so the two have to be bounded together: a
+two-number problem for each `k`, whose dependence on `k` is the hard part.
+
 ## 3. GeneralizedF
 
 **Its proper limits**, from the shapes `s1` and `s2`, with the spread of `y`
@@ -575,5 +614,6 @@ one: `L` is concave in `(u, v)`.
 - `windows_by_slopes.md`: section 5 on one page. `refusals.md`: drafts for the fix
   session, and how often a best answer exists.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
+- `rate_at_zero.py`: section 2c.
 - `tiny_rise.py`, `own_tr.py`, `near_normal.py`, `slope_check.py`, `check_accuracy.py`: single checks
   in high precision.
