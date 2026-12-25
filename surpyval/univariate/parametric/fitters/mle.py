@@ -1806,12 +1806,16 @@ def _prove_with_shares(
     if (
         model.offset
         or model.hr != 1
-        or info["fixed_idx"]
         or not np.all(np.isfinite(x))
+        or any(i >= model.dist.k for i in info["fixed_idx"])
     ):
+        # (with a share held at a value the others are not known to have one
+        # peak)
         return search, None, on_an_end
-    values = np.asarray(info["inv_trans"](x), dtype=float)
+    full = np.asarray(info["const"](x), dtype=float)
+    values = np.asarray(info["inv_trans"](full), dtype=float)
     k, names = model.dist.k, model.param_map
+    free = [i for i in range(len(values)) if i not in info["fixed_idx"]]
     p = float(values[names["lfp_p"]]) if model.lfp else 1.0
     f0 = float(values[names["f0"]]) if model.zi else 0.0
     options = (bool(model.lfp), bool(model.zi))
@@ -1820,7 +1824,8 @@ def _prove_with_shares(
         model.surv_data,
         (values[:k], p, f0),
         options,
-        _covariance_at(info["inv_trans"], hess_at, x, k),
+        _covariance_at(model, hess_at, x, k),
+        _held_values(model),
     )
     if proof.short_by is None and not proof.higher:
         return search, None, on_an_end
@@ -1839,7 +1844,7 @@ def _prove_with_shares(
     res = OptimizeResult(search.res)
     if proof.moved:
         with np.errstate(all="ignore"):
-            u = np.asarray(info["transform"](found), dtype=float)
+            u = np.asarray(info["transform"](found), dtype=float)[free]
         for name, end, side in (("lfp_p", 1.0, 1.0), ("f0", 0.0, -1.0)):
             i = names.get(name) if options[name == "f0"] else None
             if i is None:
@@ -1847,8 +1852,8 @@ def _prove_with_shares(
             on_an_end = tuple(j for j in on_an_end if j != i)
             if found[i] == end:
                 for far in _FAR_OUT[:-1]:
-                    u[i] = np.copysign(far, side)
-                    if info["inv_trans"](u)[i] == end:
+                    u[free.index(i)] = np.copysign(far, side)
+                    if info["inv_trans"](info["const"](u))[i] == end:
                         break
                 on_an_end += (i,)
         if not np.all(np.isfinite(u)):
@@ -1864,13 +1869,18 @@ def _prove_with_shares(
 
 
 def _covariance_at(
-    natural: Callable[[Any], Any], hess_at: dict, x: npt.NDArray, k: int
+    model: "Parametric", hess_at: dict, x: npt.NDArray, k: int
 ) -> "npt.NDArray | None":
     """The covariance of the first ``k`` parameters from the Hessian that
     the search was verified with at ``x``, where it was kept."""
+    info = model.fitting_info
     H = hess_at.get(x.tobytes())
     if H is None or not np.all(np.isfinite(H)):
         return None
+
+    def natural(u: Any) -> Any:
+        return info["inv_trans"](info["const"](u))
+
     try:
         J = np.atleast_2d(jacobian(natural)(x))
         cov = J @ np.linalg.inv(np.atleast_2d(H)) @ J.T

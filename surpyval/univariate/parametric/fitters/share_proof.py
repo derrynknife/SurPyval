@@ -194,6 +194,22 @@ def _location_back(a: float, b: float) -> "tuple[float, float]":
     return -a / b, 1.0 / b
 
 
+def _rate(rate: float) -> "tuple[float, float]":
+    return float(np.log(rate)), 1.0
+
+
+def _rate_back(a: float, b: float) -> "tuple[float]":
+    return (float(np.exp(a)),)
+
+
+def _rayleigh(sigma: float) -> "tuple[float, float]":
+    return -float(np.log(2.0 * sigma**2)), 2.0
+
+
+def _rayleigh_back(a: float, b: float) -> "tuple[float]":
+    return (float(np.exp(-0.5 * a) / np.sqrt(2.0)),)
+
+
 #: By the class of the family: its law, whether ``y`` is the log of the age,
 #: and the way from its parameters to ``z = a + b y`` and back.
 _FAMILIES: "dict[str, tuple[str, bool, Callable, Callable]]" = {
@@ -204,6 +220,9 @@ _FAMILIES: "dict[str, tuple[str, bool, Callable, Callable]]" = {
     "Logistic_": ("logistic", False, _location_scale, _location_back),
     "Gumbel_": ("smallest", False, _location_scale, _location_back),
     "GumbelLEV_": ("largest", False, _location_scale, _location_back),
+    # Weibulls with a known shape
+    "Exponential_": ("smallest", True, _rate, _rate_back),
+    "Rayleigh_": ("smallest", True, _rayleigh, _rayleigh_back),
 }
 
 
@@ -241,6 +260,9 @@ class _Rows(NamedTuple):
     n_never: _Array
     #: The weight of those certain to have failed if they could (zeros)
     sure: float
+    #: The directions in which ``(a, b)`` is free, as columns at right
+    #: angles of length 1: both, or one where a parameter is held
+    free: _Array
 
     @property
     def failed(self) -> float:
@@ -416,6 +438,15 @@ def _information(rows: _Rows, t: _Array, phi: float) -> _Array:
     return out
 
 
+def _in_free(rows: _Rows, H: _Array) -> _Array:
+    """A second derivative in ``(a, b, phi)`` in the free directions and
+    ``phi``."""
+    d = rows.free.shape[1]
+    W = np.zeros((3, d + 1))
+    W[:2, :d], W[2, d] = rows.free, 1.0
+    return W.T @ H @ W
+
+
 def _slope(rows: _Rows, t: _Array, phi: float) -> _Array:
     """The slope of the log-likelihood in ``(a, b, phi)``."""
     z = t[0] + t[1] * rows.never
@@ -438,7 +469,8 @@ class _Peak(NamedTuple):
     value: float
     #: The slope in ``phi`` where the share is 1
     lift: float
-    #: Minus the second derivative, in ``(a, b)`` with ``phi`` at its best
+    #: Minus the second derivative, in the free directions of ``(a, b)``,
+    #: with ``phi`` at its best
     H: _Array
 
 
@@ -446,15 +478,15 @@ def _peak_at(rows: _Rows, t: _Array) -> "_Peak | None":
     phi = rows.best_share(rows.log_cdf(t[None]), rows.failed)
     value = float(rows.value(t[None], phi)[0])
     at = float(phi[0])
-    H = _information(rows, t, at)
+    H = _in_free(rows, _information(rows, t, at))
     lift = 0.0
     if at == 0.0:
         lift = max(float(_slope(rows, t, at)[2]), 0.0)
     if lift == 0.0:
-        H = H - np.outer(H[:, 2], H[:, 2]) / H[2, 2]
+        H = H - np.outer(H[:, -1], H[:, -1]) / H[-1, -1]
     if not (np.isfinite(value) and np.all(np.isfinite(H))):
         return None
-    return _Peak(t, at, value, lift, H[:2, :2])
+    return _Peak(t, at, value, lift, H[:-1, :-1])
 
 
 #: The most Newton steps taken from a fit to its peak
@@ -470,12 +502,12 @@ def _climbed(rows: _Rows, t: _Array) -> "_Peak | None":
         root = inverse_root(peak.H)
         if root is None:
             return None
-        g = _slope(rows, peak.t, peak.phi)[:2]
+        g = rows.free.T @ _slope(rows, peak.t, peak.phi)[:2]
         step = root.T @ g
         if float(step @ step) < 1e-14:
             return peak
         for halved in range(30):
-            to = peak.t + 0.5**halved * (root @ step)
+            to = peak.t + 0.5**halved * (rows.free @ root @ step)
             found = _peak_at(rows, to) if to[1] > 0 else None
             if found is not None and found.value >= peak.value - 1e-13 * abs(
                 peak.value
@@ -547,7 +579,8 @@ def _concave_on(
     if wide >= 0.9 * b:
         return None
     b_most = b + wide
-    total = np.zeros((3, 3))
+    d = R.shape[1]
+    total = np.zeros((d + 1, d + 1))
 
     def units(y: _Array) -> _Array:
         return R[0][:, None] + e[:, None] * y
@@ -558,12 +591,12 @@ def _concave_on(
 
     def add(y: _Array, weight: _Array) -> None:
         u = units(y)
-        total[:2, :2] += (u * weight) @ u.T
+        total[:d, :d] += (u * weight) @ u.T
 
     if rows.exact.size:
         add(rows.exact, rows.n_exact * law.kappa(*reach(rows.exact))[0])
         count = float(np.sum(rows.n_exact))
-        total[:2, :2] += count / b_most**2 * np.outer(e, e)
+        total[:d, :d] += count / b_most**2 * np.outer(e, e)
     if rows.by.size:
         low, high = reach(rows.by)
         add(rows.by, rows.n_by * law.hazard(high) * law.excess(low))
@@ -589,7 +622,7 @@ def _concave_on(
         add(rows.high, n * np.nan_to_num(in_high))
         add(rows.low, n * np.nan_to_num(in_low))
         across = n * at_high * at_low * (rows.high - rows.low) ** 2
-        total[:2, :2] += float(np.sum(across)) * np.outer(e, e)
+        total[:d, :d] += float(np.sum(across)) * np.outer(e, e)
 
     low, high = reach(rows.never)
     least_G, most_G = law.log_G(low), law.log_G(high)
@@ -619,7 +652,7 @@ def _concave_on(
     )
     if rows.sure:
         odds_sure = float(_odds(np.float64(first)))
-        total[2, 2] += rows.sure * odds_sure * (1.0 + odds_sure)
+        total[d, d] += rows.sure * odds_sure * (1.0 + odds_sure)
     size = np.sqrt(np.diag(total))
     if not (np.all(np.isfinite(total)) and np.all(size > 0)):
         return None
@@ -632,12 +665,12 @@ def _box(rows: _Rows, peak: _Peak, R: _Array) -> "tuple[float, float] | None":
     """The size of a parallelogram around the peak on which the
     log-likelihood is concave, and the most that it is above the peak
     there."""
-    whole = _information(rows, peak.t, peak.phi)
+    whole = _in_free(rows, _information(rows, peak.t, peak.phi))
     S = inverse_root(whole)
     if S is None:
         return None
     # (the planes are taken within a thousandth of a standard error)
-    room = 5e-3 / float(np.sqrt(whole[2, 2]))
+    room = 5e-3 / float(np.sqrt(whole[-1, -1]))
     inner, outer, radius = 0.0, np.inf, 0.1
     found = None
     for _ in range(14):
@@ -655,19 +688,19 @@ def _box(rows: _Rows, peak: _Peak, R: _Array) -> "tuple[float, float] | None":
     if found is None:
         return None
     first, last = found
-    units = np.linalg.inv(R)
-    lift = np.array([0.0, 0.0, peak.lift])
+    units = np.linalg.pinv(R)
 
+    # (w: how far along the free directions from the peak, and phi)
     def inside(w: _Array) -> bool:
-        off = np.abs(units @ (w[:2] - peak.t))
-        return bool(np.all(off <= inner) and first <= w[2] <= last)
+        off = np.abs(units @ (rows.free @ w[:-1]))
+        return bool(np.all(off <= inner) and first <= w[-1] <= last)
 
-    short = ceiling(
-        lambda w: _slope(rows, w[:2], float(w[2])) - lift,
-        np.append(peak.t, peak.phi),
-        S,
-        inside,
-    )
+    def slope(w: _Array) -> _Array:
+        g = _slope(rows, peak.t + rows.free @ w[:-1], float(w[-1]))
+        return np.append(rows.free.T @ g[:2], g[2] - peak.lift)
+
+    d = rows.free.shape[1]
+    short = ceiling(slope, np.append(np.zeros(d), peak.phi), S, inside)
     return None if short is None else (inner, short)
 
 
@@ -683,14 +716,16 @@ def _around(rows: _Rows, peak: _Peak) -> "_Neighbourhood | None":
     if not values[0] > 0:
         return None
     # One standard error along each axis
-    R = axes / np.sqrt(values)
-    units = np.linalg.inv(R)
+    root = axes / np.sqrt(values)
+    R = rows.free @ root
+    units = np.linalg.pinv(R)
     if peak.lift > 0:
         short = ceiling(
-            lambda t: _slope(rows, t, 0.0)[:2],
-            peak.t,
-            R,
-            lambda t: bool(t[1] > 0),
+            lambda s: rows.free.T
+            @ _slope(rows, peak.t + rows.free @ s, 0.0)[:2],
+            np.zeros(len(values)),
+            root,
+            lambda s: bool(peak.t[1] + rows.free[1] @ s > 0),
         )
         if short is None or short > PROVEN_WITHIN:
             return None
@@ -711,51 +746,103 @@ def _around(rows: _Rows, peak: _Peak) -> "_Neighbourhood | None":
 # -- everywhere else ---------------------------------------------------------
 
 
+def _ends_around(rows: _Rows, peak: _Peak) -> "_Array | None":
+    """:func:`_corners_around` on a line of ``(a, b)``: its two ends."""
+    along = rows.free[:, 0]
+    ends = []
+    for side in (-1.0, 1.0):
+        to = side * along
+        most = -peak.t[1] / to[1] if to[1] < 0 else np.inf
+        s = min(1.0 / float(np.sqrt(peak.H[0, 0])), 0.5 * most)
+        for _ in range(60):
+            height, slope = rows.failures((peak.t + s * to)[None])
+            if height[0] < peak.value:
+                break
+            s = min(4.0 * s, 0.5 * (s + most))
+        falls = float(slope[0] @ to)
+        if not falls < 0:
+            return None
+        # Where the tangent there is as high as the peak
+        s = min(s + (float(height[0]) - peak.value) / -falls, most)
+        ends.append(peak.t + s * (1.0 + 1e-6) * to)
+    out = np.array(ends)
+    out[:, 1] = np.maximum(out[:, 1], 0.0)
+    return out if np.all(np.isfinite(out)) else None
+
+
 def _corners_around(rows: _Rows, peak: _Peak) -> "_Array | None":
     """The corners of a polygon that holds every ``(a, b)`` at which the
     units that failed are as likely as all of them are at the fit, or
     ``None`` where none is found.
 
     Those ``(a, b)`` are a convex set, on one side of the tangent plane of
-    ``C`` taken anywhere, at the height of the fit."""
+    ``C`` taken anywhere, at the height of the fit. The planes are taken at
+    points on its edge, seen from the middle of those found the time
+    before and in units of their spread, as it can be very long and
+    narrow."""
+    if rows.free.shape[1] == 1:
+        return _ends_around(rows, peak)
     values, axes = np.linalg.eigh(peak.H)
     centre, X = peak.t, axes / np.sqrt(values)
-    directions = 8
-    for turn in range(3):
-        angle = 2.0 * np.pi * (np.arange(directions) + 0.5 * (turn % 2))
-        angle = angle / directions
-        D = np.stack([np.cos(angle), np.sin(angle)], axis=1) @ X.T
-        # How far it is to b = 0
-        falls = D[:, 1] < 0
-        end = np.full(directions, np.inf)
-        end[falls] = -centre[1] / D[falls, 1]
-        inner, outer = np.zeros(directions), np.full(directions, np.inf)
-        s = np.minimum(1.0, 0.5 * end)
-        for _ in range(25):
-            up = rows.failures(centre + s[:, None] * D)[0] >= peak.value
-            inner, outer = np.where(up, s, inner), np.where(up, outer, s)
-            if np.all(outer - inner < 0.2 * outer):
-                break
-            s = np.where(
-                np.isinf(outer),
-                np.minimum(4.0 * s, 0.5 * (s + end)),
-                0.5 * (inner + outer),
-            )
-        points = centre + np.where(np.isinf(outer), inner, outer)[:, None] * D
-        if turn == 2:
-            break
-        # Again, from the middle of what was found and in its own units
+    count = 8
+    for turn in range(_TURNS):
+        angle = 2.0 * np.pi * (np.arange(count) + 0.5 * (turn % 2)) / count
+        to = np.stack([np.cos(angle), np.sin(angle)], axis=1) @ X.T
+        points = centre + _edge(rows, peak.value, centre, to)[:, None] * to
+        if turn >= 2:
+            corners = _between_planes(rows, peak.value, points, (centre, X))
+            if corners is not None:
+                return corners
         centre = points.mean(axis=0)
         off = points - centre
-        spread, axes = np.linalg.eigh(2.0 * off.T @ off / directions)
+        spread, axes = np.linalg.eigh(2.0 * off.T @ off / count)
         if not spread[0] > 0:
             return None
         X = axes * np.sqrt(spread)
+    return None
+
+
+#: The most looks for a polygon
+_TURNS = 10
+
+
+def _edge(rows: _Rows, level: float, centre: _Array, to: _Array) -> _Array:
+    """About how far it is from ``centre`` in each direction of ``to`` to
+    where ``C`` falls to ``level``, or to ``b = 0`` before that."""
+    falls = to[:, 1] < 0
+    end = np.full(len(to), np.inf)
+    end[falls] = -centre[1] / to[falls, 1]
+    inner, outer = np.zeros(len(to)), np.full(len(to), np.inf)
+    s = np.minimum(1.0, 0.5 * end)
+    for _ in range(25):
+        up = rows.failures(centre + s[:, None] * to)[0] >= level
+        inner, outer = np.where(up, s, inner), np.where(up, outer, s)
+        if np.all(outer - inner < 0.2 * outer):
+            break
+        s = np.where(
+            np.isinf(outer),
+            np.minimum(4.0 * s, 0.5 * (s + end)),
+            0.5 * (inner + outer),
+        )
+    return np.where(np.isinf(outer), inner, outer)
+
+
+def _between_planes(
+    rows: _Rows,
+    level: float,
+    points: _Array,
+    frame: "tuple[_Array, _Array]",
+) -> "_Array | None":
+    """The corners, in order, of the ``(a, b)`` at which none of the tangent
+    planes of ``C`` at ``points`` is below ``level``, and ``b`` is at least
+    0; ``None`` where they are not bounded. ``frame`` is a place and units
+    in which they are of a size near 1."""
+    centre, X = frame
     height, slope = rows.failures(points)
     # A u >= B, with t = centre + X u
     A = np.vstack([slope @ X, X[1]])
     B = np.append(
-        peak.value - height + np.sum(slope * (points - centre), axis=1),
+        level - height + np.sum(slope * (points - centre), axis=1),
         -centre[1],
     )
     size = np.linalg.norm(A, axis=1)
@@ -927,18 +1014,16 @@ def _cover(rows: _Rows, peak: _Peak, near: _Neighbourhood) -> _Covered:
     if polygon is None:
         return _Covered(False)
     failed = rows.failed
-    k = len(polygon)
     corner_G = rows.log_cdf(polygon)
+    middle = np.broadcast_to(peak.t, polygon.shape)
     middle_G = np.broadcast_to(rows.log_cdf(peak.t[None]), corner_G.shape)
-    triangles = np.stack(
-        [
-            np.broadcast_to(peak.t, (k, 2)),
-            polygon,
-            np.roll(polygon, -1, axis=0),
-        ],
-        axis=1,
-    )
-    log_G = np.stack([middle_G, corner_G, np.roll(corner_G, -1, 0)], axis=1)
+    if rows.free.shape[1] == 1:
+        # (on a line, segments in the place of triangles)
+        triangles = np.stack([middle, polygon], axis=1)
+        log_G = np.stack([middle_G, corner_G], axis=1)
+    else:
+        triangles = np.stack([middle, polygon, np.roll(polygon, -1, 0)], 1)
+        log_G = np.stack([middle_G, corner_G, np.roll(corner_G, -1, 0)], 1)
     batch = max(16, min(400, _AT_ONCE // max(rows.size, 1)))
     limit = max(_LEAST_TRIANGLES, _WORK // max(rows.size, 1))
     limit = min(limit, 20_000)
@@ -1027,24 +1112,17 @@ def _halved(
     of ``these``, each cut at the edge given with it."""
     T, G, i = these
     k = np.arange(len(T))
-    first, second, third = i, (i + 1) % 3, (i + 2) % 3
-    middle = 0.5 * (T[k, first] + T[k, second])
+    second = (i + 1) % T.shape[1]
+    middle = 0.5 * (T[k, i] + T[k, second])
     middle_G = rows.log_cdf(middle)
+    halves = []
+    for end in (i, second):
+        t, g = T.copy(), G.copy()
+        t[k, end], g[k, end] = middle, middle_G
+        halves.append((t, g))
     return (
-        np.concatenate(
-            [
-                others[0],
-                np.stack([T[k, first], middle, T[k, third]], axis=1),
-                np.stack([middle, T[k, second], T[k, third]], axis=1),
-            ]
-        ),
-        np.concatenate(
-            [
-                others[1],
-                np.stack([G[k, first], middle_G, G[k, third]], axis=1),
-                np.stack([middle_G, G[k, second], G[k, third]], axis=1),
-            ]
-        ),
+        np.concatenate([others[0], halves[0][0], halves[1][0]]),
+        np.concatenate([others[1], halves[0][1], halves[1][1]]),
     )
 
 
@@ -1189,8 +1267,31 @@ def _place(family: str, data: Any) -> "tuple[float, float] | None":
     return (middle, spread) if spread > 0 else None
 
 
+def _free_directions(
+    family: str, place: "tuple[float, float]", held: "dict[int, float]"
+) -> _Array:
+    """The directions of ``(a, b)`` that are left with the parameters
+    ``held`` (one of them, by its position) at their values."""
+    if family in _LINEAR_HAZARD:
+        return np.array([[1.0], [0.0]])
+    if not held:
+        return np.eye(2)
+    # The position is the first of each family, the spread the second
+    if 1 in held:
+        return np.array([[1.0], [0.0]])
+    at = held[0]
+    if family in ("Weibull_", "LogLogistic_"):
+        at = float(np.log(at))
+    line = np.array([[-(at - place[0]) / place[1]], [1.0]])
+    return line / np.linalg.norm(line)
+
+
 def _rows_of(
-    family: str, data: Any, place: "tuple[float, float]", zeros: bool
+    family: str,
+    data: Any,
+    place: "tuple[float, float]",
+    zeros: bool,
+    held: "dict[int, float] | None" = None,
 ) -> _Rows:
     """The rows of ``data``, without windows, on ``y`` in units of ``place``.
     With ``zeros`` they are the mirror image: those that may be zeros take
@@ -1220,29 +1321,36 @@ def _rows_of(
     left, n_left = _grouped(on_y(by), n_by)
     right, n_right = _grouped(on_y(running), n[1])
     one, other = _LAWS[law], _LAWS[_LAWS[law].mirror]
+    free = _free_directions(family, place, held or {})
     if not zeros:
         return _Rows(
             *(one, other, x, n_x, left, n_left, none, none),
-            *(low, high, between, right, n_right, 0.0),
+            *(low, high, between, right, n_right, 0.0, free),
         )
     return _Rows(
         *(other, one, -x, n_x, -right, n_right, none, none),
         *(-high, -low, between, -left, n_left, sure),
+        free * np.array([[-1.0], [1.0]]),
     )
 
 
 def _by_triangles(
-    family: str, data: Any, params: _Array, share: float, zeros: bool
+    family: str,
+    data: Any,
+    params: _Array,
+    share: float,
+    zeros: bool,
+    held: "dict[int, float]",
 ) -> "tuple[_Array, float, float | None, bool, bool] | None":
     """The proof for a position and a spread: ``(parameters, share, short
     by, moved, higher)``, or ``None``."""
     place = _place(family, data)
     if place is None:
         return None
-    rows = _rows_of(family, data, place, zeros)
+    rows = _rows_of(family, data, place, zeros, held)
     if not rows.failed > 0 or not (rows.never.size or rows.sure):
         return None
-    if not np.all(np.isfinite(np.concatenate(rows[2:-1]))):
+    if not np.all(np.isfinite(np.concatenate(rows[2:-2]))):
         return None
     middle, spread = place
     to, back = _FAMILIES[family][2:]
@@ -1252,7 +1360,10 @@ def _by_triangles(
 
     def natural(t: _Array) -> _Array:
         b = t[1] / spread
-        return np.array(back(sign * t[0] - b * middle, b))
+        out = np.array(back(sign * t[0] - b * middle, b), dtype=float)
+        for i, value in held.items():
+            out[i] = value
+        return out
 
     if not (np.all(np.isfinite(t)) and t[1] > 0 and share > 0):
         return None
@@ -1277,12 +1388,20 @@ def _by_triangles(
 
 
 def _by_tangent(
-    dist: Any, data: Any, params: _Array, share: float, cov: Any
+    dist: Any,
+    data: Any,
+    params: _Array,
+    share: float,
+    held: "dict[int, float]",
+    cov: Any,
 ) -> "float | None":
     """The most that a fit with a limited share of an exponential family, to
     exact failures and running units, can be short; ``None`` where it is
     not proven."""
     known = _NATURAL_PARAMETERS[family_of(dist)]
+    if not set(held) <= set(known.held):
+        return None
+    flat = flat_of(len(params), [known.held[i](v) for i, v in held.items()])
     failed, running = float(np.sum(data.n_o)), np.asarray(data.n_r, float)
     log_cdf = np.asarray(dist.log_ff(data.x_r, *params), dtype=float)
     rows = _ONLY_RUNNING._replace(never=data.x_r, n_never=running)
@@ -1296,7 +1415,7 @@ def _by_tangent(
         )
 
     where = (known.to, known.back, known.positive)
-    proven = prove_in(negative, where, flat_of(len(params), []), params, cov)
+    proven = prove_in(negative, where, flat, params, cov)
     if proven is None or not proven[0].holds or proven[0].moved:
         return None
     short = proven[0].short_by
@@ -1312,7 +1431,8 @@ def _by_tangent(
 
 _NONE = np.zeros(0)
 _ONLY_RUNNING = _Rows(
-    *(_LAWS["normal"], _LAWS["normal"], *(9 * (_NONE,)), _NONE, _NONE, 0.0)
+    *(_LAWS["normal"], _LAWS["normal"], *(9 * (_NONE,)), _NONE, _NONE, 0.0),
+    np.eye(2),
 )
 
 
@@ -1368,16 +1488,16 @@ def _zeros_with_linear_hazard(
 
 
 def _plain(
-    dist: Any, data: Any, params: _Array, cov: Any
+    dist: Any, data: Any, params: _Array, held: "dict[int, float]", cov: Any
 ) -> "tuple[_Array, float, bool] | None":
     """The proof of the fit without either option."""
-    known = coordinates(dist, data, {})
+    known = coordinates(dist, data, held)
     if known is None:
         return None
     proven = prove_in(
         lambda p: dist._neg_ll_func(data, *p, 0.0, 0.0, 1.0),
         (known.to, known.back, known.positive),
-        flat_of(len(params), []),
+        flat_of(len(params), [known.held[i](v) for i, v in held.items()]),
         params,
         cov,
     )
@@ -1389,13 +1509,18 @@ def _plain(
 
 
 def _prove_limited(
-    dist: Any, data: Any, params: _Array, share: float, cov: Any
+    dist: Any,
+    data: Any,
+    params: _Array,
+    share: float,
+    held: "dict[int, float]",
+    cov: Any,
 ) -> "tuple[_Array, float, float | None, bool, bool] | None":
     """The proof of a fit with a limited ``share``, without zeros."""
     family = family_of(dist)
     if not data.x_r.size and not np.any(np.isfinite(data.tr_unique)):
         # Every unit failed: each term rises with the share
-        plain = _plain(dist, data, params, cov) if share == 1 else None
+        plain = _plain(dist, data, params, held, cov) if share == 1 else None
         return None if plain is None else (plain[0], 1.0, *plain[1:], False)
     if data.n_t_unique.size and np.any(
         (data.tl_unique > dist.support[0]) | np.isfinite(data.tr_unique)
@@ -1406,11 +1531,11 @@ def _prove_limited(
         and data.x_o.size
         and not (data.x_l.size or data.x_il.size)
     ):
-        short = _by_tangent(dist, data, params, share, cov)
+        short = _by_tangent(dist, data, params, share, held, cov)
         if short is not None and short <= PROVEN_WITHIN:
             return params, share, short, False, False
     if family in _FAMILIES:
-        return _by_triangles(family, data, params, share, False)
+        return _by_triangles(family, data, params, share, False, held)
     return None
 
 
@@ -1420,6 +1545,7 @@ def prove_shares(
     at: "tuple[npt.ArrayLike, float, float]",
     options: "tuple[bool, bool]",
     covariance: "npt.ArrayLike | None" = None,
+    held: "dict[int, float] | None" = None,
 ) -> ShareProof:
     """The proof that a fit of ``dist`` to ``data`` with a limited share,
     zeros or both is the maximum, at any value of the parameters.
@@ -1438,6 +1564,9 @@ def prove_shares(
     covariance : array like, optional
         That of the distribution's parameters, near enough, where it is
         known: it places the points of a proof by planes.
+    held : dict, optional
+        The distribution's parameters that were not estimated, by position,
+        with their values.
 
     Returns
     -------
@@ -1462,13 +1591,16 @@ def prove_shares(
     params = np.asarray(at[0], dtype=float)
     p, f0 = float(at[1]), float(at[2])
     lfp, zi = options
+    held = held or {}
     nothing = ShareProof(params, p, f0, None)
+    if len(held) >= len(params):
+        return nothing
     with np.errstate(all="ignore"):
         split = split_zeros(data) if zi else Split(0.0, 0.0, data)
         if split is None:
             if lfp or f0 >= 1 or _windowed(dist, data):
                 return nothing
-            return _prove_mirrored(dist, data, params, f0)
+            return _prove_mirrored(dist, data, params, f0, held)
         best, short_f0 = zero_share(split, f0) if zi else (0.0, 0.0)
         if short_f0 > 0.5 * PROVEN_WITHIN:
             short_f0, f0_to = 0.0, best
@@ -1478,9 +1610,11 @@ def prove_shares(
             share = min((p - f0) / (1.0 - f0), 1.0)
             if not 0 < share:
                 return nothing
-            found = _prove_limited(dist, split.rest, params, share, covariance)
+            found = _prove_limited(
+                dist, split.rest, params, share, held, covariance
+            )
         else:
-            plain = _plain(dist, split.rest, params, covariance)
+            plain = _plain(dist, split.rest, params, held, covariance)
             found = (
                 None if plain is None else (plain[0], 1.0, *plain[1:], False)
             )
@@ -1514,7 +1648,11 @@ def _windowed(dist: Any, data: Any) -> bool:
 
 
 def _prove_mirrored(
-    dist: Any, data: Any, params: _Array, f0: float
+    dist: Any,
+    data: Any,
+    params: _Array,
+    f0: float,
+    held: "dict[int, float]",
 ) -> ShareProof:
     """The proof of a fit with zeros and units found failed by some age,
     without windows."""
@@ -1527,7 +1665,7 @@ def _prove_mirrored(
         return nothing._replace(short_by=short)
     if family not in _FAMILIES:
         return nothing
-    found = _by_triangles(family, data, params, 1.0 - f0, True)
+    found = _by_triangles(family, data, params, 1.0 - f0, True, held)
     if found is None:
         return nothing
     params_to, share, short, moved, higher = found

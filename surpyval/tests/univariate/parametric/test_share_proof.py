@@ -95,7 +95,7 @@ def on_z(name, params):
     return -first / second, 1.0 / second
 
 
-# -- a proven fit is the highest that a search finds ---------------------------
+# -- a proven fit is the highest that a search finds --------------------------
 
 ALL = ("exact", "running", "by", "between")
 CASES = [
@@ -366,12 +366,61 @@ def test_a_unit_that_entered_late_says_nothing_of_the_zeros():
     assert model.neg_ll() == pytest.approx(rest.neg_ll() - of_zeros, abs=1e-6)
 
 
-def test_a_fixed_parameter_is_no_hindrance_to_the_zeros_alone():
-    x = [0, 0, 3, 5, 8, 9.0]
-    for fixed in ({"beta": 2.0}, {"f0": 0.4}):
-        model = quiet_fit(surv.Weibull, x, zi=True, fixed=fixed)
-        assert model.maximum in ("verified", "not proven")
-        assert np.isfinite(model.neg_ll())
+@pytest.mark.parametrize(
+    "name, law, fixed, line",
+    [
+        ("Exponential", "smallest", None, lambda u: (u, 1.0)),
+        ("Rayleigh", "smallest", None, lambda u: (u, 2.0)),
+        ("Weibull", "smallest", {"beta": 2.5}, lambda u: (u, 2.5)),
+        (
+            "Weibull",
+            "smallest",
+            {"alpha": np.exp(0.4)},
+            lambda u: (-0.4 * np.exp(u), np.exp(u)),
+        ),
+        ("LogNormal", "normal", {"sigma": 0.5}, lambda u: (u, 2.0)),
+        (
+            "Logistic",
+            "logistic",
+            {"mu": 0.3},
+            lambda u: (-0.3 * np.exp(u), np.exp(u)),
+        ),
+        ("GumbelLEV", "largest", {"sigma": 0.4}, lambda u: (u, 2.5)),
+    ],
+)
+@pytest.mark.parametrize("mode", ["lfp", "zi"])
+def test_with_one_number_of_the_law_free(name, law, fixed, line, mode):
+    """Against a grid over the number and the share."""
+    logs = name not in ("Logistic", "GumbelLEV")
+    if mode == "zi" and not logs:
+        pytest.skip("takes no zeros")
+    rng = np.random.default_rng([31, len(name), mode == "zi"])
+    rows = sample(rng, ALL, zeros=4 if mode == "zi" else 0)
+    model = quiet_fit(
+        getattr(surv, name),
+        **as_data(rows, logs),
+        lfp=mode == "lfp",
+        zi=mode == "zi",
+        fixed=fixed,
+    )
+    assert model.maximum == "verified"
+    for key, value in (fixed or {}).items():
+        assert getattr(model, key) == value
+    u, s = np.meshgrid(
+        np.linspace(-9, 9, 901), np.linspace(0, 1, 201), indexing="ij"
+    )
+    a, b = line(u)
+    p, f0 = (s, 0.0) if mode == "lfp" else (1.0, s)
+    found = log_likelihood(law, rows, a, b, p, f0)
+    if name in ("Exponential", "Rayleigh"):
+        value = model.params[0]
+        at = np.log(value) if name == "Exponential" else -np.log(2 * value**2)
+        a, b = at, float(line(0.0)[1])
+    else:
+        a, b = on_z(name, model.params)
+    top = log_likelihood(law, rows, a, b, model.lfp_p, model.f0)
+    highest = np.max(found[np.isfinite(found)])
+    assert top - 0.05 < highest <= top + PROVEN_WITHIN
 
 
 # -- what is not proven -------------------------------------------------------
@@ -386,8 +435,8 @@ def test_a_fixed_parameter_is_no_hindrance_to_the_zeros_alone():
         (surv.LogNormal, dict(tr=60.0), dict(lfp=True)),
         # A family with no ceiling known
         (surv.Gompertz, {}, dict(lfp=True)),
-        # A parameter held
-        (surv.Weibull, {}, dict(lfp=True, fixed={"beta": 2.0})),
+        # A share held
+        (surv.Weibull, {}, dict(lfp=True, fixed={"lfp_p": 0.8})),
     ],
 )
 def test_the_rest_is_not_proven(dist, data, options):
