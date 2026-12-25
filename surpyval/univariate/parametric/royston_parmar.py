@@ -1077,6 +1077,31 @@ def _best_rising(
     return min((search(s) for s in starts), key=lambda r: r.fun)
 
 
+def _judge(
+    neg_ll: Callable[[npt.NDArray], Any], gamma: npt.NDArray, n_obs: float
+) -> tuple[npt.NDArray, bool]:
+    """``(information, verified)`` at the coefficients ``gamma``."""
+    with np.errstate(all="ignore"):
+        steps = 1e-05 * np.maximum(np.abs(gamma), 1.0)
+        # In steps found from the likelihood's own curvature: the
+        # intercept moves by ``-gamma_1 log k`` when the times are
+        # multiplied by ``k``, and in the fixed steps the spline
+        # coefficients' standard errors moved by 8e-4 between times
+        # in hours and in seconds.
+        information = scale_free_hessian(neg_ll, gamma, fallback_step=steps)
+        # Accepted as a maximum only where it is one: the gradient ~0
+        # and the information (the Hessian the covariance inverts)
+        # positive definite, per observation (principle 13).
+        verified = is_local_minimum(
+            neg_ll,
+            lambda g: numerical_gradient(neg_ll, g, 1e-2 * steps),
+            lambda g: information,
+            gamma,
+            obj_scale=max(n_obs, 1.0),
+        )
+    return information, bool(verified)
+
+
 class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
     """Fitter for :class:`RoystonParmarModel`. Use the singleton
     :data:`RoystonParmar`.
@@ -1263,43 +1288,32 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
                 "(check truncation bounds and df)."
             )
         gamma = res.x
-        if falls(knots, gamma) is not None and not _FALLING_ALLOWED.get():
+        n_obs = float(n_o.sum() + n_r.sum() + n_l.sum() + n_i.sum())
+        information, verified = _judge(neg_ll, gamma, n_obs)
+        if (
+            falls(knots, gamma) is not None
+            and not _FALLING_ALLOWED.get()
+            and (data.x_tl.size or not verified)
+        ):
             # Is it the best point that falls, or a search that stopped
-            # short of one that does not?
+            # short of one that does not? (Without truncation the
+            # log-likelihood is concave on every scale: a verified maximum
+            # is the only one, and there is nothing to look for.)
             with np.errstate(all="ignore"):
                 rising = _best_rising(neg_ll, knots, gamma)
             if rising.fun <= res.fun:
                 res, gamma = rising, rising.x
+                information, verified = _judge(neg_ll, gamma, n_obs)
         falling = refuse_falling(knots, gamma, float(res.fun), given)
 
         covariance = None
-        n_obs = float(n_o.sum() + n_r.sum() + n_l.sum() + n_i.sum())
         with np.errstate(all="ignore"):
-            steps = 1e-05 * np.maximum(np.abs(gamma), 1.0)
-            # In steps found from the likelihood's own curvature: the
-            # intercept moves by ``-gamma_1 log k`` when the times are
-            # multiplied by ``k``, and in the fixed steps the spline
-            # coefficients' standard errors moved by 8e-4 between times
-            # in hours and in seconds.
-            information = scale_free_hessian(
-                neg_ll, gamma, fallback_step=steps
-            )
             try:
                 cov = np.linalg.inv(information)
                 if np.all(np.isfinite(cov)):
                     covariance = cov
             except np.linalg.LinAlgError:
                 covariance = None
-            # Accepted as a maximum only where it is one: the gradient ~0
-            # and the information (the Hessian the covariance inverts)
-            # positive definite, per observation (principle 13).
-            verified = is_local_minimum(
-                neg_ll,
-                lambda g: numerical_gradient(neg_ll, g, 1e-2 * steps),
-                lambda g: information,
-                gamma,
-                obj_scale=max(n_obs, 1.0),
-            )
         if not verified:
             warn_unverified("The Royston-Parmar fit")
 
