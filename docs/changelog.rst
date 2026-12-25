@@ -916,6 +916,11 @@ v0.36 (unreleased)
   ``"not proven"``, and where it costs more than 0.001, ``"unverified"``.
 - **``fit_anyway()`` fits regressions on units all looked at at one age.** The baseline
   that the search starts from was refused, with the refusals turned off.
+- **A mixture is fitted the same in any unit of time.** With times in millionths, an
+  ordinary mixture of two ``Normal``, ``Gumbel`` or ``Logistic`` components said
+  ``"unverified"``, and some fits ended up to 23 below the best log-likelihood: the last
+  search measured a location in steps of 1, whatever its component's scale. Fit again if
+  your times are far from ordinary numbers.
 
 v0.35 (24 December 2026)
 ------------------------
