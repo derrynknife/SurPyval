@@ -36,7 +36,12 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.utils.data_json import label, label_back
-from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+    reached,
+    warn_unverified,
+)
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
@@ -388,13 +393,18 @@ def _solve(lik: WeightedCox, tol: float, what: str) -> tuple:
     most that the log-likelihood can be below its maximum, where that is
     proven, and ``None`` where it is not
     (:meth:`~surpyval.univariate.regression.proportional_hazards._weighted_cox.WeightedCox.prove`).
-    """  # noqa: E501
+
+    Refused where the information there is singular."""  # noqa: E501
     beta, converged, iters = newton(lik, lik.Z.shape[1], tol)
     _, score, info = lik.derivatives(beta)
     gap = None
     if np.all(np.isfinite(beta)):
         beta, _, info, gap = lik.prove(beta, score, info)
         converged = bool(converged) or gap is not None
+    try:
+        bread = np.linalg.inv(info)
+    except np.linalg.LinAlgError:
+        raise _why_singular(lik, beta, what) from None
     if not converged or not np.all(np.isfinite(beta)):
         warn_unverified(
             what,
@@ -402,15 +412,74 @@ def _solve(lik: WeightedCox, tol: float, what: str) -> tuple:
             "a covariate may separate the cases from the subcohort; check "
             "the coefficients, or drop the covariate",
         )
+    return beta, info, bread, bool(converged), gap
+
+
+def _where_the_variance_is(rows: dict, lik: WeightedCox, tol: float) -> tuple:
+    """Self-Prentice's estimate and the inverse of its information, where
+    Prentice's variance is taken. For some data there is none though
+    Prentice's own estimate exists: a case is in no risk set of its own
+    there, and the pseudo-likelihood can rise for ever. Both are ``nan``
+    then, with a warning that says so."""
     try:
-        bread = np.linalg.inv(info)
-    except np.linalg.LinAlgError:
-        raise ValueError(
+        _refuse_separated(rows)
+        with quiet_maximum_warnings():
+            beta, _, bread, converged, _ = _solve(lik, tol, "Self-Prentice")
+        if converged:
+            return beta, bread
+    except ValueError:
+        pass
+    warnings.warn(
+        "The case-cohort fit (method='prentice') has an estimate and no "
+        "standard error: its variance is taken at the Self-Prentice "
+        "estimate, and none was found for these data (there a case is not "
+        "in its own risk set, and the pseudo-likelihood can rise for ever). "
+        "covariance(), standard_errors() and p_values are nan. For a "
+        "standard error use method='barlow' or 'lin-ying', whose variance "
+        "is taken at their own estimate.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+    p = lik.Z.shape[1]
+    return np.full(p, np.nan), np.full((p, p), np.nan)
+
+
+def _scaled(lik: WeightedCox) -> npt.NDArray:
+    """The information at 0, each covariate in its own unit (0 for one
+    that has none)."""
+    at_0 = lik.derivatives(np.zeros(lik.Z.shape[1]))[2]
+    size = np.sqrt(np.clip(np.diag(at_0), 0.0, None))
+    unit = np.where(size > 0, size, np.inf)
+    return at_0 / np.outer(unit, unit)
+
+
+def _why_singular(
+    lik: WeightedCox, beta: npt.NDArray, what: str
+) -> ValueError:
+    """The refusal that says why the information at ``beta``, where the
+    search stopped, has no inverse: it had none at 0 either, or the
+    coefficients have run off to where nothing is left of it."""
+    if np.linalg.matrix_rank(_scaled(lik)) < beta.size:
+        return ValueError(
             f"{what}: the information is singular, so a covariate column "
             "is constant or a combination of the others in the sample. "
             "Drop it and fit again."
-        ) from None
-    return beta, info, bread, bool(converged), gap
+        )
+    apart = float(np.ptp(lik.Z @ beta))
+    own = (
+        ", or use method='barlow' or 'lin-ying', in which every case is in "
+        "its own risk set"
+        if np.any(lik.rho == 0)
+        else ""
+    )
+    return NoFiniteMaximumError(
+        f"{what} has no estimate that can be computed: its "
+        "pseudo-likelihood still rises at coefficients "
+        f"{np.array2string(beta, precision=3)}, which put two units a "
+        f"hazard ratio of e^{apart:.0f} apart. The covariates all but "
+        "separate the cases from the units they are compared with. Leave "
+        f"out or coarsen the covariate{own}."
+    )
 
 
 def _phase_two_borgan(
@@ -502,7 +571,9 @@ def fit_case_cohort(
       close; ties by ``tie_method``). Its variance is Self-Prentice's
       below: the two have the same asymptotic variance (Self and
       Prentice 1988), and R's ``cch`` takes it, with its information and
-      dfbetas, at the Self-Prentice estimate, as here.
+      dfbetas, at the Self-Prentice estimate, as here. Where those data
+      give no Self-Prentice estimate the standard errors are ``nan``, with
+      a warning; the estimate itself stands.
     * ``"self-prentice"`` (Self and Prentice 1988): the risk set is the
       subcohort at risk alone,
       :math:`U(\beta) = \sum_{\text{cases}} (Z_i - \bar Z_S)`. Variance
@@ -625,10 +696,6 @@ def fit_case_cohort(
     )
     _refuse_degenerate(s, method)
     p = s.Z.shape[1]
-    if method == "prentice":
-        # (its variance is taken at Self-Prentice's estimate, which has to
-        # exist too)
-        _refuse_separated(_rows(s, "self-prentice"))
     _refuse_separated(_rows(s, method))
     mean = s.Z.mean(axis=0)
     what = f"The case-cohort fit (method={method!r})"
@@ -641,7 +708,13 @@ def fit_case_cohort(
     if method in ("self-prentice", "prentice"):
         sp_rows = _rows(s, "self-prentice")
         sp = _likelihood(sp_rows, mean, tie_method)
-        beta_sp, _, V, converged, gap = _solve(sp, tol, what)
+        if method == "prentice":
+            p_lik = _likelihood(_rows(s, "prentice"), mean, tie_method)
+            beta, _, _, converged, gap = _solve(p_lik, tol, what)
+            beta_sp, V = _where_the_variance_is(sp_rows, sp, tol)
+        else:
+            beta_sp, _, V, converged, gap = _solve(sp, tol, what)
+            beta = beta_sp
         dfbeta = sp.score_residuals(beta_sp) @ V
         sub_rows = sp_rows["at_risk"]
         standing[sp_rows["unit"][sub_rows]] = dfbeta[sub_rows]
@@ -649,13 +722,6 @@ def fit_case_cohort(
         phase2 = (1 - alpha) * dfbeta[sub_rows].T @ dfbeta[sub_rows]
         cov = V + phase2
         naive = V
-        beta = beta_sp
-        if method == "prentice":
-            p_lik = _likelihood(_rows(s, "prentice"), mean, tie_method)
-            beta, _, _, both, gap = _solve(p_lik, tol, what)
-            # (a verified maximum needs its variance's fit to be one too)
-            converged = converged and both
-            gap = gap if converged else None
     elif method == "lin-ying":
         rows = _rows(s, "lin-ying")
         lik = _likelihood(rows, mean, tie_method)

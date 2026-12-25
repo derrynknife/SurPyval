@@ -993,8 +993,7 @@ v0.36 (unreleased)
   took 0.1 s.
 - ``CoxPH.fit_case_cohort`` models have pointwise Wald bounds on ``sf``, ``ff`` and ``Hf``
   (``cb``), which allow for the sampling of the subcohort, for every method. Both kinds of
-  sampled-cohort model save and load (``to_dict``, ``to_json``). A Prentice fit whose
-  variance step did not converge reports ``maximum == "unverified"``.
+  sampled-cohort model save and load (``to_dict``, ``to_json``).
 - ``CoxPH.fit_nested_case_control(..., x=, at_risk=)``: given each set's event time and the
   cohort's number at risk then, the model has a baseline hazard, the curves and their
   bounds.
@@ -1033,6 +1032,16 @@ v0.36 (unreleased)
   still be alive at a censored time**: the likelihood kept 1 to 3 digits there and was up
   to 0.1 too high, so a worse point could be taken for the fit, and likelihood-ratio bounds
   were off by up to 0.2 in deviance. It now keeps its digits. Other fits do not change.
+- **Fine-Gray fits with late entries and sampling weights over many orders of magnitude.**
+  Where the rows that enter late weigh about 1e12 times the others, the weights of the
+  censoring and entry distributions were rounding, and could be negative. They are summed
+  over the units at risk. Ordinary weights are not affected.
+- **Case-cohort fits say what went wrong.** A fit whose coefficients run off is refused for
+  that, and no longer for a constant covariate or with ``nan`` coefficients.
+  ``method="prentice"`` gives its estimate where only its variance, which is taken at
+  Self-Prentice's estimate, does not exist: the standard errors are ``nan``, and a warning
+  names ``barlow`` and ``lin-ying``.
+- ``maximum_gap`` is never smaller than the rounding of the log-likelihood.
 
 v0.35 (24 December 2026)
 ------------------------
