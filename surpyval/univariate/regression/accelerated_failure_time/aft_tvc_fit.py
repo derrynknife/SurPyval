@@ -788,7 +788,13 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         # A column the data cannot determine is held at 0 and reported as
         # nan, with one warning, as by the ordinary fit (#476).
         fixed = alias_coefficients(
-            self, ACCELERATED_FAILURE_TIME, Z, n, fixed, phi_param_map
+            self,
+            ACCELERATED_FAILURE_TIME,
+            Z,
+            n,
+            fixed,
+            phi_param_map,
+            center=center,
         )
 
         # Centred on the interval rows' means, as the ordinary AFT fit
