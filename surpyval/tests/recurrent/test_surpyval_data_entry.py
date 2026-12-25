@@ -281,6 +281,7 @@ def test_every_recurrent_fit_takes_a_surpyval_data():
         "ProportionalIntensityRenewal",
         "RayleighDefects",
         "RecurrentCoxFrailty",
+        "SplineNHPP",
         "TerminalMCF",
         "WeiLinWeissfeld",
         "WeibullEffort",

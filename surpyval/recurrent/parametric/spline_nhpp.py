@@ -63,6 +63,7 @@ from surpyval.univariate.parametric.royston_parmar import (
     check_knots,
     place_knots,
 )
+from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.maximum_proof import prove
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -603,6 +604,7 @@ class SplineNHPP(NHPPFitter):
         out = natural_cubic_basis(near, knots, deriv)
         return out if deriv else out + (u - near)[:, None] * self._end_slope
 
+    @refuses_unmodelled_data
     def _fit_from_recurrent_data(
         self,
         data: Any,
