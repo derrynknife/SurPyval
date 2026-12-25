@@ -283,6 +283,35 @@ def test_the_higher_of_two_maxima():
     assert min(tops) < top - 0.01
 
 
+def test_a_maximum_far_out_along_the_separation():
+    # Covariates that separate the failures together: near 0 the penalised
+    # likelihood has a maximum of its own, 22 below the one far out, along
+    # the way that the likelihood runs off. (A search from starts near 0
+    # stopped there.)
+    y = [0, 91, 3, 334, 0, 0, 1, 17]
+    m = [7, 203, 89, 340, 2, 1, 1066, 17]
+    Z = [
+        [-0.23, 0.0, 0.64, -0.2],
+        [-0.56, -0.64, -0.75, 2.1],
+        [0.2, -0.18, 0.48, -0.01],
+        [-1.24, 0.2, 1.01, -0.14],
+        [-0.75, 1.36, -0.29, 0.49],
+        [0.46, -0.05, -1.55, -1.15],
+        [0.02, -0.18, 1.0, -1.28],
+        [0.47, -1.35, -0.05, -0.85],
+    ]
+    model = BinomialRegression.fit(y, m, Z, firth=True)
+    penalised = model._penalised
+    near = penalised.maximise(np.zeros(5))
+    assert near[2]
+    assert penalised.value(model._bs) > near[1] + 20
+    assert model.deviance < 10  # and it fits, on 3 degrees of freedom
+    y, m, X = _rows((y, m, Z))
+    assert _penalised("logit", model.params, y, m, X) == pytest.approx(
+        model.penalised_log_likelihood, abs=1e-6
+    )
+
+
 def test_exact_coverage_of_small_tables():
     # Every pair of failures of 10 and 12 demands: the chance that the
     # bounds hold the truth is a sum, not a simulation.
