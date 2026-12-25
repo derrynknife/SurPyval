@@ -2465,7 +2465,7 @@ the fit warns.
 
 Rows are exact or right-censored; delayed entry ``tl`` is taken, with
 ``entry_selects="groups"`` or ``"units"`` saying how the units entered, as for
-``WeibullFrailty`` (:ref:`frailty-entry`). Failures found at
+``WeibullFrailty`` (see :ref:`how the units entered <frailty-entry>`). Failures found at
 inspections, or without a recorded cause, are refused. So is a covariate that
 separates the failures from one cause from all the other pumps (no pump with a
 coated impeller failed by wear, say): the likelihood keeps increasing as that

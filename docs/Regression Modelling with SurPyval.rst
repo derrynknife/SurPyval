@@ -2713,7 +2713,8 @@ stress, so they are refused, and the error names the life model's parameter.
 
 The frailty, distributional, cure and zero-inflated regressions refuse a group
 that separates in the same way, where no unit's window is truncated (the frailty
-models with late entry too, but see :ref:`frailty-entry`). So do the
+models with late entry too, but see :ref:`how the units entered
+<frailty-entry>`). So do the
 joint models, the excess hazard model and the accelerated failure time fits with
 time-varying covariates. Where the check can't tell, the fit runs and warns "No
 finite maximum" if its search runs off. A
@@ -4807,7 +4808,7 @@ covariates). ``Frailty(dist)`` takes any baseline distribution
 ``GammaFrailty`` are pre-built, each with a Gamma frailty -- the name is the
 baseline's), and at least two groups are required. Units that you started to
 watch late, and failures found at inspections, are taken too
-(:ref:`frailty-entry`). When the data show
+(:ref:`see below <frailty-entry>`). When the data show
 little between-group variation the estimate of ``theta`` goes to its boundary
 at zero, and the frailty fit then coincides with the ordinary ``WeibullPH`` fit
 (the same baseline, coefficients and likelihood). The frailty model has the
