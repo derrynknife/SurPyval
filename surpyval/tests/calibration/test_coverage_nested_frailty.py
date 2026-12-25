@@ -14,16 +14,15 @@ Checked over 300 replicates: the bias of every parameter (with its
 reported standard error against its spread); the coverage of the Wald
 ``param_cb`` of every parameter, of the likelihood-ratio ``param_cb`` of
 the two variances, and of the Wald and likelihood-ratio ``cif_cb`` at age
-50; the coverage of the 95% prediction interval of the first item's
+50; the coverage of the 95% prediction intervals of the first item's
 failures over its next 30 time units, given its own history and its
-cluster's, and of a new item's of the first cluster by age 100 (the count
-is discrete, so an interval holds at least 95%: the check is one sided);
-and of the 95% intervals of the first item's and the first cluster's
-frailties. These four carry the histories but not the parameters'
-uncertainty. The coverage of the forecast interval of the whole fleet's
-failures over its next 30 time units is printed, not asserted, as in the
-shared frailty's study: there the parameters' uncertainty is most of what
-is left.
+cluster's, of a new item's of the first cluster by age 100, and of the
+whole fleet's over its next 30 time units (the count is discrete, so an
+interval holds at least 95%: the check is one sided); and of the 95%
+intervals of the first item's and the first cluster's frailties. The
+forecasts carry the fitted parameters' uncertainty (``uncertainty="fit"``,
+the default), which is about a third of the variance of the fleet's count;
+the frailties' intervals do not.
 
 The size of the tests (``frailty_test``) at the 5% level, 300 replicates
 each: of no cluster frailty where the items have one of variance 0.5, of
@@ -198,7 +197,11 @@ def test_recovery_and_coverage():
         axis=0,
     )
     for k, what in enumerate(
-        ("one fitted item over 30 ahead", "a new item of a fitted cluster")
+        (
+            "one fitted item over 30 ahead",
+            "a new item of a fitted cluster",
+            "the fitted fleet over 30 ahead",
+        )
     ):
         check_rate(
             hits[k],
@@ -217,11 +220,6 @@ def test_recovery_and_coverage():
             0.95,
             f"{label} interval of {what} frailty",
         )
-    print(
-        f"{label} forecast interval of the fitted fleet over 30 ahead "
-        f"(parameters taken as known): {hits[2] / REPS:.4f} (target 0.95, "
-        "not asserted)"
-    )
 
 
 @pytest.mark.parametrize(
