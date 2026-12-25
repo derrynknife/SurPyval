@@ -30,12 +30,26 @@ is multiplied by ``exp(s (g(t) + v))``. So
 Such a ``g`` exists exactly where no unit running at ``t`` has a ``v`` above
 that of one that had failed by ``t`` or before: the comparison of a Cox
 model, with the units that had failed as deaths and those running as at
-risk. If one such pair is apart the likelihood rises, from *any* parameters:
-at the ages compared the curve is above 0 (a unit had failed by then) and
-finite (one was running), or the likelihood is 0. An age before the first
+risk. Whatever the parameters, moving on from them then never fits worse.
+
+*Whether it fits better* is a further question, since the curve can take up
+the move: with a unit of one group known to have failed by 1 and one of
+another known to be running at 4, ``g`` may rise in between so that neither
+``m`` moves, and the likelihood is level. It rises if some unit is not held
+level by any ``g`` allowed: a failure whose ``v`` is above that of *every*
+unit it is compared with (take ``g`` the highest there may be), or a running
+unit whose ``v`` is below that of every failure it is compared with (the
+lowest). For at the ages compared the curve is above 0 (a unit had failed by
+then) and finite (one was running), or the likelihood is 0. If there is no
+such unit, every ``g`` holds every unit where it is. Under proportional odds
+the likelihood rises in any case: each step of the curve is at a failure,
+whose jump grows where ``g`` does.
+
+So data that meet the conditions have no maximum, or none that is a single
+point: both are refused, each in its own words. An age before the first
 failure, or after the last unit running, is compared with nothing: the curve
 is best 0 at the first and infinite at the second, whatever the
-coefficients. So there is no maximum.
+coefficients.
 
 **Late entry, or several causes** (:func:`atom_rows`). What a unit's record
 says is then of the curve's rises, not of its height: move the rise at each
@@ -80,30 +94,36 @@ import numpy.typing as npt
 _MOST_ROWS = 200_000
 
 
+Rises = Callable[[npt.NDArray], bool]
+
+
 def curve_rows(
     failed_by: npt.NDArray, running_at: npt.NDArray, Z: npt.NDArray
-) -> tuple:
+) -> tuple[tuple, Rises]:
     """The rows whose Cox comparison (each death with those at risk at it,
     ``tie_method="kp"``: the deaths need not be level) is that of units with
     the covariates ``Z``, the curve's steps numbered from 1: each unit had
     failed by the step ``failed_by`` and was running at ``running_at``, 0
-    where that is not known. Equal steps hold the unit where it is.
+    where that is not known. Equal steps hold the unit where it is. With
+    them, the test on the values of ``d'z`` of those rows of whether the
+    likelihood rises along ``d``, as set out above.
 
     Examples
     --------
     >>> import numpy as np
     >>> from surpyval.univariate.regression._baseline_runoff import curve_rows
-    >>> x, Z, c, n, tl, strata = curve_rows(
+    >>> rows, rises = curve_rows(
     ...     np.array([1, 0]), np.array([0, 2]), np.array([[0.0], [1.0]])
     ... )
-    >>> x, c, tl
-    (array([1., 2.]), array([0, 1]), array([0.5, 0. ]))
+    >>> x, Z, c, n, tl, strata = rows
+    >>> x, c, tl, rises(-Z[:, 0])
+    (array([1., 2.]), array([0, 1]), array([0.5, 0. ]), True)
     """
     dead = np.flatnonzero(failed_by > 0)
     runs = np.flatnonzero(running_at > 0)
     # (a death enters just before its time: it is at risk at no other)
     x = np.r_[failed_by[dead], running_at[runs]].astype(float)
-    return (
+    rows = (
         x,
         Z[np.r_[dead, runs]],
         np.r_[np.zeros(dead.size, int), np.ones(runs.size, int)],
@@ -111,6 +131,25 @@ def curve_rows(
         np.r_[failed_by[dead] - 0.5, np.zeros(runs.size)],
         None,
     )
+    at_f, at_r = failed_by[dead], running_at[runs]
+    steps = 1 + int(max(at_f.max(initial=0), at_r.max(initial=0)))
+
+    def rises(v: npt.NDArray) -> bool:
+        failed, ran = v[: dead.size], v[dead.size :]
+        # The least of those that had failed by each step, and the most of
+        # those running at it or later
+        least, most = np.full(steps, np.inf), np.full(steps, -np.inf)
+        np.minimum.at(least, at_f, failed)
+        np.maximum.at(most, at_r, ran)
+        least = np.minimum.accumulate(least)
+        most = np.maximum.accumulate(most[::-1])[::-1]
+        above = (most[at_f] > -np.inf) & (failed > most[at_f])
+        return bool(
+            np.any(above)
+            or np.any((least[at_r] < np.inf) & (ran < least[at_r]))
+        )
+
+    return rows, rises
 
 
 Range = tuple[npt.NDArray, npt.NDArray, npt.NDArray]
@@ -123,7 +162,7 @@ def atom_rows(
     allowed: npt.NDArray,
     sure: npt.NDArray | None = None,
     rivals: Range | None = None,
-) -> tuple[tuple, Callable[[npt.NDArray], bool]] | None:
+) -> tuple[tuple, Rises] | None:
     """The rows of the comparison at each atom, for units that failed of the
     cause in hand somewhere in the atoms ``first..last`` (``fails``, ``(unit,
     first, last)``), that ran through others (``runs``), or that failed of

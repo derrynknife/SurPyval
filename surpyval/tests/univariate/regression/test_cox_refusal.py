@@ -381,6 +381,9 @@ def test_the_likelihood_rises_along_the_direction(model, late):
             continue
         else:
             continue
+        if runoff.level:
+            assert said.startswith("No single best fit")
+            continue
         d = np.asarray(runoff.direction, dtype=float)
         if model == "interval":
             data = interval_cox._validate(x, Z, None, None, tl)
@@ -421,6 +424,114 @@ def test_the_likelihood_rises_along_the_direction(model, late):
         if seen == 12:
             break
     assert seen == 12
+
+
+INF = np.inf
+
+
+@pytest.mark.parametrize("model", ["interval", "npmle", "pseudo", "MLE"])
+def test_groups_seen_at_different_ages_have_no_single_best_fit(model):
+    """One group known to 1 and 2 alone, the other to 3 and 4: the curve
+    between takes up any difference, so every coefficient from some point on
+    fits exactly as well, and none better. (The likelihood does not keep
+    rising, and the refusal does not say so.)"""
+    z = np.array([[1.0], [1.0], [0.0], [0.0]])
+    x = np.array([[0, 1], [2, INF], [0, 3], [4, INF]])
+    i, ages, n = [1, 2, 3, 4], [1, 1, 3, 3], [1, 2, 1, 3]
+    fit = {
+        "interval": lambda: IntervalCoxPH.fit(x, z),
+        "npmle": lambda: CoxPH.fit(x, z, c=[2, 1, 2, 1]),
+        "pseudo": lambda: PanelCountRegression.fit(ages, z, n, i=i),
+        "MLE": lambda: PanelCountRegression.fit(ages, z, n, i=i, how="MLE"),
+    }[model]
+    with pytest.raises(NoFiniteMaximumError) as caught:
+        fit()
+    said = str(caught.value)
+    assert said.startswith("No single best fit: whatever fits best")
+    assert "towards +infinity, never fits worse" in said
+    assert "keeps increasing" not in said and "same ages" in said
+    if model == "interval":
+        data = interval_cox._validate(x, z, None, None, None)
+        lik = interval_cox._Fit(data, np.arange(1), 1e-10).lik
+        best = [
+            interval_cox.profile(lik, np.array([b]), lik.start()).value
+            for b in (0.0, 1.0, 2.0, 4.0)
+        ]
+        np.testing.assert_allclose(best, 4 * np.log(0.5), atol=1e-9)
+    # The same ages for both, and it is a run-off or a fit
+    if model in ("pseudo", "MLE"):
+        both = dict(x=[1, 1, 1, 1], Z=z, i=i)
+        assert np.isfinite(
+            PanelCountRegression.fit(n=[1, 2, 1, 3], **both).params
+        ).all()
+        with pytest.raises(NoFiniteMaximumError, match="keeps increasing"):
+            PanelCountRegression.fit(n=[1, 2, 0, 0], **both)
+
+
+def _rises_or_level(failed_by, running_at, v):
+    """Whether some curve that keeps every unit from falling lets one rise:
+    the lowest and the highest curves allowed are tried."""
+    failed = [(k, -a) for k, a in zip(failed_by, v) if k > 0]
+    ran = [(k, -a) for k, a in zip(running_at, v) if k > 0]
+    steps = range(1, max(k for k, _ in failed + ran) + 1)
+    low = {
+        t: max((a for k, a in failed if k <= t), default=None) for t in steps
+    }
+    top = {t: min((a for k, a in ran if k >= t), default=None) for t in steps}
+    for g in (low, top):
+        for (k, a), other, sign in [(q, top, 1) for q in failed] + [
+            (q, low, -1) for q in ran
+        ]:
+            compared = other[k] is not None
+            if compared and g[k] is not None and sign * (g[k] - a) > 0:
+                return True
+    return False
+
+
+def test_when_the_curve_can_hold_every_unit():
+    """The test of a rise against the two extreme curves, on random steps
+    and every direction that they allow."""
+    rng = np.random.default_rng(4)
+    count = {True: 0, False: 0}
+    while min(count.values()) < 100:
+        size = int(rng.integers(2, 6))
+        failed_by, running_at = rng.integers(0, 4, (2, size))
+        v = rng.integers(0, 3, size)
+        pairs = [
+            (v[i], v[j])
+            for i in range(size)
+            for j in range(size)
+            if 0 < failed_by[i] <= running_at[j]
+        ]
+        if any(a < b for a, b in pairs) or not any(a > b for a, b in pairs):
+            continue
+        rows, rises = joint.curve_rows(
+            failed_by, running_at, v[:, None].astype(float)
+        )
+        truth = _rises_or_level(failed_by, running_at, v)
+        assert rises(rows[1][:, 0]) == truth, (failed_by, running_at, v)
+        count[truth] += 1
+
+
+def test_nothing_to_compare_is_no_refusal():
+    """No unit is known to have been running at or after a failure."""
+    x, c = np.array([1.0, 2.0, 2.0]), np.array([1, -1, -1])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = IntervalCoxPH.fit(x, [[0.0], [1.0], [0.0]], c=c)
+    assert model.params.size == 1
+
+
+def test_a_failure_that_may_lie_in_the_last_atom_is_no_proof_of_a_rise():
+    allowed = np.ones(2, dtype=bool)
+    fails = np.array([0]), np.array([0]), np.array([0])
+    runs = np.array([1]), np.array([0]), np.array([0])
+    Z = np.array([[1.0], [0.0]])
+    for sure in (True, False):
+        rows, rises = joint.atom_rows(
+            fails, runs, Z, allowed, np.array([sure])
+        )
+        assert rises(rows[1][:, 0]) == sure
 
 
 def test_a_rival_that_cannot_strike_later_is_no_proof():

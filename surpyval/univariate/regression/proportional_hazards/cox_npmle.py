@@ -610,13 +610,14 @@ def _refuse_runoff(
     enters[s.row[N:]] = s.a[N:]
     every = np.arange(N)
     for k in range(K):
-        rises = None
         # Of a row that reaches the last atom, only what is recorded there
         # says anything: that its cause was k, where another could have been
         shared = int(s.allowed[:, last].sum()) > 1
         if K == 1 and not np.any(enters > 0):
             failed = b < last
-            found_rows = curve_rows(np.where(failed, b + 1, 0), a, rows.Z)
+            found_rows, rises = curve_rows(
+                np.where(failed, b + 1, 0), a, rows.Z
+            )
         else:
             mine = (cause == k) | ((cause < 0) & (b < last))
             stop = np.where((b == last) & ~shared, last - 1, b)
@@ -635,7 +636,8 @@ def _refuse_runoff(
                 (every, enters, a - 1),
                 rows.Z,
                 s.allowed[k],
-                cause[at] == k,
+                # (one whose interval holds the last atom may lie in that)
+                (cause[at] == k) & (stop[at] == b[at]) & (b[at] < last),
                 (other, a[other], until),
             )
             if found is None:

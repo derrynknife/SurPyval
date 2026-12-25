@@ -82,7 +82,15 @@ import numpy.typing as npt
 from scipy.optimize import linprog
 
 from surpyval.utils.no_maximum import NoFiniteMaximumError
-from surpyval.utils.no_maximum_proof import _exactly, _independent, _solve
+from surpyval.utils.no_maximum_proof import (
+    Model,
+    _exactly,
+    _independent,
+    _solve,
+    direction_of,
+    fractions_of,
+    rows_of,
+)
 
 from .._aliasing import describe_columns, fit_columns
 
@@ -434,6 +442,57 @@ def _exact_combination(
     return None
 
 
+#: The most comparisons that are looked at one by one.
+_MOST_PAIRS = 20_000
+
+
+def _by_every_pair(
+    rs: _RiskSets, Z: npt.NDArray, tied_equal: bool
+) -> npt.NDArray | None:
+    """A run-off found and proven by
+    :func:`~surpyval.utils.no_maximum_proof.direction_of` on every pair that
+    is compared, for the data that :func:`_exact_combination` gives up on:
+    covariates that tell the rows apart by a hair, within which the linear
+    programme cannot say which rows are level. ``None`` too for more pairs
+    than ``_MOST_PAIRS``."""
+    if (rs.last - rs.first + 1).max() * (rs.hi - rs.lo + 1).sum() > (
+        _MOST_PAIRS
+    ):
+        return None
+    level = [
+        (k, rs.dead[rs.first[t]])
+        for k, t in zip(rs.dead.tolist(), rs.dead_at.tolist())
+        if tied_equal and k != rs.dead[rs.first[t]]
+    ]
+    below = [
+        (j, k)
+        for j, a, b in zip(rs.surv.tolist(), rs.lo, rs.hi)
+        for t in range(a, b + 1)
+        for k in rs.dead[
+            rs.first[t] : (rs.first[t] if tied_equal else rs.last[t]) + 1
+        ].tolist()
+    ]
+    of, to = np.array(level + below).T
+    high = np.full(of.size, np.inf)
+    high[: len(level)] = 1.0
+    apart = Z[of] - Z[to]
+    out = np.zeros(Z.shape[1])
+    use = np.flatnonzero(np.any(apart != 0, axis=0))
+    if not use.size:
+        return None
+    d = direction_of(
+        Model(constant=False),
+        rows_of(np.ones(of.size), high, apart[:, use]),
+        lambda: np.subtract(
+            fractions_of(Z[of][:, use]), fractions_of(Z[to][:, use])
+        ),
+    )
+    if d is None:
+        return None
+    out[use] = d
+    return out / np.abs(out).max()
+
+
 def proven_runoff(
     x: npt.ArrayLike,
     Z: npt.ArrayLike,
@@ -472,6 +531,8 @@ def proven_runoff(
     (array([-1.]), True)
     """
     n = np.asarray(n, dtype=float)
+    if not n.size:
+        return None
     Z = np.asarray(Z, dtype=float).reshape(n.size, -1)
     rs = _risk_sets(x, c, n, tl, strata)
     if Z.shape[1] == 0 or rs.T == 0 or rs.surv.size == 0:
@@ -489,13 +550,30 @@ def proven_runoff(
     if Z.shape[1] == 1:
         return None
     found = _programme(rs, Z, n, tied_equal, False)
-    if found is None:
-        return None
-    proven = _exact_combination(rs, Z, n, found[0], tied_equal, rises)
+    proven = None
+    if found is not None:
+        proven = _exact_combination(rs, Z, n, found[0], tied_equal, rises)
+    if proven is None:
+        proven = _by_every_pair(rs, Z, tied_equal)
+        if proven is not None and rises is not None:
+            # (values that the rounding may have parted are level)
+            v = Z @ proven
+            order = np.argsort(v)
+            step = np.diff(v[order]) > 1e-12 * np.max(np.abs(Z) @ abs(proven))
+            v[order] = np.cumsum(np.r_[False, step])
+            if not rises(v):
+                return None
     return None if proven is None else (proven, False)
 
 
 # -- the refusal --------------------------------------------------------------
+
+
+#: The ways out for a covariate that marks a group, or any other.
+LEAVE_OUT = (
+    "If it marks a group in which nothing failed, merge that group with "
+    "another, or leave the covariate out"
+)
 
 
 class Runoff(NamedTuple):
@@ -514,6 +592,9 @@ class Runoff(NamedTuple):
     #: Whether a coefficient lengthens the lives (that of proportional odds
     #: is on the odds of surviving): it then runs off the other way.
     lengthens: bool = False
+    #: Whether the likelihood is only proven never to fall along the
+    #: direction, so that no coefficient is the *single* best one.
+    level: bool = False
 
 
 def _named(columns: npt.NDArray, names: Sequence[str] | None) -> list[str]:
@@ -568,15 +649,18 @@ def runoff_message(
             if runoff.lengthens:
                 to = "-infinity" if sign > 0 else "+infinity"
             many = len(these) > 1
+            off_to = f"run{'s' * (not many)} off to {to}"
+            if runoff.level:
+                off_to = f"towards {to}"
             ways_off.append(
-                f"the coefficient{'s' * many} of {_listed(these)} "
-                f"run{'s' * (not many)} off to {to}"
+                f"the coefficient{'s' * many} of {_listed(these)} {off_to}"
             )
             why.append(f"the {which} value of {_listed(these)}")
         runs, has = " and ".join(ways_off), " and ".join(why)
     else:
         runs = (
-            f"the coefficients of {_listed(them)} run off together, in the "
+            f"the coefficients of {_listed(them)} "
+            f"{'' if runoff.level else 'run off '}together, in the "
             "proportion "
             + " : ".join(
                 f"{float(-s if runoff.lengthens else s):.3g}" for s in signs
@@ -588,6 +672,17 @@ def runoff_message(
             first = " -" if s < 0 else " "
             has += first if k == 0 else (" - " if s < 0 else " + ")
             has += f"{abs(s):.3g} x {name}"
+    if runoff.level:
+        ways = ways.replace(
+            LEAVE_OUT,
+            "Look at units of every group at the same ages, or leave the "
+            "covariate out",
+        )
+        return (
+            f"No single best fit: whatever fits best, moving {runs}, never "
+            "fits worse, so the data cannot tell such values apart "
+            f"({runoff.event} has {has} among {runoff.among}). {ways}"
+        )
     return (
         f"No finite maximum: {runoff.what} keeps increasing as {runs}, so "
         f"there is no best estimate ({runoff.event} has {has} among "
@@ -624,27 +719,32 @@ def refuse_if_separated(
     them: :func:`~surpyval.univariate.regression._no_maximum.\
 refusal_wanted`). ``kept`` are the columns of ``Z`` that are free to run
     off (all by default: not the aliased ones, nor any that a penalty holds
-    back), ``rises`` as for :func:`proven_runoff`, and ``said`` what of :class:`Runoff` is said differently."""
+    back), ``rises`` as for :func:`proven_runoff` (data on which the
+    likelihood is only known never to fall are refused as having no *single*
+    best fit), and ``said`` what of :class:`Runoff` is said differently."""
     from .._no_maximum import refusal_wanted
 
     if not refusal_wanted():
         return
     x, Z, c, n, tl, strata = rows
     Z = np.asarray(Z, dtype=float)
+    if not len(Z):
+        return
     Z = Z.reshape(len(Z), -1)
     free = np.arange(Z.shape[1]) if kept is None else kept
-    found = proven_runoff(x, Z[:, free], c, n, tl, strata, tie_method, rises)
+    rows = x, Z[:, free], c, n, tl, strata, tie_method
+    found = proven_runoff(*rows)
+    if found is not None and rises is not None:
+        # The conditions met, the likelihood never falls: whether it rises
+        risen = proven_runoff(*rows, rises)
+        said = {**said, "level": risen is None}
+        found = found if risen is None else risen
     if found is not None:
         direction = np.zeros(Z.shape[1])
         direction[free] = found[0]
         refuse_runoff(Runoff(direction, found[1], **said), ways, names)
 
 
-#: The ways out for a covariate that marks a group, or any other.
-LEAVE_OUT = (
-    "If it marks a group in which nothing failed, merge that group with "
-    "another, or leave the covariate out"
-)
 #: Those of a penalised fit that leaves such a coefficient unpenalised.
 PENALISE_IT = (
     "Give it a penalizer above 0, which keeps the coefficient finite, or "

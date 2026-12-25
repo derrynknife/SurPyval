@@ -2015,12 +2015,13 @@ def _refuse_runoff(rows: tuple, kept: npt.NDArray, ways: str) -> None:
     said = (n > 0) & (step > entered)
     if np.any(entered[said] > 0):
         step = np.ones_like(step)
+    # (any unit apart from a failure raises the likelihood here)
     refuse_if_separated(
         curve_rows(
             np.where((c == 0) & said, step, 0),
             np.where(said, step, 0),
             Z,
-        ),
+        )[0],
         ways,
         "kp",
         kept,

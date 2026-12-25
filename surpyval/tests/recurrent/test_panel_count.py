@@ -266,11 +266,13 @@ def test_units_that_overlap_by_a_hair_have_a_maximum(hair, how):
     does not (then nothing holds the coefficient). At 1e-8 and below the
     first was said to have no maximum too."""
     z = np.array([1.0, 1.0, 0.0, 0.0, 1.0 + hair])
-    with warnings.catch_warnings(record=True) as caught:
+    data = dict(x=[5.0] * 5, Z=z, n=[2, 1, 0, 0, 0], i=range(5), how=how)
+    if hair <= 0:
+        with pytest.raises(NoFiniteMaximumError, match="keeps increasing"):
+            PanelCountRegression.fit(**data)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
-        PanelCountRegression.fit(
-            [5.0] * 5, z, [2, 1, 0, 0, 0], i=range(5), how=how
-        )
+        PanelCountRegression.fit(**data)
     assert len(_no_maximum(caught)) == (hair <= 0)
     assert not [w for w in caught if w.category is RuntimeWarning]
 

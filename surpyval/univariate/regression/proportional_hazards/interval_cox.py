@@ -328,10 +328,12 @@ class _Fit:
         the scale of the no-maximum check."""
         der = self.solution.der
         free = self.solution.d > 0
+        if not free.any():
+            return -der.H_bb
         Hdd = der.H_dd[np.ix_(free, free)]
         Hbd = der.H_bd[:, free]
         try:
-            inner = np.linalg.solve(Hdd, Hbd.T) if free.any() else 0.0
+            inner = np.linalg.solve(Hdd, Hbd.T)
         except np.linalg.LinAlgError:
             return np.full(der.H_bb.shape, np.nan)
         return -(der.H_bb - Hbd @ inner)
@@ -1578,7 +1580,6 @@ def _refuse_runoff(data: _Data, kept: npt.NDArray) -> None:
     atoms = find_atoms(data.xl, data.xr, data.c, data.tl, data.n)
     if atoms.verdict != EXISTS:
         return
-    rises = None
     if np.any(atoms.w > 0):
         # Late entry: atom by atom
         at = np.flatnonzero(atoms.finite)
@@ -1594,7 +1595,7 @@ def _refuse_runoff(data: _Data, kept: npt.NDArray) -> None:
     else:
         # The mass up to atom b had the unit failed by; that before atom a
         # it ran through (steps from 1)
-        rows = curve_rows(
+        rows, rises = curve_rows(
             np.where(atoms.finite, atoms.b + 1, 0), atoms.a, data.Z
         )
     refuse_if_separated(
