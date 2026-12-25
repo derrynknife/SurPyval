@@ -33,6 +33,7 @@ import numpy.typing as npt
 from surpyval.serialisation import require_model_tag, stamp_schema
 from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -73,13 +74,18 @@ class _Sample:
         sampling_strata: Any,
         stratified: bool,
     ) -> None:
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         if x.ndim != 1:
             raise ValueError(
                 "x must be one time per unit sampled: a case-cohort fit "
                 "takes exact and right-censored times only (no intervals)."
             )
         k = x.shape[0]
+        if k == 0:
+            raise ValueError(
+                "x is empty: give one time per unit sampled, the subcohort "
+                "and every case."
+            )
         Z = np.asarray(Z, dtype=float)
         Z = Z.reshape(-1, 1) if Z.ndim == 1 else Z
         if Z.shape[0] != k:
@@ -94,7 +100,7 @@ class _Sample:
                 "value of x: a case-cohort fit has no term for left- or "
                 "interval-censored rows."
             )
-        tl = np.zeros(k) if tl is None else np.asarray(tl, dtype=float)
+        tl = np.zeros(k) if tl is None else numeric_array(tl, "tl")
         tl = np.broadcast_to(tl, (k,)).astype(float)
         for name, arr in (("x", x), ("Z", Z), ("tl", tl)):
             if not np.all(np.isfinite(arr)):
@@ -633,7 +639,8 @@ def fit_case_cohort(
         beta = beta_sp
         if method == "prentice":
             p_lik = _likelihood(_rows(s, "prentice"), mean, tie_method)
-            beta, _, _, converged = _solve(p_lik, p, tol, what)
+            beta, _, _, both = _solve(p_lik, p, tol, what)
+            converged = converged and both
     elif method == "lin-ying":
         rows = _rows(s, "lin-ying")
         lik = _likelihood(rows, mean, tie_method)
@@ -900,8 +907,8 @@ class CaseCohortModel(_DesignRefusals, SemiParametricRegressionModel):
     ``CoxPH.fit``'s with ``tie_method="breslow"`` (or without ties).
 
     From the first death on at which nobody who stands for others is at
-    risk (Barlow, Lin-Ying: only cases are left), the variance cannot be
-    estimated: the bounds are ``nan`` there, with a warning that says from
+    risk, only the cases themselves (the one dying may be the subcohort's
+    last), the variance cannot be estimated: the bounds are ``nan`` there, with a warning that says from
     when. ``method="bootstrap"`` is refused, as it needs the units of the
     cohort that were not sampled.
 
@@ -1088,7 +1095,7 @@ def _set_values(
     values: Any, name: str, code: npt.NDArray, sets: int
 ) -> npt.NDArray:
     """``values`` (one per row, the same within each set) as one per set."""
-    arr = np.asarray(values, dtype=float)
+    arr = numeric_array(values, name)
     if arr.shape != code.shape:
         raise ValueError(
             f"{name} has shape {arr.shape} for {code.shape[0]} rows: give "
@@ -1239,11 +1246,17 @@ def fit_nested_case_control(
     if case.ndim != 1 or not np.all(np.isin(case, (0, 1))):
         raise ValueError("case must be True/False (or 1/0), one per row.")
     case = case.astype(bool)
+    if case.size == 0:
+        raise ValueError(
+            "case is empty: give one row per sampled unit, each case and "
+            "its controls."
+        )
     labels = np.asarray(sets)
     if labels.shape != case.shape:
         raise ValueError(
-            f"sets has {labels.shape} labels for {case.shape[0]} rows: give "
-            "the matched set of every row."
+            f"sets has {labels.size} label(s) and case {case.size} "
+            "value(s): give one of each per row, the matched set and "
+            "whether the unit is its case."
         )
     _, code = np.unique(labels, return_inverse=True)
     n_sets = int(code.max()) + 1
