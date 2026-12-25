@@ -41,7 +41,7 @@ class Data:
         at={v:i for i,v in enumerate(ages)}; at[-INF],at[INF]=-1,M; s.rows=[tuple(at[v] for v in w[:4])+w[4:] for w in raw]; s.ages=ages
         y=[arb(v).log() if log else arb(v) for v in ages]; w=y[-1]-y[0]; s.t=[zero]+[(v-y[0])/w for v in y[1:-1]]+[one]; s.N=sum(w[4] for w in raw); s.off=-w.log()*sum(w[4] for w in raw if w[5])-(sum((arb(w[0]).log()*w[4] for w in raw if w[5]),zero) if log else 0)
     def mirrored(s):
-        o=object.__new__(Data); o.M=M=s.M; f=lambda i:M-1-i; o.t=[1-v for v in s.t[::-1]]; o.t[0],o.t[-1]=zero,one; o.rows=[(f(q),f(p),f(r),f(l),n,e) for p,q,l,r,n,e in s.rows]; o.N=s.N
+        o=object.__new__(type(s)); o.M=M=s.M; f=lambda i:M-1-i; o.t=[1-v for v in s.t[::-1]]; o.t[0],o.t[-1]=zero,one; o.rows=[(f(q),f(p),f(r),f(l),n,e) for p,q,l,r,n,e in s.rows]; o.N=s.N
         o.log=s.log; o.ages=[1/Fraction(v) if s.log else -Fraction(v) for v in s.ages[::-1]]; return o
     def balanced(s,run=False):
         """c1 of section 5 (with run: less what the units still running lose), 0 exactly, or a ball."""
@@ -196,7 +196,7 @@ def steep(s,A,thr,octave,skip=None):
         m=arb(float(2*m2-1 if m1 is None else 2*m1 if m2 is None else (m1+m2)/2)); todo+=[(j,m1,m),(j,m,m2)]
     return True
 def far_tail(s,A,H):
-    A,H=arb(A),arb(H); t,M=s.t,s.M; u=own=E=zero; z=top(arb(Z),H/A) if H>=Z*A else arb(Z)
+    A,H=arb(A),arb(H); t,M=s.t,s.M; u=own=E=zero; z=arb(Z).max(H/A)
     for p,q,l,r,n,ex in s.rows:
         if l>=0:
             if p>l: D=t[p]-t[l]; u=u+n*((2/D).log()-H*D/2 if ex else -H*D); E=E+n*(D/2 if ex else D)
@@ -285,7 +285,8 @@ class Touch:
             out.append(m+sg*k*w)
         return out
     def ends(o,A,near):
-        """For a >= A, the mode within d/2 of c, and s outside near (None: anywhere)."""
+        """For a >= A, the mode within d/2 of c, and s outside near (None: anywhere), which has to hold s*."""
+        if near and not G_(near[0])<arb(o.u)/(o.u+o.v)<G_(near[1]): near=None
         return (top(o.T(near[0]),o.T(near[1])) if near else o.B)-(o.u+o.v)*(1-2*G_(-A*o.d/2)).log()
     def above(o):
         """A member above B, far out: at s*, or one Newton step from it, as the gain can be of second order."""
@@ -306,7 +307,7 @@ class Flat:
         both=[w for w in s.rows if w[2]<0 and w[3]==M]; f.u,f.v=sum(w[4] for w in both if w[1]<M),sum(w[4] for w in both if w[0]>=0)
         f.up=sum((n*(t[p]-t[l]) for p,q,l,r,n,e in s.rows if l>=0 and r==M),zero)+sum((w[4]*t[w[0]] for w in both if w[0]>=0),zero); f.dn=sum((n*(t[r]-t[q]) for p,q,l,r,n,e in s.rows if l<0 and r<M),zero); f.qq=sum((w[4]*t[w[1]] for w in both if w[1]<M),zero)
     def curve(f,lo,hi,h,k):
-        t=f.s.t; u=zero; lo=top(lo,zero)
+        t=f.s.t; u=zero; lo=lo.max(zero)
         for p,q,l,r,n,e in f.closed: w,v=(zero if e else t[q]-t[p]),t[r]-t[l]; u=u+n*(sq(hi*w)*((h+k)*w).exp()-sq(lo*v)*(-(h+k)*v).exp())/24
         return u
     def column(f,a0,m=128):
@@ -360,7 +361,8 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,hint=None):
     if all((w[2]>=0 and w[3]<M) or not (w[5] or w[0]>=0 and w[1]<M) for w in s.rows):
         f=Flat(s,c1); laws.append(("flat",sum((w[4]*((one if w[5] else s.t[w[1]]-s.t[w[0]])/(s.t[w[3]]-s.t[w[2]])).log() for w in f.closed),zero)+shares(f.u,f.v)))
     for v,kind,h in normal.limits(P):
-        if h: D=s if kind=="falls" else m; r=[w for w in D.rows if w[2]>=0]; laws.append((kind,sum((v*w[4] for (v,_),w in zip(D.edge(arb(h),r),r)),zero)))
+        D=s if kind=="falls" else m
+        if h and not any(w[2]<0 and (w[5] or w[0]>=0) for w in D.rows): r=[w for w in D.rows if w[2]>=0]; laws.append((kind,sum((v*w[4] for (v,_),w in zip(D.edge(arb(h),r),r)),zero)))
     law,B=max(laws,key=lambda v:float(v[1]),default=("",None)); info["law"]=law; rate=next((h for _,k,h in normal.limits(P) if k==law),None); strict=word=="none"
     if strict and why.get("counted"): return ("none" if counted(s,("one age",touch.u,touch.v) if law=="one age" else (law,s if law=="falls" else m,arb(rate or 0.))) else "open: counts"),B,info
     if strict and B is None: return "open: no limit law",None,info

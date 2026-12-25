@@ -345,6 +345,8 @@ proven value.
 
 - `normal.md`, `normal.py`, `check_normal.py`: the Normal, whole; `certify.py`,
   `check_certify.py`: the same in ball arithmetic.
+- `laws.md`, `certify_laws.py`, `check_laws.py`: the logistic and the smallest-value law
+  (Logistic, LogLogistic, Weibull, Gumbel, GumbelLEV), whole, in ball arithmetic.
 - `ceiling.py`: the ceilings, and `solve`.
 - `example.py`: a LogNormal with two peaks.
 - `samples.py`: the random samples.
