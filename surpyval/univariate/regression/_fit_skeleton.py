@@ -1080,7 +1080,9 @@ def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
     distributions do."""
     if is_discrete(fitter.dist):
         fitter.dist._check_offset_and_grid(data, False)
-    check = getattr(fitter.dist, "_check_inside_support", None)
+    # (a cured share changes nothing of where the failures can be)
+    dist = getattr(fitter, "_failures_from", fitter.dist)
+    check = getattr(dist, "_check_inside_support", None)
     if check is not None:
         check(data, every_row=True)
 
