@@ -52,6 +52,24 @@ _FAR_V = 700.0
 _LARGE_DF = 1e9
 _LARGE_TAILS = 1e10
 
+#: And where one is past this, at any Q: P is so far below Q squared that the
+#: two agree to the last digits, about 1e-12 in the log of a tail of e^-232.
+#: The incomplete beta function has no value in the tails from a shape of
+#: about 1e19, and from 1e304 the wrong one everywhere: 1.3e-6 for a survival
+#: of 0.178, and quantiles of 1e304. A bound whose region reaches P = 0 is
+#: searched for at such a P.
+_ONE_LARGE = 1e16
+
+
+def _next_to_the_limit(s1: Any, s2: Any, P: Any, past: float) -> Any:
+    """Whether the functions at the shapes ``s1`` and ``s2`` are taken from
+    the generalised gamma: both ``past`` that, or one past ``_ONE_LARGE`` at
+    a P above 0. (At 0 there is no member of the family.)"""
+    # (the larger is nan, inf over inf, at a P below 1e-308)
+    both = onp.fmin(s1, s2) > past
+    one = (onp.fmax(s1, s2) > _ONE_LARGE) | onp.isnan(s1 + s2)
+    return both | (one & (onp.asarray(P) > 0))
+
 
 def _shapes(Q: Boxable, P: Boxable) -> tuple:
     r"""``(delta, s1, s2)``: :math:`\delta = \sqrt{Q^2 + 2P}`, :math:`s_1 =
@@ -733,13 +751,24 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         (\sigma x) - s_1 \ln(1 + e^{-v}) - s_2 \ln(1 + e^v) - \ln B(s_1,
         s_2)`; the shapes and their logs' derivatives in Q and P are taken
         as ``_shapes`` takes the shapes, without a difference that
-        cancels."""
+        cancels. Next to the generalised gamma, the limit at P = 0, the
+        slope in ``ln P`` is about P times the square of the log density,
+        and is taken as 0: the sum
+        that it is loses digits in proportion to the larger shape. Where
+        both are as large (``_LARGE_DF``) all of them do, and the slopes
+        are those of the log-normal and its first term in Q."""
+        w = (onp.log(x) - mu) / sigma
+        P = max(P, 1e-150)
         tmp = Q * Q + 2.0 * P
         delta = onp.sqrt(tmp)
         sign = 1.0 if Q >= 0 else -1.0
         big = tmp + abs(Q) * delta
         s_small = 2.0 / big
         s_large = 2.0 / (P * tmp) / s_small
+        if min(s_small, s_large) > _LARGE_DF:
+            in_mu = w * (1.0 + Q * w / 2.0) / sigma
+            in_sigma = w * in_mu - 1.0 / sigma
+            return onp.array([in_mu, in_sigma, -(w**3) / 6.0, 0.0 * w])
         # in (Q, P): of delta, and of the logs of the two shapes
         d_delta = onp.array([Q, 1.0]) / delta
         d_tmp = onp.array([2.0 * Q, 2.0])
@@ -750,7 +779,6 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             s1, s2, d_s1, d_s2 = s_small, s_large, d_small, d_large
         else:
             s1, s2, d_s1, d_s2 = s_large, s_small, d_large, d_small
-        w = (onp.log(x) - mu) / sigma
         v = delta * w + onp.log(s1) - onp.log(s2)
         # of the log density in v at the shapes, and in the log of each
         # shape at v
@@ -765,6 +793,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             + in_s2 * d_s2[k]
             for k in (0, 1)
         ]
+        if s_large > _LARGE_DF:
+            shapes[1] = 0.0 * w
         in_w = in_v * delta
         return onp.array(
             [-in_w / sigma, -(1.0 + in_w * w) / sigma, *shapes], dtype=float
@@ -808,6 +838,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             (2, 1.0): q_up,
             (2, -1.0): q_down,
         }
+
+    #: The least P that the likelihood-ratio searches go to
+    #: (``ParametricSearches._lr_raw_neg_ll``).
+    _LR_LEAST = {3: 1e-300}
 
     def _gg_limit(self, neg_ll: Any, params: Any, data: Any) -> dict:
         """The family's limit as P falls to 0, the generalised gamma with
@@ -1124,13 +1158,13 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         name: str, x: Any, shapes: tuple, past: float, own: Any
     ) -> Boxable:
         """``own(P)``, and the generalised gamma's function ``name`` at
-        ``x`` where both shapes are past ``past``; ``shapes`` is ``(mu,
-        sigma, Q, P)``."""
+        ``x`` next to that limit (``_next_to_the_limit``); ``shapes`` is
+        ``(mu, sigma, Q, P)``."""
         *gg, P = shapes
         with onp.errstate(all="ignore"):
             _, s1, s2 = _shapes(getval(gg[2]), getval(P))
-            # (the larger is nan, inf over inf, at a P below 1e-308)
-            near = onp.fmin(getval(s1), getval(s2)) > past
+            shapes_now = getval(s1), getval(s2), getval(P)
+            near = _next_to_the_limit(*shapes_now, past)
         if not onp.any(near):
             return own(P)
         from surpyval.univariate.parametric import GeneralizedGamma
@@ -1466,7 +1500,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             c = onp.where(lower, 1.0 - b, betaincinv(s2, s1, s))
             b = onp.where(lower, b, 1.0 - c)
             start = self._from_beta(b, c, mu, sigma, Q, P)
-            near = onp.fmin(s1, s2) > _LARGE_TAILS
+            near = _next_to_the_limit(s1, s2, P, _LARGE_TAILS)
         if not onp.any(near):
             return start
         from surpyval.univariate.parametric import GeneralizedGamma
@@ -1578,6 +1612,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         value."""
         mu, sigma, Q, P = params
         delta, s1, s2 = (float(v) for v in _shapes(Q, P))
+        if _next_to_the_limit(s1, s2, P, onp.inf):
+            from surpyval.univariate.parametric import GeneralizedGamma
+
+            return GeneralizedGamma._mrl_inside(x, mu, sigma, Q)
         out = onp.array(
             [mean_residual_life(t, mu, sigma, delta, s1, s2) for t in x]
         )

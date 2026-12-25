@@ -533,6 +533,18 @@ class ParametricSearches(EstimateAtOneHalf):
             limits[idx] = (lo, ridge) if np.isfinite(hi) else (ridge, hi)
         return limits
 
+    def _lr_raw_neg_ll(self, theta: npt.NDArray) -> float:
+        """The engine's, ``nan`` where a parameter is below the least that
+        its family has the searches go to (``dist._LR_LEAST``): a
+        GeneralizedF's P, which is as good as 0 long before. Below the
+        normal numbers a point counts as one that doubles do not hold
+        (``precision.is_far``), and a bound there was given as infinite; and
+        with a value at 0 itself the searches lose their scale."""
+        for idx, least in getattr(self.dist, "_LR_LEAST", {}).items():
+            if theta[idx] < least:
+                return float("nan")
+        return super()._lr_raw_neg_ll(theta)
+
     def _lr_ridges(self) -> dict[int, tuple[float, float]]:
         """``{index: (value, deviance)}``: for each end of the support that
         can meet an observation where the likelihood is unbounded
