@@ -1150,10 +1150,6 @@ v0.36 (unreleased)
   ``Poisson`` fitted to 300 counts of mean 5, and one known to lie between 45 and 60, gave a
   mean of 9.8. It is 5.2. The same loss beside a limited share, zeros or a known hazard
   ratio is cured too.
-- **Joint models with failure modes:** the chance of failing by each mode was wrong where a
-  mode's shape is large. With shapes of 50 and 1.5 a mode was given 0.14 for 0.33. The
-  chance of failing at all was right. Where a mode's shape is above 4, ``cif`` and its
-  bounds now take about ten times as long.
 - **Joint models with failure modes: if you have used** ``cif(x, mode)`` **of a running
   item, compute it again.** In 0.30 to 0.35 the chance of failing by each mode could be
   badly wrong, in most cases without a warning, where one mode's shape is above about 5 and
@@ -1161,8 +1157,10 @@ v0.36 (unreleased)
   the survival and the chance of failing at all were right. The chances are now right to
   about 1e-4 for ordinary fits; where the marker acts very strongly on the hazard (by 3 or
   more on its log for one standard deviation between items) they can still be off by up to
-  0.03 at late ages. Where a mode's shape is above 4, ``cif`` and its bounds take about ten
-  times as long.
+  0.03 at late ages. With a mode's shape above 5 and a marker that rises steeply, ``cif``
+  at many ages takes about three times as long.
+- **Joint models with failure modes:** ``cif`` was ``nan`` at ages before any failure where
+  every mode's shape is large.
 - **Joint models with a lag, a window on the exposure or a spline:** the likelihood could be
   too high, by up to 0.1 and in rare fits without end, where the lag or knot is past half
   of an item's life. The integral over age is now split on both sides of it, at no cost in
