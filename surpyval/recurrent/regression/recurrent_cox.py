@@ -856,7 +856,7 @@ class RecurrentCoxModel(SerialisableMixin):
             the items the units (Efron and Tibshirani 1993, ch. 13;
             Davison and Hinkley 1997, section 3.8, for clustered data):
             the items, each with all of its rows, are drawn with
-            replacement ``n_boot`` times (200 if left out, seeded by
+            replacement ``n_boot`` times (1000 if left out, seeded by
             ``random_state``), the model is refitted to each resample's
             rows as it was fitted (the same layout, strata and ties), and
             the bounds at each time are the ``alpha_ci / 2`` and ``1 -

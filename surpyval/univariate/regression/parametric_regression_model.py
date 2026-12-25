@@ -2193,7 +2193,7 @@ class ParametricRegressionModel(
         method: str | None = None,
         n_sim: int = 1000,
         design: Any = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         bound_options: dict | None = None,
         random_state: Any = None,
     ) -> CoverageCheck:

@@ -1942,7 +1942,7 @@ class Parametric(
 
         return _rba.rba(self, basis)
 
-    def bootstrap(self, n_boot: int = 200, random_state: Any = None) -> Any:
+    def bootstrap(self, n_boot: int = 1000, random_state: Any = None) -> Any:
         """
         The model refitted to ``n_boot`` bootstrap resamples of its data:
         the other way, beside draws from :meth:`covariance` through
@@ -1968,8 +1968,7 @@ class Parametric(
         Parameters
         ----------
         n_boot : int, optional
-            The number of refits. Defaults to 200, the bounds' default; a
-            thousand or more is usual for a final answer.
+            The number of refits. Defaults to 1000, the bounds' default.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -2099,7 +2098,9 @@ class Parametric(
             per unit (``"fixed"``). The result says which was simulated.
         n_boot : int, optional
             The bootstrap refits of each replicate's bound, for
-            ``method="bootstrap"`` or ``"bca"``. Defaults to 200.
+            ``method="bootstrap"`` or ``"bca"``. Defaults to 200, to keep
+            the check's ``n_sim * n_boot`` refits affordable; a bound
+            itself defaults to 1000, so give that to check it as it is.
         bound_options : dict, optional
             Further keywords for the bound, such as ``{"n_sim": 999}``
             for a pivotal bound's simulations.
@@ -2536,7 +2537,7 @@ class Parametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         n_sim: int = 9999,
     ) -> npt.NDArray:
@@ -2723,7 +2724,7 @@ class Parametric(
             resamples their trials).
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
-            or ``"bca"``. Defaults to 200.
+            or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples or the pivotal bound's
             simulations.
@@ -3810,7 +3811,7 @@ class Parametric(
         bound: str = "two-sided",
         on: str = "sf",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -3863,7 +3864,7 @@ class Parametric(
             the ends of the parameter's exact interval.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
-            or ``"bca"``. Defaults to 200.
+            or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 
@@ -4554,7 +4555,7 @@ class Parametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         n_sim: int = 9999,
     ) -> npt.NDArray:
@@ -4690,7 +4691,7 @@ class Parametric(
             ``hf``, which are monotone in it; not on ``df``, which is not.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
-            or ``"bca"``. Defaults to 200.
+            or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples or the pivotal bound's
             simulations; the pivotal fits are kept on the model for an
@@ -4805,7 +4806,7 @@ class Parametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         n_sim: int = 9999,
     ) -> npt.NDArray:
@@ -4881,7 +4882,7 @@ class Parametric(
             the parameter's exact interval.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
-            or ``"bca"``. Defaults to 200.
+            or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples or the pivotal bound's
             simulations.
@@ -5007,7 +5008,7 @@ class Parametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         r"""
@@ -5051,7 +5052,7 @@ class Parametric(
             parameter space.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
-            or ``"bca"``. Defaults to 200.
+            or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 
@@ -5226,7 +5227,7 @@ class Parametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -5257,7 +5258,7 @@ class Parametric(
             parameter's exact interval.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
-            or ``"bca"``. Defaults to 200.
+            or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 
@@ -5589,7 +5590,7 @@ class Parametric(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -5622,7 +5623,7 @@ class Parametric(
             parameter's exact interval.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
-            or ``"bca"``. Defaults to 200.
+            or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 

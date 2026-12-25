@@ -796,7 +796,7 @@ class RankAFTModel(ResidualAFTModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -824,7 +824,7 @@ class RankAFTModel(ResidualAFTModel):
         method : ('wald', 'bootstrap'), optional
             As above. Default ``'wald'``.
         n_boot : int, optional
-            The bootstrap's resamples. Default 200.
+            The bootstrap's resamples. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The bootstrap's seed.
 

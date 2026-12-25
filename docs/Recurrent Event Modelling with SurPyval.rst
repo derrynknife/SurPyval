@@ -1429,7 +1429,7 @@ transformed event times fall from uniformity and calibrates the statistic with
 a parametric bootstrap, so its p-value accounts for the parameters having been
 estimated. A large p-value means the fitted intensity is consistent with the
 data. Each bootstrap replicate is a full refit, so keep ``n_boot`` modest
-while exploring (the default is 200):
+while exploring (the default is 1000):
 
 .. jupyter-execute::
 
@@ -2200,7 +2200,7 @@ interval is that of the fleet's count over simulated futures:
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
 past which failures are not counted. ``items`` sets the number of simulated
-futures per unit (1000 by default) behind the variance and the intervals.
+futures per unit (10,000 by default) behind the variance and the intervals.
 ``ARA`` and ``ARI`` with a finite memory of 2 or more have expected numbers that
 are not calculated, and there they are averages over those futures too
 (``expected_simulated`` is ``True``). An item that entered observation late

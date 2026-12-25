@@ -43,8 +43,13 @@ import numpy.typing as npt
 
 from surpyval.utils.ids import plain_ids
 from surpyval.utils.model_data import event_data
+from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import caller_stacklevel
+
+#: The most simulated futures of a renewal model held at once: a fleet with
+#: more is simulated a group of units at a time.
+_HISTORIES_AT_ONCE = 500_000
 
 __all__ = ["Forecast", "forecast"]
 
@@ -318,7 +323,7 @@ def forecast(
         a 95% interval).
     items : int, optional
         For a renewal model only: the number of simulated futures of
-        each unit behind the variance and the intervals (default 1000).
+        each unit behind the variance and the intervals (default 10,000).
         Keyword only.
     random_state : int or numpy.random.Generator, optional
         The seed of a renewal model's simulation. Keyword only. Every
@@ -948,7 +953,9 @@ def _renewal_forecast(
             "n is not taken for a renewal model: each unit is forecast "
             "from its own state, so give one age per unit"
         )
-    items = 1000 if items is None else int(items)
+    from surpyval.recurrent.simulation import SIMULATED_HISTORIES
+
+    items = SIMULATED_HISTORIES if items is None else int(items)
     if items < 2:
         raise ValueError(f"items must be at least 2; got {items}")
     states = model._states(None if age is None else _ages(age))
@@ -960,18 +967,9 @@ def _renewal_forecast(
     with np.errstate(all="ignore"):
         prob = -np.expm1(-model._next_failure_hazard(states, span))
     prob = np.where(span > 0, prob, 0.0)
-    counts = np.zeros((k, items, h.size))
-    if np.any(span > 0):
-        unit, replicate, ahead = model._simulate_from_states(
-            states, float(span.max()), items, random_state
-        )
-        cell = unit * items + replicate
-        for j in range(h.size):
-            keep = ahead <= span[unit, j]
-            counts[:, :, j] = np.bincount(
-                cell[keep], minlength=k * items
-            ).reshape(k, items)
-    totals = counts.sum(axis=0)
+    totals, averages = _simulated_counts(
+        model, states, span, items, random_state
+    )
     period = np.diff(
         np.concatenate([np.zeros((items, 1)), totals], axis=1), axis=1
     )
@@ -983,7 +981,7 @@ def _renewal_forecast(
     per_unit = _calculated_counts(model, states, span)
     simulated = per_unit is None
     if per_unit is None:
-        per_unit = counts.mean(axis=1)
+        per_unit = averages
     expected = per_unit.sum(axis=0)
     units = None if states.units is None else np.asarray(states.units)
     return Forecast(
@@ -1003,6 +1001,37 @@ def _renewal_forecast(
         simulations=items,
         expected_simulated=simulated,
     )
+
+
+def _simulated_counts(
+    model: Any,
+    states: Any,
+    span: npt.NDArray,
+    items: int,
+    random_state: Any,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The failures of all the units together in each of ``items``
+    simulated futures, and each unit's average over them, over each
+    ``span`` ahead."""
+    k, n_h = span.shape
+    totals = np.zeros((items, n_h))
+    averages = np.zeros((k, n_h))
+    if not np.any(span > 0):
+        return totals, averages
+    rng, until = as_generator(random_state), float(span.max())
+    size = max(1, _HISTORIES_AT_ONCE // items)
+    for first in range(0, k, size):
+        units = np.arange(first, min(first + size, k))
+        unit, replicate, ahead = model._simulate_from_states(
+            states.take(units), until, items, rng
+        )
+        for j in range(n_h):
+            keep = ahead <= span[units[unit], j]
+            totals[:, j] += np.bincount(replicate[keep], minlength=items)
+            averages[units, j] = (
+                np.bincount(unit[keep], minlength=units.size) / items
+            )
+    return totals, averages
 
 
 def _calculated_counts(

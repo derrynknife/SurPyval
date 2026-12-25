@@ -1100,7 +1100,7 @@ class RestrictedMeanMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -1149,7 +1149,7 @@ class RestrictedMeanMixin:
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only).
-            Default 200.
+            Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
             ``'bca'`` only), as for :meth:`cb`.
@@ -1792,7 +1792,7 @@ class RestrictedMeanMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -1839,7 +1839,7 @@ class RestrictedMeanMixin:
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only).
-            Default 200.
+            Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
             ``'bca'`` only).
@@ -2618,7 +2618,7 @@ class ConditionalBoundsMixin:
         bound: str = "two-sided",
         on: str = "sf",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,

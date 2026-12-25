@@ -233,7 +233,11 @@ def test_a_residual_life_that_is_infinite_at_the_estimate(loglogistic):
     np.testing.assert_allclose(lower, least, rtol=1e-4)
     assert upper == np.inf
     boot = no_warnings(
-        model.mrl_cb, [t, np.nan], method="bootstrap", random_state=1
+        model.mrl_cb,
+        [t, np.nan],
+        method="bootstrap",
+        n_boot=200,
+        random_state=1,
     )
     assert 0.5 * least < boot[0, 0] < 2 * least
     assert boot[0, 1] == np.inf

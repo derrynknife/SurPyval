@@ -2347,7 +2347,7 @@ class BayesianRegression(BayesianResult):
         """Refuses: use :meth:`param_cri`."""
         return self._refuse_cb("param_cb", "param_cri(name)")
 
-    def diagnose(self, replicates: int = 200, random_state: Any = 0) -> Any:
+    def diagnose(self, replicates: int = 1000, random_state: Any = 0) -> Any:
         """
         The fit's checks in one report: the Laplace approximation's
         checks against the exact posterior, where the data disagree with
@@ -2371,7 +2371,7 @@ class BayesianRegression(BayesianResult):
         Parameters
         ----------
         replicates : int, optional
-            The data sets simulated for each check. Default 200.
+            The data sets simulated for each check. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed. Default 0, so the report is the same on each call.
 

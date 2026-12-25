@@ -13,6 +13,11 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes
 
+#: The histories (or futures of a unit) simulated where the caller does not
+#: say how many: an average over them is out by about 1% of the spread of
+#: one history's count.
+SIMULATED_HISTORIES = 10_000
+
 STALLED_WARNING = (
     "Some sequences came to near-zero interarrival times before reaching T: "
     "their events pile up towards a finite time (a possible asymptote, such "
@@ -561,7 +566,7 @@ class RecurrenceSimulationMixin:
     def mcf(
         self,
         x: ArrayLike,
-        items: int = 1000,
+        items: int = SIMULATED_HISTORIES,
         random_state: "int | None" = None,
     ) -> Any:
         """
@@ -578,7 +583,7 @@ class RecurrenceSimulationMixin:
         x: array_like
             Times at which to evaluate the MCF.
         items: int, optional
-            Number of sequences to simulate. Default is 1000.
+            Number of sequences to simulate. Default is 10,000.
         random_state: int or numpy.random.Generator, optional
             Seed for a reproducible estimate.
 
@@ -606,7 +611,7 @@ class RecurrenceSimulationMixin:
     def plot(
         self,
         ax: Any = None,
-        items: int = 1000,
+        items: int = SIMULATED_HISTORIES,
         random_state: "int | None" = None,
     ) -> Any:
         """
@@ -618,7 +623,8 @@ class RecurrenceSimulationMixin:
         ax: matplotlib axes, optional
             Axes to draw on. A new one is created if not provided.
         items: int, optional
-            Number of sequences to simulate for the model MCF. Default is 1000.
+            Number of sequences to simulate for the model MCF. Default is
+            10,000.
         random_state: int or numpy.random.Generator, optional
             Seed for a reproducible model curve.
 

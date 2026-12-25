@@ -1812,7 +1812,7 @@ class BayesianCauseSpecific(SerialisableMixin):
     def __repr__(self) -> str:
         return self.summary()
 
-    def diagnose(self, replicates: int = 200, random_state: Any = 0) -> dict:
+    def diagnose(self, replicates: int = 1000, random_state: Any = 0) -> dict:
         """Each cause's checks (``BayesianRecurrence.diagnose``), by
         cause."""
         return {
