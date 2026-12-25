@@ -43,6 +43,31 @@ from surpyval.utils.warnings import caller_stacklevel
 _DIRECT = 30.0
 
 
+def upper_gamma_fraction(s: float, u: float) -> float:
+    """:math:`e^u u^{-s} \\Gamma(s, u)` by the continued fraction of
+    :math:`\\Gamma(s, u)` (modified Lentz), for a ``u`` of 30 or more or
+    far past ``s``. It is of the order of :math:`1 / u` where
+    :math:`u^s`, its other factor, can pass the largest double."""
+    tiny = 1e-300
+    b = u + 1.0 - s
+    c = 1.0 / tiny
+    d = 1.0 / b
+    h = d
+    for k in range(1, 400):
+        an = -k * (k - s)
+        b += 2.0
+        d = an * d + b
+        d = tiny if abs(d) < tiny else d
+        c = b + an / c
+        c = tiny if abs(c) < tiny else c
+        d = 1.0 / d
+        step = d * c
+        h *= step
+        if abs(step - 1.0) < 1e-16:
+            break
+    return h
+
+
 def scaled_upper_gamma(s: float, u: ArrayLike) -> np.ndarray:
     """:math:`e^u \\Gamma(s, u)` for ``s >= 0`` and ``u >= 0`` (``s = 0``
     is :math:`e^u E_1(u)`), without overflow for a large ``u``.
@@ -73,25 +98,7 @@ def scaled_upper_gamma(s: float, u: ArrayLike) -> np.ndarray:
             else:
                 flat[i] = np.exp(value) * gammaincc(s, value) * gamma(s)
             continue
-        # The continued fraction (modified Lentz) of e^u u^-s Gamma(s, u)
-        tiny = 1e-300
-        b = value + 1.0 - s
-        c = 1.0 / tiny
-        d = 1.0 / b
-        h = d
-        for k in range(1, 400):
-            an = -k * (k - s)
-            b += 2.0
-            d = an * d + b
-            d = tiny if abs(d) < tiny else d
-            c = b + an / c
-            c = tiny if abs(c) < tiny else c
-            d = 1.0 / d
-            step = d * c
-            h *= step
-            if abs(step - 1.0) < 1e-16:
-                break
-        flat[i] = np.exp(s * np.log(value)) * h
+        flat[i] = np.exp(s * np.log(value)) * upper_gamma_fraction(s, value)
     return out
 
 

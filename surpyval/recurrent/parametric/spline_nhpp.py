@@ -66,7 +66,7 @@ from surpyval.recurrent.parametric._no_best_fit import (
 )
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.recurrent.parametric.next_failure_answers import (
-    scaled_upper_gamma,
+    upper_gamma_fraction,
 )
 from surpyval.recurrent.parametric.nhpp_fitter import (
     NHPPFitter,
@@ -581,11 +581,15 @@ class SplineNHPP(NHPPFitter):
         share = float(gammaincc(shape, count))
         if share > 1e-290:
             upper = gammaln(shape) + onp.log(share)
-        else:
-            # (a count far past the shape, where the share underflows)
-            upper = onp.log(scaled_upper_gamma(shape, count)) - count
+            return float(
+                onp.log(start * shape) - shape * onp.log(count) + upper + base
+            )
+        # A count far past the shape, where the share underflows. u^(-1 /
+        # beta) is left out, as it cancels: it passes the largest double
+        # from a count of about 1,100 at a slope of 0.01
+        fraction = upper_gamma_fraction(shape, count)
         return float(
-            onp.log(start * shape) - shape * onp.log(count) + upper + base
+            onp.log(start * shape) + onp.log(fraction) + (base - count)
         )
 
     def _up_to(
