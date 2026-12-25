@@ -790,6 +790,22 @@ class JelinskiMorandaModel(SerialisableMixin):
         rate = self.current_rate()
         return float(np.inf) if rate == 0 else 1.0 / rate
 
+    def next_failure_mean(self) -> float:
+        """
+        The mean time to the next failure, :math:`1 / (\\phi (N - n))`
+        before the last fault is found, and ``inf`` after it (no fault
+        left): :meth:`mtbf`, by the name the other models use.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> JelinskiMoranda.from_params([20, 0.01], n=15).next_failure_mean()
+        20.0
+        >>> JelinskiMoranda.from_params([20, 0.01], n=20).next_failure_mean()
+        inf
+        """
+        return self.mtbf()
+
     def next_failure_sf(self, x: ArrayLike) -> np.ndarray:
         """
         The chance that the software runs a further ``x`` without a
