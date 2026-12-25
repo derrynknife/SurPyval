@@ -29,6 +29,8 @@ LEVELS = [0.2, 0.05, 0.01]
 def _silent(call, *args, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        # (of the law the region is read against, not of the search for it)
+        warnings.filterwarnings("ignore", "These likelihood-ratio bounds can")
         return np.asarray(call(*args, method="lr", **kwargs), dtype=float)
 
 

@@ -3,6 +3,7 @@ several at once (``surpyval/recurrent/_counts.py``)."""
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import surpyval as sp
 from surpyval.recurrent import (
@@ -182,6 +183,46 @@ def test_several_periods_print_a_line_each(count):
     assert lines[0] == "Predicted events in 13 periods:"
     assert len(lines) == 12 and lines[-1] == "  ... and 3 more"
     assert all("90% predictive interval" in line for line in lines[1:-1])
+
+
+@pytest.mark.parametrize("mean", [1e3, 1e5, 1e6])
+def test_quantiles_of_a_large_count(mean):
+    count = CountPrediction(np.array([mean]), np.ones(1), 0.0, 1.0, 1.0)
+    exact = stats.poisson(mean)
+    p = [1e-6, 0.025, 0.05, 0.5, 0.95, 0.975, 0.9999]
+    assert np.array_equal(count.quantile(p), exact.ppf(p))
+    assert count.interval() == tuple(exact.ppf([0.025, 0.975]))
+    assert count.interval(0.01) == tuple(exact.ppf([0.005, 0.995]))
+    k = np.arange(int(1.2 * mean))
+    assert count.pmf(k).sum() == pytest.approx(1.0, abs=1e-8)
+    assert count.pmf(10 * mean) == 0.0 and count.cdf(10 * mean) == 1.0
+
+
+def test_quantiles_of_a_large_closed_form_count():
+    # Half an event's worth of data, and a long period: a wide count
+    priors = {"lambda": sp.Gamma.from_params([0.5, 100.0])}
+    count = HPP.fit_bayes([100.0], c=[1], priors=priors).count(duration=1e5)
+    exact = stats.nbinom(0.5, 1 / (1e5 / 200.0 + 1))
+    p = [0.025, 0.5, 0.95, 0.975, 0.995]
+    assert np.array_equal(count.quantile(p), exact.ppf(p))
+
+
+def test_periods_are_not_covariate_sets():
+    model = ProportionalIntensityNHPP.fit_bayes(
+        [15, 60, 130, 200, 290, 400, 10, 30, 55, 120, 260, 400],
+        [[0.0]] * 6 + [[1.0]] * 6,
+        [1] * 6 + [2] * 6,
+        [0] * 5 + [1] + [0] * 5 + [1],
+        baseline=CrowAMSAA,
+        method="laplace",
+    )
+    # Two periods for one set; two sets are refused, with two periods too
+    two = model.count([1.0], duration=[50.0, 100.0])
+    assert two.mean.shape == (2,)
+    assert two.mean[0] == model.count([1.0], duration=50.0).mean
+    for duration in (50.0, [50.0, 100.0]):
+        with pytest.raises(ValueError, match="Call once for each covariate"):
+            model.count([[0.0], [1.0]], duration=duration)
 
 
 # -- the simulated count ----------------------------------------------------

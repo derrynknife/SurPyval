@@ -788,3 +788,21 @@ def test_the_probit_log_baseline_at_infinity():
     far = m.sf([1e4, 1e5, 1e6])
     assert np.ptp(far) < 1e-3 and far[-1] > 0.1
     assert np.isnan(m.sf(np.inf))
+
+
+@pytest.mark.parametrize("baseline", ["constant", "free"])
+def test_covariates_that_overlap_by_a_hair_have_a_maximum(baseline):
+    """Six units at one count: the third survived at a covariate above one
+    that failed by 1e-9, which was refused as separated. As much below it,
+    there is none."""
+    x, c = np.ones(6), [1, 1, 1, 0, 0, 0]
+    model = DiscreteTimeRegression.fit(
+        x, [0, 1, 2 + 1e-9, 2, 3, 4], c, baseline=baseline, link="logit"
+    )
+    assert 5 < model.beta[0] < 40
+    np.testing.assert_allclose(model.log_likelihood, -2 * np.log(2), atol=1e-4)
+    for gap in (0.0, 1e-9):
+        with pytest.raises(ValueError, match="covariates separate the units"):
+            DiscreteTimeRegression.fit(
+                x, [0, 1, 2 - gap, 2, 3, 4], c, baseline=baseline
+            )

@@ -69,9 +69,7 @@ from surpyval.utils.linalg import (
     scale_free_hessian,
     standard_errors_of,
 )
-from surpyval.utils.no_maximum import (
-    warn_unverified,
-)
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
@@ -86,6 +84,7 @@ from surpyval.utils.validation import (
     option_error,
     warn_outside_unit_interval,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -242,6 +241,7 @@ def _lowest_slope(knots: np.ndarray, gamma: np.ndarray) -> tuple[float, float]:
     return lowest, where
 
 
+@names_its_missing_bounds
 class RoystonParmarModel(
     ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
 ):
@@ -1180,7 +1180,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
         model.n_events = int(round(float(n_o.sum())))
         model._neg_ll = float(res.fun)
         model._ic_n = ic_sample_size(data.c, data.n)
-        model.maximum = "verified" if verified else "unverified"
+        model.maximum = reached(verified)
         model._objective = neg_ll
         # The data, for the likelihood-ratio and bootstrap bounds (not
         # saved by to_dict)

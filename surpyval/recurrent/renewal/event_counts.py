@@ -276,6 +276,12 @@ class NewUnitCount(CountDistribution):
     every finite number then add up to 1 less that, ``mean`` is ``inf``,
     and so is a ``quantile`` past the finite numbers' share.
 
+    The probabilities are followed event by event until what is left is
+    below 1e-13, which is taken as 0 (with ``q < 0``, until what the finite
+    numbers still lack is below about 1e-7). A period with a thousand
+    events can take the best part of a minute; the ``mean`` is found on its
+    own, at once.
+
     Attributes
     ----------
     duration : float or numpy.ndarray
@@ -743,7 +749,8 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         the fit is not in it. ``count`` on a Bayesian fit
         (:meth:`BayesianRenewal.count`) is over the *next* ``duration`` of
         the fitted units, from where each is now (or of new units, by
-        ``age=``), with that uncertainty.
+        ``age=``), with that uncertainty. A forecast of a fleet over
+        calendar periods is :func:`surpyval.forecast`.
 
         Parameters
         ----------

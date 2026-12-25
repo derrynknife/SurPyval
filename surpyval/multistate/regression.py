@@ -33,6 +33,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
@@ -46,6 +47,7 @@ _CB_METHODS = ("wald", "bootstrap")
     "Use ParametricMultiStateRegression.fit_bayes, each transition "
     "a parametric regression.",
 )
+@names_its_missing_bounds
 class MultiStateProportionalHazards(SerialisableMixin):
     r"""
     Multi-state proportional-hazards regression: a Cox model for each
@@ -590,6 +592,12 @@ class MultiStateProportionalHazards(SerialisableMixin):
     def maximum(self) -> str:
         """What the fit of the Cox model reached (as ``CoxPH``'s)."""
         return self.cox.maximum
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the partial log-likelihood can be below its maximum,
+        where that is proven (as ``CoxPH``'s)."""
+        return self.cox.maximum_gap
 
     def neg_ll(self) -> float:
         """The negative of the maximised partial log-likelihood: the sum

@@ -906,7 +906,7 @@ probability scale, refined until it holds to about :math:`10^{-12}`.
     :hide-code:
     :hide-output:
 
-    assert inspected.maximum == "verified"
+    assert inspected.maximum == "not proven"
     assert abs(inspected.probability_of_cause("wear")
                - truth.probability_of_cause("wear")) < 0.05
     assert abs(inspected.covariance()[0, 2]) > 0
@@ -1034,7 +1034,7 @@ truncation time: the fit warns, and its curves are ``nan`` after it. See
     :hide-output:
 
     assert cox_inspected.estimator == "NPMLE"
-    assert cox_inspected.maximum == "verified"
+    assert cox_inspected.maximum == "not proven"
     _b = dict(zip(cox_inspected.parameter_names, cox_inspected.params))
     assert _b["wear: coef_0"] > 0 > _b["crack: coef_0"], _b
     assert abs(cox_inspected.cif(100.0, [1.0], "wear")

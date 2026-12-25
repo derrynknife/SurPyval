@@ -114,7 +114,7 @@ import numpy as np
 from scipy.stats import chi2
 
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, reached
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import (
@@ -275,7 +275,7 @@ def _parametric_null(model: Any, data: SimpleNamespace) -> tuple[float, str]:
     if not np.size(model.beta):
         fitted = _quiet(model.dist.fit, data.x, **rows)
         ll = -float(fitted.neg_ll())
-        return ll, "verified"
+        return ll, reached(True)
     fitter = (
         getattr(surpyval, name + "PH")
         if name in BASELINES
@@ -345,7 +345,7 @@ def zero_variance_test(model: Any) -> dict:
     if _is_cox(model):
         loglik = float(model.log_likelihood)
         null = float(model.log_likelihood_no_frailty)
-        maximum = "verified"
+        maximum = reached(True)
     else:
         # (rows with delayed entry or left- or interval censoring are kept
         # in a form of their own)

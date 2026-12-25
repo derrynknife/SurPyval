@@ -27,7 +27,7 @@ from surpyval._likelihood_ratio.check import reports, warn_unsettled
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
-from .._likelihood_ratio import lr_search
+from .._likelihood_ratio import lr_search, says_on_the_boundary
 
 
 def restricted_mean(h: npt.NDArray, tau: npt.NDArray) -> npt.NDArray:
@@ -107,6 +107,7 @@ def _reaches_0(search: Any, row: npt.NDArray, crit: float) -> bool:
     return False
 
 
+@says_on_the_boundary
 @reports
 def constant_hazard_rmst_lr(
     model: Any,

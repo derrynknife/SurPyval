@@ -304,7 +304,10 @@ silently wrong numbers, not errors.
   `1` outcome is `sf(0)` (or `params[0]`, or **0.23:** `model.p`), not `sf(1)`.
   Bound the probability with `model.param_cb("p")`: exact Clopper-Pearson by
   default (`method="wald"` or `"lr"` as options), and it works with zero
-  failures (the success-run bound). **0.23:** `Binomial.fit(x, n_trials=[...])`
+  failures (the success-run bound). **0.36:** the distributions on counts hold
+  steady between whole counts: `sf(2.5) == sf(2)`, and `df(2.5)`, `hf(2.5)` are 0
+  (Geometric, NegativeBinomial, DiscreteWeibull, BetaGeometric and `Discretize`
+  gave a smooth curve before). **0.23:** `Binomial.fit(x, n_trials=[...])`
   takes one number of trials per row (batches of different sizes).
 - Unsure → `fit_best(...)` picks by AIC, then confirm with the probability plot.
 - Add `offset=True` for a failure-free threshold (3-parameter / minimum-life),

@@ -15,6 +15,98 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### Copula rows too unlikely for a float (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A copula row's likelihood is taken in logs where a float cannot hold it; the floor of 1e-300 stays only where there is no such form (the Student-t with both series censored, two or more censored series of three, some truncation windows, a user's own family). | proposed; for the maintainer to confirm | The floor gave wrong estimates. | done |
+| A fit that rests on a row still at the floor is "unverified", with the reason. | proposed; for the maintainer to confirm | A floor has no slope and is no likelihood; the regressions do the same. | done |
+| Copula rows known to an interval, and truncation windows closed on the right, are taken from the smaller masses, in logs, where they are below 1e-6. Above it the plain difference stays. | proposed; for the maintainer to confirm | A difference of probabilities is off by about 1e-16. Logs cost more and are not needed above that. | done |
+
+### A regression's start, and failures at one age (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A regression's start says nothing of its own. Where the baseline alone has no maximum, the regression refuses only what is proven for the regression, in its own words; otherwise it starts from a guess. | proposed | The baseline's refusal spoke of a fit without covariates, and refused data that the regression can fit. | done |
+| `ChangePoint` with `tau` estimated: the greatest log-likelihood over both ends of every stretch between failures that leaves 3 failures on each side: a change just after a failure (`tau` its time, which counts before) and one just before the next (`tau` the last number below it). For `HPP` in closed form, "verified" with a gap of 0. For the other built-in curves the best time is at an end (proof in `_change_point_search.py`), found by climbs from every peak of a grid; above 200 stretches, 200 and then the neighbours of the best 3. A curve of the user's own, or a system watched with breaks, is searched inside the stretches too. | proposed | The likelihood jumps at a failure, so a rate that rises is best said to change just before one. The profile ranked stretches by their earlier end and was short of the best in 318 of 568 random fits. | done |
+| `MusaOkumoto`, `CrowAMSAA` and `Duane` with `tau` estimated say "local maximum": their likelihood has no highest point (ratio to infinity just before a failure). The estimate is the best peak with a ratio below 1,000. | proposed; for the maintainer to confirm | As an offset or a mixture with an unbounded likelihood: it is the usual estimate, and the word and the printout say what it is. | done |
+| `change_point_cb` keeps the chi-squared cut-off; its ends are where the likelihood crosses it. | proposed | Coverage 84% at 95% for `HPP` (60% before). The cut-off -2 log(1 - sqrt(1 - alpha)), known for a change at an unknown time, gives 96.5%. | open: the cut-off is the maintainer's to choose |
+| A search that verifies nothing returns the best point it found, not the first that reported success. Kept as it was: families whose support ends are parameters, and truncated data with a known hazard ratio. | proposed | The likelihood is what the fit maximises; in the two exceptions its derivatives or its rounding mislead. | done |
+| On failures at known ages alone, the ceiling of `_generalized_gamma_maximum` is aimed at the `GeneralizedGamma`'s fit plus `PROVEN_WITHIN`; where it closes, with the fit above the limit B, the fit is "verified". It goes through a family hook, `_ceiling_above_fit` (None by default), which `fitters.mle` calls after the search, and not in `estimates_only` refits. The work is limited to 2e7 profile points that read the rows, times the rows, and to 4,096 points in all. A proof that runs out says "not proven", as without it, and is not tried again in the same fit for an answer no higher. | proposed | A limit in seconds would give the same data different labels on different machines. The first cells move with the target, so what is remembered is sound in practice and not a theorem; withholding a proof is safe either way. | done |
+| A `GeneralizedGamma` fit with Q between -0.1 and 0.1 is proven with the shapes in that range bounded in Q itself: the dual bound with the profile's own multipliers at each cell's middle, whose value, slope and curvature come from D, D' and D(2 beta) alone. The other shapes are bounded in beta with the shape held to k <= 100. D' is taken centred from the ages' power moments. | proposed | In beta the cells next to the Normal are of the first order in effect, as the second-order bound is a difference of terms of 1/beta^2, and the rounding of the ages' weighted mean was the whole tolerance at 100,000 rows. The bound in Q is smooth through Q = 0. | done |
+| A family can give a start that it knows to be more likely than the fit (`_start_above_fit`, None by default), searched from once more. The `GeneralizedGamma` gives the member that its proof found. | proposed | On ages close together for their size the searches from the LogNormal and the Weibull stopped below that member: 8 of 56 of one set of samples, 16 of 16 of another. | done |
+| The `GeneralizedGamma`'s warning that the data hardly fix Q is given of a proven maximum too. | proposed | It is about the parameters, not about whether the answer is the maximum. | done |
+| A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
+| Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
+
+### Discrete families between whole counts (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A discrete family's `sf`, `ff` and `Hf` at an age between two whole counts are those at the count below, and `df` and `hf` are 0 there, as Poisson's were (a strict floor; below 0 nothing has failed). At whole counts nothing moves. | maintainer | Nothing can fail between two counts. The formula taken between them gave competing risks incidences that did not add to `ff`. | done |
+| Competing risks sums a cause on counts over its counts, exactly, in place of splitting the integral at up to 256 of them. It takes the place of "does not step, and is not split". | proposed | 1e-15 at 37,000 counts in milliseconds; the split was 1e-7 out in up to 12 s. | done |
+
+### Separated covariates (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Data are said to be separated only where a direction is confirmed in exact arithmetic on the covariates as given; a linear programme's word is a suggestion. | proposed | An overlap smaller than the programme's tolerance leaves a maximum, however far out. | done |
+
+### What "verified" means, for every model (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A model fitted in parts is proven where every part is, and its gap is the sum of theirs. | proposed | The parts share no parameter, so the shortfalls add. | done |
+| A fit at a value chosen by a search (a change point) is not proven by a proof at that value. | proposed | Another value may do better. | done |
+| A saved "verified" without its gap is read as "not proven". | proposed | The file cannot show more. | done |
+
+### `GeneralizedGamma` on failures alone, with no maximum (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `GeneralizedGamma` refuses failures at known ages that are proven to have no maximum, and names the best of the Weibull, LogNormal and Gamma, which it holds. | maintainer | Asked whether it should refuse small samples proven to have no best answer: yes. | done |
+| The proof: on failures alone the family tends only to a power law cut off at the last failure and a Pareto law from the first, so there is a maximum exactly when some member is above the better of the two. A ceiling over every parameter value settles it, each claim clearing the law by 1e-10 a unit; near a tie it cannot tell, and the fit is made as before. | proposed | Refuse only on a proof. Read by a second reader. | done |
+
+### Bounds and fits a model lacks (25 Dec 2026, #1602)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bound that a model lacks is refused when its name is read, by an error that is a `ValueError` and an `AttributeError` (`MissingBound`), from one table in `surpyval/utils/bound_refusals.py`; so `hasattr` stays `False`, and `dir` leaves the name out. A refusal that was a `NotImplementedError` is one that is a `ValueError` too (`NotAvailable`, `surpyval/utils/errors.py`). | coordinator | Principle 2, with no break for code that asks `hasattr` or catches the old types. | done |
+
+### Covariate columns with `center=True` (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Aliasing is judged on the columns the model is fitted to: about their means with `center=True`, as given otherwise. | proposed | An indicator for every group is a constant about its means, whatever the family. | done |
+
+### Additive hazards near no effect (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio bounds of a fit on the boundary of its support are kept, with a warning that names the Wald bounds. | proposed | On a baseline whose hazard starts from 0 fast enough (a Weibull of shape 2 or more, a Rayleigh) the likelihood ratio has no chi-squared law near no effect, and more data helps little. | done |
+| No bootstrap is named as a way out there. | proposed | At shape 3 and 40 units the percentile interval covered 77%. A coverage study of this case that fails is reported as it is. | done |
+
+### A joint model at an infinite age (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `sf`, `ff`, `Hf` and their bounds at an infinite age are taken from the average over the item's paths of `exp(-H(inf; b))`, as `S(X)` times that average over the paths still running at a late age `X`. | coordinator | An item whose marker carries it away from failure for good may never fail; 1 and 0 were both artefacts of the integral. | done |
+| `cif(inf)` is the share that ever fails by each mode; the modes add to `ff(inf)`. | proposed; for the maintainer to confirm | The same average, split between the modes. It was `nan`. | done |
+| `mean()` is `inf` with its warning only where `sf(inf)` is above 0; else the integral goes on until what is left is nothing, and is `nan` with a warning where that is out of reach (in place of the 1e-17 stop of 25 Nov 2026, "A joint model's quantiles and mean"). | proposed; for the maintainer to confirm | A search that stops at a small survival was up to 5% low, and one that looks at the survival at a thousand `alpha` called a finite mean infinite. | done |
+| A joint prediction whose integral may be more than 0.1% out says so once a call, about the age it is taken from. | proposed | It was said for each late age tried, used or not. | done |
+
+### Maximum product of spacings (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An MPS start at which the objective is not finite is replaced by the best of the laws that a least-squares fit starts from, or by the maximum-likelihood fit for a family without them. A finite start is kept as it is. | proposed | Of 133 such starts none led to a verified fit. Fits that worked do not change by a digit. | done |
+
+### Bayesian quantiles (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A posterior predictive quantile is `inf` only where the predictive curve itself does not reach the probability, not where some draws' own curves do not. | proposed | The curve is the average of the draws', and can reach what some of them never do. | done |
+
 ### An additive hazards fit on the edge of its support (25 Dec 2026, #2190)
 
 | Decision | By | Reason | Status |
@@ -336,6 +428,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `forecast` of a repair model calculates the expected numbers from each unit's state (`_ahead_counts.py`: the solvers of `mcf`, started from the unit's failure time, virtual age or intensity reduction; G1 averages its count from new over the unit's next failure). | maintainer | The solvers `mcf` has needed only another start. | done |
 | Its variance and intervals stay simulated, and `items` and `random_state` set those. `expected_simulated` says where the expected numbers are simulated too. | proposed | They need the distribution of the whole fleet's count, which is known for only some of the memories. | open |
 | `predict_rul` and `induced_life` are exact for the three paths `a + b g(t)` with normal `(a, b)` (`_linear_passage.py`, Owen's T). `samples`, `mean` and `random` still come from the draws. | maintainer | The crossing time is a ratio of two normals. The mean of such a ratio is infinite whenever the rate can be 0, so an exact `mean` would be `inf` for every model. | done |
+| `test_induced_life_agrees_with_pseudo_failure_fit` allows 0.11 between the exact curve and the Weibull fitted to the pseudo failure times (it allowed 0.1, of 20,000 draws). | maintainer | The gap is 0.1017 at 30; the draws gave 0.0979. The two are different fits to 50 units, so they need not agree more closely. | done |
 | A `Logarithmic` path that crosses before the smallest number or after the largest is failed from the start or never fails, as with the draws. | principle | There is no time to report. | done |
 | `mcf` and `count` of a Bayesian repair model stay sampled. | proposed | The posterior is 40,000 to 1,000,000 parameter points. Averages over 20, 56 and 117 points that match its moments up to degree 3, 5 and 7 still differed by 2% to 9% on 9 failures: no better than the sampling. | open |
 
@@ -845,7 +938,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Where an incidence is under a hundredth of the cause's F_k(t) and the first pass's own error estimate is above 1e-11 of it, what lies between the pieces' end subintervals is integrated again, from the first pass's subintervals, to 1e-11 of the incidence (`_refine_small`). The end subintervals and their log parts stay as the first pass left them. | proposed | Holding the first pass itself to the incidence moved the end subintervals and made it chase rounding. The four review cases go from 3.4e-8, 9.9e-6, 1.3e-7 and 6.0e-11 to 3e-12 or better, and 120 random models of the kind from 11 off by more than 1e-11 (7e-5 at worst) to none (1.5e-13). On the issue's 150 models no value moves by more than 1e-13, in the same time. | done |
 | The incidence of a cause on counts is its sum over the counts (`incidence_over_counts`), in blocks of 256 whatever the times, so a vector call is its single calls. Past 131,072 counts the integral is used, as before. | proposed | On the probability scale it is the integral of a step function, which the rule met as a jump at every count: up to 8.8e-6 off, and 10 s a time for a Poisson. | done |
 | The integral is split on each side of another cause's fall (its quantiles at 1e-13 and 1 - 1e-13 of what falls) where that is under a twentieth of F_k at the time asked for (`narrow_falls`), in the regression too. A wider fall is left to the rule. The width is judged against F_k(t), the range of the integral, not F_k at the fall: an early fall is wide beside the second and can still lie between the rule's nodes. | proposed | The rule could settle on subintervals that hold a narrow fall past their outermost node, and report a small error, with no warning: Weibull(100, 2.5) with Normal(86, 0.001) gave 0.49676886 at t = 191 for 0.49635158. On 1,350 random models whose other cause ends early, 3 are off by more than 1e-11 (2.9e-11 at worst here, 2.6e-9 in a review's own; all with a LogLogistic). It costs 5 to 6% more points of the integrand on the issue's 150 models and none on 150 ordinary ones. A cause that is not one distribution (a mixture) is not looked at. | done |
-| Another cause whose survival steps at its counts splits the integral there, up to 256 counts (`_counts`). A survival that falls between the counts too (the Geometric's formula) does not step, and is not split. | proposed | A break point at each known jump, as for an offset or a support's end. | done |
+| Another cause whose survival steps at its counts splits the integral there, up to 256 counts (`_counts`). A survival that falls between the counts too (the Geometric's formula) does not step, and is not split. | proposed | A break point at each known jump, as for an offset or a support's end. | done; superseded (25 Dec 2026): every discrete family steps, and the counts are summed (see "Discrete families between whole counts") |
 
 ### ExpoWeibull bounds that end next to a limit of the family, and its mean there (23 Dec 2026, #2084, #2047)
 
@@ -5694,7 +5787,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Effort: an `EffortTable` of amounts per period (spent evenly within each, the first from 0; after the last, effort carries on at the last period's rate, so the model can be asked about the future), or a `WeibullEffort` curve `N (1 - exp(-beta t**m))`, which `WeibullEffort.fit(ends, amounts)` fits to a table by least squares on the cumulative effort. Refused: a negative amount ("effort cannot fall"), periods out of order, no effort at all; and at the fit, an exact failure time in a period with no effort (its likelihood is 0). | proposed | The plan's two forms. Carrying the last rate forward is stated in the docstring and the guide; a table that includes the planned effort is the way to say otherwise. The curve's own parameters are not estimated with the failures (the effort is data), so their uncertainty is not in the model's bounds. | done |
 | No growth is judged on the clock. `EffortClock` applies the base model's rule (the failures' mean against the limit's) to the effort at each failure, and refuses a fit that does not beat the limiting process on the effort clock. `ChangePoint` refuses a fit of a growth model that does not beat its limit, a multiple of `u**p` on the changed clock (for `p = 1`, a constant rate that changes at `tau`), found in closed form in the level and by a search in the ratio; the message names `ChangePoint(HPP, tau=...)`, which is that limit. Without it the fit returned `a = 1e15`, `b = 1e-16`, marked verified, on the NTDS failures. | proposed | The growth models' own rule, which the wrapper would otherwise lose. Found on the guide's data: steady to day 105 and steady after, so nothing for the curve to measure. | done |
 | `tau` given: refused where no failure is before it or none after (the likelihood has no maximum in `ratio`; a `tau` beyond the data leaves the model unchanged, and the message says so). The functions and the likelihood with `tau` beyond the data, or `ratio = 1`, are the plain model's exactly (tested for all eight base models). | proposed | The plan's test "with tau beyond the data, the change-point model equals the plain one" holds for the model; a fit there has nothing to estimate `ratio` from, and a refusal that says so is better than an unverified maximum. | done |
-| `tau` estimated: the profile log-likelihood for a change just after each failure time that leaves 3 failures on each side (up to 200 of them, evenly thinned), then a bounded search within the stretch to the next failure for the best 3 (the likelihood jumps at a failure and is smooth between). Each profile point is a plain simplex search from the neighbouring point's answer (and from no change where that ends below it); the chosen `tau` is then fitted with a fit's checks. Needs one system's exact failure times; interval counts, several systems, `how="MSE"`, frailty and right truncation are refused, each pointing to `tau=`. | proposed | "The profile is not smooth: search each interval." Every interval's left end is tried; the interior search is kept to the best few because the supremum within a stretch is nearly always at an end. A full fit at each candidate took 0.2 s each and made the bootstrap test take minutes. | done |
+| `tau` estimated: the profile log-likelihood for a change just after each failure time that leaves 3 failures on each side (up to 200 of them, evenly thinned), then a bounded search within the stretch to the next failure for the best 3 (the likelihood jumps at a failure and is smooth between). Each profile point is a plain simplex search from the neighbouring point's answer (and from no change where that ends below it); the chosen `tau` is then fitted with a fit's checks. Needs one system's exact failure times; interval counts, several systems, `how="MSE"`, frailty and right truncation are refused, each pointing to `tau=`. | proposed | "The profile is not smooth: search each interval." Every interval's left end is tried; the interior search is kept to the best few because the supremum within a stretch is nearly always at an end. A full fit at each candidate took 0.2 s each and made the bootstrap test take minutes. | superseded (25 Dec 2026: both ends of every stretch) |
 | An estimated `tau` is not among the model's parameters: `covariance()`, the Wald bounds and `aic()` are conditional on it. Said in the docstring and the guide (which adds 2 to the `aic` by hand). `change_point_cb(model, alpha_ci)` gives the likelihood-ratio set for `tau` as the earliest and latest candidate within half the chi-squared quantile of the best; the set need not be one stretch, and its level is approximate. | proposed | `tau` has no information matrix (the likelihood jumps), so it cannot sit in the covariance. A function, not a method, because `ParametricRecurrenceModel` is shared by every intensity model. | open: counting `tau` in `aic()`; a bootstrap bound for `tau` |
 | The test of no change, `change_point_test(model, n_boot=99, random_state=None)`: twice the gain in log-likelihood of the estimated change point over the model without one, with the p-value by parametric bootstrap from the fit without a change (each simulated data set searched for its own best `tau`), `(1 + larger) / (1 + used)`. Simulated data sets on which the plain model is refused are left out and counted (`skipped`). Where the plain model is refused on the data themselves there is no test, and the refusal says why. | proposed | The plan: by simulation, not the chi-squared table (`tau` is not defined under no change). Size, studied in `calibration/test_change_point_size.py` (design, seed and rule fixed before any run): 120 Goel-Okumoto data sets with no change (about 36 failures each), 19 simulated data sets a test: 100 could be tested (the others had no fit of the plain model or of the change point), and of those 8% rejected at 10% and 3% at 5% (within 3 Monte Carlo standard errors and 0.01 of each level, the suite's rule; the test leans conservative). | done |
 | Bound types. Has: everything `ParametricRecurrenceModel` has (Wald `param_cb`, `cif_cb`, `iif_cb`, the growth answers' bounds, bootstrap `release_time_cb`), on the clock; the likelihood-ratio set for `tau`. Not offered: bounds that carry the uncertainty of an estimated `tau` or of a fitted effort curve. | proposed | The every-bound rule: these are the gaps, recorded. | open |

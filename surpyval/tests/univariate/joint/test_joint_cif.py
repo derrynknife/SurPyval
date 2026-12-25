@@ -246,6 +246,11 @@ def test_refusals_say_what_to_use(pred):
         pred.cb(500.0, on="sf", mode="seal")
 
 
-def test_an_infinite_age_is_nan(pred):
-    assert np.isnan(pred.cif(np.inf, "seal"))
+def test_an_infinite_age_is_the_chance_of_ever_failing(model, pred):
+    # It was nan, for want of a survival at an infinite age: now that sf(inf)
+    # is the chance of never failing, the modes share the rest as they do at
+    # every other age (test_joint_infinity.py has the values).
+    ever = sum(pred.cif(np.inf, mode) for mode in model.causes)
+    np.testing.assert_allclose(ever + pred.sf(np.inf), 1.0, rtol=1e-12)
+    assert pred.cif(np.inf, "seal") >= pred.cif(1e3, "seal")
     assert np.isnan(pred.cif(np.nan, "seal"))

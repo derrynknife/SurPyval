@@ -28,6 +28,7 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.fitter import singleton_fitter
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
@@ -45,6 +46,12 @@ from surpyval.utils.units import takes_unit
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "GeneralizedOneRenewal",
+    NO_TARGET,
+    "Use GeneralizedRenewal.fit_bayes, another model of imperfect repair, "
+    "or fit and its bounds.",
+)
 class GeneralizedOneRenewal(RenewalFitMixin):
     """
     A class to handle the G1 renewal process of Kaminskiy and Krivtsov, in

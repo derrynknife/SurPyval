@@ -50,6 +50,7 @@ from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The families with ``fit_bayes``, by ``RenewalModel._family()``.
 FAMILIES = ("GeneralizedRenewal", "ARA", "ARI")
@@ -695,6 +696,9 @@ class SimulatedCount(CountDistribution):
     that shape followed by their own, and ``interval`` a last ``[lower,
     upper]`` axis.
 
+    The probabilities are the shares of the simulated futures, so a count
+    larger than any simulated has probability 0.
+
     Attributes
     ----------
     duration : float or numpy.ndarray
@@ -785,6 +789,7 @@ class SimulatedCount(CountDistribution):
         return self._lines("Predicted failures in", line) + f"\n{made}"
 
 
+@names_its_missing_bounds
 class BayesianRenewal(BayesianResult):
     """
     A Bayesian fit of a renewal or imperfect-repair process
@@ -1291,7 +1296,8 @@ class BayesianRenewal(BayesianResult):
 
         (``count`` on a renewal model fitted by maximum likelihood is over
         the first ``duration`` of one *new* unit, at the fitted
-        parameters: :meth:`RenewalModel.count`.)
+        parameters: :meth:`RenewalModel.count`. A forecast of a fleet over
+        calendar periods is :func:`surpyval.forecast`.)
 
         Parameters
         ----------
