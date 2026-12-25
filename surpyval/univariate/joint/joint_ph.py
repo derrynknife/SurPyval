@@ -108,10 +108,16 @@ from .joint_model import (
 #: further off (:data:`~._likelihood.GRID_LOST`): of 321 such fits of a dozen
 #: items 14 were, by more than this, and by 0.02 at most.
 _AGE_KNOWN = 1e-6
-#: The most rounds of placing the nodes and searching from them.
+#: The most rounds of placing the nodes and searching from them, and the most
+#: steps of one search. (A fit takes some tens of them. By nodes that are held
+#: a likelihood can seem to rise without end, which 5,000 steps were spent on.)
 _ROUNDS = 10
-#: ... and from it along the ways of :func:`_towards_an_end`.
+_STEPS = 1000
+#: ... from it along the ways of :func:`_towards_an_end`, and from where those
+#: ended, of the best of them and the most that are tried.
 _STRAIGHT_ROUNDS = 40
+_LAST_ROUNDS = 4
+_LAST_STARTS = 3
 #: The largest ``log alpha``, in size, of a model that is reported (a double
 #: holds up to 709), and the most searches to find one that has it.
 _ALPHA_LOG = 700.0
@@ -2828,12 +2834,16 @@ def _embed(theta: dict, keep: list, q: int, sds: Any) -> dict:
     return out
 
 
-def _maximised(model: Model, arrays: JointArrays, theta: dict) -> Any:
+def _maximised(
+    model: Model, arrays: JointArrays, theta: dict, rounds: int | None = None
+) -> Any:
     """:func:`_maximise`'s answer from ``theta`` with the warnings it
     gave, ``(answer, warnings)``; ``None`` where it cannot start."""
     with collecting_warnings() as caught:
         try:
-            answer = _maximise(model, arrays, theta, on_an_edge=True)
+            answer = _maximise(
+                model, arrays, theta, on_an_edge=True, rounds=rounds
+            )
         except (_NoStart, np.linalg.LinAlgError, ValueError):
             return None
     return answer, list(caught)
@@ -3597,7 +3607,7 @@ def _towards_an_end(
     if ended is not None:
         return ended
     # a higher likelihood, at a hazard that is steep and no more
-    for start in starts:
+    for start in starts[:_LAST_STARTS]:
         got = _better(model, arrays, start, answer, kept)
         if got[0] is not answer:
             return got
@@ -3666,8 +3676,10 @@ def _better(
     kept: list,
 ) -> tuple:
     """``(answer, warnings)`` of the search from ``u``, or those given where
-    its likelihood is no higher."""
-    got = _maximised(model, arrays, _theta_of(model.layout, u))
+    its likelihood is no higher. ``u`` is where another search ended: one that
+    is not at a maximum after a few rounds does not get there."""
+    theta = _theta_of(model.layout, u)
+    got = _maximised(model, arrays, theta, _LAST_ROUNDS)
     if got is not None and got[0][1] <= answer[1]:
         return got
     return answer, kept
@@ -3852,6 +3864,7 @@ def _maximise(
     arrays: JointArrays,
     theta: dict,
     on_an_edge: bool = False,
+    rounds: int | None = None,
 ) -> tuple:
     """The joint likelihood's maximum from the start ``theta``:
     ``(u, value, cov_u, maximum)``, the internal parameters, the negative
@@ -3859,7 +3872,8 @@ def _maximise(
     not positive definite) and what the search reached (``"not proven"`` or
     ``"unverified"``, with a warning). ``on_an_edge``: a search made in
     handling an edge of the spread (:func:`_maximised`), whose rounds may
-    take the fallback step (:func:`_descend`)."""
+    take the fallback step (:func:`_descend`). ``rounds``: the most of them
+    (:data:`_ROUNDS`)."""
     layout = model.layout
     u = layout.pack(theta)
 
@@ -3878,7 +3892,15 @@ def _maximise(
             "path model)."
         )
     u, value, placed, starts, converged = _descend(
-        u, value, placed, starts, search, curvature, evaluated, on_an_edge
+        u,
+        value,
+        placed,
+        starts,
+        search,
+        curvature,
+        evaluated,
+        on_an_edge,
+        rounds,
     )
 
     def checked_at(v: npt.NDArray, at: tuple) -> tuple:
@@ -3926,6 +3948,7 @@ def _maximise(
                 curvature,
                 evaluated,
                 on_an_edge,
+                rounds,
             )
             checked, retry_held = checked_at(retry[0], retry[2])
             sound = retry[4] and checked[3] and checked[4]
@@ -4125,7 +4148,7 @@ def _descend(
                 np.zeros(u.size),
                 jac=True,
                 method="BFGS",
-                options={"gtol": gtol, "maxiter": 5000},
+                options={"gtol": gtol, "maxiter": _STEPS},
             )
         step = result.x if np.all(np.isfinite(result.x)) else 0 * result.x
         trial, new_value, new_placed, new_starts, size, ok = _backtracked(
