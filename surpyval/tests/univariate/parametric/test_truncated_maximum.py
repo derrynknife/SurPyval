@@ -1661,3 +1661,49 @@ def test_another_window_or_age_is_not_level():
     with pytest.warns(UserWarning, match="No finite maximum"):
         model = sp.Weibull.fit(x, c=c, tl=[1.0, 2.0, 2.0])
     assert -model.neg_ll() > np.log(1 / 3) + 2 * np.log(2 / 3) + 1e-3
+
+
+#: Late entries and one failure, with a unit seen running later: too few
+#: distinct failures for two parameters, by the count, and yet one best fit
+ONE_FAILURE = dict(
+    x=[1.4, 2.1, 3.0, 3.6, 3.7, 3.8, 5.6],
+    c=[1, 1, 1, 1, 0, 1, 1],
+    tl=[0, 0, 1.55, 0, 0, 0, 0],
+)
+#: Of the families whose truncated data have no proof of their own
+GATHER = ("InverseGaussian", "BirnbaumSaunders", "Gamma", "Beta")
+
+
+@pytest.mark.parametrize("name", GATHER)
+def test_one_failure_among_late_entries_is_fitted(name):
+    dist, unit = getattr(sp, name), 0.1 if name == "Beta" else 1.0
+    data = {k: np.array(v, dtype=float) for k, v in ONE_FAILURE.items()}
+    data["x"], data["tl"] = data["x"] * unit, data["tl"] * unit
+    model = dist.fit(**data)
+    assert model.maximum in ("verified", "not proven")
+    if name == "InverseGaussian":
+        np.testing.assert_allclose(model.params, [5.91, 53.2], rtol=2e-3)
+        assert model.neg_ll() == pytest.approx(2.83463, abs=1e-5)
+    # no point of a wide grid is higher, and it falls away on every side
+    held = sp.SurpyvalData(**data)
+    best, params = model.neg_ll(), np.asarray(model.params)
+    with np.errstate(all="ignore"):
+        for a, b in itertools.product(np.geomspace(1e-3, 1e3, 25), repeat=2):
+            value = dist._neg_ll_func(
+                held, params[0] * a, params[1] * b, 0, 0, 1
+            )
+            assert not value < best - 1e-9
+            if not (0.1 < a < 10 and 0.1 < b < 10):
+                assert not value < best + 1e-3
+
+
+@pytest.mark.parametrize("name", GATHER)
+def test_one_time_that_explains_every_row_is_refused_there_too(name):
+    # (the failure at 0.37 is later than every unit still running)
+    data = dict(
+        x=[0.14, 0.21, 0.3, 0.36, 0.37, 0.33],
+        c=[1, 1, 1, 1, 0, 1],
+        tl=[0, 0, 0.155, 0, 0, 0.2],
+    )
+    with pytest.raises(NoFiniteMaximumError, match="single failure time"):
+        getattr(sp, name).fit(**data)

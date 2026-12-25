@@ -1249,10 +1249,11 @@ worth knowing what they are, because they explain the warnings you may see.
    failure population or zero inflation the count below is passed over where
    the rows that neither can explain have the four properties: all but the
    units still running without a right truncation, and all but the zeros and
-   the units found failed without a left one. A Gamma and a Beta are fitted
-   where the four hold, and a Gompertz where the last does and some unit
-   without a right truncation, running after its entry, is known to have failed
-   by a later time.
+   the units found failed without a left one. A Gamma, Beta, BirnbaumSaunders
+   and InverseGaussian are refused where a single time explains every row, or
+   the units were all looked at once as above, and fitted otherwise. A Gompertz
+   is fitted where no single time does and some unit without a right truncation,
+   running after its entry, is known to have failed by a later time.
 
    Every other fit (another family, two options at once, an option or truncated
    data not named above, or MPS, MSE and MOM) needs at least as many distinct
