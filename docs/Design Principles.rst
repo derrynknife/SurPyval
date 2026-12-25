@@ -341,8 +341,9 @@ Estimation
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave (or, for the
     Normal and LogNormal with late starts, has one peak): for most of
-    the two-parameter families, for nine parametric regressions, for most
-    cure and zero-inflated regressions, for ``Distributional`` with covariates
+    the two-parameter families, for eleven parametric regressions, for most
+    accelerated life models, for the Royston-Parmar splines, for most cure
+    and zero-inflated regressions, for ``Distributional`` with covariates
     on the life alone, for ``CoxPH``, its case-cohort fits and ``FineGray``, for
     ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
     ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
@@ -366,6 +367,8 @@ Estimation
     zeros and a limited share (no independent search, and no random member,
     above a ceiling), and for the regressions by
     ``univariate/regression/test_proven_maximum_regression.py``,
+    ``univariate/regression/test_proven_accelerated_life.py``,
+    ``univariate/regression/test_proven_spline_and_rate.py``,
     ``univariate/regression/test_weighted_partial_proofs.py``,
     ``univariate/regression/test_additive_edge_record.py`` (additive
     hazards, on the boundary of the support too) and

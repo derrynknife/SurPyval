@@ -61,6 +61,7 @@ from surpyval.univariate.regression._penalty_argument import (
 )
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import fixed_order_dot
+from surpyval.utils.no_maximum import estimates_only
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
@@ -212,7 +213,7 @@ class SplineBaseline(ParametricFitter):
         a regression fit."""
         # (only a start: the regression's own best baseline need not fall
         # where the one without covariates does)
-        with falling_curve_allowed():
+        with falling_curve_allowed(), estimates_only():
             model = RoystonParmar.fit(
                 x=data.x,
                 c=data.c,

@@ -118,8 +118,8 @@ above about 10, or a marker that changes it a few thousand times over): as
 many as bring the log-likelihood within 1e-6. Where it cannot be known so
 well the search does not go, and a fit that ends next to there says so and
 is ``"unverified"``. (From a shape of about 200 on this can fail: two
-splits can miss the hazard near the end of a life together, agree, and give a
-log-likelihood far too high. Failure ages all within a thousandth of each other
+splits can miss the hazard together, agree, and give a log-likelihood far too
+high. Failure ages all within a thousandth of each other
 lead a search there. Every such fit seen was ``"unverified"``; do not use its
 estimates.) That is the integral over age. The grid over the path
 parameters is looked at too, against one of two points fewer a parameter,

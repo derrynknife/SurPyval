@@ -257,6 +257,20 @@ class ProportionalHazardsFitter(
         h0 = self.hf_dist(x, *dist_params)
         return self._scaled(h0, self._log_h0(dist_params), x, Z, params)
 
+    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers: there it is
+        ``phi F_0``, with the baseline's own ``log F_0``
+        (``_likelihood.log_window``)."""
+        dist_params = params[: self.k_dist]
+        phi = self.phi(Z, *params[self.k_dist :])
+        return self.dist.log_ff(x, *dist_params) + np.log(phi)
+
+    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, ``phi f_0``."""
+        dist_params = params[: self.k_dist]
+        phi = self.phi(Z, *params[self.k_dist :])
+        return self.dist.log_df(x, *dist_params) + np.log(phi)
+
     # -- on a discrete baseline (#2236) ------------------------------------
 
     def _log_step(self, x: Numeric, Z: Numeric, params: tuple) -> Boxable:

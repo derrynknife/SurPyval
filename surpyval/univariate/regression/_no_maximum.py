@@ -64,6 +64,13 @@ _LINEAR = {
     (PROPORTIONAL_ODDS, "LogLogistic"): "logit",
 }
 _ON_THE_AGE = ("Gumbel", "Logistic", "Normal")
+#: The spline baselines: ``z`` is linear in the log age and the numbers
+#: fitted as in a Weibull's or LogLogistic's regression, and in more beside,
+#: the inner knots' coefficients. So the directions of those are its own
+#: too, along which the spline rises ever more steeply, by the same amount
+#: everywhere (a rising spline goes on rising); but where there is none it
+#: may have others, and no maximum is said to exist.
+_SPLINE = "RoystonParmar"
 
 #: The baselines that can gather around any one age, with a share of the
 #: units on each side of it that does not go to 0 as they do: the parameter
@@ -85,6 +92,7 @@ _GATHER = {
     "ExpoWeibull": ("beta", _UP, ("beta", "mu")),
     "GeneralizedGamma": ("sigma", _DOWN, ("sigma", "Q")),
     "GeneralizedF": ("sigma", _DOWN, ("sigma", "Q", "P")),
+    "RoystonParmar": ("gamma_1", _UP, ("gamma_1",)),
 }
 
 #: The baselines on whole counts that are the ranges, one count wide, of a
@@ -193,7 +201,7 @@ def _model_of(
     free = constant and not any(name in fixed for name in names)
     given = any(value != 0 for key, value in fixed.items())
     link = _LINEAR.get((kind, name))
-    spread = free and link is not None
+    spread = free and (link is not None or name == _SPLINE)
     log = not np.isneginf(rows.start)
     if kind == ACCELERATED_FAILURE_TIME:
         # A coefficient held at a value is worth ``b`` times it in ``z``
@@ -372,7 +380,7 @@ _LIFE_LINKS = {
 
 #: Where the life models whose form is known are: one derived from them
 #: elsewhere may have a life of its own.
-_LIFE_MODELS = "surpyval.univariate.regression.accelerated_life."
+LIFE_MODELS_HERE = "surpyval.univariate.regression.accelerated_life."
 
 
 def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
@@ -388,7 +396,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
     link = None if form is None else _LIFE_LINKS[form.of_log].get(name)
     if (
         form is None
-        or not type(life).__module__.startswith(_LIFE_MODELS)
+        or not type(life).__module__.startswith(LIFE_MODELS_HERE)
         or (link is None and not form.of_log)
     ):
         return Answer()
@@ -522,6 +530,19 @@ LIFE = Words(
 )
 
 
+RATE = Words(
+    because=(
+        "every unit of a group was found failed and none is known to have "
+        "been running at any age, so any higher hazard fits it better"
+    ),
+    instead=(
+        "Give an age at which some of its units were still running (c=1), "
+        "or between which they failed (c=2), merge the group with another, "
+        "or leave the covariate out."
+    ),
+)
+
+
 def _refuse(
     proof: Proof,
     names: list[str],
@@ -562,6 +583,57 @@ def refuse_separated(
     if windows or not rows.windows:
         proof = prove(rows, Model(constant, spread=False))
         _refuse(proof, names, "", rows, words)
+
+
+def refuse_unlimited_rate(
+    data: Any,
+    Z: npt.NDArray,
+    origin: npt.NDArray,
+    constant: bool,
+    names: list[str],
+) -> bool:
+    """Refuse data for which some constant hazards ``rate + beta'Z`` rise
+    without limit (:class:`NoFiniteMaximumError`): an additive hazards
+    model with a constant baseline, whose rate is the hazard at the
+    covariates ``origin`` and is free to move with ``constant``. ``Z`` are
+    the columns free to move, called ``names``.
+
+    A row's likelihood rises with its hazard for ever where it says only
+    that the unit had failed by an age, and falls to 0 where it gives an
+    age at which the unit was still running, an exact failure's among them.
+    So the direction looked for leaves the hazard of the second kind where
+    it is and lowers no other: none of the first kind, nor that of a row
+    that says nothing (found failed by the end of its window), nor the rate.
+    Each hazard along it is no lower than it was, so it stays inside the
+    model, and each row's likelihood is no lower: there is no maximum if one
+    of the first kind moves. This is as true in windows, as an Exponential's
+    share of its window below a point rises with its rate.
+
+    Returns whether the hazards are proven not to run off: every direction
+    that stays in the model for ever then moves none of them, or takes the
+    likelihood of some row to 0."""
+    rows = read_rows(data, Z, (0.0, np.inf))
+    found = rows.has_high & ~rows.has_low
+    # The hazard of every row and the rate, as units found failed: none may
+    # fall. (A row in a window says no more than its kind does.)
+    size, held = len(rows.n), np.vstack([origin, np.unique(Z, axis=0)])
+    still = np.r_[rows.has_low, np.zeros(len(held), dtype=bool)]
+    every = rows_of(
+        np.where(still, 1.0, 0.0),
+        np.ones(size + len(held)),
+        np.vstack([rows.Z, held]),
+    )
+    proof = prove(every, Model(constant, spread=False, concave=True))
+    if proof.along is None:
+        # (a failure at the very age its unit entered is fitted ever better
+        # by a rising hazard)
+        return proof.exists and not np.any(
+            rows.exact & (rows.low <= rows.opens)
+        )
+    by = every.Z[:size] @ proof.along[2:] + proof.along[0]
+    if np.any(by[found] > 1e-9 * np.max(np.abs(by))):
+        _refuse(proof, names, "", rows, RATE)
+    return False
 
 
 class Shares(NamedTuple):

@@ -60,7 +60,7 @@ class Eyring_(LifeModel):
         return [a, -c]
 
     def _linear_form(self) -> LinearForm:
-        return LinearForm("b", (("a", "inverse"),), power=-1)
+        return LinearForm("b", (("a", "inverse"),), power=-1, signs=(-1, 1))
 
 
 Eyring = Eyring_()
@@ -114,7 +114,7 @@ class InverseEyring_(LifeModel):
         return [a, -c]
 
     def _linear_form(self) -> LinearForm:
-        return LinearForm("c", (("a", "inverse"),), power=1)
+        return LinearForm("c", (("a", "inverse"),), power=1, signs=(1, -1))
 
 
 InverseEyring = InverseEyring_()

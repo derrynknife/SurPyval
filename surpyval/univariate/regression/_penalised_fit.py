@@ -64,6 +64,7 @@ def fit_parametric_penalised(
     ``None`` takes them over the rows."""
     from ._fit_skeleton import (
         assemble_regression_model,
+        below_floats,
         canonical_order,
         check_baseline_support,
         coefficient_map,
@@ -179,9 +180,11 @@ def fit_parametric_penalised(
         neg_ll=neg_ll,
     )
     model.penalty = fit.penalty
-    model.maximum = reached(res.verified)
-    if not res.verified:
-        warn_unverified("The penalised fit")
+    reason = below_floats(fitter, data, params)
+    passed = res.verified and reason is None
+    model.maximum = reached(passed)
+    if not passed:
+        warn_unverified("The penalised fit", reason)
     return model
 
 
