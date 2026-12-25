@@ -419,3 +419,4 @@ Seeds and counts were fixed before each run. `own.py` was written apart from the
   and 301), five laws, three models, six kinds of data. The first run reported two contradictions, both
   from an underflow in `own.py` (`log(1 - exp(-H))` with `H` below the doubles; the exact value there is
   -10^1215505). With that formula corrected and the same seeds: none.
+  Seeds 302 and 303, run once on the package as finished: another 1,080 samples, no contradiction.
