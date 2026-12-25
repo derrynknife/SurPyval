@@ -32,10 +32,10 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
-from surpyval.univariate.regression._no_maximum import fit_anyway
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
     NoFiniteMaximumError,
+    fit_anyway,
     warn_bootstrap_refits,
 )
 
@@ -744,6 +744,44 @@ def test_degradation_bootstrap_counts_refits_without_a_maximum(monkeypatch):
     assert len(msgs) == 1
     assert (msgs[0].no_estimate, msgs[0].no_maximum) == (1, 1)
     assert str(msgs[0]).startswith("2 of the 20")
+
+
+def test_a_degradation_resample_whose_stress_separates_is_kept():
+    # Most units at the higher stress were stopped before they failed: a
+    # resample can hold none that did. The regression of the lives on the
+    # stress refuses such data, and its bootstrap keeps the resample at the
+    # limit all the same. (Left out, they took the upper bound on the
+    # survival at 8 and 12 from 1 to 0.96 and 0.004.)
+    rng = np.random.default_rng(0)
+    stress = np.repeat([0.0, 1.0], 7)
+    rate = np.exp(rng.normal(0, 0.25, 14)) * np.where(stress == 1, 1.5, 1.0)
+    unit = np.repeat(np.arange(14), 6)
+    x = np.tile(np.arange(1.0, 7.0), 14)
+    y = rate[unit] * x + rng.normal(0, 0.05, x.size)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.DegradationAnalysis.fit(
+            x,
+            y,
+            unit,
+            threshold=12.0,
+            distribution=sp.Weibull,
+            Z=stress[unit][:, None],
+            censored_units=[9, 10, 11, 12, 13],
+        )
+    assert model.life_model.maximum == "verified"
+    bounds, msgs = _caught(
+        model.cb,
+        [5.0, 8.0, 12.0],
+        Z=[[1.0]],
+        on="sf",
+        method="bootstrap",
+        n_boot=60,
+        random_state=1,
+    )
+    assert len(msgs) == 1
+    assert msgs[0].no_maximum > 0 and msgs[0].no_estimate == 0
+    np.testing.assert_allclose(np.asarray(bounds)[:, 1], 1.0, atol=1e-6)
 
 
 def test_destructive_noise_free_refits_warn_once():

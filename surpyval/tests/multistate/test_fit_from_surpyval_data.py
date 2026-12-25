@@ -22,7 +22,7 @@ from surpyval.multistate import (
     TransitionMatrix,
 )
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
-from surpyval.univariate.regression._no_maximum import fit_anyway
+from surpyval.utils.no_maximum import fit_anyway
 
 TM = TransitionMatrix.illness_death(("mgus", "pcm", "death"))
 TIMES = [12.0, 60.0, 120.0]
