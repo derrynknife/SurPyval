@@ -42,4 +42,4 @@ def main(first, count):
             if over < -1e-10: print("ABOVE", seed, name, mode, sure - at, m.maximum_gap)
         elif best > at + 1e-4 and state == "not proven": print("  a member above a fit that is not proven", seed, name, mode, best - at)
     print("seeds %d to %d:" % (first, first + count - 1), dict(tally), "least margin %.2g" % worst); print("   not verified:", left[:25])
-main(int(sys.argv[1]), int(sys.argv[2]))
+if __name__ == "__main__": main(int(sys.argv[1]), int(sys.argv[2]))

@@ -40,4 +40,4 @@ def main(first, count):
                 nearest = min(nearest, float(best + near.short_by - v))
                 if v > best + near.short_by + 1e-12: print("ABOVE IN THE BOX", seed, float(v - best))
     print("seeds %d to %d: %d points in triangles, least (ceiling - value) as a share of the value %.2g; %d boxes (%d fits without one), %d points, least margin %.2g" % (first, first + count - 1, points, worst, boxes, none, inside, nearest))
-main(int(sys.argv[1]), int(sys.argv[2]))
+if __name__ == "__main__": main(int(sys.argv[1]), int(sys.argv[2]))
