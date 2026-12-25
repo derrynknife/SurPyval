@@ -109,6 +109,12 @@ All three parts are concave. `grad U = 0` at the point, so `U` is highest there,
 `L <= L(t*, phi*)`. `U` is strictly concave
 (the statistics vary under every truncated law), so the point is the only one. ∎
 
+**A shorter argument for `p < 1`**, from the session on cure regressions: put `log p` and the law's constant into one
+intercept, so that `p f(x) = e^(v(x))` with `v` linear in all the parameters together. A failure adds `v(x)`, linear. A
+running unit adds the log of `1 -` the integral of `e^v` up to `c`; that integral is convex in the parameters, so this is the log
+of a positive concave function: concave. And `p <= 1` says that the integral of `e^v` over all ages is at most 1: a convex
+set. So `L` itself is concave, on a convex set. (3) is the form the package uses: it has no edge to look after at `p = 1`.
+
 So a proof costs what a plain family's does: planes under `U`. A fit that is near
 its peak is handled the same way, with `phi*` the best `phi` for its `t` (rounded so
 that `kappa >= 0`), and the planes' ceiling on `U` is the ceiling on `L`.
