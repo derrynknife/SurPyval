@@ -84,8 +84,9 @@ this is a fault: please
 *Where it should be* is the end of the range of values around the estimate that
 the method defines. How often such a range holds the truth is another matter,
 the method's coverage. All of this is said of a fit that reached its maximum
-(``model.maximum`` is ``"verified"`` or ``"not proven"``, or, for an offset or
-a mixture, ``"local maximum"``, whose printout says why). Where the fit itself
+(``model.maximum`` is ``"verified"`` or ``"not proven"``, or, for an offset, a
+mixture or a change point at an estimated time, ``"local maximum"``, whose
+printout says why). Where the fit itself
 warned, take that as a warning about its bounds too.
 
 *Is it the maximum?* For the common models that is proven, not only checked,

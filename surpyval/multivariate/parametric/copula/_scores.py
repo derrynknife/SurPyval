@@ -57,6 +57,8 @@ from .archimedean import (
 from .copula import _U_CLIP, RotatedCopula
 from .elliptical import (
     _GAUSSIAN_NU,
+    _GL_W,
+    _GL_X,
     GaussianCopula,
     StudentTCopula,
     _log_t_constant,
@@ -76,6 +78,7 @@ Z_MAX = 37.5
 #: ``1 - u``, of ``-log u`` or of a t-score) that hold to it, so a row far
 #: in a tail keeps a finite, accurate log-likelihood.
 Z_CAP = 1e6
+_LOG_ROOT_2PI = 0.5 * float(onp.log(2.0 * onp.pi))
 
 
 def _score(log_p: Any, log_q: Any) -> Any:
@@ -838,6 +841,79 @@ def _log_diff_ndtr(a: Any, b: Any) -> Any:
     return onp.where(b > a, out, -onp.inf)
 
 
+def _log_normal_box(x0: Any, x1: Any, y0: Any, y1: Any, rho: float) -> Any:
+    """``log P(x0 < X <= x1, y0 < Y <= y1)`` for standard normals with
+    correlation ``rho``, however small: the integral over ``x`` of ``phi(x)
+    (Phi(b1) - Phi(b0))``, ``b = (y - rho x) / sigma``, which is positive and
+    log-concave. ``y0`` and ``y1`` may be infinite.
+
+    By Gauss-Legendre on pieces that double in length away from each place
+    where it can change fast (the ends, and where ``b0`` and ``b1`` are 0),
+    the first half as long as its own scale there."""
+    x0, x1, y0, y1 = onp.broadcast_arrays(x0, x1, y0, y1)
+    sigma = float(onp.sqrt(_one_minus_rho2(rho)))
+    if not sigma > 0:
+        # (rho rounds to 1 or -1: no copula of the family)
+        return onp.full(x0.shape, onp.nan)
+    s, gap = _toward(rho), 1.0 - abs(rho)
+
+    def bounds(x: Any) -> tuple:
+        # (y - rho x, from y - s x and 1 - |rho|)
+        shape = (slice(None),) + (None,) * (x.ndim - 1)
+        return tuple(
+            ((y[shape] - s * x) + s * gap * x) / sigma for y in (y0, y1)
+        )
+
+    def log_f(x: Any) -> Any:
+        return -0.5 * x * x - _LOG_ROOT_2PI + _log_diff_ndtr(*bounds(x))
+
+    if rho == 0.0:
+        inner = [x0, x1]
+    else:
+        inner = [
+            onp.clip(onp.where(onp.isfinite(y), y, x0) / rho, x0, x1)
+            for y in (y0, y1)
+        ]
+    middle = onp.clip(0.0, x0, x1)
+    points = onp.sort(onp.stack([x0, *inner, middle, x1], axis=1), axis=1)
+    at = log_f(points)
+    top = onp.max(at, axis=1)
+    # Each point's scale: one over the slope of the log there
+    low, high = bounds(points)
+    with onp.errstate(over="ignore"):
+        pull = onp.exp(
+            -0.5 * low**2 - _LOG_ROOT_2PI - _log_diff_ndtr(low, high)
+        )
+        pull = pull - onp.exp(
+            -0.5 * high**2 - _LOG_ROOT_2PI - _log_diff_ndtr(low, high)
+        )
+    slope = onp.abs(-points + rho / sigma * pull)
+    # (and the density's own, as the slope can be 0)
+    steep = 1.0 + abs(rho) / sigma
+    scale = 1.0 / onp.fmax(onp.where(onp.isfinite(slope), slope, 0.0), steep)
+    half = 0.5 * onp.diff(points, axis=1)
+    total = onp.zeros(x0.shape)
+    for k in range(half.shape[1]):
+        length = half[:, k]
+        if not onp.any(length > 0):
+            continue
+        for anchor, side in ((k, 1.0), (k + 1, -1.0)):
+            unit = onp.minimum(0.5 * scale[:, anchor], length)
+            ratio = length / onp.where(unit > 0, unit, 1.0)
+            pieces = int(onp.ceil(onp.log2(max(float(ratio.max()), 1.0)))) + 1
+            edges = unit[:, None] * 2.0 ** onp.arange(pieces)[None, :]
+            edges = onp.minimum(edges, length[:, None])
+            edges[:, -1] = length
+            edges = onp.concatenate([onp.zeros((len(unit), 1)), edges], axis=1)
+            h = 0.5 * onp.diff(edges, axis=1)
+            c = 0.5 * (edges[:, 1:] + edges[:, :-1])
+            d = c[:, :, None] + h[:, :, None] * _GL_X
+            x = points[:, anchor][:, None, None] + side * d
+            f = onp.exp(log_f(x) - top[:, None, None])
+            total += onp.sum(h[:, :, None] * _GL_W * f, axis=(1, 2))
+    return top + onp.log(total)
+
+
 # -- the quadrants in logs --------------------------------------------------
 # ``log P(X <= x, Y > y)``, each family in its own orientation (``theta`` its
 # parameter): the quadrant that empties as the dependence grows. The
@@ -933,9 +1009,20 @@ def _log_less(large: Any, small: Any) -> Any:
     return onp.where(gap > onp.log(1e-7), large + gap, onp.nan)
 
 
-def _of_two(one: Any, two: Any) -> Any:
-    """Two values of the same thing, either of which may be ``nan``."""
-    return onp.where(onp.isnan(one), two, one)
+def _difference(sides: Any) -> Any:
+    """``log(e^large - e^small)`` from the first of two ``sides``, each a
+    function of the rows asked for that gives ``(large, small)``, and from
+    the second for the rows where the first has lost more than three
+    digits: the one that keeps more of them, or ``nan`` (:func:`_log_less`)."""
+    large, small = sides[0](slice(None))
+    out = _log_less(large, small)
+    lost = ~(out - large > onp.log(1e-3))
+    if lost.any():
+        other, less = sides[1](lost)
+        again = _log_less(other, less)
+        better = ~onp.isnan(again) & ~(out[lost] - large[lost] > again - other)
+        out[lost] = onp.where(better, again, out[lost])
+    return out
 
 
 def _log_strip(
@@ -945,11 +1032,21 @@ def _log_strip(
     below (``b = -1``) or above (1) ``end1`` in the second: the difference
     of two quadrants, on the side where they are the smaller."""
     low, high = ends
-    below = [_log_mass(family, -1, b, e, end1, theta) for e in (high, low)]
-    above = [_log_mass(family, 1, b, e, end1, theta) for e in (low, high)]
-    one, two = _log_less(*below), _log_less(*above)
-    first = below[0] <= above[0]
-    return onp.where(first, _of_two(one, two), _of_two(two, one))
+
+    def side(a: int, near: tuple, far: tuple) -> Any:
+        return lambda rows: [
+            _log_mass(family, a, b, _rows(e, rows), _rows(end1, rows), theta)
+            for e in (near, far)
+        ]
+
+    # (the side of the end that is nearer to its own)
+    turn = float(onp.mean(high[1] + low[1])) > 0
+    sides = side(-1, high, low), side(1, low, high)
+    return _difference(sides[::-1] if turn else sides)
+
+
+def _rows(end: tuple, rows: Any) -> tuple:
+    return tuple(e[rows] for e in end)
 
 
 def log_factor(
@@ -987,15 +1084,36 @@ def log_factor(
             return log_ndtr(-a * first_given_second(family, x, y, theta))
         if 2 not in (a, b):
             return _log_quadrant(family, a, b, x, y, theta)
+        if isinstance(family, GaussianCopula):
+            box = [
+                {
+                    -1: (onp.full(z.shape, -onp.inf), z),
+                    1: (z, onp.full(z.shape, onp.inf)),
+                    2: (z0, z1),
+                }[code]
+                for code, (z, z0, z1) in ((a, (x, x0, x1)), (b, (y, y0, y1)))
+            ]
+            # (over the series with two ends)
+            first, second = box if a == 2 else box[::-1]
+            return _log_normal_box(*first, *second, float(theta[0]))
         (u, u0, u1), (v, v0, v1) = ends0, ends1
         first, second = ((u0, x0), (u1, x1)), ((v0, y0), (v1, y1))
         if a == 2 and b == 2:
-            below = [_log_strip(family, -1, first, e, theta) for e in second]
-            above = [_log_strip(family, 1, first, e, theta) for e in second]
-            one = _log_less(below[1], below[0])
-            two = _log_less(above[0], above[1])
-            small = below[1] <= above[0]
-            return onp.where(small, _of_two(one, two), _of_two(two, one))
+
+            def side(code: int, near: tuple, far: tuple) -> Any:
+                return lambda rows: [
+                    _log_strip(
+                        family,
+                        code,
+                        tuple(_rows(e, rows) for e in first),
+                        _rows(e, rows),
+                        theta,
+                    )
+                    for e in (near, far)
+                ]
+
+            low, high = second
+            return _difference((side(-1, high, low), side(1, low, high)))
         if a == 2:
             return _log_strip(family, b, first, (v, y), theta)
         # (every built-in family is exchangeable; a rotation by 90 degrees

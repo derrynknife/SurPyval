@@ -56,6 +56,28 @@ v0.36 (unreleased)
 
 **Changed.**
 
+- ``GeneralizedGamma`` **fits to failures at known ages are proven.** Where the data have
+  a maximum, the fit is now shown to be within 1e-6 of it over every parameter value, and
+  ``maximum`` is ``"verified"`` with ``maximum_gap`` the bound, where it said ``"not
+  proven"``. This is for failures alone: no censored or truncated rows, no weights, and no
+  fixed parameter, offset, ``zi``, ``lfp`` or hazard ratio. Fits to Weibull, LogNormal and
+  Normal ages were proven at every size tried up to 100,000 different ages. The proof
+  stops after a count of steps, not seconds, so the same data always get the same word;
+  with 300,000 different ages it runs out and the fit says ``"not proven"``, while ages
+  rounded into groups were proven up to 900,000 rows. A proven fit is not searched again
+  from the other starts, so fits of up to about 1,000 rows are faster; at 100,000 rows the
+  proof adds 0.1 to 0.3 s. Bootstrap and jackknife refits are not proven.
+- **``ChangePoint`` with** ``tau`` **left out finds the best time of the change.** It
+  tried a change just after each failure and mostly missed one just before a failure,
+  which is where a rate that rises changes. On random data about half of the fits were
+  short of the best, by up to 5 in log-likelihood, and said ``"verified"``. **Estimates
+  change, so fit again.** Some data that were refused for no growth are now fitted,
+  ``change_point_test`` uses the same search, and an end of ``change_point_cb`` is where
+  the likelihood crosses the level rather than the nearest failure, so its intervals are
+  wider. For ``HPP`` the estimate is now exact. The other models say ``"not proven"``;
+  ``MusaOkumoto``, ``CrowAMSAA`` and ``Duane`` say ``"local maximum"``, as their
+  likelihood has no highest point when the time is unknown. A fit with ``tau`` given does
+  not change.
 - **Regressions with interval-censored rows, or truncated on both sides, read
   those rows accurately far out.** The likelihood took such a row as a
   difference of two values of ``ff``. For a unit far past the others that
@@ -328,9 +350,12 @@ v0.36 (unreleased)
   verified: 300 nearly equal pairs and one odd one gave a ``Gaussian`` copula a
   ``rho`` of 0.99992, where the best is 0.9775. The likelihood is now taken in logs
   where it is too small for a float. Rows known to an interval, whose small
-  probabilities were lost in rounding, are corrected too. Where a probability is still
-  not known, the fit says that it is not verified, and why. **Fit again** where one pair
-  stands far from the rest. Other fits do not change.
+  probabilities were lost in rounding, are corrected too, and so is the probability of
+  a truncation window closed on the right: with a strong link such fits could stop at a
+  wrong parameter (a ``Joe`` at 72.1, where the best is 36.9), marked ``"unverified"``.
+  Where a probability is still not known, the fit says that it is not verified, and why.
+  **Fit again** where one pair stands far from the rest, and where a window closed on
+  the right gave an unverified fit. Other fits do not change.
 - A regression started far from the best parameters (``init=``) could stop where an
   interval- or left-censored row has a probability too small for floating point,
   hundreds of log-likelihood below the maximum, and say ``"verified"``. It now says
@@ -641,6 +666,14 @@ v0.36 (unreleased)
   for their starting values.
 - A joint fit no longer stops with a ``ZeroDivisionError`` where the marker alone
   explains the lifetimes.
+- A ``Gamma`` fitted to censored lives that hardly differ (by 3 in 10,000 and less)
+  returned a point up to 0.8 less likely than one its own search had found, with a shape
+  up to 40% off. A fit that cannot show its maximum now returns the best point it found.
+- ``GeneralizedGamma`` on failures close together for their size (Unix times, say) could
+  end below a better answer: seven failures near 1.7e9 ended at -13.1236, with a warning,
+  where the maximum is -12.9015. It now searches from the better one that the proof finds.
+- A ``GeneralizedGamma`` fit no longer passes on the warnings of the Weibull and LogNormal
+  fits that give its starting points, which could stand beside a verified fit.
 
 v0.35 (24 December 2026)
 ------------------------
