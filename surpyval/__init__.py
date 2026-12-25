@@ -279,6 +279,21 @@ _LAZY = {
         ),
         "surpyval.univariate.equivalence",
     ),
+    # A life that ages faster the longer since its last service
+    **dict.fromkeys(
+        (
+            "ExponentialServiceAgeing",
+            "GammaServiceAgeing",
+            "LogLogisticServiceAgeing",
+            "LogNormalServiceAgeing",
+            "ServiceAgeing",
+            "ServiceAgeingFitter",
+            "ServiceAgeingModel",
+            "ServicedLife",
+            "WeibullServiceAgeing",
+        ),
+        "surpyval.univariate.service_ageing",
+    ),
     # Relative survival: net survival and excess hazards beyond a
     # population's own rates (a rate table)
     **dict.fromkeys(
@@ -681,6 +696,17 @@ if TYPE_CHECKING:
         ExcessHazard,
         RateTable,
         RelativeSurvival,
+    )
+    from surpyval.univariate.service_ageing import (
+        ExponentialServiceAgeing,
+        GammaServiceAgeing,
+        LogLogisticServiceAgeing,
+        LogNormalServiceAgeing,
+        ServiceAgeing,
+        ServiceAgeingFitter,
+        ServiceAgeingModel,
+        ServicedLife,
+        WeibullServiceAgeing,
     )
 
 # The subpackages ``import surpyval`` used to import, so that

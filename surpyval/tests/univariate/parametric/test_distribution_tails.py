@@ -220,6 +220,28 @@ AT_INFINITY = {
     "log_ff": 0.0,
     "log_df": -np.inf,
 }
+
+
+def _at_infinity(dist, params):
+    """``AT_INFINITY``, but for a promotion-time distribution, whose
+    cumulative hazard ends at ``theta`` (its last parameter): a share
+    exp(-theta) of the units never fails."""
+    if not dist.name.startswith("PromotionTime("):
+        return AT_INFINITY
+    theta = float(params[-1])
+    failing = -np.expm1(-theta)
+    # (whichever form keeps its digits: nearly none, or nearly all, fail)
+    log_ff = np.log(failing) if theta < 1 else np.log1p(-np.exp(-theta))
+    return {
+        **AT_INFINITY,
+        "sf": np.exp(-theta),
+        "ff": failing,
+        "Hf": theta,
+        "log_sf": -theta,
+        "log_ff": log_ff,
+    }
+
+
 # Functions a distribution refuses on purpose, or does not have
 REFUSED = {
     "Bernoulli": FUNCTIONS,  # defined at x = 0 and 1 only
@@ -290,7 +312,10 @@ def test_561_functions_far_out_are_quiet_and_right(name):
             values = _quiet_values(getattr(dist, f), x, *params)
             assert not np.isnan(values).any(), (f, params, values)
             if f in AT_INFINITY:
-                assert values[-1] == AT_INFINITY[f], (f, params, values)
+                limit = _at_infinity(dist, params)[f]
+                np.testing.assert_allclose(
+                    values[-1], limit, rtol=1e-14, err_msg=f"{f} {params}"
+                )
 
 
 @pytest.mark.parametrize(

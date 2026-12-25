@@ -395,6 +395,7 @@ Contents:
    Distributional Regression
    Mixture-Cure Regression
    Equivalent Time Scales
+   Service Intervals
    Zero-Inflated Regression
    Interval-Censored Cox Regression
    Case-Cohort and Nested Case-Control

@@ -15,6 +15,7 @@ from surpyval.univariate.parametric.fitters import (
     identity,
     verify_or_polish,
 )
+from surpyval.univariate.parametric.fitters.concave import life_coordinates
 from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
@@ -48,12 +49,14 @@ from .._aliasing import (
 from .._fit_skeleton import (
     FixedWithAliased,
     HazardIdentitiesMixin,
+    SearchVerdict,
     assemble_regression_model,
     canonical_order,
     check_baseline_support,
     check_fixed_and_init,
     covariate_center,
     drop_nonfinite_covariates,
+    finish_by_slopes,
     finished,
     finite_start,
     free_baseline,
@@ -61,7 +64,9 @@ from .._fit_skeleton import (
     judge_search,
     keep_information,
     make_objective,
+    newton_finish,
     one_sided_positions,
+    prove_verdict,
     require_finite_fit,
     say_verdict,
     uniform_draws,
@@ -70,6 +75,7 @@ from .._fit_skeleton import (
 )
 from .._log_age import in_range
 from .._no_maximum import (
+    LIFE_MODELS_HERE,
     Answer,
     baseline_start,
     refusal_wanted,
@@ -507,6 +513,15 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
     def hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._at_rows(self.hf_dist, x, Z, params)
 
+    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers, the
+        distribution's own (``_likelihood.log_window``)."""
+        return self._at_rows(self.dist.log_ff, x, Z, params)
+
+    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, the distribution's own."""
+        return self._at_rows(self.dist.log_df, x, Z, params)
+
     # sf/ff/df and the log identities come from HazardIdentitiesMixin;
     # Hf and hf above already do the scalar/1-D stress coercion (#261),
     # so the identities need no preamble of their own.
@@ -681,6 +696,91 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             )
         warn_aliased(aliased, how.format(self.life_model.name))
         return tuple(names[k] for k in aliased.tolist())
+
+    def _coordinates(self, data: SurpyvalData) -> Callable:
+        """What :func:`prove_verdict` asks for: the coordinates in which
+        the likelihood is concave
+        (:func:`~surpyval.univariate.parametric.fitters.concave.life_coordinates`),
+        of one of the package's own life models."""  # noqa: E501
+        life = self.life_model
+        form = life._linear_form()
+        if form is None or not type(life).__module__.startswith(
+            LIFE_MODELS_HERE
+        ):
+            return lambda params, held: None
+        names = sorted(life.phi_param_map, key=life.phi_param_map.__getitem__)
+        place = self.param_map[self.life_parameter]
+        rows = np.asarray(data.Z, dtype=float)
+        return lambda params, held: life_coordinates(
+            self.dist, place, form, names, rows, data, held
+        )
+
+    def _judge(
+        self,
+        fun: Callable,
+        found: tuple,
+        searcher: Any,
+        data: SurpyvalData,
+        fixed: dict,
+        pmap: dict,
+        maps: tuple[Callable, Callable],
+        free: list[int],
+        scales: tuple,
+    ) -> SearchVerdict:
+        """What the search ``found`` (its answer, whether that is verified,
+        and its start), and the proof that it is the maximum, which can
+        still take the answer there. ``searcher`` is the fitter whose
+        parameters are the search's (a factor of the life as its log),
+        ``maps`` those of :func:`prove_verdict` and ``free`` the positions
+        searched; ``scales`` the rows' number, ``floor`` and ``one_sided``
+        of :func:`judge_search`."""
+        res, verified, start = found
+        n_obs, floor, one_sided = scales
+        verdict = judge_search(
+            fun,
+            res,
+            free_coefficients(self, fixed, pmap),
+            start,
+            n_obs,
+            verified=verified,
+            floor=floor,
+            one_sided=one_sided,
+            baseline=free_baseline(self, fixed),
+        )
+        verdict = prove_verdict(
+            fun,
+            with_the_answer(fun, verdict, data, self, fixed),
+            searcher,
+            self._coordinates(data),
+            data,
+            maps,
+            free,
+        )
+        if verdict.gap is None:
+            return verdict._replace(res=res)
+        if not verified and verdict.derivatives is not None:
+            # An answer that the search did not verify, and so did not
+            # take on to the rounding as it does one that it verified
+            # (:func:`_search`), each parameter in units of no more than one
+            # observation's standard error: that of a sensitivity to the
+            # inverse of a stress in thousandths is far below 1. The answer
+            # is no worse, so the proof holds of it.
+            curvature = np.diag(verdict.derivatives[0])
+            res, derivatives = newton_finish(
+                fun,
+                verdict.res,
+                verdict.derivatives,
+                n_obs,
+                (),
+                np.minimum(floor, np.sqrt(n_obs / np.abs(curvature))),
+                one_sided,
+                fine=0.0,
+            )
+            res, derivatives = finish_by_slopes(
+                fun, res, derivatives, one_sided
+            )
+            return verdict._replace(res=res, derivatives=derivatives)
+        return verdict
 
     def _one_level_message(self, Z: Any, free_phi: list) -> str:
         level = np.unique(Z, axis=0)[0]
@@ -991,15 +1091,18 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 # model's own ``phi`` and the natural parameters.
                 searcher = copy.copy(self)
                 searcher.phi = _LifeOfLogScale(self.life_model)
-                on_log_scale = EachParameter(
-                    [
-                        identity if i in log_scale else f
-                        for i, f in enumerate(inv_trans.funcs)
-                    ]
+                natural, to_search = (
+                    EachParameter(
+                        [
+                            identity if i in log_scale else f
+                            for i, f in enumerate(each.funcs)
+                        ]
+                    )
+                    for each in (inv_trans, transform)
                 )
-                fun = make_objective(searcher, data, on_log_scale, const)
             else:
-                fun = make_objective(self, data, inv_trans, const)
+                searcher, natural, to_search = self, inv_trans, transform
+            fun = make_objective(searcher, data, natural, const)
             init = finite_start(
                 fun,
                 init,
@@ -1045,8 +1148,21 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                         start = default
 
         require_finite_fit(float(res.fun))
-        identifiable = n_levels >= len(free_phi)
-        if not identifiable:
+        verdict = None
+        if n_levels >= len(free_phi):
+            verdict = self._judge(
+                fun,
+                (res, verified, start),
+                searcher,
+                data,
+                fixed,
+                phi_param_map,
+                (to_search, lambda u: natural(const(u))),
+                not_fixed.tolist(),
+                (n_obs, floor, one_sided),
+            )
+            res = verdict.res
+        else:
             # Fewer levels than free life-model parameters: the likelihood
             # is flat along a ridge of them, wherever the search stopped.
             warnings.warn(
@@ -1085,24 +1201,12 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             phi_param_map,
             held,
         )
-        if identifiable:
+        if verdict is not None:
             # One warning for what the search found, as for the other
             # regressions (#392, #555): a life-model parameter that runs
             # off (stress levels with no failures at one end, say), or
             # else a search that did not reach a verified maximum. (A
             # ridge of non-identifiable parameters was said above.)
-            verdict = judge_search(
-                fun,
-                res,
-                free_coefficients(self, fixed, phi_param_map),
-                start,
-                n_obs,
-                verified=verified,
-                floor=floor,
-                one_sided=one_sided,
-                baseline=free_baseline(self, fixed),
-            )
-            verdict = with_the_answer(fun, verdict, data, self, fixed)
             say_verdict(
                 verdict,
                 "The accelerated life fit",
@@ -1110,6 +1214,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
+            model.maximum_gap = verdict.gap
             # What ran off, for a bootstrap (#1684): a life model's
             # parameters are not covariate coefficients, so missing
             model._runaway = verdict_limits(

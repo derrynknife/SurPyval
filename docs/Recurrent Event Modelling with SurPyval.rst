@@ -502,13 +502,16 @@ whether the same systems changed at an intervention.)
 
     assert abs(result.diff(10) - 2 / 3) < 1e-12
     assert result.p_value > 0.05 and result.tests["linear"]["p_value"] > 0.05
+    assert result.tests["constant"]["reference"] == "t"
 
 Here site A has had two-thirds of a failure more per pump than site B by
 month 10, but with three pumps per site the interval runs from below zero
-and neither test finds a clear difference (p-values 0.22 and 0.19). The
-warnings say that three items are too few for either answer: the interval is
-too narrow and the p-values too small. ``result.plot()`` draws the difference with its interval and a
-line at zero. The difference stops at the end of the shorter follow-up
+and neither test finds a clear difference (p-values 0.39 and 0.38). Three
+pumps a site can be split into two groups of three in only 20 ways, too few
+for a permutation p-value below 0.1, so the tests are referred to Student's
+t, and a warning says so. The other warning says that three items are too
+few for the interval: it is too narrow. ``result.plot()`` draws the
+difference with its interval and a line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
 
@@ -530,19 +533,34 @@ over the times both groups are observed, up to the last such time
 :math:`\tau`. ``tests["constant"]`` uses :math:`w` as it is;
 ``tests["linear"]`` multiplies it by :math:`(\tau - t)/\tau`, giving early
 times more weight, which compares the average gap between the curves
-rather than the gap at the end. :math:`U^2 / \widehat{Var}(U)` is
-chi-squared with one degree of freedom when the groups' rates are the
-same. The robust variance of :math:`U` (the default) sums the square of
-each item's weighted deviations from its group's steps, so it allows for
-items differing in their rates; ``test_variance="poisson"`` assumes every
-item follows one Poisson process and is too small when they do not. The
-numbers match R's ``reda::mcfDiff`` and ``reda::mcfDiff.test``.
+rather than the gap at the end. :math:`U` is divided by its robust
+standard error: each group's share of its variance is the jackknife one,
+the group's part of :math:`U` with each of its items left out in turn, so
+it allows for items differing in their rates. Its p-value is the share of
+the ways of splitting the items into groups of the same sizes (all of
+them up to 10,000, 999 at random past that, ``n_perm=``) whose statistic
+is at least as large as the observed one: a permutation test, which holds
+its level with few items. ``method="t"`` refers it to Student's t with
+Satterthwaite's degrees of freedom instead (with every item watched for
+the same time it is Welch's t test of the items' numbers of events), as
+the permutation test does where its splits are too few to reach the
+level. ``method="chi2"`` is the test as Cook, Lawless and Nadeau published
+it: :math:`U^2 / \widehat{Var}(U)` against chi-squared with one degree of
+freedom, with the Lawless-Nadeau robust variance (each item's weighted
+deviations from its group's steps, summed and squared), or, with
+``test_variance="poisson"``, a variance that assumes every item follows
+one Poisson process and is too small when they do not. The differences,
+their variances and the chi-squared tests match R's ``reda::mcfDiff`` and
+``reda::mcfDiff.test``.
 
-The robust variance is told from how the items of a group differ, so it
-takes a number of them. In simulations of groups that are the same, a 5%
-test rejected about 19% of the time with 3 items per group, 12% with 5, 8%
-with 10 and 7% with 20. Below 10 items in either group a warning says so.
-It also says so where the items of a group do not differ at all, as in a
+The chi-squared test rests on large-sample theory, and with few items its
+variance is too small. In simulations of groups that are the same, a 5%
+chi-squared test rejected 14% to 21% of the time with 3 items per group, 9%
+to 14% with 5, 6% to 9% with 10 and 4.5% to 7% with 30; the permutation
+test 1.5% to 6% and the t test 1.5% to 7%, in each of 48 designs
+(``surpyval/tests/calibration/test_coverage_mcf_diff.py``). With
+``method="chi2"``, below 10 items in either group a warning says so. It
+also says so where the items of a group do not differ at all, as in a
 group without events: that group's share of the variance is then 0. Where
 the items of neither group differ (three machines with three failures each,
 against three with none) the whole variance is 0, which does not mean that
@@ -1582,13 +1600,10 @@ entry time given in ``tl`` (delayed entry), where it is taken to be **as new**
 its times count from its entry, and the fitted model's ``data`` hold them so.
 They all return a
 :doc:`RenewalModel <counting/renewal_model>`, which has no closed-form
-cumulative intensity. Its ``mcf`` and ``plot`` solve an equation for the
-expected number of events where the next gap depends on the history through one
-number: the ``GeneralizedOneRenewal`` with ``q >= 0``, both Kijima types of the
-``GeneralizedRenewal``, and ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``.
-For ``ARA`` and ``ARI`` with any other memory, and where the expected number is
-infinite, they simulate many items from the fitted model, as they do for any
-of these models with ``method="simulation"``. Each simulated failure adds an
+cumulative intensity. Its ``mcf`` and ``plot`` calculate the expected number of
+events (:doc:`Recurrent Event Analysis` says how), and
+``method="simulation"`` averages many simulated items instead. Each simulated
+failure adds an
 exponential amount to the lifetime's cumulative hazard at the item's virtual age and solves for
 the age that reaches it, so the draws stay exact at long horizons, where an
 old item's survival is far too small to hold in a double; past a cumulative
@@ -2034,10 +2049,39 @@ Will the expected number of events be infinite?
 
 With ``q < 0`` each gap is shorter than the one before by a constant factor, so
 infinitely many fit in a finite time and the expected number of events is
-infinite (:doc:`Recurrent Event Analysis` says exactly when). ``mcf`` then
-falls back to simulation, whose histories are cut short once their gaps are
-tiny, with a warning, and ``mcf(x, method="exact")`` refuses. Whether the data
-really say ``q < 0`` is what ``infinite_count_test`` answers:
+infinite (:doc:`Recurrent Event Analysis` says exactly when), however small the
+chance of that many. ``mcf`` then gives ``inf``, with a warning that says how
+likely it is. (A simulation is the one method that cannot say so: it has to cut
+each history short once its gaps are tiny, so its average is finite, and
+depends on where.) Everything else about the count is finite and is still
+calculated: ``count(x)`` gives the probability of each number, the median and
+limits, ``infinite``, the probability of infinitely many, and ``finite_mean``,
+the expected number without them, which is what ``plot`` draws. The
+limits of a ``forecast`` hold in the same way.
+
+Each unit's failures climb to an asymptote of its own. If the first life is 10
+and each gap is 20% shorter than the one before, the gaps are 10, 8, 6.4 and so
+on, which add up to 10 / 0.2 = 50 and no more. With a life that
+varies, the average asymptote is the average life over ``-q``, and
+``model.asymptote(p)`` is the time by which a share ``p`` of units have reached
+theirs. It answers for every repair model, and is ``inf`` where there is none:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import GeneralizedOneRenewal, GeneralizedRenewal
+
+    worse = GeneralizedOneRenewal.from_params([10, 2], -0.2)
+    print("average", round(worse.model.mean() / 0.2, 1))
+    print("90% of units", worse.asymptote([0.05, 0.95]).round(1))
+    # Kijima II with q above 1 has no formula; it is calculated
+    second = GeneralizedRenewal.from_params([10, 2], 1.5, "ii")
+    print("median, Kijima II", round(second.asymptote(), 1))
+
+The expected number over all units is infinite well before that: some units reach
+their asymptote early, and it takes only a few. ``model.infinite_from`` is the
+time from which it is: 0 here, as a Weibull life can be arbitrarily short.
+
+Whether the data really say ``q < 0`` is what ``infinite_count_test`` answers:
 
 .. jupyter-execute::
 
@@ -2067,9 +2111,24 @@ units after the last failure, it is 88% certain to have had infinitely many.
 That is a statement about the fitted model carried forward: real data always
 has a finite number of events. Read a "shrinking" verdict as "this trend cannot
 go on", and do not predict near the pile-up time. The probabilities from
-``count`` stay finite at any ``q`` and are the thing to use before it; its
-``infinite`` is the probability of infinitely many events, and its ``mean`` is
-``inf``.
+``count`` are the thing to use before it:
+
+.. jupyter-execute::
+
+    shrinking.count([4, 6])
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _by = shrinking.count([4, 6])
+    assert np.all(np.isinf(_by.mean)) and np.all(np.isfinite(_by.finite_mean))
+    assert 0 < _by.infinite[0] < 1e-9 and 0.003 < _by.infinite[1] < 0.007
+
+A Kijima II ``GeneralizedRenewal`` with ``q > 1`` can run away in the same way:
+each repair multiplies the age, and under a hazard that keeps rising (wear-out)
+the gaps shrink without end. Its ``mcf``, ``count`` and ``forecast`` do the
+same.
 
 Arithmetic Reduction Models (ARA / ARI) with SurPyval
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2330,6 +2389,13 @@ many simulated futures of each item instead, which is quicker for a large fleet
 (and is what happens where an item is expected to have more than 50 failures).
 An item that entered observation late (``tl``) is as new at its entry (see
 above), and its times, and so its state, count from there.
+Under a model whose expected number can be infinite (see above) the forecast's
+``expected`` is ``inf`` too, its interval is still that of the count, and
+``infinite`` and ``finite_expected`` give the chance of infinitely many
+failures and the expected number without them. By default that chance carries
+the uncertainty of the fit as well: it is the share of the futures, at
+parameters drawn from the fit, in which the failures pile up, so it can be
+above 0 where the fitted model itself has no asymptote.
 
 .. jupyter-execute::
     :hide-code:

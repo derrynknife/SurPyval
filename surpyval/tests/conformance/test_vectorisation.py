@@ -209,8 +209,9 @@ def test_a_one_sided_bound_at_one_time_is_a_number(case):
         seen.add(spec.method)
         if spec.on:
             kw["on"] = spec.on[0]
-        if "stratum" in case.call_kwargs:
-            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        for key in ("stratum", "Z"):
+            if key in case.call_kwargs:
+                kw.setdefault(key, case.call_kwargs[key])
         x = case.x if spec.on or spec.point != "qf" else Q_PROBS
         k = len(x) // 2
         args = [x[k]]

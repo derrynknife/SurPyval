@@ -99,3 +99,16 @@ def test_whole_counts_are_added_up_exactly_either_way():
         n = r.integers(0, 2**40, 50).astype(float)
         quick = at_risk_counts(first, last, n, m)
         assert_array_equal(quick, WindowSums(first, last, m).by_time(n))
+
+
+@pytest.mark.parametrize("ties", ["censoring_first", "events_first"])
+@pytest.mark.parametrize("late", [False, True])
+def test_a_factor_is_what_stays_and_not_one_less_what_leaves(ties, late):
+    """One heavy unit censored beside a light one: 1 less a share of 1 -
+    1e-15 has one digit left."""
+    x, out = np.array([1.0, 2.0, 2.0, 3.0]), np.array([0, 1, 0, 0]) == 1
+    n = np.array([1.5, 1e15 + 0.5, 0.3, 0.7])
+    tl = np.zeros(4) if late else None
+    _, factor = censoring_factors(x, out, n, ties, tl)
+    stays = 1.0 if ties == "censoring_first" else 0.7
+    assert_allclose(factor, [1, stays / (stays + 1e15 + 0.5), 1], rtol=1e-15)

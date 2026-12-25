@@ -555,6 +555,122 @@ def expected_count(life: Lifetime, r: float, x: npt.NDArray) -> npt.NDArray:
     return out
 
 
+class Numbers:
+    """The chance of each number of events of a new unit as a function of the
+    time, ``P(N(z) >= 1, 2, ...)``, for ``r < 1`` and a continuous lifetime:
+    whole grids of the ``F_n``, each kept once found, for averages over many
+    times."""
+
+    #: The largest change of a probability on doubling the cells, and the
+    #: most cells; past them it is good to ``NEAR``, or given up.
+    TOL, CELLS, NEAR = 1e-6, 2**12, 1e-4
+    #: A chance that is taken as none, or as all.
+    NONE = 1e-9
+
+    def __init__(self, life: Lifetime, r: float) -> None:
+        self.life, self.r = life, r
+        self._grids: dict[int, npt.NDArray] = {}
+        #: The first grid by whose start infinitely many are certain.
+        self._certain: float = np.inf
+
+    def _rows(self, H: float, n: int) -> npt.NDArray:
+        """``F_1, F_2, ...`` (rows) at the even nodes from 0 to ``H``, the
+        last row their limit, the chance of infinitely many."""
+        grids = [
+            _times(self.life, self.r, H / n, n),
+            _times(self.life, self.r, 2 * H / n, n // 2),
+        ]
+        piles_up = H > self.life.infinite_after(self.r)
+        rows: list[npt.NDArray] = []
+        moved = np.inf
+        while True:
+            now = np.minimum(_combined(next(grids[0]), next(grids[1])), 1.0)
+            rows.append(now if not rows else np.minimum(now, rows[-1]))
+            if rows[-1][-1] <= self.NONE or len(rows) > MAX_EVENTS:
+                break
+            if len(rows) == 1:
+                continue
+            step = rows[-2] - rows[-1]
+            fall = float(step.max())
+            ratio = fall / moved if np.isfinite(moved) else 1.0
+            if piles_up and (
+                fall <= self.NONE
+                or (ratio < 1 and fall * ratio < _REST * (1 - ratio))
+            ):
+                rest = step * ratio / (1 - ratio) if ratio < 1 else 0.0
+                rows.append(np.maximum(rows[-1] - rest, 0.0))
+                return np.array(rows)
+            moved = fall
+        if len(rows) > MAX_EVENTS:
+            raise ValueError("too many events to follow one at a time")
+        rows.append(np.zeros(rows[-1].size))
+        return np.array(rows)
+
+    def _grid(self, k: int) -> npt.NDArray:
+        """The rows on the grid that ends at ``scale * 4**k``, settled."""
+        found = self._grids.get(k)
+        if found is not None:
+            return found
+        H = self.life.scale * float(_RATIO) ** k
+        cells = MIN_CELLS
+        last = self._rows(H, cells)
+        while True:
+            cells *= 2
+            now = self._rows(H, cells)
+            size = max(len(now), len(last))
+            a, b = (
+                np.pad(t, ((0, size - len(t)), (0, 0)), "edge")
+                for t in (now[:, ::2], last)
+            )
+            # (what is nearer to 0 is for the grids below)
+            moved = float(np.abs(a - b)[:, cells // 16 :].max())
+            if moved <= self.TOL:
+                break
+            if 2 * cells > self.CELLS:
+                if moved <= self.NEAR:
+                    break
+                raise ValueError("the chances did not settle")
+            last = now
+        self._grids[k] = now
+        return now
+
+    def average(self, z: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
+        """The sum of ``w`` times the chance of at least 1, 2, ... events by
+        the times ``z``; the last, of infinitely many."""
+        out = np.zeros(1)
+        some = z > 0
+        z, w = z[some], w[some]
+        k = np.ceil(np.log(z / self.life.scale) / np.log(_RATIO)).astype(int)
+        for j in np.unique(k):
+            at, mass = z[k == j], w[k == j]
+            if j >= self._certain:
+                out = out + mass.sum()
+                continue
+            rows = self._grid(int(j))
+            n = rows.shape[1] - 1
+            if rows[-1][n // _RATIO] >= 1.0 - self.NONE:
+                self._certain = min(self._certain, int(j))
+            # Cubic between the nodes: the weights each of them has in all.
+            x = at / (self.life.scale * float(_RATIO) ** int(j)) * n
+            low = np.clip(x.astype(int), 1, n - 2)
+            s = x - low
+            each = (
+                -s * (s - 1) * (s - 2) / 6,
+                (s + 1) * (s - 1) * (s - 2) / 2,
+                -(s + 1) * s * (s - 2) / 2,
+                (s + 1) * s * (s - 1) / 6,
+            )
+            nodes = np.zeros(n + 1)
+            for step, share in enumerate(each):
+                nodes += np.bincount(low - 1 + step, mass * share, n + 1)
+            more = rows @ nodes
+            size = max(len(out), len(more))
+            out = np.r_[out, np.full(size - len(out), out[-1])]
+            out[: len(more)] += more
+            out[len(more) :] += more[-1]
+        return out
+
+
 # -- the time the events pile up at, r < 1 ----------------------------------
 
 

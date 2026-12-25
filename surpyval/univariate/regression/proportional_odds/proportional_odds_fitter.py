@@ -193,6 +193,18 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         log_F0 = _log_far_out(F0, self.dist.log_ff, x, dist_params)
         return log_F0 - np.log(F0 + phi * S0)
 
+    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers: there it is
+        ``F_0 / phi``, with the baseline's own ``log F_0``
+        (``_likelihood.log_window``)."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        return self.dist.log_ff(x, *dist_params) - np.log(phi)
+
+    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, ``f_0 / phi``."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        return self.dist.log_df(x, *dist_params) - np.log(phi)
+
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """Log of the density, with ``log f_0`` and ``log S_0`` the
         baseline's own where they are below the normal range
