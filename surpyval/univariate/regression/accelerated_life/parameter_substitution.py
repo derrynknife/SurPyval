@@ -158,6 +158,21 @@ def _on_its_bounds(
     return said if others else []
 
 
+def _or_on_its_bounds(
+    fitter: Any, data: Any, verdict: Any, *args: Any
+) -> tuple[Any, bool]:
+    """``verdict`` and False, or, for a fit that ended on bounds of its life
+    model (:func:`_on_its_bounds`, whose arguments these are), a maximum
+    there and True: the best of the values that the life model allows, with
+    a warning."""
+    on_bounds = _on_its_bounds(fitter, data, verdict, *args)
+    if not on_bounds:
+        return verdict, False
+    _warn_on_its_bounds(on_bounds, fitter.life_model)
+    at_a_bound = verdict._replace(maximum=reached(True), runaway=[], gap=None)
+    return at_a_bound, True
+
+
 def _warn_on_its_bounds(said: list[str], life_model: Any) -> None:
     """The warning of a fit that ended on bounds of its life model
     (:func:`_on_its_bounds`), which is one of the user's own: the bounds of
@@ -1330,7 +1345,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             # off (stress levels with no failures at one end, say), or
             # else a search that did not reach a verified maximum. (A
             # ridge of non-identifiable parameters was said above.)
-            on_bounds = _on_its_bounds(
+            verdict, on_bounds = _or_on_its_bounds(
                 self,
                 data,
                 verdict,
@@ -1340,12 +1355,6 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 fixed,
                 phi_param_map,
             )
-            if on_bounds:
-                # The best of the values that the life model allows
-                verdict = verdict._replace(
-                    maximum=reached(True), runaway=[], gap=None
-                )
-                _warn_on_its_bounds(on_bounds, self.life_model)
             say_verdict(
                 verdict,
                 "The accelerated life fit",
@@ -1367,7 +1376,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             keep_information(
                 model,
                 # (on a bound the information says nothing of a spread)
-                verdict.no_maximum or bool(on_bounds),
+                verdict.no_maximum or on_bounds,
                 verdict.derivatives,
                 inv_trans,
                 const,
