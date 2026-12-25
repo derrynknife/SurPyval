@@ -439,6 +439,7 @@ class EffortClock(_ClockFitter):
         # What the refusals of data with no best fit read of a model
         if isinstance(base, NHPPFitter):
             self._shape_parameter = base._shape_parameter
+            self._sooner = base._sooner
             self._curve_edges = base._curve_edges
         if isinstance(base, GrowthNHPPFitter):
             self._limit_power = base._limit_power
@@ -485,6 +486,7 @@ class EffortClock(_ClockFitter):
                 "effort.".format(int(idle.sum()), float(s["x_o"][idle][0]))
             )
         # The base model's own rules, on the effort clock
+        super()._check_identified(data, how)
         if isinstance(self.base, GrowthNHPPFitter) and how == "MLE":
             means = self._mean_times(data)
             if (
@@ -493,8 +495,6 @@ class EffortClock(_ClockFitter):
                 and not means[0] < means[1]
             ):
                 raise NoFiniteMaximumError(self._no_growth(*means))
-            return
-        super()._check_identified(data, how)
 
     def _likelihood_edge(self, s: dict) -> str | None:
         if not isinstance(self.base, NHPPFitter):

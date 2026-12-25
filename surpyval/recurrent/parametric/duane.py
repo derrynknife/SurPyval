@@ -60,7 +60,9 @@ class Duane(NHPPFitter):
         self.support = (0.0, np.inf)
 
     _shape_parameter = "alpha"
+    _sooner = "alpha falls to 0"
     _curve_edges = ("one time", "level", "last")
+    _log_intensity_line = "log time"
 
     def _likelihood_edge(self, s: dict) -> str | None:
         return power_law_edge(s)

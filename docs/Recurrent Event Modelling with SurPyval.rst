@@ -1099,7 +1099,7 @@ Data with no best fit
 On some data no parameters are the best: the fit keeps improving as one of
 them runs off to 0 or to infinity. Such data are refused before the search,
 with the reason and what to do instead. With exact event times
-(``c = 0`` and ``c = 1`` rows, not counts over intervals):
+(``c = 0`` and ``c = 1`` rows):
 
 .. list-table::
    :header-rows: 1
@@ -1127,6 +1127,11 @@ with the reason and what to do instead. With exact event times
    * - ``CrowAMSAADiscrete``
      - every failure is in the first configuration, or every one in the
        last
+
+Counts over intervals say less. The models above but ``HPP`` are refused where
+every event was counted in the first interval watched, or every one in the
+last, and where there is one interval only, which any shape fits equally.
+Other counts are left to the fit.
 
 ``how="MSE"`` has rules of its own, because it fits a curve to the MCF and
 does not look at the likelihood. None of these models has a closest curve

@@ -183,6 +183,12 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
     #: The parameter that runs off where the likelihood has no maximum,
     #: for a message.
     _shape_parameter: str = ""
+    #: How it does as the intensity moves to the start of the time watched.
+    _sooner: str = ""
+    #: What the log of the intensity is a straight line in, ``"time"`` or
+    #: ``"log time"`` (``None`` for neither): its likelihood, with or without
+    #: covariates, is then concave.
+    _log_intensity_line: str | None = None
     #: The edges of ``_no_best_fit.least_squares_edge`` that this curve can
     #: run to as its parameters run off.
     _curve_edges: tuple[str, ...] = ()
@@ -219,9 +225,15 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         edge = self._likelihood_edge(s)
         if edge is not None and not run_offs_are_kept():
             raise NoFiniteMaximumError(
-                likelihood_message(self.name, self._shape_parameter, edge, s)
-                + self._clock_note
+                self._no_maximum(edge, s) + self._clock_note
             )
+
+    def _no_maximum(self, edge: str, s: dict) -> str:
+        """The refusal of the data split ``s``, whose likelihood runs off
+        as ``edge`` says."""
+        return likelihood_message(
+            self.name, self._shape_parameter, edge, s, self._sooner
+        )
 
     def _ran_off(self, data: EventHistoryData) -> bool:
         """Whether a fit in hand is a bootstrap's refit to data that

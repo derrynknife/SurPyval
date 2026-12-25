@@ -48,7 +48,7 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
-from ._no_best_fit import run_offs_are_kept
+from ._no_best_fit import order_of_counts, run_offs_are_kept
 from .nhpp_fitter import NHPPFitter, nhpp_log_likelihood
 
 #: A fit must beat its model's limiting process by more than this much
@@ -142,6 +142,8 @@ class GrowthNHPPFitter(NHPPFitter):
     _limit_name = "a constant rate"
     _no_estimate = "the expected total number of faults a"
     _edge = "a grows without bound and b falls to 0"
+    _shape_parameter = "b"
+    _sooner = "b grows without bound"
     #: The parameter that is the expected number of faults in all, for a
     #: model that has one (``None``: the faults are not finite).
     total_parameter: str | None = "a"
@@ -153,6 +155,12 @@ class GrowthNHPPFitter(NHPPFitter):
     #: watched from time 0.
     _reciprocal_limit = False
     _curve_edges = ("one time", "level")
+
+    def _likelihood_edge(self, s: dict) -> str | None:
+        """``"first"`` where every event was counted in the first interval
+        watched: the likelihood rises as the curve does it all at once.
+        (Of late ones, and one interval alone, the mean time tells.)"""
+        return "first" if order_of_counts(s) == "first" else None
 
     def _has_selection(self, s: dict) -> bool:
         return bool(np.size(s["sel_to"]) or np.size(s["gap_to"]))
@@ -173,10 +181,12 @@ class GrowthNHPPFitter(NHPPFitter):
         earlier, on average, than the limiting process would put them: the
         likelihood then rises all the way to the edge of the parameters
         (its slope along the profile is the difference of the two mean
-        times). By least squares, refuse a level MCF."""
+        times); and counts that are all in the first interval watched. By
+        least squares, refuse a level MCF."""
         if how == "MSE":
             self._check_least_squares(data)
             return
+        super()._check_identified(data)
         means = self._mean_times(data) if self._mean_time_decides else None
         if means is not None and not means[0] < means[1]:
             raise NoFiniteMaximumError(self._no_growth(*means))

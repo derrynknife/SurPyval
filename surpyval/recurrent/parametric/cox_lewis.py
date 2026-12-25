@@ -122,7 +122,9 @@ class CoxLewis(NHPPFitter):
         return np.where(reached, ratio, np.inf)
 
     _shape_parameter = "beta"
+    _sooner = "beta falls without bound"
     _curve_edges = ("one time", "level", "last")
+    _log_intensity_line = "time"
 
     def _likelihood_edge(self, s: dict) -> str | None:
         return log_linear_edge(s)
