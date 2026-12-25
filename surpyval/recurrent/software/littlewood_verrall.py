@@ -52,7 +52,7 @@ from surpyval.utils.linalg import numerical_hessian
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
-from surpyval.utils.shapes import numeric_array
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -91,7 +91,10 @@ _NO_SIMULATION = (
 class _NoAlpha(ValueError):
     """A fit's refusal where ``alpha`` has no finite estimate: the
     likelihood keeps rising toward the limit (exponential gaps with a
-    steadily changing mean)."""
+    steadily changing mean). ``ends`` are the limit's mean gaps, at the
+    first and at the next."""
+
+    ends: tuple[float, float] = (np.nan, np.nan)
 
 
 class _RunOff:
@@ -99,10 +102,28 @@ class _RunOff:
     more scattered than exponential ones): a run-off of a shape, with
     ``beta0`` and ``beta1`` moving with it, so the refit has no value of
     any parameter (``nan``), left out of each bound and counted, and a
-    bound refused past half (DECISIONS, #1684 (b))."""
+    bound refused past half (DECISIONS, #1684 (b)). What it predicts has a
+    value, that of the limit it ran to: ``now``, as the model's ``_now``
+    gives it, with no scatter in the rates."""
 
-    def __init__(self) -> None:
+    def __init__(self, ends: tuple[float, float] = (np.nan, np.nan)) -> None:
         self.params = np.full(3, np.nan)
+        self.now = np.r_[0.0, ends]
+
+
+#: What leaves a simulated campaign with no value of a parameter.
+_NO_VALUE = (
+    "a simulated campaign whose gaps are no more scattered than "
+    "exponential ones, whose alpha has no finite estimate (it runs off), or "
+    "one that reaches a failure whose psi(i) <= 0, where the fitted model is "
+    "not defined"
+)
+
+
+def _over_scatter(function: Any, s: float, v: np.ndarray) -> np.ndarray:
+    """``function(s v) / s`` for ``log1p`` or ``expm1``, and its limit
+    ``v`` at a scatter ``s`` of 0."""
+    return v if s == 0 else function(s * v) / s
 
 
 #: A fit must beat the model's limit (exponential gaps, no scatter in the
@@ -428,9 +449,9 @@ class LittlewoodVerrall(FitterRepr):
         data = _Gaps(spans, since, PSI[psi])
         best, objective = data.search()
         fitted = -float(best.fun)
-        limit = data.best_limit()
+        limit, *ends = data.limit_fit()
         if not fitted > limit + LIMIT_MARGIN:
-            raise _NoAlpha(
+            refusal = _NoAlpha(
                 "The times between failures are no more scattered than "
                 "exponential times with a steadily changing mean would "
                 "be, so the Littlewood-Verrall model's alpha has no "
@@ -443,6 +464,8 @@ class LittlewoodVerrall(FitterRepr):
                     fitted, limit
                 ),
             )
+            refusal.ends = (ends[0], ends[1])
+            raise refusal
         res, verified = verify_or_polish(
             objective, best, float(data.n), numerical=True
         )
@@ -581,9 +604,11 @@ class LittlewoodVerrallModel(SerialisableMixin):
     Bounds: ``param_cb`` by the likelihood ratio (the default for
     ``alpha``, whose likelihood is lopsided, and whose upper bound is
     ``inf`` where the data do not rule out rates with no scatter) and by
-    the delta method (Wald), for all three. A single campaign has no
-    bootstrap bound. The predictions have no confidence bounds: see
-    :meth:`next_failure_sf`.
+    the delta method (Wald), for all three, and the same on what the
+    model predicts: :meth:`next_failure_sf_cb`,
+    :meth:`next_failure_qf_cb`, :meth:`mtbf_cb` and
+    :meth:`current_rate_cb`. A single campaign has no units to resample,
+    so its bootstrap is the parametric one.
     """
 
     maximum: str = "not applicable"
@@ -606,6 +631,7 @@ class LittlewoodVerrallModel(SerialisableMixin):
         which are rebuilt when needed."""
         state = dict(vars(self))
         state.pop("_lr_region", None)
+        state.pop("_scatter_region", None)
         return state
 
     def _parameter_bounds(self) -> list:
@@ -686,9 +712,9 @@ class LittlewoodVerrallModel(SerialisableMixin):
 
         It already allows for not knowing the rate: it is the
         exponential survival averaged over the gamma distribution of the
-        rate, so it has a heavier tail than any one exponential. There
-        are no confidence bounds on it; the uncertainty left out is that
-        of ``alpha`` and ``psi`` themselves (see :meth:`param_cb`).
+        rate, so it has a heavier tail than any one exponential. The
+        uncertainty left out is that of ``alpha`` and ``psi`` themselves,
+        which :meth:`next_failure_sf_cb` carries.
 
         Examples
         --------
@@ -877,9 +903,9 @@ class LittlewoodVerrallModel(SerialisableMixin):
             x, c = draw
             try:
                 return LittlewoodVerrall.fit(x, c=c, gaps=True, psi=form)
-            except _NoAlpha:
+            except _NoAlpha as limit:
                 # (a run-off: no value of any parameter, #1684 (b))
-                return _RunOff()
+                return _RunOff(limit.ends)
 
         return Simulation(simulate, refit)
 
@@ -968,6 +994,311 @@ class LittlewoodVerrallModel(SerialisableMixin):
 
     # -- bounds --------------------------------------------------------------
 
+    def _bound_kind(self, name: str, method: Any) -> str:
+        """The kind of bound asked of the bound method ``name``: the
+        likelihood ratio, the Wald bound, or, for a fit that holds its
+        campaign, the parametric bootstrap."""
+        simulates = self.how == "MLE" and hasattr(self, "_data")
+        use = "method='wald' or method='lr'"
+        if simulates:
+            use = (
+                "method='parametric_bootstrap' (campaigns simulated from the "
+                "fit and refitted, conditional on the model), " + use
+            )
+        return check_bound_method(
+            self,
+            name,
+            method,
+            ("lr", "wald") + (("parametric_bootstrap",) if simulates else ()),
+            bootstrap=(_ONE_SERIES, use),
+            parametric_bootstrap=None if simulates else _NO_SIMULATION,
+            bca=(_NO_BCA, use),
+            exact=(
+                "no closed-form (exact) interval is built for it",
+                "method='wald' or method='lr'",
+            ),
+        )
+
+    def _now(self, params: ArrayLike) -> np.ndarray:
+        """``(s, first, last)`` for the parameters ``[alpha, beta0,
+        beta1]``: ``s = 1 / alpha``, the scatter of the rates, and ``psi /
+        alpha`` at the first gap and at the next. Every prediction is a
+        function of ``s`` and ``last``, and so is its limit as ``alpha``
+        grows without end, at ``s = 0``."""
+        alpha, beta0, beta1 = np.asarray(params, dtype=float)
+        top = float((self.n + 1.0) ** PSI[self.psi_form])
+        ends = np.array([beta0 + beta1, beta0 + beta1 * top])
+        return np.r_[1.0 / alpha, ends / alpha]
+
+    def _next_bounds(
+        self,
+        name: str,
+        value: Any,
+        size: int,
+        scale: Any,
+        alpha_ci: float,
+        bound: str,
+        method: Any,
+        n_boot: Any,
+        random_state: Any,
+        names: list,
+    ) -> np.ndarray:
+        """The bounds of a prediction: ``value(s, last, at)`` of
+        :meth:`_now`'s ``s`` and ``last``, ``size`` values bounded on
+        ``scale`` (:mod:`surpyval._function_bounds`)."""
+        from surpyval._function_bounds import Source, function_bounds
+        from surpyval.recurrent.parametric._bounds import interval
+
+        from ._likelihood_ratio import scatter_region
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        method = self._bound_kind(name, method)
+        warn_past_tested(alpha_ci, method, depth=1)
+
+        def covariance() -> np.ndarray:
+            s, first, last = self._now(self.params)
+            top = float((self.n + 1.0) ** PSI[self.psi_form])
+            jac = s * np.array(
+                [[-s, 0.0, 0.0], [-first, 1.0, 1.0], [-last, 1.0, top]]
+            )
+            return jac @ self.covariance() @ jac.T
+
+        def region() -> Any:
+            self._fitted("A likelihood-ratio bound")
+            kept = self.__dict__.get("_scatter_region")
+            if kept is None:
+                kept = scatter_region(self, self._now(self.params), covariance)
+                self.__dict__["_scatter_region"] = kept
+            return kept
+
+        def resampled(psi: Any, estimate: np.ndarray, asked: Any) -> Any:
+            return interval(
+                self._simulation(),
+                lambda m: psi(getattr(m, "now", self._now(m.params))),
+                self,
+                asked.alpha_ci,
+                asked.bound,
+                asked.n_boot,
+                asked.random_state,
+                False,
+                "method='wald' or method='lr'",
+                why="a simulated campaign that reaches a failure whose "
+                "psi(i) <= 0, where the fitted model is not defined",
+                names=asked.names,
+            )
+
+        return function_bounds(
+            Source(self._now(self.params), covariance, region, resampled),
+            lambda th, at: value(float(th[0]), float(th[2]), at),
+            size,
+            scale,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            names,
+        )
+
+    @keeps_query_shape
+    def next_failure_sf_cb(
+        self,
+        x: ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_sf`, the chance of a
+        further ``x`` without a failure.
+
+        ``method="lr"`` (the default) is the likelihood-ratio bound: the
+        extremes of the chance over the parameters whose likelihood is
+        within the chi-squared(1) quantile of the maximum (Meeker and
+        Escobar 1998, section 8.3), among them the model's limit, with no
+        scatter in the rates, where the data do not rule it out.
+        ``"wald"`` is the delta method, on the log of ``-log`` of the
+        chance, and ``"parametric_bootstrap"`` the percentile interval of
+        campaigns simulated from the fit and refitted; see
+        :meth:`param_cb`. (A campaign with no more scatter than exponential
+        gaps has no estimate of ``alpha``, but it has one of the chance:
+        that of the limit.) Two-sided bounds put ``[lower, upper]`` on the
+        last axis.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import LittlewoodVerrall
+        >>> truth = LittlewoodVerrall.from_params([3.0, 10.0, 2.0])
+        >>> gaps = truth.random(200, random_state=1)
+        >>> model = LittlewoodVerrall.fit(gaps, gaps=True)
+        >>> model.next_failure_sf([20.0, 100.0]).round(3)
+        array([0.871, 0.519])
+        >>> model.next_failure_sf_cb([20.0, 100.0]).round(3)
+        array([[0.838, 0.895],
+               [0.45 , 0.584]])
+        """
+        from surpyval._function_bounds import FROM_HAZARD
+
+        check_alpha_ci(alpha_ci)
+        ahead = np.asarray(x, dtype=float).reshape(-1)
+        self.next_failure_sf(ahead)  # (refuses a time before now)
+        return self._next_bounds(
+            "next_failure_sf_cb",
+            lambda s, last, at: _over_scatter(np.log1p, s, ahead[at] / last),
+            ahead.size,
+            FROM_HAZARD["sf"],
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+            [f"time {v:g}" for v in ahead],
+        )
+
+    @keeps_query_shape
+    def next_failure_qf_cb(
+        self,
+        p: ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_qf`, the time by which
+        the next failure comes with probability ``p`` (its median at
+        ``p=0.5``), on the log of the time; the rest is as for
+        :meth:`next_failure_sf_cb`.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import LittlewoodVerrall
+        >>> truth = LittlewoodVerrall.from_params([3.0, 10.0, 2.0])
+        >>> gaps = truth.random(200, random_state=1)
+        >>> model = LittlewoodVerrall.fit(gaps, gaps=True)
+        >>> model.next_failure_qf_cb(0.5).round(1)
+        array([ 85.4, 130.3])
+        """
+        from surpyval._function_bounds import LOG
+
+        check_alpha_ci(alpha_ci)
+        probs = np.asarray(p, dtype=float).reshape(-1)
+        self.next_failure_qf(probs)  # (refuses what is no probability)
+        with np.errstate(divide="ignore"):
+            energy = -np.log1p(-probs)
+        return self._next_bounds(
+            "next_failure_qf_cb",
+            lambda s, last, at: last * _over_scatter(np.expm1, s, energy[at]),
+            probs.size,
+            LOG,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+            [f"p = {v:g}" for v in probs],
+        )
+
+    def current_rate_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on :meth:`current_rate`, the expected failure
+        rate now, on its log; the rest is as for
+        :meth:`next_failure_sf_cb`. (:meth:`current_rate_qf` is of the
+        scatter of the rate itself, with the parameters taken as known.)
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import LittlewoodVerrall
+        >>> truth = LittlewoodVerrall.from_params([3.0, 10.0, 2.0])
+        >>> gaps = truth.random(200, random_state=1)
+        >>> model = LittlewoodVerrall.fit(gaps, gaps=True)
+        >>> model.current_rate_cb().round(4)
+        array([0.0056, 0.0091])
+        """
+        from surpyval._function_bounds import LOG
+
+        check_alpha_ci(alpha_ci)
+        out = self._next_bounds(
+            "current_rate_cb",
+            lambda s, last, at: np.array([1.0 / last]),
+            1,
+            LOG,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+            ["the failure rate now"],
+        )[0]
+        return out if bound == "two-sided" else float(out)
+
+    def mtbf_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on :meth:`mtbf`, the mean time to the next
+        failure; the rest is as for :meth:`next_failure_sf_cb`. They are
+        those of its reciprocal, ``(alpha - 1) / psi(n + 1)``, which goes
+        through 0 where the mean becomes infinite (``alpha`` of 1): the
+        upper bound is ``inf`` where the data do not rule that out. A fit
+        whose mean is infinite has no bounds on it, as it has no
+        :meth:`mtbf`: use :meth:`next_failure_qf_cb`.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import LittlewoodVerrall
+        >>> truth = LittlewoodVerrall.from_params([3.0, 10.0, 2.0])
+        >>> gaps = truth.random(200, random_state=1)
+        >>> model = LittlewoodVerrall.fit(gaps, gaps=True)
+        >>> model.mtbf_cb().round(1)
+        array([148.8, 229.3])
+        """
+        from surpyval._function_bounds import Scale
+
+        check_alpha_ci(alpha_ci)
+        self.next_failure_mean()  # (refuses an infinite one)
+
+        def back(reciprocal: np.ndarray) -> np.ndarray:
+            return np.where(
+                np.isnan(reciprocal) | (reciprocal > 0),
+                1.0 / reciprocal,
+                np.inf,
+            )
+
+        out = self._next_bounds(
+            "mtbf_cb",
+            lambda s, last, at: np.array([(1.0 - s) / last]),
+            1,
+            Scale(lambda v: v, back, falls=True),
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+            ["the mean time to the next failure"],
+        )[0]
+        return out if bound == "two-sided" else float(out)
+
     def param_cb(
         self,
         name: str,
@@ -1051,38 +1382,8 @@ class LittlewoodVerrallModel(SerialisableMixin):
         check_option("name", name, tuple(names))
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        chosen = method or ("lr" if name == "alpha" else "wald")
-        simulates = self.how == "MLE" and hasattr(self, "_data")
-        chosen = check_bound_method(
-            self,
-            "param_cb",
-            chosen,
-            ("lr", "wald") + (("parametric_bootstrap",) if simulates else ()),
-            bootstrap=(
-                _ONE_SERIES,
-                (
-                    "method='parametric_bootstrap' (campaigns simulated "
-                    "from the fit and refitted, conditional on the model), "
-                    "method='wald' or method='lr'"
-                    if simulates
-                    else "method='wald' or method='lr'"
-                ),
-            ),
-            parametric_bootstrap=None if simulates else _NO_SIMULATION,
-            bca=(
-                _NO_BCA,
-                (
-                    "method='parametric_bootstrap' (campaigns simulated "
-                    "from the fit and refitted, conditional on the model), "
-                    "method='wald' or method='lr'"
-                    if simulates
-                    else "method='wald' or method='lr'"
-                ),
-            ),
-            exact=(
-                "no closed-form (exact) interval is built for it",
-                "method='wald' or method='lr'",
-            ),
+        chosen = self._bound_kind(
+            "param_cb", method or ("lr" if name == "alpha" else "wald")
         )
         warn_past_tested(alpha_ci, chosen)
         if chosen == "parametric_bootstrap":
@@ -1099,10 +1400,7 @@ class LittlewoodVerrallModel(SerialisableMixin):
                 random_state,
                 False,
                 "method='wald' or method='lr'",
-                why="a simulated campaign whose gaps are no more scattered "
-                "than exponential ones, whose alpha has no finite estimate "
-                "(it runs off), or one that reaches a failure whose psi(i) "
-                "<= 0, where the fitted model is not defined",
+                why=_NO_VALUE,
                 names=[name],
             )
             out = np.asarray(out, dtype=float)[0]

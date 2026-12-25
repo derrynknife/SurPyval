@@ -438,15 +438,21 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append((out["lower"], out["upper"]))
         elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
-        elif spec.method == "next_failure_sf_cb":
-            # (one unit's age a call: its row)
-            rows.append(np.asarray(out, float)[0])
+        elif spec.method in _AT_AGES:
+            # (one unit's age a call: its row. A software model's one
+            # campaign has no ages, and so no row to take)
+            out = np.asarray(out, float)
+            rows.append(out[0] if out.ndim > (side == "two-sided") else out)
         elif side != "two-sided" and np.size(out) == 1:
             # (one side of a param_cb that keeps its array shape, [value])
             rows.append(np.ravel(np.asarray(out, float))[0])
         else:
             rows.append(out)
     return np.asarray(rows, float)
+
+
+#: The bounds of the next failure, at each unit's age: one row a unit
+_AT_AGES = ("next_failure_sf_cb", "next_failure_qf_cb", "next_failure_mean_cb")
 
 
 def bounds(
@@ -674,9 +680,10 @@ def _estimate(case, spec, fname, event):
             out.append(value() if callable(value) else value)
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
-        elif spec.method == "next_failure_sf_cb":
+        elif spec.method in _AT_AGES:
             # (one unit's age a call: its row)
-            out.append(model.next_failure_sf(*args)[0])
+            point = getattr(model, spec.method.removesuffix("_cb"))
+            out.append(np.ravel(point(*args))[0])
         elif spec.method == "release_time_cb":
             out.append(model.release_time(*args)["time"])
         elif spec.method in (

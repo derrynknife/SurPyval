@@ -1481,6 +1481,60 @@ class JelinskiMorandaModel(SerialisableMixin):
             self.phi * left, [self.phi, left], 0.0, alpha_ci, bound, what
         )
 
+    def next_failure_sf_cb(
+        self,
+        x: ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_sf`, the chance of a
+        further ``x`` without a failure: ``exp(-r x)`` at the bounds ``r``
+        of :meth:`current_rate_cb` (by any method), the sides swapped, as
+        the chance falls where the rate rises. The upper bound is 1 where
+        no fault left is inside the bounds.
+
+        Two-sided bounds put ``[lower, upper]`` on the last axis.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> model = JelinskiMoranda.fit(x)
+        >>> model.next_failure_sf_cb([5.0, 20.0], bound="lower").round(3)
+        array([0.478, 0.052])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_method(method, "next_failure_sf_cb")
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        ahead = np.asarray(x, dtype=float)
+        self.next_failure_sf(ahead)  # (refuses a time before now)
+        swapped = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        what = ("next_failure_sf_cb", "the chance of no further failure")
+        if method == "wald":
+            rate = self._sided_array(
+                self._rate_wald(alpha_ci, swapped, what), swapped
+            )
+        else:
+            rate = self.current_rate_cb(
+                alpha_ci,
+                swapped,
+                method,
+                n_boot=n_boot,
+                random_state=random_state,
+            )
+        ends = np.atleast_1d(np.asarray(rate, dtype=float))[::-1]
+        with np.errstate(invalid="ignore"):
+            out = np.exp(-ends * ahead[..., None])
+        # (at x = 0 nothing has had time to fail)
+        out = np.where(ahead[..., None] == 0, 1.0, out)
+        return out if bound == "two-sided" else out[..., 0]
+
     def mtbf_cb(
         self,
         alpha_ci: float = 0.05,

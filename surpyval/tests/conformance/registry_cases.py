@@ -6314,20 +6314,38 @@ _JM_WALD: dict[str, Any] = {"kwargs": {"method": "wald"}}
 _LITTLEWOOD_VERRALL_BOUNDS = (
     Bound("param_cb", kind="param", kwargs={"method": "wald"}, in_range=False),
     Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
+    # and on what it predicts of the next failure
+    *(
+        Bound(
+            method,
+            kind="summary",
+            query=query,
+            label=f"{method}[{how}]",
+            **(_LR_ONLY if how == "lr" else {"kwargs": {"method": "wald"}}),
+        )
+        for method, query in (
+            ("next_failure_sf_cb", ((5.0,), (60.0,))),
+            ("next_failure_qf_cb", ((0.1,), (0.5,))),
+            ("current_rate_cb", ((),)),
+            ("mtbf_cb", ((),)),
+        )
+        for how in ("lr", "wald")
+    ),
 )
 _JELINSKI_MORANDA_BOUNDS = tuple(
     Bound(
         method,
         kind=kind,
-        query=((),) if kind == "summary" else (),
+        query=query,
         label=f"{method}[{how}]",
         **(_LR_ONLY if how == "lr" else _JM_WALD),
     )
-    for method, kind in (
-        ("param_cb", "param"),
-        ("remaining_faults_cb", "summary"),
-        ("current_rate_cb", "summary"),
-        ("mtbf_cb", "summary"),
+    for method, kind, query in (
+        ("param_cb", "param", ()),
+        ("remaining_faults_cb", "summary", ((),)),
+        ("current_rate_cb", "summary", ((),)),
+        ("mtbf_cb", "summary", ((),)),
+        ("next_failure_sf_cb", "summary", ((5.0,), (60.0,))),
     )
     for how in ("lr", "wald")
 )

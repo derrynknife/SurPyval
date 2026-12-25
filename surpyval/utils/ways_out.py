@@ -131,6 +131,17 @@ def _recurrent(count: str, gap: str = "", *more: str) -> dict[str, Entry]:
     return out
 
 
+def _next_failure(sf: str, mean: str, quantile: str = "") -> dict[str, Entry]:
+    """The bounds of one life, by a model of the failures of one system,
+    whose life is that to its next failure."""
+    why = "its predictions are of the time to the next failure"
+    return {
+        "cb": (why, sf),
+        "mean_cb": (why, mean),
+        "quantile_cb": (why, quantile or f"{sf}, or {mean} for its mean"),
+    }
+
+
 def _states(stay: str) -> dict[str, Entry]:
     """The bounds of one life, by a multi-state model: ``stay`` bounds a
     time in a state."""
@@ -500,31 +511,13 @@ MISSING: dict[str, dict[str, Entry]] = {
                 "its bounds are of the faults left and the rate now",
                 "remaining_faults_cb() or mtbf_cb()",
             )
-            for name in ("cb", "quantile_cb", "cif_cb", "iif_cb")
+            for name in ("cif_cb", "iif_cb")
         },
-        "mean_cb": (
-            "its mean is of the time to the next failure, by another name",
-            "mtbf_cb()",
-        ),
-        "next_failure_sf_cb": (
-            _not_built("the next failure's chance"),
-            "mtbf_cb() for the mean time to it",
-        ),
+        **_next_failure("next_failure_sf_cb(x)", "mtbf_cb()"),
     },
-    "LittlewoodVerrallModel": {
-        name: (
-            "only its parameters have bounds",
-            "param_cb(name)",
-        )
-        for name in (
-            "cb",
-            "quantile_cb",
-            "mean_cb",
-            "mtbf_cb",
-            "current_rate_cb",
-            "next_failure_sf_cb",
-        )
-    },
+    "LittlewoodVerrallModel": _next_failure(
+        "next_failure_sf_cb(x)", "mtbf_cb()", "next_failure_qf_cb(p)"
+    ),
     # -- degradation ------------------------------------------------------
     "DegradationModel": {
         "param_cb": (

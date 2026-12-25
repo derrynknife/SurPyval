@@ -178,9 +178,19 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "remaining_faults_cb",
             "current_rate_cb",
             "mtbf_cb",
+            "next_failure_sf_cb",
         )
     },
-    "LittlewoodVerrallModel": {"param_cb": ("parametric_bootstrap",)},
+    "LittlewoodVerrallModel": {
+        method: ("parametric_bootstrap",)
+        for method in (
+            "param_cb",
+            "current_rate_cb",
+            "mtbf_cb",
+            "next_failure_sf_cb",
+            "next_failure_qf_cb",
+        )
+    },
     # The case bootstrap over the systems (#1634), and the parametric
     # bootstrap (#1730).
     "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
