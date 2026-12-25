@@ -830,7 +830,7 @@ class PathTarget(Target):
         }
         return posterior, diagnostics
 
-    # -- words and saving -------------------------------------------------------
+    # -- words and saving -----------------------------------------------------
     def describe_data(self) -> str:
         return f"{len(self.units)} units, {self.y.size} readings"
 
@@ -1041,7 +1041,7 @@ class BayesianDegradation(BayesianResult):
         found: PassageLaws = self._held["fleets"]
         return found
 
-    # -- a new unit's life -----------------------------------------------------
+    # -- a new unit's life ----------------------------------------------------
     @keeps_query_shape
     def ff(self, x: npt.ArrayLike) -> npt.NDArray:
         """The probability that a new unit has failed by ``x``, all
@@ -1079,7 +1079,7 @@ class BayesianDegradation(BayesianResult):
             "the fleet's."
         )
 
-    # -- the fleet -------------------------------------------------------------
+    # -- the fleet ------------------------------------------------------------
     def cri(
         self,
         x: npt.ArrayLike,
@@ -1168,7 +1168,7 @@ class BayesianDegradation(BayesianResult):
             )
         return out
 
-    # -- one unit ----------------------------------------------------------------
+    # -- one unit -------------------------------------------------------------
     def predict_rul(
         self,
         x: npt.ArrayLike = None,  # type: ignore[assignment]

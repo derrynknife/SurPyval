@@ -155,7 +155,7 @@ def test_a_large_spread_loses_no_digits():
     np.testing.assert_allclose(np.diff(at), -4 * np.log(10), atol=1e-6)
 
 
-# -- the posterior -------------------------------------------------------------
+# -- the posterior ------------------------------------------------------------
 @pytest.fixture(scope="module")
 def drawn():
     """The small fit by brute force: draws from the priors weighted by the
@@ -400,7 +400,7 @@ def test_an_earlier_fleet_lets_one_unit_be_fitted():
     )
 
 
-# -- the predictions -----------------------------------------------------------
+# -- the predictions ----------------------------------------------------------
 def test_the_laws_at_many_points_are_the_law_at_each():
     rng = np.random.default_rng(1)
     n = 30
@@ -653,7 +653,7 @@ def test_an_estimate_near_nothing_is_no_disagreement(recwarn):
     assert not model.target.data_allow("sd_noise", 30.0)
 
 
-# -- entry and saving -----------------------------------------------------------
+# -- entry and saving ---------------------------------------------------------
 def test_other_ways_in_and_saving(five):
     x, y, i = fleet(5, 4)
     df = pd.DataFrame({"t": x, "wear": y, "unit": i})
