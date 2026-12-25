@@ -304,7 +304,16 @@ things follow, and nothing else is used for them:
   other regions have none. The tangent plane's slope is worked out through
   logs and exponentials and can be off by more than that allowance. The
   special functions (`log_ndtr`) are taken at their word.
-- **Read by nobody but its author so far.**
+- **Read by a second reader**, who derived the ceilings alone first and then
+  went through sections 1 to 8: right as stated. In the code the reader found
+  two faults, both put right: for the smallest and the largest law `log G`
+  (`log S`) stopped at -690.8, so that beyond `|z| = 691` the likelihood and the
+  ceilings were far too low (18.96 came out as -1490; no sample was called
+  proven because of it, but nothing in the argument ruled that out); and a cell
+  whose ceiling is not a number passed. The tests of section 11 could not see
+  the first, as the 80 digits stopped at `|z| = 300` too.
+- **The Normal has a second, whole treatment** in `normal.md`, with the two cases
+  left out here.
 
 ## 11. Tests (they can show an error, and prove nothing)
 
@@ -334,6 +343,7 @@ proven value.
 
 ## Files
 
+- `normal.md`, `normal.py`, `check_normal.py`: the Normal, whole.
 - `ceiling.py`: the ceilings, and `solve`.
 - `example.py`: a LogNormal with two peaks.
 - `samples.py`: the random samples.
