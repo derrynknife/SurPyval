@@ -34,7 +34,6 @@ import numpy as onp
 from autograd.numpy.numpy_boxes import ArrayBox
 from numpy.typing import ArrayLike
 from scipy.optimize import curve_fit, minimize_scalar
-from scipy.stats import chi2
 
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
@@ -698,7 +697,7 @@ class ChangePoint(_ClockFitter):
     >>> model.params.round(3).tolist()
     [88.937, 0.009, 4.577]
     >>> change_point_cb(model).round(1).tolist()
-    [28.0, 30.7]
+    [26.3, 30.7]
     """
 
     def __init__(self, base: Any, tau: float | None = None) -> None:
@@ -1089,28 +1088,52 @@ def _estimated(model: Any, what: str) -> dict:
     return info
 
 
+def _jump_cut_off(alpha_ci: float) -> float:
+    """How far twice the log-likelihood can be below its highest at the true
+    time of a change, ``alpha_ci`` of the time at most, in large samples:
+    ``-2 log(1 - sqrt(1 - alpha))``.
+
+    Near the change the likelihood ratio of another time to the true one is
+    a walk with a jump at each failure, on either side. It is a martingale
+    where the failures are the true rate's, so its logarithm gets above ``m``
+    with a chance of ``exp(-m)`` at most (Ville's inequality), whatever the
+    two rates, and of just that on the side where it rises between the
+    failures. So the highest of the two sides is below ``m`` with a chance of
+    ``(1 - exp(-m))**2`` at least; and that is the chance in the limit of a
+    small change (Yao 1987, Hansen 2000)."""
+    return float(-2.0 * onp.log(-onp.expm1(0.5 * onp.log1p(-alpha_ci))))
+
+
 def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     """
     Likelihood-ratio bounds on an estimated change point: the earliest
-    and the latest time whose profile log-likelihood is within half the
-    chi-squared quantile of the best. The likelihood jumps at each failure,
-    so a bound is at a failure or where the likelihood crosses the level
-    between two. The times within the cut-off need not be one stretch (a
+    and the latest time at which the log-likelihood is within half the
+    cut-off :math:`-2 \\log(1 - \\sqrt{1 - \\alpha})` of its highest: 7.35 at
+    95% and 5.94 at 90%. (The usual quantile of chi-squared, 3.84 at 95%,
+    is for a likelihood that is smooth in the parameter. This one jumps at
+    each failure, and an interval by it held the true time in 84%.)
+
+    A bound is at a failure, or where the likelihood crosses the level
+    between two. The times within the cut-off need not be one stretch: a
     second, weaker candidate for the change widens the bounds to take it
-    in): ``model.change_point`` has the ``candidates`` and their
+    in. ``model.change_point`` has the ``candidates`` and their
     ``log_likelihood`` to look at.
 
-    The interval holds the true time less often than its level says: the
-    chi-squared quantile is for a likelihood that is smooth in ``tau``,
-    and this one jumps. On 1,000 simulated histories of 100 days, whose
-    constant rate changed once between 0.2 and 0.6 a day, the 95% interval
-    held the true time in 84%, and the 90% one in 73%. For about 95% ask
-    for 99% (``alpha_ci=0.01``), which held it in 96%. For a base model
-    whose rate has a trend of its own, few failures make it shorter still:
-    in histories of about 57 from ``GoelOkumoto`` the interval held the time
-    in 77% at 95% and 91% at 99%, and in ones of about 40 from ``CrowAMSAA``
-    in 64% and 82%. A change with fewer than 3 failures on one side of it is
-    never in the interval, as the fit does not look for one.
+    With many failures the interval holds the true time at least as often
+    as its level says, whatever the size of the change and the base model.
+    In samples it was measured on 1,000 simulated histories of each design:
+
+    - a constant rate that changes once, by a factor of 1.5 to 3, with
+      about 40 failures or 300: in 96% to 98% at 95%, and 93% to 95% at 90%;
+    - with few failures on one side (rates of 0.1 and 1.5 a day for 100
+      days): in 78% at 95%. A change with fewer than 3 failures on one side
+      is never in the interval, as the fit does not look for one, and a
+      fifth of these were. Where the estimate or a bound leaves only 3 or 4
+      failures on a side, the change can be nearer that end: watch for
+      longer, or give ``tau`` from a record of what was changed;
+    - a base model with a trend of its own needs more failures (measured on
+      about 450 histories): with about 57 from ``GoelOkumoto``, 92% at 95%;
+      with about 40 from ``CrowAMSAA``, 84% at 95%, and 88% at 99%.
 
     Parameters
     ----------
@@ -1133,19 +1156,21 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     >>> d = truth.time_terminated_simulation_data(100.0, random_state=1)
     >>> model = ChangePoint(GoelOkumoto).fit(d.x, c=d.c)
     >>> change_point_cb(model).round(1).tolist()
-    [28.0, 30.7]
+    [26.3, 30.7]
     """
     check_alpha_ci(alpha_ci)
     info = _estimated(model, "change_point_cb")
     warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
-    best = _log_likelihood(model)
-    level = best - 0.5 * chi2.ppf(1 - alpha_ci, 1)
-    # the two ends of each stretch between failures, and the estimate
-    times = onp.append(info["candidates"], info["tau"])
-    inside = onp.append(info["log_likelihood"] >= level, True)
+    level = _log_likelihood(model) - 0.5 * _jump_cut_off(alpha_ci)
     search = ChangeTimes(
         model.dist.base, event_data(model), model.params[:-1], model.params
     )
+    # the two ends of each stretch between failures, and the estimate
+    values = search.exact_near(
+        level, info["candidates"], info["log_likelihood"]
+    )
+    times = onp.append(info["candidates"], info["tau"])
+    inside = onp.append(values >= level, True)
     bounds = []
     for end in (onp.min, onp.max):
         found = float(end(times[inside]))

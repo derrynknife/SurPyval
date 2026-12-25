@@ -784,6 +784,20 @@ class ChangeTimes:
                 best = (when(z), z[:-1], top)
         return best
 
+    def exact_near(
+        self, level: float, taus: npt.NDArray, values: npt.NDArray
+    ) -> npt.NDArray:
+        """The log-likelihoods ``values`` at ``taus`` that :meth:`best`
+        gave, those close below ``level`` searched for: of many stretches,
+        the ones far below the highest were only read (:meth:`_thinned`)."""
+        if self._closed or len(self.stretches) <= MAX_STRETCHES:
+            return values
+        near = np.flatnonzero((values < level) & (values > level - _WITHIN))
+        out = np.array(values, dtype=float)
+        if near.size:
+            out[near] = np.maximum(out[near], self.at(taus[near])[0])
+        return out
+
     def crossing(self, below: float, above: float, level: float) -> float:
         """The time between two of one stretch at which the log-likelihood
         is ``level``: it is lower at ``below``, and higher at ``above``."""

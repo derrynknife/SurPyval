@@ -17,7 +17,6 @@ import numpy as np
 import pytest
 from scipy.optimize import minimize
 from scipy.special import ndtr, ndtri
-from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval.recurrent import (
@@ -38,6 +37,7 @@ from surpyval.recurrent import (
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.parametric import _change_point_search
 from surpyval.recurrent.parametric._change_point_search import ChangeTimes
+from surpyval.recurrent.parametric.clocks import _jump_cut_off
 from surpyval.recurrent.parametric.nhpp_fitter import NHPPFitter
 from surpyval.utils.model_data import event_data
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -638,7 +638,7 @@ def test_the_interval_ends_where_the_likelihood_does(s):
     out, leaves the level: at a failure, across which it jumps, or on it."""
     x = _history(524, s)
     model = _fit(HPP, x)
-    level = _best_step(x)[0] - 0.5 * chi2.ppf(0.95, 1)
+    level = _best_step(x)[0] - 0.5 * 7.352277
     low, high = change_point_cb(model)
 
     def value(tau):
@@ -653,6 +653,52 @@ def test_the_interval_ends_where_the_likelihood_does(s):
     wide = np.linspace(*allowed, 4001)
     held = [tau for tau in wide if value(tau) >= level]
     assert low - 1e-6 <= min(held) and max(held) <= high + 1e-6
+
+
+@pytest.mark.parametrize(
+    "alpha, by_hand", [(0.05, 7.352277), (0.1, 5.939478), (0.01, 10.591616)]
+)
+def test_the_cut_off_is_that_of_two_walks(alpha, by_hand):
+    """Each side of the true change passes ``m`` with a chance of exp(-m) at
+    most, so both stay below half the cut-off with a chance of 1 - alpha."""
+    cut = _jump_cut_off(alpha)
+    assert cut == pytest.approx(by_hand, abs=1e-6)
+    assert (1 - np.exp(-cut / 2)) ** 2 == pytest.approx(1 - alpha, rel=1e-13)
+
+
+def test_an_interval_worked_out_by_hand():
+    """Five failures in 50 and then five in 10. ``k`` failures up to ``tau``:
+    ``k log(k / tau) + (10 - k) log((10 - k) / (60 - tau)) - 10``."""
+    x = np.array([10.0, 20, 30, 40, 50, 52, 54, 56, 58, 59])
+    model = ChangePoint(HPP).fit(np.append(x, 60.0), c=[0] * 10 + [1])
+
+    def value(k, tau):
+        late = (10 - k) * np.log((10 - k) / (60 - tau))
+        return k * np.log(k / tau) + late - 10
+
+    # best with four failures before, up to the fifth at 50
+    ends = {(k, t): value(k, t) for k in range(3, 8) for t in x[k - 1 : k + 1]}
+    (k, tau), best = max(ends.items(), key=lambda item: item[1])
+    assert (k, tau) == (4, 50.0)
+    assert model.change_point["tau"] == pytest.approx(tau, rel=1e-14)
+    level = best - 7.352277 / 2
+    low, high = change_point_cb(model)
+    # the earliest time allowed, 30, is below the level, and it is crossed on
+    # the way to 40 with three failures before; the latest allowed is inside
+    assert value(3, 30.0) < level < value(3, 40.0)
+    assert 30.0 < low < 40.0
+    assert value(3, low) == pytest.approx(level, abs=1e-5)
+    assert value(7, 56.0) > level
+    assert high == pytest.approx(56.0, rel=1e-14)
+
+
+def test_the_interval_of_many_failures_is_as_every_stretch_gives(monkeypatch):
+    x = _many(4)
+    model = _fit(CoxLewis, x)
+    ends = change_point_cb(model)
+    monkeypatch.setattr(_change_point_search, "MAX_STRETCHES", 10**6)
+    whole = _fit(CoxLewis, x)
+    np.testing.assert_allclose(change_point_cb(whole), ends, rtol=1e-6)
 
 
 def test_the_test_of_no_change_uses_the_best_changes():

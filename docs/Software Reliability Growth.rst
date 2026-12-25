@@ -773,7 +773,7 @@ rate that changes. For that model day 105 is the best time of all.
 
     assert steps.change_point["tau"] == 105.0
     assert change_point_cb(steps, alpha_ci=0.1).round(1).tolist() == [
-        104.0, 125.6]
+        95.0, 247.0]
     assert steps.maximum == "verified"
     assert round(steps.params[0], 3) == 0.190, steps.params
     assert round(steps.params[0] * steps.params[1], 3) == 0.041
@@ -785,17 +785,21 @@ after: these data read as well as one step as they do as steady growth
 (better, by ``aic``), and the two readings predict differently: the
 growth curve expects the rate to keep falling, the step expects it to
 stay where it is. Nothing in the failure times says which; the test
-log might.
+log might. Nor do they say well when: the bounds go from day 95 to just before
+day 247, the last time that leaves three failures after it, because a quicker
+rate from there on explains the data nearly as well.
 
 Three cautions. An estimated ``tau`` is searched for, so its fit looks
 better than a change at a time chosen in advance would: the fitted
 model's ``aic()`` and bounds take ``tau`` as given (2 is added above for
 it), and ``change_point_cb`` gives likelihood-ratio bounds for ``tau``
-itself. Those hold the true time less often than their level says: for a
-constant rate that changes, the 95% bounds did in 84% of 1,000 simulated
-histories. For about 95% ask for 99% (``alpha_ci=0.01``), which held it in 96%;
-with a growth model in place of the constant rate, both hold it less often
-still. For the same reason the usual
+itself, by a cut-off for a likelihood that jumps. For a constant rate that
+changes, the 95% bounds held the true time in 96% to 98% of simulated
+histories; with fewer than about 60 failures of a growth model in 84% to 92%;
+and in 78% where one side of the change often had fewer than 3 failures, which
+the search does not look for. Where three or four failures are all there is on
+one side, watch for longer, or give ``tau`` from the test log. For the same
+reason the usual
 chi-squared test of "no change" is wrong, and ``change_point_test`` uses
 a parametric bootstrap instead: it simulates data with no change from
 the fitted model, searches each for its best change point, and reports
