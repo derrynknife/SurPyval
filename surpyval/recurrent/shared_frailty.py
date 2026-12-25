@@ -74,6 +74,7 @@ from surpyval.recurrent.joint_frailty import (
     log_frailty_integral,
     minimise,
 )
+from surpyval.recurrent.parametric.spline_nhpp import event_times
 from surpyval.recurrent.regression._separation import (
     no_maximum,
     refuse_or_flag,
@@ -82,7 +83,10 @@ from surpyval.recurrent.regression._separation import (
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     dict_numbers,
@@ -688,6 +692,7 @@ def fit_shared_frailty(
     """
     check_option("frailty", family, FAMILIES)
     validate_nhpp_data(data, dist)
+    dist = dist._for_events(event_times(data))
     of_item = cluster_of_items(
         cluster,
         getattr(data, "i", None),
@@ -818,6 +823,8 @@ def fit_shared_frailty(
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
+    if not ran_off:
+        dist._refuse_edge(std[:k], verified)
     params = np.full(k + 1 + p, np.nan)
     params[: k + 1] = std[: k + 1]
     params[k + 1 + kept] = std[k + 1 :] / sd
@@ -2181,7 +2188,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         ids = self.cluster_ids
         out = {
             "model": "SharedFrailtyModel",
-            "baseline": self.dist.name,
+            "baseline": saved_dist(self.dist),
             "family": self.family,
             "how": getattr(self, "how", "MLE"),
             "params": np.asarray(self.params, dtype=float).tolist(),
@@ -2293,7 +2300,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         lines = [
             title,
             "=" * len(title),
-            f"Process             : {self.dist.name}",
+            f"Process             : {self.dist.name}"
+            + getattr(self.dist, "_printed_note", ""),
             f"Frailty             : {self.family}",
             "Fitted by           : MLE",
             "Parameters          :",

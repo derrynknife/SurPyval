@@ -52,6 +52,7 @@ from surpyval.recurrent.inference import (
     check_alpha_ci,
 )
 from surpyval.recurrent.parametric import HPP, CoxLewis, CrowAMSAA, Duane
+from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
 )
@@ -185,6 +186,8 @@ def _baselines(baseline: Any, event_types: list) -> list:
         chosen = [baseline[k] for k in event_types]
     else:
         chosen = [baseline] * len(event_types)
+    for dist in chosen:
+        refuse_spline(dist, _NAME)
     for dist in chosen:
         if not any(dist is known for known in _BASELINES):
             raise ValueError(

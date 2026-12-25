@@ -702,6 +702,7 @@ def _intensity_forecast(
         Z_arr = np.asarray(Z, dtype=float)
         Z_arr = Z_arr.reshape(1, -1) if Z_arr.ndim < 2 else Z_arr
         args = (np.broadcast_to(Z_arr, (k, Z_arr.shape[1])),)
+    model.dist._warn_beyond(np.minimum(age_arr + h[-1], end_limit))
     start = np.asarray(model.cif(age_arr, *args), dtype=float)
     mean = np.empty((k, h.size))
     for j, hj in enumerate(h):
@@ -886,6 +887,7 @@ def _frailty_forecast(
         Z_arr = Z_arr.reshape(1, -1) if Z_arr.ndim < 2 else Z_arr
         kwargs["Z"] = np.broadcast_to(Z_arr, (k, Z_arr.shape[1]))
     # Each unit's cumulative intensity ahead, at frailty 1
+    model.dist._warn_beyond(np.minimum(age_arr + h[-1], end_limit))
     start = np.asarray(model.cif(age_arr, **kwargs), dtype=float)
     at_one = np.empty((k, h.size))
     for j, hj in enumerate(h):

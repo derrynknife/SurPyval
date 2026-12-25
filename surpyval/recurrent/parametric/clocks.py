@@ -314,6 +314,9 @@ def _effort_from_spec(spec: dict) -> Any:
 
 
 def _check_base(base: Any, what: str) -> None:
+    from .spline_nhpp import refuse_spline
+
+    refuse_spline(base, what)
     needed = ("cif", "iif", "log_iif", "inv_cif", "parameter_names", "bounds")
     if isinstance(base, (EffortClock, ChangePoint)) or not all(
         hasattr(base, a) for a in needed
