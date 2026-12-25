@@ -716,7 +716,7 @@ def _solve(
     moved = design.run_off()
     if moved is not None:
         raise NoFiniteMaximumError(_separated_by(moved, names))
-    if not converged and not _separated(design.y, design.m, design.X):
+    if not converged:
         raise ValueError(
             f"The discrete-time regression did not converge in {_MAX_ITER} "
             "Fisher scoring steps. Check the covariates for values far "
@@ -1234,12 +1234,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
             cov_s = np.full((p, p), np.nan)
         self._cov_s = cov_s
         self.maximum_gap = d.shortfall(link, self._bs)
-        self.maximum = state(
-            self.maximum_gap,
-            score,
-            cov_s,
-            lambda: _separated(d.y, d.m, d.X),
-        )
+        self.maximum = state(self.maximum_gap, score, cov_s)
 
     # -- the parameters ---------------------------------------------------
 

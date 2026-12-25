@@ -482,9 +482,7 @@ class BinomialRegressionModel(SerialisableMixin):
         self.maximum_gap = binomial_shortfall(
             y, m, self._X, link, self._bs, score
         )
-        self.maximum = state(
-            self.maximum_gap, score, cov_s, lambda: _separated(y, m, self._X)
-        )
+        self.maximum = state(self.maximum_gap, score, cov_s)
 
     # -- the parameters ---------------------------------------------------
 
@@ -1334,7 +1332,7 @@ def _fit(
                     y, m, [names[j] if names else f"coef_{j}" for j in ran]
                 )
             )
-    if not (converged or proven or _separated(y, m, X)):
+    if not (converged or proven):
         raise ValueError(
             "The binomial regression did not converge in "
             f"{_MAX_ITER} Fisher scoring steps. Check the covariates for "

@@ -310,14 +310,15 @@ def state(
     gap: "float | None",
     score: npt.NDArray,
     covariance: npt.NDArray,
-    separated: Callable[[], bool],
+    separated: Callable[[], bool] = lambda: False,
 ) -> str:
     """What a fit has reached, for its ``maximum``: by proof, where its
     ``gap`` (:func:`shortfall`) is small enough; else ``"no finite
-    maximum"`` where the linear programme finds the outcomes ``separated``
-    (data on which that is proven are refused, so this is for the few on
-    which it is not); and else by whether the next step of the search
-    promises less of a rise than :data:`PROVEN_WITHIN`."""
+    maximum"`` where the outcomes look ``separated`` (data on which that is
+    proven are refused, so this is for the log baselines of several causes,
+    on which not every direction can be worked out in fractions); and else
+    by whether the next step of the search promises less of a rise than
+    :data:`PROVEN_WITHIN`."""
     if not is_proven(gap) and separated():
         return "no finite maximum"
     rise = 0.5 * float(score @ covariance @ score)
@@ -663,54 +664,126 @@ class _Separation:
 
     def search(self, use: npt.NDArray) -> "list | None":
         """A ``g`` that separates the outcomes, proven, 0 but where
-        ``use``; or ``None``."""
-        from scipy.optimize import linprog
-
+        ``use``; or ``None``, where there is none. The programme over the
+        cycles met so far is solved in floating point; where that finds
+        nothing, or nothing that holds exactly (rows a hair apart are within
+        its tolerance), in fractions."""
         cuts = self.cuts
-        least, at, _ = self.edges([0.0] * self.size, False)
-        for o in range(self.outcomes):
-            for p in range(o):
-                there = np.flatnonzero((at[:, o, p] >= 0) & (at[:, p, o] >= 0))
-                for r in there.tolist():
-                    cuts[self.cut(at, r, [o, p])] = None
-        scale = np.array([self.scale[col] for _, col in self.places])
-        gain = self.gain() / scale
-        size = float(np.linalg.norm(gain))
-        if not size > 0:
+        if not cuts:
+            _, at, _ = self.edges([0.0] * self.size, False)
+            for o in range(self.outcomes):
+                for p in range(o):
+                    both = (at[:, o, p] >= 0) & (at[:, p, o] >= 0)
+                    for r in np.flatnonzero(both).tolist():
+                        cuts[self.cut(at, r, [o, p])] = None
+        some = np.flatnonzero(use).tolist()
+        gain = self.gain()
+        if not some or not np.any(gain[some]):
             return None
-        for _ in range(self.ROUNDS):
-            rows = [cut for cut in cuts if any(cut)]
-            A = np.array(rows, dtype=float).reshape(-1, self.size) / scale
-            A = A / np.linalg.norm(A, axis=1)[:, None]
-            found = linprog(
-                -gain / size,
-                A_ub=-A if rows else None,
-                b_ub=np.zeros(len(A)) if rows else None,
-                bounds=[(-float(v), float(v)) for v in use],
-                method="highs",
-            )
-            if found.status != 0 or not -found.fun > 1e-8:
-                return None
-            tight = np.flatnonzero(np.abs(A @ found.x) < 1e-7)
-            g = [Fraction(0)] * self.size
-            some = np.flatnonzero(use).tolist()
-            held = _held_to(
-                [[rows[r][c] for c in some] for r in tight.tolist()],
-                (found.x / scale)[some].tolist(),
-            )
-            for c, v in zip(some, held):
-                g[c] = v
-            size = len(cuts)
-            for exact in (False, True):
-                near = [float(v) for v in g]
-                least, at, _ = self.edges(g if exact else near, exact)
-                for r, cycle in self.broken(least, 0 if exact else -1e-9):
-                    cuts[self.cut(at, r, cycle)] = None
-                if len(cuts) > size:
+        for solve in (_near_best, _exact_best):
+            for _ in range(self.ROUNDS):
+                rows = [[cut[c] for c in some] for cut in cuts]
+                rows = [row for row in rows if any(row)]
+                scale = [self.scale[self.places[c][1]] for c in some]
+                best = solve(gain[some], rows, np.array(scale))
+                if best is None:
                     break
-            else:
-                return g if self.proven(g) else None
+                g = [Fraction(0)] * self.size
+                for c, v in zip(some, best):
+                    g[c] = v
+                least, at, _ = self.edges(g, True)
+                size = len(cuts)
+                for r, cycle in self.broken(least, 0):
+                    cuts[self.cut(at, r, cycle)] = None
+                if len(cuts) == size:
+                    if self.proven(g):
+                        return g
+                    break
         return None
+
+
+def _near_best(
+    gain: npt.NDArray, rows: list, scale: npt.NDArray
+) -> "list | None":
+    """The ``g`` with the greatest ``gain`` for which no linear function of
+    ``rows`` is below 0, from a linear programme in floating point: the
+    fractions next to its answer that leave at 0 the rows it does."""
+    from scipy.optimize import linprog
+
+    gain = gain / scale
+    A = np.array(rows, dtype=float).reshape(-1, gain.size) / scale
+    A = A / np.linalg.norm(A, axis=1)[:, None]
+    found = linprog(
+        -gain / np.linalg.norm(gain),
+        A_ub=-A if rows else None,
+        b_ub=np.zeros(len(A)) if rows else None,
+        bounds=[(-1.0, 1.0)] * gain.size,
+        method="highs",
+    )
+    if found.status != 0 or not -found.fun > 1e-8:
+        return None
+    tight = np.flatnonzero(np.abs(A @ found.x) < 1e-7).tolist()
+    return _held_to([rows[r] for r in tight], (found.x / scale).tolist())
+
+
+def _exact_best(
+    gain: npt.NDArray, rows: list, scale: npt.NDArray
+) -> "list | None":
+    """:func:`_near_best` with nothing rounded: the simplex method in
+    fractions, by Bland's rule, which does not cycle. ``g`` is the
+    difference of two vectors between 0 and 1 (over the ``scale``, a power
+    of two next to it), and starts at 0, where every row holds."""
+    size = gain.size
+    unit = [Fraction(2) ** -round(float(np.log2(v))) for v in scale]
+    signs = (1, -1)
+    # a row for each constraint, "sum of the columns <= the last"
+    table = [
+        [-s * v * u for s in signs for v, u in zip(row, unit)] + [Fraction(0)]
+        for row in rows
+    ]
+    for j in range(2 * size):
+        bound = [Fraction(int(i == j)) for i in range(2 * size)]
+        table.append([*bound, Fraction(1)])
+    goal = [
+        s * Fraction(float(v)) * u for s in signs for v, u in zip(gain, unit)
+    ] + [Fraction(0)]
+    # the variable of each column, and of each row: 2 size on are slacks
+    outside = list(range(2 * size))
+    inside = list(range(2 * size, 2 * size + len(table)))
+    while True:
+        rising = [j for j in range(2 * size) if goal[j] > 0]
+        if not rising:
+            break
+        j = min(rising, key=outside.__getitem__)
+        i = min(
+            (i for i, row in enumerate(table) if row[j] > 0),
+            key=lambda i: (table[i][-1] / table[i][j], inside[i]),
+        )
+        pivot = table[i]
+        over = 1 / pivot[j]
+        pivot = [v * over for v in pivot]
+        pivot[j] = over
+        for k, row in enumerate(table):
+            if k != i and row[j]:
+                table[k] = _less(row, pivot, j)
+        goal = _less(goal, pivot, j)
+        table[i] = pivot
+        outside[j], inside[i] = inside[i], outside[j]
+    if goal[-1] == 0:
+        return None
+    at = [Fraction(0)] * (2 * size)
+    for variable, row in zip(inside, table):
+        if variable < 2 * size:
+            at[variable] = row[-1]
+    return [(at[j] - at[size + j]) * unit[j] for j in range(size)]
+
+
+def _less(row: list, pivot: list, j: int) -> list:
+    """``row`` with its column ``j`` changed for the variable of ``pivot``."""
+    times = row[j]
+    out = [v - times * w if w else v for v, w in zip(row, pivot)]
+    out[j] = -times * pivot[j]
+    return out
 
 
 def _held_to(rows: list, near: list) -> list:

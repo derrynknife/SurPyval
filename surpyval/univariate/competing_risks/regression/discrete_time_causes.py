@@ -343,7 +343,10 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         self._cov_s = cov
         self.maximum_gap = d.shortfall(link, self._bs)
         self.maximum = state(
-            self.maximum_gap, score, cov, lambda: bool(d.separated().size)
+            self.maximum_gap,
+            score,
+            cov,
+            lambda: baseline == "log" and bool(d.separated().size),
         )
 
     def _baseline_names(self, j: int) -> list[str]:
