@@ -396,22 +396,54 @@ def test_fixed_covariates_are_the_same_either_way():
 # ---------------------------------------------------------------------------
 # What is left alone
 # ---------------------------------------------------------------------------
-def test_counts_and_truncated_data_are_left_to_the_fit():
-    x = [[0, 5], [5, 10], [0, 5], [5, 10]]
-    data = handle_xicn(
-        x,
-        i=[1, 1, 2, 2],
-        c=[2] * 4,
-        n=[2, 1, 0, 0],
-        Z=[[1.0], [1], [0], [0]],
-        as_recurrent_data=True,
+@pytest.mark.parametrize("baseline", [None, CrowAMSAA, CoxLewis, GoelOkumoto])
+def test_counts_of_a_group_with_no_event(baseline):
+    # Two groups, each inspected twice: there is a maximum for a constant
+    # rate exactly where both had an event, whenever they had it. For the
+    # others a group with none is as clear, and the rest is left to the fit
+    def fitted(x, Z, **rows):
+        if baseline is None:
+            return ProportionalIntensityHPP.fit(x, Z, **rows)
+        return ProportionalIntensityNHPP.fit(x, Z, baseline=baseline, **rows)
+
+    x = [[0, 5], [5, 10], [0, 4], [4, 10]]
+    rows = {"i": [1, 1, 2, 2], "c": [2] * 4}
+    Z = [[1.0], [1], [0], [0]]
+    for n in itertools.product((0, 2, 3), repeat=4):
+        if not any(n):
+            continue
+        data = handle_xicn(x, n=n, Z=Z, as_recurrent_data=True, **rows)
+        why = no_maximum(baseline, watched_of(data), np.array([0]), ["g"])
+        both = sum(n[:2]) > 0 and sum(n[2:]) > 0
+        assert (why is None) == both
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' runs off"):
+        fitted(x, Z, n=[2, 1, 0, 0], **rows)
+    if baseline is None:
+        model = fitted(x, Z, n=[2, 1, 0, 1], **rows)
+        assert model.maximum == "verified"
+        assert model.coeffs == pytest.approx([np.log(3)], rel=1e-4)
+
+
+def test_counts_of_covariates_that_change():
+    rows = {"i": [1, 1, 2], "xl": [0, 4, 0], "xr": [4, 9, 9], "c": [2] * 3}
+    fit = ProportionalIntensityHPP.fit_tvc
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' runs off"):
+        fit(**rows, Z=[0, 1, 0], n=[2, 0, 1])
+    model = fit(**rows, Z=[0, 1, 0], n=[2, 1, 1])
+    assert model.maximum == "verified"
+    assert model.coeffs == pytest.approx(
+        [np.log((1 / 5) / (3 / 13))], abs=1e-5
     )
-    assert watched_of(data) is None
+
+
+def test_truncated_data_are_left_to_the_fit():
     data = handle_xicn(
         [4, 6], i=[1, 2], tr=10, Z=[[0.0], [1]], as_recurrent_data=True
     )
     assert watched_of(data) is None
-    # An inspection that found nothing is time watched
+
+
+def test_an_inspection_that_found_nothing_is_time_watched():
     data = handle_xicn(
         [[0, 3], [5, 5], [0, 9]],
         i=[1, 1, 2],
@@ -421,6 +453,7 @@ def test_counts_and_truncated_data_are_left_to_the_fit():
         as_recurrent_data=True,
     )
     watched = watched_of(data)
+    assert watched.exact
     assert watched.end.sum() - watched.start.sum() == 5 + 9
     why = no_maximum(None, watched, np.array([0]), ["g"])
     assert "'g' runs off" in why

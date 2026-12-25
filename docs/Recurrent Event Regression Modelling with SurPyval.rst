@@ -311,12 +311,12 @@ gives an answer:
           np.exp(model.param_cri("coef_0")).round(1))
 
 With exact event times this is decided for the ``HPP``, ``CrowAMSAA``,
-``Duane`` and ``CoxLewis`` baselines; for others a refusal says that the
-covariates run off, and data that are not refused can still have no maximum.
-Counts over intervals and right-truncated data are left to the fit. For
-covariates that change over time (below) each stretch of one value counts as
-time watched, so a value that was only ever held while nothing happened is
-refused too.
+``Duane`` and ``CoxLewis`` baselines, and with counts over intervals for the
+``HPP``. For others a refusal says that the covariates run off, and data that
+are not refused can still have no maximum. Right-truncated data are left to
+the fit. For covariates that change over time (below) each stretch of one
+value counts as time watched, so a value that was only ever held while
+nothing happened is refused too.
 
 Prediction and simulation
 ~~~~~~~~~~~~~~~~~~~~~~~~~
