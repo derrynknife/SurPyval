@@ -432,3 +432,48 @@ def test_a_prediction_from_past_the_negative_hazards(protective):
     assert_allclose(P[0], np.eye(3), atol=1e-12)
     assert_allclose(P[1, 0, 0], left(12), rtol=1e-7)
     assert_allclose(stay, quad(left, 5, 12)[0], rtol=1e-6)
+
+
+def test_a_state_of_its_own_is_counted_whole():
+    """Units of state a move at known times, to f by an additive hazard that
+    ends on the edge of its support, and those of state b between two looks.
+    The search takes the first again with the second, and left out what the
+    units of a did: the log-likelihood said was -434.3, where the model's is
+    -735.2."""
+    x, Z, to = _inspected()
+    rng = np.random.default_rng(20261225)
+    t = np.where(Z[:, 0] == 0, 12.0, 20.0) * rng.weibull(2, 120)
+    models = {
+        ("a", "f"): sp.WeibullAH,
+        ("a", "g"): sp.WeibullPH,
+        ("b", "c"): sp.WeibullPH,
+        ("b", "d"): sp.WeibullPH,
+    }
+    known = np.column_stack([t, t])
+    looks = np.where(to == "f", "c", "d").astype(object)
+
+    def fit(x, Z, e, state, pairs):
+        return quietly(
+            Model.fit,
+            x,
+            Z,
+            e,
+            state,
+            transitions=TransitionMatrix(pairs),
+            model={pair: models[pair] for pair in pairs},
+        )
+
+    pairs = list(models)
+    whole = fit(
+        np.vstack([known, x]),
+        np.vstack([Z, 1 - Z]),
+        np.r_[to, looks],
+        ["a"] * 120 + ["b"] * 120,
+        pairs,
+    )
+    one = fit(known, Z, to, ["a"] * 120, pairs[:2])
+    two = fit(x, 1 - Z, looks, ["b"] * 120, pairs[2:])
+    assert_allclose(whole.neg_ll(), one.neg_ll() + two.neg_ll(), rtol=1e-8)
+    own = whole._interval_likelihood().neg_ll(whole._models())
+    assert_allclose(whole.neg_ll(), own, rtol=1e-12)
+    assert whole.maximum == "unverified"

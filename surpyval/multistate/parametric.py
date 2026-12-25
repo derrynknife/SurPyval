@@ -516,7 +516,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
         # (an additive hazard at the edge of what it may be is a start from
         # which nothing can be searched)
         if unsure and np.isfinite(lik.neg_ll(starts)):
-            apart[unsure] = False
+            # (with every other way out of its state: the likelihood of the
+            # spells there is taken whole or not at all)
+            apart[np.isin(lik.frm, lik.frm[unsure])] = False
         for h, warned in said.items():
             for w in warned:
                 text = str(w.message)
