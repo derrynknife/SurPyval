@@ -179,7 +179,9 @@ better; a difference under 2 is no real preference):
     assert _aic["Yamada delayed S-shaped"] == 165.84, _aic
     assert min(_aic, key=_aic.get) == "Yamada delayed S-shaped"
     assert max(_aic, key=_aic.get) == "Crow-AMSAA"
-    assert all(f.maximum == "not proven" for f in fits.values())
+    _proven = {k for k, f in fits.items() if f.maximum == "verified"}
+    assert _proven == {"Crow-AMSAA", "Homogeneous Poisson Process"}
+    assert all(f.maximum in ("verified", "not proven") for f in fits.values())
 
 The delayed S-shaped curve fits these failures best: they were slow to
 start (2 in the first 25 days, 7 in the fourth). The constant rate
