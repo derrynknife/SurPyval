@@ -405,9 +405,7 @@ def test_three_coordinates_of_a_nearly_singular_matrix(monkeypatch, nu):
     ]
     ours = [rectangle(lo, hi, corr, nu) for corr, lo, hi in cases]
     fine = _tanh_sinh(step=1.0 / 128.0, reach=4.5)
-    monkeypatch.setattr(_rectangle, "_Z", fine[0])
-    monkeypatch.setattr(_rectangle, "_ZC", fine[1])
-    monkeypatch.setattr(_rectangle, "_W", fine[2])
+    monkeypatch.setattr(_rectangle, "_RULE", fine)
     for (corr, lo, hi), got in zip(cases, ours):
         assert np.linalg.eigvalsh(corr)[0] < 2e-3
         ref = rectangle(lo, hi, corr, nu)
@@ -635,3 +633,23 @@ def test_a_narrow_t_interval_beside_a_far_one(w):
     corr = [[1.0, 0.5], [0.5, 1.0]]
     found = rectangle([[-1e8, -w]], [[-1e5, w]], corr, 2.0)[0]
     assert found == pytest.approx(2.75664e-16 * w, rel=5e-6)
+
+
+@pytest.mark.parametrize("nu", [0.6, 3.0, 10.0])
+@pytest.mark.parametrize("apart", [1e-2, 1e-4, 1e-6, 1e-8])
+def test_two_t_coordinates_that_nearly_tie(apart, nu):
+    """``P(X < 0, Y > 0)`` is ``acos(rho) / (2 pi)`` for every ``nu``: a
+    sliver beside the ridge of a correlation near 1. One of three
+    coordinates more, and all above 0, is a sum of three such angles."""
+    rho = 1.0 - apart
+    angle = np.arctan2(np.sqrt(apart * (1.0 + rho)), rho)
+    found = rectangle(
+        [[-np.inf, 0.0]], [[0.0, np.inf]], [[1.0, rho], [rho, 1.0]], nu
+    )
+    assert found[0] == pytest.approx(angle / (2 * np.pi), rel=1e-7)
+    corr = np.array([[1, -rho, 0.3], [-rho, 1, -0.3], [0.3, -0.3, 1]])
+    found = rectangle([[0.0] * 3], [[np.inf] * 3], corr, nu)[0]
+    # (the spherical triangle of the three angles, the other two of which
+    # add up to pi)
+    exact = angle / (4 * np.pi)
+    assert found == pytest.approx(exact, rel=1e-7)
