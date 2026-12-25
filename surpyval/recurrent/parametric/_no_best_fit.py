@@ -317,9 +317,9 @@ def least_squares_message(name: str, edge: str, level: float) -> str:
     elif edge == "level":
         why = (
             "the mean cumulative function (MCF) is the same, "
-            f"{level:.6g}, at every time in the data (no event comes after "
-            "the first of them), and the sooner a curve rises to that and "
-            "levels off, the closer it is"
+            f"{level:.6g}, at every time in the data after 0 (no event comes "
+            "after the first of them), and the sooner a curve rises to that "
+            "and levels off, the closer it is"
         )
     else:
         why = (

@@ -20,7 +20,10 @@ them. Musa-Okumoto's is not concave. An early mean time proves that the
 limit is beaten, but a late one proves nothing, so that model is fitted,
 and compared with its limits after. It has a second: where no system was
 watched from time 0, its rate can run off to ``c / t`` as ``lambda0``
-grows.
+grows. There an early mean time is not enough for a maximum either: the
+failures' mean of ``1 / t`` must also be below that of the rate ``c / t``,
+``sum(1 / start - 1 / end) / sum(log(end / start))``, for the likelihood to
+rise from that end too.
 
 By least squares the curves have the same limits, and a level one
 (``_no_best_fit.least_squares_edge``). Where the squared error falls as
