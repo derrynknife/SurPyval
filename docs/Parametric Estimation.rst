@@ -1176,7 +1176,7 @@ worth knowing what they are, because they explain the warnings you may see.
      cannot be a zero (left censored rows, and intervals from 0, can). Where
      no row but the zeros can be one, the zeros say nothing of the rest: the
      other rows need what they would without them, for every continuous family
-     above, and with ``lfp=True`` too. Whatever the family, some unit that did
+     above, and with ``lfp=True`` too. Without an offset, some unit that did
      not fail at 0 must have been seen from the start (without a ``tl``):
      a unit that entered late is counted given that it had passed 0, so with
      none but zeros seen from the start their share would run to 1. Give it

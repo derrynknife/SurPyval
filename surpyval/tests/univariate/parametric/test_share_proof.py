@@ -408,6 +408,101 @@ def test_no_triangle_passes_on_a_slope_that_was_lost(monkeypatch):
     assert len(seen) > 0 and np.nanmin(seen) >= 0
 
 
+@pytest.mark.parametrize(
+    "dist, x, c, n, better",
+    [
+        (
+            surv.Weibull,
+            [6.68, 4.57, 4.99, 5.97, 1.7],
+            [-1, 0, 0, 1, 1],
+            [3, 1, 2, 63, 114],
+            ((4.93735, 36.3125), 0.086957),
+        ),
+        (
+            surv.Rayleigh,
+            [24.67, 0.32, 4.18, 1.75, 7.36],
+            [-1, 0, 0, 0, 1],
+            [1, 4, 5, 2, 23760],
+            ((2.0796,), 5.058e-4),
+        ),
+    ],
+)
+def test_a_peak_with_a_share_of_one_is_not_taken_for_the_higher(
+    dist, x, c, n, better
+):
+    """The fit stopped at p = 1, 1.9 and 6.9 below the other peak, and was
+    called verified: a running unit's chance of failure of 1 gave odds of
+    minus infinity, and the triangles that held the other peak passed for
+    ones whose best share is 1."""
+    model = quiet_fit(dist, x, c=c, n=n, lfp=True)
+    params, p = better
+    there = -dist._neg_ll_func(model.surv_data, *params, 0.0, 0.0, p)
+    assert -model.neg_ll() >= there - PROVEN_WITHIN
+    assert model.maximum == "verified" and model.lfp_p < 0.1
+
+
+def test_a_level_ridge_is_proven_and_not_taken_for_a_run_off():
+    """Hardly any unit that can fail has: the share and the scale trade off
+    along a ridge that is level to 1e-9, and the fit warned that there was no
+    finite maximum. There always is one, with two exact failures."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = surv.Rayleigh.fit(
+            [10.99, 8.59, 7.15, 16.57, 0.71],
+            c=[0, 0, 1, 1, 0],
+            n=[3, 1, 55344, 3601, 4],
+            lfp=True,
+        )
+    assert model.maximum == "verified" and model.lfp_p == 1
+    assert model.maximum_gap <= PROVEN_WITHIN
+    # (where the search stopped before)
+    assert -model.neg_ll() > -99.0934
+
+
+def test_a_chance_of_one_has_infinite_odds():
+    with np.errstate(divide="ignore"):
+        assert np.all(np.isposinf(proof._odds(np.array([0.0, -0.0]))))
+    rows = proof._ONLY_RUNNING._replace(
+        never=np.zeros(2), n_never=np.array([3.0, 4.0])
+    )
+    near = proof._Neighbourhood(np.zeros(2), np.eye(2), 0.0, 5.0, 0.0)
+    corners = np.array([[[1.0, 1.0], [2.0, 1.0], [1.0, 2.0]]] * 3)
+    # Odds of 0.1 at every corner; a chance of 1 at one of them; at all
+    low = np.full((3, 2), np.log(0.1 / 1.1))
+    one = low.copy()
+    one[1, 0] = 0.0
+    log_G = np.stack([low, one, np.zeros((3, 2))])
+    with np.errstate(all="ignore"):
+        held = near.holds(rows, corners, log_G)
+    assert held.tolist() == [True, False, False]
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_the_polygon_holds_every_law_as_likely_as_the_fit(seed):
+    rng = np.random.default_rng([88, seed])
+    law = LAWS[seed % 4]
+    of = sample(rng, ALL)
+    rows = _packed(law, of, False)
+    name = ("Normal", "Logistic", "Gumbel", "GumbelLEV")[seed % 4]
+    model = quiet_fit(getattr(surv, name), **as_data(of, False), lfp=True)
+    with np.errstate(all="ignore"):
+        peak = proof._climbed(rows, np.array(on_z(name, model.params)))
+        assert peak is not None
+        corners = proof._corners_around(rows, peak)
+        assert corners is not None and np.all(corners[:, 1] >= 0)
+        size = np.ptp(corners, axis=0)
+        t = corners.mean(axis=0) + size * rng.uniform(-2, 2, (20_000, 2))
+        t = t[t[:, 1] > 0]
+        likely = t[rows.failures(t)[0] >= peak.value]
+    assert len(likely) > 100
+    after = np.roll(corners, -1, axis=0) - corners
+    off = likely[:, None] - corners
+    turn = after[:, 0] * off[:, :, 1] - after[:, 1] * off[:, :, 0]
+    # (the corners go round either way)
+    turn *= np.sign(np.median(turn))
+    assert np.all(turn >= -1e-12 * np.prod(size))
+
+
 def test_the_best_share_solves_its_equation():
     rng = np.random.default_rng(6)
     for sure in (0.0, 3.0):
@@ -527,6 +622,12 @@ def test_zeros_beside_late_entries_alone_are_refused(options):
     }
     model = quiet_fit(surv.Weibull, **data, zi=True, **options)
     assert model.f0 == pytest.approx(2 / 3, abs=1e-5)
+
+
+def test_an_offset_beside_late_entries_is_still_fitted():
+    """Its likelihood-ratio bounds hold though the best share is 1."""
+    model = quiet_fit(surv.Exponential, **LATE, zi=True, offset=True)
+    assert model.f0 > 0.99 and model.maximum != "verified"
 
 
 def test_a_given_share_goes_through_beside_late_entries():
