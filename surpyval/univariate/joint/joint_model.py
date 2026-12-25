@@ -3215,6 +3215,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             theta, model, base, rows, steep_at=xs, warn=at is None
         )
         parts = list(turns)
+        # (to the start of a piece, as finely as the shapes need)
+        to_start = whole.split(model.path.finer)
         order = in_order(parts)
         zero = np.zeros(n)
         with np.errstate(all="ignore"):
@@ -3243,7 +3245,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             each = []
             for lo, hi in zip(edges.T[:-1], edges.T[1:]):
                 reaches = (
-                    log_integrand(th, whole, some, here, lo, zero[i], True)
+                    log_integrand(th, to_start, some, here, lo, zero[i], True)
                     - at
                 )
                 each.append(reaches[None] + fails(whole, lo, hi))
