@@ -84,9 +84,11 @@ def offset_has_no_ceiling(
     >>> offset_has_no_ceiling(Exponential, data, None, False)
     False
     """
-    held = {dist.param_map[name] for name in fixed or {} if name != "gamma"}
-    if "gamma" in (fixed or {}):
+    fixed = fixed or {}
+    if "gamma" in fixed:
         return False
+    # (a share held at a value does not hold the offset back)
+    held = {i for name, i in dist.param_map.items() if name in fixed}
     family = family_of(dist)
     shapes = _WITH_AN_OFFSET.get(family)
     if shapes is None and family not in _WITH_AN_OFFSET_FREE:
