@@ -183,7 +183,14 @@ class Problem:
             log_D = np.where(p < 1.0, np.log1p(-A), -u)
             value = (d * (k + rate - u) + run * log_D).sum(axis=1)
             B = p * u * tail
-            A, B = A / D, B / D
+            # Without a cured share the survival, D, can underflow beside a
+            # unit far past the life: F / S, kept to what a double can
+            # square, and the hazard as it is
+            whole = p >= 1.0
+            odds = np.expm1(np.minimum(u, 300.0))
+            A = np.where(whole, odds, A / D)
+            B = np.where(whole, u, B / D)
+            D = np.where(whole, np.maximum(tail, 1e-130), D)
             gk = d - run * A
             gr = d * (1.0 - u) - run * B
             if not second:

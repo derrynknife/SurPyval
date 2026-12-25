@@ -39,6 +39,7 @@ from surpyval.univariate.parametric.fitters.concave import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, rows_of, tightens
 
+from .._aliasing import fit_columns
 from .._no_maximum import refuse_no_maximum
 from ..kinds import ACCELERATED_FAILURE_TIME
 from . import _links, _one_shape
@@ -166,7 +167,7 @@ def refuse_steep(bound: Any, data: Any, held: dict) -> None:
         )
 
 
-def refuse_all_failed(data: Any, latency: str) -> None:
+def refuse_all_failed(bound: Any, data: Any) -> None:
     """Refuse data of a cure model in which every unit failed."""
     n = onp.asarray(data._likelihood_counts(), dtype=float) > 0
     ends = onp.isfinite(onp.asarray(data.t, dtype=float)[:, 1])
@@ -176,14 +177,29 @@ def refuse_all_failed(data: Any, latency: str) -> None:
     if says.any() and not onp.any(onp.asarray(data.mask_r) & says):
         raise NoFiniteMaximumError(
             f"{_START}every unit failed, so the likelihood keeps increasing "
-            "as the share that never fails runs to 0. " + _instead(latency)
+            "as the share that never fails runs to 0. " + _instead(bound)
         )
 
 
-def _instead(latency: str) -> str:
+def _alone(bound: Any) -> str:
+    """The latency's own model, by name: a regression where the life has
+    covariates."""
+    law = str(bound.latency.name)
+    if not any(cols.size for cols in bound._require_positions()[:-1]):
+        return law
+    if law == "LogLogistic":
+        return "AFT(LogLogistic)"
+    return "WeibullAFT, or WeibullPH" if law == "Weibull" else law + "AFT"
+
+
+def _instead(bound: Any) -> str:
+    """What to fit in place of a cure model, and what one needs."""
     return (
-        "Fit the life alone, without a cure fraction (an AFT or PH model, "
-        f"or Distributional({latency})), or follow the units for longer."
+        f"Fit the life alone, without a cured share ({_alone(bound)}). A "
+        "cured share needs a longer follow-up, until failures have stopped with "
+        "units still running, or knowledge from elsewhere: a prior on "
+        "lfp_p, fit_bayes(..., priors={'lfp_p': "
+        "surpyval.prior.between(0.6, 0.95)})."
     )
 
 
@@ -349,31 +365,38 @@ def _raise_short(
     bound: Any, Z: npt.NDArray, of: npt.NDArray, at_one: npt.NDArray
 ) -> None:
     law, G = bound.latency.name, len(at_one)
-    where = "the data show no sign of units that never fail"
-    if at_one.sum() < G:
-        # the groups by their first row
-        first = [int(onp.argmax(of == g)) for g in range(G)]
-        named = [
-            "[" + ", ".join(f"{v:.6g}" for v in Z[first[g]]) + "]"
-            for g in onp.flatnonzero(at_one)
-        ]
-        one = "group" if len(named) == 1 else "groups"
-        where += f" in the {one} with Z = {', '.join(named)}"
-        advice = (
-            f"Follow the units of the {one} for longer, merge the {one} with "
-            "another, or leave the covariate off the share that can fail "
-            "(covariates={...})."
-        )
+    where = "the follow-up is too short to show units that never fail"
+    if at_one.sum() == G:
         raise NoFiniteMaximumError(
-            f"{_START}{where}: the likelihood keeps increasing as the share "
-            f"that never fails there runs to 0 (the {law} latency alone "
-            f"explains the units still running). {advice}"
+            f"{_START}{where}: the likelihood "
+            "keeps increasing as the share that never fails runs "
+            f"to 0, where the plain {law} regression is the best fit. "
+            f"{_instead(bound)}"
         )
+    named = [
+        _group(bound, Z[int(onp.argmax(of == g))])
+        for g in onp.flatnonzero(at_one)
+    ]
+    one = "group" if len(named) == 1 else "groups"
     raise NoFiniteMaximumError(
-        f"{_START}{where}: the likelihood keeps increasing as the share that "
-        f"never fails runs to 0, where the {law} latency alone explains the "
-        f"units still running. {_instead(law)}"
+        f"{_START}{where} in the {one} with {' or '.join(named)}: the "
+        "likelihood keeps increasing as the "
+        f"share that never fails there runs to 0. Follow the {one} for "
+        "longer; or, if one share can hold for all groups, leave the "
+        "covariates off lfp_p (covariates={...}), which has a best fit where "
+        "all groups together level off; or fit the life alone "
+        f"({_alone(bound)})."
     )
+
+
+def _group(bound: Any, row: npt.NDArray) -> str:
+    """A group by the covariates of the share, in the user's names."""
+    columns = [int(j) for j in bound._require_positions()[-1]]
+    values = [f"{row[j]:.6g}" for j in columns]
+    names = fit_columns()
+    if names is None:
+        return f"Z = [{', '.join(values)}]"
+    return ", ".join(f"{names[j]} = {v}" for j, v in zip(columns, values))
 
 
 def _short_promotion_time(bound: Any, data: Any, layout: Any) -> None:
@@ -422,12 +445,14 @@ def _short_promotion_time(bound: Any, data: Any, layout: Any) -> None:
 
 def _raise_short_theta(law: str, limit: str) -> None:
     raise NoFiniteMaximumError(
-        f"{_START}the data show no sign of units that never fail (no plateau "
-        "at the end of follow-up): the likelihood keeps increasing as theta "
-        "grows without bound, and the cure fraction exp(-theta) runs to 0, "
-        f"towards {limit} proportional hazards model. Fit that "
-        f"({limit.split()[-1]}PH), or the {law} alone (an AFT model), or "
-        "follow the units for longer."
+        f"{_START}the follow-up is too short to show units that never "
+        "fail (it has no plateau at its end): the likelihood keeps "
+        "increasing as theta grows without bound and the "
+        f"cure fraction exp(-theta) runs to 0, towards {limit} proportional "
+        f"hazards model. Fit that ({limit.split()[-1]}PH). A cured share "
+        "needs a longer follow-up, until failures have stopped with units "
+        "still running, or knowledge from elsewhere: a prior on theta, "
+        "fit_bayes(..., priors={'theta': surpyval.prior.between(0.5, 3)})."
     )
 
 

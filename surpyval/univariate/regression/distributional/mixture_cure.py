@@ -341,7 +341,7 @@ class MixtureCureFitter(DistributionalFitter):
         self, data: SurpyvalData, held: dict, names: list[str]
     ) -> None:
         if INCIDENCE not in held:
-            _ways_out.refuse_all_failed(data, self.latency.name)
+            _ways_out.refuse_all_failed(self, data)
         super()._refuse_no_maximum(data, held, names)
         _ways_out.refuse_tightening(self, data, held, "running")
 

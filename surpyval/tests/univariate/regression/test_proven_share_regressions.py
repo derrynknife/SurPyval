@@ -8,7 +8,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy import special
-from scipy.optimize import minimize
+from scipy.optimize import brentq, minimize
 
 import surpyval as sp
 from surpyval.univariate.regression.distributional import _one_shape
@@ -152,7 +152,7 @@ def test_the_rule_of_an_exponential_mixture(end, maximum):
     if maximum:
         assert fitter.fit(x, none, c=c).maximum == "verified"
         return
-    with pytest.raises(NoFiniteMaximumError, match="no sign of units that"):
+    with pytest.raises(NoFiniteMaximumError, match="too short to show units"):
         fitter.fit(x, none, c=c)
     with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         m = fitter.fit(x, none, c=c)
@@ -202,20 +202,99 @@ def test_the_group_without_a_plateau_is_named(law):
         sp.MixtureCure(getattr(sp, law)).fit(x, z, c=c)
 
 
-def test_a_tie_is_not_refused():
-    """Where the rule's two sides are equal but for the rounding, nothing is
-    said to be proven."""
-    from scipy.optimize import brentq
+def _cured_share_rule(end):
+    """The running units' F / S at the best plain fit, less the failures."""
+    x, c = _exponential_sample(end)
+    return np.sum(np.expm1(5 / x.sum() * x[c == 1])) - 5
 
-    def rule(end):
-        x, c = _exponential_sample(end)
-        return np.sum(np.expm1(5 / x.sum() * x[c == 1])) - 5
 
-    x, c = _exponential_sample(brentq(rule, 6, 25, xtol=1e-14))
+@pytest.mark.parametrize("off", [-1e-6, -1e-9, 0.0, 1e-9, 1e-6])
+def test_next_to_the_edge_of_the_rule_nothing_is_refused(off):
+    """Within rounding of a tie, on either side of it, the fit goes through,
+    with nothing said to be proven."""
+    end = brentq(_cured_share_rule, 6, 25, xtol=1e-14) + off
+    x, c = _exponential_sample(end)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         m = sp.ExponentialMixtureCure.fit(x, np.zeros((8, 0)), c=c)
     assert m.maximum != "verified"
+    assert m.maximum_gap is None
+
+
+def test_clear_of_the_edge_each_side_is_proven():
+    end = brentq(_cured_share_rule, 6, 25, xtol=1e-14)
+    none = np.zeros((8, 0))
+    x, c = _exponential_sample(end + 0.01)
+    assert sp.ExponentialMixtureCure.fit(x, none, c=c).maximum == "verified"
+    x, c = _exponential_sample(end - 0.01)
+    with pytest.raises(NoFiniteMaximumError, match="too short"):
+        sp.ExponentialMixtureCure.fit(x, none, c=c)
+
+
+def _short():
+    """Failures ever closer together, and a test stopped at 12."""
+    failed = [2, 4, 6, 7, 8, 9, 9.5, 10, 10.4, 10.8, 11.1, 11.4, 11.7, 11.9]
+    x = np.r_[failed, np.full(26, 12.0)]
+    return x, np.r_[np.zeros(14), np.ones(26)].astype(int), np.zeros((40, 0))
+
+
+@pytest.mark.parametrize("law", LAWS)
+def test_the_refusal_says_what_to_do_and_can_be_overruled(law):
+    x, c, Z = _short()
+    fitter = sp.MixtureCure(getattr(sp, law))
+    with pytest.raises(NoFiniteMaximumError) as refused:
+        fitter.fit(x, Z, c=c)
+    said = str(refused.value)
+    assert f"({law})" in said and "longer follow-up" in said
+    assert "prior on lfp_p" in said
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = fitter.fit(x, Z, c=c)
+    assert m.maximum in ("no finite maximum", "unverified")
+
+
+@pytest.mark.parametrize(
+    "maker, share, prior",
+    [
+        (sp.MixtureCure, "lfp_p", (0.6, 0.95)),
+        (sp.PromotionTimeCure, "theta", (0.5, 3)),
+    ],
+)
+def test_a_prior_on_the_share_is_fitted_to_a_short_follow_up(
+    maker, share, prior
+):
+    """As the refusal advises, with the prior it gives."""
+    x, c, Z = _short()
+    with pytest.raises(NoFiniteMaximumError) as refused:
+        maker(sp.Weibull).fit(x, Z, c=c)
+    low, high = prior
+    advice = f"priors={{'{share}': surpyval.prior.between({low}, {high})}}"
+    assert advice in str(refused.value)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = maker(sp.Weibull).fit_bayes(
+            x, Z, c, priors={share: sp.prior.between(low, high)}
+        )
+    assert low < m.params[2] < high
+
+
+def test_the_group_is_named_as_the_user_named_it():
+    import pandas as pd
+
+    x, c, _ = _short()
+    long = np.r_[np.linspace(1, 20, 40), np.full(40, 60.0)]
+    df = pd.DataFrame(
+        {
+            "days": np.r_[long, x],
+            "c": np.r_[np.zeros(40), np.ones(40), c].astype(int),
+            "lot": np.r_[np.zeros(80), np.full(40, 7)],
+        }
+    )
+    with pytest.raises(NoFiniteMaximumError, match="group with lot = 7 ") as e:
+        sp.WeibullMixtureCure.fit_from_df(
+            df, x_col="days", c_col="c", Z_cols="lot"
+        )
+    assert "one share can hold for all groups" in str(e.value)
 
 
 # -- no upper limit -----------------------------------------------------------
@@ -372,3 +451,12 @@ def test_a_flat_top_is_not_verified():
         warnings.simplefilter("ignore")
         m = sp.ExponentialZeroInflated.fit(x, z, c=c, n=[1, 1, 1, 1, 1, 3, 3])
     assert m.maximum != "verified"
+
+
+def test_a_plateau_far_past_the_lives_is_proven():
+    """No cured share there would need survivals below the doubles."""
+    x, c, Z = _short()
+    x = np.where(c == 1, 5000.0, x)
+    m = sp.WeibullMixtureCure.fit(x, Z, c=c)
+    assert m.maximum == "verified"
+    assert m.params[2] == pytest.approx(14 / 40, abs=1e-6)

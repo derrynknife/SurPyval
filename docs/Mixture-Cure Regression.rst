@@ -286,6 +286,54 @@ failures are still arriving, the data cannot tell "30% never fail" from
 "30% have not failed *yet*", and the fitted cure probability is a guess
 that depends on the latency distribution chosen. No model can fix that.
 
+A small example shows why. Of 40 units on test 14 failed, ever closer
+together, and the test stopped at hour 12 with 26 still running. Are those 26
+units that never fail, or only units whose time had not come? A plain Weibull, in
+which every unit fails in the end, explains them all: failures were coming
+faster and faster when the test stopped. So a cured share adds nothing, the
+best one is 0, and the fit says so rather than give a number:
+
+.. jupyter-execute::
+
+    failed = [2, 4, 6, 7, 8, 9, 9.5, 10, 10.4, 10.8, 11.1, 11.4, 11.7, 11.9]
+    x = np.r_[failed, np.full(26, 12.0)]
+    c = np.r_[np.zeros(14), np.ones(26)].astype(int)
+    nothing = np.zeros((40, 0))  # no covariates
+    try:
+        sp.WeibullMixtureCure.fit(x, nothing, c=c)
+    except ValueError as error:
+        print(error)
+
+The check behind that is a sum. Under the best plain fit, take each running
+unit's odds of having failed by its age, :math:`F/S`, and add them up. A
+cured share fits better only if the sum is *above* the number of failures:
+the plain fit then expects more failures among the units still running than
+the failures seen can account for.
+
+.. jupyter-execute::
+
+    def odds(x, c):
+        plain = sp.Weibull.fit(x, c)
+        running = x[c == 1]
+        return float((plain.ff(running) / plain.sf(running)).sum())
+
+    print("stopped at 12:", round(odds(x, c), 1), "against 14 failures")
+    x[c == 1] = 30.0  # the same failures, and nothing more until 30
+    print("stopped at 30:", round(odds(x, c), 1), "against 14 failures")
+    model_30 = sp.WeibullMixtureCure.fit(x, nothing, c=c)
+    print("share that can fail:", round(model_30.params[2], 2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert odds(x, c) > 14 > odds(np.minimum(x, 12.0), c)
+    assert model_30.maximum == "verified"
+    assert round(model_30.params[2], 2) == 0.35
+
+If a longer follow-up is out of reach, a cured share has to come from
+elsewhere: give it a prior (:doc:`Bayesian Fitting with SurPyval`).
+
 Two checks:
 
 - **Look at the Kaplan-Meier curve.** It should be flat at the end, with
@@ -496,6 +544,17 @@ those of :math:`\theta` at the row mapped through it, the ends swapped:
     cure_lower, cure_upper = np.exp(-hi), np.exp(-lo)
 
 (``method="lr"`` or ``"bootstrap"`` work the same way.)
+
+Known limits
+------------
+
+- Too short a follow-up is refused with a proof for a Weibull, LogNormal,
+  Gamma or Exponential latency whose covariates only name groups. For a
+  LogLogistic, with late entry, with left or interval censored units, or
+  with a covariate that is a number, the fit can only warn.
+- In the same cases ``model.maximum`` is ``"not proven"`` at best.
+- Next to the edge of the rule above, within rounding, the fit goes through
+  and nothing is said to be proven.
 
 What is not built
 -----------------
