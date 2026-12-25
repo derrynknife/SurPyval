@@ -134,6 +134,7 @@ from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (
 )
 from surpyval.univariate.regression.proportional_hazards.cox_ph import (
     PENALISED_ADVICE,
+    prove_partial_maximum,
     warn_monotone,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
@@ -170,8 +171,10 @@ from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     combined_maximum,
+    estimates_only_active,
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_unverified,
 )
@@ -634,6 +637,7 @@ def _fit_cause(
         neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(kept)
 
     beta0 = np.zeros(kept.size)
+    gap: float | None = None
     if kept.size:
         # Newton-Raphson with step-halving, as cmprsk::crr and CoxPH: its
         # steps are those of the covariates' own units, whatever they are,
@@ -696,12 +700,32 @@ def _fit_cause(
         off = runoff[0]
         runaway = [int(kept[k]) for k in off]
         maximum, proportion = runoff[1], runoff[2]
+        # The weights, all positive, are fixed when the coefficients are
+        # fitted, so the partial likelihood is concave, and its maximum is
+        # proven as CoxPH's is
+        if maximum != "no finite maximum" and not (
+            maximum in PASSED_CHECKS and estimates_only_active()
+        ):
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                score, info = newton_derivatives(res.x)
+                proven, score, info, gap = prove_partial_maximum(
+                    newton_derivatives,
+                    (res.x, score, info),
+                    Z_sorted[:, kept],
+                    ("breslow", 1.0),
+                    float(n_event.sum()),
+                )
+            if gap is not None:
+                maximum, derivatives = "verified", (info, score)
+                if not np.array_equal(proven, res.x):
+                    res.x, res.fun = proven, float(neg_ll(proven))
     else:
         # Every coefficient aliased: nothing to fit.
         res = OptimizeResult(
             x=beta0, fun=float(neg_ll(beta0)), success=True, nit=0
         )
-        derivatives, runaway, maximum = None, [], reached(True)
+        derivatives, runaway = None, []
+        maximum, gap = "verified", 0.0
         off, proportion = np.zeros(0, dtype=int), None
     # The negative log-likelihood itself.
     res.fun = float(res.fun) + offset
@@ -798,6 +822,7 @@ def _fit_cause(
         "runaway": runaway,
         "runaway_proportion": proportion,
         "maximum": maximum,
+        "maximum_gap": gap,
         "objective": neg_ll,
         # The rows the fit used, which diagnose() checks the model on
         # (#874): the covariates as given (not centred), the events of the
@@ -2365,6 +2390,9 @@ class FineGrayModel(
     #: (``surpyval.utils.no_maximum``), as its warnings say; ``"unknown"``
     #: for a model restored from a dict saved without it.
     maximum: str
+    #: The most the log partial likelihood can be below its maximum, where
+    #: that is proven; otherwise ``None``.
+    maximum_gap: float | None = None
     #: The negative weighted partial log-likelihood the fit maximised, of
     #: the coefficients it did not alias, on the centred covariates (less
     #: its value at 0); ``None`` on a restored model (not saved).
@@ -2422,6 +2450,7 @@ class FineGrayModel(
         self._ic_n = fit.get("ic_n")
         self.res = fit["res"]
         self.maximum = fit.get("maximum", "unknown")
+        self.maximum_gap = fit.get("maximum_gap")
         self._objective = fit.get("objective")
         self._fit_data = fit.get("fit_data")
         self.penalty = fit.get("penalty")
@@ -2652,7 +2681,7 @@ class FineGrayModel(
             "p_values": np.asarray(self.p_values, dtype=float).tolist(),
             # The key every model's dict stores it under (#605).
             "_neg_ll": float(self._neg_ll),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self.strata_baselines is None:
             out["baseline_times"] = np.asarray(
@@ -2758,6 +2787,7 @@ class FineGrayModel(
                 "ic_n": cls._restored_ic_n(model_dict),
                 "res": None,
                 "maximum": restored_maximum(model_dict),
+                "maximum_gap": restored_gap(model_dict),
                 "weighted": weighted,
                 "effective_n": model_dict.get("effective_n"),
                 "n_clusters": model_dict.get("n_clusters"),

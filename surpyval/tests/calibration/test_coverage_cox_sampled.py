@@ -37,6 +37,7 @@ was added then, the design and seed unchanged.
 import numpy as np
 
 from surpyval import CoxPH
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
@@ -49,6 +50,15 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/cox_likelihood.py",
     "surpyval/univariate/regression/proportional_hazards/cox_ph.py",
     "surpyval/univariate/regression/semi_parametric_regression_model.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_sampled_cohort_curve_coverage",
+        ("CoxPH[case-cohort]", "CoxPH[nested case-control]"),
+        "cb:sf",
+        "wald",
+    ),
 )
 
 N = 1000

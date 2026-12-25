@@ -496,6 +496,13 @@ fraction of the time spent in the state, so the bounds stay between 0 and
 Over the first 20 years an average patient spends about 9 of them with
 MGUS and only a few months with myeloma.
 
+With an additive hazards transition (``WeibullAH``) the model can fail to be
+a distribution for some covariates and times: where a hazard is negative, or
+a probability would be below 0 or above 1. Predictions there are ``nan``, with
+one warning, as a single additive hazards model's are, and so is a length of
+stay over such a time. Along a covariate path (below) such a prediction is
+refused.
+
 Semi-Markov models: the clock restarts in each state
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -836,6 +843,20 @@ search:
   still in the state were looked at later, the likelihood can rise as its
   hazard flattens, to a chance of moving at once and never after. Such a
   fit is ``"unverified"`` or has "no finite maximum" too.
+
+An additive hazards transition (``WeibullAH``) can have a negative hazard
+for some covariates. As in a single additive hazards model, the fit keeps it
+from that where a unit was seen: at each inspection every hazard out of the
+state the unit was in, and at the end of an interval that of the move made.
+Where a unit's window opens (its ``tl``, or 0) nothing was seen, and only the
+cumulative hazard, of all the moves out of the state together, is kept from
+below 0. A Weibull hazard of shape above 1 starts from 0, so with a protective
+covariate the hazard is negative at first, and the chance of having stayed is
+above 1 inside an interval from 0. The chance of what was seen is still
+between 0 and 1. The fit then says, in one warning, for which transitions and
+until when; a proportional hazards model has no such limit. A fit that ends
+where a hazard is 0 at an inspection says that it is on the boundary, and its
+``maximum`` is ``"unverified"``.
 
 The model takes each move to be direct: in the interval the unit went
 from one state to the next with nothing in between. Where it might have

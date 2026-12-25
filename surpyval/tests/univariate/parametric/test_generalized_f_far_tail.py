@@ -6,13 +6,14 @@ complex log, and the bound ended in a ``TypeError``. From P = 1e-50 they were
 wrong by whole units of the log.
 """
 
-import mpmath as mp
 import numpy as np
 import pytest
 
 from surpyval import GeneralizedF, SurpyvalData
 from surpyval._likelihood_ratio import precision
 from surpyval.univariate.parametric.distributions import generalized_f
+
+mp = pytest.importorskip("mpmath")
 
 #: 25 units, 12 of them below the detection limit, 6.89
 LIMIT = 6.89

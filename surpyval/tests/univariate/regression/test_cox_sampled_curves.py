@@ -205,7 +205,7 @@ def _influences(method, robust, data, model):
         lik = case_cohort._likelihood(
             {**rows, **moved}, mean, model.tie_method
         )
-        return case_cohort._solve(lik, z.shape[1], 1e-12, "")[0]
+        return case_cohort._solve(lik, 1e-12, "")[0]
 
     def slope(mask, key):
         out = []

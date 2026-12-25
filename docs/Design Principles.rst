@@ -161,7 +161,9 @@ Outputs
 9. **Valid and accurate values.** Survival stays in :math:`[0, 1]` and
    never increases; cumulative quantities never decrease. The documented
    exception is the parametric additive hazards models, whose survival can
-   exceed 1 where :math:`h_0 + \beta'Z < 0` (#376); the Lin-Ying model
+   exceed 1 where :math:`h_0 + \beta'Z < 0` (#376), and the multi-state
+   models with such a transition, whose probabilities can be below 0 or above
+   1 there: predictions at such times are ``nan``. The Lin-Ying model
    predicts with the running maximum of its estimate. The other is net
    survival (``RelativeSurvival``), a difference of hazards rather than a
    probability: it rises, and can exceed 1, where fewer units fail than
@@ -326,8 +328,9 @@ Estimation
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave: for most of
     the two-parameter families, for seven parametric regressions, for
-    ``CoxPH``, for ``BinomialRegression`` and ``DiscreteTimeRegression``
-    and for the ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
+    ``CoxPH``, its case-cohort fits and ``FineGray``, for
+    ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
+    ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
     intensities, on the data listed under "Proof of the maximum" in
     :doc:`Parametric Estimation`. A fit with zeros or a limited share has a
     proof of its own there, though its log-likelihood is not concave
@@ -345,7 +348,8 @@ Estimation
     coordinates), by ``univariate/parametric/test_share_proof.py`` for
     zeros and a limited share (no independent search, and no random member,
     above a ceiling), and for the regressions by
-    ``univariate/regression/test_proven_maximum_regression.py`` and
+    ``univariate/regression/test_proven_maximum_regression.py``,
+    ``univariate/regression/test_weighted_partial_proofs.py`` and
     ``univariate/test_proven_glm.py``, and for the intensities by
     ``utils/test_intensity_proof.py``; and
     ``conformance/test_maximum.py`` checks of every registered model that
@@ -398,7 +402,10 @@ Uncertainty
     the likelihood-ratio bounds of offset, limited-failure and
     zero-inflated models, with ``lfp_p`` on its edge),
     non-parametric, Cox, regression, degradation and recurrent bounds and
-    the hypothesis tests, not every model.
+    the hypothesis tests, not every model. :doc:`Coverage Map` lists which
+    declared bounds have a study, and ``test_coverage_map.py`` fails for
+    one that has neither a study nor a place on the list of those that do
+    not (``surpyval/tests/calibration/coverage_exemptions.json``).
 
 18. **Intervals behave consistently.** Bounds contain the estimate and stay
     in the valid range; a one-sided bound is the matching end of the

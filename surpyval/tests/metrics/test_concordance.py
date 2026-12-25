@@ -278,3 +278,56 @@ def test_model_concordance_arguments():
     with pytest.raises(ValueError, match="does not keep the data"):
         restored.concordance()
     assert restored.concordance(x, c, z) == pytest.approx(model.concordance())
+
+
+def _in_ranges():
+    """Units whose failures were found at inspections: some between two of
+    them, some at the first, and some never."""
+    rng = np.random.default_rng(12)
+    z = rng.normal(size=60)
+    x = rng.exponential(size=60) * np.exp(-z)
+    ends = np.column_stack([np.floor(x), np.floor(x) + 1])
+    c = np.where(ends[:, 0] == 0, -1, 2)
+    ends[c == -1, 0] = 1.0
+    late = x > 4
+    ends[late], c[late] = 4.0, 1
+    return ends, z, c
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        sp.WeibullPH,
+        sp.LogNormalAFT,
+        sp.WeibullPO,
+        sp.WeibullAH,
+        sp.RoystonParmarRegression(df=1),
+        sp.WeibullDistributional,
+        sp.WeibullMixtureCure,
+        sp.IntervalCoxPH,
+    ],
+    ids=str,
+)
+def test_a_model_of_ranges_says_what_to_score_instead(fitter):
+    # (numpy's "operands could not be broadcast together", or that the
+    # model does not keep its data)
+    x, z, c = _in_ranges()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(x, z, c=c)
+        unsure = int(np.sum(c != 1))
+        with pytest.raises(ValueError, match=f"{unsure} of the 60 rows"):
+            model.concordance()
+        # ... and that can be done
+        known = np.random.default_rng(13).exponential(size=60) + 0.1
+        assert 0 <= model.concordance(known, np.zeros(60), z) <= 1
+        assert np.isfinite(model.aic())
+
+
+def test_times_given_as_ranges_of_no_length_are_times():
+    rng = np.random.default_rng(14)
+    z = rng.normal(size=50)
+    x = rng.exponential(size=50) * np.exp(-z) + 0.1
+    c = (rng.random(50) < 0.3).astype(int)
+    pairs = sp.WeibullPH.fit(np.column_stack([x, x]), z, c=c)
+    assert pairs.concordance() == sp.WeibullPH.fit(x, z, c=c).concordance()
