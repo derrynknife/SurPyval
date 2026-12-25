@@ -67,9 +67,10 @@ age ``u`` where the curve may rise (an *atom*) by ``exp(s h(u))``, for any
   that other cause can strike.
 
 The comparison is made at each atom. Of one cause's curve and coefficients
-alone, the other causes held, it proves as much of the model. The likelihood
-is only known to rise where the curve does: some unit's whole interval has
-to be of atoms at which a pair is apart, for the curve rises in it somewhere.
+alone, the other causes held, it proves as much of the model. Again the
+likelihood never falls, and is only known to rise where the curve does: some
+unit's whole interval has to be of atoms at which a unit cannot be held
+level, for the curve rises in it somewhere.
 
 **Late entry under proportional odds** is another matter: a unit's chance
 is that of its age given that it had entered, ``(1 + m(tl)) / (1 + m(x))``,

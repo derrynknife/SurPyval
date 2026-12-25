@@ -2701,6 +2701,9 @@ failed by an age is compared with those known to be running then.
 - The refusal is a proof, worked out exactly from the covariates as you typed
   them. A covariate that falls short of separating the events by a hair is
   fitted, and the fit warns if its coefficient has run off.
+- Two groups that were only ever inspected at different ages leave a free
+  baseline to explain any difference between them. Then every coefficient from
+  some point on fits equally well, and the refusal says "No single best fit".
 - A penalised fit is refused only if the penalty leaves that covariate alone
   (a ``penalizer`` of 0).
 - With right truncation, or late entry in ``ProportionalOdds``, some such data
