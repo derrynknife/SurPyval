@@ -1828,8 +1828,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     def with_params(self, params: npt.ArrayLike) -> Any:
         """
         A copy of the model with the parameters ``params`` (in the order
-        of :attr:`parameter_names`), for predictions at other values; the
-        covariance is kept.
+        of :attr:`parameter_names`), for predictions at other values. The
+        covariance is kept. The log-likelihood, and with it ``aic``, is
+        that of ``params``, and ``maximum`` is ``"not applicable"``: they
+        are not the answer of a fit.
         """
         import copy
 
@@ -1850,6 +1852,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._theta = np.linalg.solve(A, phi - b)
         if self._hidden is not None:
             out._theta = np.r_[out._theta, self._hidden.eta_of(values[Pq:])]
+        out._neg_ll = float(out._likelihood().fun(out._theta))
+        out.maximum = "not applicable"
         return out
 
     def neg_ll(self) -> float:
