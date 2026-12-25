@@ -434,6 +434,48 @@ def test_the_bound_on_q_there(lives, below, lower):
     assert ends == pytest.approx([lower, INF], abs=1e-3)
 
 
+#: 16 lives, 6 of them below a detection limit
+WIDE_ON_THE_EDGE = [0.68] * 6 + [0.72, 2.89, 4.49, 4.73, 5.87, 6.31, 7.48]
+WIDE_ON_THE_EDGE += [8.93, 10.46, 10.86]
+
+
+def test_the_largest_sigma_is_a_generalised_gammas():
+    """The bound on sigma ended at 0.305, where the least deviance is 1.04."""
+    x, c = np.array(WIDE_ON_THE_EDGE), np.repeat([-1, 0], [6, 10])
+    data = SurpyvalData(x, c)
+    neg_ll = _own_likelihood(data)
+    gamma = GeneralizedF._gg_fit(data)
+    best = min(
+        gamma._neg_ll,
+        GeneralizedF._ridge_limits(neg_ll, MIDDLE, data)["best"][0],
+    )
+    edge = GammaEdge(neg_ll, gamma.params, best + CRIT / 2)
+    upper = max(r[1] for r in edge.ranges(lambda theta: float(theta[1])))
+    assert upper == pytest.approx(0.89028, abs=1e-3)
+
+    def held(u):
+        value = _gamma_neg_ll(x, c, u[0], upper, u[1])
+        return value if 1e-3 < abs(u[1]) < 50 and np.isfinite(value) else 1e9
+
+    with np.errstate(all="ignore"):
+        least = min(
+            minimize(held, (mu, Q), method="Nelder-Mead").fun
+            for mu in (1.0, 1.5, 2.0, 2.5)
+            for Q in (-2.0, -0.5, 0.5, 1.0, 2.0, 5.0)
+        )
+    assert 2 * (least - best) == pytest.approx(CRIT, abs=5e-3)
+
+
+@pytest.mark.slow
+def test_the_bound_on_sigma_there():
+    x, c = np.array(WIDE_ON_THE_EDGE), np.repeat([-1, 0], [6, 10])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedF.fit(x, c=c)
+        ends = model.param_cb("sigma", method="lr")
+    assert ends == pytest.approx([0.0, 0.89028], abs=1e-3)
+
+
 def test_a_law_more_likely_than_the_best_is_not_in_the_region():
     """The searches went to a sigma of 1e-152, where the density had lost its
     digits, and the lower bound of the survival at 5.18 was 2.2e-308."""
