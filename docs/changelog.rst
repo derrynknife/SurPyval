@@ -35,6 +35,8 @@ v0.36 (unreleased)
 - Those regressions with ``tl=0`` beside a ``tr``, or with inspections from 0,
   and a shape below 1 said ``"unverified"``. They are now verified, and faster;
   their standard errors were up to about 4% out.
+- ``LogNormalAFT`` fits a strong effect of a covariate far from 0, such as 0.5 a
+  year on the calendar year. It refused such data and asked for ``center=True``.
 - Competing risks fitted to interval-censored data integrate a cause that is far
   out in its tail accurately.
 - **An additive hazards fit that ends on the edge of its support is now the
