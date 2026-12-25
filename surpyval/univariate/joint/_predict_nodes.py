@@ -220,7 +220,9 @@ def placed(
     bounded memory; so do the nodes, where each part is let go before the
     next is asked for. ``steep_at``: the ages whose cumulative hazard the
     integrand is multiplied by a function of, where not ``t`` (the chance of
-    failing by each age, on the density at ``t``). ``warn``: say so, once the
+    failing by each age, by each mode, on the density at ``t``); from the age
+    on by which the likeliest path has as good as half failed the nodes are
+    those for it (:func:`_half_failed`). ``warn``: say so, once the
     last part is out, where the integrals may still be more than 0.1%
     out; or a function, which is given what would say it instead."""
     theta = numeric_theta(theta)
@@ -249,9 +251,46 @@ def placed(
             start=mode,
         )
         mode, root = _alive(theta, model, arrays, t, mode, root)
+    if steep_at is not None:
+        later = np.minimum(later, _half_failed(theta, model, arrays, t, mode))
     q = model.layout.q
     turns = _laplace_parts if q and q not in GH_PREDICT else _grid_parts
     return model, turns(theta, model, arrays, t, later, mode, root, warn)
+
+
+def _half_failed(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    mode: npt.NDArray,
+) -> npt.NDArray:
+    """The age by which an item running at ``t`` on its path ``mode`` fails
+    with a chance of a half, for each row (``inf`` where it never comes to
+    that).
+
+    That is where the failure modes compete, and where a path decides which
+    of them it fails by. At an age by which nearly all have failed the
+    hazard of one with a large shape is all there is to see, however little
+    it depends on the path: the nodes for it saw no slope, and the split
+    between the modes was up to 0.04 out, and fell with age."""
+
+    def hazard(age: npt.NDArray) -> npt.NDArray:
+        log_H = _log_hazard_at(theta, model, arrays, mode[:, None], age)
+        return np.nan_to_num(np.exp(log_H[:, 0]), nan=np.inf)
+
+    with np.errstate(all="ignore"):
+        so_far = np.where(t > 0, hazard(np.where(t > 0, t, 1.0)), 0.0)
+        half = so_far + np.log(2.0)
+        low = np.maximum(t, 1e-26 * np.min(theta["alpha"]))
+        high = np.maximum(1e13 * np.min(theta["alpha"]), 1e3 * low)
+        never = ~(hazard(high) > half)
+        for _ in range(30):
+            middle = np.sqrt(low * high)
+            past = hazard(middle) > half
+            low = np.where(past, low, middle)
+            high = np.where(past, middle, high)
+    return np.where(never, np.inf, high)
 
 
 def _few(rows: npt.NDArray, model: Model, each: int) -> Iterator[Any]:

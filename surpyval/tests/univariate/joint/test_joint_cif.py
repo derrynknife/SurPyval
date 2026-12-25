@@ -175,29 +175,32 @@ def test_it_agrees_with_a_brute_force_integral(model, moved):
         )
 
 
-def _level_cif(shapes, effects, u, x):
-    """The chances of failing by each of two modes of scale 1,000 from ``u``
-    by the ages ``x``, where the marker is level and only its level varies
-    (standard deviation 0.5): the trapezoid's in age, Gauss-Hermite's in the
-    level."""
-    z, w = np.polynomial.hermite_e.hermegauss(25)
-    s = np.linspace(u, max(x), 40001)[1:]
-    s, ds = np.concatenate([[u], s]), s[1] - s[0]
+def _level_cif(shapes, effects, u, x, scales=(1000.0, 1000.0), sd=0.5):
+    """The chances of failing by each of two modes from ``u`` by the ages
+    ``x``, where the marker is level and only its level varies (standard
+    deviation ``sd``): Gauss-Legendre's on short pieces of the log of age,
+    the trapezoid's in the level."""
+    z, dz = np.linspace(-8.0, 8.0, 801, retstep=True)
+    w = np.exp(-(z**2) / 2) * dz / np.sqrt(2 * np.pi)
+    ends = np.log(x)
+    first = np.log(max(u, 1e-9))
+    edges = np.union1d(np.linspace(first, ends.max(), 3001), ends)
+    nodes, weights = np.polynomial.legendre.leggauss(8)
+    half = np.diff(edges)[:, None] / 2
+    log_s = edges[:-1, None] + half * (nodes + 1)
+    power = [np.exp(b * (log_s - np.log(a))) for a, b in zip(scales, shapes)]
     out, running = 0.0, 0.0
-    for z_i, w_i in zip(z, w / w.sum()):
-        rise = [np.exp(0.5 * effect * z_i) for effect in effects]
-        H = sum(r * (s / 1000.0) ** b for r, b in zip(rise, shapes))
-        with np.errstate(divide="ignore"):
-            each = np.stack(
-                [
-                    r * b / 1000.0 * (s / 1000.0) ** (b - 1) * np.exp(-H)
-                    for r, b in zip(rise, shapes)
-                ]
-            )
-        steps = (each[:, 1:] + each[:, :-1]) / 2 * ds
-        so_far = np.concatenate([np.zeros((2, 1)), np.cumsum(steps, 1)], 1)
-        out = out + w_i * np.stack([np.interp(x, s, f) for f in so_far])
-        running += w_i * np.exp(-H[0])
+    for z_i, w_i in zip(z, w):
+        rise = [np.exp(sd * effect * z_i) for effect in effects]
+        S = np.exp(-sum(r * p for r, p in zip(rise, power)))
+        each = np.stack(
+            [r * b * p * S for r, b, p in zip(rise, shapes, power)]
+        )
+        pieces = np.sum(each * half * weights, axis=2)
+        so_far = np.concatenate([np.zeros((2, 1)), np.cumsum(pieces, 1)], 1)
+        out = out + w_i * so_far[:, np.searchsorted(edges, ends)]
+        H = sum(r * (u / a) ** b for r, a, b in zip(rise, scales, shapes))
+        running += w_i * np.exp(-H)
     return out / running
 
 
@@ -213,16 +216,48 @@ def test_the_split_between_the_modes_with_a_large_shape(model, shape, u, x):
         np.testing.assert_allclose(prediction.cif(x, mode), chances, atol=2e-6)
 
 
-def _two_modes(model, bearing, seal):
-    """``model`` with a level marker and modes of the shapes ``bearing`` and
-    ``seal``, both of scale 1,000."""
+def _two_modes(
+    model,
+    bearing,
+    seal,
+    scales=(1000.0, 1000.0),
+    effects=(0.8, 0.5),
+    sd=0.5,
+):
+    """``model`` with a level marker, its level's standard deviation ``sd``,
+    and modes of the shapes ``bearing`` and ``seal``."""
     values = dict.fromkeys(model.parameter_names, 0.0)
-    values |= {"a": model.marker_reference, "sd_a": 0.5, "sd_b": 1e-9}
-    values |= {"sd_noise": 0.3, "bearing: alpha": 1000.0}
-    values |= {"seal: alpha": 1000.0, "seal: beta": seal}
-    values |= {"bearing: beta": bearing, "bearing: marker_effect": 0.8}
-    values |= {"seal: marker_effect": 0.5}
+    values |= {"a": model.marker_reference, "sd_a": sd, "sd_b": 1e-9}
+    values |= {"sd_noise": 0.3, "bearing: beta": bearing, "seal: beta": seal}
+    for mode, scale, effect in zip(("bearing", "seal"), scales, effects):
+        values |= {f"{mode}: alpha": scale, f"{mode}: marker_effect": effect}
     return model.with_params([values[n] for n in model.parameter_names])
+
+
+@pytest.mark.parametrize(
+    "shapes, scales, effects",
+    [
+        ((1.6, 29.2), (1000.0, 1201.0), (7.0, 0.07)),
+        ((1.8, 7.0), (1000.0, 758.0), (3.54, 0.15)),
+        ((1.5, 20.0), (1000.0, 900.0), (2.0, 0.0)),
+    ],
+)
+@pytest.mark.parametrize("u", [0.0, 300.0])
+def test_a_mode_keeps_its_share_at_late_ages(
+    model, shapes, scales, effects, u
+):
+    # Once all have failed the hazard is that of the mode with the larger
+    # shape, which hardly depends on the path: the nodes for such an age did
+    # not see that the other's does. The chance was up to 0.027 out from an
+    # age of 1,500 (the first model), and fell by 0.0096 between 3,000 and
+    # 8,000 (the second)
+    moved = _two_modes(model, *shapes, scales, effects, 1.0)
+    x = np.array([600.0, 1000.0, 1500.0, 3000.0, 8000.0])
+    prediction = moved.predict(given=u)
+    chances = no_warnings(prediction.cif, x, "bearing")
+    assert np.all(np.diff(chances) > -1e-5)
+    expected = _level_cif(shapes, effects, u, x, scales, 1.0)[0]
+    np.testing.assert_allclose(chances, expected, atol=1e-5)
 
 
 def test_ages_together_with_a_large_shape_share_their_pieces(
