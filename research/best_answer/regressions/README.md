@@ -1109,10 +1109,13 @@ largest entry 1. Where one is broken by more than 1e-12 the programme runs again
 that condition 100,000 times as strict. If that doesn't clear it, the function says that
 it can't tell. Parts 2, 4 and 6 use the same function (`cone()` in `ranges.py`). In the
 package its exact arithmetic does this better.
+It still takes a gap of 1e-12 of the width, and at times one of 1e-11, for a mix (from the second reader, on 1,500 samples decided in
+rational arithmetic).
 
 ## Part 6: windows that end, Weibull and Gumbel, exact failures
 
-**Status:** a written argument, not yet read by anyone else. It covers WeibullAFT,
+**Status:** a written argument. A second reader redid it, tested the program with code of their own, and
+found it right, but for one order of steps in the code, put right below. It covers WeibullAFT,
 WeibullPH and GumbelPH (`y` the log age, for Gumbel the age) with any covariates.
 Failures are known exactly, each in a window `(l, r]` that may be open at either end.
 Running units have no end (`r` infinite). A unit still running in a window that
@@ -1200,7 +1203,7 @@ So there are
 it whose window has no end, nothing is left, and there's a maximum. (`b = 0` needs a unit from
 new to run and to have `-`, so a facet.) With no window that ends, that's part 1's rule.
 
-**When the data decide.** Take a pattern's best `(b, c0)` and its ray `rho`. At `c0 + t
+**When the data decide.** Take a pattern's best `(b, c0)`, if that `c0` is finite, and its ray `rho`. At `c0 + t
 rho` a `-` unit adds to its limit
 
     exp(x'c0 + log b + t x'rho) [I(l, r)/2 - I(l, y)]      failed      (running: -I(l, y))
@@ -1294,6 +1297,12 @@ The median time was 0.01 to 1.3 seconds, the longest 30.
 The floor and the ceiling were at most 9e-6 apart (1e-7 unless 40,000 boxes ran out). A
 search far out came no higher than 2e-5 above the ceiling (it stops at `b` = 1e-5, not
 at 0), and no lower than 5e-6 below the floor.
+
+**A mix has to be looked for first** (from the second reader). `groups()` said "maximum, no way out" of two units that failed
+at the same age, which have a mix. The tests looked for a mix beforehand, so they couldn't show it. Now `groups()` decides that
+itself, by comparing the ages as they are given: with a `k` for each group there's a mix exactly if some group has no failure
+inside its window, or if in every group no unit is older than the youngest such failure. It agrees with the linear programme on
+all the samples here and in part 7.
 
 **Faults of the scripts found on the way.** The seeds that showed them were kept and run again, with
 fresh ones beside them. None gave a wrong verdict.

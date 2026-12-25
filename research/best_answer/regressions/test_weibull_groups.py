@@ -22,7 +22,9 @@ if __name__ == "__main__":
     seed, count, G, run = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]); rng = np.random.default_rng(seed); T = collections.Counter(); n = 0; bad = []; gap = -inf; short = -inf; sec = []
     while n < count:
         un = sample(rng, G, run); n += 1; d, y, l, r, _ = arrays(un); X = np.eye(G)[[u[4] for u in un]]; X[:, 0] = 1; i = np.arange(len(y)); j = np.flatnonzero(d & (y < r))
-        if cone(y[i], y[j], X[i], X[j], True)[0] > 0: T["a mix"] += 1; continue
+        b, _, hi, hj = cone(y[i], y[j], X[i], X[j], True); mix = b > 0 or not (hi.all() and hj.all())
+        if mix != ww.mixed(un) or mix and ww.groups(un, True)[:2] != ("none", "a mix"): bad.append(("mix", un))
+        if mix: T["a mix"] += 1; continue
         t = time.time()
         try: v, why, lo, hi, k = ww.groups(un, True)
         except ww.Open as e: T["open: "+str(e)] += 1; continue

@@ -197,9 +197,16 @@ class Group:
             m = (k0+k1)/2; todo += [(-min(o.H.cap(0., q, *x)[0], -c),)+x for x in ((k0, m), (m, k1))]
         return out
     def tail(o, p, q): return up(tilts(o.rows, p, q)[1]) if o.f else 0.                # ceiling of the value with no hazard
+def mixed(un):
+    """a mix, where every group has a kappa of its own: told by comparing the ages as given. Some group has no failure inside its window, or in every group no unit is older than
+    the youngest such failure"""
+    G = {}
+    for d, y, l, r, x in un: a = G.setdefault(x, ([], [])); a[0].append(y); a[1].extend([y] if d and (r is None or y < r) else [])
+    return any(not hi for lo, hi in G.values()) or all(max(lo) <= min(hi) for lo, hi in G.values())
 def groups(un, log, tol=None, most=6000):
-    """Every group with a kappa of its own (no covariate, or one factor), no mix. ('maximum' | 'none' | 'open', why, floor and ceiling of B, strips)
+    """Every group with a kappa of its own (no covariate, or one factor). ('maximum' | 'none' | 'open', why, floor and ceiling of B, strips)
     tol: how close the ceiling is to come; None: as close as the verdict needs, and no ceiling (None) where the verdict is 'none'"""
+    if mixed(un): return "none", "a mix", inf, inf, 0
     R, add = scaled(un, log); G = [Group([u[:4] for u in R if u[4] == v]) for v in sorted({u[4] for u in R})]; late = all(u[2] is not None for u in R); new = any(u[0] and u[2] is None for u in R); n = sum(u[0] for u in R); shift = float(add)
     if not late and not any(g.shut for g in G): return "maximum", "no way out", -inf, -inf, 0
     k = sum(g.dist() for g in G)

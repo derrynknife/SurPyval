@@ -2,7 +2,8 @@
 
 One page for whoever writes the test for regressions on data with windows (`tl`, `tr`).
 Arguments and checks are in `README.md`, by part. **Build only what a second person has
-read:** parts 1 to 5. Parts 6 and 7 return "it doesn't tell" until then, as everything does today.
+read:** parts 1 to 6. Part 7 returns "it doesn't tell" until then. Parts 3 and 6 need interval arithmetic, so they
+stay out of the package for another reason.
 
 ## What each answer means
 
@@ -33,13 +34,12 @@ stand for several units, or give each sum its weight.
 | **B.** as A, and units found failed or failed in a range; at least one exact | maximum, compare; none by a mix or, without covariates, by `convex` | the same | not covered | `ranges.verdict` | **yes** (part 2) |
 | **C.** no exact failure; late entry or none | any of the four | the same | not covered | `seen.verdict` | **yes** (part 4) |
 | **D.** windows that end; every unit an exact failure | as E | maximum or none, always | not covered | `windows.verdict` | **yes** (part 5) |
-| **E.** as D, and running units whose window has no end | no covariate, or one factor: maximum or none. One covariate: maximum, compare. More: not covered | not covered | not covered | `weibull_windows.groups`, `.limits` | no: **not yet** (part 6) |
+| **E.** as D, and running units whose window has no end | no covariate, or one factor: maximum or none. One covariate: maximum, compare. More: not covered | not covered | not covered | `weibull_windows.groups`, `.limits` | **yes** (part 6) |
 | **F.** windows that end, any rows, at least one exact failure | no covariate, or one factor: maximum or none. More: not covered | not covered | not covered | `range_windows.groups` | no: **not yet** (part 7) |
 | **G.** windows that end, no exact failure | not covered | not covered | not covered | – | – |
 
-*Two repairs of the numbers* came after that reading and are being read now: the last steps of the search for
-the best rate with the margin (`late._newton`, `unit()`), and the check of a mix after the programme
-(`ranges.cone`). A, B, C and D use the first.
+The numbers were repaired after that reading (the last steps of the search for the best rate, the margin, and the check of a mix after the
+programme), and those repairs have been read as well.
 
 ## A and B, step by step
 

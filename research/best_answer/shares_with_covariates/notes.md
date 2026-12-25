@@ -7,8 +7,9 @@ likelihood have a highest point, and when is a fit proven to be it?
 
 **Status.** A second reader has derived Lemmas 0 and 1 and section 1 again, with code of
 their own: no false claim, four additions (now in the text, marked *reader*). Sections 2 and 3: right, with two additions. Section 4: 4.1 and 4.3 were too wide as first written,
-and four ways out were missing; all corrected here (commit c4157e88 has the first form). Section 5
-has not been read.
+and four ways out were missing; all corrected here (commit c4157e88 has the first form). Section 5:
+5.1 confirmed, 5.2 and 5.3 right, the counts of 5.4 not checked. The package's code for sections 2 and
+3 has been read too: one bound was wrong (3.3) and is corrected.
 
 ## Setting
 
@@ -239,7 +240,9 @@ the first two at most `r_g log(r_g / N_g) - r_g`. With `q = lam w(Y_g)`,
 most `r_g log b - b sum (Y_g - y) + r_g log(1 + q) - n_g q`, whose top in `q >= 0` is
 `r_g log(r_g/n_g) - r_g + n_g`. So `L_g` is at most a constant, `+ r_g log b - b D_g`,
 `D_g = sum (Y_g - y)`: concave, and falling for large `b` if some set has two failure ages.
-The same holds with all units as one set (`Y` the last failure of all) and
+With one life for all units (*reader*: not with several, where each life has a `q` of its own and
+one that ended early has nothing to hold it down; the package had this wrong, with the shape 33.1
+given for a sample that is likelier at 33.2) the same holds with all units as one set (`Y` the last failure of all) and
 `sup over c of [sum_E n x's c - sum over those seen to Y of n exp(x's c)]` for the first two; and
 with an earlier failure's age as `Y`, a unit that failed later being bounded alone, by
 `log b - 1 - y`, and left out of those seen to `Y`.
@@ -249,7 +252,13 @@ shapes below it, and that where a range's ceiling is not below it the ceilings o
 (`p_g = 1`, or `lam_g = 0`: 3.1 and 3.2 hold for them too) are. Then the points at least as likely as
 the fit have shapes in a closed range, and are off the edges; at each shape they are a bounded set,
 as `L` is strictly concave in the rest and has a highest point there. So they are inside the model,
-closed and bounded, and `L` has a maximum among them.
+closed and bounded, and `L` has a maximum among them. (*Reader:* bounded over the whole range of
+shapes too. If such points ran off with their shapes going to some `b`, their directions would have a
+limit along which the concave `L` at `b` never falls, against its bounded top set.)
+
+**3.3c What is not exact.** `Q` is found by Newton's method; what the last step promises (at most
+1e-13) and 1e-14 of the value are added. That is an estimate of what is missing, not a bound; the slack
+allowed is a million times larger.
 
 **3.4 No maximum.** Lemma 1: at every `b` either `P(b)` is below the supremum, or some
 multiplier is above 0 and none below. The multipliers at `b`:
@@ -347,8 +356,8 @@ Ten units (`two_peaks_exact.py`, 50 digits: slopes below 1e-56, all curvatures b
 | lower | -5.543680 | 4.1203, 2.0602 | -0.0151 |
 
 `two_peaks.py` found two in 5 of 346 random samples of ten units, and in 6 of 204 with the
-covariate on the life too. So no coordinates make this likelihood concave, and no check at a fit
-can prove it.
+covariate on the life too. So no coordinates make this likelihood concave, and no proof by
+concavity alone can cover it. (A check that settles some data and not others is not ruled out.)
 
 **5.2 And it can be highest at an end.** With `c` running off the share becomes a step: 1 on one
 side of some value of `Z`, 0 on the other. All failures on the first side and running units on the
@@ -402,6 +411,10 @@ Seeds and counts were fixed before each run. `own.py` was written apart from the
 - The reader's own tests: every sample of one to four rows of ages 1 to 4, exact and running, one
   group: the rule of 2.3 matches a direct search wherever a rule applies and `m` is not 0 (948
   mixture and 780 promotion-time samples); 215 random samples for section 3.
+- `check_far.py`, 3.3, after the correction: 672 bounds (seeds 3 and 4), one to three lives, none
+  broken.
+- The reader on the package's code: 142 proofs and 101 refusals on random samples, none false; 310
+  public fits against their own search, none wrong.
 - `check_package.py`: what the package says against the search, 1,080 samples of 16 units (seeds 300
   and 301), five laws, three models, six kinds of data. The first run reported two contradictions, both
   from an underflow in `own.py` (`log(1 - exp(-H))` with `H` below the doubles; the exact value there is
