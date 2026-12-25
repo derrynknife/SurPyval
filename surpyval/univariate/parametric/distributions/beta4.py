@@ -665,7 +665,9 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         ``limit``, a limit of the family that none of its members is more
         likely than, named; and with the parameters next to it, where the
         search stopped more than ``_SHORT_BY`` below it."""
-        from surpyval.univariate.parametric.fitters.mle import _covariance
+        from surpyval.univariate.parametric.fitters.mle import (
+            fitted_covariance,
+        )
 
         member = limit.next_to(float(np.sum(model.surv_data.n)))
         value = neg_ll(member)
@@ -675,7 +677,7 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             info = model.fitting_info
             u = np.asarray(info["transform"](member), dtype=float)
             with np.errstate(all="ignore"):
-                covariance, hess_inv = _covariance(
+                covariance, hess_inv = fitted_covariance(
                     model, u, 4, (0.0, 0.0, 1.0), (False,) * 3, {}
                 )
             out.update(
