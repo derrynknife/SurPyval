@@ -495,7 +495,8 @@ frailties (150 items, 400 replicates) the robust 95% bounds covered the
 mean function 92% to 96% of the time, the model-based ones
 (``model.cox.cb(x, Z, on="Hf")``) 76% to 88%. For the models with a
 baseline per event number the sum runs over that event number's rows,
-and ``stratum`` selects it.
+and ``stratum`` selects it. ``param_cb`` bounds a coefficient, by its robust
+standard error or by resampling the items.
 
 .. rubric:: How much the items differ: a frailty
 

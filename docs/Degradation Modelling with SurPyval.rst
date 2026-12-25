@@ -688,6 +688,15 @@ positive ``measurement_var``: if every training unit's path fitted its
 measurements exactly there is no noise model to blend with, and
 ``predict_rul`` says so.
 
+.. note::
+
+    The population is taken as known here: its mean, its spread and the
+    measurement noise are the fit's estimates. With fewer than about twenty
+    units they are not known well, and the interval is too short. Use
+    ``DegradationAnalysis.fit_bayes``, which averages over them too, for the
+    linear, logarithmic and Lloyd-Lipow paths (see "Degradation paths: a small
+    fleet" in :doc:`Bayesian Fitting with SurPyval`).
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:
@@ -1063,6 +1072,14 @@ resamples whole units and reruns the whole pipeline:
 
     model.cb(np.array([500.0, 600.0]), on='sf', method='bootstrap',
              n_boot=100, random_state=0)
+
+``quantile_cb`` gives the bounds of the life's quantiles, such as the B10
+life, by the same two methods: the times at which the survival's two-stage
+bound is ``1 - p``.
+
+.. jupyter-execute::
+
+    print("B10 life:", model.qf(0.1).round(0), model.quantile_cb(0.1).round(0))
 
 Both methods take ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``), ``alpha_ci`` (the
 total tail probability: a two-sided band has ``alpha_ci / 2`` in each tail, so
@@ -2236,6 +2253,18 @@ offers the Wald bound alone.
     print(fitted.param_cb("alpha", method="lr").round(3))
     print(fitted.cb([10.0], on="sf", method="lr").round(3))
 
+``quantile_cb`` and ``mean_cb`` bound the life itself, the quantiles ``qf`` and
+the ``mean``, by the same four kinds. A Wiener process whose drift may be 0, at
+the level asked for, has an upper likelihood-ratio bound of ``inf``: the data
+do not rule out a unit that never comes to the threshold.
+
+.. jupyter-execute::
+
+    print("B10 life :", fitted.qf(0.1).round(2),
+          fitted.quantile_cb(0.1, method="lr").round(2))
+    print("mean life:", round(fitted.mean(), 2),
+          fitted.mean_cb(method="lr").round(2))
+
 Accelerated and step-stress tests
 ---------------------------------
 
@@ -2467,6 +2496,20 @@ probability depends alone, and map it through the distribution (Meeker
 and Escobar, 1998, sections 21.3 and 21.5): the Wald bound by the delta
 method from the inverse observed information, the likelihood-ratio bound
 as the extreme of :math:`z(t)` over the likelihood-ratio region.
+
+The same four kinds bound the life's quantiles (``quantile_cb``) and mean
+(``mean_cb``), and the location's intercept and slope
+(``param_cb("beta0")`` and ``"beta1"``). The scale (``param_cb("sigma")``)
+has the Wald and likelihood-ratio bounds alone: a resample repeats
+specimens, so its estimate of a spread is too low, and a 90% bootstrap
+interval would hold it 69% of the time with 20 specimens:
+
+.. jupyter-execute::
+
+    print("B10 life:", best.qf(0.1).round(1),
+          best.quantile_cb(0.1, method="lr").round(1))
+    print("slope   :", best.beta[1].round(4),
+          best.param_cb("beta1", method="lr").round(4))
 
 .. jupyter-execute::
     :hide-code:

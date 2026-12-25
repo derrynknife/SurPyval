@@ -102,6 +102,7 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.weights import as_weighted
 
 from .._covariate_link import CovariateLink
 from .._fit_skeleton import (
@@ -111,6 +112,7 @@ from .._fit_skeleton import (
     _gradient,
     assemble_regression_model,
     below_floats,
+    finished_answer,
     free_baseline,
     free_coefficients,
     free_parameters,
@@ -1202,6 +1204,10 @@ class AdditiveHazardsFitter(
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
                 )
+            if converged:
+                res, converged = finished_answer(
+                    true_neg_ll, res, n_obs, floor
+                )
             gap, settled, denied = None, False, False
             if not estimates_only_active():
                 proven = self._proven(
@@ -1320,7 +1326,7 @@ class AdditiveHazardsFitter(
             centring=centring,
         )
         model.maximum = maximum
-        model.maximum_gap = gap
+        model.maximum_gap = as_weighted(gap, data.n, data.w)
         model.held_at = at
         # The exact information for the model's covariance (#392).
         keep_information(

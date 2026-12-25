@@ -45,7 +45,6 @@ REFUSING = {
     "DiscreteTimeRegression": sp.DiscreteTimeRegression,
     "A degradation path model": degradation.LinearPath,
     "A degradation path model ": degradation.SplinePath,
-    "DegradationAnalysis": sp.DegradationAnalysis,
     "DestructiveDegradation": sp.DestructiveDegradation,
 }
 

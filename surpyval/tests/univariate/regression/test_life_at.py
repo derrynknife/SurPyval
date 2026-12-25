@@ -183,8 +183,11 @@ def test_bounds_mean_and_rmst_are_the_regressions(rossi):
     with pytest.raises(ValueError, match="rmst"):
         cox.at([1, 3]).mean()
     odds = sp.ProportionalOdds.fit(x, Z, c=rossi["censored"].values)
-    with pytest.raises(ValueError, match="param_cb"):
-        odds.at([1, 3]).cb(t)
+    # (bounds by resampling)
+    draws = {"n_boot": 100, "random_state": 1}
+    assert_allclose(
+        odds.at([1, 3]).cb(t, **draws), odds.cb(t, [1, 3], **draws)
+    )
 
 
 def test_stratified_cox_and_dataframe_rows(rossi):

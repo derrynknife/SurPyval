@@ -885,10 +885,10 @@ class Parametric(
         The most that the log-likelihood of any other parameter values can
         be above the fit's, where that is proven: at most 1e-6, which puts
         each estimate within 0.0014 standard errors of the best one, and 0
-        for an exact answer. For a fit with weights it is of the
-        log-likelihood with them scaled to add up to the number of units,
-        so that it does not depend on their scale (``log_likelihood`` has
-        them as given). ``None`` where there is no proof: for a family or
+        for an exact answer. For a fit with weights ``w`` it is of the
+        log-likelihood with the weights as given, as ``neg_ll()`` is, and
+        at most 1e-6 times their mean: the proof takes them scaled to a
+        mean of 1. ``None`` where there is no proof: for a family or
         data whose log-likelihood is not known to be concave or to have one
         peak at most, for data with no maximum, and for a fit by another
         method. "Proof of the maximum" in the user guide's chapter on

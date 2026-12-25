@@ -458,6 +458,22 @@ often than above it; ``bound_type="plain"`` was further short (85.0%).
 With few moves between two states, read the bounds as somewhat
 optimistic.
 
+The bounds on one transition's parameter are ``param_cb``, by its name in
+``parameter_names``: a Wald bound, the profile likelihood ratio, or a
+bootstrap of the subjects. Whether the hazard of leaving a state rises or
+falls with time, for instance, is whether a Weibull's ``beta`` is above or
+below 1:
+
+.. jupyter-execute::
+
+    for move in ("mgus -> pcm", "mgus -> death", "pcm -> death"):
+        print(move, weibull.param_cb(f"{move}: beta", method="lr").round(2))
+
+Where every move's time is known these are the bounds of the transition's
+own times. In a fit to moves in windows or to states seen at visits, where
+the transitions are fitted together, they are over the likelihood of all of
+them. A regression's coefficients have the same bounds.
+
 ``ParametricMultiStateRegression`` puts a parametric regression on each
 transition (``WeibullPH`` by default; any of the proportional-hazards,
 accelerated-failure-time and other parametric regressions, one for every
@@ -1382,6 +1398,30 @@ adaptive quadrature and, where no state can be passed unseen, against
 ``ParametricMultiState`` with the moves interval censored. Simulated
 visits recover the Weibull shapes, with bounds at their nominal
 coverage (``surpyval/tests/calibration/test_coverage_multistate_panel_parametric.py``).
+
+Few units, or a belief: a Bayesian fit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With few units, or a move seen only once or twice, the confidence bounds
+above are rough (a fit warns below 15 observed moves). Where something is
+known beforehand, ``ParametricPanelMultiState.fit_bayes`` (and the
+regression's) combines it with the visits and gives credible intervals:
+``occupancy_cri``, ``length_of_stay_cri`` and ``param_cri``. Each
+transition's distribution needs a prior on each of its parameters, one
+set for every transition or a set each:
+
+.. code-block:: python
+
+    import surpyval as sp
+
+    model = ParametricPanelMultiState.fit_bayes(
+        x, s, i, transitions=tm,
+        priors={"alpha": sp.prior.between(1, 50),
+                "beta": sp.prior.between(0.5, 4)})
+    model.occupancy_cri(2.0, "ill")
+
+See "States seen only at visits" in :doc:`Bayesian Fitting with SurPyval`,
+which says why the priors are needed and when a fit is refused.
 
 A way back on the reset clock
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

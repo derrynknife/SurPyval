@@ -819,3 +819,21 @@ def test_issue_1602_turnbull_estimator_is_checked_by_every_mpp_fit():
         sp.Weibull.fit(
             [1.0, 2.0, 3.0, 4.0], how="MPP", turnbull_estimator="nope"
         )
+
+
+@pytest.mark.parametrize("name", ["Gumbel", "GumbelLEV", "Normal", "Logistic"])
+def test_one_failure_time_is_fitted_in_any_unit(name):
+    """The start's scale was 1 where one failure time leaves the plot a
+    single point, whatever the unit: a Gumbel's search from there ended with
+    an infinite likelihood in units of 1e6."""
+    x = np.array([[2.0, 2.0], [5.0, 5.0], [2.0, 4.0]])
+    data = dict(c=[1, 1, 2], n=[1, 2, 2])
+    dist = getattr(surv, name)
+    model = dist.fit(x, **data)
+    assert model.maximum == "verified"
+    for place, unit in ((0.0, 1e6), (0.0, 1e-6), (1e12, 1e6)):
+        other = dist.fit(place + unit * x, **data)
+        assert other.maximum == "verified"
+        params = (other.params - [place, 0.0]) / unit
+        np.testing.assert_allclose(params, model.params, rtol=1e-5)
+        assert other.neg_ll() == pytest.approx(model.neg_ll(), abs=1e-6)

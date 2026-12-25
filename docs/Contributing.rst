@@ -211,6 +211,15 @@ through each property that applies to it:
   (``test_stopped_searches.py``): every scipy search of the fit is stopped
   after one step and says that it succeeded, and what the fit then says of
   itself has to pass the same check;
+- that every form of data is used or refused with the way out
+  (``test_data_forms.py``, principle 1): the fixture given each letter of
+  the data model and each censoring code it does not hold. A fit that has
+  no argument for a letter refuses it by itself, naming the models in the
+  table ``surpyval/utils/ways_out.py`` for its kind of model; a refusal
+  you write (a censoring code your likelihood has no term for) takes its
+  way out from the same table, ``who_takes("inspected", "regression")``.
+  Where the same model is the right answer the case goes in ``SAME``, and
+  where no model takes the data in ``NO_MODEL``, with the reason;
 - that no raw numpy, scipy or autograd warning escapes the package, and
   each deliberate warning appears once (``test_warnings.py``);
 - that every model spells the model-comparison values alike

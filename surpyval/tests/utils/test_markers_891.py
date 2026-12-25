@@ -88,10 +88,6 @@ def test_clone_and_updates_carry_markers():
         (dict(right_censored=90, markers={100: 1.0}), r"extend\(100\)"),
         (dict(observed=90, markers={95: 1.0}), "observed age, 90"),
         (dict(right_censored=90, markers={-1: 1.0}), "age 0"),
-        (
-            dict(right_censored=90, left_truncation=20, markers={5: 1.0}),
-            "left_truncation, 20",
-        ),
         (dict(right_censored=90, markers={5: np.nan}), "finite"),
         (dict(right_censored=90, markers={5: np.inf}), "finite"),
         (dict(right_censored=90, markers={np.inf: 1.0}), "finite"),

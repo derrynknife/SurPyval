@@ -37,8 +37,9 @@ def _solved(A, b):
     return [row[-1] for row in rows]
 
 
-def _exact(x, c, tl, Z, w):
-    """The event times estimated and the cumulative coefficients there."""
+def exact_fit(x, c, tl, Z, w):
+    """The event times estimated and the cumulative coefficients there, in
+    fractions."""
     x, tl = ([Fraction(float(v)) for v in each] for each in (x, tl))
     w = [Fraction(float(v)) for v in w]
     X = [[Fraction(1)] + [Fraction(float(v)) for v in row] for row in Z]
@@ -58,8 +59,15 @@ def _exact(x, c, tl, Z, w):
             break
         total = [a + b for a, b in zip(total, step)]
         times.append(float(t))
-        out.append([float(v) for v in total])
-    return times, np.reshape(out, (len(times), q))
+        out.append(total)
+    return times, out
+
+
+def _exact(x, c, tl, Z, w):
+    """:func:`exact_fit` in floats."""
+    times, out = exact_fit(x, c, tl, Z, w)
+    B = [[float(v) for v in row] for row in out]
+    return times, np.reshape(B, (len(times), np.shape(Z)[1] + 1))
 
 
 def _late_entries(seed):
