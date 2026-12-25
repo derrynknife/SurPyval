@@ -624,6 +624,23 @@ parameters in rows of their own, above the coefficients, and takes
     assert np.allclose(model.summary()['se(coef)'], se)
     assert np.allclose(model.summary()['p'], model.p_values)
 
+``model.param_cb(name)`` gives the bounds on one coefficient, at any level and
+one-sided or two-sided. Its default is the Wald interval of the table, which
+is symmetric about the estimate. With few failures, or a strong effect, the
+likelihood is not: ``method='lr'`` gives the values that the partial
+likelihood-ratio test does not reject, the other coefficients refitted at each
+(Cox 1972; Venzon and Moolgavkar 1988). It is also the one to use when a
+coefficient runs off to infinity (a group with no failure, say): the Wald
+interval is then undefined, while this one has a finite end on one side and is
+infinite on the other. ``method='bootstrap'`` and ``method='bca'`` resample the
+units and refit. ``np.exp`` of the bounds are those on the hazard ratio:
+
+.. jupyter-execute::
+
+    name = model.parameter_names[0]
+    print('Wald            :', model.param_cb(name).round(3))
+    print('likelihood ratio:', model.param_cb(name, method='lr').round(3))
+
 The table tests each covariate on its own. ``likelihood_ratio_test()`` asks whether the covariates,
 taken together, explain anything: twice the gain in log-likelihood over the model with no
 covariates, compared with a chi-squared distribution with one degree of freedom per coefficient
@@ -735,6 +752,19 @@ With 11 failures among 34 tires and four coefficients, the bounds are wide;
 the log bound's upper end reaches 1, the log-log bound's stays below it.
 ``plot_partial_effects(..., plot_bounds=True)`` draws these bounds around
 each curve.
+
+``model.quantile_cb(p, Z)`` turns them into bounds on a quantile of the life,
+``p=0.5`` for the median: the times at which the curve's bounds hold
+``1 - p`` (Brookmeyer and Crowley 1982), as R's
+``quantile(survfit(fit, newdata))``. Where the data end before the curve's
+upper bound has come down that far, the interval has no upper end, and it is
+``nan``:
+
+.. jupyter-execute::
+
+    p_q = [0.05, 0.1, 0.5]
+    print('quantiles:', model.qf(p_q, Z_mean).round(2))
+    print('95% bounds:', model.quantile_cb(p_q, Z_mean).round(2).tolist())
 
 Tied event times
 ~~~~~~~~~~~~~~~~
@@ -2833,9 +2863,8 @@ likelihood-ratio bounds).
     assert np.isclose(_t['p'].iloc[-1],
                       m_b.robust_p_values(cluster=batch)[-1])
 
-The other families quantify uncertainty their own way: Cox through the
-information matrix (``p_values``, and ``jac`` as shown earlier) and the robust
-sandwich; Lin-Ying through its sandwich ``standard_errors()``; Buckley-James by
+The other families quantify uncertainty their own way: Cox by ``param_cb``
+(Wald, the partial likelihood ratio, or a bootstrap) and the robust sandwich; Lin-Ying through its sandwich ``standard_errors()``; Buckley-James by
 ``param_cb`` (a bootstrap); and the frailty model (below) through ``standard_errors()``
 and ``param_cb`` (Wald, or the profile-likelihood interval with
 ``method='lr'``).

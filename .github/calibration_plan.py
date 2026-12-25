@@ -542,6 +542,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_cox_mixed_effects.py"),
             _c("test_coverage_interval_cox.py"),
+            _c("test_coverage_cox_coefficients.py"),
         ),
         workers="0",
     ),

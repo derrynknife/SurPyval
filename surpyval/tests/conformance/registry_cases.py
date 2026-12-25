@@ -5948,6 +5948,33 @@ def _competing_risks_bounds():
 
 _PARAM_CB = Bound("param_cb", kind="param")
 _BOOT = {"n_boot": 20, "random_state": 1}
+# The coefficients of a frailty regression, of the proportional odds and of
+# the Cox model: the Wald bound, the profile-likelihood interval (#617),
+# slow as the regression models' likelihood-ratio bounds are, and the
+# bootstrap (#1633): the cluster bootstrap of a frailty model, the case
+# bootstrap of the others. BCa is declared in registry_bound_methods.
+_COEFFICIENT_BOUNDS = (
+    _PARAM_CB,
+    Bound(
+        "param_cb",
+        kind="param",
+        kwargs={"method": "lr"},
+        label="param_cb[lr]",
+        wald=False,
+        nan_ok=True,
+        rtol=1e-3,
+        slow=True,
+    ),
+    Bound(
+        "param_cb",
+        kind="param",
+        kwargs={"method": "bootstrap", **_BOOT},
+        label="param_cb[bootstrap]",
+        wald=False,
+        nan_ok=True,
+        slow=True,
+    ),
+)
 # A censored quantile regression's case bootstrap: the calls with the same
 # n_boot and seed share one set of refits. (Its quantile is nan above the
 # last level the refit reaches.)
@@ -6952,7 +6979,22 @@ def _bounds(case):
                 label=f"cb[{bound_type}]",
             )
             for bound_type in ("log", "log-log", "plain")
-        ),
+        )
+        # The quantiles by inverting those (an end past the data is open:
+        # nan), and by the refits' own.
+        + (
+            Bound("quantile_cb", point="qf", wald=False, nan_ok=True),
+            Bound(
+                "quantile_cb",
+                point="qf",
+                kwargs={"method": "bootstrap", **_BOOT},
+                label="quantile_cb[bootstrap]",
+                wald=False,
+                nan_ok=True,
+                slow=True,
+            ),
+        )
+        + _COEFFICIENT_BOUNDS,
         # The robust (items as clusters) bounds on the scaled cumulative
         # baseline, on its log scale and plain.
         "RecurrentCoxModel": tuple(
@@ -7255,31 +7297,7 @@ def _bounds(case):
             ),
         )
     if cls in ("FrailtyModel", "ProportionalOddsModel"):
-        # The profile-likelihood interval (#617), slow as the regression
-        # models' likelihood-ratio bounds are.
-        lr = Bound(
-            "param_cb",
-            kind="param",
-            kwargs={"method": "lr"},
-            label="param_cb[lr]",
-            wald=False,
-            nan_ok=True,
-            rtol=1e-3,
-            slow=True,
-        )
-        # The bootstrap (#1633): the cluster bootstrap of a frailty model,
-        # the case bootstrap of the proportional odds; BCa is declared in
-        # registry_bound_methods.
-        boot = Bound(
-            "param_cb",
-            kind="param",
-            kwargs={"method": "bootstrap", **_BOOT},
-            label="param_cb[bootstrap]",
-            wald=False,
-            nan_ok=True,
-            slow=True,
-        )
-        return (_PARAM_CB, lr, boot)
+        return _COEFFICIENT_BOUNDS
     if cls in ("CoxFrailtyModel", "CoxMixedEffectsModel"):
         return _cox_frailty_bounds(cls)
     if cls == "BuckleyJamesModel":

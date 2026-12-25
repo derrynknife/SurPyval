@@ -19,6 +19,7 @@ from surpyval._bootstrap import (
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
+from surpyval.utils.quantile_bounds import quantiles_of_bounds
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
@@ -2048,25 +2049,9 @@ class NonParametric(
             dist=dist,
             method=method,
         )
-        lower_sf, upper_sf = bounds[:, 0], bounds[:, 1]
-
-        out = np.empty((p.size, 2))
-        for i, p_i in enumerate(p):
-            if outside[i] or np.isnan(p_i):
-                out[i] = np.nan
-                continue
-            level = 1.0 - p_i
-            # Times enter the interval when the lower survival bound
-            # falls to the level, and leave it once the upper survival
-            # bound falls below the level.
-            in_lower = lower_sf <= level
-            in_upper = upper_sf < level
-            out[i, 0] = (
-                self.x[np.argmax(in_lower)] if in_lower.any() else np.nan
-            )
-            out[i, 1] = (
-                self.x[np.argmax(in_upper)] if in_upper.any() else np.nan
-            )
+        out = quantiles_of_bounds(
+            self.x, bounds[:, 0], bounds[:, 1], np.where(outside, np.nan, p)
+        )
         if bound == "two-sided":
             return out
         return out[:, 0] if bound == "lower" else out[:, 1]

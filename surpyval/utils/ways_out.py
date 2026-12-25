@@ -43,13 +43,13 @@ class MissingBound(ValueError, AttributeError):
     --------
     >>> import surpyval as sp
     >>> model = sp.CoxPH.fit([1, 2, 3, 4, 5], [[0], [1], [0], [1], [0]])
-    >>> hasattr(model, "param_cb")
+    >>> hasattr(model, "mean_cb")
     False
     >>> try:
-    ...     model.param_cb("coef_0")
+    ...     model.mean_cb(0)
     ... except ValueError as error:
     ...     print(error)  # doctest: +ELLIPSIS
-    SemiParametricRegressionModel.param_cb is not available: ...
+    SemiParametricRegressionModel.mean_cb is not available: ...
     """
 
 
@@ -196,7 +196,7 @@ _FOREST: dict[str, Entry] = {
     "cb": (_TREES, "CoxPH.fit(x, Z).cb(x, Z), a model that has one"),
     "quantile_cb": (
         _TREES,
-        f"CoxPH.fit(x, Z).cb(x, Z) over a range of x: {_CROSS}",
+        "CoxPH.fit(x, Z).quantile_cb(p, Z), a model that has one",
     ),
     "mean_cb": (
         _TREES,
@@ -263,11 +263,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         "mean_cb": (_NO_MEAN, "cb(x) for the net survival"),
     },
     # -- regressions ------------------------------------------------------
-    "SemiParametricRegressionModel": {
-        "param_cb": _COEFFICIENTS,
-        "quantile_cb": _quantile("x, Z"),
-        **_curves("WeibullPH", "mean_cb", "cs_cb"),
-    },
+    "SemiParametricRegressionModel": _curves("WeibullPH", "mean_cb", "cs_cb"),
     "IntervalCoxPHModel": {
         "quantile_cb": _quantile("x, Z"),
         **_curves("WeibullPH", "mean_cb", "cs_cb"),

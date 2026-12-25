@@ -80,6 +80,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "SemiParametricRegressionModel": {
         "cb": ("bootstrap",),
+        "param_cb": ("bca",),
     },
     "RoystonParmarModel": {
         "cb": ("bca",),
