@@ -390,25 +390,32 @@ def mean_life_band(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    Z: Any = None,
 ) -> npt.NDArray:
-    """``mean_cb_at_usage``: the mean combined life over ``1 + k rate``, by
-    each method (:mod:`surpyval._function_bounds`); an infinite mean is an
-    ordinary point of its scale but for the Wald bound's."""
+    """``mean_cb_at_usage``: the mean combined life over ``1 + k rate`` and
+    the covariates' pace, by each method (:mod:`surpyval._function_bounds`);
+    an infinite mean is an ordinary point of its scale but for the Wald
+    bound's."""
     dist = model.dist
+    last, z = model._k_at, model._rows(Z, rate.size)
 
     def mean(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
-        return float(dist.mean(*phi[:-1])) / (1.0 + phi[-1] * rate[at])
+        # (a coefficient that a refit can't tell is nan, and so is a mean
+        # that needs it)
+        used = np.where(z[at] != 0, z[at] * phi[last + 1 :], 0.0)
+        pace = (1.0 + phi[last] * rate[at]) * np.exp(np.sum(used, axis=1))
+        return float(dist.mean(*phi[:last])) / pace
 
     def past(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
-        if phi[-1] == np.inf:  # (a mean of 0: a refit whose k ran off)
+        if phi[last] == np.inf:  # (a mean of 0: a refit whose k ran off)
             return np.zeros(at.size)
-        far = past_a_mean(lambda t: dist.Hf(t, *phi[:-1]))
+        far = past_a_mean(lambda t: dist.Hf(t, *phi[:last]))
         return np.full(at.size, far)
 
     return function_bounds(
         Source(
-            np.asarray(model.params, dtype=float),
-            model.covariance,
+            model._estimated(),
+            model._estimated_covariance,
             lambda: region(model),
             over_refits(lambda: refit_bounds(model), _params),
         ),

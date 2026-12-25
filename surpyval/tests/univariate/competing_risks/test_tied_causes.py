@@ -23,6 +23,7 @@ import pytest
 from surpyval import (
     ExactEventTime,
     Geometric,
+    KaplanMeier,
     LogNormal,
     Poisson,
     Weibull,
@@ -309,3 +310,27 @@ def test_with_no_shared_instant_nothing_changes(causes):
     np.testing.assert_array_equal(
         model.Hf(t), sum(model.models[k].Hf(t) for k in model.causes)
     )
+
+
+def test_past_the_most_counts_looked_at_it_warns(monkeypatch):
+    from surpyval.univariate.competing_risks import _ties
+
+    monkeypatch.setattr(_ties, "_MOST_COUNTS", 64)
+    model = geometrics(0.002, 0.001)
+    with pytest.warns(RuntimeWarning, match="share more than 64 counts"):
+        survival = model.sf(np.array([10.0, 500.0]))
+    # the hazards add up to the last count looked at, and not past it
+    last = model._ties()[1].at[-1]
+    assert 64 <= last < 500
+    np.testing.assert_allclose(survival[0], 0.997**10, rtol=1e-12)
+    np.testing.assert_allclose(
+        survival[1],
+        0.997**last * (0.998 * 0.999) ** (500 - last),
+        rtol=1e-12,
+    )
+
+
+def test_non_parametric_causes_are_refused_with_what_to_use():
+    km = KaplanMeier.fit([1, 2, 3, 5, 8])
+    with pytest.raises(ValueError, match=r"CompetingRisks.fit\(x, e\)"):
+        model_of(a=km, b=Weibull.from_params([5, 2]))

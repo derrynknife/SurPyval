@@ -101,3 +101,44 @@ def test_shapes_and_the_life_at_one_usage(weibull):
         weibull.mean_cb()
     with pytest.raises(ValueError, match="rate"):
         weibull.mean_cb_at_usage(-0.1)
+
+
+def test_a_model_with_covariates_bounds_the_mean_of_the_units_asked_for():
+    # The covariates' coefficients were read as the distribution's
+    # parameters
+    x, rate, c = _data()
+    rng = np.random.default_rng([1602, 36])
+    Z = np.column_stack([rng.normal(size=80), rng.integers(0, 2, 80)])
+    x = x / np.exp(Z @ [0.4, -0.3])
+    model = sp.WeibullEquivalence.fit(x, rate * x, c=c, Z=Z)
+    unit = np.array([0.5, 1.0])
+
+    def log_mean(phi):
+        return np.log(_mean(phi[:3])) - unit @ phi[3:]
+
+    def neg_ll(phi):
+        alpha, beta, k = phi[:3]
+        pace = (1 + k * rate) * np.exp(Z @ phi[3:])
+        z = x * pace / alpha
+        log_h = np.log(beta / alpha * pace) + (beta - 1) * np.log(z)
+        return np.sum(z**beta) - np.sum(log_h[c == 0])
+
+    at = np.asarray(model.params)
+    slope = [
+        (log_mean(at + step) - log_mean(at - step)) / (2 * step.sum())
+        for step in np.diag(1e-6 * np.abs(at))
+    ]
+    se = np.sqrt(slope @ model.covariance() @ slope)
+    want = np.exp(log_mean(at) + norm.ppf(0.95) * se * np.array([-1, 1]))
+    got = model.mean_cb_at_usage(0.1, alpha_ci=0.1, Z=unit)
+    np.testing.assert_allclose(got, want, rtol=1e-6)
+    np.testing.assert_allclose(
+        model.at_usage(0.1, Z=unit).mean_cb(alpha_ci=0.1), got, rtol=1e-12
+    )
+    got = model.mean_cb_at_usage(0.1, alpha_ci=0.1, method="lr", Z=unit)
+    bounds = [(0, None)] * 3 + [(None, None)] * 2
+    for end, side in zip(got, (-1, 1)):
+        far = furthest(neg_ll, at, bounds, log_mean, chi2.ppf(0.9, 1), side)
+        assert end == pytest.approx(np.exp(far), rel=1e-4)
+    with pytest.raises(ValueError, match="give Z"):
+        model.mean_cb_at_usage(0.1)

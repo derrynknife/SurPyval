@@ -229,10 +229,11 @@ def _shared_counts(causes: list[Cause], group: list[int]) -> npt.NDArray:
     return np.concatenate(found)
 
 
-def find_ties(causes: list[Cause]) -> Ties | None:
+def find_ties(causes: list[Cause], warn: bool = True) -> Ties | None:
     """The :class:`Ties` of the causes, or ``None`` where no instant has
     mass from two of them. Warns where the hazards at one add to more than
-    1 and more than 1% of units get that far."""
+    1 and more than 1% of units get that far (unless ``warn`` is
+    false)."""
     if sum(c.atomic for c in causes) < 2:
         return None
     groups: dict[float, list[int]] = {}
@@ -263,7 +264,7 @@ def find_ties(causes: list[Cause]) -> Ties | None:
         np.column_stack([p[1] for p in parts])[shared],
         np.column_stack([p[2] for p in parts])[shared],
     )
-    if ties.over.any():
+    if warn and ties.over.any():
         i = int(np.argmax(ties.over))
         reach = float(ties.survival_before[i])
         if reach > 0.01:

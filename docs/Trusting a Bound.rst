@@ -54,8 +54,8 @@ The kinds of bound
      - With few failures, skewed estimates, or a tail. It takes longer, and
        needs the data the model was fitted to.
    * - ``"bootstrap"``, ``"bca"``
-     - The model refitted to the units redrawn at random, a few hundred
-       times, and the spread of the answers.
+     - The model refitted to the units redrawn at random, 1,000 times
+       unless you ask for another number, and the spread of the answers.
      - Where there is no likelihood-ratio bound, or as a second opinion. With
        about 30 units it runs a few points under its level; ``"bca"`` is the
        better of the two there. Above 95%, ask for more refits (``n_boot=``):
@@ -397,6 +397,11 @@ These are the shortfalls known today, and the exceptions to what is said under
 **The number can be short, or meaningless.** Each of these gives a warning when
 it can matter, unless its entry says otherwise:
 
+- *A mixture at a lower peak* (``MixtureModel``). Its likelihood has several
+  peaks, and the bounds are those of the one that the fit is at, with no
+  warning where another fits the lives much better. They can be far too wide
+  then. ``model.plot()`` shows it: the line runs past a bend or a step of the
+  points. It is less common with more lives, and not unknown with 200.
 - *Truncated data* (``tl=``, ``tr=``). The data can also allow a simpler model
   that the family only tends to (a Pareto for a ``Weibull``, say), and the
   values it adds can lie far from the estimate, or in a second piece of the

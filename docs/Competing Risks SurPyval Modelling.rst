@@ -46,9 +46,8 @@ SurPyval's competing-risks tools, and the question each one answers:
 
 The classes live in ``surpyval.univariate.competing_risks``; ``gray_test`` is
 also available at the top level as ``surpyval.gray_test``. All of them accept
-right-censored data; ``CompetingRisks``, ``ParametricCompetingRisks`` and
-``gray_test`` also take failures found at inspections (left- and
-interval-censored rows). For repeated events with several failure modes see
+right-censored data; some also take failures found at inspections (left- and
+interval-censored rows, below). For repeated events with several failure modes see
 the cause-specific MCF and NHPP models in
 :doc:`Recurrent Event Modelling with SurPyval`.
 
@@ -78,8 +77,7 @@ Every competing-risks fit takes the same core arrays:
   strings, ...). A censored row has no cause: use ``None`` (or ``NaN``, or a
   blank cell in a DataFrame);
 - ``c`` -- optional censoring flags, ``0`` observed and ``1`` right-censored
-  (and, for ``ParametricCompetingRisks`` and
-  ``ParametricCompetingRisksRegression``, ``-1`` left- and ``2``
+  (and, for the models named below, ``-1`` left- and ``2``
   interval-censored).
   When ``c`` is omitted it is derived from ``e``: a missing cause means
   censored. If you do pass ``c``, every row with ``c == 1`` must have a missing
@@ -100,7 +98,7 @@ inspections`_),
 ``CompetingRisks`` (`The non-parametric estimate for inspection data`_),
 ``gray_test`` and the cause-specific ``CoxPH``; the other regressions
 (``FineGray``, ``CompetingRisksProportionalHazards``,
-``ParametricCompetingRisksRegression``) and ``pseudo_cif`` refuse them,
+``CompetingRisksFrailty``) and ``pseudo_cif`` refuse them,
 saying which of those to use.
 
 lifelines, scikit-survival and R's ``cmprsk`` code the causes as one
@@ -898,7 +896,8 @@ In a simulation of failures found at inspections every 2 time units (n =
 ``surpyval/tests/calibration/test_coverage_competing_risks_interval.py``)
 the 95% likelihood-ratio bounds on each cause's net survival covered 92.5%
 to 96% at three times. Only ``how="MLE"`` and continuous distributions
-are supported, and a row in a window needs its cause. ``diagnose()`` does
+are supported. A failure in a window whose cause was not recorded (``e`` of
+``None``) counts as one of any cause. ``diagnose()`` does
 not yet check such a fit (its checks need each failure's exact time) and
 says so; compare distributions by their ``aic()``, and the all-cause
 survival ``sf`` with ``surpyval.Turnbull.fit`` of the same windows. Saved
@@ -1875,10 +1874,8 @@ The causes are sorted, so the row order of ``betas`` is reproducible.
 (relative to a unit at the covariate means, ``center``, for a fit with
 ``center=True``, which keeps the baselines there), the cause given by its
 label as for ``cif``; and ``results`` holds each cause's optimiser result.
-The model also has ``phi``, kept for backward compatibility, and ``beta``,
-deprecated: ``beta`` is the *sum* of the rows of ``betas``, which is not a
-quantity of the model, and no prediction uses it. Read the coefficients from
-``betas``, or from ``params`` (flattened cause by cause).
+The model also has ``phi``, kept for backward compatibility. Read the
+coefficients from ``betas``, or from ``params`` (flattened cause by cause).
 
 .. jupyter-execute::
 
