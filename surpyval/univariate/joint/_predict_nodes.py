@@ -118,8 +118,10 @@ LAPLACE_STEEP = 0.3
 DROP = 34.0
 #: ... and by this many standard deviations of a normal.
 FAR = 8.4
-#: A log hazard that is as good as infinite.
-HUGE = 1e6
+#: The log hazard of a point where it is not a number. (Not less: that of a
+#: path that curves up is over 1e6 at a thousand ``alpha``, and a search
+#: for the cut that starts where it has been cut short finds no slope.)
+HUGE = 1e100
 #: The relative change of an integral, from a rule of half the points,
 #: from which it has settled, and from which it is said to be rough.
 SETTLED = 4e-4
