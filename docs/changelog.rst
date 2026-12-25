@@ -998,6 +998,22 @@ v0.36 (unreleased)
 - ``cure_probability``, ``cure_cri``, ``doa_probability`` and ``doa_cri`` of a Bayesian
   cure or zero-inflated regression are computed for all draws at once: 0.15 ms where one
   took 0.1 s.
+- ``CoxPH.fit_case_cohort`` models have pointwise Wald bounds on ``sf``, ``ff`` and ``Hf``
+  (``cb``), which allow for the sampling of the subcohort, for every method. Both kinds of
+  sampled-cohort model save and load (``to_dict``, ``to_json``). A Prentice fit whose
+  variance step did not converge reports ``maximum == "unverified"``.
+- ``CoxPH.fit_nested_case_control(..., x=, at_risk=)``: given each set's event time and the
+  cohort's number at risk then, the model has a baseline hazard, the curves and their
+  bounds.
+- ``groups=`` on the penalised fits of ``CoxPH``, the parametric proportional-hazards,
+  accelerated-failure-time and proportional-odds models and the Royston-Parmar
+  regressions, and in ``penalty_path``: the group lasso (Yuan and Lin 2006). The columns of
+  one categorical covariate are kept or dropped together, whichever level is the reference.
+- ``stability_selection(assumption="r-concave")``: Shah and Samworth's tighter bound.
+  ``sure_screening(iterate=True)``: iterated sure independence screening.
+  ``gonen_heller_concordance(ties="exclude")``: the concordance over the pairs with
+  different scores.
+- ``sensitivity_fit``: the documentation says why no parametric bootstrap is offered.
 
 v0.35 (24 December 2026)
 ------------------------

@@ -20,9 +20,9 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 1635
-     - 499
-     - 64
+     - 1641
+     - 501
+     - 68
      - 1072
    * - Likelihood ratio
      - 1451
@@ -60,9 +60,9 @@ Totals
      - 0
      - 4
    * - **All**
-     - 6644
-     - 1006
-     - 107
+     - 6650
+     - 1008
+     - 111
      - 5531
 
 .. list-table::
@@ -89,9 +89,9 @@ Totals
      - 17
      - 78
    * - semi-parametric
-     - 96
-     - 15
-     - 10
+     - 102
+     - 17
+     - 14
      - 71
    * - recurrent
      - 806
@@ -124,9 +124,9 @@ Totals
      - 0
      - 139
    * - **All**
-     - 6644
-     - 1006
-     - 107
+     - 6650
+     - 1008
+     - 111
      - 5531
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
@@ -506,6 +506,12 @@ Semi-parametric
      -
      - 0 of 1
      -
+   * - ``CaseCohortModel`` (1)
+     - ``cb``: Hf, ff, sf
+     - 1 of 1
+     -
+     -
+     -
    * - ``CoxAalenModel`` (1)
      - ``cb``: Hf, ff, sf
      - 1 of 1
@@ -565,6 +571,12 @@ Semi-parametric
      - 1 of 1
      -
      - 0 of 1
+     -
+   * - ``NestedCaseControlModel`` (1)
+     - ``cb``: Hf, ff, sf
+     - 1 of 1
+     -
+     -
      -
    * - ``ProportionalOddsModel`` (1)
      - ``param_cb``
@@ -1519,6 +1531,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_coverage_cox_npmle``
    - CoxPH[interval, causes]: ``param_cb`` (wald); with delayed entry
+
+``test_coverage_cox_sampled``
+   - CoxPH[case-cohort]: ``cb:sf`` (wald)
+   - CoxPH[nested case-control]: ``cb:sf`` (wald)
 
 ``test_coverage_cured_share``
    - PromotionTime(Weibull): ``param_cb`` (wald); everyone followed past every life; with a short follow-up it falls short, a known failure

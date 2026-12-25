@@ -2464,6 +2464,22 @@
     "wald": "cb:sf"
    }
   },
+  "CoxPH[case-cohort]": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
+  "CoxPH[nested case-control]": {
+   "cb:ff": {
+    "wald": "cb:sf"
+   },
+   "cb:Hf": {
+    "wald": "cb:sf"
+   }
+  },
   "AalenAdditive": {
    "cb:ff": {
     "wald": "cb:sf"

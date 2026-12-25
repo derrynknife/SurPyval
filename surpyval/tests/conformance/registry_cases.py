@@ -5161,6 +5161,11 @@ NO_DF_PATH: dict[str, str] = {
     "NeverOccurs": "a fixed model, not fitted",
     "InstantlyOccurs": "a fixed model, not fitted",
     "InducedFailureDistribution": "derived from a fitted degradation model",
+    # (the subcohort, and the matched sets, are given as arrays)
+    "CoxPH[case-cohort]": "fit_case_cohort takes arrays (and Z a DataFrame)",
+    "CoxPH[nested case-control]": (
+        "fit_nested_case_control takes arrays (and Z a DataFrame)"
+    ),
 }
 
 
@@ -6957,14 +6962,21 @@ def _bounds(case):
         )
         + (Bound("param_cb", kind="coef"),),
         # The Cox model's predicted curves: R's survfit conf.types
-        "SemiParametricRegressionModel": tuple(
-            Bound(
-                "cb",
-                on=_ON_SURVIVAL,
-                kwargs={"bound_type": bound_type},
-                label=f"cb[{bound_type}]",
-            )
-            for bound_type in ("log", "log-log", "plain")
+        **dict.fromkeys(
+            (
+                "SemiParametricRegressionModel",
+                "CaseCohortModel",
+                "NestedCaseControlModel",
+            ),
+            tuple(
+                Bound(
+                    "cb",
+                    on=_ON_SURVIVAL,
+                    kwargs={"bound_type": bound_type},
+                    label=f"cb[{bound_type}]",
+                )
+                for bound_type in ("log", "log-log", "plain")
+            ),
         ),
         # The robust (items as clusters) bounds on the scaled cumulative
         # baseline, on its log scale and plain.
@@ -7852,6 +7864,8 @@ def _no_event_level(d):
     Z = np.array(d["Z"], dtype=float)
     if "e" in d:
         Z[:, 0] = [e is None for e in d["e"]]
+    elif "case" in d:
+        Z[:, 0] = np.asarray(d["case"]) == 0
     else:
         Z[:, 0] = np.asarray(d["c"]) == 1
     out["Z"] = Z
@@ -7908,6 +7922,8 @@ def _starve(case):
         return lambda d: fit(_no_event_level(d))
     if cls in (
         "SemiParametricRegressionModel",
+        "CaseCohortModel",
+        "NestedCaseControlModel",
         "FineGrayModel",
         "ProportionalOddsModel",
         "IntervalCoxPHModel",

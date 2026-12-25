@@ -1309,6 +1309,8 @@ FAMILY = {
     "QuantileRegressionModel": "semi-parametric",
     "RankAFTModel": "semi-parametric",
     "SemiParametricRegressionModel": "semi-parametric",
+    "CaseCohortModel": "semi-parametric",
+    "NestedCaseControlModel": "semi-parametric",
     "CauseSpecificAndersenGill": "recurrent",
     "CauseSpecificMCF": "recurrent",
     "CauseSpecificNHPP": "recurrent",

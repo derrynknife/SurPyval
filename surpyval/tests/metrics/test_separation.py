@@ -223,6 +223,88 @@ def test_gonen_heller_refusals(lung):
         gonen_heller_concordance(strat)
 
 
+def _grid_score(seed=5, n=60):
+    rng = np.random.default_rng(seed)
+    Z = np.column_stack([rng.integers(0, 3, n), rng.integers(0, 2, n)])
+    return (
+        Z.astype(float),
+        np.array([0.6, -0.8]),
+        np.array([[0.03, 0.01], [0.01, 0.05]]),
+    )
+
+
+def test_gonen_heller_without_tied_pairs_is_the_mean_over_the_others():
+    Z, beta, cov = _grid_score()
+    res = gonen_heller_concordance(Z=Z, beta=beta, cov=cov, ties="exclude")
+    eta, n = Z @ beta, len(Z)
+
+    def ratio(b, w):
+        """K, subject ``i`` counted ``w[i]`` times."""
+        top = bottom = 0.0
+        for i in range(n):
+            for j in range(i + 1, n):
+                if tuple(Z[i]) != tuple(Z[j]):
+                    gap = abs((Z[i] - Z[j]) @ b)
+                    top += w[i] * w[j] / (1 + np.exp(-gap))
+                    bottom += w[i] * w[j]
+        return top / bottom, bottom
+
+    one = np.ones(n)
+    K, pairs = ratio(beta, one)
+    assert np.unique(np.round(eta, 9)).size == 6  # (rows differ, so scores)
+    assert res == pytest.approx(K, rel=1e-13)
+    assert res.untied_pairs == pairs < n * (n - 1) / 2
+    # Its variance: the slope in each subject's weight and in each
+    # coefficient, by numerical derivatives
+    h = 1e-5
+    psi = [
+        (ratio(beta, one + h * e)[0] - ratio(beta, one - h * e)[0]) / (2 * h)
+        for e in np.eye(n)
+    ]
+    g = np.array(
+        [
+            (ratio(beta + h * e, one)[0] - ratio(beta - h * e, one)[0])
+            / (2 * h)
+            for e in np.eye(2)
+        ]
+    )
+    var = np.sum(np.square(psi)) + g @ cov @ g
+    assert res.se == pytest.approx(np.sqrt(var), rel=1e-6)
+    # Leaving out the pairs at 1/2 can only raise it
+    assert res > gonen_heller_concordance(Z=Z, beta=beta, cov=cov)
+    assert "tied ones left out" in res.summary()
+    assert res.to_dict()["untied_pairs"] == pairs
+    assert res.to_dict()["smoothed"] is None
+
+
+def test_gonen_heller_with_no_tied_pair_is_the_same_either_way():
+    rng = np.random.default_rng(3)
+    Z, beta, cov = rng.normal(size=(400, 2)), [0.5, -0.3], np.eye(2) * 0.01
+    a = gonen_heller_concordance(Z=Z, beta=beta, cov=cov)
+    b = gonen_heller_concordance(Z=Z, beta=beta, cov=cov, ties="exclude")
+    assert (a, a.se, a.ci) == (b, b.se, b.ci) and b.untied_pairs is None
+    # and the two standard errors, worked out differently, nearly agree
+    K, se, _ = separation._untied(Z @ beta, Z, np.array(beta), cov)
+    assert K == pytest.approx(a, rel=1e-12)
+    assert se == pytest.approx(a.se, rel=0.03)
+
+
+def test_gonen_heller_ties_equal_rows_whatever_the_rounding():
+    Z, beta, cov = _grid_score()
+    # A constant column of 1e6 adds rounding error and changes nothing
+    wide = np.column_stack([Z, np.full(len(Z), 1e6 / 3)])
+    V = np.zeros((3, 3))
+    V[:2, :2] = cov
+    a = gonen_heller_concordance(Z=Z, beta=beta, cov=cov, ties="exclude")
+    b = gonen_heller_concordance(
+        Z=wide, beta=[*beta, 0.7], cov=V, ties="exclude"
+    )
+    assert b.untied_pairs == a.untied_pairs
+    assert b == pytest.approx(a, rel=1e-8)
+    with pytest.raises(ValueError, match="ties"):
+        gonen_heller_concordance(Z=Z, beta=beta, cov=cov, ties="drop")
+
+
 def test_royston_d_matches_r(lung):
     _, x, c, Z = lung
     res = royston_d(x, c, Z @ R_COEF)
