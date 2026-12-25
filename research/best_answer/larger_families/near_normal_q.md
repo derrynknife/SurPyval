@@ -138,25 +138,42 @@ verifies 42 of them, and this prototype verifies all 45. In none is the
 profile, from a search in 600 points and a bounded line search on each
 branch, above the fit plus the gap claimed. The closest was 1.3e-9 below it.
 
-## Not done
+## In the package (claude/build-generalized-gamma-near-normal)
 
-1. **Rounding in the Q-cells.** `beta_region_capped` carries the package's
-   allowances. The Q-cells do not yet:
-   - `sum w lam = 0` holds only to rounding. The supremum over the location
-     is then infinite, unless one row keeps its own term. That is, set
-     `lam_j = -s / w_j`, with `s` the others' sum, which is known as an
-     interval, and take the worst case over that interval. The bound stays
-     in doubles.
-   - The sums `sum w lam^j g^(r)` need their rounding bounded, as
-     `_fit_value` does.
-   - `c(Q)` by its series below 0.1 and by `h` above.
-2. **The cost at 100,000 rows.** Each Q-cell makes a few passes over the
-   rows, at 25 to 50 ms a cell. Near the Normal, `lam` is a power series in
-   `v` (`-expm1(beta v - D)/Q`), and so is `g(lam Q)`. The sums are then
-   dot products with the ages' power moments: tens of numbers a cell, not
-   every row, as the package now does for `D` (`_power_moments`). That would
-   bring 100,000 rows near the package's 0.6 s. It needs the remainders of
-   the composed series bounded.
-3. **Censored rows.** The same bound holds with running units, whose
+The package version keeps this split, with three changes:
+
+- `Q0 = 0.1` (the held shape `k <= 100`). That keeps almost every Q-cell
+  where `beta max|y| <= 1`.
+- The sums are in closed form. With the profile's multipliers at `beta`,
+  `z_i = lam_i Q = -expm1(beta v_i - D)`, so:
+  - `sum w psi(z) = W (beta D' - D)`;
+  - `-T = W D' / |Q|`;
+  - `d'(Q_m) = W c'(Q_m) + W (2 D - beta D') / Q_m^3`;
+  - `sum w z^2 = W expm1(D(2 beta) - 2 D(beta))`.
+
+  So a Q-cell needs only `D`, `D'` and `D(2 beta)`. These come from the
+  ages' power moments, with no pass over the rows. The curvature is bounded
+  with `g''(x+) max z^2 sum w z^2 / Q^4`.
+- Rounding:
+  - `D` is held to `_D_ROUND`.
+  - The centred `D'` is taken from the moments as
+    `(R1 - M1 S)/(1 + S)`, so the ages' weighted mean `M1` enters only
+    times `S`. It is held to a few eps of the moments of `|v|`. Its error
+    over `Q`, when taken as the tilted mean less the weighted mean, was the
+    whole tolerance at 100,000 rows.
+  - The location's feasibility needs no repair: these multipliers sum to 0
+    exactly for the exact `D`, and the closed forms are evaluated at the
+    ends of `D`'s and `D'`'s intervals.
+
+The ceiling alone takes 14 to 16 ms at 100 rows, 40 to 62 ms at 10,000
+and 0.32 to 0.42 s at 100,000. Every sample of the table verifies. In 80
+random fits none was above its gap.
+
+## Still open
+
+1. **Censored rows.** The same bound holds with running units, whose
    conjugate is the one-dimensional `s*` of `dual_bound.md`, here in `Q`.
    It has no closed form.
+2. **The curvature bound** `max z^2 sum w z^2` is cruder than
+   `sum w lam^4 g''(lam Q)`. It costs about three times the cells (174
+   against 55 on one sample), which is cheap at tens of numbers a cell.

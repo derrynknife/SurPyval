@@ -214,6 +214,130 @@ failures, up to 3 running units, counts 1 to 3), shapes from 0.01 to 3, and
 multipliers with `mu <= 0` and `lambda <= 1` that satisfy (1). At 5 random
 members of each, none of the 60 log likelihoods is above the bound.
 
+## Case 1: every small shape, in closed form
+
+Case 1 is when the best cut-off law cuts at the last failure `y_T`, and
+every running unit lies below it. The sections above show `D_k < B` at single
+shapes. A refusal needs every shape in `(0, k0]`, and cells cannot reach
+`k = 0`. This section closes the gap: in closed form below an explicit `k*`,
+and by cells, uniform in `k`, from `k*` up. `case1_closed.py` does it on the
+example in 2 seconds.
+
+**Lemma (a running unit's term).** Let `t > 0` and `0 < k <= 1` satisfy
+
+- (C1) `k (1 + t) <= 1`;
+- (C2) `2 k log(1/k) <= 1`;
+- (C3) `log(2 k log(1/k) + k^2) <= s_0*(-t)`;
+- (C4) `log k + gamma k - 1 <= s_0*(-t)`.
+
+Then `s_k*(-t) <= s_0*(-t) + k / (2 log(1/k))`.
+
+*Proof.* Let `phi_k(v) = log S_k(v) + t v`, and split the line at `0` and at
+`-k L`, with `L = 2 log(1/k)`.
+
+- *`v >= 0`.* By the second closed-form bound, `log S_k(v)` is at most
+  `log k - log Gamma(1+k) + (k-1) v / k - e^(v/k)`. Here
+  `-log Gamma(1+k) <= gamma k`, and `-e^(v/k) <= -1`. By (C1) the slope
+  `(k-1)/k + t` is at most 0. So `phi_k <= log k + gamma k - 1`, which by
+  (C4) is at most `s_0*(-t)`.
+- *`-k L <= v < 0`.* Here `t v < 0`, and `S_k` falls, so `S_k(v)` is at most
+  `S_k(-kL) = Q(k, k^2) = 1 - P(k, k^2)`. Now
+  `P(k, x) >= x^k e^(-x) / Gamma(1+k) >= (1 + 2k log k)(1 - k^2)`, using
+  `e^z >= 1 + z` and `Gamma(1+k) <= 1`. The first factor is positive by
+  (C2). So `S_k(v) <= 2k log(1/k) + k^2`, and (C3) gives
+  `phi_k <= s_0*(-t)`.
+- *`v < -k L`.* By the first closed-form bound, with `Gamma(1+k) <= 1` and
+  `e^(v/k) < e^(-L) = k^2`:
+  `S_k(v) <= 1 - e^v e^(-k^2) <= (1 - e^v)(1 + k^2 e^v / (1 - e^v))`.
+  Since `e^v / (1 - e^v) <= 1 / (e^(kL) - 1) <= 1 / (kL)`, this gives
+  `log S_k(v) <= log(1 - e^v) + k / L`. So
+  `phi_k(v) <= phi_0(v) + k / (2 log(1/k)) <= s_0*(-t) + k / (2 log(1/k))`. ∎
+
+(The true difference is negative, about `-gamma k t`: in 40 digits,
+`-1.4e-4` at `k = 0.002` and `t = 0.12`, against the lemma's `+3.2e-4`.)
+
+**Theorem (case 1).** Take the cut-off law's own multipliers, with `t_j`
+from its exact optimum `rho*`, `A = N_e - sum m_j t_j > 0` and
+`M = sum m_j`. Let `k <= e^(-2)`, let (C1) to (C4) hold for every `t_j`, and
+let
+
+    k < k2 = (n_T / A) exp(1 - (N_e gamma + M/4) / A).
+
+Then `Lam(k) < B`.
+
+*Proof.* At `k = 0` the problem is concave, and these are its
+Karush-Kuhn-Tucker multipliers. (`lambda_T <= 1`, which is `A >= 0`, is the
+condition for the cut at `y_T` to be the best.) So `D_0 = B`, by strong
+duality. Then, by the section above, the lemma and
+`-log Gamma(1+k) <= gamma k`,
+
+    Lam(k) - B <= D_k - B <= k [A log(A k / n_T) - A + N_e gamma + M / (2 log(1/k))],
+
+and `M / (2 log(1/k)) <= M / 4`, since `k <= e^(-2)`. The bracket is below 0
+for `k < k2`. ∎
+
+Each condition holds for all `k` below the largest at which it holds: each
+of (C1) to (C4) rises with `k` on `(0, 1/e)`. So `k*` is the smallest of
+those largest values and `k2`, and it is found by bisection.
+
+**From `k*` up: cells, uniform in `k`.** On a cell `[k_a, k_b]` with
+`k_b <= 0.46`:
+
+- The deficit `A k (log(A k / n_T) - 1)` is convex in `k`, so it is highest
+  at an end.
+- `-log Gamma(1+k)` rises up to `k = 0.4616`, so it is highest at `k_b`.
+- `s_k*(-t)` is bounded through two bounds on `S_k` that hold for every
+  `k <= k_b`:
+  - for `v < 0`, `S_k(v) <= 1 - e^(v - e^(v/k_b))` (the first bound with
+    `Gamma(1+k) <= 1`; `e^(v/k)` rises with `k` there);
+  - for `v >= 0`, `S_k(v) <= (k_b / 0.8856) e^(-e^(v/k_b))` (the second
+    bound with `X^(k-1) <= 1` and `X >= e^(v/k_b)`).
+
+  The supremum over `v` then comes from the cells in `v` of the certified
+  computation above.
+
+**On the example** (failures at 0, 0.4, 0.9 and 1; running units at 0.2 and
+0.5):
+
+- `rho*` lies in an interval of width 2e-25, from the sign of the slope at
+  its ends.
+- `t = (0.121033386767480, 0.331156482338156)`, and `A = 3.547810130894364`.
+- The lemma holds up to `k = 0.1012`, where (C3) binds; `k2 = 0.347`. So
+  `k* = 0.1012`.
+- Eight cells cover `[0.1012, 0.46]`, each certified below `B`. The closest
+  is `[0.40, 0.46]`, by 0.058; the others are below by 0.16 to 0.51.
+
+So every member with a shape in `(0, 0.46]`, on the branch of `B`, is below
+`B`. Above 0.46, the cells of section 2b of the README work, as they do away
+from 0.
+
+**What is computed, and with what rounding.** Everything is in interval
+arithmetic (mpmath `iv`, 40 digits):
+
+- the bracket of `rho*`, and the `t_j`, `A` and `T` it gives;
+- a lower bound of `B`: the law's log likelihood at the bracket's ends,
+  since it is concave with its peak inside;
+- the conditions (C1) to (C4), at `k*`, at the worst end of each interval;
+- the cells.
+
+The multipliers are the exact optimum's: the theorem needs `D_0 = B`
+exactly. That is why only intervals that contain them are used, never the
+rounded values.
+
+**Where it stops.**
+
+- It needs `A > 0` strictly. At `A = 0` (`lambda_T = 1`, a degenerate tie)
+  the deficit has no first-order term.
+- The uniform cells are loose at larger `k`, because the bound on `S_k` for
+  `v >= 0` uses `k_b`. On the example they reached 0.46. Other data may
+  need the cells of section 2b from a smaller `k` on, which is where they
+  work.
+- Case 2, the cut between rows, is not pursued: its sign is exponentially
+  small in `1/k` (README, section 2c).
+- The package refuses only on failures alone. This is the piece a refusal on
+  case-1 censored data would need, with a ceiling over the other branch and
+  over `k >= 0.46`.
+
 ## Where it goes next
 
 - *Over a cell of shapes, not one shape.* For a refusal, and for "verified"
