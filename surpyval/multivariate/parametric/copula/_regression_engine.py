@@ -610,11 +610,16 @@ def neg_ll_gradient_of(
             if 0 < gap < 10 * step[i]:
                 step[i] = unit * gap
         points = onp.tile(vector, (copies, 1))
-        for j, i in enumerate(free):
+        for j, i in enumerate(free.tolist()):
             points[2 * j, i] += step[i]
             points[2 * j + 1, i] -= step[i]
         with onp.errstate(all="ignore"):
-            value = neg_ll_each(points)
+            try:
+                value = neg_ll_each(points)
+            except ValueError:
+                # (a formula that takes no parameter for each row there:
+                # the searches take their own differences)
+                return onp.full(vector.size, onp.nan)
             width = points[0::2, free] - points[1::2, free]
             out[free] = (value[0::2] - value[1::2]) / onp.diag(width)
         out[free] = onp.where(onp.isfinite(out[free]), out[free], onp.nan)
@@ -623,8 +628,13 @@ def neg_ll_gradient_of(
     # The batched likelihood must be the likelihood, at points that move
     # every parameter
     near = onp.tile(layout.values, (copies, 1))
-    near[:, free] *= 1.0 + 1e-3 * (1.0 + onp.arange(copies))[:, None] / copies
-    near[:, free] += 1e-4
+    away = 1e-3 * (1.0 + onp.arange(copies))[:, None] / copies
+    move = away * onp.abs(layout.values[free]) + 1e-4
+    # (inwards, for a parameter at its upper bound)
+    top = onp.array(
+        [onp.inf if high is None else high for _, high in layout.bounds]
+    )[free]
+    near[:, free] += onp.where(layout.values[free] + move < top, move, -move)
     f = neg_ll_of(layout, data)
     try:
         with onp.errstate(all="ignore"):
@@ -632,7 +642,14 @@ def neg_ll_gradient_of(
         alone = onp.array([f(v) for v in near])
     except Exception:
         return None
-    if not onp.allclose(together, alone, rtol=1e-10, atol=1e-10):
+    finite = onp.isfinite(alone)
+    if not (
+        finite.any()
+        and onp.array_equal(finite, onp.isfinite(together))
+        and onp.allclose(
+            together[finite], alone[finite], rtol=1e-10, atol=1e-10
+        )
+    ):
         return None
     return gradient
 
@@ -642,25 +659,28 @@ def _rows_loglik_each(
 ) -> npt.NDArray:
     """Each row's log-likelihood in each copy of the ``n`` rows, copy
     ``k`` at the dependence's entries ``entries[k]``."""
-    theta = onp.concatenate(
-        [
-            onp.broadcast_to(dependence.theta(e), (n,))
-            for e in onp.asarray(entries, dtype=float)
-        ]
-    )
-    if not dependence.inside(theta):
-        return onp.full(theta.size, onp.nan)
-    out = onp.empty(theta.size)
+    each = [
+        onp.broadcast_to(dependence.theta(e), (n,))
+        for e in onp.asarray(entries, dtype=float)
+    ]
+    theta = onp.concatenate(each)
+    # (a copy with a parameter the family does not take has no value)
+    lost = onp.repeat([not dependence.inside(t) for t in each], n)
+    out = onp.full(theta.size, onp.nan)
     truncated = dims[0]["has_trunc"] or dims[1]["has_trunc"]
     codes = _by_value(3 * dims[0]["c"] + 11 * dims[1]["c"])
+    # One value at a time where the rows of a copy share it, as
+    # ``_rows_loglik`` takes it (near independence only that is taken), and
+    # for truncated rows, which take no parameter for each row
+    one = truncated or dependence.W is None
     for rows in codes:
-        # (a truncated row is not taken with a parameter for each row, and
-        # no family's two signs are)
-        keys = theta[rows] if truncated else onp.sign(theta[rows])
+        rows = rows[~lost[rows]]
+        # (no family takes two signs together)
+        keys = theta[rows] if one else onp.sign(theta[rows])
         for part in _by_value(keys):
             own = rows[part]
             first, second = (_rows_of(d, own) for d in dims)
-            value = [theta[own[0]] if truncated else RowTheta.of(theta[own])]
+            value = [theta[own[0]] if one else RowTheta.of(theta[own])]
             out[own] = dependence.family._pair_loglik(value, first, second)
     return out
 
