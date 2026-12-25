@@ -1687,7 +1687,7 @@ class BayesianRenewal(BayesianResult):
         short = np.zeros(2, dtype=bool)
         with ignoring_warnings(), np.errstate(all="ignore"):
             if each.size and RescaledFutures.possible(self.target, thetas):
-                found, _, means, short = _followed(
+                found, _, means, short = followed_futures(
                     RescaledFutures(self.target, thetas, items),
                     self.mle._state_of(None, failures, now),
                     np.broadcast_to(each, (U, each.size)),
