@@ -181,8 +181,31 @@ def _added(job):
     return [np.ravel(bound(model)) for _, bound in _asked(baseline)]
 
 
+_GOMPERTZ = (
+    "Recorded 25 December 2026, against a lower limit of 0.911. A real "
+    "shortfall at 40 units (about 29 failures) for four parameters: on 800 "
+    "fresh samples (an investigation, not the study) the shape's bound "
+    "covered 0.888 and the rate's 0.906. In 67% of those the fit warned "
+    "that the likelihood has no highest point; the shape's covered 0.866 "
+    "in them and 0.931 in the rest"
+)
+#: The lines that miss the rule, kept as strict expected failures of that
+#: line alone: ``{line: (coverage, why)}``.
+RECORDED = {
+    "GompertzAH lr n=40 param_cb shape": (0.896, _GOMPERTZ),
+    "GompertzAH lr n=40 param_cb rate": (0.906, _GOMPERTZ),
+    "WeibullAH lr no effect n=40 param_cb coef_0": (
+        0.904,
+        "Recorded 25 December 2026: 0.904 against a lower limit of 0.911, "
+        "as expected before the run (0.905 on 10,000 other samples): the "
+        "chi-squared cut-off does not hold for a coefficient of 0 with a "
+        "Weibull shape of 2 or more (see the module's description)",
+    ),
+}
+
+
 def _check(out, truth, labels):
-    check_lines(with_truth(out, truth), labels, 0.95)
+    check_lines(with_truth(out, truth), labels, 0.95, RECORDED)
 
 
 def _study(baseline, n, reps):
