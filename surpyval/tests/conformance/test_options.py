@@ -724,8 +724,10 @@ _CREDIBLE = {
     "param_cri": _bayes_param,
     "remaining_faults_cri": lambda model, args: model.remaining_faults(),
     "current_rate_cri": lambda model, args: model.current_rate(),
-    "quantile_cri": lambda model, args: getattr(
-        model, "next_failure_qf", getattr(model, "qf", None)
+    "quantile_cri": lambda model, args: (
+        model.next_failure_qf
+        if hasattr(model, "next_failure_qf")
+        else model.qf
     )(*args),
 }
 
