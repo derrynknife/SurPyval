@@ -1358,6 +1358,12 @@ v0.36 (unreleased)
   and stop, ``"unverified"``, well short of the maximum. In 60 simulated fleets of 150 units
   14 took over 100 seconds, and 5 of those stopped short; all 60 now take 5 seconds at most
   and reach it.
+- **A fit could say "No finite maximum" of data that have one.** Where every unit entered
+  late and the failures came only just later than at a constant rate (for a ``Weibull`` and a
+  ``LogNormal``, one that falls as one over the age), ``Normal``, ``LogNormal``, ``Gumbel``
+  and ``Weibull`` said so. They now say ``"not proven"`` or ``"unverified"``, with a warning:
+  there is a maximum, but the likelihood is nearly level on the way to it, so the parameters
+  can be far from the best. The warning says what to do.
 
 v0.35 (24 December 2026)
 ------------------------
