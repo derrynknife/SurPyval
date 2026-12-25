@@ -1626,10 +1626,18 @@ class ProportionalOdds_(FitterRepr):
         Returns
         -------
         ProportionalOddsModel
-            The fitted model. If a covariate separates the events from the
-            survivors (a level with no events, say) the likelihood has no
-            finite maximum: the fit warns "No finite maximum" and that
-            coefficient is meaningless.
+            The fitted model.
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            If a covariate, or a combination of them, separates the events
+            from the survivors (a level with no events, say): the
+            likelihood then rises for ever, and no coefficient is the best
+            one. A ``ValueError``; the message names the covariates and what
+            to do. With late entry only some such data can be told
+            beforehand, and the fit warns "No finite maximum" where a
+            coefficient has run off.
 
         Examples
         --------

@@ -684,8 +684,9 @@ def refused_as(
     ...     with cox_separation.refused_as("Leave it out.", ["group"]):
     ...         CoxPH.fit([1, 2, 3, 3], [0, 0, 1, 0], c=[0, 0, 1, 1])
     ... except ValueError as error:
-    ...     print(str(error)[-54:])
-    lowest value of 'group' among the units at risk). Leave it out.
+    ...     print(str(error).split("(")[1])
+    every failure has the lowest value of 'group' among the units at risk). \
+Leave it out.
     """
     try:
         yield

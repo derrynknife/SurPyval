@@ -1765,6 +1765,14 @@ class IntervalCoxPH_(FitterRepr):
         IntervalCoxPHModel
             The fitted model.
 
+        Raises
+        ------
+        NoFiniteMaximumError
+            If a covariate separates the units known to have failed by some
+            age from those known to be running then, as a group in which
+            nothing failed does: there is then no best coefficient. A
+            ``ValueError``; the message names the covariates and what to do.
+
         Examples
         --------
         >>> from surpyval import IntervalCoxPH

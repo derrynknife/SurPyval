@@ -3530,14 +3530,16 @@ class FineGray_(FitterRepr):
             the model-based ones are ``standard_errors(robust=False)``
             and ``summary(robust=False)`` (see
             :meth:`~FineGrayModel.covariance`).
-            Where a covariate, or a combination of them, separates the
-            events of interest from the rest of their risk sets, the
-            weighted partial likelihood has no finite maximum: the fit
-            warns ("No finite maximum", naming the coefficients and, for
-            a combination, their proportion), ``maximum`` is ``"no finite
-            maximum"`` and those coefficients are meaningless (their
-            standard errors nan). This is decided from the data, as for
-            ``CoxPH``.
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            If a covariate, or a combination of them, separates the events
+            of interest from the rest of their risk sets: the weighted
+            partial likelihood then rises for ever, and there is no best
+            estimate. A ``ValueError``; the message names the covariates,
+            which way they run and what to do. It is proven from the data,
+            as for ``CoxPH``.
 
         Examples
         --------
