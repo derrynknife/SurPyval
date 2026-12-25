@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``16f3af39fff9``, ``8e3fa80ffc53``, ``af8bebb1d692`` with uncommitted changes, ``bce1560e9c8e``, ``c05c5db4751d``.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``16f3af39fff9``, ``315678cb9e6a`` with uncommitted changes, ``8e3fa80ffc53``, ``af8bebb1d692`` with uncommitted changes, ``bce1560e9c8e``, ``c05c5db4751d``.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -93,20 +93,20 @@ Cells, one per case, bound function and target, and kind:
      - 13
      - 109
      - 27
-     - 95
+     - 96
      - 2
-     - 7
-     - 980
+     - 8
+     - 982
    * - offered (no reference recorded)
      - 1134
      - 1151
      - 18
      - 1721
      - 1527
-     - 70
+     - 74
      - 16
      - 116
-     - 5753
+     - 5757
    * - offered (reference recorded)
      - 23
      - 20
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 37
 
-Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 439 distinct alternatives checked); offered with no reference recorded: 752 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 280; not called: 1476 (case and method); for the maintainer's ruling: 6.
+Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 439 distinct alternatives checked); offered with no reference recorded: 755 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 281; not called: 1479 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -4820,7 +4820,64 @@ Other
      - boot
      - p-boot
      - BCa
+     - credible
+     - (no method=)
      - Cases
+   * - BayesianDegradation
+     - cri
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ●
+     - ·
+     - DegradationAnalysis[bayes]
+   * - BayesianDegradation
+     - function_cri (undeclared)
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ●
+     - ·
+     - DegradationAnalysis[bayes]
+   * - BayesianDegradation
+     - param_cri
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ●c
+     - ·
+     - DegradationAnalysis[bayes]
+   * - BayesianDegradation
+     - predict_rul
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ●c
+     - DegradationAnalysis[bayes]
+   * - BayesianDegradation
+     - quantile_cri
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ·
+     - ●
+     - ·
+     - DegradationAnalysis[bayes]
    * - JointModel
      - cb (sf, ff)
      - ●
@@ -4829,6 +4886,8 @@ Other
      - ●
      - ◌
      - ●
+     - ·
+     - ·
      - WeibullJointAFT, WeibullJointPH, WeibullJointPH[causes], WeibullJointPH[cumulative], WeibullJointPH[diagonal] (+6 more)
    * - JointModel
      - cb (sf, ff)
@@ -4838,6 +4897,8 @@ Other
      - ●
      - ◌
      - ⧗
+     - ·
+     - ·
      - WeibullJointPH[markers+causes]
    * - JointModel
      - param_cb
@@ -4847,6 +4908,8 @@ Other
      - ●
      - ◌
      - ●
+     - ·
+     - ·
      - WeibullJointAFT, WeibullJointPH[cumulative]
    * - JointModel
      - param_cb
@@ -4856,6 +4919,8 @@ Other
      - ●
      - ◌
      - ●
+     - ·
+     - ·
      - WeibullJointPH, WeibullJointPH[lag]
    * - JointModel
      - param_cb
@@ -4865,6 +4930,8 @@ Other
      - ●
      - ◌
      - ⧗
+     - ·
+     - ·
      - WeibullJointPH[causes], WeibullJointPH[markers+causes]
    * - JointModel
      - param_cb
@@ -4874,6 +4941,8 @@ Other
      - ●
      - ◌
      - ●
+     - ·
+     - ·
      - WeibullJointPH[diagonal]
    * - JointModel
      - param_cb
@@ -4883,6 +4952,8 @@ Other
      - ●
      - ◌
      - ⧗
+     - ·
+     - ·
      - WeibullJointPH[markers], WeibullJointPH[slope], WeibullJointPH[value+slope]
    * - JointModel
      - param_cb
@@ -4892,6 +4963,8 @@ Other
      - ⧗
      - ◌
      - ⧗
+     - ·
+     - ·
      - WeibullJointPH[spline]
    * - JointModel
      - param_cb
@@ -4901,6 +4974,8 @@ Other
      - ⧗
      - ◌
      - ⧗
+     - ·
+     - ·
      - WeibullJointPH[weight]
    * - RandomSurvivalForest
      - (no bound function)
@@ -4910,9 +4985,13 @@ Other
      - ·
      - ·
      - ·
+     - ·
+     - ·
      - RandomSurvivalForest, RandomSurvivalForest[causes]
    * - SurvivalTree
      - (no bound function)
+     - ·
+     - ·
      - ·
      - ·
      - ·
@@ -5079,6 +5158,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - BayesianCompetingRisks: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianCompetingRisksRegression: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianCox: cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianDegradation: cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianFrailty: function_cri ``credible`` (1).
 - BayesianJelinskiMoranda: cri ``credible`` (1); current_rate_cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1); remaining_faults_cri ``credible`` (1).
 - BayesianLittlewoodVerrall: cri ``credible`` (1); current_rate_cri ``credible`` (1); function_cri ``credible`` (1); quantile_cri ``credible`` (1).
@@ -5420,6 +5500,7 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - CrowAMSAA[bayes]: ``iif_cb`` (refused 1)
 - CrowAMSAA[bayes]: ``mtbf_cb`` (refused 1)
 - CrowAMSAA[bayes]: ``param_cb`` (refused 1)
+- DegradationAnalysis[bayes]: ``function_cri`` (offered 1)
 - DegradationAnalysis[power]: ``induced_cb`` (refused 6)
 - DiscreteWeibull: ``rmst`` (refused 1)
 - DiscreteWeibull: ``rmst_cb`` (refused 6)
@@ -5665,10 +5746,10 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``bound_check`` (118 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+114 more)): left out of the conformance sweep (NOT_SWEPT): a check of one of the model's bounds (param_cb, cb, quantile_cb, mean_cb, each swept) by a refit with it held there: alpha_ci and bound are passed on to that bound, not an interval of its own; checked in conformance/test_bound_check.py, univariate/parametric/test_bound_check.py and univariate/parametric/test_function_bound_check.py
 - ``cb_tvc`` (68 cases: CauseSpecificProportionalIntensity, ExponentialAFT, ExponentialAH, ExponentialDistributional (+64 more)): left out of the conformance sweep (NOT_SWEPT): needs a covariate path; checked against cb along a constant path, for every bound and on=, in conformance/test_tvc.py (#172)
 - ``coefficients`` (8 cases: CauseSpecificAndersenGill, CauseSpecificProportionalIntensity, FineGray, FineGray[cluster] (+4 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cause's coefficients with their Wald intervals (param_cb's, of each cause's own model); checked against them in recurrent/test_cause_specific_proportional_intensity.py
-- ``compare`` (23 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+19 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
+- ``compare`` (24 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+20 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
 - ``concordance`` (85 cases: AalenAdditive, AdditiveHazards, BuckleyJames, CoxAalen (+81 more)): left out of the conformance sweep (NOT_SWEPT): a validation metric of the model's risk scores on data, with its own standard error and interval, not a bound on a function of the model; checked against R's survival and lifelines in reference/test_concordance_references.py and in metrics/test_concordance_estimate.py
 - ``coverage_check`` (118 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+114 more)): left out of the conformance sweep (NOT_SWEPT): a simulation of the coverage of one of the model's bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and bound are passed on to that bound, not an interval of its own; checked in univariate/parametric/test_coverage_check.py and, for the parametric regressions, univariate/regression/test_coverage_check.py
-- ``diagnose`` (195 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+191 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
+- ``diagnose`` (196 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+192 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
 - ``forecast`` (9 cases: CauseSpecificNHPP, CauseSpecificNHPP[HPP], CauseSpecificProportionalIntensity, CoxLewis[frailty=gamma] (+5 more)): left out of the conformance sweep (NOT_SWEPT): a prediction interval of a count (surpyval.forecast), where alpha_ci is its level, not a confidence bound's; checked in recurrent/test_event_marks.py
 - ``frailties`` (17 cases: CoxFrailty, CoxFrailty[inverse_gaussian], CoxFrailty[positive_stable], CoxLewis[frailty=gamma] (+13 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cluster's predicted frailty with the interval of its distribution given the cluster's history (not a confidence bound on a function; checked against the gamma posterior and by quadrature in recurrent/test_shared_frailty.py)
 - ``get_plot_data`` (58 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+54 more)): left out of the conformance sweep (NOT_SWEPT): collects the bounds of a swept method for plot
@@ -5685,7 +5766,7 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``release_time_cb`` (4 cases: CrowAMSAA, Duane, HPP, MusaOkumoto): needs the argument 'test_cost', which is not made
 - ``repair_test`` (5 cases: ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+1 more)): left out of the conformance sweep (NOT_SWEPT): a hypothesis test: alpha_ci is the level its conclusion about the repair is drawn at, not an interval's
 - ``rmst_diff`` (65 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+61 more)): left out of the conformance sweep (NOT_SWEPT): a comparison of two covariate rows' restricted means (a difference and its test), not a bound on the model's own quantity
-- ``summary`` (188 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+184 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
+- ``summary`` (189 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+185 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
 - ``table`` (2 cases: LandmarkCox, RelativeSurvival): left out of the conformance sweep (NOT_SWEPT): the dynamic prediction table: cb's bounds (swept) at each landmark and covariate profile
 - ``time_to_intensity_cb`` (1 cases: HPP): needs the argument 'target', which is not made
 - ``time_to_reliability_cb`` (1 cases: HPP): needs the argument 'target', which is not made
@@ -5761,6 +5842,8 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - BayesianCompetingRisksRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricCompetingRisksRegression[bayes])
 - BayesianCox: 0 of 6 offered cells
   - BayesianCox has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (CoxPH[bayes])
+- BayesianDegradation: 0 of 6 offered cells
+  - BayesianDegradation has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (DegradationAnalysis[bayes])
 - BayesianFrailty: 0 of 7 offered cells
   - BayesianFrailty has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (WeibullFrailty[bayes])
 - BayesianJelinskiMoranda: 0 of 7 offered cells

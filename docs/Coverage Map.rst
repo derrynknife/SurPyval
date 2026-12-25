@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,407 of the 5,545 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,407 of the 5,548 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -45,25 +45,25 @@ Totals
      - 0
      - 1508
    * - Credible
-     - 138
-     - 93
+     - 142
+     - 94
      - 3
-     - 42
+     - 45
    * - Band
      - 18
      - 2
      - 2
      - 14
    * - Only one
-     - 5
-     - 1
+     - 6
+     - 2
      - 0
      - 4
    * - **All**
-     - 6660
-     - 1008
+     - 6665
+     - 1010
      - 107
-     - 5545
+     - 5548
 
 .. list-table::
    :header-rows: 1
@@ -119,15 +119,15 @@ Totals
      - 3
      - 42
    * - other
-     - 144
-     - 5
+     - 149
+     - 7
      - 0
-     - 139
+     - 142
    * - **All**
-     - 6660
-     - 1008
+     - 6665
+     - 1010
      - 107
-     - 5545
+     - 5548
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -1493,18 +1493,56 @@ Other
      - Likelihood ratio
      - Bootstrap
      - BCa
+     - Credible
+     - Only one
+   * - ``BayesianDegradation`` (1)
+     - ``cri``: ff, sf
+     -
+     -
+     -
+     -
+     - 0 of 1
+     -
+   * -
+     - ``param_cri``
+     -
+     -
+     -
+     -
+     - 1 of 1
+     -
+   * -
+     - ``predict_rul``
+     -
+     -
+     -
+     -
+     -
+     - 1 of 1
+   * -
+     - ``quantile_cri``
+     -
+     -
+     -
+     -
+     - 0 of 1
+     -
    * - ``JointModel`` (12)
      - ``cb``: ff, sf
      - 0 of 12
      - 0 of 12
      - 0 of 12
      - 0 of 12
+     -
+     -
    * -
      - ``param_cb``
      - 5 of 12
      - 0 of 12
      - 0 of 12
      - 0 of 12
+     -
+     -
 
 The studies
 -----------
@@ -1576,6 +1614,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_degradation``
    - DegradationAnalysis[linear]: ``cb:sf`` (wald)
    - DegradationAnalysis[linear]: ``predict_rul`` (default); the interval of the failure time
+
+``test_coverage_degradation_bayes``
+   - DegradationAnalysis[bayes]: ``param_cri`` (credible)
+   - DegradationAnalysis[bayes]: ``predict_rul`` (default); the interval of the failure time
 
 ``test_coverage_degradation_processes``
    - WienerProcess: ``cb:sf``, ``param_cb`` (wald)

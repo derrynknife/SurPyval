@@ -773,9 +773,11 @@ class DegradationAnalysis_(FitterRepr):
         # number too; anything with a shape is not
         if isinstance(threshold, np.ndarray) and threshold.ndim == 0:
             threshold = threshold.item()
-        if not isinstance(threshold, Number) or not np.isfinite(threshold):
-            raise ValueError("threshold must be a finite number")
-        return float(threshold)
+        if isinstance(threshold, Number):
+            value = float(threshold)  # type: ignore[arg-type]
+            if np.isfinite(value):
+                return value
+        raise ValueError("threshold must be a finite number")
 
     @staticmethod
     def _check_fit_arguments(

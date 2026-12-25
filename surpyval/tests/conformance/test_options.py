@@ -719,12 +719,14 @@ def _bayes_param(model, args):
 
 #: The estimate inside a Bayesian fit's interval of a number, by the
 #: interval's name (the software models' time to the next failure is
-#: ``quantile_cri``'s).
+#: ``quantile_cri``'s; a fleet of degradation paths' is a unit's life).
 _CREDIBLE = {
     "param_cri": _bayes_param,
     "remaining_faults_cri": lambda model, args: model.remaining_faults(),
     "current_rate_cri": lambda model, args: model.current_rate(),
-    "quantile_cri": lambda model, args: model.next_failure_qf(*args),
+    "quantile_cri": lambda model, args: getattr(
+        model, "next_failure_qf", getattr(model, "qf", None)
+    )(*args),
 }
 
 
@@ -3245,7 +3247,8 @@ def _of_a_skewed_mean(case, spec):
     # against a one-sided upper 80% bound of 2.65e-5;
     # RoystonParmar[bayes], 0.99619 against a lower bound of 0.99655,
     # before the first failure; WeibullFrailty[bayes], 0.00578 against
-    # 0.00501.
+    # 0.00501; and DegradationAnalysis[bayes], a new unit's sf 0.99880
+    # against a lower bound of 0.99905, before the first failure.
     return case.model_class.endswith(
         (
             "BayesianRegression",
@@ -3253,6 +3256,7 @@ def _of_a_skewed_mean(case, spec):
             "BayesianZeroInflated",
             "BayesianRoystonParmar",
             "BayesianFrailty",
+            "BayesianDegradation",
         )
     ) and (spec.method == "cri")
 

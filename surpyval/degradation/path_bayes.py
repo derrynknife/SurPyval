@@ -562,21 +562,22 @@ class PathTarget(Target):
                     f"({', '.join(self.names)}), or prior.from_model of an "
                     "earlier fleet's fit_bayes."
                 )
-            on_mean = [n for n in j.names if n in own]
+            covered = list(j.names or [])
+            on_mean = [n for n in covered if n in own]
             if not on_mean:
                 continue
-            if len(on_mean) < len(j.names):
+            if len(on_mean) < len(covered):
                 raise ValueError(
-                    f"A joint normal prior on {', '.join(j.names)} is not "
+                    f"A joint normal prior on {', '.join(covered)} is not "
                     "taken: the fleet's mean is integrated out in closed "
                     "form, so its prior cannot depend on the spreads. Use "
                     "prior.from_model(earlier_fit) without param= or widen=, "
                     "which takes the earlier fleet's readings themselves, or "
                     f"give {' and '.join(on_mean)} a prior of their own."
                 )
-            at = [own.index(n) for n in j.names]
-            mean[at] = j.mean
-            precision[np.ix_(at, at)] = np.linalg.inv(j.cov)
+            rows = [own.index(n) for n in covered]
+            mean[rows] = j.mean
+            precision[np.ix_(rows, rows)] = np.linalg.inv(j.cov)
         return mean, precision
 
     def _earlier(self, bound: Any) -> list[tuple[PathTarget, float]]:
@@ -886,7 +887,7 @@ def _prior_range(bound: Any, name: str, t: Any) -> tuple[float, float, float]:
         return none
     for j in bound.spec.joint:
         if isinstance(j, MultivariateNormal) and name in (j.names or []):
-            k = j.names.index(name)
+            k = list(j.names or []).index(name)
             sd = float(np.sqrt(j.cov[k, k]))
             return j.mean[k] - 8 * sd, j.mean[k] + 8 * sd, float(j.mean[k])
     return none
@@ -1096,13 +1097,14 @@ class BayesianDegradation(BayesianResult):
         x : array like or scalar
             The times.
         on : {'sf', 'ff'}, optional
-            The function.
+            The function (``'R'`` and ``'F'`` are ``'sf'`` and ``'ff'``).
         alpha_ci : float, optional
             1 minus the credible level. Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided adds a last ``[lower, upper]`` axis.
         """
         check_alpha_ci(alpha_ci)
+        on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("on", on, _ON)
         check_option("bound", bound, BOUNDS)
         x = np.asarray(x, dtype=float)

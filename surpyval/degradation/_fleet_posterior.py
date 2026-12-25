@@ -476,7 +476,7 @@ class Lattice:
     def _settle(self) -> tuple[tuple, float]:
         """The cells: each axis made finer until moving the lattice half a
         cell along it changes nothing, then all four at once."""
-        cells = CELLS
+        cells: tuple[int, ...] = CELLS
         free = [k for k in range(4) if self.held[k] is None]
         rough = set(free)
         while True:

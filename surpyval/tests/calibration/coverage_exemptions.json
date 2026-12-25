@@ -2224,6 +2224,11 @@
    "current_rate_cri": "credible",
    "quantile_cri": "credible"
   },
+  "DegradationAnalysis[bayes]": {
+   "cri:sf": "credible",
+   "cri:ff": "credible",
+   "quantile_cri": "credible"
+  },
   "PanelCountRegression": {
    "mcf_cb:mcf": "bootstrap"
   },
