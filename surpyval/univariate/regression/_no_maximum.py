@@ -388,7 +388,7 @@ def one_look_start(
     of ``Z`` is the same likelihood in other terms. ``None`` where it does
     not come out. (The regression's own search starts there, and judges
     it.)"""
-    from surpyval.univariate.binomial_regression import _fit_glm
+    from surpyval.univariate.binomial_regression import fit_glm
 
     link = _LINEAR[kind, name]
     failed = np.asarray(data.mask_l, dtype=bool)
@@ -404,7 +404,7 @@ def one_look_start(
         return None
     X = np.column_stack([np.ones(len(A)), (A - middle) / spread])
     hits = np.where(failed, n, 0.0)[keep]
-    b, _, converged = _fit_glm(hits, n[keep], X, link)
+    b, _, converged = fit_glm(hits, n[keep], X, link)
     slopes = b[1:] / spread
     if not converged or not slopes[0] > 0:
         return None
