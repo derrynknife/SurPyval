@@ -188,7 +188,10 @@ class _TowardLimit:
             "that limit",
             "The reported parameters are where the search stopped and are "
             "meaningless",
-            f"fit surpyval.{limit} instead",
+            # (a limit that is no model of the package's says how to fit it)
+            getattr(
+                self.family, "offset_advice", f"fit surpyval.{limit} instead"
+            ),
         )
 
 
