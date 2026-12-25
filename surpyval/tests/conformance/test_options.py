@@ -4147,6 +4147,7 @@ CONVENTIONS = {
                 "CompetingRisks": "cif",
                 # its regression counterpart, likewise
                 "ParametricCompetingRisksRegression": "cif",
+                "CompetingRisksProportionalHazards": "cif",
                 "DiscreteTimeCompetingRisksModel": "cif",
                 "CompetingRisksFrailty": "cif",
                 # and the Fine-Gray model, a regression on one cause's
@@ -4188,10 +4189,15 @@ CONVENTIONS = {
     ),
     "time": (
         "the times are the first argument, x",
-        # (the Jelinski-Moranda model's MTBF is the one at the end of
-        # testing, mtbf(): it takes no times)
+        # (the Jelinski-Moranda and the Littlewood-Verrall model's MTBF is
+        # the one at the end of testing, mtbf(): it takes no times)
         _first_argument(
-            _TIME_FUNCTIONS, "x", own=("JelinskiMorandaModel.mtbf_cb",)
+            _TIME_FUNCTIONS,
+            "x",
+            own=(
+                "JelinskiMorandaModel.mtbf_cb",
+                "LittlewoodVerrallModel.mtbf_cb",
+            ),
         ),
     ),
     "quantile": (
@@ -4284,6 +4290,9 @@ def test_option_convention(key):
             )
             for o, m, ps in sigs
         ]
+        # The "method" of a bound (this class is its own model) is how it
+        # is found.
+        sigs = [s for s in sigs if s[1] not in ("cb", "param_cb")]
     if key == "cause":
         sigs = [s for s in sigs if s[1] in _TIME_FUNCTIONS + ("mcf_cb",)]
     offenders = check(sigs)
