@@ -173,3 +173,51 @@ def test_a_bootstrap_with_resamples_without_a_maximum():
             [50.0], method="bootstrap", n_boot=40, random_state=1, alpha_ci=0.2
         )
     assert np.all(np.isfinite(bounds))
+
+
+def test_ages_close_together_for_their_size():
+    """Seven failures at 1.7e9 (Unix times, say): log(x) lost the digits
+    that tell them apart, and the answer was a wrong "no". A member is above
+    the limit by 1.686e-6 a unit (the second reading, in ball arithmetic)."""
+    x = 1.7e9 + np.array(
+        [-3.4478149, -1.0881751, -0.8762527, -0.3748446]
+        + [0.3465552, 0.7907715, 1.9357727]
+    )
+    answer = decide(x)
+    assert answer.exists is True
+    # (the best member found, at most the best there is)
+    assert 1.6e-6 < answer.best - answer.limit <= 1.687e-6
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sp.GeneralizedGamma.fit(x)
+
+
+def squeezed(logs, width):
+    """The same standardised log ages, about 21 and ``width`` wide: the
+    answer can't change, as the question doesn't change with the location
+    and scale of the logs."""
+    return np.exp(21.0 + width * logs)
+
+
+@pytest.mark.parametrize("width", [1e-3, 3e-6])
+def test_squeezed_samples_are_never_refused_where_spread_ones_are_not(width):
+    """A sample fitted or not decided at a width of 1 is never refused at a
+    smaller one ("can't tell" is allowed, "no" isn't), and a refused one is
+    refused or not decided."""
+    for seed in range(60):
+        rng = np.random.default_rng([20261228, seed])
+        logs = rng.normal(size=int(rng.integers(4, 13)))
+        logs = (logs - logs.mean()) / logs.std()
+        wide, narrow = decide(squeezed(logs, 1.0)), decide(
+            squeezed(logs, width)
+        )
+        if wide.exists is not False:
+            assert narrow.exists is not False, seed
+        else:
+            assert narrow.exists is not True, seed
+    # A near tie on the side with a maximum: "yes" spread out, and never
+    # "no" squeezed
+    v = 0.2187
+    logs = np.array([-1.0, -0.5, -v, v, 0.5, 1.0])
+    assert decide(squeezed(logs, 1.0)).exists is True
+    assert decide(squeezed(logs, width)).exists is not False

@@ -176,7 +176,12 @@ def decide(x: npt.ArrayLike, n: npt.ArrayLike | None = None) -> Decision:
 
 @lru_cache(maxsize=64)
 def _decide(x_bytes: bytes, w_bytes: bytes) -> Decision:
-    logs = np.log(np.frombuffer(x_bytes))
+    x = np.frombuffer(x_bytes)
+    # The logs from the youngest age, each with its digits relative to its
+    # own size: log(x) of ages close together for their size (Unix times)
+    # loses them before any margin applies (the second reading)
+    least = float(x.min())
+    logs = np.log1p((x - least) / least)
     w = np.frombuffer(w_bytes)
     w = w / w.sum()
     centre = float(np.sum(w * logs))
@@ -198,7 +203,10 @@ def _decide(x_bytes: bytes, w_bytes: bytes) -> Decision:
 
     def decision(exists: bool | None) -> Decision:
         return Decision(
-            exists, limit, best[0], _as_params(best, y, w, centre, spread)
+            exists,
+            limit,
+            best[0],
+            _as_params(best, y, w, centre, spread, least),
         )
 
     if best[0] > limit + MARGIN:
@@ -226,7 +234,8 @@ def _decide(x_bytes: bytes, w_bytes: bytes) -> Decision:
                 low_D = _D(v, w, safe) * (1 - _D_ROUND)
                 ceiling = np.log(hi) + _H_above(low_D)
             ceiling = np.where(inner, np.minimum(ceiling, near), near)
-            keep = ceiling >= limit - MARGIN
+            # (a cell whose ceiling is nan is kept: it proves nothing)
+            keep = ~(ceiling < limit - MARGIN)
             lo, hi = lo[keep], hi[keep]
             if not len(lo):
                 continue
@@ -240,10 +249,16 @@ def _decide(x_bytes: bytes, w_bytes: bytes) -> Decision:
 
 
 def _as_params(
-    best: tuple, y: npt.NDArray, w: npt.NDArray, centre: float, spread: float
+    best: tuple,
+    y: npt.NDArray,
+    w: npt.NDArray,
+    centre: float,
+    spread: float,
+    least: float,
 ) -> tuple[float, float, float] | None:
     """The member ``(sign, beta, k)`` on the standardised log ages as
-    SurPyval's ``(mu, sigma, Q)``, with its best location."""
+    SurPyval's ``(mu, sigma, Q)``, with its best location (``centre`` is
+    the mean of the logs less that of the youngest age, ``least``)."""
     _, sign, beta, k = best
     if not sign:
         return None
@@ -253,5 +268,5 @@ def _as_params(
     sigma = abs(Q) * spread / beta
     # z = log k + Q (log x - mu) / sigma
     #   = sign beta (log x - centre) / spread - c
-    mu = centre + sign * (np.log(k) + c) * spread / beta
+    mu = np.log(least) + centre + sign * (np.log(k) + c) * spread / beta
     return float(mu), float(sigma), float(Q)
