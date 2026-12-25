@@ -1393,11 +1393,6 @@ as for ten.
      - Any censoring, with or without left truncation, unless the baseline
        is estimated at 0
 
-For the cure regressions the coordinates are the latency's natural parameters
-and one number that takes in the share: a unit still running then adds the log
-of one less an integral of an exponential, which is concave. A Weibull has them
-at each shape, and the shapes are covered by ceilings over ranges of them.
-
 A Normal or LogNormal fitted to failures and running units, of which some were
 first watched at a late age, has a log-likelihood that is not known to be
 concave. But it has *one peak* at most: for each :math:`\sigma` there is one best
@@ -1408,17 +1403,21 @@ errors) the slope points inwards all round, by more than all rounding, which it
 cannot do without being zero somewhere inside. Where the ages span less than a
 thousandth of :math:`\sigma` the slope is only rounding, and nothing is proven.
 
+For the cure regressions the coordinates are the latency's natural parameters
+and one number that takes in the share: a unit still running then adds the log
+of one less an integral of an exponential, which is concave. A Weibull has them
+at each shape, and the shapes are covered by ceilings over ranges of them.
+
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with
-which the table begins; never, by the one peak, for the regressions with a
+which the table begins; never by the one peak, nor for the regressions with a
 share or a ``Distributional``, nor for the rate of a ``GammaAFT``). An exact
 formula, such as the Normal's on complete data, is its own proof, and its
 ``maximum_gap`` is 0. So are, among the other models, a ``CrowAMSAA`` fit to
 exact failures seen from age 0, a constant rate that changes at a given time,
 ``JelinskiMoranda``'s best whole number of faults, and a ``WienerProcess``
-without stresses. A model fitted a cause (or a
-transition) at a time is proven where each of those fits is, and its
-``maximum_gap`` is the sum of theirs.
+without stresses. A model fitted a cause (or a transition) at a time is proven
+where each of those fits is, and its ``maximum_gap`` is the sum of theirs.
 
 **Zeros and a limited share.** With one of these the log-likelihood need not be
 concave, and it can have two peaks. The proof is another one.
