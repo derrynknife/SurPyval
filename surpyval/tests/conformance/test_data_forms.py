@@ -69,7 +69,7 @@ from surpyval.tests.conformance.registry import (
     predictions,
 )
 from surpyval.utils.data_formats import is_missing_event
-from surpyval.utils.ways_out import WHO_TAKES, who_takes
+from surpyval.utils.ways_out import WHO_TAKES, public_name, who_takes
 
 #: Cases with fits of seconds: in the full run only.
 SLOW = re.compile(
@@ -817,6 +817,12 @@ def test_who_takes_is_true(kind, form):
     for one in asked.get(form, (form,)):
         for name in names:
             assert _takes(name, one), f"{name} does not take {one}: {text}"
+
+
+def test_a_refusal_names_the_fit_as_it_is_written():
+    # (WeibullAFT.fit said that "AFTFitter.fit" does not take e)
+    for name, fitter in _public().items():
+        assert public_name(fitter, "its class.fit") == name
 
 
 # ---------------------------------------------------------------------------

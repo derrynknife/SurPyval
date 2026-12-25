@@ -1192,20 +1192,32 @@ def _ways(given: Iterable[str], names: Collection[str]) -> str:
     return _joined(*out)
 
 
-def _public_name(owner: Any, qualname: str) -> str:
+def public_name(owner: Any, qualname: str) -> str:
     """How a user writes the fitter ``owner`` (a fitter, or its class)
-    whose method is ``qualname``."""
+    whose method is ``qualname``, for a message.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.utils.ways_out import public_name
+    >>> public_name(sp.WeibullAFT, "AFTFitter.fit")
+    'WeibullAFT'
+    >>> public_name(sp.CompetingRisks, "CompetingRisks.fit")
+    'CompetingRisks'
+    """
     if owner is None or not hasattr(owner, "fit"):
         return (qualname.rsplit(".", 1)[0] or "This model").rstrip("_")
-    cls = owner if isinstance(owner, type) else type(owner)
-    name = cls.__name__.strip("_")
-    if name.endswith(("Fitter", "Regression")):
-        # A class behind several public fitters: the instance's name says
-        # which of them this is
-        given = getattr(owner, "name", None)
-        if isinstance(given, str) and given.isidentifier():
-            return given
-    return name
+    if isinstance(owner, type):
+        return owner.__name__.strip("_")
+    # One class is behind several public fitters: the instance's name says
+    # which of them this is, as its repr does
+    named = getattr(owner, "_repr_name", None)
+    if named is not None:
+        return named()
+    given = getattr(owner, "name", None)
+    if isinstance(given, str) and given.isidentifier():
+        return given
+    return type(owner).__name__.strip("_").removesuffix("Fitter")
 
 
 def _keywords(method: Callable[..., Any]) -> dict[str, str]:
@@ -1374,7 +1386,7 @@ def refuse_other_letters(
         owner = args[0] if args else None
         names = _letters_taken(method, owner)
         fit = method.__name__.removesuffix("_from_df")
-        where = _public_name(owner, method.__qualname__)
+        where = public_name(owner, method.__qualname__)
         letters = [known[k] for k in given]
         said = ", ".join(
             f"{k} ({MEANING[letter]})" for k, letter in zip(given, letters)

@@ -199,20 +199,9 @@ def refuse_unsupported_weights(
     ...     print(str(error)[:47])
     BuckleyJames.fit does not take weights (w) yet:
     """
-    if hasattr(owner, "fit"):
-        cls = owner if isinstance(owner, type) else type(owner)
-        name = cls.__name__.rstrip("_")
-    else:
-        owner = None
-        name = (qualname.rsplit(".", 1)[0] or "This model").rstrip("_")
-    if name.endswith(("Fitter", "Regression")):
-        # A class behind several public fitters (WeibullDistributional,
-        # RoystonParmarPH, ...): the instance's own name says which.
-        given = getattr(owner, "name", None)
-        if isinstance(given, str) and given.isidentifier():
-            name = given
-        else:
-            name = name.removesuffix("Fitter")
+    from surpyval.utils.ways_out import public_name
+
+    name = public_name(owner, qualname)
     method = qualname.rsplit(".", 1)[-1]
     fit = getattr(owner, "fit", None)
     takes: Collection[str] = ()
