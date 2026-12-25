@@ -187,9 +187,11 @@ through each property that applies to it:
   gives the warning of one of the last two exactly when it is that one, and
   one of the first three has a zero gradient and
   a positive-definite Hessian of the likelihood at the reported
-  parameters. **A new likelihood fitter must set** ``maximum``
-  (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a check of its
-  answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
+  parameters, or, for an additive hazards fit held on the boundary of its
+  support (it warns so, and its model's ``held_at`` is not ``None``),
+  nothing higher along that boundary. **A new likelihood fitter must
+  set** ``maximum`` (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a
+  check of its answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
   whose answer may need polishing -- with ``warn_unverified`` or
   ``warn_no_maximum`` where it does not pass, and
   ``surpyval.utils.no_maximum.reached`` for the word (``"not proven"``
@@ -850,6 +852,11 @@ job's limit. Locally:
     python -m pytest -n auto --dist loadgroup --shard=2/12 \
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
+
+The parts balanced by the recorded times depend on the interpreter and on
+the packages installed, so run every part in one environment, as CI does. To
+spread a run over machines that differ, leave ``--shard-durations`` out: a
+test's part then depends on its id alone, and no test falls between two parts.
 
 Every change is tested locally by the tests for what it changed, before it is
 pushed:

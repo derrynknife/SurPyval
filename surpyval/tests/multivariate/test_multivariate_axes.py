@@ -11,7 +11,12 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.multivariate import Clayton, Gaussian, MultivariateSurpyvalData
+from surpyval.multivariate import (
+    Clayton,
+    Gaussian,
+    Independence,
+    MultivariateSurpyvalData,
+)
 
 ROWS = np.array(
     [
@@ -123,8 +128,10 @@ def test_from_dict_refuses_another_class():
         MultivariateSurpyvalData.from_dict({"class": "SurpyvalData"})
 
 
-def test_copulas_take_exactly_two_axes():
-    family = Clayton
+def test_a_copula_of_two_series_refuses_three():
+    # (the Clayton, Gumbel, Frank and Joe take up to ten:
+    # test_archimedean_nd.py)
+    family = Independence
     assert family.n_axes == 2
     with pytest.raises(ValueError, match=r"exactly 2 axes .*has 3 \(hours"):
         family.fit(_three(), margins=[sp.Weibull] * 3)
@@ -288,7 +295,7 @@ def test_1931_an_answer_of_a_collapsed_simplex_is_verified(monkeypatch):
     model = Gaussian.fit(_correlated(), margins=margins)
     assert len(stops) == 1
     assert np.max(np.abs(stops[0] - full.params)) > 1e-3
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     np.testing.assert_allclose(model.params, full.params, atol=1e-5)
 
 

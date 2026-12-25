@@ -273,6 +273,16 @@ def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit(
         monkeypatch.setattr(
             mle_module, "_at_the_ends", lambda model, fun, search: (search, ())
         )
+        # (a proof would take it to 1 too)
+        monkeypatch.setattr(
+            mle_module,
+            "_prove_with_shares",
+            lambda model, fun, hess_at, search, on_an_end: (
+                search,
+                None,
+                on_an_end,
+            ),
+        )
     failures = np.array(
         [2.44, 3.46, 3.48, 4.84, 4.87, 5.02, 5.49, 5.98]
         + [6.09, 6.45, 6.51, 6.78, 6.94, 7.0, 7.19, 7.64]

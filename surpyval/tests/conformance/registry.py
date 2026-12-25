@@ -408,6 +408,7 @@ OUT_OF_SCOPE: dict[str, str] = {
     ),
     "surpyval.univariate.regression.LifeAtCovariates": _RESULT,
     "surpyval.LifeAtUsage": _RESULT,
+    "surpyval.ServicedLife": _RESULT,
     "surpyval.univariate.regression.plot_coefficients": _FUNCTION,
     "surpyval.univariate.regression.penalty_path": _FUNCTION,
     "surpyval.penalty_path": _FUNCTION,

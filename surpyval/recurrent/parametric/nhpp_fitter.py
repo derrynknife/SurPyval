@@ -33,8 +33,14 @@ from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
+from surpyval.utils.intensity_proof import (
+    beyond_a_float,
+    held_by_the_model,
+    prove_intensity,
+)
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    estimates_only_active,
     reached,
     warn_no_maximum,
     warn_unverified,
@@ -317,6 +323,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         init: ArrayLike | None = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         """
         Fit the NHPP model from recurrent data using either Maximum Likelihood
@@ -339,6 +346,8 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             A shared frailty, as for :meth:`fit`.
         cluster: mapping or array_like, optional
             Each item's cluster, as for :meth:`fit`.
+        nested: bool, optional
+            A frailty of each item within its cluster's, as for :meth:`fit`.
 
         Returns
         -------
@@ -349,9 +358,15 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             (a ``SharedFrailtyModel`` with ``frailty``).
         """
         check_option("how", how, ("MLE", "MSE"))
-        if frailty is not None or cluster is not None:
-            return self._frailty_fit(data, how, init, frailty, cluster)
+        if frailty is not None or cluster is not None or nested:
+            return self._frailty_fit(data, how, init, frailty, cluster, nested)
         return self._fitted(data, how, init)
+
+    def _is_peak(self, data: EventHistoryData, params: np.ndarray) -> bool:
+        """Whether the parameters a search of the fitter's own found are a
+        peak of the likelihood by its exact derivatives, which are surer than
+        the differences the check takes otherwise."""
+        return False
 
     def _fitted(
         self,
@@ -459,24 +474,32 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             ):
                 res = better_result(res, search(found[1]))
         what = "The {} fit".format(getattr(self, "name", "NHPP"))
-        maximum = "not applicable"
+        maximum, gap = "not applicable", None
         if how == "MLE":
             # Nelder-Mead's tolerances are absolute, and its answer is
             # accepted only as a verified maximum: polished where it is
             # not one (the likelihood is in plain numpy, so by central
             # differences), and said otherwise (principle 13).
-            verified = False
-            if res.fun < 1e300:
+            verified = searched and self._is_peak(data, param_init)
+            if not verified and res.fun < 1e300:
                 res, verified = verify_or_polish(
                     search_ll, res, bic_sample_size(data), numerical=True
                 )
             maximum = reached(verified)
-            if self._ran_off(data):
+            ran_off = self._ran_off(data)
+            beyond = False
+            if not ran_off and not (verified and estimates_only_active()):
+                res, gap, beyond = self._proven(
+                    data, res, units, (to_natural, to_search), search_ll
+                )
+            if gap is not None:
+                maximum = "verified"
+            elif ran_off:
                 maximum = "no finite maximum"
             elif not self._beats_its_limits(data, -float(res.fun)):
                 maximum = "no finite maximum"
             elif not verified:
-                warn_unverified(what)
+                warn_unverified(what, **beyond_a_float(self, beyond))
         elif not (res.success and res.fun < 1e300):
             warn_unverified(what)
         params = to_natural(res.x * units if how == "MLE" else res.x)
@@ -488,7 +511,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         model.data = data
         model.dist = self
         model.how = how
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         # The MLE objective is already in natural parameter space, so it serves
         # directly as the likelihood used for AIC/BIC/standard errors. The MSE
         # fit has no likelihood, so leave the inference attributes unset (the
@@ -506,6 +529,36 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             model._n_obs = bic_sample_size(data)
         return model
 
+    def _proven(
+        self,
+        data: EventHistoryData,
+        res: OptimizeResult,
+        units: np.ndarray,
+        maps: "tuple[Callable, Callable]",
+        fun: Callable,
+    ) -> "tuple[OptimizeResult, float | None, bool]":
+        """The search's answer ``res``, and the most that its
+        log-likelihood can be below the maximum where that is proven
+        (``utils.intensity_proof``; ``None`` where it is not), taken there
+        by Newton's method if it is further than 1e-6 from it; and whether
+        there is a maximum that no parameters are at, in floating point
+        (:func:`~surpyval.utils.intensity_proof.held_by_the_model`)."""
+        to_natural, to_search = maps
+        with np.errstate(all="ignore"):
+            given = np.asarray(to_natural(res.x * units), dtype=float)
+            found = prove_intensity(self, data, given)
+        if found is None or found[1] is None:
+            return res, None, False
+        params, gap = found
+        best = OptimizeResult(res)
+        if not np.array_equal(params, given):
+            best.x = to_search(params) / units
+            best.fun, best.success = fun(best.x), True
+        held = to_natural(best.x * units)
+        if not held_by_the_model(params, held, best.fun, res.fun):
+            return res, None, True
+        return best, gap, False
+
     def _frailty_fit(
         self,
         data: EventHistoryData,
@@ -513,13 +566,20 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         init: ArrayLike | None,
         frailty: str | None,
         cluster: Any,
+        nested: bool,
     ) -> Any:
-        """The fit with a shared frailty (``frailty=``)."""
+        """The fit with a shared frailty (``frailty=``), or a nested one."""
         from surpyval.recurrent.shared_frailty import (
             FAMILIES,
             fit_shared_frailty,
         )
 
+        if frailty is None and nested:
+            raise ValueError(
+                "nested=True gives each item a frailty within its cluster's, "
+                "so it needs frailty='gamma' and 'cluster': give both, or "
+                "leave out 'nested'."
+            )
         if frailty is None:
             raise ValueError(
                 "'cluster' names the clusters that share a frailty, so it "
@@ -533,6 +593,10 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                 "frailty. Use how='MLE' (the default), or leave out "
                 "'frailty'."
             )
+        if nested:
+            from surpyval.recurrent.nested_frailty import fit_nested_frailty
+
+            return fit_nested_frailty(self, data, frailty, cluster, init)
         return fit_shared_frailty(self, data, frailty, cluster, init)
 
     def _closed_form_model(
@@ -582,6 +646,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         windows: dict | None = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         """
         Fit the NHPP model from the provided data. This function prepares the
@@ -668,6 +733,13 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             With ``frailty``, the items that share one: ``{item:
             cluster}``, or one label per row of ``x`` (the same on every
             row of an item). By default each item has its own.
+        nested: bool, optional
+            With ``frailty="gamma"`` and ``cluster``, give each item a frailty
+            of its own within its cluster's: two variances,
+            ``theta_cluster`` between the clusters and ``theta_item``
+            between the items of one. The fit is a
+            :class:`~surpyval.recurrent.NestedFrailtyModel`. It needs a
+            cluster with at least two items. Default ``False``.
 
         Returns
         -------
@@ -712,7 +784,9 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             as_recurrent_data=True,
             windows=windows,
         )
-        return self._fit_from_recurrent_data(data, how, init, frailty, cluster)
+        return self._fit_from_recurrent_data(
+            data, how, init, frailty, cluster, nested
+        )
 
     @takes_unit
     def from_params(self, params: ArrayLike) -> ParametricRecurrenceModel:

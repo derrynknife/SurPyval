@@ -419,7 +419,7 @@ def test_the_age_does_not_matter():
     # each group looked at at one age: the age is a mix of the covariate
     x, c = [1, 1, 3, 3], [-1, 1, -1, 1]
     Z = [[0.0], [0.0], [1.0], [1.0]]
-    with pytest.raises(NoFiniteMaximumError, match="cannot be told apart"):
+    with pytest.raises(NoFiniteMaximumError, match="No single best fit"):
         sp.WeibullPH.fit(x, Z, c=c)
 
 

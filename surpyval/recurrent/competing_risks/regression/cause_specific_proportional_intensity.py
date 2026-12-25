@@ -45,6 +45,7 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
     ParametricRecurrenceModel,
 )
+from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
 from surpyval.recurrent.regression.hpp_proportional_intensity import (
     ProportionalIntensityHPP,
 )
@@ -211,6 +212,7 @@ def _fitter(baseline: Any) -> tuple[Any, dict]:
     the baseline to it."""
     if isinstance(baseline, type(HPP)):
         return ProportionalIntensityHPP, {}
+    refuse_spline(baseline, "CauseSpecificProportionalIntensity")
     if not isinstance(baseline, CountingProcess):
         raise ValueError(
             "baseline must be an intensity model from surpyval.recurrent "
@@ -1078,7 +1080,7 @@ class CauseSpecificProportionalIntensity(
         >>> CauseSpecificProportionalIntensity.fit(
         ...     x, harsh, i=i, c=c, e=e, baseline=HPP
         ... ).maximum
-        'not proven'
+        'verified'
         """
         return combined_maximum(
             getattr(self.models[k], "maximum", "unknown")

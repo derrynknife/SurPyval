@@ -865,8 +865,8 @@ every kind of censoring and truncation, compare them with the model by
 ``aic()``, and test whether the covariates have any effect with
 ``likelihood_ratio_test()``. The functional form, influence and outliers are not checked for
 these models yet. A parametric additive hazards fit often ends on the
-boundary of its support (as its fit warns); a refit that does not reach a
-verified maximum is noted, and its test is then approximate. The tests
+boundary of its support (as its fit warns); a refit that ends there, or does
+not reach a maximum, is noted, and its test is then approximate. The tests
 refit the model once per covariate and once for the ``GLOBAL`` row, which
 for a parametric additive hazards model can take some seconds.
 
@@ -2156,5 +2156,6 @@ frailty variance and the Cox-Snell plot), and the report says why.
 Influence and outliers are not screened: a frailty model's residuals
 depend on each group's shrunken frailty estimate, and the rows of a group
 are not independent. ``diagnose()`` refuses, saying what to do: a model
-restored with ``from_dict``, one with an aliased coefficient, and one
-whose fit is not a verified maximum.
+restored with ``from_dict``, one with an aliased coefficient, one whose
+fit is not a verified maximum, and one fitted to rows with delayed entry
+or left- or interval censoring (``zero_variance_test`` takes those).

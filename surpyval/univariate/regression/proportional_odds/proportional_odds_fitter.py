@@ -17,6 +17,7 @@ from surpyval.univariate.regression._penalty_argument import penalty_argument
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
+from .._count_life import before, is_discrete
 from .._fit_skeleton import LogLinearPhi, draws_by_row, split_log_linear
 from .._log_age import in_range
 from .._regression_fitter import LogLinearRegressionFitter
@@ -75,6 +76,11 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     subject into one delayed-entry row per constant-covariate interval, as
     for the proportional and additive hazards fitters.
 
+    On a discrete baseline (``PO(DiscreteWeibull)``) the survival is the
+    same, :math:`h_0(k)` and :math:`h(k \\mid Z)` are probabilities of
+    failing at :math:`k` given survival to it, and each failure is fitted
+    by its probability :math:`S(k - 1 \\mid Z) - S(k \\mid Z)`.
+
     Use the pre-built instances (``LogisticPO``, ``WeibullPO``, ...) or the
     ``PO`` factory.
     """
@@ -84,6 +90,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     _penalised_kind = PROPORTIONAL_ODDS
     name_suffix = "PO"
     _baseline_functions = ("Hf", "hf", "sf", "ff", "df", "log_sf")
+    _takes_discrete_baseline = True
 
     def __init__(self, distribution: Any) -> None:
         self._take_distribution(distribution)
@@ -149,8 +156,12 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     def df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """
         Density :math:`\\phi f_0 / (F_0 + \\phi S_0)^2` at ``x`` for
-        covariates ``Z``; ``params`` as for :meth:`sf`.
+        covariates ``Z``; ``params`` as for :meth:`sf`. On a discrete
+        baseline the probability of failing at the count ``x``,
+        :math:`S(x - 1 \\mid Z) - S(x \\mid Z)`.
         """
+        if is_discrete(self.dist):
+            return np.exp(self.log_df(x, Z, *params))
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         f0 = self.df_dist(x, *dist_params)
         S0 = self.sf_dist(x, *dist_params)
@@ -193,10 +204,55 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         log_F0 = _log_far_out(F0, self.dist.log_ff, x, dist_params)
         return log_F0 - np.log(F0 + phi * S0)
 
+    def phi_at(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
+        """The odds multiplier at the rows ``Z``."""
+        return self._phi(Z, *phi_params)
+
+    @staticmethod
+    def baseline_target(h: npt.NDArray, phi: npt.NDArray) -> npt.NDArray:
+        """The baseline cumulative hazard at the time where the model's,
+        with the multiplier ``phi``, is ``h``."""
+        return np.logaddexp(0.0, np.log(phi) + h + np.log(-np.expm1(-h)))
+
+    def _log_mass(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log of ``S(x - 1 | Z) - S(x | Z)`` on a discrete baseline.
+        With ``D = F0 + phi S0`` the difference is ``phi (S0(x - 1) F0(x)
+        - S0(x) F0(x - 1)) / (D(x - 1) D(x))``, whose bracket is the
+        baseline's own mass at ``x``."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        at, started = before(self.dist, x)
+
+        def log_D(t: Numeric) -> Boxable:
+            S0 = self.sf_dist(t, *dist_params)
+            return np.log(self.ff_dist(t, *dist_params) + phi * S0)
+
+        log_before = np.where(started, log_D(at), np.log(phi))
+        return (
+            np.log(phi)
+            + self.dist.log_df(x, *dist_params)
+            - log_before
+            - log_D(x)
+        )
+
+    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers: there it is
+        ``F_0 / phi``, with the baseline's own ``log F_0``
+        (``_likelihood.log_window``)."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        return self.dist.log_ff(x, *dist_params) - np.log(phi)
+
+    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, ``f_0 / phi``."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        return self.dist.log_df(x, *dist_params) - np.log(phi)
+
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """Log of the density, with ``log f_0`` and ``log S_0`` the
         baseline's own where they are below the normal range
-        (``_log_far_out``)."""
+        (``_log_far_out``); of the chance of the count ``x`` with a
+        discrete baseline."""
+        if is_discrete(self.dist):
+            return self._log_mass(x, Z, *params)
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         f0 = self.df_dist(x, *dist_params)
         S0 = self.sf_dist(x, *dist_params)
@@ -257,7 +313,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
 
         return draws_by_row(size, Z, random_state, invert)
 
-    @penalty_argument("_fit_penalised")
+    @penalty_argument("_fit_penalised", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data

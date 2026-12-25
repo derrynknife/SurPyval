@@ -205,7 +205,8 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
       package's exports, and only there, so an untrusted dictionary cannot
       resolve arbitrary attributes.
     - ``"Discretize(<name>)"`` is rebuilt as ``Discretize`` of the
-      distribution ``<name>`` resolves to.
+      distribution ``<name>`` resolves to, and ``"PromotionTime(<name>)"``
+      likewise.
     - A ``CustomDistribution`` holds user functions, which a dictionary
       cannot carry. Constructing one registers it under its name, so a
       model of it is read back in any session that has constructed the
@@ -215,10 +216,13 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
     """
     from .distributions.custom_distribution import registered_custom
     from .distributions.discretize import Discretize
+    from .distributions.promotion_time import PromotionTime
     from .parametric_fitter import ParametricFitter
 
     if name.startswith("Discretize(") and name.endswith(")"):
         return Discretize(resolve_distribution(name[11:-1], custom))
+    if name.startswith("PromotionTime(") and name.endswith(")"):
+        return PromotionTime(resolve_distribution(name[14:-1], custom))
     if custom:
         dist = registered_custom(name)
         if dist is not None:
@@ -881,11 +885,14 @@ class Parametric(
         The most that the log-likelihood of any other parameter values can
         be above the fit's, where that is proven: at most 1e-6, which puts
         each estimate within 0.0014 standard errors of the best one, and 0
-        for an exact answer. ``None`` where there is no proof: for a family
-        or data whose log-likelihood is not known to be concave, for data
-        with no maximum, and for a fit by another method. "Proof of the
-        maximum" in the user guide's chapter on parametric estimation says
-        which fits are proven, and how.
+        for an exact answer. For a fit with weights it is of the
+        log-likelihood with them scaled to add up to the number of units,
+        so that it does not depend on their scale (``log_likelihood`` has
+        them as given). ``None`` where there is no proof: for a family or
+        data whose log-likelihood is not known to be concave or to have one
+        peak at most, for data with no maximum, and for a fit by another
+        method. "Proof of the maximum" in the user guide's chapter on
+        parametric estimation says which fits are proven, and how.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -954,6 +961,9 @@ class Parametric(
     hess_inv: npt.NDArray | None
     #: The covariance of every estimated parameter, ``covariance()``.
     _covariance: npt.NDArray | None = None
+    #: Whether that came of a Hessian by finite differences, the exact one
+    #: being ``nan`` or not symmetric (not kept in a dict).
+    _covariance_by_steps: bool = False
     #: Whether the model was fitted with weights ``w``: its covariance is
     #: then the robust (sandwich) one, its bootstrap bounds the case
     #: bootstrap, and the likelihood-ratio bounds and the information
@@ -2507,7 +2517,7 @@ class Parametric(
             data["c"], data.get("n"), t[:, 0], t[:, 1], lower, upper, x=x
         )
 
-    def covariance(self) -> npt.NDArray:
+    def covariance(self, offset: bool = False) -> npt.NDArray:
         """
         The covariance of the fitted parameters: the distribution's, in
         the order of ``parameter_names``, then the limited-failure
@@ -2522,9 +2532,41 @@ class Parametric(
         covariance, while ``hess_inv`` stays the inverse Hessian. Use
         this, not ``hess_inv``, wherever a variance is wanted.
 
-        Raises a ``ValueError`` where the model has none: one built with
-        ``from_params``, one whose information was singular, or a
-        closed-form fit with no Wald covariance (``Uniform``).
+        Parameters
+        ----------
+        offset : bool, optional
+            For a model with an offset, whether to estimate it with the
+            others instead of holding it: the covariance over every fitted
+            parameter, with ``gamma``'s row and column last, from the
+            information the Wald bound on ``gamma`` uses. The others'
+            variances are then larger, as they allow for its uncertainty.
+            Refused where the offset is not a regular parameter (a
+            Weibull, Gamma or LogLogistic of shape 2 or less, an
+            Exponential; Smith, 1985). Default ``False``.
+
+        Returns
+        -------
+        numpy.ndarray
+            The covariance matrix. The variance of a ``Bernoulli``,
+            ``FixedEventProbability`` or ``Binomial`` probability is
+            ``nan`` where every outcome is the same: ``param_cb("p")``
+            has its exact bounds.
+
+        Raises
+        ------
+        ValueError
+            Where the model has none: one built with ``from_params``, one
+            whose information was singular or whose inverse is not finite
+            and positive definite, or a closed-form fit with no Wald
+            covariance (``Uniform``).
+
+        Warns
+        -----
+        UserWarning
+            Where the fit is not at a maximum of its likelihood
+            (``maximum`` is ``"no finite maximum"`` or ``"unverified"``):
+            the curvature there is not the estimates' spread. And where
+            the curvature had to be taken by finite differences.
 
         Examples
         --------
@@ -2535,9 +2577,81 @@ class Parametric(
         >>> np.sqrt(np.diag(model.covariance())).round(4)
         array([0.3589, 0.2286])
         """
-        if self._covariance is None:
+        from . import _covariance as checks
+
+        if offset:
+            cov = checks.with_offset(self)
+        elif self._covariance is None:
             raise self._no_covariance_error()
-        return self._covariance
+        else:
+            cov = self._covariance
+        # (a probability's comes from its counts, and is nan on purpose
+        # where every outcome is the same)
+        if self._event_counts is None:
+            checks.refuse_unusable(cov)
+            checks.warn_of_the_fit(self)
+        return cov
+
+    def log_likelihood_at(
+        self,
+        params: npt.ArrayLike,
+        gamma: npt.ArrayLike | None = None,
+        relative: bool = False,
+    ) -> float | npt.NDArray:
+        """
+        The log-likelihood of the model's data at any parameter values.
+
+        It is the one the fit maximised, so at the estimates it is
+        :attr:`log_likelihood`: a density for each exact failure, a
+        probability for each censored one, each times its count ``n``;
+        less, for truncated data, the log of the probability of being
+        seen at all (its window's); with weights ``w``, each row times
+        its weight, the weights scaled to average 1 over the units,
+        which makes it a pseudo-likelihood (its differences are not
+        likelihood ratios). An offset, limited-failure
+        proportion, zero-inflation fraction and hazard ratio of the model
+        are in it. No constant is left out or added.
+
+        Parameters
+        ----------
+        params : array like
+            The distribution's parameters (in the order of
+            ``parameter_names``), the model's own ``lfp_p`` and ``f0``
+            kept, or every parameter in the order of
+            :attr:`covariance_names`; or an array with one such set a
+            row, a grid for a contour, say.
+        gamma : float or array like, optional
+            The offset, for a model with one: one for all, or one a row.
+            Without it the model's own is kept.
+        relative : bool, optional
+            Whether to take the fit's own log-likelihood from it, so that
+            the estimates are at 0. Default ``False``.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            One value, or one a row; ``-inf`` where the data are
+            impossible.
+
+        Raises
+        ------
+        ValueError
+            For a model without its data, or a value outside its range.
+
+        Examples
+        --------
+        >>> from surpyval import Weibull
+        >>> model = Weibull.fit([10, 12, 15, 17, 20, 25, 31, 40, 52, 60])
+        >>> model.log_likelihood_at(model.params) == model.log_likelihood
+        True
+        >>> model.log_likelihood_at([30, 1], relative=True).__round__(3)
+        -2.406
+        >>> model.log_likelihood_at([[30, 1], [30, 2]]).round(3)
+        array([-43.412, -41.212])
+        """
+        from ._likelihood_at import log_likelihood_at
+
+        return log_likelihood_at(self, params, gamma, relative)
 
     def _core_covariance(self) -> npt.NDArray:
         """The covariance of the distribution's parameters, the block of

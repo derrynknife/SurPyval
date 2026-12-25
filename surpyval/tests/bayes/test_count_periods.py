@@ -230,7 +230,8 @@ def test_periods_are_not_covariate_sets():
 
 def test_renewal_periods_come_from_the_same_futures(renewal):
     lengths = np.array([10.0, 40.0, 5.0, 10.0])
-    several = renewal.count(lengths)
+    size = {"draws": 400, "items": 25}
+    several = renewal.count(lengths, **size)
     assert several.mean.shape == several.sd.shape == (4,)
     assert several.unit_means.shape == (4, 2)
     assert several.units == 2 and several.draws == 400
@@ -244,7 +245,7 @@ def test_renewal_periods_come_from_the_same_futures(renewal):
     # The longest is its own call's, exactly; the others agree within the
     # Monte Carlo error of the two
     for at, length in enumerate(lengths):
-        alone = renewal.count(length)
+        alone = renewal.count(length, **size)
         if length == lengths.max():
             assert alone.mean == several.mean[at]
             assert np.array_equal(alone.pmf(K), several.pmf(K)[at])

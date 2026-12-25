@@ -87,6 +87,25 @@ class AFTFitter(
             return law.hf(y, *own) / x
         return phi * self.hf_dist(phi * x, *dist_params)
 
+    def log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers, from the
+        baseline's own (``_likelihood.log_window``)."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        by_log = self._by_the_log_age(x, Z, phi, params)
+        if by_log is not None:
+            law, y, own = by_log
+            return law.log_ff(y, *own)
+        return self.dist.log_ff(phi * x, *dist_params)
+
+    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, from the baseline's own."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        by_log = self._by_the_log_age(x, Z, phi, params)
+        if by_log is not None:
+            law, y, own = by_log
+            return law.log_df(y, *own) - np.log(x)
+        return self.dist.log_df(phi * x, *dist_params) + anp.log(phi)
+
     def _by_the_log_age(
         self, x: Numeric, Z: Numeric, phi: Boxable, params: tuple
     ) -> tuple[Any, Any, tuple] | None:
@@ -154,7 +173,7 @@ class AFTFitter(
 
         return draws_by_row(size, Z, random_state, invert)
 
-    @penalty_argument("_fit_penalised")
+    @penalty_argument("_fit_penalised", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data

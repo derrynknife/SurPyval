@@ -20,8 +20,10 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_maximum import (
+    held_entry,
     maximum_entry,
     restored_gap,
+    restored_held,
     restored_maximum,
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
@@ -40,6 +42,7 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from ._accelerated_analysis import AcceleratedLifeAnalysisMixin
 from ._concordance import ConcordanceMixin
+from ._count_life import check_saved_on_counts, is_discrete
 from ._covariate_link import CovariateLink
 from ._inference import InferenceMixin
 from ._partial_effects import PartialEffectsMixin
@@ -358,10 +361,11 @@ class ParametricRegressionModel(
     formula: str | None = None
     _model_spec: Any = None
     #: What the fit reached, one of ``MAXIMUM_STATES``
-    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven),
-    #: ``"not proven"`` (a zero gradient and a positive-definite Hessian),
-    #: ``"unverified"`` or ``"no finite maximum"``, the last two as the
-    #: fit's warnings say (principles 12 and 13);
+    #: (``surpyval.utils.no_maximum``): ``"verified"`` (proven, by
+    #: ``maximum_gap``), ``"not proven"`` (a zero gradient and a
+    #: positive-definite Hessian), ``"unverified"`` or ``"no finite
+    #: maximum"``, the last two as the fit's warnings say (principles 12 and
+    #: 13);
     #: ``"local maximum"`` for an additive hazards fit that is one, on a
     #: likelihood that is unbounded as the baseline concentrates at the
     #: last failure (``additive_hazards._ridge``), and for a fit to
@@ -373,6 +377,12 @@ class ParametricRegressionModel(
     #: parameter value, where that is proven (at most 1e-6); ``None``
     #: where it is not.
     maximum_gap: "float | None" = None
+    #: The time of the observation that holds an additive hazards fit on the
+    #: boundary of its support, where the hazard or its integral is 0 there;
+    #: ``None`` for a fit inside it, and for every other family's. The
+    #: answer is then no stationary point, whatever ``maximum`` says of it,
+    #: and the standard errors are approximate (the fit warns so).
+    held_at: "float | None" = None
     #: Whether the model was fitted to time-varying covariates
     #: (``fit_tvc``, ``fit_tvc_timeline``), one data row per interval.
     is_tvc: bool = False
@@ -568,6 +578,9 @@ class ParametricRegressionModel(
             # would take it for the baseline at Z = 0.
             out["center"] = np.asarray(self.center, dtype=float).tolist()
         serialise_covariate_meta(self, out)
+        if is_discrete(self.distribution):
+            # Fitted by the probability of each count (#2236)
+            out["counts_likelihood"] = True
 
         # Store the parameter covariance so the restored model can produce
         # confidence bounds without the original data: from the fit when
@@ -591,6 +604,7 @@ class ParametricRegressionModel(
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
         out.update(maximum_entry(self.maximum, self.maximum_gap))
+        out.update(held_entry(self.held_at))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
         # having no data, could not otherwise compute.
@@ -652,6 +666,9 @@ class ParametricRegressionModel(
         to_dict, to_json, from_json
         """
         import surpyval
+        from surpyval.univariate.parametric.parametric import (
+            resolve_distribution,
+        )
         from surpyval.univariate.parametric.parametric_fitter import (
             OptimisedFitMixin,
             ParametricFitter,
@@ -663,7 +680,10 @@ class ParametricRegressionModel(
                 "model dict"
             )
         kind = model_dict["kind"]
-        dist = getattr(surpyval, model_dict["distribution"], None)
+        name = model_dict["distribution"]
+        dist = getattr(surpyval, name, None)
+        if str(name).startswith("Discretize("):
+            dist = resolve_distribution(name)
         spline = model_dict.get("spline_baseline")
         if spline is not None:
             from .royston_parmar_regression import SplineBaseline
@@ -675,6 +695,7 @@ class ParametricRegressionModel(
             raise ValueError(
                 "Unknown distribution {!r}".format(model_dict["distribution"])
             )
+        check_saved_on_counts(dist, kind, model_dict)
 
         params = np.array(model_dict["params"], dtype=float)
         k_dist = int(model_dict["k_dist"])
@@ -861,6 +882,7 @@ class ParametricRegressionModel(
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
         out.maximum_gap = restored_gap(model_dict)
+        out.held_at = restored_held(model_dict)
         out._restore_penalty(model_dict)
         # Dicts written before "ic_n" existed carry no sample size, and
         # bic() / aic_c() then say they need the data.
@@ -1374,6 +1396,14 @@ class ParametricRegressionModel(
                 "hazards. These are the"
                 "\n                      sensible estimates, and nothing is "
                 "wrong with your data."
+            )
+        if self.held_at is not None:
+            out += (
+                "\nBoundary            : on the boundary of the model's "
+                "support, held by the"
+                "\n                      observation at x = "
+                f"{self.held_at:.4g}. The standard errors are"
+                "\n                      approximate."
             )
         data_line = self._data_repr()
         if data_line:
@@ -2071,6 +2101,9 @@ class ParametricRegressionModel(
             for j in np.flatnonzero(known):
                 dist_params = self.model._dist_params_at(rows[j], params)
                 out[j] = float(dist.mean(*(float(v) for v in dist_params)))
+        elif is_discrete(self.distribution):
+            rows_c = np.asarray(self._centred(rows[known]), dtype=float)
+            out[known] = self._mean_at(rows_c, self._eval_params())
         else:
             from .tvc_schedule import StepSchedule
 
@@ -2543,6 +2576,14 @@ class ParametricRegressionModel(
         (array([ 4.6 , 11.26]), array([3.8415, 3.8415]))
         """
         check_alpha_ci(alpha_ci)
+        if on == "quantile" and is_discrete(self.distribution):
+            raise ValueError(
+                "bound_check does not take a quantile on a discrete "
+                f"baseline ({self.distribution.name}): it moves in steps, so "
+                "it cannot be held at a value. A bound k on it is read from "
+                "the bounds on ff: check those with bound_check(k, on='ff', "
+                "Z=...)."
+            )
         from surpyval.univariate.parametric._bound_check import bound_check
 
         return bound_check(
@@ -2746,6 +2787,8 @@ class ParametricRegressionModel(
         "penalty",
         "weighted",
         "effective_n",
+        "maximum_gap",
+        "held_at",
         "_restored",
     )
 

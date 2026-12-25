@@ -356,8 +356,14 @@ def test_each_listed_likelihood_is_concave(name, which):
             ends = rng.normal(size=(2, d)) * rng.choice([0.3, 1.0, 2.0])
             for i in known.positive:
                 ends[:, i] = np.exp(ends[:, i])
-            low, high = value(ends[0]), value(ends[1])
-            middle = value(ends.mean(axis=0))
+            points = [*ends, ends.mean(axis=0)]
+            with np.errstate(all="ignore"):
+                held = [known.to(np.array(known.back(t))) for t in points]
+            if not np.allclose(held, points, rtol=1e-9, atol=0):
+                # (no parameters are there in floating point: a Geometric's
+                # p of 1 - 1e-13)
+                continue
+            low, high, middle = (value(t) for t in points)
             if not np.all(np.isfinite([low, high, middle])):
                 continue
             checked += 1
@@ -470,7 +476,7 @@ def test_a_formula_and_a_fit_with_nothing_to_estimate_are_exact():
     "fit",
     [
         lambda x, c: surv.Gamma.fit(x, c=c),
-        lambda x, c: surv.Weibull.fit(x, c=c, lfp=True),
+        lambda x, c: surv.Weibull.fit(x, c=c, lfp=True, tl=1.0),
         lambda x, c: surv.Weibull.fit(x, c=c, offset=True),
         lambda x, c: surv.Weibull.fit(x, c=c, tr=99.0),
         lambda x, c: surv.Weibull.fit(x, c=c, hr=2.0),

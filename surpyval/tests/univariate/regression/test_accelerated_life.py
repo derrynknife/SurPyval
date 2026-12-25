@@ -386,10 +386,14 @@ def test_accelerated_life_and_gamma_frailty_accept_ragged_x():
         x, Z=[1, 1, 1, 2, 2, 2, 3, 3, 3], c=c
     )
     assert np.all(np.isfinite(model.params))
-    # The frailty likelihood has no interval term, so an interval row is
-    # refused by name; the ragged form itself no longer crashes.
-    with pytest.raises(ValueError, match="right-censored"):
-        GammaFrailty.fit(x, groups=[0, 0, 0, 0, 0, 1, 1, 1, 1], c=c)
+    # The frailty fit reads the ragged form as the two columns it stands for.
+    groups = [0, 0, 0, 0, 0, 1, 1, 1, 1]
+    ragged = GammaFrailty.fit(x, groups=groups, c=c)
+    ends = np.array([xi if isinstance(xi, list) else [xi, xi] for xi in x])
+    np.testing.assert_allclose(
+        ragged.dist_params,
+        GammaFrailty.fit(ends, groups=groups, c=c).dist_params,
+    )
     exact = [10, 11, 12, 9, 20, 30, 14, 15, 16, 3]
     two_col = np.column_stack([exact, exact])
     groups = [0] * 5 + [1] * 5
@@ -670,7 +674,7 @@ def test_760_the_fit_ends_at_its_maximum(seed):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = AcceleratedLife(dist, life_model).fit(x + 0.1, Z=Z, c=c)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     at = model.res.x
     derivatives = search_derivatives(model.fun, at)
     gain = newton_gain(at, derivatives, list(range(at.size)))
@@ -705,7 +709,7 @@ def test_fits_with_entries_at_zero_reach_one_maximum(seed):
     fitter = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
     plain = fitter.fit(x, s, c=c, tl=tl)
     unit = fitter.fit(x, s, c=c, tl=tl, w=np.ones(x.size))
-    assert plain.maximum == unit.maximum == "not proven"
+    assert plain.maximum == unit.maximum == "verified"
     np.testing.assert_allclose(unit.params, plain.params, rtol=1e-7)
     rows = np.repeat(np.arange(x.size), 2)
     repeated = fitter.fit(x[rows], s[rows], c=c[rows], tl=tl[rows])

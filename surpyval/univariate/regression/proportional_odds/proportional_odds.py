@@ -93,6 +93,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
@@ -130,12 +131,14 @@ from .._aliasing import (
     expand,
     warn_aliased,
 )
+from .._baseline_runoff import curve_rows
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import (
     LOG_MAX,
     baseline_at_origin_error,
     covariate_center,
 )
+from .._no_maximum import PENALISE_IT
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
     ConditionalSurvivalMixin,
@@ -150,6 +153,11 @@ from ..life_at import (
     checked_params,
     draws_by_quantile,
     rebuilt,
+)
+from ..proportional_hazards.cox_separation import (
+    LEAVE_OUT,
+    refuse_if_separated,
+    unpenalised,
 )
 from ..regression_data import (
     LinearPredictorMixin,
@@ -252,9 +260,11 @@ class _POLikelihood:
         w = np.bincount(self.K, -aq * q, m + 1)[1:]
         # -d2l/du dgamma = -g * (U B), B the per-K sums of a q (1-p) Z.
         w_b = aq * (1.0 - p)
-        B = np.column_stack(
-            [np.bincount(self.K, w_b * z, m + 1) for z in self.Zt.T]
-        )
+        # (no column at all where every covariate is aliased)
+        B = np.reshape(
+            [np.bincount(self.K, w_b * z, m + 1) for z in self.Zt.T],
+            (self.Zt.shape[1], m + 1),
+        ).T
         N_ug = -g[:, None] * _rev_cumsum(B)[1:]
         N_gg = -(self.Zt * (apq * (1.0 - p))[:, None]).T @ self.Zt
         return {
@@ -354,7 +364,8 @@ def _inner(
             with np.errstate(divide="ignore", invalid="ignore"):
                 em = np.log(lik.d / denom)
             step = np.where(denom > 0, em, grad / lik.d)
-            lam2 = float(np.max(np.abs(grad) / lik.d)) ** 2
+            # (no decrement: far out, the gradient is past squaring)
+            lam2 = np.inf
             newton = False
         else:
             newton = True
@@ -1622,10 +1633,18 @@ class ProportionalOdds_(FitterRepr):
         Returns
         -------
         ProportionalOddsModel
-            The fitted model. If a covariate separates the events from the
-            survivors (a level with no events, say) the likelihood has no
-            finite maximum: the fit warns "No finite maximum" and that
-            coefficient is meaningless.
+            The fitted model.
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            If a covariate, or a combination of them, separates the events
+            from the survivors (a level with no events, say): the
+            likelihood then rises for ever, and no coefficient is the best
+            one. A ``ValueError``; the message names the covariates and what
+            to do. With late entry only some such data can be told
+            beforehand, and the fit warns "No finite maximum" where a
+            coefficient has run off.
 
         Examples
         --------
@@ -1658,6 +1677,7 @@ class ProportionalOdds_(FitterRepr):
                 "of the others)",
             )
             lik = _POLikelihood(x, c, n, tl, Zc[:, kept])
+        _refuse_runoff((x, Z, c, n, tl), kept, PO_WAYS)
         gamma = np.zeros(kept.size)
         converged, n_iter = True, 0
         S = np.zeros((0, 0))
@@ -1816,6 +1836,10 @@ class ProportionalOdds_(FitterRepr):
         refuse_weights(w)
         x, c, n, tl, Z = _validate(x, Z, c, n, tl)
         p = Z.shape[1]
+        free = unpenalised(penalizer, p)
+        if free.size:
+            # The penalty does not hold these back
+            _refuse_runoff((x, Z, c, n, tl), free, PENALISE_IT)
         mean = covariate_center(Z, n)
         Zc = Z - mean
         inner_tol = min(tol, 1e-10) * 1e-2
@@ -1893,6 +1917,7 @@ class ProportionalOdds_(FitterRepr):
         }
         return model
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -1970,6 +1995,45 @@ def _placed_baseline(
     d = np.zeros(times.size)
     d[at] = lik.d
     return times, g0, d, model_center
+
+
+#: The ways out of data on which a covariate separates the failures.
+PO_WAYS = (
+    f"{LEAVE_OUT}; or keep it with ProportionalOdds.fit(..., penalizer=0.1), "
+    "whose penalty keeps the coefficient finite."
+)
+
+
+def _refuse_runoff(rows: tuple, kept: npt.NDArray, ways: str) -> None:
+    """Refuse the ``rows`` ``(x, Z, c, n, tl)`` where the coefficients of
+    the columns ``kept`` are proven to run off with the baseline
+    (:mod:`.._baseline_runoff`, with its proof), as units that failed at a
+    known time or were running at one. With late entry, only where the
+    failures are level and no unit that entered before a failure and was
+    running at it lies above them."""
+    x, Z, c, n, tl = rows
+    if not kept.size:
+        return
+    times = np.unique(x[c == 0])
+    step = np.searchsorted(times, x, side="right")
+    entered = np.searchsorted(times, tl, side="right")
+    said = (n > 0) & (step > entered)
+    if np.any(entered[said] > 0):
+        step = np.ones_like(step)
+    # (any unit apart from a failure raises the likelihood here)
+    refuse_if_separated(
+        curve_rows(
+            np.where((c == 0) & said, step, 0),
+            np.where(said, step, 0),
+            Z,
+        )[0],
+        ways,
+        "kp",
+        kept,
+        what="the likelihood",
+        among="the units at risk",
+        lengthens=True,
+    )
 
 
 def _inverse_information(S: npt.NDArray) -> npt.NDArray:

@@ -17,7 +17,9 @@ from surpyval.serialisation import stamp_schema
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    fit_anyway,
     maximum_entry,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.removed_names import RemovedName
@@ -472,7 +474,8 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         if parameter is None:
             fixed = {k: v for k, v in self.fixed.items() if k in names}
             kwargs: dict[str, Any] = {} if not fixed else {"fixed": fixed}
-            with ignoring_warnings():
+            # (a null fit at its limit still has its highest likelihood)
+            with fit_anyway(), ignoring_warnings():
                 null = self.distribution.fit(  # type: ignore[attr-defined]
                     x=data.x, c=data.c, n=data.n, t=data.t, **kwargs
                 )
@@ -495,7 +498,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             for name, cols in zip(names, self.covariate_positions)
         }
         data = self.data
-        with ignoring_warnings():
+        with fit_anyway(), ignoring_warnings():
             # The fit's own warnings (aliased columns, say) were given
             # when the model was fitted.
             null = self.model.fit(
@@ -597,6 +600,40 @@ class DistributionalRegressionModel(ParametricRegressionModel):
                 "parameters_at for several.".format(values.shape[0])
             )
         return self.distribution.from_params(list(values[0]))
+
+    def _parameter_at_draws(
+        self, name: str, draws: npt.NDArray, Z: Any
+    ) -> npt.NDArray:
+        """The distribution's parameter ``name`` at the one covariate row
+        ``Z`` for each row of ``draws`` (the parameters of a posterior's
+        draws), as ``with_params(draw)`` has it, all at once."""
+        from . import _links
+
+        rows = self._rows(Z)
+        if rows.shape[0] != 1:
+            raise ValueError(
+                f"Give one covariate row; got {rows.shape[0]}. Call it once "
+                "for each row."
+            )
+        draws = np.array(draws, dtype=float)
+        names = list(self.parameter_names)
+        held = [names.index(name) for name in self._held()]
+        draws[:, held] = np.asarray(self._eval_params(), dtype=float)[held]
+        i = list(self.distribution.parameter_names).index(name)
+        positions = self.covariate_positions
+        start = self.k_dist + sum(len(cols) for cols in positions[:i])
+        cols = np.asarray(positions[i], dtype=int)
+        shift = np.zeros(draws.shape[0])
+        for j, col in enumerate(cols):
+            shift = shift + rows[0, col] * draws[:, start + j]
+        if not cols.size:
+            return draws[:, i]
+        return np.asarray(
+            _links.move(
+                self.links[i], draws[:, i], self.model.signs[i] * shift
+            ),
+            dtype=float,
+        )
 
     def _link_value(self, name: str, rows: npt.NDArray, params: Any) -> Any:
         """Parameter ``name`` at each row, on its link's scale."""
@@ -702,12 +739,17 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         n_boot: int,
         random_state: Any,
         unsettled: list | None = None,
+        *,
+        linked: bool = False,
+        caller: str = "param_cb",
     ) -> npt.NDArray:
         """The bounds on the distribution's parameter ``name`` at the rows
         of ``Z`` (see :meth:`param_cb`). With ``unsettled`` (a list), the
         likelihood-ratio sides not confirmed are kept there for a caller
         that reads its own bound from these (``_parameter_lr``), not
-        warned of."""
+        warned of. ``linked`` leaves them on the parameter's link scale,
+        where a share next to 1 keeps its digits; ``caller`` is the method
+        a refusal names."""
         from surpyval.utils.validation import (
             check_alpha_ci,
             check_bound_method,
@@ -718,7 +760,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = check_bound_method(
-            self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
+            self, caller, method, ("wald", "lr", "bootstrap", "bca")
         )
         names = list(self.distribution.parameter_names)
         if name not in names:
@@ -737,8 +779,11 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             eta = self._parameter_bootstrap(
                 name, Z, alpha_ci, bound, n_boot, random_state, method
             )
-        with np.errstate(over="ignore"):
-            out = np.asarray(_links.inverse(link, eta), dtype=float)
+        if linked:
+            out = np.asarray(eta, dtype=float)
+        else:
+            with np.errstate(over="ignore"):
+                out = np.asarray(_links.inverse(link, eta), dtype=float)
         return out if bound == "two-sided" else out.reshape(-1)
 
     def _cured_quantile_lr(
@@ -1202,7 +1247,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
                     out["inference_centring"] = state
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
-        out.update(maximum_entry(self.maximum))
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         out.update(self._penalty_entry())
         ic_n = self._ic_sample_size_or_none()
         if ic_n is not None:
@@ -1329,6 +1374,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._restore_penalty(model_dict)
         out._ic_n = cls._restored_ic_n(model_dict)
         if model_dict.get("weighted") is True:

@@ -535,7 +535,8 @@ def test_the_units_of_a_clock_are_its_efforts():
     x, c = np.append(BURSTS, T), [0] * 14 + [1]
     plain = CoxLewis.fit(x, c=c)
     clock = EffortClock(CoxLewis, ([T], [T * 1e6])).fit(x, c=c)
-    assert clock.maximum == plain.maximum == "not proven"
+    # (a curve on its own time is proven; there is no proof on a clock)
+    assert (plain.maximum, clock.maximum) == ("verified", "not proven")
     np.testing.assert_allclose(
         clock.params,
         [plain.params[0] - np.log(1e6), plain.params[1] / 1e6],

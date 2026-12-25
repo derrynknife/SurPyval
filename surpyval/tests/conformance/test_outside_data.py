@@ -53,6 +53,8 @@ RULES = {
     "Turnbull": "hold",
     "CoxPH": "hold",
     "CoxPH[strata]": "hold",
+    "CoxPH[case-cohort]": "hold",
+    "CoxPH[nested case-control]": "hold",
     "CoxPH[bayes]": "hold",
     # The full-likelihood route (NPMLE baselines), held after its last
     # innermost interval as CompetingRisks[interval] is.
@@ -90,8 +92,12 @@ RULES = {
     "FineGray[tl]": "hold",
     "NonParametricCounting": "nan",
     "CauseSpecificMCF": "nan",
+    "TerminalMCF": "nan",
+    "GhoshLin": "nan",
     "PanelCountMCF": "nan",
     "PanelCountRegression": "nan",
+    "CauseSpecificPanelCountMCF": "nan",
+    "CauseSpecificPanelCountRegression": "nan",
     # A dynamic prediction from its landmark s: 1 (sf) before s, NaN past
     # the horizon s + w it was fitted to.
     "LandmarkCox": "nan",
@@ -107,6 +113,9 @@ NOT_DATA_BOUNDED = {
     "or beyond the data, and its ff holds tau_max past the largest of "
     "them; on this row the largest (14.3) is before the last time (17.0), "
     "and for others (the Peng-Huang case's first row) it is after it",
+    "DiscreteTimeCompetingRisks": "every unit still at risk at the last "
+    "count (6) fails there, so sf is 0 from then on and each cause's cif has "
+    "its final value: nothing is left to fail, and no estimate stops",
     "WeibullMixtureCure": "parametric: the latency's survival at the last "
     "censoring time (60) is 5e-27, so the population's sf is on its "
     "plateau, 1 - lfp_p(z), to the last bit there and beyond; within the "
@@ -120,6 +129,8 @@ HF_ZERO_AFTER = frozenset(
     {
         "CoxPH",
         "CoxPH[strata]",
+        "CoxPH[case-cohort]",
+        "CoxPH[nested case-control]",
         "CoxFrailty",
         "CoxFrailty[inverse_gaussian]",
         "CoxFrailty[positive_stable]",
@@ -144,6 +155,8 @@ _SEMI += "estimates only"
 WITHOUT_SET_SUPPORT = {
     "CoxPH": _SEMI,
     "CoxPH[strata]": _SEMI,
+    "CoxPH[case-cohort]": _SEMI,
+    "CoxPH[nested case-control]": _SEMI,
     "CoxPH[bayes]": _SEMI,
     "CoxPH[interval, causes]": _SEMI,
     "CoxPH[interval]": _SEMI,
@@ -166,6 +179,7 @@ WITHOUT_SET_SUPPORT = {
     "FineGray[strata]": _SEMI,
     "FineGray[cluster]": _SEMI,
     "FineGray[tl]": _SEMI,
+    "GhoshLin": _SEMI,
     "LandmarkCox": "a Cox supermodel: its horizon s + w bounds it, not the "
     "data",
     "SurvivalTree[non-parametric]": "a tree of Kaplan-Meier leaves "
@@ -178,6 +192,10 @@ WITHOUT_SET_SUPPORT = {
     "(interval-counted data): not given set_support yet",
     "PanelCountRegression": "semi-parametric: a baseline mean function known "
     "only at the inspection times; not given set_support yet",
+    "CauseSpecificPanelCountMCF": "each cause's PanelCountMCF, which is not "
+    "given set_support yet",
+    "CauseSpecificPanelCountRegression": "each cause's PanelCountRegression, "
+    "which is not given set_support yet",
     "CompetingRisks[interval]": "the NPMLE route refuses set_support, saying "
     "why (DECISIONS.md): its estimate is held between its innermost "
     "intervals' ends, which say where it is defined",

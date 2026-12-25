@@ -225,6 +225,11 @@ class Refit:
     missing: tuple
     maximum: str
 
+    @property
+    def held_at(self) -> Any:
+        """The model's own."""
+        return getattr(self.model, "held_at", None)
+
 
 def refit_rows(model: ParametricCompetingRisks, counts: npt.NDArray) -> Refit:
     """``model``'s fit again, to its rows with the counts ``counts``."""

@@ -43,10 +43,12 @@ from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
     prove_in,
 )
+from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
 )
+from surpyval.univariate.parametric.fitters.share_proof import prove_shares
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
 from surpyval.utils.warnings import ignoring_warnings
@@ -1638,11 +1640,14 @@ def fitted_covariance(
             asym = np.max(np.abs(hess_u - hess_u.T)) > 1e-4 * max(
                 np.max(np.abs(hess_u)), 1.0
             )
-            if np.isnan(hess_u).any() or asym:
+            by_steps = bool(np.isnan(hess_u).any() or asym)
+            if by_steps:
                 hess_u = Hessian(transformed_fun)(u_var)
             cov_u = inv(hess_u)
             if np.isnan(cov_u).any():
+                by_steps = True
                 cov_u = inv(Hessian(transformed_fun)(u_var))
+            model._covariance_by_steps = by_steps
             jac_u = jacobian(u_to_phi)(u_var)
             # Covariance of the extended vector (*params, p?, f0?);
             # fixed parameters have zero rows and columns
@@ -1985,12 +1990,113 @@ def _polished(
     return res
 
 
+def _prove_with_shares(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    hess_at: dict,
+    search: _Search,
+    on_an_end: "tuple[int, ...]",
+) -> "tuple[_Search, float | None, tuple[int, ...]]":
+    """:func:`_prove` for a fit with a limited share, zeros or both
+    (``fitters.share_proof``): ``search``, how far its answer can be below
+    the maximum (``None`` where there is no proof) and the positions of the
+    shares on an end of their range. Where the proof comes upon parameters
+    that fit better, the search is to go on from them (``off_bound``)."""
+    info = model.fitting_info
+    x = np.asarray(search.res.x, dtype=float)
+    if (
+        model.offset
+        or model.hr != 1
+        or not np.all(np.isfinite(x))
+        or (model.lfp and model.param_map["lfp_p"] in info["fixed_idx"])
+    ):
+        # (a share that can fail that is held ties the zeros' share to the
+        # rest, and is not known to leave one peak)
+        return search, None, on_an_end
+    full = np.asarray(info["const"](x), dtype=float)
+    values = np.asarray(info["inv_trans"](full), dtype=float)
+    k, names = model.dist.k, model.param_map
+    free = [i for i in range(len(values)) if i not in info["fixed_idx"]]
+    p = float(values[names["lfp_p"]]) if model.lfp else 1.0
+    f0 = float(values[names["f0"]]) if model.zi else 0.0
+    options = (bool(model.lfp), bool(model.zi))
+    proof = prove_shares(
+        model.dist,
+        model.surv_data,
+        (values[:k], p, f0),
+        options,
+        _covariance_at(model, hess_at, x, k),
+        {i: v for i, v in _held_values(model).items() if i < k},
+        bool(model.zi) and names["f0"] in info["fixed_idx"],
+    )
+    if proof.short_by is None and not proof.higher:
+        return search, None, on_an_end
+    found = values.copy()
+    found[:k] = proof.params
+    if model.lfp:
+        found[names["lfp_p"]] = proof.p
+    if model.zi:
+        found[names["f0"]] = proof.f0
+    if proof.higher:
+        # (a share on its end is where a search cannot leave it)
+        for name, end in (("lfp_p", 1.0), ("f0", 0.0)):
+            if name in names and found[names[name]] == end:
+                found[names[name]] = abs(end - 1e-3)
+        return search._replace(off_bound=found), None, on_an_end
+    res = OptimizeResult(search.res)
+    if proof.moved:
+        with np.errstate(all="ignore"):
+            u = np.asarray(info["transform"](found), dtype=float)[free]
+        for name, end, side in (("lfp_p", 1.0, 1.0), ("f0", 0.0, -1.0)):
+            i = names.get(name) if options[name == "f0"] else None
+            if i is None or i not in free:
+                continue
+            on_an_end = tuple(j for j in on_an_end if j != i)
+            if found[i] == end:
+                for far in _FAR_OUT[:-1]:
+                    u[free.index(i)] = np.copysign(far, side)
+                    if info["inv_trans"](info["const"](u))[i] == end:
+                        break
+                on_an_end += (i,)
+        if not np.all(np.isfinite(u)):
+            return search, None, on_an_end
+        res.x = u
+        res.fun = float(fun(u, model.offset, model.lfp, model.zi, True))
+        if not res.fun <= search.res.fun + 1e-12 * max(
+            abs(search.res.fun), 1.0
+        ):
+            return search, None, on_an_end
+    res.success = True
+    return _Search(res, search.optimizer, True), proof.short_by, on_an_end
+
+
+def _covariance_at(
+    model: "Parametric", hess_at: dict, x: npt.NDArray, k: int
+) -> "npt.NDArray | None":
+    """The covariance of the first ``k`` parameters from the Hessian that
+    the search was verified with at ``x``, where it was kept."""
+    info = model.fitting_info
+    H = hess_at.get(x.tobytes())
+    if H is None or not np.all(np.isfinite(H)):
+        return None
+
+    def natural(u: Any) -> Any:
+        return info["inv_trans"](info["const"](u))
+
+    try:
+        J = np.atleast_2d(jacobian(natural)(x))
+        cov = J @ np.linalg.inv(np.atleast_2d(H)) @ J.T
+    except np.linalg.LinAlgError:
+        return None
+    return cov[:k, :k]
+
+
 def _concave_in(model: "Parametric") -> "Coordinates | None":
     """The coordinates in which the likelihood of ``model``'s fit is
     concave (``fitters.concave``), so that its maximum can be proven;
     ``None`` where none are known: for a family not listed there, on data
-    it is not listed for, and for a fit with an offset, a limited share,
-    zero inflation or a known hazard ratio."""
+    it is not listed for, and for a fit with an offset, a limited share or
+    zero inflation (:func:`_prove_with_shares`), or a known hazard ratio."""
     if model.offset or model.lfp or model.zi or model.hr != 1:
         return None
     return coordinates(model.dist, model.surv_data, _held_values(model))
@@ -2061,6 +2167,32 @@ def _prove(
         _Search(res, search.optimizer, True),
         proof.short_by,
     )
+
+
+def _prove_by_one_peak(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> "tuple[_Search, float | None]":
+    """:func:`_prove` for a likelihood that is not known to be concave and
+    is known to have one peak at most (``fitters.one_peak``)."""
+    if model.offset or model.lfp or model.zi or model.hr != 1:
+        return search, None
+    info = model.fitting_info
+    x = np.asarray(search.res.x, dtype=float)
+    if info["fixed_idx"] or not np.all(np.isfinite(x)):
+        return search, None
+    values = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
+    proven = prove_one_peak(model.dist, model.surv_data, values)
+    if proven is None:
+        return search, None
+    res = OptimizeResult(search.res)
+    if proven[0].tolist() != values.tolist():
+        res.x = np.asarray(info["transform"](proven[0]), dtype=float)
+        res.fun = float(fun(res.x, *_PLAIN))
+        if res.fun > search.res.fun + 1e-9 * max(abs(search.res.fun), 1.0):
+            # (it is not of this likelihood)
+            return search, None
+    res.success = True
+    return _Search(res, search.optimizer, True), proven[1]
 
 
 #: ``(offset, lfp, zi, transform)`` of a plain fit's objective.
@@ -2189,13 +2321,19 @@ def mle(model: "Parametric") -> Any:
         # (not in a bootstrap's refits that pass the checks: only their
         # estimates are used, and those are within the checks' tolerance)
         known = None
+        gap = None
         if len(init) and not (search.verified and estimates_only_active()):
             known = _concave_in(model)
-        gap = None
-        if known is not None:
-            search, gap = _prove(model, fun, hess_at, known, search)
-        proven = gap is not None
+            if known is not None:
+                search, gap = _prove(model, fun, hess_at, known, search)
+            else:
+                search, gap = _prove_by_one_peak(model, fun, search)
         search, on_an_end = _at_the_ends(model, fun, search)
+        if (lfp or zi) and not (search.verified and estimates_only_active()):
+            search, gap, on_an_end = _prove_with_shares(
+                model, fun, hess_at, search, on_an_end
+            )
+        proven = gap is not None
         if not proven and not on_an_end:
             search = _to_the_top(model, fun, (jac, hess_kept), args, search)
             ceiling = _family_ceiling(model, search)

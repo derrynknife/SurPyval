@@ -208,6 +208,9 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
+    from surpyval.univariate.regression._count_life import (
+        refuse_on_counts,
+    )
     from surpyval.univariate.regression.regression_data import (
         DataFrameRegressionMixin,
     )
@@ -246,6 +249,13 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
             raise ValueError(
                 f"'{arg}' must be {what} (for every transition, or one per "
                 f"transition in a dict); got {fitter!r} for {pair!r}."
+            )
+        if regression:
+            refuse_on_counts(
+                getattr(fitter, "dist", None),
+                f"Multi-state regression (transition {pair!r})",
+                "its state probabilities integrate a continuous hazard. "
+                "Use a continuous baseline, such as WeibullPH.",
             )
     return out
 
@@ -1162,6 +1172,17 @@ class _ParametricMultiStateBase(SerialisableMixin):
         from surpyval.utils.no_maximum import combined_gap
 
         return combined_gap(self._models())
+
+    @property
+    def held_at(self) -> dict | None:
+        """The transitions whose fit an observation holds on the boundary of
+        its support, by ``(from, to)``, each with the time of that
+        observation (its own model's ``held_at``): additive hazards ones.
+        ``None`` where none is known to be; a transition fitted together
+        with others does not say."""
+        from surpyval.utils.no_maximum import combined_held
+
+        return combined_held(zip(self.transitions.transitions, self._models()))
 
     def neg_ll(self) -> float:
         """The negative log-likelihood: the sum of the transitions' (with
