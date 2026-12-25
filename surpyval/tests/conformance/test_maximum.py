@@ -159,10 +159,10 @@ def _check_the_proof(model, state):
         ), f"a part's maximum={said!r} with maximum_gap={held!r}"
     if hasattr(model, "to_dict"):
         saved = sp.from_dict(model.to_dict())
-        assert (saved.maximum, getattr(saved, "maximum_gap", None)) == (
-            state,
-            gap,
-        )
+        again = getattr(saved, "maximum_gap", None)
+        assert (saved.maximum, again is None) == (state, gap is None)
+        # (a model that keeps its data is fitted again from them)
+        assert gap is None or again == pytest.approx(gap, abs=1e-12)
 
 
 def _check(case, model, said, data):
@@ -569,8 +569,12 @@ def _search_parametric(model, data, name=""):
         reported += list(model.params)
         reported += [model.lfp_p] if lfp else []
         reported += [model.f0] if zi else []
+        searched = np.asarray(inv(const(x)), float)
+        if type(dist).__name__ == "Hypoexponential_":
+            # (the rates are reported in order, and searched in any)
+            searched = np.sort(searched)
         np.testing.assert_allclose(
-            np.asarray(inv(const(x)), float),
+            searched,
             reported,
             rtol=1e-12,
             err_msg="the search vector is not at the reported parameters",
@@ -1570,11 +1574,12 @@ def _search_equivalence(model, data):
     the model's parameters, in the logs of the positive ones and of k; a
     k fitted at 0 is held out, and the likelihood must fall as k moves
     off it."""
-    if data is None:
-        return None
     from surpyval.univariate.equivalence import _Data, _log_lik
 
-    d = _Data(data["x"], data["x2"], data.get("c"), data.get("n"))
+    if data is None:  # (a starved fit: the model keeps its data)
+        d = model._data
+    else:
+        d = _Data(data["x"], data["x2"], data.get("c"), data.get("n"))
     dist = model.dist
     positive = [b[0] == 0 for b in dist.bounds]
     theta0 = np.asarray(model.params[:-1], dtype=float)
