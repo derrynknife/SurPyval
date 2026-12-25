@@ -29,6 +29,7 @@ from surpyval.multivariate.nonparametric._bivariate_npmle import (
     coverage,
     from_slots,
     maximal_intersections,
+    most_below,
     solve_masses,
     to_slots,
 )
@@ -39,14 +40,19 @@ from surpyval.multivariate.nonparametric.dabrowska import (
 )
 from surpyval.serialisation import SerialisableMixin
 from surpyval.utils.dataframe import fit_from_columns, float_columns
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
+    restored_gap,
     restored_maximum,
     warn_unverified,
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = ["BivariateTurnbull", "BivariateTurnbullModel"]
 
@@ -80,6 +86,7 @@ class _Fit(NamedTuple):
     gap: float
     iters: int
     maximum: str
+    maximum_gap: float | None
 
 
 def _fit(
@@ -92,6 +99,8 @@ def _fit(
     lo, hi = maximal_intersections(slots.lo, slots.hi)
     A = coverage(slots.lo, slots.hi, lo, hi)
     s = solve_masses(A, n / n.sum(), max_iter)
+    most = most_below(A, n, s.p)
+    proven = most <= PROVEN_WITHIN
     return _Fit(
         from_slots(lo, hi, slots.v),
         A,
@@ -99,7 +108,8 @@ def _fit(
         s.D,
         s.gap,
         s.iters,
-        "verified" if s.gap <= GAP_TOL else "unverified",
+        reached(s.gap <= GAP_TOL, proven=proven),
+        most if proven else None,
     )
 
 
@@ -150,6 +160,7 @@ def _value(
     return np.where(np.isnan(x).any(axis=1), np.nan, out)
 
 
+@names_its_missing_bounds
 class BivariateTurnbullModel(SerialisableMixin):
     r"""
     The non-parametric maximum likelihood estimate of the joint
@@ -185,12 +196,19 @@ class BivariateTurnbullModel(SerialisableMixin):
         Whether they determine all of them. (Where in its rectangle a
         probability lies is never determined.)
     maximum : str
-        ``"verified"`` where the log-likelihood is certified to be within
-        ``gap`` of its maximum and ``gap`` is at most ``1e-9`` a unit,
-        ``"unverified"`` (with a warning) otherwise.
+        ``"verified"`` where no distribution at all has a log-likelihood
+        more than ``maximum_gap`` above this one's: the likelihood is
+        concave in the probabilities, so its slope at the estimate bounds
+        it everywhere. ``"not proven"`` where ``gap`` is at most ``1e-9``
+        a unit and that is not shown to within 0.000001 (a very large
+        number of units), ``"unverified"`` (with a warning) otherwise.
+    maximum_gap : float or None
+        The most by which the log-likelihood can be below its maximum, at
+        most 0.000001, with the rounding of its own calculation in it;
+        ``None`` where it is not proven.
     gap : float
-        The certificate: the log-likelihood is at most this far below its
-        maximum.
+        How far below its maximum the log-likelihood can be, as calculated
+        (``maximum_gap`` allows for the rounding too).
     log_likelihood : float
         The log-likelihood reached.
     iters : int
@@ -230,6 +248,7 @@ class BivariateTurnbullModel(SerialisableMixin):
         self.rectangles = fit.rectangles
         self.mass = fit.mass
         self.maximum = fit.maximum
+        self.maximum_gap = fit.maximum_gap
         self.iters = fit.iters
         self.gap = float(fit.gap * n.sum())
         with np.errstate(divide="ignore"):
@@ -521,7 +540,7 @@ class BivariateTurnbullModel(SerialisableMixin):
             "rectangles": self.rectangles.tolist(),
             "mass": self.mass.tolist(),
             "max_iter": self.max_iter,
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self.names is not None:
             out["names"] = list(self.names)
@@ -552,7 +571,16 @@ class BivariateTurnbullModel(SerialisableMixin):
             lower,
             upper,
             n,
-            _Fit(rectangles, A, mass, D, gap, 0, restored_maximum(data)),
+            _Fit(
+                rectangles,
+                A,
+                mass,
+                D,
+                gap,
+                0,
+                restored_maximum(data),
+                restored_gap(data),
+            ),
             names=tuple(names) if names is not None else None,
             max_iter=int(data.get("max_iter", MAX_ITER)),
         )
@@ -701,6 +729,12 @@ def _warn_lines(lower: npt.NDArray, upper: npt.NDArray, n: Any) -> None:
         )
 
 
+@refuses_fit_bayes(
+    "BivariateTurnbull",
+    STEP_FUNCTION,
+    "Use fit and its bounds; each life alone has a Bayesian fit "
+    "(Weibull.fit_bayes, say).",
+)
 class BivariateTurnbull:
     r"""
     The non-parametric estimate of the joint survival of two lifetimes
@@ -934,7 +968,7 @@ class BivariateTurnbull:
             max_iter=int(max_iter),
         )
         _warn_lines(lower, upper, counts)
-        if model.maximum != "verified":
+        if model.maximum == "unverified":
             warn_unverified(
                 "The bivariate Turnbull fit",
                 f"the log-likelihood could be {model.gap:.3g} higher after "

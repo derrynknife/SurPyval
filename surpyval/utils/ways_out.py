@@ -565,6 +565,36 @@ MISSING: dict[str, dict[str, Entry]] = {
         )
         for name in ("quantile_cb", "mean_cb")
     },
+    "CopulaRegressionModel": {
+        "spearman_rho_cb": (
+            "its measure of the dependence with a bound is Kendall's tau, "
+            "which rises with Spearman's rho",
+            "kendall_tau_cb()",
+        ),
+        **{
+            name: (
+                "it is of the joint survival of two lives, not of one life",
+                f"WeibullPH.fit(x, Z).{call} on each",
+            )
+            for name, call in (
+                ("quantile_cb", "quantile_cb(p, Z)"),
+                ("mean_cb", "mean_cb(Z)"),
+            )
+        },
+    },
+    "BivariateTurnbullModel": {
+        "param_cb": (_NO_PARAMETERS, "cb(x) for the joint survival"),
+        **{
+            name: (
+                "it estimates the joint survival of two lives, not one life",
+                f"Turnbull.fit(x).{call} on each",
+            )
+            for name, call in (
+                ("quantile_cb", "quantile_cb(p)"),
+                ("mean_cb", "mean_cb()"),
+            )
+        },
+    },
     "BivariateNonParametric": {
         "param_cb": (_NO_PARAMETERS, "cb(x) for the joint survival"),
         **{

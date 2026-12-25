@@ -213,6 +213,39 @@ def certificate(
     return D, max(float(D.max()) - 1.0, 0.0)
 
 
+def most_below(A: npt.NDArray, n: npt.NDArray, p: npt.NDArray) -> float:
+    r"""The most by which the log-likelihood :math:`\sum_i n_i \log (A
+    p)_i` of the masses ``p`` can be below that of any distribution: the
+    certificate of section 2, for the ``N`` units together and with the
+    rounding of its own calculation in it.
+
+    With :math:`s = \sum_k p_k` (1 but for rounding) the masses are the
+    distribution :math:`p / s`, and :math:`\log x \le x - 1` gives, for
+    every distribution :math:`q`,
+
+    .. math::
+        \ell(q) - \ell(p / s) \le N \log s
+        + \sum_i n_i \Big(\frac{(A q)_i}{(A p)_i} - 1\Big)
+        \le N \Big(\max_k \sum_i \frac{n_i}{N}
+        \frac{A_{ik}}{(A p)_i} - 1 + |s - 1|\Big).
+
+    Every sum here is of numbers of one sign, taken pairwise (numpy's sum
+    along rows that lie together in memory): with ``m`` terms each is
+    right to a share of :math:`(25 + \log_2 m)` units of rounding, so
+    ``100 + 4 log2`` of the most terms covers both, the divisions and the
+    last sums."""
+    A = np.ascontiguousarray(A, dtype=float)
+    N = float(np.sum(n))
+    u = (A * p).sum(axis=1)
+    if not np.all(u > 0):
+        return np.inf
+    D = (np.ascontiguousarray(A.T) * (n / u)).sum(axis=1)
+    slack = (100.0 + 4.0 * np.log2(max(A.shape))) * np.finfo(float).eps
+    most = float(D.max())
+    out = max(most - N, 0.0) + most * slack
+    return out + N * (abs(float(np.sum(p)) - 1.0) + slack)
+
+
 class Solution(NamedTuple):
     p: npt.NDArray
     D: npt.NDArray

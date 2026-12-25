@@ -23,7 +23,9 @@ from surpyval.utils.dataframe import (
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    combined_gap,
     combined_maximum,
+    reached,
     warn_no_maximum,
     warn_unverified,
 )
@@ -254,6 +256,7 @@ class CopulaRegression:
             k=int(onp.sum(onp.isfinite(found.params))),
         )
         model.maximum = found.maximum
+        model.maximum_gap = found.maximum_gap
         model._specs = specs
         return model
 
@@ -657,7 +660,8 @@ class _Fit:
         self.series = [Series(_fitter(m), Z) for m, Z in zip(fitted, rows)]
         self.values = [onp.asarray(m.params, dtype=float) for m in fitted]
         self.entries = onp.empty(0)
-        self.maximum = "verified"
+        self.maximum = "unverified"
+        self.maximum_gap: float | None = None
 
     @property
     def params(self) -> npt.NDArray:
@@ -676,6 +680,8 @@ class _Fit:
         if not start.size:
             # At independence the likelihood is the regressions' product
             self.maximum = self.margins_reached
+            if self.maximum == "verified":
+                self.maximum_gap = combined_gap(self.fitted)
             return self
         layout = self._layout(start)
         cov = self._scale(layout)
@@ -819,7 +825,8 @@ class _Fit:
             return "unverified"
         if self._independent(self.entries):
             self._warn_independent()
-        return "verified"
+        # (the checks at the answer: no proof that nothing fits better)
+        return reached(True)
 
     def _perfect(self, dims: list, theta: npt.NDArray) -> bool:
         """Warn where the regressions leave the two series perfectly

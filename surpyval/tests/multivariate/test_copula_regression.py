@@ -30,6 +30,7 @@ from surpyval.multivariate import (
     Vine,
 )
 from surpyval.multivariate.parametric.copula._regression_engine import (
+    RowTheta,
     neg_ll_of,
     search,
 )
@@ -361,7 +362,7 @@ def test_it_recovers_a_known_truth(family, theta):
     x, c = censored_at(x)
     model = CopulaRegression.fit(x, Z=[Z, Z], c=c, copula=family, margins=PH)
     truth = np.array([theta, 10, 2, 0.5, 20, 3, -0.4])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.all(np.abs(model.params - truth) < 3.5 * model.standard_errors())
 
 
@@ -374,7 +375,7 @@ def test_it_recovers_a_dependence_that_follows_a_covariate():
         x, Z=[Z, Z], c=c, copula=Clayton, margins=PH, Z_dependence=Z
     )
     truth = np.array([0.3, 0.9, 10, 2, 0.5, 20, 3, -0.4])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.all(np.abs(model.params - truth) < 3.5 * model.standard_errors())
     np.testing.assert_allclose(
         model.dependence([[0.5]]),
@@ -530,7 +531,7 @@ def test_dependence_of_the_other_sign_ends_at_independence():
     x, Z = simulate(Frank, -4.0, 120, 51)
     with pytest.warns(UserWarning, match="independence copula"):
         model = CopulaRegression.fit(x, Z=[Z, Z], copula=Clayton, margins=PH)
-    assert model.params[0] == 0.0 and model.maximum == "verified"
+    assert model.params[0] == 0.0 and model.maximum == "not proven"
     alone = [sp.WeibullPH.fit(x[:, d], Z) for d in (0, 1)]
     for d in (0, 1):
         np.testing.assert_array_equal(model.margins[d].params, alone[d].params)
@@ -733,3 +734,53 @@ def test_a_prediction_asks_for_its_covariates(model, follows):
         model.sf_given_failure([5.0, 9.0], [[0.5], [0.5]], given_dim=2)
     with pytest.raises(ValueError, match="one row per point"):
         model.sf([[5.0, 9.0]] * 3, [np.ones((2, 1)), [0.5]])
+
+
+# -- rows too unlikely for a float -------------------------------------------
+@pytest.mark.parametrize("family", [Clayton, Gumbel, Frank, Joe, AMH])
+@pytest.mark.parametrize("codes", [(0, 0), (0, 1), (2, 0), (2, -1), (1, 1)])
+def test_rows_taken_together_are_the_rows_one_by_one(family, codes):
+    """With covariates on the dependence each row has its own parameter. The
+    rows are the copula's own at that parameter, those past the range of a
+    float included, and as well known."""
+    rng = np.random.default_rng(81)
+    theta = np.exp(rng.uniform(np.log(1.5), np.log(400.0), 40))
+    if family is AMH:
+        theta = rng.uniform(0.1, 0.99, 40)
+    ends = np.sort(1 / (1 + np.exp(-rng.uniform(-15, 15, (2, 40, 2)))), axis=2)
+    dims = [
+        {
+            "c": np.full(40, code),
+            "u": end[:, 0],
+            "ulo": end[:, 0],
+            "uhi": end[:, 1],
+            "logf": np.zeros(40),
+            "has_trunc": False,
+        }
+        for code, end in zip(codes, ends)
+    ]
+    together = np.ones(40, dtype=bool)
+    found = family._pair_loglik([RowTheta.of(theta)], *dims, together)
+    for i in range(40):
+        one = [{**d} for d in dims]
+        for d in one:
+            for key in ("c", "u", "ulo", "uhi", "logf"):
+                d[key] = d[key][[i]]
+        alone = np.ones(1, dtype=bool)
+        ll = family._pair_loglik([float(theta[i])], *one, alone)
+        assert found[i] == pytest.approx(float(ll[0]), rel=1e-9, abs=1e-9)
+        assert together[i] == alone[0]
+
+
+def test_at_independence_the_label_is_the_regressions_own():
+    x, Z = simulate(Clayton, 2.0, 80, 52)
+    model = CopulaRegression.fit(
+        x, Z=[Z, Z], copula=Independence, margins=[sp.ExponentialPH] * 2
+    )
+    alone = [sp.ExponentialPH.fit(x[:, d], Z) for d in (0, 1)]
+    assert {m.maximum for m in alone} == {model.maximum}
+    if model.maximum == "verified":
+        assert model.maximum_gap == sum(m.maximum_gap for m in alone)
+    back = sp.from_json(model.to_json())
+    assert back.maximum == model.maximum
+    assert back.maximum_gap == model.maximum_gap

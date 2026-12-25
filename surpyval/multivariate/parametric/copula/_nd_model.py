@@ -17,6 +17,11 @@ from surpyval.utils.validation import (
 from .copula_model import _U_CLIP, CopulaModel
 
 
+class _NoCorrelation(ValueError, AttributeError):
+    """The correlation matrix of a family that has none was asked for: an
+    ``AttributeError`` too, so that ``hasattr`` says ``False``."""
+
+
 class MultivariateCopulaModel(CopulaModel):
     """A fitted copula of three or more series with their margins:
     what ``Gaussian.fit``, ``StudentT.fit`` and the Clayton, Gumbel, Frank
@@ -68,7 +73,7 @@ class MultivariateCopulaModel(CopulaModel):
         """The correlation matrix of an elliptical (Gaussian or
         Student-t) copula."""
         if not hasattr(self.copula, "correlation"):
-            raise ValueError(
+            raise _NoCorrelation(
                 f"The {self.copula.name} copula has no correlation matrix; "
                 "kendall_tau() gives each pair's rank correlation."
             )
