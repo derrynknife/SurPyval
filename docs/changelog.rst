@@ -37,22 +37,12 @@ v0.36 (unreleased)
   the gaps that assumes no lifetime distribution. See
   :doc:`Recurrent Event Modelling with SurPyval`.
 - ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
-  ``"simulation"``. ``ARA`` and ``ARI`` with a finite memory of 2 or more
-  refuse ``"exact"`` and simulate as before.
   ``"simulation"``.
 - ``mcf`` and ``plot`` of ``GeneralizedRenewal``, ``ARA`` and ``ARI`` also take
   ``method="corrected"``: a simulation in which each history's count is
   corrected with the cumulative intensity it was exposed to. It has the same
   mean and, for the same ``items``, a variance 2 to more than 1000 times
   smaller in the models tried. It is used only when asked for by name.
-- ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
-  ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
-  repair. The other memories refuse it.
-  ``ARA`` and ``ARI`` with a finite memory ``m``, and for any of them with
-  perfect or minimal repair. Those with full memory refuse it.
-- ``count(duration)`` also answers for ``GeneralizedRenewal``, ``ARA`` and
-  ``ARI``. It refuses Kijima II with ``q > 1`` where the failures can run away
-  to infinitely many (a wear-out lifetime).
 - **``count`` takes several periods at once** on every Bayesian recurrent-event
   fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
   ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
@@ -302,22 +292,6 @@ v0.36 (unreleased)
   ``Gumbel``, ``GumbelLEV``, ``DiscreteWeibull`` and a ``Discretize`` of them.
 - Bootstrap bounds on small truncated samples can move, and take longer where
   they do, as more resamples are kept.
-- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
-  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
-  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
-  so a bound could move visibly from one ``random_state`` to another. The numbers
-  change by about that much, the movement is a little under half of what it was,
-  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
-  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
-  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
-  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
-  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
-- **Simulated counts average 10,000 histories by default**, not 1,000, so their
-  error is about a third of what it was: ``mcf``, ``plot`` and a repair model's
-  ``forecast``, where the count is simulated.
-  ``items=1000`` with the same ``random_state`` gives the old numbers, for a
-  fleet of up to 500 units. A forecast of more than 500,000 simulated futures in
-  all is simulated a group of units at a time, which bounds the memory it takes.
 - **Fit again if you used either of these:** weights ``w`` in an accelerated-life fit
   with ``GeneralLinear`` or ``GeneralLogLinear``, or ``tr_col`` and ``reached`` in
   ``ParametricMultiStateRegression.fit_from_df``. Both were read and then not used,
@@ -374,9 +348,24 @@ v0.36 (unreleased)
   data in which a failure at the very end of its own window (``x`` equal to its ``tr``)
   proves that the likelihood has no maximum, as the distributions themselves do. The
   search ended unverified or in an error.
-  simulates and gives the numbers it gave (with ``items=1000``, where it gave
-  only ``random_state``); one that relied on ``np.random.seed`` alone needs
-  ``method="simulation"``. With ``q < 0`` nothing changes.
+- **Late-entry data whose failures came early are refused by a** ``Weibull``,
+  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
+  each) and the failures' mean age (its log for the first two) is below the middle of the
+  time watched, the likelihood has no maximum: it keeps increasing as the distribution
+  spreads out. The fit used to return where the search stopped, with a warning. It now
+  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
+  multi-state model with such a cause or transition is refused too. Bootstrap refits
+  still go on, and are counted as refits with no maximum.
+- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
+  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
+  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
+  so a bound could move visibly from one ``random_state`` to another. The numbers
+  change by about that much, the movement is a little under half of what it was,
+  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
+  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
+  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
+  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
+  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
 - **A repair model's expected count is calculated, not simulated**: ``mcf(x)``
   and ``plot()`` of ``GeneralizedOneRenewal`` with ``q >= 0``,
   ``GeneralizedRenewal`` (both Kijima types), ``ARA`` and ``ARI``. They averaged
@@ -393,13 +382,13 @@ v0.36 (unreleased)
   ``method="exact"`` then refuses and says why: a ``GeneralizedOneRenewal`` with
   ``q < 0``, Kijima II with ``q > 1`` and a hazard that keeps rising, and a
   lifetime with a longest value that the repairs let the age reach.
-- **A repair model's forecast is calculated, not simulated**: the expected
-  numbers, the variance and the prediction limits of ``forecast`` for the same
-  four models came from 1000 simulated futures of each unit, different on every
-  call (the expected numbers 0.5% to 1.5% out). They now come from the
-  probability of each number of failures of each unit, from its current state,
-  and ``simulations`` is ``None``. It takes longer: about 0.1 to 2 seconds a
-  unit in the models tried.
+- **A repair model's forecast is calculated, not simulated** (with
+  ``uncertainty=None``): the expected numbers, the variance and the prediction
+  limits of ``forecast`` for the same four models came from 1000 simulated
+  futures of each unit, different on every call (the expected numbers 0.5% to
+  1.5% out). They now come from the probability of each number of failures of
+  each unit, from its current state, and ``simulations`` is ``None``. It takes
+  longer: about 0.1 to 2 seconds a unit in the models tried.
 
   ``items=`` simulates the variance and the limits, which is quicker for a large
   fleet; the expected numbers stay calculated. ``random_state=`` alone does not
@@ -420,14 +409,6 @@ v0.36 (unreleased)
   v0.35 (of a fleet of up to 500 units), except where a repair to the simulation
   itself changes them: an ``ARI`` model with a falling baseline, and sequences
   with gaps below 1e-8 (both under **Fixed**).
-- **Late-entry data whose failures came early are refused by a** ``Weibull``,
-  ``LogNormal``, ``Normal`` **and** ``Gumbel``. Where every unit entered late (a ``tl`` on
-  each) and the failures' mean age (its log for the first two) is below the middle of the
-  time watched, the likelihood has no maximum: it keeps increasing as the distribution
-  spreads out. The fit used to return where the search stopped, with a warning. It now
-  raises ``NoFiniteMaximumError``, which says why and what to do. A competing risks or
-  multi-state model with such a cause or transition is refused too. Bootstrap refits
-  still go on, and are counted as refits with no maximum.
 
 **Fixed.**
 
