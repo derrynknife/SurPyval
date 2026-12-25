@@ -1411,12 +1411,8 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # with a share, truncated on both sides, had a deviance of 0.53
         # for 37 far from the data, and the searches took that for a
         # better fit; a window that is 0 makes the likelihood infinite.
-        if self.discrete:
-            return np.log(window)
+        few = unboxed(window) < np.maximum(FEW_DIGITS * unboxed(upper), _TINY)
         if unboxed(f0) != 0 or unboxed(p) != 1:
-            few = unboxed(window) < np.maximum(
-                FEW_DIGITS * unboxed(upper), _TINY
-            )
             if not np.any(few):
                 return np.log(window)
             # (one of these windows stands in for each of the others)
@@ -1437,7 +1433,11 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # ``log S(l) + log(1 - S(r) / S(l))``, exact however small S is.
         # Each form is evaluated only where it is used (a stand-in
         # elsewhere), so the other cannot put a NaN into the gradient.
+        # (A discrete distribution's only where digits are lost: it is the
+        # slower of the two there, for a few rows as a rule.)
         upper_tail = lo_finite & (unboxed(lower) > 0.5)
+        if self.discrete:
+            upper_tail = upper_tail & few
         # In the lower tail the difference keeps its digits, but the CDFs
         # themselves underflow: a window below the smallest normal float
         # has lost them, and at 0 its log is -inf (a truncation window
@@ -1605,8 +1605,26 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             self._log_sf_mix(xr_safe, dist_params, extra, xr >= 0),
             -np.inf,
         )
-        d = hr * np.maximum(log_l - log_r, 0.0)
-        return hr * log_l + log1mexp(d)
+        d = np.maximum(log_l - log_r, 0.0)
+        # With a share or zeros ``R`` ends at the units that never fail, and
+        # far out ``d`` is the difference of two logs that share their
+        # digits. There it is taken from the window's own probability, the
+        # share ``q`` of ``R(l)``: ``1 - (1 - q) ** hr`` is
+        # ``hr q (1 - (hr - 1) q / 2)`` for so small a ``q``.
+        few = unboxed(d) < FEW_DIGITS
+        if np.any(few) and (unboxed(extra[1]) != 0 or unboxed(extra[2]) != 1):
+            log_window = self._window_log_probs(
+                self._window_inputs(xl, xr, extra[0], dist_params),
+                dist_params,
+                extra,
+                (self.ff, self.log_sf, self.log_ff),
+            )
+            log_q = log_window - log_l
+            near = hr * log_l + np.log(hr) + log_q
+            near = near - 0.5 * (hr - 1.0) * np.exp(log_q)
+            out = hr * log_l + log1mexp(hr * np.where(few, 1.0, d))
+            return np.where(few, near, out)
+        return hr * log_l + log1mexp(hr * d)
 
     def _log_likelihood_hr(
         self, data: SurpyvalData, params: tuple, hr: float
