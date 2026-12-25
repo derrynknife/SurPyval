@@ -1603,6 +1603,16 @@ _OFFSET_LR = (
 #: the case before it was added. A nan with no warning, or with other
 #: words, stays unexplained.
 DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
+    # a mean infinite at the estimate (a falling Cox-Lewis intensity) but
+    # finite at other parameters: no value for the delta method to work
+    # from, so the Wald lower bound is nan, the upper inf (#1306)
+    ("CoxLewis", "next_failure_mean_cb", "wald"): (
+        "ParametricRecurrenceModel.next_failure_mean_cb's docstring (where "
+        "the mean is infinite at the estimate but finite elsewhere, the "
+        "Wald lower bound is nan: use method='lr')",
+        r"The mean time to the next failure is infinite at the estimate "
+        r"for \d+ of the \d+ units, but finite at other parameters",
+    ),
     # the AMH copula's theta on the edge of its support (-1, 1)
     **{
         ("AMHCopula", fn, "wald"): (
