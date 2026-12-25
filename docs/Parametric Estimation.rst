@@ -1012,16 +1012,18 @@ worth knowing what they are, because they explain the warnings you may see.
      same.
    - *Left and right censored rows only.* The units found failed must have a
      higher mean log age than those found working (the mean age itself for
-     the Normal, Logistic, Gumbel and GumbelLEV). Otherwise the likelihood
-     keeps rising as the distribution flattens towards the same chance of
-     failure at every age.
+     the Normal, Logistic, Gumbel and GumbelLEV, and the mean of
+     :math:`\log(x / (1 - x))` for the Beta). Otherwise the likelihood keeps
+     rising as the distribution flattens towards the same chance of failure at
+     every age.
 
-   For the first seven families and the DiscreteWeibull there is a maximum
-   exactly when both tests pass, and it is the only peak. So one failure at
-   100 with units still running at 40 and 150 has a best Weibull, and is
-   fitted. For the Gamma, Beta and Gompertz the second test does not always
-   settle left and right censored data: the fit then runs, and reports "no
-   finite maximum" unless it is more likely than the best such flat law.
+   There is a maximum exactly when both tests pass. So one failure at 100 with
+   units still running at 40 and 150 has a best Weibull, and is fitted. The
+   Gompertz has no such test for left and right censored data. It has a
+   maximum where the share found failed at the youngest age is below the share
+   over all ages, and none where the share found failed up to an age is never
+   below it. In between, the fit runs, and reports "no finite maximum" unless
+   it is more likely than the best such flat law.
 
    Every other fit (another family or option, or MPS, MSE and MOM) needs at
    least as many distinct non-right-censored values as free parameters.

@@ -83,13 +83,13 @@ def _exact_answer(family, rows):
 
     failed = [r[-1] for r in rows if r[0] == "l"]
     working = [r[-1] for r in rows if r[0] == "r"]
-    if family != "Gompertz" and mean([y(x) for x in failed]) > mean(
-        [y(x) for x in working]
-    ):
-        return "max"
-    if family not in ("Gamma", "Gompertz"):
-        return "none"
+    if family != "Gompertz":
+        rise = mean([y(x) for x in failed]) > mean([y(x) for x in working])
+        return "max" if rise else "none"
     share = Fraction(len(failed), len(rows))
+    first = min(failed + working)
+    if Fraction(failed.count(first), (failed + working).count(first)) < share:
+        return "max"
     flat = all(
         Fraction(sum(x <= at for x in failed), sum(r[-1] <= at for r in rows))
         >= share
@@ -114,6 +114,10 @@ def test_every_small_case_follows_the_rule_in_exact_arithmetic(family):
 # -- the rule and the fits, against a direct search --------------------------
 
 
+#: (units all inspected at one age have a best value, but no single one)
+_NONE = "has no (maximum|single best answer)"
+
+
 def _check_against_search(family, cases):
     """The data's answer is the search's on each case, and the fit where
     there is a maximum is verified and at it (within 1e-6)."""
@@ -125,7 +129,7 @@ def _check_against_search(family, cases):
         exists, best = direct_search(family, rows)
         if said == "none":
             assert not exists, rows
-            with pytest.raises(NoFiniteMaximumError, match="has no maximum"):
+            with pytest.raises(NoFiniteMaximumError, match=_NONE):
                 dist.fit(**as_fit_data(rows))
             continue
         assert exists or said == "open", rows
@@ -174,8 +178,8 @@ def test_ages_on_either_side_of_0_agree_with_a_direct_search(family):
     "family, counts",
     [
         ("Weibull", {"max": 4, "none": 122, "open": 0}),
-        ("Gamma", {"max": 4, "none": 116, "open": 6}),
-        ("Gompertz", {"max": 0, "none": 116, "open": 10}),
+        ("Gamma", {"max": 4, "none": 122, "open": 0}),
+        ("Gompertz", {"max": 5, "none": 116, "open": 5}),
     ],
 )
 def test_every_four_inspections_agree_with_a_direct_search(family, counts):
@@ -238,7 +242,7 @@ def test_data_with_a_maximum_are_fitted(dist, data, params):
         (
             sp.Weibull,
             dict(x=[10, 10], c=[-1, 1], n=[3, 1]),
-            "a chance of failure of 0.75 by 10 fits equally well",
+            "no single best answer.*failure of 0.75 by 10 fits equally well",
         ),
         # The chance of failure does not rise with age
         (
@@ -254,7 +258,12 @@ def test_data_with_a_maximum_are_fitted(dist, data, params):
         (
             sp.Beta,
             dict(x=[0.07, 0.41], c=[-1, 1], n=[1, 3]),
-            "never below the share over all ages.* failure, 0.25",
+            r"mean log\(x / \(1 - x\)\) of -2.587, not above .* failure, 0.25",
+        ),
+        (
+            sp.Gompertz,
+            dict(x=[10, 30, 40], c=[-1, -1, 1]),
+            "never below the share over all ages.* failure, 0.667",
         ),
     ],
 )
@@ -298,6 +307,16 @@ def test_the_answer_does_not_depend_on_the_unit(unit):
     assert model.params / unit == pytest.approx([8.8151, 19.312], rel=1e-3)
     with pytest.raises(NoFiniteMaximumError, match="does not rise"):
         sp.Normal.fit(x=np.array([10.0, 30.0, 20.0]) * unit, c=[-1, -1, 1])
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("dist", [sp.Normal, sp.Gumbel])
+def test_a_tie_of_large_decimal_ages_is_a_tie(dist, sign):
+    # 100002.6 + 100005.8 is twice 100004.2, but not in floating point:
+    # the means differ by 1.5e-11
+    x = sign * np.array([100002.6, 100005.8, 100004.2])
+    with pytest.raises(NoFiniteMaximumError, match="does not rise"):
+        dist.fit(x, c=[-1, -1, 1])
 
 
 @pytest.mark.parametrize(
@@ -344,14 +363,25 @@ def test_a_fit_no_better_than_the_flat_law_is_not_a_maximum():
 
 
 def test_a_fit_above_the_flat_law_is_verified():
-    # Failed by 2, working at 1 and at 4: a falling hazard fits, and it is
-    # above the flat law, which proves that there is a maximum
-    data = dict(x=[2, 1, 4], c=[-1, 1, 1])
+    # No rise from the flat law at the youngest age, and a maximum all the
+    # same: no rise is not a refusal
+    data = dict(x=[1, 4, 2], c=[-1, -1, 1], n=[1, 2, 1])
     limit = limit_to_beat(sp.Gompertz, sp.SurpyvalData(**data))
     model, caught = _fit(sp.Gompertz, **data)
-    assert limit.log_likelihood == pytest.approx(-1.909543, abs=1e-6)
-    assert model.log_likelihood == pytest.approx(-1.850741, abs=1e-6)
+    assert limit.log_likelihood == pytest.approx(-2.249341, abs=1e-6)
+    assert model.log_likelihood == pytest.approx(-2.172892, abs=1e-6)
+    assert model.params[0] == pytest.approx(0.2134, abs=1e-4)
     assert limit.beaten_by(model.log_likelihood)
+    assert model.maximum == "verified" and caught == []
+
+
+def test_no_failure_at_the_youngest_age_proves_a_gompertz_maximum():
+    # Failed by 2, working at 1 and at 4: a falling hazard fits
+    data = dict(x=[2, 1, 4], c=[-1, 1, 1])
+    assert limit_to_beat(sp.Gompertz, sp.SurpyvalData(**data)) is None
+    model, caught = _fit(sp.Gompertz, **data)
+    assert model.log_likelihood == pytest.approx(-1.850741, abs=1e-6)
+    assert model.params[0] < 0
     assert model.maximum == "verified" and caught == []
 
 

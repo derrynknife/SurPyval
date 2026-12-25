@@ -34,14 +34,25 @@ finds, and the only finite edge, ``b = 0``, is the flat law of test 2.
 The Gamma, the Beta and the Gompertz have the same two ways out (gather
 at one time, or flatten), and their likelihood falls to minus infinity
 along the second where a row is an exact failure or an interval, so there
-test 1 alone decides. On left and right censored rows only, a rise from
-the flat law proves a maximum (test 2, for the Gamma and the Beta), and
-*flat data* prove that there is none (:func:`is_flat`): where the share
-found failed among the units inspected up to an age is never below the
-share over all ages, no law of any kind has a higher likelihood than the
-flat one, by the concavity of the logarithm and a summation by parts.
-What neither settles is left to the fit, which must then beat the flat
-law (:func:`limit_to_beat`).
+test 1 alone decides.
+
+On left and right censored rows only, test 2 is exact for the Gamma and
+the Beta too. The density of ``y`` is log-concave, so ``log F`` and
+``log(1 - F)`` are concave in ``y`` and lie below their tangents where
+``F = N_1 / N``. Those add up to at most ``g N`` times the difference of
+the two mean ``y`` (``g`` the density there) above the flat law's
+log-likelihood: with no rise, no member is above it.
+
+The Gompertz has a maximum there where the share found failed at the
+youngest age is below the share over all ages (:func:`fewest_first`): on
+its way to the flat law only the chance at the youngest age is left to
+move, and lowering it is then a gain. *Flat data* prove that there is
+none (:func:`is_flat`): where the share found failed among the units
+inspected up to an age is never below the share over all ages, no law of
+any kind has a higher likelihood than the flat one, by the concavity of
+the logarithm and a summation by parts. What neither settles is left to
+the fit, which must then beat the flat law (:func:`limit_to_beat`). No
+rise is not a refusal: there can be a maximum all the same.
 
 Ages that differ only by rounding count as the same (:data:`ROUNDING`):
 bin edges worked out as a width times a count differ in the last digit.
@@ -74,12 +85,8 @@ ROUNDING = 1e-12
 class _Family(NamedTuple):
     """How the tests read a family."""
 
-    #: The scale on which test 2 averages the ages
-    scale: str
-    #: Whether both tests together are exact (a concave likelihood)
-    exact: bool
-    #: Whether passing test 2 proves a maximum
-    rise_proves: bool
+    #: The scale on which test 2 averages the ages, where it is exact
+    scale: str | None
     #: The parameter that sets the spread, which a refusal says to fix
     spread: str
 
@@ -87,17 +94,17 @@ class _Family(NamedTuple):
 # Keyed by the fitter's class, not by its name: a ``CustomDistribution``
 # may be called "Gompertz" and be another law.
 _FAMILIES = {
-    "Weibull_": _Family("log", True, True, "beta"),
-    "LogNormal_": _Family("log", True, True, "sigma"),
-    "LogLogistic_": _Family("log", True, True, "beta"),
-    "DiscreteWeibull_": _Family("log", True, True, "beta"),
-    "Normal_": _Family("age", True, True, "sigma"),
-    "Logistic_": _Family("age", True, True, "sigma"),
-    "Gumbel_": _Family("age", True, True, "sigma"),
-    "GumbelLEV_": _Family("age", True, True, "sigma"),
-    "Gamma_": _Family("log", False, True, "alpha"),
-    "Beta_": _Family("logit", False, True, "alpha"),
-    "Gompertz_": _Family("log", False, False, "shape"),
+    "Weibull_": _Family("log", "beta"),
+    "LogNormal_": _Family("log", "sigma"),
+    "LogLogistic_": _Family("log", "beta"),
+    "DiscreteWeibull_": _Family("log", "beta"),
+    "Normal_": _Family("age", "sigma"),
+    "Logistic_": _Family("age", "sigma"),
+    "Gumbel_": _Family("age", "sigma"),
+    "GumbelLEV_": _Family("age", "sigma"),
+    "Gamma_": _Family("log", "alpha"),
+    "Beta_": _Family("logit", "alpha"),
+    "Gompertz_": _Family(None, "shape"),
 }
 
 
@@ -188,6 +195,14 @@ def meeting_time(rows: Ranges) -> tuple[float, float] | None:
     return (last, first) if last - first <= ROUNDING * size else None
 
 
+#: What test 2 averages
+_MEAN = {
+    "age": "mean age",
+    "log": "mean log age",
+    "logit": "mean log(x / (1 - x))",
+}
+
+
 def _transformed(scale: str, x: npt.NDArray) -> npt.NDArray:
     if scale == "age":
         return x
@@ -219,6 +234,20 @@ def chance_rises(scale: str, rows: Ranges) -> bool:
     within the rounding of the means is none."""
     failed, working, rounding = _mean_ages(scale, rows)
     return failed - working > rounding
+
+
+def fewest_first(rows: Ranges) -> bool:
+    """Whether the share found failed at the youngest age is below the
+    share over all ages, on left and right censored rows."""
+    failed = np.isneginf(rows.start)
+    age = np.where(failed, rows.end, rows.start)
+    youngest = age - np.min(age) <= ROUNDING * abs(np.min(age))
+    units = np.sum(rows.weight)
+    # Counts are whole numbers, whose products are exact here
+    below = np.sum(rows.weight[youngest & failed]) * units - np.sum(
+        rows.weight[failed]
+    ) * np.sum(rows.weight[youngest])
+    return bool(below < -1e-14 * units**2)
 
 
 def is_flat(rows: Ranges) -> bool:
@@ -341,16 +370,18 @@ def read_data(
         return gathers
     if not rows.one_sided:
         return Answer()
-    if family.rise_proves and chance_rises(family.scale, rows):
-        return Answer()
     limit = flat_law(rows)
-    if family.exact:
+    if family.scale is not None:
+        if chance_rises(family.scale, rows):
+            return Answer()
         failed, working, _ = _mean_ages(family.scale, rows)
-        what = "mean age" if family.scale == "age" else "mean log age"
         shown = (
-            f"the units found failed have a {what} of {failed:.4g}, not "
-            f"above the {working:.4g} of those found working"
+            f"the units found failed have a {_MEAN[family.scale]} of "
+            f"{failed:.4g}, not above the {working:.4g} of those found "
+            "working"
         )
+    elif fewest_first(rows):
+        return Answer()
     elif is_flat(rows):
         shown = (
             "the share found failed among the units inspected up to an age "
