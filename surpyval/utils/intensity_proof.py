@@ -27,6 +27,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     crow_amsaa_coordinates,
     duane_coordinates,
     flat_of,
+    in_the_set,
     with_coefficients,
 )
 from surpyval.utils.maximum_proof import prove
@@ -177,9 +178,7 @@ def _prove(
 
     def inside(s: NDArray) -> bool:
         t = flat.up(s)
-        return bool(np.all(np.isfinite(t))) and all(
-            t[i] > 0 for i in where.positive
-        )
+        return bool(np.all(np.isfinite(t))) and in_the_set(where.positive, t)
 
     with np.errstate(all="ignore"):
         proof = prove(

@@ -32,6 +32,7 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
+    in_the_set,
     prove_in,
     regression_coordinates,
     spline_coordinates,
@@ -2042,11 +2043,7 @@ def inside_and_known(
     region that is left for the maximum."""
 
     def inside(t: npt.NDArray) -> bool:
-        within = known.positive
-        if callable(within):
-            if not within(t):
-                return False
-        elif not all(t[i] > 0 for i in within):
+        if not in_the_set(known.positive, t):
             return False
         return tail_is_known(fitter, data, PROVEN_WITHIN, *known.back(t))
 

@@ -61,6 +61,13 @@ _ENTRY = frozenset({"entry"})
 _WINDOWS = _ENTRY | {"end"}
 
 
+def in_the_set(positive: "tuple | Callable", t: npt.NDArray) -> bool:
+    """Whether ``t`` is inside the set of :attr:`Coordinates.positive`."""
+    if callable(positive):
+        return bool(positive(t))
+    return all(t[i] > 0 for i in positive)
+
+
 class Coordinates(NamedTuple):
     """Coordinates in which a log-likelihood is concave."""
 
@@ -910,11 +917,7 @@ def prove_in(
 
     def inside(s: npt.NDArray) -> bool:
         t = flat.up(s)
-        if not onp.all(onp.isfinite(t)):
-            return False
-        if callable(positive):
-            return bool(positive(t))
-        return all(t[i] > 0 for i in positive)
+        return bool(onp.all(onp.isfinite(t))) and in_the_set(positive, t)
 
     with onp.errstate(all="ignore"):
         t = onp.asarray(to(params), dtype=float)
