@@ -58,6 +58,7 @@ FACTORIES = _factories()
 def test_the_factories_are_found():
     assert {
         "Equivalence",
+        "ServiceAgeing",
         "PH",
         "PO",
         "AH",

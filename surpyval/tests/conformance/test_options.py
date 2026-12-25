@@ -418,6 +418,23 @@ def _silenced():
         yield
 
 
+def _given(case, model, name):
+    """What the case gives every call of a curve or a life: the stratum of
+    a stratified model, the covariates of a model that takes them by
+    name (a two-clock fit's, whose ``param_cb`` takes none)."""
+    given = {
+        key: value
+        for key, value in case.call_kwargs.items()
+        if key in ("stratum", "Z")
+    }
+    if "Z" in given:
+        # (of the class: a test can put its own in the model's place)
+        method = getattr(type(model), name)
+        if "Z" not in inspect.signature(method).parameters:
+            del given["Z"]
+    return given
+
+
 def _call(case, spec, model, side, alpha, fname, event, k):
     kw = dict(spec.kwargs)
     kw.update(_level(spec, alpha))
@@ -428,9 +445,7 @@ def _call(case, spec, model, side, alpha, fname, event, k):
         x = _query(case, spec)
         if spec.on:
             kw["on"] = fname
-        if "stratum" in case.call_kwargs:
-            # a stratified model's curve is one stratum's
-            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        kw = {**_given(case, model, spec.method), **kw}
         args = [x if k is None else x[k]]
         if case.interface in WITH_COVARIATES:
             if case.z_style != "paired":
@@ -453,6 +468,7 @@ def _call(case, spec, model, side, alpha, fname, event, k):
     if spec.kind == "coef":
         return np.asarray(method(**kw), float)
     rows = []
+    kw = {**_given(case, model, spec.method), **kw}
     for args in spec.query:
         out = method(*args, **kw)
         if spec.kind == "rul":
@@ -636,6 +652,18 @@ def estimate(case, spec, fname=None, event=None):
         return _estimate(case, spec, fname, event)
 
 
+#: The method whose value a bound method of the same arguments is about,
+#: where its name doesn't say.
+_ESTIMATE_OF = {
+    "cb_at_usage": "sf_at_usage",
+    "quantile_cb_at_usage": "qf_at_usage",
+    "cb_at_interval": "sf_at_interval",
+    "quantile_cb_at_interval": "qf_at_interval",
+    "interval_effect_cb": "interval_effect",
+    "ageing_rate_cb": "ageing_rate",
+}
+
+
 def _estimate(case, spec, fname, event):
     model = shared_fit(case)
     if spec.kind == "function":
@@ -677,10 +705,10 @@ def _estimate(case, spec, fname, event):
                 out.append(model.rmst(*args)["rmst"])
         elif spec.method == "cs_cb":
             out.append(model.cs(*args))
-        elif spec.method == "cb_at_usage":
-            out.append(model.sf_at_usage(*args))
-        elif spec.method == "quantile_cb_at_usage":
-            out.append(model.qf_at_usage(*args))
+        elif spec.method in _ESTIMATE_OF:
+            name = _ESTIMATE_OF[spec.method]
+            kw = _given(case, model, name)
+            out.append(getattr(model, name)(*args, **kw))
         elif spec.method == "param_cb" and "Z" in spec.kwargs:
             # (the distribution's parameter at a covariate row)
             (name,) = args
