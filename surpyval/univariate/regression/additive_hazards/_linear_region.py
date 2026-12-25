@@ -318,9 +318,12 @@ class LinearRegion:
         return None if within > _ENOUGH else (found, within)
 
     def _unit(self, to: npt.NDArray, crit: float) -> float:
-        """How far the linear function ``to @ v`` moves over the region, were
-        the likelihood quadratic."""
-        _, _, bend = self.log_likelihood(self.estimate[self.free])
+        """About how far the linear function ``to @ v`` moves over the region:
+        as far as it would were the likelihood quadratic, or, along what it
+        falls from the estimate on a limit of the support, a line."""
+        _, slope, bend = self.log_likelihood(self.estimate[self.free])
+        if np.max(np.abs(slope)) > 1e-6 * np.max(np.abs(self.lived)):
+            bend = np.vstack([bend, slope / np.sqrt(crit)])
         reach = np.linalg.norm(np.linalg.pinv(bend.T) @ to)
         return float(np.sqrt(crit) * reach)
 
