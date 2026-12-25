@@ -583,9 +583,9 @@ class IntervalCoxPHModel(
         return self._log_phi(Z_arr.reshape(x.size, -1))
 
     def _concordance_data(self) -> tuple | None:
-        # Concordance needs one time per row: not defined for intervals.
+        # (left- and interval-censored rows are refused by their flags)
         data = self._fit_data
-        if data is None or np.any(np.isin(data.c, (-1, 2))):
+        if data is None:
             return None
         return data.xl, data.c, data.n, data.Z
 
