@@ -1506,7 +1506,8 @@ def _fit(
         and not d.zero_width_at_k0
     )
 
-    candidates, null = [], None
+    candidates: list[tuple[float, float, np.ndarray]] = []
+    null = None
     if coarse:
         candidates, null = _coarse_profile(dist, d, k_ref, can_be_zero)
     starts = [max(candidates, key=lambda t: t[0])] if coarse else []

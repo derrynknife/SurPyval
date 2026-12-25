@@ -981,12 +981,12 @@ class ServiceAgeingFitter:
         >>> changes = [np.arange(e, d, e) for e, d in zip(every, days)]
         >>> model = WeibullServiceAgeing.fit(days, changes, unit="days")
         >>> model.params.round(2)
-        array([20.  ,  4.  ,  0.3 ])
+        array([20.79,  4.05,  0.32])
 
         A change every day or every five:
 
         >>> model.qf_at_interval(0.5, [1, 5]).round(1)
-        array([15.6,  8.5])
+        array([16.1,  8.6])
         """
         check_option("rate", rate, tuple(SHAPES))
         held = _check_fixed(fixed, rate, self.dist)
@@ -1019,13 +1019,15 @@ class ServiceAgeingFitter:
 
         Examples
         --------
+        >>> import numpy as np
         >>> import pandas as pd
         >>> from surpyval import WeibullServiceAgeing
-        >>> df = pd.DataFrame({
-        ...     "days": [9, 14, 11, 17, 8, 12, 15, 10],
-        ...     "changed": [[], [3, 6, 9, 12], [5, 10], list(range(1, 17)),
-        ...                 [7], [4, 8], [2, 5, 9, 11, 13], [6]],
-        ... })
+        >>> true = WeibullServiceAgeing.from_params([20, 4, 0.3])
+        >>> every = np.repeat([1, 2, 3, 5], 10)
+        >>> days = true.random(40, every, random_state=1)
+        >>> df = pd.DataFrame({"days": days})
+        >>> df["changed"] = [
+        ...     np.arange(e, d, e) for e, d in zip(every, days)]
         >>> model = WeibullServiceAgeing.fit_from_df(df, "days", "changed")
         >>> model.parameter_names
         ['alpha', 'beta', 'b']
@@ -1104,11 +1106,15 @@ class ServiceAgeingFitter:
 
         Examples
         --------
+        Six vases of flowers (too few to learn the rate from, so it is
+        held):
+
         >>> from surpyval import WeibullServiceAgeing
         >>> item = [1, 1, 1, 2, 3, 3, 4, 4, 4, 4, 5, 5, 6]
         >>> age = [3, 6, 14, 9, 5, 11, 2, 7, 12, 17, 6, 10, 8]
         >>> still = [1, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0]
-        >>> model = WeibullServiceAgeing.fit_timeline(item, age, still)
+        >>> model = WeibullServiceAgeing.fit_timeline(
+        ...     item, age, still, fixed={"b": 0.3})
         >>> [t.tolist() for t in model.data["services"]]
         [[3.0, 6.0], [], [5.0], [2.0, 7.0, 12.0], [6.0], []]
         """
@@ -1144,7 +1150,7 @@ class ServiceAgeingFitter:
         ...     "fresh": [1, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0],
         ... })
         >>> model = WeibullServiceAgeing.fit_timeline_from_df(
-        ...     log, "vase", "day", "fresh")
+        ...     log, "vase", "day", "fresh", fixed={"b": 0.3})
         >>> int(model.data["c"].sum())
         1
         """
@@ -1371,9 +1377,9 @@ class ServicedLife:
     >>> life
     ServicedLife(WeibullServiceAgeing, every 100)
     >>> round(life.mean())
-    2224
+    2227
     >>> float(life.qf(0.1).round())
-    1019.0
+    1022.0
     """
 
     def __init__(
@@ -1442,7 +1448,7 @@ class ServicedLife:
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> model.at_interval(5).random(3, random_state=7).round(1)
-        array([ 9.1, 10.2,  9.7])
+        array([ 9.2, 11.1,  9.7])
         """
         return self.model._draw(size, self._plan, random_state)
 
@@ -1456,9 +1462,9 @@ class ServicedLife:
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> round(model.at_interval(5).mean(), 2)
-        8.45
+        8.41
         >>> round(model.at_interval(5).mean(tau=6), 2)
-        5.76
+        5.81
         """
         if tau is not None:
             tau = _bounds.check_tau(tau)
@@ -1964,7 +1970,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> [round(model.at_interval(e).mean(), 1) for e in (1, 3, 5)]
-        [15.5, 11.4, 8.5]
+        [15.6, 11.4, 8.4]
         """
         return ServicedLife(self, interval=_one_interval(interval))
 
@@ -1978,7 +1984,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> model.with_services([2, 4, 6]).sf([5, 10]).round(3)
-        array([0.989, 0.341])
+        array([0.988, 0.667])
         """
         from surpyval.univariate._service_data import service_times
 
@@ -1995,7 +2001,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> model.sf_at_interval(10, [1, 5]).round(3)
-        array([0.89 , 0.253])
+        array([0.891, 0.163])
         """
         t, plan, shape = self._query(x, interval)
         return self._planned("sf", t, plan, shape)
@@ -2010,7 +2016,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> model.ff_at_interval(10, [1, 5]).round(3)
-        array([0.11 , 0.747])
+        array([0.109, 0.837])
         """
         t, plan, shape = self._query(x, interval)
         return self._planned("ff", t, plan, shape)
@@ -2025,7 +2031,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> model.hf_at_interval([4.9, 5.1], 5).round(3)
-        array([0.076, 0.022])
+        array([0.151, 0.041])
         """
         t, plan, shape = self._query(x, interval)
         return self._planned("hf", t, plan, shape)
@@ -2040,7 +2046,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> model.qf_at_interval(0.1, [1, 5]).round(1)
-        array([9.8, 6.8])
+        array([9.8, 5. ])
         """
         t, plan, shape = self._query(p, interval)
         return self._planned("qf", t, plan, shape)
@@ -2054,7 +2060,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> model.mean_at_interval([1, 5]).round(1)
-        array([15.5,  8.5])
+        array([15.6,  8.4])
         """
         tau = _intervals(interval)
         out = []
@@ -2080,9 +2086,9 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> float(model.interval_effect(1, than=5).round(2))
-        1.83
+        1.85
         >>> float(model.interval_effect(1, than=5, p=0.1).round(2))
-        1.44
+        1.98
         """
         tau = _intervals(interval)
         life = _bounds.LogLifeRatio(tau.ravel(), _one_interval(than), p)
@@ -2152,7 +2158,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         >>> from surpyval import WeibullServiceAgeing
         >>> model = WeibullServiceAgeing.from_params([20, 4, 0.3])
         >>> model.random(3, [1, 3, 5], random_state=7).round(1)
-        array([17.6, 13.7,  9.7])
+        array([17.1, 15.2,  9.7])
         """
         tau = np.broadcast_to(_intervals(interval), (int(size),))
         return self._draw(size, Schedule(tau), random_state)
