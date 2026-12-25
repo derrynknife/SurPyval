@@ -130,15 +130,25 @@ def slope(D, link, k):
     u = D.X@k; sq = np.where(D.new, 0, (D.y**2-np.where(D.new, 0, D.l)**2)/2)
     if link == "cloglog": return (D.d*D.y).sum()-(np.exp(u)*sq).sum()
     p = u > 0; return (D.y[D.d]/u[D.d]+1/u[D.d]**2).sum()-(sq[p]+D.D[p]/u[p]).sum()
+def early(D):
+    """The covariates only name groups (as many different rows of X as columns), and in every group the failures' mean y is not above
+    the middle of the time watched: no maximum for the LogNormal either (section 3 of the argument)."""
+    rows, g = np.unique(D.X, axis=0, return_inverse=True); g = g.ravel()
+    if len(rows) != D.X.shape[1] or D.new.any(): return False
+    for i in range(len(rows)):
+        k = g == i; w = D.y[k & D.d].mean()-((D.y**2-D.l**2)/2)[k].sum()/D.D[k].sum()
+        if w > -1e-10*(1+np.abs(D.y).max()): return False
+    return True
 def verdict(D, link):
     """('none' | 'maximum' | 'compare', B, why)"""
     if mix(D) is not None: return "none", inf, "a mix"
     r = bound(D, link); B = r[1]
     if B == -inf: return "maximum", B, "falls on every way out"
     s = slope(D, link, r[2])
-    near = 1e-9*(1+np.abs(D.y).max()**2*D.d.sum())           # a slope this close to 0 has no sign to be sure of
+    near = 1e-9*(1+np.abs(D.y).max()**2*D.d.sum())  # a slope this close to 0 has no sign to be sure of
     if link == "cloglog": return ("maximum" if s > near else "none" if s < -near else "compare"), B, "slope, one hill"
     u = D.X@r[2]; edge = (np.abs(u[~D.d]) < 1e-7*np.abs(u).max()).any()
     if s > near and not edge: return "maximum", B, "slope"
     if D.d.all(): return ("none" if s < -near else "compare"), B, "slope, one hill"
+    if early(D): return "none", B, "early in every group"
     return "compare", B, "a unit at rate 0" if edge else "no rise"

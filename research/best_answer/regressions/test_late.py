@@ -19,7 +19,9 @@ def climb(D, link, chart, starts):
     """chart(q) -> (b, c). Gradient by the chain rule, the chart's part by differences of the chart alone."""
     best = (-inf, None)
     def f(q):
-        b, c = chart(q); v = loglik(D, link, b, c)[0]
+        b, c = chart(q)
+        if not (b > 1e-100 and np.abs(c).max() < 1e100): return -inf, None     # beyond that doubles have nothing left
+        v = loglik(D, link, b, c)[0]
         if not np.isfinite(v): return -inf, None
         gb, gc = grad(D, link, b, c); g = np.zeros(len(q))
         for i in range(len(q)):
