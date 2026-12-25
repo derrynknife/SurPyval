@@ -86,10 +86,15 @@ def test_too_few_items_and_a_group_without_events(terminal):
         result = mcf_diff(big, few, method="chi2")
     with pytest.warns(UserWarning, match="15 items in group a and 4 in"):
         result.diff_cb(9, variance="robust")
-    # the default bounds (jackknife, t) allow for the few items
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        result.diff_cb(9)
+    # the default bounds (jackknife, t) allow for the few items; those of
+    # two TerminalMCFs have the robust variance alone, and say so
+    if terminal:
+        with pytest.warns(UserWarning, match="15 items in group a and 4 in"):
+            result.diff_cb(9)
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            result.diff_cb(9)
     with pytest.warns(UserWarning, match="group b has no events in its 15"):
         result = mcf_diff(big, empty, method="chi2")
     assert result.p_value < 0.05

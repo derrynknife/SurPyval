@@ -105,6 +105,17 @@ class AgedHazard:
         past = np.log(np.minimum(v, _LARGEST)) - ages[1]
         return np.asarray(far * np.exp(power * past), dtype=float)
 
+    def any_rate(self, v: np.ndarray) -> np.ndarray:
+        """The rate at ages of any size: :meth:`rate`, or :meth:`far_rate`
+        where that has none."""
+        h = np.full(v.shape, np.nan)
+        finite = np.isfinite(v)
+        h[finite] = self.rate(v[finite])
+        lost = ~np.isfinite(h)
+        if lost.any():
+            h[lost] = self.far_rate(v[lost])
+        return h
+
     def _over(
         self, v: np.ndarray, x: np.ndarray, start: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:

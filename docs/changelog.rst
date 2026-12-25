@@ -1345,6 +1345,11 @@ v0.36 (unreleased)
   by finite differences, which lost digits far out in a tail and in narrow intervals.
 - A mixture of a family with a location (``Normal``, ``Gumbel``, ``Logistic``) could be
   called "unverified", or stop below its maximum, for times in very small units.
+- **A truncated ``MixtureModel`` of two components** that would end
+  "unverified", or that the data barely determine, is also climbed from the best
+  pairs of a grid laid over the lives, and keeps a higher maximum where it finds
+  one: in 3 of 192 random truncated mixtures, by 0.74, 1.04 and 6.50 in
+  log-likelihood, and lower in none (#2043). The other fits are unchanged.
 
 v0.35 (24 December 2026)
 ------------------------

@@ -240,8 +240,9 @@ def average(
 class RescaledFutures:
     """G1 processes, one for each simulated future, each at its own
     parameters (the rows of ``thetas``, ``items`` futures at each), followed
-    together: what one model is to ``surpyval.forecasting._followed``, and
-    some hundred times faster than one after another.
+    together: what one model is to
+    ``surpyval.forecasting.followed_futures``, and some hundred times faster
+    than one after another.
 
     Under G1 a gap is a new life times a factor, so those of all the futures
     are one call of the life's quantile function. Only the rest of a gap that
@@ -276,7 +277,7 @@ class RescaledFutures:
         followed: Any = RenewalModel._simulate_from_states
         return followed(self, *args, **kwargs)
 
-    def _sampler_factory(self, _: Any, n: int, states: Any) -> Callable:
+    def _state_sampler(self, n: int, states: Any) -> Callable:
         """The next gap of each of the ``n`` sequences: every future of the
         first unit, then of the next."""
         futures = len(self.thetas)

@@ -351,10 +351,13 @@ def test_three_truncated_components_are_searched_from_both_starts():
 def test_a_verified_end_does_not_replace_a_higher_one(monkeypatch):
     # The level edge of a parameter's range can pass for a maximum. A
     # later end that is verified but lower must not take the fit's place,
-    # nor its warning
+    # nor its warning: the last two are the climbs from the grid
     x, tl = _left_truncated_weibulls()
     model = sp.MixtureModel(sp.Weibull, 2)
-    ends = iter([(False, 100.0), (True, 102.0), (True, 101.0)])
+    ends = iter(
+        [(False, 100.0), (True, 102.0), (True, 101.0)]
+        + [(True, 100.5), (True, 103.0)]
+    )
 
     def polish():
         verified, model._neg_ll = next(ends)
