@@ -463,7 +463,7 @@ def test_an_interval_split_at_a_lag_is_the_interval():
                 "Delta": np.zeros((2, 0)),
                 "L": np.array([[0.6, 0.0], [0.0003, 0.0012]]),
                 "sigma": 0.7,
-                "alpha": [900.0, 1500.0],
+                "log_alpha": np.log([900.0, 1500.0]),
                 "beta": [2.0, 1.3],
                 "gamma": np.zeros((2, 0)),
                 "zeta": [[0.9], [-0.3]],

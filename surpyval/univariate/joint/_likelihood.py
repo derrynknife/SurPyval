@@ -2970,23 +2970,25 @@ def log_integrals(
     d: npt.NDArray,
     readings: bool,
     upper: npt.NDArray | None = None,
+    hazards: list | None = None,
 ) -> Any:
     """``log int p(y | theta)^readings h(t | theta)^d S(t | theta)
     phi(theta_V) d theta_V`` of each item, by the fixed nodes ``(b,
     logw)``; with ``upper``, a row with a finite one has ``S(t) -
     S(upper)`` (it failed in ``(t, upper]``) in place of ``S(t)``. Nodes
     that are a Laplace stencil give Laplace's approximation
-    (:func:`._laplace.log_integrals`)."""
+    (:func:`._laplace.log_integrals`). ``hazards``: as
+    :func:`log_integrand` takes it."""
     if not isinstance(nodes, tuple):
         from . import _laplace
 
         return _laplace.log_integrals(
             theta, model, arrays, nodes, t, d, readings, upper
         )
-    return logsumexp(
-        log_integrand(theta, model, arrays, nodes, t, d, readings, upper),
-        axis=1,
+    terms = log_integrand(
+        theta, model, arrays, nodes, t, d, readings, upper, hazards
     )
+    return logsumexp(terms, axis=1)
 
 
 def log_integrand(
@@ -2998,9 +3000,12 @@ def log_integrand(
     d: npt.NDArray,
     readings: bool,
     upper: npt.NDArray | None = None,
+    hazards: list | None = None,
 ) -> Any:
     """The terms ``(N, K)`` of :func:`log_integrals`' sums: the log of
-    the integrand at each node plus the node's log weight."""
+    the integrand at each node plus the node's log weight. ``hazards``
+    collects the logs of the cumulative hazards in them, each cause's
+    ``(C, N, K)``, and the terms (:func:`_missed`)."""
     if model.steep:
         from ._steep import moved
 
@@ -3014,8 +3019,9 @@ def log_integrand(
         log_g = log_g + log_readings(theta, path, params, arrays)
     if layout.n_causes > 1:
         thetas = cause_thetas(theta, layout)
-        for th in thetas:
-            log_g = log_g - anp.exp(cumhaz(th, path, params, arrays, t, c))
+        each = [cumhaz(th, path, params, arrays, t, c) for th in thetas]
+        for log_H in each:
+            log_g = log_g - anp.exp(log_H)
         if np.any(d > 0):
             log_g = log_g + d[:, None] * log_event_of(
                 thetas, path, params, arrays, c
@@ -3024,13 +3030,17 @@ def log_integrand(
             log_g = log_g + log_cause_fails_between(
                 thetas, path, params, arrays, t, upper, c
             )
+        if hazards is not None:
+            hazards.append((np.stack(each), log_g))
         return log_g
-    H = anp.exp(cumhaz(theta, path, params, arrays, t, c))
-    log_g = log_g - H
+    log_H = cumhaz(theta, path, params, arrays, t, c)
+    log_g = log_g - anp.exp(log_H)
     if np.any(d > 0):
         log_g = log_g + d[:, None] * event(theta, path, params, arrays, c)
     if upper is not None and np.any(np.isfinite(upper)):
         log_g = log_g + fails_between(theta, path, params, arrays, t, upper, c)
+    if hazards is not None:
+        hazards.append((np.asarray(log_H)[None], log_g))
     return log_g
 
 
@@ -3254,18 +3264,24 @@ def settled_nodes(
         found = find_modes(theta, at, arrays, starts, far)
         placed = Placed(nodes_at(theta, at, arrays, found))
         placed.finer = finer
+        hazards: list = []
         with np.errstate(all="ignore"):
-            each = _log_likelihoods(theta, at, arrays, placed)
+            each = _log_likelihoods(theta, at, arrays, placed, hazards)
         placed.value = _total(arrays, each)
         smaller = None
         if model.layout.q and not model.laplace:
             smaller = nodes_at(theta, at, arrays, found, GH_FIT - 2)
+            by_fewer: list = []
             with np.errstate(all="ignore"):
-                fewer = _log_likelihoods(theta, at, arrays, smaller)
+                fewer = _log_likelihoods(theta, at, arrays, smaller, by_fewer)
             placed.grid = float(np.max(_changes(arrays, each, fewer)))
-            error, worst, value = _age_error(theta, at, arrays, smaller, fewer)
+            error, worst, value = _age_error(
+                theta, at, arrays, smaller, fewer, by_fewer
+            )
         if smaller is None or _MARGIN * AGE_TOL < error < AGE_TOL / _MARGIN:
-            error, worst, value = _age_error(theta, at, arrays, placed, each)
+            error, worst, value = _age_error(
+                theta, at, arrays, placed, each, hazards
+            )
         placed.error, placed.worst = error, worst
         if min(placed.value, value) > beyond:
             placed.error = placed.worst = placed.grid = 0.0
@@ -3286,22 +3302,58 @@ def settled_nodes(
 _MARGIN = 0.03
 
 
+#: A node counts for something in its item's integral where the log of its
+#: term is within this of the largest.
+_COUNTS = 30.0
+
+
+def _missed(coarse: tuple, fine: tuple) -> bool:
+    """Whether two splits of the integral over age, by the hazards and terms
+    that :func:`log_integrand` gives of each, miss a hazard that is between
+    their points.
+
+    An item's likelihood has ``exp(-H)``, which is 1 for an ``H`` of 1e-20
+    and one of 1e-200. A hazard of a shape of 7,000 is all in the last
+    thousandth or so of an item's life, past the last of 15 points, and past
+    the last of 30: both gave next to nothing where it is 1, the likelihoods
+    agreed to 4e-8, and searches went to shapes of 1e5 to be rewarded for it.
+    The logs of two that miss it are nowhere near each other. So those of the
+    nodes that count are to be within 1, unless ``H`` is so large that nothing
+    is left of the item by either."""
+    (first, terms), (second, _) = coarse, fine
+    with np.errstate(invalid="ignore"):
+        counts = terms >= np.max(terms, axis=1, keepdims=True) - _COUNTS
+        apart = np.abs(first - second) > 1.0
+    alive = np.minimum(first, second) < _FLAT_CUT
+    # (at age 0 neither has any)
+    some = np.isfinite(first) | np.isfinite(second)
+    return bool(np.any(counts & apart & alive & some))
+
+
 def _age_error(
     theta: dict,
     model: Model,
     arrays: JointArrays,
     nodes: tuple,
     each: tuple,
+    hazards: list,
 ) -> tuple[float, float, float]:
     """How much the parts ``each`` of the log-likelihood by ``nodes``
-    (:func:`_log_likelihoods`) change with ``model``'s integrals over age
-    split finer (:func:`closer_splits`), as long as they agree: the sum over
-    the items, the most for one, and the negative log-likelihood by the last
-    of those splits."""
+    (:func:`_log_likelihoods`, with its ``hazards``) change with ``model``'s
+    integrals over age split finer (:func:`closer_splits`), as long as they
+    agree: the sum over the items, the most for one, and the negative
+    log-likelihood by the last of those splits. The first two are infinite
+    where a split and the next miss a hazard (:func:`_missed`)."""
     error = worst = 0.0
     for closer in closer_splits(model.path.finer):
+        finer: list = []
         with np.errstate(all="ignore"):
-            split = _log_likelihoods(theta, model.split(closer), arrays, nodes)
+            split = _log_likelihoods(
+                theta, model.split(closer), arrays, nodes, finer
+            )
+        if any(_missed(a, b) for a, b in zip(hazards, finer)):
+            error = worst = np.inf
+            break
         change = _changes(arrays, each, split)
         error = max(error, float(np.sum(arrays.w * change)))
         worst = max(worst, float(np.max(change)))
@@ -3348,11 +3400,15 @@ def neg_ll_at(
 
 
 def _log_likelihoods(
-    theta: dict, model: Model, arrays: JointArrays, placed: tuple
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    placed: tuple,
+    hazards: list | None = None,
 ) -> tuple:
     """Every item's log-likelihood by the nodes ``placed``, and the log of
     the truncated items' probability of being in the data (``None`` without
-    any)."""
+    any). ``hazards``: as :func:`log_integrand` takes it."""
     nodes, entry = placed
     own = log_integrals(
         theta,
@@ -3363,6 +3419,7 @@ def _log_likelihoods(
         arrays.d,
         readings=True,
         upper=arrays.U,
+        hazards=hazards,
     )
     if entry is None:
         return own, None
@@ -3376,4 +3433,5 @@ def _log_likelihoods(
         np.zeros(len(sub.w)),
         readings=False,
         upper=sub.Rt,
+        hazards=hazards,
     )
