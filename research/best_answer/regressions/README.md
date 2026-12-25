@@ -2,8 +2,9 @@
 
 ## Part 1: units that joined late (exact failures and running units)
 
-**Status:** a full written argument. A second reader checked all of it step by
-step, with code of their own, and found no error. It covers
+**Status:** a full written argument. A second reader checked sections 0 to 3 step
+by step, with code of their own, and found no error. Section 4 is newer and not
+yet read by anyone else. It covers
 WeibullAFT, WeibullPH, GumbelPH and LogNormalAFT, and the accelerated life
 models with the same likelihood (Weibull or LogNormal with a log-linear life,
 Normal or Gumbel with a linear one). No window ends (`tr`), and no row is left
@@ -46,7 +47,7 @@ The linear programme looks for one.
 | no mix, only running units were watched from new | a maximum | `B` as below, with `x'k <= 0` at those units. A maximum if no `k` does that |
 | no mix, every unit joined late | `B = max over k of [sum_F x'k - sum exp(x'k) D]` | `B = max over k of [sum_F log(x'k) - sum max(x'k, 0) D]`, with `x'k > 0` at every failure |
 | where `B` is finite | **decided:** a maximum exactly when the slope is above 0 | a slope above 0 proves a maximum. **Decided**, by the same slope, without covariates and where every unit failed. Otherwise the fit has to beat `B`, except in the case of section 3 |
-| peaks | one | one if every unit failed. Otherwise not proven |
+| peaks | one | one without covariates (section 4), and one if every unit failed. Otherwise not proven |
 
 **Without covariates all four have the same test.** If every unit joined late,
 there's a maximum exactly when there's no mix and the failures' mean `y` is
@@ -253,6 +254,111 @@ sense in every group, each group's part of `L` is below its part of `B`: no
 maximum. If they do in some groups only, it isn't decided: that's the first
 example below.
 
+**4. LogNormal and Normal without covariates: one peak.** Exact failures and
+running units, joined late or watched from new, in any mix. `L` has at most one
+stationary point with `b > 0`, and if it has one, that's the maximum.
+
+*First, to one inequality without data.* `n(v)` is the number of units watched at
+`v`, `g = h - z` as in section 3, so `(log h)' = g`.
+
+- For a fixed `b`, `L` is strictly concave in `c`: `log h` is concave, `h` is
+  strictly convex. It falls without end both ways, so there's one best `c(b)`,
+  and it moves smoothly with `b`. Let `p(b) = L(b, c(b))`. Its stationary points are
+  those of `L`. If `p'' < 0` at each of them, there's at most one, `p` rises before
+  it and falls after it, and it's the maximum.
+- At a stationary point take `b v + c` as the new `v`. That changes `L` by a
+  constant, and puts the point at `b = 1`, `c = 0`. `p''` is the second derivative
+  of `L` along `(1, zeta)` for some `zeta`. With `a = -zeta`, `t = 1 + (v - a) g` and
+  `q = 1 - (v - a)^2 g'`, it is
+
+      sum over the failures of (-q) - integral of n h (t^2 - q) dv
+
+- That the point is stationary says, for every mix `w` of `g` and `1 + v g`,
+
+      sum over the failures of w = integral of n h w dv
+
+- So `p'' < 0` if some `w` has `-q <= w <= t^2 - q` for all `v`, equal at one `v` only.
+
+*Coordinates.* Let `M = 1/g`, `N = M'`, `e = M^2 (1 - N)/(1 + N)`, `x = v + M`, and let a dot be
+the derivative in `x`, which is `1/(1 + N)` times that in `v`. From `g' = g^2 + v g - 1`:
+
+    N = M^2 - v M - 1        M N. = N - e        M e. = 2 e (e - N^2)/(1 - N^2)
+
+With `K = M (1 + N)`, `K. = 2 N - e`. As `v` runs over all numbers so does `x`, because
+`x' = 1 + N > 0`. So there's a `v0` with `x(v0) = a`. A 0 marks a value there. Take the
+`w` that touches `-q` at `v0`. With `tau = x - x0`, `t = g tau`, and
+
+    w + q = g Lambda,    t^2 - q - w = g (tau^2/M - Lambda),
+    Lambda = K - K0 - K0. tau - 2 tau (N - N0) + tau^2 N/M
+
+So what has to be shown is `0 < Lambda < tau^2/M` for `tau` not 0.
+
+*Facts about the curve.* Each is shown the same way: at any `v` where the quantity
+is 0 it is falling, so once it's below 0 it stays there; but for large `v` it's above
+0. (For the second fact, rising in place of falling and 1 in place of 0.) From the
+series of `h`, with `u = 1/v`: `1 - N = 2u^2 - 18u^4 + ...`,
+`N' = 4u^3 - ...`, `e - N^2 = 8u^4 - ...`, `Y = 48u^6 - ...`.
+
+1. `N > 0`: `N = -g'/g^2`, and `-g'` is a variance.
+2. `N < 1`: where `N = 1`, `N' = 2/M > 0`.
+3. `N' > 0`: where `N' = 0`, `N'' = -2 N (1 - N) < 0`. So `0 < e < N`.
+4. `e > N/2`: where `e = N/2`, `M (e - N/2). = -N (3 N^2 - 2 N + 1)/(4 (1 - N^2)) < 0`.
+5. `e > N^2`: where `e = N^2`, `e. = 0` and `(N^2). > 0`. So `e` rises, and
+   `K.. = 2 N. - e. < 2 N.`.
+6. `K.. > 0`: `M K.. = 2 Y/(1 - N^2)` with `Y = (N - e)(1 - N^2) - e (e - N^2)`, and where
+   `Y = 0`, `Y. = -N. [(1 - N^2) + 4 e (1 - N)] < 0`.
+
+*`Lambda < tau^2/M`.* With `s = x0 + theta tau`,
+
+    tau^2/M - Lambda = tau^2 (1 - N)/M
+                       + tau^2 * integral over theta from 0 to 1 of [2 N.(s) - (1 - theta) K..(s)]
+
+and both parts are above 0, by 2 and by 5 and 6.
+
+*`Lambda > 0` for `v > v0`.* As `K` is convex in `x`, `Lambda >= tau (tau N/M - 2 (N - N0))`.
+With `P = M/N`, the bracket times `P` is `W(v) - W(v0)`, where
+`W = v - M + 2 N0 P`. And `W' = 1 - N + 2 N0 P'`, `P' = 1 - (1 + N)(N - e)/N^2`. If
+`P' >= 0`, `W' > 0`. If `P' < 0`, `N0 < N` gives
+`W' > 1 - N + 2 N P' = (1 + N)(2 e - N)/N > 0` by 4. So `W` rises.
+
+*`Lambda > 0` for `v < v0`.* Let `sigma = x0 - x > 0` and
+
+    T = P Lambda = sigma^2 + 2 sigma M - P B,    B = K0 - K + e0 sigma > 0
+
+Near `v0`, `Lambda` is about `tau^2 e0 (1 - e0)/(M0 (1 - N0^2))`, so `T > 0` just below `v0`. If
+`T` were 0 somewhere below, then at the first such `v` going down `T' >= 0`. But
+`T' < 0` wherever `T = 0`:
+
+- `T' = C - P' B` with `C = -2 (sigma + M) - 2 M N + P (1 + N)(2 N - e + e0)`.
+- `T = 0` and `K0 - K >= sigma K.` give `sigma >= P (e0 - e)`. (*)
+- Put (*) into `C`: `C <= -sigma (1 - N) < 0`.
+- If `P' >= 0`, `T' <= C < 0`.
+- If `P' < 0`, let `f = -P'`. As `1 + P' = M h (1 - N)/N^2 > 0`, `f < 1`. So
+  `T' = (1 - f) C + f (C + B)`. Two identities, `M0 N0 - v0 = (1 - e0)(M0 - v0)` and
+  `P + v = h (1 + N)/N`, give exactly
+
+      C + B = (1 - e)(P + v) - (1 - e0)(P - v + 2 v0)
+            = (e0 - e)(P + v) - 2 (1 - e0)(v0 - v)
+
+  So
+
+      -T' >= (1 - f)(1 - N) sigma - f (e0 - e)(P + v) + 2 f (1 - e0)(v0 - v)
+
+  By (*) and the form of `1 - f`, the first term is at least
+  `(e0 - e)(P + v) P^2 (1 - N)^2/(1 + N)`. And `P^2 (1 - N)^2/(1 + N) >= f` is the same as
+  `2 e >= N`, which is 4. So `-T' >= 2 f (1 - e0)(v0 - v) > 0`.
+
+So `Lambda > 0`, and the proof is complete. `one_peak_check.py` checks each identity
+by algebra, the series, and the inequalities at many points in 60 digits.
+`one_peak_count.py` counts the changes of sign of `p'` for 7,673 samples, many of
+them made awkward (units that join in clumps, very short and very long
+stretches): never more than one, and always from rising to falling.
+
+*What it's good for.* With sections 2 and 3, plain LogNormal and Normal fits to
+such data are settled whole: the data say whether there's a maximum, and any
+stationary point is it. To place it for certain, two values of `b` are enough, one
+with `p' > 0` and one with `p' < 0`: the maximum lies between them.
+
 ### What doesn't follow
 
 - **LogNormal with running units, slope not above 0.** Nothing is decided. Six
@@ -268,19 +374,9 @@ example below.
   | 1 | 9 | 13 | running |
   | 0 | 10 | 12 | failed |
 
-- **One peak for LogNormal with running units, no covariates.** Open, but it
-  comes down to one inequality in two variables that has nothing to do with the
-  data. For a fixed `b`, `L` is strictly concave in `c`, so only the profile over
-  `b` can have two peaks, and it has at most one if it curves down wherever its
-  slope is 0. Put `b = 1`, `c = 0` there. It's enough that for every `v0`, with
-  `a = v0 + 1/g(v0)`, `t = 1 + (v - a) g(v)` and `q = 1 - (v - a)^2 g'(v)`, the mix `w`
-  of `g(v)` and `1 + v g(v)` that touches `-q` at `v0` has
-
-      -q <= w <= t^2 - q      for all v, equal at v0 only
-
-  This held at all 38,191 points tried (`v0` from -10 to 20, `v` from -12 to 30;
-  `one_peak.py`). A ceiling by intervals and the limits far out would prove it.
-  With covariates this argument doesn't work.
+- **How many peaks LogNormal has with covariates and running units.** Open. The
+  argument of section 4 doesn't work there: units with different covariates sit
+  at different places on the curve.
 - **"Every unit joined late" as the condition for LogNormal.** Three failures at
   11, first watched at 10, 10 and 9, with Z = 0, 1, 0, and one unit with Z = 2
   watched from new and still running at 20. The search runs to `b` = 4e-12 and
@@ -333,7 +429,8 @@ A random test can show an error. It proves nothing.
 - `examples.py`, `example_no_rise.py`: the examples above, and the search that
   found the first.
 - `corner.py`, `groups.py`: the corner, and section 3 against a search.
-  `one_peak.py`: the inequality.
+  `one_peak.py`, `one_peak_check.py`, `one_peak_count.py`: section 4, its inequality
+  at many points, its steps, and the count of stationary points.
 - Part 2: `ranges.py`, `test_ranges.py`, `jobs_ranges.txt`, `test_ranges_b.py` and
   `example_ranges.py`, in the same order.
 - Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt` and `tally.py`.
@@ -786,7 +883,6 @@ in `jobs_seen.txt`, fixed before the run.
 ## What next
 - **A separate search for part 3,** as `test_late.py` has, and a ceiling for one
   pattern's value.
-- **One peak for LogNormal** (the inequality above).
 - **More of "no maximum" with covariates.** For LogNormal the test with `K` has a
   form for covariates: the flat law against all sums of functions
   `max(beta v + x'kappa, 0)`, `beta >= 0`, among which are its own flat laws. It's a
