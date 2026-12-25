@@ -2002,9 +2002,11 @@ class _RateAtSlope(_Rate):
         lam = np.array([self.region.lam])
         near, f = _PLACES[:: 4 if self.most_places == 1 else 1], self.region.f
         # (the hazard can go on rising with the level however high it is, but
-        # for the log of a hazard, which is no double past there)
+        # for the log of a hazard, which is no double past there, and a
+        # normal quantile, whose hazard has lost its digits)
         hazards = f.link is _LogHazard
-        far = np.zeros(0) if hazards else _FAR_LEVELS
+        last = {_LogHazard: 0.0, _Probit: f.link.high}.get(f.link, np.inf)
+        far = _FAR_LEVELS[_FAR_LEVELS <= last]
         grid = np.tile(np.r_[near, far], (len(v), 1))
         if f.scale is not _STRAIGHT:
             grid = np.c_[grid, near + u[:, None]]

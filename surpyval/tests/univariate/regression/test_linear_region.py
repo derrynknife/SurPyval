@@ -942,6 +942,33 @@ def test_a_curvature_past_all_bounds_is_not_known(deviance, monkeypatch):
     assert d[0] < 1e-5
 
 
+@pytest.mark.parametrize("name", " ".join(_SERVED).split())
+@pytest.mark.parametrize("shape", ["free", "held"])
+def test_a_look_at_the_estimates_own_value_sees_it(name, shape):
+    # From far below the data to far above them. (Where the place of the time
+    # was one at which the rate is only rounding, the look saw nothing, and
+    # nothing was said.)
+    data, fitter = _every_kind_of_row(), getattr(sp, name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(**data)
+        if shape == "held" and name[:4] not in ("Expo", "Rayl"):
+            key = "beta" if name.startswith(("Weib", "LogL")) else "sigma"
+            model = fitter.fit(**data, fixed={key: model.params[1]})
+        region = LinearRegion.of(lr.lr_search(model, reported=False))
+    z = np.array([0.4, 0.3])
+    for t in (0.05, 1.0, 5.0, 20.0, 60.0):
+        time = float(region.f.time(np.array([t]))[0])
+        for held in (
+            region.level(time, z, "ff"),
+            region.rate("hf", time, z),
+            region.rate("df", time, z),
+        ):
+            with np.errstate(all="ignore"):
+                d = held.deviance(held.hat, held.x_hat[None])
+            assert d == pytest.approx(0.0, abs=1e-6)
+
+
 def _late_entries():
     r = np.random.default_rng(20261225)
     Z = np.round(r.normal(size=(20, 1)), 2)
