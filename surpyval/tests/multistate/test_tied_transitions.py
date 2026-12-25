@@ -14,8 +14,14 @@ import pickle
 import numpy as np
 import pytest
 
-from surpyval import DiscreteWeibull, Geometric, Weibull
-from surpyval.multistate import ParametricMultiState
+from surpyval import (
+    DiscreteWeibull,
+    ExactEventTime,
+    Geometric,
+    Poisson,
+    Weibull,
+)
+from surpyval.multistate import DiscreteTimeMultiState, ParametricMultiState
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 
 T = np.array([0.5, 1.0, 1.5, 2.0, 5.0, 12.0])
@@ -115,3 +121,184 @@ def test_the_reset_clock_refuses_transitions_on_counts():
         model.occupancy(2.0, "ok", from_state="ok")
     with pytest.raises(ValueError, match="DiscreteTimeMultiState"):
         model.transition_probabilities(2.0)
+
+
+def chain_history(size=600):
+    """ok -> ill -> dead and ok -> dead, one move a count at most."""
+    rng = np.random.default_rng(1)
+    rows = []
+    for i in range(size):
+        state, t, tl = "ok", 0, 0
+        while state != "dead":
+            t += 1
+            u = rng.uniform()
+            if state == "ok" and u < 0.1:
+                rows.append((i, t, tl, state, "ill"))
+                state, tl = "ill", t
+            elif u < (0.15 if state == "ok" else 0.2):
+                rows.append((i, t, tl, state, "dead"))
+                state = "dead"
+    ids, x, tl_, frm, e = (np.array(v) for v in zip(*rows))
+    kw = dict(x=x.astype(float), e=e, state=frm, i=ids, tl=tl_.astype(float))
+    return kw, rng.uniform(size=size)[ids]
+
+
+def with_models(model, models):
+    """The model with other transition models, to set them exactly."""
+    model.models.update(models)
+    model._cache = {}
+    return model
+
+
+def test_a_chain_on_counts_is_the_discrete_time_model():
+    kw, z = chain_history()
+    model = ParametricMultiState.fit(dist=Geometric, **kw)
+    discrete = DiscreteTimeMultiState.fit(Z=z, baseline="constant", **kw)
+    hazards = {
+        pair: float(np.ravel(discrete.hazard(1.0, [0.0], *pair))[0])
+        for pair in model.models
+    }
+    model = with_models(
+        model,
+        {p: Geometric.from_params([h]) for p, h in hazards.items()},
+    )
+    t = np.array([0.0, 1, 2, 3, 7, 20])
+    for state in ["ok", "ill", "dead"]:
+        np.testing.assert_allclose(
+            model.occupancy(t, state, from_state="ok"),
+            discrete.occupancy(t, [0.0], state, from_state="ok"),
+            rtol=1e-10,
+            atol=1e-14,
+        )
+        np.testing.assert_allclose(
+            model.length_of_stay([7.0], state, from_state="ok"),
+            discrete.length_of_stay([7.0], [0.0], state, from_state="ok"),
+            rtol=1e-10,
+        )
+    # two moves cannot be made at the first count
+    assert model.occupancy(1.0, "dead", from_state="ok") == pytest.approx(
+        hazards[("ok", "dead")], rel=1e-12
+    )
+
+
+@pytest.mark.parametrize("first_on_counts", [True, False])
+def test_a_mixed_chain_against_a_simulation(first_on_counts):
+    """ok -> ill -> dead, one transition on counts and one continuous,
+    against paths drawn without the engine."""
+    counted = DiscreteWeibull.from_params([0.85, 1.3])
+    smooth = Weibull.from_params([6.0, 2.0])
+    q, b = counted.params
+    alpha, beta = smooth.params
+    size = 10**6
+    rng = np.random.default_rng(1)
+    if first_on_counts:
+        # ill at a count, then death by the Weibull hazard from there
+        ill = np.ceil(
+            (np.log(rng.uniform(size=size)) / np.log(q)) ** (1.0 / b)
+        )
+        need = rng.exponential(size=size) + (ill / alpha) ** beta
+        dead = alpha * need ** (1.0 / beta)
+    else:
+        # ill at a Weibull time, then death at a later count, each with
+        # the discrete hazard of that count
+        ill = alpha * rng.exponential(size=size) ** (1.0 / beta)
+        passed = np.floor(ill) ** b * -np.log(q)
+        need = rng.exponential(size=size) + passed
+        dead = np.ceil((need / -np.log(q)) ** (1.0 / b))
+    models = (counted, smooth) if first_on_counts else (smooth, counted)
+    x, e = spells(50)
+    model = ParametricMultiState.fit(
+        x=np.concatenate([x, x + 1]),
+        e=np.array(["ill"] * 50 + ["dead"] * 50),
+        state=np.array(["ok"] * 50 + ["ill"] * 50),
+        tl=np.concatenate([0 * x, x]),
+        i=np.tile(np.arange(50), 2),
+        dist=Weibull,
+    )
+    model = with_models(
+        model, {("ok", "ill"): models[0], ("ill", "dead"): models[1]}
+    )
+    t = np.array([1.0, 2.5, 4.0, 7.0, 12.0])
+    for state, drawn in [
+        ("ok", [np.mean(ill > v) for v in t]),
+        ("dead", [np.mean(dead <= v) for v in t]),
+    ]:
+        p = model.occupancy(t, state, from_state="ok")
+        five = 5 * np.sqrt(p * (1 - p) / size) + 1e-6
+        assert np.all(np.abs(p - drawn) < five), (state, p, drawn)
+    stay = np.mean(np.clip(np.minimum(dead, 12.0) - ill, 0.0, None))
+    np.testing.assert_allclose(
+        model.length_of_stay([12.0], "ill", from_state="ok"), stay, rtol=1e-2
+    )
+
+
+def test_a_mass_at_0_is_in_the_occupancy_from_0():
+    rng = np.random.default_rng(1)
+    a, b = rng.poisson(3.0, (2, 500)).astype(float)
+    x = np.minimum(a, b)
+    e = np.where(a <= b, "a", "b")
+    states = fitted(x, e, Poisson)
+    causes = ParametricCompetingRisks.fit(x, e, dist=Poisson)
+    t = np.array([0.0, 0.5, 1.0, 3.0, 7.0])
+    np.testing.assert_allclose(
+        states.occupancy(t, "ok", from_state="ok"), causes.sf(t), rtol=1e-12
+    )
+    for k in "ab":
+        np.testing.assert_allclose(
+            states.occupancy(t, k, from_state="ok"),
+            causes.cif(t, k),
+            rtol=1e-12,
+        )
+    assert states.occupancy(0.0, "a", from_state="ok") > 0
+    np.testing.assert_allclose(
+        states.length_of_stay([3.0], "a", from_state="ok"),
+        causes.rmtl("a", 3.0)["rmtl"],
+        rtol=1e-10,
+    )
+
+
+def test_bounds_of_a_chain_take_one_move_a_count():
+    kw, _ = chain_history(200)
+    model = ParametricMultiState.fit(dist=Geometric, **kw)
+    h = model.models[("ok", "dead")].params[0]
+    # at the first count only the direct move can have been made
+    for method in ("wald", "lr", "bootstrap"):
+        kwargs = {"method": method, "from_state": "ok"}
+        if method == "bootstrap":
+            kwargs.update(n_boot=60, random_state=1)
+        lower, upper = np.ravel(model.cb(1.0, "dead", **kwargs))
+        assert lower < h < upper
+    # and so its bounds are those of that transition's own hazard
+    lr = np.ravel(model.cb(1.0, "dead", method="lr", from_state="ok"))
+    own = model.models[("ok", "dead")].cb(1.0, on="ff", method="lr")
+    np.testing.assert_allclose(lr, np.ravel(own), rtol=1e-4)
+
+
+def test_too_many_counts_are_refused(monkeypatch):
+    from surpyval.multistate import _jumps
+
+    monkeypatch.setattr(_jumps, "MOST_COUNTS", 64)
+    x, e = spells(100)
+    with pytest.raises(ValueError, match="coarser unit"):
+        fitted(x, e).occupancy(1000.0, "ok", from_state="ok")
+
+
+def test_an_exact_time_and_a_mass_at_0_are_competing_risks():
+    x, e = spells(50)
+    model = fitted(x, e, Weibull)
+    models = {
+        "a": ExactEventTime.from_params([2.0]),
+        "b": Weibull.from_params([5.0, 2.0], f0=0.2),
+    }
+    model = with_models(model, {("ok", k): m for k, m in models.items()})
+    causes = ParametricCompetingRisks.from_fitted(models)
+    t = np.array([0.0, 1.0, 2.0, 3.0, 8.0])
+    np.testing.assert_allclose(
+        model.occupancy(t, "ok", from_state="ok"), causes.sf(t), rtol=1e-8
+    )
+    for k in "ab":
+        np.testing.assert_allclose(
+            model.occupancy(t, k, from_state="ok"),
+            causes.cif(t, k),
+            rtol=1e-8,
+        )

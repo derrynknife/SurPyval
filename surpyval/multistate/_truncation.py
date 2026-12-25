@@ -33,6 +33,7 @@ import numpy.typing as npt
 from surpyval.multistate import _forward
 from surpyval.multistate._data import SpellData
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._jumps import Jumps
 
 #: The accuracy of each row of the first-passage probabilities.
 TOL = 1e-10
@@ -143,16 +144,23 @@ class FirstPassage:
     def _cumhaz(self, models: list, row: int) -> Any:
         kept = [models[h] for h in self.keep]
 
+        jumps = Jumps.of(kept, self.frm, self.to, self.k)
+
         def H(t: npt.NDArray, rate: bool) -> npt.NDArray:
             t = np.asarray(t, dtype=float).ravel()
             rows = np.full(t.size, row, dtype=np.intp)
             out = np.empty((t.size, len(kept)))
             with np.errstate(all="ignore"):
                 for j, m in enumerate(kept):
-                    out[:, j] = np.ravel(self.hazard(m, t, rows, rate))
+                    if jumps is not None and j in jumps.pure:
+                        out[:, j] = 0.0
+                    else:
+                        out[:, j] = np.ravel(self.hazard(m, t, rows, rate))
             return out
 
-        return TransitionHazards(H, kept, self.names, fitting=True)
+        return TransitionHazards(
+            H, kept, self.names, fitting=True, jumps=jumps
+        )
 
     def plan(self, models: list) -> list:
         """Plan every group's grid at ``models``; the nodes, to compare
