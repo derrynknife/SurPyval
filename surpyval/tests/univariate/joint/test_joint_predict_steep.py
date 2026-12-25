@@ -11,6 +11,7 @@ varying parameter."""
 from __future__ import annotations
 
 import functools
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -24,7 +25,11 @@ from surpyval.tests.univariate.joint.test_joint_laplace import knots_at
 from surpyval.tests.univariate.joint.test_joint_random_effects import (
     _model_at,
 )
-from surpyval.univariate.joint import _predict_nodes
+from surpyval.univariate.joint import (
+    _laplace,
+    _likelihood,
+    _predict_nodes,
+)
 
 T = np.array([50.0, 200.0, 500.0, 1000.0])
 Z, STEP = np.linspace(-12.0, 12.0, 80001, retstep=True)
@@ -310,9 +315,9 @@ def test_a_quantile_does_not_ask_for_ages_far_past_it(monkeypatch):
     asked = []
     known = type(prediction)._log_sf_hf
 
-    def watched(self, x):
+    def watched(self, x, *args, **options):
         asked.append(np.array(x))
-        return known(self, x)
+        return known(self, x, *args, **options)
 
     monkeypatch.setattr(type(prediction), "_log_sf_hf", watched)
     median = no_warnings(prediction.qf, 0.5)
@@ -391,34 +396,155 @@ def test_ordinary_predictions_are_on_the_grid_as_they_were(name, monkeypatch):
     assert np.all(np.diff(chance) > 0)
 
 
-def test_the_ages_are_worked_through_in_parts(monkeypatch):
-    # (so that the memory they take is bounded) ... to the same numbers
+def _by_part_of(monkeypatch, part):
+    """Watch the rows of each part of the predictions' integrals, with as
+    many nodes at once as ``part``."""
     from surpyval.univariate.joint import joint_model
 
-    prediction = _level("WeibullJointPH", 3.0).predict(Z=[0.0])
-    causes = _fit("WeibullJointPH[causes]").predict(Z=[1.0])
+    rows = []
+    known = _predict_nodes.placed
+
+    def watched(*args, **options):
+        model, parts = known(*args, **options)
+
+        def each():
+            for some, nodes in parts:
+                rows.append(len(some))
+                yield some, nodes
+
+        return model, each()
+
+    monkeypatch.setattr(joint_model, "placed", watched)
+    monkeypatch.setattr(_predict_nodes, "PART", part)
+    monkeypatch.setattr(_likelihood, "_AT_ONCE", 5)
+    return rows
+
+
+def _asked(kind):
+    """A prediction of each kind, as a function without arguments."""
     ages = np.linspace(50.0, 1200.0, 12)
-    asked = [
-        lambda: prediction.sf(ages),
-        lambda: prediction.hf(ages),
-        lambda: causes.cif(ages, mode=causes.modes[0]),
-    ]
-    at_once = [each() for each in asked]
-    sizes = []
-    known = _predict_nodes.in_parts
+    if kind == "two markers":
+        prediction = _two_markers().predict(
+            markers={"vibration": {0.0: 1.0}}, given=0.0
+        )
+        life = prediction.qf(0.5)
+        return lambda: prediction.df(life * np.linspace(0.1, 2.0, 12))
+    if kind.startswith("causes"):
+        causes = _fit("WeibullJointPH[causes]").predict(Z=[1.0])
+        mode = causes.modes[0]
+        if kind == "causes, cif":
+            return lambda: causes.cif(ages, mode=mode)
+        return lambda: causes.cb(ages[::2], on="cif", mode=mode)
+    fit = _fit("WeibullJointPH")
+    if kind == "a bend":
+        # (steep rows and ordinary ones, some followed across the slope)
+        params = fit.params.copy()
+        params[list(fit.parameter_names).index("marker_effect")] *= 2.0
+        prediction = fit.with_params(params).predict(Z=[1.0])
+        return lambda: prediction.hf(ages)
+    if kind == "bound":
+        return lambda: fit.predict(Z=[1.0]).cb(ages)
+    prediction = _level("WeibullJointPH", 3.0).predict(Z=[0.0])
+    return lambda: getattr(prediction, kind)(ages)
 
-    def watched(nodes, model, n):
-        parts = known(nodes, model, n)
-        sizes.append(len(parts))
-        return parts
 
-    monkeypatch.setattr(_predict_nodes, "in_parts", watched)
-    monkeypatch.setattr(joint_model, "in_parts", watched)
-    monkeypatch.setattr(_predict_nodes, "PART", 1000)
-    for each, before in zip(asked, at_once):
-        sizes.clear()
-        np.testing.assert_allclose(each(), before, rtol=1e-12)
-        assert max(sizes) > 1
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "sf",
+        "hf",
+        "a bend",
+        "bound",
+        "causes, cif",
+        "causes, bound",
+        "two markers",
+    ],
+)
+def test_the_ages_are_worked_through_in_parts(kind, monkeypatch):
+    # (so that the memory they take is bounded, #2266) ... to the same
+    # numbers
+    asked = _asked(kind)
+    at_once = quietly(asked)
+    rows = _by_part_of(monkeypatch, 500)
+    np.testing.assert_allclose(quietly(asked), at_once, rtol=1e-12)
+    assert len(rows) > 2 and max(rows) < 12
+
+
+def _six_varying():
+    return knots_at().predict(
+        markers={0.0: 3.6, 0.5: 4.2, 1.0: 4.6}, given=1.0
+    )
+
+
+@pytest.mark.parametrize("asked", ["sf", "hf"])
+def test_2266_laplaces_integrand_is_evaluated_in_parts(asked, monkeypatch):
+    # ... and only that. Its curvature is taken from differences that make
+    # rounding ten thousand times larger, so the products of the ages asked
+    # for together stay together: apart, the hazard moved by 2e-11.
+    asked = getattr(_six_varying(), asked)
+    ages = np.linspace(1.1, 2.0, 12)
+    at_once = quietly(asked, ages)
+    rows = []
+    known = _likelihood.log_integrand
+
+    def watched(theta, model, arrays, nodes, *args):
+        rows.append(len(nodes[0]))
+        return known(theta, model, arrays, nodes, *args)
+
+    monkeypatch.setattr(_likelihood, "log_integrand", watched)
+    monkeypatch.setattr(_laplace, "AT_ONCE", 500, raising=False)
+    monkeypatch.setattr(_likelihood, "_AT_ONCE", 5, raising=False)
+    np.testing.assert_allclose(quietly(asked, ages), at_once, rtol=1e-12)
+    assert len(rows) > 2 and max(rows) < 12
+
+
+@pytest.mark.parametrize("kind", ["ordinary", "steep", "hazard", "laplace"])
+def test_2266_memory_does_not_grow_with_the_ages(kind, monkeypatch):
+    # 6 to 50 KB an age before: 1.1 GB for 47,000 ordinary ones
+    last, most = 1000.0, 2000
+    if kind == "steep":
+        prediction = _level("WeibullJointPH", 3.0).predict(Z=[0.0])
+    elif kind == "laplace":
+        # (184 KB an age before. The values at its stencil's 146 points at a
+        # time, 1.2 KB, are kept for every age.)
+        prediction, last, most = _six_varying(), 2.0, 6000
+    else:
+        prediction = _fit("WeibullJointPH[diagonal]").predict(Z=[1.0])
+    asked = prediction.hf if kind == "hazard" else prediction.sf
+    monkeypatch.setattr(_predict_nodes, "PART", 5000)
+    monkeypatch.setattr(_likelihood, "_AT_ONCE", 100, raising=False)
+    monkeypatch.setattr(_laplace, "AT_ONCE", 5000, raising=False)
+    few, many = 150, 900
+    asked(np.linspace(last / 100, last, 5))
+    peaks = []
+    for n in (few, many):
+        ages = np.linspace(last / 100, last, n)
+        tracemalloc.start()
+        asked(ages)
+        peaks.append(tracemalloc.get_traced_memory()[1])
+        tracemalloc.stop()
+    assert (peaks[1] - peaks[0]) / (many - few) < most, peaks
+
+
+@pytest.mark.parametrize("asked", ["sf", "ff", "Hf", "mean", "hf"])
+def test_2266_the_survival_alone_does_not_work_out_the_hazard(
+    asked, monkeypatch
+):
+    # (it takes about as long again)
+    from surpyval.univariate.joint import joint_model
+
+    prediction = _fit("WeibullJointPH").predict(Z=[1.0])
+    powers = set()
+    known = _predict_nodes.log_integrals
+
+    def watched(theta, model, arrays, nodes, t, d, *args):
+        powers.update(np.unique(d))
+        return known(theta, model, arrays, nodes, t, d, *args)
+
+    monkeypatch.setattr(_predict_nodes, "log_integrals", watched)
+    monkeypatch.setattr(joint_model, "log_integrals", watched, raising=False)
+    getattr(prediction, asked)(500.0)
+    assert powers == ({0.0, 1.0} if asked == "hf" else {0.0})
 
 
 def test_a_rough_laplace_prediction_says_so():

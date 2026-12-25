@@ -178,10 +178,14 @@ class DynamicPrediction:
 
     # -- the failure age ---------------------------------------------------
 
-    def _log_sf_hf(self, x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+    def _log_sf_hf(
+        self, x: npt.NDArray, hazard: bool = True
+    ) -> tuple[npt.NDArray, npt.NDArray]:
         """``log sf`` and ``log hf`` at the flat ages ``x``: 0 and
         ``-inf`` up to ``age``, ``nan`` for ``nan`` (and every age where
-        a covariate is missing)."""
+        a covariate is missing). ``hazard`` false: ``log hf`` is not worked
+        out, which takes about half the time, and is ``nan`` after
+        ``age``."""
         x = np.asarray(x, dtype=float)
         log_sf = np.where(np.isnan(x), np.nan, 0.0)
         log_hf = np.where(np.isnan(x), np.nan, -np.inf)
@@ -192,27 +196,32 @@ class DynamicPrediction:
         log_sf = np.where(np.isposinf(x), -np.inf, log_sf)
         if after.any():
             s, h = self.model._conditional(
-                x[after], self.covariates, self._ages, self._values, self.age
+                x[after],
+                self.covariates,
+                self._ages,
+                self._values,
+                self.age,
+                hazard=hazard,
             )
-            log_sf[after], log_hf[after] = s, h
+            log_sf[after], log_hf[after] = s, np.nan if h is None else h
         return log_sf, log_hf
 
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
         """``P(T > x | T > age, readings)``: the probability the item is
         still running at age ``x`` (1 up to ``age``)."""
-        return np.exp(self._log_sf_hf(np.asarray(x, dtype=float))[0])
+        return np.exp(self._log_sf_hf(np.asarray(x, dtype=float), False)[0])
 
     @keeps_query_shape
     def ff(self, x: npt.ArrayLike) -> npt.NDArray:
         """The probability the item has failed by age ``x``, given it was
         running at ``age``: ``1 - sf(x)`` (0 up to ``age``)."""
-        return -np.expm1(self._log_sf_hf(np.asarray(x, dtype=float))[0])
+        return -np.expm1(self._log_sf_hf(np.asarray(x, dtype=float), False)[0])
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike) -> npt.NDArray:
         """The cumulative hazard from ``age`` to ``x``, ``-log sf(x)``."""
-        return 0.0 - self._log_sf_hf(np.asarray(x, dtype=float))[0]
+        return 0.0 - self._log_sf_hf(np.asarray(x, dtype=float), False)[0]
 
     @keeps_query_shape
     def hf(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -271,7 +280,8 @@ class DynamicPrediction:
                 break
             new = np.setdiff1d(ask[open_], list(known))
             if new.size:
-                known.update(zip(new.tolist(), self._log_sf_hf(grid[new])[0]))
+                found = self._log_sf_hf(grid[new], hazard=False)[0]
+                known.update(zip(new.tolist(), found))
             value = np.array([known[int(j)] for j in ask])
             below = value <= target
             never |= open_ & ~below & (ask == grid.size - 1)
@@ -379,7 +389,8 @@ class DynamicPrediction:
         floor = np.log(1e-17)
         if tau is None:
             # (first: with a survival that levels off no other age matters)
-            last = self._log_sf_hf(np.array([u + a * np.exp(w_hi)]))[0][0]
+            far = np.array([u + a * np.exp(w_hi)])
+            last = self._log_sf_hf(far, hazard=False)[0][0]
             if last > np.log(1e-12):
                 warnings.warn(
                     "The mean failure age is infinite: the item's survival "
@@ -397,7 +408,7 @@ class DynamicPrediction:
         # far past it are not asked about
         for first in range(0, w_all.size, 128):
             w = w_all[first : first + 128]
-            log_sf, _ = self._log_sf_hf(u + a * np.exp(w))
+            log_sf, _ = self._log_sf_hf(u + a * np.exp(w), hazard=False)
             parts.append(np.exp(log_sf + w) * a)
             if log_sf[-1] < floor:
                 break
