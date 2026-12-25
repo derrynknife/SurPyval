@@ -557,13 +557,19 @@ MISSING: dict[str, dict[str, Entry]] = {
     },
     # -- several lives, and trees -----------------------------------------
     "CopulaModel": {
-        name: (
-            "a copula joins the probabilities of several lives, and models "
-            "none of them",
-            "param_cb(name) for its parameters, and the bounds of the "
-            "distribution fitted to each life",
-        )
-        for name in ("quantile_cb", "mean_cb")
+        "correlation_cb": (
+            "a bound is on one number, not on a matrix of correlations",
+            "param_cb(name) for each of parameter_names",
+        ),
+        **{
+            name: (
+                "a copula joins the probabilities of several lives, and "
+                "models none of them",
+                "param_cb(name) for its parameters, and the bounds of the "
+                "distribution fitted to each life",
+            )
+            for name in ("quantile_cb", "mean_cb")
+        },
     },
     "CopulaRegressionModel": {
         "spearman_rho_cb": (
