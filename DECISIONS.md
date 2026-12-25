@@ -28,6 +28,7 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | A `Beta4` is compared with its gamma limits only when unverified, or with an end more than one data range away. Its parameters move only when it is over 0.005 short in log-likelihood. | proposed | The nearest verified fit found short was at 4.6 ranges. | done |
 | The member reported next to a limit has a shape of max(1e4, 100 n, min(100 k, 1e5)), k being the gamma's shape. | proposed | Further out made bounds about three times slower, nearer gave a short one. | done |
+| A member next to a limit, a gamma limit or a search's own answer is not compared where rounding in the probabilities of windows and intervals could move its log-likelihood by more than 1e-6 over the sample. A search's answer is then judged by the integral of its density over each row's times. | proposed | Such a probability is a difference of two values of `F`, which share nearly all their digits where the law is far wider than the window: a member said 106.133 for 79.333 and replaced a fit at 84.453. On 44 samples in windows every value is now right to 1e-6 by 40 digits, and none is below the former fit. | done |
 | On truncated data too, the likelihood-ratio searches of a `Beta4` stay on the estimate's side of the ridge before an observation. | principle | The rule for the other data (#1872): the connected piece that holds the estimate. | done |
 
 ### `RankAFT` and `CoxAalen` with no best coefficient (25 Dec 2026)
@@ -324,6 +325,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
+| A regression's answer at which an interval- or left-censored row, or a truncation window, has a log probability not known to within 1e-6 is `"unverified"`, and no proof reads the likelihood there (`_likelihood.tail_is_known`). | principle 12 | Far down the lower tail `ff` is 0 and the row stands at a floor with a slope of 0. The proof took that for the likelihood: from a poor `init=`, five of the proven regressions were "verified" 450 to 620 below the maximum. Default fits were right. Not chosen here: the row's true probability from the log of the cumulative hazard, which would let the search climb out. | done |
 | The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
 ### Calculated in place of sampled (25 Dec 2026)
 
