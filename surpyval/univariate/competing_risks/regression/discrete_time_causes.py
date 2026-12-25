@@ -1434,7 +1434,7 @@ def _no_weights(fitter: Any, w: Any, method: str, name: str = "w") -> None:
 def _refuse_forms(x: Any, c: Any, tr: Any) -> None:
     """Refuse the censoring and truncation this likelihood has no term
     for, naming what takes them."""
-    flags = np.zeros(1) if c is None else np.asarray(c, dtype=float)
+    flags = np.zeros(1) if c is None else numeric_array(c, "c")
     if numeric_array(x, "x").ndim == 2 or np.any((flags == -1) | (flags == 2)):
         raise ValueError(
             "Left- and interval-censored counts (c = -1 or 2, or a "
@@ -1944,7 +1944,7 @@ class DiscreteTimeCompetingRisks_:
                 f"{np.size(flags)}."
             )
         e_ = check_c_and_e(flags, e_)
-        Zarr = np.asarray(Z, dtype=float)
+        Zarr = numeric_array(Z, "Z")
         if Zarr.ndim == 1:
             Zarr = Zarr[:, None]
         if Zarr.ndim != 2 or Zarr.shape[0] != e_.size:

@@ -582,7 +582,7 @@ def _as_rows(x: Any, c: Any, n: Any, tl: Any, tr: Any) -> tuple:
     def column(v: Any, name: str, default: float) -> npt.NDArray:
         if v is None:
             return np.full(size, default)
-        arr = np.asarray(v, dtype=float).ravel()
+        arr = numeric_array(v, name).ravel()
         if arr.size == 1:
             return np.full(size, float(arr[0]))
         if arr.size != size:

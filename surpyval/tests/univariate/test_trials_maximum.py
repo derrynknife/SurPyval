@@ -216,3 +216,9 @@ def test_what_a_fit_reached_is_kept():
         assert m.maximum == back.maximum == "verified"
         assert 0 <= m.maximum_gap < 1e-15
         assert back.maximum_gap == pytest.approx(m.maximum_gap, abs=1e-15)
+
+
+@pytest.mark.parametrize("name", ["c", "n", "tl"])
+def test_a_column_that_is_not_numbers_is_named(name):
+    with pytest.raises(ValueError, match=name):
+        DiscreteTimeRegression.fit([1, 2, 3], **{name: ["a", "b", "c"]})
