@@ -242,7 +242,7 @@ def settled_marker_start(
         "Delta": np.zeros((layout.P, layout.p)),
         "L": np.diag(size),
         "sigma": float(np.sqrt(sigma2)),
-        "alpha": 1.0,
+        "log_alpha": 0.0,
         "beta": 1.0,
         "gamma": np.zeros(layout.p),
         "zeta": np.zeros(layout.n_links),
@@ -317,9 +317,8 @@ def settled_marker_start(
 _STAGE_TWO_GTOL = 1e-3
 
 
-#: A search that takes the Weibull's ``log alpha`` or ``log beta`` as far as
-#: this from 0 has run off: neither they nor ``beta / alpha`` stay in a
-#: double's range.
+#: A search for a start that takes the Weibull's ``log alpha`` or ``log beta``
+#: as far as this from 0 has run off.
 _LARGEST_LOG = 300.0
 
 
@@ -366,7 +365,7 @@ def survival_start(
         own = JointArrays(**fields).take(~(other & (arrays.T <= 0)))
         found.append(_plug_in_fit(single, own, theta, plain)[0])
     out = dict(found[0])
-    out["alpha"] = np.array([float(th["alpha"]) for th in found])
+    out["log_alpha"] = np.array([float(th["log_alpha"]) for th in found])
     log_beta = np.log([float(th["beta"]) for th in found])
     gamma = np.array([np.asarray(th["gamma"], dtype=float) for th in found])
     zeta = np.array([np.asarray(th["zeta"], dtype=float) for th in found])
@@ -470,7 +469,7 @@ def _plug_in_fit(
     n_links = layout.n_links
     trial = dict(
         theta,
-        alpha=alpha,
+        log_alpha=np.log(alpha),
         beta=beta,
         gamma=np.zeros(p),
         zeta=np.zeros(n_links),
@@ -510,7 +509,7 @@ def _plug_in_fit(
 
     def objective(v: Any) -> Any:
         th = dict(trial)
-        th["alpha"], th["beta"] = anp.exp(v[0]), anp.exp(v[1])
+        th["log_alpha"], th["beta"] = v[0], anp.exp(v[1])
         th["gamma"] = layout._gamma(v[2 : 2 + k])
         th["zeta"] = v[2 + k :] * scales
         H_T = anp.exp(
@@ -573,7 +572,7 @@ def _plug_in_fit(
     )
     v = result.x if finite else v0
     out = dict(trial)
-    out["alpha"], out["beta"] = float(np.exp(v[0])), float(np.exp(v[1]))
+    out["log_alpha"], out["beta"] = float(v[0]), float(np.exp(v[1]))
     gamma = np.zeros(p)
     gamma[layout.hazard] = v[2 : 2 + k]
     out["gamma"], out["zeta"] = gamma, v[2 + k :] * scales

@@ -117,7 +117,9 @@ in several pieces where the hazard is steep over an item's life (a shape
 above about 10, or a marker that changes it a few thousand times over): as
 many as bring the log-likelihood within 1e-6. Where it cannot be known so
 well the search does not go, and a fit that ends next to there says so and
-is ``"unverified"``.
+is ``"unverified"``. On a few items the likelihood can also rise without
+end, or have its highest point where ``alpha`` is no number:
+:ref:`Fits that run off <joint-runs-off>`.
 The fit starts from the path fitted to each item alone (the path model's
 own ``fit``; items with too few readings for it are left out of this
 step), the spread of those fits about the covariates' means, and a
@@ -490,6 +492,51 @@ well conditioned. Before, the nodes were placed too wide in the narrow
 direction and the grid overstated the likelihood at such points; only a
 fit that landed exactly on a singular spread was affected, and it ended
 unverified.
+
+.. _joint-runs-off:
+
+Fits that run off
+~~~~~~~~~~~~~~~~~
+
+On a few items, or on items whose readings nearly tell their failures
+apart, the likelihood need not have a highest point among the joint
+models. A fit whose search does not end at one that passes its checks
+looks at the two ends it can run off to:
+
+- **A steeper and steeper hazard.** Let ``beta`` grow, with the effects
+  and the hazard's coefficients in proportion (in the accelerated model
+  they stay as they are). In that limit an item fails exactly when its
+  age, marker and covariates together reach one level, the same for every
+  item, and all that is left to chance is what the readings leave open of
+  its path.
+- **A shape of 0**, of the accelerated model, with ``log alpha`` and the
+  effects growing as ``1 / beta``. In that limit an item fails when its
+  marker reaches a level of its own, whatever its age.
+
+No Weibull joint model is either of them. Where the log-likelihood of the
+limit is above every one that the search found, ``maximum`` is ``"no
+finite maximum"`` and a warning gives both. The parameters are those of a
+model close to the limit (at a ``beta`` of about 0.005, or of 512 and
+more), with no standard errors and no likelihood-ratio bounds. What they
+predict is close to what the limit does; the parameters mean nothing by
+themselves. This is strong evidence that there is no best fit, and not a
+proof. Where the likelihood is higher at a steep hazard than where the
+search ended, and lower in the limit, the fit is taken on from there.
+
+This is looked for only where a fit is ``"unverified"``, with one failure
+mode. The steep end needs the integral over an item's path parameters done
+more finely than usual (:ref:`how the integral is done
+<joint-integration>`): it is looked for with one or two varying parameters
+and up to 50 items, and can take minutes.
+
+**An alpha that is no number.** ``log alpha`` goes as ``1 / beta``, so
+where a proportional hazards fit is best at a shape of 1e-5, ``alpha`` is
+smaller, or larger, than any number a computer holds. The parameters
+reported are then the best of those with an ``alpha`` that is one, and
+``maximum`` is ``"unverified"``. The warning gives the shape and the
+log-likelihood of the maximum beside theirs. The data say very little of
+how the hazard changes with age there: fewer covariates, or more failures,
+are what helps.
 
 The data: readings on the item records
 --------------------------------------
@@ -2063,12 +2110,7 @@ Five things to know:
   reading, the likelihood can rise as ``beta`` goes to 0, with ``log
   alpha`` and the effects growing as ``1 / beta``. In that limit an item
   fails when its marker reaches a level of its own, whatever its age,
-  and no Weibull does that. A fit whose search does not end at a maximum
-  works out the log-likelihood of the limit. Where it is higher than any
-  the search found, ``maximum`` is ``"no finite maximum"``, a warning
-  gives both, and the parameters are those at a small shape (about
-  0.005), with no standard errors. This is strong evidence that there is
-  no best fit, and not a proof.
+  and no Weibull does that: :ref:`Fits that run off <joint-runs-off>`.
 - **Which model.** By what the reading is: a symptom of the present
   damage (proportional hazards), or a stress that uses up life
   (accelerated); and by ``aic()`` where the readings move enough for

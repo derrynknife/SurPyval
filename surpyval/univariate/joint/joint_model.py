@@ -319,18 +319,15 @@ def shareable(hazard: list[str], links: tuple) -> list[str]:
     return ["beta", *hazard, *[effect_name(link) for link in links]]
 
 
-def _reported_alpha(th: dict, layout: Layout, refs: tuple) -> Any:
-    """``alpha`` at the covariates' 0 and the marker's reference, of the
+def reported_log_alpha(th: dict, layout: Layout, refs: tuple) -> Any:
+    """``log alpha`` at the covariates' 0 and the marker's reference, of the
     internal ``th`` (one cause's)."""
     c, zbar, r = refs
     zeta = anp.reshape(th["zeta"], (layout.n_links,))
-    return th["alpha"] * anp.exp(
-        (
-            anp.dot(th["gamma"], np.asarray(zbar, dtype=float))
-            - _reference_shift(zeta, layout, r, c)
-        )
-        / _per_scale(layout, th["beta"])
-    )
+    return th["log_alpha"] + (
+        anp.dot(th["gamma"], np.asarray(zbar, dtype=float))
+        - _reference_shift(zeta, layout, r, c)
+    ) / _per_scale(layout, th["beta"])
 
 
 def _reported_causes(theta: dict, layout: Layout, refs: tuple) -> Any:
@@ -341,7 +338,7 @@ def _reported_causes(theta: dict, layout: Layout, refs: tuple) -> Any:
     for th in cause_thetas(theta, layout):
         zeta = anp.reshape(th["zeta"], (layout.n_links,))
         each.append(
-            [_reported_alpha(th, layout, refs), th["beta"]]
+            [anp.exp(reported_log_alpha(th, layout, refs)), th["beta"]]
             + [th["gamma"][k] for k in cols]
             + [zeta[j] for j in range(layout.n_links)]
         )
@@ -354,30 +351,28 @@ def _reported_causes(theta: dict, layout: Layout, refs: tuple) -> Any:
 
 
 def _internal_causes(block: Any, layout: Layout, refs: tuple) -> dict:
-    """``alpha``, ``beta``, ``gamma`` and ``zeta`` of every cause from
+    """``log_alpha``, ``beta``, ``gamma`` and ``zeta`` of every cause from
     the survival part ``block`` of the reported parameters, the inverse
     of :func:`_reported_causes`."""
     c, zbar, r = refs
     zbar = np.asarray(zbar, dtype=float)
     slots = layout.cause_slots
     n_hazard = layout.n_hazard
-    alphas, betas, gammas, zetas = [], [], [], []
+    log_alphas, betas, gammas, zetas = [], [], [], []
     for k in range(layout.n_causes):
         v = block[slots[k]]
         gamma = layout._gamma(v[2 : 2 + n_hazard])
         zeta = v[2 + n_hazard :]
-        alphas.append(
-            v[0]
-            * anp.exp(
-                -(anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
-                / _per_scale(layout, v[1])
-            )
+        log_alphas.append(
+            anp.log(v[0])
+            - (anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
+            / _per_scale(layout, v[1])
         )
         betas.append(v[1])
         gammas.append(gamma)
         zetas.append(zeta)
     return {
-        "alpha": anp.stack(alphas),
+        "log_alpha": anp.stack(log_alphas),
         "beta": anp.stack(betas),
         "gamma": anp.stack(gammas),
         "zeta": anp.stack(zetas),
@@ -429,10 +424,7 @@ def reported_params(theta: dict, layout: Layout, refs: tuple) -> Any:
         return anp.concatenate(parts)
     beta, gamma = theta["beta"], theta["gamma"]
     zeta = anp.reshape(theta["zeta"], (layout.n_links,))
-    alpha = theta["alpha"] * anp.exp(
-        (anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
-        / _per_scale(layout, beta)
-    )
+    alpha = anp.exp(reported_log_alpha(theta, layout, refs))
     if layout.n_markers > 1:
         parts.append(anp.reshape(theta["sigma"], (layout.n_markers,)))
         parts.append(anp.stack([alpha, beta]))
@@ -588,11 +580,9 @@ def internal_theta(params: Any, layout: Layout, refs: tuple) -> dict:
         "Delta": anp.stack(shifts) if p else anp.zeros((P, 0)),
         "L": L,
         "sigma": sigma,
-        "alpha": alpha_r
-        * anp.exp(
-            -(anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
-            / _per_scale(layout, beta)
-        ),
+        "log_alpha": anp.log(alpha_r)
+        - (anp.dot(gamma, zbar) - _reference_shift(zeta, layout, r, c))
+        / _per_scale(layout, beta),
         "beta": beta,
         "gamma": gamma,
         "zeta": zeta,

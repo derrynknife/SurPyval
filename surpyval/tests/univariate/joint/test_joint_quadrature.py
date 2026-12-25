@@ -19,7 +19,10 @@ from autograd.scipy.special import logsumexp
 import surpyval as sp
 from surpyval.tests.univariate.joint._few_items import few_items
 from surpyval.univariate.joint import _likelihood as lk
-from surpyval.univariate.joint.joint_ph import likelihood_parts
+from surpyval.univariate.joint.joint_ph import (
+    _say_no_predictions,
+    likelihood_parts,
+)
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
 mp = pytest.importorskip("mpmath")
@@ -235,18 +238,18 @@ def test_a_fit_that_runs_off_has_a_likelihood_that_is_true(k, was):
     assert 5 < own < 40 and abs(own - was) > 1000
 
 
-def test_a_scale_that_is_no_number_is_said():
-    # At a shape of 0.009 the log of alpha passes 709 where the covariates
-    # are 0: the likelihood is right, and the predictions are nonsense, which
-    # nothing said
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        model = sp.WeibullJointPH.fit(**few_items(292))
-    said = [str(w.message) for w in caught]
-    alpha = model.params[model.parameter_names.index("alpha")]
-    assert alpha == np.inf
-    assert sum("alpha is past the largest number" in m for m in said) == 1
-    assert model.maximum == "unverified" and np.isfinite(model.neg_ll())
+@pytest.mark.parametrize("alpha", [0.0, np.inf])
+def test_a_scale_that_is_no_number_is_said(alpha):
+    # (a fit of several causes of failure can still end at one)
+    names = ["wear: alpha", "wear: beta", "marker_effect"]
+    with pytest.warns(UserWarning, match="Do not use its predictions") as said:
+        _say_no_predictions(names, np.array([alpha, 1e-6, 0.0]))
+    assert f"The joint fit's wear: alpha is {alpha:g}, past" in str(
+        said[0].message
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _say_no_predictions(names, np.array([1e-300, 1e-6, 0.0]))
 
 
 def test_a_likelihood_that_is_not_known_is_not_verified(monkeypatch):
