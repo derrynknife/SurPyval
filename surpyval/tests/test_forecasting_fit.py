@@ -657,3 +657,52 @@ def test_a_renewal_range_is_that_of_refits():
     held = np.mean((futures >= known.lower[0]) & (futures <= known.upper[0]))
     assert abs(inside - 0.9) < 3 * np.sqrt(0.09 / 200), inside
     assert held < inside
+
+
+def test_a_renewal_range_agrees_with_a_calculated_quadrature():
+    """The fleet's count with the fit's uncertainty by a 27-point
+    Gauss-Hermite rule (3 a parameter on the scale of the draws, turned
+    by the Cholesky factor of the mapped covariance), each point's
+    distribution calculated (chances_ahead) and the units convolved
+    there, then averaged: the simulated forecast's variance within 5% of
+    it (the draws' sampling error is about 3%, the rule's own about
+    0.1%), and its 90% range the same."""
+    import itertools
+
+    from surpyval.recurrent.renewal._ahead_counts import chances_ahead
+
+    model = _renewal_fit("GRP")
+    ages = np.array([5.0, 20.0])
+    theta, cov = model._estimates(), model.covariance()
+    # (q, alpha and beta: each bounded below by 0, so the log of each)
+    J = np.diag(1.0 / theta)
+    L = np.linalg.cholesky(J @ cov @ J)
+    nodes = np.array([-np.sqrt(3.0), 0.0, np.sqrt(3.0)])
+    weights = np.array([1 / 6, 2 / 3, 1 / 6])
+    mix = np.zeros(1)
+    for idx in itertools.product(range(3), repeat=3):
+        drawn = model.with_params(theta * np.exp(L @ nodes[list(idx)]))
+        totals, _ = chances_ahead(
+            drawn, drawn._states(ages), np.full((2, 1), 10.0)
+        )
+        fleet = np.convolve(totals[0][0], totals[1][0])
+        if fleet.size > mix.size:
+            mix = np.r_[mix, np.zeros(fleet.size - mix.size)]
+        mix[: fleet.size] += np.prod(weights[list(idx)]) * fleet
+    n = np.arange(mix.size)
+    variance = mix @ (n - mix @ n) ** 2
+    cdf = np.cumsum(mix) / mix.sum()
+    got = surv.forecast(
+        model,
+        age=ages,
+        horizon=10.0,
+        alpha_ci=0.1,
+        items=10000,
+        random_state=4,
+        uncertainty="fit",
+    )
+    assert got.variance[0] == pytest.approx(variance, rel=0.05)
+    assert (got.lower[0], got.upper[0]) == (
+        np.searchsorted(cdf, 0.05),
+        np.searchsorted(cdf, 0.95),
+    )

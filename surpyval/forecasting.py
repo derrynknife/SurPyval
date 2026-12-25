@@ -423,8 +423,9 @@ def forecast(
         so; where :math:`\theta` has no standard error it is taken as
         known, with a warning that the range is narrower for it. For a
         renewal model (``GeneralizedRenewal``, ``GeneralizedOneRenewal``,
-        ``ARA``, ``ARI``), whose ranges are read off simulated futures,
-        the futures are simulated in ``draws`` groups, each at its own
+        ``ARA``, ``ARI``) the ranges are then read off simulated futures
+        (as they are without the fit's uncertainty where they cannot be
+        calculated), simulated in ``draws`` groups, each at its own
         parameters drawn from the fit's normal approximation on the scale
         each parameter's range (``parameter_bounds``) allows, the
         covariance mapped there by the delta method
@@ -463,9 +464,13 @@ def forecast(
     draws : int, optional
         For a renewal model with ``uncertainty="fit"`` only: the number of
         parameter draws the ``items`` futures are shared among (default
-        1000, or ``items`` if fewer; ``items`` gives each future its own,
-        at about 3 ms a draw). The upper tail rests on the few draws far
-        out, so fewer draws make it shorter. Keyword only.
+        1000, or ``items`` if fewer; ``items`` gives each future its own).
+        A draw costs a few milliseconds whatever its futures (each event
+        of a future is a round of the simulation). 1000 draws leave the
+        variance about 3% from the mixture's (it agreed with a 27-point
+        quadrature of calculated distributions to 1%); the upper tail
+        rests on the few draws far out, so fewer draws make it shorter.
+        Keyword only.
 
     Returns
     -------
