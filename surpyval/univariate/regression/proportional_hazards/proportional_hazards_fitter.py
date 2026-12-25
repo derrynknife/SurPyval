@@ -250,6 +250,12 @@ class ProportionalHazardsFitter(
         phi = self.phi(Z, *params[self.k_dist :])
         return self.dist.log_ff(x, *dist_params) + np.log(phi)
 
+    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, ``phi f_0``."""
+        dist_params = params[: self.k_dist]
+        phi = self.phi(Z, *params[self.k_dist :])
+        return self.dist.log_df(x, *dist_params) + np.log(phi)
+
     # -- on the log scale where the baseline is very small (#728) ---------
     #
     # At a LogNormal baseline running towards the Weibull limit (sigma

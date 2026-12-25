@@ -97,6 +97,15 @@ class AFTFitter(
             return law.log_ff(y, *own)
         return self.dist.log_ff(phi * x, *dist_params)
 
+    def log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, from the baseline's own."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        by_log = self._by_the_log_age(x, Z, phi, params)
+        if by_log is not None:
+            law, y, own = by_log
+            return law.log_df(y, *own) - np.log(x)
+        return self.dist.log_df(phi * x, *dist_params) + anp.log(phi)
+
     def _by_the_log_age(
         self, x: Numeric, Z: Numeric, phi: Boxable, params: tuple
     ) -> tuple[Any, Any, tuple] | None:

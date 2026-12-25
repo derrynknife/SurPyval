@@ -199,6 +199,16 @@ def _across(
     return rate(middle, rows) * width
 
 
+def _reversed_hazard(functions: Functions) -> AtRows:
+    """``f / F`` far down the lower tail: from the logs of both that the
+    distribution has of its own there, where it has them."""
+    try:
+        log_df, log_ff = functions("log_df_far"), functions("log_ff_far")
+    except (AttributeError, KeyError):
+        log_df, log_ff = functions("log_df"), _deep_log_ff(functions)
+    return lambda x, rows: np.exp(log_df(x, rows) - log_ff(x, rows))
+
+
 def _log_lower_window(
     low: npt.NDArray,
     high: npt.NDArray,
@@ -214,9 +224,7 @@ def _log_lower_window(
         with onp.errstate(divide="ignore", invalid="ignore"):
             return onp.isfinite(unboxed(log_ff(x, of)))
 
-    def reversed_hazard(x: npt.NDArray, of: npt.NDArray) -> Boxable:
-        return np.exp(functions("log_df")(x, of) - log_ff(x, of))
-
+    reversed_hazard = _reversed_hazard(functions)
     floor = onp.full(rows.shape, onp.log(_TINY))
     have = has_log(high, rows)
     if not have.any():
@@ -237,11 +245,17 @@ def _log_lower_window(
     return at_high + np.where(both, inside, 0.0)
 
 
-def has_own_log_ff(dist: Any) -> bool:
-    """Whether ``dist`` has a ``log F`` of its own, which keeps its digits
-    where ``F`` underflows, and not the log of ``F``."""
-    own = getattr(type(dist), "log_ff", None)
-    return own is not None and own is not ParametricFitter.log_ff
+#: A model's functions far down the lower tail, and the distribution's own
+#: that each is from.
+_OWN = {"log_ff_far": "log_ff", "log_df_far": "log_df"}
+
+
+def has_own(dist: Any, name: str) -> bool:
+    """Whether ``dist`` has a ``log_ff`` or ``log_df`` (``name``) of its own,
+    which keeps its digits where ``F`` or the density underflows, and not
+    the log of it."""
+    own = getattr(type(dist), name, None)
+    return own is not None and own is not getattr(ParametricFitter, name)
 
 
 def _has_far(functions: Functions) -> bool:
@@ -350,6 +364,13 @@ def log_window_error(
             out[rows] += steps * (1.0 + 1.0 / gap)
             # (where the lower end's ``F`` was lost it can be anything below
             # the normal range)
+            narrow = inside & _few(above - below, above)
+            if narrow.any():
+                # (a hazard that is lost gives the window no probability)
+                at_ends = rows[narrow]
+                rate = _reversed_hazard(functions)(high[at_ends], at_ends)
+                sure = onp.isfinite(rate) & (onp.asarray(rate) > 0)
+                out[at_ends[~sure]] = onp.inf
             lost = inside & ~(below > -onp.inf)
             out[rows] += onp.where(lost, _TINY / upper[rows], 0.0)
     return onp.where(onp.isnan(out), onp.inf, out)
@@ -379,7 +400,7 @@ def _at_rows(
     """``model``'s functions by name, each at the rows of ``Z`` asked."""
 
     def named(name: str) -> AtRows:
-        if name == "log_ff_far" and not has_own_log_ff(model.dist):
+        if name in _OWN and not has_own(model.dist, _OWN[name]):
             raise AttributeError(name)
         fn = getattr(model, name)
         return lambda x, rows: fn(x, Z[rows], *params)

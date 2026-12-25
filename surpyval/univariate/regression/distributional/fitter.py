@@ -85,7 +85,8 @@ from .._fit_skeleton import (
     verdict_limits,
 )
 from .._likelihood import (
-    has_own_log_ff,
+    _OWN,
+    has_own,
     log_window,
     log_window_error,
     regression_neg_ll,
@@ -604,10 +605,10 @@ class DistributionalFitter(
         given = at[: len(dist.parameter_names)]
 
         def named(name: str) -> Any:
-            if name == "log_ff_far":
-                if not has_own_log_ff(dist):
+            if name in _OWN:
+                if not has_own(dist, _OWN[name]):
                     raise AttributeError(name)
-                name = "log_ff"
+                name = _OWN[name]
             fn = getattr(dist, name)
             return lambda x, rows: fn(x, *[p[rows] for p in given])
 

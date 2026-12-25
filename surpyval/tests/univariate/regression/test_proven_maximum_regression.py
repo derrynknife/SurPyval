@@ -474,3 +474,39 @@ def test_a_distributional_fit_knows_a_row_far_down_the_tail():
         np.array([0.5]), np.array([1.0]), np.zeros((1, 1)), *far
     )
     assert row[0] == pytest.approx(-1000 * np.log(1000), rel=1e-12)
+
+
+@pytest.mark.parametrize("name", ["LogNormalAFT", "LogNormalPH", "WeibullAFT"])
+def test_a_narrow_window_far_down_the_tail_is_known(name):
+    """Its probability is the density times its width, and the density had
+    underflowed: the window's log was -inf, and called known."""
+    import mpmath as mp
+
+    low, high = 0.4825523405161177, 0.4825523405219458
+    Z = np.array([[-1.0]])
+    shape = 0.006731958574397218
+    params = {
+        "LogNormalAFT": (1.0, shape, -1.45),
+        "LogNormalPH": (-0.45, shape, 0.3),
+        "WeibullAFT": (2.0, 700.0, -0.1),
+    }[name]
+    a, b, g = map(mp.mpf, params)
+    with mp.workdps(60):
+
+        def share(x):
+            x = mp.mpf(x)
+            if name == "WeibullAFT":
+                return -mp.expm1(-((mp.exp(-g) * x / a) ** b))
+            if name == "LogNormalAFT":
+                return mp.ncdf((mp.log(x) - g - a) / b)
+            F = mp.ncdf((mp.log(x) - a) / b)
+            return -mp.expm1(mp.exp(-g) * mp.log1p(-F))
+
+        with mp.workdps(900):
+            true = float(mp.log(share(high) - share(low)))
+    assert true < -745
+    fitter = getattr(surv, name)
+    ends = np.array([low]), np.array([high]), Z, *params
+    got = _likelihood.model_log_window(fitter, *ends)
+    assert got[0] == pytest.approx(true, abs=1e-6)
+    assert _likelihood.model_log_window_error(fitter, *ends)[0] < 1e-6
