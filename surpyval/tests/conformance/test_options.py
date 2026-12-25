@@ -318,6 +318,7 @@ def _parameters(model):
         "BayesianCox",
         "BayesianJelinskiMoranda",
         "BayesianLittlewoodVerrall",
+        "BayesianDegradation",
     ):
         # the posterior medians of the process's parameters (then of the
         # coefficients; a Cox fit's coefficients), each in its target's

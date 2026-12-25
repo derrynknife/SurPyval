@@ -724,6 +724,7 @@ class DegradationAnalysis_(FitterRepr):
         x_col: str = "x",
         y_col: str | None = None,
         i_col: str = "i",
+        Z_cols: str | list[str] | None = None,
         m_col: str | None = None,
         **fit_kwargs: Any,
     ) -> Any:
@@ -731,7 +732,8 @@ class DegradationAnalysis_(FitterRepr):
         :meth:`fit_bayes` on a DataFrame of readings, one row each, the
         columns named as :meth:`fit_from_df` names them. The other
         arguments (``threshold``, ``path``, ``priors``) are
-        :meth:`fit_bayes`'s.
+        :meth:`fit_bayes`'s, which refuses ``Z_cols``: it has no fit of
+        paths that depend on stress.
 
         Examples
         --------
@@ -753,6 +755,9 @@ class DegradationAnalysis_(FitterRepr):
         df = _as_pandas(df)
         refuse_column_names(fit_kwargs, "x", "y", "i")
         y_col = readings_column(m_col, y_col)
+        if Z_cols is not None:
+            cols = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
+            fit_kwargs["Z"] = df[cols].to_numpy()
         return self.fit_bayes(
             df[x_col].to_numpy(),
             df[y_col].to_numpy(),

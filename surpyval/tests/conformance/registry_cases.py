@@ -4307,6 +4307,22 @@ _BAYES_JM_BOUNDS = (
     Bound("current_rate_cri", kind="summary", query=((),), wald=False),
     Bound("quantile_cri", kind="summary", query=((0.5,),), wald=False),
 )
+#: The Bayesian fit of a fleet of degradation paths'; the remaining life
+#: is of a unit with three readings, one of the fleet's.
+_BAYES_PATHS_BOUNDS = (
+    Bound("cri", on=("sf", "ff"), wald=False),
+    Bound("param_cri", kind="param", wald=False),
+    Bound("quantile_cri", kind="summary", query=((0.5,),), wald=False),
+    Bound(
+        "predict_rul",
+        kind="rul",
+        kwargs={"n_samples": 4000, "random_state": 1},
+        sides=False,
+        in_range=False,
+        query=((path_data()["x"][:3], path_data()["y"][:3]),),
+        rtol=1e-2,
+    ),
+)
 _BAYES_LV_BOUNDS = (
     Bound("cri", on=("next_failure_sf",), wald=False),
     Bound("param_cri", kind="param", wald=False, in_range=False),
@@ -6761,6 +6777,7 @@ def _bounds(case):
         "BayesianPanelMultiState": _BAYES_PANEL_BOUNDS,
         "BayesianPanelMultiStateRegression": _BAYES_PANEL_REG_BOUNDS,
         "BayesianJelinskiMoranda": _BAYES_JM_BOUNDS,
+        "BayesianDegradation": _BAYES_PATHS_BOUNDS,
         "BayesianLittlewoodVerrall": _BAYES_LV_BOUNDS,
         "JelinskiMorandaModel": _JELINSKI_MORANDA_BOUNDS,
         "LittlewoodVerrallModel": _LITTLEWOOD_VERRALL_BOUNDS,

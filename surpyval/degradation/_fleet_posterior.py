@@ -675,7 +675,10 @@ def averaged_quantile(
         lo, hi = np.full(at.size, _FIRST), np.full(at.size, _LAST)
         for _ in range(60):
             middle = 0.5 * (lo + hi)
-            short = weights @ laws.ff(np.exp(middle)) < at
+            # (a row a quantile, summed on its own, so that a quantile's last
+            # digit does not depend on the others asked for with it)
+            each = np.ascontiguousarray((laws.ff(np.exp(middle)).T * weights))
+            short = each.sum(axis=1) < at
             lo = np.where(short, middle, lo)
             hi = np.where(short, hi, middle)
         out[inside] = np.exp(hi)

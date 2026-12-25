@@ -493,6 +493,7 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
             ".BayesianPanelMultiStateRegression",
             "surpyval.recurrent.software.bayes.BayesianJelinskiMoranda",
             "surpyval.recurrent.software.bayes.BayesianLittlewoodVerrall",
+            "surpyval.degradation.path_bayes.BayesianDegradation",
         )
     },
     "surpyval.recurrent.renewal.bayes.BayesianRenewal": (
