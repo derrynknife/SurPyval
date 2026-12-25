@@ -395,7 +395,11 @@ def _refuse(
 
 
 def refuse_separated(
-    rows: Rows, constant: bool, names: list[str], words: Words = COVARIATES
+    rows: Rows,
+    constant: bool,
+    names: list[str],
+    words: Words = COVARIATES,
+    windows: bool = False,
 ) -> None:
     """Refuse data in which the covariates of one of a model's parameters
     separate the units (:class:`NoFiniteMaximumError`), for a model whose
@@ -406,8 +410,10 @@ def refuse_separated(
     This is the direction of :func:`refuse_no_maximum` with everything else
     held where it is, so it needs nothing of the law but that order. It is
     not known to hold for units seen through windows, and nothing is said of
-    them."""
-    if not rows.windows:
+    them, unless ``windows``: the predictor then moves every age of a unit by
+    the same amount, on a scale on which the law has a log-concave density
+    (a proportional hazards model's)."""
+    if windows or not rows.windows:
         proof = prove(rows, Model(constant, spread=False))
         _refuse(proof, names, "", rows, words)
 

@@ -1315,6 +1315,16 @@ as for ten.
      - Any censoring; or failures and right censored rows with left truncation
    * - ``LogNormalAFT``, ``LogisticPO``
      - Any censoring
+   * - ``WeibullPromotionTimeCure``, and that of a LogNormal, Gamma or
+       Exponential, with covariates on ``theta``
+     - Failures and right censored rows; with left truncation too, but for
+       the Weibull
+   * - ``WeibullMixtureCure``, and that of a LogNormal, Gamma or Exponential,
+       with covariates that only name groups
+     - Failures and right censored rows
+   * - ``WeibullZeroInflated``, and that of a LogNormal, LogLogistic or
+       Exponential, with covariates on ``f0`` and the life
+     - Any censoring that leaves it said which units failed at 0
    * - ``CoxPH``, with any ties, strata, late entry and weights, and the
        models that are Cox fits underneath (``AndersenGill``,
        ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,
@@ -1325,9 +1335,14 @@ as for ten.
    * - ``HPP``, a constant rate of recurrent events
      - Any but right truncated
 
+For the cure regressions the coordinates are the latency's natural parameters
+and one number that takes in the share: a unit still running then adds the log
+of one less an integral of an exponential, which is concave. A Weibull has them
+at each shape, and the shapes are covered by ceilings over ranges of them.
+
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with
-which the table begins). An exact formula, such as the Normal's on complete
+which the table begins; never, for the regressions with a share). An exact formula, such as the Normal's on complete
 data, is its own proof, and its ``maximum_gap`` is 0. So are, among the other
 models, a ``CrowAMSAA`` fit to exact failures seen from age 0, a constant rate
 that changes at a given time, ``JelinskiMoranda``'s best whole number of faults,

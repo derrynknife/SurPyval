@@ -306,10 +306,44 @@ Two checks:
     assert model.follow_up()["sufficient"]
 
 When the data have no plateau at all, the likelihood has no maximum
-inside the model: the susceptible probability runs to 1. The fit then
-warns "No finite maximum", naming ``lfp_p``, and says to fit the latency
-alone; ``model.maximum`` is ``"no finite maximum"``. Take the warning at
-its word.
+inside the model: the susceptible probability runs to 1, for every unit
+or for those of one group. Where that can be proven the fit refuses
+(``NoFiniteMaximumError``), names the group, and says to fit the latency
+alone; elsewhere it warns "No finite maximum", naming ``lfp_p``, and
+``model.maximum`` is ``"no finite maximum"``. It can be proven for a
+Weibull, LogNormal, Gamma or Exponential latency on failures and units
+still running whose covariates only name groups (see `Is it the best
+fit?`_).
+
+The fit also refuses data in which
+
+- every unit failed, or a covariate separates the units that failed from
+  those that did not, as a group in which none failed does;
+- the covariates of the latency reproduce every failure age exactly, as
+  with one failure age in each group. The latency then tightens around
+  those ages without end, however many units were still running: they
+  count as ones that never fail. (An Exponential cannot.)
+
+Is it the best fit?
+-------------------
+
+``model.maximum`` says ``"verified"`` where the fit is *proven* to be the
+highest point of the likelihood, over every value of the parameters, to
+within ``model.maximum_gap`` (at most 1e-6). That needs a Weibull,
+LogNormal, Gamma or Exponential latency, failures at known ages and units
+still running, all watched from the start, and covariates that only name
+groups: a 0/1 column, or the columns of a factor, on the share alone or on
+the share and the latency's life. With such covariates the likelihood has
+one peak (for a Weibull, one at each shape, and every shape is covered).
+
+With a covariate that is a number, such as a load, the likelihood can have
+two peaks, and nothing seen at one of them tells that it is the lower. The
+fit then searches from several starts, keeps the highest peak it finds and
+says ``"not proven"``. The likelihood can also be higher still where the
+coefficients of ``lfp_p`` run off and the share switches between none and
+all at some value of the covariate. The fit keeps the peak inside, calls it
+a ``"local maximum"`` and warns: with few failures, leave the covariate off
+``lfp_p`` or make groups of its values.
 
 The model
 ---------

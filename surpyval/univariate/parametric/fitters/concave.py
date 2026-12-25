@@ -473,7 +473,7 @@ def _by_slopes(
 
 def prove_in(
     neg_ll: Callable[[Any], Any],
-    where: "tuple[Callable, Callable, tuple]",
+    where: "tuple[Callable, Callable, tuple | Callable]",
     flat: Flat,
     params: npt.ArrayLike,
     covariance: "npt.ArrayLike | None" = None,
@@ -483,10 +483,11 @@ def prove_in(
     is of: ``params``, or those that Newton's method leads to.
 
     ``where`` is ``(to, back, positive)`` of the coordinates in which it is
-    concave (:class:`Coordinates`), ``flat`` what held parameters leave of
-    them, and ``covariance`` the parameters' covariance matrix, where the
-    fit has it. ``None`` where the coordinates of ``params`` are not
-    finite."""
+    concave (:class:`Coordinates`), ``positive`` those of them that must be
+    above 0 or a function that says whether a point is in the convex set they
+    fill, ``flat`` what held parameters leave of them, and ``covariance`` the
+    parameters' covariance matrix, where the fit has it. ``None`` where the
+    coordinates of ``params`` are not finite."""
     to, back, positive = where
     params = onp.asarray(params, dtype=float)
 
@@ -511,9 +512,11 @@ def prove_in(
 
     def inside(s: npt.NDArray) -> bool:
         t = flat.up(s)
-        return bool(onp.all(onp.isfinite(t))) and all(
-            t[i] > 0 for i in positive
-        )
+        if not onp.all(onp.isfinite(t)):
+            return False
+        if callable(positive):
+            return bool(positive(t))
+        return all(t[i] > 0 for i in positive)
 
     with onp.errstate(all="ignore"):
         t = onp.asarray(to(params), dtype=float)

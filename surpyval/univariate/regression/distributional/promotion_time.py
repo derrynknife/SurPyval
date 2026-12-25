@@ -48,7 +48,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.warnings import ignoring_warnings
 
-from . import _links
+from . import _concave, _links, _one_shape, _ways_out
 from .fitter import DistributionalFitter, uniform_draws
 from .mixture_cure import _follow_up
 from .model import DistributionalRegressionModel
@@ -278,6 +278,24 @@ class PromotionTimeCureFitter(DistributionalFitter):
     name_suffix = ""
 
     _shortens = (THETA,)
+
+    def _concave(self, data: Any, held: dict) -> Any:
+        return _concave.cure(self, data, held, mixture=False)
+
+    def _shapes(self, data: Any, held: dict) -> Any:
+        return _one_shape.shapes_of(self, data, held, mixture=False)
+
+    def _refuse_no_maximum(
+        self, data: Any, held: dict, names: list[str]
+    ) -> None:
+        super()._refuse_no_maximum(data, held, names)
+        _ways_out.refuse_steep(self, data, held)
+        _ways_out.refuse_tightening(self, data, held, "running")
+
+    def _refuse_after_search(
+        self, data: Any, held: dict, params: npt.NDArray, Z: npt.NDArray
+    ) -> None:
+        _ways_out.refuse_short_follow_up(self, data, held, params, None)
 
     @staticmethod
     def _check_distribution(distribution: Any) -> None:

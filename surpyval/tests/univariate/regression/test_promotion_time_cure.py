@@ -32,6 +32,7 @@ import surpyval as sp
 from surpyval.univariate.regression.distributional.promotion_time import (
     PromotionTimeDistribution,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 REF = (
     Path(__file__).resolve().parents[2]
@@ -183,13 +184,19 @@ def test_limit_of_no_cure_is_the_uncured_distribution():
 def test_no_plateau_warns_and_reaches_the_weibull_ph_fit():
     """Follow-up stopped well inside the lives (no cure in the truth, no
     plateau): theta runs off, the cure fraction to 0, with the warning
-    that it is not identified; the fit is then WeibullPH's."""
+    that it is not identified; the fit is then WeibullPH's. Such data are
+    refused, naming that model, unless they are fitted all the same."""
     rng = np.random.default_rng(3)
     n = 300
     z = rng.normal(size=n)
     t = 100 * rng.weibull(1.5, n) * np.exp(-0.3 * z)
     x, c = np.minimum(t, 60.0), (t > 60).astype(int)
-    with pytest.warns(UserWarning, match="cure fraction is not identified"):
+    with pytest.raises(NoFiniteMaximumError, match=r"Fit that \(WeibullPH\)"):
+        sp.WeibullPromotionTimeCure.fit(x, z, c=c)
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="cure fraction is not identified"),
+    ):
         model = sp.WeibullPromotionTimeCure.fit(x, z, c=c)
     assert model.maximum == "no finite maximum"
     with warnings.catch_warnings():
@@ -258,7 +265,9 @@ def test_every_listed_f0_fits(data):
     x, c, Z = data
     for name in ("LogNormal", "LogLogistic", "Gamma", "Exponential"):
         m = getattr(sp, name + "PromotionTimeCure").fit(x, Z, c=c)
-        assert m.maximum == "not proven", name
+        # (no proof is known for the LogLogistic)
+        proven = name != "LogLogistic"
+        assert m.maximum == ("verified" if proven else "not proven"), name
         # The cure fraction is a property of the data's plateau, near
         # whatever F0
         assert (
