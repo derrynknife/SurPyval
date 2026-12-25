@@ -117,11 +117,11 @@ in several pieces where the hazard is steep over an item's life (a shape
 above about 10, or a marker that changes it a few thousand times over): as
 many as bring the log-likelihood within 1e-6. Where it cannot be known so
 well the search does not go, and a fit that ends next to there says so and
-is ``"unverified"``. (From a shape of about 200 on this can fail: two
-splits can miss the hazard together, agree, and give a log-likelihood far too
-high. Failure ages all within a thousandth of each other
-lead a search there. Every such fit seen was ``"unverified"``; do not use its
-estimates.) That is the integral over age. The grid over the path
+is ``"unverified"``. (Two splits are compared by the likelihood and by the
+log of the cumulative hazard, as both can miss a hazard that is all in a
+thousandth of a life, and agree. Failure ages all within a thousandth of each
+other lead a search there, to shapes in the thousands. Such a fit can take a
+minute or two.) That is the integral over age. The grid over the path
 parameters is looked at too, against one of two points fewer a parameter,
 but only a change of more than 0.1 in an item's log-likelihood turns a
 search away. So the log-likelihood of a fit that passes its checks can be
