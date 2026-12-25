@@ -42,11 +42,12 @@ by call):
     the evidence (the references recorded by hand in
     :data:`REFERENCE_TESTS`, and the coverage studies' own declarations,
     :func:`coverage_studies`) and the decisions of ``DECISIONS.md`` that
-    close a bound (:data:`CLOSED_BY_DECISION`), classifies every cell, and writes
-    ``docs/_data/bounds_matrix.json`` and the page. ``--commit`` names the
-    ``dev`` commit the data are given as of (on a branch, ``HEAD`` is not
-    ``dev``'s). The commits the calls were made on are recorded with them
-    (:func:`_emit`), as a cache can hold calls of several.
+    close a bound (:data:`CLOSED_BY_DECISION`), classifies every cell, and
+    writes ``docs/_data/bounds_matrix.json`` and the page. ``--commit``
+    names the ``dev`` commit the data are given as of (on a branch,
+    ``HEAD`` is not ``dev``'s). The commits the calls were made on are
+    recorded with them (:func:`_emit`), as a cache can hold calls of
+    several.
 ``annotate``
     marks every offered cell of the committed JSON with whether a user can
     check its coverage on their own fit (``coverage_check``; ``"check"``

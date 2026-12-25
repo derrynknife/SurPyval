@@ -138,7 +138,8 @@ STUDIES = [
 
 #: The bounds this study covers (_covers.py), read from its own design.
 COVERS = tuple(
-    plain.study_covers(*study, _targets(*study)) for study in STUDIES
+    plain.study_covers(name, data, method, _targets(name, data, method))
+    for name, data, method in STUDIES
 )
 
 # Known shortfalls, as ``test_coverage_plain_families.SHORTFALL``.

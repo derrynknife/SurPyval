@@ -1138,12 +1138,12 @@ COMPLETE_CASES = (
 #: The bounds this study covers (_covers.py), read from its own design.
 COVERS = (
     *(
-        study_covers(*study, _targets(study[0], study[2]))
-        for study in _studies()
+        study_covers(name, data, method, _targets(name, method))
+        for name, data, method in _studies()
     ),
     *(
-        study_covers(*study, "bca", _targets(study[0], "bca"))
-        for study in BCA_STUDIES
+        study_covers(name, data, "bca", _targets(name, "bca"))
+        for name, data in BCA_STUDIES
     ),
     *(
         covers(f"test_probability_models[{name}]", name, "param_cb", method)
