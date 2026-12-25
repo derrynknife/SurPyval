@@ -243,8 +243,9 @@ def refuse_short_follow_up(
     in every group or in some. ``params`` are the free parameters where the
     search ended: only a start. ``Z`` are the covariates of a mixture as given,
     to name the groups by; ``None`` for promotion time. Where nothing is
-    refused, whether that is for a tie: whether the likelihood rises towards
-    no cured share is then a matter of rounding."""
+    refused, whether a rise that the search saw says nothing: at a tie, where
+    whether the likelihood rises towards no cured share is a matter of
+    rounding, and for a promotion time proven to have a best fit."""
     layout = layout_of(bound, onp.asarray(data.Z, dtype=float), held)
     kinds = kinds_of_data(data, bound.latency.support)
     if layout is None or not kinds <= {"exact", "right"}:
@@ -466,9 +467,11 @@ def _short_promotion_time(bound: Any, data: Any, layout: Any) -> bool:
     else:
         run, fell = onp.exp(y) * b / (b + 1.0), onp.exp(y)
     up, down = float(H @ run), float((n * failed) @ fell)
-    # (the limit is beaten where ``up`` is the larger)
+    # The limit is beaten where ``up`` is the larger: there is a best fit
+    # then, though ``theta`` there can be too large for a search to reach. So
+    # that there is none is not to be said, as at a tie.
     if not down - up > _CLEAR * (up + down):
-        return down - up >= -_CLEAR * (up + down)
+        return True
     limit = "an Exponential" if fixed else "a Weibull"
     _raise_short_theta(bound.latency.name, limit)
 

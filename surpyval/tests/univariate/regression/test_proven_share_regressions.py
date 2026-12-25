@@ -555,3 +555,25 @@ def test_a_share_that_meets_its_end_on_the_way():
     assert _one_shape.prove(problem, b, ll).gap is None
     # nor is a number that no parameters reach proven to be the highest
     assert _one_shape.prove(problem, b, ll + 1e-3).gap is None
+
+
+def test_a_best_fit_too_far_to_reach_is_not_said_to_be_none():
+    """Eight failures and two units run a little past the last: at 8.18043 of
+    age (by hand, where the limit's slope towards a cured share is 0) there
+    begins to be a best fit, at a ``theta`` of e^500 or more. The search stops
+    short of it, and said that there is none."""
+    failures = np.arange(1.0, 9.0)
+    c = np.repeat([0, 1], [8, 2])
+    none = np.zeros((10, 0))
+
+    def fit(age):
+        x = np.append(failures, [age, age])
+        return sp.LogNormalPromotionTimeCure.fit(x, none, c=c)
+
+    with pytest.raises(NoFiniteMaximumError, match="follow-up is too short"):
+        fit(8.18043 * 0.999)
+    for past in (1.0003, 1.001):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert fit(8.18043 * past).maximum == "not proven"
+    assert fit(8.18043 * 1.01).maximum == "verified"
