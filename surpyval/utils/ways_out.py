@@ -86,10 +86,19 @@ def _not_built(what: str) -> str:
     return f"no bound on {what} is built for this model"
 
 
-def _quantile(args: str = "x", on: str = "sf") -> Entry:
-    """A quantile, by a model that bounds its survival function."""
+def _quantile(args: str = "x", on: str = "sf", why: str = "") -> Entry:
+    """A quantile, by a model that bounds its survival function; ``why`` it
+    has no bound, where that is known to be more than not built."""
     use = f"cb({args}, on={on!r}) over a range of x: {_CROSS}"
-    return _not_built("a quantile"), use
+    return why or _not_built("a quantile"), use
+
+
+#: Why some models that bound a survival function bound no quantile.
+_NO_QF = "it has no quantile function to bound"
+_CAN_RISE = (
+    "its curve's bounds can rise as well as fall, so the times at which they "
+    "hold 1 - p need not be an interval"
+)
 
 
 def _weibull(fitter: str, call: str, why: str) -> Entry:
@@ -239,7 +248,7 @@ MISSING: dict[str, dict[str, Entry]] = {
     },
     "RelativeSurvival": {
         "param_cb": (_NO_PARAMETERS, "cb(x) for the net survival"),
-        "quantile_cb": _quantile(),
+        "quantile_cb": (_CAN_RISE, "cb(x) for the net survival"),
         "mean_cb": (_NO_MEAN, "cb(x) for the net survival"),
     },
     # -- regressions ------------------------------------------------------
@@ -262,7 +271,7 @@ MISSING: dict[str, dict[str, Entry]] = {
             "its coefficients are functions of time",
             "cumulative_coefficients_cb(x)",
         ),
-        "quantile_cb": _quantile("x, Z"),
+        "quantile_cb": _weibull("WeibullAH", "quantile_cb(p, Z)", _CAN_RISE),
         **_curves("WeibullAH", "mean_cb", "cs_cb"),
     },
     "AdditiveHazardsModel": _curves("WeibullAH", "mean_cb", "cs_cb"),
@@ -276,7 +285,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         ),
     },
     "DiscreteTimeRegressionModel": {
-        "quantile_cb": _quantile("x, Z"),
+        "quantile_cb": _quantile("x, Z", why=_NO_QF),
         "mean_cb": (
             "survival is modelled only over the periods observed, so the "
             "data do not determine a mean life",
@@ -292,7 +301,7 @@ MISSING: dict[str, dict[str, Entry]] = {
             "its coefficients depend on the landmark",
             "beta_cb(s) at a landmark s",
         ),
-        "quantile_cb": _quantile("x, Z, s"),
+        "quantile_cb": _quantile("x, Z, s", why=_NO_QF),
         "mean_cb": (_NO_MEAN, "cb(x, Z, s) for the survival function"),
     },
     "FrailtyModel": {
@@ -309,7 +318,7 @@ MISSING: dict[str, dict[str, Entry]] = {
     # -- competing risks --------------------------------------------------
     "CompetingRisks": {
         "param_cb": (_NO_PARAMETERS, "cb(x, event) for an incidence"),
-        "quantile_cb": _quantile("x"),
+        "quantile_cb": _quantile("x", why=_NO_QF),
         "mean_cb": (_NO_MEAN, "cb(x, on='sf') for the survival function"),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, event)"),
         "iif_cb": (
@@ -334,7 +343,7 @@ MISSING: dict[str, dict[str, Entry]] = {
     "CompetingRisksProportionalHazards": {
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
         "quantile_cb": (
-            "it has no quantile function to bound",
+            _NO_QF,
             f"cb(x, Z, on='sf') over a range of x: {_CROSS}",
         ),
         "mean_cb": (_NO_MEAN, "cb(x, Z, on='sf') for the survival function"),

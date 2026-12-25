@@ -19,7 +19,10 @@ from surpyval._bootstrap import (
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.quantile_bounds import quantiles_of_bounds
+from surpyval.utils.quantile_bounds import (
+    NO_BCA_QUANTILE,
+    quantiles_of_bounds,
+)
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
@@ -613,7 +616,17 @@ class NonParametric(
         if bootstrap is None:
             offered += ("bootstrap",)
         return check_bound_method(
-            self, name, method, offered, lr=why, bootstrap=bootstrap
+            self,
+            name,
+            method,
+            offered,
+            lr=why,
+            bootstrap=bootstrap,
+            bca=(
+                NO_BCA_QUANTILE
+                if name in ("quantile_cb", "median_cb") and bootstrap is None
+                else None
+            ),
         )
 
     def _lr_survival_bounds(

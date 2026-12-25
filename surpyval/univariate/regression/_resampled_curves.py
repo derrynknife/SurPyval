@@ -36,6 +36,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.quantile_bounds import (
+    NO_BCA_QUANTILE,
     interval_of_quantiles,
     quantiles_of_draws,
 )
@@ -58,13 +59,6 @@ from .proportional_hazards._cox_bootstrap import warn_unestimated
 
 #: The curves ``cb`` bounds, each a function of the survival.
 CURVES = ("sf", "R", "ff", "F", "Hf")
-#: Why a quantile has no BCa interval, and what to use.
-NO_BCA_QUANTILE = (
-    "its acceleration is a jackknife, which is inconsistent for the quantile "
-    "of a curve that moves in steps (Efron and Tibshirani 1993, section "
-    "11.6)",
-    "method='bootstrap'",
-)
 
 
 def swapped(bound: str, on: str) -> str:

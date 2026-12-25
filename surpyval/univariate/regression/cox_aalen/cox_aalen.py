@@ -147,6 +147,7 @@ from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.quantile_bounds import (
+    NO_BCA_QUANTILE,
     interval_of_quantiles,
     inverted_bounds,
     quantiles_of_draws,
@@ -1527,6 +1528,11 @@ class CoxAalenModel(
                 "method='lr'",
             ),
             bootstrap=reason,
+            bca=(
+                NO_BCA_QUANTILE
+                if name == "quantile_cb" and reason is None
+                else None
+            ),
         )
 
     def _resampling(self) -> Resampling:

@@ -33,6 +33,7 @@ from scipy.stats import norm
 
 from surpyval._bootstrap import Resample, Resampling
 from surpyval.univariate._refit_bounds import RefitBounds
+from surpyval.utils.quantile_bounds import NO_BCA_QUANTILE
 from surpyval.utils.shapes import check_paired_rows, keeps_query_shape
 from surpyval.utils.validation import (
     BOUNDS,
@@ -47,7 +48,6 @@ from surpyval.utils.warnings import caller_stacklevel
 from .._prediction import paired_probabilities, unique_rows
 from .._resampled_curves import (
     CURVES,
-    NO_BCA_QUANTILE,
     CurveHooks,
     curve_cb,
     curve_quantile_cb,

@@ -1901,6 +1901,8 @@ class SemiParametricRegressionModel(
         """The ``method`` of ``cb``, or of the bound ``name``: ``'wald'``,
         or ``'bootstrap'`` where the model can be refitted
         (:mod:`.proportional_hazards._cox_bootstrap`)."""
+        from surpyval.utils.quantile_bounds import NO_BCA_QUANTILE
+
         from .proportional_hazards._cox_bootstrap import bootstrap_reason
 
         if self.weighted and (
@@ -1925,6 +1927,11 @@ class SemiParametricRegressionModel(
             lr="the baseline has no likelihood of its own to profile (the "
             "partial likelihood does not hold it)",
             bootstrap=reason,
+            bca=(
+                NO_BCA_QUANTILE
+                if name == "quantile_cb" and reason is None
+                else None
+            ),
         )
 
     def _bootstrap_refit(self, resample: Any) -> Any:

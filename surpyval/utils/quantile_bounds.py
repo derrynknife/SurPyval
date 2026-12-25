@@ -11,6 +11,14 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
+#: Why the quantile of a step curve has no BCa interval, and what to use.
+NO_BCA_QUANTILE = (
+    "its acceleration is a jackknife, which is inconsistent for the quantile "
+    "of a curve that moves in steps (Efron and Tibshirani 1993, section "
+    "11.6)",
+    "method='bootstrap'",
+)
+
 
 def quantiles_of_bounds(
     times: npt.ArrayLike,
