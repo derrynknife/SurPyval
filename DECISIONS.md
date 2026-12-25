@@ -15,6 +15,19 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### Discrete families between whole counts (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A discrete family's `sf`, `ff` and `Hf` at an age between two whole counts are those at the count below, and `df` and `hf` are 0 there, as Poisson's were (a strict floor; below 0 nothing has failed). At whole counts nothing moves. | maintainer | Nothing can fail between two counts. The formula taken between them gave competing risks incidences that did not add to `ff`. | done |
+| Competing risks sums a cause on counts over its counts, exactly, in place of splitting the integral at up to 256 of them. It takes the place of "does not step, and is not split". | proposed | 1e-15 at 37,000 counts in milliseconds; the split was 1e-7 out in up to 12 s. | done |
+
+### Separated covariates (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Data are said to be separated only where a direction is confirmed in exact arithmetic on the covariates as given; a linear programme's word is a suggestion. | proposed | An overlap smaller than the programme's tolerance leaves a maximum, however far out. | done |
+
 ### What "verified" means, for every model (25 Dec 2026)
 
 | Decision | By | Reason | Status |

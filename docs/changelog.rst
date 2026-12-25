@@ -299,6 +299,14 @@ v0.36 (unreleased)
   ``likelihood_ratio_test()`` too small: the chi-squared distribution they are read
   against does not hold there. The warning names the Wald bounds and tests, which are
   wide but were not too narrow in simulations. No bound or p-value changes.
+- **Discrete distributions hold steady between whole counts.** For ``Geometric``,
+  ``DiscreteWeibull``, ``NegativeBinomial``, ``BetaGeometric`` and any ``Discretize``,
+  ``sf(2.5)`` is now ``sf(2)``, where it was a value in between, and ``df(2.5)`` is 0.
+  Answers at whole counts, and every fit, are the same.
+- **Competing risks with a cause on whole counts beside a continuous one:** the
+  incidences now add to the chance of failing. A ``Geometric(0.3)`` with a
+  ``Weibull(5, 2)`` gave the Weibull 0.274; it is 0.330. The mean with such causes is
+  right too (it was 24% low for two Geometrics).
 
 **Fixed.**
 
@@ -600,6 +608,13 @@ v0.36 (unreleased)
   check of a value far from the fit used wrong probabilities where ``P`` is next to 0.
 - ``rmst`` and ``rmst_cb`` of a discrete distribution say which bounds it has, and
   without data to take ``tau`` from they ask for it.
+- ``BinomialRegression`` and ``DiscreteTimeRegression`` refused data whose covariates
+  separate the failures from the rest but for an overlap of less than about 1e-7 of
+  their spread, and ``PanelCountRegression`` said that such data have no maximum. They
+  have one, far out, and are fitted.
+- ``PanelMultiState.with_params`` kept the fit's log-likelihood and ``maximum``. It now
+  has the log-likelihood of the parameters given, and ``maximum`` is
+  ``"not applicable"``.
 
 v0.35 (24 December 2026)
 ------------------------
