@@ -142,6 +142,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.window_sums import WindowSums
 
 #: The seed of the joint draws of the coefficients and the heights that
 #: the predictive functions and intervals are formed from (as the
@@ -159,6 +160,9 @@ MIN_DRAWS = 256
 #: The rows of ``exp(beta'z)`` formed at once (coefficient points times
 #: units).
 _CHUNK = 4e6
+#: The least share of the units not yet gone that those at risk may be, by
+#: weight, for their sum to be taken as a difference.
+_KEPT = 1e-6
 _ON = ("sf", "ff", "Hf")
 #: The tie methods of the default grid.
 TIES = ("efron", "breslow")
@@ -393,6 +397,11 @@ class Stratum:
         self._after_entry = np.searchsorted(
             -enter[self._late], -np.arange(G), side="left"
         )
+        # Where a sum less that of the rows still to enter is all but
+        # rounding, the rows at risk are summed on their own
+        self._risk_sums = (
+            WindowSums(enter, leave, G) if self._late.size else None
+        )
         #: Where each interval starts on the fine grid (the same grid
         #: where the cuts are every time in the data).
         self._starts = np.searchsorted(fine, self.cuts[:-1])
@@ -486,16 +495,18 @@ class Stratum:
             top = eta.max(axis=1, keepdims=True)
             w = self.n * np.exp(eta - top)
             zero = np.zeros((len(w), 1))
-            risk = np.concatenate(
+            risk = staying = np.concatenate(
                 [zero, np.cumsum(w[:, self._by_exit], axis=1)], axis=1
             )[:, self._after_exit]
-            if self._late.size:
+            if self._risk_sums is not None:
                 risk = (
-                    risk
+                    staying
                     - np.concatenate(
                         [zero, np.cumsum(w[:, self._late], axis=1)], axis=1
                     )[:, self._after_entry]
                 )
+                if np.any(risk < _KEPT * staying):
+                    risk = self._risk_sums.by_time(w.T).T
             time = np.maximum(risk, 0.0) * self._fine_widths
             if not self._same:
                 time = np.add.reduceat(time, self._starts, axis=1)

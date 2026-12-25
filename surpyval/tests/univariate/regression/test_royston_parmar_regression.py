@@ -146,7 +146,7 @@ def test_matches_flexsurvspline(setting):
     scale, k = setting
     ref = FLEXSURV[setting]
     model = _fit(scale, k)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     np.testing.assert_allclose(
         model.model.dist.knots, ref["knots"], rtol=1e-10, atol=1e-12
     )
@@ -292,7 +292,7 @@ def test_knot_order_does_not_change_the_fit():
     x, Z, c = _small()
     ordered = RoystonParmarRegression(knots=KNOTS).fit(x, Z, c=c)
     shuffled = RoystonParmarRegression(knots=SHUFFLED).fit(x, Z, c=c)
-    assert ordered.maximum == shuffled.maximum == "not proven"
+    assert ordered.maximum == shuffled.maximum == "verified"
     np.testing.assert_allclose(shuffled.neg_ll(), ordered.neg_ll(), rtol=1e-9)
     np.testing.assert_allclose(
         shuffled.params[-2:], ordered.params[-2:], rtol=1e-4

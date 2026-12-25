@@ -50,11 +50,12 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from .._no_maximum import (
     COVARIATES,
+    UNPENALISED,
     Words,
     baseline_start,
     refusal_wanted,
 )
-from . import _links
+from . import _concave, _links, _one_shape, _ways_out
 from ._cure_bounds import CuredShareBounds
 from .fitter import DistributionalFitter, uniform_draws
 from .mixture_cure import _follow_up
@@ -297,6 +298,31 @@ class PromotionTimeCureFitter(DistributionalFitter):
     name_suffix = ""
 
     _shortens = (THETA,)
+
+    def _concave(self, data: Any, held: dict) -> Any:
+        return _concave.cure(self, data, held, mixture=False)
+
+    def _shapes(self, data: Any, held: dict) -> Any:
+        return _one_shape.shapes_of(self, data, held, mixture=False)
+
+    def _refuse_no_maximum(
+        self,
+        data: Any,
+        held: Any,
+        names: list[str],
+        words: Words = COVARIATES,
+    ) -> None:
+        super()._refuse_no_maximum(data, held, names, words)
+        if words is UNPENALISED:
+            # (with a penalty, only of the covariates that it leaves alone)
+            return
+        _ways_out.refuse_tightening(self, data, held, "running")
+        _ways_out.refuse_steep(self, data, held)
+
+    def _refuse_after_search(
+        self, data: Any, held: dict, params: npt.NDArray, Z: npt.NDArray
+    ) -> bool:
+        return _ways_out.refuse_short_follow_up(self, data, held, params, None)
 
     @staticmethod
     def _check_distribution(distribution: Any) -> None:

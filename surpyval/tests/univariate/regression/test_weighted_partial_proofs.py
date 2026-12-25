@@ -175,7 +175,7 @@ def test_a_case_cohort_fit_without_a_maximum_is_not(method):
                 warnings.simplefilter("ignore")
                 model = _case_cohort(seed, method, separated)
         except ValueError as refused:
-            assert "pseudo-likelihood still rises" in str(refused)
+            assert "level to rounding" in str(refused)
             continue
         assert model.maximum != "verified"
         assert model.maximum_gap is None

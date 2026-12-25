@@ -4287,10 +4287,15 @@ def test_issue_1693_a_regression_without_data_offers_what_it_runs():
     import surpyval as sp
 
     x, Z, _ = _regression_data()
+    # (some units still running: a cure fit to failures alone has no
+    # maximum, and is refused)
+    end = 12.0
+    c = (x > end).astype(int)
+    x = np.minimum(x, end)
     for fitter in (sp.WeibullPH, sp.WeibullMixtureCure):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            model = fitter.fit(x=x, Z=Z)
+            model = fitter.fit(x=x, c=c, Z=Z)
         name = list(model.parameter_names)[-1]
         label = model._bound_label
         # with_params: no likelihood or covariance, so every method is

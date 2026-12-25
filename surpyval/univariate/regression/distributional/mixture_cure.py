@@ -55,11 +55,12 @@ from surpyval.utils.ways_out import refuses_other_letters
 
 from .._no_maximum import (
     COVARIATES,
+    UNPENALISED,
     Words,
     baseline_start,
     refusal_wanted,
 )
-from . import _links
+from . import _concave, _links, _one_shape, _ways_out
 from ._cure_bounds import CuredShareBounds
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
@@ -296,11 +297,95 @@ class MixtureCureFitter(DistributionalFitter):
     fitter_kind = "mixture-cure regression fitter"
     name_suffix = ""
 
-    def _likelier(self, name: str, data: SurpyvalData) -> npt.NDArray | None:
-        # The share that can fail: a unit that did is one of it
+    def _likelier(
+        self, name: str, data: SurpyvalData
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        # The share that can fail: a unit that did is one of it, late entry
+        # or not. (It cancels for a unit known of only if it failed by an
+        # age.)
         if name != INCIDENCE:
             return None
-        return ~onp.asarray(data.mask_r, dtype=bool)
+        ends = onp.isfinite(onp.asarray(data.t, dtype=float)[:, 1])
+        return ~onp.asarray(data.mask_r, dtype=bool), ~ends
+
+    def _other_starts(
+        self, data: SurpyvalData, held: dict, space: Any, x: npt.NDArray
+    ) -> list[npt.NDArray]:
+        """The answer with the share turned over: most units able to fail at
+        the covariates' means, and a share that goes from few to all, or from
+        all to few, over two standard deviations of one covariate. A share
+        with covariates that are numbers can have several peaks, and one that
+        switches at some value of a covariate can be likelier than any."""
+        k = self.k_dist - 1
+        if k not in space.positions_free:
+            return []
+        Z = onp.asarray(data.Z, dtype=float)
+        first = self.k_dist + sum(
+            c.size for c in self._require_positions()[:k]
+        )
+        places = [
+            (space.positions_free[first + j], col)
+            for j, col in enumerate(self._require_positions()[k])
+            if first + j in space.positions_free
+        ]
+        out = []
+        for pos, col in places:
+            sd = float(onp.std(Z[:, col]))
+            if not sd > 0:
+                continue
+            for turn in (4.0, -4.0):
+                start = onp.array(x, dtype=float)
+                start[[p for p, _ in places]] = 0.0
+                start[space.positions_free[k]] = _links.link(
+                    self.links[k], 0.88
+                )
+                start[pos] = turn / sd
+                out.append(start)
+        return out
+
+    def _say_higher(self, rise: float) -> None:
+        from surpyval.utils.no_maximum import warn_local_maximum
+
+        warn_local_maximum(
+            "from other starts the search reaches a likelihood higher by "
+            "{:.3g}, with no maximum there: as a rule coefficients of the "
+            "share that can fail (lfp_p) run off, until it switches between "
+            "none and all at some value of a covariate".format(rise),
+            "The estimates are those of the peak inside, not of the highest "
+            "likelihood, which no finite estimates reach",
+            "leave a covariate off lfp_p (covariates={...}), make groups of "
+            "its values, or fit with a penalty (penalizer=0.1, say)",
+        )
+
+    def _refuse_no_maximum(
+        self,
+        data: SurpyvalData,
+        held: Any,
+        names: list[str],
+        words: Words = COVARIATES,
+    ) -> None:
+        if words is not UNPENALISED and INCIDENCE not in held:
+            _ways_out.refuse_all_failed(self, data)
+        super()._refuse_no_maximum(data, held, names, words)
+        if words is UNPENALISED:
+            # (with a penalty, only of the covariates that it leaves alone)
+            return
+        _ways_out.refuse_tightening(self, data, held, "running")
+
+    def _refuse_after_search(
+        self,
+        data: SurpyvalData,
+        held: dict,
+        params: npt.NDArray,
+        Z: npt.NDArray,
+    ) -> bool:
+        return _ways_out.refuse_short_follow_up(self, data, held, params, Z)
+
+    def _concave(self, data: SurpyvalData, held: dict) -> Any:
+        return _concave.cure(self, data, held, mixture=True)
+
+    def _shapes(self, data: Any, held: dict) -> Any:
+        return _one_shape.shapes_of(self, data, held, mixture=True)
 
     @staticmethod
     def _check_distribution(distribution: Any) -> None:

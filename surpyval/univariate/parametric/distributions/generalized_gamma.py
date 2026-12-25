@@ -36,6 +36,9 @@ from ._quantile import broadcast_values
 from ._stable import log1mexp, on_support, positive_or_one, power_at_zero
 
 _LOG_SQRT_2PI = float(0.5 * onp.log(2.0 * onp.pi))
+#: Past this ``|Q w|`` the density is taken without the square of it, which
+#: overflows from 1.3e154 on.
+_FAR_S = 1e100
 #: Below this ln u the gamma variable u underflows (e^-700 ~ 1e-304).
 _LOG_U_TINY = -700.0
 
@@ -103,8 +106,22 @@ def _log_g(w: Boxable, Q: Boxable) -> Boxable:
     written as :math:`-\ln\sqrt{2\pi} - \operatorname{stirlerr}(q) - w^2
     h(Qw)`: the terms of size :math:`q \ln q` cancel exactly, so it is
     finite and smooth through :math:`Q = 0`, where it is the standard
-    normal's."""
-    return -_LOG_SQRT_2PI - _stirlerr(Q * Q) - (w * w) * _temme.h(Q * w)
+    normal's. Past ``_FAR_S`` the square of :math:`Qw` that :math:`h` is
+    divided by overflows, and the last term was 0 where it is the largest:
+    there it is :math:`q(e^{Qw} - 1 - Qw)` as it stands."""
+    s = Q * w
+    far = onp.abs(getval(s)) > _FAR_S
+    if not onp.any(far):
+        return -_LOG_SQRT_2PI - _stirlerr(Q * Q) - (w * w) * _temme.h(s)
+    w_n, s_n = np.where(far, 0.0, w), np.where(far, 0.0, s)
+    lost = onp.isinf(getval(s))
+    held = far & ~lost
+    s_f, Q_f = np.where(held, s, 0.0), np.where(held, Q, 1.0)
+    with onp.errstate(over="ignore"):
+        beyond = (np.expm1(s_f) - s_f) / Q_f / Q_f
+    fallen = np.where(far, beyond, (w_n * w_n) * _temme.h(s_n))
+    fallen = np.where(lost, onp.inf, fallen)
+    return -_LOG_SQRT_2PI - _stirlerr(Q * Q) - fallen
 
 
 def _log_tails(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable]:

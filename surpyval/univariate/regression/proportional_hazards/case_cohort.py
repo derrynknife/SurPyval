@@ -37,7 +37,6 @@ from surpyval.serialisation import (
 )
 from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_maximum import (
-    NoFiniteMaximumError,
     quiet_maximum_warnings,
     reached,
     warn_unverified,
@@ -475,13 +474,13 @@ def _why_singular(
         if np.any(lik.rho == 0)
         else ""
     )
-    return NoFiniteMaximumError(
-        f"{what} has no estimate that can be computed: its "
-        "pseudo-likelihood still rises at coefficients "
+    return ValueError(
+        f"{what} has no estimate that can be computed: at coefficients of "
         f"{np.array2string(beta, precision=3)}, which put two units a "
-        f"hazard ratio of e^{apart:.0f} apart. The covariates all but "
-        "separate the cases from the units they are compared with. Leave "
-        f"out or coarsen the covariate{own}."
+        f"hazard ratio of e^{apart:.0f} apart, its pseudo-likelihood is "
+        "level to rounding, and may have its maximum further out or "
+        "nowhere. The covariates all but separate the cases from the units "
+        f"they are compared with. Leave out or coarsen the covariate{own}."
     )
 
 
