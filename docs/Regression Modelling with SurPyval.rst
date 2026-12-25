@@ -2583,19 +2583,19 @@ time regressions check for this before they fit, and refuse such data by name:
     import pandas as pd
     import surpyval as surv
 
-    rng = np.random.default_rng(4)
+    supplier_rng = np.random.default_rng(4)
     supplier = np.repeat(["A", "B", "C"], 20)
-    life = np.round(1000 * rng.weibull(2.0, 60)) + 1
-    life[supplier == "C"] = 5000
-    df = pd.DataFrame({
-        "hours": np.minimum(life, 900),
-        "running": (life > 900).astype(int),
+    hours_run = np.round(1000 * supplier_rng.weibull(2.0, 60)) + 1
+    hours_run[supplier == "C"] = 5000
+    suppliers = pd.DataFrame({
+        "hours": np.minimum(hours_run, 900),
+        "running": (hours_run > 900).astype(int),
         "supplier_B": (supplier == "B").astype(float),
         "supplier_C": (supplier == "C").astype(float),
     })
     try:
         surv.WeibullPH.fit_from_df(
-            df, x_col="hours", c_col="running",
+            suppliers, x_col="hours", c_col="running",
             Z_cols=["supplier_B", "supplier_C"],
         )
     except ValueError as error:
@@ -2607,7 +2607,7 @@ time regressions check for this before they fit, and refuse such data by name:
 
     try:
         surv.WeibullPH.fit_from_df(
-            df, x_col="hours", c_col="running",
+            suppliers, x_col="hours", c_col="running",
             Z_cols=["supplier_B", "supplier_C"],
         )
     except surv.utils.no_maximum.NoFiniteMaximumError as error:
@@ -2620,11 +2620,13 @@ estimate pulled towards 0 and no confidence bounds:
 
 .. jupyter-execute::
 
-    model = surv.WeibullPH.fit(
-        df["hours"], df[["supplier_B", "supplier_C"]], c=df["running"],
+    held_back = surv.WeibullPH.fit(
+        suppliers["hours"],
+        suppliers[["supplier_B", "supplier_C"]],
+        c=suppliers["running"],
         penalizer=0.1,
     )
-    print(model)
+    print(held_back)
 
 The same check refuses data that one law and the covariates explain exactly (as
 many covariates as failures, say), and units each looked at once whose failures
