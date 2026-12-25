@@ -747,6 +747,35 @@ def test_futures_that_run_away_count_as_infinite(monkeypatch):
     assert np.isinf(got.upper[0])
 
 
+def test_a_period_after_futures_ran_away_is_infinite_in_them(monkeypatch):
+    """A future that ran away before a period has infinitely many failures
+    in it too: its ends are numbers or inf, never nan."""
+    import surpyval.forecasting as forecasting
+
+    model = _renewal_fit("G1")
+    theta = model._estimates()
+
+    def drawn(model, draws, rng):
+        out = np.tile(theta, (draws, 1))
+        out[: draws // 2, 0] = -0.99
+        return out
+
+    monkeypatch.setattr(forecasting, "_renewal_parameter_draws", drawn)
+    with pytest.warns(UserWarning, match="piled up within the horizon"):
+        got = surv.forecast(
+            model,
+            horizon=[100.0, 200.0],
+            alpha_ci=0.1,
+            items=200,
+            random_state=3,
+            draws=20,
+        )
+    for end in ("lower", "upper", "period_lower", "period_upper"):
+        assert not np.isnan(getattr(got, end)).any(), end
+    assert np.isinf(got.upper).all() and np.isinf(got.period_upper[1])
+    assert np.isfinite(got.period_lower[0])
+
+
 def test_draws_is_for_a_renewal_model_s_fit_only():
     model = _renewal_fit("GRP")
     with pytest.raises(ValueError, match="draws must be a whole number"):

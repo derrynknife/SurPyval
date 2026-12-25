@@ -1833,9 +1833,11 @@ def _renewal_forecast(
             _warn_known(str(error))
             uncertainty = None
     if uncertainty == "fit":
-        period = np.diff(
-            np.concatenate([np.zeros((items, 1)), totals], axis=1), axis=1
-        )
+        # a future that ran away before a period has infinitely many
+        # failures in it too (not inf - inf)
+        before = np.concatenate([np.zeros((items, 1)), totals[:, :-1]], axis=1)
+        with np.errstate(invalid="ignore"):
+            period = np.where(np.isinf(before), np.inf, totals - before)
         spread = (
             _variance_of(totals),
             *np.quantile(totals, level, axis=0, method="inverted_cdf"),
