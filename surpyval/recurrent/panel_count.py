@@ -57,7 +57,6 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
     warn_aliased,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.linalg import percentile_bounds
@@ -78,6 +77,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = ["PanelCountMCF", "PanelCountRegression"]
 

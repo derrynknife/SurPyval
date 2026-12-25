@@ -57,11 +57,12 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
-from surpyval.utils.bound_refusals import names_its_missing_bounds
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The Laplace engine's draws for a spline fit.
 DRAWS = 1024
@@ -692,7 +693,7 @@ class SplineTarget(Target):
                 f"{', '.join(improper)}; give each a prior."
             )
         every = set(improper) == set(bound.free_names)
-        if every and self.mle.maximum != "verified":
+        if every and self.mle.maximum not in PASSED_CHECKS:
             raise ValueError(
                 "Every spline coefficient has no prior (flat), and the "
                 "data alone do not determine them: the maximum-likelihood "

@@ -54,7 +54,6 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import (
     coefficient_names,
     loaded_coefficient_names,
@@ -64,6 +63,7 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -74,6 +74,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import expand, fit_columns
 from .._fit_skeleton import covariate_center
@@ -984,7 +985,7 @@ class CoxFrailtyFitter(FitterRepr):
             log_u = np.zeros(n_groups)
             loglik = no_frailty
             cov_beta = em.beta_covariance(1e-12, beta, log_u)
-        if em.not_converged and maximum == "verified":
+        if em.not_converged and maximum in PASSED_CHECKS:
             maximum = "unverified"
             warn_unverified(
                 "The Cox frailty fit",

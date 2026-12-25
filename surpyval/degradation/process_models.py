@@ -69,7 +69,6 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import refuse_column_names
 from surpyval.utils.linalg import (
     delta_method_se,
@@ -81,6 +80,7 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -99,6 +99,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._clock import StressClock, covariates_by_name, stress_row
 from ._maximum import verified_search
@@ -1672,7 +1673,7 @@ class FirstPassageProcessModel(
         if self._covariance is None:
             if self.maximum == "no finite maximum":
                 why = "its likelihood has no finite maximum"
-            elif self.maximum in ("verified", "unverified"):
+            elif self.maximum in (*PASSED_CHECKS, "unverified"):
                 why = (
                     "the observed information at the fit could not be "
                     "evaluated or inverted"

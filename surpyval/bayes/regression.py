@@ -63,7 +63,6 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -74,6 +73,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The default prior on a coefficient of ``exp(beta'Z)`` is
 #: ``Normal(0, COEFFICIENT_SCALE / sd)``, ``sd`` the covariate's standard

@@ -24,7 +24,6 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.regression._aliasing import aliased_bound
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import bound_signs, standard_errors_of
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -37,6 +36,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._likelihood import (
     EFFECTS,
@@ -56,6 +56,7 @@ from ._likelihood import (
     check_random_effects,
     check_weight,
     log1mexp,
+    log_integrals,
     log_integrand,
     scatter,
 )
@@ -67,7 +68,7 @@ from ._multi import (
     weight_to_dict,
     weight_words,
 )
-from ._predict_nodes import in_parts, integrals, placed
+from ._predict_nodes import in_order, integrals, placed
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -2689,26 +2690,28 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         """One item's arrays, a row an age of ``times`` (each its own
         ``T``), its readings in every row: ``ages`` and ``values`` (by
         marker, lists, with several markers)."""
-        M = times.size
-        common = (
-            np.ones(M),
-            np.maximum(times, 1e-300),
-            np.zeros(M),
-            np.zeros(M),
-            np.repeat(zc, M, axis=0),
+        one = (
+            np.ones(1),
+            np.maximum(times[:1], 1e-300),
+            np.zeros(1),
+            np.zeros(1),
+            zc,
         )
         if self.markers is None:
-            return JointArrays.build(*common, [ages] * M, [values] * M)
-        from ._multi import joined
+            arrays = JointArrays.build(*one, [ages], [values])
+        else:
+            from ._multi import joined
 
-        a, v, ch = joined(list(zip(ages, values)))
-        return JointArrays.build(
-            *common,
-            [a] * M,
-            [v] * M,
-            channels=[ch] * M,
-            n_markers=len(self.markers),
-        )
+            a, v, ch = joined(list(zip(ages, values)))
+            arrays = JointArrays.build(
+                *one, [a], [v], channels=[ch], n_markers=len(self.markers)
+            )
+        # (the one row, seen once for each age: only the age is its own)
+        same = {
+            k: np.broadcast_to(v, (times.size, *v.shape[1:]))
+            for k, v in vars(arrays).items()
+        }
+        return JointArrays(**{**same, "T": np.maximum(times, 1e-300)})
 
     def _covariate_row(self, Z: Any) -> npt.NDArray:
         """``Z`` as the row of every covariate column (a named mapping is
@@ -2772,8 +2775,14 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         return np.array(ages)[order], np.array(values)[order]
 
     def _conditional(
-        self, x: npt.NDArray, z: npt.NDArray, ages: Any, values: Any, u: float
-    ) -> tuple[npt.NDArray, npt.NDArray]:
+        self,
+        x: npt.NDArray,
+        z: npt.NDArray,
+        ages: Any,
+        values: Any,
+        u: float,
+        hazard: bool = True,
+    ) -> tuple[npt.NDArray, npt.NDArray | None]:
         """``(log_sf, log_hf)`` of one item at the ages ``x`` (each after
         ``u``; ``z`` its covariates, checked, ``ages`` and ``values`` its
         readings), at the fitted parameters: the log of its survival to
@@ -2784,23 +2793,35 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                        / int p(y | theta) S(x | theta) phi,
 
         both integrals on the nodes of the second (centred at the mode of
-        its integrand), and the survival as :meth:`sf` computes it."""
+        its integrand). ``hazard`` false: the survival alone, in about half
+        the time (``log_hf`` is ``None``)."""
         kept = self._kept
         zc = (z[kept] - self._zbar).reshape(1, -1)
         times = np.concatenate([[u], np.asarray(x, dtype=float)])
-        M = times.size
         many = self._item_arrays(times, zc, ages, values)
         model = self._likelihood_model()
         theta = self._theta()
+        powers = (0.0, 1.0) if hazard else (0.0,)
+        logs = np.empty((len(powers), times.size))
         with np.errstate(all="ignore"):
-            model, nodes = placed(theta, model, many, times)
-            log_I, log_J = (
-                integrals(theta, model, many, nodes, times, np.full(M, d))
-                for d in (0.0, 1.0)
-            )
+            model, parts = placed(theta, model, many, times)
+            # (each part's nodes are let go before the next's are made)
+            for rows, nodes in parts:
+                items, here = many.take(rows), nodes()
+                for log_int, d in zip(logs, powers):
+                    log_int[rows] = log_integrals(
+                        theta,
+                        model,
+                        items,
+                        here,
+                        times[rows],
+                        np.full(rows.size, d),
+                        True,
+                    )
             # (an age the item cannot survive to: log sf -inf, and its
             # hazard there not defined, nan)
-            return log_I[1:] - log_I[0], (log_J - log_I)[1:]
+            log_sf = logs[0, 1:] - logs[0, 0]
+            return log_sf, (logs[1] - logs[0])[1:] if hazard else None
 
     def _marker_moments(
         self,
@@ -2823,7 +2844,10 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         theta = self._theta()
         t = np.array([u])
         with np.errstate(all="ignore"):
-            model, nodes = placed(theta, model, one, t)
+            model, parts = placed(theta, model, one, t)
+            # (one row, so one part)
+            ((_, made),) = parts
+            nodes = made()
             if isinstance(nodes, tuple):
                 log_g = np.asarray(
                     log_integrand(
@@ -2932,12 +2956,13 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         many = self._item_arrays(times, zc, ages, values)
         model, theta = self._model_and_theta(at)
         # (a search's other parameters say nothing more than the fit's)
-        model, nodes = placed(theta, model, many, times, warn=at is None)
+        model, turns = placed(theta, model, many, times, warn=at is None)
+        parts = list(turns)
         zero = np.zeros(M)
 
         def f(params: Any) -> Any:
             th = internal_theta(params, model.layout, self._refs)
-            log_I = integrals(th, model, many, nodes, times, zero)
+            log_I = integrals(th, model, many, parts, times, zero)
             return log_I[1:] - log_I[0]
 
         return f, after, False
@@ -3008,10 +3033,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         model, theta = self._model_and_theta(at)
         rows = np.repeat(np.array([u]), n)
         base = self._item_arrays(rows, zc, ages, values)
-        model, nodes = placed(
-            theta, model, base, rows, steep_at=xs, warn=at is None
-        )
-        if not isinstance(nodes, tuple):
+        if model.layout.q and model.layout.q not in GH_PREDICT:
             raise NotAvailable(
                 "The chance of each failure mode is integrated on a grid "
                 f"of the varying parameters, which a model of more than "
@@ -3019,6 +3041,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 "use Laplace's approximation). Fit with fewer varying "
                 "parameters, or use sf for the chance of failing at all."
             )
+        model, turns = placed(
+            theta, model, base, rows, steep_at=xs, warn=at is None
+        )
+        parts = list(turns)
+        order = in_order(parts)
         by_mode = []
         for k in range(n_modes):
             each = self._item_arrays(rows, zc, ages, values)
@@ -3052,9 +3079,9 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         def f(params: Any) -> Any:
             th = internal_theta(params, model.layout, self._refs)
             log_share = anp.concatenate(
-                [share(th, *part) for part in in_parts(nodes, model, n)],
+                [share(th, some, nodes()) for some, nodes in parts],
                 axis=1,
-            )
+            )[:, order]
             log_total = log1mexp(anp.log(-f_sf(params)))
             return log_total[None] + log_share
 
@@ -3129,15 +3156,18 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         True
         """
         x = np.asarray(x, dtype=float)
-        f, after, missing = self._log_sf_function(x, Z, markers, given)
-        out = np.where(np.isnan(x), np.nan, 1.0)
-        if missing:
+        z, ages, values, u = self._question(Z, markers, given)
+        if not np.all(np.isfinite(z)):
             return np.full(x.shape, np.nan)
+        out = np.where(np.isnan(x), np.nan, 1.0)
+        after = np.isfinite(x) & (x > u)
         if after.any():
+            log_sf, _ = self._conditional(
+                x[after], z, ages, values, u, hazard=False
+            )
             # far beyond the data the survival underflows to 0
             with np.errstate(all="ignore"):
-                params = np.asarray(self.params, dtype=float)
-                out[after] = np.exp(f(params[self._estimated]))
+                out[after] = np.exp(log_sf)
         return out
 
     @keeps_query_shape

@@ -20,7 +20,6 @@ from surpyval.serialisation import (
     Maximum,
     SerialisableMixin,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.recurrent_data import notes_text
@@ -37,6 +36,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .growth_answers import GrowthAnswersMixin
 from .release_time import ReleaseTimeMixin

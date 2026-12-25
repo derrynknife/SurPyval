@@ -1,7 +1,10 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
 
 
 class DualPower_(LifeModel):
@@ -66,6 +69,9 @@ class DualPower_(LifeModel):
     ) -> "tuple[ndarray, tuple[str, ...], bool] | None":
         # log L = log c + m log s1 + n log s2
         return np.log(np.atleast_2d(Z)), ("m", "n"), True
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("c", (("m", "log"), ("n", "log")))
 
 
 DualPower = DualPower_()

@@ -1,4 +1,11 @@
-"""Regression fits whose likelihood has no finite maximum warn (#392).
+"""What a regression's search says of a likelihood with no finite maximum
+(#392).
+
+The proportional hazards, proportional odds and accelerated failure time
+fits refuse most such data before they search
+(``test_refused_no_maximum.py``). The search's own check stands behind that
+one, for the data it does not settle and for the other families; the tests
+of it here run it on data that would be refused (the ``unchecked`` fixture).
 
 A covariate that is 1 on exactly the censored rows is a group with no
 events: its coefficient has no finite maximum-likelihood estimate, as
@@ -43,10 +50,19 @@ from surpyval.univariate.regression import (
     _baseline_profile as baseline_profile,
 )
 from surpyval.univariate.regression import _fit_skeleton as skeleton
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 from surpyval.utils.surpyval_data import SurpyvalData
 
 NO_MAXIMUM = "No finite maximum: the likelihood keeps increasing"
 MONOTONE = "No finite maximum: the partial likelihood"
+
+
+@pytest.fixture
+def unchecked(monkeypatch):
+    """The fits without the check that refuses data before the search."""
+    monkeypatch.setattr(
+        skeleton, "refuse_no_maximum", lambda *args: skeleton.Answer()
+    )
 
 
 def _no_events(d):
@@ -91,6 +107,7 @@ PARAMETRIC = [
 
 
 @pytest.mark.parametrize("name", PARAMETRIC)
+@pytest.mark.usefixtures("unchecked")
 def test_a_level_with_no_events_warns_once(name):
     fitter = getattr(sp, name)
     model, w = _fit(lambda: fitter.fit(**_no_events(reg_data())))
@@ -113,6 +130,7 @@ def test_an_ordinary_fit_does_not_warn(name):
     assert not w, [str(x.message) for x in w]
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_the_issue_example():
     # d["Z"][:, 0] = d["c"] == 1; WeibullPH.fit(**d) gave -16.31 silently.
     # On the runaway where the search stops is arbitrary (-15.78 with
@@ -123,6 +141,7 @@ def test_the_issue_example():
     assert model.phi_params[0] < -10
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_fit_from_df_points_at_the_caller():
     d = _no_events(reg_data())
     df = pd.DataFrame(d["Z"], columns=["z0", "z1"])
@@ -136,6 +155,7 @@ def test_fit_from_df_points_at_the_caller():
     assert w[0].filename == __file__
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_a_fixed_coefficient_keeps_the_numbering():
     d = _no_events(reg_data())
     # The runaway coefficient is still called 0 with the other fixed ...
@@ -189,7 +209,8 @@ def test_additive_hazards_no_event_level_stops_at_the_support(name):
 )
 def test_frailty_warns_once(name):
     d = _no_events(grouped_reg_data())
-    model, w = _fit(lambda: getattr(sp, name).fit(**d))
+    with fit_anyway():
+        model, w = _fit(lambda: getattr(sp, name).fit(**d))
     assert len(w) == 1, [str(x.message) for x in w]
     assert str(w[0].message).startswith(NO_MAXIMUM)
     assert w[0].filename == __file__
@@ -381,6 +402,7 @@ def test_an_ordinary_frailty_fit_is_quiet():
 @pytest.mark.parametrize(
     "name", ["WeibullPH", "LogNormalAFT", "LogisticPO", "LogNormalPO"]
 )
+@pytest.mark.usefixtures("unchecked")
 def test_a_runaway_has_its_profile_read(monkeypatch, name):
     # The runaway coefficient's (0) profile is read. The other's step is at
     # the gate's tolerance, so whether it is cleared without a profile
@@ -513,6 +535,7 @@ def _one_cell_alt():
     ],
     ids=["WeibullAFT", "WeibullPH", "LogNormalAFT", "WeibullPO"],
 )
+@pytest.mark.usefixtures("unchecked")
 def test_628_all_failures_in_one_cell_have_no_finite_maximum(fit):
     # WeibullAFT reached a scale of 9.1e134 and coefficients -52674 and 70
     # and called it a verified maximum, without a word: the likelihood is
@@ -531,6 +554,7 @@ def _alt_terms(Z):
 
 
 @pytest.mark.parametrize("name", ["LogisticPO", "GumbelPH", "WeibullAFT"])
+@pytest.mark.usefixtures("unchecked")
 def test_746_every_coefficient_running_off_is_named(name):
     # Every event at Z = (0, 0), the censored rows at the other corners of
     # the unit square (the conformance corner case): both coefficients run
@@ -555,6 +579,7 @@ def test_746_every_coefficient_running_off_is_named(name):
     assert "baseline's" not in str(w[0].message)
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_760_a_baseline_running_off_at_the_origin_is_still_named():
     # Draw 24 of #583's test: coefficient [0] (of 1/T) runs off, and with
     # it the baseline at Z = 0, far from the stresses: alpha there runs to
@@ -625,6 +650,7 @@ def _po(x, c, Z):
     return x, _alt_terms(Z), c
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_634_a_baseline_parameter_running_off_is_named():
     # All six failures in one cell of #583's test: the WeibullPO's alpha
     # runs off with the coefficients. The check looked at the coefficients
@@ -678,7 +704,7 @@ def test_634_weibull_po_reaches_its_flat_maximum():
     x, c, Z = _alt(167)
     model, w = _fit(lambda: sp.WeibullPO.fit(x, _alt_terms(Z), c=c))
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(105.02012, abs=1e-4)
     assert model.params[0] > 5e12
 
@@ -699,6 +725,7 @@ def test_634_weibull_po_derivatives_are_finite_far_out():
     assert np.all(np.isfinite(grad(log_sf)(nearer)))
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_634_the_refusal_at_z_0_says_there_may_be_no_maximum():
     # Draw 9: the coefficient of log V runs off, and moving the baseline
     # to Z = 0 overflowed. Where it still does, the refusal says why it
@@ -712,7 +739,7 @@ def test_634_the_refusal_at_z_0_says_there_may_be_no_maximum():
     except ValueError as info:
         message = str(info)
         assert "cannot be represented" in message
-        assert "may have no finite maximum" in message
+        assert message.startswith("No finite maximum: the search")
         assert "coefficient(s) [1]" in message
         assert "center=True" in message
     else:
@@ -726,6 +753,7 @@ def test_634_the_refusal_at_z_0_says_there_may_be_no_maximum():
     assert [str(m.message)[:22] for m in w] == ["No finite maximum: the"]
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_714_the_refusal_at_z_0_names_a_baseline_running_off():
     # Each covariate row's exact times are one value (10.5 three times,
     # 15 three times, 13 once) and the censored 5.5 is below them all, so
@@ -743,7 +771,7 @@ def test_714_the_refusal_at_z_0_names_a_baseline_running_off():
     except ValueError as e:
         message = str(e)
         assert "cannot be represented" in message
-        assert "may have no finite maximum" in message
+        assert message.startswith("No finite maximum: the search")
         assert "Weibull baseline's beta runs on" in message
         assert "nearer 0" not in message
     else:
@@ -781,7 +809,7 @@ def test_714_the_refusal_names_what_ran_off(runaway, baseline, says):
             baseline,
         )
     message = str(info.value)
-    assert "may have no finite maximum" in message
+    assert message.startswith("No finite maximum: the search")
     assert says in message
     assert "nearer 0" not in message
 
@@ -798,18 +826,23 @@ def test_634_an_accelerated_life_c_far_above_1_is_found():
     # WeibullAFT of the same model does.
     model, w = _power_exponential(0)
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     x, c, Z = _alt(0)
     aft = sp.WeibullAFT.fit(x, _alt_terms(Z), c=c)
     assert model.neg_ll() == pytest.approx(aft.neg_ll(), abs=1e-4)
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_634_an_accelerated_life_run_off_with_c_to_0_is_found():
     # Draw 288: c ran down to 1e-294 (a log below 1, but its life computed
     # from c itself, which underflows), and the fit could only say
     # "unverified", 1.2 below the WeibullAFT's run-off. With the life one
-    # exponent of log c, the run-off is seen.
-    model, w = _power_exponential(288)
+    # exponent of log c, the run-off is seen. (Every failure is at the
+    # highest temperature: such data are refused before the search.)
+    with pytest.raises(NoFiniteMaximumError, match="'a' grows without"):
+        _power_exponential(288)
+    with fit_anyway():
+        model, w = _power_exponential(288)
     assert model.maximum == "no finite maximum"
     assert len(w) == 1 and str(w[0].message).startswith(NO_MAXIMUM)
     x, c, Z = _alt(288)
@@ -820,8 +853,10 @@ def test_634_an_accelerated_life_run_off_with_c_to_0_is_found():
 def test_634_an_accelerated_life_whose_arrhenius_factor_overflows():
     # Draw 54 (all failures in one cell): e^(a / U) overflowed though the
     # life was finite, and the fit said "unverified"; no raw numpy warning
-    # escapes either.
-    with warnings.catch_warnings():
+    # escapes either. (Such data are refused before the search.)
+    with pytest.raises(NoFiniteMaximumError, match="'a', 'n' grow without"):
+        _power_exponential(54)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("error", RuntimeWarning)
         model, w = _power_exponential(54)
     assert model.maximum == "no finite maximum"
@@ -862,7 +897,7 @@ def test_710_lognormal_ph_maximum_at_a_small_sigma_is_verified():
     x, c, Z = _alt(15)
     model, w = _fit(lambda: sp.LogNormalPH.fit(x, _alt_terms(Z), c=c))
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(148.2040106, abs=1e-6)
     assert model.params[1] < 1e-9
 
@@ -875,7 +910,7 @@ def test_710_weibull_po_maximum_far_along_alpha_is_verified():
     x, c, Z = _alt(241)
     model, w = _fit(lambda: sp.WeibullPO.fit(x, _alt_terms(Z), c=c))
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(109.298285, abs=1e-5)
 
 
@@ -914,6 +949,7 @@ def test_710_a_profile_with_a_maximum_is_finished_there():
     [(sp.WeibullPO, "Weibull baseline's alpha"), (sp.LogNormalPH, "sigma")],
     ids=["WeibullPO", "LogNormalPH"],
 )
+@pytest.mark.usefixtures("unchecked")
 def test_710_every_parameter_running_off_is_named(fitter, name):
     # All six failures in one cell: the baseline's parameter and both
     # coefficients run off together. The baseline's was named alone: the
@@ -1016,6 +1052,7 @@ def test_728_a_far_baseline_run_off_is_not_verified():
     )
 
 
+@pytest.mark.usefixtures("unchecked")
 def test_728_weibull_ph_shape_and_coefficient_run_off_together():
     # Two exact times, each a point mass in the limit: the Weibull shape
     # runs to infinity, and the coefficient with it (about beta log 2 / 1.5
@@ -1030,7 +1067,7 @@ def test_728_weibull_ph_shape_and_coefficient_run_off_together():
         except ValueError as e:
             # Where the baseline at Z = 0 is out of range even so
             assert not center
-            assert "may have no finite maximum" in str(e)
+            assert str(e).startswith("No finite maximum: the search")
             assert "nearer 0" not in str(e)
             continue
         assert model.maximum == "no finite maximum"
@@ -1119,7 +1156,7 @@ def test_746_a_verified_answer_on_a_flat_likelihood_is_the_maximum():
     x, c, Z = _alt(207)
     model, w = _fit(lambda: sp.WeibullPO.fit(x, _alt_terms(Z), c=c))
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(93.3790095623612, abs=1e-9)
 
 

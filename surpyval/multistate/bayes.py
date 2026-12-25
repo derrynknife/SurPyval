@@ -32,10 +32,10 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The joint draws behind every prediction (``BayesianMultiState.draws``
 #: by default).

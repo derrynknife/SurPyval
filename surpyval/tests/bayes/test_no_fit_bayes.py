@@ -91,8 +91,8 @@ def test_cox_has_a_bayesian_fit_now():
     x = rng.exponential(10.0 * np.exp(-0.5 * Z[:, 0]))
     model = sp.CoxPH.fit_bayes(x, Z)
     assert type(model).__name__ == "BayesianCox"
-    with pytest.raises(ValueError, match="does not take tie_method"):
-        sp.CoxPH.fit_bayes(x, Z, tie_method="efron")
+    with pytest.raises(ValueError, match="does not take center"):
+        sp.CoxPH.fit_bayes(x, Z, center=True)
 
 
 def _resolves(dotted):

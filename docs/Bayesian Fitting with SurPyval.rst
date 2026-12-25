@@ -557,25 +557,27 @@ had financial aid, his age and his number of prior convictions.
 The baseline is a piecewise-constant hazard with a cut at every distinct
 time in the data, and each height's prior is flat on its log. With those
 defaults the coefficients' likelihood, the heights integrated out, is
-Cox's partial likelihood (with Breslow's ties), so the posterior is
+Cox's partial likelihood, so the posterior is
 ``CoxPH.fit`` with a prior on each coefficient: the hazard ratio of
 financial aid is 0.71 (95% credible interval 0.48 to 1.02), where the
 maximum partial likelihood fit gives 0.71.
 
-That fit is the one with Breslow's ties. ``CoxPH.fit`` takes Efron's by
-default, so where times are tied its default estimate is not this
-posterior's peak; compare with ``tie_method="breslow"``, as below and as
-the summary's last column does. This is the textbook Bayesian Cox model
-(Kalbfleisch 1978, "Non-parametric Bayesian analysis of survival time
-data", JRSS B 40; Ibrahim, Chen and Sinha 2001, *Bayesian Survival
-Analysis*, chapter 3), whose marginal likelihood gives Breslow's ties.
-Efron's are not yet offered for ``fit_bayes``: ``tie_method`` is refused,
-naming ``CoxPH.fit(..., tie_method="efron")`` for the maximum-likelihood
-fit.
+Where failure times are tied, both take Efron's ties by default. An
+interval with ``m`` tied failures is cut into ``m`` equal steps with one
+failure and one height each, and the tied units' weight at risk falls by
+an equal share from step to step; the heights integrated out, that is
+Efron's partial likelihood, exactly. ``tie_method="breslow"`` keeps one
+height for all of them: the textbook Bayesian Cox model (Kalbfleisch
+1978, "Non-parametric Bayesian analysis of survival time data", JRSS B
+40; Ibrahim, Chen and Sinha 2001, *Bayesian Survival Analysis*, chapter
+3), whose likelihood is Breslow's. Either is an approximation for times
+that were grouped by rounding, as it is in ``CoxPH.fit``; Efron's is the
+closer, and without ties the two are the same. The last column of the
+summary is the maximum partial likelihood fit with the same ties.
 
 .. jupyter-execute::
 
-    cox = sp.CoxPH.fit_from_df(df, tie_method="breslow", **columns)
+    cox = sp.CoxPH.fit_from_df(df, **columns)
     print(np.exp(cox.params).round(3))
     for name, (median, low, high) in model.hazard_ratios().items():
         print(f"{name}: {median:.3f} ({low:.3f} to {high:.3f})")
@@ -588,13 +590,14 @@ fit.
     assert [round(v, 2) for v in _hr] == [0.71, 0.48, 1.02], _hr
     assert round(float(np.exp(cox.params[0])), 2) == 0.71
     assert len(df) == 432 and int(df["arrest"].sum()) == 114
-    assert model.method == "grid"
+    assert model.method == "grid" and model.tie_method == "efron"
+    assert cox.tie_method == "efron"
 
 The predictions are posterior predictive, with the uncertainty in the
 coefficients and in the baseline averaged in, and ``cri`` is their
 credible interval. For a man of 25 with three prior convictions and no
 aid, the chance of a year without arrest is 0.73 (0.67 to 0.79); the
-Cox fit's estimate and confidence bound are 0.73 (0.66 to 0.78).
+Cox fit's estimate and confidence bound are 0.72 (0.66 to 0.78).
 
 .. jupyter-execute::
 
@@ -610,7 +613,7 @@ Cox fit's estimate and confidence bound are 0.73 (0.66 to 0.78).
     # (the interval's ends are from seeded draws: within their Monte
     # Carlo error of the numbers quoted)
     assert np.allclose(model.cri(52, man), [0.67, 0.79], atol=0.008)
-    assert round(float(np.ravel(cox.sf(52, man))[0]), 2) == 0.73
+    assert round(float(np.ravel(cox.sf(52, man))[0]), 2) == 0.72
     assert cox.cb(52, man).round(2).ravel().tolist() == [0.66, 0.78]
     assert model.sf(53, man) == model.sf(52, man)
 
@@ -640,7 +643,8 @@ How it is computed, and what it takes:
 - Given the coefficients, each height's posterior is a gamma
   distribution in closed form (its prior's shape plus the failures in
   the interval, its prior's rate plus the time at risk there weighted by
-  ``exp(beta'z)``). So the heights are integrated out, and the
+  ``exp(beta'z)``; with Efron's ties, one such for each step of a tied
+  interval). So the heights are integrated out, and the
   coefficients' posterior comes from the engines above: exactly, on the
   grid, for one to three coefficients, and by the Laplace approximation
   with its checks beyond. The baseline is then drawn exactly given draws
@@ -684,7 +688,9 @@ How it is computed, and what it takes:
 
 Two options change the baseline. ``breakpoints=`` gives a coarser grid
 (the cuts, or a number of intervals at the quantiles of the failure
-times): a piecewise-exponential model, no longer Cox's in the limit.
+times): a piecewise-exponential model, no longer Cox's in the limit. It
+counts each unit's time at risk up to its own time, so tied failures need
+no method there, and ``tie_method`` is refused with ``breakpoints``.
 ``baseline_prior=`` centres the heights on a guess of the baseline's
 cumulative hazard, from a distribution, an earlier fit or a function of
 time, held as firmly as ``baseline_strength`` units followed over the

@@ -19,7 +19,7 @@ binomial(link))``. Without covariates it is the fit of
 :data:`surpyval.Binomial`'s ``p`` (and of :data:`surpyval.Bernoulli` to the
 same demands one at a time).
 
-The engine (``_fit_glm``, ``_pieces``, ``_separated`` and the profile of
+The engine (``fit_glm``, ``link_pieces``, ``_separated`` and the profile of
 any linear function of the coefficients) works on rows of trials with a
 design matrix and an offset, and knows nothing of demands: a discrete-time
 hazard model on person-period rows (one Bernoulli trial a unit and
@@ -47,7 +47,6 @@ from surpyval.serialisation import (
     declared_from_dict,
     declared_to_dict,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.validation import (
@@ -56,6 +55,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -98,7 +98,7 @@ _MAX_DOUBLINGS = 40
 # ---------------------------------------------------------------------------
 
 
-def _pieces(link: str, eta: npt.NDArray) -> tuple[npt.NDArray, ...]:
+def link_pieces(link: str, eta: npt.NDArray) -> tuple[npt.NDArray, ...]:
     """``(log p, log(1 - p), ratio, weight)`` at the linear predictors
     ``eta``: ``ratio = p'(eta) / (p (1 - p))``, by which the score of a
     row is ``ratio (y - m p)``, and ``weight = p'(eta)^2 / (p (1 - p))``,
@@ -145,7 +145,7 @@ def _row_log_likelihood(
 ) -> npt.NDArray:
     """Each row's binomial log-likelihood without its constant (a
     probability of 0 or 1 with no outcome against it adds 0)."""
-    log_p, log_q, _, _ = _pieces(link, eta)
+    log_p, log_q, _, _ = link_pieces(link, eta)
     with np.errstate(invalid="ignore"):
         fail = np.where(y > 0, y * log_p, 0.0)
         work = np.where(m - y > 0, (m - y) * log_q, 0.0)
@@ -158,18 +158,18 @@ def _log_likelihood(
     return float(np.sum(_row_log_likelihood(y, m, link, eta)))
 
 
-def _fisher(
+def score_and_information(
     y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str, eta: Any
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """The score ``X' s`` and the Fisher information ``X' W X`` of the
     coefficients at the linear predictors ``eta``."""
-    log_p, _, ratio, weight = _pieces(link, eta)
+    log_p, _, ratio, weight = link_pieces(link, eta)
     s = ratio * (y - m * np.exp(log_p))
     W = m * weight
     return X.T @ s, X.T @ (W[:, None] * X)
 
 
-def _fit_glm(
+def fit_glm(
     y: npt.NDArray,
     m: npt.NDArray,
     X: npt.NDArray,
@@ -201,7 +201,7 @@ def _fit_glm(
     ll = _log_likelihood(y, m, link, off + X @ b)
     converged = False
     for _ in range(_MAX_ITER):
-        score, info = _fisher(y, m, X, link, off + X @ b)
+        score, info = score_and_information(y, m, X, link, off + X @ b)
         try:
             step = np.linalg.solve(info, score)
         except np.linalg.LinAlgError:
@@ -461,11 +461,11 @@ class BinomialRegressionModel(SerialisableMixin):
         self.log_likelihood = _log_likelihood(y, m, link, eta) + const
         saturated = _saturated(y, m) + const
         self.deviance = max(0.0, 2.0 * (saturated - self.log_likelihood))
-        _, null_ll, _ = _fit_glm(y, m, self._X[:, :1], link)
+        _, null_ll, _ = fit_glm(y, m, self._X[:, :1], link)
         self.null_deviance = max(0.0, 2.0 * (saturated - null_ll - const))
         self.df_residual = int(y.size - p)
         self.maximum = "verified"
-        _, info = _fisher(y, m, self._X, link, eta)
+        _, info = score_and_information(y, m, self._X, link, eta)
         try:
             cov_s = np.linalg.inv(info)
         except np.linalg.LinAlgError:
@@ -661,7 +661,7 @@ class BinomialRegressionModel(SerialisableMixin):
         d = np.asarray(demands, dtype=float)
         if np.any(d[np.isfinite(d)] < 0):
             raise ValueError("demands must be 0 or more.")
-        _, log_q, _, _ = _pieces(self.link, eta)
+        _, log_q, _, _ = link_pieces(self.link, eta)
         with np.errstate(invalid="ignore"):
             log_r = d * log_q
         if what == "reliability":
@@ -930,14 +930,14 @@ class BinomialRegressionModel(SerialisableMixin):
         _check_n_boot(n_boot)
         rng = as_generator(random_state)
         m, X = self.demands, self._X
-        p = -np.expm1(_pieces(self.link, X @ self._bs)[1])
+        p = -np.expm1(link_pieces(self.link, X @ self._bs)[1])
         out = np.empty((int(n_boot), X.shape[1]))
         open_ = 0
         for r in range(int(n_boot)):
             ys = rng.binomial(m.astype(np.int64), p).astype(float)
             if _separated(ys, m, X):
                 open_ += 1
-            b, _, _ = _fit_glm(ys, m, X, self.link, start=self._bs)
+            b, _, _ = fit_glm(ys, m, X, self.link, start=self._bs)
             out[r] = b
         if open_:
             warnings.warn(
@@ -1053,7 +1053,7 @@ def _profile(
     start = {"u": N.T @ bs}
 
     def gap(t: float) -> float:
-        u, ll, _ = _fit_glm(y, m, XN, link, offset=t * along, start=start["u"])
+        u, ll, _ = fit_glm(y, m, XN, link, offset=t * along, start=start["u"])
         if np.all(np.isfinite(u)):
             start["u"] = u
         out = 2.0 * (ll_hat - ll) - crit
@@ -1312,7 +1312,7 @@ def _fit(
     X = np.column_stack([np.ones(y.size), (Zk - mean) / sd])
     if _separated(y, m, X):
         raise ValueError(_no_maximum_message(y, m))
-    bs, _, converged = _fit_glm(y, m, X, link)
+    bs, _, converged = fit_glm(y, m, X, link)
     if not converged:
         raise ValueError(
             "The binomial regression did not converge in "

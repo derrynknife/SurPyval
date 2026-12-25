@@ -43,12 +43,12 @@ from surpyval.bayes.target import (
     register_adapter,
     register_target,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The families with ``fit_bayes``, by ``RenewalModel._family()``.
 FAMILIES = ("GeneralizedRenewal", "ARA", "ARI")

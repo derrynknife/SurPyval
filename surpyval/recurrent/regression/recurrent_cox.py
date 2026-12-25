@@ -50,7 +50,6 @@ from surpyval.univariate.regression._summary import (
     coefficient_names,
     coefficient_table,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import (
     check_columns,
     frame_column,
@@ -77,6 +76,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 ANDERSEN_GILL = "Andersen-Gill"
 PWP_TOTAL = "Prentice-Williams-Peterson, total time"

@@ -72,7 +72,6 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     fit_columns,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -95,6 +94,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = ["JointFrailty", "JointFrailtyModel"]
 

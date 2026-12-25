@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from typing import NamedTuple
 
 from autograd import numpy as np
 from numpy import ndarray
@@ -11,6 +12,22 @@ from surpyval.utils.fitter_repr import FitterRepr
 #: far colder than any life test: every stress of a kelvin column below it
 #: is most likely a temperature typed in degrees Celsius (#654).
 KELVIN_WARNING_BELOW = 200.0
+
+
+class LinearForm(NamedTuple):
+    """A life model whose log life (or life) is a sum of terms, each a
+    parameter times something of one stress, and a free constant."""
+
+    #: The parameter that is, or is a function of, the constant.
+    constant: str
+    #: For each stress column, the parameter that multiplies its term, and
+    #: what the term is: the stress ``"as it is"``, its ``"log"``, or its
+    #: ``"inverse"``. (Its sign does not matter here.)
+    terms: tuple[tuple[str, str], ...]
+    #: The power of the (one) stress that multiplies the life beside them.
+    power: int = 0
+    #: Whether it is the log life that is the sum, or the life itself.
+    of_log: bool = True
 
 
 class LifeModel(FitterRepr, ABC):
@@ -222,4 +239,10 @@ class LifeModel(FitterRepr, ABC):
         stress). ``None`` for a life model with no such form, or with one
         stress, where one stress level is refused already.
         """
+        return None
+
+    def _linear_form(self) -> "LinearForm | None":
+        """The life model as a :class:`LinearForm`, for the proof that the
+        data have no maximum (``regression/_no_maximum.py``); ``None`` for
+        a life model that is not one, of which nothing is proven."""
         return None

@@ -25,7 +25,6 @@ from surpyval.univariate.information_criteria import (
     corrected_aic,
     ic_sample_size,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.linalg import (
     param_name,
     percentile_bounds,
@@ -46,6 +45,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from . import _bootstrap
 from ._inference import (

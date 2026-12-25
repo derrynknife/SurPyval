@@ -61,7 +61,6 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.parametric.fitters import is_local_minimum
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import (
@@ -87,6 +86,7 @@ from surpyval.utils.validation import (
     option_error,
     warn_outside_unit_interval,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd

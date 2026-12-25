@@ -83,7 +83,7 @@ def test_fit_matches_flexsurvcure(ref_id):
     ref = values(SOURCE, ref_id)
     _, latency, sign = CASES[ref_id]
     model = _fit(ref_id)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert int(np.sum(model.data.n)) == ref["n"]
     assert_allclose(-model.neg_ll(), ref["loglik"], atol=1e-3)
     # SurPyval's maximum is at least as high

@@ -64,7 +64,6 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
@@ -77,6 +76,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_alpha_ci, no_covariance_error
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
 from .._concordance import ConcordanceMixin

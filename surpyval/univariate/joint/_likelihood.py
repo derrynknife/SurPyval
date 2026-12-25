@@ -1862,6 +1862,11 @@ def lifetime_functions(layout: Layout) -> tuple:
 # -- where the nodes go -------------------------------------------------------
 
 
+#: The items times pieces of the age integral that :func:`_mode_objective`
+#: takes at once, at most.
+_AT_ONCE = 10_000
+
+
 def _mode_objective(
     theta: dict,
     layout: Layout,
@@ -1881,7 +1886,28 @@ def _mode_objective(
     a row with a finite one fails in ``(t, upper]``: its lifetime term is
     ``S(t) - S(upper)``, whose curvature is taken as that of ``-log(1 -
     exp(-Delta))`` in the interval's cumulative hazard ``Delta`` along
-    the first derivatives (a Gauss-Newton term, an upper bound on it)."""
+    the first derivatives (a Gauss-Newton term, an upper bound on it). Of
+    more items than :data:`_AT_ONCE` it is worked out a part at a time, so
+    the memory it takes is bounded (#2266)."""
+    size = max(1, _AT_ONCE // (len(path.cuts) + 1))
+    if len(b) > size:
+        parts = [
+            _mode_objective(
+                theta,
+                layout,
+                path,
+                arrays.take(rows),
+                b[rows],
+                d[rows],
+                t[rows],
+                centre,
+                readings,
+                None if upper is None else upper[rows],
+                prior,
+            )
+            for rows in (slice(lo, lo + size) for lo in range(0, len(b), size))
+        ]
+        return tuple(np.concatenate(each) for each in zip(*parts))
     params = np.asarray(
         _path_params(theta, layout, arrays.Z, b[:, None, :]), dtype=float
     )[:, 0, :]

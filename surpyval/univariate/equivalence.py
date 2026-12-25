@@ -108,7 +108,6 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.linalg import (
     cb_link,
     sf_link_bound,
@@ -135,6 +134,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The lifetime distributions an equivalent-scale model takes: those on
 #: the positive half-line that are closed under a change of scale, so that

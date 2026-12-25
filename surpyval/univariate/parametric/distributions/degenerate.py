@@ -29,9 +29,9 @@ from surpyval.serialisation import (
     stamp_schema,
     write_json,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 def _constant(x: npt.ArrayLike, value: float) -> npt.NDArray:

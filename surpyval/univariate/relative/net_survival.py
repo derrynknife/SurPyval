@@ -97,7 +97,6 @@ from surpyval.serialisation import (
     declared_from_dict,
     declared_to_dict,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
@@ -111,6 +110,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._data import REFUSAL, RelativeData, check_data, expected_on_grid
 from .rate_table import RateTable

@@ -64,7 +64,6 @@ from surpyval.univariate.regression.semi_parametric_regression_model import (
     hazard_steps,
 )
 from surpyval.utils._value_method import value_method
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
@@ -92,6 +91,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     unknown_cause_error,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     effective_sample_size,
     few_effective_said_later,

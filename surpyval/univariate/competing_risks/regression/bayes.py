@@ -44,10 +44,10 @@ from surpyval.univariate.competing_risks.parametric.bayes import (
     split_priors,
 )
 from surpyval.univariate.regression.life_at import life_at_one_row
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.shapes import covariate_rows, keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, unknown_cause_error
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The joint draws behind a regression's credible intervals (one from
 #: each cause's posterior, cause ``j`` with seed ``SEED + j``), as many

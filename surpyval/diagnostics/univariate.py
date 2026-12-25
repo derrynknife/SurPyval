@@ -425,7 +425,7 @@ def no_maximum_note(boot: dict) -> str | None:
     if out:
         parts.append(
             f"{out} on resamples with no maximum at all (no failures, or "
-            "too few distinct failure times), left out"
+            "one failure time that explains every row, say), left out"
         )
     return (
         f"{kept + out} of the {boot['n_boot']} bootstrap refits had no "

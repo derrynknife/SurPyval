@@ -50,7 +50,6 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -70,6 +69,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The ways a row can be observed: a snapshot of the state (``"panel"``),
 #: a move timed exactly with the earlier state held until it

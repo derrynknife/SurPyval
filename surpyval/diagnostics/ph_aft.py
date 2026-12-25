@@ -141,7 +141,11 @@ from surpyval.univariate.regression._fit_skeleton import (
 from surpyval.univariate.regression._likelihood import regression_neg_ll
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.errors import NotAvailable
-from surpyval.utils.no_maximum import AT_A_MAXIMUM, quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    AT_A_MAXIMUM,
+    PASSED_CHECKS,
+    quiet_maximum_warnings,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import (
@@ -1490,7 +1494,7 @@ def _refit(ctx: Context, fitter: Any) -> tuple[float, str, str]:
             "failed",
             text[0][:100] if text else type(error).__name__,
         )
-    if fitted.maximum != "verified" or not np.isfinite(aic):
+    if fitted.maximum not in PASSED_CHECKS or not np.isfinite(aic):
         return (
             aic,
             "set aside",

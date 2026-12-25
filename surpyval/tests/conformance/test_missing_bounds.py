@@ -3,7 +3,7 @@
 The bounds have one name each across the package (``cb``, ``param_cb``,
 ``quantile_cb``, ``mean_cb``, ``cif_cb``, ...). No model has all of them.
 Asked for one it lacks, a model says that it is not available, why, and what
-to use instead, as a ``ValueError`` (``surpyval.utils.bound_refusals``);
+to use instead, as a ``ValueError`` (``surpyval.utils.ways_out``);
 Python's own ``AttributeError`` says none of it.
 
 What a model lacks is worked out here from the models of the registry, not
@@ -33,8 +33,13 @@ import surpyval as sp
 from surpyval.tests.conformance.registry import CASES
 from surpyval.tests.conformance.shared import shared_fit
 from surpyval.tests.conformance.test_completeness import _resolve
-from surpyval.utils.bound_refusals import MISSING, MissingBound, _Missing
 from surpyval.utils.removed_names import RemovedName
+from surpyval.utils.ways_out import (
+    MISSING,
+    MissingBound,
+    _Missing,
+    names_its_missing_bounds,
+)
 
 #: The bounds that any fitted model may be asked for.
 GENERAL = ("cb", "param_cb", "quantile_cb", "mean_cb")
@@ -149,7 +154,7 @@ def test_a_missing_bound_is_refused_by_name(case):
             pytest.fail(
                 f"{type(model).__name__} has no {name}, and says only "
                 f"{str(error)!r}: list it in MISSING of "
-                "surpyval/utils/bound_refusals.py"
+                "surpyval/utils/ways_out.py"
             )
         form = rf"\w+\.{name} is not available: \S.* Use \S.*\."
         assert re.fullmatch(form, said), said
@@ -316,3 +321,19 @@ def test_a_model_without_its_entries_is_found():
     with pytest.raises(AttributeError) as caught:
         Unlisted().cb()
     assert not isinstance(caught.value, MissingBound)
+
+
+def test_a_bound_that_a_mixin_gives_is_kept(monkeypatch):
+    class Mixin:
+        def mean_cb(self):
+            return "the mixin's"
+
+    class Host(Mixin):
+        pass
+
+    entry = ("it is not built", "cb(x)")
+    monkeypatch.setitem(MISSING, "Host", {"mean_cb": entry, "cb": entry})
+    model = names_its_missing_bounds(Host)()
+    assert model.mean_cb() == "the mixin's"
+    with pytest.raises(MissingBound, match="Host.cb is not available"):
+        model.cb()

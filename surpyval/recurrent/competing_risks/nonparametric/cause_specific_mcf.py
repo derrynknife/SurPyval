@@ -42,7 +42,6 @@ from surpyval.univariate.nonparametric._support import (
     SUPPORT,
     check_support,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import as_pandas, fit_from_columns
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
@@ -67,6 +66,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     unknown_cause_error,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 def _cause_model(data: Any, cause: Any) -> Any:

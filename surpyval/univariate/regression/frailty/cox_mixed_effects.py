@@ -42,7 +42,6 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils import is_missing_event
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import (
     check_covariate_rows,
     coefficient_names,
@@ -56,6 +55,7 @@ from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -79,6 +79,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import aliased_bound, expand, fit_columns
 from .._fit_skeleton import covariate_center
@@ -923,7 +924,9 @@ def _fit(
                 "variances with variance=",
             )
     sol = engine.solve(psi, beta0)
-    if (engine.not_converged and not sol.converged) and maximum == "verified":
+    if (
+        engine.not_converged and not sol.converged
+    ) and maximum in PASSED_CHECKS:
         maximum = "unverified"
         warn_unverified(
             "The mixed-effects Cox fit",
@@ -2148,7 +2151,7 @@ def lognormal_cox_frailty(
         if curvature > 0:
             theta_var = float(theta_hat**2 / curvature)
         engine.solve(psi, beta0)
-    if not sol.converged and maximum == "verified":
+    if not sol.converged and maximum in PASSED_CHECKS:
         maximum = "unverified"
         warn_unverified(
             "The log-normal Cox frailty fit",

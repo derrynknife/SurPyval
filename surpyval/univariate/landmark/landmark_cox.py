@@ -28,7 +28,6 @@ from surpyval.serialisation import (
     declared_to_dict,
     to_native,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
@@ -38,6 +37,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._data import Lives, check_landmarks, stack
 

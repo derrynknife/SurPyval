@@ -347,7 +347,7 @@ NO_RIDGE = {
 @pytest.mark.parametrize("why", list(NO_RIDGE))
 def test_a_fit_without_a_ridge_is_verified(why):
     model = _fit_with("Weibull", **NO_RIDGE[why])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert "Maximum  " not in repr(model)
 
 
@@ -364,7 +364,7 @@ def test_a_coefficient_held_can_remove_the_ridge():
 
 
 def test_the_exponential_and_a_users_baseline_say_nothing():
-    assert _fit_with("Exponential").maximum == "verified"
+    assert _fit_with("Exponential").maximum == "not proven"
     own = sp.CustomDistribution(
         "Weibull",
         lambda x, a, b: (x / a) ** b,
@@ -374,7 +374,7 @@ def test_the_exponential_and_a_users_baseline_say_nothing():
     )
     d = ah_data()
     model = _quiet(sp.AH(own).fit, **d, init=[11.8, 2.6, 0.08, 0.02])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 # ---------------------------------------------------------------------------

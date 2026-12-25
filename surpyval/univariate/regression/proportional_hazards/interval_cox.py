@@ -105,7 +105,6 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -134,6 +133,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,

@@ -18,7 +18,6 @@ from surpyval._bootstrap import (
 )
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.removed_names import RemovedName
@@ -36,6 +35,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._bands import BandsMixin
 from ._scales import SCALES, survival_bound

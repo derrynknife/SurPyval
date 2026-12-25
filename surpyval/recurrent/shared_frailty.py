@@ -93,7 +93,6 @@ from surpyval.univariate.regression.frailty.families import (
     laplace_log_integral,
     whole_counts,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
@@ -110,6 +109,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = [
     "SharedFrailtyModel",

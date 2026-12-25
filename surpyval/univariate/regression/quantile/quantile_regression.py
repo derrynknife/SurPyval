@@ -69,7 +69,6 @@ from surpyval.serialisation import (
     rows_codec,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
@@ -85,6 +84,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_columns,

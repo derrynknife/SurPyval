@@ -27,7 +27,6 @@ from surpyval.univariate.nonparametric._support import (
     check_support,
     on_support,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.bounds import labels_two_sided
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.deprecation import ambiguous_item_ids
@@ -58,6 +57,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes

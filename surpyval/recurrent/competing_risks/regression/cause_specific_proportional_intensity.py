@@ -34,7 +34,9 @@ from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
     CauseSpecificNHPP,
     cause_rows,
     event_labels,
+    naming_the_cause,
     parameter_interval,
+    refuse_no_cause,
 )
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric import HPP, Duane
@@ -76,7 +78,6 @@ from surpyval.univariate.regression._aliasing import (
     warn_collected,
 )
 from surpyval.univariate.regression.regression_data import named_covariates
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.data_formats import is_missing_event
 from surpyval.utils.dataframe import (
     as_pandas,
@@ -114,6 +115,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _NAME = "CauseSpecificProportionalIntensity"
 
@@ -481,6 +483,7 @@ class CauseSpecificProportionalIntensity(
                 f"{_NAME} takes exact events (c=0) and end-of-observation "
                 f"rows (c=1) only; c has the code(s) {unsupported}."
             )
+        refuse_no_cause(data, baseline)
         windows = {
             item: CauseSpecificNHPP._item_window(data, item)
             for item in data.ids
@@ -499,9 +502,10 @@ class CauseSpecificProportionalIntensity(
                     tl=ctl,
                     Z=np.array([Z_of[item] for item in ci]),
                 )
-                models[cause] = fitter._fit_from_recurrent_data(
-                    cause_data, init=init, **options
-                )
+                with naming_the_cause(cause):
+                    models[cause] = fitter._fit_from_recurrent_data(
+                        cause_data, init=init, **options
+                    )
         warn_collected(aliased, "in the fit of each event type")
         out = cls._assemble(data.event_types, models, baseline)
         out.data = data
@@ -832,15 +836,16 @@ class CauseSpecificProportionalIntensity(
         with collect_aliased() as aliased:
             for cause in event_types:
                 ends_in_cause = failed & label_mask(marks, cause)
-                models[cause] = fitter.fit_tvc(
-                    ident,
-                    xl,
-                    xr,
-                    np.where(ends_in_cause, 0, 1),
-                    Z,
-                    init=init,
-                    **options,
-                )
+                with naming_the_cause(cause):
+                    models[cause] = fitter.fit_tvc(
+                        ident,
+                        xl,
+                        xr,
+                        np.where(ends_in_cause, 0, 1),
+                        Z,
+                        init=init,
+                        **options,
+                    )
         warn_collected(aliased, "in the fit of each event type")
         out = cls._assemble(event_types, models, baseline)
         out.is_tvc = True

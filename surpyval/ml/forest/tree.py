@@ -45,7 +45,6 @@ from surpyval.univariate.regression.regression_data import (
     serialise_covariate_meta,
 )
 from surpyval.utils import check_covariate_rows, finite_covariate_mask
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import RegressionDataFrameMixin
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.rng import as_generator
@@ -53,6 +52,7 @@ from surpyval.utils.shapes import check_paired_rows, flatten_query
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 Random = np.random.Generator | np.random.RandomState
 

@@ -65,6 +65,30 @@ rather than a curve held flat, which would understate the risk. A fit
 that does not stop has ``stopped_at`` ``nan`` and holds its curves after
 the last event time, as the other semi-parametric models do.
 
+**When a coefficient has no finite value.** If nothing failed in one group
+of units, the group's hazard ratio is 0 and its coefficient minus
+infinity. The same happens with any multiplicative covariate, or
+combination of them, whose highest (or lowest) value among the units at
+risk is taken at every failure. What the fit does depends on the additive
+covariates:
+
+- With none, or ones that only divide the units into groups (a 0/1
+  column, a factor's indicators), the equations are those of a Cox model
+  stratified by group, and such data (compared within each group) have no
+  finite solution. The fit refuses them and names the covariates.
+- With any other additive covariate there can still be a finite solution,
+  so the fit searches. If a coefficient runs off it says so, names the
+  covariate, and gives the coefficient a standard error of ``nan``; the
+  curves are those at the limit.
+
+Give the covariate in ``additive=`` instead, where the effect of a group
+with no failures is finite, or merge the group with another.
+
+A coefficient that nothing in the data determines is refused by name too:
+that is a multiplicative covariate that the additive part already accounts
+for among the units at risk at every failure, as happens when only a few
+units are left by the first failure.
+
 **How far to trust the bounds.** The bounds are large-sample. Late in
 follow-up, with only a handful of units at risk, the pointwise bounds on
 the curves and the cumulative coefficients cover less often than stated

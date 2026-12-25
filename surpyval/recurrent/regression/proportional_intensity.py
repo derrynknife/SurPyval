@@ -34,7 +34,6 @@ from surpyval.univariate.regression.regression_data import (
     check_covariate_width,
     named_covariates,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
@@ -53,6 +52,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
 

@@ -69,7 +69,6 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     warn_collected,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import (
     check_columns,
     frame_column,
@@ -97,6 +96,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _NAME = "CauseSpecificAndersenGill"
 

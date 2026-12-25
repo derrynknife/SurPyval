@@ -681,9 +681,10 @@ def names_its_missing_bounds(cls: type[T]) -> type[T]:
     Use mcf_cb(x) for the expected number of events by a time.
     """
     for name, entry in MISSING[cls.__name__].items():
-        # (a bound built since wins, and the conformance test asks for the
-        # entry to go)
-        if name not in vars(cls):
+        # (a bound built since wins, the class's own or one it inherits, and
+        # the conformance test asks for the entry to go)
+        found = getattr_static(cls, name, None)
+        if found is None or isinstance(found, _Missing):
             setattr(cls, name, _Missing(name, entry))
     setattr(cls, "__dir__", _dir)
     return cls

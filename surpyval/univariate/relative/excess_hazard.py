@@ -80,7 +80,11 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
     warn_aliased,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
+from surpyval.univariate.regression._no_maximum import (
+    NO_PENALTY,
+    refusal_wanted,
+    refuse_separated,
+)
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
@@ -88,6 +92,7 @@ from surpyval.utils.no_maximum import (
     warn_no_maximum,
     warn_unverified,
 )
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -105,6 +110,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from . import _excess_bounds
 from ._data import REFUSAL, RelativeData, check_data
@@ -207,6 +213,7 @@ class _Problem:
         self.K = cuts.size + 1
         Z = np.zeros((data.size, 0)) if data.Z is None else data.Z
         Zk = Z[:, kept]
+        self.Z = Zk
         w = self.n / self.n.sum()
         self.mean = w @ Zk
         self.sd = np.sqrt(w @ (Zk - self.mean) ** 2)
@@ -497,7 +504,11 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
                 "neighbour (fewer or other breaks)."
             )
         kept = cls._kept_columns(data)
+        rate_names = [f"rate_{k}" for k in range(cuts.size + 1)]
+        coefs = coefficient_names(p, feature_names, taken=rate_names)
         problem = _Problem(rate_table, data, cuts, kept)
+        if refusal_wanted():
+            cls._refuse_no_maximum(problem, [coefs[j] for j in kept])
         starts = [problem.start()]
         if init is not None:
             starts.append(cls._init_start(problem, init, kept, p))
@@ -508,10 +519,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         out.rate_table = rate_table
         out.aliased = np.setdiff1d(np.arange(p), kept)
         out.feature_names = feature_names
-        rate_names = [f"rate_{k}" for k in range(cuts.size + 1)]
-        out._names = rate_names + coefficient_names(
-            p, out.feature_names, taken=rate_names
-        )
+        out._names = rate_names + coefs
         log_rate, beta_kept = problem.to_natural(res.x)
         beta = np.full(p, np.nan)
         beta[kept] = beta_kept
@@ -525,6 +533,34 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         # saved by to_dict)
         out._data = data
         return out
+
+    @staticmethod
+    def _refuse_no_maximum(problem: _Problem, names: list[str]) -> None:
+        """Refuse units whose covariates separate those with an event from
+        the others (``regression/_no_maximum.py``).
+
+        The population's rate is known and does not move. A unit's
+        likelihood falls with its excess hazard in each interval it was
+        watched in, and rises with that at its event. So a direction that
+        leaves the excess hazard at every event still, and moves none that a
+        unit was watched at up, never lowers the likelihood: each unit and
+        interval is a row, exact where its event is. (An excess hazard may
+        have to run to 0 without one, where the population's rate explains
+        the events. The data alone do not tell, and the fit says so.)"""
+        i, j = np.nonzero(problem.D > 0)
+        event = (problem.event[i] > 0) & (problem.k[i] == j)
+        intervals = (j[:, None] == np.arange(1, problem.K)).astype(float)
+        refuse_separated(
+            rows_of(
+                np.ones(i.size),
+                np.where(event, 1.0, np.inf),
+                np.column_stack([intervals, problem.Z[i]]),
+                problem.n[i],
+            ),
+            True,
+            [""] * (problem.K - 1) + names,
+            NO_PENALTY,
+        )
 
     @staticmethod
     def _kept_columns(data: RelativeData) -> npt.NDArray:

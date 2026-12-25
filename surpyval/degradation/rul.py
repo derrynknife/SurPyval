@@ -21,10 +21,10 @@ from surpyval.serialisation import (
     Field,
     SerialisableMixin,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 @dataclass

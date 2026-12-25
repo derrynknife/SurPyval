@@ -26,7 +26,6 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.univariate.regression._summary import format_table
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.linalg import (
     scale_free_hessian,
     wald_bound_on_support,
@@ -44,6 +43,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The values of the restoration parameter at which each family is a
 #: perfect and a minimal repair process (#513): the Kijima ``q`` of the

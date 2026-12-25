@@ -45,7 +45,6 @@ from surpyval.serialisation import (
     SerialisableMixin,
 )
 from surpyval.univariate.parametric.fitters import verify_or_polish
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
@@ -64,6 +63,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .jelinski_moranda import _NO_BCA, _campaign, _from_data
 

@@ -146,7 +146,6 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import validate_fine_gray_inputs
 from surpyval.utils._value_method import value_method
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.dataframe import (
     cause_column,
@@ -165,6 +164,7 @@ from surpyval.utils.ipcw import (
 from surpyval.utils.linalg import safe_inv, standard_errors_of
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     combined_maximum,
     maximum_entry,
     restored_maximum,
@@ -184,6 +184,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     effective_sample_size,
     refuse_weighted,
@@ -1663,7 +1664,7 @@ def _runoff_of_cause(
             else derivatives[0]
         )
     suspect = (
-        maximum != "verified"
+        maximum not in PASSED_CHECKS
         or not converged
         or not np.all(np.abs(eta) <= FAR)
         or information_collapsed(info, info_at_start)

@@ -319,7 +319,14 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # logits) for nothing it knows, and fail at its first prediction with a
 # shape error rather than ask for an upgrade. Every other document keeps
 # the schema it had.
-SCHEMA_VERSION = 7
+#
+# Schema 8 is the layout of v0.36, which a v0.35 reader (schema 7)
+# refuses. It is needed by a Bayesian Cox fit with Efron's ties on data
+# with tied failures (its target's ``"efron_steps": true``): a v0.35
+# reader would ignore the entry and draw the baseline, and any new
+# likelihood, with Breslow's ties. Every other document keeps the schema
+# it had.
+SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
 # weighted.
@@ -363,6 +370,8 @@ _SCHEMA_ACCELERATED_JOINT = 5
 _SCHEMA_SPLINE_PATH = 6
 # A panel multi-state model with misclassified states (schema 7).
 _SCHEMA_HIDDEN_PANEL = 7
+# A Bayesian Cox fit with Efron's ties on tied failures (schema 8).
+_SCHEMA_EFRON_BAYES = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3
@@ -854,6 +863,10 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     """
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
+    if _SCHEMA_EFRON_BAYES in stamped_versions or any(
+        _is_efron_bayes(d) for d in dicts
+    ):
+        return _SCHEMA_EFRON_BAYES
     if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
         _is_hidden_panel(d) for d in dicts
     ):
@@ -898,6 +911,13 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
         )
         else _SCHEMA_WITHOUT_NON_FINITE
     )
+
+
+def _is_efron_bayes(d: dict) -> bool:
+    """Whether ``d`` is the target of a Bayesian Cox fit whose tied
+    failures have Efron's steps (``"efron_steps"``), which a v0.35 reader
+    would read with Breslow's ties: schema 8."""
+    return d.get("target") == "cox" and d.get("efron_steps") is True
 
 
 def _is_hidden_panel(d: dict) -> bool:
@@ -1701,9 +1721,10 @@ class Maximum(Entry):
     """The ``"maximum"`` a likelihood fit reached
     (:func:`~surpyval.utils.no_maximum.maximum_entry`): left out where it
     is ``"unknown"``, and read as ``default`` from a dictionary saved
-    before it was stored."""
+    before it was stored; with the most that the log-likelihood can be
+    below its maximum, ``"maximum_gap"``, where that is proven."""
 
-    keys = ("maximum",)
+    keys = ("maximum", "maximum_gap")
 
     def __init__(self, default: str = "unknown") -> None:
         self.default = default
@@ -1711,12 +1732,16 @@ class Maximum(Entry):
     def write(self, model: Any, out: dict) -> None:
         from surpyval.utils.no_maximum import maximum_entry
 
-        out.update(maximum_entry(model.maximum))
+        gap = getattr(model, "maximum_gap", None)
+        out.update(maximum_entry(model.maximum, gap))
 
     def read(self, model_dict: dict, values: dict[str, Any]) -> None:
-        from surpyval.utils.no_maximum import restored_maximum
+        from surpyval.utils.no_maximum import restored_gap, restored_maximum
 
         values["maximum"] = restored_maximum(model_dict, self.default)
+        gap = restored_gap(model_dict)
+        if gap is not None:
+            values["maximum_gap"] = gap
 
 
 class Weighted(Entry):

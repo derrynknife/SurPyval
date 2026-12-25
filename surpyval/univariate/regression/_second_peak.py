@@ -44,12 +44,11 @@ _HIGHER = 0.01
 def in_logs(fitter: Any, data: Any, *params: Any) -> Any:
     """The negative log-likelihood of a regression ``fitter`` at ``params``
     on ``data``, as ``regression_neg_ll`` but for the probability of a
-    window, or of a censoring interval, with two ends. That takes it as a
-    difference of two values of ``ff``, which is 0 to rounding far in the
-    upper tail, and a floor then stands for it: 1,580 too high on 16 lives
-    at a point that the searches here go to and the fits do not. Here it is
-    ``log sf(low) + log(1 - sf(high) / sf(low))``, exact at both ends of
-    the distribution as ``log_sf`` is."""
+    window, or of a censoring interval, with two ends. That takes it from
+    ``ff`` up to the median and from ``log_sf`` above it. Here it is
+    ``log sf(low) + log(1 - sf(high) / sf(low))`` everywhere: exact at both
+    ends of the distribution as ``log_sf`` is, and one formula all the way
+    along a search that goes far from the data."""
 
     def window(low: Any, high: Any, Z: Any) -> Any:
         # (an end that is missing stands in as another row's, so that

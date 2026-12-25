@@ -82,6 +82,23 @@ Z_i\}' w_i X_i' d\hat A`, the covariance of the two martingale terms
 (0 for :math:`X = 1`). With :math:`X = 1` this is the Tsiatis variance
 that ``CoxPH``'s curve bounds use; with no :math:`Z` it is Aalen's.
 
+**When there is no finite coefficient.** Where the additive covariates
+only divide the units into groups (none of them, a 0/1 column, the
+indicators of a factor), :math:`\tilde Z_i(t)` is the weighted mean of
+:math:`Z` over the units at risk in the group of :math:`i`, so
+:math:`U(\beta)` is the score of Cox's partial likelihood (Breslow ties)
+with a stratum for each group. That likelihood is concave: a finite root
+exists exactly when no combination :math:`b'Z` of the covariates is the
+highest of its group's risk set at every failure (and strictly so at
+one), as when nothing failed in one group of units. The fit refuses such
+data before the search, and names the covariates. With any other additive
+covariate :math:`\tilde Z_i` is a regression's fitted value, which can lie
+above every :math:`b'Z` at risk, and the equations can have a finite root
+all the same; there the fit searches, and warns if the coefficients run
+off. Where the additive part fits a covariate exactly at every event time,
+:math:`Z_i - \tilde Z_i = 0` and nothing determines the coefficient: that
+is refused too.
+
 **Predictions.** The cumulative hazard of a unit is :math:`H(t) =
 e^{\beta' Z} X' \hat A(t)`. Nothing keeps the additive part positive, so
 :math:`X'\hat A(t)` can fall; as ``AalenAdditive`` does, the prediction
@@ -107,6 +124,7 @@ from scipy.stats import norm
 from surpyval._bootstrap import (
     Resample,
     Resampling,
+    at_limit,
     bootstrap_draws,
     check_n_boot,
     check_refits,
@@ -124,10 +142,10 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -142,12 +160,15 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
     aliased_columns,
     aliased_rows,
     constant_columns,
+    describe_columns,
     warn_aliased,
     warn_not_estimated,
 )
@@ -170,6 +191,10 @@ from ..proportional_hazards._cox_bootstrap import (
     warn_unestimated,
 )
 from ..proportional_hazards._curve_variance import survival_bounds
+from ..proportional_hazards.cox_separation import (
+    describe_runoff,
+    proven_runoff,
+)
 from ..regression_data import (
     FrameDesign,
     NoLikelihoodMixin,
@@ -292,7 +317,8 @@ def _pieces(
     ``exp(-shift)`` for range: ``dA`` (the scaled increments), ``L =
     Z'WX (X'WX)^{-1}``, the score ``U``, its derivative ``I``, its
     predictable variation ``S``, and the increments ``dC``, ``dK`` and
-    ``dP`` of the variance of ``A`` (all as for the scaled ``A``)."""
+    ``dP`` of the variance of ``A`` (all as for the scaled ``A``); and
+    ``cond``, the condition number of ``X'WX`` at each time."""
     q, p = X.shape[1], Z.shape[1]
     r = q + p
     eta = Z @ beta if p else np.zeros(x.size)
@@ -311,6 +337,8 @@ def _pieces(
     np.add.at(E_XX, bucket, n[ev][:, None, None] * VV[ev][:, :q, :q])
 
     Ainv = np.linalg.inv(S_VV[:, :q, :q])
+    cond = np.abs(S_VV[:, :q, :q]).sum(axis=1).max(axis=1)
+    cond = cond * np.abs(Ainv).sum(axis=1).max(axis=1)
     dA = np.einsum("kab,kb->ka", Ainv, E_V[:, :q])
     L = np.einsum("kpa,kab->kpb", S_VV[:, q:, :q], Ainv)
     dU = E_V[:, q:] - np.einsum("kpa,ka->kp", L, E_V[:, :q])
@@ -341,6 +369,7 @@ def _pieces(
         "dC": dC,
         "dK": dK,
         "dP": dP,
+        "cond": cond,
     }
 
 
@@ -375,12 +404,23 @@ def _solve(
     max_iter: int,
 ) -> tuple[npt.NDArray, dict, int, bool]:
     """Newton's method on ``U(beta) = 0`` from 0, halving a step that
-    does not reduce ``|U|``. Returns ``(beta, pieces, iterations,
-    converged)``."""
+    does not reduce ``|U|``, or that takes the coefficients so far that
+    the weights ``e^{beta'Z}`` leave ``X'WX`` singular in floating point;
+    where no step is left, it stops there. Returns ``(beta, pieces,
+    iterations, converged)``."""
     beta = np.zeros(Z.shape[1])
     pieces = _pieces(x, c, n, tl, X, Z, beta, times)
     if Z.shape[1] == 0:
         return beta, pieces, 0, True
+    at_start = pieces["cond"]
+
+    def lost(cond: npt.NDArray) -> bool:
+        """Whether the weights have left fewer than 4 digits of the
+        inverse of X'WX at some time, and cost it at least 6: the score
+        there is rounding."""
+        few = ~(cond * np.finfo(float).eps <= 1e-4)
+        return bool(np.any(few & ~(cond <= 1e6 * at_start)))
+
     for it in range(1, max_iter + 1):
         U, I_ = pieces["U"], pieces["I"]
         try:
@@ -391,13 +431,20 @@ def _solve(
         t = 1.0
         while True:
             trial = beta + t * step
-            new = _pieces(x, c, n, tl, X, Z, trial, times)
-            if (
-                np.all(np.isfinite(new["U"]))
-                and np.linalg.norm(new["U"]) <= size
-            ) or t < 1e-8:
+            try:
+                new = _pieces(x, c, n, tl, X, Z, trial, times)
+                sound = not lost(new["cond"])
+            except np.linalg.LinAlgError:
+                sound = False
+            nearer = sound and bool(np.linalg.norm(new["U"]) <= size)
+            if nearer or t < 1e-8:
                 break
             t *= 0.5
+        full = np.max(np.abs(step)) / (1.0 + np.max(np.abs(beta)))
+        if not sound or (not nearer and full > 1e-6):
+            # No step is left, and this is no root (at one, rounding alone
+            # keeps |U| from falling, and the whole step is tiny)
+            return beta, pieces, it, False
         moved = np.max(np.abs(t * step))
         beta, pieces = trial, new
         if moved < tol * (1.0 + np.max(np.abs(beta))):
@@ -452,6 +499,198 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     Zc = Z - (n @ Z) / float(n.sum())
     gram = (n[:, None] * Zc).T @ Zc
     return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+
+
+#: A search has run off where the log hazard ratio between two units is
+#: past ``FAR`` and the information left, along some combination of the
+#: coefficients, is below ``_RUNOFF_INFO`` of what one failure can give (a
+#: covariate's variance). As a coefficient runs off the information falls
+#: like ``e^{-beta'Z}``, and rounding can stop the search from log hazard
+#: ratios of about 17 on, at a point it would report as a root; at a
+#: root some failure weighs against the others, which takes information.
+FAR = 10.0
+_RUNOFF_INFO = 1e-4
+
+#: What to do about a covariate with no finite coefficient.
+_RUNOFF_ADVICE = (
+    "This happens when nothing failed in one group of units: merge the "
+    "group with another, remove the column(s), or give the column(s) in "
+    "additive=, where the effect of such a group is finite. With no "
+    "additive covariates, CoxPH.fit(..., firth=True) keeps the "
+    "coefficients finite."
+)
+
+
+def _units(
+    Z: npt.NDArray, c: npt.NDArray, n: npt.NDArray, x: npt.NDArray, last: float
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The centre of each column of ``Z``, and the square root of the
+    information it would have with every unit at risk at every event used
+    (those up to ``last``): what its information is judged against."""
+    centre = (n @ Z) / float(n.sum())
+    spread = (n @ (Z - centre) ** 2) / float(n.sum())
+    events = float(n[(c == 0) & (x <= last)].sum())
+    return centre, np.sqrt(spread * events)
+
+
+def _groups(X: npt.NDArray) -> npt.NDArray | None:
+    """The group of each row, where the additive covariates only divide
+    the units into groups (as many distinct rows of the design ``X`` as
+    it has columns, each group then with an additive hazard of its own),
+    else ``None``."""
+    rows, which = np.unique(X, axis=0, return_inverse=True)
+    return which.ravel() if rows.shape[0] == X.shape[1] else None
+
+
+def _collapsed(
+    info: npt.NDArray, unit: npt.NDArray, floor: float
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The columns along which the derivative ``info`` of the score has
+    fallen below ``floor`` of the information in the covariates' own
+    units (``unit``, :func:`_units`), and the inverse of ``info`` over the
+    other directions (the coefficients held along the collapsed ones)."""
+    scale = np.outer(unit, unit)
+    left, size, right = np.linalg.svd(info / scale)
+    low = ~(size > floor)
+    off = np.flatnonzero(np.any(np.abs(left[:, low]) > 1e-3, axis=1))
+    inverse = (right[~low].T / size[~low]) @ left[:, ~low].T / scale
+    return off, inverse
+
+
+def _undetermined(
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    X: npt.NDArray,
+    Z: npt.NDArray,
+    times: npt.NDArray,
+    groups: npt.NDArray | None,
+) -> npt.NDArray:
+    """The multiplicative covariates whose coefficient nothing in the
+    data determines: at every failure the additive part fits the
+    covariate exactly, so its score is 0 whatever the coefficients. The
+    derivative of the score is then singular at every ``beta``: it is
+    looked at at 0 and, where it is singular there, at two more, with the
+    additive covariates standardised (or, for ``groups``, as the groups'
+    indicators), which changes the rounding and nothing else."""
+    centre, unit = _units(Z, c, n, x, times[-1])
+    if groups is not None:
+        Xs = np.eye(X.shape[1])[groups]
+    else:
+        shift, scale = X[:, 1:].mean(axis=0), X[:, 1:].std(axis=0)
+        Xs = np.column_stack([X[:, 0], (X[:, 1:] - shift) / scale])
+    p = Z.shape[1]
+    reach = np.max(np.abs(Z - centre), axis=0)
+    flat = np.zeros((p, 0))
+    for step in (0.0, 0.5, -0.7):
+        beta = step / reach / np.arange(1, p + 1)
+        info = _pieces(x, c, n, tl, Xs, Z - centre, beta, times)["I"]
+        left, size, _ = np.linalg.svd(info / np.outer(unit, unit))
+        low = size <= _rounding(x.size)
+        if not np.any(low):
+            return np.zeros(0, dtype=int)
+        flat = left[:, low] if step == 0.0 else flat
+    # One column for each flat combination: the last it holds, as aliasing
+    # takes the later of two collinear columns
+    off = []
+    for j in reversed(range(p)):
+        k = int(np.argmax(np.abs(flat[j]))) if flat.shape[1] else 0
+        if flat.shape[1] and abs(flat[j, k]) > 1e-6:
+            off.append(j)
+            rest = np.delete(flat, k, axis=1)
+            flat = rest - np.outer(flat[:, k], rest[j] / flat[j, k])
+    return np.array(sorted(off), dtype=int)
+
+
+def _rounding(rows: int) -> float:
+    """The relative size below which an information summed over ``rows``
+    is rounding."""
+    return max(1e-12, rows * float(np.finfo(float).eps))
+
+
+def _raise_undetermined(columns: npt.NDArray, additive: bool) -> None:
+    raise ValueError(
+        "CoxAalen cannot determine the coefficient of covariate column(s) "
+        f"{describe_columns(columns)} of Z: "
+        + (
+            "the additive covariates already account for it at every "
+            "failure, among the units then at risk"
+            if additive
+            else "it does not vary among the units at risk at any failure"
+        )
+        + ", beyond a combination of the other columns, so the "
+        "information matrix is singular. Remove the column(s)"
+        + (", or make fewer covariates additive." if additive else ".")
+    )
+
+
+def _refuse_runoff(
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    Z: npt.NDArray,
+    last: float,
+    groups: npt.NDArray,
+    columns: npt.NDArray,
+) -> None:
+    """Refuse data on which no finite coefficients solve the estimating
+    equations, naming the covariates: where the additive covariates only
+    divide the units into ``groups``, the separation of a Cox fit
+    stratified by them (see the module docstring for the proof), over the
+    event times used (those up to ``last``)."""
+    used = np.where((c == 0) & (x <= last), 0, 1)
+    found = proven_runoff(x, Z, used, n, tl, groups)
+    if found is None:
+        return
+    direction, alone = found
+    off = columns[np.flatnonzero(direction)]
+    among = "the units at risk"
+    if np.any(groups != groups[0]):
+        among += " with the same additive covariates"
+    raise NoFiniteMaximumError(
+        "CoxAalen has no finite coefficient for covariate column(s) "
+        f"{describe_columns(off)} of Z: "
+        f"{describe_runoff(direction, alone, columns, among)}, so the "
+        "coefficient(s) would run off to infinity. " + _RUNOFF_ADVICE
+    )
+
+
+def _at(beta: npt.NDArray) -> str:
+    return ", ".join(f"{b:.4g}" for b in beta)
+
+
+def _warn_runoff(
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    Z: npt.NDArray,
+    last: float,
+    beta: npt.NDArray,
+    off: npt.NDArray,
+    steps: int,
+    columns: npt.NDArray,
+) -> None:
+    """Say that the search ran off along the columns ``off``, and why
+    where the data show it."""
+    used = np.where((c == 0) & (x <= last), 0, 1)
+    found = proven_runoff(x, Z, used, n, tl)
+    why = ""
+    if found is not None:
+        why = " ({})".format(
+            describe_runoff(*found, columns, "the units at risk")
+        )
+    warnings.warn(
+        "CoxAalen found no finite coefficient for covariate column(s) "
+        f"{describe_columns(columns[off])} of Z{why}: Newton's method ran "
+        f"off, to {_at(beta[off])} after {steps} steps, and more steps would "
+        "not settle it. The value reported is where it stopped and means "
+        "nothing; its standard error is nan. " + _RUNOFF_ADVICE,
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 @names_its_missing_bounds
@@ -542,6 +781,10 @@ class CoxAalenModel(
     stopped_at: float = float("nan")
     #: The fit's ``tol`` and ``max_iter``, which the bootstrap's refits use.
     _fit_options: tuple = (1e-10, 100)
+    #: The positions among the multiplicative coefficients of those the
+    #: search ran off in (warned of at the fit), which the bootstrap takes
+    #: at their limit.
+    _ran_off: npt.NDArray = np.zeros(0, dtype=int)
 
     _NO_LIKELIHOOD_WHY = (
         "the Cox-Aalen model is fitted by estimating equations (the score "
@@ -1205,6 +1448,7 @@ class CoxAalenModel(
                 additive,
                 tol,
                 max_iter,
+                refuse=False,
             )
 
         return Resampling(n, refit)
@@ -1217,7 +1461,8 @@ class CoxAalenModel(
         n_boot = check_n_boot(200 if n_boot is None else n_boot)
         fits = bootstrap_draws(
             self._resampling(),
-            lambda fit: fit.beta,
+            # (a coefficient that ran off enters at its limit, #1683)
+            lambda fit: at_limit(fit.beta, fit._ran_off),
             n_boot,
             random_state,
         )
@@ -1401,6 +1646,9 @@ class CoxAalen_(FitterRepr):
             constant column, or one that is a linear combination of the
             others, is aliased: its coefficient (or column of ``A``) is
             ``nan``, predictions take it as 0, and one warning names it.
+            A multiplicative column whose coefficient the data do not
+            determine (the additive part accounts for it among the units
+            at risk at every event) is refused by name.
         c : array like, optional
             Censoring flags: 0 observed (an event), 1 right censored.
             Defaults to all observed.
@@ -1426,6 +1674,19 @@ class CoxAalen_(FitterRepr):
         CoxAalenModel
             The fitted model; a warning is raised if Newton's method did
             not converge.
+
+        Raises
+        ------
+        ValueError
+            If no finite coefficients exist, naming the covariates: with
+            no additive covariates, or ones that only divide the units
+            into groups (a 0/1 column, a factor's indicators), every
+            failure has the highest (or lowest) value of a multiplicative
+            covariate among the units at risk in its group, as when
+            nothing failed in one group of units. With other additive
+            covariates that does not prove it, so the fit searches, and
+            warns if a coefficient runs off (its standard error is then
+            ``nan``).
 
         Examples
         --------
@@ -1472,7 +1733,12 @@ class CoxAalen_(FitterRepr):
         additive: list,
         tol: float,
         max_iter: int,
+        refuse: bool = True,
     ) -> CoxAalenModel:
+        """:meth:`fit`, with the additive columns by position. A bootstrap's
+        refit does not ``refuse`` data with no finite coefficient: it is a
+        draw of the estimator, whose curves tend to a limit as the
+        coefficient runs off (:mod:`surpyval._bootstrap`)."""
         x_a, c_a, n_a, tl_a, Z_a = _validate(x, Z, c, n, tl)
         width = Z_a.shape[1]
         add = np.asarray(additive, dtype=int)
@@ -1506,14 +1772,55 @@ class CoxAalen_(FitterRepr):
             "Make fewer covariates additive, or end the analysis at that "
             "time.",
         )
+        last = float(times[-1])
+        if mult_k.size:
+            groups = _groups(X)
+            rows = x_a, c_a, n_a, tl_a
+            none = _undetermined(*rows, X, Zm, times, groups)
+            if none.size:
+                _raise_undetermined(mult_k[none], X.shape[1] > 1)
+            if refuse and groups is not None:
+                _refuse_runoff(*rows, Zm, last, groups, mult_k)
         beta_k, pieces, n_iter, converged = _solve(
             x_a, c_a, n_a, tl_a, X, Zm, times, tol, max_iter
         )
-        if not converged:
+        off = np.zeros(0, dtype=int)
+        I_inv = np.zeros((0, 0))
+        if mult_k.size:
+            _, unit = _units(Zm, c_a, n_a, x_a, last)
+            # Run off: a hazard ratio beyond FAR between two units, and
+            # less information left than _RUNOFF_INFO of one failure's
+            far = np.ptp(Zm @ beta_k) > FAR
+            floor = _rounding(x_a.size)
+            if far:
+                failures = n_a[(c_a == 0) & (x_a <= last)].sum()
+                floor = max(floor, _RUNOFF_INFO / float(failures))
+            off, I_inv = _collapsed(pieces["I"], unit, floor)
+            if off.size and not far:
+                raise ValueError(
+                    "CoxAalen's information matrix is singular where its "
+                    f"search ended ({_at(beta_k[off])}), so the data do not "
+                    "settle the coefficient(s) of covariate column(s) "
+                    f"{describe_columns(mult_k[off])} of Z. Remove the "
+                    "column(s), or make fewer covariates additive."
+                )
+        if off.size:
+            converged = False
+            _warn_runoff(*rows, Zm, last, beta_k, off, n_iter, mult_k)
+        elif not converged:
+            stuck = n_iter < max_iter
             warnings.warn(
-                f"CoxAalen's Newton's method did not converge in {max_iter} "
-                "steps; returning the last estimate. Raise max_iter, or "
-                "make fewer covariates additive."
+                "CoxAalen's Newton's method "
+                + (
+                    f"stopped after {n_iter} steps, where no step brings "
+                    "the score nearer 0"
+                    if stuck
+                    else f"did not converge in {max_iter} steps"
+                )
+                + "; returning the last estimate. "
+                + ("" if stuck else "Raise max_iter, or ")
+                + ("M" if stuck else "m")
+                + "ake fewer covariates additive."
             )
         q, p = X.shape[1], Zm.shape[1]
         scale = np.exp(-pieces["shift"])
@@ -1522,7 +1829,8 @@ class CoxAalen_(FitterRepr):
         K = np.cumsum(pieces["dK"], axis=0) * scale
         P = np.cumsum(pieces["dP"], axis=0) * scale
         if p:
-            I_inv = np.linalg.inv(pieces["I"])
+            if not off.size:
+                I_inv = np.linalg.inv(pieces["I"])
             V = I_inv @ pieces["S"] @ I_inv.T
             B = _robust_middle(
                 x_a, c_a, n_a, tl_a, X, Zm, beta_k, times, pieces
@@ -1540,6 +1848,8 @@ class CoxAalen_(FitterRepr):
             V = V_rob = np.zeros((0, 0))
             A_cov, AB = C, np.zeros((times.size, q, 0))
         A_cov = 0.5 * (A_cov + np.swapaxes(A_cov, 1, 2))
+        for cov in (V, V_rob):
+            cov[off, :] = cov[:, off] = np.nan
 
         # Back to every column, nan at the aliased ones.
         add_pos = np.r_[0, 1 + np.searchsorted(add, add_k)].astype(int)
@@ -1565,6 +1875,7 @@ class CoxAalen_(FitterRepr):
         model._aliased = aliased
         model.n_iter = n_iter
         model.converged = converged
+        model._ran_off = mult_pos[off]
         model._fit_data = (x_a, c_a, n_a, tl_a, Z_a)
         model._fit_options = (tol, max_iter)
         model.stopped_at = stopped_at

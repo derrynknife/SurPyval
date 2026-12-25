@@ -24,7 +24,6 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
-from surpyval.utils.bound_refusals import names_its_missing_bounds
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -34,6 +33,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
