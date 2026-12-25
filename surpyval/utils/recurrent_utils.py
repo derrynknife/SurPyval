@@ -358,17 +358,10 @@ def validate_ari_baseline(baseline: object) -> None:
     unit that has reached 0 to stay there, as it does under a baseline that
     only rises, only falls, or rises and then falls; one that rises again
     would wake it, and gave wrong counts. (A change point on a constant
-    rate is one step, up or down.)
+    rate is one step, up or down.) The baseline says which it is, as
+    ``can_rise_again``.
     """
-    from surpyval.recurrent.parametric.clocks import (
-        ChangePoint,
-        _ClockFitter,
-    )
-    from surpyval.recurrent.parametric.hpp import HPP
-
-    if not isinstance(baseline, _ClockFitter):
-        return
-    if isinstance(baseline, ChangePoint) and baseline.base is HPP:
+    if not getattr(baseline, "can_rise_again", False):
         return
     base = getattr(baseline, "base", None)
     name = getattr(base, "name", "its model")
