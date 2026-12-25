@@ -251,27 +251,31 @@ class Touch(base.Touch):
         v=Fraction(1)
         for y,m in x: v*=y**m
         return v>=1
+    def enough(o,a,m): return True
     def refs(o,N,S,a,m,less):
         """[(a loss, which products of gains it can be held against, the most of a term)]. Below, an end's term e is at most e^-(a d -+ s) (the
         double-exponential one: at most its value at a, falling faster still), and the loss at least a fraction of e^-(a D -+ s) that rises with a. So
         their ratio is at most its value at a if the gains' distances add up to D or more."""
         F=o.F; sgn=lambda k:-1 if k[0]=="L" else 1; double=lambda k:k[0]=="R" and not F.sym; out=[]; hi=lambda k:top(*[o.e(k,s,a) for s in S]); lo=lambda k:low(*[o.e(k,s,a) for s in S])
         most=lambda j:hi(j) if double(j) else top(*[exp(-sgn(j)*s-a*o.dist(j[1])) for s in S])
-        def plain(D,k):
+        def plain(D):
             def ok(ks):
                 if o.gap([(o.c,j[1]) for j in ks if not double(j)],D): return True
-                return bool(k) and any(double(j) and o.dist(j[1])*exp(low(S[0])+a*o.dist(j[1]))>=sum((o.dist(y) for _,y in D),zero) for j in ks)
+                return any(double(j) and o.dist(j[1])*exp(low(S[0])+a*o.dist(j[1]))>=sum((abs(o.s.t[x]-o.s.t[y]) for x,y in D),zero) for j in ks)
             return ok
+        doubly=lambda i:lambda ks:any(double(j) and o.farther(j[1],i) for j in ks)               # e^-(e^z): the farther end falls faster
         for k,v in N.items():
             if not v>0: continue
-            if double(k): out.append((v*lo(k),lambda ks,k=k:any(double(j) and o.farther(j[1],k[1]) for j in ks),most))   # e^-(e^z): the farther end falls faster
-            else: out.append((v*lo(k),plain([(o.c,k[1])],k),most))
+            if double(k): out.append((v*lo(k),doubly(k[1]),most))
+            else: out.append((v*lo(k),plain([(o.c,k[1])]),most))
         for ks,g in less:
-            if not any(double(k) for k in ks): out.append((g*lo(ks[0])*lo(ks[1]),plain([(o.c,k[1]) for k in ks],None),most))
+            if not any(double(k) for k in ks): out.append((g*lo(ks[0])*lo(ks[1]),plain([(o.c,k[1]) for k in ks]),most))
         for side,l,q,r,n in o.beyond:
-            if side=="R" and not F.sym or not o.dist(l)*a-m>=0: continue
+            if side=="R" and not F.sym:                                   # e^-(w(q) - w(l)) less the window's end: falls no faster than e^-w(q)
+                x=lambda i,s:exp(s+a*o.dist(i)); v=low(*[exp(x(l,s)-x(q,s)) for s in S])*(1-(top(*[exp(x(q,s)-x(r,s)) for s in S]) if 0<=r<o.s.M else 0)); out.append((n*v,doubly(q),most)); continue
+            if not o.dist(l)*a-m>=0: continue
             f=(lambda i,s:F.G(s-a*o.dist(i))) if side=="L" else (lambda i,s:F.S(s+a*o.dist(i))); rho=top(*[f(r,s)/f(q,s) for s in S]) if 0<=r<o.s.M else zero
-            out.append((n*exp(-a*(o.dist(q)-o.dist(l)))*(1-rho),plain([(l,q)],None),most))     # G(q)/G(l) >= e^-(a (q-l)): (1-e^-w)/w and 1/(1+e^z) fall
+            out.append((n*exp(-a*(o.dist(q)-o.dist(l)))*(1-rho),plain([(l,q)]),most))     # G(q)/G(l) >= e^-(a (q-l)): (1-e^-w)/w and 1/(1+e^z) fall
         return out
     def reach(o,a):
         w=arb(1)/64; m=arb(round(o.mid*64))/64; out=[]
@@ -332,7 +336,8 @@ class Flat:
         """0 < a <= a0 and every b (up to `upto`, if given): under the flat law all over?"""
         F=f.s.law; A=arb(a0); t=f.s.t; hi=arb(Zc) if upto is None else arb(upto)+A; w=(hi+Zc)/m; share=arb(f.u)/(f.u+f.v) if f.u+f.v else None
         T=lambda b:(f.u*F.G(b).log() if f.u else 0)+(f.v*F.S(b).log() if f.v else 0); B=shares(f.u,f.v); cells=[(None,arb(-Zc))]+[(-Zc+i*w,-Zc+(i+1)*w) for i in range(m)]+([(hi,None)] if upto is None else [])
-        for b1,b2 in cells:
+        while cells:
+            b1,b2=cells.pop()
             z2=None if b2 is None else b2+A; r1=one if b1 is None else F.rho(b1); r2=-one if z2 is None else F.rho(z2)
             if F.sym: kh=half if b1 is not None and z2 is not None and not (b1>0 or z2<0) else F.kap(b1) if z2 is None or b1 is not None and b1>0 else F.kap(z2); kl=zero if b1 is None or z2 is None else low(F.kap(b1),F.kap(z2))
             else: kh=F.kap(z2); kl=zero if b1 is None else F.kap(b1)
@@ -341,13 +346,17 @@ class Flat:
                 wr,ww=(zero if e else t[q]-t[p]),t[r]-t[l]; Mw=(sq(t[l])+t[l]*t[r]+sq(t[r]))/3; Mr=(sq(t[p])+t[p]*t[q]+sq(t[q]))/3; S2=S2+n*(sq(mx)*spread(wr,d,kh*sq(A))[1]-sq(mn)*spread(ww,d,kh*sq(A))[0]+kh*exp(d*ww)*Mw-kl*exp(-d*wr)*Mr)/2
             G1,S_2=(zero if b1 is None else F.G(b1)),(zero if b2 is None else F.S(b2)); two=f.u+f.v
             if F.sym: S1=(top(f.k1*G1,f.k1*(one if b2 is None else F.G(b2))) if not isinstance(f.k1,int) else zero)+(top(-f.k2*S_2,-f.k2*(one if b1 is None else F.S(b1))) if not isinstance(f.k2,int) else zero)
-            else: w1,w2=(zero if b1 is None else exp(b1)),exp(b2); k=f.k1+f.dn/2 if f.has_dn else f.k1; S1=(top(k*w1,k*w2) if not isinstance(k,int) else zero)-f.k2
+            else:                                                            # 1 - w/(e^w-1) rises, and is at most w/2
+                w1,w2=(zero if b1 is None else exp(b1)),exp(b2); at_=lambda k:top(k*w1,k*w2) if not isinstance(k,int) else zero; S1=at_(f.k1)-f.k2
+                if f.has_dn: S1=(S1+f.dn*(1-w2/w2.expm1())).min(at_(f.k1+f.dn/2)-f.k2)
             if two:
                 if b1 is None: hG1=one; hS1=zero
                 else: hG1,hS1=F.hG(b1),F.hS(b1)
                 S1=S1+f.qq*hG1-f.pp*hS1
             room=zero if share is None else B-T(b2) if b2 is not None and F.G(b2)<share else B-T(b1) if b1 is not None and F.G(b1)>share else zero
-            if not (S1<=0 and S2<0 or S1<0 and S1+A*S2<0 or A*top(S1,zero)+sq(A)*top(S2,zero)<room): return False
+            if not (S1<=0 and S2<0 or S1<0 and S1+A*S2<0 or A*top(S1,zero)+sq(A)*top(S2,zero)<room):
+                if b1 is None or b2 is None or not b2-b1>w/40: return False
+                x=((b1+b2)/2).mid(); cells+=[(b1,x),(x,b2)]
         return True
     def corner(f,h0,Z):
         """The smallest-value law, b >= Z, 0 < h <= h0, a <= h e^-Z."""
@@ -442,7 +451,7 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,at=None):
             if A>1e6: raise Open("steep")
         while A>8 and ends(A/2) and steep(s,A/2,thr,True,skip): A/=2
         info["A"]=A; count=dict(P=0,S=0,T1=0,T2=0); info["count"]=count; flat=0.
-        if strict and law=="flat": flat=next((v for v,m in((.25,96),(.125,128),(.0625,128),(.03125,192),(.015625,256),(.0078125,256),(.00390625,256)) if f.column(v,None if F.sym else ZU,m)),0.); info["flat"]=flat
+        if strict and law=="flat": flat=next((v for v,m in((.25,96),(.125,128),(.0625,128),(.03125,192),(.015625,256),(.0078125,256),(.00390625,256),(.0009765625,256)) if f.column(v,None if F.sym else ZU,m)),0.); info["flat"]=flat
         def sweep(ch,todo,test):
             while todo:
                 b=todo.pop(); count[ch]+=1
@@ -506,7 +515,7 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,at=None):
         if not strict:                                                   # every limit law is under the best member
             for D,kind in((s,"falls"),(m,"rises")):
                 u=law_top(D,rates.get(kind))
-                if u is not None and not u<best and not reached: raise Open("a law as high as the best member")
+                if u is not None and not u<best: raise Open("a law as high as the best member")
             if any(not v<best for k,v in laws if not (reached and k=="one age")): raise Open("a law as high as the best member")
     except Open as e: info["t"]=time.perf_counter()-t0; return "open: "+str(e),None,info
     info["t"]=time.perf_counter()-t0; return ("none" if strict else "highest"),(B if strict else best)+off,info

@@ -102,7 +102,7 @@ found failed add up to (`n` times the distance from the window's end to the rang
 
     slope at a = 0:  S1 = -rho c1 - up hS(b) - dn hG(b)
       logistic:        G (c1 - up) - S (c1 + dn)
-      smallest-value:  w (c1 - up) - (c1 + dn) + dn (1 - w/(e^w - 1)),  the last part at most dn w/2.
+      smallest-value:  w (c1 - up) - (c1 + dn) + dn (1 - w/(e^w - 1)),  the last part rising with w, and at most dn w/2.
 
 `hG` is taken at `b`, not at `a y + b`: `a^2 dn max(-(log G)'')` more, which is at most
 `kappa/2` and `1/2` in both laws. Whether `c1 - up` and `c1 + dn` are 0 is told exactly (for ages in logs: a product of
@@ -178,7 +178,9 @@ law's `S(s + a d) = e^(-e^(s + a d))` falls doubly exponentially: as a gain it i
 
 The second order, and windows that agree on one side, are as in `normal.md`.
 
-A row whose window does not hold `c` loses `G(q)/G(l) >= e^(-a (q-l))` (`(1 - e^-w)/w` falls).
+A row whose window does not hold `c` loses `G(q)/G(l) >= e^(-a (q-l))` (`(1 - e^-w)/w` falls). For the smallest-value law
+and a window above `c` it is `S(q)/S(l) = e^-(w(q) - w(l))`, less the window's end, which as a loss counts against
+doubly-exponential gains from ends no nearer than `q`: `w(q) - w(l)` grows no faster with `a` than theirs.
 
 ## 9. What is shown, and what is not
 

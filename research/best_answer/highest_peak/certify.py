@@ -274,8 +274,8 @@ class Touch:
     def under_(o,a,s1,s2,terms,square,more,both):
         """L < B for every a' >= a and s in [s1, s2]? Losses against gains, each a product of terms, compared at a where their ratio is at most its
         value at a for every a' >= a (refs)."""
-        F=o.F; S=(s1,s2); share=arb(o.u)/(o.u+o.v); m=top(abs(s1),abs(s2)); W=low(F.G(s1),F.S(s2))
-        if not a*o.d-m>=1 or not (F.G(m-a*o.d)+F.S(a*o.d-m))/W<=half: return False
+        F=o.F; S=(s1,s2); share=arb(o.u)/(o.u+o.v); m=top(abs(s1),abs(s2)); lacks=[sum((o.e(k,s2 if k[0]=="L" else s1,a) for k in f),zero) for f,n in o.open]; lacks=top(*lacks) if lacks else zero
+        if not o.enough(a,m) or not lacks<=half: return False                                     # (what a touching window lacks of 1: less for a larger a)
         at=o.most(s1,s2) if both else o.B; box=around(s1,s2); w={"1":one,"G":1/F.G(box),"S":1/F.S(box)}; N={}
         w={k:(low(v),top(v)) for k,v in w.items()}
         for k,v in terms.items():                                      # losses less gains; a window that touches gains `more` times its own
@@ -284,7 +284,7 @@ class Touch:
             if any(tot.values()): N[k]=sum((n*w[i][0 if n>0 else 1]*(more if own else 1) for (i,own),n in tot.items() if n),zero)
         hi=lambda k:top(*[o.e(k,s,a) for s in S]); gains=[((k,),-v) for k,v in N.items() if not v>=0]
         # -log(1-x) <= x + x^2/(2(1-x)) for a touching window; for the others (1-x')/(1-x) is at most what its first two orders say, x' >= x
-        gm_=1/(1-(F.G(m-a*o.d)+F.S(a*o.d-m))/W); two={}
+        gm_=1/(1-lacks); two={}
         for ks,n,i,own in square:
             c_=arb(n)/2; j=tuple(sorted(ks)); x=two.setdefault(j,[zero,zero]); x[0]=x[0]+c_*sq(w[i][1] if n>0 else w[i][0])*(sq(more)*gm_ if own else 1)
         extra={}
@@ -316,6 +316,7 @@ class Touch:
                 tot=tot+x
             if tot is not None and tot<v: return True
         return False
+    def enough(o,a,m): return a*o.d-m>=1                                                    # (the hazard's bounds in refs are for z >= 0)
     def refs(o,N,S,a,m,less):
         """[(a loss, which products of gains it can be held against, the most of a term)]: the ratio falls with a if the gains' hazards times their
         distances add up to more; z < hazard < z + 0.8 at z >= 0 makes that a condition linear in a, and farther ends on either side meet it."""
