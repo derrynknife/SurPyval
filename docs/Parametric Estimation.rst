@@ -1324,7 +1324,11 @@ as for ten.
      - Any that they take
    * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
      - Any that they take
-   * - ``HPP``, a constant rate of recurrent events
+   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and
+       ``ProportionalIntensityNHPP`` with one of them as its baseline
+     - Failures at known ages, with or without late entry; covariates may
+       change with time
+   * - ``HPP``, ``ProportionalIntensityHPP``
      - Any but right truncated
 
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value

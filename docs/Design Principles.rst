@@ -308,20 +308,23 @@ Estimation
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave: for most of
     the two-parameter families, for seven parametric regressions, for
-    ``CoxPH`` and for ``BinomialRegression`` and
-    ``DiscreteTimeRegression``, on the data listed under "Proof of the maximum" in
+    ``CoxPH``, for ``BinomialRegression`` and ``DiscreteTimeRegression``
+    and for the ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
+    intensities, on the data listed under "Proof of the maximum" in
     :doc:`Parametric Estimation`. The most the fit can be short by is kept
     as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
-    formula's answer). There a fit without a proof is ``"unverified"``
-    whatever its gradient, and one with a proof is never ``"no finite
-    maximum"``. *Checked* by
+    formula's answer). There a distribution, a life regression or a
+    ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
+    (the others are ``"not proven"``), and a fit with one is never ``"no
+    finite maximum"``. *Checked* by
     ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
     a maximum exists, on random small samples of the seven main families;
     no independent search above a ceiling; three answers enclosed in
     interval arithmetic; every listed likelihood concave in its
     coordinates), and for the regressions by
     ``univariate/regression/test_proven_maximum_regression.py`` and
-    ``univariate/test_proven_glm.py``; and
+    ``univariate/test_proven_glm.py``, and for the intensities by
+    ``utils/test_intensity_proof.py``; and
     ``conformance/test_maximum.py`` checks of every registered model that
     it says ``"verified"`` exactly where it has a ``maximum_gap``. Every
     other fit that passes the checks is ``"not proven"`` by default: a
