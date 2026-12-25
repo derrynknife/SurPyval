@@ -208,6 +208,8 @@ likelihood-ratio bound is the end of it.
        ``method="lr"`` where the model offers it.
    * - *No finite maximum* (when the model was fitted)
      - The fit ran off without settling: the data do not determine this model.
+       (Data proven to do so are refused with an error that begins the same
+       way, and there is no model.)
        ``model.maximum`` says so. Some of its bounds are refused.
      - Do not use a Wald or a bootstrap bound here. A likelihood-ratio bound,
        where it is offered, can still say which values the data rule out. Or
