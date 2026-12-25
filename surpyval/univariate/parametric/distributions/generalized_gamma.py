@@ -31,6 +31,7 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _temme
+from ._cut_off_laws import best_cut_off_law
 from ._quantile import broadcast_values
 from ._stable import log1mexp, on_support, positive_or_one, power_at_zero
 
@@ -422,9 +423,10 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
-        """Warn, and return ``True``, when an offset fit is a local maximum,
-        and the likelihood is higher as the offset runs to -inf
-        (``_offset_limit_family``).
+        """Warn, and return ``True``, when the fit is a local maximum, and
+        the likelihood is higher in a limit of the family: a law cut off at
+        one end, as Q runs off (``_cut_off_laws``), or with an offset, the
+        log-gamma law as it runs to -inf (``_offset_limit_family``).
 
         A maximum can also be next to a limit, and nearly level: this warns,
         and returns ``False``, where the standard error of Q is
@@ -438,7 +440,7 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         intervals of power laws the 40 whose standard error was below 10
         times Q had it right to 0.13%, and from 60 times it was up to 43%
         off. More digits would not help: there is no scale to give."""
-        if warn_if_below_log_gamma(self, surv_data, results):
+        if warn_if_below_a_limit(self, surv_data, results):
             return True
         cov = results.get("_covariance")
         if (
@@ -1072,30 +1074,92 @@ class _LogGamma_(GeneralizedGamma_):
 _LogGamma: _LogGamma_ = _LogGamma_("log-gamma")
 
 
-def warn_if_below_log_gamma(
+def warn_if_below_a_limit(
     dist: Any, surv_data: SurpyvalData, results: dict
 ) -> bool:
-    """Warn, and return ``True``, when the ``results`` of an offset fit of
-    ``dist`` (a GeneralizedGamma, or the GeneralizedF that contains it) are a
-    local maximum: the best log-gamma law of the times (``_LogGamma``), which
-    the family tends to as its offset runs to -inf, is more likely.
+    """Warn, and return ``True``, when the ``results`` of a fit of ``dist``
+    (a GeneralizedGamma, or the GeneralizedF that contains it) are a local
+    maximum: a law that the family tends to is more likely.
 
-    A search from the data's side can verify a maximum short of it: an
-    offset GeneralizedGamma of 38 lives was verified at an offset of 59.1,
-    0.0056 below the law of ``Q`` -0.85, and above the Normal."""
+    Without an offset, that is the best law cut off at one end
+    (``_cut_off_laws``), on the logs of the times: of 167 verified fits to
+    random samples of 5 to 40 units, 40 were below it, by up to 2.0. With
+    one, it is the best log-gamma law of the times (``_LogGamma``) or law cut
+    off at one end, on the times themselves: a search from the data's side
+    was verified at an offset of 59.1 on 38 lives, 0.0056 below the law of
+    ``Q`` -0.85, and above the Normal."""
     if estimates_only_active():
         # A bootstrap's refit does not use what the check changes
         return False
     neg_ll = results.get("_neg_ll")
     if (
-        (results.get("gamma") or 0.0) == 0.0
-        or neg_ll is None
+        neg_ll is None
         or not onp.isfinite(neg_ll)
         or results.get("hr", 1.0) != 1
         or results.get("f0", 0.0) != 0
         or results.get("lfp_p", 1.0) != 1
     ):
         return False
+    offset = (results.get("gamma") or 0.0) != 0.0
+
+    def above(value: float) -> bool:
+        return value > -neg_ll + 1e-9 * max(1.0, abs(neg_ll))
+
+    consequence = (
+        "The standard errors and the Wald bounds describe the likelihood "
+        "around the reported parameters only, and a likelihood-ratio bound "
+        "can leave out values that the limit allows"
+    )
+    law = best_cut_off_law(surv_data, logs=not offset)
+    limit = _log_gamma_fit(surv_data) if offset else None
+    if limit is not None and above(-float(limit._neg_ll)):
+        # (whatever its own search made of it: any member of it will do)
+        if law is None or -float(limit._neg_ll) >= law.log_likelihood:
+            mu, sigma, Q = (float(v) for v in limit.params)
+            warn_local_maximum(
+                f"the {dist.name} likelihood is higher in its limit as gamma "
+                "runs to -inf, the log-gamma distribution of the times "
+                f"themselves (mu = {mu:.6g}, sigma = {sigma:.4g}, Q = "
+                f"{Q:.4g}; log-likelihood {-limit._neg_ll:.7g} against "
+                f"{-neg_ll:.7g}), which no {dist.name} reaches",
+                consequence,
+                "the data do not support an offset, and that law fits them "
+                f"better: {_LogGamma.offset_advice}",
+            )
+            return True
+    if law is None or not above(law.log_likelihood):
+        return False
+    cut = float(onp.exp(law.cut)) if not offset else law.cut
+    way = "falls to -inf" if law.side > 0 else "runs to inf"
+    which = "from" if law.side > 0 else "up to"
+    if offset:
+        way = f"gamma runs to -inf and Q {way}"
+        form = "1 - F" if law.side > 0 else "F"
+        named = "an exponential law"
+        shape = f"{form} = exp(-{law.rate:.4g} * abs(x - c))"
+        advice = "fit surpyval.Exponential with offset=True"
+    else:
+        way = f"Q {way}, sigma * Q held"
+        named = "a Pareto law" if law.side > 0 else "a power law"
+        ratio = "1 - F = (c / x)" if law.side > 0 else "F = (x / c)"
+        shape = f"{ratio}**{law.rate:.4g}"
+        advice = "compare an offset fit (offset=True)"
+    if law.side < 0:
+        advice = "compare a family with an upper limit"
+    warn_local_maximum(
+        f"the {dist.name} likelihood is higher in its limit as {way}, "
+        f"{named} {which} c = {cut:.6g} ({shape}; log-likelihood "
+        f"{law.log_likelihood:.7g} against {-neg_ll:.7g}), which no "
+        f"{dist.name} reaches",
+        consequence,
+        f"the data look bounded {'below' if law.side > 0 else 'above'}: "
+        f"{advice}, or one with fewer parameters, such as surpyval.Weibull",
+    )
+    return True
+
+
+def _log_gamma_fit(surv_data: SurpyvalData) -> Any:
+    """The best log-gamma law of the times, or ``None``."""
     with (
         ignoring_warnings(),
         quiet_maximum_warnings(),
@@ -1104,21 +1168,5 @@ def warn_if_below_log_gamma(
         try:
             limit = _LogGamma._fit_from_surpyval_data(surv_data)
         except (ValueError, ArithmeticError):
-            return False
-    # (whatever its own search made of it: any member of it will do)
-    limit_neg_ll = float(limit._neg_ll)
-    if not limit_neg_ll < neg_ll - 1e-9 * max(1.0, abs(neg_ll)):
-        return False
-    mu, sigma, Q = (float(v) for v in limit.params)
-    warn_local_maximum(
-        f"the {dist.name} likelihood is higher in its limit as gamma runs to "
-        f"-inf, the log-gamma distribution of the times themselves (mu = "
-        f"{mu:.6g}, sigma = {sigma:.4g}, Q = {Q:.4g}; log-likelihood "
-        f"{-limit_neg_ll:.7g} against {-neg_ll:.7g}), which no {dist.name} "
-        "reaches",
-        "The standard errors and the Wald bounds describe the likelihood "
-        "around the reported parameters only",
-        f"the data do not support an offset, and that law fits them better: "
-        f"{_LogGamma.offset_advice}",
-    )
-    return True
+            return None
+    return limit if onp.isfinite(limit._neg_ll) else None
