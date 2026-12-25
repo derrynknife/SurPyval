@@ -29,6 +29,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from copy import copy
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as anp
@@ -162,6 +163,14 @@ def baseline_origin(dist: Any) -> Any:
     return _INTENSITY_ORIGINS.get(type(dist)) or origin_entry(
         PROPORTIONAL_HAZARD, dist
     )
+
+
+def _uncounted(dist: Any) -> Any:
+    """What ``validate_renewal_times`` reads of the life ``dist``, without
+    its number of parameters: the plain fits refuse data with fewer distinct
+    times between failures than that, some of which have a best fit. These
+    models refuse on a proof (``_no_maximum``)."""
+    return SimpleNamespace(name=dist.name, support=dist.support)
 
 
 def renewal_centring(dist: Any, center: np.ndarray) -> Centring | None:
@@ -1454,7 +1463,7 @@ class ProportionalRenewalFitter(
     def _check_times(self, data: Any, dist: Any) -> None:
         """Refuse times (from each item's entry) the baseline has no
         likelihood for."""
-        validate_renewal_times(data, dist, type(self).__name__, distinct=False)
+        validate_renewal_times(data, _uncounted(dist), type(self).__name__)
 
     def _warn_unidentified(self, dist: Any) -> None:
         """Warn of a baseline that does not identify the repair."""
@@ -2373,10 +2382,9 @@ class ProportionalIntensityG1Renewal(ProportionalRenewalFitter):
     def _check_times(self, data: Any, dist: Any) -> None:
         validate_renewal_times(
             data,
-            dist,
+            _uncounted(dist),
             type(self).__name__,
             every_gap_from_new=True,
-            distinct=False,
         )
 
     def _warn_unidentified(self, dist: Any) -> None:
