@@ -52,11 +52,14 @@ def sample_central(x: npt.NDArray, k: int) -> npt.NDArray:
 def model_central(dist: Any, params: Any, offset: bool, k: int) -> npt.NDArray:
     """The same of the model at ``params`` (the offset first with
     ``offset``, which moves only the mean), its variance by its own
-    formula."""
+    formula, and all of them so where it has one (``_central_moments``)."""
     gamma, own = (params[0], params[1:]) if offset else (0.0, params)
-    central = raw_to_central(dist.mom_moment_gen(*own, k=k))
-    if k > 1:
-        central[1] = dist._var(*own)
+    if hasattr(dist, "_central_moments"):
+        central = np.array(dist._central_moments(k, *own))
+    else:
+        central = raw_to_central(dist.mom_moment_gen(*own, k=k))
+        if k > 1:
+            central[1] = dist._var(*own)
     central[0] = central[0] + gamma
     return central
 
@@ -167,6 +170,16 @@ def _described_moments(central: npt.NDArray) -> list[float]:
     return out
 
 
+def _told_apart(a: float, b: float) -> tuple[str, str]:
+    """``a`` and ``b`` in four digits, or in as many more as it takes to
+    tell them apart: two means of 1e8 a unit apart need nine."""
+    for digits in range(4, 18):
+        shown = f"{a:.{digits}g}", f"{b:.{digits}g}"
+        if shown[0] != shown[1]:
+            break
+    return shown
+
+
 def _warn_unmatched(
     dist: Any,
     params: npt.NDArray,
@@ -177,7 +190,9 @@ def _warn_unmatched(
     """Say which moments of the fit are not those of the ``sample``
     (:func:`sample_central`), and by how much: ``params`` lead with the
     offset where there is one."""
-    fitted = model_central(dist, params, offset, len(sample))
+    with np.errstate(all="ignore"):
+        # (parameters that ran off can have moments past the doubles)
+        fitted = model_central(dist, params, offset, len(sample))
     names = ("mean", "standard deviation", "skewness", "kurtosis")
     parts = []
     for k, (name, got, want) in enumerate(
@@ -185,7 +200,8 @@ def _warn_unmatched(
     ):
         # (the first two in standard deviations, as the search takes them)
         if not abs(got - want) <= 1e-4 * (sd if k < 2 else 1.0):
-            parts.append(f"{name} {got:.4g} (the sample's is {want:.4g})")
+            a, b = _told_apart(got, want)
+            parts.append(f"{name} {a} (the sample's is {b})")
     warnings.warn(
         "MOM optimisation did not match the sample moments: the closest "
         f"{dist.name} found has {', '.join(parts)}. The family does not "
@@ -287,13 +303,14 @@ def mom(model: "Parametric") -> Any:
     # Reported as ``model.optimizer``
     res.optimizer = "BFGS"
     if not res.success or res.fun > 1e-8:
-        res_nm = minimize(
-            mom_fun,
-            res.x if np.all(np.isfinite(res.x)) else np.array(init),
-            method="Nelder-Mead",
-            options={"maxiter": 10000, "xatol": 1e-12, "fatol": 1e-12},
-            args=args,
-        )
+        with np.errstate(all="ignore"):
+            res_nm = minimize(
+                mom_fun,
+                res.x if np.all(np.isfinite(res.x)) else np.array(init),
+                method="Nelder-Mead",
+                options={"maxiter": 10000, "xatol": 1e-12, "fatol": 1e-12},
+                args=args,
+            )
         if np.isfinite(res_nm.fun) and res_nm.fun < res.fun:
             res = res_nm
             res.optimizer = "Nelder-Mead"

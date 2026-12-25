@@ -5,11 +5,13 @@ a Normal of mean 1e8 and spread 1 had a variance of 0, a Uniform one unit
 wide there one of -2, and a Beta of shapes 1e16 one of 6e27. The expected
 values are closed forms, worked out in 80 digits with mpmath."""
 
+import re
 import warnings
 
 import autograd.numpy as anp
 import numpy as np
 import pytest
+from scipy import stats
 
 import surpyval as sp
 
@@ -161,3 +163,41 @@ def test_the_method_of_moments_far_from_0(name, mean):
     sd = x.std()
     assert model.mean() - mean == pytest.approx(x.mean() - mean, abs=1e-3 * sd)
     assert model.var() == pytest.approx(sd**2, rel=1e-3)
+
+
+@pytest.mark.parametrize("start", [0.0, 1e3, 1e8])
+def test_a_beta4_matches_its_four_moments_far_from_0(start):
+    # From 1000 on the third and fourth lost their digits, and the search
+    # stopped short, or did not end
+    x = start + 3.0 * np.random.default_rng(8).beta(2, 5, 300)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        alpha, beta, a, b = sp.Beta4.fit(x, how="MOM").params
+    mean, var, skew, excess = stats.beta.stats(
+        alpha, beta, loc=a - start, scale=b - a, moments="mvsk"
+    )
+    x = x - start
+    assert mean == pytest.approx(x.mean(), abs=1e-4)
+    assert var == pytest.approx(x.var(), rel=1e-4)
+    assert skew == pytest.approx(stats.skew(x), abs=1e-3)
+    assert excess == pytest.approx(stats.kurtosis(x), abs=1e-3)
+
+
+def test_an_unmatched_mean_far_from_0_is_told_from_the_samples():
+    # "mean 1e+08 (the sample's is 1e+08)", in four digits
+    x = 1e8 + np.random.default_rng(8).normal(size=300)
+    with pytest.warns(UserWarning, match="did not match") as caught:
+        model = sp.Exponential.fit(x, how="MOM", offset=True)
+    found = re.search(r"mean (\S+) \(the sample's is (\S+)\)", str(caught[0]))
+    ours, samples = map(float, found.groups())
+    assert ours - 1e8 == pytest.approx(model.mean() - 1e8, abs=0.5)
+    assert samples - 1e8 == pytest.approx(x.mean() - 1e8, abs=0.5)
+    assert ours != samples
+
+
+def test_moments_that_run_off_are_reported_without_numpys_warnings():
+    x = 1e8 - np.abs(np.random.default_rng(8).normal(size=300)) ** 1.5
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        sp.Weibull.fit(x, how="MOM", offset=True)
+    assert [w.category for w in caught] == [UserWarning]
