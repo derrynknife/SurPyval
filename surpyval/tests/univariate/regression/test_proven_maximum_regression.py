@@ -335,3 +335,22 @@ def test_which_rows_have_a_probability_that_is_known():
             at = (1.0, 100.0, 0.0)
             fitter = surv.WeibullPH
             assert tail_is_known(fitter, data, 1e-6, *at) is known
+
+
+@pytest.mark.parametrize("kind", ["AFT", "PH"])
+@pytest.mark.parametrize(
+    "name",
+    ["Exponential", "ExpoWeibull", "LogLogistic", "LogNormal", "Weibull"],
+)
+def test_windows_that_all_open_at_the_start_are_known(name, kind):
+    # ``tl = 0`` with a ``tr`` on every unit: no row has a probability to
+    # take off, and an accelerated life was asked for that of no rows
+    rng = np.random.default_rng(8)
+    Z = rng.normal(size=(40, 1))
+    x = np.minimum(10 * rng.weibull(1.2, 40) + 0.1, 40.0)
+    fitter = getattr(surv, kind)(getattr(surv, name))
+    model = quiet_fit(fitter, x, Z=Z, tl=0.0, tr=50.0)
+    own = quiet_fit(fitter, x, Z=Z, tr=50.0)
+    assert tail_is_known(fitter, model.data, PROVEN_WITHIN, *model.params)
+    assert model.maximum == own.maximum
+    np.testing.assert_allclose(model.neg_ll(), own.neg_ll(), rtol=1e-9)
