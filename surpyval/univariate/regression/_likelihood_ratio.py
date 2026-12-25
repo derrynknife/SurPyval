@@ -63,7 +63,7 @@ from ._closed_form_qf import (
     has_closed_form,
 )
 from ._far_end import WALK, FarEnd
-from ._linear_region import LinearRegion
+from ._linear_region import End, LinearRegion, Rate
 from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
@@ -555,6 +555,12 @@ class StableHalfLimit:
 _PATIENCE, _SOLVED = 3000, 100
 
 
+#: How far past a bound on a rate a point of the region is, on the log, that
+#: shows the bound to be short; and how far below the estimate, on the log, a
+#: lower one is as good as 0
+_RATES_SAME, _RATE_IS_NOUGHT = 1e-3, float(np.log(1e-9))
+
+
 class _GaveUp(Exception):
     """A search has asked for more than its ``_PATIENCE``."""
 
@@ -769,6 +775,12 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         only) ends at it, as the Wald bound stays inside it. The bounds
         are those of the region whatever the scale: it moves only where
         the searches step.
+
+        Those of a truncated regression that ``LinearRegion`` serves are
+        looked at in its coordinates too: an end on ``sf``, ``ff`` or
+        ``Hf`` is taken from there (``_survival_by_level``), and one on
+        ``hf`` or ``df`` is said to be short where the region goes past
+        it (``_rates_seen``).
         """
         model = self.fitted.model
         additive = self.fitted._is_additive()
@@ -822,20 +834,242 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             return float(x[i]), rows[i].tobytes()
 
         kind = "survival" if survival else on
-        found = self._side_by_side(
-            psi_of,
-            x,
-            key_of,
-            kind,
-            crit,
-            ends,
-            value,
-            want,
-            falling=on in ("ff", "Hf"),
+
+        def searched(
+            at: npt.NDArray, want: tuple[bool, bool]
+        ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+            """The bounds at the positions ``at`` by the searches alone."""
+            found = self._side_by_side(
+                lambda i, theta: psi_of(at[i], theta),
+                x[at],
+                lambda i: key_of(at[i]),
+                kind,
+                crit,
+                ends,
+                value,
+                want,
+                falling=on in ("ff", "Hf"),
+            )
+            if on == "Hf" and not additive:
+                return self._Hf_tail(
+                    found,
+                    lambda i, theta: H_at(at[i], theta),
+                    x[at],
+                    lambda i: key_of(at[i]),
+                    kind,
+                    crit,
+                    want,
+                )
+            return found
+
+        region = self._straight_region(crit)
+        if region is None or not self._free():
+            return searched(np.arange(len(x)), want)
+        if not survival:
+            found = searched(np.arange(len(x)), want)
+            return self._rates_seen(region, x, rows, on, crit, want, found)
+        return self._survival_by_level(
+            region, x, rows, on, crit, want, psi_of, value, searched
         )
-        if on == "Hf" and not additive:
-            return self._Hf_tail(found, H_at, x, key_of, kind, crit, want)
-        return found
+
+    def _rates_seen(
+        self,
+        region: LinearRegion,
+        x: npt.NDArray,
+        rows: npt.NDArray,
+        on: str,
+        crit: float,
+        want: tuple[bool, bool],
+        found: tuple[npt.NDArray, npt.NDArray, list[int], list[int]],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """The bounds ``found`` on ``hf`` or ``df``, with those in doubt that
+        the ``region`` is seen to go past, by the points that looks at the
+        level there, both ways, have been at (``_Points.goes_past``). The
+        bound is the searches' own all the same: neither function is one of
+        the coordinates in which the region is straight, as the level is."""
+        lower, upper, failed, unsettled = found
+        with np.errstate(all="ignore"):
+            time = region.f.time(x)
+        for i in map(int, np.flatnonzero(np.isfinite(time))):
+            held = region.level(float(time[i]), rows[i], "sf")
+            rate = Rate(region, on, float(time[i]), rows[i])
+            with np.errstate(all="ignore"):
+                hat = np.r_[held.hat, region.lam, region.g]
+                least = float(rate.at(hat[None, :])[0]) + _RATE_IS_NOUGHT
+                at = np.log([lower[i], upper[i]])
+            ways = [
+                way
+                for way, a, asked in zip((-1.0, 1.0), at, want)
+                if asked and least < a < np.inf
+            ]
+            for way in (-1.0, 1.0) if ways else ():
+                if held.short_way(way, crit) is None:
+                    held.end(way, crit)
+            for way in ways:
+                rate.stop = float(at[int(way > 0)]) + way * _RATES_SAME
+                with np.errstate(all="ignore"):
+                    short = region.points.goes_past(rate, crit)
+                if short:
+                    note("witness")
+                    unsettled = sorted({*unsettled, i})
+        return lower, upper, failed, unsettled
+
+    def _survival_by_level(
+        self,
+        region: LinearRegion,
+        x: npt.NDArray,
+        rows: npt.NDArray,
+        on: str,
+        crit: float,
+        want: tuple[bool, bool],
+        psi_of: Callable[[int, npt.NDArray], float],
+        value: Callable[[Any], Any],
+        searched: Callable[[npt.NDArray, tuple[bool, bool]], tuple],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """``band`` on ``sf``, ``ff`` or ``Hf`` from the ``region`` in the
+        coordinates in which it is straight, one of which is the level at
+        the time and the covariates asked for (``LinearRegion.level``). A
+        side whose end is seen there is that end, or the one of the searches
+        on the logit of the survival (``psi_of``, ``value``) where the two
+        are the same; the others are those of ``searched``."""
+        n, f = len(x), region.f
+        patience = 0
+
+        def counted(i: int, theta: npt.NDArray) -> float:
+            nonlocal patience
+            patience -= 1
+            if patience < 0:
+                raise _GaveUp
+            return psi_of(i, theta)
+
+        def search(i: int, way: float) -> tuple[Any, float]:
+            """The end that the searches come to on the side ``way`` of the
+            level: a logit, and the level there."""
+            nonlocal patience
+            patience, side = _PATIENCE, int(way < 0)
+            try:
+                psi = self._lr_band_rows(
+                    np.array([i]),
+                    np.array([0]),
+                    counted,
+                    lambda i: (float(x[i]), rows[i].tobytes()),
+                    "survival by its own look",
+                    self._free(),
+                    crit,
+                    (_LN_TINY, -_LN_TINY),
+                    float,
+                    (side == 0, side == 1),
+                )[side][0]
+            except _GaveUp:
+                return None, np.nan
+            return ("logit", psi), f.level_of_logit(psi)
+
+        def read(found: tuple[str, float]) -> float:
+            scale, at = found
+            if scale == "logit":
+                return float(value(at))
+            H = f.cumulative(at)
+            return {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
+
+        # (the lower side of the survival is the upper one of the level)
+        rising = (-1.0, 1.0) if on in ("ff", "Hf") else (1.0, -1.0)
+        lower, upper = np.full(n, np.nan), np.full(n, np.nan)
+        shown: dict[tuple[int, int], float] = {}
+        asked = [side for side in (0, 1) if want[side]]
+        with np.errstate(all="ignore"):
+            time = f.time(x)
+
+        def look(i: int, way: float, on: str) -> tuple[Any, bool] | None:
+            return self._straight_side(
+                (on, float(x[i]), rows[i].tobytes()),
+                partial(region.level, float(time[i]), rows[i], on),
+                crit,
+                way,
+                partial(search, i, way),
+                lambda stop: ("level", stop),
+            )
+
+        def scale_of(way: float) -> str:
+            """The scale a side is looked at on: one for the three functions,
+            but where the survival is 1 to the last double, and ``ff`` and
+            ``Hf`` are not 0 yet."""
+            return "sf" if on == "sf" and way < 0 else "ff"
+
+        for i, side in product(range(n), asked):
+            if not np.isfinite(time[i]):
+                continue
+            way = rising[side]
+            found = look(i, way, scale_of(way))
+            if found is None:
+                continue
+            if on == "Hf" and found[0] == ("level", np.inf):
+                # (the survival is 0, and its log can have an end all the
+                # same; it is infinite where none is seen)
+                found = look(i, way, "Hf") or found
+            shown[i, side] = read(found[0])
+            if found[1]:
+                self._warn_second_range()
+
+        def level_at(value: float) -> float:
+            H = {
+                "sf": -np.log(value),
+                "ff": -np.log1p(-value),
+                "Hf": value,
+            }[on]
+            return f.level_of_logit(float(-H - np.log(-np.expm1(-H))))
+
+        failed, unsettled = self._other_sides(
+            (lower, upper),
+            shown,
+            want,
+            crit,
+            searched,
+            lambda i, way: (scale_of(way), float(x[i]), rows[i].tobytes()),
+            rising,
+            level_at,
+        )
+        return lower, upper, failed, unsettled
+
+    def _other_sides(
+        self,
+        bounds: tuple[npt.NDArray, npt.NDArray],
+        shown: dict[tuple[int, int], float],
+        want: tuple[bool, bool],
+        crit: float,
+        searched: Callable[[npt.NDArray, tuple[bool, bool]], tuple],
+        query_of: Callable[[int, float], tuple],
+        ways: tuple[float, float],
+        stop_of: Callable[[float], float],
+    ) -> tuple[list[int], list[int]]:
+        """Fill in the ``bounds`` (lower, upper) with the sides ``(i, side)``
+        that are ``shown`` (``_straight_side``) and, of those asked for
+        (``want``), with what the searches ``searched`` come to on the
+        others: a side alone, so that nothing is said of one that is shown.
+        Returned: the positions where a side was not found, and where one is
+        in doubt, the ones that a look went past included (``query_of``, the
+        side ``ways`` and the value ``stop_of`` of the function looked at)."""
+        failed: set[int] = set()
+        unsettled: set[int] = set()
+        for side in (0, 1):
+            left = [i for i in range(len(bounds[0])) if (i, side) not in shown]
+            if not want[side] or not left:
+                continue
+            *found, bad, unsure = searched(
+                np.array(left), (side == 0, side == 1)
+            )
+            bounds[side][left] = found[side]
+            failed |= {left[i] for i in bad}
+            unsettled |= {left[i] for i in unsure}
+            for i, at in zip(left, found[side]):
+                with np.errstate(all="ignore"):
+                    stop = stop_of(at)
+                query, way = query_of(i, ways[side]), ways[side]
+                if self._straight_reaches(query, crit, way, stop):
+                    note("witness")
+                    unsettled.add(i)
+        for (i, side), value in shown.items():
+            bounds[side][i] = value
+        return sorted(failed), sorted(unsettled)
 
     def _Hf_tail(
         self,
@@ -1421,8 +1655,6 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 patience = np.inf
 
         lower, upper = np.full(n, np.nan), np.full(n, np.nan)
-        failed: list[int] = []
-        unsettled: list[int] = []
         # The sides that a look of their own shows, and the positions where
         # it shows every side asked for
         sides = self._straight_sides(p, rows, t_hat, crit, want, side_of)
@@ -1430,42 +1662,28 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         shown = [
             i for i in range(n) if all((i, s) in sides for s in asked_for)
         ]
-        left = np.setdiff1d(np.arange(n), shown)
-        if left.size:
-            lower[left], upper[left], bad, unsure = searched(left, "qf", want)
-            failed = [int(left[i]) for i in bad]
-            unsettled = [int(left[i]) for i in unsure]
-            short = [
-                int(i)
-                for i in left
-                for side in asked_for
-                if self._straight_reaches(
-                    float(p[i]),
-                    rows[i],
-                    float(t_hat[i]),
-                    crit,
-                    side,
-                    (lower, upper)[side][i],
-                )
-            ]
-            if short:
-                note("witness")
-                unsettled = sorted({*unsettled, *short})
-        for (i, side), at in sides.items():
-            (lower, upper)[side][i] = at
-        found = np.array([lower, upper])[asked_for]
-        failed = [i for i in failed if np.any(np.isnan(found[:, i]))]
+        failed, unsettled = self._other_sides(
+            (lower, upper),
+            sides,
+            want,
+            crit,
+            lambda at, want: searched(at, "qf", want),
+            lambda i, _: (float(p[i]), rows[i].tobytes()),
+            (-1.0, 1.0),
+            self._straight_time,
+        )
         if logged:
             # A search with no end can come to rest at any number on its
             # way: one far out is looked at again
             psi_hat = np.log(t_hat - lower_edge)
-            for bounds, way, asked in zip((lower, upper), (-1.0, 1.0), want):
+            for side in asked_for:
+                bounds, way = (lower, upper)[side], (-1.0, 1.0)[side]
                 with np.errstate(all="ignore"):
                     stops = np.log(bounds - lower_edge)
                     out = way * (stops - psi_hat)
-                far = asked & np.isfinite(stops) & (out > WALK[-1])
+                far = np.isfinite(stops) & (out > WALK[-1])
                 for i in map(int, np.flatnonzero(far)):
-                    if i in shown:
+                    if (i, side) in sides:
                         continue
                     closes = out[i] < np.log(_FAR_QUANTILE)
                     if closes and closed is not None:
@@ -1512,17 +1730,31 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         region = self._straight_region(crit)
         if region is None:
             return out
+        time, logged = region.f.time, region.f.base.logged
+
+        def read(stop: float) -> float:
+            with np.errstate(over="ignore"):
+                return float(np.exp(stop)) if logged else stop
+
+        def searched(i: int, side: int) -> tuple[float, float]:
+            value = side_of(i, side)
+            return value, float(time(value))
+
         for i, side in product(range(len(p)), (0, 1)):
             if not want[side]:
                 continue
             found = self._straight_side(
-                region,
-                float(p[i]),
-                rows[i],
-                float(t_hat[i]),
+                (float(p[i]), rows[i].tobytes()),
+                partial(
+                    region.quantile,
+                    float(p[i]),
+                    rows[i],
+                    float(time(float(t_hat[i]))),
+                ),
                 crit,
-                side,
-                partial(side_of, i, side),
+                (-1.0, 1.0)[side],
+                partial(searched, i, side),
+                read,
             )
             if found is not None:
                 out[i, side] = found[0]
@@ -1532,78 +1764,86 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
     def _straight_side(
         self,
-        region: LinearRegion,
-        p: float,
-        row: npt.NDArray,
-        t_hat: float,
+        query: tuple,
+        hold: Callable[[], _Held],
         crit: float,
-        side: int,
-        searched: Callable[[], float],
-    ) -> tuple[float, bool] | None:
-        """The side ``side`` (0 lower, 1 upper) of the bound on the quantile
-        at ``p`` and the covariates ``row``, ``t_hat`` at the estimate, and
-        whether another range of values is known to lie past it, where
-        ``region`` shows it to end, or to have no end; else ``None``. Kept,
-        as every bound is.
+        way: float,
+        searched: Callable[[], tuple[Any, float]],
+        read: Callable[[float], Any],
+    ) -> tuple[Any, bool] | None:
+        """The side ``way`` of the bound on the function ``hold()``, known
+        by ``query``, and whether another range of values is known to lie
+        past it, where the region in the coordinates in which it is straight
+        shows it to end, or to have no end; else ``None``. Kept, as every
+        bound is.
 
-        An end is the one that the searches come to (``searched``), to the
-        last bit, but where the region ends elsewhere, or they are left
-        (``_PATIENCE``). A side that has no end is not searched for: a search
-        only wanders there."""
-        way = (-1.0, 1.0)[side]
-        key = (p, row.tobytes(), *self._lr_key(-1, crit, way))
+        An end is the one that the searches come to, to the last bit, but
+        where the region ends elsewhere, or they are left (``_PATIENCE``):
+        ``searched`` gives it and the function's value there, and ``read``
+        the bound at a value of the function. A side that has no end is not
+        searched for: a search only wanders there."""
+        key = (*query, *self._lr_key(-1, crit, way))
         kept = self.__dict__.setdefault("_lr_straight_sides", {})
         if key in kept:
             return kept[key]
-        time = region.f.time
         with np.errstate(all="ignore"):
-            held = region.quantile(p, row, float(time(t_hat)))
-        end = held.end(way, crit)
-        value = np.nan
+            held = hold()
+        found: list[tuple[Any, float]] = []
+
+        def by_search() -> tuple[Any, float]:
+            """What the searches come to, once."""
+            if not found:
+                self.__dict__["_lr_no_outline"] = True
+                try:
+                    with np.errstate(all="ignore"):
+                        found.append(searched())
+                finally:
+                    self.__dict__.pop("_lr_no_outline")
+            return found[0]
+
+        def same(end: End) -> bool:
+            apart = abs(by_search()[1] - end.value)
+            return bool(apart <= held.told_apart(end.value))
+
+        # (what other looks have seen saves most of the walk, but only where
+        # it comes to an end that the searches have too, or to none: a bound
+        # is not to depend on what else was asked for)
+        quick = held.short_way(way, crit)
+        if quick is not None and quick.seen:
+            if np.isinf(quick.value) or same(quick):
+                at_end = np.isinf(quick.value)
+                value = read(quick.value) if at_end else by_search()[0]
+                kept[key] = value, False
+                return kept[key]
+        end, value = held.end(way, crit), None
         if end.seen and np.isfinite(end.value):
-            self.__dict__["_lr_no_outline"] = True
-            try:
-                value = float(searched())
-            finally:
-                self.__dict__.pop("_lr_no_outline")
-            with np.errstate(all="ignore"):
-                stop = float(time(value))
-            end = held.reaches(way, crit, end, stop)
-            if not abs(stop - end.value) <= SHORT * abs(end.value - held.hat):
-                value = np.nan
-        if np.isnan(value):
-            value = end.value
-            if region.f.base.logged:
-                with np.errstate(over="ignore"):
-                    value = float(np.exp(value))
+            end = held.reaches(way, crit, end, by_search()[1])
+            value = by_search()[0] if same(end) else None
+        if value is None:
+            value = read(end.value)
         kept[key] = (value, end.beyond) if end.seen else None
         if not end.seen:
-            self.__dict__.setdefault("_lr_straight_reached", {})[
-                key
-            ] = end.value
+            reached = self.__dict__.setdefault("_lr_straight_reached", {})
+            reached[key] = end.value, held.hat
         return kept[key]
 
-    def _straight_reaches(
-        self,
-        p: float,
-        row: npt.NDArray,
-        t_hat: float,
-        crit: float,
-        side: int,
-        value: float,
-    ) -> bool:
-        """Whether the region was seen to go on past ``value``, the side
-        ``side`` of the bound that the searches came to, by a look that did
-        not come to its end (``_straight_side``): the bound can be short."""
-        way = (-1.0, 1.0)[side]
-        key = (p, row.tobytes(), *self._lr_key(-1, crit, way))
-        reached = self.__dict__.get("_lr_straight_reached", {}).get(key)
-        if reached is None:
-            return False
-        time = self.__dict__["_lr_straight"].f.time
+    def _straight_time(self, t: float) -> float:
+        """The time ``t`` as a value of the straight coordinates (``nan``
+        where there are none)."""
+        region = self.__dict__.get("_lr_straight")
         with np.errstate(all="ignore"):
-            stop, hat = float(time(value)), float(time(t_hat))
-        return _further(reached, stop, hat, way)
+            return np.nan if region is None else float(region.f.time(t))
+
+    def _straight_reaches(
+        self, query: tuple, crit: float, way: float, stop: float
+    ) -> bool:
+        """Whether the region was seen to go on past ``stop``, the value at
+        the side ``way`` that the searches came to for ``query``, by a look
+        that did not come to its end (``_straight_side``): the bound can be
+        short."""
+        key = (*query, *self._lr_key(-1, crit, way))
+        found = self.__dict__.get("_lr_straight_reached", {}).get(key)
+        return found is not None and _further(found[0], stop, found[1], way)
 
     def windows(
         self,
@@ -2661,9 +2901,10 @@ def cb_lr(
     failed: list[float] = []
     unsettled: list[float] = []
     if inside.size:
-        lo, hi, bad, unsure = search.band(
-            t[inside], rows[inside], on, crit, want
-        )
+        with search._lr_asked_for(f" on {on}", asked_alpha, asked):
+            lo, hi, bad, unsure = search.band(
+                t[inside], rows[inside], on, crit, want
+            )
         lower[inside], upper[inside] = lo, hi
         failed = [float(t[inside][i]) for i in bad]
         unsettled = [float(t[inside][i]) for i in unsure]

@@ -20,9 +20,6 @@ v0.36 (unreleased)
   models and data, and says how it works. A fit that is further away than that is
   taken the rest of the way first. The proof adds about a third to the time of a fit
   on small data (some 5 to 10 ms), and 3 to 40% at a million rows.
-
-**Changed.**
-
 - **The distribution of the number of events of a G1 renewal model**:
   ``count(duration)`` gives that of a new unit in its first ``duration``,
   calculated to about 1e-6, for any lifetime distribution and any ``q``, with
@@ -532,6 +529,18 @@ v0.36 (unreleased)
   The slowest take about a quarter of the time; on an ordinary fit a bound takes up to
   three times as long, and up to ten times with a ``LogNormalPH`` or ``LogisticPH``
   (some 5 s a side) (#2043).
+- Likelihood-ratio bounds of ``cb`` on ``sf``, ``ff`` and ``Hf`` of the same regressions
+  are right where they could be short with no warning: on 100 random fits 28 of 800 ends
+  were, and none is now. Fewer right bounds have a warning. A band on an ordinary fit takes
+  up to twice as long, and on most of the slowest a fraction of the time. A bound on
+  ``hf`` or ``df`` can still be short, but says so far more often: 87 of 89 such calls had
+  a warning, where 36 had. It takes two to four times as long (#2043).
+- A proportional odds model's ``log_df`` and ``log_ff`` are right far out in the tails,
+  where they were ``-inf`` (a ``Normal`` baseline past 38 standard deviations). A few fits
+  whose location ran off had a likelihood up to 1.1 too high, and now say "no finite
+  maximum" (#2043).
+- A regression's ``init=`` with a log-likelihood below -1e10 is not used where the default
+  start is better, and a warning says so. The search could stop far below the maximum.
 - **A truncated mixture no longer returns an impossible likelihood (#2043).**
   Far from the data a life could count as more likely than the window it was
   seen in. About one fit in 70 of random truncated mixtures came back with a
@@ -552,64 +561,6 @@ v0.36 (unreleased)
 - **The method of moments on data far from 0 (#2043).** ``fit(how="MOM")``
   could return a wrong answer with no warning, or not end: a ``Uniform`` on
   data between 1e8 and 1e8 + 1 had its ends about 2 out on either side.
-- **The distribution of the number of events of a G1 renewal model**:
-  ``count(duration)`` gives that of a new unit in its first ``duration``,
-  calculated to about 1e-6, for any lifetime distribution and any ``q``, with
-  the ``mean``, ``pmf``, ``cdf``, ``quantile`` and ``interval`` that the
-  Bayesian fits' ``count`` has. With ``q < 0``, where the expected count is
-  infinite, the probabilities are still finite, and ``infinite`` is the
-  probability of infinitely many events.
-- **Whether a G1 renewal model's expected count is infinite**:
-  ``infinite_count_test()`` tests ``q < 0``, where the gaps shrink so fast that
-  infinitely many events fit in a finite time. It gives the one-sided
-  likelihood-ratio tests, when the events pile up, and a test on the order of
-  the gaps that assumes no lifetime distribution. See
-  :doc:`Recurrent Event Modelling with SurPyval`.
-- ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
-  ``"simulation"``. ``ARA`` and ``ARI`` with a finite memory of 2 or more
-  refuse ``"exact"`` and simulate as before.
-- ``mcf`` and ``plot`` of ``GeneralizedRenewal``, ``ARA`` and ``ARI`` also take
-  ``method="corrected"``: a simulation in which each history's count is
-  corrected with the cumulative intensity it was exposed to. It has the same
-  mean and, for the same ``items``, a variance 2 to more than 1000 times
-  smaller in the models tried. It is used only when asked for by name.
-- ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
-  ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
-  repair. The other memories refuse it.
-- **``count`` takes several periods at once** on every Bayesian recurrent-event
-  fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
-  ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
-  ``start`` and ``end`` where there are any, may be arrays. Each element is a
-  period of its own, not a running total. ``mean`` has the shape of the
-  periods, and the other members that shape first. A renewal fit reads every
-  period off the same simulated futures, so a shorter one is not, to the digit,
-  what it gives alone at the same seed. A call for one period gives exactly
-  what it did.
-
-**Changed.**
-
-- **The expected count of a G1 renewal model is calculated, not simulated**,
-  where ``q >= 0``. ``mcf(x)`` and ``plot()`` of a ``GeneralizedOneRenewal``
-  gave a simulation of 1000 histories, different on every call; they now give
-  the expected count to about 1e-6 (relative, above 1), for any lifetime
-  distribution, with a warning if that is not reached. The change is within the
-  simulation's error (with 1000 histories, about 2% of a count near 1, and less
-  of a larger one). A call that gives ``items`` or ``random_state`` still
-  simulates and gives the numbers it gave; one that relied on ``np.random.seed`` alone needs
-  ``method="simulation"``. With ``q < 0`` nothing changes.
-- **The expected count under imperfect repair is calculated, not simulated**,
-  in the same way: ``mcf(x)`` and ``plot()`` of ``GeneralizedRenewal`` (both
-  Kijima types), and of ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``, for
-  any continuous lifetime distribution or baseline intensity, to about 1e-6
-  (relative, above 1), with a warning if that is not reached. A call that gives
-  ``items`` or ``random_state``, or ``method="simulation"``, gives the numbers
-  it gave. Where the expected count is infinite the default is still the
-  simulation, and ``method="exact"`` refuses and says why: Kijima II with
-  ``q > 1`` and a hazard that keeps rising, and a lifetime with a longest value
-  that the repairs let the age reach.
-
-**Fixed.**
-
 - **Simulating an ARI model with a falling baseline missed failures**, by a
   number that depended on the unit of time (6.3 failures for one process, or
   1.0 in another unit). **Seeded results of such models change**: ``mcf``,
@@ -630,9 +581,6 @@ v0.36 (unreleased)
   repairs have brought the intensity to 0: simulated counts were wrong (1.34 for
   1.38, or 1.00 in another unit of time), and so was ``next_failure_sf``, which
   could be above 1. Use the model on time as the baseline.
-
-**Fixed.**
-
 - ``BayesianCauseSpecific.count`` over every cause took ``systems=-1`` and gave
   a negative number of events: it refuses now, as the other fits do.
 - A Bayesian ``count`` of a long period could end in an ``OverflowError`` over a
@@ -738,6 +686,43 @@ v0.36 (unreleased)
   where the maximum is -12.9015. It now searches from the better one that the proof finds.
 - A ``GeneralizedGamma`` fit no longer passes on the warnings of the Weibull and LogNormal
   fits that give its starting points, which could stand beside a verified fit.
+- ``mcf_diff``: where the items of each group had all had the same number of events the
+  robust variance is 0, which was read as a p-value of 1 and an interval of no width. Both
+  are now NaN, with a warning; ``test_variance="poisson"`` still gives a test. It also
+  warns, with the counts, where a group has fewer than 10 items or no events, or its items
+  do not differ: the robust p-values and the interval are then too small.
+- ``mcf_cb`` of ``NonParametricCounting`` (and of ``CauseSpecificMCF``) is NaN, with a
+  warning, at a time by which every item had had the same number of events, as a single
+  item always has. It gave bounds of no width. The plots leave those bounds out.
+- Joint models: the survival past about a thousand times ``alpha``, where only items that
+  never fail still run, was up to 36% out and could rise with age. It now falls to
+  ``sf(inf)``, within 0.05% where checked with two varying parameters (with three it can
+  still be some percent out, and most often warns). ``hf``, ``cif`` and the bounds follow
+  it.
+- Joint models with more than five varying parameters: an age far past every life gave
+  numpy's error about a matrix. It is now 0, or a refusal that says what to do.
+- ``BinomialRegression`` and ``DiscreteTimeRegression`` with ``link="cloglog"`` or
+  ``"probit"``: where some rows have very many trials the search could stop far from the
+  maximum. With 100,000 failures in 100,000 and 0 in 3,000,000 at covariate 0, 0 in 3 at
+  1 and 1 in 1 at 2, the coefficient was 1.7e14; it is 1.996. Fit such data again. Some
+  data with a maximum were refused with "did not converge in 200 Fisher scoring steps",
+  and now fit. Fits that were at their maximum are unchanged.
+- **Likelihood-ratio bounds of a competing-risks regression with** ``ExponentialAH``
+  **causes, where nobody in a group failed of one of them.** ``cb(..., method="lr")`` on
+  the cumulative incidence stopped at or next to the estimate, after 20 to 60 seconds,
+  with at most a warning that it was not confirmed: an upper bound of 0.181 for 0.310, on
+  two groups of 15. Where the group is the one whose covariates are 0 it stopped in
+  "ValueError: with_params got parameters the model is not defined at". Where every cause
+  is an ``ExponentialAH`` these bounds are now found exactly, in a fraction of a second,
+  for any covariates. Where one is mixed with another family, and in a multi-state model,
+  they are NaN, with a warning that says why and what to use.
+- **Weighted Cox, case-cohort and Fine-Gray fits with late entries of far larger risk.**
+  Where the units still to enter had hazards about 1e8 or more times those under
+  observation, ``CoxPH.fit(..., w=...)``, ``CoxPH.fit_case_cohort`` and
+  ``FineGray.fit(..., tl=...)`` summed the risk sets as a difference that was only
+  rounding. The fit stopped short of its maximum, by up to 4 in log-likelihood, or was
+  refused. Each risk set is now summed on its own. Other fits agree with the old ones to
+  15 digits.
 
 v0.35 (24 December 2026)
 ------------------------
