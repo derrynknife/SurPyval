@@ -336,6 +336,16 @@ Design decisions made while working on the open issues, with the reason for each
 | The chances settle to 3e-4 (of each number or fewer), not 2e-5. | proposed | 10,000 futures give 5e-3. It takes 0.1 to 2 seconds a unit; closer would take several times that, for the same limits. | done |
 | A fleet with a unit expected to have more than 50 failures is simulated, as before. | proposed | The time grows with the square of the number: 5 seconds a unit at 40, minutes at 200. | open |
 
+### Expected counts of Bayesian repair models (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `mcf` of a Bayesian repair model is calculated: the count at a few hundred parameter sets, a smooth surface through their logarithms, and its average over every point of the posterior (`_posterior_counts.py`). | maintainer | Asked for, to be kept only if it matched simulation. It does, for every family and seven life distributions. A quadrature that matched the posterior's moments had been 2% to 9% out; the count is smooth in the parameters but far from a low polynomial over the whole posterior. | done |
+| The error is measured at parameter sets drawn afresh, and points are added until one standard error is 0.1% of the count. | proposed | It is the only error this has that the solver's own does not state. 160 to 520 solves, 10 seconds to a minute. | done |
+| The surface's coordinates are the logarithm of the life's cumulative hazard at as many times as it has parameters, and the square root of the share of its age a system keeps. | proposed | In the parameters themselves the posterior has a long bent ridge, and the count has no slope where repair is perfect; it took two to three times as many points for the same error. | done |
+| `count` stays simulated, from 10,000 draws with one future each in place of 400 with 25. | proposed | For the same number of futures the error is about a third. Calculating its probabilities would take minutes for a fleet of ten. | done |
+| The expected count is infinite where it is infinite at any part of the posterior with more than 1e-9 of the weight, and `mcf` then gives `inf` with a warning. `count` has `infinite` and `finite_mean`. | maintainer | The rule of the fitted models (below), averaged. With its default prior (`q` uniform from 0 to 2) most Kijima II fits to wear-out data are such. | done |
+
 ### Infinite expected counts (25 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -375,7 +385,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A repair forecast's variance and intervals, and a simulated `mcf`, average 10,000 histories by default (`SIMULATED_HISTORIES`). | maintainer | The same. | done |
 | `forecast` simulates at most 500,000 futures at once, a group of units at a time. | proposed | Ten times the futures would take ten times the memory on a large fleet. A smaller one draws the same numbers for a seed as before. | done |
 | `coverage_check` keeps `n_boot=200`. | proposed | It refits `n_sim * n_boot` times: 200,000 at its defaults. | open |
-| `simulate` of a test plan (200 and 500 tests) and the Bayesian repair `mcf` and `count` keep their sizes. | proposed | They are neither a bound nor a p-value, and were not asked about. | open |
+| `simulate` of a test plan (200 and 500 tests) and the Bayesian repair `mcf` and `count` keep their sizes. | proposed | They are neither a bound nor a p-value, and were not asked about. | open; `mcf` and `count` superseded (same day), above |
 | Tests that ran on the old defaults name them (`n_boot=200`, `99`), so they compute what they did. `test_sampling_defaults.py` holds the defaults. | proposed | The suite would take several times as long for the same checks. | done |
 
 ### Calculated in place of sampled (25 Dec 2026)
@@ -389,7 +399,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `predict_rul` and `induced_life` are exact for the three paths `a + b g(t)` with normal `(a, b)` (`_linear_passage.py`, Owen's T). `samples`, `mean` and `random` still come from the draws. | maintainer | The crossing time is a ratio of two normals. The mean of such a ratio is infinite whenever the rate can be 0, so an exact `mean` would be `inf` for every model. | done |
 | `test_induced_life_agrees_with_pseudo_failure_fit` allows 0.11 between the exact curve and the Weibull fitted to the pseudo failure times (it allowed 0.1, of 20,000 draws). | maintainer | The gap is 0.1017 at 30; the draws gave 0.0979. The two are different fits to 50 units, so they need not agree more closely. | done |
 | A `Logarithmic` path that crosses before the smallest number or after the largest is failed from the start or never fails, as with the draws. | principle | There is no time to report. | done |
-| `mcf` and `count` of a Bayesian repair model stay sampled. | proposed | The posterior is 40,000 to 1,000,000 parameter points. Averages over 20, 56 and 117 points that match its moments up to degree 3, 5 and 7 still differed by 2% to 9% on 9 failures: no better than the sampling. | open |
+| `mcf` and `count` of a Bayesian repair model stay sampled. (Superseded the same day for `mcf`, above.) | proposed | The posterior is 40,000 to 1,000,000 parameter points. Averages over 20, 56 and 117 points that match its moments up to degree 3, 5 and 7 still differed by 2% to 9% on 9 failures: no better than the sampling. | open |
 
 ### ARI's likelihood under a falling baseline, and simulations in any unit (25 Dec 2026)
 
