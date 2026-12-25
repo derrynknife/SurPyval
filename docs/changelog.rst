@@ -1,5 +1,5 @@
 Changelog
-==
+=========
 v0.36 (unreleased)
 ------------------
 
@@ -21,6 +21,7 @@ v0.36 (unreleased)
 - Competing risks fitted to interval-censored data integrate a cause that is far
   out in its tail accurately.
 
+=========
 v0.35 (24 December 2026)
 ------------------------
 
