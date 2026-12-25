@@ -828,6 +828,10 @@ class SplineNHPP(NHPPFitter):
             here = at * units
             if self._rises(here) and not self._is_flat(here):
                 found.setdefault(round(value, 6), here)
+        if not found:
+            # A peak can be there with the covariates or the frailty alone:
+            # one steep power law, which is where most of them are near
+            return self._other_starts(data)[1:2]
         return [found[value] for value in sorted(found)[:2]]
 
     def _limit(self, s: dict, data: Any) -> "tuple | None":
