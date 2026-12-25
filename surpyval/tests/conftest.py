@@ -91,6 +91,19 @@ def _fresh_incomplete_beta_memos():
 
 
 @pytest.fixture(autouse=True)
+def _small_diagnostic_bootstraps(monkeypatch):
+    """Give ``diagnose()`` without ``n_boot`` the resamples it made before
+    v0.36, 200 and 99, in place of 1000 and 999: the suite calls it several
+    hundred times, for its rows and wording and not for the last digit of
+    a p-value. ``test_sampling_defaults`` leaves this out and checks what a
+    user gets."""
+    from surpyval.diagnostics import recurrent, univariate
+
+    monkeypatch.setattr(univariate, "DEFAULT_N_BOOT", 200)
+    monkeypatch.setattr(recurrent, "N_BOOT", 99)
+
+
+@pytest.fixture(autouse=True)
 def _no_warning_block_left_open():
     """Fail a test that leaves one of the package's warning blocks open
     in its thread (``surpyval.utils.warnings``), and close it.

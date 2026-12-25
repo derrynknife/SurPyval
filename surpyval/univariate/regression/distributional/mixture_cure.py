@@ -59,6 +59,7 @@ from .._no_maximum import (
     refusal_wanted,
 )
 from . import _concave, _links, _one_shape, _ways_out
+from ._cure_bounds import CuredShareBounds
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
 
@@ -618,7 +619,7 @@ class MixtureCureFitter(DistributionalFitter):
         return onp.concatenate(x), onp.vstack(Z_out)
 
 
-class MixtureCureModel(DistributionalRegressionModel):
+class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
     r"""
     A fitted mixture-cure regression (:func:`MixtureCure`).
 
@@ -791,7 +792,7 @@ class MixtureCureModel(DistributionalRegressionModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -847,6 +848,23 @@ class MixtureCureModel(DistributionalRegressionModel):
     # -- the two parts ------------------------------------------------------
 
     _share_kind = "limit"
+    _cure_parameter = INCIDENCE
+    _cure_words = "1 - lfp_p"
+
+    def _cured_from_link(self, eta: npt.NDArray) -> npt.NDArray:
+        # (the share at eta is 1 less than one at -eta, or falls from 1 as
+        # exp(-exp(eta)): not 1 - lfp_p, whose digits are gone next to 1)
+        link = self.incidence_link
+        if link == "cloglog":
+            return onp.exp(-onp.exp(eta))
+        return onp.asarray(_links.inverse(link, -eta), dtype=float)
+
+    def _check_cure_bound(self, method: str) -> None:
+        from surpyval.univariate.regression._bootstrap import bound_method
+
+        self._refuse_wald(
+            bound_method(self, "cure_probability_cb", method, bca=True)
+        )
 
     def _share_hazard(self, Z: Any, params: Any) -> Any:
         return -np.log1p(-self.model._dist_params_at(Z, params)[-1])

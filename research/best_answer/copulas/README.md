@@ -153,7 +153,19 @@ proven: it is what the package's functions keep to where they were compared
 with 60 digits and more (`check_rounding.py`: at most a quarter of it used, by
 10,800 rows as near as 1e-9 to a side), not a bound derived for them. The first
 version had `1e-13` alone, which the reader found too small by up to 24,000
-times next to a corner. The numbers `K` come from interval arithmetic, each
+times next to a corner. A rotated family reads a turned series at `1 - u`, off
+by up to `5.6e-17`, a share `5.6e-17/d` of what is left, which a power `theta`
+multiplies. So each turned series adds `2.3e-16 (1 + theta)/d`, four times
+that. Without it the allowance was up to 28 times too small for a Joe turned by
+180 degrees (the second reader; `check_rounding.py` turned nothing then). The AMH
+has four times the allowance, for its upper quadrant next to `theta = 1`.
+`climb_rounding.py` looks for the worst rows: at most 0.2 of the allowance used,
+and 0.52 on the reader's.
+
+Why the others hold, as an argument and not a proof (the second reader's):
+their error is a few half units of `theta |log d|`, about `k theta |log d|
+1.1e-16`, and the allowance is `theta 3.3e-15 (1 + 1e-3/d)`, so it holds for `k`
+up to about 6. The worst found, 0.55 of it, means a `k` near 4. The numbers `K` come from interval arithmetic, each
 operation widened by 16 units in the last place (which takes for granted that
 numpy's `exp`, `log` and the like are within 7 units).
 
@@ -327,7 +339,10 @@ proof moved without completing it now has to pass the package's checks itself.
 The third and fourth readings found truncation windows closed on the right (the
 same fault), an allowance too small beside an interval, and a crash where the
 proof's search let a Gaussian correlation round to 1. No false proof was found
-in either. `check_rounding.py` now asks the proof itself for its allowance.
+in either. A second reader went through the AMH (1.1 million ranges and
+1,282 proofs, none wrong), the allowance (above), and the Student-t far out,
+where a limit whose own tail is below the rounding of 1 was no limit: its
+rectangles are now integrals of positive terms. `check_rounding.py` now asks the proof itself for its allowance.
 
 ## Worries for a reader
 

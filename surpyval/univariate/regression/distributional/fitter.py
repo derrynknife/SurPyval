@@ -110,6 +110,7 @@ from .._no_maximum import (
     DISTRIBUTION,
     PENALISED,
     PENALISED_DISTRIBUTION,
+    SHARED_OUT,
     baseline_start,
     read_rows,
     refusal_wanted,
@@ -1991,9 +1992,10 @@ def _settle(
     another start can end on a level too, so that is asked again of an answer
     that is a new one."""
     data, centred, Z = rows
+    words = SHARED_OUT if hasattr(bound.dist, "latency") else DISTRIBUTION
 
     def level(verdict: Any) -> Any:
-        return unless_level(verdict, data, bound.dist, COVARIATES)
+        return unless_level(fun, verdict, data, bound.dist, words)
 
     asked = level(verdict)
     if asked is not verdict:

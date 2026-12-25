@@ -311,8 +311,13 @@ Estimation
     gradient of the model's own likelihood ~0 and its Hessian positive
     definite, a parameter on a boundary of its space held out where the
     likelihood does not rise off it, and a refit from off it finding
-    nothing higher, #579). "Zero gradient" has one tolerance everywhere,
-    ``OPTIMUM_GTOL = 1e-4`` (``univariate/parametric/fitters``): each
+    nothing higher, #579). A fit whose maximum is on the boundary of its
+    model's support, where no gradient is zero, records the observation
+    that holds it there as ``model.held_at`` and warns; ``maximum`` says
+    what is known of it all the same, a constrained search there finds
+    nothing higher, and code that needs a stationary point asks
+    ``no_maximum.ordinary_maximum``. "Zero gradient" has one tolerance
+    everywhere, ``OPTIMUM_GTOL = 1e-4`` (``univariate/parametric/fitters``): each
     component of the gradient of the negative log-likelihood in the
     scale the check works in (the search's, for a univariate fit; for
     a likelihood not written for autograd, ``verified_maximum``'s: the
@@ -345,8 +350,8 @@ Estimation
     (``None`` where there is no proof, 0 for a formula's answer). Where the
     log-likelihood is concave, a distribution, a life regression or a
     ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
-    (the others are ``"not proven"``), and a fit with one is never ``"no
-    finite maximum"``. *Checked* by
+    (the others, an additive hazards fit among them, are ``"not proven"``),
+    and a fit with one is never ``"no finite maximum"``. *Checked* by
     ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
     a maximum exists, on random small samples of the seven main families;
     no independent search above a ceiling; three answers enclosed in
@@ -355,7 +360,9 @@ Estimation
     zeros and a limited share (no independent search, and no random member,
     above a ceiling), and for the regressions by
     ``univariate/regression/test_proven_maximum_regression.py``,
-    ``univariate/regression/test_weighted_partial_proofs.py`` and
+    ``univariate/regression/test_weighted_partial_proofs.py``,
+    ``univariate/regression/test_additive_edge_record.py`` (additive
+    hazards, on the boundary of the support too) and
     ``univariate/test_proven_glm.py``, and for the intensities by
     ``utils/test_intensity_proof.py``; and
     ``conformance/test_maximum.py`` checks of every registered model that

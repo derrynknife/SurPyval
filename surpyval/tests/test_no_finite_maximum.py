@@ -96,11 +96,29 @@ def test_the_joint_fit_warns_once_too():
     _one_no_maximum(caught, "Clayton", "theta grows without bound")
 
 
+# A decreasing function that two Weibull margins map onto each other's upper
+# tail: F(x) = 1 - F(y)
+_COUNTER = 5.0 * (-np.log(-np.expm1(-((_X1 / 10.0) ** 2)))) ** 0.5
+_KNOWN = [sp.Weibull.from_params([10, 2]), sp.Weibull.from_params([5, 2])]
+
+
 @pytest.mark.parametrize("copula", [Frank, Gaussian])
 def test_countermonotone_data_warn_where_the_family_reaches_them(copula):
-    X = np.column_stack([_X1, 100.0 - _X1])
-    _, caught = _caught(copula.fit, X, margins=_MARGINS)
+    X = np.column_stack([_X1, _COUNTER])
+    _, caught = _caught(copula.fit, X, margins=_KNOWN)
     _one_no_maximum(caught, "perfectly discordant", "countermonotone")
+
+
+@pytest.mark.parametrize("copula", [Frank, Gaussian])
+def test_a_curve_the_margins_do_not_follow_has_a_maximum(copula):
+    # 100 - x1 is no Weibull where x1 is one: the likelihood has a maximum,
+    # which says how nearly the fitted margins map one onto the other. It
+    # was called "no finite maximum".
+    X = np.column_stack([_X1, 100.0 - _X1])
+    model, caught = _caught(copula.fit, X, margins=_MARGINS)
+    assert len(caught) == 1, [str(w.message)[:80] for w in caught]
+    assert "in opposite orders in every one" in str(caught[0].message)
+    assert model.maximum in ("verified", "not proven")
 
 
 def test_a_family_without_negative_dependence_is_not_told_about_it():
@@ -129,9 +147,9 @@ def test_541_perfectly_dependent_elliptical_fit_reaches_a_valid_rho(
 ):
     # rho was clipped to +-0.9999 inside the formulas; the search now runs
     # it as far as a double goes, keeps it inside (-1, 1), and warns once.
-    X = np.column_stack([_X1, _X1 / 2 if sign > 0 else 100.0 - _X1])
+    X = np.column_stack([_X1, _X1 / 2 if sign > 0 else _COUNTER])
     with fit_anyway():  # (as in test_comonotone_data_warn)
-        model, caught = _caught(copula.fit, X, margins=_MARGINS)
+        model, caught = _caught(copula.fit, X, margins=_KNOWN)
     kind = "comonotone" if sign > 0 else "countermonotone"
     _one_no_maximum(caught, kind)
     rho = model.params[0]
@@ -332,7 +350,7 @@ def test_an_ordinary_negative_binomial_fit_is_silent():
     x = sp.NegativeBinomial.random(200, 3.0, 0.4, random_state=0)
     model, caught = _caught(sp.NegativeBinomial.fit, x)
     _silent(caught)
-    assert model.maximum == "not proven"
+    assert model.maximum in ("verified", "not proven")
 
 
 # ---------------------------------------------------------------------------
@@ -451,3 +469,68 @@ def test_a_truncated_fit_that_beats_the_spike_is_not_told():
     )
     found = sp.Weibull._abutting_limit(sp.SurpyvalData(**data), False)
     assert found is None or found[3] < 0.0
+
+
+#: Units that all entered late, and whose failures came early
+LATE = dict(
+    x=[5.0, 6.0, 7.0, 9.0, 12.0, 14.0],
+    c=[0, 0, 0, 1, 1, 1],
+    tl=[4.0, 4.5, 4.0, 4.0, 5.0, 4.2],
+)
+
+
+def test_a_refusal_of_late_units_says_what_can_be_done():
+    with pytest.raises(NoFiniteMaximumError) as error:
+        sp.Weibull.fit(**LATE)
+    said = str(error.value)
+    assert "watched from the start" in said and "fixed={'beta': ...}" in said
+    assert said.endswith("another distribution, such as an Exponential.")
+    assert sp.Exponential.fit(**LATE).maximum == "verified"
+
+
+def _causes(dist):
+    # ("b" fails as "a" is cut off, late enough for a maximum of its own)
+    x, tl = np.array(LATE["x"]), LATE["tl"]
+    e = ["a", "a", "a", "b", "b", "b"]
+    return sp.ParametricCompetingRisks.fit(x, e, tl=tl, dist=dist)
+
+
+def _transitions(dist):
+    # Every unit is well from the start, and ill from its entry above
+    x, tl, n = LATE["x"], LATE["tl"], len(LATE["x"])
+    return sp.ParametricMultiState.fit(
+        x=[*tl, *x],
+        e=["ill"] * n + ["dead" if c == 0 else None for c in LATE["c"]],
+        state=["well"] * n + ["ill"] * n,
+        tl=[0.0] * n + tl,
+        i=[*range(n)] * 2,
+        dist=dist,
+    )
+
+
+@pytest.mark.parametrize(
+    "fit, part, early, other",
+    [
+        (_causes, "cause 'a'", "a", "b"),
+        (
+            _transitions,
+            "the transition ('ill', 'dead')",
+            ("ill", "dead"),
+            ("well", "ill"),
+        ),
+    ],
+    ids=["competing risks", "multi-state"],
+)
+def test_a_refusal_in_a_part_of_a_model_names_it(fit, part, early, other):
+    # A unit enters its second state late whatever is done, and these take
+    # no fixed parameters: neither is the advice there
+    with pytest.raises(NoFiniteMaximumError) as error:
+        fit(sp.Weibull)
+    said = str(error.value)
+    assert said.startswith(f"In the fit of {part}: The Weibull likelihood")
+    assert said.endswith(
+        "out without end. Fit another distribution, such as an Exponential."
+    )
+    # and with another distribution there alone it is fitted
+    model = fit({early: sp.Exponential, other: sp.Weibull})
+    assert model.maximum != "no finite maximum"

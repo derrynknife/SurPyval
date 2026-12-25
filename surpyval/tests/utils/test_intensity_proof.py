@@ -5,7 +5,6 @@ proportional, is at the maximum of its likelihood
 import warnings
 
 import autograd.numpy as anp
-import mpmath as mp
 import numpy as np
 import pytest
 from autograd import grad, hessian
@@ -29,6 +28,8 @@ from surpyval.utils.intensity_proof import (
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
+
+mp = pytest.importorskip("mpmath")
 
 PROCESSES = {"CrowAMSAA": CrowAMSAA, "Duane": Duane, "CoxLewis": CoxLewis}
 
@@ -359,3 +360,47 @@ def test_the_fits_say_so_and_warn_of_nothing(name):
     x, i = rows["x"], rows["i"]
     chosen = dist.fit(x, i=i, c=rows["c"], tr=np.full(len(x), 80.0))
     assert (chosen.maximum, chosen.maximum_gap) == ("not proven", None)
+
+
+def test_a_proof_is_of_the_parameters_that_the_model_holds():
+    """Two hours' failures late in 8,760: Duane's ``b`` is 8760 to the power
+    of -82.9, 1e-327, which is 0 in floating point. The fit took 1e-12 for
+    it, and kept the word of the point that was proven."""
+    with pytest.warns(UserWarning, match="fit CrowAMSAA instead"):
+        model = Duane.fit([8655, 8760], c=[0, 1])
+    assert (model.maximum, model.maximum_gap) == ("unverified", None)
+    assert np.isfinite(model.neg_ll())
+    same = CrowAMSAA.fit([8655, 8760], c=[0, 1])
+    assert same.maximum == "verified"
+    assert same.params[1] == pytest.approx(1 / np.log(8760 / 8655))
+
+
+@pytest.mark.filterwarnings("ignore:.*did not reach a verified maximum")
+def test_a_proven_duane_is_as_good_as_the_same_law():
+    """Events that come late, to different degrees: where the fit is called
+    verified its own likelihood is Crow-AMSAA's, which holds the same law
+    with an age for its scale."""
+    words = set()
+    for seed in range(40):
+        r = np.random.default_rng([83, seed])
+        end = 10 ** r.uniform(1, 4.5)
+        early = r.random(3) * 10 ** r.uniform(-3, -0.5)
+        x = np.r_[np.sort(end * (1 - early)), end]
+        model = Duane.fit(x, c=[0, 0, 0, 1])
+        words.add(model.maximum)
+        if model.maximum == "verified":
+            best = CrowAMSAA.fit(x, c=[0, 0, 0, 1]).neg_ll()
+            assert model.neg_ll() == pytest.approx(best, abs=2e-6)
+            assert np.isfinite(model.cif(end))
+    assert words == {"verified", "unverified"}
+
+
+def test_a_proportional_intensity_is_proven_at_its_own_parameters():
+    x = [8655, 8700, 8760, 8600, 8760, 8760]
+    data = dict(i=[1, 1, 1, 2, 2, 3], c=[0, 0, 1, 0, 1, 1])
+    Z = np.array([[0.0], [0], [0], [1], [1], [0]])
+    with pytest.warns(UserWarning, match="fit CrowAMSAA instead"):
+        model = ProportionalIntensityNHPP.fit(x, Z, baseline=Duane, **data)
+    assert (model.maximum, model.maximum_gap) == ("unverified", None)
+    same = ProportionalIntensityNHPP.fit(x, Z, baseline=CrowAMSAA, **data)
+    assert same.maximum == "verified"

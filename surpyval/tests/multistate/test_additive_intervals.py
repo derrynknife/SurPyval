@@ -11,7 +11,6 @@ with a log-likelihood of -1e300 and five to seven warnings.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -25,6 +24,8 @@ from surpyval.multistate._data import check_spells
 from surpyval.multistate._interval import IntervalLikelihood
 from surpyval.multistate.parametric import _lows
 from surpyval.tests._helpers import quietly
+
+mp = pytest.importorskip("mpmath")
 
 
 def _weibull_ah(alpha, beta, gamma):
@@ -476,4 +477,6 @@ def test_a_state_of_its_own_is_counted_whole():
     assert_allclose(whole.neg_ll(), one.neg_ll() + two.neg_ll(), rtol=1e-8)
     own = whole._interval_likelihood().neg_ll(whole._models())
     assert_allclose(whole.neg_ll(), own, rtol=1e-12)
-    assert whole.maximum == "unverified"
+    # (a -> f, fitted on its own, is held on the boundary of its support)
+    assert whole.maximum == "not proven"
+    assert whole.held_at == one.held_at and list(one.held_at) == [("a", "f")]

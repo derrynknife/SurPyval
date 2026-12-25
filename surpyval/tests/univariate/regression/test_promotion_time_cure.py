@@ -290,9 +290,16 @@ def test_refusals():
         sp.PromotionTimeCure("Weibull")
 
 
-def test_distribution_at_refuses(model):
-    with pytest.raises(ValueError, match="no univariate distribution"):
-        model.distribution_at([0.0, 0.0])
+def test_distribution_at(model):
+    at = model.distribution_at([1.0, 0.3])
+    assert at.dist.name == "PromotionTime(Weibull)"
+    t = np.array([0.0, 2.0, 15.0, 90.0])
+    np.testing.assert_allclose(at.sf(t), model.sf(t, [1.0, 0.3]), rtol=1e-12)
+    np.testing.assert_allclose(
+        np.exp(-at.params[-1]), model.cure_probability([1.0, 0.3]), rtol=1e-12
+    )
+    with pytest.raises(ValueError, match="one covariate row"):
+        model.distribution_at([[0.0, 0.0], [1.0, 0.0]])
 
 
 def test_likelihood_ratio_test_against_no_covariates(data, model):
@@ -381,13 +388,11 @@ def test_against_flexsurvcure():
         np.testing.assert_allclose(
             m.cure_probability(rows), r["cure"], rtol=0, atol=1e-5
         )
-        # Wald bounds on theta(z) at the rows, through exp(-theta)
-        theta_cb = m.param_cb("theta", Z=rows)
         np.testing.assert_allclose(
-            np.exp(-theta_cb[:, 1]), r["cure_lower"], rtol=0, atol=1e-5
-        )
-        np.testing.assert_allclose(
-            np.exp(-theta_cb[:, 0]), r["cure_upper"], rtol=0, atol=1e-5
+            m.cure_probability_cb(rows),
+            np.column_stack([r["cure_lower"], r["cure_upper"]]),
+            rtol=0,
+            atol=1e-5,
         )
 
 

@@ -534,16 +534,37 @@ plateau does well; expect wide intervals, and compare with the
 log-logistic) the cure fraction rests on extrapolating F0 beyond the end
 of follow-up: check ``follow_up()``, and compare F0s by AIC.
 
-**A bound on the cure fraction.** The cure fraction at a row is
-:math:`e^{-\theta(z)}`, decreasing in :math:`\theta`, so its bounds are
-those of :math:`\theta` at the row mapped through it, the ends swapped:
+**A bound on the cure fraction.** Both cure models have
+``cure_probability_cb``, with a row for each row of covariates:
 
 .. code:: python
 
-    lo, hi = model.param_cb("theta", Z=[[1.0, 0.0]])[0]
-    cure_lower, cure_upper = np.exp(-hi), np.exp(-lo)
+    model.cure_probability_cb([[1.0, 0.0]])               # Wald
+    model.cure_probability_cb([[1.0, 0.0]], method="lr")  # or "bootstrap", "bca"
 
-(``method="lr"`` or ``"bootstrap"`` work the same way.)
+The cure fraction, :math:`e^{-\theta(z)}` here and :math:`1 - \pi(z)` in
+the mixture model, falls as :math:`\theta` or :math:`\pi` rises, so its
+lower bound is that parameter's upper bound at the row
+(``param_cb("theta", Z=...)``) taken through the function, and the other way
+round.
+
+**One sample.** Without covariates the model is a distribution of its own,
+``PromotionTime(F0)``, fitted like any other, and ``distribution_at(z)``
+gives one for a unit with covariates :math:`z`:
+
+.. code:: python
+
+    law = sp.PromotionTime(sp.Weibull)
+    law.fit(x, c=c)                      # alpha, beta, theta
+    model.distribution_at([1.0, 0.0])    # a PromotionTime(Weibull) model
+
+For one sample, ``Weibull.fit(x, c=c, lfp=True)`` gives much the same curve,
+and is the one to use unless the hidden causes are the point. It is not the
+same model: with the same :math:`F_0`, no promotion-time curve is a
+limited-failure one. The Exponential is the exception that needs nothing
+new: :math:`\exp\{-\theta(1 - e^{-\lambda t})\}` is a ``Gompertz`` with
+shape :math:`-\lambda` and rate :math:`\lambda\theta`, which is what
+``distribution_at`` returns for it.
 
 Known limits
 ------------

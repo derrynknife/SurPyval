@@ -432,3 +432,38 @@ def test_nested_case_control_refuses_missing_covariates():
         CoxPH.fit_nested_case_control(
             Zs, [1, 0, 0, 1, 0, 0], [1, 1, 1, 2, 2, 2]
         )
+
+
+@pytest.mark.parametrize(
+    "method", ["prentice", "self-prentice", "lin-ying", "barlow"]
+)
+def test_two_case_times_a_rounding_apart_change_nothing(method):
+    """Only the order of the times counts. The cases from outside the
+    subcohort entered half the smallest gap between event times before
+    their own, a gap that is lost to rounding for 0.3 and 0.1 * 3: every
+    case then left its own risk set."""
+    rng = np.random.default_rng(31)
+    n = 160
+    z = rng.normal(size=n)
+    x = 0.5 + np.round(3 * rng.weibull(1.5, n) * np.exp(-z / 3), 3)
+    c = (rng.uniform(size=n) < 0.6).astype(int)
+    sub = rng.uniform(size=n) < 0.35
+    sub[np.argmax(x)] = True
+    keep = sub | (c == 0)
+    x, z, c, sub = x[keep], z[keep], c[keep], sub[keep]
+    first, second = np.flatnonzero((c == 0) & ~sub)[:2]
+
+    def fit(gap):
+        t = x.copy()
+        t[first], t[second] = 0.3, 0.3 + gap
+        return CoxPH.fit_case_cohort(
+            t, z, subcohort=sub, cohort_size=n, c=c, method=method
+        )
+
+    rounding = 0.1 * 3 - 0.3
+    assert 0 < rounding < 1e-16
+    close, apart = fit(rounding), fit(0.1)
+    np.testing.assert_allclose(close.beta, apart.beta, rtol=1e-12)
+    np.testing.assert_allclose(
+        close.standard_errors(), apart.standard_errors(), rtol=1e-12
+    )

@@ -13,6 +13,7 @@ the data do not refuse.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from fractions import Fraction
 from typing import Any, NamedTuple
 
@@ -22,12 +23,13 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
     own_end_proves_none,
 )
+from surpyval.univariate.parametric.fitters.runaway import search_derivatives
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
     fitted_anyway,
+    late_entry_advice,
     maximum_warnings_quiet,
 )
 from surpyval.utils.no_maximum_proof import (
@@ -379,6 +381,8 @@ class Words(NamedTuple):
     #: What to do about parameters of the law that run off: give them values
     #: (``{held}`` in words, ``{fixed}`` as the fit takes them).
     give: str = "give {held} ({fixed})"
+    #: What to do where laws of different spreads fit equally well.
+    hold: str = "fix the law's shape or scale (fixed={...})"
 
 
 COVARIATES = Words()
@@ -386,7 +390,17 @@ COVARIATES = Words()
 PENALISED = Words(give="leave the penalty out and give {held} ({fixed})")
 #: A distributional fit, whose covariates can move those parameters too.
 _NO_COVARIATES = "give {held} ({fixed}) and no covariates (covariates=)"
-DISTRIBUTION = Words(give=_NO_COVARIATES)
+DISTRIBUTION = Words(
+    give=_NO_COVARIATES,
+    hold="fix the law's shape or scale (fixed={...}) and give it no "
+    "covariates (covariates=)",
+)
+#: One in which a share of the units never fails, or fails at once: the
+#: share and the law of the others can stand in for each other.
+SHARED_OUT = Words(
+    hold="fix every parameter of the law of the lives (fixed={...}) and give "
+    "them no covariates (covariates=)"
+)
 PENALISED_DISTRIBUTION = Words(
     give="leave the penalty out and " + _NO_COVARIATES
 )
@@ -462,23 +476,56 @@ class Shares(NamedTuple):
     groups: int
     rows: Rows
 
-    def level_at(self, neg_ll: float, H: npt.NDArray | None) -> bool:
-        """Whether a fit with the value ``neg_ll`` and the Hessian ``H``
-        there has given each group its share, with parameters to spare: then
-        there is a whole curve of such fits. (With the full rank, one for
-        each group, the parameters that keep the shares are a smooth curve
-        or surface about the fit, by the implicit function theorem.)"""
-        if (
-            H is None
-            or H.shape[0] <= self.groups
-            or not np.all(np.isfinite(H))
-            or abs(neg_ll - self.neg_ll) > PROVEN_WITHIN
-        ):
+    def level_at(self, fun: Callable, x: npt.NDArray) -> bool:
+        """Whether some fit gives each group its share, with parameters to
+        spare: then there is a whole curve of such fits. ``fun`` is the
+        negative log-likelihood that was searched and ``x`` where the
+        search stopped.
+
+        That a fit is close to the shares is not enough: a regression that
+        cannot give the groups their shares can come within 1e-7 of them,
+        and has one best fit there. So steps are taken towards the shares
+        (Newton's, in as many directions as there are groups; near the
+        shares the likelihood bends in no other), and they have to arrive,
+        to the rounding of the likelihood. Where they do, with the full rank,
+        one for each group, the parameters that keep the shares are a smooth
+        curve or surface, by the implicit function theorem."""
+        at = np.asarray(x, dtype=float)
+        if at.size <= self.groups:
             return False
-        size = np.sqrt(np.abs(np.diag(H)))
-        size = np.where(size > 0, size, 1.0)
-        spread = np.linalg.svd(H / np.outer(size, size), compute_uv=False)
-        return int(np.sum(spread > 1e-8 * spread[0])) >= self.groups
+        near = ARRIVED * (1.0 + abs(self.neg_ll))
+        with np.errstate(all="ignore"):
+            value = float(fun(at))
+            for _ in range(30):
+                found = search_derivatives(fun, at)
+                if found is None or not np.all(np.isfinite(found[0])):
+                    return False
+                H, g = found
+                size = np.sqrt(np.abs(np.diag(H)))
+                size = np.where(size > 0, size, 1.0)
+                bend, ways = np.linalg.eigh(H / np.outer(size, size))
+                bend, ways = bend[-self.groups :], ways[:, -self.groups :]
+                full = bool(bend[0] > 1e-8 * bend[-1])
+                if value - self.neg_ll <= near:
+                    return full
+                if not full:
+                    return False
+                step = -(ways @ ((ways.T @ (g / size)) / bend)) / size
+                for _ in range(20):
+                    ahead = float(fun(at + step))
+                    if ahead < value:
+                        break
+                    step = 0.5 * step
+                else:
+                    return False
+                at, value = at + step, ahead
+        return False
+
+
+#: How near the likelihood of the shares, as a part of it, is at them. (Over
+#: 179 data sets drawn at random, the steps of those that got to the shares
+#: ended within 4e-15; a model that cannot was seen to come within 2.1e-8.)
+ARRIVED = 1e-11
 
 
 def shares_alone(data: Any, support: Any) -> Shares | None:
@@ -490,7 +537,13 @@ def shares_alone(data: Any, support: Any) -> Shares | None:
     for any other data, and where all of a group failed or none did."""
     if np.any(data.mask_o):
         return None
-    rows = read_rows(data, np.asarray(data.Z, dtype=float), support)
+    return _shares_of(
+        read_rows(data, np.asarray(data.Z, dtype=float), support)
+    )
+
+
+def _shares_of(rows: Rows) -> Shares | None:
+    """:func:`shares_alone` of ``rows``."""
     failed = rows.has_high
     if (
         not failed.size
@@ -516,17 +569,18 @@ def shares_alone(data: Any, support: Any) -> Shares | None:
 def refuse_level(
     data: Any,
     dist: Any,
-    neg_ll: float,
-    H: npt.NDArray | None,
+    fun: Callable,
+    x: npt.NDArray,
     words: Words = COVARIATES,
 ) -> bool:
     """Refuse a fit that reaches the highest likelihood there is as others
     do too (:meth:`Shares.level_at`), whatever its regression and baseline
     ``dist``: the ``prove`` of the laws whose ``z`` is linear says so before
-    the search, and of the others the search has to have found one that
-    does. Where a refusal is not wanted, returns that it is so."""
+    the search, and of the others the search of ``fun`` has to have come
+    near one that does, at ``x``. Where a refusal is not wanted, returns
+    that it is so."""
     shares = shares_alone(data, dist.support)
-    if shares is None or not shares.level_at(neg_ll, H):
+    if shares is None or not shares.level_at(fun, x):
         return False
     if refusal_wanted():
         name = canonical_name(dist) or str(dist.name)
@@ -637,12 +691,15 @@ def _message(
         rate = "a constant rate"
         if name not in _ON_THE_AGE:
             rate = "a rate that falls as one over the age"
+        advice = late_entry_advice(
+            "watched from the start",
+            "fix the law's shape or scale (fixed={...})",
+        )
         return (
             f"{start}every unit entered late, and the failures came no later "
             f"than at {rate} once {words.them} are allowed for, so the "
             f"likelihood keeps increasing as the {name} law spreads out "
-            "without end. Give units watched from the start, or fix the "
-            "law's shape or scale (fixed={...})."
+            f"without end. {advice}."
         )
     if why == "entered":
         return (
@@ -699,7 +756,7 @@ def _message(
         return (
             f"No single best fit: {same}, so {name} laws of different spreads "
             "fit equally well. Look at units of a group at more than one age, "
-            f"{fewer}or fix the law's shape or scale (fixed={{...}})."
+            f"{fewer}or {words.hold}."
         )
     if np.any(rows.exact):
         what = f"{words.them} and one law reproduce every failure age exactly"
@@ -802,6 +859,15 @@ def _refuse_one_age(
     return found
 
 
+def _one_look(dist: Any, data: Any) -> bool:
+    """Whether every unit was watched over one and the same stretch, and all
+    that is known is which of them failed in it, as some did and some did
+    not. Laws of many spreads then fit the baseline ``dist`` equally well:
+    it is refused for that, and a regression can start from any of them."""
+    rows = read_rows(data, np.zeros((len(data.c), 0)), dist.support)
+    return _shares_of(rows) is not None
+
+
 def baseline_start(
     dist: Any,
     data: Any,
@@ -821,7 +887,8 @@ def baseline_start(
     has a maximum on them if its law can gather at that age as the baseline
     can (``gathers``, and none of its parameters is held).
     And so are any that the baseline refuses where a refusal of the
-    regression's is not wanted (``refuse``, :func:`refusal_wanted`).
+    regression's is not wanted (``refuse``, :func:`refusal_wanted`), but
+    for those that many baselines fit equally well (:func:`_one_look`).
 
     ``words`` say what to do in this kind of fit, and ``failures`` which are
     at one age. Where some units never fail (``cured``) those still running
@@ -839,7 +906,7 @@ def baseline_start(
     except NoFiniteMaximumError:
         if gathers and _refuse_one_age(dist, data, words, failures, cured):
             raise
-        if not refuse:
+        if not (refuse or _one_look(dist, data)):
             raise
         found = None
     if found is not None and (

@@ -2811,8 +2811,8 @@ baseline (``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull
 baselines where they were checked against an independent search of the region.
 On every other one compared the search could stop
 short of the region's extreme with no warning (95% bounds were found 21%
-short on ``NormalAH``, 7.3% on ``LogisticAH`` and 17% on ``LogNormalAH``,
-and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
+short on ``NormalAH``, 7.3% on ``LogisticAH``, 17% on ``LogNormalAH`` and 23%
+on ``GammaAH``, and a 99% bound 4.5% off on ``GumbelAH``).
 Every ``method='lr'`` on another baseline, one of your own included, or on
 a competing-risks or multi-state model built on any but an Exponential,
 raises a ``ValueError`` naming the bootstrap (``method='bootstrap'`` or

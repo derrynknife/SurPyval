@@ -12,7 +12,6 @@ The likelihoods here are worked out from the density alone, at 40 digits.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.stats import beta
@@ -23,6 +22,8 @@ from surpyval.univariate.parametric.distributions._beta4_limits import (
     far_limits,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
+
+mp = pytest.importorskip("mpmath")
 
 
 def _seen_in_a_window(k):

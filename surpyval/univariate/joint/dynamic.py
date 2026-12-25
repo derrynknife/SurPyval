@@ -187,11 +187,12 @@ class DynamicPrediction:
         self, x: npt.NDArray, hazard: bool = True
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """``log sf`` and ``log hf`` at the flat ages ``x``: 0 and
-        ``-inf`` up to ``age``, ``nan`` for ``nan`` (and every age where
-        a covariate is missing). At an infinite age ``log sf`` is the log of
-        the chance of never failing, and ``log hf`` ``-inf``. ``hazard``
-        false: ``log hf`` is not worked out, which takes about half the
-        time, and is ``nan`` after ``age``."""
+        ``-inf`` before ``age``, 0 and the log hazard an instant later at
+        it, ``nan`` for ``nan`` (and every age where a covariate is
+        missing). At an infinite age ``log sf`` is the log of the chance of
+        never failing, and ``log hf`` ``-inf``. ``hazard`` false: ``log
+        hf`` is not worked out, which takes about half the time, and is not
+        to be used."""
         x = np.asarray(x, dtype=float)
         log_sf = np.where(np.isnan(x), np.nan, 0.0)
         log_hf = np.where(np.isnan(x), np.nan, -np.inf)
@@ -212,6 +213,11 @@ class DynamicPrediction:
                 lambda: self._forever,
             )
             log_sf[after], log_hf[after] = s, np.nan if h is None else h
+        now = x == self.age
+        if hazard and now.any():
+            log_hf[now] = self.model._log_hazard_now(
+                self.covariates, self._ages, self._values, self.age
+            )
         return log_sf, log_hf
 
     @functools.cached_property
@@ -251,13 +257,16 @@ class DynamicPrediction:
         """The item's hazard at age ``x`` given its readings and that it
         reached ``x``: the hazard at ``x`` averaged over its path
         parameters' distribution given the readings and survival to
-        ``x`` (0 up to ``age``, where the item is known to be running)."""
+        ``x``. At ``age`` itself, now, it is the hazard an instant later (at
+        age 0 it can be 0 or ``inf``, as ``Weibull.hf(0)``). It is 0 before
+        ``age``, when the item is known to have been running."""
         return np.exp(self._log_sf_hf(np.asarray(x, dtype=float))[1])
 
     @keeps_query_shape
     def df(self, x: npt.ArrayLike) -> npt.NDArray:
         """The density of the failure age at ``x`` given the readings and
-        survival to ``age``: ``hf(x) sf(x)`` (0 up to ``age``)."""
+        survival to ``age``: ``hf(x) sf(x)``, so ``hf(age)`` at ``age``
+        itself, and 0 before it."""
         log_sf, log_hf = self._log_sf_hf(np.asarray(x, dtype=float))
         return np.exp(log_sf + log_hf)
 
@@ -644,8 +653,8 @@ class DynamicPrediction:
         """The mean of the item's true (noise-free) marker at ages ``x``,
         given its readings and survival to ``age``: its smoothed path up
         to ``age``, and beyond it the path projected (not conditioned on
-        surviving to ``x``). With several markers, of the marker
-        ``name`` (given every marker's readings)."""
+        surviving to ``x``). The ages are finite, 0 or more. With several
+        markers, of the marker ``name`` (given every marker's readings)."""
         x_arr = np.asarray(x, dtype=float)
         mean, _ = self._moments(x_arr, name)
         return mean.reshape(x_arr.shape)[()]
@@ -690,6 +699,16 @@ class DynamicPrediction:
     ) -> tuple[npt.NDArray, npt.NDArray]:
         name = self._marker_name(name)
         flat = np.atleast_1d(x).ravel()
+        if np.any(flat < 0):
+            raise ValueError(
+                f"'x' holds the age {flat[flat < 0][0]:g}: an item's marker "
+                "starts at age 0. Give ages of 0 or more."
+            )
+        if np.any(np.isposinf(flat)):
+            raise ValueError(
+                "'x' holds an infinite age, where a marker need not settle "
+                "on a value. Give finite ages."
+            )
         if self._missing:
             return np.full(flat.shape, np.nan), np.full(flat.shape, np.nan)
         safe = np.where(np.isfinite(flat), flat, 0.0)

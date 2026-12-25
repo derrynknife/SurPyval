@@ -86,12 +86,13 @@ def refuse_crow(where: str, method: Any) -> None:
 
 #: What the printout says of a model whose likelihood has no highest point.
 _NO_HIGHEST_POINT = (
-    "\nMaximum             : local. The likelihood of a change at an unknown "
-    "time has"
-    "\n                      no highest point for this model, whatever the "
-    "data. These"
-    "\n                      are the usual estimates, and nothing is wrong "
-    "with your data."
+    "\nMaximum             : local. With the time of the change unknown, the "
+    "likelihood"
+    "\n                      has no highest point here: it rises without "
+    "limit for a"
+    "\n                      burst just before a failure. These are the "
+    "usual"
+    "\n                      estimates, and nothing is wrong with your data."
 )
 
 
@@ -156,7 +157,7 @@ class ParametricRecurrenceModel(
     #: The most the log-likelihood can be below its maximum, where that is
     #: proven: 0 for a closed form. ``None`` where it is not.
     maximum_gap: "float | None" = None
-    #: Whether the likelihood has no highest point whatever the data
+    #: Whether the likelihood is known to have no highest point
     #: (``no_maximum.state_of_checks``): some ``ChangePoint`` models with
     #: ``tau`` estimated.
     _no_highest_point: bool = False
@@ -760,7 +761,7 @@ class ParametricRecurrenceModel(
         )
 
     def cramer_von_mises(
-        self, n_boot: int = 200, random_state: "int | None" = None
+        self, n_boot: int = 1000, random_state: "int | None" = None
     ) -> Any:
         """
         Cramer-von Mises goodness-of-fit test of the fitted intensity.
@@ -782,7 +783,7 @@ class ParametricRecurrenceModel(
         ----------
 
         n_boot: int, optional
-            Number of bootstrap replicates for the p-value. Default is 200.
+            Number of bootstrap replicates for the p-value. Default is 1000.
         random_state: int or numpy.random.Generator, optional
             Seed for a reproducible p-value.
 

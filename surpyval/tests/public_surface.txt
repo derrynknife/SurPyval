@@ -206,6 +206,7 @@ surpyval.Poisson
 surpyval.PooledRate
 surpyval.PredictionScores
 surpyval.PrenticeWilliamsPeterson
+surpyval.PromotionTime
 surpyval.PromotionTimeCure
 surpyval.ProportionalHazardsFitter
 surpyval.ProportionalIntensityHPP
@@ -733,6 +734,8 @@ surpyval.univariate.parametric.Parametric
 surpyval.univariate.parametric.ParametricBootstrap
 surpyval.univariate.parametric.ParametricFitter
 surpyval.univariate.parametric.Poisson
+surpyval.univariate.parametric.PromotionTime
+surpyval.univariate.parametric.PromotionTimeFitter
 surpyval.univariate.parametric.Rayleigh
 surpyval.univariate.parametric.RoystonParmar
 surpyval.univariate.parametric.RoystonParmarModel

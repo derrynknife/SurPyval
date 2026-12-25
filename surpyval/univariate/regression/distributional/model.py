@@ -615,7 +615,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -705,12 +705,17 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         n_boot: int,
         random_state: Any,
         unsettled: list | None = None,
+        *,
+        linked: bool = False,
+        caller: str = "param_cb",
     ) -> npt.NDArray:
         """The bounds on the distribution's parameter ``name`` at the rows
         of ``Z`` (see :meth:`param_cb`). With ``unsettled`` (a list), the
         likelihood-ratio sides not confirmed are kept there for a caller
         that reads its own bound from these (``_parameter_lr``), not
-        warned of."""
+        warned of. ``linked`` leaves them on the parameter's link scale,
+        where a share next to 1 keeps its digits; ``caller`` is the method
+        a refusal names."""
         from surpyval.utils.validation import (
             check_alpha_ci,
             check_bound_method,
@@ -721,7 +726,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = check_bound_method(
-            self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
+            self, caller, method, ("wald", "lr", "bootstrap", "bca")
         )
         names = list(self.distribution.parameter_names)
         if name not in names:
@@ -740,8 +745,11 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             eta = self._parameter_bootstrap(
                 name, Z, alpha_ci, bound, n_boot, random_state, method
             )
-        with np.errstate(over="ignore"):
-            out = np.asarray(_links.inverse(link, eta), dtype=float)
+        if linked:
+            out = np.asarray(eta, dtype=float)
+        else:
+            with np.errstate(over="ignore"):
+                out = np.asarray(_links.inverse(link, eta), dtype=float)
         return out if bound == "two-sided" else out.reshape(-1)
 
     def _cured_quantile_lr(

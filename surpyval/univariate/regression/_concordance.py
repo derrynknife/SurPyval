@@ -212,8 +212,8 @@ class ConcordanceMixin:
                 "fitted to these rows, use aic()."
             )
         # (one row a unit, both ends of it where some data have ranges)
-        x_arr = np.asarray(x_arr, dtype=float).reshape(np.size(c_arr), -1)
+        ends = np.asarray(x_arr, dtype=float).reshape(np.size(c_arr), -1)
         rows = np.repeat(np.arange(np.size(c_arr)), np.asarray(n_arr, int))
-        x_arr = x_arr[rows, 0]
-        risk = self._concordance_risk(x_arr, np.asarray(Z_arr)[rows])
-        return x_arr, np.asarray(c_arr)[rows], risk
+        at = ends[rows, 0]
+        risk = self._concordance_risk(at, np.asarray(Z_arr)[rows])
+        return at, np.asarray(c_arr)[rows], risk

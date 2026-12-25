@@ -58,7 +58,7 @@ class AcceleratedLifeAnalysisMixin:
         self,
         alpha_ci: float = 0.05,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> dict:
         r"""
@@ -83,7 +83,7 @@ class AcceleratedLifeAnalysisMixin:
             ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``, as for
             :meth:`param_cb`.
         n_boot : int, optional
-            The refits of a bootstrap, by default 200.
+            The refits of a bootstrap, by default 1000.
         random_state : optional
             The seed of a bootstrap.
 
