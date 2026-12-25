@@ -328,8 +328,20 @@ infinite, `L` changes by about `r l^2/96`: with 30 failures and `l = 0.36` (30% 
 | 95% | Weibull | 133 | 28 | 21 | 19 |
 
 *Is the maximum at `p = 1`?* It is where the best `l` of the ages below `T`, taken alone, is below
-`-log(1 - r/N)`: (4) with one `T`. As the error of `l` is that large, `p = 1` comes up
-often though the truth is well below 1, and a `p` well below 1 comes up where the truth is 1.
+`-log(1 - r/N)`: (4) with one `T`. As the error of `l` is that large, `p = 1` comes up often though the truth is well below 1, and a `p`
+well below 1 comes up where the truth is 1. `how_often_one.py`, 200 samples a cell, Weibull of shape 2, every one of the 2,400 fits proven:
+
+| Susceptible failed by `T` | True `p` | Best `p` is 1, with about 30 failures | with about 100 | Middle 80% of the best `p`: 30 | 100 |
+|---|---|---|---|---|---|
+| 30% | 0.5 | 38% | 38% | 0.16 to 1 | 0.21 to 1 |
+| | 1 | 42% | 46% | 0.34 to 1 | 0.42 to 1 |
+| 60% | 0.5 | 26% | 16% | 0.30 to 1 | 0.36 to 1 |
+| | 1 | 39% | 44% | 0.64 to 1 | 0.70 to 1 |
+| 90% | 0.5 | 3% | 0% | 0.41 to 0.75 | 0.44 to 0.58 |
+| | 1 | 46% | 47% | 0.89 to 1 | 0.92 to 1 |
+
+With 30% failed the best `p` is all but the same whether half of the units can fail or all of them. So the answer is: the maximum is there, it can be proven,
+and on such data it says next to nothing. A bound on `p` says so; the estimate does not.
 
 ## 7. Open
 
