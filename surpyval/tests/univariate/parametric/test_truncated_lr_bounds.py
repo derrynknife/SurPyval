@@ -456,8 +456,8 @@ def test_a_regression_quantile_with_no_upper_end():
 
 
 def test_a_regressions_windows_lose_their_digits_near_1():
-    # a regression's likelihood takes a window from `ff` alone: both ends
-    # near 1 leave it few digits, however small `sf` is there
+    # a regression's bounds judge a window by `ff` alone: both ends near 1
+    # leave it few digits, however small `sf` is there
     low, high = np.array([1 - 1e-13]), np.array([1 - 1e-15])
     one = np.ones(1)
     assert not subtraction_lost(low, high, 1 - low, 1 - high, one)

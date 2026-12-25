@@ -81,7 +81,7 @@ from .._fit_skeleton import (
     uniform_draws,
     verdict_limits,
 )
-from .._likelihood import regression_neg_ll
+from .._likelihood import log_window, regression_neg_ll, support_start
 from .._no_maximum import (
     baseline_start,
     read_rows,
@@ -524,6 +524,41 @@ class DistributionalFitter(
 
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._call("log_df", x, Z, params)
+
+    def log_window(
+        self,
+        low: npt.NDArray,
+        high: npt.NDArray,
+        Z: npt.NDArray,
+        *params: Boxable,
+    ) -> Boxable:
+        """The log probability of failing in each window ``(low, high]``
+        (``_likelihood.log_window``). A distribution of units that may
+        never fail, or fail at 0, takes it from its latency's
+        (``window_from_latency``): a difference of its own functions has
+        lost digits that the latency's still has, to the share or to the
+        jump at 0."""
+        at = self._dist_params_at(Z, params)
+        from_latency = getattr(self.dist, "window_from_latency", None)
+        dist = self.dist if from_latency is None else self.dist.latency
+        own = at[: len(dist.parameter_names)]
+
+        def at_rows(name: str) -> Any:
+            fn = getattr(dist, name)
+            return lambda x, rows: fn(x, *[p[rows] for p in own])
+
+        alone = log_window(
+            low,
+            high,
+            at_rows("ff"),
+            at_rows("log_sf"),
+            at_rows("log_ff"),
+            at_rows("hf"),
+            support_start(self),
+        )
+        if from_latency is None:
+            return alone
+        return from_latency(alone, low, high, *at)
 
     def neg_ll(self, data: SurpyvalData, *params: Boxable) -> Boxable:
         """The negative log-likelihood of ``data`` (with covariates) at
