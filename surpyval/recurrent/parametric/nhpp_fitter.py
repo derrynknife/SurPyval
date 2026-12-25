@@ -12,6 +12,7 @@ from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
+from surpyval.recurrent.parametric._best_shape import closest_shape
 from surpyval.recurrent.parametric._no_best_fit import (
     least_squares_edge,
     least_squares_message,
@@ -37,6 +38,10 @@ from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
+
+#: How much closer a curve must be, in squared error as a share of the
+#: MCF's own sum of squares, for a least squares fit to move to it.
+CLOSER = 1e-9
 
 
 def nhpp_log_likelihood(
@@ -375,6 +380,16 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         # intensity overflows -- and that was returned in silence (#429).
         if init is not None:
             res = better_result(res, search(default_init))
+        if how == "MSE":
+            # The squared error can have several dips (one early event, and
+            # a curve that rises to it and levels off is a dip of its own),
+            # and the search stops in the one it starts in: it is run from
+            # the closest of many shapes too, where that is closer.
+            found = closest_shape(self, x_unqiue, mcf_hat)
+            if found is not None and found[0] < res.fun - CLOSER * np.sum(
+                mcf_hat**2
+            ):
+                res = better_result(res, search(found[1]))
         what = "The {} fit".format(getattr(self, "name", "NHPP"))
         maximum = "not applicable"
         if how == "MLE":
