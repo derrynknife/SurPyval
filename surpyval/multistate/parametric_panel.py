@@ -375,41 +375,6 @@ class _PanelFit:
         )
 
     @classmethod
-    def fit_bayes(cls, *args: Any, **kwargs: Any) -> Any:
-        """Refuses: there is no Bayesian fit to states seen at visits yet.
-
-        The ``fit_bayes`` of :class:`ParametricMultiState` (and of the
-        regression) takes the spells between exactly known moves, which
-        panel data does not have; given visits it would read them as
-        spells. Use :meth:`fit` (the maximum-likelihood fit to the visits,
-        whose ``cb`` bounds the state occupation probabilities), or, where
-        each move's time is known, the spell model's ``fit_bayes``.
-        """
-        raise NotImplementedError(cls._no_bayes("fit_bayes"))
-
-    @classmethod
-    def fit_bayes_from_df(cls, *args: Any, **kwargs: Any) -> Any:
-        """Refuses, as :meth:`fit_bayes` does."""
-        raise NotImplementedError(cls._no_bayes("fit_bayes_from_df"))
-
-    @classmethod
-    def _no_bayes(cls, method: str) -> str:
-        spells = (
-            "ParametricMultiStateRegression"
-            if cls._regression
-            else "ParametricMultiState"
-        )
-        return (
-            f"{cls.__name__} has no {method}: a Bayesian fit to states seen "
-            "only at visits is not available. Use "
-            f"{cls.__name__}.fit (or fit_from_df), the maximum-likelihood "
-            "fit to the visits, whose cb bounds the state occupation "
-            "probabilities (from the delta method); or, where each move's "
-            f"time is known exactly, {spells}.fit_bayes on the spells "
-            "between moves."
-        )
-
-    @classmethod
     def _likelihood(
         cls,
         pdata: Any,
@@ -980,6 +945,177 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         """
         return fit_from_columns(cls, locals())
 
+    @classmethod
+    @takes_unit
+    @refuses_misclassification
+    @refuses_surpyval_data
+    def fit_bayes(
+        cls,
+        x: npt.ArrayLike,
+        s: npt.ArrayLike,
+        i: npt.ArrayLike,
+        obstype: npt.ArrayLike | None = None,
+        transitions: Any = None,
+        dist: Any = None,
+        clock: str = "forward",
+        censored: dict | None = None,
+        exact_entry: Any = None,
+        max_moves: int = MAX_MOVES,
+        truncation_tol: float = TRUNCATION_TOL,
+        *,
+        priors: Any = None,
+        method: str = "auto",
+        points: int | None = None,
+    ) -> Any:
+        """
+        Fit the model by Bayes' rule: priors on the transitions'
+        parameters times the likelihood of the visits that :meth:`fit`
+        maximises.
+
+        At visits, the chance of what was seen over a gap depends on every
+        transition's hazard, so all the parameters have one posterior
+        together. With few visits, or few units seen to move, its
+        credible intervals are what to use where the confidence bounds
+        lean on more data than there are.
+
+        Parameters
+        ----------
+        x, s, i, obstype, transitions, dist, clock, censored
+            The visits and the model, as for :meth:`fit`.
+        exact_entry, max_moves, truncation_tol
+            As for :meth:`fit`.
+        priors : optional
+            One set of priors for every transition (``{"alpha": ...,
+            "beta": ...}``), or a set a transition, ``{(from, to):
+            {...}}``. Each is on the parameter as the model reports it.
+            **Every parameter needs a prior**, except the rate of an
+            Exponential transition where the posterior is proven to be
+            proper without one: a state that cannot be come back to, in
+            which some unit was seen at two visits running, with a move
+            out of it that something seen cannot be explained without,
+            and only plain visits (no exactly timed moves or censoring
+            codes). Such a rate given none is flat on its log. Otherwise
+            the visits can leave a parameter undetermined (a hazard of 0,
+            or one without end, explains them as well), and the fit is
+            refused, naming it.
+        method : ('auto', 'grid', 'laplace'), str, optional
+            ``'auto'`` (the default) is the grid for one free parameter
+            and the Laplace approximation beyond, its draws reweighted by
+            the exact posterior; ``'grid'`` computes the posterior exactly
+            for up to three free parameters, at tens of thousands of
+            likelihoods.
+        points : int, optional
+            The grid's starting points per parameter.
+
+        Returns
+        -------
+        surpyval.multistate.panel_bayes.BayesianPanelMultiState
+            With ``occupancy`` and ``length_of_stay`` for a new unit
+            (posterior means), ``occupancy_cri`` and
+            ``length_of_stay_cri``, ``param_cri((from, to), name)``,
+            ``function_cri``, ``waic`` and ``loo``.
+
+        Raises
+        ------
+        ValueError
+            Where a parameter needs a prior and has none; and where the
+            posterior is too far from normal for its reweighted draws to
+            be trusted (a Pareto k above 0.7), saying what to do instead:
+            there is then no interval.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> from surpyval.multistate import (
+        ...     ParametricPanelMultiState,
+        ... )
+        >>> model = ParametricPanelMultiState.fit_bayes(
+        ...     x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3, 0, 2, 4],
+        ...     s=["ok", "ok", "worn", "failed", "ok", "worn", "worn", "ok",
+        ...        "worn", "failed", "ok", "ok", "worn", "ok", "ok", "worn"],
+        ...     i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5],
+        ...     transitions=[("ok", "worn"), ("worn", "failed")],
+        ...     dist=sp.Exponential,
+        ...     priors={"failure_rate": sp.prior.between(0.05, 2)})
+        >>> model.occupancy_cri([1.0, 2.0], "worn").shape
+        (2, 2)
+        """
+        from surpyval.multistate import panel_bayes
+
+        return panel_bayes.fit(
+            cls,
+            dict(
+                x=x,
+                s=s,
+                i=i,
+                obstype=obstype,
+                transitions=transitions,
+                dist=dist,
+                clock=clock,
+                censored=censored,
+                exact_entry=exact_entry,
+                max_moves=max_moves,
+                truncation_tol=truncation_tol,
+            ),
+            priors=priors,
+            method=method,
+            points=points,
+        )
+
+    @classmethod
+    @takes_unit
+    @refuses_misclassification
+    def fit_bayes_from_df(
+        cls,
+        df: Any,
+        x_col: str,
+        s_col: str,
+        i_col: str,
+        obstype_col: str | None = None,
+        transitions: Any = None,
+        dist: Any = None,
+        clock: str = "forward",
+        censored: dict | None = None,
+        exact_entry: Any = None,
+        max_moves: int = MAX_MOVES,
+        truncation_tol: float = TRUNCATION_TOL,
+        *,
+        priors: Any = None,
+        method: str = "auto",
+        points: int | None = None,
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on a DataFrame of visits, one row each, the
+        columns named as :meth:`fit_from_df` names them. ``priors``,
+        ``method`` and ``points`` are :meth:`fit_bayes`'s.
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> from surpyval.multistate import (
+        ...     ParametricPanelMultiState,
+        ... )
+        >>> df = pd.DataFrame({
+        ...     "t": [0, 1, 2, 0, 2, 3, 0, 1, 3, 0, 2],
+        ...     "state": ["ok", "worn", "failed", "ok", "worn", "failed",
+        ...               "ok", "ok", "worn", "ok", "ok"],
+        ...     "unit": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4],
+        ... })
+        >>> model = ParametricPanelMultiState.fit_bayes_from_df(
+        ...     df, "t", "state", "unit",
+        ...     transitions=[("ok", "worn"), ("worn", "failed")],
+        ...     dist=sp.Exponential,
+        ...     priors={"failure_rate": sp.prior.between(0.05, 2)})
+        >>> model.parameter_names[0]
+        'ok -> worn: failure_rate'
+        """
+        return fit_from_columns(
+            cls,
+            locals(),
+            "fit_bayes",
+        )
+
     # -- fitting ------------------------------------------------------------
 
     @classmethod
@@ -1330,6 +1466,191 @@ class ParametricPanelMultiStateRegression(
         ['heavy']
         """
         return fit_from_columns(cls, locals(), read={"Z_cols": named_columns})
+
+    @classmethod
+    @takes_unit
+    @refuses_misclassification
+    @refuses_surpyval_data
+    def fit_bayes(
+        cls,
+        x: npt.ArrayLike,
+        Z: npt.ArrayLike,
+        s: npt.ArrayLike,
+        i: npt.ArrayLike,
+        obstype: npt.ArrayLike | None = None,
+        transitions: Any = None,
+        model: Any = None,
+        clock: str = "forward",
+        censored: dict | None = None,
+        exact_entry: Any = None,
+        max_moves: int = MAX_MOVES,
+        truncation_tol: float = TRUNCATION_TOL,
+        coarsen: Any = None,
+        *,
+        priors: Any = None,
+        method: str = "auto",
+        points: int | None = None,
+    ) -> Any:
+        """
+        Fit the model by Bayes' rule: priors on the transitions'
+        parameters times the likelihood of the visits that :meth:`fit`
+        maximises.
+
+        At visits, the chance of what was seen over a gap depends on every
+        transition's hazard, so all the parameters have one posterior
+        together. With few visits, or few units seen to move, its
+        credible intervals are what to use where the confidence bounds
+        lean on more data than there are.
+
+        Parameters
+        ----------
+        x, Z, s, i, obstype, transitions, model, clock, censored
+            The visits and the model, as for :meth:`fit`.
+        exact_entry, max_moves, truncation_tol, coarsen
+            As for :meth:`fit`.
+        priors : optional
+            One set of priors for every transition (``{"alpha": ...,
+            "beta": ...}``), or a set a transition, ``{(from, to):
+            {...}}``. Each is on the parameter as the model reports it.
+            **Every parameter needs a prior**, except the rate of an
+            Exponential transition where the posterior is proven to be
+            proper without one: a state that cannot be come back to, in
+            which some unit was seen at two visits running, with a move
+            out of it that something seen cannot be explained without,
+            and only plain visits (no exactly timed moves or censoring
+            codes). Such a rate given none is flat on its log. Otherwise
+            the visits can leave a parameter undetermined (a hazard of 0,
+            or one without end, explains them as well), and the fit is
+            refused, naming it.
+            A coefficient given none is Normal with mean 0 and standard
+            deviation 2.5 over its covariate's.
+        method : ('auto', 'grid', 'laplace'), str, optional
+            ``'auto'`` (the default) is the grid for one free parameter
+            and the Laplace approximation beyond, its draws reweighted by
+            the exact posterior; ``'grid'`` computes the posterior exactly
+            for up to three free parameters, at tens of thousands of
+            likelihoods.
+        points : int, optional
+            The grid's starting points per parameter.
+
+        Returns
+        -------
+        surpyval.multistate.panel_bayes.BayesianPanelMultiStateRegression
+            With ``occupancy`` and ``length_of_stay`` for a new unit
+            (posterior means), ``occupancy_cri`` and
+            ``length_of_stay_cri``, ``param_cri((from, to), name)``,
+            ``function_cri``, ``waic`` and ``loo``.
+
+        Raises
+        ------
+        ValueError
+            Where a parameter needs a prior and has none; and where the
+            posterior is too far from normal for its reweighted draws to
+            be trusted (a Pareto k above 0.7), saying what to do instead:
+            there is then no interval.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> from surpyval.multistate import (
+        ...     ParametricPanelMultiStateRegression,
+        ... )
+        >>> model = ParametricPanelMultiStateRegression.fit_bayes(
+        ...     x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3, 0, 2, 4],
+        ...     Z=[0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1],
+        ...     s=["ok", "ok", "worn", "failed", "ok", "worn", "worn", "ok",
+        ...        "worn", "failed", "ok", "ok", "worn", "ok", "ok", "worn"],
+        ...     i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5],
+        ...     transitions=[("ok", "worn"), ("worn", "failed")],
+        ...     model=sp.ExponentialPH,
+        ...     priors={"failure_rate": sp.prior.between(0.05, 2),
+        ...             "z0": sp.prior.between(-2, 2)})
+        >>> model.occupancy_cri([1.0, 2.0], [1], "worn").shape
+        (2, 2)
+        """
+        from surpyval.multistate import panel_bayes
+
+        return panel_bayes.fit(
+            cls,
+            dict(
+                x=x,
+                Z=Z,
+                s=s,
+                i=i,
+                obstype=obstype,
+                transitions=transitions,
+                model=model,
+                clock=clock,
+                censored=censored,
+                exact_entry=exact_entry,
+                max_moves=max_moves,
+                truncation_tol=truncation_tol,
+                coarsen=coarsen,
+            ),
+            priors=priors,
+            method=method,
+            points=points,
+        )
+
+    @classmethod
+    @takes_unit
+    @refuses_misclassification
+    def fit_bayes_from_df(
+        cls,
+        df: Any,
+        x_col: str,
+        Z_cols: Any,
+        s_col: str,
+        i_col: str,
+        obstype_col: str | None = None,
+        transitions: Any = None,
+        model: Any = None,
+        clock: str = "forward",
+        censored: dict | None = None,
+        exact_entry: Any = None,
+        max_moves: int = MAX_MOVES,
+        truncation_tol: float = TRUNCATION_TOL,
+        coarsen: Any = None,
+        *,
+        priors: Any = None,
+        method: str = "auto",
+        points: int | None = None,
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on a DataFrame of visits, one row each, the
+        columns named as :meth:`fit_from_df` names them. ``priors``,
+        ``method`` and ``points`` are :meth:`fit_bayes`'s, a coefficient
+        named by its covariate's column.
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> from surpyval.multistate import (
+        ...     ParametricPanelMultiStateRegression,
+        ... )
+        >>> df = pd.DataFrame({
+        ...     "t": [0, 1, 2, 0, 2, 3, 0, 1, 3, 0, 2],
+        ...     "state": ["ok", "worn", "failed", "ok", "worn", "failed",
+        ...               "ok", "ok", "worn", "ok", "ok"],
+        ...     "unit": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4],
+        ...     "heavy": [1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0],
+        ... })
+        >>> model = ParametricPanelMultiStateRegression.fit_bayes_from_df(
+        ...     df, "t", "heavy", "state", "unit",
+        ...     transitions=[("ok", "worn"), ("worn", "failed")],
+        ...     model=sp.ExponentialPH,
+        ...     priors={"failure_rate": sp.prior.between(0.05, 2),
+        ...             "heavy": sp.prior.between(-2, 2)})
+        >>> model.parameter_names[0]
+        'ok -> worn: failure_rate'
+        """
+        return fit_from_columns(
+            cls,
+            locals(),
+            "fit_bayes",
+            read={"Z_cols": named_columns},
+        )
 
     # -- fitting ------------------------------------------------------------
 

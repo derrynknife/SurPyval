@@ -221,7 +221,7 @@ def fit_target(
         )
     target.check(bound)
     if method == "auto":
-        method = target.default_method
+        method = target.auto_method(bound)
     case = None
     if method in ("auto", "conjugate"):
         case = target.conjugate(bound)
@@ -324,15 +324,22 @@ def fit_target(
         target, bound, log_post, work, starts[0], rp, method
     )
     try:
-        mode, cov, _ = find_mode(work, starts, scales)
+        mode, cov, _ = find_mode(
+            work,
+            starts,
+            scales,
+            None if rp is not None else _peak_gradient(target, bound),
+        )
         if method == "laplace":
             approx = run_laplace(
                 work,
                 mode,
                 cov,
-                importance=importance,
+                importance=importance or target.strict,
                 draws=target.laplace_draws,
             )
+            if target.strict and not approx.importance:
+                raise ValueError(target.poor_message(float(approx.pareto_k)))
         else:
             grid = run_grid(
                 work,
@@ -408,6 +415,40 @@ def fit_target(
     if method == "laplace":
         warn_laplace(model.diagnostics)
     return model
+
+
+def _peak_gradient(target: Any, bound: BoundPriors) -> Any | None:
+    """The gradient of the log posterior on the free parameters'
+    unconstrained scale, from the target's own gradient of the
+    log-likelihood (:meth:`~surpyval.bayes.target.Target
+    .log_lik_gradient`) and central differences of the priors, which are
+    cheap; ``None`` where the target has none."""
+    start = target.start()
+    if start is None or target.log_lik_gradient(start) is None:
+        return None
+    idx = np.asarray(bound.free_idx, dtype=int)
+
+    def gradient(phi: npt.NDArray) -> npt.NDArray:
+        phi = np.asarray(phi, dtype=float)
+        theta = bound.full_theta(phi[None, :])[0]
+        slope = np.empty(bound.d)
+        h = 1e-6 * np.maximum(np.abs(phi), 1.0)
+        for j, i in enumerate(idx):
+            t = bound.transforms[i]
+            slope[j] = np.exp(float(t.log_jacobian(phi[j])))
+            if t.kind == "neglog":
+                slope[j] = -slope[j]
+        pts = np.vstack([phi + np.diag(h), phi - np.diag(h)])
+        lp = np.asarray(bound.log_prior(pts), dtype=float)
+        prior = (lp[: bound.d] - lp[bound.d :]) / (2.0 * h)
+        out: npt.NDArray = (
+            np.asarray(target.log_lik_gradient(theta), dtype=float)[idx]
+            * slope
+            + prior
+        )
+        return out
+
+    return gradient
 
 
 def _inside_draws(target: Any, approx: Any) -> tuple:
@@ -706,6 +747,10 @@ def prior_conflicts(model: Any, bound: BoundPriors) -> list[str]:
         if not iv[0] <= estimates[i] <= iv[1]:
             iv90 = prior_interval_text(bound, name, t, 0.1)
             assert iv90 is not None
+            # (an estimate at the edge of the range: the prior's end nearest
+            # it is what the data may or may not allow)
+            if target.at_edge(name, float(iv[0])):
+                continue
             limits = list(getattr(target, "bounds", None) or [])
             if i < len(limits) and _at_an_end_the_prior_reaches(
                 p, t, limits[i], float(estimates[i]), iv90
@@ -1152,7 +1197,7 @@ class BayesianResult(SerialisableMixin):
                 ),
                 "posterior_median": float(self.params[i]),
                 "posterior_interval": tuple(
-                    float(v) for v in self.param_cri(name, alpha_ci)
+                    float(v) for v in self.param_cri(name, alpha_ci=alpha_ci)
                 ),
             }
         return Comparison(table, alpha_ci)
@@ -1198,7 +1243,7 @@ class BayesianResult(SerialisableMixin):
         )
         for name in bound.free_names:
             i = names.index(name)
-            lo, hi = self.param_cri(name, alpha_ci)
+            lo, hi = self.param_cri(name, alpha_ci=alpha_ci)
             lines.append(
                 f"  {name:<{width}}  {fmt(float(self.params[i])):>8}   "
                 f"{fmt(float(lo))} - {fmt(float(hi))}"

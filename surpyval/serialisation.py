@@ -109,6 +109,8 @@ _TAGGED_MODELS: dict[str, str] = {
     ),
     "BayesianMultiState": "surpyval.multistate.bayes",
     "BayesianMultiStateRegression": "surpyval.multistate.bayes",
+    "BayesianPanelMultiState": "surpyval.multistate.panel_bayes",
+    "BayesianPanelMultiStateRegression": "surpyval.multistate.panel_bayes",
     "BayesianCompetingRisksRegression": (
         "surpyval.univariate.competing_risks.regression.bayes"
     ),

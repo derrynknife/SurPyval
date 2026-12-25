@@ -151,6 +151,25 @@ def _step_values(
     return expm(omega)
 
 
+def _two_steps(
+    cumhaz: Hazards,
+    nodes: npt.NDArray,
+    H: npt.NDArray,
+    frm: npt.NDArray,
+    to: npt.NDArray,
+    k: int,
+) -> npt.NDArray:
+    """For each interval between ``nodes``: its step over its two
+    halves."""
+    a, b = nodes[:-1], nodes[1:]
+    mid = 0.5 * (a + b)
+    Hm = _checked(cumhaz, mid)
+    out: npt.NDArray = _step(cumhaz, a, mid, H[:-1], Hm, frm, to, k) @ _step(
+        cumhaz, mid, b, Hm, H[1:], frm, to, k
+    )
+    return out
+
+
 def _halves(
     cumhaz: Hazards,
     nodes: npt.NDArray,
@@ -162,13 +181,8 @@ def _halves(
     """For each interval between ``nodes``: its step over its two halves,
     and that step's difference from the one-step value (the maximum
     absolute row sum)."""
-    a, b = nodes[:-1], nodes[1:]
-    mid = 0.5 * (a + b)
-    Hm = _checked(cumhaz, mid)
-    one = _step(cumhaz, a, b, H[:-1], H[1:], frm, to, k)
-    two = _step(cumhaz, a, mid, H[:-1], Hm, frm, to, k) @ _step(
-        cumhaz, mid, b, Hm, H[1:], frm, to, k
-    )
+    one = _step(cumhaz, nodes[:-1], nodes[1:], H[:-1], H[1:], frm, to, k)
+    two = _two_steps(cumhaz, nodes, H, frm, to, k)
     diff = np.abs(one - two).sum(axis=2).max(axis=1)
     return two, diff
 
@@ -253,6 +267,7 @@ def plan(
     k: int,
     tol: float = DEFAULT_TOL,
     breaks: npt.ArrayLike = (),
+    floor: float = 0.0,
 ) -> Plan:
     """
     The grid of :math:`P(s, t)` at ``times`` (unique, all at or after
@@ -272,6 +287,8 @@ def plan(
     time. ``breaks`` are times where a hazard may jump or be infinite
     (the start of a distribution's support), made nodes: the error
     estimate holds only where the hazards are smooth in an interval.
+    ``floor`` is a step's error that is always small enough (see
+    :func:`_refine`).
     """
     times = np.asarray(times, dtype=float)
     end = float(times.max()) if times.size else s
@@ -294,6 +311,7 @@ def plan(
         frm,
         to,
         k,
+        floor,
     )
     last = np.searchsorted(nodes, times, side="right") - 1
     tails: list = []
@@ -303,7 +321,14 @@ def plan(
         else:
             tails.append(
                 _refine(
-                    cumhaz, np.array([nodes[j], t]), scale, tol, frm, to, k
+                    cumhaz,
+                    np.array([nodes[j], t]),
+                    scale,
+                    tol,
+                    frm,
+                    to,
+                    k,
+                    floor,
                 )
             )
     return Plan(nodes=nodes, times=times, last=last, tails=tails)
@@ -327,7 +352,7 @@ def evaluate(
     nodes = grid.nodes[:top]
     if nodes.size > 1:
         H = _checked(cumhaz, nodes)
-        steps, _ = _halves(cumhaz, nodes, H, frm, to, k)
+        steps = _two_steps(cumhaz, nodes, H, frm, to, k)
         P = _product(steps, k)
     else:
         P = np.eye(k)[None]
@@ -336,7 +361,7 @@ def evaluate(
             out[n] = P[j]
             continue
         H = _checked(cumhaz, tail)
-        steps, _ = _halves(cumhaz, tail, H, frm, to, k)
+        steps = _two_steps(cumhaz, tail, H, frm, to, k)
         out[n] = P[j] @ _chain(steps)
     return out
 
