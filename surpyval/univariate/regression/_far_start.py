@@ -43,7 +43,6 @@ _STEP = 5.0
 def is_far(kind: str, Z: npt.NDArray) -> bool:
     """Whether some covariate's mean is as many of its standard deviations
     from 0 as ``_FAR`` says for a regression of ``kind``."""
-    Z = np.asarray(Z, dtype=float)
     spread = np.std(Z, axis=0)
     far = np.abs(np.mean(Z, axis=0)) >= _FAR.get(kind, np.inf) * spread
     return bool(np.any(far & (spread > 0)))
@@ -91,7 +90,7 @@ def far_start(
 
     low, high = (float(v) for v in dist.support)
     if (
-        not is_far(kind, data.Z)
+        not is_far(kind, np.asarray(data.Z, dtype=float))
         or getattr(dist, "discrete", False)
         or len(params) != 2
         or low not in (0.0, -np.inf)
@@ -99,6 +98,7 @@ def far_start(
     ):
         return None
     logs = low == 0.0
+    close: Any
     if kind == PROPORTIONAL_ODDS:
         close, up = sp.PO(sp.LogLogistic if logs else sp.Logistic), 1.0
     else:

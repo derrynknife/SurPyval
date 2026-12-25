@@ -2432,7 +2432,7 @@ the search starts that shows next to no effect of the covariate, and a higher on
 far away. SurPyval searches from both; where the higher one cannot be reached in
 floating point the fit is ``"unverified"`` and says to use ``center=True``, which
 has the baseline at the covariate means (``model.center``). That is the better
-model for such a covariate in any case. The same goes for a PH fit whose baseline
+model for such a covariate as a rule. The same goes for a PH fit whose baseline
 is not a Weibull, Exponential, Rayleigh, Gompertz or Gumbel.
 
 The fading effect is easiest to see on data simulated from a PO model. Below,
