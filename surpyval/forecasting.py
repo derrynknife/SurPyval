@@ -35,7 +35,8 @@ from __future__ import annotations
 
 import inspect
 import warnings
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -112,14 +113,28 @@ class Forecast:
     #: (``forecast(..., uncertainty="fit")``); ``None`` where the model
     #: is taken as known.
     uncertainty: str | None = None
-    #: With ``uncertainty="fit"``: ``pmf[j]``, the chance of ``j``
-    #: failures in ``(0, horizon[-1]]``, from 0 to where what is left is
-    #: below 1e-12.
-    pmf: npt.NDArray | None = None
+    #: With ``uncertainty="fit"``: what works out :attr:`pmf` when it is
+    #: first read (it can be long: a wide range runs to many counts).
+    _pmf_of: Callable[[], npt.NDArray] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     #: The fields that appear only with ``uncertainty="fit"``: left out of
     #: :meth:`to_dict` otherwise, which is then as it was before them.
     _FIT_ONLY = ("uncertainty", "pmf")
+
+    @property
+    def pmf(self) -> npt.NDArray | None:
+        """With ``uncertainty="fit"``: ``pmf[j]``, the chance of ``j``
+        failures in ``(0, horizon[-1]]``, from 0 to where what is left is
+        below 1e-12, worked out when first read; ``None`` otherwise."""
+        if self._pmf_of is None:
+            return None
+        kept = self.__dict__.get("_pmf_kept")
+        if kept is None:
+            kept = np.asarray(self._pmf_of(), dtype=float)
+            self.__dict__["_pmf_kept"] = kept
+        return kept
 
     @property
     def unit_expected(self) -> npt.NDArray:
@@ -155,14 +170,18 @@ class Forecast:
 
         out: dict[str, Any] = {}
         for f in fields(self):
-            value = getattr(self, f.name)
-            if f.name in self._FIT_ONLY and self.uncertainty is None:
+            if f.name == "_pmf_of" or (
+                f.name in self._FIT_ONLY and self.uncertainty is None
+            ):
                 continue
+            value = getattr(self, f.name)
             if isinstance(value, np.ndarray):
                 value = to_native(value)
             elif isinstance(value, (np.generic, float)):
                 value = to_native(value)
             out[f.name] = value
+        if self.uncertainty is not None:
+            out["pmf"] = to_native(self.pmf)
         return out
 
     def to_frame(self) -> Any:
@@ -830,7 +849,7 @@ def _intensity_forecast(
     lower, upper = _poisson_summary(total, level)
     period_lower, period_upper = _poisson_summary(period_total, level)
     variance = total.copy()
-    pmf = None
+    pmf: Callable[[], npt.NDArray] | None = None
     if uncertainty == "fit":
         (
             variance,
@@ -855,7 +874,7 @@ def _intensity_forecast(
         per_unit=mean,
         units=units,
         uncertainty=uncertainty,
-        pmf=pmf,
+        _pmf_of=pmf,
     )
 
 
@@ -906,16 +925,18 @@ def _fit_mixed(
             "(it is not finite: see model.covariance()). Use "
             "uncertainty=None.".format(int(bad.sum()))
         )
-    out = [
-        _mixed_poisson_summary(c, s, level, pmf=(j == m - 1))
-        for j, (c, s) in enumerate(zip(centre, se))
-    ]
+    out = [_mixed_poisson_summary(c, s, level) for c, s in zip(centre, se)]
     variance = np.array([o[0] for o in out[:m]])
     lower = np.array([o[1] for o in out[:m]])
     upper = np.array([o[2] for o in out[:m]])
     period_lower = np.array([o[1] for o in out[m:]])
     period_upper = np.array([o[2] for o in out[m:]])
-    return variance, lower, upper, period_lower, period_upper, out[m - 1][3]
+    last, last_se = float(centre[m - 1]), float(se[m - 1])
+
+    def pmf() -> npt.NDArray:
+        return _mixed_poisson_pmf(last, last_se)
+
+    return variance, lower, upper, period_lower, period_upper, pmf
 
 
 #: The mixtures' grid on the standard normal: to 8.5 standard deviations
@@ -927,8 +948,10 @@ _GRID_STEP = 0.1
 _GRID_SWITCH = 2.5
 #: Past the switch the count's distribution function is read off the
 #: gamma whose tail it is, on a grid of the log of that gamma: from 15 of
-#: its standard deviations below its mode to 10 above, at an eighth of one
-_GAMMA_BELOW, _GAMMA_ABOVE, _GAMMA_STEPS = 15.0, 10.0, 200
+#: its standard deviations below its mode to 10 above, at 0.4 of one (the
+#: normal's scale there is at least 2.5 of them: the trapezoid rule's
+#: error is then below 1e-16)
+_GAMMA_BELOW, _GAMMA_ABOVE, _GAMMA_STEPS = 15.0, 10.0, 64
 #: The step of a frailty forecast's mixture: at most 0.5 (the trapezoid
 #: rule's error on the normal is then below 1e-30) and at most a quarter
 #: of the count's own spread at known parameters, on the scale of log W
@@ -958,9 +981,10 @@ def _mixed_poisson_cdf(
     :math:`E[\\Phi((\\log G - \\log \\hat\\mu) / s)]`, on a grid of
     :math:`\\log G` (whose spread, :math:`1 / \\sqrt{j + 1}`, is then the
     narrower), to 15 of its standard deviations below its mode and 10
-    above, at an eighth of one: :math:`\\Phi` changes on the scale
-    :math:`s`, at least 20 steps. Both rules converge geometrically for
-    these smooth integrands."""
+    above, at 0.4 of one: :math:`\\Phi` changes on the scale :math:`s`,
+    at least 6 steps. Both rules converge geometrically for these smooth
+    integrands (the trapezoid rule's error falls as
+    :math:`e^{-2 \\pi w / h}`, ``w`` the scale and ``h`` the step)."""
     from scipy.special import gammaincc, gammaln, ndtr
 
     j = np.atleast_1d(np.asarray(j, dtype=float))
@@ -1005,27 +1029,34 @@ def _mixed_poisson_summary(
     first = float(np.exp(log_mu + 0.5 * se**2))
     variance = first + first**2 * float(np.expm1(se**2))
 
-    def least(q: float) -> int:
-        """The least count whose distribution function reaches ``q``."""
-        hi = 1
-        while _mixed_poisson_cdf(hi, log_mu, se)[0] < q:
-            hi *= 2
-        lo = -1
-        while hi - lo > 1:
-            mid = (lo + hi) // 2
-            if _mixed_poisson_cdf(mid, log_mu, se)[0] >= q:
-                hi = mid
-            else:
-                lo = mid
-        return hi
-
-    ends = [float(least(q)) for q in level]
-    dist = None
-    if pmf:
-        top = least(1.0 - _TAIL)
-        cdf = _mixed_poisson_cdf(np.arange(top + 1), log_mu, se)
-        dist = np.diff(cdf, prepend=0.0)
+    ends = [float(_least_count(log_mu, se, q)) for q in level]
+    dist = _mixed_poisson_pmf(log_mu, se) if pmf else None
     return variance, ends[0], ends[1], dist
+
+
+def _least_count(log_mu: float, se: float, q: float) -> int:
+    """The least count whose mixed distribution function reaches ``q``."""
+    hi = 1
+    while _mixed_poisson_cdf(hi, log_mu, se)[0] < q:
+        hi *= 2
+    lo = -1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if _mixed_poisson_cdf(mid, log_mu, se)[0] >= q:
+            hi = mid
+        else:
+            lo = mid
+    return hi
+
+
+def _mixed_poisson_pmf(log_mu: float, se: float) -> npt.NDArray:
+    """The distribution of :func:`_mixed_poisson_summary`'s count, from 0
+    to where what is left is below 1e-12."""
+    if not np.isfinite(log_mu):
+        return np.ones(1)
+    top = _least_count(log_mu, se, 1.0 - _TAIL)
+    cdf = _mixed_poisson_cdf(np.arange(top + 1), log_mu, se)
+    return np.diff(cdf, prepend=0.0)
 
 
 def _convolved(a: npt.NDArray, b: npt.NDArray) -> npt.NDArray:
@@ -1211,7 +1242,7 @@ def _frailty_forecast(
 
     cum = summaries(at_one)
     per = summaries(period_one)
-    pmf = None
+    pmf_of: Callable[[], npt.NDArray] | None = None
     if uncertainty == "fit":
         spans = np.clip(
             np.minimum(age_arr[:, None] + h, end_limit[:, None])
@@ -1231,7 +1262,9 @@ def _frailty_forecast(
         )
         cum = [(c[0], *m[:3]) for c, m in zip(cum, mixed[: h.size])]
         per = [(c[0], *m[:3]) for c, m in zip(per, mixed[h.size :])]
-        pmf = mixed[h.size - 1][3]
+        total = mixed[h.size - 1][3]
+        pmf_of = lambda: total  # noqa: E731 - (worked out already)
+
     base = mixed_poisson_log_moment(events, exposure, theta, family)[of_unit]
     none = np.exp(
         mixed_poisson_log_moment(
@@ -1257,7 +1290,7 @@ def _frailty_forecast(
         per_unit=at_one * m1[of_unit][:, None],
         units=units,
         uncertainty=uncertainty,
-        pmf=pmf,
+        _pmf_of=pmf_of,
     )
 
 
