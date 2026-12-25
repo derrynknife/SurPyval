@@ -78,7 +78,7 @@ def expected_ahead(
     if _repair_counts._is_minimal(model):
         return np.vstack(
             [
-                model._next_failure_hazard(states.take([k]), row)[0]
+                model._next_failure_hazard(states.take(np.array([k])), row)[0]
                 for k, row in enumerate(span)
             ]
         )
@@ -99,7 +99,7 @@ def expected_ahead(
         ahead = span[k] > 0
         if ahead.any():
             at, order = np.unique(span[k][ahead], return_inverse=True)
-            value, change = solve(model, states.take([k]), at, tol)
+            value, change = solve(model, states.take(np.array([k])), at, tol)
             _check(change, tol)
             found[j, ahead] = np.maximum.accumulate(np.maximum(value, 0.0))[
                 order
@@ -157,9 +157,7 @@ def _by_reduction(
     if taken > 0:
         share = taken / float(rate(np.array([now]))[0])
     if share >= 1.0:
-        # (ARI takes no baseline that rises again after it fell, but one
-        # that rises may still be below the reduction: not possible here,
-        # where the reduction is a weighted mean of its past values)
+        # its repairs have removed all of its intensity: no more failures
         return np.zeros(at.size), 0.0
     before = cif(np.array([now]))[0]
     solver = ReductionCount(
