@@ -7924,8 +7924,11 @@ def _starve(case):
         # One component's data a point mass: its shape runs to infinity.
         return lambda d: fit({**d, "x": np.r_[np.full(10, 3.0), d["x"][10:]]})
     if cls == "ParametricCompetingRisks":
-        # Every cause-b failure at one time: no maximum for its Weibull.
-        return lambda d: fit({**d, "x": np.where(d["e"] == "b", 5.0, d["x"])})
+        # Every cause-b failure at one time, after every other unit: no
+        # maximum for its Weibull. (With units that outlast it, it has one.)
+        return lambda d: fit(
+            {**d, "x": np.where(d["e"] == "b", max(d["x"]) + 1.0, d["x"])}
+        )
     if cls == "ParametricRecurrenceModel":
         return _far_start(case, lambda m: _scaled_start(m.params))
     if cls == "ProportionalIntensityModel":
