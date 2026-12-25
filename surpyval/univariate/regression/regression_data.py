@@ -49,6 +49,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._aliasing import covariate_columns
+from ._penalty_argument import penalty_from_df
 
 if TYPE_CHECKING:
     from .parametric_regression_model import ParametricRegressionModel
@@ -1767,6 +1768,7 @@ class DataFrameRegressionMixin:
     # Provided by the host fitter class this mixin is combined with.
     fit: Callable[..., ParametricRegressionModel]
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,

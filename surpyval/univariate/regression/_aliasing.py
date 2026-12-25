@@ -37,6 +37,11 @@ _COLUMNS: contextvars.ContextVar = contextvars.ContextVar(
     "surpyval_covariate_columns", default=(None, ())
 )
 
+#: ``{term: its columns' names}`` of the formula of the fit in progress.
+_TERMS: contextvars.ContextVar = contextvars.ContextVar(
+    "surpyval_formula_terms", default=None
+)
+
 #: Where set (a list), :func:`warn_aliased` records ``(columns, how)``
 #: there instead of warning: a model fitted as several fits of the same
 #: covariates (one per cause) warns once, for all of them.
@@ -89,10 +94,34 @@ def covariate_columns(
         if Z_arr.ndim == 2 and Z_arr.shape[0] > 0:
             quiet = tuple(np.flatnonzero(np.all(Z_arr == 0, axis=0)))
     token = _COLUMNS.set((None if names is None else list(names), quiet))
+    terms = _TERMS.set(_formula_terms(names, model_spec))
     try:
         yield
     finally:
+        _TERMS.reset(terms)
         _COLUMNS.reset(token)
+
+
+def _formula_terms(
+    names: "list[str] | None", model_spec: Any
+) -> "dict[str, list[str]] | None":
+    """The columns each term of a formula has among ``names`` (a category's
+    are one per level but one), or ``None`` without a formula."""
+    structure = getattr(model_spec, "structure", None)
+    if names is None or structure is None:
+        return None
+    known = {str(name) for name in names}
+    terms = {
+        str(term): [str(c) for c in columns if str(c) in known]
+        for term, _, columns in structure
+    }
+    return {term: columns for term, columns in terms.items() if columns}
+
+
+def fit_terms() -> "dict[str, list[str]] | None":
+    """The terms of the formula of the fit in progress, each with the names
+    of its columns, or ``None`` where it has no formula."""
+    return _TERMS.get()
 
 
 def fit_columns() -> "list[str] | None":

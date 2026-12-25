@@ -52,6 +52,7 @@ from surpyval.univariate.parametric.fitters import bounds_convert
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils.covariates import (
     coefficient_floor,
@@ -493,6 +494,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             i2, xl, xr, c2, Z2, n=n2, fixed=fixed, center=center
         )
 
+    @penalty_from_df
     def fit_tvc_from_df(
         self,
         df: Any,
@@ -514,6 +516,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         ``formula`` and its encoding) are recorded on the model, so it
         predicts from a DataFrame with the same design. ``fixed`` and
         ``center`` are as for :meth:`fit_tvc`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and ``groups`` give a
+        penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
@@ -529,6 +533,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             center=center,
         )
 
+    @penalty_from_df
     def fit_tvc_timeline_from_df(
         self,
         df: Any,
@@ -553,6 +558,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         the ``formula`` and its encoding). ``fixed`` and ``center`` are as
         for :meth:`fit_tvc`. The timeline is the same data as its
         start-stop rows, so the fit is that of :meth:`fit_tvc_from_df`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and ``groups`` give a
+        penalty, as for :meth:`fit_from_df`.
 
         Examples
         --------

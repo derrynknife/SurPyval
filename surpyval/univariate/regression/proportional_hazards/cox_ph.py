@@ -35,6 +35,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils import (
     check_covariate_rows,
@@ -2350,6 +2351,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             self, x, Z, c, n, tl, strata, alpha_ci, profile, center, tol
         )
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -2731,6 +2733,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             )
         return _as_tvc(model, ident, row_order)
 
+    @penalty_from_df
     def fit_tvc_from_df(
         self,
         df: pd.DataFrame,
@@ -2757,6 +2760,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         (e.g. ``"yes"`` / ``"no"``) columns. ``strata_col`` names the
         column of each row's stratum, for a stratified fit, and ``w_col``
         that of each row's weight (``w`` of :meth:`fit_tvc`).
+        ``penalizer``, ``l1_ratio``, ``standardise`` and ``groups`` give a
+        penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
@@ -3011,6 +3016,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             center=center,
         )
 
+    @penalty_from_df
     def fit_tvc_timeline_from_df(
         self,
         df: pd.DataFrame,
@@ -3032,6 +3038,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ``tie_method`` and ``center`` are as for :meth:`fit`. Instead of
         ``Z_cols`` (pass ``None``), ``formula`` gives the covariates as a
         ``formulaic`` formula, as in :meth:`fit_from_df`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and ``groups`` give a
+        penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 

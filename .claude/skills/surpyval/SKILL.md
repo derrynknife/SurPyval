@@ -395,7 +395,8 @@ errors or bounds; `penalty_path(CoxPH.fit, x, Z, ...)` picks the penalty by
 AIC/BIC (`adaptive=True` for the adaptive lasso). `groups=` (one label per
 column, or `{"supplier": ["supplier_B", "supplier_C"]}`), without `l1_ratio`,
 keeps or drops a category's columns together, for `CoxPH`, the parametric
-PH/AFT/PO and Royston-Parmar fits. Many covariates:
+PH/AFT/PO and Royston-Parmar fits. `fit_from_df` takes the same arguments;
+with a `formula`, `groups="terms"` makes each term (a category) a group. Many covariates:
 `sure_screening(CoxPH.fit, x, Z, c=c)` keeps the strongest by marginal
 partial likelihood; `stability_selection(CoxPH.fit, x, Z, c=c, q=5,
 cutoff=0.75, random_state=1)` gives selection frequencies over halves and a

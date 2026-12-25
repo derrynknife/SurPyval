@@ -47,6 +47,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils import (
     check_covariate_rows,
@@ -1225,6 +1226,7 @@ class FrailtyFitter(FitterRepr):
             self, x, Z, c, n, groups, penalizer, l1_ratio, standardise, tol
         )
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,

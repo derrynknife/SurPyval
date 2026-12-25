@@ -93,17 +93,34 @@ def _plain(label: Any) -> Any:
     return label.item() if isinstance(label, np.generic) else label
 
 
-def group_labels(groups: Any, names: Sequence | None) -> tuple:
+def group_labels(
+    groups: Any,
+    names: Sequence | None,
+    terms: "dict[str, list[str]] | None" = None,
+) -> tuple:
     """``groups`` as given to a fit as one label per column: a sequence of
     them (columns with the same label are one group), or a dict ``{label:
     its columns}`` by name (``names``, the columns' names, where ``Z`` has
-    them) or position, the columns in none each a group of their own."""
+    them) or position, the columns in none each a group of their own.
+
+    With a formula (``terms``, the names of each term's columns) a dict may
+    name a term for all its columns, the columns it does not name are
+    grouped by their term, and ``"terms"`` groups every column so."""
+    if isinstance(groups, str) and groups == "terms":
+        if terms is None:
+            raise ValueError(
+                "groups='terms' makes a group of each term of a formula, "
+                "and this fit has none: give the covariates to fit_from_df "
+                "as `formula`, or `groups` as a dict {label: [its columns]}."
+            )
+        groups = {}
     if isinstance(groups, str) or not (
         isinstance(groups, dict) or np.ndim(groups) == 1
     ):
         raise ValueError(
             "`groups` must give one label per covariate column, or be a "
-            "dict {{label: [its columns]}}; got {!r}.".format(groups)
+            "dict {{label: [its columns]}} (or 'terms', with a formula); "
+            "got {!r}.".format(groups)
         )
     if not isinstance(groups, dict):
         labels = tuple(_plain(g) for g in groups)
@@ -121,10 +138,21 @@ def group_labels(groups: Any, names: Sequence | None) -> tuple:
             "DataFrame, or `groups` as one label per column."
         )
     known = [str(v) for v in names]
+    terms = terms or {}
     found: dict[int, Hashable] = {}
     for label, members in groups.items():
         if isinstance(members, str) or np.ndim(members) != 1:
             members = [members]
+        # (a term stands for its columns, unless a column has its name)
+        members = [
+            column
+            for m in members
+            for column in (
+                terms[m]
+                if isinstance(m, str) and m not in known and m in terms
+                else [m]
+            )
+        ]
         for member in members:
             if isinstance(member, str) and member in known:
                 j = known.index(member)
@@ -133,7 +161,16 @@ def group_labels(groups: Any, names: Sequence | None) -> tuple:
             else:
                 raise ValueError(
                     "`groups` names the column {!r} in {!r}, which is not a "
-                    "column of `Z`: {}.".format(member, label, known)
+                    "column of `Z`: {}{}.".format(
+                        member,
+                        label,
+                        known,
+                        (
+                            f", nor a term of the formula: {list(terms)}"
+                            if terms
+                            else ""
+                        ),
+                    )
                 )
             if j in found:
                 raise ValueError(
@@ -141,8 +178,13 @@ def group_labels(groups: Any, names: Sequence | None) -> tuple:
                     "a column has one group.".format(known[j], found[j], label)
                 )
             found[j] = _plain(label)
-    # (a column on its own under its name, unless a group has that name)
-    own = [v if v not in groups else ("column", v) for v in known]
+    # (a column on its own under its name, or its term's with a formula,
+    # unless a group has that name)
+    of_term = {c: term for term, columns in terms.items() for c in columns}
+    own = [
+        v if v not in groups else ("column", v)
+        for v in (of_term.get(v, v) for v in known)
+    ]
     return tuple(found.get(j, own[j]) for j in range(len(known)))
 
 

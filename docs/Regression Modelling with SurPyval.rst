@@ -5504,29 +5504,27 @@ lasso, Yuan and Lin 2006): all of a group's coefficients are 0 or none is.
         "load": rng.normal(size=300),
     })
     worse = parts["supplier"].map({"A": 0.0, "B": 0.8, "C": 0.7, "D": 0.1})
-    life = rng.exponential(np.exp(-(worse + 0.5 * parts["load"])))
-    columns = pd.get_dummies(
-        parts, columns=["supplier", "colour"], drop_first=True
-    ).astype(float)
-    together = {
-        "supplier": ["supplier_B", "supplier_C", "supplier_D"],
-        "colour": ["colour_grey", "colour_red"],
-    }
+    parts["life"] = rng.exponential(np.exp(-(worse + 0.5 * parts["load"])))
     path = penalty_path(
-        CoxPH.fit, life, columns, groups=together
+        CoxPH.fit_from_df, parts, x_col="life",
+        formula="supplier + colour + load", groups="terms",
     )
-    pd.Series(path.best("bic").params, index=columns.columns).round(3)
+    best = path.best("bic")
+    pd.Series(best.params, index=best.feature_names).round(3)
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    _kept = pd.Series(path.best("bic").params, index=columns.columns) != 0
-    assert _kept[["load"] + together["supplier"]].all()
-    assert not _kept[together["colour"]].any()
+    _kept = pd.Series(best.params, index=best.feature_names) != 0
+    assert _kept.filter(like="supplier").sum() == 3 and _kept["load"]
+    assert not _kept.filter(like="colour").any()
 
-``groups`` is one label per column, or a dict of columns by name as here;
-a column in no group is on its own. A group's penalty grows with the square
+``groups="terms"`` makes a group of each term of the formula. ``groups`` is
+also a dict of columns, or of terms, by name
+(``{"supplier": ["supplier_B", "supplier_C"]}``), or one label per column; a
+column in no group is on its own, or with its term where there is a formula.
+Every ``fit_from_df`` takes the penalty its ``fit`` takes. A group's penalty grows with the square
 root of its number of columns, so that a category is not favoured for
 having many levels, and a group of one column has the lasso's. The size of a
 group is measured by its effect on the linear predictor, so the reference
