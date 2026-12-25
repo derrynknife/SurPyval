@@ -481,3 +481,179 @@ def test_a_frailty_mixture_too_large_is_refused_saying_why(frail, monkeypatch):
     monkeypatch.setattr(forecasting, "_MIXTURE_WORK", 1.0)
     with pytest.raises(ValueError, match="Forecast a shorter horizon"):
         model.forecast(30.0, uncertainty="fit")
+
+
+# -- renewal models ----------------------------------------------------------
+
+
+def _renewal_fit(name):
+    from surpyval.recurrent import (
+        ARA,
+        GeneralizedOneRenewal,
+        GeneralizedRenewal,
+    )
+
+    fitter, kw = {
+        "GRP": (GeneralizedRenewal, {"kijima": "i"}),
+        "ARA": (ARA, {"m": 1}),
+        "G1": (GeneralizedOneRenewal, {}),
+    }[name]
+    truth = fitter.from_params([10.0, 2.0], 0.4, **kw)
+    d = truth.time_terminated_simulation_data(60.0, items=5, random_state=3)
+    return fitter.fit(d.x, d.i, d.c, **kw)
+
+
+#: Today's seeded ranges (items=2000, random_state=7, 90%, horizons 10
+#: and 20), from the code before uncertainty="fit": unchanged by it.
+RENEWAL_TODAY = {
+    "GRP": ([24.0, 60.0], [43.0, 88.0]),
+    "ARA": ([39.0, 92.0], [61.0, 126.0]),
+    "G1": ([0.0, 2.0], [4.0, 5.0]),
+}
+
+
+@pytest.mark.parametrize("name", sorted(RENEWAL_TODAY))
+def test_a_renewal_forecast_without_uncertainty_is_today_s(name):
+    model = _renewal_fit(name)
+    got = surv.forecast(
+        model, horizon=[10.0, 20.0], alpha_ci=0.1, random_state=7, items=2000
+    )
+    assert (got.lower.tolist(), got.upper.tolist()) == RENEWAL_TODAY[name]
+    assert got.uncertainty is None and "pmf" not in got.to_dict()
+
+
+def test_a_renewal_forecast_with_the_fit_is_seeded_and_wider():
+    model = _renewal_fit("GRP")
+    kw = dict(horizon=[10.0, 20.0], alpha_ci=0.1, items=600)
+    a = surv.forecast(model, random_state=7, uncertainty="fit", **kw)
+    b = surv.forecast(model, random_state=7, uncertainty="fit", **kw)
+    assert a.to_dict() == b.to_dict()
+    known = surv.forecast(model, random_state=7, **kw)
+    np.testing.assert_array_equal(a.expected, known.expected)
+    assert np.all(a.lower <= known.lower) and np.all(a.upper >= known.upper)
+    assert a.uncertainty == "fit" and a.simulations == 600
+    # (600 draws by default here: the default 1000 or items if fewer)
+    each = surv.forecast(
+        model, random_state=7, uncertainty="fit", draws=60, **kw
+    )
+    assert np.all(each.upper >= known.upper)
+
+
+def test_the_draws_are_normal_on_the_scale_the_ranges_allow():
+    """ARA: rho in [0, 1] drawn on the logit scale, alpha and beta on the
+    log; the draws' covariance there is the delta method's, J cov J with
+    J the derivative of the scale, worked out here."""
+    from surpyval.forecasting import _renewal_parameter_draws
+
+    model = _renewal_fit("ARA")
+    theta = model._estimates()
+    cov = model.covariance()
+    draws = _renewal_parameter_draws(model, 40000, np.random.default_rng(2))
+    assert np.all((draws[:, 0] > 0) & (draws[:, 0] < 1))
+    assert np.all(draws[:, 1:] > 0)
+    rho, alpha, beta = draws.T
+    eta = np.column_stack(
+        [np.log(rho / (1 - rho)), np.log(alpha), np.log(beta)]
+    )
+    J = np.diag([1 / (theta[0] * (1 - theta[0])), 1 / theta[1], 1 / theta[2]])
+    target = J @ cov @ J
+    centre = [np.log(theta[0] / (1 - theta[0])), *np.log(theta[1:])]
+    se = np.sqrt(np.diag(target))
+    # (means within 4 Monte Carlo standard errors; covariances within 5%)
+    assert np.all(np.abs(eta.mean(axis=0) - centre) < 4 * se / 200)
+    np.testing.assert_allclose(np.cov(eta.T), target, rtol=0.05, atol=1e-4)
+
+
+def test_a_restoration_parameter_on_its_edge_stays_there(monkeypatch):
+    model = _renewal_fit("GRP")
+    cov = model.covariance()
+    cov[0, :] = cov[:, 0] = np.nan
+    monkeypatch.setattr(model, "covariance", lambda: cov)
+    from surpyval.forecasting import _renewal_parameter_draws
+
+    with pytest.warns(UserWarning, match="no standard error"):
+        draws = _renewal_parameter_draws(model, 50, np.random.default_rng(1))
+    assert np.all(draws[:, 0] == model._estimates()[0])
+    assert np.unique(draws[:, 1]).size == 50
+
+
+def test_futures_that_run_away_count_as_infinite(monkeypatch):
+    """A drawn q of -0.99 for a G1 process shrinks each gap a hundredfold:
+    its failures pile up towards a finite time within the horizon. Those
+    futures count as infinite, in a warning with their number, and the
+    upper end is inf where their share passes the tail."""
+    import surpyval.forecasting as forecasting
+
+    model = _renewal_fit("G1")
+    theta = model._estimates()
+
+    def drawn(model, draws, rng):
+        out = np.tile(theta, (draws, 1))
+        out[: draws // 2, 0] = -0.99
+        return out
+
+    monkeypatch.setattr(forecasting, "_renewal_parameter_draws", drawn)
+    with pytest.warns(UserWarning, match="piled up within the horizon"):
+        got = surv.forecast(
+            model,
+            horizon=[200.0],
+            alpha_ci=0.1,
+            items=200,
+            random_state=3,
+            uncertainty="fit",
+            draws=20,
+        )
+    assert np.isinf(got.upper[0])
+
+
+def test_draws_is_for_a_renewal_model_s_fit_only():
+    model = _renewal_fit("GRP")
+    with pytest.raises(ValueError, match="draws must be a whole number"):
+        surv.forecast(
+            model, horizon=10.0, items=100, uncertainty="fit", draws=500
+        )
+    with pytest.raises(ValueError, match="leave draws out"):
+        surv.forecast(model, horizon=10.0, items=100, draws=10)
+    crow = CrowAMSAA.fit(CROW_X, c=CROW_C)
+    with pytest.raises(ValueError, match="leave draws out"):
+        surv.forecast(crow, horizon=10.0, uncertainty="fit", draws=10)
+
+
+def test_a_renewal_range_is_that_of_refits():
+    """Brute force: 200 refits to data simulated from the fit (five
+    systems to 60, seeded), each refit's own states of the fitted
+    systems' histories and one future each. The forecast's 90% range of
+    the fleet's failures over the next 10 holds about 90% of those
+    futures (within 3 standard errors of the proportion, 0.064), more
+    than the range at known parameters does."""
+    from surpyval.recurrent import GeneralizedRenewal
+    from surpyval.utils.rng import as_generator
+
+    model = _renewal_fit("GRP")
+    got = surv.forecast(
+        model,
+        horizon=10.0,
+        alpha_ci=0.1,
+        items=2000,
+        random_state=11,
+        uncertainty="fit",
+    )
+    known = surv.forecast(
+        model, horizon=10.0, alpha_ci=0.1, items=2000, random_state=11
+    )
+    states = model._states()
+    rng = as_generator(12)
+    futures = []
+    for _ in range(200):
+        sim = model.time_terminated_simulation_data(
+            60.0, items=5, random_state=rng
+        )
+        refit = GeneralizedRenewal.fit(sim.x, sim.i, sim.c, kijima="i")
+        own = refit._state_of(states.units, states.failures, states.now)
+        _, _, ahead = refit._simulate_from_states(own, 10.0, 1, rng)
+        futures.append(ahead.size)
+    futures = np.array(futures)
+    inside = np.mean((futures >= got.lower[0]) & (futures <= got.upper[0]))
+    held = np.mean((futures >= known.lower[0]) & (futures <= known.upper[0]))
+    assert abs(inside - 0.9) < 3 * np.sqrt(0.09 / 200), inside
+    assert held < inside

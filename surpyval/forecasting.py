@@ -271,6 +271,7 @@ def forecast(
     random_state: Any = None,
     cluster: npt.ArrayLike | None = None,
     uncertainty: str | None = None,
+    draws: int | None = None,
 ) -> Forecast:
     r"""
     Forecast the failures of units in service at their current ages.
@@ -409,8 +410,35 @@ def forecast(
         delta method does not hold for it: the range is then the Poisson
         process's own, with the baseline's uncertainty, and a warning says
         so; where :math:`\theta` has no standard error it is taken as
-        known, with a warning that the range is narrower for it. Other
+        known, with a warning that the range is narrower for it. For a
+        renewal model (``GeneralizedRenewal``, ``GeneralizedOneRenewal``,
+        ``ARA``, ``ARI``), whose ranges are read off simulated futures,
+        the futures are simulated in ``draws`` groups, each at its own
+        parameters drawn from the fit's normal approximation on the scale
+        each parameter's range allows (:data:`RENEWAL_DRAW_SCALES`: the log
+        of a positive parameter or of ``q + 1``, the logit of ``rho``),
+        ``items / draws`` futures a group; the expected numbers stay those
+        at the estimate. A restoration parameter held on the edge of its
+        range (no standard error) stays there, with a warning. Drawn
+        parameters under which a future's failures pile up within the
+        horizon count it as infinite, said in a warning with their number:
+        the upper end is ``inf`` where their share passes ``alpha_ci /
+        2``. Checked against refits to data simulated from the fit (a
+        generalized renewal process, 90%): with 141 failures seen the
+        range held 92% and 91% of the refits' futures 10 and 20 ahead
+        (the known-parameter one 78% and 64%); with 6 failures in all it
+        held only 79% and 71% (the known-parameter one 32% and 17%), as
+        the refits' parameters, and so their futures, have far heavier
+        tails than a normal approximation. With so few failures use the
+        posterior predictive of a Bayesian fit, ``fit_bayes(...).count(
+        duration)``, which carries the parameters' whole posterior. Other
         models refuse ``'fit'``, saying what to use. Keyword only.
+    draws : int, optional
+        For a renewal model with ``uncertainty="fit"`` only: the number of
+        parameter draws the ``items`` futures are shared among (default
+        1000, or ``items`` if fewer; ``items`` gives each future its own,
+        at about 3 ms a draw). The upper tail rests on the few draws far
+        out, so fewer draws make it shorter. Keyword only.
 
     Returns
     -------
@@ -540,6 +568,13 @@ def forecast(
         )
     kind = _recurrent_kind(model)
     _check_uncertainty(model, kind, uncertainty)
+    if draws is not None and not (kind == "renewal" and uncertainty == "fit"):
+        raise ValueError(
+            "draws sets how many parameter draws a renewal model's "
+            "simulated futures are shared among with uncertainty='fit'; "
+            "this forecast draws no parameters (its fit's uncertainty, "
+            "where it has one, is calculated), so leave draws out"
+        )
     # random_state is ignored where the forecast is exact (#666): a loop
     # over model types passes it to every one.
     if kind != "renewal" and items is not None:
@@ -556,7 +591,17 @@ def forecast(
         )
     if kind == "renewal":
         return _renewal_forecast(
-            model, age, h, Z, n, limit, alpha_ci, items, random_state
+            model,
+            age,
+            h,
+            Z,
+            n,
+            limit,
+            alpha_ci,
+            items,
+            random_state,
+            uncertainty,
+            draws,
         )
     if kind == "frailty":
         return _frailty_forecast(
@@ -744,6 +789,10 @@ def _check_uncertainty(model: Any, kind: str | None, uncertainty: Any) -> None:
         # (the fit's covariance: refused, saying why, where it has none)
         model._check_inference()
         return
+    if kind == "renewal":
+        # (the covariance: refused, saying why, where the fit has none)
+        model._check_inference()
+        return
     if kind == "frailty" and model.family == "gamma":
         model._check_inference()
         if getattr(model, "_lik", None) is None:
@@ -773,8 +822,8 @@ def _check_uncertainty(model: Any, kind: str | None, uncertainty: Any) -> None:
     raise ValueError(
         "uncertainty='fit' is built for a Poisson process without "
         "covariates (a ParametricRecurrenceModel: HPP, CrowAMSAA, Duane, "
-        "CoxLewis, the growth models, ...) and for one with a shared gamma "
-        "frailty; this is {}, whose forecast "
+        "CoxLewis, the growth models, ...), one with a shared gamma "
+        "frailty and a renewal model; this is {}, whose forecast "
         "takes the model as known. Use uncertainty=None, and read its "
         "intervals as narrower than ones that carried the fit.".format(what)
     )
@@ -1509,10 +1558,13 @@ def _renewal_forecast(
     alpha_ci: float,
     items: int | None,
     random_state: Any,
+    uncertainty: str | None = None,
+    draws: int | None = None,
 ) -> Forecast:
     """:func:`forecast` for a renewal model: the expected numbers
     calculated from each unit's current state, and the rest from each unit
-    simulated forward from it."""
+    simulated forward from it (with ``uncertainty="fit"``, at parameters
+    drawn from the fit's normal approximation)."""
     if Z is not None:
         raise ValueError(
             "A renewal model takes no covariates, so Z cannot be used"
@@ -1536,9 +1588,14 @@ def _renewal_forecast(
     with np.errstate(all="ignore"):
         prob = -np.expm1(-model._next_failure_hazard(states, span))
     prob = np.where(span > 0, prob, 0.0)
-    totals, averages = _simulated_counts(
-        model, states, span, items, random_state
-    )
+    if uncertainty == "fit":
+        totals, averages = _simulated_counts_with_fit(
+            model, states, span, items, draws, random_state
+        )
+    else:
+        totals, averages = _simulated_counts(
+            model, states, span, items, random_state
+        )
     period = np.diff(
         np.concatenate([np.zeros((items, 1)), totals], axis=1), axis=1
     )
@@ -1558,7 +1615,7 @@ def _renewal_forecast(
         probability=prob,
         n=np.ones(k),
         expected=expected,
-        variance=totals.var(axis=0, ddof=1),
+        variance=_variance_of(totals),
         lower=lower.astype(float),
         upper=upper.astype(float),
         period_expected=np.diff(expected, prepend=0.0),
@@ -1569,7 +1626,197 @@ def _renewal_forecast(
         units=units,
         simulations=items,
         expected_simulated=simulated,
+        uncertainty=uncertainty,
     )
+
+
+def _variance_of(totals: npt.NDArray) -> npt.NDArray:
+    """The variance of each column of simulated totals: ``inf`` where a
+    future's count is infinite (it ran away)."""
+    with np.errstate(invalid="ignore"):
+        out = totals.var(axis=0, ddof=1)
+    return np.where(np.isinf(totals).any(axis=0), np.inf, out)
+
+
+#: How a renewal model's parameters are drawn with ``uncertainty="fit"``:
+#: on the scale its range (``parameter_bounds``) allows, normal there with
+#: the covariance mapped by the delta method, then mapped back.
+#:
+#: ===========================  ==============================  ==========
+#: range                        scale                           e.g.
+#: ===========================  ==============================  ==========
+#: ``(low, None)``              ``log(x - low)``                GRP ``q``,
+#:                                                              G1 ``q``,
+#:                                                              Weibull's
+#: ``(None, high)``             ``log(high - x)``
+#: ``(low, high)``              ``logit((x - low) / (high -     ARA/ARI
+#:                              low))``                         ``rho``
+#: ``(None, None)``             ``x``                           a location
+#: ===========================  ==============================  ==========
+RENEWAL_DRAW_SCALES = {
+    "below": "log(x - low)",
+    "above": "log(high - x)",
+    "both": "logit((x - low) / (high - low))",
+    "none": "x",
+}
+#: The default number of parameter draws of a renewal forecast with the
+#: fit's uncertainty (each simulates ``items / draws`` futures). 50 fell
+#: short of the upper tail that refits gave: 61 against 65 at the 95th
+#: percentile with 141 failures seen, 30 against 56 (1000 draws) with 6.
+_RENEWAL_DRAWS = 1000
+
+
+def _renewal_parameter_draws(
+    model: Any, draws: int, rng: np.random.Generator
+) -> npt.NDArray:
+    """``draws`` parameter vectors (rows, in ``covariance_names``' order)
+    from the fit's normal approximation on the scale of
+    :data:`RENEWAL_DRAW_SCALES`. A parameter with no standard error (a
+    restoration parameter held on the edge of its range) stays at its
+    estimate, with a warning."""
+    estimate = np.asarray(model._estimates(), dtype=float)
+    cov = np.asarray(model.covariance(), dtype=float)
+    bounds = model.parameter_bounds
+    names = list(model.covariance_names)
+    k = estimate.size
+    eta = np.empty(k)
+    slope = np.empty(k)
+    held = ~np.isfinite(np.diag(cov))
+    for j, (low, high) in enumerate(bounds):
+        x = estimate[j]
+        if low is not None and high is not None:
+            width = high - low
+            if not low < x < high:
+                held[j] = True
+                eta[j], slope[j] = 0.0, 1.0
+                continue
+            p = (x - low) / width
+            eta[j] = np.log(p) - np.log1p(-p)
+            slope[j] = 1.0 / (width * p * (1.0 - p))
+        elif low is not None:
+            if not x > low:
+                held[j] = True
+                eta[j], slope[j] = 0.0, 1.0
+                continue
+            eta[j], slope[j] = np.log(x - low), 1.0 / (x - low)
+        elif high is not None:
+            if not x < high:
+                held[j] = True
+                eta[j], slope[j] = 0.0, 1.0
+                continue
+            eta[j], slope[j] = np.log(high - x), -1.0 / (high - x)
+        else:
+            eta[j], slope[j] = x, 1.0
+    if held.any():
+        warnings.warn(
+            "{} of the renewal model's parameters ({}) have no standard "
+            "error (on the edge of their range): the futures keep them at "
+            "their estimates, so the ranges leave their uncertainty "
+            "out.".format(int(held.sum()), ", ".join(np.asarray(names)[held])),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    free = ~held
+    out = np.tile(estimate, (draws, 1))
+    if not free.any():
+        return out
+    block = cov[np.ix_(free, free)] * np.outer(slope[free], slope[free])
+    values, vectors = np.linalg.eigh(0.5 * (block + block.T))
+    if np.any(values < -1e-10 * max(1.0, float(np.abs(values).max()))):
+        raise ValueError(
+            "uncertainty='fit' draws the renewal model's parameters from "
+            "its covariance, which is not positive semi-definite here "
+            "(see model.covariance()). Use uncertainty=None."
+        )
+    root = vectors * np.sqrt(np.clip(values, 0.0, None))
+    z = rng.standard_normal((draws, int(free.sum())))
+    drawn = eta[free] + z @ root.T
+    for col, at in enumerate(np.flatnonzero(free).tolist()):
+        low, high = bounds[at]
+        v = drawn[:, col]
+        if low is not None and high is not None:
+            out[:, at] = low + (high - low) / (1.0 + np.exp(-v))
+        elif low is not None:
+            out[:, at] = low + np.exp(v)
+        elif high is not None:
+            out[:, at] = high - np.exp(v)
+        else:
+            out[:, at] = v
+    return out
+
+
+def _simulated_counts_with_fit(
+    model: Any,
+    states: Any,
+    span: npt.NDArray,
+    items: int,
+    draws: int | None,
+    random_state: Any,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`_simulated_counts` with the fit's uncertainty: the futures
+    shared among ``draws`` parameter draws (:func:`_renewal_parameter_draws`),
+    each draw's units in their states under its own parameters. A future
+    whose failures pile up within a horizon counts as infinite there, said
+    in one warning."""
+    k, n_h = span.shape
+    groups = min(_RENEWAL_DRAWS, items) if draws is None else int(draws)
+    if groups < 1 or groups > items:
+        raise ValueError(
+            f"draws must be a whole number from 1 to items ({items}); got "
+            f"{draws!r}"
+        )
+    groups = min(groups, items)
+    totals = np.zeros((items, n_h))
+    averages = np.zeros((k, n_h))
+    if not np.any(span > 0):
+        return totals, averages
+    rng, until = as_generator(random_state), float(span.max())
+    thetas = _renewal_parameter_draws(model, groups, rng)
+    sizes = np.full(groups, items // groups)
+    sizes[: items % groups] += 1
+    start = np.concatenate([[0], np.cumsum(sizes)])
+    runaway = 0
+    for g, theta in enumerate(thetas):
+        drawn = model.with_params(theta)
+        own = drawn._state_of(states.units, states.failures, states.now)
+        size = int(sizes[g])
+        rows = slice(start[g], start[g + 1])
+        step = max(1, _HISTORIES_AT_ONCE // size)
+        ran_away = False
+        for first in range(0, k, step):
+            units = np.arange(first, min(first + step, k))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                unit, replicate, ahead, stop = drawn._simulate_from_states(
+                    own.take(units), until, size, rng, ends=True
+                )
+            stop = stop.reshape(units.size, size)
+            for j in range(n_h):
+                keep = ahead <= span[units[unit], j]
+                totals[rows, j] += np.bincount(replicate[keep], minlength=size)
+                averages[units, j] += np.bincount(
+                    unit[keep], minlength=units.size
+                )
+                past = stop < span[units, j][:, None]
+                if past.any():
+                    ran_away = True
+                    totals[rows, j][past.any(axis=0)] = np.inf
+        runaway += int(ran_away)
+    averages /= items
+    if runaway:
+        share = float(np.mean(~np.isfinite(totals[:, -1])))
+        warnings.warn(
+            "Under {} of the {} parameter draws a unit's failures piled up "
+            "within the horizon (towards a finite time, or past "
+            "max_events): those futures count as infinite, not left out "
+            "({:.1%} of them by the last horizon), so an upper end is inf "
+            "where their share passes its tail.".format(
+                runaway, groups, share
+            ),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return totals, averages
 
 
 def _simulated_counts(
