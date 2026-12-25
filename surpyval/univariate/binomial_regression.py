@@ -462,7 +462,8 @@ class BinomialRegressionModel(SerialisableMixin):
         ``"not proven"`` where the rounding is too coarse for the proof,
         and for a Firth fit, whose penalised likelihood need not be concave:
         it passed the checks at its answer, a maximum with every direction
-        leading down.
+        leading down, and the highest that the search found from several
+        starts, but a higher one can exist.
     maximum_gap : float or None
         The most the log-likelihood can be below its maximum, at most
         0.000001; ``None`` where there is no proof.
