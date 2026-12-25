@@ -722,6 +722,15 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=10800,
         job_timeout=185,
     ),
+    # The bounds on a transition's parameters: about 45 minutes on four
+    # cores, estimated from one replicate; not yet timed on a runner.
+    Group(
+        "multistate-parameters",
+        (_c("test_coverage_multistate_parameters.py"),),
+        workers="0",
+        test_timeout=5400,
+        job_timeout=120,
+    ),
     Group(
         "new-pool-multistate",
         (

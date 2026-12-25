@@ -6675,16 +6675,18 @@ def _bounds(case):
         # occupation probabilities and on the expected length of stay
         # (logit of the fraction of the time, inside (0, x - s)).
         "ParametricMultiState": _multistate_bounds((None,))
-        + (_LENGTH_OF_STAY,),
+        + (_LENGTH_OF_STAY,)
+        + _COEFFICIENT_BOUNDS,
         "ParametricMultiStateRegression": _multistate_bounds((None,))
-        + (_LENGTH_OF_STAY,),
+        + (_LENGTH_OF_STAY,)
+        + _COEFFICIENT_BOUNDS,
         # The delta method over the intensities (and coefficients), Wald
         # bounds on each parameter, and on each transient state's mean
         # stay.
         "ParametricPanelMultiState": _multistate_bounds((None,))
-        + (_LENGTH_OF_STAY,),
+        + (_LENGTH_OF_STAY, _PARAM_CB),
         "ParametricPanelMultiStateRegression": _multistate_bounds((None,))
-        + (_LENGTH_OF_STAY,),
+        + (_LENGTH_OF_STAY, _PARAM_CB),
         "PanelMultiState": _multistate_bounds((None,))
         + (
             _PARAM_CB,

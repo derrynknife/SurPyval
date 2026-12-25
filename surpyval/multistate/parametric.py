@@ -21,6 +21,7 @@ from surpyval.multistate._base import (
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._parameter_cb import TransitionParameterBounds
 from surpyval.multistate._support import (
     defined_start,
     is_additive,
@@ -363,7 +364,7 @@ def _with_truncation(data: SpellData, tr: Any, reached: Any) -> SpellData:
     return replace(data, tr=tau, reached=tm.index(reached))
 
 
-class _ParametricMultiStateBase(SerialisableMixin):
+class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
     """What the parametric multi-state models share; the subclasses set
     how a transition is fitted and how its hazard is evaluated."""
 

@@ -166,18 +166,22 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "ParametricMultiState": {
         "cb": ("lr", "bootstrap", "bca"),
         "length_of_stay_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bca",),
     },
     "ParametricMultiStateRegression": {
         "cb": ("lr", "bootstrap", "bca"),
         "length_of_stay_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bca",),
     },
     "ParametricPanelMultiState": {
         "cb": ("lr", "bootstrap", "bca"),
         "length_of_stay_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricPanelMultiStateRegression": {
         "cb": ("lr", "bootstrap", "bca"),
         "length_of_stay_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
     },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), swept on CrowAMSAA and GoelOkumoto, and the parametric

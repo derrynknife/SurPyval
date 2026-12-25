@@ -458,6 +458,22 @@ often than above it; ``bound_type="plain"`` was further short (85.0%).
 With few moves between two states, read the bounds as somewhat
 optimistic.
 
+The bounds on one transition's parameter are ``param_cb``, by its name in
+``parameter_names``: a Wald bound, the profile likelihood ratio, or a
+bootstrap of the subjects. Whether the hazard of leaving a state rises or
+falls with time, for instance, is whether a Weibull's ``beta`` is above or
+below 1:
+
+.. jupyter-execute::
+
+    for move in ("mgus -> pcm", "mgus -> death", "pcm -> death"):
+        print(move, weibull.param_cb(f"{move}: beta", method="lr").round(2))
+
+Where every move's time is known these are the bounds of the transition's
+own times. In a fit to moves in windows or to states seen at visits, where
+the transitions are fitted together, they are over the likelihood of all of
+them. A regression's coefficients have the same bounds.
+
 ``ParametricMultiStateRegression`` puts a parametric regression on each
 transition (``WeibullPH`` by default; any of the proportional-hazards,
 accelerated-failure-time and other parametric regressions, one for every

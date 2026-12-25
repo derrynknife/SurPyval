@@ -164,10 +164,6 @@ _CERTAIN = "it is given, not estimated from data, so nothing is uncertain"
 _TREES = "no bound on the prediction of a tree or a forest is built"
 _FRAILTY_BAYES = "WeibullFrailty.fit_bayes(x, Z, groups=groups)"
 _BY_CAUSE = "models[event]"
-_TRANSITIONS = (
-    "its parameters are those of each transition's distribution",
-    "standard_errors() for the large-sample error of each of parameter_names",
-)
 
 
 def _frailty(own: str) -> dict[str, Entry]:
@@ -397,11 +393,9 @@ MISSING: dict[str, dict[str, Entry]] = {
         **_states("cb(x, Z, state) for the chance of being in a state"),
     },
     "ParametricMultiState": {
-        "param_cb": _TRANSITIONS,
         **_states("length_of_stay_cb(x, state) for the time in a state"),
     },
     "ParametricMultiStateRegression": {
-        "param_cb": _TRANSITIONS,
         **_states("length_of_stay_cb(x, Z, state) for the time in a state"),
     },
     "_PanelMultiStateBase": _states("sojourn_cb(state)"),
