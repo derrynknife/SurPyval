@@ -370,7 +370,17 @@ def forecast(
         of its own count (so they carry how the periods' counts move
         together through the shared parameters); and ``pmf`` is the
         mixture's distribution of the count in ``(0, horizon[-1]]``.
-        Keyword only.
+        For a shared gamma frailty (``SharedFrailtyModel`` with
+        ``frailty="gamma"``) each cluster's count at known parameters is
+        negative binomial as without ``uncertainty`` (a fitted cluster's
+        frailty given its history, a new one's the frailty distribution),
+        and the fit's uncertainty scales every cluster's expected count
+        ahead by a common :math:`W`, :math:`\log W \sim N(0, s^2)`, ``s``
+        the delta-method standard error of the log of the expected total
+        (through the baseline, the frailty variance and each cluster's
+        exposure): the count is that mixture of sums of negative
+        binomials, each worked out exactly. Other models refuse ``'fit'``,
+        saying what to use. Keyword only.
 
     Returns
     -------
@@ -517,7 +527,9 @@ def forecast(
             model, age, h, Z, n, limit, alpha_ci, items, random_state
         )
     if kind == "frailty":
-        return _frailty_forecast(model, age, h, Z, n, limit, alpha_ci, cluster)
+        return _frailty_forecast(
+            model, age, h, Z, n, limit, alpha_ci, cluster, uncertainty
+        )
     if kind == "intensity":
         return _intensity_forecast(
             model, age, h, Z, n, limit, alpha_ci, uncertainty
@@ -700,6 +712,26 @@ def _check_uncertainty(model: Any, kind: str | None, uncertainty: Any) -> None:
         # (the fit's covariance: refused, saying why, where it has none)
         model._check_inference()
         return
+    if kind == "frailty" and model.family == "gamma":
+        model._check_inference()
+        if getattr(model, "_lik", None) is None:
+            raise ValueError(
+                "uncertainty='fit' needs each fitted cluster's exposure at "
+                "parameters other than the estimate, which is worked out "
+                "from the data: this model was restored without them. "
+                "Refit it to the data, or use uncertainty=None."
+            )
+        return
+    if kind == "frailty":
+        raise ValueError(
+            "uncertainty='fit' is built for a shared gamma frailty, whose "
+            "clusters' counts ahead are negative binomial in closed form; "
+            "this model's frailty is {!r}, whose counts would each be "
+            "worked out by quadrature at every point of the mixture. Use "
+            "uncertainty=None (each cluster's frailty given its history, "
+            "the parameters taken as known), or fit frailty='gamma'."
+            "".format(model.family)
+        )
     what = {
         "frailty": "a shared-frailty model",
         "renewal": "a renewal model",
@@ -709,7 +741,8 @@ def _check_uncertainty(model: Any, kind: str | None, uncertainty: Any) -> None:
     raise ValueError(
         "uncertainty='fit' is built for a Poisson process without "
         "covariates (a ParametricRecurrenceModel: HPP, CrowAMSAA, Duane, "
-        "CoxLewis, the growth models, ...); this is {}, whose forecast "
+        "CoxLewis, the growth models, ...) and for one with a shared gamma "
+        "frailty; this is {}, whose forecast "
         "takes the model as known. Use uncertainty=None, and read its "
         "intervals as narrower than ones that carried the fit.".format(what)
     )
@@ -881,6 +914,10 @@ def _fit_mixed(
 #: a quarter of the Poisson's own spread there on that scale
 _GRID_END = 8.5
 _GRID_STEP = 0.1
+#: The step of a frailty forecast's mixture: at most 0.5 (the trapezoid
+#: rule's error on the normal is then below 1e-30) and at most a quarter
+#: of the count's own spread at known parameters, on the scale of log W
+_MIXTURE_STEP = 0.5
 #: Counts up to where the Poisson at the largest mean of the grid has
 #: less than this left
 _TAIL = 1e-13
@@ -1028,6 +1065,7 @@ def _frailty_forecast(
     limit: Any,
     alpha_ci: float,
     cluster: Any,
+    uncertainty: str | None = None,
 ) -> Forecast:
     """:func:`forecast` for a Poisson process with a shared frailty:
     every failure counted, the clusters' counts mixed over what is known
@@ -1131,6 +1169,27 @@ def _frailty_forecast(
 
     cum = summaries(at_one)
     per = summaries(period_one)
+    pmf = None
+    if uncertainty == "fit":
+        spans = np.clip(
+            np.minimum(age_arr[:, None] + h, end_limit[:, None])
+            - age_arr[:, None],
+            0,
+            None,
+        )
+        mixed = _frailty_fit_mixed(
+            model,
+            names,
+            of_unit,
+            events,
+            age_arr,
+            spans,
+            kwargs.get("Z"),
+            level,
+        )
+        cum = [(c[0], *m[:3]) for c, m in zip(cum, mixed[: h.size])]
+        per = [(c[0], *m[:3]) for c, m in zip(per, mixed[h.size :])]
+        pmf = mixed[h.size - 1][3]
     base = mixed_poisson_log_moment(events, exposure, theta, family)[of_unit]
     none = np.exp(
         mixed_poisson_log_moment(
@@ -1155,7 +1214,173 @@ def _frailty_forecast(
         alpha_ci=float(alpha_ci),
         per_unit=at_one * m1[of_unit][:, None],
         units=units,
+        uncertainty=uncertainty,
+        pmf=pmf,
     )
+
+
+def _frailty_fit_mixed(
+    model: Any,
+    names: list,
+    of_unit: npt.NDArray,
+    events: npt.NDArray,
+    age: npt.NDArray,
+    spans: npt.NDArray,
+    Z: Any,
+    level: tuple[float, float],
+) -> list:
+    """``forecast(..., uncertainty="fit")`` for a shared gamma frailty:
+    ``(variance, lower, upper, pmf)`` of each horizon's count, then each
+    period's (``pmf`` of the last horizon's only).
+
+    At known parameters a cluster's count ahead is negative binomial: its
+    frailty given its ``n`` events and exposure ``a`` (at frailty 1) is
+    gamma with shape :math:`1/\\theta + n` and rate :math:`1/\\theta + a`
+    (a new cluster's, with none, the frailty distribution itself), and
+    the fleet's count is their sum, worked out from the product of their
+    generating functions by a fast Fourier transform. The fit's
+    uncertainty scales every cluster's expected count ahead by a common
+    :math:`W`, :math:`\\log W \\sim N(0, s^2)`, ``s`` the delta-method
+    standard error of the log of the expected total, through the
+    baseline's and the coefficients' parameters, :math:`\\theta`, and each
+    fitted cluster's exposure; the count's distribution is the mixture
+    over :math:`W`, on the grid of :func:`_mixed_poisson_summary`."""
+    from surpyval.utils.linalg import delta_method_se
+
+    k = model._k
+    fitted = {label: g for g, label in enumerate(model.cluster_ids or [])}
+    seen = np.array([label in fitted for label in names])
+    where = np.array([fitted.get(label, 0) for label in names], dtype=int)
+    n_clusters, m = len(names), spans.shape[1]
+    Zr = model._rows(Z, age.size)
+    ones = np.ones(age.size)
+
+    def pieces(params: npt.NDArray) -> tuple:
+        """Each cluster's count ahead to each horizon and in each period
+        at frailty 1, and its frailty's posterior shape and rate."""
+        with np.errstate(all="ignore"):
+            start = model._f("cif", params, age, Zr, ones)
+            to = np.column_stack(
+                [
+                    model._f("cif", params, age + spans[:, j], Zr, ones)
+                    for j in range(m)
+                ]
+            )
+        per_unit = np.where(spans > 0, to - start[:, None], 0.0)
+        per_unit = np.column_stack(
+            [per_unit, np.diff(per_unit, axis=1, prepend=0.0)]
+        )
+        ahead = np.vstack(
+            [
+                np.bincount(of_unit, per_unit[:, q], minlength=n_clusters)
+                for q in range(2 * m)
+            ]
+        ).T
+        exposure = np.zeros(n_clusters)
+        if seen.any():
+            exposure[seen] = model._lik.exposure(params)[where[seen]]
+        theta = float(params[k])
+        return ahead, events, exposure, theta
+
+    def log_mu(params: npt.NDArray) -> npt.NDArray:
+        ahead, n_g, a_g, theta = pieces(params)
+        if theta < 1e-12:
+            post = np.ones(n_clusters)
+        else:
+            post = (n_g + 1.0 / theta) / (a_g + 1.0 / theta)
+        with np.errstate(divide="ignore"):
+            return np.log(post @ ahead)
+
+    estimate = np.nan_to_num(np.asarray(model._mle, dtype=float), nan=0.0)
+    cov = np.asarray(model.covariance(), dtype=float)
+    held = np.asarray(getattr(model, "_held", np.zeros(cov.shape[0], bool)))
+    # (a parameter held on its edge, or a coefficient aliased away, is
+    # taken as known)
+    cov = np.where(held[:, None] | held[None, :], 0.0, cov)
+    with np.errstate(all="ignore"):
+        se = delta_method_se(log_mu, estimate, cov, True)
+    centre = log_mu(estimate)
+    bad = np.isfinite(centre) & ~(np.isfinite(se) & (se >= 0))
+    if bad.any():
+        raise ValueError(
+            "uncertainty='fit' needs the standard error of each expected "
+            "count, and the fit's covariance gives none for {} of them "
+            "(it is not finite: see model.covariance()). Use "
+            "uncertainty=None.".format(int(bad.sum()))
+        )
+    ahead, n_g, a_g, theta = pieces(estimate)
+    return [
+        _mixed_negative_binomial_summary(
+            ahead[:, q], n_g, a_g, theta, float(se[q]), level, q == m - 1
+        )
+        for q in range(2 * m)
+    ]
+
+
+def _mixed_negative_binomial_summary(
+    ahead: npt.NDArray,
+    events: npt.NDArray,
+    exposure: npt.NDArray,
+    theta: float,
+    se: float,
+    level: tuple[float, float],
+    pmf: bool = False,
+) -> tuple[float, float, float, npt.NDArray | None]:
+    """``(variance, lower, upper, pmf)`` of the sum of the clusters'
+    counts with every expected count ahead scaled by :math:`W`,
+    :math:`\\log W \\sim N(0,` ``se`` :math:`^2)`: at each :math:`W` the
+    sum of negative binomials (Poisson for ``theta`` 0), from the product
+    of their generating functions on the unit circle by an inverse fast
+    Fourier transform."""
+    from scipy.stats import norm
+
+    active = ahead > 0
+    if not active.any():
+        return 0.0, 0.0, 0.0, (np.ones(1) if pmf else None)
+    m, n, a = ahead[active], events[active], exposure[active]
+    if theta < 1e-12:
+        shape, rate = None, None
+        mean1, var1 = float(m.sum()), float(m.sum())
+    else:
+        shape, rate = n + 1.0 / theta, a + 1.0 / theta
+        mean1 = float(np.sum(m * shape / rate))
+        var1 = mean1 + float(np.sum(m**2 * shape / rate**2))
+    spread = np.exp(_GRID_END * se)
+    size = int(
+        2 ** np.ceil(np.log2(spread * (mean1 + 14.0 * np.sqrt(var1)) + 64))
+    )
+    step = _MIXTURE_STEP
+    if se > 0:
+        step = min(step, 0.25 * np.sqrt(var1) / mean1 / se)
+        z = np.arange(-_GRID_END, _GRID_END + 0.5 * step, step)
+    else:
+        z = np.zeros(1)
+    w = norm.pdf(z)
+    w /= w.sum()
+    unit = 1.0 - np.exp(-2j * np.pi * np.arange(size) / size)
+    cf = np.zeros(size, dtype=complex)
+    for weight, scale in zip(w, np.exp(se * z)):
+        if shape is None:
+            log_cf = -scale * m.sum() * unit
+        else:
+            log_cf = np.sum(
+                -shape[:, None]
+                * np.log1p(scale * (m / rate)[:, None] * unit[None, :]),
+                axis=0,
+            )
+        cf += weight * np.exp(log_cf)
+    dist = np.clip(np.fft.ifft(cf).real, 0.0, None)
+    dist /= dist.sum()
+    values = np.arange(size, dtype=float)
+    first = float(values @ dist)
+    variance = float(values**2 @ dist) - first**2
+    cdf = np.cumsum(dist)
+    ends = [float(np.searchsorted(cdf, q - 1e-12, side="left")) for q in level]
+    out = None
+    if pmf:
+        last = np.flatnonzero(cdf < 1.0 - _TAIL * 10)
+        out = dist[: (int(last[-1]) + 2 if last.size else 1)]
+    return variance, ends[0], ends[1], out
 
 
 def _renewal_forecast(

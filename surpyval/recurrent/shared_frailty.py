@@ -2056,6 +2056,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         cluster: ArrayLike | None = None,
         limit: ArrayLike | None = None,
         alpha_ci: float = 0.05,
+        *,
+        uncertainty: str | None = None,
     ) -> Any:
         """
         Forecast the number of failures over the time ahead, with
@@ -2095,6 +2097,10 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             An age past which a unit's failures are not counted.
         alpha_ci : float, optional
             The prediction intervals' significance level. Default 0.05.
+        uncertainty : {None, 'fit'}, optional
+            ``'fit'``: the intervals carry the fitted parameters'
+            uncertainty too, for a gamma frailty (see
+            :func:`surpyval.forecast`). Keyword only.
 
         Returns
         -------
@@ -2130,6 +2136,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             limit=limit,
             alpha_ci=alpha_ci,
             cluster=cluster,
+            uncertainty=uncertainty,
         )
 
     # -- saving and showing --------------------------------------------------

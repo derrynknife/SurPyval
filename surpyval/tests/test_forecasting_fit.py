@@ -255,3 +255,141 @@ def test_what_is_refused():
             horizon=1.0,
             uncertainty="fit",
         )
+
+
+# -- a shared gamma frailty ------------------------------------------------
+
+
+def _frailty_data(rng, alpha, beta, theta, ends):
+    """Systems with gamma frailties of variance ``theta`` under the power
+    law, each watched to its end: from the definition."""
+    x, i, c = [], [], []
+    u = rng.gamma(1 / theta, theta, ends.size)
+    for k, end in enumerate(ends):
+        top = (end / alpha) ** beta
+        n = rng.poisson(u[k] * top)
+        times = alpha * np.sort(rng.uniform(0, top, n)) ** (1 / beta)
+        x += [*times, end]
+        i += [k] * (n + 1)
+        c += [0] * n + [1]
+    return np.array(x), np.array(i), np.array(c)
+
+
+@pytest.fixture(scope="module")
+def frail():
+    rng = np.random.default_rng(1093)
+    ends = rng.uniform(60, 120, 40)
+    x, i, c = _frailty_data(rng, 20.0, 1.3, 0.5, ends)
+    return CrowAMSAA.fit(x, i, c, frailty="gamma"), ends
+
+
+def test_one_cluster_s_count_is_its_negative_binomial():
+    """A cluster with n events over an exposure a, whose frailty is gamma
+    of variance theta: its count over an exposure m ahead is negative
+    binomial, with r = 1/theta + n and p = (a + 1/theta) / (a + 1/theta
+    + m); at se 0 the mixture is that alone (scipy's nbinom)."""
+    from scipy.stats import nbinom
+
+    from surpyval.forecasting import _mixed_negative_binomial_summary
+
+    n, a, m, theta = 4.0, 3.0, 2.5, 0.7
+    r, p = n + 1 / theta, (a + 1 / theta) / (a + 1 / theta + m)
+    variance, lower, upper, pmf = _mixed_negative_binomial_summary(
+        np.array([m]),
+        np.array([n]),
+        np.array([a]),
+        theta,
+        0.0,
+        (0.05, 0.95),
+        True,
+    )
+    k = np.arange(pmf.size)
+    np.testing.assert_allclose(pmf, nbinom.pmf(k, r, p), atol=1e-13)
+    assert (lower, upper) == (nbinom.ppf(0.05, r, p), nbinom.ppf(0.95, r, p))
+    assert variance == pytest.approx(nbinom.var(r, p), rel=1e-9)
+
+
+def test_a_frailty_forecast_at_known_parameters_is_today_s(frail):
+    """With se 0 the mixture is the sum of the clusters' negative
+    binomials, as the forecast without the fit's uncertainty has it."""
+    from surpyval.forecasting import _mixed_negative_binomial_summary
+
+    model, ends = frail
+    known = model.forecast([10.0, 30.0], alpha_ci=0.1)
+    ages = np.asarray([ends[int(g)] for g in model.cluster_ids])
+    for j, h in enumerate((10.0, 30.0)):
+        m = model.cif(ages + h, frailty=1.0) - model.cif(ages, frailty=1.0)
+        _, lower, upper, _ = _mixed_negative_binomial_summary(
+            m,
+            np.asarray(model.cluster_events, float),
+            np.asarray(model.cluster_exposure, float),
+            model.theta,
+            0.0,
+            (0.05, 0.95),
+        )
+        assert (lower, upper) == (known.lower[j], known.upper[j])
+
+
+def test_a_frailty_forecast_s_range_is_that_of_refits(frail):
+    """Brute force: 400 refits to data simulated from the fit (each
+    system its own new frailty, as fitted), then each fitted system's
+    frailty drawn from its posterior given its history under the refit,
+    and its count ahead Poisson. The 90% range of the fleet's count over
+    the next 30 holds about 90% of those draws (within 3 standard errors
+    of the proportion, 0.045), and its ends are within 3 failures of the
+    draws' quantiles; the range at known parameters holds fewer."""
+    model, ends = frail
+    got = model.forecast(30.0, alpha_ci=0.1, uncertainty="fit")
+    known = model.forecast(30.0, alpha_ci=0.1)
+    rng = np.random.default_rng(25)
+    n_g = np.asarray(model.cluster_events, float)
+    ages = np.asarray([ends[int(g)] for g in model.cluster_ids])
+    alpha, beta, theta = model.params
+    draws = []
+    for _ in range(400):
+        x, i, c = _frailty_data(rng, alpha, beta, theta, ends)
+        refit = CrowAMSAA.fit(x, i, c, frailty="gamma")
+        a2, b2, t2 = refit.params
+        a_g = model._lik.exposure(refit.params)
+        m_g = ((ages + 30.0) / a2) ** b2 - (ages / a2) ** b2
+        t2 = max(t2, 1e-9)
+        u = rng.gamma(n_g + 1 / t2, 1 / (a_g + 1 / t2))
+        draws.append(rng.poisson(u * m_g).sum())
+    draws = np.array(draws)
+    inside = np.mean((draws >= got.lower[0]) & (draws <= got.upper[0]))
+    assert abs(inside - 0.9) < 3 * np.sqrt(0.09 / 400), inside
+    ends_bf = np.quantile(draws, [0.05, 0.95], method="inverted_cdf")
+    assert abs(ends_bf[0] - got.lower[0]) <= 3
+    assert abs(ends_bf[1] - got.upper[0]) <= 3
+    held = np.mean((draws >= known.lower[0]) & (draws <= known.upper[0]))
+    assert held < inside
+
+
+def test_a_frailty_forecast_keeps_its_expected_counts(frail):
+    model, _ = frail
+    known = model.forecast([10.0, 20.0], alpha_ci=0.1)
+    fit = model.forecast([10.0, 20.0], alpha_ci=0.1, uncertainty="fit")
+    np.testing.assert_array_equal(fit.expected, known.expected)
+    np.testing.assert_array_equal(fit.per_unit, known.per_unit)
+    assert np.all(fit.lower <= known.lower) and np.all(
+        fit.upper >= known.upper
+    )
+    assert fit.pmf.sum() == pytest.approx(1.0, abs=1e-11)
+    assert "uncertainty" not in known.to_dict()
+    # a new unit's frailty is the frailty distribution itself
+    new = model.forecast(50.0, age=[0.0], uncertainty="fit")
+    assert new.upper[0] >= model.forecast(50.0, age=[0.0]).upper[0]
+
+
+def test_other_frailties_refuse_the_fit_s_uncertainty(frail):
+    model, ends = frail
+    rng = np.random.default_rng(3)
+    x, i, c = _frailty_data(rng, 20.0, 1.3, 0.5, ends[:20])
+    lognormal = CrowAMSAA.fit(x, i, c, frailty="lognormal")
+    with pytest.raises(ValueError, match="built for a shared gamma frailty"):
+        lognormal.forecast(10.0, uncertainty="fit")
+    from surpyval.recurrent.shared_frailty import SharedFrailtyModel
+
+    restored = SharedFrailtyModel.from_dict(model.to_dict())
+    with pytest.raises(ValueError, match="Refit it to the data"):
+        restored.forecast(10.0, age=[1.0], uncertainty="fit")
