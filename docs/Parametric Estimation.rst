@@ -1926,7 +1926,11 @@ information criteria are still available). The objective is minimised with
 BFGS with the automatic gradient, on the rescaled search described in
 :ref:`numerical-mle`, escalating to Newton-CG and then to the
 derivative-free Nelder-Mead if needed; if that too fails,
-SurPyval warns ("MPS FAILED: Try alternate estimation method"). The product
+SurPyval warns ("MPS FAILED: Try alternate estimation method"). A start under
+which some spacing is 0 to the last digit, as where the oldest unit failed at
+several times the age of the one before, gives a search nothing to follow. The
+search then starts from the best of a grid of the family's members over the data
+(a custom distribution's from its maximum likelihood fit). The product
 of spacings of an offset fit can have no finite maximum as the likelihood can:
 on data skewed more to the left than any member of the family, the offset
 runs down towards :math:`-\infty` and the family approaches its limit (the
