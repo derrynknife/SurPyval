@@ -283,7 +283,7 @@ def test_a_point_outside_every_region_is_not_split():
     lik, arrays, u = likelihood_parts(model, **data)
     theta = dict(lik.layout.unpack(u))
     theta["zeta"] = theta["zeta"] + 80.0
-    theta["alpha"] = 0.1 * theta["alpha"]
+    theta["log_alpha"] = theta["log_alpha"] + np.log(0.1)
     none = (None, None)
     at, _, placed = lk.settled_nodes(theta, lik, arrays, none)
     value = float(lk.neg_ll_at(theta, lik, arrays, placed))
