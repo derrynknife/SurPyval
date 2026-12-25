@@ -97,6 +97,10 @@ SAME: dict[tuple[str, str], str] = {
     **{("Uniform", form): _UNIFORM for form in ("n", "tl", "tr", "t")},
     ("ExactEventTime", "n"): "one event time, bracketed whatever the counts",
     ("ExactEventTime", "c=-1"): "the rows are left censored already",
+    ("SurvivalTree[exponential]", "e"): (
+        "the causes split the units in the same places, so their survival "
+        "is the same; what they add is each cause's cif"
+    ),
     **{
         (name, "c=-1"): _CONSTANT
         for name in (
@@ -181,6 +185,10 @@ OWN_RULE: dict[tuple[str, str], str] = {
     ("LandmarkCox", "i"): "a unit's rows out of order, of a SurpyvalData",
     ("LandmarkCox", "a"): "a unit whose only event did not end its life",
     ("ExactEventTime", "c=1"): "a check of 'not yet' after an 'already'",
+    ("ParametricCompetingRisksRegression", "c=1"): (
+        "with three failures fewer, no unit without the covariate fails of "
+        "cause b, so its coefficient has no finite estimate"
+    ),
 }
 
 #: Forms that no model takes with what the case holds; the refusal says so,
@@ -199,7 +207,8 @@ KNOWN: dict[tuple[str, str], str] = {
     ),
 }
 
-#: Pairs of forms that are one form spelt twice.
+#: Pairs of forms that are one form spelt twice (a fit of states has no
+#: ``c``: its pair is ``x,x``).
 SPELLINGS = {"xl,xr": "c=2", "t": "tl,tr"}
 
 #: How a message names each form's letter.
@@ -305,7 +314,9 @@ def _row_forms(case, data):
     tr = np.where(second & (c != 1), late, np.inf)
     counts = np.array(data.get("n", np.ones(rows, dtype=int)))
     counts[some] += np.arange(1, some.size + 1)
-    kinds = np.array(["one", "two"] * rows, dtype=object)[:rows]
+    # (in twos: a covariate that alternates would tell the kinds apart, and
+    # a regression has no finite estimate then)
+    kinds = np.array(["one", "one", "two", "two"] * rows, dtype=object)[:rows]
     kinds[c == 1] = None
     z = np.sin(np.arange(rows))
     if "i" in data:
@@ -454,6 +465,7 @@ def _state_forms(case, data):
         "c=1": lambda: flagged(1),
         "c=-1": lambda: flagged(-1),
         "c=2": lambda: flagged(2),
+        "x,x": lambda: dict(data, x=looked()),
         "xl,xr": lambda: dict(ranged, xl=looked()[:, 0], xr=x),
         "n": lambda: dict(data, n=counts),
         "tl": lambda: dict(data, tl=0.5 * x),
@@ -730,8 +742,8 @@ def _params():
             continue
         marks = [pytest.mark.slow] if SLOW.search(case.name) else []
         for form in _forms(case.name):
-            if form == "tl,tr":
-                continue  # (the other spelling of t)
+            if form in ("tl,tr", "x,x"):
+                continue  # (the other spelling of another)
             known = KNOWN.get((case.name, form))
             also = [pytest.mark.xfail(reason=known)] if known else []
             out.append(
@@ -745,10 +757,12 @@ def _params():
 @pytest.mark.parametrize("case, form", _params())
 def test_every_form_is_used_or_refused(case, form):
     got = _outcome(case.name, form)
-    fit_takes_c = case.interface != BIVARIATE and "c" in _arguments(case)
-    if form == "xl,xr" and fit_takes_c:
+    other = SPELLINGS.get(form)
+    if form == "xl,xr" and case.interface.startswith("states"):
+        other = "x,x"
+    if form == "xl,xr" and case.interface != BIVARIATE:
         # Another spelling of the pairs: taken where they are
-        pairs = _outcome(case.name, "c=2")
+        pairs = _outcome(case.name, other)
         assert isinstance(got, Exception) == isinstance(pairs, Exception), got
     if isinstance(got, Exception):
         if (case.name, form) in OWN_RULE:
@@ -769,7 +783,6 @@ def test_every_form_is_used_or_refused(case, form):
     assert (
         _distance(got, base) > 1e-7
     ), f"{case.name} gives the same model with {form} as without it"
-    other = SPELLINGS.get(form)
     if case.interface == BIVARIATE:
         return  # (whose windows are t alone, and intervals xl and xr)
     if other in _forms(case.name):
@@ -894,7 +907,7 @@ def test_the_ways_in_agree(case):
             ), base
             del routes[way]
     for form in forms:
-        if form in ("xl,xr", "tl,tr", "a", "c=0", "c=1"):
+        if form in ("xl,xr", "x,x", "tl,tr", "a", "c=0", "c=1"):
             continue
         if form == "t":
             continue  # (a SurpyvalData and a frame hold tl and tr)
