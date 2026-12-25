@@ -403,7 +403,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         baseline = SplineBaseline(knots, self.scale, knots_given)
         return (PH if self.scale == "hazard" else PO)(baseline)
 
-    @penalty_argument("_fit_penalised")
+    @penalty_argument("_fit_penalised", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data

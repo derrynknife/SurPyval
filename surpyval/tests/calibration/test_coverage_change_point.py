@@ -39,16 +39,13 @@ from surpyval.recurrent import HPP, ChangePoint, change_point_cb
 from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import check_rate, smoke_reps
 
-#: change_point_cb is a function for a fitted change point, which the
-#: conformance registry leaves out of its bounds (registry.py)
-COVERS = no_registered_bound(
-    "change_point_cb, a function of a fitted change point that is not a "
-    "bound method of the registry"
-)
-
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/parametric/",)
+
+COVERS = no_registered_bound(
+    "change_point_cb, a function of a fit and no model's own bound"
+)
 
 SEED = 20261226
 #: The two rates, and the time watched.

@@ -26,6 +26,7 @@ _TURNBULL = "Turnbull's fitting diagnostic (to_dict's documentation)"
 NOT_SAVED = {
     "BayesianCauseSpecific": {"mle": _MLE},
     "BayesianCompetingRisksRegression": {"mle": _MLE},
+    "CaseCohortModel": {"res": "None: it has no search result"},
     "CauseSpecificMCF": {"x": _DATA, "r": _DATA},
     "CompetingRisksProportionalHazards": {
         "models": "the Cox fit of each cause, of its data",
@@ -41,6 +42,12 @@ NOT_SAVED = {
     "MixtureCureModel": {"data": _DATA, "res": _SEARCH},
     "MixtureModel": {"data": _DATA},
     "MultivariateCopulaModel": {"data": _DATA},
+    "NestedCaseControlModel": {
+        "tl": _DATA,
+        "neg_ll_of": _SEARCH,
+        "jac": _SEARCH,
+        "res": _SEARCH,
+    },
     "NonParametric": {
         "data": _DATA,
         "R_lower": "Turnbull's plotting arrays (to_dict's documentation)",
