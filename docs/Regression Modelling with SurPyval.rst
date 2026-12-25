@@ -1847,7 +1847,13 @@ for it.
 ``cb`` bounds the predicted curve, ``quantile_cb`` its quantiles and
 ``param_cb`` a coefficient, by Wald (from Lin and Ying's variance, which adds
 the baseline's uncertainty to the coefficients') or by the case bootstrap
-(``method="bootstrap"``).
+(``method="bootstrap"``). The Wald bounds of the curve are not on Cox's
+log-log scale by default: a unit of low hazard, at the edge of a covariate, was
+held by it in 85% of samples in place of 95%. ``bound_type="mixed"``, the
+default of the three additive models, takes the lower end of the survival from
+``"log-log"`` and the upper end from ``"log"``;
+:doc:`regression/additive_band_scale` has what was measured, and what it
+costs in width.
 
 .. note::
 
@@ -2015,7 +2021,8 @@ rejects a constant effect less often than the level says (it is
 conservative).
 
 A unit's survival is :math:`\exp(-H)` with
-:math:`H(x \mid Z) = B_0(x) + B(x)'Z`, with Wald bounds:
+:math:`H(x \mid Z) = B_0(x) + B(x)'Z`, with Wald bounds, on the scale of
+the additive models (:doc:`regression/additive_band_scale`):
 
 .. jupyter-execute::
 

@@ -62,7 +62,17 @@ def test_the_wald_bounds_by_definition():
     z = norm.ppf(0.95)
     log_log = H[:, None] * np.exp(np.outer(se / H, [-z, z]))
     np.testing.assert_allclose(
-        model.cb(t, z0, on="Hf", alpha_ci=0.1), log_log, rtol=1e-9
+        model.cb(t, z0, on="Hf", alpha_ci=0.1, bound_type="log-log"),
+        log_log,
+        rtol=1e-9,
+    )
+    # the default: the upper end of log-log, the lower one of H itself
+    low = np.maximum(H - z * se, 0)
+    np.testing.assert_allclose(
+        model.cb(t, z0, on="Hf", alpha_ci=0.1),
+        np.c_[low, log_log[:, 1]],
+        rtol=1e-9,
+        atol=1e-12,
     )
     plain = np.exp(-H)[:, None] * (1 + np.outer(se, [-z, z]))
     np.testing.assert_allclose(

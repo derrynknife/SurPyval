@@ -450,7 +450,7 @@ def test_the_scale_of_a_band_is_the_same_option_everywhere(on):
     aalen = AalenAdditive.fit(x, Z, c=c, tl=tl)
     cox = CoxAalen.fit(x, Z, c=c, tl=tl, additive=[0, 1])
     bands = {}
-    for scale in ("log-log", "log", "plain"):
+    for scale in ("mixed", "log-log", "log", "plain"):
         for bound in ("two-sided", "lower", "upper"):
             kw = dict(on=on, bound=bound, bound_type=scale)
             for row in Z[:5]:
@@ -458,17 +458,45 @@ def test_the_scale_of_a_band_is_the_same_option_everywhere(on):
                 assert_allclose(got, cox.cb(at, row, **kw), rtol=1e-9)
             bands[scale, bound] = got
     assert not np.allclose(bands["log", "lower"], bands["log-log", "lower"])
+    # "mixed", the default, is the outer of log-log and log at each end
+    for bound, outer in (("lower", np.minimum), ("upper", np.maximum)):
+        want = outer(bands["log", bound], bands["log-log", bound])
+        assert_allclose(bands["mixed", bound], want, rtol=1e-12)
+        got = aalen.cb(at, Z[4], on=on, bound=bound)
+        assert np.array_equal(got, bands["mixed", bound])
     with pytest.raises(ValueError, match="bound_type"):
         aalen.cb(at, Z[0], bound_type="logit")
 
 
-def test_a_hair_above_0_is_0():
+@pytest.mark.parametrize("scale", ["mixed", "log-log"])
+def test_a_hair_above_0_is_0(scale):
     """The last digit of an estimate that is 0 does not open its band."""
     se = np.array([0.1, 0.1, 0.1, 0.0])
     H = np.array([0.0, 9e-18, 1e-13, 9e-18])
-    lo, hi = survival_bounds(H, se, 2.0, "log-log")
+    lo, hi = survival_bounds(H, se, 2.0, scale)
     assert_allclose(lo, [0, 0, 0, 9e-18])
     assert_allclose(hi, [0.2, 0.2, 0.2, 9e-18])
+
+
+def test_the_default_band_holds_a_unit_of_low_hazard():
+    """A unit at the edge of a covariate, of hazard 0.05 where the others go
+    up to 1. On other seeds its 95% band held the truth in 0.84 of samples by
+    log-log, 0.90 by log and 0.97 by the two together, the default
+    (``scripts/studies/additive_band_scale_2.txt``)."""
+    t, held = np.array([0.814]), dict.fromkeys(("mixed", "log-log"), 0)
+    truth = np.exp(-0.05 * t)
+    for r in range(300):
+        rng = np.random.default_rng([2026, 12, 400, r])
+        z = rng.random(200)
+        life = rng.exponential(1 / (0.05 + 0.95 * z))
+        end = rng.uniform(0, 6.5, 200)
+        model = AdditiveHazards.fit(
+            np.minimum(life, end), z, c=(life > end).astype(int)
+        )
+        for scale in held:
+            low, high = model.cb(t, [0.0], bound_type=scale)[0]
+            held[scale] += int(low <= truth[0] <= high)
+    assert held["mixed"] >= 0.93 * 300 > held["log-log"]
 
 
 @pytest.mark.filterwarnings("ignore:.*stopped at")

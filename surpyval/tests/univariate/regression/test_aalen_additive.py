@@ -280,7 +280,7 @@ def test_hazard_is_the_smoothed_slope():
     )
 
 
-def test_bounds_are_wald_on_log_cumulative_hazard():
+def test_bounds_are_wald_on_the_cumulative_hazard_and_its_log():
     model = _rossi_model()
     z = np.array([0, 25, 3])
     t = np.array([10.0, 30.0, 52.0])
@@ -289,9 +289,19 @@ def test_bounds_are_wald_on_log_cumulative_hazard():
     C = model._B_cov[np.searchsorted(model.x, t, side="right") - 1]
     se = np.sqrt(np.einsum("j,ijk,k->i", X, C, X))
     z975 = norm.isf(0.025)
-    want = np.c_[H * np.exp(-z975 * se / H), H * np.exp(z975 * se / H)]
-    assert_allclose(model.cb(t, z, on="Hf"), want, rtol=1e-12)
-    assert_allclose(model.cb(t, z), np.exp(-want[:, ::-1]), rtol=1e-12)
+    log = np.c_[np.maximum(H - z975 * se, 0), H + z975 * se]
+    log_log = np.c_[H * np.exp(-z975 * se / H), H * np.exp(z975 * se / H)]
+    # The default takes H's upper end from its logarithm, the lower from H.
+    for scale, want in (
+        ({}, np.c_[log[:, 0], log_log[:, 1]]),
+        ({"bound_type": "log-log"}, log_log),
+        ({"bound_type": "log"}, log),
+    ):
+        got = model.cb(t, z, on="Hf", **scale)
+        assert_allclose(got, want, rtol=1e-12, atol=1e-15)
+        assert_allclose(
+            model.cb(t, z, **scale), np.exp(-want[:, ::-1]), rtol=1e-12
+        )
     assert_allclose(model.cb(t, z, on="R"), model.cb(t, z, on="sf"))
     # At Z = 0 the standard error is the baseline's.
     assert_allclose(
