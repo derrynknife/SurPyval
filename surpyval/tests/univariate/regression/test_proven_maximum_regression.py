@@ -83,7 +83,7 @@ def _negative(name, x, Z, c):
 
 @pytest.mark.parametrize("name", PROVEN)
 def test_no_search_goes_above_the_ceiling(name):
-    rng = np.random.default_rng([1475, list(PROVEN).index(name)])
+    rng = np.random.default_rng([20261225, list(PROVEN).index(name)])
     fitter = getattr(surv, name)
     proven = 0
     for k in range(8):
