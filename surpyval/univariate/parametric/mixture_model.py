@@ -44,6 +44,7 @@ from surpyval.utils.linalg import (
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    quiet_maximum_warnings,
     reached,
     restored_maximum,
     warn_no_maximum,
@@ -68,7 +69,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
-from . import _mixture_bounds
+from . import _mixture_bounds, _mixture_starts
 from .probability_plotting import (
     adjust_heuristic,
     draw_probability_plot,
@@ -1671,6 +1672,7 @@ class MixtureModel(
         # A refit in place: the criteria are recomputed from the new fit
         self._ic_n = None
         self._no_highest_point = False
+        self.maximum = "unknown"
         for name in (
             "_aic",
             "_aic_c",
@@ -1893,6 +1895,10 @@ class MixtureModel(
         itself can pass for a maximum, and the fit would lose its warning
         with its likelihood. An end that is on its way to that edge
         (:meth:`_runs_off`) is not verified.
+
+        Two components that would end unverified, or barely determined, are
+        climbed from the best pairs of a grid laid over the data too
+        (:meth:`_from_the_grid`).
         """
         margin = 1e-6 * float(np.sum(self.data.n))
         start = (self.w, self.params)
@@ -1921,6 +1927,58 @@ class MixtureModel(
             if other is not None and not np.allclose(other[1], start[1]):
                 try_from(*other)
         (verified, self._neg_ll, _), self.w, self.params = best
+        if self.m == 2 and not (
+            verified
+            and self._undetermined() is None
+            and self._least_curved() is None
+        ):
+            verified = self._from_the_grid(verified, margin)
+        return verified
+
+    #: How many pairs of the grid's components are climbed from.
+    _GRID_STARTS = 2
+
+    def _from_the_grid(self, verified: bool, margin: float) -> bool:
+        """Climb from the best pairs of a grid of components laid over the
+        data (``_mixture_starts``), for a truncated mixture of two whose
+        own starts end "unverified" or where the data barely determine a
+        component, and keep an end that is higher than the model's (by
+        ``margin`` where that is verified, so that the same peak reached
+        again changes nothing); whether the model is then at a verified
+        maximum (``verified`` where nothing better was found).
+
+        Both of the other starts are cuts of the lives, and on 223 lives
+        in bins, 169 of them in the first, they stopped 1.51 below a
+        maximum that the best pair leads to (#2043). The likelihood is so
+        level where they stopped that whether it is "verified" depends on
+        the processor and the unit of time; that it is level does not. An
+        end is taken only where it is verified, its parameters are
+        determined, and no component has collapsed onto a point or narrowed
+        to a needle on a few exact lives (``_mixture_starts.narrow``), where
+        the likelihood has no upper limit.
+
+        It is not a search for the highest peak. A fit that is verified at
+        an ordinary lower one stays there, as "local maximum" allows, so
+        other mixtures take no longer."""
+        best = (verified, self._neg_ll, self.w, self.params)
+        starts = _mixture_starts.two_component_starts(self, self._GRID_STARTS)
+        for self.w, self.params in starts:
+            with np.errstate(all="ignore"):
+                self._neg_ll = float(self.neg_ll_of(self.w, self.params))
+            most = best[1] - margin if best[0] else best[1]
+            if not self._polish() or not self._neg_ll < most:
+                continue
+            with quiet_maximum_warnings():
+                if (
+                    _mixture_starts.narrow(self)
+                    or self._runs_off()
+                    or self._undetermined() is not None
+                    or self._warn_if_point_mass()
+                ):
+                    continue
+            best = (True, self._neg_ll, self.w, self.params)
+        verified, self._neg_ll, self.w, self.params = best
+        self.__dict__.pop("_theta_cov", None)  # (of the fit before)
         return verified
 
     def _runs_off(self) -> bool:
@@ -2040,6 +2098,18 @@ class MixtureModel(
         values, vectors = np.linalg.eigh((info + info.T) / 2)
         return values, vectors
 
+    def _least_curved(self) -> npt.NDArray | None:
+        """The direction along which the likelihood is nearly level, its
+        curvature below ``_BARELY`` of the greatest; ``None`` where there is
+        none, or no covariance to tell by."""
+        found = self._curvatures()
+        if found is None:
+            return None
+        values, directions = found
+        if values[-1] <= 0 or values[0] >= _BARELY * values[-1]:
+            return None
+        return directions[:, 0]
+
     def _warn_if_barely_determined(self) -> None:
         """Warn where the likelihood has a highest point but is nearly
         level along some direction through it: its curvature there is
@@ -2052,15 +2122,12 @@ class MixtureModel(
         its best place and be 0.04 lower in log-likelihood at a scale of
         0.01, once its location moves too: the standard error of the 0.08
         is 42, and nothing said so."""
-        found = self._curvatures()
-        if found is None:
-            return
-        values, directions = found
-        if values[-1] <= 0 or values[0] >= _BARELY * values[-1]:
+        level = self._least_curved()
+        if level is None:
             return
         # The coordinates: the m - 1 log-ratios of the weights, then each
         # component's parameters
-        along = np.abs(directions[:, 0])[self.m - 1 :]
+        along = np.abs(level)[self.m - 1 :]
         moves = along.reshape(self.m, -1)
         i = int(np.argmax(np.max(moves, axis=1)))
         params = np.asarray(self.params, dtype=float)
