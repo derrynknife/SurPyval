@@ -16,9 +16,13 @@ log intensity is a known function of time plus a straight line, so with
 exact event times the log-likelihood is concave (``_no_best_fit``), and
 its slope at the edge decides: there is a maximum exactly where the
 failures come earlier, on average, than the limiting process would put
-them. Musa-Okumoto's is not concave. An early mean time proves that the
-limit is beaten, but a late one proves nothing, so that model is fitted,
-and compared with its limits after. It has a second: where no system was
+them. So it does for counts over intervals, where the systems were all
+watched over the same time. Musa-Okumoto's is not concave, nor is any with
+counts of systems watched over different times. An early mean time proves
+that the limit is beaten, but a late one proves nothing, so the model is
+then fitted, and compared with its limits after.
+
+Musa-Okumoto has a second limit: where no system was
 watched from time 0, its rate can run off to ``c / t`` as ``lambda0``
 grows. There an early mean time is not enough for a maximum either: the
 failures' mean of ``1 / t`` must also be below that of the rate ``c / t``,
@@ -48,7 +52,12 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
-from ._no_best_fit import order_of_counts, run_offs_are_kept
+from ._no_best_fit import (
+    exact_history,
+    one_watch,
+    order_of_counts,
+    run_offs_are_kept,
+)
 from .nhpp_fitter import NHPPFitter, nhpp_log_likelihood
 
 #: A fit must beat its model's limiting process by more than this much
@@ -148,8 +157,8 @@ class GrowthNHPPFitter(NHPPFitter):
     #: model that has one (``None``: the faults are not finite).
     total_parameter: str | None = "a"
     #: Whether failures no earlier, on average, than the limit would put
-    #: them prove that there is no maximum (a concave likelihood, with one
-    #: peak). Where not, the fit decides.
+    #: them can prove that there is no maximum (a concave likelihood, with
+    #: one peak; :func:`mean_time_decides`). Where not, the fit decides.
     _mean_time_decides = True
     #: Whether the rate runs off to ``c / t`` too, where no system was
     #: watched from time 0.
@@ -187,9 +196,7 @@ class GrowthNHPPFitter(NHPPFitter):
             self._check_least_squares(data)
             return
         super()._check_identified(data)
-        means = self._mean_times(data) if self._mean_time_decides else None
-        if means is not None and not means[0] < means[1]:
-            raise NoFiniteMaximumError(self._no_growth(*means))
+        refuse_late(self, data)
 
     def _no_growth(self, seen: float | None, limit: float | None) -> str:
         if seen is None or limit is None:
@@ -281,6 +288,28 @@ class GrowthNHPPFitter(NHPPFitter):
     )
 
 
+def mean_time_decides(fitter: Any, data: EventHistoryData) -> bool:
+    """Whether the failures' mean time tells if a growth model (``fitter``,
+    on its own clock) has a maximum on ``data``: its log-likelihood is
+    concave with exact times, and with counts over intervals where all the
+    systems were watched over the same time."""
+    if not fitter._mean_time_decides:
+        return False
+    s = fitter._on_clock(data.split_for_nhpp_likelihood())
+    return exact_history(s) is not None or one_watch(s)
+
+
+def refuse_late(fitter: Any, data: EventHistoryData) -> None:
+    """Refuse data whose failures come no earlier, on average, than the
+    limit of the growth model ``fitter`` would put them, where that
+    proves that there is no maximum."""
+    means = fitter._mean_times(data)
+    if means is None or means[0] < means[1]:
+        return
+    if mean_time_decides(fitter, data):
+        raise NoFiniteMaximumError(fitter._no_growth(*means))
+
+
 def fit_against_limits(
     fitter: Any, data: Any, how: str, init: Any, fit: Callable
 ) -> Any:
@@ -315,7 +344,11 @@ def fit_against_limits(
 
 
 def _log_likelihood(model: Any) -> float:
-    return -float(model._neg_ll(np.asarray(model.params)))
+    """The log-likelihood of a fit; ``-inf`` where it has no value, a search
+    having stopped where no event is expected in an interval."""
+    with np.errstate(all="ignore"):
+        value = -float(model._neg_ll(np.asarray(model.params)))
+    return -np.inf if np.isnan(value) else value
 
 
 def _at_the_highest_peak(
@@ -325,15 +358,15 @@ def _at_the_highest_peak(
     shape is more likely (``_best_shape``) ``run`` from there. The search
     can run past the peak to the edge of the parameters, where the
     likelihood is level, or (where there can be more than one peak,
-    ``_mean_time_decides``) stop at a lower one. A search that does no
+    :func:`mean_time_decides`) stop at a lower one. A search that does no
     better than the model's limit has not found the peak, if there is one;
     past it, a peak that is the only one needs no second look."""
     model, said = first
     here = _log_likelihood(model)
     if (
-        fitter._mean_time_decides
-        and model.maximum == "verified"
+        model.maximum == "verified"
         and here > max(limits, default=-np.inf) + LIMIT_MARGIN
+        and mean_time_decides(fitter, data)
     ):
         return model, said
     from ._best_shape import likeliest_shape
@@ -358,7 +391,12 @@ def _at_a_limit(fitter: Any, data: Any, limits: list) -> str:
     if _too_steep(fitter, limits):
         return fitter._too_steep()
     means = fitter._mean_times(data)
-    if means is None or means[0] < means[1]:
+    early = means is None or means[0] < means[1]
+    if early or (
+        # (a late mean time says nothing of them)
+        fitter._mean_time_decides
+        and not mean_time_decides(fitter, data)
+    ):
         return fitter._no_growth(None, None)
     return fitter._no_growth(*means)
 

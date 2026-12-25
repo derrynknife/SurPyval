@@ -55,6 +55,7 @@ from .software_growth import (
     _power_law_limit,
     fit_against_limits,
     limit_centroids,
+    refuse_late,
 )
 
 #: How much more likely a curve must be, in log-likelihood, for a fit to
@@ -488,13 +489,7 @@ class EffortClock(_ClockFitter):
         # The base model's own rules, on the effort clock
         super()._check_identified(data, how)
         if isinstance(self.base, GrowthNHPPFitter) and how == "MLE":
-            means = self._mean_times(data)
-            if (
-                self._mean_time_decides
-                and means is not None
-                and not means[0] < means[1]
-            ):
-                raise NoFiniteMaximumError(self._no_growth(*means))
+            refuse_late(self, data)
 
     def _likelihood_edge(self, s: dict) -> str | None:
         if not isinstance(self.base, NHPPFitter):

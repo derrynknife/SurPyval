@@ -35,9 +35,17 @@ grows with either end of it. So where no stretch watched starts or ends after
 an event's interval does, the slope is never below 0, and where none starts
 or ends before, never above it: there is no maximum. If all are one and the
 same stretch it is 0, and every ``b`` fits equally. The same holds for a
-growth model's shape, along which its intensity moves to earlier times. Other
-counts, and right-truncated data, whose likelihood has one more term, are not
-judged here.
+growth model's shape, along which its intensity moves to earlier times.
+
+The slope's own slope is, summed over the events, the variance of ``v`` in the
+event's interval less that over all the time watched. These intensities are
+log-concave in ``v``, so a part of a stretch has less variance than the whole.
+Where all was watched over one and the same stretch (:func:`one_watch`), the
+log-likelihood is therefore concave in the shape, and what the slope at an end
+says of exact times it says of counts. With watches of their own the systems
+can give it more than one peak.
+
+Right-truncated data, whose likelihood has one more term, are not judged here.
 
 **By least squares** the curve is fitted to the mean cumulative function
 (MCF) at each time in the data. As its parameters run off, a curve becomes
@@ -169,11 +177,7 @@ def order_of_counts(s: dict) -> str | None:
     low = np.concatenate([s["x_left_prev"], s["x_i_l"]]).astype(float)
     high = np.concatenate([s["x_left"], s["x_i_r"]]).astype(float)
     exact = np.asarray(s["x_o"], dtype=float)
-    # The time watched, without the ends at which one row's stretch goes on
-    # as the next one's
-    starts = Counter(np.r_[low, s["x_o_prev"], s["x_right_prev"]].tolist())
-    ends = Counter(np.r_[high, s["x_o"], s["x_right"]].tolist())
-    begun, done = starts - ends, ends - starts
+    begun, done = _watches(s)
     if not begun:
         return None
     low, high = np.r_[low[n > 0], exact], np.r_[high[n > 0], exact]
@@ -182,6 +186,39 @@ def order_of_counts(s: dict) -> str | None:
     if last and first:
         return "same"
     return "last" if last else "first" if first else None
+
+
+def _watches(s: dict) -> tuple[Counter, Counter]:
+    """The starts and the ends of the time watched in the data split ``s``,
+    without those at which one row's stretch goes on as the next one's."""
+    low = [s[k] for k in ("x_o_prev", "x_right_prev", "x_left_prev", "x_i_l")]
+    high = [s[k] for k in ("x_o", "x_right", "x_left", "x_i_r")]
+    starts = Counter(np.concatenate(low).astype(float).tolist())
+    ends = Counter(np.concatenate(high).astype(float).tolist())
+    return starts - ends, ends - starts
+
+
+def one_watch(s: dict) -> bool:
+    """Whether all the time watched in the data split ``s`` is one stretch,
+    of one system or of each: with the scale at its best the log-likelihood
+    is then concave in the shape, for counts too (see this module's
+    docstring).
+
+    Examples
+    --------
+    >>> from surpyval.recurrent.parametric._no_best_fit import one_watch
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> def split(x):
+    ...     data = handle_xicn(
+    ...         x, i=[1, 1, 2], c=[2] * 3, n=[1, 0, 2], as_recurrent_data=True
+    ...     )
+    ...     return data.split_for_nhpp_likelihood()
+    >>> one_watch(split([[0, 3], [3, 8], [0, 8]]))
+    True
+    >>> one_watch(split([[0, 3], [3, 8], [0, 5]]))
+    False
+    """
+    return all(len(ends) == 1 for ends in _watches(s))
 
 
 def power_law_edge(s: dict) -> str | None:
