@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,518 of the 5,958 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,522 of the 5,986 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 1758
-     - 527
+     - 1766
+     - 529
      - 68
-     - 1163
+     - 1169
    * - Likelihood ratio
-     - 1548
-     - 260
+     - 1556
+     - 262
      - 22
-     - 1266
+     - 1272
    * - Exact
      - 60
      - 24
      - 12
      - 24
    * - Bootstrap
-     - 1961
+     - 1969
      - 117
      - 4
-     - 1840
+     - 1848
    * - BCa
-     - 1644
+     - 1652
      - 27
      - 0
-     - 1617
+     - 1625
    * - Credible
      - 122
      - 89
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 7116
-     - 1047
+     - 7148
+     - 1051
      - 111
-     - 5958
+     - 5986
 
 .. list-table::
    :header-rows: 1
@@ -94,10 +94,10 @@ Totals
      - 14
      - 71
    * - recurrent
-     - 961
-     - 59
+     - 993
+     - 63
      - 0
-     - 902
+     - 930
    * - multistate / competing risks
      - 398
      - 34
@@ -124,10 +124,10 @@ Totals
      - 0
      - 139
    * - **All**
-     - 7116
-     - 1047
+     - 7148
+     - 1051
      - 111
-     - 5958
+     - 5986
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -894,6 +894,34 @@ Recurrent
      -
      - 0 of 1
      -
+   * - ``NestedFrailtyModel`` (2)
+     - ``cif_cb``: cif
+     - 1 of 2
+     - 1 of 2
+     -
+     - 0 of 2
+     - 0 of 2
+   * -
+     - ``iif_cb``: iif
+     - 0 of 2
+     - 0 of 2
+     -
+     - 0 of 2
+     - 0 of 2
+   * -
+     - ``mcf_cb``: mcf
+     - 0 of 2
+     - 0 of 2
+     -
+     - 0 of 2
+     - 0 of 2
+   * -
+     - ``param_cb``
+     - 1 of 2
+     - 1 of 2
+     -
+     - 0 of 2
+     - 0 of 2
    * - ``NonParametricCounting`` (1)
      - ``mcf_cb``: mcf
      - 1 of 1
@@ -1952,6 +1980,11 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_multistate_parametric``
    - ParametricMultiState: ``cb:occupancy`` (wald)
    - ParametricMultiStateRegression: ``cb:occupancy`` (wald)
+
+``test_coverage_nested_frailty``
+   - CrowAMSAA[frailty=gamma,nested]: ``param_cb``, ``cif_cb:cif`` (wald)
+   - CrowAMSAA[frailty=gamma,nested]: ``param_cb`` (lr); theta_cluster and theta_item
+   - CrowAMSAA[frailty=gamma,nested]: ``cif_cb:cif`` (lr)
 
 ``test_coverage_new_families``
    - Gompertz: ``cb:sf``, ``quantile_cb:qf``, ``mean_cb``, ``param_cb`` (wald)
