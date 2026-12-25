@@ -58,6 +58,8 @@ _FLAT = 1e-14
 #: The share of the greatest slope that a limit takes up where it holds the
 #: fit.
 _HOLDS = 1e-6
+#: How far short a fit whose baseline is best at 0 is left.
+_AT_0 = 0.01
 #: The rounding allowed for in a sum, as a share of its terms' sizes.
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
 
@@ -170,12 +172,7 @@ def ceiling_over(region: LinearRegion) -> Ceiling | None:
                 continue
             steepest = float(np.max(np.abs(region.lived * unit)))
             holds = np.flatnonzero(push > _HOLDS * steepest)
-            # (those that are the baseline's own: it is not below 0)
-            own = np.eye(1, region.estimate.size)[0]
-            if region.origin is not None:
-                own[1:] = region.origin
-            own = own[region.free] / max(np.linalg.norm(own), 1e-300)
-            by_covariates = np.any(np.abs(rows[holds] - own) > 1e-9, axis=1)
+            by_covariates = ~region.of_baseline[holds]
             return Ceiling(
                 gap, bool(np.any(by_covariates)), not np.all(by_covariates)
             )
@@ -253,10 +250,13 @@ def _ceiling(
 
     They never do to the last digit. But where the slopes of the planes and
     limits in use span every direction, a small change of their weights takes
-    up whatever is left, and there is an exact balance beside this one, as
-    long as no weight has to change by more than itself. The change needed for
-    what is left here, and for all that rounding can have done to the slopes,
-    is found, and its cost counted."""
+    up whatever is left, and there is an exact balance beside this one. The
+    change needed for what is left here, and for all that rounding can have
+    done to the slopes, is found. Made with slopes that are out themselves it
+    leaves something again, at most the same share of what was there as it is
+    of the weights, and so on: with a change of less than half of each weight
+    all of them together are less than twice the first. That is what is
+    allowed, and its cost is counted."""
     on = np.flatnonzero(push > 0)
     d = walls.shape[1]
     columns = np.vstack(
@@ -267,7 +267,7 @@ def _ceiling(
     )
     cost = np.r_[planes.heights, room[on]]
     weights = np.r_[share, push[on]]
-    # (each column, and each row, in its own size)
+    # (each column in its own size)
     wide = np.linalg.norm(columns, axis=1)
     scaled, weights, cost = (
         columns / wide[:, None],
@@ -289,9 +289,9 @@ def _ceiling(
     left[:d] += share @ planes.sums
     change = np.abs(takes_up) @ left
     change += np.abs(takes_up[:, :d] @ events.T) @ (share @ planes.each)
-    if not np.all(change < weights):
+    if not np.all(2 * change < weights):
         return None
-    return float(cost @ (weights + change))
+    return float(cost @ (weights + 2 * change))
 
 
 def _multipliers(
@@ -360,8 +360,11 @@ class Proof(NamedTuple):
 
     #: The parameters of the maximum.
     params: npt.NDArray
-    #: The most that the log-likelihood can be above theirs anywhere.
-    gap: float
+    #: The most that the log-likelihood can be above theirs anywhere, where
+    #: that is proven to be within ``PROVEN_WITHIN``.
+    gap: float | None
+    #: The log-likelihood there.
+    level: float
     #: Whether an observation holds them on the boundary of the support.
     held: bool
 
@@ -379,9 +382,11 @@ def prove(
     the likelihood here has to agree with.
 
     Where the covariates give all of the hazard the baseline is best at 0,
-    which its parameter only tends to: such a fit stays where its search
-    stopped, near enough or not. (Each step further takes digits from the
-    covariance, and its Wald bounds with them.)"""
+    which its parameter only tends to. Such a fit stays where its search
+    stopped, with no proof, unless it is more than ``_AT_0`` short: all that
+    it is short by is that the baseline is not nearer to 0. (Each step
+    further takes digits from the covariance, and its Wald bounds with
+    them.)"""
     with np.errstate(all="ignore"):
         regions: list[LinearRegion] = []
         for region in _views(fitter, data, params, free):
@@ -393,16 +398,15 @@ def prove(
                 continue
             gap = found.gap + abs(region.top + neg_ll)
             if gap <= PROVEN_WITHIN:
-                return Proof(params, gap, found.held)
-            if found.at_0:
-                return None
+                return Proof(params, gap, region.top, found.held)
+            if found.at_0 and gap <= _AT_0:
+                return Proof(params, None, region.top, False)
         for region in regions:
             found = ceiling_over(region) if region.settle() else None
-            if found is not None and found.at_0:
-                return None
             if found is not None and found.near:
                 there = region.own(region.estimate)
-                return Proof(there, found.gap, found.held)
+                top = region.log_likelihood(region.estimate[region.free])[0]
+                return Proof(there, found.gap, top, found.held)
     return None
 
 
@@ -426,6 +430,16 @@ def _views(
         region = region_of_fit(fitter, data, params, free, lowest)
         if region is not None:
             yield region
+
+
+def level_at(
+    fitter: Any, data: Any, params: npt.NDArray, free: list[int]
+) -> float:
+    """The log-likelihood at ``params`` as they are, with the covariates
+    measured from where a hazard loses the fewest digits (:func:`_views`)."""
+    with np.errstate(all="ignore"):
+        *_, region = _views(fitter, data, params, free)
+    return region.top
 
 
 def _agree(level: float, neg_ll: float) -> bool:

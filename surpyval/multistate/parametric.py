@@ -1167,12 +1167,10 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """The transitions whose fit an observation holds on the boundary of
         its support, by ``(from, to)``, each with the time of that
         observation (its own model's ``held_at``): additive hazards ones.
-        ``None`` where none is, and for transitions fitted together, of
-        which it is not known."""
+        ``None`` where none is known to be; a transition fitted together
+        with others does not say."""
         from surpyval.utils.no_maximum import combined_held
 
-        if self._joint is not None:
-            return None
         return combined_held(zip(self.transitions.transitions, self._models()))
 
     def neg_ll(self) -> float:

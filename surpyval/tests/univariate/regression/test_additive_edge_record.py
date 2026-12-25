@@ -215,7 +215,8 @@ def test_a_covariate_far_from_0(off):
     if m.maximum == "verified":
         assert short <= m.maximum_gap + min(rounding, 1e-7)
     assert off > 1e12 or m.maximum in ("verified", "not proven")
-    assert off > 1e12 or short < 1e-6 + rounding
+    # (where rounding costs the fit more than 0.001 it says so)
+    assert m.maximum == "unverified" or short < 1e-3 + rounding
     assert off > 1e6 or m.maximum == "verified"
 
 
@@ -327,6 +328,33 @@ def test_one_influential_failure_leaves_the_word_as_the_search_found_it():
 def _edge_fit(fitter=sp.ExponentialAH):
     x, Z, c, _, _ = _edge_data("8 units")
     return quietly(fitter.fit, x, Z, c=c)
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e6])
+@pytest.mark.parametrize("time", [1e-4, 1.0, 1e4])
+def test_the_record_does_not_depend_on_the_units(time, unit):
+    # H at (t, z) is w t ** 2 / 2 + b t z: with long times and small covariates
+    # what it reads of the parameters is nearly what the baseline's does
+    x = np.array([1.0, 2.0, 3.0, 0.5, 4.0, 2.5])
+    Z = np.array([0.0, 1.0, 1.0, 0.0, 1.0, 1.0])[:, None]
+    with pytest.warns(UserWarning, match="ended on the boundary"):
+        m = RayleighAH.fit(x * time, Z * unit, c=[0, 1, 1, 0, 1, 1])
+    assert m.maximum == "verified" and m.held_at == 2.0 * time
+
+
+def test_the_baselines_own_limit_beside_a_coefficient_that_is_held():
+    # The baseline is best at 0, and no observation holds it, wherever the
+    # covariates are measured from
+    x = np.array([0.6505, 5.3974, 0.1983, 0.4619, 10.451, 89.206, 8.154])
+    Z = np.array([[2, 1], [0, 1], [2, 0], [0, 1], [0, 1], [0, 0], [0, 1.0]])
+    c = [0, 0, 0, 0, 0, 1, 0]
+    m = quietly(sp.ExponentialAH.fit, x, Z, c=c, fixed={"coef_1": 0.1})
+    assert m.held_at is None
+    params = np.asarray(m.params, dtype=float)
+    for region in _proof._views(m.model, m.data, params, [0, 1]):
+        assert region.settle()
+        found = _proof.ceiling_over(region)
+        assert found.near and found.at_0
 
 
 def test_it_is_printed_saved_and_restored():

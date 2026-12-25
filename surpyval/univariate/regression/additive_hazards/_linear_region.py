@@ -208,20 +208,26 @@ class LinearRegion:
             + data.n_t @ np.abs(H(entry, data.Z_t))
         )[self.free]
         limits = [np.eye(1, held.size)]
-        if origin is not None:
-            limits[0][0, 1:] = origin
+        about = np.zeros(held.size - 1) if origin is None else -origin
+        limits[0][0, 1:] = -about
+        alone = [np.array([True])]
         for x, Z, observed in fitter._observed_points(data):
-            limits.append(H(x, Z))
-            if observed:
-                limits.append(h(x, Z))
+            for reads in (H, h)[: 1 + observed]:
+                limits.append(reads(x, Z))
+                alone.append(np.all(np.asarray(Z) + about == 0, axis=1))
         every = np.vstack(limits)
         # (a baseline hazard that is infinite at 0 is no limit there)
-        rows, offsets = split(every[np.all(np.isfinite(every), axis=1)])
+        finite = np.all(np.isfinite(every), axis=1)
+        rows, offsets = split(every[finite])
         length = np.linalg.norm(rows, axis=1)
         some = length > 0
         rows = np.column_stack([rows, offsets])[some] / length[some, None]
-        rows = np.unique(rows, axis=0)
+        rows, which = np.unique(rows, axis=0, return_inverse=True)
         self.limits = rows[:, :-1], rows[:, -1]
+        #: Which of them say no more than that the baseline is not below 0
+        self.of_baseline = np.zeros(len(rows), dtype=bool)
+        at = np.concatenate(alone)[finite][some]
+        self.of_baseline[np.ravel(which)[at]] = True
         self.start = self._inside_support() if self.free.size else None
         self.usable = self.start is not None
         self.top = self.log_likelihood(self.estimate[self.free])[0]

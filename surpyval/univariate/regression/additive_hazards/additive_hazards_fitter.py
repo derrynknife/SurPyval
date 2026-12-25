@@ -121,9 +121,14 @@ from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
 from ._boundary import along_the_limit, held_at, least_share
-from ._proof import prove
+from ._proof import level_at, prove
 from ._ridge import Ridge, find_ridge
 from ._window_ends import interval_ends
+
+#: The most log-likelihood that rounding of the parameters may cost a fit
+#: that is taken for the maximum: each estimate is then within 0.05 standard
+#: errors.
+_LOST = 1e-3
 
 #: What a fit on a boundary says too, where its search did not find it to be
 #: the maximum there.
@@ -813,24 +818,25 @@ class AdditiveHazardsFitter(
         n_obs: float,
         floor: npt.ArrayLike,
         params: tuple[Any, Any, list[int], Any],
-    ) -> tuple[Any, float | None, float | None] | None:
+    ) -> tuple[Any, bool, float | None, float | None] | None:
         """The answer ``res`` of the search proven to be the maximum over
         every parameter value (``_proof.prove``), where the hazard is linear
         in the parameters: the answer, taken to the maximum where it was more
-        than 1e-6 short of it, the most it can still be short by (``None``
-        where rounding of the numbers themselves can cost it more: with a
-        covariate of 1e9 and up, say), and the time of the observation that
-        holds it on the boundary of the support (``None`` inside it).
-        ``None`` with no proof. ``params`` is as
-        :meth:`_derivative_free`'s, after the parameters' way to the search's
-        coordinates."""
+        than 1e-6 short of it, whether it is there, the most it can still be
+        short by, and the time of the observation that holds it on the
+        boundary of the support (``None`` inside it). ``None`` with no proof.
+        Rounding of the parameters themselves can cost more than 1e-6, with a
+        covariate of 1e9 and up, say: the most is ``None`` then, and with more
+        than ``_LOST`` the answer is not taken for the maximum. ``params``
+        is as :meth:`_derivative_free`'s, after the parameters' way to the
+        search's coordinates."""
         to_search, params_of, free, bounds = params
         here = np.asarray(params_of(res.x), dtype=float)
         found = prove(self, data, here, free, float(neg_ll(res.x)))
         if found is None:
             return None
         there, held = found.params, found.held
-        gap: float | None = found.gap
+        gap, arrived, level = found.gap, True, found.level
         if there is not here:
             x = np.asarray(to_search(there), dtype=float)[free]
             there = np.asarray(params_of(x), dtype=float)
@@ -842,13 +848,15 @@ class AdditiveHazardsFitter(
             found = prove(self, data, there, free, res.fun)
             near = found is not None and found.params is there
             gap = found.gap if found is not None and near else None
+            now = min(-res.fun, level_at(self, data, there, free))
+            arrived = level - now <= _LOST
         if not held:
-            return res, gap, None
+            return res, arrived, gap, None
         free_ll = functools.partial(self._neg_ll_anywhere, data)
         at = held_at(self, data, free_ll, there, free, bounds, floor, n_obs)
         if at is None:
             _, at = least_share(self, data, there)
-        return res, gap, at
+        return res, arrived, gap, at
 
     def _rate_absorbs(
         self, center: bool, data: SurpyvalData, fixed: dict
@@ -1075,8 +1083,8 @@ class AdditiveHazardsFitter(
                     (transform, lambda u: inv_trans(const(u)), free, bounds),
                 )
                 if proven is not None:
-                    (res, gap, held), converged = proven, True
-                    settled = True
+                    res, settled, gap, held = proven
+                    converged, held = settled, held if settled else None
 
             params = inv_trans(const(res.x))
 
