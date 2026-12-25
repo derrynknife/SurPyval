@@ -57,6 +57,7 @@ from scipy.special import gammainccinv, gammaincinv, ndtr, ndtri, stdtr
 from .elliptical import (
     _SMALL_CDF,
     StudentT,
+    _log_t_pdf,
     _normal_cdf2,
     _normal_orthant,
     _t_cdf2,
@@ -237,6 +238,26 @@ def _small_rect2_t(lo: Any, hi: Any, rho: float, nu: float) -> Any:
     return out
 
 
+#: An interval this narrow beside its distance from 0 (or beside 1) has the
+#: density at its middle times its width as its probability, to about the
+#: square of this; the difference of two CDFs has lost as many digits.
+_LEVEL = 1e-5
+
+
+def _chance_t(a: Any, b: Any, width: Any, nu: float) -> Any:
+    """``P(a < Z <= b)`` of a t, with ``width`` the length of the interval,
+    known to more digits than ``b - a`` has."""
+    out = _rect1(a, b, nu)
+    with onp.errstate(invalid="ignore"):
+        size = onp.maximum(1.0, onp.minimum(onp.abs(a), onp.abs(b)))
+        level = width < _LEVEL * size
+        if not level.any():
+            return out
+        middle = (0.5 * a + 0.5 * b)[level]
+    out[level] = onp.exp(_log_t_pdf(nu, middle)) * width[level]
+    return out
+
+
 def _over_the_first_t(
     x0: Any, x1: Any, y0: Any, y1: Any, rho: float, nu: float
 ) -> Any:
@@ -267,13 +288,19 @@ def _over_the_first_t(
         size = onp.hypot(x, onp.sqrt(nu)) / onp.sqrt(nu + 1.0) * one_less
         toward = r[act, None] * x
         with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            given = _rect1(
+            given = _chance_t(
                 (y0[act, None] - toward) / size,
                 (y1[act, None] - toward) / size,
+                (y1 - y0)[act, None] / size,
                 nu + 1.0,
             )
         total[act] += width[act] * (onp.nan_to_num(given, nan=0.0) @ _W)
-    return total
+    # (a narrow interval in ``X`` lost digits in the panels' own widths)
+    whole = _chance_t(x0, x1, x1 - x0, nu)
+    summed = _rect1(x0, x1, nu)
+    return total * onp.divide(
+        whole, summed, out=onp.ones_like(whole), where=summed > 0
+    )
 
 
 def _least_likely_first(lo: Any, hi: Any, corr: Any, nu: float) -> Any:
