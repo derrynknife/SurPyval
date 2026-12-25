@@ -30,6 +30,7 @@ from surpyval.univariate.regression.parametric_regression_model import (
 )
 from surpyval.univariate.regression.tvc_schedule import StepSchedule
 from surpyval.utils.linalg import psd_precision, psd_root
+from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
@@ -338,6 +339,15 @@ class DegradationModel(SerialisableMixin):
         a crossing extrapolated past its last reading, not seen within
         its readings. The summary counts them. ``None`` for a clock model
         restored from a dictionary saved before the flag was kept.
+    maximum : str
+        Whether the population fit, the likelihood that this model itself
+        maximises, reached a maximum: ``"not proven"`` where it passes the
+        checks at the point it reports, ``"unverified"`` where it does not
+        (it warned), and ``"not applicable"`` with
+        ``population_method="moments"``, which maximises none. For a path
+        that is not linear in its parameters it is the likelihood of the
+        last linearisation. The life distribution's own fit has its own:
+        ``life_model.maximum``.
 
     Examples
     --------
@@ -397,6 +407,7 @@ class DegradationModel(SerialisableMixin):
     censored_units: list | None
     censored_at: dict | None
     extrapolated: npt.NDArray | None
+    maximum: str
     # Recorded after construction so the bootstrap bounds can rerun the fit.
     _distribution: Any
     _how: str
@@ -432,7 +443,9 @@ class DegradationModel(SerialisableMixin):
         censored_units: list | None = None,
         censored_at: dict | None = None,
         extrapolated: npt.ArrayLike | None = None,
+        maximum: str = "unknown",
     ) -> None:
+        self.maximum = maximum
         self.x = x
         self.y = y
         self.i = i
@@ -560,6 +573,7 @@ class DegradationModel(SerialisableMixin):
                 ),
                 **self._clock_dict(),
                 **self._running_dict(),
+                **maximum_entry(self.maximum),
                 # only for a model fitted with named covariates, so other
                 # dicts are unchanged (an older reader ignores the key)
                 **({} if self.Z_cols is None else {"Z_cols": self.Z_cols}),
@@ -662,6 +676,14 @@ class DegradationModel(SerialisableMixin):
                 }
             ),
             extrapolated=model_dict.get("extrapolated"),
+            maximum=restored_maximum(
+                model_dict,
+                (
+                    "unknown"
+                    if model_dict["population_method"] == "reml"
+                    else "not applicable"
+                ),
+            ),
         )
         if out.extrapolated is None and out.acceleration is None:
             # saved before the flag was kept: a failure time past the

@@ -40,6 +40,11 @@ from surpyval.utils.dataframe import refuse_column_names
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import psd_project, safe_inv
 from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.no_maximum import (
+    combined_maximum,
+    reached,
+    warn_unverified,
+)
 from surpyval.utils.readings_entry import readings_column, takes_readings
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
@@ -80,6 +85,12 @@ from .stress import (
 #: What a between-unit covariance on the boundary of the positive
 #: semi-definite cone means, and what to do: the end of the warning both
 #: population methods give when their estimate is singular.
+#: What to do about a population fit that is not at a maximum.
+_POPULATION_ADVICE = (
+    "measure more units, or more often; choose a path with fewer parameters; "
+    "or use population_method='moments', which has no search"
+)
+
 _BOUNDARY_CONSEQUENCE = (
     "a direction of between-unit variation is estimated as zero (a "
     "variance of zero, or a correlation of +-1 between path parameters). "
@@ -535,8 +546,10 @@ class DegradationAnalysis_(FitterRepr):
         measurement_var = population.measurement_var
 
         reml_diagnostics: dict = {}
+        # whether each likelihood fit of a population is at a maximum
+        at_peak: list[bool] = []
         if population_method == "reml":
-            path_param_mean, path_param_cov, measurement_var = (
+            path_param_mean, path_param_cov, measurement_var, found = (
                 self._reml_population(
                     fits,
                     population,
@@ -546,6 +559,9 @@ class DegradationAnalysis_(FitterRepr):
                     reml_diagnostics,
                 )
             )
+            at_peak.append(found)
+            if clock_population is not None:
+                at_peak.append(clock_population[4])
 
         path_param_fixed = None
         path_param_fixed_names = None
@@ -553,7 +569,7 @@ class DegradationAnalysis_(FitterRepr):
         link_diagnostics: dict = {}
         if linked is not None:
             assert Z_units is not None and links is not None
-            path_param_fixed, path_param_link_cov, link_var = (
+            path_param_fixed, path_param_link_cov, link_var, found = (
                 self._fit_stress_population(
                     linked,
                     links,
@@ -579,6 +595,7 @@ class DegradationAnalysis_(FitterRepr):
                 # of a linked fit; its noise estimate supersedes the
                 # pooled one
                 measurement_var = link_var
+                at_peak.append(found)
         self._warn_reml_boundary(reml_diagnostics, link_diagnostics)
 
         pseudo_failure_times, c, extrapolated = self._censor_units(
@@ -633,6 +650,7 @@ class DegradationAnalysis_(FitterRepr):
                 or None
             ),
             extrapolated=extrapolated,
+            maximum=combined_maximum(map(reached, at_peak)),
         )
         # Recorded so the bootstrap confidence bounds can rerun the pipeline
         # (with the selected path model held fixed) on resampled units.
@@ -796,8 +814,9 @@ class DegradationAnalysis_(FitterRepr):
         y_arr: npt.NDArray,
         clock_population: tuple | None,
         diagnostics: dict,
-    ) -> tuple[npt.NDArray, npt.NDArray, float]:
-        """``(mean, cov, measurement_var)`` of the population by REML.
+    ) -> tuple[npt.NDArray, npt.NDArray, float, bool]:
+        """``(mean, cov, measurement_var, at_peak)`` of the population by
+        REML, and whether it is at a maximum of the likelihood.
 
         The moment estimates are the starting values; a
         linear-in-parameters path is an exact linear mixed model, a
@@ -814,7 +833,7 @@ class DegradationAnalysis_(FitterRepr):
                 "more measurements than path parameters)"
             )
         if clock_population is not None:
-            reml_mean, reml_cov, reml_var, converged = clock_population
+            reml_mean, reml_cov, reml_var, converged, _ = clock_population
         elif path_model.linear_in_parameters:
             reml_mean, reml_cov, reml_var, converged = reml_estimate(
                 fits.y_by_unit,
@@ -835,12 +854,11 @@ class DegradationAnalysis_(FitterRepr):
                 diagnostics=diagnostics,
             )
         if not converged:
-            warnings.warn(
-                "The REML optimisation did not report convergence; the "
-                "population path-parameter estimates may be inaccurate",
-                stacklevel=caller_stacklevel(),
+            warn_unverified(
+                "The REML fit of the population of path parameters",
+                advice=_POPULATION_ADVICE,
             )
-        return reml_mean, reml_cov, reml_var
+        return reml_mean, reml_cov, reml_var, converged
 
     @staticmethod
     def _warn_reml_boundary(
@@ -1382,11 +1400,11 @@ class DegradationAnalysis_(FitterRepr):
                 sigma2_init,
             )
             if not converged:
-                warnings.warn(
-                    "The mixed-model estimate of the stress coefficients did "
-                    "not report convergence; gamma may be inaccurate",
-                    stacklevel=caller_stacklevel(),
+                warn_unverified(
+                    "The mixed-model fit of the stress coefficients gamma",
+                    advice=_POPULATION_ADVICE,
                 )
+            population = (*population, converged)
 
         tau = np.empty_like(x_arr)
         for unit, unit_data in zip(units, data):
@@ -1408,7 +1426,7 @@ class DegradationAnalysis_(FitterRepr):
         measurement_var: float,
         population_method: str,
         diagnostics: dict | None = None,
-    ) -> tuple[npt.NDArray, npt.NDArray, float]:
+    ) -> tuple[npt.NDArray, npt.NDArray, float, bool]:
         """
         Estimate the stress-conditional population of link-scale path
         parameters, ``eta_i = D(z_i) gamma + u_i``.
@@ -1421,7 +1439,8 @@ class DegradationAnalysis_(FitterRepr):
         the mixed-model REML fit, exact for a linear-in-parameters
         linked path and by FOCE linearisation otherwise.
 
-        Returns ``(gamma, Sigma, sigma2)``.
+        Returns ``(gamma, Sigma, sigma2, at_peak)``: ``at_peak`` whether a
+        REML fit is at a maximum of its likelihood.
         """
         n_units, n_params = link_params.shape
         designs = [
@@ -1440,6 +1459,7 @@ class DegradationAnalysis_(FitterRepr):
         )
         link_cov, _ = psd_project(residual_cov - mean_estimation_cov)
         sigma2 = measurement_var
+        converged = False
 
         if population_method == "reml":
             if linked.linear_in_parameters:
@@ -1467,14 +1487,13 @@ class DegradationAnalysis_(FitterRepr):
                     diagnostics=diagnostics,
                 )
             if not converged:
-                warnings.warn(
-                    "The REML optimisation of the stress-conditional path "
-                    "population did not report convergence; "
-                    "path_param_fixed and path_param_link_cov may be "
-                    "inaccurate",
-                    stacklevel=caller_stacklevel(),
+                warn_unverified(
+                    "The REML fit of the stress-conditional population of "
+                    "path parameters (path_param_fixed and "
+                    "path_param_link_cov)",
+                    advice=_POPULATION_ADVICE,
                 )
-        return gamma, link_cov, sigma2
+        return gamma, link_cov, sigma2, converged
 
     @staticmethod
     def _select_path_model(
