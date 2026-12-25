@@ -214,7 +214,11 @@ Estimation
     unbounded and warns where it rises towards a limit -- data that bound
     no failure from one side, and intervals that only meet at one time
     (abutting intervals such as (1, 3] and (3, 5], whose likelihood rises
-    along a flat ridge towards a spike there) -- and the regression,
+    along a flat ridge towards a spike there). On truncated data the
+    location-scale families refuse every row pattern that proves that there
+    is none, abutting intervals among them, and a fit is never verified below
+    a law that the family only tends to
+    (``univariate/parametric/test_truncated_maximum.py``). The regression,
     frailty, Fine-Gray, copula, mixture and degradation fits warn "No
     finite maximum" (#392; ``test_no_finite_maximum.py``).
     ``conformance/test_aliasing.py`` refits every registered model

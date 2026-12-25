@@ -1117,9 +1117,10 @@ parameters are conditional on it, and it does not count in the parameter number
 Fixing a parameter also reduces how much data a fit needs. SurPyval refuses to
 fit when there are fewer distinct (non-right-censored) values than free
 parameters, because the answer would be arbitrary; a Weibull cannot be fitted
-to a single value. With the shape fixed -- a common practice in reliability,
-where a "Weibayes" analysis assumes a shape from experience -- one value is
-enough:
+to a single value. (Truncation windows can say what the count does not: see
+the checks in :doc:`Parametric Estimation`.) With the shape fixed -- a common
+practice in reliability, where a "Weibayes" analysis assumes a shape from
+experience -- one value is enough:
 
 .. jupyter-execute::
 
