@@ -38,6 +38,10 @@ from ._maximum_exists import (
     read_data,
 )
 from .fitters import offset_step
+from .fitters._truncated_maximum import (
+    windows_decide,
+    windows_prove_none,
+)
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -337,12 +341,15 @@ class FitInputsMixin:
     ) -> None:
         """Refuse, before any search, data that are proven to leave the
         likelihood without a maximum, for the families and options whose
-        data can be read for one (``_maximum_exists.read_data``, which
-        has the tests and their proofs). A fit whose caller reads its
+        data can be read for one (``_maximum_exists.read_data``, which has
+        the tests and their proofs, or ``fitters._truncated_maximum`` for a
+        plain fit to truncated data). A fit whose caller reads its
         ``maximum`` (a bootstrap's refit) is made where it runs to a
         simpler law, and is held to it afterwards
         (``_warn_if_limit_not_beaten``)."""
         answer = read_data(self, surv_data, offset, lfp, zi, fixed, hr)
+        if answer is None and not (offset or lfp or zi or fixed):
+            answer = windows_prove_none(self, surv_data, hr)
         if answer is None or answer.refusal is None:
             return
         if answer.limit is None or not maximum_warnings_quiet():
@@ -683,8 +690,11 @@ class FitInputsMixin:
         # A count of distinct values is not the question for a maximum
         # likelihood fit whose data can be read for a maximum: they are,
         # once they are known to lie in the support
-        read = how == "MLE" and covered(
-            self, surv_data, offset, lfp, zi, fixed, hr
+        # (Truncated data are also read with ``lfp`` or ``zi`` where they
+        # settle a maximum, and then prove nothing against a plain fit)
+        read = how == "MLE" and bool(
+            covered(self, surv_data, offset, lfp, zi, fixed, hr)
+            or windows_decide(self, surv_data, offset, lfp, zi, fixed)
         )
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, so it has no

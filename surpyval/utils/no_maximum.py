@@ -379,7 +379,7 @@ class NoFiniteMaximumError(ValueError):
     """
 
 
-def _refusal(
+def no_maximum_refusal(
     name: str, why: str, advice: str, wrong: str = "has no maximum"
 ) -> str:
     """The one form of the message of a :class:`NoFiniteMaximumError`
@@ -393,7 +393,7 @@ def one_time_refusal(
     """The refusal of data that one failure time ``when`` explains
     ("100", "any time after 150"). ``spread`` is the parameter to fix, and
     ``of`` says which rows the time explains."""
-    return _refusal(
+    return no_maximum_refusal(
         name,
         f"a single failure time ({when}) is consistent with {of}, "
         "so a distribution ever more concentrated there "
@@ -424,7 +424,7 @@ def touching_refusal(
             "mass just below it and the rest just above, explains the data "
             "ever better"
         )
-    return _refusal(
+    return no_maximum_refusal(
         name,
         why + f", and no {name} reaches that limit",
         "Provide observations that disagree about when the failures "
@@ -435,7 +435,7 @@ def touching_refusal(
 def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
     """The refusal of units all inspected at the one age ``at``, a
     ``share`` of them found failed."""
-    return _refusal(
+    return no_maximum_refusal(
         name,
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
@@ -451,7 +451,7 @@ def few_ages_refusal(name: str, ages: int) -> str:
     """The refusal of a limited failure population whose units were only
     inspected, at one age or two."""
     seen = "one age" if ages == 1 else "two ages"
-    return _refusal(
+    return no_maximum_refusal(
         name,
         f"the units were only seen at {seen}, with no exact failure time, "
         f"and with lfp=True a whole curve of parameters gives the same "
@@ -468,7 +468,7 @@ def flat_law_refusal(name: str, shown: str, law: str, spread: str) -> str:
     ("the units found failed have a mean log age of 2.9, not above the 3
     of those found working") and ``law`` the flat law that the fit would
     run to ("the same chance of failure, 0.6, at every age")."""
-    return _refusal(
+    return no_maximum_refusal(
         name,
         "every observation only says that a unit had failed by an age "
         "(left censored) or was still working at it (right censored), and "
@@ -487,7 +487,7 @@ def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
     simpler ``law`` at the edge of the family ("an InverseGaussian with an
     infinite mean"), ``why`` it does (empty where there is no more to say)
     and what to do."""
-    return _refusal(
+    return no_maximum_refusal(
         name,
         f"it keeps rising as the distribution tends to {law}, which no "
         f"{name} reaches" + (f" ({why})" if why else ""),
