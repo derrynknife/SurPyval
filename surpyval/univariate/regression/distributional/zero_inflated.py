@@ -75,6 +75,7 @@ from .._aliasing import (
 from .._fit_skeleton import covariate_center
 from .._no_maximum import (
     COVARIATES,
+    UNPENALISED,
     Words,
     baseline_start,
     refusal_wanted,
@@ -540,9 +541,16 @@ class ZeroInflatedFitter(DistributionalFitter):
         return more, ~(onp.asarray(data.t, dtype=float)[:, 0] > 0)
 
     def _refuse_no_maximum(
-        self, data: SurpyvalData, held: dict, names: list[str]
+        self,
+        data: SurpyvalData,
+        held: Any,
+        names: list[str],
+        words: Words = COVARIATES,
     ) -> None:
-        super()._refuse_no_maximum(data, held, names)
+        super()._refuse_no_maximum(data, held, names, words)
+        if words is UNPENALISED:
+            # (with a penalty, only of the covariates that it leaves alone)
+            return
         kinds = row_kinds(data.x, data.c, data.t)
         counted = onp.asarray(data._likelihood_counts(), dtype=float) > 0
         if not onp.any(kinds.coupled & counted):

@@ -206,6 +206,33 @@ def test_one_age_and_the_shape_held(kind, name):
         fit(**ONE_AGE)
 
 
+@pytest.mark.parametrize("data", [LATE, ONCE], ids=["late entry", "once"])
+@pytest.mark.parametrize(
+    "fitter, one, all_but_one",
+    [
+        (PH(sp.ExpoWeibull), {"beta": 1.5}, {"beta": 1.5, "mu": 1.2}),
+        (
+            AFT(sp.GeneralizedGamma),
+            {"sigma": 0.8},
+            {"sigma": 0.8, "Q": 0.5},
+        ),
+    ],
+)
+def test_a_law_of_three_parameters_needs_two_held(
+    fitter, one, all_but_one, data
+):
+    """With one held it was refused again, by the advice to hold one."""
+    for fixed in (None, one):
+        with pytest.raises(NoFiniteMaximumError) as err:
+            fitter.fit(**data, fixed=fixed)
+        said = str(err.value)
+        assert said.startswith("No single best fit")
+        assert "fix every parameter of the law but its location or" in said
+    model = fitter.fit(**data, fixed=all_but_one)
+    assert model.maximum in ("verified", "not proven")
+    assert model.neg_ll() == pytest.approx(SHARES, abs=1e-7)
+
+
 def test_one_age_and_a_distributional_fit():
     """Its covariates can move the shape as well, so to fix the shape is not
     enough, and the refusal says so."""
@@ -215,7 +242,7 @@ def test_one_age_and_a_distributional_fit():
             fit(**ONE_AGE, fixed=fixed)
         said = str(err.value)
         assert said.startswith("No single best fit")
-        assert "fixed={...}) and give it no covariates (covariates=)" in said
+        assert "fixed={...}) and give them no covariates (covariates=)" in said
     model = fit(**ONE_AGE, fixed={"beta": 2.0}, covariates={"alpha": [0]})
     assert model.maximum in ("verified", "not proven")
     assert model.neg_ll() == pytest.approx(ONE_AGE_SHARES, abs=1e-8)
@@ -273,6 +300,30 @@ def test_one_age_and_a_share_that_never_fails_or_fails_at_once(name):
     model = fit({"alpha": alpha, "beta": 1.0})
     assert model.maximum in ("verified", "not proven")
     assert model.neg_ll() == pytest.approx(ONE_AGE_SHARES, abs=1e-8)
+
+
+@pytest.mark.parametrize(
+    "x, short", [(6.370398, 6.29e-9), (6.3705781, 6.31e-11)]
+)
+def test_a_fit_nearer_still_is_the_one_best(x, short):
+    """The same groups with the middle one looked at a little later: how
+    short the best fit is, and that its four curvatures are above 0, was
+    worked out in 50 digits."""
+    model = sp.WeibullDistributional.fit(
+        np.repeat([6, x, 8], 2),
+        [0, 0, 1, 1, 2, 2],
+        c=[-1, 1] * 3,
+        n=[5, 5, 3, 7, 2, 8],
+        tl=np.repeat([0, 2.28, 0], 2),
+    )
+    assert model.maximum in ("verified", "not proven")
+    share = np.array([5, 3, 2]) / 10
+    shares = -10 * np.sum(
+        share * np.log(share) + (1 - share) * np.log(1 - share)
+    )
+    # (to the 1e-8 that a search ends within: it stops some 1e-9 above)
+    gap = model.neg_ll() - shares
+    assert short - 1e-13 * (1 + shares) <= gap < short + 1e-8
 
 
 def test_a_fit_just_short_of_the_shares_is_the_one_best():
