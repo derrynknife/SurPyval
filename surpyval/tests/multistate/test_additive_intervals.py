@@ -259,7 +259,7 @@ def test_a_protective_covariate_with_intervals_from_0(protective):
     best = model.neg_ll()
     params = np.concatenate([f, g])
     assert_allclose(best, _own_neg_ll(x, Z, to, params), rtol=1e-8)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     # No step of a tenth of a standard error is better
     for j, se in enumerate(model.standard_errors()):
         for way in (-0.1, 0.1):
@@ -293,7 +293,7 @@ def test_a_covariate_that_raises_the_hazards_mirrors_it(name):
     x, Z, to = _inspected()
     one, _ = _fit(x, Z, to, getattr(sp, name))
     two, said = _fit(x, 1 - Z, to, getattr(sp, name))
-    assert not said and two.maximum == "verified"
+    assert not said and two.maximum == "not proven"
     gammas = [
         [m.params[-1] for m in fit.models.values()] for fit in (one, two)
     ]
