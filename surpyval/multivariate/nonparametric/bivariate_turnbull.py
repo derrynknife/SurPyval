@@ -390,7 +390,7 @@ class BivariateTurnbullModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -425,7 +425,7 @@ class BivariateTurnbullModel(SerialisableMixin):
             The kind of bound. ``'wald'`` and ``'lr'`` are refused, saying
             why.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200. A refit takes
+            The number of bootstrap resamples. Default 1000. A refit takes
             as long as the fit: about 0.05 s at 100 units and 0.3 s at 300.
         random_state : int or numpy Generator, optional
             The seed of the resamples.

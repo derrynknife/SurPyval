@@ -1482,8 +1482,8 @@ not in the fit, ``expected_frailty`` turns its own history into one:
 
 ``forecast(horizon, event=)`` counts the failures ahead of the fitted pumps,
 each from its own history, or of new ones (``age=``), with prediction
-intervals that carry the frailty. They do not carry the parameters'
-uncertainty.
+intervals that carry the frailty and the fitted parameters' uncertainty
+(``uncertainty=None`` takes them as exact).
 
 **How the modes go together** is ``correlation(x, Z, event, other)``: the
 correlation, over pumps alike in their covariates, of their numbers of failures

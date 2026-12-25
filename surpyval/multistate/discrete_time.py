@@ -725,7 +725,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         bound: str = "two-sided",
         method: str = "wald",
         *,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """Confidence bounds on one parameter, named as in
@@ -1332,7 +1332,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -1366,7 +1366,7 @@ class DiscreteTimeMultiState(CountModelMixin):
             its stays (without ``i`` every row is a unit). A transition
             not made in a resample is at its limit there, never made.
         n_boot : int, optional
-            The number of bootstrap refits. Defaults to 200.
+            The number of bootstrap refits. Defaults to 1000.
         random_state : int, numpy Generator or None, optional
             The seed of the resampling.
 
@@ -1415,7 +1415,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """Pointwise confidence bounds on :meth:`length_of_stay`; the
@@ -1445,7 +1445,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """Pointwise confidence bounds on :meth:`probability_of_reaching`;

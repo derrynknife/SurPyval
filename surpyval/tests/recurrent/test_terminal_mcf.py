@@ -364,8 +364,8 @@ def test_bootstrap_refits_each_resample():
     np.testing.assert_array_equal(got.x, ref.x)
     np.testing.assert_allclose(got.mcf_hat, ref.mcf_hat, rtol=1e-12)
 
-    a = model.mcf_cb([5, 9], method="bootstrap", random_state=1)
-    b = model.mcf_cb([5, 9], method="bootstrap", random_state=1)
+    a = model.mcf_cb([5, 9], method="bootstrap", n_boot=200, random_state=1)
+    b = model.mcf_cb([5, 9], method="bootstrap", n_boot=200, random_state=1)
     np.testing.assert_array_equal(a, b)
     wald = model.mcf_cb([5, 9])
     assert np.all((a.upper > wald.lower) & (a.lower < wald.upper))

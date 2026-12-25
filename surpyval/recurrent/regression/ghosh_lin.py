@@ -438,7 +438,7 @@ class GhoshLinModel(SerialisableMixin):
         method : {'wald', 'bootstrap', 'bca'}, optional
             As above.
         n_boot, random_state : optional
-            The bootstrap's refits (200 if left out) and seed.
+            The bootstrap's refits (1000 if left out) and seed.
 
         Returns
         -------
@@ -475,7 +475,7 @@ class GhoshLinModel(SerialisableMixin):
         warn_past_tested(alpha_ci, method)
         if method == "wald":
             refuse_unused_bootstrap_options(n_boot, random_state, method)
-        n_boot = 200 if n_boot is None else n_boot
+        n_boot = 1000 if n_boot is None else n_boot
 
         def check() -> None:
             if method != "wald":
@@ -615,7 +615,7 @@ class GhoshLinModel(SerialisableMixin):
         method : {'wald', 'bootstrap', 'bca'}, optional
             As above.
         n_boot, random_state : optional
-            The bootstrap's refits (200 if left out) and seed.
+            The bootstrap's refits (1000 if left out) and seed.
 
         Returns
         -------
@@ -683,7 +683,7 @@ class GhoshLinModel(SerialisableMixin):
             # (an end of observation at the time k is numbered 2k + 1)
             return np.where(known & (at_t <= refit.last), mean, np.nan)
 
-        fits = kept.refits(200 if n_boot is None else n_boot, random_state)
+        fits = kept.refits(1000 if n_boot is None else n_boot, random_state)
         fits.warn(advice="treat the bounds as rough, or use method='wald'")
         out[seen] = kept.interval(
             method,

@@ -598,7 +598,7 @@ class TerminalMCF(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound_type: str = "log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -631,7 +631,7 @@ class TerminalMCF(SerialisableMixin):
             its data, refuses it. ``'lr'`` is refused: there is no
             likelihood to profile.
         n_boot : int, optional
-            The number of bootstrap resamples (200).
+            The number of bootstrap resamples (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling.
 

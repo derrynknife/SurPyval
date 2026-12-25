@@ -987,7 +987,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1008,7 +1008,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             ``'bootstrap'`` and ``'bca'``, the percentile and BCa
             intervals over refits to resampled pairs.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1099,7 +1099,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1128,7 +1128,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             extremes over the likelihood region (``how="MLE"`` fits only),
             or the percentile or BCa interval of the case bootstrap.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1250,7 +1250,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """

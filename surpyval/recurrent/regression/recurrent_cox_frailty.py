@@ -690,7 +690,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             As above.
         n_boot, random_state : optional
-            The bootstrap's refits (200 if left out) and seed.
+            The bootstrap's refits (1000 if left out) and seed.
 
         Returns
         -------
@@ -734,7 +734,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
                 self._data("lr")
             elif method != "wald":
                 self._bootstrap(method).check(
-                    200 if n_boot is None else n_boot, random_state
+                    1000 if n_boot is None else n_boot, random_state
                 )
 
         aliased = aliased_bound(self, name, bound, check)
@@ -763,7 +763,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
             method,
             alpha_ci,
             bound,
-            200 if n_boot is None else n_boot,
+            1000 if n_boot is None else n_boot,
             random_state,
         )
 
@@ -1034,7 +1034,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         method : {'wald', 'bootstrap', 'bca'}, optional
             As above.
         n_boot, random_state : optional
-            The bootstrap's refits (200 if left out) and seed.
+            The bootstrap's refits (1000 if left out) and seed.
 
         Returns
         -------
@@ -1082,7 +1082,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
             return np.where(known, out, np.nan)
 
         kept = self._bootstrap(method)
-        fits = kept.refits(200 if n_boot is None else n_boot, random_state)
+        fits = kept.refits(1000 if n_boot is None else n_boot, random_state)
         fits.warn(advice="treat the bounds as rough, or use method='wald'")
         return kept.interval(
             method,

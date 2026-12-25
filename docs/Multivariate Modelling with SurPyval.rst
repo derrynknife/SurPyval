@@ -1335,7 +1335,7 @@ error of its level.
 Every fitted copula model also has the **case bootstrap**,
 ``method="bootstrap"`` on ``covariance``, ``standard_errors``,
 ``param_cb``, ``cb`` and the dependence measures' bounds, with ``n_boot``
-(200) and ``random_state``: the units are resampled with replacement and
+(1,000) and ``random_state``: the units are resampled with replacement and
 the whole fit, margins and copula, is done again on each resample; the
 bounds are the percentile intervals of the refits. It is the bound where
 the rank-based covariance does not apply, which the default call then
