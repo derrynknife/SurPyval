@@ -30,6 +30,19 @@ class Normal:
     G=staticmethod(G_); S=staticmethod(lambda z:G_(-z)); g=staticmethod(g_); gG=staticmethod(lambda z:hz(-z)*(hz(-z)+z)); gS=staticmethod(lambda z:hz(z)*(hz(z)-z)); quant=staticmethod(lambda u,v:ndtri(u/(u+v)))
 def around(x,y): return x.union(y)
 class Open(Exception): pass
+def cut(family,x,c,n,tl,tr):
+    """The units by range and window, on the ages as given: {(p, q, l, r, exact): n}, without those that say nothing."""
+    x=np.asarray(x,float); x=np.stack([x,x],1) if x.ndim==1 else x; least=0. if family in("LogNormal","Weibull","LogLogistic") else -INF; rows={}
+    for (x0,x1),ci,ni,l,r in zip(x.tolist(),np.asarray(c).tolist(),np.asarray(n).tolist(),np.asarray(tl,float).tolist(),np.asarray(tr,float).tolist()):
+        l=max(l,least); p,q=max(least if ci==-1 else x0,l),min(INF if ci==1 else x1,r)
+        if ci==0 or p>l or q<r: w=(p,q,l,r,ci==0); rows[w]=rows.get(w,0)+ni
+    return rows
+def one_age(rows):
+    """The verdict where the units name one age at most: each is found failed by it, running at it, or failed at it, so only z there counts."""
+    if not rows: return "no information",None,{}
+    if any(w[4] for w in rows): return "no limit",None,{}
+    u=sum(n for w,n in rows.items() if w[1]<INF); v=sum(rows.values())-u
+    return ("highest",shares(u,v),dict(common=True)) if u and v else ("none",zero,{})
 class Data:
     """Rows (p, q, l, r, n, exact): the first four are places in t, the ages in order, from 0 to 1; -1 and M are the infinities."""
     def __init__(s,family,x,c,n,tl,tr):
@@ -408,7 +421,7 @@ def counted(s,law):
 # ---- the whole half-plane ------------------------------------------------------------------------------------------------
 def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,hint=None):
     t0=time.perf_counter(); s=Data(family,x,c,n,tl,tr); s.source=(family,x,c,n,tl,tr); info={}
-    if s.none: return "no information",None,info
+    if s.none: return one_age(cut(family,x,c,n,tl,tr))
     M=s.M; late=[w[0] for w in s.rows if w[0]>w[2]]; early=[w[1] for w in s.rows if w[1]<w[3]]; lo,hi=max(late,default=-1),min(early,default=M); exact=any(w[5] for w in s.rows)
     if lo<=hi and exact: return "no limit",None,info
     if lo<hi: return "none",zero,info

@@ -31,6 +31,10 @@ nothing for the slopes at the edge to decide on, while what is left may be a cas
 `normal.md` (`small` 42623: every row left has one window, so the best answer is reached, on a whole curve).
 About one in seven of the small and odd samples has such a pair.
 
+If the units left name one age only, `c`, the likelihood depends on `z` at `c` alone (`one_age`): with a failure at
+`c` there is no limit, as `a` grows with `z` held; with units on both sides the best share is reached, on a whole
+curve; with units on one side it is 1, and not reached.
+
 ## 1. The charts
 
 | Chart | Parameters | Where | Its edges |
