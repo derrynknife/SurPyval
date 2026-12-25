@@ -24,7 +24,7 @@ history but not the parameters' uncertainty, is printed beside that of
 the Poisson interval of the plain fit, not asserted (in the one run:
 90.0%, against the Poisson interval's 82.3%; the shortfall from 95% is
 the parameters' uncertainty, which neither interval carries). The same
-fleet's interval with the parameters' uncertainty (#1093) is asserted:
+fleet's interval with the parameters' uncertainty is asserted:
 at least 95%, one sided as the count is discrete (added with that
 method, at the same seeds; the rule was fixed before its first run,
 which gave 0.953).

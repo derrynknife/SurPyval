@@ -1,5 +1,5 @@
 """Coverage of a renewal model's forecast range by default, which carries
-the fit's uncertainty (``uncertainty="fit"``, #1093; the default since 25
+the fit's uncertainty (``uncertainty="fit"``; the default since 25
 December 2026).
 
 Data: 6 systems, each a generalized renewal process (Kijima I, ``q =

@@ -1629,7 +1629,7 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
     # a mean infinite at the estimate (a falling Cox-Lewis intensity) but
     # finite at other parameters: no value for the delta method to work
     # from, so the Wald bounds are nan, as a likelihood-ratio bound is
-    # where its function is not finite at the estimate (#1306)
+    # where its function is not finite at the estimate
     ("CoxLewis", "next_failure_mean_cb", "wald"): (
         "ParametricRecurrenceModel.next_failure_mean_cb's docstring (where "
         "the mean is infinite at the estimate but finite elsewhere, the "
@@ -1947,7 +1947,7 @@ for _fn in ("expected_events_cb", "next_failure_sf_cb"):
         "test_lr_bounds_on_an_hpp_are_the_rate_intervals_ends",
     )
 # the time to the next failure: an HPP's at the ends of Garwood's
-# interval, and Crow-AMSAA's delta method written out (#1306)
+# interval, and Crow-AMSAA's delta method written out
 _NEXT = _T + "recurrent/test_next_failure_bounds.py::"
 for _fn in ("next_failure_qf_cb", "next_failure_mean_cb"):
     _ref(
@@ -2729,7 +2729,7 @@ _cov(
     "wald",
     "test_coverage_growth_answers.py::test_growth_answers_coverage",
 )
-# the time to the next failure, by both of its kinds swept (#1306)
+# the time to the next failure, by both of its kinds swept
 for _kind in ("wald", "lr"):
     _cov(
         "CrowAMSAA",

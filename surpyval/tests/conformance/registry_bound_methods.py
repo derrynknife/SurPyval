@@ -162,7 +162,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "time_to_intensity_cb",
             "time_to_reliability_cb",
             "release_time_cb",
-            # the time to the next failure (#1306)
+            # the time to the next failure
             "next_failure_qf_cb",
             "next_failure_mean_cb",
         )

@@ -1,8 +1,8 @@
 """Coverage of what a fitted Poisson process says of the time ahead: the
 ranges of ``forecast`` by default, which carry the fit's uncertainty
-(``uncertainty="fit"``, #1093), and the bounds on
+(``uncertainty="fit"``), and the bounds on
 the time to a unit's next failure, ``next_failure_qf_cb`` and
-``next_failure_mean_cb`` (#1306).
+``next_failure_mean_cb``.
 
 Data: 3 systems tested to T = 100, each a Crow-AMSAA process with
 :math:`\\Lambda(t) = (t / 20)^{1.3}` (about 8 failures a system, 24 in

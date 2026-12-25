@@ -85,7 +85,7 @@ SIDES = ("two-sided", "lower", "upper")
 _NEXT_FAILURE = (
     "with arguments that are not the case's times, declared and swept "
     "where the case's fixture has a finite answer (registry_cases.py, "
-    "_NEXT_FAILURE, #1306), and here left out of the cases whose "
+    "_NEXT_FAILURE), and here left out of the cases whose "
     "fixture's time is infinite (a finite number of failures left); "
     "checked against the bound it inverts, closed forms and the HPP's "
     "exact bounds in recurrent/test_next_failure_bounds.py"

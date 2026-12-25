@@ -1,4 +1,4 @@
-"""Coverage of the default forecast range (``uncertainty="fit"``, #1093)
+"""Coverage of the default forecast range (``uncertainty="fit"``)
 of two Poisson-process models whose range carries more than one fit's
 uncertainty: a proportional-intensity model, whose expected counts carry
 the coefficients' too, and a cause-specific one, whose causes are fitted
