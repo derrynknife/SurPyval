@@ -5,10 +5,13 @@ v0.36 (unreleased)
 
 **Added.**
 
-- **The probability of each number of events of a G1 renewal model**:
-  ``count_pmf(x, n)`` gives the probability of exactly ``n`` events of a new
-  unit by ``x``, calculated to about 1e-6, for any lifetime distribution and
-  any ``q``. It is finite where the expected count is not (``q < 0``).
+- **The distribution of the number of events of a G1 renewal model**:
+  ``count(duration)`` gives that of a new unit in its first ``duration``,
+  calculated to about 1e-6, for any lifetime distribution and any ``q``, with
+  the ``mean``, ``pmf``, ``cdf``, ``quantile`` and ``interval`` that the
+  Bayesian fits' ``count`` has. With ``q < 0``, where the expected count is
+  infinite, the probabilities are still finite, and ``infinite`` is the
+  probability of infinitely many events.
 - **Whether a G1 renewal model's expected count is infinite**:
   ``infinite_count_test()`` tests ``q < 0``, where the gaps shrink so fast that
   infinitely many events fit in a finite time. It gives the one-sided

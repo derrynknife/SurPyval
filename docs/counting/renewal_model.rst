@@ -10,7 +10,7 @@ parameter (``q`` or ``rho``), and provides the expected number of events
 (``mcf`` and ``plot``: calculated for a ``GeneralizedOneRenewal`` with
 ``q >= 0``, estimated by simulation otherwise, because these processes have no
 closed-form intensity), for a ``GeneralizedOneRenewal`` the probability of
-each number of events (``count_pmf``) and the test of whether the expected
+each number of events (``count``) and the test of whether the expected
 number is infinite (``infinite_count_test``), the simulations
 (``count_terminated_simulation``, ``time_terminated_simulation``), inference (``standard_errors``,
 ``param_cb``) and diagnostic (``residuals``, ``trend_test``,
@@ -20,6 +20,10 @@ failures from its own history (``unit_states``, ``next_failure_sf``,
 the units over a horizon).
 
 .. autoclass:: surpyval.recurrent.renewal.renewal_model.RenewalModel
+   :members:
+   :inherited-members:
+
+.. autoclass:: surpyval.recurrent.renewal.event_counts.NewUnitCount
    :members:
    :inherited-members:
 

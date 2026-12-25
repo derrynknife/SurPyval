@@ -74,7 +74,7 @@ class GeneralizedOneRenewal(RenewalFitMixin):
     a copy of itself stretched by ``1 + q``, which gives an integral equation
     for the expected number of events. The fitted model's ``mcf`` solves it
     numerically, for any lifetime distribution, where ``q >= 0``; and
-    ``count_pmf`` gives the probability of exactly ``n`` events by a time, at
+    ``count`` gives the distribution of the number of events by a time, at
     any ``q``. With ``q < 0`` the gaps shrink so fast that infinitely many fit
     in a finite time, so the expected count itself is infinite (at every time
     after 0, for a lifetime that can be arbitrarily short): ``mcf`` then
@@ -116,7 +116,7 @@ class GeneralizedOneRenewal(RenewalFitMixin):
     ``q`` is below 0, so the expected count is infinite, but the probability
     of 7, 8, ... events by time 6 is not:
 
-    >>> model.count_pmf(6, [7, 8, 9, 10, 11]).round(3)
+    >>> model.count(6).pmf([7, 8, 9, 10, 11]).round(3)
     array([0.204, 0.215, 0.165, 0.108, 0.066])
     >>> model.infinite_count_test(random_state=1).verdict
     'shrinking'

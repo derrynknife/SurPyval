@@ -62,7 +62,7 @@ def test_gamma_renewal_count(shape):
 
 def test_exponential_renewal_counts_are_poisson():
     n = np.arange(12)
-    got = g1("Exponential", [0.1], 0.0).count_pmf(X[:-1], n)
+    got = g1("Exponential", [0.1], 0.0).count(X[:-1]).pmf(n)
     expected = poisson.pmf(n, 0.1 * X[:-1, None])
     assert np.allclose(got, expected, atol=1e-6)
 
@@ -72,11 +72,14 @@ def test_exponential_event_times_are_hypoexponential(q):
     # Event n's time is a sum of exponentials of rates rate / r^k
     life = _g1_counts.Lifetime(sp.Exponential.from_params([0.1]))
     x = X[1:-1]
-    got = _g1_counts.event_times(life, 1 + q, x, 6)
+    got = np.zeros((x.size, 7))
+    for row, t in zip(got, x):
+        table = _g1_counts.at_least(life, 1 + q, t, 6)
+        row[: table.size] = table[:7]
     for n in range(2, 7):
         rates = [0.1 / (1 + q) ** k for k in range(n)]
         expected = sp.Hypoexponential.from_params(rates).ff(x)
-        assert np.allclose(got[n - 1], expected, atol=2e-6), n
+        assert np.allclose(got[:, n], expected, atol=2e-6), n
 
 
 def test_geometric_renewal_count_is_exact():
@@ -167,7 +170,7 @@ def test_count_is_the_mean_of_its_probabilities(name, q):
     model = g1(name, LIVES[name], q)
     x = np.array([0.5, 3.0, 20.0])
     n = np.arange(60)
-    pmf = model.count_pmf(x, n)
+    pmf = model.count(x).pmf(n)
     assert np.all(pmf >= 0)
     assert np.allclose(pmf.sum(axis=1), 1.0, atol=1e-6)
     assert np.allclose(pmf @ n, model.mcf(x), rtol=5e-6, atol=5e-6)
@@ -197,7 +200,7 @@ def test_count_probabilities_below_zero_agree_with_the_simulation(q):
     rng = np.random.default_rng(77)
     gaps = rng.lognormal(2.0, 0.5, (items, 6)) * (1 + q) ** np.arange(6)
     counts = np.sum(np.cumsum(gaps, axis=1) <= 15.0, axis=1)
-    pmf = model.count_pmf(15.0, np.arange(6))
+    pmf = model.count(15.0).pmf(np.arange(6))
     for n, p in enumerate(pmf):
         error = np.sqrt(max(p * (1 - p), 1e-5) / items)
         assert abs(np.mean(counts == n) - p) < 4.5 * error, n
@@ -257,23 +260,81 @@ def test_query_shapes_order_and_missing():
     assert np.all(np.diff(fine) >= 0)
 
 
-def test_count_pmf_shapes():
+@pytest.mark.parametrize("q", [-0.2, 0.0, 0.3])
+@pytest.mark.parametrize("name", ["Weibull", "Uniform", "Geometric"])
+def test_an_array_of_durations_is_the_separate_calls(name, q):
+    model = g1(name, {**LIVES, "Geometric": [0.4]}[name], q)
+    lengths = np.array([9.0, 2.0, 4.5, 9.0])
+    k, p = np.arange(-1, 9), np.array([0.05, 0.5, 0.999999])
+    with warnings.catch_warnings():
+        # (a stretched Geometric stops just short of 1e-6, and says so)
+        warnings.filterwarnings("ignore", ".*did not settle")
+        several = model.count(lengths)
+        assert several.pmf(k).shape == (4, 10)
+        assert several.interval().shape == (4, 2)
+        for at, length in enumerate(lengths):
+            alone = model.count(length)
+            assert type(alone.mean) is float
+            assert type(alone.interval()) is tuple
+            assert several.mean[at] == alone.mean
+            assert several.infinite[at] == alone.infinite
+            assert np.array_equal(several.pmf(k)[at], alone.pmf(k))
+            assert np.array_equal(several.cdf(k)[at], alone.cdf(k))
+            assert np.array_equal(several.quantile(p)[at], alone.quantile(p))
+            if q >= 0:
+                assert alone.mean == model.mcf(length)
+
+
+def test_count_agrees_with_itself_and_shapes():
+    model = g1("Weibull", [10.0, 2.0], 0.3)
+    count = model.count([[5.0, 30.0]])
+    k = np.arange(40)
+    assert count.mean.shape == (1, 2)
+    assert count.pmf([[1, 2, 3]]).shape == (1, 2, 1, 3)
+    assert count.quantile(0.5).shape == count.pmf(0).shape == (1, 2)
+    assert np.allclose(np.cumsum(count.pmf(k), axis=-1), count.cdf(k))
+    assert np.allclose(count.pmf(k) @ k, count.mean, rtol=5e-6)
+    assert np.all(count.infinite == 0) and np.all(count.cdf(1000) == 1)
+    one = model.count(30.0)
+    assert one.pmf([-1, 1.5]).tolist() == [0.0, 0.0]
+    for p in (0.1, 0.5, 0.9):
+        at = one.quantile(p)
+        assert one.cdf(at) >= p > one.cdf(at - 1)
+    assert model.count([]).pmf(k).shape == (0, 40)
+
+
+def test_count_with_infinitely_many_events():
     model = g1("Weibull", [10.0, 2.0], -0.2)
-    assert model.count_pmf(5.0, 1).shape == ()
-    assert model.count_pmf(5.0, [0, 1, 2]).shape == (3,)
-    assert model.count_pmf([[5.0, 6.0]], [0, 1, 2]).shape == (1, 2, 3)
-    assert model.count_pmf([], [0, 1]).shape == (0, 2)
-    got = model.count_pmf([np.nan, -1.0, 0.0], [0, 1])
-    assert np.all(np.isnan(got[0]))
-    assert np.array_equal(got[1:], [[1.0, 0.0], [1.0, 0.0]])
-    # In any order, and each alone
-    assert np.array_equal(
-        model.count_pmf(9.0, [2, 0, 1]),
-        model.count_pmf(9.0, [0, 1, 2])[[2, 0, 1]],
+    count = model.count(45.0)
+    life = _g1_counts.Lifetime(model.model)
+    share = count.infinite
+    assert count.mean == np.inf
+    assert share == pytest.approx(
+        _g1_counts.PileUp(life, 0.8).ff(45.0), abs=2e-4
     )
-    for bad in (-1, 1.5, np.nan, "a"):
-        with pytest.raises(ValueError, match="n must be numbers of events"):
-            model.count_pmf(5.0, bad)
+    assert count.pmf(np.arange(300)).sum() == pytest.approx(1 - share)
+    assert count.cdf(300) == pytest.approx(1 - share)
+    assert count.cdf(np.inf) == 1.0
+    assert np.isfinite(count.quantile(1 - share - 1e-3))
+    assert count.quantile(1 - share + 1e-3) == np.inf
+    assert "P(infinitely many)" in repr(count)
+    # It cannot happen: gaps that may never end, or too early for it
+    never = g1("Gompertz", [-1.0, 0.2], -0.2).count(100.0)
+    assert never.infinite == 0.0 and never.mean < 1
+    early = g1("Uniform", [1.0, 3.0], -0.2).count([4.0, 9.0])
+    assert early.infinite[0] == 0.0 < early.infinite[1]
+    assert np.isfinite(early.mean[0]) and early.mean[1] == np.inf
+
+
+def test_count_refusals():
+    model = g1("Weibull", [10.0, 2.0], 0.2)
+    for bad in (0.0, -1.0, np.nan, np.inf):
+        with pytest.raises(ValueError, match="duration must be a positive"):
+            model.count(bad)
+        with pytest.raises(ValueError, match="1 of the 2 are not"):
+            model.count([5.0, bad])
+    with pytest.raises(ValueError, match="must be numbers"):
+        model.count("a")
 
 
 def test_change_of_time_unit():
@@ -309,7 +370,9 @@ def test_below_zero_simulates_by_default_and_refuses_exact():
     model = g1("Weibull", [5.0, 1.5], -0.3)
     with pytest.warns(UserWarning, match="possible asymptote"):
         model.mcf(100.0, random_state=1)
-    with pytest.raises(ValueError, match="infinite.*count_pmf.*infinite_co"):
+    with pytest.raises(
+        ValueError, match="infinite.*count.x..pmf.*infinite_co"
+    ):
         model.mcf([1.0, 2.0], method="exact")
     assert model.mcf([0.0, -1.0], method="exact").tolist() == [0.0, 0.0]
 
@@ -319,7 +382,7 @@ def test_below_zero_is_exact_before_the_events_can_pile_up():
     model = g1("Uniform", [1.0, 3.0], -0.2)
     got = model.mcf([1.5, 2.5], method="exact")
     assert got[0] == pytest.approx(0.25, abs=1e-6)
-    pmf = model.count_pmf([1.5, 4.5], np.arange(20))
+    pmf = model.count([1.5, 4.5]).pmf(np.arange(20))
     assert np.allclose(
         model.mcf([1.5, 4.5], method="exact"),
         pmf @ np.arange(20),
@@ -340,7 +403,7 @@ def test_other_families_simulate_and_refuse_exact(fitter):
     with pytest.raises(ValueError, match="only.*GeneralizedOneRenewal.*simul"):
         model.mcf(x, method="exact")
     with pytest.raises(ValueError, match="time_terminated_simulation_data"):
-        model.count_pmf(x, 1)
+        model.count(x)
     with pytest.raises(ValueError, match="repair_test"):
         model.infinite_count_test()
 
