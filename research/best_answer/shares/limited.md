@@ -75,9 +75,25 @@ youngest age, by `-p e^(-lam x1)`; so `L` rises from it exactly when the share f
 failed at the youngest age is below the share over all ages, and then there is a
 maximum. If the data are flat (`is_flat` in the package) no law of any kind is above `V`.
 
-**Gamma, Beta and Gompertz.** The package has it that their plain log-likelihood
-with an exact failure goes to minus infinity on every way out but gathering at
-one age. That is all that claim A uses. So A and B hold for them too.
+**Gamma and Beta.** The density of `y` (the log of the age; `log(x/(1 - x))`) is log-concave, `exp(k z - e^z)` and the like, so
+the claim of `larger_families/README.md` section 1 is theirs too: where `C` stays above a level, some of the laws tend to a proper
+law with a density, so the spread of `y` stays between two positive numbers. For the Gamma it is `sqrt(psi'(alpha))`: `alpha` stays
+between two positive numbers, and with the law tight so does the rate. For the Beta it is `sqrt(psi'(alpha) + psi'(beta))`: neither goes to 0, one stays
+bounded, and the other too, or the mean of `y` would run off. So the limit is a member, and A and B hold for them.
+
+**Gompertz,** hazard `h(x) = b e^(a x)`, `a` any number, `H(x) = b (e^(a x) - 1)/a`. Let one unit fail at `x1 > 0` exactly.
+
+- *`a <= 0`:* `H(x) >= x h(x)`. So the unit adds at most `log h - x1 h`, `h = h(x1)`, which goes to minus infinity as `h` goes to 0 or
+  infinity. Let `a` go to minus infinity with `h` between two positive numbers: `H(x1) = h (e^(|a| x1) - 1)/|a|` goes to infinity. With `a` bounded,
+  `b` to 0 or infinity is `h` to 0 or infinity.
+- *`a >= 0` and bounded:* `H(x) >= b x`; the unit adds at most `log b + a x1 - b x1`.
+- *`a` to infinity:* an exact failure adds `log h(x) - H(x)` with `h(x) = a H(x)/(1 - e^(-a x))`, so at most `log a + O(1)`. Test 1 gives a row that
+  ends at `e` and one that starts at `s`, `s - e = D > 0`. The first has at most `log H(e)`, the second at most `-H(s)`, or each `log a + O(1)`
+  and `log H(s)` more if exact. `H(s) >= e^(a D) H(e)`. So the two have at most `2 log+ H(s) - H(s) - a D + 2 log a + O(1)`, or `-a D + O(log a)`. The
+  others add at most `O(log a)`.
+
+So `C` goes to minus infinity on every way out if no single age explains all the units that failed, and A holds. B: the law gathers at `c > 0` as
+`a` goes to infinity with `h(c) = a`, and there the density is `a/e`, every range around `c` keeps a chance above 0. ∎
 
 **No exact failure and no interval among the failed** (inspections): `C` is not
 compact any more. `B` is the best law with one step; `_edge_laws.one_step` has it.
