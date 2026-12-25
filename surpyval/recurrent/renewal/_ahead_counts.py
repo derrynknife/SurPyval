@@ -526,12 +526,14 @@ def _by_age(
 ) -> np.ndarray:
     """Every unit of a model whose state is its virtual age, from one
     march."""
-    rate = float(model.restoration)
-    keep = 1.0 - rate if model._family() == "ARA" else rate
+    keep = float(model.restoration)
+    if model._family() == "ARA":
+        keep = 1.0 - keep
     hazard, _ = _repair_counts._virtual_age_functions(model)
+    aged = _repair_counts._aged_hazard(model)
     ages, back = np.unique(states.age, return_inverse=True)
     at = np.unique(span[span > 0])
-    solver = VirtualAgeCount(hazard, keep, float(at[-1]), ages)
+    solver = VirtualAgeCount(hazard, keep, float(at[-1]), ages, aged)
     value, change = settle(
         lambda level: solver.march(level).count_from(at).ravel(), 9, tol
     )
