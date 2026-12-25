@@ -135,7 +135,7 @@ _OUTSIDE_SUPPORT: dict[str, tuple[float, float]] = {
 _TINY = float(np.finfo(float).tiny)
 
 
-def _raw(value: Any) -> Any:
+def unboxed(value: Any) -> Any:
     """``value`` with any autograd box removed (a plain float or array)."""
     while isinstance(value, ArrayBox):
         value = value._value
@@ -393,7 +393,7 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     return wrapped
 
 
-def _log1mexp(d: Any) -> Any:
+def log1mexp(d: Any) -> Any:
     """``log(1 - exp(-d))`` for ``d >= 0``, exact at both ends: through
     ``expm1`` below ``log 2`` and ``log1p`` above it (Maechler, 2012). Each
     branch sees only arguments it is finite on, for autograd's sake; ``d =
@@ -726,9 +726,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         the 4-parameter Beta)."""
         lo, hi = (float(v) for v in self.support)
         if lo != lo:  # NaN
-            lo = float(_raw(params[self.support_param_index[0]]))
+            lo = float(unboxed(params[self.support_param_index[0]]))
         if hi != hi:
-            hi = float(_raw(params[self.support_param_index[1]]))
+            hi = float(unboxed(params[self.support_param_index[1]]))
         return lo, hi
 
     @property
@@ -1096,7 +1096,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         *dist_params, gamma, f0, p = params
         early = x < 0
         x = self._shifted_censored(x, gamma)
-        if _raw(f0) != 0 and np.any(early):
+        if unboxed(f0) != 0 and np.any(early):
             # (the mass at 0 is still ahead of a unit seen before 0)
             F = self.ff(x, *dist_params)
             mass = np.where(early, 0.0, 1.0)
@@ -1215,11 +1215,11 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         if not self.discrete:
             edge, top = self._support_edges(*dist_params)
             if np.isfinite(edge):
-                lo_evaluated = lo_finite & (xl - _raw(gamma) > edge)
+                lo_evaluated = lo_finite & (xl - unboxed(gamma) > edge)
                 # Inside the support, should no bound be left to stand in
                 stand_in = (
                     0.5 * (edge + top) if np.isfinite(top) else edge + 1.0
-                ) + float(_raw(gamma))
+                ) + float(unboxed(gamma))
 
         # ``xl`` and ``xr`` are data, never traced, so this substitution
         # is invisible to autograd -- it only changes what the CDF is
@@ -1300,8 +1300,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # better fit; a window that is 0 makes the likelihood infinite.
         if self.discrete:
             return np.log(window)
-        if _raw(f0) != 0 or _raw(p) != 1:
-            few = _raw(window) < np.maximum(FEW_DIGITS * _raw(upper), _TINY)
+        if unboxed(f0) != 0 or unboxed(p) != 1:
+            few = unboxed(window) < np.maximum(
+                FEW_DIGITS * unboxed(upper), _TINY
+            )
             if not np.any(few):
                 return np.log(window)
             # (one of these windows stands in for each of the others)
@@ -1322,14 +1324,14 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # ``log S(l) + log(1 - S(r) / S(l))``, exact however small S is.
         # Each form is evaluated only where it is used (a stand-in
         # elsewhere), so the other cannot put a NaN into the gradient.
-        upper_tail = lo_finite & (_raw(lower) > 0.5)
+        upper_tail = lo_finite & (unboxed(lower) > 0.5)
         # In the lower tail the difference keeps its digits, but the CDFs
         # themselves underflow: a window below the smallest normal float
         # has lost them, and at 0 its log is -inf (a truncation window
         # whose log is then -inf - -inf, NaN). There it is taken in log
         # space from ``log_ff``, ``log F(r) + log(1 - F(l) / F(r))``
         # (#594). Only such windows: elsewhere nothing changes.
-        lower_tail = hi_finite & ~upper_tail & (_raw(window) < _TINY)
+        lower_tail = hi_finite & ~upper_tail & (unboxed(window) < _TINY)
         if np.any(lower_tail):
             return self._log_windows(
                 xl_safe - gamma,
@@ -1353,7 +1355,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             ),
             -np.inf,
         )
-        tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
+        tail = log_sl + log1mexp(np.maximum(log_sl - log_sr, 0.0))
         body = np.log(np.where(upper_tail, 1.0, window))
         return np.where(upper_tail, tail, body)
 
@@ -1379,7 +1381,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # A stand-in for the rows outside the tail, taken off the traced
         # bounds: with an offset they carry ``gamma``, and ``float`` of
         # a traced value raised a TypeError mid-search (#622)
-        in_low = float(_raw(xr)[lower_tail][0])
+        in_low = float(unboxed(xr)[lower_tail][0])
         log_fr = log_ff(np.where(lower_tail, xr, in_low), *dist_params)
         with_l = lower_tail & lo_evaluated
         log_fl = np.where(
@@ -1387,16 +1389,16 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             log_ff(np.where(with_l, xl, in_low), *dist_params),
             -np.inf,
         )
-        low = lower_tail & np.isfinite(_raw(log_fr))
+        low = lower_tail & np.isfinite(unboxed(log_fr))
         d = np.where(low, log_fr - log_fl, 1.0)
         out = np.where(
             low,
-            np.where(low, log_fr, 0.0) + _log1mexp(np.maximum(d, 0.0)),
+            np.where(low, log_fr, 0.0) + log1mexp(np.maximum(d, 0.0)),
             np.log(np.where(upper_tail | low, 1.0, window)),
         )
         if not np.any(upper_tail):
             return out
-        in_tail = float(_raw(xl)[upper_tail][0])
+        in_tail = float(unboxed(xl)[upper_tail][0])
         log_sl = log_sf(np.where(upper_tail, xl, in_tail), *dist_params)
         log_sr = np.where(
             upper_tail & hi_finite,
@@ -1405,7 +1407,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             ),
             -np.inf,
         )
-        tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
+        tail = log_sl + log1mexp(np.maximum(log_sl - log_sr, 0.0))
         return np.where(upper_tail, tail, out)
 
     def _log_likelihood(
@@ -1449,9 +1451,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             lo = float(self.support[0])
             if np.isfinite(lo):
                 y = np.maximum(y, lo)
-        if _raw(p) == 1 and _raw(f0) == 0:
+        if unboxed(p) == 1 and unboxed(f0) == 0:
             return self.log_sf(y, *dist_params)
-        if _raw(p) == 1:
+        if unboxed(p) == 1:
             return np.where(
                 mass,
                 np.log1p(-f0) + self.log_sf(y, *dist_params),
@@ -1491,7 +1493,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             -np.inf,
         )
         d = hr * np.maximum(log_l - log_r, 0.0)
-        return hr * log_l + _log1mexp(d)
+        return hr * log_l + log1mexp(d)
 
     def _log_likelihood_hr(
         self, data: SurpyvalData, params: tuple, hr: float
@@ -1516,10 +1518,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                     * self._log_windows_hr(x - 1.0, x, dist_params, extra, hr)
                 )
             else:
-                at0 = (x == 0) if _raw(f0) != 0 else np.zeros(len(x), bool)
+                at0 = (x == 0) if unboxed(f0) != 0 else np.zeros(len(x), bool)
                 if np.any(at0):
                     alive = 1.0
-                    if _raw(gamma) < 0:
+                    if unboxed(gamma) < 0:
                         # (some have failed before the mass)
                         F = self.ff(np.array([0.0]) - gamma, *dist_params)[0]
                         alive = 1.0 - (p - f0) * F
@@ -1547,7 +1549,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         x, n = data.x_l, data.n_l
         if len(n):
             log_r = self._log_sf_mix(x, dist_params, extra, x >= 0)
-            ll = ll + np.sum(n * _log1mexp(-hr * log_r))
+            ll = ll + np.sum(n * log1mexp(-hr * log_r))
         if len(data.n_i):
             ll = ll + np.sum(
                 data.n_i
