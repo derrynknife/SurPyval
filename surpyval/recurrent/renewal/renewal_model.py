@@ -18,6 +18,7 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
+from surpyval.recurrent.renewal._aged import AGED_GAP, AgedHazard
 from surpyval.recurrent.renewal.event_counts import EventCountsMixin
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -318,6 +319,8 @@ def conditional_gaps(
     The old draw, ``qf(1 - u * sf(v)) - v``, lost all precision once
     ``sf(v)`` fell below about 1e-16 (an expected count of about 37), so
     the next age came back as ``v`` itself and the simulated MCF went flat.
+    ``H`` itself loses a gap that is short beside a large age, and there the
+    hazard rate is integrated over the gap instead (``_aged.AgedHazard``).
 
     ``H`` is inverted with the quantile function while that is accurate
     and by Newton's method on ``H`` beyond it. A mixture's quantile
@@ -341,7 +344,10 @@ def conditional_gaps(
     -------
     numpy.ndarray
         The time from each virtual age to the next failure: a scalar for a
-        scalar age and a scalar ``u``.
+        scalar age and a scalar ``u``. From an age past the largest number
+        (``inf``) it is 0 where the hazard rises with the age, and drawn at
+        the rate the hazard tends to where it does not. It is ``nan`` where
+        the hazard at an age cannot be calculated.
 
     Examples
     --------
@@ -380,22 +386,26 @@ def conditional_gaps_from_energy(
         # One draw of a mixture (what the simulations ask for): the same
         # steps on floats, without numpy's per-call cost on one value.
         gap = _mixture_gap_one(lifetime, _first(v), _first(energy))
-        if gap is not None:
+        if gap is not None and gap >= AGED_GAP * _first(v):
             return np.full(np.broadcast(v, energy).shape, gap)
     hazard, quantile, both = _lifetime_functions(lifetime)
     with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
         H_v = np.broadcast_to(hazard(v), v.shape)
         target = H_v + energy
+    aged_gap, aged = AgedHazard(lifetime, hazard, both).gaps(v, energy, H_v)
+    if aged.all():
+        return aged_gap
     # No survival past age v (the end of a bounded support): the item
     # fails at once.
-    at_once = np.isinf(H_v) & (H_v > 0)
-    # u == 0 (or an undefined H): an infinitely late event.
-    never = ~at_once & ~np.isfinite(target)
+    at_once = ~aged & np.isinf(H_v) & (H_v > 0)
+    # u == 0: an infinitely late event (and none is known where H is not).
+    never = ~aged & ~at_once & ~np.isfinite(target)
     mixture = both is not None and _is_mixture(lifetime)
-    easy = ~at_once & ~never & (target <= _QF_HAZARD_LIMIT)
+    rest = ~aged & ~at_once & ~never
+    easy = rest & (target <= _QF_HAZARD_LIMIT)
     if mixture:
         easy[...] = False
-    hard = ~at_once & ~never & ~easy
+    hard = rest & ~easy
     x = np.array(v, dtype=float)
     if easy.any():
         x[easy] = quantile(-np.expm1(-target[easy]))
@@ -413,9 +423,11 @@ def conditional_gaps_from_energy(
             H_v=H_v[hard],
             start=start,
         )
-    gap = np.maximum(x - v, 0.0)
+    with np.errstate(invalid="ignore"):
+        gap = np.maximum(x - v, 0.0)
     gap[at_once] = 0.0
-    gap[never] = np.inf
+    gap[never] = np.where(np.isnan(H_v[never]), np.nan, np.inf)
+    gap[aged] = aged_gap[aged]
     return gap
 
 
@@ -692,6 +704,13 @@ def _lifetime_functions(
     return model_hazard, model_quantile, None
 
 
+def hazard_gained(lifetime: Any, v: Any, x: Any) -> np.ndarray:
+    """``H(v + x) - H(v)`` for ``lifetime``: the hazard used up over the
+    time ``x`` from the virtual age ``v``, for ages of any size."""
+    hazard, _, both = _lifetime_functions(lifetime)
+    return AgedHazard(lifetime, hazard, both).gained(v, x)
+
+
 def _log_density(source: Any, x: np.ndarray, *params: float) -> np.ndarray:
     """``log f(x)``: ``source.log_df`` where it has one (finite where the
     density underflows), else the log of ``source.df``."""
@@ -816,11 +835,12 @@ def _invert_cumulative_hazard(
         inside = np.isfinite(step) & (step > lo_a) & (step < hi_a)
         # Outside the bracket: bisect it, or reach further out while
         # nothing above the root has been found.
-        fallback = np.where(
-            np.isfinite(hi_a),
-            lo_a + 0.5 * (hi_a - lo_a),
-            v[a] + 2.0 * np.maximum(lo_a - v[a], first[a]),
-        )
+        with np.errstate(over="ignore"):
+            fallback = np.where(
+                np.isfinite(hi_a),
+                lo_a + 0.5 * (hi_a - lo_a),
+                v[a] + 2.0 * np.maximum(lo_a - v[a], first[a]),
+            )
         tiny = np.isfinite(step) & (size <= _NEWTON_RTOL)
         settled = (
             inside & (size <= _NEWTON_ASYMPTOTIC) & (predicted <= _MACHINE_EPS)
@@ -941,7 +961,8 @@ def _bracket_and_solve(
     everything = np.arange(n)
     lo = np.array(v, dtype=float)
     step = np.maximum(np.abs(lo), 1.0)
-    hi = lo + step
+    with np.errstate(over="ignore"):
+        hi = lo + step
     growing = everything
     for _ in range(2000):
         if not growing.size:
@@ -2096,10 +2117,8 @@ class RenewalModel(
                     )
                     grown = np.where(past, floored, grown)
                 return grown
-            hazard, _, _ = _lifetime_functions(self.model)
-            age = states.age[:, None]
             scaled = x / states.scale[:, None]
-            return hazard(age + scaled) - hazard(age + 0.0 * scaled)
+            return hazard_gained(self.model, states.age[:, None], scaled)
 
     @staticmethod
     def _ahead(x: ArrayLike) -> np.ndarray:
@@ -2426,8 +2445,9 @@ class RenewalModel(
         to give."""
         from surpyval.recurrent.simulation import (
             MAX_EVENTS_WARNING,
-            STALLED_WARNING,
+            UNKNOWN_NEXT,
             simulate_sequences,
+            warn_ended_early,
         )
         from surpyval.utils.rng import as_generator
 
@@ -2443,6 +2463,12 @@ class RenewalModel(
         )
         from surpyval.utils.warnings import caller_stacklevel
 
+        if np.isfinite(run.lost_from):
+            raise ValueError(
+                "Some simulated futures cannot be followed past "
+                f"{run.lost_from:.4g} ahead: {UNKNOWN_NEXT}. Ask for a "
+                "shorter time ahead."
+            )
         failed = run.c == 0
         sequence = run.i[failed]
         if ends:
@@ -2452,8 +2478,7 @@ class RenewalModel(
             np.maximum.at(last, run.i, run.x)
             stop = np.where(closed, np.inf, last)
             return rows[sequence], sequence % items, run.x[failed], stop
-        if run.stalled:
-            warnings.warn(STALLED_WARNING, stacklevel=caller_stacklevel())
+        warn_ended_early(run, caller_stacklevel())
         if run.hit_max_events:
             warnings.warn(
                 MAX_EVENTS_WARNING.format(max_events),
