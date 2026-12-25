@@ -423,6 +423,58 @@ def truncation_log_mass(
     return log_mass
 
 
+def tail_is_known(
+    model: Any, data: SurpyvalData, within: float, *params: float
+) -> bool:
+    """Whether the log probability of every row of ``data`` that is one of
+    an age range (interval- and left-censored rows, and truncation
+    windows) is known at ``params`` to within ``within``. It is not far
+    down the lower tail of a regression whose ``log_ff`` is the log of
+    ``ff``: below 2.2e-308 that has few digits, and where it is 0 the row
+    stands at a floor, whose slope is 0 and which is no likelihood
+    (:func:`log_window`). What is read from the likelihood's slopes there
+    proves nothing.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.regression._likelihood import tail_is_known
+    >>> x = [[1.0, 2.0], 990.0, 1000.0, 1010.0, 1020.0]
+    >>> Z = np.array([[0.0], [1.0], [0.0], [1.0], [0.0]])
+    >>> fit = sp.WeibullPH.fit(x, Z, c=[2, 0, 0, 0, 0])
+    >>> tail_is_known(fit.model, fit.data, 1e-6, *fit.params)
+    True
+
+    With a shape of 200 the first unit had a chance of 1e-540:
+
+    >>> tail_is_known(fit.model, fit.data, 1e-6, 1000.0, 200.0, 0.0)
+    False
+    """
+    for low, high, Z in (
+        (data.x_il, data.x_ir, data.Z_i),
+        (onp.full(data.x_l.shape, -onp.inf), data.x_l, data.Z_l),
+        (data.x_tl, data.x_tr, data.Z_t),
+    ):
+        both = onp.isfinite(low) & onp.isfinite(high)
+        if both.any():
+            off = model_log_window_error(
+                model, low[both], high[both], Z[both], *params
+            )
+            if not onp.all(off <= within):
+                return False
+        ends = ~onp.isfinite(low) & onp.isfinite(high)
+        if ends.any():
+            p = onp.asarray(model.ff(high[ends], Z[ends], *params))
+            log_p = onp.asarray(model.log_ff(high[ends], Z[ends], *params))
+            # (a log below any float's was not taken of ``ff``)
+            by_log = onp.isfinite(log_p) & (log_p < _LOG_LEAST)
+            steps = onp.finfo(float).smallest_subnormal
+            if not onp.all((p >= _TINY) | by_log | (steps <= within * p)):
+                return False
+    return True
+
+
 def regression_neg_ll(
     model: Any, data: SurpyvalData, *params: Boxable
 ) -> Boxable:

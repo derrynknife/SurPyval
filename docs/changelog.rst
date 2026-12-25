@@ -53,9 +53,10 @@ v0.36 (unreleased)
   fit could stop up to 0.17 of log-likelihood short (7 on one stalled fit),
   depending on the processor. It now warns "No finite maximum", names the
   distribution to fit, and stands next to that limit. Estimates of such fits
-  can change, and a likelihood-ratio bound on a function can take longer. Such
-  a fit is no longer refused every bound because an end was "on" an
-  observation.
+  can change, and a likelihood-ratio bound on a function can take longer, as can
+  a fit to truncated or interval-censored data (three times as long on hard
+  samples). Such a fit is no longer refused every bound because an end was "on"
+  an observation.
 - ``RankAFT`` refuses data with no single best coefficient and names the
   covariates, where it stopped with "Singular matrix". Where the data give a
   coefficient and no standard error, it returns the coefficient with ``nan``
@@ -207,6 +208,10 @@ v0.36 (unreleased)
 
 **Fixed.**
 
+- A regression started far from the best parameters (``init=``) could stop where an
+  interval- or left-censored row has a probability too small for floating point,
+  hundreds of log-likelihood below the maximum, and say ``"verified"``. It now says
+  ``"unverified"``, and the warning says why and what to do.
 - Likelihood-ratio bounds of a ``Beta4`` on truncated data could be taken from fits
   with an end of the support next to an observation, where the likelihood has no
   limit: on 120 lives seen below 0.8 a 95% interval on a survival was 0.401 to
