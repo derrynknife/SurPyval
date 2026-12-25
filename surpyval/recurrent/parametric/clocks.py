@@ -55,6 +55,7 @@ from .software_growth import (
     _power_law_limit,
     fit_against_limits,
     limit_centroids,
+    refuse_late,
 )
 
 #: How much more likely a curve must be, in log-likelihood, for a fit to
@@ -488,18 +489,19 @@ class EffortClock(_ClockFitter):
         # The base model's own rules, on the effort clock
         super()._check_identified(data, how)
         if isinstance(self.base, GrowthNHPPFitter) and how == "MLE":
-            means = self._mean_times(data)
-            if (
-                self._mean_time_decides
-                and means is not None
-                and not means[0] < means[1]
-            ):
-                raise NoFiniteMaximumError(self._no_growth(*means))
+            refuse_late(self, data)
 
     def _likelihood_edge(self, s: dict) -> str | None:
         if not isinstance(self.base, NHPPFitter):
             return None
         return self.base._likelihood_edge(s)
+
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        if not isinstance(self.base, NHPPFitter):
+            return []
+        speeds = float(onp.sum(onp.log(self.effort.rate(s["x_o"]))))
+        limits = self.base._limits_to_beat(self._on_clock(s))
+        return [limit + speeds for limit in limits]
 
     def _curve_times(self, q: onp.ndarray) -> onp.ndarray:
         return onp.asarray(self.effort.cumulative(q), dtype=float)

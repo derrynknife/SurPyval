@@ -1131,7 +1131,15 @@ with the reason and what to do instead. With exact event times
 Counts over intervals say less. The models above but ``HPP`` are refused where
 every event was counted in the first interval watched, or every one in the
 last, and where there is one interval only, which any shape fits equally.
-Other counts are left to the fit.
+``GoelOkumoto``, ``YamadaDelayedS`` and ``RayleighDefects`` are refused on the
+events' average time where all the items were watched over the same time, and
+with watches of different lengths only where no curve is more likely than the
+constant (or rising) rate. Other counts are fitted, and the fit compared with
+what the model tends to as its parameters run off. Where it is no more likely
+than that, it warns "No finite maximum" and says so in ``model.maximum``: its
+parameters are only where the search stopped. ``InflectionS`` is compared so
+with exact times too: with ``b`` next to 0 and ``psi`` next to -1 it tends to
+the curve ``c x / (k + x)``, which can be more likely than any of its own.
 
 ``how="MSE"`` has rules of its own, because it fits a curve to the MCF and
 does not look at the likelihood. None of these models has a closest curve

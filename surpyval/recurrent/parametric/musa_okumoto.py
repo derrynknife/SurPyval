@@ -65,6 +65,10 @@ class MusaOkumoto(GrowthNHPPFitter):
     _mean_time_decides = False
     _reciprocal_limit = True
 
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        # (With no watch from time 0 the rate c / t is a limiting process)
+        return [] if 0 in self._limits(s) else super()._limits_to_beat(s)
+
     def __init__(self) -> None:
         self.name = "Musa-Okumoto"
         self.parameter_names = ["lambda0", "theta"]

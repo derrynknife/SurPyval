@@ -35,9 +35,23 @@ grows with either end of it. So where no stretch watched starts or ends after
 an event's interval does, the slope is never below 0, and where none starts
 or ends before, never above it: there is no maximum. If all are one and the
 same stretch it is 0, and every ``b`` fits equally. The same holds for a
-growth model's shape, along which its intensity moves to earlier times. Other
-counts, and right-truncated data, whose likelihood has one more term, are not
-judged here.
+growth model's shape, along which its intensity moves to earlier times.
+
+The slope's own slope is, summed over the events, the variance of ``v`` in the
+event's interval less that over all the time watched. These intensities are
+log-concave in ``v``, so a part of a stretch has less variance than the whole.
+Where all was watched over one and the same stretch (:func:`one_watch`), the
+log-likelihood is therefore concave in the shape, and what the slope at an end
+says of exact times it says of counts. With watches of their own the systems
+can give it more than one peak.
+
+So a fit to counts can be a peak, or on its way to an end, where the
+log-likelihood is level: there the intensity has gathered in the first or the
+last gap between the times in the data (:func:`gathered`), or is ``c / t``. A
+fit has to be more likely than both ends (:func:`limits_of_counts`) for its
+maximum to be verified.
+
+Right-truncated data, whose likelihood has one more term, are not judged here.
 
 **By least squares** the curve is fitted to the mean cumulative function
 (MCF) at each time in the data. As its parameters run off, a curve becomes
@@ -58,6 +72,7 @@ from decimal import Decimal, localcontext
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import gammaln
 
 #: The digits the slope at the rate ``c / t`` is worked out to where
 #: rounding hides its sign, and what is a tie then: the rounding of the
@@ -67,6 +82,12 @@ import numpy.typing as npt
 #: Crow-AMSAA's ``alpha`` is 0 or infinite in a double.)
 _DIGITS = 60
 _TIE = Decimal("1e-15")
+
+#: A fit must beat its model's limits by more than this much log-likelihood
+#: to be told from them: a search that ran to the edge of the parameters ends
+#: within the searches' tolerance (about 1e-8) of the limit's likelihood, on
+#: either side of it.
+LIMIT_MARGIN = 1e-6
 
 
 # Set while a bootstrap's refits, or a fit that another model's search
@@ -169,11 +190,7 @@ def order_of_counts(s: dict) -> str | None:
     low = np.concatenate([s["x_left_prev"], s["x_i_l"]]).astype(float)
     high = np.concatenate([s["x_left"], s["x_i_r"]]).astype(float)
     exact = np.asarray(s["x_o"], dtype=float)
-    # The time watched, without the ends at which one row's stretch goes on
-    # as the next one's
-    starts = Counter(np.r_[low, s["x_o_prev"], s["x_right_prev"]].tolist())
-    ends = Counter(np.r_[high, s["x_o"], s["x_right"]].tolist())
-    begun, done = starts - ends, ends - starts
+    begun, done = _watches(s)
     if not begun:
         return None
     low, high = np.r_[low[n > 0], exact], np.r_[high[n > 0], exact]
@@ -182,6 +199,121 @@ def order_of_counts(s: dict) -> str | None:
     if last and first:
         return "same"
     return "last" if last else "first" if first else None
+
+
+def _watches(s: dict) -> tuple[Counter, Counter]:
+    """The starts and the ends of the time watched in the data split ``s``,
+    without those at which one row's stretch goes on as the next one's."""
+    low = [s[k] for k in ("x_o_prev", "x_right_prev", "x_left_prev", "x_i_l")]
+    high = [s[k] for k in ("x_o", "x_right", "x_left", "x_i_r")]
+    starts = Counter(np.concatenate(low).astype(float).tolist())
+    ends = Counter(np.concatenate(high).astype(float).tolist())
+    return starts - ends, ends - starts
+
+
+def one_watch(s: dict) -> bool:
+    """Whether all the time watched in the data split ``s`` is one stretch,
+    of one system or of each: with the scale at its best the log-likelihood
+    is then concave in the shape, for counts too (see this module's
+    docstring).
+
+    Examples
+    --------
+    >>> from surpyval.recurrent.parametric._no_best_fit import one_watch
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> def split(x):
+    ...     data = handle_xicn(
+    ...         x, i=[1, 1, 2], c=[2] * 3, n=[1, 0, 2], as_recurrent_data=True
+    ...     )
+    ...     return data.split_for_nhpp_likelihood()
+    >>> one_watch(split([[0, 3], [3, 8], [0, 8]]))
+    True
+    >>> one_watch(split([[0, 3], [3, 8], [0, 5]]))
+    False
+    """
+    return all(len(ends) == 1 for ends in _watches(s))
+
+
+def counted_rows(s: dict) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """The start and end of every row's stretch in the data split ``s``, and
+    the events counted in it (0 where they have a time, or there are none)."""
+    low = [s[k] for k in ("x_left_prev", "x_i_l", "x_o_prev", "x_right_prev")]
+    high = [s[k] for k in ("x_left", "x_i_r", "x_o", "x_right")]
+    n = np.concatenate([s["n_left"], s["n_i"]]).astype(float)
+    start = np.concatenate(low).astype(float)
+    end = np.concatenate(high).astype(float)
+    return start, end, np.append(n, np.zeros(start.size - n.size))
+
+
+def gathered(s: dict) -> npt.NDArray:
+    """The log-likelihoods that the data split ``s`` tends to as all of an
+    intensity gathers at one place, its scale at the best: in each gap
+    between the times in the data, in order, or where there are events with
+    a time, at each of the times.
+
+    In a gap, each stretch watched that spans it is expected to have the same
+    number of events, and any other none: ``-inf`` where an event was counted
+    in one of those. At the time of an event the rate has no limit: ``inf``
+    where that explains them all.
+
+    Examples
+    --------
+    Three events between 2 and 10, beside a system watched from 4 to 6 with
+    none. The one event expected in each of the two is worse than the three
+    in the first alone, before the other was watched or after:
+
+    >>> from surpyval.recurrent.parametric._no_best_fit import gathered
+    >>> from surpyval.utils.recurrent_utils import handle_xicn
+    >>> data = handle_xicn(
+    ...     [[2, 10], [4, 6]], i=[1, 2], c=[2, 2], n=[3, 0], tl=[2, 4],
+    ...     as_recurrent_data=True,
+    ... )
+    >>> gathered(data.split_for_nhpp_likelihood()).round(4).tolist()
+    [-1.4959, -3.5754, -1.4959]
+    """
+    start, end, n = counted_rows(s)
+    exact = np.asarray(s["x_o"], dtype=float)
+    cuts = np.unique(np.concatenate([start, end]))
+    if exact.size:
+        holds = np.all(exact[:, None] == cuts, axis=0)
+        for a, b in zip(start[n > 0], end[n > 0]):
+            holds &= (a <= cuts) & (cuts <= b)
+        return np.where(holds, np.inf, -np.inf)
+    spans = (start[:, None] <= cuts[:-1]) & (end[:, None] >= cuts[1:])
+    total = float(n.sum())
+    share = total / np.maximum(spans.sum(axis=0), 1)
+    value = total * np.log(share) - total - float(np.sum(gammaln(n + 1)))
+    return np.where(np.all(spans[n > 0], axis=0), value, -np.inf)
+
+
+def limits_of_counts(s: dict, line: str | None) -> list[float]:
+    """The log-likelihoods at the two ends of the shape, the scale at its
+    best, of an intensity whose log is a straight line in ``line``, ``"time"``
+    or ``"log time"``, for a data split ``s`` with counts over intervals. None
+    with exact times alone, which :func:`power_law_edge` and
+    :func:`log_linear_edge` settle, nor with right truncation."""
+    if line is None or not has_counts(s):
+        return []
+    ends = gathered(s)
+    first, last = float(ends[0]), float(ends[-1])
+    start, end, n = counted_rows(s)
+    if line == "log time" and np.all(start > 0):
+        # The rate c / t, constant in the log of time
+        exact = np.asarray(s["x_o"], dtype=float)
+        span, total = np.log(end / start), float(n.sum()) + exact.size
+        seen = n > 0
+        first = total * np.log(total / span.sum()) - total
+        first += float(np.sum(n[seen] * np.log(span[seen])))
+        first -= float(np.sum(gammaln(n + 1)) + np.sum(np.log(exact)))
+    return [first, last]
+
+
+def has_counts(s: dict) -> bool:
+    """Whether the data split ``s`` has events counted over intervals, and no
+    right truncation."""
+    if np.size(s["sel_to"]) or np.size(s["gap_to"]):
+        return False
+    return bool(np.any(counted_rows(s)[2] > 0))
 
 
 def power_law_edge(s: dict) -> str | None:

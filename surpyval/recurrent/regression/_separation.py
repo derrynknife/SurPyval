@@ -30,7 +30,11 @@ time 0 the likelihood is 0 there. If nothing was, it is that of the rate ``c
 exp(gamma'Z) / t``, and without a direction there is a maximum exactly where
 the likelihood rises from the best such rate (:func:`_rises_from_reciprocal`).
 
-Counts over intervals and right-truncated data are not judged.
+**Counts over intervals.** The log of the number expected in an interval
+moves by as much as ``da + dgamma'Z`` along a direction with ``db = 0``, as
+the log of the rate does at an event of known time, so those directions prove
+the same. The others do not, and are not looked for. Right-truncated data are
+not judged.
 """
 
 from __future__ import annotations
@@ -60,18 +64,20 @@ class Watched(NamedTuple):
     Z: npt.NDArray
     events: npt.NDArray
     Z_events: npt.NDArray
+    #: Whether the time of every event is known (one of a count has that
+    #: of the end of its interval in ``events``).
+    exact: bool = True
 
 
 def watched_of(data: Any) -> Watched | None:
     """The :class:`Watched` of the recurrent ``data`` with covariates;
-    ``None`` where an event is known only as one of a count, or an item is
-    in the data because it failed (right truncation)."""
+    ``None`` where an item is in the data because it failed (right
+    truncation)."""
     s = data.split_for_nhpp_likelihood()
     if np.size(s["sel_to"]) or np.size(s["gap_to"]):
         return None
-    if np.any(s["n_left"] > 0) or np.any(s["n_i"] > 0):
-        return None
     Z = np.asarray(data.Z, dtype=float)
+    left, inside = np.asarray(s["n_left"]) > 0, np.asarray(s["n_i"]) > 0
     parts = [
         (s["x_o_prev"], s["x_o"], s["mask_o"]),
         (s["x_right_prev"], s["x_right"], s["mask_right"]),
@@ -82,23 +88,34 @@ def watched_of(data: Any) -> Watched | None:
         np.concatenate([p[0] for p in parts]),
         np.concatenate([p[1] for p in parts]),
         np.vstack([Z[p[2]] for p in parts]),
-        np.asarray(s["x_o"]),
-        Z[s["mask_o"]],
+        np.concatenate([s["x_o"], s["x_left"][left], s["x_i_r"][inside]]),
+        np.vstack(
+            [Z[s["mask_o"]], Z[s["mask_left"]][left], Z[s["mask_i"]][inside]]
+        ),
+        not (left.any() or inside.any()),
     )
 
 
-def watched_of_rows(rows: dict) -> Watched | None:
+def watched_of_rows(rows: dict) -> Watched:
     """:func:`watched_of` the start-stop rows of a ``fit_tvc``
     (``handle_recurrent_tvc``)."""
     c = np.asarray(rows["c"])
-    if np.any((c == 2) & (np.asarray(rows["n"]) > 0)):
-        return None
+    counted = (c == 2) & (np.asarray(rows["n"]) > 0)
     Z = np.asarray(rows["Z"], dtype=float)
-    failed = c == 0
-    return _watched(rows["xl"], rows["xr"], Z, rows["xr"][failed], Z[failed])
+    failed = (c == 0) | counted
+    return _watched(
+        rows["xl"],
+        rows["xr"],
+        Z,
+        rows["xr"][failed],
+        Z[failed],
+        not counted.any(),
+    )
 
 
-def _watched(start: Any, end: Any, Z: Any, events: Any, at: Any) -> Watched:
+def _watched(
+    start: Any, end: Any, Z: Any, events: Any, at: Any, exact: bool
+) -> Watched:
     start = np.asarray(start, dtype=float)
     end = np.asarray(end, dtype=float)
     some = end > start
@@ -108,6 +125,7 @@ def _watched(start: Any, end: Any, Z: Any, events: Any, at: Any) -> Watched:
         Z[some],
         np.asarray(events, dtype=float),
         np.asarray(at, dtype=float),
+        exact,
     )
 
 
@@ -118,7 +136,7 @@ def _running_off(
     move with it: ``"covariates"`` (they alone), or with the baseline's shape,
     or that alone, ``"end"`` (a power law's, which only rises) or ``"shape"``
     (either way); ``None`` where no direction is proven."""
-    start, end, Z, events, Z_events = watched
+    start, end, Z, events, Z_events, exact = watched
 
     def moved(
         ages: npt.NDArray, columns: npt.NDArray, spread: bool = False
@@ -135,6 +153,8 @@ def _running_off(
     found = moved(np.ones(len(columns)), columns)
     if found is not None:
         return "covariates", found
+    if not exact:
+        return None
     if line == "log time":
         found = moved(np.concatenate([events, end]), columns, spread=True)
         return None if found is None else ("end", found)
@@ -157,7 +177,7 @@ def _rises_from_reciprocal(watched: Watched) -> bool:
     them watched from time 0. That rate is constant in the log of time, so
     it is a Poisson regression of the events on the logs' spans; ``True``
     too where that is not solved well enough to tell."""
-    start, end, Z, events, Z_events = watched
+    start, end, Z, events, Z_events, _ = watched
     last = end.max()
     w, y = np.log(start / last), np.log(end / last)
     v = np.log(events / last)
@@ -221,7 +241,8 @@ def no_maximum(
     found = _running_off(watched, constant, line)
     shape = getattr(dist, "_shape_parameter", "")
     if found is None:
-        if line != "log time" or not np.all(watched.start > 0):
+        late = watched.exact and np.all(watched.start > 0)
+        if line != "log time" or not late:
             return None
         if _rises_from_reciprocal(watched):
             return None

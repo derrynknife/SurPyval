@@ -14,9 +14,11 @@ from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
 from surpyval.recurrent.parametric._best_shape import closest_shape
 from surpyval.recurrent.parametric._no_best_fit import (
+    LIMIT_MARGIN,
     least_squares_edge,
     least_squares_message,
     likelihood_message,
+    limits_of_counts,
     run_offs_are_kept,
     run_offs_kept,
 )
@@ -31,7 +33,11 @@ from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError, warn_unverified
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
@@ -203,6 +209,36 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         split ``s`` (``_no_best_fit``); ``None``, the default, where it
         does not or is not known to."""
         return None
+
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        """The log-likelihoods that the data split ``s`` tends to as the
+        parameters run off, where nothing before the search says that there
+        is a maximum: for counts over intervals (``_no_best_fit``)."""
+        return limits_of_counts(s, self._log_intensity_line)
+
+    def _beats_its_limits(
+        self, data: EventHistoryData, log_likelihood: float
+    ) -> bool:
+        """Whether a fit is more likely than any limit of the model on
+        ``data`` (:meth:`_limits_to_beat`), and warn where it is not: no
+        maximum was found."""
+        limits = self._limits_to_beat(data.split_for_nhpp_likelihood())
+        limit = max(limits, default=-np.inf)
+        if log_likelihood > limit + LIMIT_MARGIN:
+            return True
+        warn_no_maximum(
+            f"the {self.name} likelihood is no higher anywhere the search "
+            f"went (log-likelihood {log_likelihood:.7g}) than in the limit "
+            f"as {self._shape_parameter} runs off ({limit:.7g}), which no "
+            f"{self.name} model reaches",
+            f"The reported {' and '.join(self.parameter_names)} are only "
+            "where the search stopped, and their standard errors and bounds "
+            "mean nothing",
+            "fit another model and compare them with aic(), or say with "
+            "fit_bayes what the parameters can be (priors=); events counted "
+            "over intervals say more in shorter ones",
+        )
+        return False
 
     #: What to add to a refusal by times on the model's own clock.
     _clock_note: str = ""
@@ -416,6 +452,8 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                 )
             maximum = "verified" if verified else "unverified"
             if self._ran_off(data):
+                maximum = "no finite maximum"
+            elif not self._beats_its_limits(data, -float(res.fun)):
                 maximum = "no finite maximum"
             elif not verified:
                 warn_unverified(what)

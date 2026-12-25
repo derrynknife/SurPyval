@@ -239,6 +239,52 @@ def test_unequal_watches():
             fit(CrowAMSAA, (events, *other))
 
 
+@pytest.mark.parametrize("fitter", GROWTH, ids=lambda f: f.name)
+def test_a_late_mean_time_does_not_refuse_systems_watched_apart(fitter):
+    # Two events in one system watched to 10, and one in another watched
+    # from 1 to 8. Their mean time is later than the model's limit puts it,
+    # but a curve that levels off has just 2 and 1 expected: none is more
+    # likely, and the limits have a log-likelihood 0.018 lower or more
+    model = fit(fitter, ([(0, 10), [2]], [(1, 8), [1]]))
+    assert model.maximum == "verified"
+    expected = [model.cif(10), model.cif(8) - model.cif(1)]
+    assert np.ravel(expected) == pytest.approx([2, 1], rel=1e-3)
+    best = np.log(2) - 3
+    assert -model.neg_ll() == pytest.approx(best)
+    # (a constant rate, and one rising in proportion to time)
+    for share in (7 / 17, 63 / 163):
+        limit = np.log(share) + 2 * np.log(1 - share)
+        limit += 3 * np.log(3) - np.log(2) - 3
+        assert best > limit + 0.018
+
+
+@pytest.mark.parametrize("fitter", [GoelOkumoto, YamadaDelayedS])
+def test_a_late_mean_time_refuses_systems_watched_together(fitter):
+    # The slope of the profile only falls, as the shape grows, where all
+    # were watched over the same time: from below 0 it cannot come back
+    systems = ([(0, 5, 10), [0, 3]], [(0, 2, 10), [0, 2]])
+    values = profile(fitter, rows_of(systems), np.linspace(0.01, 3.0, 400))
+    assert np.all(np.diff(values) < 0) and np.all(np.diff(values, 2) < 0)
+    with pytest.raises(NoFiniteMaximumError, match="is not earlier than"):
+        fit(fitter, systems)
+
+
+def test_a_search_that_ends_where_the_likelihood_has_no_value():
+    # The first search ends where nothing is expected in an interval, and
+    # nothing was seen: 0 log 0. The data were refused for it
+    model = RayleighDefects.fit(
+        [[0.5, 0.5], [0.5, 5], [7, 7], [7, 10], [2, 10], [2, 5], [5, 10]],
+        i=[0, 0, 0, 0, 1, 2, 2],
+        c=[0, 2, 0, 2, 2, 2, 2],
+        n=[1, 0, 1, 0, 2, 0, 0],
+        tl=[0, 0, 0, 0, 2, 2, 2],
+    )
+    assert model.maximum == "verified"
+    # (4 expected in all, as many as were seen)
+    seen = 2 * (model.cif(10) - model.cif(2)) + model.cif(10)
+    assert float(np.ravel(seen)[0]) == pytest.approx(4, rel=1e-4)
+
+
 def test_nothing_is_said_of_truncated_counts():
     data = handle_xicn(
         [[0, 1], [1, 2]], c=[2, 2], n=[3, 0], tr=5, as_recurrent_data=True
