@@ -2450,10 +2450,9 @@ def _fit(
         (u, value, cov_u, maximum), kept_warnings = _towards_no_shape(
             fit_model, arrays, (u, value, cov_u, maximum), kept_warnings
         )
-        if maximum == "unverified" and cause_names is not None:
-            with collecting_warnings() as shape_warnings:
-                warn_small_shapes(fit_model.layout, u, cause_names)
-            kept_warnings += list(shape_warnings)
+        with collecting_warnings() as shape_warnings:
+            warn_small_shapes(fit_model.layout, u, maximum, cause_names)
+        kept_warnings += list(shape_warnings)
         if maximum in PASSED_CHECKS:
             # an edge of the spreads that is not held is not certified
             with collecting_warnings() as edge_warnings:

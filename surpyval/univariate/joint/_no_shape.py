@@ -117,11 +117,13 @@ def limit_of(values: list) -> float | None:
     return float(2.0 * values[-1] - values[-2])
 
 
-def warn_small_shapes(layout: Layout, u: npt.NDArray, causes: list) -> None:
-    """Warn of the causes of an accelerated model whose shape is next to 0
-    where a search that did not reach a maximum ended, ``u``: the limit is
+def warn_small_shapes(
+    layout: Layout, u: npt.NDArray, maximum: str, causes: list | None
+) -> None:
+    """Warn of the ``causes`` of an accelerated model whose shape is next to
+    0 where a search that did not reach a maximum ended, ``u``: the limit is
     worked out for a model of one cause only (:meth:`Straight.of`)."""
-    if layout.survival != "AFT":
+    if maximum != "unverified" or causes is None or layout.survival != "AFT":
         return
     shapes = np.asarray(layout.unpack(np.asarray(u))["beta"], dtype=float)
     small = [
