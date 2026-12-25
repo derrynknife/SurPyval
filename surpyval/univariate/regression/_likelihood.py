@@ -34,9 +34,15 @@ from surpyval.utils.surpyval_data import SurpyvalData
 # ``log`` stays finite for impossible (zero-width) intervals.
 _TINY = np.finfo(float).tiny
 
-#: A distribution function of a window's ends: called with the times of
-#: some of the windows and which windows they are of.
+#: The log of the smallest number there is, 4.9e-324: a log below it was not
+#: taken of a double.
+_LOG_LEAST = -744.45
+
+#: A distribution's function at the rows of some of the windows: called
+#: with times and which windows they are of.
 AtRows = Callable[[npt.NDArray, npt.NDArray], Any]
+#: Such a function by its name (``"ff"``, ``"log_sf"``, ...).
+Functions = Callable[[str], AtRows]
 
 
 def _put(values: Any, rows: npt.NDArray, others: Boxable) -> Boxable:
@@ -45,13 +51,25 @@ def _put(values: Any, rows: npt.NDArray, others: Boxable) -> Boxable:
     return np.where(rows, values[at], others)
 
 
+def _window_forms(
+    lower: npt.NDArray, upper: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    """Which windows, by the ``F`` of their two ends, :func:`log_window`
+    does not take from the difference: those above the median, those too
+    far down the lower tail for ``F``, and the narrow ones."""
+    window = upper - lower
+    # (each written so that a nan is not one of these, and stays a nan)
+    tail = lower > 0.5
+    narrow = ~tail & (window < FEW_DIGITS * upper)
+    narrow &= upper > _TINY / FEW_DIGITS
+    small = ~(tail | narrow) & (window < _TINY)
+    return tail, small, narrow
+
+
 def log_window(
     low: npt.NDArray,
     high: npt.NDArray,
-    ff: AtRows,
-    log_sf: AtRows,
-    log_ff: AtRows,
-    hf: AtRows,
+    functions: Functions,
     start: float = -np.inf,
 ) -> Boxable:
     """The log probability of each window ``(low, high]``, both ends
@@ -70,19 +88,22 @@ def log_window(
     708, however unlikely the parameters made it, and the fit no longer
     saw it (an ExponentialPH rate 22% too high, called "verified").
 
-    A window so narrow that its two ends still share half of their digits
-    or more has ``S(high) / S(low)`` from the hazard at its middle times
-    its width. One whose probability no form has (``log F`` is -inf too)
-    stays at the floor.
+    A window that holds so few of the units that its two ends still share
+    half of their digits or more, or all of them, has ``S(high) / S(low)``
+    from the hazard in its middle times its width, and ``F(low) /
+    F(high)`` from the reversed hazard (:func:`_across`). One whose
+    probability no form has (``log F`` is -inf too) stays at the floor.
 
     A window that opens at or below ``start``, the start of the
     distribution's support, is ``F(high)``: ``F(low)`` is 0 there, and is
     not evaluated, as its slope can be a nan (``0 * log 0`` in a
     Weibull's), which left the search without a gradient.
 
-    Each function is called as ``f(x, rows)`` with the times of the windows
-    ``rows`` (positions), so that a form is evaluated only where it is
-    used: autograd then meets no infinity from the others."""
+    ``functions`` gives the distribution's by name. Each is called as
+    ``f(x, rows)`` with the times of the windows ``rows`` (positions), so
+    that a form is evaluated only where it is used: autograd then meets no
+    infinity from the others."""
+    ff = functions("ff")
     every = onp.arange(low.shape[0])
     opens = low > start
     window = upper = ff(high, every)
@@ -94,10 +115,7 @@ def log_window(
         rows = onp.flatnonzero(opens)
         lower = _put(ff(low[rows], rows), opens, lower)
         window = upper - lower
-    # (each written so that a nan is not one of these, and stays a nan)
-    tail = unboxed(lower) > 0.5
-    small = ~tail & (unboxed(window) < _TINY)
-    narrow = ~(tail | small) & (unboxed(window) < FEW_DIGITS * unboxed(upper))
+    tail, small, narrow = _window_forms(unboxed(lower), unboxed(upper))
     others = tail | small | narrow
     out = np.log(np.where(others, _TINY, window))
     if tail.any() or narrow.any():
@@ -105,7 +123,7 @@ def log_window(
         rows = onp.flatnonzero(both)
         out = _put(
             _log_window_from_sf(
-                low[rows], high[rows], rows, log_sf, hf, narrow[rows]
+                low[rows], high[rows], rows, functions, narrow[rows], start
             ),
             both,
             out,
@@ -113,9 +131,7 @@ def log_window(
     if small.any():
         rows = onp.flatnonzero(small)
         out = _put(
-            _log_lower_window(
-                low[rows], high[rows], rows, log_ff, opens[rows]
-            ),
+            _log_lower_window(low[rows], high[rows], rows, functions, start),
             small,
             out,
         )
@@ -126,54 +142,153 @@ def _log_window_from_sf(
     low: npt.NDArray,
     high: npt.NDArray,
     rows: npt.NDArray,
-    log_sf: AtRows,
-    hf: AtRows,
+    functions: Functions,
     narrow: npt.NDArray,
+    start: float,
 ) -> Boxable:
     """:func:`log_window` for windows above the median, and for those
     known to be ``narrow``."""
+    log_sf = functions("log_sf")
     at_low = log_sf(low, rows)
     # (no unit is still running at ``low``: nor does one fail after it)
     none = onp.isneginf(unboxed(at_low))
     gap = at_low - np.where(none, 0.0, log_sf(high, rows))
-    few = FEW_DIGITS * onp.abs(unboxed(at_low))
-    narrow = ~none & (narrow | (unboxed(gap) <= few))
+    narrow = ~none & (narrow | _few(gap, at_low))
     if narrow.any():
-        a, b = low[narrow], high[narrow]
-        by_hazard = hf(a + 0.5 * (b - a), rows[narrow]) * (b - a)
-        gap = _put(by_hazard, narrow, gap)
+        across = _across(
+            low[narrow], high[narrow], rows[narrow], functions("hf"), start
+        )
+        gap = _put(across, narrow, gap)
     return at_low + log1mexp(np.where(none, 1.0, gap))
+
+
+def _few(gap: Boxable, of: Boxable) -> npt.NDArray:
+    """Whether the difference ``gap`` of two logs, the higher ``of``, has
+    lost some half of its digits, or all of them."""
+    return unboxed(gap) <= FEW_DIGITS * onp.abs(unboxed(of))
+
+
+def _across(
+    low: npt.NDArray,
+    high: npt.NDArray,
+    rows: npt.NDArray,
+    rate: AtRows,
+    start: float,
+) -> Boxable:
+    """What a hazard ``rate`` gathers across windows that hold next to
+    none of the units: the rate in the middle times the width. Such a
+    window can still be wide in time, under a law so flat that it spreads
+    the units over many powers of ten: its hazard is then the same per
+    unit of ``log t``, so for lives that start at 0 the middle and the
+    width are those of ``log t``. (By the hazard at the middle time, a
+    window from ``t`` to ``5 t`` was a sixth too unlikely, and a
+    LogNormalPO with a sigma of 1e13 on 20 truncated lives had a
+    log-likelihood 3.99 too high.)"""
+    if start >= 0:
+        middle = onp.sqrt(low) * onp.sqrt(high)
+        width = middle * onp.log1p((high - low) / low)
+    else:
+        middle, width = low + 0.5 * (high - low), high - low
+    return rate(middle, rows) * width
 
 
 def _log_lower_window(
     low: npt.NDArray,
     high: npt.NDArray,
     rows: npt.NDArray,
-    log_ff: AtRows,
-    opens: npt.NDArray,
+    functions: Functions,
+    start: float,
 ) -> Boxable:
-    """:func:`log_window` for windows below the normal range; ``opens``
-    says which open inside the support."""
+    """:func:`log_window` for windows too far down the lower tail for
+    ``F``."""
+    log_ff = functions("log_ff")
 
     def has_log(x: npt.NDArray, of: npt.NDArray) -> npt.NDArray:
         with onp.errstate(divide="ignore", invalid="ignore"):
             return onp.isfinite(unboxed(log_ff(x, of)))
+
+    def reversed_hazard(x: npt.NDArray, of: npt.NDArray) -> Boxable:
+        return np.exp(functions("log_df")(x, of) - log_ff(x, of))
 
     floor = onp.full(rows.shape, onp.log(_TINY))
     have = has_log(high, rows)
     if not have.any():
         return floor
     at_high = _put(log_ff(high[have], rows[have]), have, floor)
-    both = have & opens
+    both = have & (low > start)
     both[both] = has_log(low[both], rows[both])
     if not both.any():
         return at_high
-    gap = _put(log_ff(low[both], rows[both]), both, floor)
-    gap = at_high - gap
-    # (no digits left between the two ends: the floor, as it was)
-    lost = both & ~(unboxed(gap) > 0.0)
-    inside = log1mexp(np.where(both & ~lost, gap, 1.0))
-    return np.where(lost, floor, at_high + np.where(both, inside, 0.0))
+    gap = at_high - _put(log_ff(low[both], rows[both]), both, floor)
+    narrow = both & _few(gap, at_high)
+    if narrow.any():
+        across = _across(
+            low[narrow], high[narrow], rows[narrow], reversed_hazard, start
+        )
+        gap = _put(across, narrow, gap)
+    inside = log1mexp(np.where(both, gap, 1.0))
+    return at_high + np.where(both, inside, 0.0)
+
+
+def log_window_error(
+    low: npt.NDArray,
+    high: npt.NDArray,
+    functions: Functions,
+    start: float = -np.inf,
+) -> npt.NDArray:
+    """How far off each of :func:`log_window`'s values can be by rounding
+    in the form it is taken in: a few units in the last place of what a
+    difference is taken of, over the difference. ``inf`` where no form has
+    the window's probability, which is then a floor and no likelihood. (The
+    rounding of a log by its own size, as of any other row's, is not
+    counted.)"""
+    unit = 4.0 * onp.finfo(float).eps
+    every = onp.arange(low.shape[0])
+
+    def at(name: str, x: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
+        return onp.asarray(functions(name)(x[rows], rows), dtype=float)
+
+    def of_logs(
+        higher: npt.NDArray, lower: npt.NDArray, by_rate: Any
+    ) -> npt.NDArray:
+        # (of ``log(1 - exp(-gap))``; none where the lower end is far below,
+        # and ``by_rate`` where the gap is by a hazard)
+        gap = higher - lower
+        size = onp.abs(higher) + onp.abs(lower)
+        off = unit * size / onp.expm1(onp.minimum(gap, 700.0))
+        off = onp.where(gap > 700.0, 0.0, off)
+        off = onp.where(_few(gap, higher), by_rate, off)
+        return onp.where(onp.isfinite(higher), off, onp.inf)
+
+    with onp.errstate(all="ignore"):
+        upper, lower = at("ff", high, every), onp.zeros(low.shape[0])
+        opens = onp.flatnonzero(low > start)
+        lower[opens] = at("ff", low, opens)
+        tail, small, narrow = _window_forms(lower, upper)
+        # (``F`` far down its tail is an exponential, known to as many
+        # units as its exponent is large)
+        units = unit * (1.0 - onp.log(upper))
+        out = units * onp.where(narrow, 1.0, upper / (upper - lower))
+        rows = onp.flatnonzero(tail)
+        if rows.size:
+            out[rows] = of_logs(
+                at("log_sf", low, rows), at("log_sf", high, rows), unit
+            )
+        rows = onp.flatnonzero(small)
+        if rows.size:
+            below = onp.full(rows.size, -onp.inf)
+            inside = low[rows] > start
+            below[inside] = at("log_ff", low, rows[inside])
+            above = at("log_ff", high, rows)
+            out[rows] = of_logs(above, below, unit * (1.0 - above))
+            # (a log taken of an ``F`` below the normal range has the few
+            # digits that such a number has)
+            steps = onp.finfo(float).smallest_subnormal / upper[rows]
+            steps = onp.where(upper[rows] < _TINY, steps, 0.0)
+            steps[~onp.isfinite(above) | (above < _LOG_LEAST)] = 0.0
+            gap = onp.minimum(above - below, 1.0)
+            out[rows] += steps * (1.0 + 1.0 / gap)
+    return onp.where(onp.isnan(out), onp.inf, out)
 
 
 def model_log_window(
@@ -190,20 +305,41 @@ def model_log_window(
     own = getattr(model, "log_window", None)
     if own is not None:
         return own(low, high, Z, *params)
+    functions = _at_rows(model, Z, params)
+    return log_window(low, high, functions, support_start(model))
 
-    def at_rows(name: str) -> AtRows:
+
+def _at_rows(
+    model: Any, Z: npt.NDArray, params: tuple[Boxable, ...]
+) -> Functions:
+    """``model``'s functions by name, each at the rows of ``Z`` asked."""
+
+    def named(name: str) -> AtRows:
         fn = getattr(model, name)
         return lambda x, rows: fn(x, Z[rows], *params)
 
-    return log_window(
-        low,
-        high,
-        at_rows("ff"),
-        at_rows("log_sf"),
-        at_rows("log_ff"),
-        at_rows("hf"),
-        support_start(model),
-    )
+    return named
+
+
+def model_log_window_error(
+    model: Any,
+    low: npt.NDArray,
+    high: npt.NDArray,
+    Z: npt.NDArray,
+    *params: float,
+) -> npt.NDArray:
+    """:func:`log_window_error` of :func:`model_log_window`; a model with
+    its own window has its own of this too."""
+    own = getattr(model, "log_window_error", None)
+    if own is not None:
+        return own(low, high, Z, *params)
+    functions = _at_rows(model, Z, params)
+    off = log_window_error(low, high, functions, support_start(model))
+    in_range = getattr(model, "ages_in_range", None)
+    if in_range is None:
+        return off
+    fits = in_range(low, Z, *params) & in_range(high, Z, *params)
+    return onp.where(fits, off, onp.inf)
 
 
 def support_start(model: Any) -> float:
