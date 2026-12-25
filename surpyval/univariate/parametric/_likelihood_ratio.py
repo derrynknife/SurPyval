@@ -41,6 +41,7 @@ from surpyval._likelihood_ratio.search import (
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.univariate._search_budget import ON_STEP
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -1497,7 +1498,7 @@ class LikelihoodRatioMixin:
             if found is None:
                 continue
             ends[k], within = found
-            if self.maximum == "verified":
+            if self.maximum in PASSED_CHECKS:
                 self._warn_apart(name, within, alpha_ci, bound)
         return ends
 
@@ -1555,7 +1556,7 @@ class LikelihoodRatioMixin:
         lives = np.asarray(data.x) != 0
         c = np.asarray(data.c)
         if (
-            self.maximum != "verified"
+            self.maximum not in PASSED_CHECKS
             or np.ndim(data.x) != 1
             or not np.isin(c, (0, 1)).all()
             or np.isfinite(np.asarray(data.t, dtype=float)).any()
@@ -1569,7 +1570,7 @@ class LikelihoodRatioMixin:
         except (ValueError, ArithmeticError):
             return None
         same = np.allclose(rest.params, self.params, rtol=1e-3)
-        return rest if rest.maximum == "verified" and same else None
+        return rest if rest.maximum in PASSED_CHECKS and same else None
 
     def _warn_apart(
         self, name: str, within: float, alpha_ci: float, bound: str
@@ -1645,7 +1646,7 @@ class LikelihoodRatioMixin:
                     ends[i, k] = far
                 else:
                     apart.append((i, near, far))
-        if apart and self.maximum == "verified":
+        if apart and self.maximum in PASSED_CHECKS:
             self._warn_second_range(apart, what, alpha_ci, bound)
         return wider
 

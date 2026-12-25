@@ -164,6 +164,7 @@ from surpyval.utils.ipcw import (
 from surpyval.utils.linalg import safe_inv, standard_errors_of
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     combined_maximum,
     maximum_entry,
     restored_maximum,
@@ -1662,7 +1663,7 @@ def _runoff_of_cause(
             else derivatives[0]
         )
     suspect = (
-        maximum != "verified"
+        maximum not in PASSED_CHECKS
         or not converged
         or not np.all(np.abs(eta) <= FAR)
         or information_collapsed(info, info_at_start)

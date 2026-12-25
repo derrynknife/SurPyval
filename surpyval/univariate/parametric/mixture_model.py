@@ -40,6 +40,7 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -281,7 +282,7 @@ class MixtureModel(
         self._neg_ll: Any = None
         #: What the fit reached, one of ``MAXIMUM_STATES``
         #: (``surpyval.utils.no_maximum``), as its warnings say:
-        #: ``"verified"`` (a zero gradient and a positive-definite Hessian),
+        #: ``"not proven"`` (a zero gradient and a positive-definite Hessian),
         #: ``"unverified"`` or ``"no finite maximum"`` (a component collapsed
         #: onto a point mass); ``"unknown"`` before a fit, or for a model
         #: restored from a dict saved without it.
@@ -1614,7 +1615,7 @@ class MixtureModel(
             self.maximum = "unverified"
             warn_unverified("The mixture fit", unverified, "check the fit")
         else:
-            self.maximum = "verified"
+            self.maximum = reached(True)
         self._warn_if_unexplained_rows()
         return self
 

@@ -33,7 +33,7 @@ from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
 )
-from surpyval.utils.no_maximum import estimates_only_active
+from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
 from surpyval.utils.warnings import ignoring_warnings
 
 # The optimiser ladder: gradient methods first, then the derivative-free
@@ -984,7 +984,7 @@ def offset_limit_fit(model: "Parametric") -> Callable[[], "Parametric | None"]:
                     limit = family._fit_from_surpyval_data(model.surv_data)
                 except (ValueError, ArithmeticError):
                     return None
-            if limit.maximum == "verified":
+            if limit.maximum in PASSED_CHECKS:
                 kept[0] = limit
         return kept[0]
 

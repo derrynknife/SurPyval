@@ -123,7 +123,7 @@ def test_an_end_of_the_hazard_not_confirmed_is_not_used(
     stopping_short, row, alpha_ci, want
 ):
     model, Z = stopping_short
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     row = getattr(Z, row)(axis=0)
     with pytest.warns(RuntimeWarning, match="not confirmed"):
         hazard = model.cb(1.0, row, on="hf", method="lr", alpha_ci=alpha_ci)

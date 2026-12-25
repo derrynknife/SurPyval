@@ -50,7 +50,7 @@ from surpyval.utils.maximum_proof import (
     inverse_root,
     log_sum_exp_shortfall,
 )
-from surpyval.utils.no_maximum import warn_no_maximum, warn_unverified
+from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -532,7 +532,7 @@ def _maximum_reached(
                 warn_monotone(which, direction[off])
             return "no finite maximum"
     if gap is not None or (verified and runoff is None):
-        return "verified"
+        return reached(True, proven=gap is not None)
     reason = None if res.success else f"it reported: {res.message}"
     if verified:
         # The data were at hand, and their likelihood is concave

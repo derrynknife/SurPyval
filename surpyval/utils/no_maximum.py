@@ -29,25 +29,36 @@ from collections.abc import Iterable, Iterator
 from surpyval.utils.warnings import caller_stacklevel
 
 #: The values of a fitted model's ``maximum``: whether the log-likelihood
-#: it reports is at a maximum (principles 12 and 13). The first three are
-#: what a maximum-likelihood fit reached, and agree with its warnings: a
-#: fit that warns "No finite maximum" (:func:`warn_no_maximum`) is ``"no
-#: finite maximum"``, one that warns its search did not reach a verified
-#: maximum (:func:`warn_unverified`) is ``"unverified"``, and a fit that
-#: warns neither is ``"verified"``: its answer has a zero gradient and a
-#: positive-definite Hessian (or is exact, a closed form). ``"local
-#: maximum"`` is such an answer where the likelihood is known to be
-#: higher elsewhere: the sensible, interior estimate, but not the highest
-#: point of the likelihood, which has none. It is unbounded for an
-#: additive hazards model whose baseline can concentrate at the last
-#: failure, which its printout says; a limit of the family fits better
-#: than an ExpoWeibull that has stopped below its power law, which the fit
-#: warns of (:func:`warn_local_maximum`). ``"not
-#: applicable"`` is a model whose parameters do not come from maximising a
-#: likelihood, and ``"unknown"`` one restored from a dictionary saved
-#: without it.
+#: it reports is at a maximum (principles 12 and 13), and how that is
+#: known.
+#:
+#: - ``"verified"``: proven. No parameter values have a log-likelihood more
+#:   than 1e-6 above the fit's (``maximum_gap`` is the most they can be
+#:   above it: ``utils.maximum_proof``), or the answer is an exact closed
+#:   form.
+#: - ``"not proven"``: the answer passes every check made at the fit (a
+#:   zero gradient, and a log-likelihood that curves down in every
+#:   direction), as any peak does. SurPyval has no proof, for this model
+#:   and these data, that no other parameter values fit better. Nothing is
+#:   wrong with the fit, and it warns of nothing. It is what a fit that
+#:   passes the checks says unless it has a proof (:func:`reached`).
+#: - ``"local maximum"``: such an answer where the likelihood is known to
+#:   be higher elsewhere: the sensible, interior estimate, but not the
+#:   highest point of the likelihood, which has none. It is unbounded for an
+#:   additive hazards model whose baseline can concentrate at the last
+#:   failure, which its printout says; a limit of the family fits better
+#:   than an ExpoWeibull that has stopped below its power law, which the fit
+#:   warns of (:func:`warn_local_maximum`).
+#: - ``"unverified"``: the search did not end at a point that passes the
+#:   checks, and the fit warned so (:func:`warn_unverified`).
+#: - ``"no finite maximum"``: the likelihood has none on these data, and
+#:   the fit warned so (:func:`warn_no_maximum`).
+#: - ``"not applicable"``: the parameters do not come from maximising a
+#:   likelihood.
+#: - ``"unknown"``: restored from a dictionary saved without it.
 MAXIMUM_STATES = (
     "verified",
+    "not proven",
     "local maximum",
     "unverified",
     "no finite maximum",
@@ -58,14 +69,38 @@ MAXIMUM_STATES = (
 #: The states of a fit whose answer is a stationary point with a
 #: positive-definite information: where its standard errors, and a test
 #: against a model nested in it, have their usual footing.
-AT_A_MAXIMUM = ("verified", "local maximum")
+AT_A_MAXIMUM = ("verified", "not proven", "local maximum")
+
+#: Those of them with no higher likelihood known elsewhere: what a fit
+#: that passed the checks and warned of nothing has reached, proven or not.
+#: Code that asks whether a fit reached its maximum asks for these, not
+#: for ``"verified"``.
+PASSED_CHECKS = ("verified", "not proven")
+
+
+def reached(passed: bool, proven: bool = False) -> str:
+    """What a maximum-likelihood fit reached, for its ``maximum``:
+    ``"unverified"`` where its answer did not pass the checks at it, and
+    otherwise ``"not proven"``, unless the caller has a proof that no other
+    parameter values fit better (``utils.maximum_proof``, or an exact
+    closed form that is the maximum and not only a stationary point).
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import reached
+    >>> reached(False), reached(True), reached(True, proven=True)
+    ('unverified', 'not proven', 'verified')
+    """
+    if proven:
+        return "verified"
+    return "not proven" if passed else "unverified"
 
 
 def combined_maximum(states: Iterable[str]) -> str:
     """The ``maximum`` of a model fitted in parts (a cause at a time, a
     margin at a time): the worst of its parts' states -- ``"no finite
     maximum"``, then ``"unverified"``, then ``"local maximum"``, then
-    ``"unknown"`` -- and
+    ``"unknown"``, then ``"not proven"`` -- and
     ``"verified"`` only where every part with a likelihood is; ``"not
     applicable"`` where none has one.
 
@@ -76,6 +111,8 @@ def combined_maximum(states: Iterable[str]) -> str:
     'unverified'
     >>> combined_maximum(["verified", "local maximum"])
     'local maximum'
+    >>> combined_maximum(["verified", "not proven"])
+    'not proven'
     >>> combined_maximum(["verified", "not applicable"])
     'verified'
     """
@@ -85,6 +122,7 @@ def combined_maximum(states: Iterable[str]) -> str:
         "unverified",
         "local maximum",
         "unknown",
+        "not proven",
         "verified",
     ):
         if state in found:
@@ -150,7 +188,7 @@ def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
     Examples
     --------
     >>> from surpyval.utils.no_maximum import restored_maximum
-    >>> restored_maximum({"maximum": "verified"})
+    >>> restored_maximum({"maximum": "verified", "maximum_gap": 1e-8})
     'verified'
     >>> restored_maximum({})
     'unknown'

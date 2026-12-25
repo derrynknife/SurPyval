@@ -16,7 +16,9 @@ import autograd.numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_warnings_quiet,
+    reached,
     warn_no_maximum,
     warn_unverified,
 )
@@ -988,8 +990,9 @@ turnbull_estimator, hr
         # caller (``fit_best``) need not read it from the warnings; it
         # follows them exactly. An answer with nothing to verify (a closed
         # form, a Uniform's extreme observations) is a maximum.
-        maximum = (
-            "unverified" if warning is not None or unverified else "verified"
+        maximum = reached(
+            warning is None and not unverified,
+            proven=results.get("maximum_gap") is not None,
         )
         # None of what follows is asked of an answer proven to be the
         # maximum (``fitters.concave``): the likelihood has one, there.
@@ -1071,13 +1074,13 @@ turnbull_estimator, hr
         if (
             seeks
             and not fixed
-            and maximum == "verified"
+            and maximum in PASSED_CHECKS
             and self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
         ):
             maximum = "local maximum"
         # Where the likelihood is concave a maximum can be proven, so an
         # answer without a proof is not called one, whatever its gradient
-        denied = unproven and maximum == "verified"
+        denied = unproven and maximum in PASSED_CHECKS
         unverified = unverified or denied
         maximum, reason = (
             ("unverified", _UNPROVEN) if denied else (maximum, reason)

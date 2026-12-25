@@ -660,7 +660,7 @@ def test_760_the_fit_ends_at_its_maximum(seed):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = AcceleratedLife(dist, life_model).fit(x + 0.1, Z=Z, c=c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     at = model.res.x
     derivatives = search_derivatives(model.fun, at)
     gain = newton_gain(at, derivatives, list(range(at.size)))
@@ -695,7 +695,7 @@ def test_fits_with_entries_at_zero_reach_one_maximum(seed):
     fitter = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
     plain = fitter.fit(x, s, c=c, tl=tl)
     unit = fitter.fit(x, s, c=c, tl=tl, w=np.ones(x.size))
-    assert plain.maximum == unit.maximum == "verified"
+    assert plain.maximum == unit.maximum == "not proven"
     np.testing.assert_allclose(unit.params, plain.params, rtol=1e-7)
     rows = np.repeat(np.arange(x.size), 2)
     repeated = fitter.fit(x[rows], s[rows], c=c[rows], tl=tl[rows])

@@ -20,7 +20,7 @@ def offset_model():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = W.fit(x, offset=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     return model
 
 

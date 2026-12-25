@@ -106,6 +106,7 @@ from surpyval.bayes.regression import (
 )
 from surpyval.bayes.result import BayesianResult, fit_target, interval_levels
 from surpyval.bayes.target import Target, register_target
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -955,7 +956,7 @@ class CoxTarget(Target):
         has a maximum: where it has none (a coefficient that runs off),
         the posterior has no finite mass along it."""
         improper = bound.improper_names
-        if improper and self.maximum() != "verified":
+        if improper and self.maximum() not in PASSED_CHECKS:
             raise ValueError(
                 f"{', '.join(improper)} "
                 f"{'has' if len(improper) == 1 else 'have'} a flat prior, "

@@ -212,7 +212,7 @@ def test_616_an_interior_offset_fit_does_not_warn_after_the_first_rung():
     x = 40.0 + sp.Weibull.random(30, 60.0, 4.0, random_state=rng)
     model, rec = _fit(sp.Weibull, x=x)
     assert not rec
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 @pytest.mark.parametrize(
@@ -381,7 +381,7 @@ def test_627_a_flat_maximum_just_above_the_normal_is_not_a_runaway(dist):
     x = _location_sample(sp.Normal, 6)
     model, rec = _fit(dist, x=x)
     assert not rec, [str(w.message)[:60] for w in rec]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     normal = sp.Normal.fit(x).neg_ll()
     assert model.neg_ll() < normal - 0.01
     assert -300 < model.gamma < x.min()
@@ -551,7 +551,7 @@ def test_issue_2043_an_ordinary_zero_inflated_offset_fit_is_verified():
         warnings.simplefilter("error")
         model = sp.Weibull.fit([0.0] * 3 + lives, offset=True, zi=True)
         plain = sp.Weibull.fit(lives, offset=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.gamma == pytest.approx(plain.gamma, rel=1e-4)
 
 
@@ -575,7 +575,7 @@ def test_2043_an_offset_fits_verdict_does_not_depend_on_where_0_is(dist, kind):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             fits.append(dist.fit(x + shift, offset=True, **moved))
-    assert [m.maximum for m in fits] == ["verified"] * 2
+    assert [m.maximum for m in fits] == ["not proven"] * 2
     assert fits[1].gamma + 45 == pytest.approx(fits[0].gamma, abs=1e-4)
 
 

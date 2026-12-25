@@ -122,6 +122,7 @@ import numpy as np
 from scipy.stats import norm
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.removed_names import removed_arguments
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -510,7 +511,7 @@ def calibration_curve(
             knots = weighted_quantile(cll, n, [0.5])
             B = cll[:, None]
             cal = CoxPH.fit(x, B, c=c, n=n, center=True, **entry)
-    if getattr(cal, "maximum", "verified") != "verified":
+    if getattr(cal, "maximum", "verified") not in PASSED_CHECKS:
         raise ValueError(
             "The calibration model (a Cox model of the times on the "
             "predictions) has no verified maximum ({}): the predictions "

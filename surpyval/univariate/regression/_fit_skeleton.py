@@ -54,8 +54,10 @@ from surpyval.utils.covariates import (
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     estimates_only_active,
     maximum_warnings_quiet,
+    reached,
     warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -1947,8 +1949,7 @@ def judge_search(
         )
         if far is not None:
             return far
-    state = "verified" if verified else "unverified"
-    return SearchVerdict(res, state, derivatives, [])
+    return SearchVerdict(res, reached(verified), derivatives, [])
 
 
 #: What is said of an answer that the checks at it take for a maximum,
@@ -1980,7 +1981,7 @@ def prove_verdict(
     search said of it, and one without a proof is ``"unverified"`` where it
     passed the checks. A bootstrap's refit that passes them is left at
     that: only its estimates are used."""
-    if verdict.maximum == "verified" and estimates_only_active():
+    if verdict.maximum in PASSED_CHECKS and estimates_only_active():
         return verdict
     transform, natural = maps
     x = np.asarray(verdict.res.x, dtype=float)
@@ -2010,7 +2011,7 @@ def prove_verdict(
         covariance,
     )
     if proven is None or not proven[0].holds:
-        if verdict.maximum != "verified":
+        if verdict.maximum not in PASSED_CHECKS:
             return verdict
         return verdict._replace(maximum="unverified", reason=_UNPROVEN)
     proof, values = proven
@@ -2148,7 +2149,7 @@ def _walk_baseline(
                 polished, derivatives = newton_finish(
                     fun, polished, derivatives, n_obs, held, floor, one_sided
                 )
-            return SearchVerdict(polished, "verified", derivatives, [])
+            return SearchVerdict(polished, reached(True), derivatives, [])
     return None
 
 
@@ -2692,7 +2693,7 @@ def _say_higher_peak(
     (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
     refits)."""
     if (
-        verdict.maximum != "verified"
+        verdict.maximum not in PASSED_CHECKS
         or verdict.gap is not None
         or verdict.derivatives is None
         or maximum_warnings_quiet()

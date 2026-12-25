@@ -86,6 +86,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _covariate_kind, _draw_form, _fmt, _gap, _note
@@ -266,7 +267,7 @@ def _refit(ctx: Context, candidate: str) -> tuple[float, str, str]:
             "failed",
             text[0][:100] if text else type(error).__name__,
         )
-    if fitted.maximum != "verified" or not np.isfinite(aic):
+    if fitted.maximum not in PASSED_CHECKS or not np.isfinite(aic):
         return aic, "set aside", f"not a verified maximum ({fitted.maximum})"
     return aic, "ranked", ""
 
@@ -689,7 +690,7 @@ def _validate(model: Any) -> None:
             "separating covariate, or take it off a parameter "
             "(covariates=), and refit."
         )
-    if model.maximum != "verified":
+    if model.maximum not in PASSED_CHECKS:
         raise ValueError(
             "diagnose() needs a fit at a verified maximum of its likelihood "
             "(its tests compare it with larger models), and this one's "
