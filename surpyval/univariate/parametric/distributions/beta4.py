@@ -1093,6 +1093,33 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             total = total + comb(m, k) * a ** (m - k) * scale**k * u_moment
         return power_product(total, (size, m))
 
+    def _central_moments(
+        self, k: int, alpha: Any, beta: Any, a: Any, b: Any
+    ) -> list:
+        """The mean and the central moments to order ``k``, at most 4, from
+        the closed forms of the skewness and the kurtosis: the raw moments
+        of a range far from 0 have their digits in common."""
+        total, product = alpha + beta, alpha * beta
+        var = self._var(alpha, beta, a, b)
+        skewness = (
+            2.0
+            * (beta - alpha)
+            * np.sqrt((total + 1.0) / product)
+            / (total + 2.0)
+        )
+        kurtosis = (
+            3.0
+            * ((total + 1.0) / (total + 2.0))
+            * ((2.0 * total**2 / product + total - 6.0) / (total + 3.0))
+        )
+        out = [
+            a + (b - a) * alpha / total,
+            var,
+            skewness * var**1.5,
+            kurtosis * var**2,
+        ]
+        return out[:k]
+
     def _var(self, alpha: Any, beta: Any, a: Any, b: Any) -> Any:
         total = alpha + beta
         standard = (alpha / total) * (beta / total) / (total + 1.0)
