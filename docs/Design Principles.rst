@@ -161,7 +161,9 @@ Outputs
 9. **Valid and accurate values.** Survival stays in :math:`[0, 1]` and
    never increases; cumulative quantities never decrease. The documented
    exception is the parametric additive hazards models, whose survival can
-   exceed 1 where :math:`h_0 + \beta'Z < 0` (#376); the Lin-Ying model
+   exceed 1 where :math:`h_0 + \beta'Z < 0` (#376), and the multi-state
+   models with such a transition, whose probabilities can be below 0 or above
+   1 there: predictions at such times are ``nan``. The Lin-Ying model
    predicts with the running maximum of its estimate. The other is net
    survival (``RelativeSurvival``), a difference of hazards rather than a
    probability: it rises, and can exceed 1, where fewer units fail than
@@ -385,7 +387,10 @@ Uncertainty
     the likelihood-ratio bounds of offset, limited-failure and
     zero-inflated models, with ``lfp_p`` on its edge),
     non-parametric, Cox, regression, degradation and recurrent bounds and
-    the hypothesis tests, not every model.
+    the hypothesis tests, not every model. :doc:`Coverage Map` lists which
+    declared bounds have a study, and ``test_coverage_map.py`` fails for
+    one that has neither a study nor a place on the list of those that do
+    not (``surpyval/tests/calibration/coverage_exemptions.json``).
 
 18. **Intervals behave consistently.** Bounds contain the estimate and stay
     in the valid range; a one-sided bound is the matching end of the

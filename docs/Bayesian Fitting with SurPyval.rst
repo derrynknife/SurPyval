@@ -340,6 +340,10 @@ to within 1% of the exact (conjugate) one by 1,000 lives.
 **When it is not.** With very few failures, or a parameter pressed
 against a bound (an offset near the first failure, a proportion near 1),
 the posterior is skewed, and a symmetric bell misses one of its tails.
+A small sample does some of this to an ordinary regression too: with 40
+units, about 30% of them censored, the 90% interval of a ``WeibullPH``'s
+density (``cri(t, Z, on="df")``) held the truth in 87% of 1,200 simulated
+data sets, and that of its survival in 89%.
 Then use the grid (up to three free parameters, exact), or sample the
 exact posterior with PyMC through :mod:`surpyval.pymc`.
 

@@ -3,7 +3,6 @@ proofs of ``surpyval.univariate.trials_maximum``, on random small data,
 against each other, against a linear programme over every coefficient and
 against derivatives worked out at many digits."""
 
-import mpmath
 import numpy as np
 import pytest
 
@@ -16,6 +15,8 @@ from surpyval.univariate.competing_risks.regression._discrete_time_engine import
 )
 from surpyval.univariate.discrete_time_regression import _Design, _undetermined
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+mpmath = pytest.importorskip("mpmath")
 
 BASELINES = ("free", "constant", "log")
 

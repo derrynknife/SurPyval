@@ -4,7 +4,6 @@ fit is proven to be its maximum to within 1e-6 (``utils.maximum_proof``),
 and a fit that is not says "not proven".
 """
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -12,6 +11,8 @@ import surpyval as sp
 from surpyval import BinomialRegression, DiscreteTimeRegression
 from surpyval.univariate.trials_maximum import binomial_shortfall, is_proven
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
+mp = pytest.importorskip("mpmath")
 
 LINKS = ("logit", "probit", "cloglog")
 

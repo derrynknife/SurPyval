@@ -43,6 +43,7 @@ import numpy as np
 
 import surpyval
 from surpyval.recurrent import CrowAMSAA
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -58,6 +59,22 @@ MODULES = (
     "surpyval/forecasting.py",
     "surpyval/recurrent/parametric/",
     "surpyval/recurrent/shared_frailty.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_gamma_recovery_and_coverage",
+        "CrowAMSAA[frailty=gamma]",
+        ("param_cb", "cif_cb:cif"),
+        "wald",
+    ),
+    covers(
+        "test_gamma_recovery_and_coverage",
+        "CrowAMSAA[frailty=gamma]",
+        "param_cb",
+        "lr",
+        "theta",
+    ),
 )
 
 N = 150

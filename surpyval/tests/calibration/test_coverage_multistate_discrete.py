@@ -33,6 +33,7 @@ import numpy as np
 import pytest
 
 from surpyval.multistate import DiscreteTimeMultiState
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -56,6 +57,28 @@ MODULES = (
     "surpyval/univariate/discrete_time_*.py",
     "surpyval/univariate/trial*.py",
     "surpyval/univariate/binomial_regression.py",
+)
+
+#: The registry's bounds whose coverage this study checks. (The reset clock
+#: with a free baseline is no case of the registry.)
+_BOUNDS = (
+    "cb:occupancy",
+    "length_of_stay_cb:length_of_stay",
+    "probability_of_reaching_cb:probability_of_reaching",
+)
+COVERS = (
+    covers(
+        "test_wald_bounds[forward]",
+        "DiscreteTimeMultiState[free]",
+        _BOUNDS,
+        "wald",
+    ),
+    covers(
+        "test_bootstrap_bounds",
+        "DiscreteTimeMultiState[free]",
+        _BOUNDS,
+        "bootstrap",
+    ),
 )
 
 N = 300

@@ -149,6 +149,9 @@ class Group:
     pool: str = ""
     #: Further pytest options (``-m calibration``, ``-k ...``).
     options: str = ""
+    #: True: tests that read the same cached fits run on one worker (the
+    #: root conftest's ``_shared_unit``).
+    shares_fits: bool = False
     #: The code of tests outside ``surpyval/tests/calibration``, which
     #: declare no ``MODULES`` of their own.
     modules: tuple[str, ...] = ()
@@ -469,8 +472,13 @@ _NAMED: tuple[Group, ...] = (
     Group("copula-regression", (_c("test_coverage_copula_regression.py"),)),
     # 20 minutes.
     Group("refit", (_c("test_refit_registry.py"),)),
-    # The Bayesian fits' simulation-based calibration: 5 minutes.
-    Group("bayes-sbc", (_c("test_sbc_bayes.py"),)),
+    # The Bayesian fits' simulation-based calibration: 5 minutes. Its
+    # tests of the intervals of functions share the fits (``loadgroup``).
+    Group(
+        "bayes-sbc",
+        (_c("test_sbc_bayes.py"),),
+        shares_fits=True,
+    ),
     # 11 minutes.
     Group(
         "joint-distributional",
@@ -767,7 +775,55 @@ _NAMED: tuple[Group, ...] = (
             _c("test_sbc_recurrent_bayes.py"),
         ),
         workers="2",
-        job_timeout=50,
+        # (the tests of one scenario share its fits)
+        shares_fits=True,
+        # (the intervals of functions add about 20 minutes on a runner)
+        job_timeout=80,
+    ),
+    # The default bounds people read most, every replicate on every core
+    # (process_pool), so without xdist. Minutes on four local cores (25
+    # December 2026; a runner's core is 2.5 to 4 times slower): the
+    # everyday curves about 10 and the degradation processes 3; every
+    # function of twelve regressions 29.
+    Group(
+        "everyday-bounds",
+        (
+            _c("test_coverage_everyday_curves.py"),
+            _c("test_coverage_degradation_processes.py"),
+        ),
+        workers="0",
+        job_timeout=75,
+    ),
+    Group(
+        "regression-functions",
+        (_c("test_coverage_regression_functions.py"),),
+        workers="0",
+        test_timeout=3600,
+        job_timeout=175,
+    ),
+    # The additive hazards likelihood-ratio bounds, from a few replicates
+    # on one local core: 80 core-minutes for the Gompertz baseline and 90
+    # for the others, so 20 to 25 minutes each on four, and up to four
+    # times that on a runner.
+    Group(
+        "additive-hazards-lr-gompertz",
+        tuple(
+            _c(
+                "test_coverage_additive_hazards_lr.py::"
+                f"test_an_effect_that_adds_hazard[Gompertz-{n}]"
+            )
+            for n in (200, 40)
+        ),
+        workers="0",
+        test_timeout=6000,
+        job_timeout=150,
+    ),
+    Group(
+        "additive-hazards-lr",
+        (_c("test_coverage_additive_hazards_lr.py"),),
+        workers="0",
+        test_timeout=6000,
+        job_timeout=150,
     ),
     # The other studies new in 0.30: 66 minutes on two workers in one
     # group, of which a joint model's spread at 0 33 minutes and the
@@ -1091,7 +1147,9 @@ REST = Group(
             and f not in BY_HAND
         ),
     ),
-    job_timeout=50,
+    job_timeout=70,
+    # (the Laplace families' tests of one scenario share its fits)
+    shares_fits=True,
 )
 
 GROUPS: tuple[Group, ...] = (*_NAMED, REST)
@@ -1204,6 +1262,8 @@ def job(group: Group, tests: tuple[str, ...]) -> dict[str, str | int]:
         args += [f"--deselect {_quote(d)}" for d in _deselected(group, test)]
     if group.options:
         args.append(group.options)
+    if group.shares_fits:
+        args.append("--dist loadgroup")
     return {
         "group": group.name,
         "workers": group.workers,

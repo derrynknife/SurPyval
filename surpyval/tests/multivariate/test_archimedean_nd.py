@@ -14,7 +14,6 @@ tolerances were fixed before any result was seen.
 import itertools
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -30,6 +29,8 @@ from surpyval.multivariate import (
     MultivariateSurpyvalData,
 )
 from surpyval.multivariate.parametric.copula import archimedean_nd as nd
+
+mp = pytest.importorskip("mpmath")
 
 FAMILIES = {"Clayton": Clayton, "Gumbel": Gumbel, "Frank": Frank, "Joe": Joe}
 NAMES = list(FAMILIES)
@@ -442,7 +443,7 @@ def test_recovery_with_censoring(name):
     X[:, 1] = np.maximum(X[:, 1], left)
     X[:, 2] = xl[:, 2] + 2
     model = FAMILIES[name].fit(X, c=c, xl=xl, xr=xr, margins=[sp.Weibull] * 3)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     se = np.sqrt(np.diag(model.covariance(margins=True)))
     truths = np.array([THETA[name], 10, 2, 20, 3, 30, 1.5])
     found = np.concatenate([model.params] + [m.params for m in model.margins])
@@ -614,7 +615,7 @@ def test_perfect_dependence():
     X[:, 1] = 2 * X[:, 0]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert Clayton.fit(X, margins=[sp.Weibull] * 3).maximum == "verified"
+        assert Clayton.fit(X, margins=[sp.Weibull] * 3).maximum == "not proven"
 
 
 def test_the_data_object_and_counts():
@@ -635,5 +636,70 @@ def test_ten_series_fit():
     c = (X > 9).astype(int)
     model = Gumbel.fit(np.minimum(X, 9.0), c=c, margins=margins)
     se = float(model.standard_errors()[0])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert abs(model.params[0] - 1.5) < 4 * se
+
+
+def _row(name, theta, codes, u, end=None):
+    """One row's log-likelihood under the copula alone, and whether it is
+    known; ``end`` the upper ends of the interval-censored series."""
+    u = np.asarray(u, dtype=float)
+    end = u if end is None else np.asarray(end, dtype=float)
+    dims = [
+        {
+            "c": np.array([c]),
+            "u": u[[j]],
+            "ulo": u[[j]],
+            "uhi": end[[j]],
+            "logf": np.zeros(1),
+            "has_trunc": False,
+        }
+        for j, c in enumerate(codes)
+    ]
+    known = np.ones(1, dtype=bool)
+    ll = nd.for_axes(name, len(codes))._rows_loglik([theta], dims, known)
+    return float(ll[0]), bool(known[0])
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("codes", [(0, 0, 0), (0, 1, -1), (0, 2, 0)])
+def test_a_row_too_unlikely_for_a_float_is_itself(name, codes):
+    """Its log-likelihood is its own, not that of the smallest number kept
+    (1e-300), which did not move with the parameter."""
+    theta, u = 60.0, [1e-9, 1 - 1e-9, 0.5]
+    if codes[1] == 1:
+        u = [1e-9, 0.9, 1e-10]
+    end = [1.0, 1 - 1e-10, 1.0]
+    found, known = _row(name, theta, codes, u, end)
+    with mp.workdps(4000 if name == "Frank" else 1500):
+        psi, inverse = mp_psi(name, mp.mpf(theta)), mp_inverse(name, theta)
+        t = [inverse(mp.mpf(v)) for v in u]
+        k = codes.count(0)
+        fixed = mp.fsum(t[j] for j in range(3) if codes[j] in (0, -1))
+        sign_at = [(1, fixed)]
+        if codes[1] == 1:
+            sign_at.append((-1, fixed + t[1]))
+        if codes[1] == 2:
+            near = inverse(mp.mpf(end[1]))
+            sign_at = [(1, fixed + near), (-1, fixed + t[1])]
+        total = mp.fsum(
+            s
+            * abs(mp.diff(psi, at, k, h=at * mp.mpf(10) ** (-mp.mp.dps // 6)))
+            for s, at in sign_at
+        )
+        for j in range(3):
+            if codes[j] == 0:
+                at = mp.mpf(u[j])
+                step = at * (1 - at) * mp.mpf(10) ** (-mp.mp.dps // 6)
+                total *= abs(mp.diff(inverse, at, h=step))
+        exact = float(mp.log(total))
+    assert known
+    assert found == pytest.approx(exact, rel=1e-9)
+    if name != "Frank" and codes == (0, 0, 0):
+        # (log 1e-300; a Frank's density does not fall that fast)
+        assert exact < -690.8
+
+
+def test_a_row_of_no_probability_is_said_not_to_be_known():
+    ll, known = _row("Clayton", 2.0, (0, 2, 0), [0.3, 0.6, 0.5], [1, 0.6, 1])
+    assert not known and ll == pytest.approx(np.log(1e-300))
