@@ -1531,8 +1531,9 @@ def _fitted(
     if reached == "unverified":
         raise ValueError(
             "The discrete-time competing-risks regression did not converge "
-            f"in {MAX_ITER} Fisher scoring steps. Check the covariates for "
-            "values far from the rest, or rescale them."
+            f"in {MAX_ITER} Fisher scoring steps, nor by Newton's "
+            "method. Check the covariates for values far from the rest, "
+            "or rescale them."
         )
     b = d.T() @ bs
     params = []

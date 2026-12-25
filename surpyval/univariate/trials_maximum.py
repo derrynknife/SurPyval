@@ -638,14 +638,17 @@ class _Separation:
                 out[c] += ((j + 1 == o) - (j + 1 == p)) * z[col]
         return tuple(out)
 
-    def gain(self) -> npt.NDArray:
+    def gain(self, exact: bool) -> npt.NDArray:
         """The slope in ``g`` of what a direction raises: the cycle of each
         two outcomes in each group, at the mean of its rows each way and
         not the least. It is above 0 for one that separates the outcomes,
-        as no row is lower than the least and some is higher."""
+        as no row is lower than the least and some is higher. ``exact``, in
+        fractions: in doubles a rise of a hair can be lost."""
         rows, many = self.rows, self.outcomes
-        out = np.zeros(self.size)
-        z = self.near[self.of]
+        kind: Any = object if exact else float
+        zero: Any = Fraction(0) if exact else 0.0
+        z = self.exact if exact else self.near
+        out = np.full(self.size, zero, dtype=kind)
         for o in range(many):
             for p in range(many):
                 here = rows.seen[:, o] & rows.possible[:, p]
@@ -654,16 +657,27 @@ class _Separation:
                     continue
                 size = np.bincount(self.group[here], minlength=self.groups)
                 both = np.bincount(self.group[back], minlength=self.groups)
-                use = (size > 0) & (both > 0)
+                use = here & ((size > 0) & (both > 0))[self.group]
+                # the rows of each group with each distinct z
+                at, many_at = np.unique(
+                    np.column_stack([self.group[use], self.of[use]]),
+                    axis=0,
+                    return_counts=True,
+                )
+                if exact:
+                    share = np.array(
+                        [
+                            Fraction(int(m), int(size[r]))
+                            for m, r in zip(many_at, at[:, 0])
+                        ],
+                        dtype=object,
+                    )
+                else:
+                    share = many_at / size[at[:, 0]]
                 for c, (j, col) in enumerate(self.places):
                     sign = (j + 1 == o) - (j + 1 == p)
-                    if sign:
-                        total = np.bincount(
-                            self.group[here],
-                            weights=z[here, col],
-                            minlength=self.groups,
-                        )
-                        out[c] += sign * np.sum(total[use] / size[use])
+                    if sign and len(at):
+                        out[c] += sign * np.sum(share * z[at[:, 1], col])
         return out
 
     def search(self, use: npt.NDArray) -> "list | None":
@@ -681,10 +695,10 @@ class _Separation:
                     for r in np.flatnonzero(both).tolist():
                         cuts[self.cut(at, r, [o, p])] = None
         some = np.flatnonzero(use).tolist()
-        gain = self.gain()
-        if not some or not np.any(gain[some]):
-            return None
-        for solve in (_near_best, _exact_best):
+        for solve, exact in ((_near_best, False), (_exact_best, True)):
+            gain = self.gain(exact)
+            if not some or not np.any(gain[some]):
+                continue
             for _ in range(self.ROUNDS):
                 rows = [[cut[c] for c in some] for cut in cuts]
                 rows = [row for row in rows if any(row)]
@@ -748,9 +762,9 @@ def _exact_best(
     for j in range(2 * size):
         bound = [Fraction(int(i == j)) for i in range(2 * size)]
         table.append([*bound, Fraction(1)])
-    goal = [
-        s * Fraction(float(v)) * u for s in signs for v, u in zip(gain, unit)
-    ] + [Fraction(0)]
+    goal = [s * v * u for s in signs for v, u in zip(gain, unit)] + [
+        Fraction(0)
+    ]
     # the variable of each column, and of each row: 2 size on are slacks
     outside = list(range(2 * size))
     inside = list(range(2 * size, 2 * size + len(table)))

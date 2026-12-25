@@ -714,7 +714,8 @@ def _solve(
     if not converged:
         raise ValueError(
             f"The discrete-time regression did not converge in {_MAX_ITER} "
-            "Fisher scoring steps. Check the covariates for values far "
+            "Fisher scoring steps, nor by Newton's method. Check the "
+            "covariates for values far "
             "from the rest, or rescale them."
         )
     return design, bs, True

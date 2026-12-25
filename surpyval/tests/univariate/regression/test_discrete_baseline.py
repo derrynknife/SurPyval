@@ -687,7 +687,7 @@ def test_a_group_with_no_failure_is_refused_by_name(family, name, data):
 
 
 def test_failures_on_one_count_are_refused():
-    with pytest.raises(NoFiniteMaximumError, match="DiscreteWeibull law"):
+    with pytest.raises(NoFiniteMaximumError, match="is on count 3, and no"):
         sp.PH(sp.DiscreteWeibull).fit([3, 3, 3, 3], [0, 1, 0, 1], [0] * 4)
 
 

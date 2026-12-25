@@ -855,3 +855,19 @@ def test_a_fit_that_fisher_scoring_does_not_reach():
     for u in np.eye(6) * 1e-5:
         slope = (nll(model.params + u) - nll(model.params - u)) / 2e-5
         assert abs(slope) < 1e-4
+
+
+def test_newtons_method_sees_that_it_has_arrived():
+    """A cause with rows of 2,000,000 and 30,000 units beside single ones:
+    the log-likelihood, -268.5, is what is left of terms of millions, and
+    its rounding hid that the search was there: the fit was refused as not
+    converged. The maximum is from a search in 60 digits."""
+    x = [1, 3, 1, 2, 3, 1, 2, 2, 1, 3, 1]
+    e = [2, None, None, 2, None, 2, 1, 2, None, 2, 1]
+    n = [3, 1, 3, 1, 1, 3, 2_000_000, 30_000, 2, 2, 3]
+    z = [2, 0, 0, 0, 2, 0, 0, 2, 0, 1, 1]
+    model = DiscreteTimeCompetingRisks.fit(
+        x, z, e, n=n, link="logit", baseline="log"
+    )
+    assert model.maximum == "verified"
+    assert model.neg_ll() == pytest.approx(268.539155, abs=1e-6)

@@ -1380,10 +1380,11 @@ def _fit(
     if not (converged or proven):
         raise ValueError(
             "The binomial regression did not converge in "
-            f"{_MAX_ITER} Fisher scoring steps. Check the covariates for "
-            "values far from the rest, or rescale them; or for one that "
-            "all but separates the rows with no failures from the others, "
-            "which is to be rounded, or its levels merged."
+            f"{_MAX_ITER} Fisher scoring steps, nor by Newton's "
+            "method. Check the covariates for values far from the rest, "
+            "or rescale them; or for one that all but separates the rows "
+            "with no failures from the others, which is to be rounded, or "
+            "its levels merged."
         )
     params = np.full(k + 1, np.nan)
     params[0] = bs[0] - float(np.sum(bs[1:] * mean / sd))

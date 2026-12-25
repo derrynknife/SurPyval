@@ -589,3 +589,22 @@ def test_no_sample_is_called_wrongly():
     called, there = np.array(called), np.array(there)
     assert min(there.sum(), (~there).sum()) > 50
     np.testing.assert_array_equal(called, there)
+
+
+@pytest.mark.parametrize(
+    "y, z",
+    [
+        ([0, 1, 1, 0, 1, 0], [[2, -1], [2, -1 + 2e-16]] + [[3, -2]] * 4),
+        (
+            [0, 1, 1, 0, 1, 1],
+            [[1, 0], [3, -2], [2, -1], [0, 1], [3, -2 + 4e-16], [0, 1]],
+        ),
+    ],
+)
+def test_a_separation_by_the_last_digit_is_found(y, z):
+    """Rows on the line ``z1 + z2 = 1`` but for one, a hair above it, that
+    failed: the sum separates them. What a direction raises was summed in
+    doubles, which lost the hair."""
+    y, m, z = np.array(y, dtype=float), np.ones(6), np.array(z, dtype=float)
+    assert _exactly_separated(y, m, z)
+    assert separated_columns(y, m, z, np.zeros(6)).tolist() == [0, 1]

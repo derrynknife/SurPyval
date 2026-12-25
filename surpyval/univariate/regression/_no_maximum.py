@@ -508,7 +508,18 @@ def _at_one_age(
     listed = " and ".join(", ".join(hold).rsplit(", ", 1))
     held = f"{listed} {'a value' if len(hold) == 1 else 'values'}"
     fixed = ", ".join(f"'{key}': ..." for key in hold)
-    if rows.exact.any():
+    age = "age"
+    if shown != name:
+        # (count k is the interval from k - 1 to k)
+        age = "count"
+        first = np.max(rows.low[rows.has_low]) + 1
+        last = np.min(rows.high[rows.has_high])
+        if first == last:
+            sure = bool(np.all(rows.low[rows.has_high] + 1 == last))
+            where = f"{'is' if sure else 'can have been'} on count {last:g}"
+        else:
+            where = f"can have been on one count, from {first:g} to {last:g}"
+    elif rows.exact.any():
         sure = np.array_equal(rows.has_high, rows.exact)
         where = f"{'is' if sure else 'can have been'} at the age "
         where += f"{rows.low[rows.exact][0]:g}"
@@ -526,7 +537,7 @@ def _at_one_age(
     return (
         f"No finite maximum: {failures} {where}, so the likelihood keeps "
         f"increasing as the {shown} baseline's {param} {runs}: the law "
-        "tightens around that age. Take failures at other ages, or "
+        f"tightens around that {age}. Take failures at other {age}s, or "
         + words.give.format(held=held, fixed=f"fixed={{{fixed}}}")
         + "."
     )
