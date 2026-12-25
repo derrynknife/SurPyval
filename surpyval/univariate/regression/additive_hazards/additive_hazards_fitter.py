@@ -41,11 +41,14 @@ putting ``sf`` above 1 at the data (#828). A bound where the life's own window
 starts or ends, as the 0 of :math:`(0, x]`, is no observation of the life, and
 is held as a truncation time is (``_window_ends``). A fit that ends against
 that limit (:math:`H = 0` at an observation: that unit's support starts there)
-is returned with a warning, its ``maximum`` ``"unverified"`` and its standard
-errors approximate: the maximum is on the boundary, as a threshold's is at
-the smallest observation, and not a stationary point. The likelihood is climbed
-along the boundary to it (``_boundary``, #2190); where no maximum is found
-there, the warning says that the fit may be short of one. A prediction
+is returned with a warning, the time of that observation its ``held_at``, and
+its standard errors are approximate: the maximum is on the boundary, as a
+threshold's is at the smallest observation, and not a stationary point. The
+likelihood is climbed along the boundary to it (``_boundary``, #2190); where
+no maximum is found there, the warning says that the fit may be short of one,
+and its ``maximum`` is ``"unverified"``. On an Exponential or a Rayleigh
+baseline the maximum is proven, there and inside the support (``_proof``). A
+prediction
 (``sf``, ``Hf``, ``qf``, ``cb``, ``random``, the time-varying ``sf_tvc``, ...)
 outside the support is ``nan``, with one ``RuntimeWarning`` (#376), and so is
 ``mean`` where the model is not a distribution along the way. When covariate
@@ -65,7 +68,7 @@ import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, jacobian
 from autograd.tracer import getval
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 
 from surpyval.univariate.parametric.fitters import (
     Gradient,
@@ -91,6 +94,7 @@ from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     UNPROVEN,
+    estimates_only_active,
     reached,
     warn_unverified,
 )
@@ -119,8 +123,13 @@ from .._fit_skeleton import (
     say_verdict,
     search_derivatives,
     uniform_draws,
+    unless_level,
 )
-from .._no_maximum import refusal_wanted, refuse_unlimited_rate
+from .._no_maximum import (
+    COVARIATES,
+    refusal_wanted,
+    refuse_unlimited_rate,
+)
 from .._prediction import baseline_kind, ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
@@ -128,8 +137,22 @@ from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
 from ._boundary import along_the_limit, held_at, least_share
+from ._linear_region import concave
+from ._proof import level_at, prove
 from ._ridge import Ridge, find_ridge
 from ._window_ends import interval_ends
+
+#: The most log-likelihood that rounding of the parameters may cost a fit
+#: that is taken for the maximum: each estimate is then within 0.05 standard
+#: errors.
+_LOST = 1e-3
+
+#: What a fit on a boundary says too, where its search did not find it to be
+#: the maximum there.
+_STOPPED_SHORT = (
+    " The fit may also have stopped short of the maximum: a fit from another "
+    "start (init=) with a lower neg_ll() is better."
+)
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -362,9 +385,10 @@ class AdditiveHazardsFitter(
         params: npt.NDArray,
         held: float | None = None,
         find: Callable[[], Ridge | None] = lambda: None,
-    ) -> bool:
+    ) -> float | None:
         """Warn when the fit ends on the boundary of the model's support,
-        and say whether it did.
+        and return the time of the observation that holds it there
+        (``None`` for a fit inside it).
 
         The limits H >= 0 and h >= 0 at the observed points (``neg_ll``)
         bind wherever the unconstrained likelihood would rise by putting
@@ -376,20 +400,18 @@ class AdditiveHazardsFitter(
 
         ``held`` is the time of the observation that holds the fit there,
         where it is known to be a maximum along the boundary
-        (:meth:`_derivative_free`); without it the fit may have stopped
-        short of one, and the warning says so. ``find`` looks for the ridge
-        along which the likelihood has no highest point (``_ridge``): the
-        fit is then a local maximum at most, and the warning says that too.
+        (:meth:`_derivative_free`, :meth:`_proven`); without it the fit may
+        have stopped short of one, and the warning says so. ``find`` looks
+        for the ridge along which the likelihood has no highest point
+        (``_ridge``): the fit is then a local maximum at most, and the
+        warning says that too.
         """
         at, short = held, ""
         if at is None:
             share, at = least_share(self, data, params)
             if not share < self.SUPPORT_BOUNDARY_FRACTION:
-                return False
-            short = (
-                " The fit may also have stopped short of the maximum: a fit "
-                "from another start (init=) with a lower neg_ll() is better."
-            )
+                return None
+            short = _STOPPED_SHORT
         top = "The maximum is on the boundary, as a threshold's is at the "
         top += "smallest observation, not at a stationary point"
         ridge = find()
@@ -416,7 +438,7 @@ class AdditiveHazardsFitter(
             "boundary.".format(at, top, short, ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
-        return True
+        return at
 
     def random(
         self,
@@ -557,10 +579,14 @@ class AdditiveHazardsFitter(
     GRADIENT_FIRST_BUDGET = 400
 
     def _warn_if_on_positivity_boundary(
-        self, data: SurpyvalData, params: npt.NDArray
+        self,
+        data: SurpyvalData,
+        params: npt.NDArray,
+        converged: bool = True,
     ) -> bool:
         """Warn when the fit is held at the positivity boundary, and say
-        whether it did.
+        whether it did; and that it may have stopped short of the maximum,
+        where the search did not end at one (``converged``).
 
         Each failure contributes ``log h`` to the likelihood, so a hazard
         driven towards zero at one of them is a barrier: with a strongly
@@ -608,12 +634,13 @@ class AdditiveHazardsFitter(
             "about beta. The covariate effect is too protective for the "
             "additive model to fit without the hazard nearly vanishing, "
             "so beta sits at the boundary and the baseline is "
-            "distorted. A proportional hazards model{} keeps "
+            "distorted.{} A proportional hazards model{} keeps "
             "the hazard positive by construction.".format(
                 x[i],
                 h[i],
                 h[i] / h0[i],
                 info[i] / total,
+                "" if converged else _STOPPED_SHORT,
                 ph_model_named(self.dist),
             ),
             stacklevel=caller_stacklevel(),
@@ -802,6 +829,54 @@ class AdditiveHazardsFitter(
 
     def _proven(
         self,
+        data: SurpyvalData,
+        neg_ll: Any,
+        res: Any,
+        n_obs: float,
+        floor: npt.ArrayLike,
+        params: tuple[Any, Any, list[int], Any],
+    ) -> tuple[Any, bool, float | None, float | None] | None:
+        """The answer ``res`` of the search proven to be the maximum over
+        every parameter value (``_proof.prove``), where the hazard is linear
+        in the parameters: the answer, taken to the maximum where it was more
+        than 1e-6 short of it, whether it is there, the most it can still be
+        short by, and the time of the observation that holds it on the
+        boundary of the support (``None`` inside it). ``None`` with no proof.
+        Rounding of the parameters themselves can cost more than 1e-6, with a
+        covariate of 1e9 and up, say: the most is ``None`` then, and with more
+        than ``_LOST`` the answer is not taken for the maximum. ``params``
+        is as :meth:`_derivative_free`'s, after the parameters' way to the
+        search's coordinates."""
+        to_search, params_of, free, bounds = params
+        here = np.asarray(params_of(res.x), dtype=float)
+        found = prove(self, data, here, free, float(neg_ll(res.x)))
+        if found is None:
+            return None
+        there, held = found.params, found.held
+        gap, arrived, level = found.gap, True, found.level
+        if there is not here:
+            x = np.asarray(to_search(there), dtype=float)[free]
+            there = np.asarray(params_of(x), dtype=float)
+            moved = OptimizeResult(x=x, fun=float(neg_ll(x)), success=True)
+            if not moved.fun < float(neg_ll(res.x)):
+                return None
+            res = moved
+            # (there and back through the search's scale: proven as it is)
+            found = prove(self, data, there, free, res.fun)
+            near = found is not None and found.params is there
+            gap = found.gap if found is not None and near else None
+            now = min(-res.fun, level_at(self, data, there, free))
+            arrived = level - now <= _LOST
+        if not held:
+            return res, arrived, gap, None
+        free_ll = functools.partial(self._neg_ll_anywhere, data)
+        at = held_at(self, data, free_ll, there, free, bounds, floor, n_obs)
+        if at is None:
+            _, at = least_share(self, data, there)
+        return res, arrived, gap, at
+
+    def _proven_in_windows(
+        self,
         neg_ll: Any,
         res: Any,
         converged: bool,
@@ -809,13 +884,14 @@ class AdditiveHazardsFitter(
         maps: tuple[Callable, Callable],
         free: list[int],
     ) -> tuple[SearchVerdict | None, bool]:
-        """The answer ``res`` of the search with the proof that it is the
-        maximum, where there is one: for a constant baseline, whose
-        likelihood is concave (``concave.rate_coordinates``), and a maximum
-        that is not on the edge of the model. ``None`` for any other, with
-        whether that is an answer that passed the checks (``converged``)
-        and whose proof failed."""
-        if family_of(self.dist) != "Exponential_":
+        """:meth:`_proven` of what that does not cover: lives seen only if
+        they ended before some time, on a constant baseline, whose
+        likelihood is concave with them too (``concave.rate_coordinates``;
+        a Rayleigh's need not be), and a maximum that is not on the edge of
+        the model. The verdict on the answer ``res`` with its proof;
+        ``None`` for any other, with whether that is an answer that passed
+        the checks (``converged``) and whose proof failed."""
+        if family_of(self.dist) != "Exponential_" or concave(data):
             return None, False
         state = reached(converged)
         rows = onp.asarray(data.Z, dtype=float)
@@ -1126,17 +1202,32 @@ class AdditiveHazardsFitter(
                     floor,
                     (lambda u: inv_trans(const(u)), free, bounds),
                 )
+            gap, settled, denied = None, False, False
+            if not estimates_only_active():
+                proven = self._proven(
+                    data,
+                    true_neg_ll,
+                    res,
+                    n_obs,
+                    floor,
+                    (transform, lambda u: inv_trans(const(u)), free, bounds),
+                )
+                if proven is not None:
+                    res, settled, gap, held = proven
+                    converged, held = settled, held if settled else None
+                else:
+                    seen, denied = self._proven_in_windows(
+                        true_neg_ll,
+                        res,
+                        converged,
+                        data,
+                        (transform, lambda u: inv_trans(const(u))),
+                        free,
+                    )
+                    if seen is not None:
+                        res, gap = seen.res, seen.gap
+                        converged, settled, held = True, True, None
 
-            verdict, denied = self._proven(
-                true_neg_ll,
-                res,
-                converged,
-                data,
-                (transform, lambda u: inv_trans(const(u))),
-                free,
-            )
-            if verdict is not None:
-                res, converged, held = verdict.res, True, None
             params = inv_trans(const(res.x))
 
             # The penalty above can leave the optimiser at the edge of the
@@ -1155,39 +1246,43 @@ class AdditiveHazardsFitter(
         # One warning: a likelihood with no finite maximum in a coefficient
         # (a level with no events drives it to -inf, the likelihood rising
         # linearly, #392) says so, and that is why the fit also ends on the
-        # boundary or unverified. Otherwise a fit held at the positivity
-        # boundary is no stationary point, and its warning says why; any
-        # other that is not a maximum says so.
+        # boundary or unverified. Otherwise a fit on the boundary of the
+        # support, or at the positivity boundary, says so in its own words,
+        # and any other that is not a maximum says that.
         find = functools.partial(
             find_ridge, self, data, params, set(range(len(params))) - set(free)
         )
-        on_limit = verdict is None and self._warn_if_on_support_boundary(
-            data, params, held, find
-        )
-        if verdict is not None:
-            pass
-        elif on_limit:
+        at = None
+        if held is not None or not settled:
+            at = self._warn_if_on_support_boundary(data, params, held, find)
+        if at is not None or settled:
             # On the boundary, at its maximum (``held``) or short of it,
             # which the search's checks take for a likelihood still rising
-            # (said in its own words).
+            # (said in its own words); or settled, which they cannot better.
             verdict = SearchVerdict(
-                res, "unverified", search_derivatives(true_neg_ll, res.x), []
+                res,
+                reached(settled or held is not None, proven=gap is not None),
+                search_derivatives(true_neg_ll, res.x),
+                [],
             )
         else:
             verdict = judge_search(
                 true_neg_ll, res, coefs, init, n_obs, verified=converged
             )
-        if bounded and verdict.no_maximum:
-            # (the search stopped on the edge of the model: no coefficient
-            # that the data determine runs off)
-            verdict = verdict._replace(
-                maximum="unverified", runaway=[], baseline=()
+            verdict = unless_level(
+                true_neg_ll, verdict, data, self.dist, COVARIATES
             )
-            converged = False
-        reason = below_floats(self, data, params)
-        if reason is not None and verdict.maximum in PASSED_CHECKS:
-            verdict = verdict._replace(maximum="unverified")
-            warn_unverified("The additive hazards fit", reason)
+            if bounded and verdict.no_maximum:
+                # (the search stopped on the edge of the model: no
+                # coefficient that the data determine runs off)
+                verdict = verdict._replace(
+                    maximum="unverified", runaway=[], baseline=()
+                )
+                converged = False
+            reason = below_floats(self, data, params)
+            if reason is not None and verdict.maximum in PASSED_CHECKS:
+                verdict = verdict._replace(maximum="unverified")
+                warn_unverified("The additive hazards fit", reason)
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if denied and maximum in PASSED_CHECKS:
@@ -1195,15 +1290,16 @@ class AdditiveHazardsFitter(
             self._say_short(data, params, free, center, UNPROVEN)
         if verdict.no_maximum:
             say_verdict(verdict)
-        elif not on_limit and self._warn_if_on_positivity_boundary(
-            data, params
+        elif (
+            at is None
+            and not self._warn_if_on_positivity_boundary(
+                data, params, converged
+            )
+            and not converged
         ):
-            # (said in its own words: held by the barrier, not stationary)
-            if verdict.gap is None:
-                maximum = "unverified"
-        elif not (on_limit or converged):
+            # (one held by the barrier says so in its own words)
             self._say_short(data, params, free, center)
-        if maximum in PASSED_CHECKS and find() is not None:
+        if maximum == "not proven" and find() is not None:
             # The likelihood has no highest point (``_ridge``)
             maximum = "local maximum"
 
@@ -1224,7 +1320,8 @@ class AdditiveHazardsFitter(
             centring=centring,
         )
         model.maximum = maximum
-        model.maximum_gap = verdict.gap
+        model.maximum_gap = gap
+        model.held_at = at
         # The exact information for the model's covariance (#392).
         keep_information(
             model,

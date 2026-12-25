@@ -330,10 +330,9 @@ def test_a_ridge_is_found_from_a_negative_fitted_coefficient(name):
     ridge = _ridge(model)
     params = *ridge.path.params(x.max(), 1e-16), *ridge.coef
     assert model.model.neg_ll(model.data, *params) < model.neg_ll() - 2.0
-    # (the other two end on the boundary of their support, and say so)
-    assert model.maximum == (
-        "local maximum" if name == "Gumbel" else "unverified"
-    )
+    assert model.maximum == "local maximum"
+    # (the Weibull ends on the boundary of its support, and says so)
+    assert (model.held_at is not None) == (name == "Weibull")
 
 
 NO_RIDGE = {

@@ -11,7 +11,6 @@ term in 50 digits.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -23,6 +22,8 @@ from surpyval.univariate.regression.proportional_hazards._weighted_cox import (
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
     WindowSums,
 )
+
+mp = pytest.importorskip("mpmath")
 
 
 def _three_groups(seed):

@@ -7,7 +7,7 @@ from typing import Any
 import autograd.numpy as np
 import numpy as onp
 from numpy.typing import ArrayLike
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 
 from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
@@ -42,6 +42,7 @@ from surpyval.utils.event_history_data import (
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.intensity_proof import (
+    held_by_the_model,
     prove_intensity,
     prove_intensity_rows,
 )
@@ -678,6 +679,9 @@ class ProportionalIntensityHPP(
             PenalisedObjective,
             penalised_fit,
         )
+        from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+            unpenalised,
+        )
 
         validate_nhpp_data(data, self)
         Z_rows = onp.asarray(data.Z, dtype=float)
@@ -686,6 +690,15 @@ class ProportionalIntensityHPP(
         _, first = onp.unique(data.i, return_index=True)
         Z_items = Z_rows[first]
         p = Z_rows.shape[1]
+        out = ProportionalIntensityModel()
+        out.feature_names = fit_columns()
+        free = unpenalised(penalizer, p)
+        if free.size:
+            # The penalty does not hold these back
+            names = coefficient_names(out, p)
+            refuse_or_flag(
+                no_maximum(None, watched_of(data), free, names, penalised=True)
+            )
 
         def build(scale: onp.ndarray, N: float) -> PenalisedObjective:
             scaled = copy.copy(data)
@@ -715,9 +728,7 @@ class ProportionalIntensityHPP(
             tol,
         )
         res = fit.result
-        out = ProportionalIntensityModel()
         out.data = data
-        out.feature_names = fit_columns()
         out._rate_names = ["lambda"]
         out.bounds = ((0, None),)
         out.support = (-np.inf, np.inf)
@@ -922,12 +933,18 @@ class ProportionalIntensityHPP(
                 given[0] = onp.exp(given[0])
                 found = prove(given, onp.flatnonzero(~free).tolist())
             if found is not None and found[1] is not None:
-                params, out.maximum_gap = found
-                out.maximum, verified = "verified", True
+                params, gap = found
+                best = OptimizeResult(res)
                 if not onp.array_equal(params, given):
-                    params = onp.r_[onp.log(params[0]), params[1:]]
-                    res.x = params[free]
-                    res.fun = objective(res.x)
+                    with np.errstate(divide="ignore"):
+                        inner = onp.r_[onp.log(params[0]), params[1:]]
+                    best.x = inner[free]
+                    best.fun = objective(best.x)
+                held = onp.asarray(full(best.x), dtype=float)
+                held[0] = onp.exp(held[0])
+                if held_by_the_model(params, held, best.fun, res.fun):
+                    res, out.maximum_gap = best, gap
+                    out.maximum, verified = "verified", True
         if ran_off:
             out.maximum = "no finite maximum"
         elif not verified:

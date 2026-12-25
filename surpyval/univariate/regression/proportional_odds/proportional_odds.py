@@ -137,6 +137,7 @@ from .._fit_skeleton import (
     baseline_at_origin_error,
     covariate_center,
 )
+from .._no_maximum import PENALISE_IT
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
     ConditionalSurvivalMixin,
@@ -154,7 +155,6 @@ from ..life_at import (
 )
 from ..proportional_hazards.cox_separation import (
     LEAVE_OUT,
-    PENALISE_IT,
     refuse_if_separated,
     unpenalised,
 )
@@ -259,9 +259,11 @@ class _POLikelihood:
         w = np.bincount(self.K, -aq * q, m + 1)[1:]
         # -d2l/du dgamma = -g * (U B), B the per-K sums of a q (1-p) Z.
         w_b = aq * (1.0 - p)
-        B = np.column_stack(
-            [np.bincount(self.K, w_b * z, m + 1) for z in self.Zt.T]
-        )
+        # (no column at all where every covariate is aliased)
+        B = np.reshape(
+            [np.bincount(self.K, w_b * z, m + 1) for z in self.Zt.T],
+            (self.Zt.shape[1], m + 1),
+        ).T
         N_ug = -g[:, None] * _rev_cumsum(B)[1:]
         N_gg = -(self.Zt * (apq * (1.0 - p))[:, None]).T @ self.Zt
         return {
@@ -1086,7 +1088,7 @@ class ProportionalOddsModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1125,7 +1127,7 @@ class ProportionalOddsModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             As above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 

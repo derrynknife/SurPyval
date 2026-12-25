@@ -173,7 +173,7 @@ class AFTFitter(
 
         return draws_by_row(size, Z, random_state, invert)
 
-    @penalty_argument("_fit_penalised")
+    @penalty_argument("_fit_penalised", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data

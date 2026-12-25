@@ -377,3 +377,30 @@ def test_a_common_shape_is_tested_without_the_stress_with_no_failure():
     c = (stress < 400.0).astype(int)
     with pytest.raises(NoFiniteMaximumError, match="'a' grows"):
         fitter.fit(x, Z=stress, c=c)
+
+
+def test_the_start_says_nothing_of_its_own():
+    """The search starts from the law fitted without the stresses, whose
+    warnings are of another fit: "no finite maximum", of data on which the
+    shape held is just what settles it, and few effective units, twice."""
+    windows = {
+        "x": [[1, 2]] * 2 + [[2, 2]] * 3 + [[1, 2]] * 3 + [[2, 2]] * 2,
+        "c": [2, 2, 1, 1, 1, 2, 2, 2, 1, 1],
+        "tl": [1] * 10,
+        "Z": [1.0] * 5 + [2.0] * 5,
+    }
+    fitter = AcceleratedLife(sp.Weibull, life_models.Power)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = fitter.fit(**windows, fixed={"beta": 2.0})
+    # the shares of the two groups, 2 of 5 and 3 of 5
+    shares = -2 * (2 * np.log(0.4) + 3 * np.log(0.6))
+    assert model.neg_ll() == pytest.approx(shares, abs=1e-6)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        fitter.fit(
+            [5, 7, 9, 3, 4, 6, 2, 3, 3.5],
+            np.repeat([1.0, 2.0, 3.0], 3),
+            w=[5.0] + [1.0] * 8,
+        )
+    assert len(said) == 1 and "effective" in str(said[0].message)

@@ -132,6 +132,22 @@ def test_an_offset_that_runs_off_to_the_law_says_so(k):
     assert out[1] == pytest.approx(-limit.neg_ll(), abs=2e-4)
 
 
+@pytest.mark.parametrize("runaway", [["gamma"], ["Q"], ["gamma", "Q"]])
+@pytest.mark.parametrize("Q", [-0.19, 0.19])
+def test_the_law_is_named_whatever_else_runs_off(runaway, Q):
+    """On some processors the search of sample 56 finds ``Q`` running off with
+    ``gamma``. The warning then told an offset fit to try an offset."""
+    values = {"mu": 5.2, "sigma": 0.04, "Q": Q, "gamma": -90.3}
+    said = sp.GeneralizedGamma._runaway_advice(runaway, values, True)
+    assert "approaches a log-gamma distribution of the times" in said
+    if "Q" in runaway:  # where that law does not fit the data as well
+        other = sp.GeneralizedGamma._runaway_advice(runaway, values, False)
+        assert "offset=True" not in other
+        plain = {**values, "Q": -9.0, "gamma": 0.0}
+        said = sp.GeneralizedGamma._runaway_advice(["Q"], plain, False)
+        assert "compare an offset fit (offset=True)" in said
+
+
 def test_an_offset_fit_above_the_law_is_verified():
     for k in (0, 3):
         x = sample(k)

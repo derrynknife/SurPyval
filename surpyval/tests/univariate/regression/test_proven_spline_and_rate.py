@@ -14,6 +14,10 @@ from scipy.optimize import minimize
 
 import surpyval as surv
 from surpyval.tests.univariate.regression._exact_rise import rise_near
+from surpyval.univariate.parametric.royston_parmar import (
+    FallingCurveError,
+    falling_curve_allowed,
+)
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -238,10 +242,12 @@ def test_late_entry_is_proven_of_the_weibull_among_the_splines(
 
 
 def test_a_spline_that_falls_somewhere_is_not_claimed():
-    """The best survival curve is then on the edge of the model, where the
-    fit does not look for it."""
+    """It is refused, or, where a caller only starts from it, not proven."""
     x = [1.0, 1.1, 1.2, 1.3, 30.0, 31.0, 32.0, 33.0]
-    m = quiet(surv.RoystonParmar.fit, x, df=3)
+    with pytest.raises(FallingCurveError):
+        surv.RoystonParmar.fit(x, df=3)
+    with falling_curve_allowed():
+        m = quiet(surv.RoystonParmar.fit, x, df=3)
     assert not rises(m)
     assert m.maximum != "verified" and m.maximum_gap is None
 
@@ -379,7 +385,8 @@ def test_a_hazard_that_can_only_rise_with_the_rate_falling_is_fitted():
     # beyond Z = 0 from the failures the rate would have to fall
     x, Z = [2.0, 5, 9, 7, 8], [1, 1, 1, 2, 2]
     m = quiet(surv.ExponentialAH.fit, x, Z, c=[0, 0, 0, -1, -1])
-    assert m.maximum != "verified" and m.params[0] < 1e-6
+    # (the best rate is 0, which the model comes as near to as asked for)
+    assert m.maximum == "verified" and 0 < m.params[0] < 1e-6
 
 
 def test_a_group_with_no_failure_has_its_maximum_on_the_edge():
@@ -387,16 +394,19 @@ def test_a_group_with_no_failure_has_its_maximum_on_the_edge():
     x, Z = np.array([2.0, 5, 9, 7, 8]), np.array([0, 0, 0, 1, 1])
     with pytest.warns(UserWarning, match="maximum is on the boundary"):
         m = surv.ExponentialAH.fit(x, Z, c=[0, 0, 0, 1, 1])
-    assert m.maximum == "unverified" and m.maximum_gap is None
+    assert m.maximum == "verified" and m.maximum_gap <= PROVEN_WITHIN
+    assert m.held_at == 7
     assert m.params == pytest.approx([3 / 16, -3 / 16], rel=1e-4)
 
 
 def test_a_best_rate_of_0_is_said_with_what_to_do():
+    """Of lives seen only if they ended by some time: the proof for the
+    others has the edge of the model in it."""
     x, Z = [1, 0.9, 1.1, 300, 200, 250.0], [2, 2, 2, 1, 1, 1]
     with pytest.warns(UserWarning, match="highest where the rate.*center"):
-        m = surv.ExponentialAH.fit(x, Z)
+        m = surv.ExponentialAH.fit(x, Z, tr=1000.0)
     assert m.maximum == "unverified"
-    about = surv.ExponentialAH.fit(x, Z, center=True)
+    about = surv.ExponentialAH.fit(x, Z, tr=1000.0, center=True)
     assert about.maximum == "verified" and about.neg_ll() < m.neg_ll() - 10
 
 

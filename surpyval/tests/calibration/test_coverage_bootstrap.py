@@ -11,7 +11,7 @@ Data: n = 30, 100 and 300 units from a Weibull (scale 10, shape 2) or a
 LogNormal (``mu`` 2, ``sigma`` 0.5), right censored by an independent
 uniform time on (0, 30) or (0, 25) (about 30% censored), as in
 ``test_coverage_parametric``. Each replicate is fitted by maximum
-likelihood and bounded with ``n_boot = 200`` (the default) and
+likelihood and bounded with ``n_boot = 200`` (the default until v0.36) and
 ``random_state = 1000 * seed + r``; the refits are drawn once and shared
 by every bound of the replicate. At 90% and 95% the two-sided bounds on
 every parameter, on ``sf`` at the true 10%, 50% and 90% quantiles, and
@@ -95,6 +95,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_coverage,
@@ -108,6 +109,27 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = (
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_bootstrap_coverage[{name}-100]",
+            name,
+            ("param_cb", "cb:sf", "quantile_cb:qf"),
+            "bootstrap",
+        )
+        for name in ("Weibull", "LogNormal")
+    ),
+    *(
+        covers(
+            f"test_bca_coverage[{name}-30]",
+            name,
+            ("param_cb", "cb:sf", "quantile_cb:qf"),
+            "bca",
+        )
+        for name in ("Weibull", "LogNormal")
+    ),
 )
 
 # A replicate takes about 6 CPU seconds locally with 200 refits and 35

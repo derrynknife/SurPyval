@@ -69,6 +69,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_bias,
@@ -89,6 +90,11 @@ MODULES = (
     "surpyval/multistate/",
     "surpyval/recurrent/",
     "surpyval/univariate/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "each model's parameters recovered from its own data, not an interval's "
+    "coverage"
 )
 
 CASE_BY_NAME = reg.CASE_BY_NAME

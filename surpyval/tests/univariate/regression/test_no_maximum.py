@@ -183,7 +183,10 @@ def test_additive_hazards_no_event_level_stops_at_the_support(name):
         "The additive hazards fit ended on the boundary"
     )
     assert w[0].filename == __file__
-    assert model.maximum == "unverified"
+    # (proven for the one whose likelihood is known to be concave)
+    proven = name == "ExponentialAH"
+    assert model.maximum == ("verified" if proven else "not proven")
+    assert model.held_at is not None
     assert np.isfinite(model.phi_params).all()
     # H, or the hazard, is 0 (to the fit's precision) at one of the rows.
     params, k = model.params, model.k_dist

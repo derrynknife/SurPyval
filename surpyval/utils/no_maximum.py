@@ -26,6 +26,7 @@ its own words.
 
 import contextlib
 import contextvars
+import math
 import warnings
 from collections.abc import Iterable, Iterator
 from typing import Any
@@ -62,6 +63,13 @@ from surpyval.utils.warnings import caller_stacklevel
 #:   the fit warned so (:func:`warn_no_maximum`).
 #: - ``"not applicable"``: the parameters do not come from maximising a
 #:   likelihood.
+#:
+#: The maximum of an additive hazards model can be on the boundary of its
+#: support, where the hazard at an observation is 0 and the likelihood would
+#: rise further past it. The states mean the same there, with the conditions
+#: of a maximum along that boundary in place of a zero gradient, and the
+#: model's ``held_at`` is the time of the observation
+#: (:func:`ordinary_maximum`).
 #: - ``"unknown"``: restored from a dictionary saved without it.
 MAXIMUM_STATES = (
     "verified",
@@ -73,9 +81,10 @@ MAXIMUM_STATES = (
     "unknown",
 )
 
-#: The states of a fit whose answer is a stationary point with a
-#: positive-definite information: where its standard errors, and a test
-#: against a model nested in it, have their usual footing.
+#: The states of a fit whose answer is a maximum: a stationary point with a
+#: positive-definite information, where its standard errors, and a test
+#: against a model nested in it, have their usual footing, unless it is on
+#: the boundary of its support (:func:`ordinary_maximum`).
 AT_A_MAXIMUM = ("verified", "not proven", "local maximum")
 
 #: Those of them with no higher likelihood known elsewhere: what a fit
@@ -133,6 +142,60 @@ def state_of_checks(model: object) -> str:
     if state == "local maximum" and getattr(model, "_no_highest_point", False):
         return "not proven"
     return state
+
+
+def ordinary_maximum(model: object) -> bool:
+    """Whether the answer of a fitted ``model`` is a maximum at which its
+    standard errors, a test against a model nested in it and a bootstrap
+    have their usual footing: one inside the model's support, at a zero
+    gradient. An additive hazards fit held on the boundary of its support by
+    an observation (``model.held_at``, of a model fitted in parts those of
+    its parts) can be the highest point there is, and proven to be, and is
+    not one.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.no_maximum import ordinary_maximum
+    >>> ordinary_maximum(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    True
+
+    Nobody failed in the second group, whose hazard is estimated at 0:
+
+    >>> import warnings
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore")
+    ...     model = surv.ExponentialAH.fit(
+    ...         [2.0, 5.0, 8.0, 4.0, 9.0],
+    ...         Z=[[0], [0], [0], [1], [1]],
+    ...         c=[0, 0, 0, 1, 1],
+    ...     )
+    >>> model.maximum, model.held_at, ordinary_maximum(model)
+    ('verified', 9.0, False)
+    """
+    return (
+        getattr(model, "maximum", None) in AT_A_MAXIMUM
+        and getattr(model, "held_at", None) is None
+    )
+
+
+def combined_held(parts: Iterable[tuple[object, object]]) -> "dict | None":
+    """The ``held_at`` of a model fitted in ``parts``, each with its name:
+    by name, those of the parts that are held on the boundary of their
+    support, or ``None`` where none is.
+
+    Examples
+    --------
+    >>> from types import SimpleNamespace
+    >>> from surpyval.utils.no_maximum import combined_held
+    >>> inside = SimpleNamespace(held_at=None)
+    >>> combined_held([(1, inside), (2, SimpleNamespace(held_at=3.0))])
+    {2: 3.0}
+    >>> print(combined_held([(1, inside)]))
+    None
+    """
+    found = {k: getattr(part, "held_at", None) for k, part in parts}
+    return {k: at for k, at in found.items() if at is not None} or None
 
 
 def combined_maximum(states: Iterable[str]) -> str:
@@ -244,6 +307,32 @@ def restored_gap(model_dict: dict) -> "float | None":
     """
     gap = model_dict.get("maximum_gap")
     return None if gap is None else float(gap)
+
+
+def held_entry(held_at: "float | None") -> dict:
+    """``{"held_at": held_at}``, or nothing for ``None``.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import held_entry
+    >>> held_entry(9.0), held_entry(None)
+    ({'held_at': 9.0}, {})
+    """
+    return {} if held_at is None else {"held_at": float(held_at)}
+
+
+def restored_held(model_dict: dict) -> "float | None":
+    """The ``held_at`` a model's ``to_dict`` dictionary records, or ``None``
+    where it has none.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import restored_held
+    >>> restored_held({"maximum": "verified", "held_at": 9.0})
+    9.0
+    """
+    held_at = model_dict.get("held_at")
+    return None if held_at is None else float(held_at)
 
 
 def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
@@ -564,10 +653,17 @@ class NoFiniteMaximumError(ValueError):
     runoff: Any = None
 
 
+#: Whether the fit under way is of one part of a model (:func:`refused_in`)
+_IN_A_PART: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_fit_of_a_part", default=False
+)
+
+
 @contextlib.contextmanager
 def refused_in(part: str) -> Iterator[None]:
     """Say which ``part`` of a model fitted in parts ("cause 'b'") has no
-    maximum, in the refusal of that part's fit.
+    maximum, in the refusal of that part's fit, whose advice is then for the
+    model (:func:`late_entry_advice`).
 
     Examples
     --------
@@ -582,12 +678,29 @@ def refused_in(part: str) -> Iterator[None]:
     ...     print(error)
     In the fit of cause 'b': no unit failed
     """
+    token = _IN_A_PART.set(True)
     try:
         yield
     except NoFiniteMaximumError as error:
         again = NoFiniteMaximumError(f"In the fit of {part}: {error}")
         again.runoff = error.runoff
         raise again from None
+    finally:
+        _IN_A_PART.reset(token)
+
+
+def late_entry_advice(watched: str, fix: str) -> str:
+    """What to do where units that all entered late leave no maximum:
+    ``watched`` from the start, ``fix`` a parameter, or fit another
+    distribution. Only the last in a part of a model (:func:`refused_in`): a
+    unit enters a second state late whatever is done, and a multi-state or
+    competing risks fit takes no fixed parameters."""
+    if _IN_A_PART.get():
+        return "Fit another distribution, such as an Exponential"
+    return (
+        f"Give units {watched}, {fix}, or fit another distribution, such as "
+        "an Exponential"
+    )
 
 
 def no_maximum_refusal(
@@ -643,14 +756,28 @@ def touching_refusal(
     )
 
 
-def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
+def one_age_refusal(
+    name: str,
+    at: float,
+    share: float,
+    spread: str,
+    window: tuple[float, float] = (-math.inf, math.inf),
+) -> str:
     """The refusal of units all inspected at the one age ``at``, a
-    ``share`` of them found failed."""
+    ``share`` of them found failed, and all seen through the one truncation
+    ``window``."""
+    entered, last = window
+    seen = ""
+    if last < math.inf:
+        since = "by" if entered == -math.inf else f"between {entered:g} and"
+        seen = f", for a unit that fails {since} {last:g},"
+    elif entered > -math.inf:
+        seen = f", for a unit still running at {entered:g},"
     return no_maximum_refusal(
         name,
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
-        f"{share:.3g} by {at:g} fits equally well",
+        f"{share:.3g} by {at:g}{seen} fits equally well",
         "Provide observations at a second age, or fix "
         f"{spread} with `fixed={{'{spread}': ...}}`",
         # (the highest value is reached, by a whole curve of parameters)
@@ -722,9 +849,10 @@ def zeros_alone_refusal(name: str) -> str:
 
 
 #: The share of a bootstrap's refits that may stop at an unverified
-#: maximum, or fail for a reason other than the data, before the bounds
-#: warn: a few in a thousand are expected of small samples. A refit with
-#: no finite maximum is always reported (:func:`warn_bootstrap_refits`).
+#: maximum or on the boundary of the model's support, or fail for a reason
+#: other than the data, before the bounds warn: a few in a thousand are
+#: expected of small samples. A refit with no finite maximum is always
+#: reported (:func:`warn_bootstrap_refits`).
 FAILED_SHARE = 0.02
 
 
@@ -748,6 +876,9 @@ class BootstrapRefitWarning(UserWarning):
         Refits at an unverified maximum, kept.
     failed : int
         Refits that failed for another reason, left out.
+    held : int
+        Refits at a maximum on the boundary of the model's support
+        (:func:`ordinary_maximum`), kept.
 
     Examples
     --------
@@ -772,6 +903,7 @@ class BootstrapRefitWarning(UserWarning):
         no_estimate: int = 0,
         unverified: int = 0,
         failed: int = 0,
+        held: int = 0,
     ) -> None:
         super().__init__(message)
         self.n_boot = n_boot
@@ -779,6 +911,7 @@ class BootstrapRefitWarning(UserWarning):
         self.no_estimate = no_estimate
         self.unverified = unverified
         self.failed = failed
+        self.held = held
 
 
 def _plural(count: int, one: str, many: str) -> str:
@@ -836,6 +969,7 @@ def warn_bootstrap_refits(
     what: str = "bounds",
     causes: dict | None = None,
     at_limit: bool | int = False,
+    held: int = 0,
 ) -> None:
     """One :class:`BootstrapRefitWarning` for the refits of a bootstrap
     that reached no verified maximum of the likelihood: always where any
@@ -844,8 +978,8 @@ def warn_bootstrap_refits(
     onto its limit, at the limit it ran to, or, where it moves only some,
     ``at_limit`` the count of those; ``no_estimate`` left out),
     and where more than :data:`FAILED_SHARE` of the ``n_boot`` stopped
-    at an unverified
-    maximum or failed for another reason (``unverified``, kept;
+    at an unverified maximum, are at one on the boundary of the model's
+    support or failed for another reason (``unverified`` and ``held``, kept;
     ``failed``, left out, each for one of ``causes``: the exception and
     its message, with its count, as
     :func:`describe_causes` says them). ``what`` names
@@ -862,7 +996,7 @@ def warn_bootstrap_refits(
     >>> caught
     []
     """
-    bad = no_maximum + no_estimate + unverified + failed
+    bad = no_maximum + no_estimate + unverified + failed + held
     if not (no_maximum or no_estimate) and bad <= FAILED_SHARE * n_boot:
         return
     parts = []
@@ -894,6 +1028,11 @@ def warn_bootstrap_refits(
         )
     if unverified:
         parts.append(f"{unverified} at an unverified maximum, kept")
+    if held:
+        parts.append(
+            f"{held} at a maximum on the boundary of the model's support "
+            f"(model.held_at), kept, where the {what} can be too narrow"
+        )
     if failed:
         why = describe_causes(causes) if causes else ""
         parts.append(
@@ -902,14 +1041,16 @@ def warn_bootstrap_refits(
         )
     warnings.warn(
         BootstrapRefitWarning(
-            f"{bad} of the {n_boot} bootstrap refits did not reach a "
-            f"verified maximum of the likelihood: {'; '.join(parts)}. "
+            f"{bad} of the {n_boot} bootstrap refits did not reach "
+            f"{'an ordinary' if held else 'a verified'} maximum of the "
+            f"likelihood: {'; '.join(parts)}. "
             f"The data barely determine the model: {advice}.",
             n_boot=n_boot,
             no_maximum=no_maximum,
             no_estimate=no_estimate,
             unverified=unverified,
             failed=failed,
+            held=held,
         ),
         stacklevel=caller_stacklevel(),
     )

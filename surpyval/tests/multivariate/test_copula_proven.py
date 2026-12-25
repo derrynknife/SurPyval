@@ -420,3 +420,36 @@ def test_a_nearly_perfect_gaussian_with_intervals_is_fitted(seed, spread):
     assert -1 < model.params[0] < -0.9
     problem = _proof.Problem(Gaussian, dims_of(model), model.data.n)
     assert problem.value(-23.4) == (-np.inf, np.inf)
+
+
+@pytest.mark.parametrize(
+    "family, rotation, u, v, theta, off",
+    [
+        (Joe, 180, 1.2575834818281357e-10, 1.1233630681433144e-10, 251.93)
+        + (2.35e-4,),
+        (AMH, 0, 6.461999093041698e-07, 6.46202745590548e-07)
+        + (0.9999999581647422, 3.3e-10),
+    ],
+    ids=["Joe180", "AMH"],
+)
+def test_the_allowance_for_rounding_covers_the_worst_rows_found(
+    family, rotation, u, v, theta, off
+):
+    """Rows an independent reader found, off by more than was allowed: a
+    turned series next to 0 (``1 - u`` is rounded, and a power ``theta``
+    multiplies it), and the AMH's upper quadrant next to ``theta = 1``."""
+    family = family.rotated(rotation)
+    c = 0 if rotation else 1
+    dims = [
+        {
+            "c": np.array([c]),
+            "logf": np.zeros(1),
+            "ul": np.zeros(1),
+            "ur": np.ones(1),
+            "has_trunc": False,
+            **{k: np.array([w]) for k in ("u", "ulo", "uhi")},
+        }
+        for w in (u, v)
+    ]
+    _, allowed = _proof.Problem(family, dims, np.ones(1)).value(theta)
+    assert off < allowed

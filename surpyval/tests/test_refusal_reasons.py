@@ -186,7 +186,7 @@ CASES = {
     "GammaAH cb lr": (
         gamma_ah,
         lambda m, k: m.cb(2.0, [[0.0, 1.8]], on="hf", **k),
-        ("second piece", "11 to 19% short"),
+        ("second piece", "23% and 15% short"),
         {"method": "lr"},
         {"method": "bootstrap", **B},
     ),

@@ -323,7 +323,9 @@ _STAGE_TWO_GTOL = 1e-3
 _LARGEST_LOG = 300.0
 
 
-def survival_start(model: Model, arrays: JointArrays, theta: dict) -> dict:
+def survival_start(
+    model: Model, arrays: JointArrays, theta: dict, plain: bool = False
+) -> dict:
     """``theta`` (the marker part filled in) with the survival part --
     the Weibull ``alpha`` and ``beta``, ``gamma`` and the marker's effect
     ``zeta`` -- from the fit with each item's path taken as its most
@@ -332,10 +334,11 @@ def survival_start(model: Model, arrays: JointArrays, theta: dict) -> dict:
     cause's from that fit of its own failures, the other causes'
     censored (an item found failed by another cause as still running
     when last seen working), and a parameter the causes share at its
-    mean over them."""
+    mean over them. ``plain``: the lifetimes' own Weibull instead, with no
+    covariate and no marker."""
     layout = model.layout
     if layout.n_causes == 1:
-        return _plug_in_fit(model, arrays, theta)[0]
+        return _plug_in_fit(model, arrays, theta, plain)[0]
     single = Model(
         replace(
             layout,
@@ -361,7 +364,7 @@ def survival_start(model: Model, arrays: JointArrays, theta: dict) -> dict:
         # found failed by another cause before it was ever seen working:
         # nothing about this cause
         own = JointArrays(**fields).take(~(other & (arrays.T <= 0)))
-        found.append(_plug_in_fit(single, own, theta)[0])
+        found.append(_plug_in_fit(single, own, theta, plain)[0])
     out = dict(found[0])
     out["alpha"] = np.array([float(th["alpha"]) for th in found])
     log_beta = np.log([float(th["beta"]) for th in found])
@@ -421,15 +424,21 @@ def survival_stage(
     return out, cov, None
 
 
-def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
+def _plug_in_fit(
+    model: Model, arrays: JointArrays, theta: dict, plain: bool = False
+) -> tuple:
     """The survival part fitted with each item's predicted path plugged
     in: ``(theta, objective, v, scales, finite)``: the search's objective
     (the negative log-likelihood a unit of weight) and its answer ``v``
     (``log alpha``, ``log beta``, the hazard's coefficients, then the
     effects divided by ``scales``), and whether that answer was finite and
-    in range (else ``v`` is the search's start)."""
+    in range (else ``v`` is the search's start). ``plain``: with no search,
+    its start."""
     from surpyval import Weibull
 
+    # (this search places no nodes, where the split is chosen: enough of it
+    # for a shape of 100, or a hazard that changes by up to e^200)
+    model = model.split(2)
     layout = model.layout
     log_cumhaz, log_event, log_fails_between = lifetime_functions(layout)
     p = layout.p
@@ -446,14 +455,14 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     c = np.where(arrays.d > 0, 0, np.where(left, -1, np.where(interval, 2, 1)))
     with ignoring_warnings(), np.errstate(all="ignore"):
         try:
-            plain = Weibull.fit(
+            own = Weibull.fit(
                 x,
                 c=c,
                 n=arrays.w,
                 tl=arrays.L,
                 tr=arrays.Rt,
             )
-            alpha, beta = (float(v) for v in plain.params)
+            alpha, beta = (float(v) for v in own.params)
         except Exception:
             alpha, beta = float(np.mean(arrays.T)), 1.0
     if not (np.isfinite(alpha) and np.isfinite(beta)):
@@ -550,7 +559,11 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     v0 = np.concatenate([[np.log(alpha), np.log(beta)], np.zeros(k + n_links)])
     with ignoring_warnings(), np.errstate(all="ignore"):
         result = minimize(
-            value_and_grad(objective), v0, jac=True, method="BFGS"
+            value_and_grad(objective),
+            v0,
+            jac=True,
+            method="BFGS",
+            options={"maxiter": 0} if plain else None,
         )
     # (a marker that explains the lifetimes by itself can take the shape
     # towards 0 and alpha with it, past the smallest number there is)

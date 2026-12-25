@@ -784,15 +784,16 @@ def rate_coordinates(
 
     *Its edge.* At a row whose units are all still running the likelihood
     can be highest with no hazard at all. That is a maximum, in the model but
-    on its edge, where the slope need not be 0: the fit says so in its own
-    words, and it is not proven here. An exact failure has no likelihood at a
-    hazard of 0, and with no window that closes its log-likelihood falls to
-    minus infinity on the way there. In one that closes it does not: the ages
-    tend to an even spread over the window, and where the likelihood is
-    highest there it has no maximum. The fit then ends near that edge,
-    "unverified"; that there is none is not proven. Nor is a rate of 0 in the
-    model: where the likelihood is highest there (``no_rate``, for the proof
-    of that) it has no maximum."""
+    on its edge, where the slope need not be 0: it is not proven here, but
+    in ``additive_hazards._proof``, which takes all data but windows that
+    close. An exact failure has no likelihood at a hazard of 0, and with no
+    window that closes its log-likelihood falls to minus infinity on the way
+    there. In a window that closes it does not: the ages tend to an even
+    spread over the window, and where the likelihood is highest there it has
+    no maximum. The fit then ends near that edge, "unverified"; that there
+    is none is not proven. Nor is a rate of 0 in the model: where the
+    likelihood is highest there (``no_rate``, for the proof of that) it has
+    no maximum."""
     rows = onp.unique(onp.asarray(Z, dtype=float), axis=0)
 
     def inside(t: npt.NDArray) -> bool:

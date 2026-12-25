@@ -426,7 +426,7 @@ class ProportionalHazardsFitter(
             phi_init=_zero_init,
         )
 
-    @penalty_argument("_fit_penalised")
+    @penalty_argument("_fit_penalised", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data

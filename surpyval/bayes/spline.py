@@ -1157,11 +1157,20 @@ def fit(
 ) -> BayesianRoystonParmar:
     """The Bayesian fit of a Royston-Parmar model to ``data`` (a
     ``SurpyvalData``); see ``RoystonParmar.fit_bayes``."""
+    from surpyval.univariate.parametric.royston_parmar import (
+        falling_curve_allowed,
+    )
     from surpyval.utils.no_maximum import quiet_maximum_warnings
 
     try:
         with ignoring_warnings():
-            with quiet_maximum_warnings(), np.errstate(all="ignore"):
+            # (the posterior is on the survival curves alone; the maximum it
+            # starts from need not be one)
+            with (
+                quiet_maximum_warnings(),
+                falling_curve_allowed(),
+                np.errstate(all="ignore"),
+            ):
                 mle = fitter.fit(data, df=df, scale=scale, knots=knots)
     except ValueError as e:
         raise ValueError(

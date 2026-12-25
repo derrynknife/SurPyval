@@ -81,23 +81,6 @@ def least_share(fitter: Any, data: Any, params: Any) -> tuple[float, float]:
     return worst
 
 
-def held_point(model: Any) -> float | None:
-    """The time of the observation at which the fitted regression ``model``
-    is held on the boundary of its support, or ``None``: an additive hazards
-    fit inside it, and any other family's."""
-    from .._fit_skeleton import centred_copy
-
-    additive = getattr(model, "_is_additive", None)
-    data = getattr(model, "data", None)
-    if data is None or not (callable(additive) and additive()):
-        return None
-    if model.center is not None and onp.any(model.center):
-        data = centred_copy(data, model.center)
-    share, at = least_share(model.model, data, model._eval_params())
-    held = share < model.model.SUPPORT_BOUNDARY_FRACTION
-    return at if held else None
-
-
 def _no_baseline(model: Any) -> bool:
     """Whether the baseline of the additive hazards fit ``model`` is
     estimated at 0, the covariates giving all of the hazard: in all it
@@ -121,20 +104,18 @@ def on_the_boundary(models: Iterable[tuple[str, Any]]) -> str:
     """What puts one of the fitted regressions ``models``, each with its name
     (``""`` or ``"of cause 2"``), on the boundary of its support, in words:
     an observation that holds it, or a baseline estimated at 0. ``""`` where
-    none is on it."""
+    none is on it, and for a restored one, which has no likelihood to search.
+    """
     why = []
     for name, model in models:
         of = name + " " if name else ""
         additive = getattr(model, "_is_additive", None)
-        at = held_point(model)
+        if getattr(model, "data", None) is None or not callable(additive):
+            continue
+        at = getattr(model, "held_at", None)
         if at is not None:
             why.append(f"held by the observation {of}at x = {at:.4g}")
-        elif (
-            getattr(model, "data", None) is not None
-            and callable(additive)
-            and additive()
-            and _no_baseline(model)
-        ):
+        elif additive() and _no_baseline(model):
             why.append(f"the baseline hazard {of}is estimated at 0")
     return " and ".join(why)
 
@@ -466,7 +447,11 @@ def held_at(
         moves = onp.linalg.norm(along, axis=1) > 1e-8
         if not onp.all(error[moves] < _FLAT * size[moves]):
             return None
-    push = onp.where(of_data, push, 0.0)
+    # (its hazard is 0 by its covariates, where one of them is: the baseline
+    # alone is 0 at no other observation than those with none)
+    coefs = onp.asarray(free) >= limits.k
+    by_them = of_data & onp.any(walls[:, coefs] != 0, axis=1)
+    push = onp.where(by_them if onp.any(holds & by_them) else of_data, push, 0)
     return float(limits.times[on[int(onp.argmax(push))]])
 
 

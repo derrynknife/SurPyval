@@ -327,15 +327,6 @@ def test_a_bounded_life_is_used_up():
     assert np.all(np.isfinite(count(full)))
 
 
-def test_a_finite_memory_is_refused():
-    for model in (
-        ARA_.from_params([10.0, 3.0], 0.5, m=2),
-        ARI_.from_params([10.0, 1.8], 0.5, m=3),
-    ):
-        with pytest.raises(rc.NoDirectCount, match="memory of m = "):
-            rc.expected_count(model, X)
-
-
 # -- agreement with simulation -----------------------------------------------
 
 SIMULATED = {
@@ -458,6 +449,23 @@ def test_a_baseline_that_starts_and_ends_at_nothing(baseline, params):
         model = ARI_.from_params(params, 0.5, m=m, baseline=baseline)
         value, error, _ = rc.corrected_simulation(model, x, 4000, 2026)
         assert np.all(np.abs(value - count(model, x)) <= 4 * error)
+
+
+def test_units_with_and_without_a_repair_drawn_together():
+    """Neither fails again: the first two because the repairs have removed
+    all of the intensity, the last for want of any (a falling baseline has a
+    finite total). They were settled in different passes, and the second
+    counted the units of the first."""
+    params = np.array([0.7, -0.1])
+    now, taken = np.full(3, 30.0), np.array([0.5, 0.5, 0.0])
+    energy = np.array([1.0, 2.0, 3.0])
+    gaps = ari_gaps(CoxLewis, params, now, taken, energy)
+    assert np.all(np.isinf(gaps))
+    left = np.exp(0.7 - 3.0) / 0.1
+    energy[2] = 0.5 * left
+    gaps = ari_gaps(CoxLewis, params, now, taken, energy)
+    assert np.all(np.isinf(gaps[:2]))
+    np.testing.assert_allclose(gaps[2], np.log(2.0) / 0.1, rtol=1e-9)
 
 
 FALLING = {

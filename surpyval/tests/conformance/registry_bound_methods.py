@@ -162,6 +162,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "time_to_intensity_cb",
             "time_to_reliability_cb",
             "release_time_cb",
+            # the time to the next failure
+            "next_failure_qf_cb",
+            "next_failure_mean_cb",
         )
     },
     # One campaign: the parametric bootstrap (#1730), campaigns simulated
@@ -173,6 +176,7 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "remaining_faults_cb",
             "current_rate_cb",
             "mtbf_cb",
+            "next_failure_mean_cb",
         )
     },
     "LittlewoodVerrallModel": {"param_cb": ("parametric_bootstrap",)},
@@ -282,6 +286,11 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "mrl_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
+    },
+    "PromotionTime(Weibull)": {
+        "cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "ExpoWeibull": {
         "cb": ("bootstrap", "bca"),

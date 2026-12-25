@@ -25,12 +25,13 @@ import json
 import warnings
 from pathlib import Path
 
-import mpmath as mp
 import numpy as np
 import pytest
 
 import surpyval as sp
 from surpyval.utils.surpyval_data import SurpyvalData
+
+mp = pytest.importorskip("mpmath")
 
 #: The most log-likelihood a fit may be short of the best answer.
 STANDARD = 1e-6
