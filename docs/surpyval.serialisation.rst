@@ -277,6 +277,11 @@ Keys any model writes when they apply
        ``"verified"`` is read as ``"not proven"``: SurPyval 0.35 and
        earlier wrote ``"verified"`` for every fit that passed the checks
        made at it. They ignore the key.
+   * - ``held_at``
+     - An additive hazards fit on the boundary of its support, where its
+       hazard is 0: the time of the observation that holds it there. Its
+       standard errors are approximate. SurPyval 0.35 and earlier ignore
+       it.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because
