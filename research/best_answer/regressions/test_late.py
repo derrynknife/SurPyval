@@ -10,7 +10,7 @@ def grad(D, link, b, c):
     """dL/db, dL/dc at one point"""
     u = D.X@c; l = np.where(D.new, 0, D.l); De = np.where(D.new, 0, D.D); zy = b*D.y+u; zl = b*l+u
     if link == "cloglog":
-        hy, hl = np.exp(zy), np.where(D.new, 0, np.exp(zl)); s = D.d-np.where(D.new, hy, hl*np.expm1(b*De)); return D.d.sum()/b+(np.where(D.new, (D.d-hy)*D.y, s*l+(D.d-hy)*De)).sum(), D.X.T@s
+        hy, hl = np.exp(zy), np.where(D.new, 0, np.exp(zl)); s = D.d-np.where(D.new, hy, np.where(b*De > 1, hy-hl, hl*np.expm1(np.minimum(b*De, 2)))); return D.d.sum()/b+(np.where(D.new, (D.d-hy)*D.y, s*l+(D.d-hy)*De)).sum(), D.X.T@s
     h = lambda z: np.exp(-z*z/2-HL-logS(z)); both = ~D.new & (zl > 0); hy, hl = h(zy), np.where(D.new, 0, h(zl)); dy = np.where(D.d, -zy, np.where(both, -(zy+excess(np.maximum(zy, 1e-9))), -hy))
     s = np.where(both, -b*De+excess(np.maximum(zl, 1e-9))-np.where(D.d, 0, excess(np.maximum(zy, 1e-9))), dy+hl)
     return D.d.sum()/b+np.where(D.new, dy*D.y, s*l+dy*De).sum(), D.X.T@s

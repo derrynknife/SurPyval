@@ -2,9 +2,8 @@
 
 ## Part 1: units that joined late (exact failures and running units)
 
-**Status:** a full written argument. A second reader checked sections 0 to 2 step
-by step, with code of their own, and found no error. Section 3 is newer and not
-yet read by anyone else. It covers
+**Status:** a full written argument. A second reader checked all of it step by
+step, with code of their own, and found no error. It covers
 WeibullAFT, WeibullPH, GumbelPH and LogNormalAFT, and the accelerated life
 models with the same likelihood (Weibull or LogNormal with a log-linear life,
 Normal or Gumbel with a linear one). No window ends (`tr`), and no row is left
@@ -114,6 +113,7 @@ the sets `L >= t` are closed, bounded and away from the edge, and there's one
 maximum.
 
 *Every unit late.* `L` is finite and continuous on `b >= 0`, the edge included.
+(The second reader's bound in part 2 gives this step with a rate.)
 A sequence that runs off either leaves every bounded set of `(k, b)`, and `L`
 goes to minus infinity, or it goes to the edge with `k` bounded, and `L` goes to
 `L(k, 0)` for some `k`. So `B` is the largest `L(k, 0)`. It's attained in `k`
@@ -336,6 +336,7 @@ A random test can show an error. It proves nothing.
   `one_peak.py`: the inequality.
 - Part 2: `ranges.py`, `test_ranges.py`, `jobs_ranges.txt`, `test_ranges_b.py` and
   `example_ranges.py`, in the same order.
+- Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt` and `tally.py`.
 
 ### Using it
 
@@ -347,8 +348,11 @@ A random test can show an error. It proves nothing.
 
 ## Part 2: found-failed and interval rows as well
 
-**Status:** a written argument, not yet read by anyone else. At least one
-failure is exact, and no window ends.
+**Status:** a written argument. A second reader redid every step, with code of
+their own, and found it right; two points they asked for are in the text now, and
+the case marked "from the second reader" is theirs. The section on rising convex
+hazards is newer and not yet read by anyone else. At least one failure is exact,
+and no window ends.
 
 A row now says that the unit failed after `s` and by `e`, and was first watched
 at `l <= s`. `s = e` is an exact failure, `e` infinite a running unit, and `s = l`
@@ -376,13 +380,21 @@ at every exact failure, `<= 0` at the `s` of every row that survived a stretch
     row that failed
 
   `sum_J` is over the rows that failed between `s` and `e`.
-- **A slope above 0 at the best `k` proves a maximum.** Otherwise the fit has to
-  beat `B`, for Weibull too: with these rows `L` isn't concave. `slope()` in
-  `ranges.py` has the formula.
+- **A slope above 0 at the best `k` proves a maximum,** if that `k` is finite and,
+  for LogNormal, no unit has a rate of exactly 0 there. That includes units from
+  new that were found failed: such a unit keeps a chance below 1, so `L` doesn't
+  even come near `B` along `c = k/b`. `slope()` in `ranges.py` has the formula. A slope below 0 proves nothing, for Weibull too: with these
+  rows `L` isn't concave.
+- **No maximum, without covariates, if the flat law is the best of all laws whose
+  hazard rises and is convex.** That's a check of one function of one number, and
+  it settles most of the rest (below).
+- Otherwise the fit has to beat `B`.
 - **Units watched from new that were seen once.** *Running only:* a maximum for
-  Weibull; for LogNormal the problem above with `r <= 0` there. *Found failed:*
-  for LogNormal the problem above with `r >= 0` there, as long as some `k` keeps
-  all of these off 0. Otherwise, and for Weibull, open.
+  Weibull; for LogNormal the problem above with `r <= 0` there. *Found failed, and
+  none running, Weibull:* `B` is the late rows' own, as if the others weren't there
+  (from the second reader). *Found failed, LogNormal:* the problem above with
+  `r >= 0` there, as long as some `k` keeps all of these off 0. *Open:* otherwise,
+  and Weibull with both kinds from new and covariates.
 
 ### Argument
 
@@ -409,7 +421,9 @@ at most `log b` (if `b > 1`) and a constant.
 1. An exact failure with `m < 0` loses at least `|m| N / 2`.
 2. A row with `m > 0` at an `s` that it survived to, or at an exact failure,
    loses exponentially in `N`.
-3. A row with `m < 0` at its `e`: as above.
+3. A row with `m < 0` at its `e`: as above. For a unit from new this needs `b` to
+   stay away from 0, because its hazard is `exp(x'k + b e)/b`. With `b` going to 0
+   the cases "from new" below take its place.
 4. None of these: a mix.
 
 So `(b, k)` stays bounded, `b` goes to 0, and `L`, which is continuous there when
@@ -430,9 +444,59 @@ out are as above.
 `x'k <= log b` and a constant, or it loses without end. If `k` stays bounded
 that fails. If it doesn't, its direction is a mix with `beta = 0`.
 
+*Seen once, Weibull, found failed and none running* (from the second reader). `B`
+is the highest `Q(k)` over the late rows alone.
+
+- *Not above.* The rows from new add at most 0. Let `V` be the largest `|v|` in the
+  late rows and `k'` be `k` with `b V` taken off its first number. As
+  `exp(-b V) <= exp(b v) <= exp(b V)`, and `log(1 - exp(-E r))` has a slope of at most 1
+  in `log r`,
+
+      L(b, k) <= Q(k') + 2 (f + j) b V
+
+  with `f` exact failures and `j` late rows that failed between `s` and `e`. That
+  holds for every `k`, so also when `k` runs off as `b` goes to 0.
+- *Reached.* For a fixed `k`, the chance `1 - exp(-exp(x'k + b e)/b)` goes to 1.
+- *The slope* is that of the late rows. If covariates separate some of the late
+  rows once the others are gone, the highest `Q` lies at infinity: those rows
+  become certain, `B` is the rest's own, and the slope says nothing.
+
+1,252 samples of this kind, 1,034 of them without a mix: the search never came
+more than 0.00006 above `B`, nor stopped more than 0.00000001 below it
+(`from_new.py`, seeds 1 and 2).
+
 *Seen once, LogNormal.* With `c = k/b` a unit with `r > 0` is found failed for
 certain in the limit, and one with `r < 0` runs for certain. If some `k` has all
 of them on their right sides, `Q` is approached as in part 1.
+
+### No maximum: the flat law against every rising convex hazard
+
+No covariates, every unit late. Written with the hazard `a(v)` per unit of `v`,
+
+    L = sum_F log a(y) - sum of the integral of a over (l, s)
+        + sum_J log(1 - exp(-(integral of a over (s, e))))
+
+which is concave in the function `a`. Both families have `a(v) = b h(b v + c)` with
+`h` rising and convex. On the ages in the data, from `m` to `M`, every such `a` is a
+constant `>= 0` plus a sum, with weights `>= 0`, of functions `max(v - u, 0)` with `u`
+from `m` to `M`. At the best flat law, with rate `r`, the slope of `L` in the constant
+is 0. The slope in the weight of `u` is
+
+    K(u) = sum_F max(y - u, 0)/r
+           - sum of the integral of max(v - u, 0) over (l, s)
+           + sum_J [integral of max(v - u, 0) over (s, e)] / (exp(E r) - 1)
+
+If `K(u) <= 0` for every `u`, no step towards a rising convex hazard gains
+anything, and because `L` is concave no such hazard beats the flat one:
+`L <= B`. It's below `B` unless `K` is 0 throughout, because `h` is strictly convex
+and gives weight to every `u`. So there's no maximum.
+
+`K` is a quadratic between two neighbouring ends of rows, so its highest value is
+found exactly (`convex()` in `ranges.py`). `K(m)` has the sign of the slope. `K` can
+only stay `<= 0` if the oldest age belongs to a unit still running.
+
+With exact failures and running units only, section 3 of part 1 is stronger: there
+`K(m) <= 0` is enough.
 
 ### The slope settles one side only
 
@@ -457,23 +521,32 @@ in 180 of them about a fifth of the units were watched from new.
 
 | | Weibull form | LogNormal form |
 |---|---|---|
-| a mix: refused | 54 | 54 |
-| a maximum, every way out falls | 108 | 114 |
-| a maximum, slope above 0 | 323 | 263 |
-| has to beat `B`: some fit does | 0 | 39 |
-| has to beat `B`: none found that does | 94 | 130 |
-| open (from new, found failed) | 21 | 0 |
+| a mix: refused | 50 | 50 |
+| a maximum, every way out falls | 113 | 114 |
+| a maximum, slope above 0 | 337 | 270 |
+| none, the flat law is best of all rising convex hazards | 20 | 20 |
+| has to beat `B`: some fit does | 0 | 40 |
+| has to beat `B`: none found that does | 77 | 106 |
+| open | 3 | 0 |
 
-- Wherever a maximum was claimed, the search found a point above `B`.
-- The search beyond a distance of 100,000 came within 0.00007 of `B` for Weibull.
-  For LogNormal, but for one sample, it was never more than 0.0000001 above `B`
-  and came within 0.00005 of it.
-- That sample (seed 57) had a point 0.79 above `B`, at `b` = 8e-308 and `c` = 8e307,
-  the end of what a double can hold. In 2,500 digits `L` is -1.13758 there, below
-  `B` = -1.12517. The search now stops at 1e-100 and 1e100. The table is from
-  before that change; the same seeds are running again.
-- An earlier run had two faults of the scripts, none of `B`: `log h(z)` lost its
-  digits for large `z`, and the ceiling failed where a row's part in it was 1e-105.
+- Nothing disagreed. Wherever a maximum was claimed the search found a point
+  above `B`, and nowhere that none was.
+- The search beyond a distance of 100,000 was never more than 0.00007 above `B`
+  for Weibull and 0.0000001 for LogNormal, and came within 0.00007 and 0.00005 of it.
+
+**Faults of the scripts found on the way.** None was one of `B`, but each could
+have hidden or faked one:
+
+- `log h(z)` for LogNormal lost all its digits for large `z`, and the search came
+  out 58 above `B`.
+- A search ran to `b` = 8e-308 and `c` = 8e307, the end of what a double can hold,
+  and reported a point 0.79 above `B`. In 2,500 digits `L` is -1.13758 there, below
+  `B` = -1.12517. The searches now stop at 1e-100 and 1e100. A value found far out
+  is worth nothing until more digits confirm it.
+- The hazard of Weibull over a stretch was 0 times infinity for a very large `b`,
+  so `L` came out as minus infinity there, and a point above `B` would have been
+  missed. With that right, all tests of all parts were run again from the start.
+- The ceiling failed where a row's part in it was 1e-105.
 
 ## Part 3: LogisticPO with late entry, the argument only
 
@@ -553,13 +626,175 @@ numbers that isn't concave, so its best value has a floor but no ceiling yet.
 with one group held and the rest far out found what the patterns give, to 1e-12.
 That search only went where this argument says to look, so it's weak evidence.
 
-## What next
+## Part 4: no exact failure
 
+**Status:** a written argument, not yet read by anyone else. Every unit was found
+failed between `s` and `e`, or was still running at `s`. Late entry or from new. No
+window ends. Rows, `w = s - l`, `E = e - s` and `mix` are as in part 2, without its
+condition on exact failures.
+
+### Result
+
+- **A mix with `beta = 0`** (the covariates alone separate the rows): no maximum.
+- **Otherwise there are two ways out, and `B` is the higher of their values.**
+  Each is one concave problem. No splitting is needed.
+  1. *Flat:* the formula of part 2 without `sum_F`.
+  2. *Gather:* only if there's a mix with `beta > 0`. Then the ranges, seen through
+     the covariates, share one age or more. The rows that count are those that
+     only touch there: the rows on the edge for *every* such mix. `B` is that of
+     a pass/fail regression on these rows alone, with the constant and the
+     covariates and without the age: failed against running, `F(x'c)` against
+     `1 - F(x'c)`. If no row is on the edge, the value is 0, every row becomes
+     certain, and there's no maximum.
+- **No mix:** the flat way out only.
+
+| | proves a maximum | proves none |
+|---|---|---|
+| flat is higher | the slope of part 2 above 0 | without covariates, `K(u) <= 0` for every `u` |
+| gather is higher | some touching running unit was watched for a shorter `w` than every touching failure's `E`, and than every other row's distance from its edge (below) | its value is 0; or, without covariates, no touching running unit joined later than a touching failure was last seen running |
+
+Otherwise the fit has to beat `B`.
+
+**Units watched from new:**
+
+- *An interval that starts after age 0:* the flat way out is closed.
+- *No late unit was found failed:* the flat way out becomes a coin. The late
+  running units drop out, and what's left is the pass/fail regression, without
+  the age, of the units from new. (That's test 2 where every unit is from new.)
+  Its slope proves a maximum if above 0:
+  `sum over failed of y f/F - sum over running of y h - sum over the late of w h`, at
+  the best `x'c`.
+- *A late unit was found failed:* as in part 2. *Weibull:* if all from new were
+  found failed, they drop out. If all of them run, the flat way out is closed.
+  With both it's closed without covariates, and open with them. *LogNormal:* the flat
+  problem with `x'k` on the right side of 0 at the units from new, open where no
+  `k` keeps them off 0.
+
+### Argument
+
+**A mix with `beta = 0`** lowers no row, wherever one starts, and raises one: as in
+part 2.
+
+**Which ways out there are.** Now `L <= 0`, and there's no `log b` to gain. The
+cases of part 2 still close every direction in which a row that survived to `s`
+has `beta s + x'delta > 0`, or one that failed by `e` has `beta e + x'delta < 0`. What
+stays open is a mix. One with `beta = 0` is excluded, so:
+
+- `b` goes to 0. If every unit is late, some row failed over a stretch, and its
+  chance is at most the hazard over it. So that hazard can't go to 0, and it
+  can't be without end either, or the direction is a mix with `beta = 0`. That
+  leaves the flat laws.
+- `b` grows without end along a mix with `beta > 0`: gather.
+
+**Gather.** Let `C` be the set of `delta` for which `(1, delta)` is a mix, and `T` the
+rows whose condition is an equality on all of `C`.
+
+*No more than the pass/fail value.* Take a sequence with `b` without end and `c/b`
+going to a `delta` in `C`. Rows outside `T` add at most 0. For a row in `T`, with `v`
+its `s` (running) or `e` (failed), `z = b v + x'c = x'(c - b delta)`, whichever
+`delta` in `C` is taken: linear in `x`.
+
+- A failed row has chance `1 - S(z)/S(z(s)) <= 1 - S(z) = F(z)`.
+- A running row has chance `S(z)/S(z(l))`. If `z` stays bounded above, `z(l) = z - b w`
+  goes to minus infinity, and the chance to `S(z)`. If `z` doesn't, the hazard over
+  the stretch grows without end and the chance goes to 0, as `S(z)` does.
+
+So the limit is at most the highest pass/fail value.
+
+*It gets there.* Take `delta` well inside `C`, so that only the rows of `T` are
+equalities, the best `c*` of the pass/fail regression, and `c = b delta + c*`. Every
+row outside `T` becomes certain, and those in `T` go to their pass/fail chances.
+
+*The regression has a highest point.* If some `c` separated its rows, `delta` and a
+little of `c` would be in `C` with a row of `T` off its edge.
+
+**When it rises from there.** Along the same path the changes are:
+
+- a touching running unit gains about `F(z - b w)`;
+- a touching failed one with a finite `s` loses about `F(z - b E) S(z)/F(z)`;
+- a row at a distance `g` from its edge loses at most `F(-b g + x'c*)` (running) or
+  `S(b g + x'c*)` (failed).
+
+`F(-t)` falls like `exp(-t)` for Weibull and like `exp(-t^2/2)` for LogNormal, and `S(t)`
+like `exp(-exp(t))` and `exp(-t^2/2)`. The slowest one wins. So if the shortest `w` of a
+touching running unit is less than every touching `E`, and some `delta` in `C` keeps
+the rows outside `T` further off than that `w` (for Weibull the running ones are
+enough), `L` comes down to `B` from above, and there's a maximum. A linear
+programme tells.
+
+**When no law gets above it.** No covariates; let the rows touch at the age `q`.
+Suppose every touching running unit joined at an `l` no later than every `s` of a
+touching failure, and let `j` be an age between them. With `t = S(q)/S(j)` for any
+law at all, a touching running unit has chance `S(q)/S(l) <= t`, and a touching
+failed one `1 - S(q)/S(s) <= 1 - t`. So `L <= n0 log t + n1 log(1 - t)`, and the highest
+of that is `B`. (If all of these `l` and `s` are the same age and there's no other
+row, a whole curve of laws shares it.)
+
+**Flat, no maximum.** The proof in part 2 holds as it stands. Laws that gather are
+limits of rising convex hazards too, so then `B` is the flat value.
+
+**The coin.** Let no late unit be found failed. As `b` goes to 0, a unit from new sees
+`z = b y + x'c`. The value of its row at `x'c` instead differs by less and less
+wherever its chance doesn't go to 0. The late units add at most 0, and nothing if
+`b` goes to 0 fast enough for a given `c`. So the value is the highest, over `c`, of
+the pass/fail regression of the units from new. If their covariates separate some
+of them, those become certain, and the rest is the regression.
+
+### How often the data decide
+
+Awkward random samples of 3 to 10 rows (`tally.py`), in percent:
+
+| Covariates, from new | | a maximum | none | has to beat `B` |
+|---|---|---|---|---|
+| none, all late | Weibull | 66 | 26 | 8 |
+| | LogNormal | 66 | 26 | 8 |
+| none, 30% from new | Weibull | 72 | 21 | 7 |
+| | LogNormal | 72 | 21 | 7 |
+| one, all late | Weibull | 56 | 30 | 14 |
+| | LogNormal | 48 | 30 | 22 |
+| two, all late | Weibull | 47 | 41 | 12 |
+| | LogNormal | 25 | 40 | 35 |
+
+With one exact failure at least (part 2), no covariates and every unit late: 98%
+decided.
+
+### Checks
+
+330 samples of 3 to 10 rows: 120 without a covariate, 120 with one, 90 with two; in
+110 of them about a third of the units were watched from new. Seeds and counts are
+in `jobs_seen.txt`, fixed before the run.
+
+| | Weibull | LogNormal |
+|---|---|---|
+| a mix of the covariates: refused | 50 | 50 |
+| none | 43 | 44 |
+| a maximum | 197 | 176 |
+| has to beat `B`: some fit does | 1 | 22 |
+| has to beat `B`: none found that does | 30 | 38 |
+| open | 9 | 0 |
+
+- Nothing disagreed. The search was never more than 0.00005 above `B` for Weibull
+  and 0.0000007 for LogNormal.
+- In two samples the search stopped 22 and 13 below `B`. The way out that the
+  argument gives does reach it: along its own path each value was reached to
+  5e-7, except where a unit from new has a rate of exactly 0. There the path keeps
+  a chance of 1/2, as part 2 says, and the search reached `B` beside it.
+- 234 more samples with units from new found failed and none of them running
+  (`from_new.py`, seeds 3 and 4): one search stopped 0.24 below `B`. There the log
+  ages leave a gap of only 0.005 to gather in, and `b` = 1,000 isn't far enough.
+
+## What next
 - **A separate search for part 3,** as `test_late.py` has, and a ceiling for one
   pattern's value.
 - **One peak for LogNormal** (the inequality above).
-- **No exact failure.** With found-failed and running rows only, the law can also
-  gather where ranges just touch. That needs a number of its own.
+- **More of "no maximum" with covariates.** For LogNormal the test with `K` has a
+  form for covariates: the flat law against all sums of functions
+  `max(beta v + x'kappa, 0)`, `beta >= 0`, among which are its own flat laws. It's a
+  function of as many numbers as there are covariates, so it needs a ceiling of
+  its own.
+- **Weibull with covariates, late units found failed, and units from new both
+  found failed and running.** The running ones need `x'k` below `log b`, the others
+  above.
 - **Windows that end (`tr`): open, because** a unit in a closed window doesn't
   have to keep a hazard above 0. Its law can lean either way or gather at an end
   of the window. For LogNormal the flat limit still looks like one concave

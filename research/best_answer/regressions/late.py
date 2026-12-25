@@ -26,7 +26,7 @@ def loglik(D, link, b, c):
     b = np.atleast_1d(np.asarray(b, float)); c = np.atleast_2d(np.asarray(c, float)); u = c@D.X.T; B = b[:, None]
     zy = B*D.y+u; zl = np.where(D.new, -inf, B*np.where(D.new, 0, D.l)+u)
     if link == "cloglog":
-        cum = np.where(D.new, np.exp(zy), np.exp(zl)*np.expm1(B*np.where(D.new, 0, D.y-np.where(D.new, 0, D.l))))
+        W = B*np.where(D.new, 0, D.D); cum = np.where(D.new, np.exp(zy), np.where(W > 1, -np.exp(zy)*np.expm1(-W), np.exp(zl)*np.expm1(np.minimum(W, 2))))
         t = np.where(D.d, np.log(B)+zy, 0)-cum
     else:
         w = B*np.where(D.new, 0, D.D)*(zy+zl)/2                      # (zy^2 - zl^2)/2

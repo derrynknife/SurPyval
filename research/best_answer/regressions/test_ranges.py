@@ -29,6 +29,6 @@ if __name__ == "__main__":
             found = "above" if B == -inf or best > B+1e-9*(1+abs(B)) else "not above"; T[link, ver, why, found] += 1; err = [0, 0]
             if B > -inf: err = [s-B for s in sup]; W[link] = [max(W.get(link, [0, 0, 0])[i], float(v)) for i, v in enumerate((abs(err[0]), abs(err[1]), max(err[1], 0)))]
             else: W[link+" falls"] = max(W.get(link+" falls", -inf), float(sup[1]-best))
-            if (ver == "maximum" and found != "above") or abs(err[1]) > 1e-2 or err[1] > 1e-3: odd.append((link, ver, why, B, sup, best, at, D.s.tolist(), D.e.tolist(), D.l.tolist(), D.X.tolist()))
+            if (ver == "maximum" and found != "above") or (ver == "none" and found == "above") or abs(err[1]) > 1e-2 or err[1] > 1e-3: odd.append((link, ver, why, B, sup, best, at, D.s.tolist(), D.e.tolist(), D.l.tolist(), D.X.tolist()))
     print(f"seed {seed}, {count} samples, {p} covariates, {pnew} from new"); [print("  ", *k, v) for k, v in sorted(T.items())]
     print("   far-out search less B, largest (R = 1e3, R = 1e5, above at 1e5); where B is -inf, far-out less the best:", W); print("   odd", len(odd)); [print("     ", o) for o in odd[:3]]

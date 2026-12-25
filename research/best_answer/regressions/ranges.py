@@ -10,10 +10,10 @@ from late import logS, _newton, R2, HL
 np.seterr(all="ignore"); inf = np.inf
 
 class Rows:
-    def __init__(o, s, e, l, X):
+    def __init__(o, s, e, l, X, exact=True):
         o.s, o.e, o.l = (np.asarray(v, float) for v in (s, e, l)); o.X = np.asarray(X, float); o.F = o.s == o.e; o.J = ~o.F & np.isfinite(o.e); o.R = np.isposinf(o.e)
         o.new = np.isneginf(o.l); o.A = np.isfinite(o.s) & (o.s > o.l)                                 # A: survived a stretch (l, s)
-        assert o.F.any() and np.all(o.l <= o.s) and np.all(o.s <= o.e) and np.all(o.l[o.F] < o.s[o.F]) and np.all(o.A | o.J)
+        assert (o.F.any() or not exact) and np.all(o.l <= o.s) and np.all(o.s <= o.e) and np.all(o.l[o.F] < o.s[o.F]) and np.all(o.A | o.J)
         o.w = np.where(o.A & ~o.new, o.s-np.where(o.new, 0, o.l), 0.); o.E = np.where(o.J & np.isfinite(o.s), o.e-np.where(np.isfinite(o.s), o.s, 0), 0.)
     def take(o, k): return Rows(o.s[k], o.e[k], o.l[k], o.X[k])
 
@@ -23,7 +23,7 @@ def stretch(link, b, u, v1, v2):
     """integral of the hazard over (v1, v2) at z = b v + u, and its slopes in u and b; v1 = -inf allowed. Not used where v1 = v2."""
     lo = np.isneginf(v1); a = np.where(lo, 0, v1); z1, z2 = b*a+u, b*v2+u; W = v2-a
     if link == "cloglog":
-        H = np.where(lo, np.exp(z2), np.exp(z1)*np.expm1(b*W)); return H, H, np.where(lo, np.exp(z2)*v2, H*a+np.exp(z2)*W)
+        H = np.where(lo, np.exp(z2), np.where(b*W > 1, -np.exp(z2)*np.expm1(-b*W), np.exp(z1)*np.expm1(np.minimum(b*W, 2)))); return H, H, np.where(lo, np.exp(z2)*v2, H*a+np.exp(z2)*W)
     both = ~lo & (z1 > 0); h = lambda z: np.exp(-z*z/2-HL-logS(z)); h2 = np.where(z2 > 0, z2+excess(np.maximum(z2, 1e-9)), h(z2))
     H = np.where(both, b*W*(z1+z2)/2-np.log(erfcx(np.maximum(z2, 0)/R2)/erfcx(np.maximum(z1, 0)/R2)), -logS(z2)+np.where(lo, 0, logS(z1)))
     G = np.where(both, b*W+excess(np.maximum(z2, 1e-9))-excess(np.maximum(z1, 1e-9)), h2-np.where(lo, 0, h(z1)))
@@ -59,7 +59,7 @@ def flat_cloglog(D):
     def f(k):
         r = np.exp(X@k); x = E*r; q = np.where(J, x/np.expm1(x), 0); v = X[F].sum(0)@k-(w*r).sum()+np.where(J, l1m(x), 0).sum()
         g = F-w*r+q; c = w*r-np.where(J, q*(1-x-q), 0); return (v if np.isfinite(v) else -inf), X.T@g, -(X.T*c)@X
-    k = np.zeros(X.shape[1]); k[0] = np.log(F.sum()/max(w.sum(), 1e-9)); k = _newton(f, k); low, g, _ = f(k)
+    k = np.linalg.lstsq(X, np.full(len(X), np.log((F.sum() or J.sum())/max(w.sum()+E.sum(), 1e-9))), rcond=None)[0]; k = _newton(f, k); low, g, _ = f(k)
     # high: -w e^u <= -p u + p (log(p/w) - 1) for p > 0, and log(1 - exp(-E e^u)) <= a u + (its greatest excess over a u), with sum_F x - sum p x + sum_J a x = 0
     r = np.exp(X@k); x = E*r; p = w*r; a = np.where(J, x/np.expm1(np.where(J, x, 1)), 0); W = np.where(w > 0, p, 0)+np.where(a > 1e-12, a*(1-a), 0)
     st = X@np.linalg.lstsq((X.T*W)@X, g, rcond=None)[0]; pp = p*(1+st); aa = a-np.where(a > 1e-12, a*(1-a), 0)*st
@@ -119,22 +119,57 @@ def flat_probit(D):
         if high-low < 1e-10*(1+abs(low)): break
     if out is None: raise ValueError("B was not found")
     return out
+def cone(low, high, Xl, Xh, spread):
+    """The directions (beta, delta) with beta low + x'delta <= 0 and beta high + x'delta >= 0, beta >= 0 (0 if not spread), at one well inside:
+    (beta, delta, which low rows are 0 on all of them, which high rows are). A row's margin counts up to 1; the rows that never get one are held."""
+    v = np.concatenate([low, high]); m, sd = (v.mean(), v.std() or 1.) if len(v) else (0., 1.); X = np.vstack([Xl, Xh]); q = X.shape[1]; n = len(v); sg = np.r_[np.ones(len(low)), -np.ones(len(high))]
+    A = np.column_stack([sg*(v-m)/sd, sg[:, None]*X, np.eye(n), np.zeros(n)]); A = np.vstack([A, np.r_[-1., np.zeros(q+n), 1.]])     # margins t, and beta's own
+    r = linprog(np.r_[np.zeros(q+1), -np.ones(n+1)], A_ub=A, b_ub=np.zeros(n+1), bounds=[(0, 1e7 if spread else 0)]+[(-1e7, 1e7)]*q+[(0, 1)]*(n+1), method="highs")
+    if r.status != 0: raise ValueError("no answer from the programme")
+    t = r.x[q+1:]
+    if ((t > 1e-6) & (t < 1-1e-6)).any(): raise ValueError("not clear to within rounding")
+    b = r.x[0]/sd; d = r.x[1:q+1].copy(); d[0] -= r.x[0]*m/sd; held = t[:-1] < .5; return (b if t[-1] > .5 else 0.), d, held[:len(low)], held[len(low):]
+def late_cloglog(D):
+    """Weibull where units from new were found failed and none of them runs: they become certain as b goes to 0, and B is the late rows' own.
+    (low, high, k, rows, whole): whole = False where covariates separate some late rows, which become certain too; k is then at infinity."""
+    late = ~D.new; i = np.flatnonzero(late & (D.A | D.F)); j = np.flatnonzero(late & (D.J | D.F)); _, _, hi, hj = cone(np.zeros(len(i)), np.zeros(len(j)), D.X[i], D.X[j], False)
+    keep = np.zeros(len(late), bool); keep[i[hi]] = True; keep[j[hj]] = True
+    if not keep.any(): return 0., 0., None, keep, False
+    X = D.X[keep]; _, sv, Vt = np.linalg.svd(X, full_matrices=False); V = Vt[sv > 1e-9*sv.max()].T      # columns that these rows cannot tell apart
+    low, high, h = flat_cloglog(Rows(D.s[keep], D.e[keep], D.l[keep], X@V, False)); return low, high, V@h, keep, bool(keep[late].all()) and V.shape[1] == X.shape[1]
 def bound(D, link):
-    """after mix() found nothing: (low, high, k)"""
+    """after mix() found nothing: (low, high, k); k is None where it lies at infinity"""
     if link == "probit": return flat_probit(D)
     if (D.new & (D.F | (D.J & D.A))).any(): return -inf, -inf, None
     seen = D.new & D.J
     if not (D.new & D.R).any() and not seen.any(): return flat_cloglog(D)
     if not seen.any(): return -inf, -inf, None
-    raise ValueError("open: units from new found failed")
+    if (D.new & D.R).any() and D.X.shape[1] > 1: raise ValueError("open: units from new, failed and running")
+    if (D.new & D.R).any(): return -inf, -inf, None
+    low, high, k, _, whole = late_cloglog(D); return low, high, k if whole else None
 def slope(D, link, k):
+    if link == "cloglog" and D.new.any(): late = ~D.new; D = Rows(D.s[late], D.e[late], D.l[late], D.X[late], False)
     u = D.X@k; sq = lambda lo, hi: np.where(np.isfinite(lo) & np.isfinite(hi), (hi**2-lo**2)/2, 0); A = np.where(D.A & ~D.new, sq(D.l, D.s), 0); B = np.where(D.J & ~D.new, sq(D.s, D.e), 0)
     if link == "cloglog": r = np.exp(u); return D.s[D.F].sum()-(r*A).sum()+(np.where(D.J, r*B/np.expm1(r*D.E), 0)).sum()
     on = (u > 0) & ~D.new; t = np.where(D.F, D.s/u+1/u**2, 0)-(A+D.w/u)+np.where(D.J, (B+D.E/u)/np.expm1(np.where(D.J, u*D.E, 1)), 0); return t[on].sum()
+def convex(D, k, link):
+    """Without covariates, every unit late: is the flat law best among all laws whose hazard rises and is convex? Then no law of the family beats it.
+    K(u) = what adding a little of the hazard max(v - u, 0) does, for every u: a quadratic between the ends of the rows."""
+    r = (np.exp if link == "cloglog" else float)(k[0]); q = np.where(D.J, 1/np.expm1(np.where(D.J, D.E*r, 1)), 0); hi = lambda a, u: np.maximum(a-u, 0)**2/2
+    def K(u):
+        t = np.where(D.F, np.maximum(D.s-u, 0)/r, 0)-np.where(D.A, hi(np.where(D.A, D.s, 0), u)-hi(np.where(D.A, D.l, 0), u), 0)+np.where(D.J, q*(hi(np.where(D.J, D.e, 0), u)-hi(np.where(D.J, D.s, 0), u)), 0); return t.sum()
+    ends = np.unique(np.concatenate([D.l, D.s, D.e[D.J]])); top = K(ends[0]); 
+    for a, b in zip(ends, ends[1:]):
+        m = (a+b)/2; ya, ym, yb = K(a), K(m), K(b); top = max(top, ya, yb); A = 2*(ya+yb-2*ym); B = -3*ya-yb+4*ym
+        if A < 0 and 0 < -B/(2*A) < 1: top = max(top, ya-B*B/(4*A))
+    return top
 def verdict(D, link):
     if mix(D) is not None: return "none", inf, "a mix"
     r = bound(D, link); B = r[1]
     if B == -inf: return "maximum", B, "falls on every way out"
+    if r[2] is None: return "compare", B, "the best flat law is at infinity"
     s = slope(D, link, r[2]); near = 1e-9*(1+np.abs(D.s[np.isfinite(D.s)]).max()**2*len(D.s)); u = D.X@r[2]
     if link == "probit" and (np.abs(u[D.R | D.new]) < 1e-7*np.abs(u).max()).any(): return "compare", B, "a unit at rate 0"
-    return ("maximum", B, "slope") if s > near else ("compare", B, "no rise")
+    if s > near: return "maximum", B, "slope"
+    if D.X.shape[1] == 1 and not D.new.any() and convex(D, r[2], link) <= 1e-12*len(D.s): return "none", B, "the flat law is best of all with a rising convex hazard"
+    return "compare", B, "no rise"
