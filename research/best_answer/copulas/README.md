@@ -10,7 +10,7 @@ to be it? Working notes; what counts as a proof is in `../README.md`.
 | Is one number's log-likelihood concave, margins held? | No, for no family, and in no coordinate: every family has samples with two peaks, rows observed in both series only (section 2) |
 | Is there a best answer? | Decided by the ends (section 1). "None" is proven for two kinds of data |
 | Is this fit the best? | A ceiling over the whole range, for exact, right, left and interval censored pairs and left truncation (sections 3 and 4). On ordinary samples it settles nearly all |
-| The search of the package | could stop on the lower of two peaks. The ceiling finds that, and the fit moves |
+| The search of the package | could stop on the lower of two peaks: one of its own tests did (30 pairs, AMH: 4.0435 at the edge, 4.0782 at 0.925). The ceiling finds that, and the fit moves |
 | Gaussian, three series or more, all observed | several peaks are possible; one test on the fit shows there is nothing better (section 5) |
 | Vines | only where every tree after the first is independence (section 6) |
 | Student-t | the ends are written out; no ceiling (section 7) |
@@ -148,6 +148,13 @@ numbers `K` come from interval arithmetic, each operation widened by 16 units
 in the last place (which takes for granted that numpy's `exp`, `log` and the
 like are within 7 units).
 
+**The floor.** The package keeps every likelihood at 1e-300 or above, so far
+out its log-likelihood is a flat -690.78 a row and not `L`. The first version
+took that for `L`, and called a Joe at `theta = 9999.999` proven, 14,463 below
+its best (seed 202, case 24 of `check_proof.py`). A value with a row at the floor
+is now no value: nothing is proven from it, and a fit that stopped there is
+searched for again.
+
 **Far out.** Each side without an end needs a point past which `L` is below
 `L(p)`. For the `density` rows, with `n` of them and `D` the sum of the
 distances of section 1:
@@ -282,6 +289,7 @@ copula follows), and any ceiling. Not looked into.
 
 1. The bounds far out for rows with one series seen: an earlier version of the
    Gumbel's took `b` for `a`, which was found by writing it down here.
-2. The rounding of the package's values (section 3).
+2. The rounding of the package's values (section 3), and any other place where
+   they are not `L`, as at the floor.
 3. `L'` at the start: lemma 2 with the `K` of the cells next to the fit.
 4. That an interval row's box, in the frame of a rotation, is the right one.

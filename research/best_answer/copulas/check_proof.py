@@ -65,11 +65,28 @@ def sample(rng, family):
     return x, c, w, xl, xr, t
 
 
+def exact(*args):
+    """``row`` with as many digits as it takes: at a parameter of 400 a row
+    can be 1 less a number within 1e-900 of it."""
+    for digits in (60, 250, 1000, 4000, 16000):
+        with mp.workdps(digits):
+            try:
+                value = row(*args)
+                with mp.workdps(2 * digits):
+                    again = row(*args)
+            except (ZeroDivisionError, ValueError):
+                continue
+            if not isinstance(value, mp.mpf) or not isinstance(again, mp.mpf):
+                continue
+            if mp.isfinite(again) and abs(value - again) < mp.mpf("1e-25") * (
+                1 + abs(again)
+            ):
+                return again
+    raise ArithmeticError(args)
+
+
 def main(name, seed, count):
     rng = np.random.default_rng(seed)
-    if name not in ("AMH", "Gaussian"):
-        # (a value of 0.1 to the power 400, beside 1)
-        mp.mp.dps = 500
     turns = (0, 90, 180, 270) if name in ("Clayton", "Gumbel", "Joe") else (0,)
     tally = {"proven": 0, "not proven": 0, "refused": 0, "wrong": 0}
     worst = 0.0
@@ -108,9 +125,9 @@ def main(name, seed, count):
         def L(theta):
             total = mp.mpf(0)
             for (a, b), n in rows:
-                total += n * row(name, a[0], b[0], a[1], b[1], theta)
+                total += n * exact(name, a[0], b[0], a[1], b[1], theta)
                 if t is not None:
-                    total -= n * row(
+                    total -= n * exact(
                         name,
                         -1 if a[3] else 1,
                         -1 if b[3] else 1,
