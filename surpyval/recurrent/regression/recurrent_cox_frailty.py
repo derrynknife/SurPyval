@@ -91,6 +91,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._cox_frailty_engine import FAMILIES, THETA_MAX, CoxFrailtyEngine, State
 from ._cox_runoff import refusing_runoffs
@@ -370,6 +371,7 @@ def _ids_from_json(ids: list) -> list:
     return [tuple(v) if isinstance(v, list) else v for v in ids]
 
 
+@names_its_missing_bounds
 class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
     """
     A fitted Andersen-Gill model with a frailty: the result of

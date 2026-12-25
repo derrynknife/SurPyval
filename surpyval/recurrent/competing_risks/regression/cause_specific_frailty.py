@@ -115,6 +115,7 @@ from surpyval.utils.warnings import (
     ignoring_warnings,
     warn_no_covariance,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ..parametric.cause_specific_nhpp import event_labels
 from ._cause_frailty_engine import (
@@ -244,6 +245,7 @@ class FrailtyEvents:
     "time",
     "Use CauseSpecificNHPP.fit_bayes, without the frailty.",
 )
+@names_its_missing_bounds
 class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
     """
     Recurrent events of several types on each item (failure modes of a

@@ -50,6 +50,7 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     no_maximum_refusal,
@@ -64,6 +65,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _NAME = "CauseSpecificPanelCountRegression"
 
@@ -115,6 +117,13 @@ def _refuse_separated(panel: Panel, cause: Any) -> None:
     )
 
 
+@refuses_fit_bayes(
+    "CauseSpecificPanelCountRegression",
+    NO_FINITE_BASELINE,
+    "Use ProportionalIntensityNHPP.fit_bayes on one cause's counts, which "
+    "has a parametric baseline and takes counts between inspections.",
+)
+@names_its_missing_bounds
 class CauseSpecificPanelCountRegression(SerialisableMixin):
     r"""
     The proportional means model of each cause (failure mode) from panel

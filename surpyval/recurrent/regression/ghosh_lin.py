@@ -93,6 +93,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: Why there is no likelihood-ratio bound.
 _NO_LIKELIHOOD = (
@@ -193,6 +194,7 @@ class _Resampled:
         return self.beta
 
 
+@names_its_missing_bounds
 class GhoshLinModel(SerialisableMixin):
     """
     A fitted proportional means model with a terminal event: the result of

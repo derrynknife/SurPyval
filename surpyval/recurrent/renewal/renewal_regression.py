@@ -118,6 +118,7 @@ from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.linalg import scale_free_hessian
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.model_data import event_data
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     gap_entry,
@@ -1695,6 +1696,12 @@ class ProportionalRenewalFitter(
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "ProportionalIntensityRenewal",
+    NO_TARGET,
+    "Use GeneralizedRenewal.fit_bayes, the same repair without covariates, or "
+    "fit and its bounds.",
+)
 class ProportionalIntensityRenewal(ProportionalRenewalFitter):
     """
     The generalized renewal process (Kijima I and II) with covariates:
@@ -1894,6 +1901,12 @@ class ProportionalIntensityRenewal(ProportionalRenewalFitter):
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "ProportionalIntensityARA",
+    NO_TARGET,
+    "Use ARA.fit_bayes, the same repair without covariates, or "
+    "fit and its bounds.",
+)
 class ProportionalIntensityARA(ProportionalRenewalFitter):
     """
     The arithmetic reduction of age (ARA) imperfect-repair model with
@@ -2047,6 +2060,12 @@ class ProportionalIntensityARA(ProportionalRenewalFitter):
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "ProportionalIntensityARI",
+    NO_TARGET,
+    "Use ARI.fit_bayes, the same repair without covariates, or "
+    "fit and its bounds.",
+)
 class ProportionalIntensityARI(ProportionalRenewalFitter):
     """
     The arithmetic reduction of intensity (ARI) imperfect-repair model
@@ -2303,6 +2322,12 @@ class ProportionalIntensityARI(ProportionalRenewalFitter):
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "ProportionalIntensityG1Renewal",
+    NO_TARGET,
+    "Use GeneralizedRenewal.fit_bayes, another model of repair, without "
+    "covariates, or fit and its bounds.",
+)
 class ProportionalIntensityG1Renewal(ProportionalRenewalFitter):
     """
     The G1 renewal (geometric) process with covariates:

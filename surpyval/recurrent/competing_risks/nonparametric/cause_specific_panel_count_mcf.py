@@ -40,14 +40,23 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, unknown_cause_error
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _NAME = "CauseSpecificPanelCountMCF"
 
 
+@refuses_fit_bayes(
+    "CauseSpecificPanelCountMCF",
+    STEP_FUNCTION,
+    "Use the fit_bayes of an intensity model on one cause's counts: "
+    "CrowAMSAA.fit_bayes, say.",
+)
+@names_its_missing_bounds
 class CauseSpecificPanelCountMCF(SerialisableMixin):
     r"""
     The non-parametric mean cumulative function (MCF) of each cause
