@@ -44,6 +44,7 @@ from surpyval.recurrent import (
     ProportionalIntensityNHPP,
     RenewalRegressionModel,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 from surpyval.utils.recurrent_utils import handle_xicn
 
 ARIS = [
@@ -286,25 +287,50 @@ def test_the_factor_on_the_baseline_or_on_the_whole_intensity(histories, m):
 # -- the intensity's sign ---------------------------------------------------
 
 
-def test_a_negative_reduced_intensity_has_no_likelihood():
-    """A falling baseline: at a failure, and at the end of an item's
-    observation, which the plain ARI does not look at."""
+def test_an_intensity_that_reaches_0_stays_there():
+    """A falling baseline: the repairs can take all of it off after an
+    item's last failure, and the item then fails no more. At a failure
+    that leaves no likelihood."""
     x, i, c = np.array([4.0, 9.0, 100.0]), None, np.array([0, 0, 1])
-    Z = np.zeros((3, 1))
+    Z = np.full((3, 1), 0.3)
     data = handle_xicn(x, i, c, Z=Z)
     neg_ll = ProportionalIntensityARI.create_negll_func(
         data, CrowAMSAA, Z, m=1
     )
-    theta = np.array([0.5, 5.0, 0.5, 0.0])
-    rate = CrowAMSAA.iif(x, 5.0, 0.5)
+    alpha, shape = 5.0, 0.5
+    rate = CrowAMSAA.iif(x, alpha, shape)
     assert rate[1] > 0.5 * rate[0] and rate[2] < 0.5 * rate[1]
-    assert neg_ll(theta) == np.inf
-    assert neg_ll.value_and_grad(theta)[0] == np.inf
-    theta[0] = 0.25
-    assert rate[2] > 0.25 * rate[1]
-    assert np.isfinite(neg_ll(theta))
-    theta[0] = 0.9
-    assert neg_ll(theta) == np.inf
+
+    def grown(a, b, R):
+        return (b / alpha) ** shape - (a / alpha) ** shape - R * (b - a)
+
+    for rho in (0.5, 0.25):
+        beta = 0.7
+        ratio = np.exp(0.3 * beta)
+        # The rate falls as 1 / sqrt(t): to a share rho of that at 9 at
+        # 9 / rho**2, which is before 100 for the first rho alone
+        end = min(9.0 / rho**2, 100.0)
+        assert (end < 100.0) == (rho == 0.5)
+        ll = np.log(ratio * rate[0]) - ratio * grown(0.0, 4.0, 0.0)
+        ll += np.log(ratio * (rate[1] - rho * rate[0]))
+        ll -= ratio * grown(4.0, 9.0, rho * rate[0])
+        ll -= ratio * grown(9.0, end, rho * rate[1])
+        theta = np.array([rho, alpha, shape, beta])
+        assert -neg_ll(theta) == pytest.approx(ll, rel=1e-9)
+        check_gradient(neg_ll, theta)
+        # The second derivatives see that end move
+        from autograd import hessian
+
+        steps = 1e-5 * np.eye(4)
+        by_hand = [
+            (neg_ll.value_and_grad(theta + e)[1])
+            - neg_ll.value_and_grad(theta - e)[1]
+            for e in steps
+        ]
+        np.testing.assert_allclose(
+            hessian(neg_ll)(theta), np.array(by_hand) / 2e-5, rtol=1e-4
+        )
+    assert neg_ll(np.array([0.9, alpha, shape, 0.0])) == np.inf
 
 
 @pytest.mark.parametrize("m", [1, 3, np.inf])
@@ -464,7 +490,9 @@ def test_recovers_the_parameters_simulated_from(
         which, restoration, [0.7, -0.3], 300, seed, m=options.get("m", 1)
     )
     model = fitter.fit(x, Z, i, c, **options)
-    assert model.maximum == "verified"
+    # (G1 with a Weibull life has a proof: ``test_renewal_no_maximum``)
+    proven = which == "g1"
+    assert model.maximum == ("verified" if proven else "not proven")
     truth = np.array([restoration, 10.0, 2.0, 0.7, -0.3])
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 4)
@@ -549,7 +577,9 @@ def test_a_group_without_events_has_no_finite_coefficient(
     x = np.r_[x, 30.0, 30.0]
     i = np.r_[i, 98, 99]
     c = np.r_[c, 1, 1]
-    with pytest.warns(UserWarning, match="coefficient.*coef_0.*without b"):
+    with pytest.raises(NoFiniteMaximumError, match="coef_0.*Merge the group"):
+        fitter.fit(x, group, i, c, **options)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = fitter.fit(x, group, i, c, **options)
     assert model.maximum == "no finite maximum"
 

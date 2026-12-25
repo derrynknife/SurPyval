@@ -27,18 +27,18 @@ is given proportional hazards before or after it is stretched is the same.
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import copy
 from dataclasses import replace
 from typing import Any
 
 import autograd.numpy as anp
 import numpy as np
-from autograd import jacobian
-from autograd.tracer import getval
+from autograd import elementwise_grad, jacobian
 from numpy.typing import ArrayLike
-from scipy.optimize import linprog
 
 from surpyval import Weibull
 from surpyval.recurrent.inference import bic_sample_size
+from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.recurrent.parametric.cox_lewis import CoxLewis
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
 from surpyval.recurrent.parametric.duane import Duane
@@ -55,9 +55,25 @@ from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
 )
+from surpyval.recurrent.renewal._no_maximum import (
+    RunOff,
+    g1_shortfall,
+    refuse_no_repair,
+    run_off,
+)
 from surpyval.recurrent.renewal._search import renewal_search
 from surpyval.recurrent.renewal.ara import ARA
-from surpyval.recurrent.renewal.ari import ARI, _event_layout, _Reductions
+from surpyval.recurrent.renewal.ari import (
+    ARI,
+    _active_until,
+    _event_layout,
+    _plain,
+    _Reductions,
+)
+from surpyval.recurrent.renewal.event_counts import (
+    InfiniteCountTestResult,
+    NewUnitCount,
+)
 from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
 from surpyval.recurrent.renewal.generalized_one_renewal import (
     GeneralizedOneRenewal,
@@ -87,6 +103,7 @@ from surpyval.univariate.regression._fit_skeleton import (
     Centring,
     origin_entry,
 )
+from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 from surpyval.univariate.regression.regression_data import named_covariates
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
@@ -98,8 +115,17 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.linalg import scale_free_hessian
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.model_data import event_data
-from surpyval.utils.no_maximum import restored_maximum, warn_no_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    gap_entry,
+    no_maximum_refusal,
+    reached,
+    restored_gap,
+    restored_maximum,
+    warn_no_maximum,
+)
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import (
@@ -155,43 +181,6 @@ def renewal_centring(dist: Any, center: np.ndarray) -> Centring | None:
         lambda p, s: [p[0], *move(p[1:], s)],
         tuple(1 + k for k in moved),
     )
-
-
-def separated_columns(
-    Z: np.ndarray, c: np.ndarray, intercept: bool
-) -> np.ndarray:
-    """The columns of ``Z`` whose coefficients have no finite estimate
-    because they separate the rows with a failure from others: as they
-    grow together in some proportion ``d``, ``d'Z`` (from a level the
-    baseline's scale takes in, with ``intercept``) stays 0 at every
-    failure and falls without end at some row that ended without one, so
-    the likelihood keeps rising to that row's intensity of 0. A group of
-    items with no failures is the usual one. Whatever the life and the
-    repair, since every virtual age's intensity has the factor; found as
-    a linear programme over ``d``."""
-    if Z.shape[1] == 0:
-        return np.zeros(0, dtype=int)
-    span = np.ptp(Z, axis=0) if intercept else np.max(np.abs(Z), axis=0)
-    rows = Z / np.where(span > 0, span, 1.0)
-    if intercept:
-        rows = np.column_stack([rows, np.ones(len(Z))])
-    failed = np.unique(rows[c == 0], axis=0)
-    others = np.unique(rows[c != 0], axis=0)
-    if len(others) == 0 or len(failed) == 0:
-        return np.zeros(0, dtype=int)
-    bounds = [(-1.0, 1.0)] * Z.shape[1] + [(None, None)] * intercept
-    found = linprog(
-        others.sum(axis=0),
-        A_ub=others,
-        b_ub=np.zeros(len(others)),
-        A_eq=failed,
-        b_eq=np.zeros(len(failed)),
-        bounds=bounds,
-        method="highs",
-    )
-    if not found.success or found.fun > -1e-6:
-        return np.zeros(0, dtype=int)
-    return np.flatnonzero(np.abs(found.x[: Z.shape[1]]) > 1e-6)
 
 
 class ProportionalVirtualAgeLikelihood:
@@ -340,35 +329,54 @@ class ProportionalReducedIntensityLikelihood:
     beta'Z`` too.
 
     ``inf`` stands for no likelihood: where the reduced intensity would be
-    0 or less at a failure, or below 0 at the end of an item's
-    observation. A baseline here rises or falls all the way, so a gap whose
-    intensity is not negative at its end has none in it that is: where the
-    baseline rises, ``R`` is at most the intensity at the gap's start."""
+    0 or less at a failure. Under a falling baseline it can reach 0 after an
+    item's last failure. It is 0 from there on, and the row then ends at
+    that time (``ARI`` has it so)."""
 
     def __init__(
         self, data: Any, baseline: Any, m: int | float, Z: np.ndarray
     ) -> None:
         self.x = np.asarray(data.x, dtype=float)
         prev, self.failed, position, self.in_force = _event_layout(data)
-        self.gap = self.x - prev
         self.reductions = _Reductions(position, m)
         # Lambda_0 is 0 where an item starts: left out, since autograd's
         # second derivative of a power law there is nan (as ``ARI`` has it)
         self.started = np.flatnonzero(prev != 0)
+        self.start = prev
         self.prev = prev[self.started]
         self.baseline = baseline
         self.Z = Z
+        # The rows over which the intensity can reach 0
+        self.spells = np.flatnonzero(~self.failed & (self.in_force >= 0))
 
-    def _supported(self, lam: np.ndarray, active: np.ndarray) -> bool:
-        """Whether the reduced intensity is positive at every failure and
-        not negative at the other rows (past rounding: at ``rho = 1`` it
-        is 0 just after a failure)."""
-        left = lam - active
-        slack = np.where(self.failed, 0.0, 1e-9 * np.abs(lam))
-        return bool(
-            np.all(left[self.failed] > 0)
-            and np.all((left + slack)[~self.failed] >= 0)
+    def _ends(self, base: Any, active: np.ndarray) -> np.ndarray:
+        """Where each row's intensity ends: its time, or that at which the
+        reduction ``active`` has taken all of it."""
+        ends, rows = self.x.copy(), self.spells
+        ends[rows] = _active_until(
+            lambda t: self.baseline.iif(t, *base),
+            self.start[rows],
+            self.x[rows],
+            active[rows],
         )
+        return ends
+
+    def _traced_ends(self, base: Any, active: Any) -> Any:
+        """:meth:`_ends` with its derivatives. The intensity is 0 at an end
+        before the row's own, so the gradient does not see it move, but the
+        second derivatives do: a Newton step from the end found, its slope
+        held, is that end with its derivative."""
+        values, taken = [_plain(p) for p in base], _plain(active)
+        ends = self._ends(values, taken)
+        moving = np.flatnonzero((ends < self.x) & (ends > self.start))
+        if not moving.size:
+            return ends
+        at = ends[moving]
+        slope = elementwise_grad(lambda t: self.baseline.iif(t, *values))(at)
+        step = (self.baseline.iif(at, *base) - active[moving]) / slope
+        place = np.full(ends.size, moving.size)
+        place[moving] = np.arange(moving.size)
+        return ends - anp.concatenate([step, np.zeros(1)])[place]
 
     def __call__(self, params: Any, beta: Any) -> Any:
         """The log-likelihood at ``params = [rho, *baseline]`` and
@@ -383,16 +391,16 @@ class ProportionalReducedIntensityLikelihood:
                 if np.any(acting)
                 else np.zeros(self.x.size)
             )
-            at_ends = self.baseline.iif(self.x, *getval(params)[1:])
-            if not self._supported(
-                np.asarray(at_ends, dtype=float),
-                np.asarray(getval(active), dtype=float),
-            ):
+            left = lam - active[self.failed]
+            if not np.all(_plain(left) > 0):
                 return -np.inf
             factor = anp.exp(anp.dot(self.Z, beta))
-            ends = self.baseline.cif(self.x, *base) - active * self.gap
+            until = self._traced_ends(base, active)
+            ends = self.baseline.cif(until, *base) - active * (
+                until - self.start
+            )
             return (
-                anp.sum(anp.log(lam - active[self.failed]))
+                anp.sum(anp.log(left))
                 + anp.sum(anp.dot(self.Z[self.failed], beta))
                 - anp.sum(factor * ends)
                 + anp.sum(
@@ -411,17 +419,18 @@ class ProportionalReducedIntensityLikelihood:
         rho, base = float(params[0]), params[1:]
         failed, acting = self.failed, self.in_force >= 0
         with np.errstate(all="ignore"):
-            at_ends, ends_dp = terms.iif(self.x, base)
-            lam, lam_dp = at_ends[failed], [d[failed] for d in ends_dp]
+            lam, lam_dp = terms.iif(self.x[failed], base)
             R = self.reductions.apply(lam, rho, 0)
             active = np.where(acting, R[self.in_force], 0.0)
-            if not self._supported(at_ends, active):
+            left = lam - active[failed]
+            if not np.all(left > 0):
                 return None
             factor = np.exp(self.Z @ beta)
-            left = lam - active[failed]
-            cif, cif_dp = terms.cif(self.x, base)
+            until = self._ends(base, active)
+            gap = until - self.start
+            cif, cif_dp = terms.cif(until, base)
             before, before_dp = terms.cif(self.prev, base)
-            grown = cif - active * self.gap
+            grown = cif - active * gap
             grown[self.started] -= before
             ll = float(
                 np.sum(np.log(left))
@@ -429,7 +438,7 @@ class ProportionalReducedIntensityLikelihood:
                 - np.dot(factor, grown)
             )
             # d ll / d active, then d ll / d R
-            d_active = factor * self.gap
+            d_active = factor * gap
             d_active[failed] -= 1.0 / left
             d_R = np.bincount(
                 self.in_force[acting],
@@ -462,17 +471,19 @@ class ProportionalLife:
     left truncated at their virtual ages, so the plain fits' starts, and
     their check of a life that runs off, carry over.
 
-    ``separated`` names the coefficients with no finite estimate
-    (``separated_columns``)."""
+    ``runs_off`` is why the data have no maximum, where that is proven and
+    they are fitted all the same (``_no_maximum.run_off``)."""
 
     def __init__(
         self,
         dist: Any,
         Z: np.ndarray,
         names: list[str],
-        separated: list[str] | None = None,
+        runs_off: RunOff | None = None,
     ) -> None:
-        self.separated = separated or []
+        self.runs_off = runs_off
+        #: The most the fit can be below the maximum, where that is proven
+        self.maximum_gap: float | None = None
         self.dist = dist
         self.Z = Z
         self.name = dist.name
@@ -509,10 +520,10 @@ class RenewalRegressionModel(RenewalModel):
     coefficient the data cannot determine is ``nan`` and listed in
     :attr:`aliased`.
 
-    The simulation methods and ``mcf`` take one item's covariates ``Z``
-    beside their other arguments. The predictions of each unit's next
-    failures use the fitted items' own covariates; for other units give
-    them to :meth:`states`.
+    ``mcf``, ``count`` and the simulation methods take one item's
+    covariates ``Z`` beside their other arguments. The predictions of each
+    unit's next failures use the fitted items' own covariates; for other
+    units give them to :meth:`states`.
 
     Examples
     --------
@@ -530,13 +541,11 @@ class RenewalRegressionModel(RenewalModel):
     >>> model.parameter_names
     ['q', 'alpha', 'beta', 'coef_0']
 
-    The expected number of failures in 60 months, by simulation, of a pump
-    with each liquid:
+    The expected number of failures in 60 months of a pump with each
+    liquid:
 
-    >>> clean = model.mcf(60, [0], items=500, random_state=1)
-    >>> abrasive = model.mcf(60, [1], items=500, random_state=1)
-    >>> bool(abrasive > clean)
-    True
+    >>> model.mcf(60, [0]).round(2), model.mcf(60, [1]).round(2)
+    (np.float64(3.43), np.float64(6.29))
     """
 
     #: The covariates' coefficients, ``nan`` where aliased.
@@ -547,6 +556,10 @@ class RenewalRegressionModel(RenewalModel):
     #: The covariates' origin the fit was made at (0 where aliased), at
     #: which the information is computed; ``None`` for a fit at 0.
     _center: "np.ndarray | None" = None
+    #: The most that the log-likelihood can be below its maximum, where the
+    #: fit is proven to be it (``maximum`` is ``"verified"``, for the G1
+    #: process with a Weibull or Exponential baseline); ``None`` elsewhere.
+    maximum_gap: "float | None" = None
 
     def __init__(
         self,
@@ -699,6 +712,7 @@ class RenewalRegressionModel(RenewalModel):
         out["model"] = "RenewalRegressionModel"
         out["coeffs"] = self.coeffs.tolist()
         out["feature_names"] = self.feature_names
+        out.update(gap_entry(self.maximum_gap))
         return stamp_schema(out)
 
     @classmethod
@@ -723,6 +737,7 @@ class RenewalRegressionModel(RenewalModel):
         )
         out.how = model_dict.get("how", "from_params")
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._restore_covariance(model_dict, out.params)
         return out
 
@@ -1029,13 +1044,20 @@ class RenewalRegressionModel(RenewalModel):
         self,
         x: ArrayLike,
         Z: ArrayLike,
-        items: int = 1000,
-        random_state: int | None = None,
+        items: int | None = None,
+        random_state: Any = None,
+        *,
+        method: str | None = None,
     ) -> Any:
         """
         The mean cumulative function (the expected number of failures by
-        each time) of an item with covariates ``Z``, estimated by
-        simulation.
+        each time) of a new item with covariates ``Z``.
+
+        It is calculated, or simulated, as :meth:`RenewalModel.mcf
+        <surpyval.recurrent.renewal.renewal_model.RenewalModel.mcf>` is
+        without covariates: calculated for both Kijima types, for ``ARA``
+        and ``ARI`` with a memory of 1 or ``numpy.inf`` and for G1 with ``q
+        >= 0``, and simulated otherwise.
 
         Parameters
         ----------
@@ -1046,40 +1068,125 @@ class RenewalRegressionModel(RenewalModel):
             (or several rows, with one time), as ``cif(x, Z)`` of the
             proportional-intensity models takes them.
         items : int, optional
-            Number of sequences to simulate, for each distinct row.
-            Default 1000.
+            Number of sequences to simulate, for each distinct row (1000
+            where it is simulated). Giving it simulates.
         random_state : int or numpy.random.Generator, optional
-            Seed for a reproducible estimate (an int is each row's, so
-            rows are compared on common random numbers).
+            Seed for a reproducible simulation (an int is each row's, so
+            rows are compared on common random numbers). Giving it
+            simulates.
+        method : {"exact", "simulation", "corrected"}, optional
+            How to find it (keyword only): calculated, by simulation, or by
+            a simulation with its noise reduced. By default calculated
+            where it can be and nothing about a simulation is given.
 
         Returns
         -------
         numpy.ndarray
-            The estimated MCF at each value of ``x``.
+            The MCF at each value of ``x``.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import ProportionalIntensityRenewal
+        >>> model = ProportionalIntensityRenewal.from_params(
+        ...     [10.0, 2.0], [0.7], 0.5)
+        >>> model.mcf([10, 20], [1.0]).round(4)
+        array([1.6048, 5.1893])
         """
         x = np.atleast_1d(np.asarray(x, dtype=float))
         rows = np.atleast_2d(np.asarray(self._query_rows(x, Z), dtype=float))
-        if len(rows) == 1:
-            return self._plain_mcf(x, rows[0], items, random_state)
-        out = np.full(max(x.size, len(rows)), np.nan)
+        options = {
+            "items": items,
+            "random_state": random_state,
+            "method": method,
+        }
         complete = np.isfinite(rows).all(axis=1)
+        if len(rows) == 1:
+            return (
+                self._at(rows[0]).mcf(x, **options)
+                if complete[0]
+                else np.full(x.size, np.nan)
+            )
+        out = np.full(len(rows), np.nan)
         for row in np.unique(rows[complete], axis=0):
             of = complete & (rows == row).all(axis=1)
             # Over every time, so that a row's answer does not depend on
             # which rows it is asked with
-            found = self._plain_mcf(x, row, items, random_state)
+            found = self._at(row).mcf(x, **options)
             out[of] = found if x.size == 1 else found[of]
         return out
 
-    def _plain_mcf(
-        self, x: np.ndarray, row: np.ndarray, items: int, random_state: Any
-    ) -> np.ndarray:
-        """The simulated MCF of one covariate row; ``nan`` for a row with
-        a missing value."""
-        if not np.all(np.isfinite(row)):
-            return np.full(x.size, np.nan)
-        return self._plain_at(float(np.exp(row @ self._coef()))).mcf(
-            x, items=items, random_state=random_state
+    def count(  # type: ignore[override]
+        self, duration: ArrayLike, Z: ArrayLike
+    ) -> NewUnitCount:
+        """
+        The distribution of the number of failures of a new item with
+        covariates ``Z`` in its first ``duration``, at the model's
+        parameters, as :meth:`RenewalModel.count
+        <surpyval.recurrent.renewal.renewal_model.RenewalModel.count>` has
+        it: for G1, Kijima I, and ``ARA`` and ``ARI`` with ``m = 1``.
+
+        Parameters
+        ----------
+        duration : float or array_like
+            The period's length, from new; an array asks for several.
+        Z : array_like
+            The item's covariate vector.
+
+        Returns
+        -------
+        NewUnitCount
+            With ``mean``, ``pmf(k)``, ``cdf(k)``, ``quantile(p)``,
+            ``interval(alpha_ci)`` and ``infinite``.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import ProportionalIntensityRenewal
+        >>> model = ProportionalIntensityRenewal.from_params(
+        ...     [10.0, 2.0], [0.7], 0.5)
+        >>> model.count(10, [1.0]).pmf([0, 1, 2]).round(4)
+        array([0.1335, 0.3801, 0.3009])
+        """
+        return self._at(Z).count(duration)
+
+    def infinite_count_test(  # type: ignore[override]
+        self,
+        Z: ArrayLike,
+        horizon: float | None = None,
+        alpha_ci: float = 0.05,
+        n_perm: int = 9999,
+        random_state: Any = None,
+    ) -> InfiniteCountTestResult:
+        """
+        Whether the gaps between failures shrink so that the expected
+        number of failures ends up infinite, for the G1 process
+        (:meth:`RenewalModel.infinite_count_test
+        <surpyval.recurrent.renewal.renewal_model.RenewalModel.infinite_count_test>`).
+
+        The tests are of the trend ``q``, which every item shares; the time
+        at which the failures pile up is that of an item with covariates
+        ``Z``. The other arguments are as without covariates.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import ProportionalIntensityG1Renewal
+        >>> x = [12, 25, 41, 60, 18, 33, 47, 60,
+        ...      8, 15, 21, 30, 38, 49, 60, 5, 14, 24, 31, 43, 52, 60]
+        >>> i = [1] * 4 + [2] * 4 + [3] * 7 + [4] * 7
+        >>> c = [0, 0, 0, 1] * 2 + [0, 0, 0, 0, 0, 0, 1] * 2
+        >>> Z = [0] * 8 + [1] * 14
+        >>> model = ProportionalIntensityG1Renewal.fit(x, Z, i, c)
+        >>> model.infinite_count_test([1], random_state=1).verdict
+        'growing'
+        """  # noqa: E501
+        asked = copy(self)
+        if self._is_g1():
+            self._check_fitted()
+            # (the fits of the test are this model's)
+            self._repair_fits()
+            asked._repair_fit_cache = self._repair_fit_cache
+            asked.model = self._at(Z).model
+        return RenewalModel.infinite_count_test(
+            asked, horizon, alpha_ci, n_perm, random_state
         )
 
     def count_terminated_simulation(  # type: ignore[override]
@@ -1103,7 +1210,7 @@ class RenewalRegressionModel(RenewalModel):
         T: float,
         Z: ArrayLike,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: float | None = None,
         max_events: int = 10_000,
         random_state: int | None = None,
     ) -> Any:
@@ -1138,7 +1245,7 @@ class RenewalRegressionModel(RenewalModel):
         T: float,
         Z: ArrayLike,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: float | None = None,
         max_events: int = 10_000,
         random_state: int | None = None,
     ) -> Any:
@@ -1155,23 +1262,22 @@ class RenewalRegressionModel(RenewalModel):
     def plot(
         self,
         ax: Any = None,
-        items: int = 1000,
-        random_state: int | None = None,
+        items: int | None = None,
+        random_state: Any = None,
         Z: Any = None,
+        *,
+        method: str | None = None,
     ) -> Any:
         """
-        Overlay the simulated MCF of an item with covariates ``Z`` on the
-        empirical MCF of the fitted data (which takes no account of the
-        covariates).
+        Overlay the MCF of an item with covariates ``Z`` on the empirical
+        MCF of the fitted data (which takes no account of the covariates).
 
         Parameters
         ----------
         ax : matplotlib axes, optional
             Axes to draw on. A new one is created if not provided.
-        items : int, optional
-            Number of sequences to simulate. Default 1000.
-        random_state : int or numpy.random.Generator, optional
-            Seed for a reproducible model curve.
+        items, random_state, method : optional
+            How the model's curve is found, as in :meth:`mcf`.
         Z : array_like, optional
             One item's covariate vector; by default the items' mean.
 
@@ -1181,11 +1287,12 @@ class RenewalRegressionModel(RenewalModel):
             The axes with the plot.
         """
         self._check_has_data("plot")
-        plain = self._at(
-            self._items_covariates().mean(axis=0) if Z is None else Z
-        )
+        row = self._items_covariates().mean(axis=0) if Z is None else Z
+        plain = self._at(row)
         plain.data = event_data(self)
-        return plain.plot(ax, items=items, random_state=random_state)
+        return plain.plot(
+            ax, items=items, random_state=random_state, method=method
+        )
 
 
 class ProportionalRenewalFitter(
@@ -1208,27 +1315,49 @@ class ProportionalRenewalFitter(
     def _judge_maximum(
         self, data: Any, dist: Any, neg_ll: Callable, params: Any, *args: Any
     ) -> tuple:
-        """The plain fits', where no coefficient is known to run off."""
-        if dist.separated:
-            return params, "no finite maximum", dist.separated
-        return super()._judge_maximum(data, dist, neg_ll, params, *args)
+        """The plain fits', where the data are not proven to have no
+        maximum. An answer that passes the checks is not proven to be the
+        highest: with the repair free the likelihood can have two peaks."""
+        if dist.runs_off is not None:
+            return params, "no finite maximum", dist.runs_off
+        params, maximum, said = super()._judge_maximum(
+            data, dist, neg_ll, params, *args
+        )
+        if maximum == "verified":
+            maximum = reached(True)
+        return params, maximum, said
 
     @staticmethod
     def _warn_run_off(model: Any, said: Any) -> None:
-        """The plain fits', or that the coefficients ``said`` lists run
-        off."""
+        """The plain fits', or why the data have no maximum
+        (``RunOff``)."""
         if isinstance(said, str):
             RenewalFitMixin._warn_run_off(model, said)
             return
+        advice = said.advice
         warn_no_maximum(
-            "the {} likelihood keeps increasing as coefficient(s) [{}] "
-            "grow without bound, so the estimate is infinite (a covariate "
-            "separates the items with failures from those without, as one "
-            "level with no failures does)".format(model.kind, ", ".join(said)),
-            "The reported value is where the search stopped, and its "
-            "standard error and bounds are meaningless",
-            "remove or coarsen the covariate",
+            f"of the {model.kind} likelihood, {said.why}",
+            "The reported parameters are where the search stopped, and "
+            "their standard errors and bounds are meaningless",
+            advice[0].lower() + advice[1:],
         )
+
+    def _family(self) -> str:
+        """The plain model's family."""
+        return type(self._base).__name__
+
+    def _more_starts(
+        self,
+        data: Any,
+        dist: Any,
+        neg_ll: Callable,
+        baseline: np.ndarray | None,
+        missing: list,
+        n_coefs: int,
+    ) -> list:
+        """Further starts of the search, for the repairs ``missing`` at
+        which the baseline's own fit has no likelihood (ARI's)."""
+        return []
 
     def _plain_model(
         self, life: Any, restoration: float, **options: Any
@@ -1325,7 +1454,7 @@ class ProportionalRenewalFitter(
     def _check_times(self, data: Any, dist: Any) -> None:
         """Refuse times (from each item's entry) the baseline has no
         likelihood for."""
-        validate_renewal_times(data, dist, type(self).__name__)
+        validate_renewal_times(data, dist, type(self).__name__, distinct=False)
 
     def _warn_unidentified(self, dist: Any) -> None:
         """Warn of a baseline that does not identify the repair."""
@@ -1341,9 +1470,10 @@ class ProportionalRenewalFitter(
         validate_renewal_censoring(data.c, name)
         reject_gapped_observation(data, name)
         data = measure_from_entry(data, name)
+        label, bounds, starts, renewal = self._restoration
+        refuse_no_repair(data, name, label)
         self._check_times(data, dist)
 
-        label, bounds, starts, renewal = self._restoration
         Z = np.asarray(data.Z, dtype=float)
         feature_names = fit_columns()
         # A constant column is the baseline's scale, where it has one
@@ -1373,31 +1503,46 @@ class ProportionalRenewalFitter(
             if centring is not None:
                 start = centring.from_origin(start)
         names = [coefs[j] for j in estimated]
-        separated = [
-            names[j]
-            for j in separated_columns(Z_fit, np.asarray(data.c), scaled)
-        ]
+        runs_off = run_off(
+            data, dist, estimated, names, scaled, self._family(), label
+        )
+        if (
+            runs_off is not None
+            and refusal_wanted()
+            and not run_offs_are_kept()
+        ):
+            raise NoFiniteMaximumError(
+                no_maximum_refusal(name, runs_off.why, runs_off.advice)
+            )
+        baseline_start = self._default_start(
+            lambda: np.asarray(
+                self._initial_dist_params(data, dist), dtype=float
+            ),
+            init,
+        )
+        life = ProportionalLife(dist, Z_fit, names, runs_off)
         res, params = self._fit_restoration_ml(
             data,
             neg_ll,
             bounds,
             label,
-            ProportionalLife(dist, Z_fit, names, separated),
+            life,
             starts,
-            self._default_start(
-                lambda: np.r_[
-                    self._initial_dist_params(data, dist),
-                    np.zeros(estimated.size),
-                ],
-                init,
+            (
+                None
+                if baseline_start is None
+                else np.r_[baseline_start, np.zeros(estimated.size)]
             ),
             start,
             renewal_restoration=renewal,
+            more_starts=lambda missing: self._more_starts(
+                data, dist, neg_ll, baseline_start, missing, estimated.size
+            ),
         )
         raw = Rebuilt(self._built_neg_ll, (data, dist, options))
         if centring is not None:
             params = self._at_origin(
-                centring, params, neg_ll, raw, estimated, separated
+                centring, params, neg_ll, raw, estimated, runs_off is not None
             )
         coeffs = expand(params[k:], estimated, Z.shape[1])
         self._warn_unidentified(dist)
@@ -1413,6 +1558,7 @@ class ProportionalRenewalFitter(
         if centring is not None:
             out._center = center
         self._attach_inference(out, raw, out.params, res, data)
+        out.maximum_gap = life.maximum_gap
         return out
 
     def _fit_restricted(
@@ -1504,7 +1650,7 @@ class ProportionalRenewalFitter(
         neg_ll: Callable,
         raw: Callable,
         estimated: np.ndarray,
-        separated: list[str],
+        runs_off: bool,
     ) -> np.ndarray:
         """``params``, fitted to the centred covariates, with the baseline
         moved to ``Z = 0``; refused where it cannot be represented
@@ -1522,14 +1668,10 @@ class ProportionalRenewalFitter(
             )
         if abs(at_origin - fitted) <= 1e-8 * max(1.0, abs(fitted)):
             return moved
-        if separated:
-            raise ValueError(
-                "The fit has no finite maximum: coefficient(s) [{}] grow "
-                "without bound (a covariate separates the items with "
-                "failures from those without), and the baseline life at "
-                "Z = 0 with them. Remove or coarsen the covariate.".format(
-                    ", ".join(separated)
-                )
+        if runs_off:
+            raise NoFiniteMaximumError(
+                "The fit has no finite maximum, and the baseline at Z = 0 "
+                "ran off with it."
             )
         raise ValueError(
             "The baseline life at Z = 0 cannot be represented for these "
@@ -1975,6 +2117,26 @@ class ProportionalIntensityARI(ProportionalRenewalFitter):
         covariates."""
         return ProportionalIntensityNHPP._baseline_start(data, dist)
 
+    def _more_starts(
+        self,
+        data: Any,
+        dist: Any,
+        neg_ll: Callable,
+        baseline: np.ndarray | None,
+        missing: list,
+        n_coefs: int,
+    ) -> list:
+        """``ARI``'s further starts, with no effect of the covariates."""
+        none = np.zeros(n_coefs)
+        found = self._base._more_starts(
+            data,
+            dist,
+            lambda params: neg_ll(np.r_[params, none]),
+            baseline,
+            missing,
+        )
+        return [np.r_[start, none] for start in found]
+
     def create_negll_func(
         self, data: Any, dist: Any, Z: np.ndarray, **options: Any
     ) -> Callable:
@@ -2063,9 +2225,8 @@ class ProportionalIntensityARI(ProportionalRenewalFitter):
         Notes
         -----
         An intensity cannot be negative. With a baseline that falls with
-        time, a reduction can take more off than is left of it later on;
-        parameters at which that happens while an item is observed, up to
-        the end of its observation, have no likelihood here.
+        time, the repairs can take off all that is left of it: the intensity
+        is then 0 from there on and the item fails no more, as in ``ARI``.
 
         Examples
         --------
@@ -2183,13 +2344,39 @@ class ProportionalIntensityG1Renewal(ProportionalRenewalFitter):
     _base: Any = GeneralizedOneRenewal
     _restoration = ("q", (-1, None), (0.0001, 1.0, 2.0), 0.0001)
 
+    def _judge_maximum(
+        self, data: Any, dist: Any, neg_ll: Callable, params: Any, *args: Any
+    ) -> tuple:
+        """With a Weibull or Exponential baseline the model is a
+        proportional hazards regression whose maximum can be proven
+        (``g1_shortfall``): that is the answer, and how far it can be from
+        the highest is kept."""
+        dist.maximum_gap = None
+        if dist.runs_off is None:
+            at = np.asarray(params, dtype=float)
+            for _ in range(2):
+                proof = g1_shortfall(
+                    data, dist.dist, dist.Z, -float(neg_ll(at))
+                )
+                if proof is None:
+                    break
+                if proof[1] <= PROVEN_WITHIN:
+                    dist.maximum_gap = proof[1]
+                    return at, "verified", None
+                at = proof[0]
+        return super()._judge_maximum(data, dist, neg_ll, params, *args)
+
     def _check_baseline(self, dist: Any) -> None:
         super()._check_baseline(dist)
         self._base._check_dist_eligible(dist)
 
     def _check_times(self, data: Any, dist: Any) -> None:
         validate_renewal_times(
-            data, dist, type(self).__name__, every_gap_from_new=True
+            data,
+            dist,
+            type(self).__name__,
+            every_gap_from_new=True,
+            distinct=False,
         )
 
     def _warn_unidentified(self, dist: Any) -> None:

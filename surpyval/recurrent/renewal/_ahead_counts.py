@@ -73,6 +73,8 @@ def expected_ahead(
     out = np.zeros(span.shape)
     if not np.any(span > 0):
         return out
+    if states.intensity_ratio is not None:
+        return _with_covariates(model, states, span, tol)
     if model._family() == "GeneralizedOneRenewal":
         return _stretched(model, states, span, tol)
     if _repair_counts._is_minimal(model):
@@ -105,6 +107,24 @@ def expected_ahead(
                 order
             ]
     out[:] = found[np.ravel(back)]
+    return out
+
+
+def _with_covariates(
+    model: Any, states: "UnitStates", span: np.ndarray, tol: float
+) -> np.ndarray:
+    """The units of a model with covariates: those of one intensity ratio
+    are units of one plain model."""
+    out = np.zeros(span.shape)
+    assert states.intensity_ratio is not None
+    for ratio in np.unique(states.intensity_ratio):
+        rows = np.flatnonzero(states.intensity_ratio == ratio)
+        plain = model._plain_at(float(ratio))
+        # (its own states: an ARI reduction is a sum of its intensities)
+        own = plain._state_of(
+            None, [states.failures[k] for k in rows], states.now[rows]
+        )
+        out[rows] = expected_ahead(plain, own, span[rows], tol)
     return out
 
 
