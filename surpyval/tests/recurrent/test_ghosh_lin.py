@@ -24,6 +24,7 @@ from surpyval.recurrent import AndersenGill, GhoshLin, TerminalMCF
 from surpyval.recurrent.regression import GhoshLinModel
 from surpyval.tests.recurrent import _ghosh_lin_sims as sims
 from surpyval.tests.recurrent.test_terminal_mcf import _histories
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
@@ -108,6 +109,33 @@ def test_solves_the_estimating_equation(kw):
     # ... and is its only root near 0
     found = root(lambda b: _equation(d, b)[0], np.zeros(2), tol=1e-12)
     assert_allclose(found.x, model.params, rtol=1e-6)
+
+
+@pytest.mark.parametrize("kw", TIES)
+def test_the_maximum_is_proven_with_the_weights_held(kw):
+    # The estimating equation is the gradient of a likelihood: integrated
+    # from the fit to other coefficients, near and far, along the straight
+    # line there, it never rises by more than the gap the fit gives
+    d = _data(np.random.default_rng(63), 25, **kw)
+    model = GhoshLin.fit(**d)
+    assert model.maximum == "verified"
+    assert 0 <= model.maximum_gap <= PROVEN_WITHIN
+    rng = np.random.default_rng(64)
+    nodes, weights = np.polynomial.legendre.leggauss(8)
+    for size in (1e-6, 1e-3, 0.1, 1.0, 10.0):
+        step = size * rng.normal(size=2)
+        slope = [
+            _equation(d, model.params + s * step)[0] @ step
+            for s in (nodes + 1) / 2
+        ]
+        assert weights @ slope / 2 <= model.maximum_gap
+    # Saved with its proof; a dictionary without one says less
+    saved = json.loads(model.to_json())
+    again = GhoshLinModel.from_dict(saved)
+    assert again.maximum == "verified"
+    assert again.maximum_gap == model.maximum_gap
+    del saved["maximum_gap"]
+    assert GhoshLinModel.from_dict(saved).maximum == "not proven"
 
 
 def test_with_one_event_a_unit_it_is_fine_gray_but_for_who_stays():
@@ -424,7 +452,7 @@ def test_a_separation_by_time_is_seen():
     d["terminal"] = {1: 1, 2: 0, 3: 0, 4: 0}
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert GhoshLin.fit(**d).maximum == "not proven"
+        assert GhoshLin.fit(**d).maximum == "verified"
 
 
 def test_refusals():

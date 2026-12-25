@@ -75,7 +75,8 @@ class RepeatedFit(NamedTuple):
     ``aliased`` one), the baseline's times and values at the covariates
     ``center``, each unit's influence on the coefficients (a row per unit
     and a column per coefficient, ``nan`` for one without a finite
-    estimate), and what the search reached."""
+    estimate), what the search reached, and the most that the weighted
+    partial likelihood can be below its maximum, where that is proven."""
 
     beta: npt.NDArray
     aliased: npt.NDArray
@@ -84,6 +85,7 @@ class RepeatedFit(NamedTuple):
     baseline: npt.NDArray
     influence: npt.NDArray
     maximum: str
+    maximum_gap: float | None = None
 
 
 def _risk(h: Histories) -> _Part:
@@ -156,6 +158,18 @@ def fit_repeated(
     through its place in ``G`` (``fine_gray._censoring_residuals``). With
     ``robust`` false it is left out (``nan``).
 
+    The left side is the gradient of the weighted log partial likelihood,
+
+        sum_i int (beta'Z_i - log sum_k W_k(t) exp(beta'Z_k)) dN_i(t).
+
+    The weights come from the ends of observation alone, before the
+    coefficients are fitted, and none is negative, so it is concave in
+    them, a sum of terms each linear less the log of a sum of
+    exponentials, and its maximum is proven as ``CoxPH``'s and
+    ``FineGray``'s are. The proof holds the weights as estimated: it says
+    that no other coefficients solve this equation, not that ``G`` is
+    right.
+
     ``center`` keeps the baseline at the covariates' mean over the units;
     otherwise it is moved to ``Z = 0``. Warns of a coefficient with no
     finite estimate and of a search that stopped short.
@@ -193,6 +207,10 @@ import (
         [Z[h.event_unit].sum(axis=0)],
         float(h.event_time.size),
         lambda cols: _compared(h, cols),
+        prove=bool(
+            np.all(part.sets.G_t >= 0)
+            and np.all(part.sets.competing_over_G >= 0)
+        ),
     )
     if found.runaway:
         warn_monotone(
@@ -231,6 +249,7 @@ import (
         baseline,
         whole,
         found.maximum,
+        found.gap,
     )
 
 

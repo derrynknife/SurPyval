@@ -36,6 +36,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
 from .fitters.closed_form import closed_form_results
@@ -781,6 +782,52 @@ class OptimisedFitMixin(FitInputsMixin):
         keep = (np.asarray(non_parametric_model.d) > 0) & np.isfinite(x)
         return self.fit_from_ecdf(x[keep], F[keep])
 
+    def _other_starts(
+        self,
+        model: Parametric,
+        results: dict,
+        init: npt.ArrayLike | None,
+        fixed: dict[str, float] | None,
+        options: tuple[bool, bool, bool],
+        heuristic: str,
+    ) -> list:
+        """The starts a likelihood is searched from again, after ``results``
+        from the first, which are not proven to be the maximum (nothing is
+        left to look for once they are: ``fitters.concave``); ``options``
+        are the fit's ``offset``, ``zi`` and ``lfp``.
+
+        Some likelihoods have more than one optimum, and the default start
+        can lead to the worse one: a limited failure population (p and the
+        failure distribution trade off), or a custom distribution whose
+        default start is a grid choice. With a default start, the optimiser is
+        also run from the alternatives each offers, and the best likelihood
+        is kept.
+
+        A start the user gave is followed by the default start (``[]``), so
+        a poor ``init`` cannot hand back a worse model than no ``init``
+        would have: from a start far from the maximum the search can stall
+        on a plateau where the likelihood only looks level (#427) -- a
+        NegativeBinomial started at r = 4e6 stops in the Poisson limit, 1.2
+        below the maximum, at a point with a zero gradient. Where that is
+        still not a verified maximum (see ``mle``), the default's
+        alternatives are tried too."""
+        from surpyval.utils.refits import warm_starts_on
+
+        user_init = init is not None and len(np.atleast_1d(init)) > 0
+        verified = results.get("_verified", False)
+        starts: list = []
+        # A warm start (``utils.refits.warm_starts``) that reached a
+        # verified maximum is not searched from the default too.
+        if user_init and not (warm_starts_on() and verified):
+            starts = [[]]
+        if not user_init or not verified:
+            starts += self._with_fixed(
+                self._alternative_starts(model.surv_data, *options, heuristic),
+                model,
+                fixed,
+            )
+        return starts
+
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_surpyval_data = RemovedName("call fit(data)", "0.30")
 
@@ -847,6 +894,27 @@ turnbull_estimator, hr
 
             check_weighted_fit(surv_data, how)
         x, c, n, t = surv_data.x, surv_data.c, surv_data.n, surv_data.t
+        joined = joined_rows(self, surv_data, offset) if how == "MLE" else None
+        if joined is not None:
+            # Start-stop rows: the same likelihood, without a window. The
+            # model keeps the data as given.
+            model = self._fit_from_surpyval_data(
+                joined,
+                how,
+                offset,
+                zi,
+                lfp,
+                fixed,
+                heuristic,
+                init,
+                rr,
+                on_d_is_0,
+                turnbull_estimator,
+                hr,
+            )
+            model.data = {"x": x, "c": c, "n": n, "t": t}
+            model.surv_data = surv_data
+            return model
         # Clamp the truncation values to the (possibly finite) support edges
         tl, tr = self._clamp_truncation_to_support(t, offset)
 
@@ -909,43 +977,17 @@ turnbull_estimator, hr
                     on_d_is_0,
                     turnbull_estimator,
                 )
-                # Some likelihoods have more than one optimum, and the default
-                # start can lead to the worse one: a limited failure population
-                # (p and the failure distribution trade off), or a custom
-                # distribution whose default start is a grid choice. With a
-                # default start, the optimiser is also run from the
-                # alternatives each offers, and the best likelihood is kept.
-                #
-                # A start the user gave is followed by the default start
-                # (``[]``), so a poor ``init`` cannot hand back a worse model
-                # than no ``init`` would have: from a start far from the
-                # maximum the search can stall on a plateau where the
-                # likelihood only looks level (#427) -- a NegativeBinomial
-                # started at r = 4e6 stops in the Poisson limit, 1.2 below the
-                # maximum, at a point with a zero gradient. Where that is
-                # still not a verified maximum (see ``mle``), the default's
-                # alternatives are tried too.
-                user_init = init is not None and len(np.atleast_1d(init)) > 0
-                starts: list = []
-                from surpyval.utils.refits import warm_starts_on
-
-                # A warm start (``utils.refits.warm_starts``) that reached a
-                # verified maximum is not searched from the default too.
-                warm = warm_starts_on() and results.get("_verified", False)
-                # Nor is there anything to look for once an answer is proven
-                # to be the maximum (``fitters.concave``).
                 proven = results.get("_proven", False)
-                if how == "MLE" and user_init and not warm and not proven:
-                    starts = [[]]
+                starts: list = []
                 if how == "MLE" and not proven:
-                    if not user_init or not results["_verified"]:
-                        starts += self._with_fixed(
-                            self._alternative_starts(
-                                surv_data, offset, zi, lfp, heuristic
-                            ),
-                            model,
-                            fixed,
-                        )
+                    starts = self._other_starts(
+                        model,
+                        results,
+                        init,
+                        fixed,
+                        (offset, zi, lfp),
+                        heuristic,
+                    )
 
                 def from_start(start: Any) -> tuple[dict, dict]:
                     alt_model = Parametric(self, how, data, offset, lfp, zi)

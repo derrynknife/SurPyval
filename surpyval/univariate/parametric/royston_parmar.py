@@ -106,6 +106,7 @@ from surpyval.utils.validation import (
     option_error,
     warn_outside_unit_interval,
 )
+from surpyval.utils.ways_out import refuses_other_letters
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -315,8 +316,9 @@ def falls(
 
 
 class FallingCurveError(ValueError):
-    """A spline fit whose best coefficients are no survival distribution:
-    ``neg_ll`` is their negative log-likelihood."""
+    """A spline fit whose best coefficients are no survival distribution, or
+    of no cumulative intensity (``SplineNHPP``): ``neg_ll`` is their negative
+    log-likelihood, where it is known."""
 
     neg_ll: float = np.nan
 
@@ -1785,6 +1787,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
             method=method,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

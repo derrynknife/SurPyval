@@ -31,6 +31,12 @@ from surpyval.utils.warnings import (
     warn_masked,
     warn_suspension_types,
 )
+from surpyval.utils.ways_out import kind_of, who_takes
+from surpyval.utils.weights import (
+    BAYES_INSTEAD,
+    BAYES_WHY,
+    refuse_weighted_data,
+)
 
 
 class SurpyvalData(MeasurementsMixin, ReshapeMixin):
@@ -3454,12 +3460,15 @@ def accepts_surpyval_data(method: F) -> F:
     argument, which is given the terminal flags ``data.a`` (and the unit
     ids as ``i``). An :class:`~surpyval.utils.notation.Observations` is
     taken as its ``surpyval_data()``: ``Weibull.fit(Observations.parse(
-    "10, 20+"))``, and so is an :class:`~surpyval.utils.notation.Items`."""
+    "10, 20+"))``, and so is an :class:`~surpyval.utils.notation.Items`. A
+    ``fit_bayes`` takes the data the same way; it has no posterior for
+    weights or time-varying covariates, and refuses them."""
     signature = inspect.signature(method)
     params = list(signature.parameters)
     names = set(params)
     if "x" not in names:
         return method
+    bayesian = method.__name__ == "fit_bayes"
     # Arguments the fit needs: those with no default, and any marked by
     # ``needs_data``.
     required = {
@@ -3477,6 +3486,10 @@ def accepts_surpyval_data(method: F) -> F:
             bound.arguments["x"] = data
         if not isinstance(data, SurpyvalData):
             return method(*args, **kwargs)
+        if bayesian and _takes_weights(bound.arguments.get(params[0])):
+            # (the model's maximum-likelihood fit takes them, so their
+            # refusal says why this one does not)
+            refuse_weighted_data(data, "fit_bayes", BAYES_WHY, BAYES_INSTEAD)
         given = _given_beside_data(bound.arguments, data)
         if given:
             raise TypeError(
@@ -3514,6 +3527,14 @@ def accepts_surpyval_data(method: F) -> F:
                 )
             owner = bound.arguments.get(params[0]) if params else None
             fit_tvc = getattr(owner, "fit_tvc", None)
+            if bayesian and "time_varying_covariates" not in names:
+                raise ValueError(
+                    lost_message(
+                        ["time-varying covariates"],
+                        "e" in names,
+                        kind_of(names),
+                    )
+                )
             if params[0] in ("self", "cls") and callable(fit_tvc):
                 return with_data_unit(
                     named_fit(
@@ -3539,20 +3560,7 @@ def accepts_surpyval_data(method: F) -> F:
         elif np.any(data.c != 0) and not _flags_in_entered(data, names, state):
             lost.append("censoring")
         lost += _fill_counts(data, names, filled)
-        left = bool(np.isfinite(data.tl).any())
-        right = bool(np.isfinite(data.tr).any())
-        if "t" in names:
-            filled["t"] = data.t
-        else:
-            for side, flag, column in (
-                ("left", left, data.tl),
-                ("right", right, data.tr),
-            ):
-                arg = "tl" if side == "left" else "tr"
-                if arg in names:
-                    filled[arg] = column
-                elif flag:
-                    lost.append(f"{side} truncation")
+        lost += _fill_truncation(data, names, filled)
         if data.Z is not None:
             if "Z" in names:
                 filled["Z"] = data.Z
@@ -3574,7 +3582,7 @@ def accepts_surpyval_data(method: F) -> F:
         lost += _fill_histories(data, names, state, filled)
         filled.update(markers)
         if lost:
-            raise ValueError(lost_message(lost, "e" in names))
+            raise ValueError(lost_message(lost, "e" in names, kind_of(names)))
         bound.arguments.update(filled)
         return with_data_unit(
             named_fit(
@@ -3586,6 +3594,25 @@ def accepts_surpyval_data(method: F) -> F:
 
     setattr(wrapper, "_accepts_surpyval_data", True)
     return wrapper  # type: ignore[return-value]
+
+
+def _fill_truncation(data: SurpyvalData, names: set, filled: dict) -> list:
+    """Give a fit the truncation of ``data`` in ``filled``, as the ``t``,
+    or the ``tl`` and ``tr``, that it takes, and return what it holds that
+    the fit takes neither way."""
+    if "t" in names:
+        filled["t"] = data.t
+        return []
+    lost = []
+    for side, arg, column in (
+        ("left", "tl", data.tl),
+        ("right", "tr", data.tr),
+    ):
+        if arg in names:
+            filled[arg] = column
+        elif bool(np.isfinite(column).any()):
+            lost.append(f"{side} truncation")
+    return lost
 
 
 def _fill_histories(
@@ -3707,6 +3734,16 @@ _WITHOUT_PARTS = {
 }
 
 
+# What a fit cannot take, and the form of data (``who_takes``) that says
+# which models do.
+_TAKEN_BY_FORM = {
+    "censoring": "c",
+    "counts": "n",
+    "left truncation": "tl",
+    "right truncation": "tr",
+}
+
+
 # What a fit cannot take that is not a thing the data holds but a shape of
 # it, each said in a clause of its own.
 _OWN_CLAUSE = {
@@ -3717,10 +3754,13 @@ _OWN_CLAUSE = {
 }
 
 
-def lost_message(lost: list, takes_event_types: bool) -> str:
+def lost_message(
+    lost: list, takes_event_types: bool, kind: str = "lifetime"
+) -> str:
     """The refusal of ``fit(data)`` for data holding what the fit has no
     argument for, ``lost``, naming the call that fits without it and the
-    model that takes it (#933)."""
+    model that takes it (#933). ``kind`` is the fit's kind of model
+    (:func:`~surpyval.utils.ways_out.kind_of`)."""
     own = [p for p in lost if p in _OWN_CLAUSE or p.startswith("takes ")]
     what = " or ".join(
         part.split(" (")[0] for part in lost if part not in own
@@ -3754,6 +3794,9 @@ def lost_message(lost: list, takes_event_types: bool) -> str:
                 else ""
             )
         )
+    for part, form in _TAKEN_BY_FORM.items():
+        if part in lost:
+            takes.append(who_takes(form, kind).removesuffix("."))
     if "weights" in lost:
         takes.append(
             "weights w are taken by KaplanMeier, NelsonAalen, "

@@ -52,7 +52,10 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 __all__ = ["BivariateTurnbull", "BivariateTurnbullModel"]
 
@@ -817,7 +820,10 @@ class BivariateTurnbull:
     array([0.625, 0.25 ])
     """
 
+    _data_kind = "copula"
+
     @classmethod
+    @refuses_other_letters()
     def fit_from_df(
         cls,
         df: Any,
@@ -863,6 +869,7 @@ class BivariateTurnbull:
         )
 
     @classmethod
+    @refuses_other_letters()
     def fit(
         cls,
         x: Any,

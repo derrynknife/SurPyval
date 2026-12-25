@@ -796,6 +796,8 @@ class ParametricSearches(EstimateAtOneHalf):
                 r for p in self._lr_on_limits(crit) for r in p.ranges_of_mu
             ]
             value = _joined(value, 1 if direction > 0 else 0, theirs)
+        if np.isfinite(value) and idx in self._lr_endless(crit):
+            value = np.inf if direction > 0 else -np.inf
         return value
 
     def _lr_side_warnings(
@@ -1111,6 +1113,28 @@ class ParametricSearches(EstimateAtOneHalf):
         params = np.asarray(self.params, dtype=float)
         key = (params.tobytes(), id(self.surv_data), float(crit))
         kept = self.__dict__.setdefault("_lr_on_limits_kept", {})
+        if key not in kept:
+            with np.errstate(all="ignore"):
+                kept[key] = find(
+                    self._lr_raw_neg_ll,
+                    self._lr_reference_nll() + crit / 2.0,
+                    params,
+                    self.surv_data,
+                )
+        return kept[key]
+
+    def _lr_endless(self, crit: float) -> tuple[int, ...]:
+        """The parameters of which the level ``crit`` allows every value, in
+        a limit of the family (``dist._lr_endless``): a side of one has no
+        end, though a search from the fit can stop where the others are not
+        in that limit. Kept for each level. No other family than the
+        GeneralizedF has one."""
+        find = getattr(self.dist, "_lr_endless", None)
+        if find is None or not crit > 0 or len(self._user_fixed_idx()):
+            return ()
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data), float(crit))
+        kept = self.__dict__.setdefault("_lr_endless_kept", {})
         if key not in kept:
             with np.errstate(all="ignore"):
                 kept[key] = find(

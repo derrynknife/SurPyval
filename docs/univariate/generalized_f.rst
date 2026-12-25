@@ -139,7 +139,10 @@ and the deviances are measured from. The laws of both limits that the
 level allows, the generalised gammas and the asymmetric Laplaces, are
 searched on their own too, about each such peak, and a bound on ``mu``,
 on a function or on a quantile is taken out to them where they go
-further than the members do.
+further than the members do. With ``Q`` held, whatever it is, the family
+tends to the symmetric one of these laws (``a = b``) as ``P`` runs to
+infinity: where the level allows it, it allows every ``Q``, and both
+ends of ``Q``'s bound are infinite.
 
 Covariates
 ----------

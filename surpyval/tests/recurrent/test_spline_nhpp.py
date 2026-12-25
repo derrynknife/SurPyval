@@ -35,8 +35,13 @@ from surpyval.recurrent import (
 )
 from surpyval.tests._helpers import no_warnings
 from surpyval.tests.calibration._montecarlo import simulate_nhpp
+from surpyval.univariate.parametric.royston_parmar import (
+    FallingCurveError,
+    falls,
+)
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
+from surpyval.utils.splines import lowest_slopes
 
 # Six machines watched for 1,000 hours, with failures early and late
 X = np.array(
@@ -473,9 +478,10 @@ def _gap():
 
 def test_a_spline_that_falls_is_refused():
     x = _gap()
-    with pytest.raises(ValueError, match="Fit with fewer knots") as error:
+    with pytest.raises(FallingCurveError, match="fewer knots") as error:
         SplineNHPP(knots=3).fit(x)
     assert "SplineNHPP(knots=2)" in str(error.value)
+    assert np.isfinite(error.value.neg_ll)
     with pytest.raises(ValueError, match="Fit with fewer knots"):
         ProportionalIntensityNHPP.fit(
             np.r_[x, x * 1.01],
@@ -483,6 +489,29 @@ def test_a_spline_that_falls_is_refused():
             np.repeat([1, 2], 16),
             baseline=SplineNHPP(3),
         )
+
+
+@pytest.mark.parametrize("knots", [KNOTS[[0, 3]], KNOTS[:3], KNOTS])
+def test_the_rule_for_a_falling_spline_is_royston_parmars(knots):
+    # One rule, written twice: this one is asked at every step of a search
+    spline = SplineNHPP(knots)
+    rng = np.random.default_rng(20261227)
+    fallen = 0
+    for g in rng.normal([0, 1, *[0] * (knots.size - 2)], 1, (300, knots.size)):
+        lowest, time = spline._lowest_slope(g)
+        found = falls(knots, g)
+        assert spline._rises(g) == (found is None)
+        assert_allclose(lowest_slopes(knots, g)[0], lowest, atol=1e-12)
+        if found is not None:
+            fallen += 1
+            assert_allclose(found[0], lowest, atol=1e-12)
+            assert found[2] in spline._said_to_fall(g)
+            # (a straight line is as low everywhere)
+            if knots.size > 2 and lowest < g[1] - 1e-9:
+                assert_allclose(found[1], time, rtol=1e-7)
+            with pytest.raises(FallingCurveError):
+                spline.from_params(g)
+    assert 20 < fallen < 280
 
 
 def _watched_late(rng, scale):

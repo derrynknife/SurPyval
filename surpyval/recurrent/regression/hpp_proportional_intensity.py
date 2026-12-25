@@ -359,6 +359,8 @@ class ProportionalIntensityHPP(
         return self._fit_from_recurrent_data(data, init=init)
 
     @takes_unit
+    @accepts_recurrent_surpyval_data
+    @accepts_event_history_data
     def fit_bayes(
         self,
         x: ArrayLike,

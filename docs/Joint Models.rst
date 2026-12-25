@@ -542,8 +542,8 @@ of 0.7 mm/s; each mm/s multiplies the hazard by :math:`e^{0.9} = 2.5`.
     print(fleet.summary())
 
 Each record holds its readings, and checks them: a reading after the
-item's failure or censoring, or before it came under observation, is
-refused, naming the item. A new reading of an item still running is added
+item's failure or censoring, or before age 0, is refused, naming the item.
+A new reading of an item still running is added
 with ``update_markers`` (after ``extend``-ing it to that age), which returns a
 new record:
 
@@ -794,6 +794,23 @@ monitoring was installed -- are ``left_truncation``-ed, and the fit
 accounts for having seen only the ones that reached that age; items in
 the data only because they failed by an age (a recall of failed units, say)
 are ``right_truncation``-ed, likewise.
+
+Readings from before an item came under observation count too: one taken at the
+factory, say, for a pump that joined the records at 400 days. Give them with
+the others, at the ages they were taken. They say where the pump's marker
+started, which later readings tell only by a line drawn back: in 40 simulated
+fleets of 150 pumps that entered at 100 to 600 days, the average level at age 0
+was known twice as closely with them (a standard deviation of 0.041 from fleet
+to fleet, 0.090 without).
+
+This is for items that entered whatever their marker read. **Items put under
+watch because a reading was high are fitted wrongly**, with their earlier
+readings or without: the ones with low readings are missing, and nothing in the
+data says so. In 40 fleets of pumps that entered at their first reading above
+3.8, a scale ``alpha`` of 1,300 came out at 2,215 on average with every reading
+and at 1,807 with those from the entry on, and a marker effect of 1.10 at 1.50
+and 1.43. Take in the pumps that were not singled out too, each from the age
+its records start.
 
 Readings below a limit
 ~~~~~~~~~~~~~~~~~~~~~~
