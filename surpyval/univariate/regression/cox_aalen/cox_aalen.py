@@ -1691,7 +1691,10 @@ class CoxAalen_(FitterRepr):
             The columns of ``Z`` whose effects are additive and change with
             time, by position (or by name for a DataFrame ``Z``). The
             others are multiplicative (hazard ratios). Defaults to none:
-            the additive part is the baseline alone, Cox's model.
+            the additive part is the baseline alone, Cox's model. The
+            bounds of a prediction lose digits as the square of an additive
+            column's distance from 0 over its range: subtract a constant
+            from one very far from 0, such as a date.
         tol : float, optional
             Newton's method stops when a step moves every coefficient by
             less than ``tol`` (relative to their size, plus 1). Default

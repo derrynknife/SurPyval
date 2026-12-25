@@ -1595,7 +1595,9 @@ class AalenAdditive_(FitterRepr):
             combination of the others is aliased: its column of ``B`` is
             ``nan`` (``model.aliased`` lists it), the others are those of
             the fit without it, predictions take it as 0, and one warning
-            names it.
+            names it. The bounds of a prediction lose digits as the square
+            of a column's distance from 0 over its range: subtract a
+            constant from one very far from 0, such as a date.
         c : array like, optional
             Censoring flags: 0 observed (an event), 1 right censored.
             Defaults to all observed. Left and interval censored data are
