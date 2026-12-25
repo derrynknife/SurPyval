@@ -145,7 +145,9 @@ distances in (2)), the sum falls from `A` on. *Out to `m = -inf`*: (2) grows by 
 distance and each loss above the mode by at least `a` times itself, so losses of 1 for each
 such failure are enough.
 
-`before` does the tail `b >= Z` for the last octaves of `a` with the same cells.
+`before` does the tail `b >= Z` for the last octaves of `a` with the same cells. `left` does the same for chart S:
+in an octave of `a` only the stretches of the mode that these cells do not settle are searched by boxes. (At `a` = 200 the
+smallest-value law's `e^z` leaves no digits, at 220 bits, over most of the chart.)
 
 **No upper limit.** In (2) the gain is linear in `a`, and so is what a row *below* the mode
 loses (`G` falls like `e^z`); a row above it loses doubly exponentially. So put the mode at the

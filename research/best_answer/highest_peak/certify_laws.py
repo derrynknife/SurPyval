@@ -63,7 +63,7 @@ class Sum:
         for i,(z,c) in enumerate(((x,cost(R[0],zero)),(y,cost(zero,R[1])))): o.e[i]+=float(n*(c/2+(abs(z)*R[i] if capped else 0)))
         if capped: return
         o.L+=n*v; o.x+=n*x; o.y+=n*y; o.Q+=n*q
-    def top(o,R): s0,s1=abs(o.x)*R[0],abs(o.y)*R[1]; return o.L+s0+s1+o.Q/2,float(s0)+o.e[0]>=float(s1)+o.e[1]
+    def top(o,R): s0,s1=abs(o.x)*R[0],abs(o.y)*R[1]; x,y=float(s0)+o.e[0],float(s1)+o.e[1]; return o.L+s0+s1+o.Q/2,x>=y if x==x and y==y and x+y<INF else None
 # ---- charts P and S: (a, beta), beta = a c + b ---------------------------------------------------------------------------
 def bend(F,zl,zr,dl,dr):
     """At most the second derivative of -log(mass) of a window whose ends stay below zl <= -1.32 and above zr >= 1.32, where |g'| falls outwards."""
@@ -189,16 +189,31 @@ def cell(s,A,j,m1,m2,octave,losses=False):
     if not octave and not grow<=sinks: return None if losses or not grow>0 else cell(s,A,j,m1,m2,octave,True)
     if left and not losses: u=cell(s,A,j,m1,m2,octave,True); return u
     return best
-def steep(s,A,thr,octave,skip=None):
-    """Every cell of the mode under thr? skip=(m1, m2, i): left out, next to the age i."""
-    t,M=s.t,s.M; todo=[(0,None,arb(-4)),(0,arb(-4),arb(-1)),(0,arb(-1),t[0])]+[(j,t[j-1],t[j]) for j in range(1,M)]+[(M,t[M-1],arb(2)),(M,arb(2),arb(5)),(M,arb(5),None)]; k=0
+def modes(s,skip=None):
+    """Cells that cover every place of the mode: (j, m1, m2). skip=(m1, m2, i): left out, next to the age i."""
+    t,M=s.t,s.M; todo=[(0,None,arb(-4)),(0,arb(-4),arb(-1)),(0,arb(-1),t[0])]+[(j,t[j-1],t[j]) for j in range(1,M)]+[(M,t[M-1],arb(2)),(M,arb(2),arb(5)),(M,arb(5),None)]
     if skip: x,y,i=skip; assert (not i or t[i-1]<x) and (i+1==M or y<t[i+1]); todo=[c for c in todo if c[0] not in(i,i+1)]+[(i,t[i-1] if i else None,x),(i+1,y,t[i+1] if i+1<M else None)]
+    return todo
+def halved(c):
+    j,m1,m2=c; m=arb(float(2*m2-1 if m1 is None else 2*m1 if m2 is None else (m1+m2)/2)); return [(j,m1,m),(j,m,m2)]
+def steep(s,A,thr,octave,skip=None):
+    """Every cell of the mode under thr?"""
+    todo=modes(s,skip); k=0
     while todo:
-        j,m1,m2=todo.pop(); u=cell(s,A,j,m1,m2,octave); k+=1
+        c=todo.pop(); u=cell(s,A,*c,octave); k+=1; m1,m2=c[1:]
         if u is not None and u<thr: continue
         if k>3000 or m1 is not None and m2 is not None and float(m2-m1)<1e-7 or m1 is None and float(m2)<-1e4 or m2 is None and float(m1)>1e4: return False
-        m=arb(float(2*m2-1 if m1 is None else 2*m1 if m2 is None else (m1+m2)/2)); todo+=[(j,m1,m),(j,m,m2)]
+        todo+=halved(c)
     return True
+def left(s,A,thr,skip=None):
+    """The places of the mode, in stretches, that cells do not settle for A <= a <= 2A: only there are boxes needed."""
+    todo=modes(s,skip); out=[skip[:2]] if skip else []
+    while todo:
+        c=todo.pop(); u=cell(s,A,*c,True); m1,m2=c[1:]
+        if u is not None and u<thr: continue
+        if m1 is not None and m2 is not None and float(m2-m1)<.25/A or m1 is None and float(m2)<-100 or m2 is None and float(m1)>100: out.append((m1,m2))
+        else: todo+=halved(c)
+    return out
 def before(s,A,Z,thr):
     """A <= a <= 2A and b >= Z, so that the mode -b/a is before every age: under thr?"""
     todo=[(None,-arb(Z)/(2*arb(A)))]; k=0
@@ -513,6 +528,7 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,at=None):
                 ok,first=test(b)
                 if ok: continue
                 x1,x2,y1,y2=b
+                if first is None: first=(x2-x1)*max(1.,abs(y1),abs(y2))>(y2-y1)*max(1.,x2)   # (out of digits: the longer side)
                 if first: v=(x1+x2)/2; todo+=[(x1,v,y1,y2),(v,x2,y1,y2)]
                 else: v=(y1+y2)/2; todo+=[(x1,x2,y1,v),(x1,x2,v,y2)]
         As=1. if touch else 8.; cS=float(t[lo]) if touch else (min(1.,max(0.,float(-at[1]/at[0]))) if at else .5)
@@ -522,19 +538,23 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,at=None):
         def inP(b):
             if out(b,zero): return True,0
             u,down,first=plane(s,b,0.,strict); return u<thr or strict and down,first
-        def inS(b):
+        def inS(b,open_):
             C=arb(cS)
             if out(b,C): return True,0
+            a1,a2,b1,b2=(arb(v) for v in b); x=[C-v/w for v in(b1,b2) for w in(a1,a2)]; x,y=low(*x),top(*x)
+            if all(m1 is not None and y<m1 or m2 is not None and x>m2 for m1,m2 in open_): return True,0
             if touch:
-                a1,a2,b1,b2=(arb(v) for v in b); e=(t[lo]-C)*a2; s1,s2=low(b1-abs(e)),top(b2+abs(e)); u=touch.over(a1,s1,s2)
+                e=(t[lo]-C)*a2; s1,s2=low(b1-abs(e)),top(b2+abs(e)); u=touch.over(a1,s1,s2)
                 if u is not None and u<thr or any(a1>=a and s1>=r[0] and s2<=r[1] for a,r in near): return True,0
             u,_,first=plane(s,b,cS); return bool(u<thr),first
         ga=sorted({0.,*(2.**-k for k in(4,3,2,1,0)),2.,4.,8.,flat}); ga=[v for v in ga if v<=As]; todo=[]
         for a1,a2 in zip(ga[:-1],ga[1:]):
             if a2>flat: todo+=boxes(a1,a2,0.)
-        sweep("P",todo,inP); todo=[]; a=As
-        while a<A: todo+=boxes(a,2*a,cS); a*=2
-        sweep("S",todo,inS); ga=[flat]+[v for v in(.25,.5,1.,2.,4.,8.) if v>flat]
+        sweep("P",todo,inP); a=As
+        while a<A:
+            open_=left(s,a,thr,skip); a*=2
+            if open_: sweep("S",boxes(a/2,a,cS),lambda b:inS(b,open_))
+        ga=[flat]+[v for v in(.25,.5,1.,2.,4.,8.) if v>flat]
         while ga[-1]<A: ga.append(2*ga[-1])
         for D,Z_ in ((s,ZU),(m,ZL)) if F.sym else ((m,ZL),):
             e2=float(np.exp(-Z_))*(1+1e-12); kind="falls" if D is s else "rises"
