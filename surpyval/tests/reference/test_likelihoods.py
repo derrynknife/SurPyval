@@ -15,6 +15,7 @@ theirs in ``univariate/regression/test_window_tails.py``.)
 """
 
 import warnings
+from typing import Any
 
 import numpy as np
 import pytest
@@ -123,7 +124,7 @@ def _two_stages(x, a, b):
 
 
 #: Each family, and parameters: usual ones first, then far from usual.
-FAMILIES = {
+FAMILIES: dict[str, tuple[Any, list]] = {
     "Exponential": (
         lambda x, rate: _hazard(rate * x, rate),
         [(0.1,), (1e6,)],
@@ -212,7 +213,7 @@ def _counted(of_whole):
 
 
 #: The laws of counts: ``(F, S)`` at a whole number.
-COUNTS = {
+COUNTS: dict[str, tuple[Any, list]] = {
     "Poisson": (
         lambda k, mu: (
             mp.gammainc(k + 1, mu, mp.inf, regularized=True),
