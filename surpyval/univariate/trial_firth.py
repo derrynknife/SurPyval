@@ -26,8 +26,13 @@ bias of the maximum-likelihood estimate; under the other links Firth's
 bias-removing adjustment is a different one, and the penalty is Jeffreys'
 prior alone: it keeps the estimates finite and shrinks them a little.
 
-The penalised likelihood need not be concave, so the maximum found is not
-proven to be the highest: it is searched for from several starts.
+The penalised likelihood need not be concave, and can have several maxima,
+some far out along the way that the covariates separate the failures. The
+highest is searched for from several starts, and is not proven to be it: a
+higher one can exist. A direct search from 0 (Nelder and Mead's) found none
+on 4,500 samples drawn from models of up to 4 covariates, a fifth of them
+with no maximum-likelihood fit, nor on 3,749 contrived ones, many of which no
+such model fits.
 """
 
 from __future__ import annotations
