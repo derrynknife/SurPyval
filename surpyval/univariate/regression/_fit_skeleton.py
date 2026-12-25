@@ -1457,6 +1457,13 @@ def assemble_regression_model(
         if J is not None:
             fit_centring = (params_c, centring.center, J)
         data = raw
+    check_fitted = getattr(fitter.dist, "check_fitted", None)
+    if check_fitted is not None:
+        # (a spline baseline can fit best where it is no distribution)
+        check_fitted(
+            np.asarray(params, dtype=float)[: fitter.k_dist],
+            float(res.fun) if neg_ll is None else neg_ll,
+        )
     model = ParametricRegressionModel()
     model.center = center
     model._fit_centring = fit_centring

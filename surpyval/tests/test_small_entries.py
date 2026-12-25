@@ -161,7 +161,12 @@ def test_cs_cb_warns_of_few_refits_only_of_a_bound_it_gives():
     def at(x, given):
         out, warned = said(
             lambda: model.cs_cb(
-                x, given, method="bootstrap", alpha_ci=0.01, random_state=1
+                x,
+                given,
+                method="bootstrap",
+                n_boot=200,
+                alpha_ci=0.01,
+                random_state=1,
             )
         )
         return out, [w for w in warned if FEW in w or "kept refits" in w]

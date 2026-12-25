@@ -77,7 +77,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Fine-Gray and case-cohort fits use Cox's proof. | proposed; for the maintainer to confirm | A partial likelihood with fixed weights, none negative, is concave whatever the weights stand for. | done |
 | Units all seen through one window and looked at once, at one age, are refused with "has no single best answer", for the families refused without a window. | proposed; for the maintainer to confirm | The likelihood depends on one number, and a whole curve of parameters gives its highest value. | done |
 | "No finite maximum" for perfect dependence is decided from the probabilities of a copula's rows, not their order. | proposed; for the maintainer to confirm | One row off the line is enough for a maximum. | done |
-| Margins fitted to the same data count as mapping one series onto the other when they agree to 1e-6. | proposed; for the maintainer to confirm | That is about how well a fit finds them, as with x and x / 2. | done |
+| Margins fitted to the same data count as mapping one series onto the other when their probabilities agree to 1e-6 and to 0.2% of their distance from 0 or 1. | proposed; for the maintainer to confirm | That is about how well a fit finds them, as with x and x / 2. An absolute 1e-6 alone is no test where all probabilities are below it: a few failures among a million units or more. | done |
 | Paired data that could lie on one curve get a warning, not a label. | proposed; for the maintainer to confirm | The maximum is real, but may only reflect the margins. | done |
 | The bound on the cured share is the parameter's bound through 1 - lfp_p or exp(-theta), on the link scale. | proposed; for the maintainer to confirm | Exact for the likelihood-ratio and percentile bounds, as the function is monotone, and it keeps the Wald bound inside (0, 1). | done |
 | A one-sample promotion-time model is a wrapper distribution (`PromotionTime(F0)`), not an option on `fit`. | proposed; for the maintainer to confirm | An option would put a third kind of share into every formula of the univariate model. | done |
@@ -96,6 +96,9 @@ Design decisions made while working on the open issues, with the reason for each
 | On an Exponential baseline, where the first attempt gives no proof, the covariates are measured from the unit that failed at the lowest hazard. | proposed; for the maintainer to confirm | From 0 such a hazard is a small difference of large numbers. Not for a Rayleigh, which cannot take a constant in. | done |
 | Transitions of a multi-state model fitted together do not say that one is on its edge; one fitted on its own beside them does. | proposed; for the maintainer to confirm | They do not keep the data the check reads. | gap |
 | A fit is taken for one of many that reach the shares of the groups only where Newton steps from it arrive there to rounding (1e-11 of the log-likelihood). Where they do not arrive it is kept and says "not proven". | proposed; for the maintainer to confirm | A model that cannot have the shares can come within 2e-8 of them and has one best fit. Of 179 data sets drawn at random, the steps of those that got there ended within 4e-15. | done |
+| A Royston-Parmar fit whose best coefficients are no survival distribution is refused, with and without covariates, by `with_params`'s exact rule, also inside `fit_anyway()`. | the coordinating session; for the maintainer to confirm (a fit that returned a model is refused now) | A survival function that rises is not an answer; a smaller `df` is. | done |
+| The best curve that does not fall is not returned in its place. | proposed; for the maintainer to confirm | It lies on the edge of the allowed curves, where the covariance and the bounds do not hold. | done |
+| Likelihood-ratio bounds of a spline fit may pass through falling curves. | proposed; for the maintainer to confirm | 3 of 348 bounds checked did, and were slightly too wide. | gap |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 
@@ -209,7 +212,9 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | A family can ask to be compared with its limit when parameters are held (`_limit_takes_fixed`); only `GeneralizedF` does. | proposed | Its limit can be fitted with the same parameters held. | done |
-| A nearly level `GeneralizedGamma` warns at the fit. Not chosen: more digits in the Hessian. | proposed | The parameters mean nothing there. | done |
+| A nearly level `GeneralizedGamma` warns at the fit. Not chosen: more digits in the Hessian. | proposed | The parameters mean nothing there. | superseded (the next two rows): more digits do help |
+| A verified `GeneralizedGamma` fit is taken by Newton's method to where the gradient is 0 (`_to_the_top`), where the first step is more than 1e-5 of a parameter's scale. Other families are left as they are. | coordinator (repair it, or warn earlier); proposed (this way) | The search stops within 1e-7 of the greatest log-likelihood, which on a level line is 0.5% short in `Q`, and the curvature there is not the maximum's: a standard error of `Q` of 75 where it is 100, in silence. Now right to 0.3%, on both sides of the warning. | done |
+| The second derivatives of the log of the lower incomplete gamma are exact at shapes below 0.1, as the upper's are. The warning stays at 10 times `Q`, and no longer says that the standard errors can be wrong. | proposed | They were differences, which left the standard error 1e-4 off. The estimates still say little there. | done |
 
 ### The limit of an offset GeneralizedGamma (25 Dec 2026)
 
@@ -500,6 +505,45 @@ Design decisions made while working on the open issues, with the reason for each
 | The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
 | A regression's answer at which an interval- or left-censored row, or a truncation window, has a log probability not known to within 1e-6 is `"unverified"`, and no proof reads the likelihood there (`_likelihood.tail_is_known`). | principle 12 | Far down the lower tail `ff` is 0 and the row stands at a floor with a slope of 0. The proof took that for the likelihood: from a poor `init=`, five of the proven regressions were "verified" 450 to 620 below the maximum. Default fits were right. Not chosen here: the row's true probability from the log of the cumulative hazard, which would let the search climb out. | done |
 | The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
+### Forecasts from each unit's distribution (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The variance and the intervals of a repair model's `forecast` come from the chance of each number of failures of each unit, summed over the fleet as independent counts (`chances_ahead`). `items=` still simulates them; `random_state=` alone does not. | maintainer | Asked for as a follow-up, kept because it matches: every limit of three fleets equals that of 200,000 simulated futures. | done |
+| One method for every repair: the weighted points of `_memory_counts.py`, a G1 process carrying its stretch in place of a reduction. A period starts from the points that stand for the unit at the end of the one before. | proposed | The counts in two periods are not independent, so a period's distribution needs the state it starts from. | done |
+| The chances settle to 3e-4 (of each number or fewer), not 2e-5. | proposed | 10,000 futures give 5e-3. It takes 0.1 to 2 seconds a unit; closer would take several times that, for the same limits. | done |
+| A fleet with a unit expected to have more than 50 failures is simulated, as before. | proposed | The time grows with the square of the number: 5 seconds a unit at 40, minutes at 200. | open |
+
+### The chance of each count with full memory (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `count` answers for Kijima II, and `ARA` and `ARI` with full memory: each weighted point carries the reduction in force, the one number that is the whole past. | maintainer | Asked for as a follow-up. The points agree with the solvers `mcf` has for these models to about 1e-5. | done |
+| Kijima II with `q > 1` and a wear-out lifetime is still refused. | principle | Its failures can run away to infinitely many, and the chance of that is not calculated. | done |
+
+### Repairs with any memory (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `mcf`, `count` and the expected numbers of `forecast` are calculated for `ARA` and `ARI` with a finite memory of 2 or more (`_memory_counts.py`), and that is the default. `method="simulation"`, `"corrected"`, `items=` and `random_state=` simulate as before. | maintainer | Asked for: a general solution, built in if it held up. Against 95 simulated models (`m` from 2 to 10) it did. | done |
+| The method: the failures expected in each cell of time are held as weighted points, thinned to the fewest with the same moments (Litterer and Lyons, 2012). | proposed | The state is `m` failure times, so there is no equation for the count alone and a grid is out of reach past `m = 2`. The number of points follows how much each direction can move the count, not `m`. | done |
+| Its tolerance is 2e-5, not the 1e-6 of the other solvers, and a level settles it only if the change before was in line (at most three times as large). | proposed | Each step down costs about twice the time. Two coarse answers agreed by chance to 1.4e-5 when both were 5e-5 out. | done |
+| How far a past failure can move the count is judged over that unit's own next gap, not over the time to the next failure in the cell. | proposed | In the quiet early life of a sharp wear-out (Weibull shape 8) the second is some 20 times the first: the detail was thrown away, and the count was 9e-4 out while two levels agreed. Checked since against finer solutions with other cells, for 224 random models with shapes to 12: the worst is 3e-5. | done |
+| More than 32 times are read off a quintic through the cells (value, slope, curvature), or each calculated if the count has corners (`Uniform`). | proposed | Each time ended a cell, so a plot of 200 took 34 seconds, and more times gave no more accuracy. | done |
+| Where a refinement would need too many points (long memory, weak repairs, many failures) the last answer is given with a warning of how far it moved; where there is none, it is simulated with a warning. | principle | Principle 22: say what happened and what to do. | done |
+| No limit on the time a call takes: up to a few minutes at `m = 10`, `rho = 0.1` and 50 failures, and 0.1 to 1.1 seconds a unit in a forecast. | proposed | Accuracy was asked for before speed. | open |
+
+### Larger samples by default (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Bootstrap bounds and simulated p-values make 1,000 resamples by default, or 999 where the default was 99 (`N_BOOT` of the recurrent-event `diagnose()`, `change_point_test`), so that the p-value is a round number. This takes the place of "the default `n_boot` stays" of the limited-failure study. | maintainer | That study was of the coverage on average, which 200 refits already have. This is for how far a bound moves from one seed to another. | done |
+| A repair forecast's variance and intervals, and a simulated `mcf`, average 10,000 histories by default (`SIMULATED_HISTORIES`). | maintainer | The same. | done |
+| `forecast` simulates at most 500,000 futures at once, a group of units at a time. | proposed | Ten times the futures would take ten times the memory on a large fleet. A smaller one draws the same numbers for a seed as before. | done |
+| `coverage_check` keeps `n_boot=200`. | proposed | It refits `n_sim * n_boot` times: 200,000 at its defaults. | open |
+| `simulate` of a test plan (200 and 500 tests) and the Bayesian repair `mcf` and `count` keep their sizes. | proposed | They are neither a bound nor a p-value, and were not asked about. | open |
+| Tests that ran on the old defaults name them (`n_boot=200`, `99`), so they compute what they did. `test_sampling_defaults.py` holds the defaults. | proposed | The suite would take several times as long for the same checks. | done |
+
 ### Calculated in place of sampled (25 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -507,7 +551,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A value that can be calculated is not sampled by default: a sampled one carries an error the caller does not see, and can change from call to call. | maintainer | The error was 0.1% to 3% in the functions measured. | done |
 | `mcf` of a proportional intensity model is its `cif` at `Z`. `items=` or `random_state=` still simulates, as for the repair models' `mcf`. | maintainer | Its events are a Poisson process, whose expected number is the cumulative intensity. | done |
 | `forecast` of a repair model calculates the expected numbers from each unit's state (`_ahead_counts.py`: the solvers of `mcf`, started from the unit's failure time, virtual age or intensity reduction; G1 averages its count from new over the unit's next failure). | maintainer | The solvers `mcf` has needed only another start. | done |
-| Its variance and intervals stay simulated, and `items` and `random_state` set those. `expected_simulated` says where the expected numbers are simulated too. | proposed | They need the distribution of the whole fleet's count, which is known for only some of the memories. | open |
+| Its variance and intervals stay simulated, and `items` and `random_state` set those. `expected_simulated` says where the expected numbers are simulated too. | proposed | They need the distribution of the whole fleet's count, which is known for only some of the memories. | superseded (Forecasts from each unit's distribution) |
 | `predict_rul` and `induced_life` are exact for the three paths `a + b g(t)` with normal `(a, b)` (`_linear_passage.py`, Owen's T). `samples`, `mean` and `random` still come from the draws. | maintainer | The crossing time is a ratio of two normals. The mean of such a ratio is infinite whenever the rate can be 0, so an exact `mean` would be `inf` for every model. | done |
 | `test_induced_life_agrees_with_pseudo_failure_fit` allows 0.11 between the exact curve and the Weibull fitted to the pseudo failure times (it allowed 0.1, of 20,000 draws). | maintainer | The gap is 0.1017 at 30; the draws gave 0.0979. The two are different fits to 50 units, so they need not agree more closely. | done |
 | A `Logarithmic` path that crosses before the smallest number or after the largest is failed from the start or never fails, as with the draws. | principle | There is no time to report. | done |
@@ -530,7 +574,7 @@ Design decisions made while working on the open issues, with the reason for each
 | The expected count of `GeneralizedRenewal`, `ARA` and `ARI` is calculated where the state is one number (Kijima I and `m = 1`: the last failure's time; Kijima II and `ARA` with `m = inf`: the virtual age; `ARI` with `m = inf`: the reduction), for any continuous lifetime or baseline, and the simulation stays as `method="simulation"` with the numbers it gave. | maintainer (24 Dec 2026) | Asked for. | done |
 | It plugs into G1's `mcf(x, items, random_state, *, method)`, and is the default where it applies and the count is finite. Where it is infinite the default simulates and `"exact"` refuses, as for G1 with `q < 0`. | proposed | One API and one rule for the four families. | done |
 | `method="corrected"`: the simulated count less `b` times (count - cumulative intensity), `b` estimated at each time. An option for every imperfect-repair model, asked for by name. | proposed | Asked for. For `m` = 2 and 3 the variance fell 7 to over 1000 times (2 to 6 with a falling baseline), and the bias is below 0.1% with 1000 systems. | done |
-| The plain simulation is the default for `ARA` and `ARI` with `2 <= m < inf`; `"corrected"` stays an option. | maintainer (25 Dec 2026) | The traditional simulation is preferred. | done |
+| The plain simulation is the default for `ARA` and `ARI` with `2 <= m < inf`; `"corrected"` stays an option. | maintainer (25 Dec 2026) | The traditional simulation is preferred. | superseded (25 Dec 2026): calculated now ("Repairs with any memory"); where the count is simulated, the plain simulation is still the default |
 | The `ARI` draws no longer lose failures under a falling baseline, wherever they are used (`mcf`, the simulations, `forecast`, predictions from units' states, the Bayesian model). Seeded results for those models change. | maintainer (25 Dec 2026) | They bracketed a gap by doubling from 1, which steps over the stretch where a falling intensity is still above the reduction: 6.30, 6.13 or 1.0 failures for one process, by the unit of time (principle 6). Every other seeded result is as it was. | done |
 | A failure that never comes is `inf`, not the 2^60 it was; count-terminated simulation refuses an `ARI` model under which a system can stop failing for good, and any sequence that does. | proposed | It gave failures at a time of 1.15e18. A Cox-Lewis fit with a finite total already refuses. | done |
 | `next_failure_sf` and `next_failure_hf` of an `ARI` unit, Bayesian too, take the intensity as 0 once it is all taken off. | proposed | They gave chances above 1 (4.6e17 for one) and negative hazards, and disagreed with the draws (principles 8 and 9). | done |
@@ -732,7 +776,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Where the hazard is negative at the estimate itself at such a time and the bound is a number all the same (`cs_cb`), the warning says so. | proposed | "Can reach" was too little said. | done |
 | A covariate effect negative by no more than its rounding is 0 in `qf`, along a path and in `mean_tvc`, as in `mean` (`_without_rounding`). | principle | One rule for one row: `sf` and `mean` had it, and `sf_tvc` was `nan` there. | done |
 | A mean whose hazard is below 0 at the first time is `nan`, whatever the integral reads. | principle | As `sf` is there (#828). The integral does not read the first time itself. | done |
-| Not changed: a centred fit held on the edge where the hazard is 0 at a failure stops at a slightly different point in each unit of time (AH(Gompertz), and the Weibull and Gamma alike: 0.2 to 0.6 standard errors on the conformance data). | proposed | Such a fit is `"unverified"` and warns. The derivative-free search stops where it is held; finding the best point of the edge takes another optimiser, and would move every fit that ends there. | gap |
+| Not changed then: a centred fit held on the edge where the hazard is 0 at a failure stopped at a slightly different point in each unit of time (AH(Gompertz), and the Weibull and Gamma alike: 0.2 to 0.6 standard errors on the conformance data). | proposed | The derivative-free search stopped where it was held. An additive hazards fit now finds the best point of the edge (#2190): over ten units of time from 0.001 to 3,600 the three agree to 1e-10 in log-likelihood and 3e-6 in their Wald bounds. | closed (25 Dec 2026) |
 | Not changed: `cb` at 0 on `hf` and `df` is `nan` on some LogNormalAH fits with covariates in the millions. | proposed | Those fits have no finite maximum and no covariance, so their Wald bounds are `nan` at every other time too. | closed (23 Dec 2026) |
 
 ### What a bootstrap bound says of few refits, and where it points (23 Dec 2026, #2043)
