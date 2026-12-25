@@ -5,7 +5,6 @@ The seeds, sample sizes and tolerances here were fixed before the results
 were seen.
 """
 
-import mpmath as mp
 import numpy as np
 import pandas as pd
 import pytest
@@ -21,6 +20,8 @@ from surpyval.univariate.regression.frailty._interval_integral import (
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     grouped_rows,
 )
+
+mp = pytest.importorskip("mpmath")
 
 DENSITY = ("gamma", "lognormal", "inverse_gaussian")
 FAMILIES = (*DENSITY, "positive_stable")

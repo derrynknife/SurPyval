@@ -386,7 +386,8 @@ def _tree_cover(
     lo_n = np.asarray(lo, dtype=np.int64) + size
     hi_n = np.asarray(hi, dtype=np.int64) + size + 1
     which = np.arange(lo_n.size)
-    nodes, owners = [], []
+    # (no range at all is covered by no node)
+    nodes, owners = [lo_n[:0]], [which[:0]]
     while lo_n.size:
         left = (lo_n & 1) == 1
         nodes.append(lo_n[left])

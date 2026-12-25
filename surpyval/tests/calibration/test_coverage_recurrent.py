@@ -31,6 +31,7 @@ from surpyval.recurrent import (
     intervention_test,
 )
 from surpyval.recurrent.intervention import _exact_bound, _Strata
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
@@ -45,6 +46,32 @@ MODULES = (
     "surpyval/recurrent/competing_risks/parametric/",
     "surpyval/recurrent/intervention.py",
     "surpyval/recurrent/parametric/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_nhpp_cif_cb_and_param_cb[{name}]",
+            name,
+            ("cif_cb:cif", "iif_cb:iif", "param_cb"),
+            "wald",
+        )
+        for name in ("CrowAMSAA", "CoxLewis", "GoelOkumoto", "MusaOkumoto")
+    ),
+    covers("test_duane_param_cb_in_hours", "Duane", "param_cb", "wald"),
+    covers(
+        "test_cause_specific_total_bounds",
+        "CauseSpecificNHPP",
+        ("total_cif_cb:total_cif", "total_iif_cb:total_iif"),
+        "wald",
+    ),
+    covers(
+        "test_578_crow_demonstrated_mtbf_bounds",
+        "CrowAMSAA",
+        "mtbf_cb:mtbf",
+        "exact",
+        "the two one-sided bounds",
+    ),
 )
 
 SYSTEMS = 10

@@ -196,7 +196,7 @@ class ConstantHazards:
     def __init__(self, model: Any, parts: list) -> None:
         self.model, self.parts = model, parts
 
-    def bounds(
+    def _bounds(
         self,
         t: npt.NDArray,
         rows: npt.NDArray,

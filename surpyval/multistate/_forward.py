@@ -50,7 +50,7 @@ import numpy.typing as npt
 from scipy.linalg import expm
 
 from surpyval.multistate._core import with_diagonal
-from surpyval.multistate._hazards import refuse_undefined
+from surpyval.multistate._hazards import is_signed, refuse_undefined
 
 #: The default accuracy of :math:`P(s, t)`: the largest absolute error of
 #: a row (the sum of the absolute errors of its elements).
@@ -79,12 +79,13 @@ def _generators(
     to: npt.NDArray,
     k: int,
     cap: float = _CERTAIN,
+    signed: bool = False,
 ) -> npt.NDArray:
     """``(m, K, K)``: the increments ``dH`` (``(m, n_transitions)``) as
     the matrices of the transitions, minus their row sums on the
-    diagonal."""
+    diagonal; one below 0 is rounding, but for ``signed`` ones."""
     A = np.zeros((dH.shape[0], k, k))
-    A[:, frm, to] = np.clip(dH, 0.0, cap)
+    A[:, frm, to] = np.clip(dH, -cap if signed else 0.0, cap)
     return with_diagonal(A)
 
 
@@ -116,7 +117,8 @@ def _step(
     c = 0.5 * (a + b)
     r1 = _checked(cumhaz, c - _GAUSS * d, True)
     r2 = _checked(cumhaz, c + _GAUSS * d, True)
-    return _step_values(d, r1, r2, Ha, Hb, frm, to, k)
+    signed = is_signed(cumhaz)
+    return _step_values(d, r1, r2, Ha, Hb, frm, to, k, signed)
 
 
 def gauss_points(
@@ -138,15 +140,16 @@ def _step_values(
     frm: npt.NDArray,
     to: npt.NDArray,
     k: int,
+    signed: bool = False,
 ) -> npt.NDArray:
     """:func:`_step` from the hazards ``r1``, ``r2`` at the
     :func:`gauss_points` of intervals of lengths ``d``."""
-    q1 = _generators(r1, frm, to, k, np.inf)
-    q2 = _generators(r2, frm, to, k, np.inf)
+    q1 = _generators(r1, frm, to, k, np.inf, signed)
+    q2 = _generators(r2, frm, to, k, np.inf, signed)
     # (P' = P Q multiplies on the right, so the commutator is [Q(c1),
     # Q(c2)], the transpose of the usual Y' = A Y's [A(c2), A(c1)])
     comm = q1 @ q2 - q2 @ q1
-    omega = _generators(Hb - Ha, frm, to, k)
+    omega = _generators(Hb - Ha, frm, to, k, signed=signed)
     omega = omega + (_MAGNUS * d**2)[:, None, None] * comm
     return expm(omega)
 
