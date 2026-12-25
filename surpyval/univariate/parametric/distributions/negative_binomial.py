@@ -361,6 +361,9 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
         ]
         return float(sum(comb(m, j) * raw_y[j] for j in range(m + 1)))
 
+    def _var(self, r: Any, p: Any) -> Any:
+        return r * ((1.0 - p) / p) / p
+
     def random(  # type: ignore[override]
         self,
         size: int | tuple[int, ...],

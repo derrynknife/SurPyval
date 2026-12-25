@@ -56,6 +56,7 @@ from surpyval.univariate.regression._penalty_argument import (
 from surpyval.utils.covariates import (
     coefficient_floor,
 )
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from ..kinds import ACCELERATED_FAILURE_TIME
@@ -246,7 +247,13 @@ from .._fit_skeleton import (  # noqa: E402
     keep_information,
     one_sided_positions,
     optimise_nm_tnc,
+    origin_entry,
     say_verdict,
+)
+from .._no_maximum import (  # noqa: E402
+    baseline_start,
+    refusal_wanted,
+    refuse_separated,
 )
 
 
@@ -632,7 +639,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             grp["exit"], grp["term_c"], None, None, group_and_sort=False
         )
         with numpy.errstate(all="ignore"):
-            ps = self.dist._fit_from_surpyval_data(init_data).params
+            ps = baseline_start(self.dist, init_data, refusal_wanted()).params
         start = numpy.asarray(
             transform(numpy.array([*ps, *numpy.zeros(p)])), dtype=float
         )
@@ -713,6 +720,42 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         )
         return model
 
+    def _refuse_no_maximum(
+        self, grp: dict, Z: npt.NDArray, fixed: dict, pmap: dict
+    ) -> None:
+        """Refuse subjects whose covariates ``Z`` separate those that failed
+        from those still running (``regression/_no_maximum.py``).
+
+        A subject's accelerated age is a sum over its episodes, each the
+        larger the higher its linear predictor. So a direction that leaves
+        every episode of the subjects that failed still, and moves none of
+        the others' up, never lowers the likelihood: it is that of the
+        episodes, each as a unit of its own. (Of a subject that failed and
+        whose other episodes alone move, nothing is known.)"""
+        if numpy.any(grp["entry_widths"] != 0):
+            # Entered before 0, at an age that moves with the covariates
+            return
+        sizes = numpy.diff(numpy.append(grp["starts"], len(Z)))
+        failed = numpy.repeat(grp["event"], sizes)
+        weight = numpy.repeat(grp["weight"], sizes) * (grp["widths"] > 0)
+        names = sorted(pmap, key=pmap.__getitem__)
+        free = [j for j, name in enumerate(names) if name not in fixed]
+        entry = origin_entry(ACCELERATED_FAILURE_TIME, self.dist)
+        dist_names = list(self.param_map)
+        constant = entry is not None and not any(
+            dist_names[k] in fixed for k in entry[0]
+        )
+        refuse_separated(
+            rows_of(
+                numpy.ones(len(Z)),
+                numpy.where(failed, 1.0, numpy.inf),
+                Z[:, free],
+                weight,
+            ),
+            constant,
+            [names[j] for j in free],
+        )
+
     def _fit_tvc_arrays(
         self,
         x: npt.NDArray,
@@ -760,21 +803,25 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         like = AFTTVCFitter(self.dist)
         like._tvc = {**grp, "Zep": Z - mean}
 
-        # Initial values: a plain distribution fit to the subject exit times,
-        # regression coefficients at zero.
-        init_data = SurpyvalData(
-            grp["exit"], grp["term_c"], None, None, group_and_sort=False
-        )
-        ps = self.dist._fit_from_surpyval_data(init_data).params
-        init = np.array([*ps, *np.zeros(p)])
-
         bounds = (*self.bounds, *(((None, None),) * p))
         param_map = {
             **self.param_map,
             **{k: v + self.k_dist for k, v in phi_param_map.items()},
         }
-
         check_fixed_and_init(fixed, None, param_map)
+
+        # Initial values: a plain distribution fit to the subject exit times,
+        # regression coefficients at zero.
+        init_data = SurpyvalData(
+            grp["exit"], grp["term_c"], None, None, group_and_sort=False
+        )
+        refuse = refusal_wanted()
+        if refuse:
+            self._refuse_no_maximum(grp, Z - mean, fixed, phi_param_map)
+        gathers = not any(name in fixed for name in self.param_map)
+        ps = baseline_start(self.dist, init_data, refuse, gathers).params
+        init = np.array([*ps, *np.zeros(p)])
+
         transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
             grp["exit"], bounds, fixed, param_map
         )

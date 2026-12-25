@@ -30,6 +30,7 @@ from surpyval._bootstrap import (
 )
 from surpyval.tests._helpers import quietly
 from surpyval.univariate.regression import _bootstrap
+from surpyval.utils.no_maximum import fit_anyway
 
 BOOT = {"method": "bootstrap", "n_boot": 40, "random_state": 3}
 
@@ -504,7 +505,8 @@ def test_617_a_model_with_no_finite_maximum_says_its_bounds_mean_nothing():
     Z = np.repeat([0.0, 1.0], 15)
     x = 10 * rng.weibull(1.5, 30)
     c = (Z == 1).astype(int)
-    model = quietly(WeibullPH.fit, x, Z, c=c)
+    with fit_anyway():
+        model = quietly(WeibullPH.fit, x, Z, c=c)
     assert model.maximum == "no finite maximum"
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

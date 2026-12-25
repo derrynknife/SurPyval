@@ -258,7 +258,7 @@ def test_every_listed_f0_fits(data):
     x, c, Z = data
     for name in ("LogNormal", "LogLogistic", "Gamma", "Exponential"):
         m = getattr(sp, name + "PromotionTimeCure").fit(x, Z, c=c)
-        assert m.maximum == "verified", name
+        assert m.maximum == "not proven", name
         # The cure fraction is a property of the data's plateau, near
         # whatever F0
         assert (

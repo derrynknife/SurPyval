@@ -183,6 +183,11 @@ The later versions, each refused by the SurPyval releases before it:
        (``"misclassification"``): a reader without it has no place for
        the probabilities.
      - 0.33
+   * - 8
+     - A Bayesian Cox fit with Efron's ties on data with tied failures
+       (its ``"target"``'s ``"efron_steps": true``): a reader without
+       them would take Breslow's ties.
+     - 0.36
 
 .. _saved-model-dictionary:
 
@@ -265,6 +270,17 @@ Keys any model writes when they apply
    * - ``center``
      - A regression model fitted with ``center=True``: the covariate
        values its baseline is at.
+   * - ``maximum_gap``
+     - A fit proven to be the maximum of its likelihood: the most its
+       log-likelihood can be below the highest there is, at most 0.000001
+       (0 for an exact formula). SurPyval 0.35 and earlier ignore it.
+   * - ``no_highest_point``
+     - A fit with an offset, or a mixture, whose ``maximum`` is
+       ``"local maximum"`` because its likelihood has no highest point:
+       ``true``. Without it a ``"local maximum"`` is read as a fit that a
+       simpler model fits better than, and its likelihood-ratio bounds warn
+       so. SurPyval 0.35 ignores the key and reads every such file that way;
+       the estimates and bounds are the same.
 
 Names shared between families
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -292,12 +308,15 @@ it:
    * - ``ic_n``
      - The sample size used by ``bic`` and ``aic_c``.
    * - ``maximum``
-     - Whether the fit reached a maximum of the likelihood: ``"verified"``,
-       ``"local maximum"`` (an additive hazards fit whose likelihood has no
-       highest point, or an ``ExpoWeibull`` that a limit of its family fits
-       better than), ``"unverified"``, ``"no finite maximum"`` or
+     - Whether the fit reached a maximum of the likelihood: ``"verified"``
+       (proven), ``"not proven"`` (it passed the checks made at the fit),
+       ``"local maximum"`` (an additive hazards fit, a fit with an offset or
+       a mixture whose likelihood has no highest point, or an
+       ``ExpoWeibull`` that a limit of its family fits better than),
+       ``"unverified"``, ``"no finite maximum"`` or
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
-       that says ``"local maximum"``.
+       that says ``"local maximum"``, and 0.35 and earlier one that says
+       ``"not proven"``.
    * - ``data_summary``
      - The "Data" line of the model's printout.
    * - ``distribution`` or ``dist``

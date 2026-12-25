@@ -343,7 +343,7 @@ def test_the_covariance_of_a_doubly_truncated_gamma():
     )
     x = x[(x > tl) & (x < tr)]
     model = Gamma.fit(x, tl=tl, tr=tr)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     exact = variance_of_the_shape(model, window_neg_ll(x, tl, tr))
     assert model.covariance()[0, 0] == pytest.approx(exact, rel=1e-3)
 
@@ -358,7 +358,7 @@ def test_the_covariance_of_a_truncated_gamma_with_a_large_shape(low):
     tr = shape + shape**0.5
     x = x[(x > tl) & (x < tr)]
     model = Gamma.fit(x, tr=tr, **({"tl": tl} if low else {}))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     exact = variance_of_the_shape(model, window_neg_ll(x, tl, tr))
     assert model.covariance()[0, 0] == pytest.approx(exact, rel=3e-3)
 

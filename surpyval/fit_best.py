@@ -35,7 +35,11 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OutsideSupportError,
 )
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    quiet_maximum_warnings,
+    state_of_checks,
+)
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
@@ -518,13 +522,13 @@ Parametric`): ``"no finite maximum"`` (a Beta4 whose shape falls below
             )
         n_fitted += 1
         labels[id(temp_model)] = name
-        maximum = temp_model.maximum
+        maximum = state_of_checks(temp_model)
         why = ""
         if maximum == "no finite maximum":
             why = "its likelihood has no finite maximum"
         elif maximum == "local maximum":
             why = "its fit is a local maximum: a limit of it fits better"
-        elif maximum != "verified":
+        elif maximum not in PASSED_CHECKS:
             why = "its fit is not a verified maximum"
         elif not regular_family:
             why = (
@@ -534,7 +538,7 @@ Parametric`): ``"no finite maximum"`` (a Beta4 whose shape falls below
         if why:
             set_aside.append(f"{name} ({why})")
         rows.append((name, float(tmp_measure), temp_model, "", why))
-        regular = maximum == "verified" and regular_family
+        regular = maximum in PASSED_CHECKS and regular_family
         if tmp_measure < best[regular][0]:
             best[regular] = (tmp_measure, temp_model)
     model = best[True][1]

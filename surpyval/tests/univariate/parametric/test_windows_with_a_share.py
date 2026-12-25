@@ -251,7 +251,7 @@ def test_a_fit_with_zeros_and_some_late_entries_has_its_maximum():
         model = surv.Weibull.fit(
             np.r_[x, 0.0, 0.0], tl=np.r_[tl, -np.inf, -np.inf], zi=True
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_allclose(model.params, [11.396715, 3.015863], rtol=1e-6)
 
 

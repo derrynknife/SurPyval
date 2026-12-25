@@ -3,7 +3,10 @@ from collections.abc import Sequence
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
 
 
 class GeneralLinear_(LifeModel):
@@ -131,6 +134,11 @@ class GeneralLinear_(LifeModel):
             return None
         names = tuple(self.coefficient_columns())
         return Z, names, True
+
+    def _linear_form(self) -> LinearForm:
+        names = self.coefficient_columns()
+        terms = tuple((name, "as it is") for name in names)
+        return LinearForm("a", terms, of_log=False)
 
 
 GeneralLinear = GeneralLinear_()

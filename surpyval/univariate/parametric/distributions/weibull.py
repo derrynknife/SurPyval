@@ -7,7 +7,9 @@ import numpy as onp
 import numpy.typing as npt
 from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
+from scipy.special import gammaln
 
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -16,6 +18,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import gamma_variance, power_product
 from .._residual_life import upper_gamma_scaled
 from ._stable import (
     log1mexp,
@@ -105,9 +108,10 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
             # offset (``_offset_seed``). The plot's own offset fit, whose
             # offset was then replaced, was not one distribution (#622).
             return self._offset_seed(data)
-        mpp_model = self._fit_from_surpyval_data(
-            data, how="MPP", heuristic="Nelson-Aalen"
-        )
+        with starting_point():
+            mpp_model = self._fit_from_surpyval_data(
+                data, how="MPP", heuristic="Nelson-Aalen"
+            )
         return np.asarray(mpp_model.params, dtype=float)
 
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
@@ -383,7 +387,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         >>> Weibull.mean(3, 4)
         np.float64(2.7192074311664314)
         """
-        return alpha * gamma_func(1 + 1.0 / beta)
+        return self.moment(1, alpha, beta)
 
     def moment(self, m: int, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -415,7 +419,13 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         >>> Weibull.moment(2, 3, 4)
         np.float64(7.976042329074821)
         """
-        return alpha**m * gamma_func(1 + m / beta)
+        k = 1 + m / beta
+        return power_product(
+            gamma_func(k), (alpha, m), log_factor=lambda: gammaln(k)
+        )
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        return gamma_variance(alpha, 1.0 / beta)
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

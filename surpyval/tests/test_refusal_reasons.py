@@ -53,10 +53,10 @@ def quantile():
     return sp.QuantileRegression.fit(x, z, c=c)
 
 
-def weibull_ah():
+def gamma_ah():
     from surpyval.tests._helpers import fresh_conformance_fit
 
-    return fresh_conformance_fit("WeibullAH")
+    return fresh_conformance_fit("GammaAH")
 
 
 def interval_cr():
@@ -183,10 +183,10 @@ CASES = {
         {"method": "wald"},
         {"method": "bootstrap", **B},
     ),
-    "WeibullAH cb lr": (
-        weibull_ah,
+    "GammaAH cb lr": (
+        gamma_ah,
         lambda m, k: m.cb(2.0, [[0.0, 1.8]], on="hf", **k),
-        ("second optimum", "7\\.8% short"),
+        ("second piece", "11 to 19% short"),
         {"method": "lr"},
         {"method": "bootstrap", **B},
     ),

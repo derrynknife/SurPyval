@@ -18,6 +18,7 @@ from scipy.stats import chi2
 
 from surpyval.multistate import PanelMultiStateRegression
 from surpyval.multistate import _panel_bounds as bounds
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 MOVES = [("a", "b"), ("a", "c"), ("b", "a"), ("b", "c")]
 Q0 = np.array([[-0.6, 0.5, 0.1], [0.3, -0.7, 0.4], [0, 0, 0]])
@@ -161,7 +162,7 @@ def test_the_corners_are_rows_of_the_data():
         assert bounds._corners(model) is corners
         assert len(corners) <= 4 * count
         for deviance, point in corners:
-            assert deviance >= -1e-6 or model.maximum != "verified"
+            assert deviance >= -1e-6 or model.maximum not in PASSED_CHECKS
             rates = bounds._Closed(model).rows @ point
             assert np.min(rates) <= bounds._ABSENT + 1e-6
 

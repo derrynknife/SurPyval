@@ -235,7 +235,7 @@ def _free_neg_ll(m):
 
 def test_a_refit_finds_the_model(fitted):
     x, c, m = fitted
-    assert m.maximum == "verified" and m.gamma < 0
+    assert m.maximum == "local maximum" and m.gamma < 0
     neg_ll, _ = _free_neg_ll(m)
     at = np.array([*m.params, m.gamma, m.f0])
     assert neg_ll(at) == pytest.approx(m.neg_ll(), abs=1e-8)

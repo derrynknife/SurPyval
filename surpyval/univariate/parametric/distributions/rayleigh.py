@@ -6,6 +6,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
+from scipy.special import gammaln
 
 from surpyval.univariate.nonparametric import plotting_positions
 from surpyval.univariate.parametric.parametric_fitter import (
@@ -16,6 +17,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
 from ._stable import log1mexp, log_ratio, on_support, positive_or_one
 
 _LOG2 = float(np.log(2.0))
@@ -387,7 +389,15 @@ class Rayleigh_(OptimisedFitMixin, ParametricFitter):
         >>> Rayleigh.moment(2, 3)
         np.float64(18.0)
         """
-        return (sigma**m) * (2 ** (m / 2)) * gamma_func(1 + m / 2)
+        k = 1 + m / 2
+        return power_product(
+            2 ** (m / 2) * gamma_func(k),
+            (sigma, m),
+            log_factor=lambda: m / 2 * np.log(2.0) + gammaln(k),
+        )
+
+    def _var(self, sigma: Any) -> Any:
+        return power_product(2.0 - np.pi / 2.0, (sigma, 2))
 
     def entropy(self, sigma: Boxable) -> Boxable:
         r"""

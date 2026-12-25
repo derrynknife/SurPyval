@@ -84,8 +84,19 @@ this is a fault: please
 *Where it should be* is the end of the range of values around the estimate that
 the method defines. How often such a range holds the truth is another matter,
 the method's coverage. All of this is said of a fit that reached its maximum
-(``model.maximum`` is ``"verified"``). Where the fit itself warned, take that
-as a warning about its bounds too.
+(``model.maximum`` is ``"verified"`` or ``"not proven"``, or, for an offset or
+a mixture, ``"local maximum"``, whose printout says why). Where the fit itself
+warned, take that as a warning about its bounds too.
+
+*Is it the maximum?* For the common models that is proven, not only checked,
+and ``model.maximum`` is ``"verified"``: ``model.maximum_gap`` is the most by
+which the log-likelihood of any other parameter values can be above the fit's,
+and it is at most 0.000001. Each estimate is then within 0.0014 standard errors
+of the best one. For the other models it is ``"not proven"``, and
+``maximum_gap`` is ``None``. Their fits are checked where the search stopped (a
+zero gradient, and a log-likelihood that curves down in every direction), which
+cannot rule out a better fit far away. :doc:`Parametric Estimation` lists which
+are which, under "Proof of the maximum".
 
 This was measured on random data, against a separate calculation of each range.
 Without truncation, none of 14,100 ends of bounds on 539 fits (13
@@ -387,14 +398,26 @@ it can matter, unless its entry says otherwise:
   with none where it is a tiny number in place of 0. That second look is not
   taken with an offset, a limited-failure proportion or zero inflation: compare
   those bounds with ``method="bootstrap"`` (#2100).
-  A regression's bound can still stop short of the values the data allow, with
-  no warning, for example along a narrow ridge where the coefficients of two
-  covariates run off together. On 46 lives, a ``WeibullPO``'s 99% lower bound
-  on a quantile was 0.044 where there is none. On 20 other random samples like
-  it (26 to 85 lives) the 68 ends that came with no warning were all right, but
-  that is no promise. And on 45 lives, each seen only in a narrow window of its
-  own, a ``WeibullPH``'s 99% upper bound on a quantile was 11.05 where there is
-  none. Compare such a bound with ``method="bootstrap"`` where it matters.
+  A regression's region can also run along a long, narrow ridge, where a
+  coefficient and the baseline run off together, or have a second one that the
+  search does not see from the first. A bound on a quantile, or on the
+  baseline's shape (a ``Weibull``'s ``beta``, a ``LogNormal``'s ``sigma``), of
+  a proportional hazards or proportional odds regression, or of an accelerated
+  failure time one on a log-time baseline, is therefore looked at again in
+  coordinates in which such a ridge is straight. On 143 random truncated fits,
+  1,707 of 1,714 such ends of bounds on a quantile were right, 0 and infinity
+  included; six of the others had a warning, and one was 0.11% out (#2043).
+  That covers the ``Exponential``, ``Rayleigh``, ``Weibull``, ``Gumbel``,
+  ``LogNormal``, ``Normal``, ``Logistic`` and ``LogLogistic`` baselines. A
+  ``LogNormalPH``, ``NormalPH`` or ``LogisticPH`` can also tend to a hazard
+  that starts at a threshold, just before the first failure, and the likelihood
+  can then grow without limit. The region has no end that means anything there:
+  the bound is the one near the estimate, with a warning. Another bound of a
+  regression on truncated data (``cb``, ``mean_cb``, a coefficient, a ``Gamma``
+  baseline) can still stop short along such a ridge, often with no warning: of
+  98 random truncated fits, 13 had a ``cb(on="sf")`` bound that was short by
+  more than 0.001, and said nothing. Compare it with ``method="bootstrap"``, or
+  with ``quantile_cb``, where it matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
@@ -403,9 +426,10 @@ it can matter, unless its entry says otherwise:
   quantile, say) some such bounds on a function are infinity, or 0, instead.
   An upper bound on a quantile or the mean of a truncated regression that is
   still a million times the estimate, and the largest value in the data, says
-  that it may be one with no end. A distribution's, on truncated data, that is
-  1e100 times the largest time or more is given as infinite where that can be
-  shown, and has a warning where it cannot.
+  that it may be one with no end, unless the region is seen to end there. A
+  distribution's, on truncated data, that is 1e100 times the largest time or
+  more is given as infinite where that can be shown, and has a warning where it
+  cannot.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
@@ -495,10 +519,7 @@ it can matter, unless its entry says otherwise:
   ``mean_cb``) or on a parameter is then over the fits on the estimate's side of
   that degenerate one, which is left out: values past the bound can fit as well.
   Each of them says so. Hold the ends if you know them, or fit with
-  ``how="MPS"`` and use its bootstrap bounds. On truncated data (``tl=``,
-  ``tr=``) the degenerate fits are not left out: the interval on an end can run
-  past the observation, to infinity, and a bound on a function can be as far as
-  the search went (#1872).
+  ``how="MPS"`` and use its bootstrap bounds (#1872).
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
   maximum", or "No finite maximum" where it ran all the way there). A
   likelihood-ratio bound on a function is searched for near the power law and far
@@ -520,7 +541,8 @@ it can matter, unless its entry says otherwise:
 **Refused,** because the bound was found wrong, or could not be checked against
 an independent answer: see the entries marked refused in :doc:`Bounds Matrix`.
 The widest case is the likelihood-ratio bounds of additive hazards regressions,
-which are offered on the ``Exponential`` baseline only.
+which are offered on the ``Exponential``, ``Rayleigh``, ``Weibull`` and
+``Gompertz`` baselines only.
 
 If you meet a bound that looks wrong and is not on this list, please
 `report it <https://github.com/derrynknife/SurPyval/issues>`_ with the data and

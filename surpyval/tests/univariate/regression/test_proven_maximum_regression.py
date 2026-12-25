@@ -1,0 +1,356 @@
+"""The regressions whose likelihood is concave are "verified" where they
+are proven to be at its maximum, to within 1e-6, over every parameter value
+there is (``fitters.concave``, ``utils.maximum_proof``)."""
+
+import json
+import warnings
+
+import numpy as np
+import pytest
+from scipy import stats
+from scipy.optimize import minimize
+
+import surpyval as surv
+from surpyval.univariate.regression._likelihood import tail_is_known
+from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+    runoff_direction,
+)
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
+#: Each regression that is proven: the density its standardised age
+#: follows, and whether that age is the time's log.
+PROVEN = {
+    "WeibullPH": (stats.gumbel_l, True),
+    "WeibullAFT": (stats.gumbel_l, True),
+    "ExponentialPH": (stats.gumbel_l, True),
+    "ExponentialAFT": (stats.gumbel_l, True),
+    "LogNormalAFT": (stats.norm, True),
+    "GumbelPH": (stats.gumbel_l, False),
+    "LogisticPO": (stats.logistic, False),
+}
+
+
+def quiet_fit(fitter, *args, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return fitter.fit(*args, **kwargs)
+
+
+def _sample(rng, n, p, codes):
+    Z = np.where(
+        rng.random(p) < 0.5,
+        rng.normal(size=(n, p)).round(2),
+        rng.integers(0, 2, (n, p)),
+    )
+    t = np.ceil(20 * rng.weibull(1.5, n) * np.exp(-0.3 * Z.sum(axis=1)) + 1)
+    c = rng.choice(codes, size=n)
+    right = np.where(c == 2, t + rng.integers(1, 9, n), t)
+    return np.c_[t, right], Z, c
+
+
+def _coordinates(name, params):
+    """``(a, b, *g)`` with ``z = a + b y + g'Z`` of the parameters."""
+    p = np.asarray(params, dtype=float)
+    if name.startswith("Exponential"):
+        return np.r_[np.log(p[0]), 1.0, p[1:]]
+    if name.startswith("Weibull"):
+        a, b = -p[1] * np.log(p[0]), p[1]
+    else:
+        a, b = -p[0] / p[1], 1.0 / p[1]
+    return np.r_[a, b, p[2:] * (b if name.endswith("AFT") else 1.0)]
+
+
+def _negative(name, x, Z, c):
+    g, log = PROVEN[name]
+    y = np.log(x) if log else x
+    held = name.startswith("Exponential")
+
+    def fun(t):
+        a, b = t[0], 1.0 if held else t[1]
+        if not b > 0:
+            return np.inf
+        z = (a + Z @ t[2:])[:, None] + b * y
+        o, i = c == 0, c == 2
+        out = np.sum(np.log(b) + g.logpdf(z[o, 0]) - (y[o, 0] if log else 0))
+        out += np.sum(g.logsf(z[c == 1, 0])) + np.sum(g.logcdf(z[c == -1, 0]))
+        if i.any():
+            low, high = z[i].T
+            by_sf, by_ff = g.sf(low) - g.sf(high), g.cdf(high) - g.cdf(low)
+            out += np.sum(np.log(np.where(low > 0, by_sf, by_ff)))
+        return -float(out)
+
+    return fun
+
+
+@pytest.mark.parametrize("name", PROVEN)
+def test_no_search_goes_above_the_ceiling(name):
+    rng = np.random.default_rng([20261225, list(PROVEN).index(name)])
+    fitter = getattr(surv, name)
+    proven = 0
+    for k in range(8):
+        codes = [(0, 1), (0, 1, -1), (0, 1, -1, 2)][k % 3]
+        x, Z, c = _sample(rng, 30, 1 + k % 3, codes)
+        m = quiet_fit(fitter, x if np.any(c == 2) else x[:, 0], Z, c=c)
+        if m.maximum == "no finite maximum":
+            continue
+        proven += 1
+        assert m.maximum == "verified"
+        assert 0 <= m.maximum_gap <= PROVEN_WITHIN
+        fun = _negative(name, x, Z, c)
+        at = _coordinates(name, m.params)
+        with np.errstate(all="ignore"):
+            # (LogNormalAFT and LogisticPO take the covariates with the
+            # other sign)
+            if name in ("LogisticPO",) and fun(at) > m.neg_ll() + 1e-6:
+                at[2:] *= -1
+            assert fun(at) == pytest.approx(m.neg_ll(), abs=1e-8)
+            found = minimize(
+                fun,
+                0.8 * at,
+                method="Nelder-Mead",
+                options={"xatol": 1e-9, "fatol": 1e-12, "maxiter": 4000},
+            )
+            found = minimize(fun, found.x, method="BFGS")
+        assert m.neg_ll() - found.fun <= m.maximum_gap + 1e-9
+    assert proven >= 6
+
+
+def test_a_unit_watched_from_age_0_does_not_stop_the_proof():
+    """Autograd has no second derivative of its likelihood; the slopes
+    give it."""
+    rng = np.random.default_rng(0)
+    x, Z, c = _sample(rng, 40, 1, (0, 1))
+    tl = np.floor(x[:, 0] * rng.uniform(0, 0.8, 40))
+    tl[0] = 0.0
+    for name in ("WeibullPH", "WeibullAFT", "ExponentialPH", "GumbelPH"):
+        m = getattr(surv, name).fit(x[:, 0], Z, c=c, tl=tl)
+        assert m.maximum == "verified"
+        assert m.maximum_gap <= PROVEN_WITHIN, name
+
+
+@pytest.mark.parametrize(
+    "name, fixed",
+    [
+        ("WeibullPH", {"beta": 1.4}),
+        ("WeibullPH", {"coef_0": 0.2}),
+        ("WeibullAFT", {"coef_0": 0.2}),
+        ("WeibullAFT", {"beta": 1.4, "coef_1": -0.1}),
+        ("LogNormalAFT", {"sigma": 0.8}),
+        ("ExponentialPH", {"failure_rate": 0.05}),
+        ("GumbelPH", {"mu": 20.0}),
+    ],
+)
+def test_a_fit_with_a_fixed_parameter_is_proven_in_the_others(name, fixed):
+    x, Z, c = _sample(np.random.default_rng(8), 40, 2, (0, 1))
+    m = getattr(surv, name).fit(x[:, 0], Z, c=c, fixed=fixed)
+    assert m.maximum == "verified"
+    assert m.maximum_gap <= PROVEN_WITHIN
+
+
+@pytest.mark.parametrize(
+    "fit",
+    [
+        lambda x, Z, c: surv.WeibullPO.fit(x, Z, c=c),
+        lambda x, Z, c: surv.GammaAFT.fit(x, Z, c=c),
+        lambda x, Z, c: surv.LogNormalPH.fit(x, Z, c=c),
+        lambda x, Z, c: surv.LogNormalAFT.fit(x, Z, c=c, tl=0.1 * x),
+        lambda x, Z, c: surv.WeibullPH.fit(x, Z, c=c, tr=500.0),
+        lambda x, Z, c: surv.WeibullPH._fit_penalised(x, Z, c=c),
+    ],
+)
+def test_nothing_is_claimed_where_nothing_is_proven(fit):
+    x, Z, c = _sample(np.random.default_rng(3), 40, 1, (0, 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert getattr(fit(x[:, 0], Z, c), "maximum_gap", None) is None
+
+
+def test_the_gap_is_saved():
+    x, Z, c = _sample(np.random.default_rng(5), 40, 2, (0, 1))
+    for fitter in (surv.WeibullPH, surv.CoxPH):
+        m = fitter.fit(x[:, 0], Z, c=c)
+        d = json.loads(json.dumps(m.to_dict()))
+        assert surv.from_dict(d).maximum_gap == m.maximum_gap
+        del d["maximum_gap"]
+        assert surv.from_dict(d).maximum_gap is None
+
+
+# -- CoxPH -------------------------------------------------------------------
+
+
+def _cox_sample(rng):
+    n, p = int(rng.integers(4, 13)), int(rng.integers(1, 4))
+    Z = np.where(
+        rng.random(p) < 0.5,
+        rng.normal(size=(n, p)).round(1),
+        rng.integers(0, 3, (n, p)),
+    ).astype(float)
+    Z *= rng.choice([1.0, 1e-3, 1e4])
+    x = rng.integers(1, 9, n).astype(float)
+    c = (rng.random(n) < 0.35).astype(int)
+    c[0] = 0
+    return x, Z, c
+
+
+@pytest.mark.parametrize("ties", ["efron", "breslow", "exact", "kp", "w"])
+def test_a_cox_fit_is_proven_exactly_where_it_does_not_run_off(ties):
+    """Against the test on the data themselves (Jacobsen 1989), on small
+    samples of which one in four runs off."""
+    rng = np.random.default_rng([2, ["w", "efron", "breslow"].count(ties)])
+    seen = {True: 0, False: 0}
+    for k in range(60):
+        x, Z, c = _cox_sample(rng)
+        kwargs = {"tie_method": ties}
+        if ties == "w":
+            kwargs = {"w": rng.uniform(0.2, 4.0, len(x))}
+        tl = np.full(len(x), -np.inf)
+        if k % 3 == 0:
+            tl = np.floor(x * rng.uniform(0, 0.9, len(x))) - 0.5
+            kwargs["tl"] = tl
+        m = quiet_fit(surv.CoxPH, x, Z, c=c, **kwargs)
+        runs_off = m.maximum == "no finite maximum"
+        keep = np.flatnonzero(np.isfinite(m.beta) | runs_off)
+        found = None
+        if keep.size:
+            found = runoff_direction(
+                x,
+                Z[:, keep],
+                c,
+                np.ones(len(x)),
+                tl,
+                None,
+                "efron" if ties == "w" else ties,
+            )
+        assert runs_off == (found is not None)
+        assert (m.maximum_gap is not None) == (not runs_off)
+        assert m.maximum == ("no finite maximum" if runs_off else "verified")
+        if not runs_off:
+            assert 0 <= m.maximum_gap <= PROVEN_WITHIN
+        seen[runs_off] += 1
+    assert seen[False] >= 20 and seen[True] >= 5
+
+
+def test_a_rise_too_small_for_floating_point_is_still_a_run_off():
+    """The last 5e-12 of the way to the limit: the score is rounding, and
+    the bound made of it put the fit within 3e-13 of a maximum that is not
+    there."""
+    x = np.array([3.0, 1.0, 3.0, 7.0])
+    Z = np.array([[-0.0009], [0.0004], [0.0016], [0.0]])
+    with pytest.warns(UserWarning, match="No finite maximum|monotone"):
+        m = surv.CoxPH.fit(x, Z, c=[1, 0, 0, 0], tl=[1.5, -0.5, 1.5, 3.5])
+    assert m.maximum == "no finite maximum"
+    assert m.maximum_gap is None
+
+
+def test_no_search_goes_above_a_cox_ceiling_with_many_covariates():
+    rng = np.random.default_rng(12)
+    Z = rng.normal(size=(300, 20))
+    x = rng.weibull(1.3, 300) * np.exp(-Z[:, 0] * 0.5)
+    m = surv.CoxPH.fit(x, Z, c=(rng.random(300) < 0.4).astype(int))
+    assert m.maximum == "verified"
+    assert m.maximum_gap <= PROVEN_WITHIN
+    S = np.linalg.cholesky(m.covariance())
+    for _ in range(20):
+        other = m.beta + S @ rng.normal(size=20) * rng.choice([1e-5, 0.1, 2])
+        rise = m.neg_ll() - float(m.neg_ll_of(other))
+        assert rise <= m.maximum_gap + 1e-10
+
+
+def test_a_large_fit_is_finished_to_the_same_figure():
+    """At 1e-11 for each row, Newton's method stopped 3e-6 short of the
+    maximum at 300,000 rows, and more at a million."""
+    from scipy.optimize import OptimizeResult
+
+    from surpyval.univariate.regression._fit_skeleton import (
+        newton_finish,
+        search_derivatives,
+    )
+
+    def fun(t):
+        return 0.5 * (t[0] ** 2 + t[1] ** 2)
+
+    for short in (2e-6, 9e-6):
+        at = np.array([np.sqrt(2 * short), 0.0])
+        res = OptimizeResult(x=at, fun=fun(at), success=True)
+        finished, _ = newton_finish(
+            fun, res, search_derivatives(fun, at), n_obs=1e6
+        )
+        assert fun(finished.x) < 1e-12
+
+
+#: Lives close together near 1,000 and a unit known only to have failed
+#: between 0.5 and 1: a law as narrow as the 20 gives that unit a chance
+#: too small for floating point.
+CLOSE = {
+    "WeibullPH": [1000.0, 1000.0, 0.1],
+    "WeibullAFT": [1000.0, 1000.0, 0.1],
+    "LogNormalAFT": [6.9, 0.005, 0.0],
+    "LogisticPO": [1000.0, 1.0, 0.1],
+    "GumbelPH": [1000.0, 1.0, 0.1],
+    # (nothing is proven of this one: it passed the checks there)
+    "GumbelAFT": [1000.0, 1.0, 0.0],
+}
+
+
+@pytest.mark.parametrize("name", sorted(CLOSE))
+def test_a_row_too_unlikely_for_floating_point_proves_nothing(name):
+    """An interval row far down the lower tail stands at the log of the
+    smallest float, -708, with a slope of 0. A search started at a law
+    that narrow stops there, and the fit was "verified" hundreds below
+    the maximum."""
+    u = (np.arange(20) + 0.5) / 20
+    z = np.resize([0.0, 1.0, 1.0, 0.0, 1.0], 20)
+    lives = 1000.0 * np.exp(0.001 * np.log(-np.log(1 - u)))
+    x = [[0.5, 1.0], *lives.tolist()]
+    c = [2] + [0] * 20
+    Z = np.append(0.0, z)[:, None]
+    fitter = getattr(surv, name)
+    best = quiet_fit(fitter, x, Z, c=c)
+    assert best.maximum == ("verified" if name in PROVEN else "not proven")
+    with pytest.warns(UserWarning, match="too small for floating point"):
+        short = fitter.fit(x, Z, c=c, init=CLOSE[name])
+    assert short.maximum == "unverified"
+    assert short.neg_ll() > best.neg_ll() + 400
+
+
+def test_which_rows_have_a_probability_that_is_known():
+    """A Weibull of scale 1 and shape 100 has ``F(x) = x ** 100`` far down
+    its tail: known in full down to 2.2e-308, to a few digits below that
+    and not at all below 4.9e-324, for each kind of row that ends in the
+    tail."""
+    Z = np.zeros((6, 1))
+    Z[::2] = 1.0
+    others = [1.0, 2.0, 0.7, 1.4, 1.2]
+    never = [np.inf] * 5
+    for tenth, known in ((-300, True), (-322, False), (-400, False)):
+        end = 10.0 ** (tenth / 100)
+        for rows in (
+            {"x": [end, *others], "c": [-1, 0, 0, 0, 0, 0]},
+            {"x": [[end / 4, end], *others], "c": [2, 0, 0, 0, 0, 0]},
+            {"x": [end / 2, *others], "tr": [end, *never]},
+            {"x": [end / 2, *others], "tl": end / 4, "tr": [end, *never]},
+        ):
+            data = surv.SurpyvalData(**rows)
+            data.add_covariates(Z)
+            at = (1.0, 100.0, 0.0)
+            fitter = surv.WeibullPH
+            assert tail_is_known(fitter, data, 1e-6, *at) is known
+
+
+@pytest.mark.parametrize("kind", ["AFT", "PH"])
+@pytest.mark.parametrize(
+    "name",
+    ["Exponential", "ExpoWeibull", "LogLogistic", "LogNormal", "Weibull"],
+)
+def test_windows_that_all_open_at_the_start_are_known(name, kind):
+    # ``tl = 0`` with a ``tr`` on every unit: no row has a probability to
+    # take off, and an accelerated life was asked for that of no rows
+    rng = np.random.default_rng(8)
+    Z = rng.normal(size=(40, 1))
+    x = np.minimum(10 * rng.weibull(1.2, 40) + 0.1, 40.0)
+    fitter = getattr(surv, kind)(getattr(surv, name))
+    model = quiet_fit(fitter, x, Z=Z, tl=0.0, tr=50.0)
+    own = quiet_fit(fitter, x, Z=Z, tr=50.0)
+    assert tail_is_known(fitter, model.data, PROVEN_WITHIN, *model.params)
+    assert model.maximum == own.maximum
+    np.testing.assert_allclose(model.neg_ll(), own.neg_ll(), rtol=1e-9)

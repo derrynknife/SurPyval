@@ -31,6 +31,10 @@ from surpyval.multivariate.parametric.copula.copula import (
     _perfect_dependence,
 )
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 
 
 def _caught(fit, *args, **kwargs):
@@ -288,14 +292,29 @@ def test_an_ordinary_beta_geometric_fit_is_silent():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("c", [None, [0, 0, 0, 0, 0, 0, 1]])
-def test_a_negative_binomial_fit_in_its_poisson_limit_warns(c):
-    # Under-dispersed counts: it ended at r = 299 "unverified", with the
-    # generic message, after 2.9 s.
-    model, caught = _caught(sp.NegativeBinomial.fit, [4, 5, 5, 6, 5, 4, 6], c)
+def test_a_negative_binomial_fit_in_its_poisson_limit_warns():
+    # Under-dispersed counts, with one unit still running, where no proof
+    # refuses them
+    x, c = [4, 5, 5, 6, 5, 4, 6], [0, 0, 0, 0, 0, 0, 1]
+    model, caught = _caught(sp.NegativeBinomial.fit, x, c)
     _one_no_maximum(caught, "Poisson limit", "use Poisson on x - 1")
     assert model.maximum == "no finite maximum"
-    shifted = sp.Poisson.fit(np.array([4, 5, 5, 6, 5, 4, 6]) - 1.0, c)
+    shifted = sp.Poisson.fit(np.array(x) - 1.0, c)
+    assert model.log_likelihood <= shifted.log_likelihood + 1e-8
+
+
+def test_a_negative_binomial_of_complete_under_dispersed_counts_is_refused():
+    # It ended at r = 299 "unverified", with the generic message, after
+    # 2.9 s; then in its Poisson limit. That nothing beats the limit is
+    # proven where every count is exact (#665)
+    x = [4, 5, 5, 6, 5, 4, 6]
+    with pytest.raises(NoFiniteMaximumError, match="Use Poisson on x - 1"):
+        sp.NegativeBinomial.fit(x)
+    # A fit made as a refit ends at the limit, and says so
+    with quiet_maximum_warnings():
+        model = sp.NegativeBinomial.fit(x)
+    assert model.maximum == "no finite maximum"
+    shifted = sp.Poisson.fit(np.array(x) - 1.0)
     assert model.log_likelihood <= shifted.log_likelihood + 1e-8
 
 
@@ -303,7 +322,7 @@ def test_an_ordinary_negative_binomial_fit_is_silent():
     x = sp.NegativeBinomial.random(200, 3.0, 0.4, random_state=0)
     model, caught = _caught(sp.NegativeBinomial.fit, x)
     _silent(caught)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 # ---------------------------------------------------------------------------
@@ -344,7 +363,7 @@ def test_a_set_short_of_its_window_edge_still_fits(dist):
 
 # ---------------------------------------------------------------------------
 # Univariate: intervals that only meet at one time (abutting intervals)
-# warn; with an exact failure there they are refused, as a point mass is
+# are refused, as a point mass is; truncated ones are fitted, and warn
 # ---------------------------------------------------------------------------
 _ABUTTING = [
     # (1, 3] and (3, 5]: a Normal returned sigma = 0.35 as a verified
@@ -363,20 +382,24 @@ _FAMILIES = [sp.Weibull, sp.Normal, sp.LogNormal, sp.Gamma, sp.Gumbel]
 
 @pytest.mark.parametrize("dist", _FAMILIES)
 @pytest.mark.parametrize("data, share", _ABUTTING)
-def test_abutting_intervals_warn(dist, data, share):
+def test_abutting_intervals_are_refused(dist, data, share):
+    # (they warned, and returned the point where the search stopped)
+    says = f"ends at 3, starts there.*with {share:.3g} of its mass just below"
+    with pytest.raises(NoFiniteMaximumError, match=says):
+        dist.fit(**data)
+
+
+@pytest.mark.parametrize("dist", _FAMILIES)
+def test_abutting_intervals_that_are_truncated_warn(dist):
+    # A window can lift a row's probability above what a spike at 3 gives,
+    # so the fit is made, and held to the spike's likelihood: here the
+    # window of the first row is so wide that it changes nothing
+    data = dict(x=[[1.0, 3.0], [3.0, 5.0]], c=[2, 2], tl=[1e-3, 0.0])
     model, caught = _caught(dist.fit, **data)
-    _one_no_maximum(caught, "abut", "flat ridge", f"{share:.3g} of its mass")
+    _one_no_maximum(caught, "abut", "flat ridge", "0.5 of its mass")
     assert model.maximum == "no finite maximum"
     # The likelihood is at (or a hair below) the spike's
-    n = np.asarray(data.get("n", [1] * len(data["c"])), float)
-    below = n[[x[1] == 3.0 for x in data["x"]]].sum()
-    above = n[
-        [x[0] == 3.0 and c != -1 for x, c in zip(data["x"], data["c"])]
-    ].sum()
-    limit = below * np.log(below / (below + above)) + above * np.log(
-        above / (below + above)
-    )
-    assert model.log_likelihood <= limit + 1e-6
+    assert model.log_likelihood <= 2 * np.log(0.5) + 1e-6
 
 
 @pytest.mark.parametrize("dist", [sp.Weibull, sp.Normal, sp.LogNormal])

@@ -18,7 +18,11 @@ from surpyval.univariate.information_criteria import InformationCriteriaMixin
 from surpyval.utils import is_missing_event
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import (
@@ -178,6 +182,10 @@ class SemiParametricRegressionModel(
     #: warnings say; ``"unknown"`` for a model restored from a dict saved
     #: without it.
     maximum: str = "unknown"
+    #: The most the log-likelihood can be below its maximum, over every
+    #: parameter value, where that is proven (at most 1e-6); ``None``
+    #: where it is not.
+    maximum_gap: "float | None" = None
     #: For a fit by ``CoxPH.fit_firth``, its intervals, tests and
     #: penalised log-likelihoods (a ``FirthResult``, in
     #: ``proportional_hazards.cox_firth``); ``None`` otherwise.
@@ -845,7 +853,7 @@ class SemiParametricRegressionModel(
         ic_n = self._ic_sample_size_or_none()
         if ic_n is not None:
             out["ic_n"] = ic_n
-        out.update(maximum_entry(self.maximum))
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         out.update(self._penalty_entry())
         if self.firth is not None:
             # Read by a reader without it as the plain Cox model it is.
@@ -936,6 +944,7 @@ class SemiParametricRegressionModel(
                 break
         out._ic_n = cls._restored_ic_n(model_dict)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._restore_penalty(model_dict)
         if model_dict.get("firth") is not None:
             from .proportional_hazards.cox_firth import FirthResult
