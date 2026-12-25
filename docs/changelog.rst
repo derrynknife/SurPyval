@@ -757,6 +757,10 @@ v0.36 (unreleased)
   likelihood keeps rising as the group's coefficient runs off, and the fit reported a
   coefficient such as -57. Where units entered late this is not proven of
   ``JointFrailty``'s terminal part, and it warns.
+- **Units that all entered at one age and were looked at once, at one later age,
+  are refused**: "has no single best answer", as without ``tl``. The fit warned
+  that a law ever more concentrated at that age does better, which it does not.
+  The same goes for one ``tr`` shared by all.
 
 v0.35 (24 December 2026)
 ------------------------
