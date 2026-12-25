@@ -231,7 +231,9 @@ def test_no_finite_maximum_without_numpy_warnings(ties):
     Z = -3.0 * x[:, None]
     w = np.linspace(0.5, 2.0, 20)
     with warnings.catch_warnings():
-        warnings.simplefilter("error")
+        # (the weights' few effective units are said too, and are no fault)
+        warnings.simplefilter("ignore", UserWarning)
+        warnings.simplefilter("error", RuntimeWarning)
         with pytest.raises(NoFiniteMaximumError, match="penalizer=0.1"):
             sp.CoxPH.fit(x, Z, c=c, w=w, tie_method=ties)
     # Where the fit is wanted all the same, one warning

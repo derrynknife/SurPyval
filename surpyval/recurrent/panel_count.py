@@ -814,7 +814,7 @@ def _runoff_direction(panel: _Panel) -> npt.NDArray | None:
 
     assert panel.Z is not None
     rows, _ = _compared(panel, panel.Z[panel.unit])
-    found = proven_runoff(*rows, "kp")
+    found = proven_runoff(*rows, tie_method="kp")
     return None if found is None else found[0]
 
 
