@@ -13,7 +13,7 @@ the data do not refuse.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from fractions import Fraction
 from typing import Any, NamedTuple
 
@@ -224,6 +224,8 @@ def refuse_no_maximum(
     pmap: dict,
     per_column: bool,
     origin: npt.NDArray | None,
+    penalised: Collection[int] = (),
+    words: Words | None = None,
 ) -> Answer:
     """Refuse (:class:`NoFiniteMaximumError`) data proven to have no maximum
     under the regression ``fitter`` of the family ``kind``, saying what runs
@@ -234,6 +236,12 @@ def refuse_no_maximum(
     among them), whose columns are left out. ``origin`` is where the
     covariates are measured from, where the baseline cannot take a constant
     in and is kept at their means (``center=True``).
+
+    ``penalised`` are the columns that a penalty holds back, of a fit with
+    one (``words`` are then :data:`UNPENALISED`). A direction that moves the
+    other coefficients and the baseline alone costs nothing, and where no
+    unit's likelihood falls along it, whatever the coefficients it starts
+    from, there is no maximum. Nothing else is asked of such a fit.
 
     Returns what else was found (:class:`Answer`)."""
     if (
@@ -247,11 +255,16 @@ def refuse_no_maximum(
         or getattr(fitter.dist, "discrete", False)
     ):
         return Answer()
+    words = COVARIATES if words is None else words
     if not any(key in fixed for key in fitter.param_map):
         _refuse_own_end(fitter.dist, data, fixed)
     name = canonical_name(fitter.dist) or ""
     names = sorted(pmap, key=pmap.__getitem__)
-    free = [j for j in range(Z.shape[1]) if names[j] not in fixed]
+    free = [
+        j
+        for j in range(Z.shape[1])
+        if names[j] not in fixed and j not in penalised
+    ]
     Zf = Z[:, free]
     if origin is not None:
         Zf = Zf - origin[free]
@@ -264,7 +277,7 @@ def refuse_no_maximum(
         and not any(key in fixed for key in fitter.param_map)
         and one_age(rows)
     ):
-        raise NoFiniteMaximumError(_at_one_age(name, rows))
+        raise NoFiniteMaximumError(_at_one_age(name, rows, words))
     if (
         kind == ACCELERATED_FAILURE_TIME
         and np.isneginf(rows.start)
@@ -273,8 +286,13 @@ def refuse_no_maximum(
         # A longer life takes an age below 0 further down: no one direction
         # of ``z`` is right for every unit
         return Answer()
+    called = [names[j] for j in free]
+    if penalised:
+        model = model._replace(spread=False, concave=False)
+        _refuse(prove(rows, model), called, name, rows, words)
+        return Answer()
     proof = truncated_answer(rows, model) or prove(rows, model)
-    _refuse(proof, [names[j] for j in free], name, rows)
+    _refuse(proof, called, name, rows, words)
     once = not (rows.windows or np.any(rows.has_low & rows.has_high))
     return Answer(
         proof.exists,
@@ -388,6 +406,17 @@ class Words(NamedTuple):
 COVARIATES = Words()
 #: A fit with a penalty, which holds no parameter.
 PENALISED = Words(give="leave the penalty out and give {held} ({fixed})")
+#: What to do in a fit whose penalty leaves such a coefficient alone.
+PENALISE_IT = (
+    "Give it a penalizer above 0, which keeps the coefficient finite, or "
+    "leave the covariate out."
+)
+UNPENALISED = Words(
+    instead=PENALISE_IT,
+    give="leave the penalty out and give {held} ({fixed})",
+    hold="leave the penalty out and fix the law's shape or scale "
+    "(fixed={...})",
+)
 #: A distributional fit, whose covariates can move those parameters too.
 _NO_COVARIATES = "give {held} ({fixed}) and no covariates (covariates=)"
 DISTRIBUTION = Words(
@@ -585,7 +614,10 @@ def refuse_level(
 
 
 def refuse_separated_share(
-    more: npt.NDArray, Z: npt.NDArray, names: list[str]
+    more: npt.NDArray,
+    Z: npt.NDArray,
+    names: list[str],
+    words: Words = COVARIATES,
 ) -> None:
     """:func:`refuse_separated` for a share of the units (those that can
     ever fail, those that fail at 0), whatever the rest of the model: the
@@ -597,7 +629,7 @@ def refuse_separated_share(
         return
     # as units looked at once at one age, ``more`` of them found failed
     low, high = np.where(more, 0.0, 1.0), np.where(more, 1.0, np.inf)
-    refuse_separated(rows_of(low, high, Z), True, names)
+    refuse_separated(rows_of(low, high, Z), True, names, words)
 
 
 def _at_one_age(
@@ -678,17 +710,13 @@ def _message(
             f"were no older than those still running once {words.them} are "
             f"allowed for, so the likelihood keeps increasing as the {name} "
             "law spreads out until the age does not matter. Fit the share "
-            "that failed with BinomialRegression, or fix the law's shape or "
-            "scale (fixed={...})."
+            f"that failed with BinomialRegression, or {words.hold}."
         )
     if why == "late":
         rate = "a constant rate"
         if name not in _ON_THE_AGE:
             rate = "a rate that falls as one over the age"
-        advice = late_entry_advice(
-            "watched from the start",
-            "fix the law's shape or scale (fixed={...})",
-        )
+        advice = late_entry_advice("watched from the start", words.hold)
         return (
             f"{start}every unit entered late, and the failures came no later "
             f"than at {rate} once {words.them} are allowed for, so the "
@@ -702,8 +730,8 @@ def _message(
             f"many last, and the likelihood keeps increasing as the {name} "
             "law spreads out and most units fail before any entered. Give "
             "units watched from the start that were still running at some "
-            "age (c=1), or failures among those that entered late, or fix "
-            "the law's shape or scale (fixed={...})."
+            "age (c=1), or failures among those that entered late, or "
+            f"{words.hold}."
         )
     if why == "window":
         law = "an exponential of the age"
@@ -715,7 +743,7 @@ def _message(
             f"{law}, once {words.them} are allowed for, so the "
             f"likelihood keeps increasing as the {name} law spreads out and "
             "moves away without end. Give units seen through wider windows, "
-            "or fix the law's shape or scale (fixed={...})."
+            f"or {words.hold}."
         )
     if why == "end":
         return (
@@ -723,15 +751,14 @@ def _message(
             f"nearest to one age, once {words.them} are allowed for, some at "
             "the very end of a window, so the likelihood keeps increasing as "
             f"the {name} law moves past them. Give failures inside their "
-            "windows, or fix the law's shape or scale (fixed={...})."
+            f"windows, or {words.hold}."
         )
     if why == "touch":
         return (
             f"{start}the ranges in which the units failed only touch at one "
             f"age, so the likelihood keeps increasing as the {name} law "
             "tightens about it without end. Give failures known more closely, "
-            "at different ages, or fix the law's shape or scale "
-            "(fixed={...})."
+            f"at different ages, or {words.hold}."
         )
     if why == "level":
         # there is a highest likelihood, and laws of every spread reach it
@@ -762,8 +789,7 @@ def _message(
     return (
         f"{start}{what}, so the likelihood keeps increasing as the {name} "
         "law tightens without end. Give more failures at different ages, "
-        f"{words.fewer}or fix the law's shape or scale "
-        "(fixed={...})."
+        f"{words.fewer}or {words.hold}."
     )
 
 
