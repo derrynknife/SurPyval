@@ -179,6 +179,29 @@ def fallback_minimize(
     return res
 
 
+def nothing_to_search(
+    fun: Callable[..., Any], init: npt.NDArray, args: tuple[Any, ...]
+) -> Any:
+    """The result of a search with every parameter fixed: the objective at
+    their values, as maximum likelihood gives it."""
+    with np.errstate(all="ignore"):
+        value = float(fun(init, *args))
+    return OptimizeResult(
+        x=init,
+        success=True,
+        fun=value,
+        message="",
+        optimizer="all parameters fixed",
+    )
+
+
+def results_of(res: Any, params: Any, offset: bool) -> dict:
+    """What a fit returns of a search's result and its parameters."""
+    if offset:
+        return {"res": res, "gamma": params[0], "params": params[1:]}
+    return {"res": res, "gamma": 0.0, "params": params}
+
+
 def _usable(res: Any) -> bool:
     """A result with finite parameters and a finite objective."""
     return bool(np.all(np.isfinite(res.x)) and np.isfinite(res.fun))
