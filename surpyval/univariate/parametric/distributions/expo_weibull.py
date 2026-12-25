@@ -13,6 +13,7 @@ from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.tracer import isbox
 
 from surpyval.univariate import parametric as para
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -27,6 +28,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._moments import gamma_variance
 from .gumbel_lev import GumbelLEV, GumbelLEV_
 
 # ln 2: log(1 - e^-r) is taken as log1p(-e^-r) above it and as
@@ -541,11 +543,12 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         """
         log_x = np.log(x)
         log_x[np.isnan(log_x)] = 0
-        gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
-        # ``res`` is the optimiser result, present only on an MLE
-        # fit -- which is the only branch that sets refine.
-        if refine and not gumb.res.success:  # type: ignore[attr-defined]
-            gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
+        with starting_point():
+            gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
+            # ``res`` is the optimiser result, present only on an MLE
+            # fit -- which is the only branch that sets refine.
+            if refine and not gumb.res.success:  # type: ignore[attr-defined]
+                gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
         mu, sigma = gumb.params
         alpha, beta = np.exp(mu), 1.0 / sigma
         if np.isinf(alpha) | np.isnan(alpha):
@@ -1813,6 +1816,9 @@ class _Frechet_(GumbelLEV_):
         with onp.errstate(all="ignore"):
             out = np.exp(m * mu) * gamma(1.0 - m * sigma)
         return np.where(m * sigma < 1.0, out, np.inf)
+
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        return gamma_variance(np.exp(mu), -sigma)
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         """``1 + log(sigma) + gamma (1 + sigma) + mu``: the GumbelLEV's

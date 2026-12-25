@@ -66,7 +66,10 @@ def _refused(message):
     baseline at Z = 0 over- or underflows. On the generated data it comes
     with a likelihood that has no finite maximum, where the coefficients
     or the baseline's shape run off and the baseline moved to Z = 0 with
-    them (#714); where the search sees the runaway, the refusal says so."""
+    them (#714); where the search sees the runaway, the refusal says so.
+    Or that of data proven to have no maximum, before the search."""
+    if message.startswith("No finite maximum: "):
+        return True
     return "cannot be represented" in message and "center=True" in message
 
 

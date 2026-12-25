@@ -23,6 +23,7 @@ from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
 from ._covariate_link import CovariateLink
+from ._no_maximum import baseline_start, refusal_wanted
 from ._penalised import PenalisedObjective, penalised_fit
 from .parametric_regression_model import ParametricRegressionModel
 
@@ -99,7 +100,9 @@ def fit_parametric_penalised(
         from surpyval.utils.weights import few_effective_said_later
 
         with np.errstate(all="ignore"), few_effective_said_later():
-            baseline = fitter.dist._fit_from_surpyval_data(data).params
+            baseline = baseline_start(
+                fitter.dist, data, refusal_wanted()
+            ).params
         init = np.array([*baseline, *np.zeros(p)], dtype=float)
         init_t = np.asarray(transform(init), dtype=float)
 

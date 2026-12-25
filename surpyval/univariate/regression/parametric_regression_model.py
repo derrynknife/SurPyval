@@ -126,6 +126,24 @@ def _second_piece(where: str, short: str) -> str:
 #: is taken as its family.
 LR_CHECKED_ADDITIVE = ("Exponential",)
 
+#: Those whose own bounds are offered, but not those of a model built on
+#: them (competing risks, multi-state), whose searches can still stop short.
+#: With a Rayleigh baseline the hazard is linear in ``1 / sigma^2`` and the
+#: coefficients, so its region is convex and each bound is found in it
+#: directly (``additive_hazards/_linear_region``), where the likelihood is
+#: concave; with a Weibull or a Gompertz it is so at each shape, and the
+#: bounds are of the piece of the region that holds the estimate
+#: (``additive_hazards/_shape_region``).
+LR_LINEAR_ADDITIVE = ("Rayleigh", "Weibull", "Gompertz")
+
+#: Why such a baseline's bounds are refused where the likelihood is not
+#: concave.
+_NOT_CONCAVE = (
+    "some of its lives could only be seen if they ended before some time "
+    "(tr), where the likelihood-ratio region is not known to be in one piece, "
+    "and its search can stop short of the region's extreme with no warning"
+)
+
 #: What was found on the refused baselines that were compared, by family:
 #: the reason their refusal gives.
 LR_GAP_ADDITIVE: dict[str, str] = {
@@ -179,7 +197,7 @@ LR_GAP_ADDITIVE: dict[str, str] = {
     "Rayleigh": (
         "on a fit with center=True its likelihood-ratio search can stop at "
         "the estimate, short of the region's extreme with no warning (a 95% "
-        "upper bound on the hazard was found 59% short of a point inside the "
+        "upper bound on the hazard was found 53% short of a point inside the "
         "region, joined to the estimate by a path inside the region); it is "
         "a known gap, refused until the search reaches the region's extreme"
     ),
@@ -952,10 +970,12 @@ class ParametricRegressionModel(
         warning, as was found on every other baseline compared with an
         independent search (``LR_GAP_ADDITIVE`` has what was found on
         each), and a baseline not compared, a user's own included, is not
-        known to be free of it. Read by ``offered_without_data``, so every
-        bound method that takes ``method=`` refuses it the same way, and
-        by ``lr_gaps`` for the models built on such fits (competing risks,
-        multi-state).
+        known to be free of it. On those of ``LR_LINEAR_ADDITIVE`` the
+        model's own bounds (``name`` given) are offered too, but on data
+        truncated on the right, and those of a model built on it are not.
+        Read by ``offered_without_data``, so every bound method that takes
+        ``method=`` refuses it the same way, and by ``lr_gaps`` for the
+        models built on such fits (competing risks, multi-state).
 
         ``None`` too on a fit with weights, whose own refusal (the
         weighted likelihood-ratio statistic is not chi-squared, and the
@@ -970,12 +990,27 @@ class ParametricRegressionModel(
         kind = _baseline_kind(self.distribution)
         if kind in LR_CHECKED_ADDITIVE:
             return None
+        found = LR_GAP_ADDITIVE.get(kind, _NOT_CHECKED)
+        what, having = "A model built on an", list(LR_CHECKED_ADDITIVE)
+        if name is not None:
+            what, having = "An", having + list(LR_LINEAR_ADDITIVE)
+        if kind in LR_LINEAR_ADDITIVE and name is not None:
+            tr = np.asarray(getattr(self.data, "x_tr", ()), dtype=float)
+            if not np.any(np.isfinite(tr)):
+                return None
+            found = _NOT_CONCAVE
+        first, last = ", ".join(having[:-1]), having[-1]
         why = (
-            "{}. An additive hazards model has these bounds only where they "
+            "{}. {} additive hazards model has these bounds only where they "
             "were checked against an independent search of the region: on "
-            "the {} baseline".format(
-                LR_GAP_ADDITIVE.get(kind, _NOT_CHECKED),
-                " and ".join(LR_CHECKED_ADDITIVE),
+            "the {}".format(
+                found,
+                what,
+                (
+                    f"{first} and {last} baselines"
+                    if first
+                    else f"{last} baseline"
+                ),
             )
         )
         if getattr(self, "weighted", False):

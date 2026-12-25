@@ -25,8 +25,10 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product, ratio
 from ._quantile import broadcast_values
 from ._stable import normal_hazard, on_support, positive_or_one
+from .lognormal import lognormal_start
 
 _HALF_LOG_2PI = float(0.5 * onp.log(2.0 * onp.pi))
 
@@ -168,15 +170,7 @@ class BirnbaumSaunders_(OptimisedFitMixin, ParametricFitter):
             return self._offset_seed(data)
         # The lognormal fitted to the data: as alpha falls to 0, ln x is
         # normal with mean ln beta and standard deviation alpha.
-        from surpyval.univariate.parametric import LogNormal
-
-        with onp.errstate(all="ignore"):
-            mu, sigma = (
-                float(v)
-                for v in LogNormal._fit_from_surpyval_data(
-                    data, how="MLE"
-                ).params
-            )
+        mu, sigma = lognormal_start(data)
         if not (onp.isfinite(mu) and onp.isfinite(sigma) and sigma > 0):
             x = onp.asarray(data.x, dtype=float)
             x = x[onp.isfinite(x) & (x > 0)]
@@ -549,7 +543,7 @@ class BirnbaumSaunders_(OptimisedFitMixin, ParametricFitter):
         >>> BirnbaumSaunders.mean(0.5, 10)
         11.25
         """
-        return beta * (1.0 + 0.5 * alpha * alpha)
+        return beta + power_product(0.5, (alpha, 2), (beta, 1))
 
     def moment(self, m: int, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -577,13 +571,20 @@ class BirnbaumSaunders_(OptimisedFitMixin, ParametricFitter):
             for k in range(j + 1):
                 d[k] += cj * comb(j, k)
         # E[w^{2k}] = (alpha / 2)^{2k} (2k - 1)!!
-        # so E[X^m] / beta^m = sum_k d_k (2k - 1)!! q^k, q = alpha^2 / 4,
-        # by Horner's rule (exact integer coefficients)
-        q = 0.25 * alpha * alpha
+        # so E[X^m] / beta^m = sum_k d_k (2k - 1)!! q^k, q = alpha^2 / 4
+        # (exact integer coefficients, none of them negative)
         total: Any = 0.0
-        for k in reversed(range(len(d))):
-            total = total * q + d[k] * _double_factorial(2 * k - 1)
-        return beta**m * total
+        for k in range(len(d)):
+            c_k, log_c_k = ratio(d[k] * _double_factorial(2 * k - 1), 4**k)
+            total = total + power_product(
+                c_k, (alpha, 2 * k), (beta, m), log_factor=log_c_k
+            )
+        return total
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        return power_product(1.0, (alpha, 2), (beta, 2)) + power_product(
+            1.25, (alpha, 4), (beta, 2)
+        )
 
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return np.log(x)

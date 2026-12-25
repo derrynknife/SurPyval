@@ -2,8 +2,6 @@
 proportional, is at the maximum of its likelihood
 (``utils.intensity_proof``)."""
 
-import warnings
-
 import numpy as np
 import pytest
 from scipy.optimize import minimize
@@ -17,6 +15,7 @@ from surpyval.recurrent import (
 )
 from surpyval.utils.intensity_proof import prove_intensity
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
 
 PROCESSES = {"CrowAMSAA": CrowAMSAA, "Duane": Duane, "CoxLewis": CoxLewis}
@@ -154,13 +153,15 @@ def test_there_is_no_proof_without_a_maximum():
     i = [0, 0, 0, 1, 1, 1, 2, 3]
     c = [0, 0, 1, 0, 0, 1, 1, 1]
     Z = np.array([0, 0, 0, 0, 0, 0, 1, 1.0]).reshape(-1, 1)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        m = ProportionalIntensityNHPP.fit(x, Z, i=i, c=c, baseline=CrowAMSAA)
-    full = np.r_[m.params, m.coeffs]
+    # The items with Z = 1 have no event: their coefficient runs off
+    with pytest.raises(NoFiniteMaximumError, match="separates the events"):
+        ProportionalIntensityNHPP.fit(x, Z, i=i, c=c, baseline=CrowAMSAA)
+    rest = CrowAMSAA.fit(x[:6], i[:6], c[:6])
     data = _data({"x": x, "i": i, "c": c}, Z)
-    _, gap = prove_intensity(CrowAMSAA, data, full, data.Z)
-    assert gap is None
+    for coefficient in (-1.0, -10.0, -30.0):
+        full = np.r_[rest.params, coefficient]
+        _, gap = prove_intensity(CrowAMSAA, data, full, data.Z)
+        assert gap is None
     # Every event at the last age: the shape runs off
     late = _data({"x": [30.0, 30.0], "i": [0, 1], "c": [0, 0]})
     assert prove_intensity(CrowAMSAA, late, [20.0, 3.0])[1] is None

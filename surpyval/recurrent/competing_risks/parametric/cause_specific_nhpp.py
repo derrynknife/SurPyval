@@ -21,6 +21,8 @@ unchanged.
 
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -28,6 +30,7 @@ from numpy.typing import ArrayLike
 
 from surpyval import plotting
 from surpyval.recurrent.inference import check_alpha_ci, require_data
+from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
 from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
@@ -58,13 +61,17 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
 )
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import combined_gap, combined_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    combined_gap,
+    combined_maximum,
+)
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
     takes_terminal_column,
 )
-from surpyval.utils.recurrent_utils import handle_xicn
+from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes, takes_unit
@@ -142,6 +149,50 @@ def cause_rows(data: Any, cause: Any, windows: dict) -> tuple:
         cc.append(1)
         ctl.append(entry)
     return cx, ci, cc, ctl
+
+
+def refuse_no_cause(data: Any, dist: Any) -> None:
+    """Refuse marked recurrent ``data`` with no event of any cause: with
+    no event at all as the intensity model ``dist`` refuses them, and
+    events with no mark saying so. (A bootstrap's resample of quiet items
+    is kept: an intensity of 0 from every cause.)"""
+    if data.event_types or run_offs_are_kept():
+        return
+    validate_nhpp_data(data, dist)
+    raise ValueError(
+        "No event has a type (e is missing on every c=0 row), so no "
+        "cause's intensity can be estimated. Give the type of each event, "
+        "or fit the {} model itself to the events of any type.".format(
+            dist.name
+        )
+    )
+
+
+@contextlib.contextmanager
+def naming_the_cause(cause: Any) -> Iterator[None]:
+    """Name the ``cause`` whose fit is refused, in the refusal: its data
+    are its own events, not those the user gave.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent.competing_risks.parametric import (
+    ...     cause_specific_nhpp,
+    ... )
+    >>> try:
+    ...     with cause_specific_nhpp.naming_the_cause("seal"):
+    ...         raise ValueError("No fit.")
+    ... except ValueError as error:
+    ...     print(error)
+    Cause 'seal': No fit.
+    """
+    try:
+        yield
+    except NoFiniteMaximumError as error:
+        raise NoFiniteMaximumError(f"Cause {cause!r}: {error}") from error
+    except ValueError as error:
+        if type(error) is not ValueError:
+            raise
+        raise ValueError(f"Cause {cause!r}: {error}") from error
 
 
 class _AllCauses:
@@ -462,19 +513,42 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
 
         out = cls()
         out.data = data
-        out.event_types = data.event_types
         out.dist = dist
+        out.event_types = data.event_types
+        out.models = {}
+        for cause, own in cls._data_by_cause(data, dist).items():
+            with naming_the_cause(cause):
+                out.models[cause] = dist._fit_from_recurrent_data(
+                    own, how=how, init=init
+                )
+        return out
 
+    @classmethod
+    def _data_by_cause(cls, data: Any, dist: Any) -> dict:
+        """Each cause's own recurrent data: its events, over the whole of
+        every item's observation window (``cause_rows``). Data with no
+        event of any cause are refused, as ``dist`` refuses them."""
+        refuse_no_cause(data, dist)
         # Each item's shared observation window [entry, end].
         windows = {item: cls._item_window(data, item) for item in data.ids}
-
-        out.models = {}
-        for cause in out.event_types:
+        out = {}
+        for cause in data.event_types:
             cx, ci, cc, ctl = cause_rows(data, cause, windows)
-            cause_data = handle_xicn(cx, ci, cc, tl=ctl)
-            out.models[cause] = dist._fit_from_recurrent_data(
-                cause_data, how=how, init=init
-            )
+            out[cause] = handle_xicn(cx, ci, cc, tl=ctl)
+        return out
+
+    @classmethod
+    def _parts_by_cause(cls, data: Any, dist: Any = CrowAMSAA) -> dict:
+        """``(dist, data, fit)`` of each cause, its fit ``None`` where its
+        likelihood has no maximum: what ``fit_bayes`` starts from where
+        :meth:`fit` refuses some cause for that."""
+        out = {}
+        for cause, own in cls._data_by_cause(data, dist).items():
+            try:
+                fit = dist._fit_from_recurrent_data(own)
+            except NoFiniteMaximumError:
+                fit = None
+            out[cause] = (dist, own, fit)
         return out
 
     @classmethod

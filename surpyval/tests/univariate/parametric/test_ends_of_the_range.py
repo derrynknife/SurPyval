@@ -10,7 +10,7 @@ import pytest
 
 import surpyval as surv
 from surpyval.univariate.parametric.fitters import mle as mle_module
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 
 
 def test_an_offset_exponential_starts_at_the_first_failure():
@@ -143,10 +143,8 @@ def test_zeros_that_explain_all_but_one_failure_have_no_maximum():
         for shape in (10.0, 1e3, 1e6, 1e12)
     ]
     assert np.all(np.diff(rising) > 4)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        m = surv.Weibull.fit(data, zi=True)
-    assert m.maximum not in PASSED_CHECKS
+    with pytest.raises(NoFiniteMaximumError, match="a single failure time"):
+        surv.Weibull.fit(data, zi=True)
 
 
 @pytest.mark.parametrize("option", ["lfp", "zi"])

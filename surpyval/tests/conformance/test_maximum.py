@@ -82,7 +82,12 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
-from surpyval.utils.no_maximum import AT_A_MAXIMUM, MAXIMUM_STATES
+from surpyval.utils.no_maximum import (
+    AT_A_MAXIMUM,
+    MAXIMUM_STATES,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 UNVERIFIED = "did not reach a verified maximum"
 NO_MAXIMUM = "No finite maximum"
@@ -362,7 +367,20 @@ def _log_linear(case):
 @pytest.mark.parametrize("case", _params("maximum[corner]", _log_linear))
 def test_628_events_in_one_corner_have_no_finite_maximum(case):
     data = _corner(case.data())
-    model, said = _said(lambda: case.fit(data))
+    if case.name.endswith(("PH", "PO", "AFT")):
+        # refused before the search, by name
+        with pytest.raises(
+            NoFiniteMaximumError, match="'coef_0', 'coef_1' grow without"
+        ):
+            case.fit(data)
+    elif case.name.endswith("Distributional"):
+        with pytest.raises(
+            NoFiniteMaximumError, match="_coef_0', '.*_coef_1' grow without"
+        ):
+            case.fit(data)
+    # The search's own check, which is all that the other families have
+    with fit_anyway():
+        model, said = _said(lambda: case.fit(data))
     _check(case, model, said, data)
     assert model.maximum == "no finite maximum", said
 

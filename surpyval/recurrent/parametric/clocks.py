@@ -40,7 +40,11 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
-from surpyval.utils.no_maximum import PASSED_CHECKS, reached
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    reached,
+)
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
@@ -53,7 +57,9 @@ from .software_growth import (
     LIMIT_MARGIN,
     GrowthNHPPFitter,
     _power_law_limit,
+    fit_against_limits,
     limit_centroids,
+    refuse_late,
 )
 
 #: How much more likely a curve must be, in log-likelihood, for a fit to
@@ -435,9 +441,24 @@ class EffortClock(_ClockFitter):
         self.has_scale = getattr(base, "has_scale", False)
         self.support = (0.0, onp.inf)
         self.total_parameter = getattr(base, "total_parameter", None)
+        # What the refusals of data with no best fit read of a model
+        if isinstance(base, NHPPFitter):
+            self._shape_parameter = base._shape_parameter
+            self._sooner = base._sooner
+            self._curve_edges = base._curve_edges
+        if isinstance(base, GrowthNHPPFitter):
+            self._limit_power = base._limit_power
+            self._limit_moment = base._limit_moment
+            self._reciprocal_limit = base._reciprocal_limit
+            self._mean_time_decides = base._mean_time_decides
 
     def _repr_name(self) -> str:
         return f"EffortClock({type(self.base).__name__.rstrip('_')})"
+
+    _clock_note = (
+        " (Here the model runs on testing effort, not time: the failures "
+        "are compared by the effort spent when each was found.)"
+    )
 
     def _clock(self, x: Any, *extra: Any) -> tuple:
         return self.effort.cumulative(x), self.effort.rate(x)
@@ -458,7 +479,7 @@ class EffortClock(_ClockFitter):
             "effort": self.effort.to_spec(),
         }
 
-    def _check_identified(self, data: Any) -> None:
+    def _check_identified(self, data: Any, how: str = "MLE") -> None:
         s = data.split_for_nhpp_likelihood()
         idle = onp.asarray(self.effort.rate(s["x_o"]), dtype=float) <= 0
         if onp.any(idle):
@@ -469,24 +490,41 @@ class EffortClock(_ClockFitter):
                 "against the failure times, or give that period its "
                 "effort.".format(int(idle.sum()), float(s["x_o"][idle][0]))
             )
-        # The base model's own rule on growth, on the effort clock
-        power = getattr(self.base, "_limit_power", None)
-        if not isinstance(self.base, GrowthNHPPFitter) or power is None:
-            return
-        if onp.size(s["sel_to"]) or onp.size(s["gap_to"]):
-            return
-        seen, limit = limit_centroids(
-            self._on_effort(s), power, self.base._limit_moment
-        )
-        if not seen < limit:
-            raise ValueError(self._no_growth(seen, limit))
+        # The base model's own rules, on the effort clock
+        super()._check_identified(data, how)
+        if isinstance(self.base, GrowthNHPPFitter) and how == "MLE":
+            refuse_late(self, data)
 
-    def _on_effort(self, s: dict) -> dict:
+    def _likelihood_edge(self, s: dict) -> str | None:
+        if not isinstance(self.base, NHPPFitter):
+            return None
+        return self.base._likelihood_edge(s)
+
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        if not isinstance(self.base, NHPPFitter):
+            return []
+        speeds = float(onp.sum(onp.log(self.effort.rate(s["x_o"]))))
+        limits = self.base._limits_to_beat(self._on_clock(s))
+        return [limit + speeds for limit in limits]
+
+    def _curve_times(self, q: onp.ndarray) -> onp.ndarray:
+        return onp.asarray(self.effort.cumulative(q), dtype=float)
+
+    def _on_clock(self, s: dict) -> dict:
         """The likelihood's split of the data with its times as effort."""
         return {
-            k: (self.effort.cumulative(v) if k in _TIME_KEYS else v)
+            k: (self._curve_times(v) if k in _TIME_KEYS else v)
             for k, v in s.items()
         }
+
+    def _mean_times(self, data: Any) -> tuple | None:
+        s = data.split_for_nhpp_likelihood()
+        power = self.base._limit_power
+        if power is None or onp.size(s["sel_to"]) or onp.size(s["gap_to"]):
+            return None
+        return limit_centroids(
+            self._on_clock(s), power, self.base._limit_moment
+        )
 
     def _no_growth(self, seen: float | None, limit: float | None) -> str:
         return (
@@ -494,10 +532,19 @@ class EffortClock(_ClockFitter):
             .replace("mean time", "mean effort")
             .replace("mean squared time", "mean squared effort")
             .replace("test for longer", "test for more effort")
-            + " (Here the model runs on testing effort, not time: the "
-            "failures are compared by the effort spent when each was "
-            "found.)"
+            + self._clock_note
         )
+
+    def _no_growth_curve(self) -> str:
+        return (
+            self.base._no_growth_curve().replace(
+                "test for longer", "test for more effort"
+            )
+            + self._clock_note
+        )
+
+    def _too_steep(self) -> str:
+        return self.base._too_steep() + self._clock_note
 
     def _default_start(self, data: Any, x_unique: Any, mcf_hat: Any) -> Any:
         if not hasattr(self.base, "_default_start"):
@@ -521,19 +568,13 @@ class EffortClock(_ClockFitter):
         frailty: str | None = None,
         cluster: Any = None,
     ) -> Any:
-        model = super()._fit_from_recurrent_data(
-            data, how, init, frailty, cluster
-        )
+        fit = super()._fit_from_recurrent_data
         growth = isinstance(self.base, GrowthNHPPFitter)
-        if growth and how == "MLE" and frailty is None and cluster is None:
-            # As the model's own fit: a search that ran to the edge of
-            # the parameters stops at the likelihood of the model's
-            # limit, here a power of the effort.
-            limits = self._limit_log_likelihoods(data)
-            fitted = _log_likelihood(model)
-            if limits and not fitted > max(limits) + LIMIT_MARGIN:
-                raise ValueError(self._no_growth(None, None))
-        return model
+        if not growth or frailty is not None or cluster is not None:
+            return fit(data, how, init, frailty, cluster)
+        # As the model's own fit, against its limits, here powers of the
+        # effort.
+        return fit_against_limits(self, data, how, init, fit)
 
     def _limit_log_likelihoods(self, data: Any) -> list[float]:
         """The greatest log-likelihood of each limit of a growth model
@@ -544,9 +585,10 @@ class EffortClock(_ClockFitter):
         s = data.split_for_nhpp_likelihood()
         with onp.errstate(divide="ignore"):
             speeds = onp.sum(onp.log(self.effort.rate(s["x_o"])))
+        s = self._on_clock(s)
         return [
-            float(_power_law_limit(self._on_effort(s), p) + speeds)
-            for p in self.base._limit_powers()
+            float(_power_law_limit(s, p) + speeds)
+            for p in self.base._limits(s)
         ]
 
 
@@ -767,7 +809,7 @@ class ChangePoint(_ClockFitter):
         limit = self._limit_log_likelihood(data, float(model.params[-1]))
         if _log_likelihood(model) > limit + LIMIT_MARGIN:
             return
-        raise ValueError(
+        raise NoFiniteMaximumError(
             self.base._no_growth(None, None)
             + " (With the change at tau = {:g}: the limit is {} on each "
             "side of it, at different levels.{})".format(
@@ -782,7 +824,7 @@ class ChangePoint(_ClockFitter):
             )
         )
 
-    def _check_identified(self, data: Any) -> None:
+    def _check_identified(self, data: Any, how: str = "MLE") -> None:
         """Refuse a ``tau`` with no failure on one of its sides: the
         likelihood then has no maximum in ``ratio``."""
         tau = self._tau()

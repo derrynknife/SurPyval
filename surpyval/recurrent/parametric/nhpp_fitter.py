@@ -12,6 +12,16 @@ from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
+from surpyval.recurrent.parametric._best_shape import closest_shape
+from surpyval.recurrent.parametric._no_best_fit import (
+    LIMIT_MARGIN,
+    least_squares_edge,
+    least_squares_message,
+    likelihood_message,
+    limits_of_counts,
+    run_offs_are_kept,
+    run_offs_kept,
+)
 from surpyval.recurrent.parametric.counting_process import IntensityModel
 from surpyval.recurrent.parametric.parametric_recurrence import (
     ParametricRecurrenceModel,
@@ -23,13 +33,22 @@ from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
-from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    reached,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
+
+#: How much closer a curve must be, in squared error as a share of the
+#: MCF's own sum of squares, for a least squares fit to move to it.
+CLOSER = 1e-9
 
 
 def nhpp_log_likelihood(
@@ -139,6 +158,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
 
     #: The ``repr`` (#614)
     fitter_kind = "non-homogeneous Poisson process fitter"
+    name: str
     #: Natural-space parameter bounds, set by each concrete intensity model.
     bounds: tuple
 
@@ -172,10 +192,110 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         over the longest time)."""
         return np.ones(len(self.parameter_names))
 
-    def _check_identified(self, data: EventHistoryData) -> None:
-        """Refuse data for which the model's likelihood has no maximum
-        (nothing, by default; the software reliability growth models
-        refuse data that show no growth)."""
+    #: The parameter that runs off where the likelihood has no maximum,
+    #: for a message.
+    _shape_parameter: str = ""
+    #: How it does as the intensity moves to the start of the time watched.
+    _sooner: str = ""
+    #: What the log of the intensity is a straight line in, ``"time"`` or
+    #: ``"log time"`` (``None`` for neither): its likelihood, with or without
+    #: covariates, is then concave.
+    _log_intensity_line: str | None = None
+    #: The edges of ``_no_best_fit.least_squares_edge`` that this curve can
+    #: run to as its parameters run off.
+    _curve_edges: tuple[str, ...] = ()
+
+    def _likelihood_edge(self, s: dict) -> str | None:
+        """The way the likelihood runs off, with no maximum, on the data
+        split ``s`` (``_no_best_fit``); ``None``, the default, where it
+        does not or is not known to."""
+        return None
+
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        """The log-likelihoods that the data split ``s`` tends to as the
+        parameters run off, where nothing before the search says that there
+        is a maximum: for counts over intervals (``_no_best_fit``)."""
+        return limits_of_counts(s, self._log_intensity_line)
+
+    def _beats_its_limits(
+        self, data: EventHistoryData, log_likelihood: float
+    ) -> bool:
+        """Whether a fit is more likely than any limit of the model on
+        ``data`` (:meth:`_limits_to_beat`), and warn where it is not: no
+        maximum was found."""
+        limits = self._limits_to_beat(data.split_for_nhpp_likelihood())
+        limit = max(limits, default=-np.inf)
+        if log_likelihood > limit + LIMIT_MARGIN:
+            return True
+        warn_no_maximum(
+            f"the {self.name} likelihood is no higher anywhere the search "
+            f"went (log-likelihood {log_likelihood:.7g}) than in the limit "
+            f"as {self._shape_parameter} runs off ({limit:.7g}), which no "
+            f"{self.name} model reaches",
+            f"The reported {' and '.join(self.parameter_names)} are only "
+            "where the search stopped, and their standard errors and bounds "
+            "mean nothing",
+            "fit another model and compare them with aic(), or say with "
+            "fit_bayes what the parameters can be (priors=); events counted "
+            "over intervals say more in shorter ones",
+        )
+        return False
+
+    #: What to add to a refusal by times on the model's own clock.
+    _clock_note: str = ""
+
+    def _curve_times(self, q: np.ndarray) -> np.ndarray:
+        """The times ``q`` on the clock the curve runs on (as they are;
+        ``EffortClock``'s is the effort spent)."""
+        return q
+
+    def _on_clock(self, s: dict) -> dict:
+        """The likelihood's split ``s`` of the data with its times on the
+        clock the curve runs on (:meth:`_curve_times`)."""
+        return s
+
+    def _check_identified(
+        self, data: EventHistoryData, how: str = "MLE"
+    ) -> None:
+        """Refuse data on which the model has no best fit by ``how``,
+        where that is proven (``_no_best_fit``): the search would stop
+        anywhere on its way to the edge of the parameters."""
+        if how == "MSE":
+            self._check_least_squares(data)
+            return
+        s = self._on_clock(data.split_for_nhpp_likelihood())
+        edge = self._likelihood_edge(s)
+        if edge is not None and not run_offs_are_kept():
+            raise NoFiniteMaximumError(
+                self._no_maximum(edge, s) + self._clock_note
+            )
+
+    def _no_maximum(self, edge: str, s: dict) -> str:
+        """The refusal of the data split ``s``, whose likelihood runs off
+        as ``edge`` says."""
+        return likelihood_message(
+            self.name, self._shape_parameter, edge, s, self._sooner
+        )
+
+    def _ran_off(self, data: EventHistoryData) -> bool:
+        """Whether a fit in hand is a bootstrap's refit to data that
+        :meth:`_check_identified` would refuse."""
+        if not run_offs_are_kept():
+            return False
+        s = self._on_clock(data.split_for_nhpp_likelihood())
+        return self._likelihood_edge(s) is not None
+
+    def _check_least_squares(self, data: EventHistoryData) -> None:
+        """Refuse data that no curve of the model fits best by least
+        squares."""
+        q, r, d = data.to_xrd()
+        edge = least_squares_edge(self._curve_times(q), d)
+        if edge is not None and edge in self._curve_edges:
+            level = float(np.sum(d / r))
+            raise ValueError(
+                least_squares_message(self.name, edge, level)
+                + self._clock_note
+            )
 
     def _closed_form_mle(self, data: EventHistoryData) -> np.ndarray | None:
         """The exact maximum-likelihood parameters where the model has a
@@ -229,7 +349,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         if frailty is not None or cluster is not None:
             return self._frailty_fit(data, how, init, frailty, cluster)
         validate_nhpp_data(data, self)
-        self._check_identified(data)
+        self._check_identified(data, how)
         x_unqiue, r, d = data.to_xrd()
         mcf_hat = np.cumsum(d / r)
         default_init = self._default_start(data, x_unqiue, mcf_hat)
@@ -309,6 +429,16 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         # intensity overflows -- and that was returned in silence (#429).
         if init is not None:
             res = better_result(res, search(default_init))
+        if how == "MSE":
+            # The squared error can have several dips (one early event, and
+            # a curve that rises to it and levels off is a dip of its own),
+            # and the search stops in the one it starts in: it is run from
+            # the closest of many shapes too, where that is closer.
+            found = closest_shape(self, x_unqiue, mcf_hat)
+            if found is not None and found[0] < res.fun - CLOSER * np.sum(
+                mcf_hat**2
+            ):
+                res = better_result(res, search(found[1]))
         what = "The {} fit".format(getattr(self, "name", "NHPP"))
         maximum = "not applicable"
         if how == "MLE":
@@ -322,7 +452,11 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                     search_ll, res, bic_sample_size(data), numerical=True
                 )
             maximum = reached(verified)
-            if not verified:
+            if self._ran_off(data):
+                maximum = "no finite maximum"
+            elif not self._beats_its_limits(data, -float(res.fun)):
+                maximum = "no finite maximum"
+            elif not verified:
                 warn_unverified(what)
         elif not (res.success and res.fun < 1e300):
             warn_unverified(what)
@@ -444,7 +578,11 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             times from 0 and need events at positive times; ``CoxLewis``
             also takes negative times inside a negative ``tl`` window.
             Data with no events, or with a single event and no observation
-            after it, raise a ``ValueError``.
+            after it, raise a ``ValueError``, as do data on which no
+            parameters are the best by ``how`` (such as every event at the
+            latest time any item was watched to), where that is proven;
+            by maximum likelihood it is a
+            :class:`~surpyval.utils.no_maximum.NoFiniteMaximumError`.
             Or a ``SurpyvalData`` with each row's unit ``i``, which
             holds the data: ``fit(data)``, with the other data
             arguments left out. Its rows are read as each unit's
@@ -587,3 +725,14 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         model.dist = self
         model.how = "from_params"
         return model
+
+
+def start_from_baseline(data: EventHistoryData, dist: Any) -> np.ndarray:
+    """Where another model's search over the baseline ``dist`` starts: the
+    fit of ``dist`` alone to ``data``. Where that likelihood runs off it is
+    where the search stopped, not a refusal (``run_offs_kept``): the other
+    model's can have a maximum there, as the covariates' effects or the
+    repairs' can be what the baseline alone runs off to follow."""
+    with run_offs_kept():
+        fit = dist._fit_from_recurrent_data(data)
+    return np.asarray(fit.params, dtype=float)

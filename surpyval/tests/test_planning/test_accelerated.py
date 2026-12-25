@@ -276,6 +276,23 @@ def test_simulate_fits_the_accelerated_life_model():
     assert 1.0 < check.precision < plan.precision**2
 
 
+def test_simulate_keeps_a_test_in_which_one_stress_alone_failed():
+    # Few units, and a test too short for the lower stress: in some of the
+    # simulated tests nothing fails there. Fitted by itself such a test is
+    # refused (it has no best estimate); in the simulation it counts, as one
+    # whose estimate runs far off, and the others go on
+    plan = accelerated_test_precision(
+        **VOLTAGE,
+        use_stress=10.0,
+        stresses=(30.0, 60.0),
+        units=(4, 8),
+        censor_time=400.0,
+    )
+    check = plan.simulate(25, random_state=5)
+    assert check.n_sim == 25
+    assert check.precision > plan.precision
+
+
 def test_the_plan_prints_the_test():
     plan = accelerated_test_plan(
         **THERMAL,

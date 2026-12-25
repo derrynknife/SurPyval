@@ -105,6 +105,7 @@ from surpyval.utils.no_maximum import (
     combined_gap,
     combined_maximum,
     estimates_only,
+    refused_in,
 )
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
@@ -1607,7 +1608,7 @@ class ParametricCompetingRisksRegression(
             # other cause, like a censoring, is right-censored for it.
             c_k = np.where(label_mask(e, k) & (c == 0), 0, 1)
             extra = {} if tl is None else {"tl": tl}
-            with collect_aliased() as aliased:
+            with collect_aliased() as aliased, refused_in(f"cause {k!r}"):
                 models[k] = fitters[k].fit(
                     x, Z, c=c_k, n=n, init=inits[k], **extra
                 )

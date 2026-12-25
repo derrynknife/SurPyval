@@ -115,9 +115,10 @@ The fully parametric counterpart of the semi-parametric Lin-Ying model
 (:doc:`additive_hazards`). Nothing keeps the hazard positive, so the fit
 only accepts parameters that keep it positive at every observed failure.
 When the data would prefer a negative hazard (a strongly protective
-covariate) it returns a model on that boundary and warns. That is where
-the search met the boundary, and can be short of the best model on it. The
-fit raises only if the optimiser cannot end at a positive-hazard point.
+covariate) it returns the best model on that boundary and warns. Where the
+search cannot show that no better one is near, the warning says that it may
+have stopped short. The fit raises only if the optimiser cannot end at a
+positive-hazard point.
 
 The model is a distribution only where the hazard and the cumulative hazard
 are both non-negative: at a covariate row its support starts where
@@ -185,16 +186,36 @@ Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
 Gompertz, ``{'beta': value}`` on a LogLogistic), or fit a proportional hazards model, whose covariates cannot
 account for a failure where the baseline's hazard is 0.
 
-Likelihood-ratio bounds are offered on an Exponential baseline alone
-(``ExponentialAH``), where they were checked against an independent search
-of the likelihood-ratio region. On every other baseline, one of your own
-included, they are a known gap: the search can stop short of the region's
-extreme with no warning. A 95% bound was found 7.8% short on
-``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
-``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
-BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 59% on
-``AH(Rayleigh)`` fitted with ``center=True``; a 99% bound 11 to 19% short
-on ``GammaAH`` and 4.5% on ``GumbelAH``. So
+Likelihood-ratio bounds are offered on an Exponential baseline
+(``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull (``WeibullAH``)
+and a Gompertz (``AH(Gompertz)``), where they were checked against an
+independent search of the likelihood-ratio region. On the first two the hazard
+is linear in the coefficients and the rate, or :math:`1 / \sigma^2`, so the
+region has no second piece and each of its extremes can be found exactly, on a
+fit at the edge of its support too. On the other two that is so at each value
+of the baseline's shape, and the region can be in pieces. The bounds are then
+those of the piece that holds the estimate: the range of shapes about it that
+the data allow without a break, and the extremes of the function over them. A
+fit whose ``maximum`` is ``"local maximum"`` says so in a warning. Where that
+range has no end (at a high level, or on a few units, a shape that runs off can
+stay inside the region) the bound is the function's limit as the shape runs
+off, which can be 0 or infinite, or ``nan`` with a warning where that limit is
+not known (as where a group that never failed outlived every other at one age,
+and its coefficient runs off with the shape). So a bound at a very high
+confidence level can be 0 or infinite although the region comes near to it only
+at absurd shapes. A bound on the density, the mean or the restricted mean takes
+some seconds.
+
+They need every unit to be one that could have been seen however late it
+failed: where some could only be seen if they failed before some time
+(``tr``), the Exponential's bounds are searched for from the estimate, and the
+others' are refused. So are those of a competing-risks or multi-state model
+with a cause or transition on one of the other three. On every other baseline,
+one of your own included, they are a known gap: the search can stop short of
+the region's extreme with no warning. A 95% bound was found 21% short on
+``NormalAH``, 7.3% on ``LogisticAH`` and 16 to 20% on ``LogNormalAH`` and
+``AH`` of a BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic; a 99%
+bound 11 to 19% short on ``GammaAH`` and 4.5% on ``GumbelAH``. So
 ``method='lr'`` on any of their bounds raises a ``ValueError`` (and on a
 competing-risks or multi-state model with such a cause or transition). Use
 ``method='bootstrap'`` or ``method='bca'``.
@@ -204,8 +225,7 @@ fall short of its nominal level on some targets. In a study of 74
 simulated ``WeibullAH`` fits of 32 units (95% two-sided bounds; standard
 error about 0.03 to 0.04), the lowest coverage seen for each method was:
 the bootstrap 0.865 (a coefficient), BCa 0.811 (the baseline's shape,
-``beta``) and Wald 0.784 (``beta``). The Wald bound, the default and the
-only bound of a ``WeibullAH`` fit to time-varying covariates, is
+``beta``) and Wald 0.784 (``beta``). The Wald bound, the default, is
 approximate in small samples. On such fits the bootstrap often warns that
 some of its refits did not reach a verified maximum.
 

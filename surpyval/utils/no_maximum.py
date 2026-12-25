@@ -357,6 +357,41 @@ def estimates_only_active() -> bool:
     return _ESTIMATES_ONLY.get()
 
 
+#: Whether a regression fits data proven to have no maximum all the same.
+_FIT_ANYWAY: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_fit_data_with_no_maximum", default=False
+)
+
+
+@contextlib.contextmanager
+def fit_anyway() -> Iterator[None]:
+    """Fit data proven to have no maximum all the same inside the block,
+    with the search's own warning, instead of refusing them: for a caller
+    that makes many fits of which some have none, and keeps those at their
+    limit or counts them (a bootstrap, ``coverage_check``, the groups of a
+    cross-validation).
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import fit_anyway, fitted_anyway
+    >>> with fit_anyway():
+    ...     fitted_anyway()
+    True
+    >>> fitted_anyway()
+    False
+    """
+    token = _FIT_ANYWAY.set(True)
+    try:
+        yield
+    finally:
+        _FIT_ANYWAY.reset(token)
+
+
+def fitted_anyway() -> bool:
+    """Whether the caller is inside :func:`fit_anyway`."""
+    return _FIT_ANYWAY.get()
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 
@@ -493,7 +528,9 @@ def warn_unverified(
 
 class NoFiniteMaximumError(ValueError):
     """A fit refused its data because the likelihood has no finite
-    maximum on them: no failures, or fewer distinct failure times than
+    maximum on them: no failures, one failure time that explains every
+    row, a chance of failure that does not rise with age where every row
+    is left or right censored, or too few distinct failure times for the
     free parameters. A ``ValueError``, so that code catching that still
     catches it; a bootstrap tells such a resample from a refit that
     failed for another reason by it.
@@ -508,6 +545,146 @@ class NoFiniteMaximumError(ValueError):
     ...     print("no finite maximum")
     no finite maximum
     """
+
+
+@contextlib.contextmanager
+def refused_in(part: str) -> Iterator[None]:
+    """Say which ``part`` of a model fitted in parts ("cause 'b'") has no
+    maximum, in the refusal of that part's fit.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import (
+    ...     NoFiniteMaximumError,
+    ...     refused_in,
+    ... )
+    >>> try:
+    ...     with refused_in("cause 'b'"):
+    ...         raise NoFiniteMaximumError("no unit failed")
+    ... except NoFiniteMaximumError as error:
+    ...     print(error)
+    In the fit of cause 'b': no unit failed
+    """
+    try:
+        yield
+    except NoFiniteMaximumError as error:
+        raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
+
+
+def no_maximum_refusal(
+    name: str, why: str, advice: str, wrong: str = "has no maximum"
+) -> str:
+    """The one form of the message of a :class:`NoFiniteMaximumError`
+    raised before the search: what is wrong, why, and what to do."""
+    return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
+
+
+def one_time_refusal(
+    name: str, when: str, spread: str, of: str = "every observation"
+) -> str:
+    """The refusal of data that one failure time ``when`` explains
+    ("100", "any time after 150"). ``spread`` is the parameter to fix, and
+    ``of`` says which rows the time explains."""
+    return no_maximum_refusal(
+        name,
+        f"a single failure time ({when}) is consistent with {of}, "
+        "so a distribution ever more concentrated there "
+        "explains the data ever better, and the fit would run off to a "
+        "degenerate spike",
+        "Provide observations that disagree about when the failures "
+        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def touching_refusal(
+    name: str, at: float, share: float, spread: str, discrete: bool
+) -> str:
+    """The refusal of data whose rows' ranges only touch, at ``at``, with
+    a ``share`` of the units that end or start there ending there."""
+    if discrete:
+        why = (
+            f"a failure at {at:g} or at {at + 1:g} is consistent with "
+            f"every observation, so a distribution with ever more of its "
+            f"mass on those two values, {share:.3g} of it at {at:g}, "
+            "explains the data ever better"
+        )
+    else:
+        why = (
+            f"every observation's interval ends at {at:g}, starts there or "
+            f"contains it (intervals that only touch), so a distribution "
+            f"ever more concentrated at {at:g}, with {share:.3g} of its "
+            "mass just below it and the rest just above, explains the data "
+            "ever better"
+        )
+    return no_maximum_refusal(
+        name,
+        why + f", and no {name} reaches that limit",
+        "Provide observations that disagree about when the failures "
+        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
+    """The refusal of units all inspected at the one age ``at``, a
+    ``share`` of them found failed."""
+    return no_maximum_refusal(
+        name,
+        f"every unit was only seen to have failed by {at:g} or to have "
+        f"lasted past it, so every {name} with a chance of failure of "
+        f"{share:.3g} by {at:g} fits equally well",
+        "Provide observations at a second age, or fix "
+        f"{spread} with `fixed={{'{spread}': ...}}`",
+        # (the highest value is reached, by a whole curve of parameters)
+        "has no single best answer",
+    )
+
+
+def few_ages_refusal(name: str, ages: int) -> str:
+    """The refusal of a limited failure population whose units were only
+    inspected, at one age or two."""
+    seen = "one age" if ages == 1 else "two ages"
+    return no_maximum_refusal(
+        name,
+        f"the units were only seen at {seen}, with no exact failure time, "
+        f"and with lfp=True a whole curve of parameters gives the same "
+        f"chance of failure there",
+        "Provide exact failure times or observations at a third age, or fit "
+        "without `lfp=True`",
+        "has no single best answer",
+    )
+
+
+def flat_law_refusal(name: str, shown: str, law: str, spread: str) -> str:
+    """The refusal of left and right censored rows in which the chance of
+    failure does not rise with age. ``shown`` is what the data show of it
+    ("the units found failed have a mean log age of 2.9, not above the 3
+    of those found working") and ``law`` the flat law that the fit would
+    run to ("the same chance of failure, 0.6, at every age")."""
+    return no_maximum_refusal(
+        name,
+        "every observation only says that a unit had failed by an age "
+        "(left censored) or was still working at it (right censored), and "
+        f"the chance of failure does not rise with age: {shown}. The "
+        "likelihood keeps rising as the distribution flattens towards "
+        f"{law}, which no {name} has",
+        "Check that c = -1 marks the units found failed and c = 1 those "
+        "still working; otherwise provide exact failure times or "
+        "intervals, or fix "
+        f"{spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
+    """The refusal of data on which the likelihood keeps rising towards a
+    simpler ``law`` at the edge of the family ("an InverseGaussian with an
+    infinite mean"), ``why`` it does (empty where there is no more to say)
+    and what to do."""
+    return no_maximum_refusal(
+        name,
+        f"it keeps rising as the distribution tends to {law}, which no "
+        f"{name} reaches" + (f" ({why})" if why else ""),
+        advice,
+    )
 
 
 #: The share of a bootstrap's refits that may stop at an unverified
@@ -531,7 +708,7 @@ class BootstrapRefitWarning(UserWarning):
         estimate they reached.
     no_estimate : int
         Resamples whose likelihood has no maximum at all (no failures,
-        or fewer distinct failure times than parameters), so the fit
+        or one failure time that explains every row, say), so the fit
         refused them; left out.
     unverified : int
         Refits at an unverified maximum, kept.
@@ -678,7 +855,7 @@ def warn_bootstrap_refits(
             f"{no_estimate} on "
             + _plural(no_estimate, "a resample", "resamples")
             + " whose likelihood has no maximum at all (no failures, or "
-            "fewer distinct failure times than parameters), left out, "
+            "one failure time that explains every row, say), left out, "
             f"which narrows the {what}"
         )
     if unverified:

@@ -60,12 +60,11 @@ def test_a_maximum_far_out_is_not_taken_for_a_run_off():
     assert m.params[1] == pytest.approx(0.0602912, rel=1e-4)
 
 
-def test_no_maximum_is_not_verified():
+def test_data_with_no_maximum_are_refused():
     """Found failed by 10 and 30, working at 20: every flatter Weibull
     fits better."""
-    m = quiet_fit(surv.Weibull, [10, 30, 20], c=[-1, -1, 1])
-    assert m.maximum != "verified"
-    assert m.maximum_gap is None
+    with pytest.raises(NoFiniteMaximumError, match="the same chance"):
+        surv.Weibull.fit([10, 30, 20], c=[-1, -1, 1])
 
 
 # -- References with every rounding error counted ----------------------------
@@ -278,16 +277,17 @@ def test_a_proof_exactly_where_there_is_a_maximum(family):
         exists = _has_a_maximum(x, c, log)
         try:
             m = quiet_fit(dist, x if np.any(c == 2) else x[:, 0], c=c)
+        except NoFiniteMaximumError:
+            assert not exists, (x, c)
+            without += 1
+            continue
         except ValueError:
             continue
-        if exists and m.maximum_gap is None:
+        assert exists, (x, c, m.params)
+        if m.maximum_gap is None:
             assert _rises_less_than(1e-5, x, c, g, log), (x, c, m.params)
             continue
-        assert (m.maximum_gap is not None) == exists, (x, c, m.params)
-        assert (m.maximum == "verified") == exists, (x, c, m.params)
-        without += not exists
-        if not exists:
-            continue
+        assert m.maximum == "verified", (x, c, m.params)
         proven += 1
         assert 0 <= m.maximum_gap <= PROVEN_WITHIN
         scale = m.params[1]
@@ -533,18 +533,21 @@ def test_a_start_far_off_ends_at_the_proven_maximum():
         (surv.LogLogistic, 3.24, [2.3, 9.5, 19.8, 11.7], [-1, 1, 1, 1]),
     ],
 )
-def test_a_held_scale_with_no_maximum_is_not_verified(dist, scale, x, c):
+def test_a_held_scale_with_no_maximum_is_refused(dist, scale, x, c):
     # With the scale held the best shape is 0, where every unit has the
     # same chance of having failed at any age, that of the scale: 1 - 1/e
-    # for a Weibull, 1/2 for a LogLogistic. The search stops at a shape of
-    # 1e-6, with a gradient of 0, just below that limit.
+    # for a Weibull, 1/2 for a LogLogistic: a limit that it keeps rising to
     failed = np.sum(np.array(c) == -1)
     chance = 1 - np.exp(-1) if dist is surv.Weibull else 0.5
     limit = -failed * np.log(chance) - (len(x) - failed) * np.log1p(-chance)
-    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
-        model = dist.fit(x, c=c, fixed={"alpha": scale})
-    assert model.maximum == "unverified" and model.maximum_gap is None
-    assert limit < model.neg_ll() < limit + 1e-3
+    with pytest.raises(NoFiniteMaximumError, match="about the fixed alpha"):
+        dist.fit(x, c=c, fixed={"alpha": scale})
+    data = surv.SurpyvalData(x, c=c)
+    above = [
+        dist._neg_ll_func(data, scale, shape, 0.0, 0.0, 1.0) - limit
+        for shape in (1e-1, 1e-2, 1e-3, 1e-4)
+    ]
+    assert np.all(np.diff(above) < 0) and 0 < above[-1] < 1e-3
 
 
 @pytest.mark.parametrize(

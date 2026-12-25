@@ -680,6 +680,7 @@ class RestrictedMeanMixin:
     _refuse_weighted_method: Callable[..., None]
     _is_additive: Callable[..., bool]
     _has_center: Callable[..., bool]
+    center: Any
 
     def _rmst_tau(self, tau: Any, what: str) -> npt.NDArray:
         """The horizons as a flat array: the largest observed time where
@@ -1917,8 +1918,18 @@ class RestrictedMeanMixin:
                 self, "mean", None, alpha_ci, bound, rows
             )
             warn_past_tested(alpha_ci, method, lambda: instead)
+            asked = rows
+            if self._is_additive():
+                # (a row with no mean at the estimate has none to bound)
+                params, center = self._eval_params(), self.center
+                mean = self._additive_mean(rows, params, center)
+                asked = np.where(np.isnan(mean)[:, None], np.nan, rows)
             with bound_as_asked(instead=instead):
-                out = mean_cb_lr(self, rows, alpha_ci, bound)
+                out = mean_cb_lr(self, asked, alpha_ci, bound)
+            if self._is_additive():
+                out = self._undefined_mean_bounds(
+                    rows, mean, params, center, out, method
+                )
         elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
@@ -2054,9 +2065,10 @@ class RestrictedMeanMixin:
         params: npt.NDArray,
         center: Any,
         out: npt.NDArray,
+        method: str = "wald",
     ) -> npt.NDArray:
-        """The Wald ``mean_cb`` of an additive hazards model, ``out``,
-        with a ``nan`` bound at each covariate row whose mean is not
+        """The ``mean_cb`` of an additive hazards model by ``method``,
+        ``out``, with a ``nan`` bound at each covariate row whose mean is not
         defined at the estimate ``params`` (:meth:`mean` is ``nan``: the
         additive hazard turns negative somewhere, so the model is no
         distribution there), said in one warning (principle 13), as the
@@ -2087,12 +2099,12 @@ class RestrictedMeanMixin:
                 "limit".format(ph_model_named(self.distribution))
             )
         warnings.warn(
-            "mean_cb(method='wald'): the mean is not defined at the "
+            "mean_cb(method={!r}): the mean is not defined at the "
             "estimate at {} of the {} covariate rows (mean() is nan there: "
             "the additive hazard h_0(x) + {} turns negative somewhere, so "
             "the model is not a distribution at those rows), so the bound "
             "is nan there; {}.".format(
-                int(own.sum()), rows.shape[0], bz, instead
+                method, int(own.sum()), rows.shape[0], bz, instead
             ),
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -2756,7 +2768,11 @@ class ConditionalBoundsMixin:
 
             def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
                 rows_c = np.asarray(self._centred(rows, center), float)
-                return self._window_H(xs, gs, rows_c, p)
+                H = self._window_H(xs, gs, rows_c, p)
+                # An additive refit's hazard can be negative at the row,
+                # where it is no distribution: as in every other bound, no
+                # more survive the window than enter it.
+                return np.maximum(H, 0.0) if additive else H
 
             out = function_bounds(
                 self, fits, value, on, alpha_ci, bound, method

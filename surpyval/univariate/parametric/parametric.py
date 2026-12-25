@@ -4,7 +4,6 @@ import warnings
 from collections import namedtuple
 from collections.abc import Callable
 from copy import copy, deepcopy
-from math import comb
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -89,6 +88,7 @@ from surpyval.utils.warnings import (
 
 from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
+from ._moments import shifted_moment
 from .probability_plotting import (
     adjust_heuristic,
     check_heuristic,
@@ -4480,8 +4480,7 @@ class Parametric(
             # A fraction 1 - p never fails: Var(T) is infinite (#404).
             return np.inf
         m1 = self.dist._moment(1, *self.params)
-        m2 = self.dist._moment(2, *self.params)
-        base_var = m2 - m1**2
+        base_var = self.dist._var(*self.params)
         q = self.lfp_p - self.f0
         if q == 1:
             return base_var
@@ -4546,9 +4545,7 @@ class Parametric(
         base = [1.0] + [
             float(self.dist.moment(k, *self.params)) for k in range(1, n + 1)
         ]
-        shifted = sum(
-            comb(n, k) * self.gamma ** (n - k) * base[k] for k in range(n + 1)
-        )
+        shifted = shifted_moment(self.gamma, base)
         # The zero-inflated mass f0 sits at 0 and contributes nothing to a
         # moment about zero, so the continuous part carries (p - f0) (#256).
         return float((self.lfp_p - self.f0) * shifted)

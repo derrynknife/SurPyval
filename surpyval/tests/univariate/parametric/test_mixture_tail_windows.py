@@ -18,7 +18,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
-from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.warnings import ignoring_warnings
 
 # mpmath is a test dependency (the tests extra); a bare install of the
@@ -299,7 +299,7 @@ def test_a_left_truncated_gamma_mixture_leaves_its_degenerate_point():
     )
     assert fit.log_likelihood > before + 0.1
     degenerate = np.min(fit.params[:, 0]) < 1e-4
-    assert not (degenerate and fit.maximum in AT_A_MAXIMUM)
+    assert not (degenerate and fit.maximum in PASSED_CHECKS)
     # The maximum, which 12 random starts of a derivative-free search all
     # reach; the fit had stopped 15 below it, where depended on the
     # processor

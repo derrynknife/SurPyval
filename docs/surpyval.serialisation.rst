@@ -183,6 +183,11 @@ The later versions, each refused by the SurPyval releases before it:
        (``"misclassification"``): a reader without it has no place for
        the probabilities.
      - 0.33
+   * - 8
+     - A Bayesian Cox fit with Efron's ties on data with tied failures
+       (its ``"target"``'s ``"efron_steps": true``): a reader without
+       them would take Breslow's ties.
+     - 0.36
 
 .. _saved-model-dictionary:
 

@@ -82,8 +82,9 @@ class FarEnd:
         return self.psi_of(self.theta_of(u))
 
     def _lost(self, theta: npt.NDArray) -> bool:
-        """Whether the windows' probabilities have lost their digits: a
-        regression's likelihood takes each from ``ff`` alone."""
+        """Whether the windows' probabilities have lost their digits as
+        differences of ``ff`` (stricter than the likelihood needs: see
+        ``_lr_windows_lost``)."""
         if not self.n.size:
             return False
         ff = self.s.fitted.model.ff

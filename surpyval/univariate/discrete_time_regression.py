@@ -55,14 +55,14 @@ from surpyval.univariate.binomial_regression import (
     _HALF_LOG_2PI,
     _MAX_DOUBLINGS,
     _MAX_ITER,
-    _fisher,
-    _fit_glm,
     _log_likelihood,
     _pick,
-    _pieces,
     _profile,
     _separated,
+    fit_glm,
     fitted_state,
+    link_pieces,
+    score_and_information,
     wald_summary,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -282,7 +282,7 @@ def _H_terms(link: str, eta: npt.NDArray) -> npt.NDArray:
     """``-log(1 - h(eta))`` for each count, ``inf`` at ``eta = inf`` and
     0 at ``-inf``."""
     with np.errstate(invalid="ignore", over="ignore"):
-        out = -_pieces(link, eta)[1]
+        out = -link_pieces(link, eta)[1]
     out = np.where(eta == -np.inf, 0.0, out)
     return np.where(eta == np.inf, np.inf, out)
 
@@ -421,7 +421,7 @@ class _Curve:
         on = np.isfinite(k) & (k >= 1) & (k == np.floor(k))
         kk = np.where(on, k, 1.0)
         eta = self.eta(kk, zs)
-        log_p = _pieces(self.link, eta)[0]
+        log_p = link_pieces(self.link, eta)[0]
         with np.errstate(over="ignore"):
             h = np.exp(log_p)
         h = np.where(eta == np.inf, 1.0, np.where(eta == -np.inf, 0.0, h))
@@ -593,7 +593,7 @@ def _solve(
             "separating covariate out (surpyval.KaplanMeier fits the "
             "curve without covariates)."
         )
-    bs, _, converged = _fit_glm(design.y, design.m, design.X, link)
+    bs, _, converged = fit_glm(design.y, design.m, design.X, link)
     if strict and not converged:
         raise ValueError(
             f"The discrete-time regression did not converge in {_MAX_ITER} "
@@ -794,7 +794,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         self.maximum, self.maximum_gap = fitted_state(
             d.y, d.m, d.X, link, self._bs
         )
-        _, info = _fisher(d.y, d.m, d.X, link, d.X @ self._bs)
+        _, info = score_and_information(d.y, d.m, d.X, link, d.X @ self._bs)
         p = d.X.shape[1]
         try:
             cov_s = np.linalg.inv(info)
@@ -1782,7 +1782,7 @@ def _log(H: npt.NDArray) -> npt.NDArray:
 def _hazard_of(link: str, eta: npt.NDArray) -> npt.NDArray:
     eta = np.asarray(eta, dtype=float)
     with np.errstate(over="ignore", invalid="ignore"):
-        h = np.exp(_pieces(link, eta)[0])
+        h = np.exp(link_pieces(link, eta)[0])
     return np.where(eta == np.inf, 1.0, np.where(eta == -np.inf, 0.0, h))
 
 
@@ -1838,7 +1838,7 @@ def _held(
         return _log_likelihood(y, m, link, X @ b_) - rho * abs(val - t)
 
     for _ in range(_MAX_ITER):
-        score, info = _fisher(y, m, X, link, X @ b)
+        score, info = score_and_information(y, m, X, link, X @ b)
         val, G, Hg = g(b)
         if not (np.isfinite(val) and np.all(np.isfinite(G))):
             return b, -np.inf

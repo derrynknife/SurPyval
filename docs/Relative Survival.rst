@@ -191,9 +191,9 @@ its 90% interval holds the true coefficient, -0.7. ``breaks=3`` gives the
 baseline three intervals with equal numbers of events (an array of times
 gives them directly); every interval needs events. A covariate that is
 constant, or a combination of the others, is *aliased* (its coefficient
-``nan``, with one warning), and a fit whose likelihood has no finite
-maximum -- an interval with no more events than the population rates
-expect, or a group with no events at all -- says so.
+``nan``, with one warning). A group with no events at all has no finite
+coefficient, and is refused by name. An interval with no more events than the
+population rates expect has no finite rate either, and the fit warns of it.
 
 The model's ``sf``, ``ff``, ``hf``, ``Hf``, ``df`` and ``qf`` are the net
 (excess-only) functions of a unit with covariates ``Z``; ``cb`` bounds

@@ -843,6 +843,7 @@ turnbull_estimator, hr
             fixed,
             heuristic,
             turnbull_estimator,
+            hr,
         )
 
         # Passed checks
@@ -1005,12 +1006,12 @@ turnbull_estimator, hr
         # parameters says so instead (one warning per fit).
         if (
             seeks
-            and not fixed
+            and (not fixed or self._limit_takes_fixed)
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
             and self._warn_if_at_limit(
                 surv_data,
-                {**results, "hr": hr, "offset": offset},
+                {**results, "hr": hr, "offset": offset, "fixed": fixed or {}},
                 zi,
                 lfp,
             )
@@ -1240,7 +1241,16 @@ turnbull_estimator, hr
                 return verified
         best = results.get("_neg_ll", np.inf)
         value = alt.get("_neg_ll", np.inf)
-        if np.isfinite(value) and value < best - 1e-9 * max(1.0, abs(value)):
+        margin = 1e-9 * max(1.0, abs(value))
+        if (
+            results.get("_falling_to_0")
+            and alt.get("_verified", False)
+            and not alt.get("_falling_to_0")
+        ):
+            # The other search says that no member is as likely as a limit,
+            # and one that is as likely shows that it is not so.
+            margin = -margin
+        if np.isfinite(value) and value < best - margin:
             model.fitting_info = alt_info
             return alt
         return results
@@ -1256,6 +1266,10 @@ turnbull_estimator, hr
 
     def _warn_of_level(self, results: dict, fixed: dict) -> None:
         """Say that a fit was moved by ``_off_level``."""
+
+    #: Whether ``_warn_if_at_limit`` is asked of a fit with parameters held
+    #: too, which its ``results`` then give as ``fixed``.
+    _limit_takes_fixed = False
 
     def _warn_if_at_limit(
         self,

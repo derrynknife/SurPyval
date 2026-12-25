@@ -440,6 +440,9 @@ class Binomial_(DiscreteParametricFitter):
 
         return binom.moment(m, n, p)
 
+    def _var(self, n: Any, p: Any) -> Any:
+        return n * p * (1.0 - p)
+
     def entropy(self, n: Boxable, p: Boxable) -> Boxable:
         r"""
 
