@@ -781,6 +781,46 @@ accounts for having seen only the ones that reached that age; items in
 the data only because they failed by an age (a recall of failed units, say)
 are ``right_truncation``-ed, likewise.
 
+Readings below a limit
+~~~~~~~~~~~~~~~~~~~~~~
+
+A gauge has a range, and a laboratory a limit of detection. A reading known
+only to be below it is refused: the joint models do not take one yet. Do not
+leave such readings out, and do not put the limit in their place, without
+looking at what it does. The low readings are missing because they are low, so
+the fit takes the units for more alike, and higher, than they are. In 60
+simulated fleets of 100 units, with levels of 3.0 and a standard deviation of
+0.5 between units, a noise of 0.3 and a limit of 2.8, the averages were:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Readings below the limit
+     - spread of the level
+     - slope a day
+     - survival to day 600 of a unit read low three times, running at day 300
+   * - the readings themselves
+     - 0.49
+     - 0.0025
+     - 0.72
+   * - left out
+     - 0.34
+     - 0.0022
+     - 0.48
+   * - the limit
+     - 0.35
+     - 0.0023
+     - 0.73
+   * - half the limit
+     - 0.77
+     - 0.0031
+     - 0.84
+
+Until such readings can be given, fit twice, with the limit in their place and
+with a low value, such as half of it, to see how far the answers hang on them.
+In these fleets the true spread and slope lay between the two fits', and the
+survival just below both.
+
 Found failed at an inspection
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -2461,6 +2501,10 @@ more than 0.1% out. With three varying parameters, a marker that curves, it
 can be further out: by more than 1% in 32 of 181 random models at a thousand
 times ``alpha``, 28 of them with the warning, and by 14% in the worst.)
 
+A chance of failing that is very small beside the chance of running on, less
+than about 1e-4 of it, is less close than that: for an item known to run at 39
+times ``alpha`` and never read, 7.1e-5 was given for 8.8e-5.
+
 One item's dynamic prediction
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -2475,14 +2519,15 @@ the readings and projected beyond them (``marker`` and ``marker_interval``,
 the noise-free path's mean and interval given the readings and that it
 reached its age now), and draws of its failure age (``random``). Its
 ``sf``, ``ff`` and ``cb`` are the model's for the same item; the hazard is
-the item's at that age given its readings and that it reached it.
+the item's at that age given its readings and that it reached it, from its age
+now on (``hf`` at that age is the hazard today).
 
 .. jupyter-execute::
 
     now = model.predict(rising)
     print(now)
     print("life left, 10/50/90%:", now.remaining_life([0.1, 0.5, 0.9]).round(0))
-    print("hazard a day at 425 and 545:", now.hf([425, 545]).round(5))
+    print("hazard a day now, at 425 and at 545:", now.hf([365, 425, 545]).round(5))
     print("vibration at 365 and 545:", now.marker([365, 545]).round(2))
     print(now.marker_interval(545).round(2))
 
