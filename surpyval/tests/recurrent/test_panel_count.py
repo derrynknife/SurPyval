@@ -283,7 +283,7 @@ def test_a_runoff_direction_that_is_no_round_number(hair):
     # is past them by a hair
     z = np.array([[1, 0], [0, 3], [2, -3], [0, 0], [0.5, 1], [-1, 6 + hair]])
     n = np.array([1.0, 2, 1, 0, 0, 0])
-    panel = pc._panel_data(np.full(6, 4.0), np.arange(6), n, z)
+    panel = pc.panel_data(np.full(6, 4.0), np.arange(6), n, z)
     d = pc._runoff_direction(panel)
     if hair:
         assert d is None
