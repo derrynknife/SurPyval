@@ -173,6 +173,9 @@ def _by_definition(model, method, robust, data, t, row, standing, whole):
         for units, factor in groups:
             v, m = move[units] + g[units], g[units].mean()
             second += factor * (np.sum((v - m) ** 2) - np.sum(v**2))
+        # (held to at least a whole cohort's variance)
+        cohort = drift @ model.naive_covariance @ drift + naive
+        second = max(second, min(cohort, first) - first)
     else:
         first = drift @ model.naive_covariance @ drift + naive
         if robust:
@@ -388,6 +391,47 @@ def test_everyone_sampled_has_bounds_to_the_end():
         method="barlow",
     )
     assert np.isfinite(everyone.cb(9.0, [0.2])).all()
+
+
+def test_barlow_in_a_tiny_sample_has_a_width():
+    """Taking the mean's share off Barlow's squares left a variance below
+    0 in some samples of 20 to 60 units (and no width, silently): it is
+    held to at least a whole cohort's."""
+    rng = np.random.default_rng(1)
+    held = 0
+    for _ in range(300):
+        N = int(rng.integers(20, 60))
+        z = rng.normal(size=N)
+        t = rng.exponential(size=N) * np.exp(-0.5 * z)
+        end = rng.uniform(0.2, 2, N)
+        x, c = np.minimum(t, end), (t > end).astype(int)
+        sub = np.zeros(N, bool)
+        sub[rng.choice(N, int(rng.integers(4, N // 2)), False)] = True
+        keep = sub | (c == 0)
+        try:
+            model = CoxPH.fit_case_cohort(
+                x[keep], z[keep], sub[keep], N, c=c[keep], method="barlow"
+            )
+        except ValueError:  # (separated, or no case: refused)
+            continue
+        parts = model._sampled_parts
+        known = ~np.isnan(parts["V"])
+        t = parts["times"][known]
+        if not t.size:
+            continue
+        for row in ([-2.0], [0.0], [2.0]):
+            H = model.Hf(t, row)
+            half = model.cb(t, row, on="Hf", bound_type="log")[:, 1] - H
+            q = row[0] * parts["A"] - parts["B"][:, 0]
+            whole = q**2 * model.naive_covariance[0, 0] + parts["V1"]
+            squares = q**2 * model.covariance()[0, 0] + parts["V0"]
+            squares += 2 * q * parts["C0"][:, 0]
+            least = np.sqrt(np.minimum(whole, squares))[known]
+            least = least * np.exp(row[0] * model.beta[0]) * 1.959963984540054
+            assert np.all(half > 0)
+            assert np.all(half >= least * (1 - 1e-9))
+            held += int(np.sum(half <= least * (1 + 1e-9)))
+    assert held > 0
 
 
 @pytest.mark.parametrize("how", ["bootstrap", "lr"])

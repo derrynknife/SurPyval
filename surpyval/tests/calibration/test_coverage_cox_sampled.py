@@ -46,6 +46,7 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/_sampled_curves.py",
     "surpyval/univariate/regression/proportional_hazards/_curve_variance.py",
     "surpyval/univariate/regression/proportional_hazards/_weighted_cox.py",
+    "surpyval/univariate/regression/proportional_hazards/cox_likelihood.py",
     "surpyval/univariate/regression/proportional_hazards/cox_ph.py",
     "surpyval/univariate/regression/semi_parametric_regression_model.py",
 )

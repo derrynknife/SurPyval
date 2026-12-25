@@ -143,6 +143,9 @@ The formula is in the reference of
   estimate 93 to 97% of the time, with delayed entry and heavy ties too.
   Borgan I at covariates far from the mean was the exception, 92.2 to
   94.2%.
+  Against the true curve, in 1000 cohorts of 1000 with delayed entry and
+  ties, Prentice, Lin-Ying, Borgan II and nested case-control bounds held
+  it 93.9 to 96.4% of the time at two times and two covariate rows.
 - ``method="bootstrap"`` is refused: a resample of the cohort needs the
   units that were never sampled.
 

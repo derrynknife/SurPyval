@@ -84,7 +84,7 @@ def case_cohort_parts(
     sampling: list[tuple[npt.NDArray, float]],
     dfbeta: npt.NDArray,
     whole: "tuple[npt.NDArray, npt.NDArray] | None" = None,
-    mean_only: bool = False,
+    naive: "npt.NDArray | None" = None,
 ) -> Parts:
     """The running sums of the variance of a case-cohort fit's curves.
 
@@ -106,14 +106,20 @@ def case_cohort_parts(
         For a robust variance: each unit's whole weighted dfbeta, and what
         the square of its influence is divided by. The first, model-based
         part ``sum d / S0^2`` is then the sum of these squares.
-    mean_only : bool, optional
-        The squares of ``whole`` hold the sampling variance already, but
-        about 0 (Barlow's variance): take off the mean's share only.
+    naive : numpy array, optional
+        For Barlow's variance, the inverse information. The squares of
+        ``whole`` hold the sampling variance already, but about 0: only
+        the mean's share is taken off. In a very small sample that can
+        take off too much, even all, so the variance is held to at least
+        that of a fit to a whole cohort (``sum d / S0^2 + q' naive q``),
+        or to the squares themselves where they are less.
 
     Returns
     -------
     dict
-        ``times``, ``A``, ``V``, ``B`` and ``C``. ``V`` is ``nan`` from the
+        ``times``, ``A``, ``V``, ``B`` and ``C`` (and with ``naive`` what
+        the floor needs: the squares' own ``V0`` and ``C0``, and the whole
+        cohort's ``V1`` and ``N``). ``V`` is ``nan`` from the
         first death on at which nobody who stands for others is at risk
         (where some of the cohort were not sampled).
     """
@@ -145,6 +151,9 @@ def case_cohort_parts(
     steps, p = lik.times.size, beta.size
     V = np.zeros(steps) if whole is not None else parts["V"].copy()
     C = np.zeros((steps, p))
+    if naive is not None:
+        parts.update(V1=parts["V"], N=np.asarray(naive, dtype=float))
+        parts.update(V0=np.zeros(steps), C0=np.zeros((steps, p)))
     # Each unit's influence on the baseline by each time, a running sum
     # over its own risk sets: as one who stands for others (g), and whole
     # (f), its own event included.
@@ -168,11 +177,13 @@ def case_cohort_parts(
             f[dead[ends[j] : ends[j + 1]]] += k / S0[j]
             V[j] += np.sum(f**2 / whole[1])
             C[j] += (f / whole[1]) @ whole[0]
+            if naive is not None:
+                parts["V0"][j], parts["C0"][j] = V[j], C[j]
         for units, factor in sampling:
             if factor:
                 values = g[units]
                 away = values - values.mean()
-                if mean_only:
+                if naive is not None:
                     away = away - values
                     V[j] -= factor * np.sum(away**2)
                 else:
@@ -289,7 +300,7 @@ def parts_to_dict(parts: Parts) -> dict[str, Any]:
 def parts_from_dict(stored: dict, p: int) -> Parts:
     """The running sums from :func:`parts_to_dict` (``p`` covariates)."""
     out = {key: np.array(value, dtype=float) for key, value in stored.items()}
-    for key in ("B", "C"):
+    for key in ("B", "C", "C0", "N"):
         if key in out:
             out[key] = out[key].reshape(-1, p)
     return out

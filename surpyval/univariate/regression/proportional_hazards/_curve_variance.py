@@ -132,8 +132,16 @@ def cumulative_hazard_se(
         # The covariance of the baseline with the coefficients, 0 but
         # where a sample of the cohort was drawn (``_sampled_curves``)
         quad = quad + 2.0 * np.sum(q * parts["C"][at], axis=1)
+    var = V + quad
+    if "N" in parts:
+        # Barlow's case-cohort variance, held to at least a whole
+        # cohort's (``_sampled_curves.case_cohort_parts``)
+        cohort = parts["V1"][at] + np.einsum("ij,jk,ik->i", q, parts["N"], q)
+        squares = np.einsum("ij,jk,ik->i", q, cov, q) + parts["V0"][at]
+        squares = squares + 2.0 * np.sum(q * parts["C0"][at], axis=1)
+        var = np.maximum(var, np.minimum(cohort, squares))
     with np.errstate(over="ignore", invalid="ignore"):
-        var = np.exp(2.0 * log_risk) * (V + quad)
+        var = np.exp(2.0 * log_risk) * var
         se = np.sqrt(np.maximum(var, 0.0))
     se = np.where(before, 0.0, se)
     return np.where(np.isnan(t + log_risk), np.nan, se)

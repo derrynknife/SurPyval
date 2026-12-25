@@ -710,7 +710,7 @@ def fit_case_cohort(
         _sampling(s, method),
         standing,
         whole,
-        mean_only=method == "barlow",
+        naive=naive if method == "barlow" else None,
     )
     model.design = "case-cohort"
     model.method = method
@@ -899,18 +899,19 @@ class CaseCohortModel(_DesignRefusals, SemiParametricRegressionModel):
     (:math:`w_i` its weight). One stratum but for Borgan's methods, whose
     terms have the factor :math:`m / (m - 1)` of their covariance.
     Barlow's is the sum over the units of their whole influence squared,
-    as its robust covariance, less the part of the mean :math:`\bar v` of
-    the baseline's influences; Lin-Ying's with ``robust=True`` has such a
-    sum in place of the first two terms. With delayed entry a unit counts
-    in its own risk sets only. The baseline is Breslow's whatever
+    as its robust covariance, less the part of the mean of the baseline's
+    influences (held to at least the first two terms, which in a very
+    small sample it could go below). Lin-Ying's with ``robust=True`` has
+    such a sum in place of the first two terms. With delayed entry a unit
+    counts in its own risk sets only. The baseline is Breslow's whatever
     ``tie_method``, so with the whole cohort sampled the bounds are
     ``CoxPH.fit``'s with ``tie_method="breslow"`` (or without ties).
 
     From the first death on at which nobody who stands for others is at
     risk, only the cases themselves (the one dying may be the subcohort's
-    last), the variance cannot be estimated: the bounds are ``nan`` there, with a warning that says from
-    when. ``method="bootstrap"`` is refused, as it needs the units of the
-    cohort that were not sampled.
+    last), the variance cannot be estimated: the bounds are ``nan`` there,
+    with a warning that says from when. ``method="bootstrap"`` is refused,
+    as it needs the units of the cohort that were not sampled.
 
     In simulations (a cohort of 800, a 15% subcohort, about 145 cases,
     400 samples; with and without delayed entry and heavy ties) 95%
