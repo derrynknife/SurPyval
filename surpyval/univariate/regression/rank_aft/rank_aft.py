@@ -100,21 +100,30 @@ the martingale residual of the score,
 \\delta_k 1(e_i \\ge e_k) \\{Z_i - \\bar Z(e_k)\\} / R_k`.
 
 **When there is no best coefficient.**
-The Gehan loss is convex and piecewise linear, and it is never below 0.
-Along a direction :math:`d` it ends up rising at the rate
-:math:`\\sum_i \\sum_j w_i w_j \\delta_i \\{d'Z_i - d'Z_j\\}^+`, so it
-never rises exactly when every failure has the lowest value of
-:math:`d'Z` among all the units. If such a :math:`d` exists (one that is
-not flat, which aliasing removes), the minimisers, if any, reach out to
-infinity along it, and no single coefficient is best; if none does, they
-form a bounded set (Rockafellar 1970, *Convex Analysis*, section 27). The
-same :math:`d` settles the other functions. The smoothed loss falls for
-ever along it, as each of its terms with :math:`d'Z_i < d'Z_j` falls. The
-log-rank function along it is a sum of :math:`d'Z_i - d'\\bar Z(e_i) \\le
-0`, so it is 0 only where every risk set is level in :math:`d'Z`, and it
-is then 0 all the way out along :math:`d`. A group of units in which
-nothing failed is the usual case. The fit refuses such data and names the
-covariates.
+The fit minimises the smoothed loss, so that is the loss meant here. Along
+a direction :math:`d` each pair of a failure :math:`i` and a unit
+:math:`j` adds a convex term, which ends up rising where :math:`d'Z_i >
+d'Z_j`, falls for ever where :math:`d'Z_i < d'Z_j`, and is level where they
+are equal. So the loss falls for ever along :math:`d` exactly when every
+failure has the lowest value of :math:`d'Z` among all the units, and some
+unit a higher one: there is then no best coefficient. A group of units in
+which nothing failed is the usual case. If there is no such :math:`d` the
+loss has a lowest point (Rockafellar 1970, *Convex Analysis*, section 27),
+and only one: its Hessian is a sum of :math:`(Z_i - Z_j)(Z_i - Z_j)'` with
+weights above 0, over every unit :math:`j` for each failure, and these span
+every direction once aliased columns are left out.
+
+The unsmoothed Gehan loss runs off along the same directions, but where it
+does not, several coefficients can be equally good: with log times 1, 1 and
+2, all failures, and a covariate of 0, 1 and 0, every slope from -1 to 0
+has the same loss. The smoothed loss picks one of them, -0.5.
+
+The log-rank fit has no answer along such a :math:`d` either: in the
+direction :math:`d` its smoothed function is a sum of :math:`d'(Z_i - Z_j)
+\\le 0` with weights above 0, so it is never 0. That is all that is claimed
+for it: its function is not monotone, and need not have one root only.
+
+The fit refuses such data, for both weightings, and names the covariates.
 
 **When there is no standard error.**
 With very few events the variance :math:`B` can be 0 at the estimate. The
@@ -569,7 +578,7 @@ def _refuse_no_best(
         "RankAFT has no best coefficient for covariate column(s) "
         f"{describe_columns(off)} of Z: "
         f"{describe_runoff(direction, alone, columns, 'all the units')}, so "
-        "the fit never gets worse as "
+        "the loss the fit minimises keeps falling as "
         + (
             "that coefficient runs"
             if off.size == 1
@@ -1204,8 +1213,9 @@ class RankAFT_(FitterRepr):
         Data with no single best coefficient are refused, with the
         covariates named: every failure has the highest (or the lowest)
         value of a covariate, or of a combination of them, among all the
-        units, as when nothing failed in one of two groups. The fit would
-        then never get worse as the coefficient goes to infinity.
+        units, as when nothing failed in one of two groups. The loss that
+        the fit minimises would then keep falling as the coefficient runs
+        off to infinity.
 
         Parameters
         ----------

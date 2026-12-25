@@ -80,15 +80,17 @@ no bound on ``sf``; for those fit a parametric AFT model of the same data
 data with positive times are supported.
 
 **When there is no best coefficient.** If nothing failed in one of two
-groups, pushing that group's coefficient further and further never makes
-the fit worse, so no finite value is best. The same holds for any
+groups, the smoothed loss that the fit minimises keeps falling as that
+group's coefficient is pushed further and further, so no finite value is
+best. The same holds for any
 covariate, or combination of covariates, whose highest (or lowest) value
 is shared by every failure. The fit refuses such data and names the
 covariates: merge the group with another, remove the column, or fit a
 penalised parametric model (``WeibullAFT.fit(..., penalizer=...)``),
-which keeps the coefficient finite. The test is exact: every other data
-set has a bounded set of best coefficients (the proof is in the module
-docstring).
+which keeps the coefficient finite. The test is exact: on every other data
+set the smoothed Gehan loss has one lowest point (the proof is in the module
+docstring). The unsmoothed loss can have a flat stretch there, a range of
+coefficients that are equally good, of which the fit reports one.
 
 With very few failures a coefficient can exist while the data give no
 standard error for it. It is then reported with a standard error and Wald

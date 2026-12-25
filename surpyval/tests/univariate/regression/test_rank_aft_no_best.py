@@ -1,13 +1,13 @@
 """``RankAFT`` on data with no single best coefficient, and on data that
 give one without a standard error.
 
-The Gehan loss is convex and piecewise linear, and its minimisers reach
-out to infinity exactly when some combination ``d'Z`` of the covariates is
-lowest at every failure among all the units (the proof is in the module's
-docstring). The tests decide that themselves, in exact arithmetic
+The smoothed loss that the fit minimises keeps falling out to infinity exactly
+when some combination ``d'Z`` of the covariates is lowest at every failure
+among all the units, and has one lowest point otherwise (the proof is in the
+module's docstring). The tests decide that themselves, in exact arithmetic
 (``fractions.Fraction``), on every small sample of a grid, and compare the
-refusal with it. Where a best coefficient exists, the fit must return it:
-it is compared with the exact minimiser, found at the loss's breakpoints.
+refusal with it. Where a best coefficient exists, the fit must return it: it
+is compared with the exact minimiser, found at the loss's breakpoints.
 """
 
 import itertools
@@ -20,6 +20,9 @@ import pytest
 
 from surpyval import RankAFT, WeibullAFT
 from surpyval._bootstrap import Resample
+from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+    proven_runoff,
+)
 from surpyval.univariate.regression.rank_aft import rank_aft as ra
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -203,6 +206,64 @@ def test_the_loss_and_the_function_never_turn_along_the_direction():
     assert np.all(np.diff(loss) <= 1e-12)
     score = [ra.logrank_function([g], *args)[0] for g in out]
     assert max(score) <= 0 and score[-1] == 0
+
+
+def test_no_finite_coefficient_solves_either_smoothed_function():
+    """On separated data with one to three covariates, the smoothed Gehan
+    and log-rank functions keep one sign along the direction found, at any
+    coefficients and smoothing."""
+    rng = np.random.default_rng(20261225)
+    seen = 0
+    while seen < 150:
+        p = int(rng.integers(1, 4))
+        n = int(rng.integers(p + 2, 9))
+        Z = rng.integers(0, 3, (n, p)).astype(float)
+        delta = (rng.random(n) < 0.4).astype(float)
+        design = np.column_stack([np.ones(n), Z])
+        if not delta.any() or np.linalg.matrix_rank(design) <= p:
+            continue
+        found = proven_runoff(
+            np.where(delta == 1, 1.0, 2.0), Z, 1 - delta, np.ones(n), 0 * delta
+        )
+        if found is None:
+            continue
+        seen += 1
+        A = rng.normal(size=(p, p))
+        sums = ra._smoothed_sums(
+            rng.normal(size=p),
+            rng.normal(size=n),
+            delta,
+            Z,
+            np.ones(n),
+            ra._chol(A @ A.T + np.eye(p)),
+        )
+        along = sums["U"] @ found[0]
+        assert along.sum() > 0
+        assert (along / sums["R"]).sum() > 0
+
+
+def test_equally_good_coefficients_and_the_one_reported():
+    """The exact Gehan loss of log times 1, 1, 2 at Z = 0, 1, 0, all
+    failures, is level for slopes from -1 to 0. The smoothed loss has one
+    lowest point, reached from either side."""
+    Y, z = [Fraction(1), Fraction(1), Fraction(2)], [0, 1, 0]
+
+    def loss(slope):
+        e = [y - Fraction(slope) * v for y, v in zip(Y, z)]
+        return sum(max(b - a, Fraction(0)) for a in e for b in e)
+
+    level = [loss(Fraction(k, 4)) for k in range(-4, 1)]
+    assert set(level) == {2}
+    assert loss(Fraction(-5, 4)) > 2 and loss(Fraction(1, 4)) > 2
+
+    arrays = np.array([1.0, 1, 2]), np.ones(3), np.c_[[0.0, 1, 0]], np.ones(3)
+    for start in (-1.0, 0.0, 1.0):
+        slope = ra._newton(
+            np.array([start]), *arrays, np.ones(3), np.eye(1), 1e-10, 100
+        )
+        np.testing.assert_allclose(slope, -0.5, atol=1e-8)
+    model = RankAFT.fit(np.exp([1.0, 1, 2]), np.c_[[0.0, 1, 0]])
+    np.testing.assert_allclose(model.beta, 0.5, atol=1e-8)
 
 
 def test_the_bootstrap_leaves_out_a_resample_with_no_best():
