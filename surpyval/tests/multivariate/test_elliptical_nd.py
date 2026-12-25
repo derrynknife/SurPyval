@@ -196,7 +196,7 @@ def test_unit_variance_normal_scores_give_the_closed_form_estimate():
     margins = _margins()
     X = np.column_stack([m.qf(ndtr(z[:, d])) for d, m in enumerate(margins)])
     model = Gaussian.fit(X, margins=margins)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     np.testing.assert_allclose(model.correlation, S, atol=2e-5)
     # exchangeable: the mean of the pairs' products (the likelihood's
     # stationary point is not that in general, so only the unstructured
@@ -551,7 +551,8 @@ def test_1931_a_maximum_near_a_singular_matrix_is_one(gap):
     16 times too small."""
     z = _nearly_equal_series(gap, 1000, 1931)
     model = Gaussian.fit(z, margins=STANDARD)
-    assert model.maximum == "not proven"
+    # (no proof is tried with an eigenvalue below 1e-8)
+    assert model.maximum == ("verified" if gap > 1e-7 else "not proven")
     # n (1 - r^2) is close to the residual sum of squares of the pair
     r = np.corrcoef(z[:, 0], z[:, 1])[0, 1]
     assert (1 - model.params[0]) == pytest.approx(1 - r, rel=0.1)
@@ -649,9 +650,20 @@ def _fixed_by_another(f):
 
 
 @pytest.mark.parametrize(
+    "f", [lambda a: a + 5, lambda a: 1 / a], ids=["shift", "reciprocal"]
+)
+def test_1931_a_curve_the_margins_do_not_follow_is_said(f):
+    """No two Weibull margins map ``a`` onto ``a + 5`` or ``1 / a``: the
+    likelihood has a maximum, which was called "no finite maximum"."""
+    with pytest.warns(UserWarning, match="in (the same|opposite) order"):
+        model = Gaussian.fit(_fixed_by_another(f), margins=[sp.Weibull] * 3)
+    assert model.maximum != "no finite maximum"
+
+
+@pytest.mark.parametrize(
     "f",
-    [lambda a: 3 * a, lambda a: a**1.7, lambda a: a + 5, lambda a: 1 / a],
-    ids=["multiple", "power", "shift", "reciprocal"],
+    [lambda a: 3 * a, lambda a: a**1.7],
+    ids=["multiple", "power"],
 )
 def test_1931_a_series_fixed_by_another_still_says_so(f):
     with pytest.warns(UserWarning, match="are perfectly (con|dis)cordant"):
@@ -659,12 +671,12 @@ def test_1931_a_series_fixed_by_another_still_says_so(f):
     assert model.maximum == "no finite maximum"
 
 
-def test_1931_an_unverified_joint_fit_does_not_overrule_dependence(
-    monkeypatch,
-):
+def test_1931_an_unverified_joint_fit_says_so(monkeypatch):
     """A joint fit of the reciprocal ended (after 40 s) unverified at a
     smallest eigenvalue of 3e-7, a maximum in the correlations with the
-    margins held: the margins go on mapping one series onto the other."""
+    margins held. That it has no maximum is not known, as no Weibull margins
+    map one series onto the other: it is not said, only that the search did
+    not finish."""
     copula = for_axes("Gaussian", 3, "unstructured")
     theta = np.array([0.4, -(1 - 2e-7), -0.4])
     monkeypatch.setattr(
@@ -674,9 +686,9 @@ def test_1931_an_unverified_joint_fit_does_not_overrule_dependence(
     )
     monkeypatch.setattr(EllipticalCopulaND, "_has_maximum", lambda *args: True)
     x = _fixed_by_another(lambda a: 1 / a)
-    with pytest.warns(UserWarning, match="are perfectly discordant"):
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
         model = copula.fit(x, margins=[sp.Weibull] * 3, how="MLE")
-    assert model.maximum == "no finite maximum"
+    assert model.maximum == "unverified"
 
 
 def test_1931_no_singular_matrix_is_blamed_for_nu():
@@ -713,7 +725,7 @@ def test_1931_fitted_margins_that_nearly_map_one_series_onto_another(
     margins make the exact map: it is not to be reported without a word."""
     with pytest.warns(UserWarning, match="Series 0 and 2 are in the same"):
         model = Gaussian.fit(_fixed_by_another(f), margins=[margin] * 3)
-    assert model.maximum == "not proven"
+    assert model.maximum in ("verified", "not proven")
     assert np.all(model.standard_errors() > 0)
 
 

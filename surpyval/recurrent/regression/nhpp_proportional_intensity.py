@@ -38,7 +38,15 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.intensity_proof import (
+    prove_intensity,
+    prove_intensity_rows,
+)
+from surpyval.utils.no_maximum import (
+    estimates_only_active,
+    reached,
+    warn_unverified,
+)
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
@@ -284,6 +292,9 @@ class ProportionalIntensityNHPP(
             lambda: self._baseline_start(data, dist),
             init,
             watched_of(data),
+            lambda params, held: prove_intensity(
+                dist, data, params, data.Z, held
+            ),
         )
 
     def _maximise(
@@ -297,6 +308,7 @@ class ProportionalIntensityNHPP(
         baseline_start: Callable,
         init: ArrayLike | None,
         watched: Watched | None,
+        prove: Callable,
         varying: bool = False,
     ) -> Any:
         """Maximise the likelihood ``build(*args)`` (a function of
@@ -304,7 +316,9 @@ class ProportionalIntensityNHPP(
         rows ``Z`` holding ``n_obs`` events, from ``init`` or the baseline
         at ``baseline_start()`` with no effects, and finish the model
         ``out``: the search of :meth:`fit` and of :meth:`fit_tvc`. Data
-        with no maximum (``watched``) are refused first."""
+        with no maximum (``watched``) are refused first. ``prove``, of the
+        parameters and the positions of those not estimated, is the proof
+        that they are the maximum (``utils.intensity_proof``)."""
         num_covariates = Z.shape[1]
         expected = len(dist.parameter_names) + num_covariates
 
@@ -409,6 +423,16 @@ class ProportionalIntensityNHPP(
                 floor=floor,
             )
         out.maximum = reached(verified)
+        if not ran_off and not (verified and estimates_only_active()):
+            with np.errstate(all="ignore"):
+                given = full(to_natural(res.x))
+                found = prove(given, np.flatnonzero(~free).tolist())
+            if found is not None and found[1] is not None:
+                params, out.maximum_gap = found
+                out.maximum, verified = "verified", True
+                if not np.array_equal(params, given):
+                    res.x = to_search(params[free])
+                    res.fun = objective(res.x)
         if ran_off:
             out.maximum = "no finite maximum"
         elif not verified:
@@ -796,6 +820,9 @@ class ProportionalIntensityNHPP(
             baseline_start,
             init,
             watched_of_rows(rows),
+            lambda params, held: prove_intensity_rows(
+                dist, rows, params, held
+            ),
             varying=True,
         )
         return mark_tvc(out, rows)

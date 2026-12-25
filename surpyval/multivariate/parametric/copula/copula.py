@@ -26,8 +26,10 @@ every digit where they are small (#619).
 from __future__ import annotations
 
 import functools
+import itertools
 import warnings
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as np
@@ -48,7 +50,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    combined_gap,
     combined_maximum,
+    fitted_anyway,
+    no_maximum_refusal,
     reached,
     warn_no_maximum,
     warn_unverified,
@@ -1081,7 +1087,20 @@ class Copula:
             fitted ``margins``, with the joint ``sf``/``cdf``/``pdf``,
             sampling, dependence measures and the likelihood-based
             ``log_likelihood``/``neg_ll``/``aic``/``bic``. Its
-            ``maximum`` is ``"not proven"`` when the search's answer passes
+            ``maximum`` is ``"verified"`` where each stage of
+            ``how="IFM"`` is proven to be at its own maximum: each margin
+            fitted here, and the copula's parameter *with those margins*,
+            which no other value beats by more than 1e-6 in the
+            log-likelihood (``maximum_gap`` adds up the stages' own).
+            It is not a statement about margins and copula together,
+            which ``how="MLE"`` can fit better. The copula stage is proven
+            for the Clayton, Gumbel, Joe, Frank and AMH copulas, their
+            rotations and the Gaussian, on most data. A proof that would
+            take more work than about that of the fit is given up, which
+            leaves some fits, mostly with thousands of censored rows,
+            ``"not proven"``.
+            ``maximum`` is ``"not proven"`` when the search's answer only
+            passes
             the package's check of a maximum (principle 13): the
             gradient of the negative log-likelihood in the check's scale
             (each parameter as the log of its distance from a one-sided
@@ -1092,6 +1111,16 @@ class Copula:
             1e-8 / (2h)`` of the maximum, ``h`` the curvature per row in
             those scaled units, not every digit of the parameters on it
             (#1702).
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            With ``how="IFM"``, where the likelihood is proven to have no
+            maximum with these margins: every row observed in both series
+            has exactly the same probability in each (or, for negative
+            dependence, probabilities that add up to 1), or no row is
+            observed in both and each is likeliest under perfect
+            dependence.
 
         Warns
         -----
@@ -1105,7 +1134,7 @@ class Copula:
             the independence copula (a Clayton, Gumbel or Joe copula on
             negatively dependent data): the family cannot model the data's
             dependence. The estimate is the constrained maximum
-            (``maximum`` is "not proven", as for any answer that passes),
+            (``maximum`` is "verified" where that is proven),
             with no standard error or Wald bound.
 
         Examples
@@ -1176,8 +1205,18 @@ class Copula:
             init = self._check_init(init)
 
         margin_models = self._fit_margins(margins, data)
+        gap: float | None = None
         if how == "IFM":
+            self._refuse_if_it_runs_off(margin_models, data)
             theta, verified = self._search_theta(margin_models, data, init)
+            searched = theta
+            theta, gap = self._proven(margin_models, data, theta)
+            if gap is not None:
+                verified = True
+            elif not onp.array_equal(searched, theta):
+                # A likelier answer than the search's, not proven: it has to
+                # pass the checks itself
+                verified = self._passes_checks(margin_models, data, theta)
             # A margin passed already fitted is used as it is, so only the
             # margins fitted here count as estimated parameters.
             # A non-parametric margin has no parameter vector: the
@@ -1213,17 +1252,17 @@ class Copula:
         # and a likelihood with no maximum why the search was not
         # verified.
         fitted = [how == "MLE" or hasattr(m, "fit") for m in margins]
-        if self._warn_if_perfectly_dependent(data, theta):
+        if self._warn_if_perfectly_dependent(
+            data, theta, dims, margin_models, fitted, how == "MLE"
+        ):
             maximum = "no finite maximum"
         elif self._warn_if_no_maximum(margin_models, data, theta):
             maximum = "no finite maximum"
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif verified:
-            maximum = reached(True)
+            maximum = reached(True, proven=gap is not None)
             self._warn_if_at_independence(data, theta)
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
-        elif self._warn_if_unverified_dependence(data, theta):
-            maximum = "no finite maximum"
         else:
             maximum = "unverified"
             warn_unverified(
@@ -1233,18 +1272,25 @@ class Copula:
         if how == "IFM":
             # The two-stage estimate is a maximum where each stage is: the
             # margins fitted here say what theirs reached (and warned).
-            maximum = combined_maximum(
-                [maximum]
-                + [
-                    getattr(m, "maximum", "not applicable")
-                    for m, given in zip(margin_models, margins)
-                    if hasattr(given, "fit")
-                ]
-            )
+            # With no parameter of its own the copula has no stage.
+            stages = [
+                SimpleNamespace(
+                    maximum=getattr(m, "maximum", "not applicable"),
+                    maximum_gap=getattr(m, "maximum_gap", None),
+                )
+                for m, given in zip(margin_models, margins)
+                if hasattr(given, "fit")
+            ]
+            if self.parameter_names:
+                stages.append(
+                    SimpleNamespace(maximum=maximum, maximum_gap=gap)
+                )
+            maximum = combined_maximum(m.maximum for m in stages)
+            gap = combined_gap(stages) if maximum == "verified" else None
         model = self._model_cls()(
             self, theta, margin_models, data=data, how=how, k=k
         )
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         # The margins this fit estimated (#540): under IFM a margin passed
         # already fitted is known, with no variance.
         model._margins_estimated = tuple(
@@ -1253,6 +1299,88 @@ class Copula:
         # The margins as given, which a bootstrap refits with.
         model._margin_specs = tuple(margins)
         return model
+
+    def _prepared(self, margin_models: list, data: Any) -> list:
+        """Each dimension's data in the unit square (``_prepare_dim``)."""
+        return [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """``(theta, gap)``: the copula's parameters and, where it is proven
+        that with these margins none are likelier by more than 1e-6, the
+        most that any can be; otherwise ``None`` (``_proof.prove``). The
+        parameters can move a little, to the top of their peak, or to a
+        higher peak than the one the search found."""
+        from surpyval.multivariate.parametric.copula import _proof
+
+        if not _proof.covers(self) or theta.size != 1:
+            return theta, None
+        dims = self._prepared(margin_models, data)
+        found = _proof.prove(self, dims, data.n, float(theta[0]))
+        if found is None:
+            return theta, None
+        return onp.array([found.theta]), found.short_by
+
+    def _passes_checks(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Whether ``theta`` is a verified maximum for these margins, by the
+        check of every fit (``verified_maximum``)."""
+        dims = self._prepared(margin_models, data)
+
+        def natural(params: npt.NDArray) -> float:
+            return float(self.neg_ll(params, dims, data.n))
+
+        n_obs = float(onp.sum(data.n))
+        return bool(verified_maximum(natural, theta, self.bounds, n_obs))
+
+    def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
+        """Refuse data on which, with these margins, the likelihood is
+        proven to have no maximum (``_proof.runs_off``)."""
+        from surpyval.multivariate.parametric.copula import _proof
+
+        if fitted_anyway() or data.D != 2 or not _proof.may_run_off(self):
+            return
+        way = _proof.runs_off(
+            self, self._prepared(margin_models, data), data.n
+        )
+        if way is None:
+            return
+        up = way.endswith("+")
+        order = "the same order" if up else "opposite orders"
+        limit = self.dependence_limits[1 if up else -1]
+        if way.startswith("unbounded"):
+            why = (
+                f"in the rows observed in both, the two series are in exactly "
+                f"{order}, and the margins give the "
+                + (
+                    "two values the same probability"
+                    if up
+                    else "two values probabilities that add up to 1"
+                )
+                + " in each, so the "
+                f"likelihood grows without bound as {limit}"
+            )
+        else:
+            why = (
+                "no row is observed in both series, and every row is "
+                f"likeliest where the two are in exactly {order}, which no "
+                f"{self.name} copula has: the likelihood keeps rising as "
+                f"{limit}"
+            )
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                f"{self.name} copula",
+                why,
+                "Model one series as a function of the other if it is one; "
+                "otherwise provide rows, observed in both series, that are "
+                "not in that order",
+            )
+        )
 
     def _warn_if_no_maximum(
         self, margin_models: list, data: Any, theta: npt.NDArray
@@ -1271,46 +1399,86 @@ class Copula:
         fitted: list,
     ) -> None:
         """Warn of an estimate that perfect dependence could have given
-        too (``fitted``: whether the fit estimated each margin); a
-        family whose perfect-dependence check speaks first has nothing to
-        say."""
+        too (``fitted``: whether the fit estimated each margin): every row
+        could lie on one curve of two of the series, and the fitted margins
+        map one nearly onto the other, so that how nearly sets the parameter
+        (Clayton 60 on ``x2 = log(x1)``). With both margins known the
+        likelihood tells the two apart (#1931)."""
+        from ._perfect import in_one_order
 
-    def _warn_if_unverified_dependence(
-        self, data: Any, theta: npt.NDArray
-    ) -> bool:
-        """Warn of a perfect dependence that ``_warn_if_perfectly_dependent``
-        left to the likelihood, where the fit is not a verified maximum;
-        a family that leaves none has nothing to say."""
-        return False
+        signs = self.dependence_limits if self.n_axes == 2 else (1, -1)
+        for i, j in itertools.combinations(range(self.n_axes), 2):
+            if not (fitted[i] or fitted[j]):
+                continue
+            for sign in signs:
+                if in_one_order(sign, data, i, j):
+                    break
+            else:
+                continue
+            both = onp.all(data.c[:, [i, j]] == 0, axis=1)
+            order = "the same order" if sign > 0 else "opposite orders"
+            warnings.warn(
+                f"Series {i} and {j} are in {order} in every one of the "
+                f"{int(onp.sum(data.n[both]))} rows that observe both, and no "
+                "censored row says otherwise, so the data cannot tell their "
+                "dependence from a perfect one. With margins fitted to the "
+                f"same data the reported {self._reported(theta, i, j)} may "
+                "say only how nearly those margins map one series onto the "
+                "other, and its standard error does not allow for that. "
+                f"If series {j} is a function of series {i}, model that "
+                "relationship directly rather than with a copula; if not, "
+                "pass margins fitted to other data.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            return
+
+    def _reported(self, theta: npt.NDArray, i: int, j: int) -> str:
+        """What the fit reports of the dependence of series ``i`` and ``j``,
+        for a warning."""
+        if self.n_axes != 2:
+            return "dependence between them"
+        return ", ".join(
+            f"{name} = {value:.4g}"
+            for name, value in zip(self.parameter_names, theta)
+        )
 
     def _warn_if_perfectly_dependent(
-        self, data: Any, theta: npt.NDArray
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        margin_models: list,
+        fitted: list,
+        joint: bool,
     ) -> bool:
-        """Warn when the data sit at a Frechet bound the family reaches
-        only in the limit of its parameter (#392).
+        """Warn when the likelihood grows without bound towards a perfect
+        dependence, a Frechet bound the family reaches only in the limit of
+        its parameter (#392).
 
-        The criterion is on the data, not on the estimate: the rows
-        observed in both dimensions are perfectly concordant (Kendall's
-        tau of 1: one coordinate is an increasing function of the other,
-        the comonotone copula) or perfectly discordant (-1). No member of
-        a family such as the Clayton, with a finite parameter, has that
-        dependence. With margins that map one coordinate exactly onto the
-        other (the non-parametric margins, or parametric ones on data
-        such as ``x2 = x1 / 2``) the likelihood keeps increasing towards
-        the limit and the search stops wherever it gives up: Clayton
-        theta 3.2e6, Frank 1.2e7, Gumbel 105.5 with a log-likelihood of
-        inf, Gaussian rho at its cap of 0.9999. Otherwise the peak is set
-        only by how far the fitted margins are from that map (Clayton 60
-        on ``x2 = log(x1)``). Either way the estimate says nothing about
-        the dependence. Data with even one discordant pair (or a tie in
-        one coordinate only) are never flagged, so a fit to data drawn
-        from any member of the family is silent unless the sample itself
-        is perfectly dependent. Returns whether it warned.
-        """
-        sign, rows = _perfect_dependence(data)
-        limit = self.dependence_limits.get(sign)
-        if limit is None:
+        The criterion is on the data and the margins, not on the estimate
+        (``_perfect.py``): every row seen in both series has the same
+        probability in each (``u = v``, or ``u = 1 - v``), as with the
+        non-parametric margins of two series in one order, or parametric
+        ones fitted to data such as ``x2 = x1 / 2``, and no other row rules
+        the dependence out. The search then stops wherever it gives up:
+        Clayton theta 3.2e6, Frank 1.2e7, Gumbel 105.5 with a
+        log-likelihood of inf, Gaussian rho at its cap of 0.9999. Where the
+        margins are fitted with the copula (``joint``), they need only be able
+        to do that.
+
+        That the rows are in one order is not enough: two rows always are, or
+        in the other, and with their margins held a row off the line makes the
+        likelihood fall to nothing in the limit. Such a fit was told that it
+        had no maximum, which it had. Returns whether it warned."""
+        from ._perfect import runs_off
+
+        for sign, limit in self.dependence_limits.items():
+            if runs_off(sign, self, dims, margin_models, fitted, joint, data):
+                break
+        else:
             return False
+        rows = int(onp.sum(data.n[onp.all(data.c == 0, axis=1)]))
         bound, kind, relation = (
             ("1", "comonotone", "increasing")
             if sign > 0
@@ -1320,18 +1488,29 @@ class Copula:
             f"{name} = {value:.4g}"
             for name, value in zip(self.parameter_names, theta)
         )
+        margins = (
+            "margins of these families can map one series exactly onto the "
+            "other in them"
+            if joint
+            else "the margins map one series exactly onto the other in them"
+        )
         warn_no_maximum(
-            f"the {rows} rows observed in both dimensions are perfectly "
+            f"the {rows} row(s) observed in both dimensions are perfectly "
             f"{'concordant' if sign > 0 else 'discordant'} (Kendall's tau "
-            f"= {bound}), the {kind} copula (a Frechet bound), which the "
-            f"{self.name} family reaches only as {limit}; the likelihood "
-            "keeps increasing towards it, or peaks only where the fitted "
-            "margins stop mapping one coordinate exactly onto the other",
+            f"= {bound}): {margins}, and the likelihood keeps increasing "
+            f"towards the {kind} copula (a Frechet bound), which the "
+            f"{self.name} family reaches only as {limit}",
             f"The reported {params} and the dependence measures derived "
             "from it are meaningless",
-            f"the data are perfectly dependent (one variable is an "
-            f"{relation} function of the other): model that relationship "
-            "directly rather than with a copula",
+            (
+                "hold the margins, fitted to more data than these rows "
+                "(how='IFM'), or, if one variable is "
+                if joint
+                else "the data are perfectly dependent (one variable is "
+            )
+            + f"an {relation} function of the other"
+            + (", " if joint else "): ")
+            + "model that relationship directly rather than with a copula",
         )
         return True
 

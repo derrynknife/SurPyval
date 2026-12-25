@@ -33,8 +33,10 @@ from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
+from surpyval.utils.intensity_proof import prove_intensity
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    estimates_only_active,
     reached,
     warn_no_maximum,
     warn_unverified,
@@ -459,7 +461,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             ):
                 res = better_result(res, search(found[1]))
         what = "The {} fit".format(getattr(self, "name", "NHPP"))
-        maximum = "not applicable"
+        maximum, gap = "not applicable", None
         if how == "MLE":
             # Nelder-Mead's tolerances are absolute, and its answer is
             # accepted only as a verified maximum: polished where it is
@@ -471,7 +473,14 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                     search_ll, res, bic_sample_size(data), numerical=True
                 )
             maximum = reached(verified)
-            if self._ran_off(data):
+            ran_off = self._ran_off(data)
+            if not ran_off and not (verified and estimates_only_active()):
+                res, gap = self._proven(
+                    data, res, units, (to_natural, to_search), search_ll
+                )
+            if gap is not None:
+                maximum = "verified"
+            elif ran_off:
                 maximum = "no finite maximum"
             elif not self._beats_its_limits(data, -float(res.fun)):
                 maximum = "no finite maximum"
@@ -488,7 +497,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         model.data = data
         model.dist = self
         model.how = how
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         # The MLE objective is already in natural parameter space, so it serves
         # directly as the likelihood used for AIC/BIC/standard errors. The MSE
         # fit has no likelihood, so leave the inference attributes unset (the
@@ -505,6 +514,31 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             model._mle = np.asarray(params, dtype=float)
             model._n_obs = bic_sample_size(data)
         return model
+
+    def _proven(
+        self,
+        data: EventHistoryData,
+        res: OptimizeResult,
+        units: np.ndarray,
+        maps: "tuple[Callable, Callable]",
+        fun: Callable,
+    ) -> "tuple[OptimizeResult, float | None]":
+        """The search's answer ``res``, and the most that its
+        log-likelihood can be below the maximum where that is proven
+        (``utils.intensity_proof``; ``None`` where it is not), taken there
+        by Newton's method if it is further than 1e-6 from it."""
+        to_natural, to_search = maps
+        with np.errstate(all="ignore"):
+            given = np.asarray(to_natural(res.x * units), dtype=float)
+            found = prove_intensity(self, data, given)
+        if found is None or found[1] is None:
+            return res, None
+        params, gap = found
+        if not np.array_equal(params, given):
+            res = OptimizeResult(res)
+            res.x = to_search(params) / units
+            res.fun, res.success = fun(res.x), True
+        return res, gap
 
     def _frailty_fit(
         self,

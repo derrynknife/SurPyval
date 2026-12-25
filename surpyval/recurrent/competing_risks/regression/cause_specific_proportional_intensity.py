@@ -1078,7 +1078,7 @@ class CauseSpecificProportionalIntensity(
         >>> CauseSpecificProportionalIntensity.fit(
         ...     x, harsh, i=i, c=c, e=e, baseline=HPP
         ... ).maximum
-        'not proven'
+        'verified'
         """
         return combined_maximum(
             getattr(self.models[k], "maximum", "unknown")
