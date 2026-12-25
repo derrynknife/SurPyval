@@ -67,9 +67,12 @@ _LOG_FLOOR = 1e-300
 
 
 #: The likelihood of a row with an interval is a difference of
-#: probabilities, off by up to 1e-16: below this it is taken in logs, and
-#: where that cannot be, it is not known below the second.
-_SMALL_DIFFERENCE, _LOST_DIFFERENCE = 1e-4, 1e-12
+#: probabilities, off by about 1e-16 times the parameter. Below the first of
+#: these it is taken from the smaller of them, in logs
+#: (``Copula._log_factor``, which costs more), or is not known where that has
+#: lost its digits too; where the family has no such form it is not known
+#: below the second.
+_SMALL_DIFFERENCE, _LOST_DIFFERENCE = 1e-6, 1e-12
 
 #: Why a fit whose row stands at that floor is not verified.
 _BELOW_FLOATS = (
@@ -642,7 +645,13 @@ class Copula:
                         found = onp.isfinite(logs)
                         logL[lost] = onp.where(found, logs, logL[lost])
                     if known is not None:
-                        least = _LOST_DIFFERENCE if 2 in (a, b) else 0.0
+                        least = 0.0
+                        if 2 in (a, b):
+                            least = (
+                                _LOST_DIFFERENCE
+                                if logs is None
+                                else _SMALL_DIFFERENCE
+                            )
                         L = onp.broadcast_to(L, mask[mask].shape)[lost]
                         gone = ~(found | (L > max(least, _LOG_FLOOR)))
                         known[onp.flatnonzero(mask)[lost][gone]] = False
@@ -714,9 +723,73 @@ class Copula:
                 if logs is not None:
                     found[above] = onp.isfinite(logs)
                     out[above] = onp.where(found[above], logs, out[above])
-            if known is not None:
-                known[lost & ~found] = False
+            lost &= ~found
+        taken = self._closed_windows(out, params, d0, d1, known)
+        if known is not None:
+            known[lost & ~taken] = False
         return out
+
+    def _closed_windows(
+        self, out: Any, params: Any, d0: Any, d1: Any, known: Any
+    ) -> npt.NDArray:
+        """Put into ``out`` the log mass of the windows closed on the right
+        in either series (and not open on both sides in the other): the
+        four-term difference of the CDF is rounding where the mass is
+        small, so each that is small is taken as the row of its codes is, an
+        interval in a series closed on both sides. Returns which were."""
+        taken = onp.zeros(out.shape, dtype=bool)
+        codes = []
+        for d in (d0, d1):
+            low, high = d["ul"], d["ur"]
+            starts, stops = low > 0.0, high < 1.0
+            code = onp.where(stops, onp.where(starts, 2, -1), 1)
+            code = onp.where(starts | stops, code, 0)
+            codes.append(onp.where((low < 1.0) & (high > low), code, 0))
+        for a in (-1, 1, 2):
+            for b in (-1, 1, 2):
+                if a == b == 1:
+                    continue
+                mask = (codes[0] == a) & (codes[1] == b)
+                mask &= ~(out > onp.log(_SMALL_DIFFERENCE))
+                if not mask.any():
+                    continue
+                taken |= mask
+                ends = [
+                    (d["ul" if c == 1 else "ur"][mask], d["ul"][mask])
+                    + (d["ur"][mask],)
+                    for c, d in ((a, d0), (b, d1))
+                ]
+                if 2 in (a, b):
+                    logs = self._log_factor(a, b, ends[0], ends[1], params)
+                    if logs is None:
+                        mass = onp.exp(out[mask])
+                        if known is not None:
+                            known[mask] &= mass > _LOST_DIFFERENCE
+                        continue
+                else:
+                    mass = onp.asarray(
+                        self._quadrant(
+                            ends[0][0], ends[1][0], a == 1, b == 1, params
+                        )
+                    )
+                    logs = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+                    lost = ~(mass > _LOG_FLOOR)
+                    if lost.any():
+                        small = self._log_factor(
+                            a,
+                            b,
+                            tuple(e[lost] for e in ends[0]),
+                            tuple(e[lost] for e in ends[1]),
+                            params,
+                        )
+                        logs[lost] = onp.nan if small is None else small
+                found = onp.isfinite(logs)
+                out[mask] = onp.where(found, logs, out[mask])
+                if known is not None:
+                    known[mask] &= found | (
+                        out[mask] > onp.log(_SMALL_DIFFERENCE)
+                    )
+        return taken
 
     def _boundary_survival(self, u: Any, v: Any, params: Any) -> Any:
         """:math:`P(U > u, V > v)` with the boundary values every copula
