@@ -260,10 +260,20 @@ side of the fit for the polygon. A function concave in the plane is concave on t
 
 ## 5. Where the numbers are only numbers
 
-As in the package's other proofs: exact up to the rounding of the terms. A
-triangle has to pass by 1e-12 of the size of the terms' sum (which also covers a `k` in 4b that
-rounding leaves below 0: `phi` is at least `(L0 - max C)/r`, so that costs `|k|/r` of `max C - L0`), and the smallest
-eigenvalue in 4c, with the diagonal scaled to 1, has to be above 1e-6.
+As in the package's other proofs: exact up to the rounding of the terms.
+
+- *A triangle has to pass by more than its own terms' rounding can hide*: 1e-12 of the sum of their sizes (the values, the slopes
+  times the distance to each corner, the `log G`), and more where `a` and `b y` are large next to their sum, or an interval's ends
+  close together. This covers a `k` in 4b that rounding leaves below 0 too: `phi` is at least `(L0 - max C)/r`, so that costs `|k|/r` of
+  `max C - L0`.
+- *Every slope is made of hazards*, which keep their digits however far out: the density at an interval's end over the interval's chance is the
+  hazard from the nearer tail times `1/(1 - r)` or `r/(1 - r)`, `r` the chance beyond the farther end over that beyond the nearer one. *The second reader
+  found the first version wrong here*: `exp(log g - log m)` is `exp(z - e^z + e^z)` for the smallest-value law, nothing is left of `z` beyond 37, the tangent plane
+  came out flat and far too low, and the triangle passed whatever was in it (GumbelLEV: 2 found failed by 200.7, 1 failed in (0.597, 0.7834], 3 at 1.35, 34,092
+  running at 1.607 and as many at 15.5). No wrong answer is known to have come of it. `check_far.py` looks there.
+- *The smallest eigenvalue in 4c*, with the diagonal scaled to 1, has to be above 1e-6.
+- *The polygon* is made 1e-6 larger, for the rounding of its corners (two sides within 1e-9 of parallel have theirs left out, which cuts off less than that),
+  and corners below `b = 0` are then moved up to it. That can lose a sliver at `b = 0`, where `C` is minus infinity.
 
 ## 5b. Checks (they can show an error, and prove nothing)
 
@@ -275,6 +285,13 @@ eigenvalue in 4c, with the diagonal scaled to 1, has to be above 1e-6.
 - `check_lines.py`: seeds 9000 to 9089, 9100 to 9189 and 9200 to 9289, one number of the law free: 265 verified, 5 refused; a grid of 161,001 members, refined, has
   nothing above any of the 265.
 - After the code was made faster: `check_ceilings.py`, 180 seeds from each of 1000, 1250, 1500 and 1750, the same.
+- `check_far.py`: seeds 20000, 20250, 20500 and 20750, 120 each: intervals and every other row at `|z|` from 5 to 700, 16,341 points in 400
+  digits: none above its ceiling, and every slope within 2.1e-13 of the sizes of its terms (1e-12 is allowed). The version before the repair had 28 of 2,043
+  points above theirs.
+- `check_zero_slopes.py`: the zeros' proof takes its slopes from the package's likelihood, within 0.001 standard errors of the fit: 789 of them, off by at
+  most 1.1e-11 a unit.
+- After the repair: `check_ceilings.py` seeds 1000 to 1119 and `check_verdicts.py` seeds 5000 to 5059 again, and 6000 to 6079, 6100 to 6179 and 6200 to 6279 new: 275 verified,
+  24 refused, 1 not proven, none contradicted. Half of the proofs by triangles take 60 or fewer, one in a hundred 400 to 1,100.
 - The refusals: the package's tests run every small sample of one or two rows on three ages against a separate search.
 
 ## 6. The case users meet: failures that have not levelled off
