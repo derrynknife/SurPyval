@@ -4975,6 +4975,265 @@ def _bayes_spline():
     ]
 
 
+#: A Bayesian fit to states seen at visits: one posterior over every
+#: transition's parameters (as ``_BAYES_MS_BOUNDS``).
+_BAYES_PANEL_BOUNDS = _BAYES_MS_BOUNDS
+_BAYES_PANEL_REG_BOUNDS = _BAYES_MSR_BOUNDS
+#: The Bayesian Jelinski-Moranda model's, a sum over whole numbers of
+#: faults, and the Bayesian Littlewood-Verrall model's.
+_BAYES_JM_BOUNDS = (
+    Bound("cri", on=("cif", "iif"), wald=False),
+    Bound("param_cri", kind="param", wald=False),
+    Bound("remaining_faults_cri", kind="summary", query=((),), wald=False),
+    Bound("current_rate_cri", kind="summary", query=((),), wald=False),
+    Bound("quantile_cri", kind="summary", query=((0.5,),), wald=False),
+)
+#: The Bayesian fit of a fleet of degradation paths'; the remaining life
+#: is of a unit with three readings, one of the fleet's.
+_BAYES_PATHS_BOUNDS = (
+    Bound("cri", on=("sf", "ff"), wald=False),
+    Bound("param_cri", kind="param", wald=False),
+    Bound("quantile_cri", kind="summary", query=((0.5,),), wald=False),
+    Bound(
+        "predict_rul",
+        kind="rul",
+        kwargs={"n_samples": 4000, "random_state": 1},
+        sides=False,
+        in_range=False,
+        query=((path_data()["x"][:3], path_data()["y"][:3]),),
+        rtol=1e-2,
+    ),
+)
+_BAYES_LV_BOUNDS = (
+    Bound("cri", on=("next_failure_sf",), wald=False),
+    Bound("param_cri", kind="param", wald=False, in_range=False),
+    Bound("current_rate_cri", kind="summary", query=((),), wald=False),
+    Bound("quantile_cri", kind="summary", query=((0.5,),), wald=False),
+)
+
+
+def _bayes_panel():
+    """The parametric panel models' Bayesian fits, on the
+    maximum-likelihood cases' visits (exponential transitions, whose rates
+    a unit can come back from need priors: ``prior_time`` is a time,
+    rescaled with the data)."""
+
+    def data(with_Z=False):
+        return {**panel_data(with_Z), "prior_time": 1.0}
+
+    def options(d):
+        unit = float(np.asarray(d["prior_time"]))
+        effect = {}
+        z = np.ravel(np.asarray(d.get("Z", []), dtype=float))
+        z = z[np.isfinite(z)]
+        if z.size and np.ptp(z) > 0:
+            # (a log hazard ratio within 1 of 0 over the covariate's range:
+            # one level of it is not seen to make every move, so the
+            # default prior, which is wide, leaves a long tail)
+            name = str(getattr(d["Z"], "columns", ["z0"])[0])
+            most = 1.0 / float(np.ptp(z))
+            effect = {name: sp.prior.between(-most, most)}
+        return {
+            **{k: d[k] for k in ("transitions", "censored", "exact_entry")},
+            # (fourteen units: priors that say something, without which
+            # the posterior is too skewed and the fit is refused)
+            "priors": {
+                "failure_rate": sp.prior.between(0.1 / unit, 1.0 / unit),
+                **effect,
+            },
+        }
+
+    def frame(d):
+        df = pd.DataFrame({"x": d["x"], "s": d["s"], "i": d["i"]})
+        if "Z" in d:
+            df["z0"] = d["Z"][:, 0]
+        return df
+
+    common = dict(
+        functions=(),
+        event_functions=("occupancy",),
+        events=_MS_STATES,
+        x=X_PANEL,
+        times=("x", "prior_time"),
+        rtol=1e-5,
+        slow=REFIT_PROPERTIES,
+        exclude={
+            "counts": _PANEL_EXCLUDE["counts"],
+            "convergence": "a posterior: the Laplace engine's checks against "
+            "the exact posterior refuse a poor one "
+            "(tests/multistate/test_parametric_panel_bayes.py)",
+        },
+    )
+    name = "surpyval.multistate.panel_bayes.BayesianPanelMultiState"
+    return [
+        Case(
+            name="ParametricPanelMultiState[bayes]",
+            fitters=(name,),
+            model_class=name,
+            interface=STATES,
+            data=data,
+            fit=lambda d: ms.ParametricPanelMultiState.fit_bayes(
+                d["x"], d["s"], d["i"], dist=sp.Exponential, **options(d)
+            ),
+            rows=("x", "s", "i"),
+            paths={
+                "fit_from_df": lambda d: (
+                    ms.ParametricPanelMultiState.fit_bayes_from_df(
+                        frame(d),
+                        "x",
+                        "s",
+                        "i",
+                        dist=sp.Exponential,
+                        **options(d),
+                    )
+                )
+            },
+            **common,
+        ),
+        Case(
+            name="ParametricPanelMultiStateRegression[bayes]",
+            fitters=(name + "Regression",),
+            model_class=name + "Regression",
+            interface=STATES_REGRESSION,
+            data=functools.partial(data, True),
+            fit=lambda d: ms.ParametricPanelMultiStateRegression.fit_bayes(
+                d["x"],
+                d["Z"],
+                d["s"],
+                d["i"],
+                model=sp.ExponentialPH,
+                **options(d),
+            ),
+            Z=Z_MS[: X_PANEL.size],
+            z_style="single",
+            rows=("x", "Z", "s", "i"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={
+                "fit_from_df": lambda d: (
+                    ms.ParametricPanelMultiStateRegression.fit_bayes_from_df(
+                        frame(d),
+                        "x",
+                        ["z0"],
+                        "s",
+                        "i",
+                        model=sp.ExponentialPH,
+                        **options(d),
+                    )
+                )
+            },
+            coefficients=lambda m: np.asarray(m.params, dtype=float)[1::2],
+            intercept=True,
+            **{
+                **common,
+                "exclude": {
+                    **common["exclude"],
+                    **{
+                        key: "a column the data do not determine is refused, "
+                        "naming its coefficient, not aliased"
+                        for key in ("aliasing", "aliasing_constant")
+                    },
+                },
+            },
+        ),
+    ]
+
+
+def _bayes_degradation():
+    """The Bayesian fit of a fleet of degradation paths, with its default
+    priors."""
+    path = "surpyval.degradation.path_bayes.BayesianDegradation"
+    fitter = dg.DegradationAnalysis
+    readings = {
+        "fit(measurements)": lambda d: fitter.fit_bayes(
+            _readings(d), threshold=150.0
+        )
+    }
+    return [
+        Case(
+            name="DegradationAnalysis[bayes]",
+            fitters=(path,),
+            model_class=path,
+            interface=UNIVARIATE,
+            data=path_data,
+            fit=lambda d: fitter.fit_bayes(
+                d["x"], d["y"], d["i"], threshold=150.0
+            ),
+            functions=("sf", "ff", "qf"),
+            x=X_PATH,
+            rows=("x", "y", "i"),
+            paths={
+                "fit_from_df": lambda d: fitter.fit_bayes_from_df(
+                    pd.DataFrame(d), threshold=150.0
+                ),
+                **readings,
+            },
+            exclude={
+                "counts": "degradation readings carry no counts",
+                "convergence": "not an optimiser: the lattice checks its own "
+                "accuracy and refuses when it cannot reach it",
+            },
+            rtol=1e-5,
+        )
+    ]
+
+
+def _bayes_software():
+    """The software reliability models' Bayesian fits, on the
+    maximum-likelihood cases' campaigns; the priors have no unit."""
+
+    def case(name, fitter, model, data, functions, priors, why):
+        def fit(d):
+            return fitter.fit_bayes(d["x"], d["c"], priors=priors)
+
+        def from_df(d):
+            return fitter.fit_bayes_from_df(
+                pd.DataFrame(d), x_col="x", c_col="c", priors=priors
+            )
+
+        path = f"surpyval.recurrent.software.bayes.{model}"
+        return Case(
+            name=f"{name}[bayes]",
+            fitters=(path,),
+            model_class=path,
+            interface=COUNTING,
+            data=data,
+            fit=fit,
+            functions=functions,
+            x=X_REC,
+            rows=("x", "c"),
+            paths={"fit_from_df": from_df},
+            exclude={
+                "convergence": why,
+                "counts": "a campaign's failures each have a time of their "
+                "own; the model takes no counts",
+            },
+            rtol=1e-5,
+        )
+
+    return [
+        case(
+            "JelinskiMoranda",
+            rc.JelinskiMoranda,
+            "BayesianJelinskiMoranda",
+            campaign_data,
+            ("cif", "iif"),
+            {"N": sp.prior.between(12, 60)},
+            "no search to starve: a sum over the whole numbers of faults",
+        ),
+        case(
+            "LittlewoodVerrall",
+            rc.LittlewoodVerrall,
+            "BayesianLittlewoodVerrall",
+            scattered_campaign_data,
+            ("next_failure_sf",),
+            {"alpha": sp.prior.between(1, 11)},
+            "not an optimiser: the grid checks its own accuracy and refuses "
+            "when it cannot reach it",
+        ),
+    ]
+
+
 def _bayes_frailty_fit(d):
     """A Bayesian Weibull shared-frailty regression (the Laplace engine,
     its draws reweighted), with the default priors."""
@@ -5772,6 +6031,9 @@ CASES: list[Case] = (
     + _bayes_renewals()
     + _bayes_competing_risks()
     + _bayes_multistate()
+    + _bayes_panel()
+    + _bayes_software()
+    + _bayes_degradation()
     + _panel_count()
     + _relative()
     + _discrete_time()
@@ -7621,6 +7883,11 @@ def _bounds(case):
         "BayesianCompetingRisksRegression": _BAYES_CRR_BOUNDS,
         "BayesianMultiState": _BAYES_MS_BOUNDS,
         "BayesianMultiStateRegression": _BAYES_MSR_BOUNDS,
+        "BayesianPanelMultiState": _BAYES_PANEL_BOUNDS,
+        "BayesianPanelMultiStateRegression": _BAYES_PANEL_REG_BOUNDS,
+        "BayesianJelinskiMoranda": _BAYES_JM_BOUNDS,
+        "BayesianDegradation": _BAYES_PATHS_BOUNDS,
+        "BayesianLittlewoodVerrall": _BAYES_LV_BOUNDS,
         "JelinskiMorandaModel": _JELINSKI_MORANDA_BOUNDS,
         "LittlewoodVerrallModel": _LITTLEWOOD_VERRALL_BOUNDS,
         "PanelCountMCF": _panel_count_bounds(False),

@@ -333,6 +333,9 @@ def _parameters(model):
         "BayesianProportionalIntensity",
         "BayesianRenewal",
         "BayesianCox",
+        "BayesianJelinskiMoranda",
+        "BayesianLittlewoodVerrall",
+        "BayesianDegradation",
     ):
         # the posterior medians of the process's parameters (then of the
         # coefficients; a Cox fit's coefficients), each in its target's
@@ -751,15 +754,39 @@ def _estimate(case, spec, fname, event):
             # now, at the latest time observed, or at a later time; for
             # one covariate set first where the model has covariates)
             out.append(_bayes_mtbf(model, args))
-        elif spec.method == "param_cri":
-            # (one cause's parameter, by its name: its posterior median)
-            event, name = args
-            fit = model.models[event]
-            out.append(fit.params[fit.parameter_names.index(name)])
+        elif spec.method in _CREDIBLE:
+            out.append(_CREDIBLE[spec.method](model, args))
         else:
             # (a regression's mean_cb is at the covariates of its query)
             out.append(model.mean(*args))
     return np.asarray(out, float)
+
+
+def _bayes_param(model, args):
+    """One cause's (transition's) parameter, by its name: its posterior
+    median."""
+    event, name = args
+    if not hasattr(model, "models"):
+        # (one posterior over every transition's parameters)
+        s, own, _ = model.target.parts[event]
+        return model.params[s.start + own.index(name)]
+    fit = model.models[event]
+    return fit.params[fit.parameter_names.index(name)]
+
+
+#: The estimate inside a Bayesian fit's interval of a number, by the
+#: interval's name (the software models' time to the next failure is
+#: ``quantile_cri``'s; a fleet of degradation paths' is a unit's life).
+_CREDIBLE = {
+    "param_cri": _bayes_param,
+    "remaining_faults_cri": lambda model, args: model.remaining_faults(),
+    "current_rate_cri": lambda model, args: model.current_rate(),
+    "quantile_cri": lambda model, args: (
+        model.next_failure_qf
+        if hasattr(model, "next_failure_qf")
+        else model.qf
+    )(*args),
+}
 
 
 def _bayes_mtbf(model, args):
@@ -3279,7 +3306,8 @@ def _of_a_skewed_mean(case, spec):
     # against a one-sided upper 80% bound of 2.65e-5;
     # RoystonParmar[bayes], 0.99619 against a lower bound of 0.99655,
     # before the first failure; WeibullFrailty[bayes], 0.00578 against
-    # 0.00501.
+    # 0.00501; and DegradationAnalysis[bayes], a new unit's sf 0.99880
+    # against a lower bound of 0.99905, before the first failure.
     return case.model_class.endswith(
         (
             "BayesianRegression",
@@ -3287,6 +3315,7 @@ def _of_a_skewed_mean(case, spec):
             "BayesianZeroInflated",
             "BayesianRoystonParmar",
             "BayesianFrailty",
+            "BayesianDegradation",
         )
     ) and (spec.method == "cri")
 
@@ -4098,6 +4127,9 @@ CONVENTIONS = {
                 "BayesianProportionalIntensity": "cif",
                 "BayesianCauseSpecific": "cif",
                 "BayesianCompetingRisksRegression": "cif",
+                # and one campaign's, on the next failure
+                "BayesianJelinskiMoranda": "next_failure_sf",
+                "BayesianLittlewoodVerrall": "next_failure_sf",
             },
             # bound_check checks a bound on a parameter unless it is asked
             # for a function's (#2004)

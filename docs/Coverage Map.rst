@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,576 of the 6,192 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,576 of the 6,207 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -45,25 +45,25 @@ Totals
      - 0
      - 1679
    * - Credible
-     - 123
-     - 90
+     - 143
+     - 95
      - 3
-     - 30
+     - 45
    * - Band
      - 18
      - 2
      - 2
      - 14
    * - Only one
-     - 5
-     - 1
+     - 6
+     - 2
      - 0
      - 4
    * - **All**
-     - 7365
-     - 1062
+     - 7386
+     - 1068
      - 111
-     - 6192
+     - 6207
 
 .. list-table::
    :header-rows: 1
@@ -114,20 +114,20 @@ Totals
      - 14
      - 51
    * - Bayesian
-     - 123
-     - 90
-     - 3
-     - 30
-   * - other
-     - 144
-     - 5
-     - 0
      - 139
+     - 94
+     - 3
+     - 42
+   * - other
+     - 149
+     - 7
+     - 0
+     - 142
    * - **All**
-     - 7365
-     - 1062
+     - 7386
+     - 1068
      - 111
-     - 6192
+     - 6207
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -1641,6 +1641,33 @@ Bayesian
    * -
      - ``quantile_cri``: qf
      - 1 of 1
+   * - ``BayesianJelinskiMoranda`` (1)
+     - ``cri``: cif, iif
+     - 0 of 1
+   * -
+     - ``current_rate_cri``
+     - 0 of 1
+   * -
+     - ``param_cri``
+     - 1 of 1
+   * -
+     - ``quantile_cri``
+     - 0 of 1
+   * -
+     - ``remaining_faults_cri``
+     - 0 of 1
+   * - ``BayesianLittlewoodVerrall`` (1)
+     - ``cri``: next_failure_sf
+     - 0 of 1
+   * -
+     - ``current_rate_cri``
+     - 0 of 1
+   * -
+     - ``param_cri``
+     - 1 of 1
+   * -
+     - ``quantile_cri``
+     - 0 of 1
    * - ``BayesianMixtureCure`` (2)
      - ``cri``: Hf, df, ff, sf
      - 2 of 2
@@ -1668,6 +1695,24 @@ Bayesian
    * -
      - ``param_cri``
      - 0 of 1
+   * - ``BayesianPanelMultiState`` (1)
+     - ``length_of_stay_cri``: length_of_stay
+     - 0 of 1
+   * -
+     - ``occupancy_cri``: occupancy
+     - 0 of 1
+   * -
+     - ``param_cri``
+     - 1 of 1
+   * - ``BayesianPanelMultiStateRegression`` (1)
+     - ``length_of_stay_cri``: length_of_stay
+     - 0 of 1
+   * -
+     - ``occupancy_cri``: occupancy
+     - 0 of 1
+   * -
+     - ``param_cri``
+     - 1 of 1
    * - ``BayesianParametric`` (2)
      - ``cri``: Hf, df, ff, sf
      - 2 of 2
@@ -1747,18 +1792,56 @@ Other
      - Likelihood ratio
      - Bootstrap
      - BCa
+     - Credible
+     - Only one
+   * - ``BayesianDegradation`` (1)
+     - ``cri``: ff, sf
+     -
+     -
+     -
+     -
+     - 0 of 1
+     -
+   * -
+     - ``param_cri``
+     -
+     -
+     -
+     -
+     - 1 of 1
+     -
+   * -
+     - ``predict_rul``
+     -
+     -
+     -
+     -
+     -
+     - 1 of 1
+   * -
+     - ``quantile_cri``
+     -
+     -
+     -
+     -
+     - 0 of 1
+     -
    * - ``JointModel`` (12)
      - ``cb``: ff, sf
      - 0 of 12
      - 0 of 12
      - 0 of 12
      - 0 of 12
+     -
+     -
    * -
      - ``param_cb``
      - 5 of 12
      - 0 of 12
      - 0 of 12
      - 0 of 12
+     -
+     -
 
 The studies
 -----------
@@ -1851,6 +1934,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_degradation``
    - DegradationAnalysis[linear]: ``cb:sf`` (wald)
    - DegradationAnalysis[linear]: ``predict_rul`` (default); the interval of the failure time
+
+``test_coverage_degradation_bayes``
+   - DegradationAnalysis[bayes]: ``param_cri`` (credible)
+   - DegradationAnalysis[bayes]: ``predict_rul`` (default); the interval of the failure time
 
 ``test_coverage_degradation_processes``
    - WienerProcess: ``cb:sf``, ``param_cb`` (wald)
@@ -2289,6 +2376,12 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - CrowAMSAA[bayes]: ``param_cri``, ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
    - HPP[bayes]: ``param_cri``, ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
    - ProportionalIntensityHPP[bayes]: ``param_cri``, ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
+
+``test_sbc_region_bayes``
+   - JelinskiMoranda[bayes]: ``param_cri`` (credible); phi; N with its whole numbers spread evenly over plus or minus a half
+   - LittlewoodVerrall[bayes]: ``param_cri`` (credible)
+   - ParametricPanelMultiState[bayes]: ``param_cri`` (credible)
+   - ParametricPanelMultiStateRegression[bayes]: ``param_cri`` (credible)
 
 ``test_sbc_renewal_bayes``
    - GeneralizedRenewal[bayes]: ``param_cri`` (credible)

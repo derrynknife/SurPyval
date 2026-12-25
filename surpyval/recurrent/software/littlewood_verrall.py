@@ -49,7 +49,6 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import numerical_hessian
-from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.shapes import numeric_array
@@ -127,13 +126,13 @@ class _Gaps:
         """``psi`` at gaps 1 to n + 1, from its two ends."""
         return first + (last - first) * self.g
 
-    def betas(self, first: float, last: float) -> tuple[float, float]:
+    def betas(self, first: Any, last: Any) -> tuple[Any, Any]:
         """``(beta0, beta1)`` of ``psi(i) = beta0 + beta1 i**power``."""
         span = float((self.n + 1.0) ** self.power - 1.0)
         beta1 = (last - first) / span
         return first - beta1, beta1
 
-    def ends(self, beta0: float, beta1: float) -> tuple[float, float]:
+    def ends(self, beta0: Any, beta1: Any) -> tuple[Any, Any]:
         return (
             beta0 + beta1,
             beta0 + beta1 * float((self.n + 1.0) ** self.power),
@@ -151,6 +150,29 @@ class _Gaps:
                 - np.log(own + self.t)
             ) - alpha * np.log1p(self.since / after)
         return float(value) if np.isfinite(value) else -np.inf
+
+    def log_likelihoods(
+        self, alpha: np.ndarray, first: np.ndarray, last: np.ndarray
+    ) -> np.ndarray:
+        """:meth:`log_likelihood` at many points at once (one value each
+        of ``alpha``, ``first`` and ``last`` a point)."""
+        out = np.empty(np.shape(alpha))
+        block = max(int(2e6 / (self.n + 1)), 1)
+        with np.errstate(all="ignore"):
+            for k in range(0, out.size, block):
+                a = alpha[k : k + block, None]
+                psi = (
+                    first[k : k + block, None]
+                    + (last - first)[k : k + block, None] * self.g
+                )
+                own, after = psi[:, :-1], psi[:, -1]
+                out[k : k + block] = np.sum(
+                    np.log(a)
+                    - a * np.log1p(self.t / own)
+                    - np.log(own + self.t),
+                    axis=1,
+                ) - a[:, 0] * np.log1p(self.since / after)
+        return np.where(np.isfinite(out), out, -np.inf)
 
     def mp_log_likelihood(self, alpha: Any, beta0: Any, beta1: Any) -> Any:
         """``log_likelihood`` at 50 digits, for the check of a far
@@ -331,11 +353,6 @@ def _read(x: Any, c: Any, gaps: bool) -> tuple:
 
 
 @singleton_fitter
-@refuses_fit_bayes(
-    "LittlewoodVerrall",
-    NO_TARGET,
-    "Use fit and its bounds.",
-)
 class LittlewoodVerrall(FitterRepr):
     """
     The Littlewood-Verrall software reliability model: the time to the
@@ -448,7 +465,25 @@ class LittlewoodVerrall(FitterRepr):
         )
         if not verified:
             warn_unverified("The Littlewood-Verrall fit")
-        alpha, first, last = np.exp(res.x)
+        return self._fitted_model(
+            data,
+            res.x,
+            psi,
+            failures,
+            reached(verified),
+        )
+
+    def _fitted_model(
+        self,
+        data: _Gaps,
+        u: np.ndarray,
+        psi: str,
+        failures: np.ndarray,
+        maximum: str,
+    ) -> LittlewoodVerrallModel:
+        """The model of ``data`` at ``u``, the logs of alpha and of the
+        two ends of psi."""
+        alpha, first, last = np.exp(u)
         beta0, beta1 = data.betas(first, last)
         model = LittlewoodVerrallModel()
         model.dist = self
@@ -456,9 +491,9 @@ class LittlewoodVerrall(FitterRepr):
         model.params = np.array([alpha, beta0, beta1])
         model.n = data.n
         model.how = "MLE"
-        model.maximum = reached(verified)
+        model.maximum = maximum
         model._data = data
-        model._u = np.asarray(res.x, dtype=float)
+        model._u = np.asarray(u, dtype=float)
         model.x = failures
         return model
 
@@ -479,6 +514,113 @@ class LittlewoodVerrall(FitterRepr):
         and 1 (the end of testing), if there is one. See :meth:`fit`.
         """
         return fit_from_columns(self, locals())
+
+    @takes_unit
+    @accepts_recurrent_surpyval_data
+    def fit_bayes(
+        self,
+        x: ArrayLike,
+        c: ArrayLike | None = None,
+        *,
+        gaps: bool = False,
+        psi: str = "linear",
+        priors: Any = None,
+        method: str = "auto",
+        points: int | None = None,
+    ) -> Any:
+        """
+        Fit the model to one test campaign by Bayes' rule: priors on
+        ``alpha``, ``beta0`` and ``beta1`` times the likelihood
+        :meth:`fit` maximises.
+
+        Its predictions of the next failure carry the uncertainty of the
+        parameters too, which the maximum-likelihood fit's do not, and it
+        answers where ``alpha`` has no estimate.
+
+        Parameters
+        ----------
+        x, c, gaps, psi
+            The campaign and the form of ``psi``, as for :meth:`fit`.
+        priors : dict
+            ``{"alpha": ..., "beta0": ..., "beta1": ...}``. **alpha needs a
+            proper prior**, on any data: as it grows the likelihood tends
+            to a constant (that of rates with no scatter), so without one
+            the posterior would have no finite mass, and the fit is
+            refused. The rates' coefficient of variation from one fix to
+            the next is ``1 / sqrt(alpha)``. ``beta0`` and ``beta1`` given
+            none are flat on their ratio to ``alpha``, the typical time
+            between failures, with which the posterior is proper.
+        method : ('auto', 'grid', 'laplace'), str, optional
+            ``'auto'`` (the default) is the grid, the exact posterior to a
+            stated integration error. ``'laplace'`` is quicker, and is
+            refused where its checks fail, as they often do with few
+            failures.
+        points : int, optional
+            The grid's starting points per parameter.
+
+        Returns
+        -------
+        surpyval.recurrent.software.bayes.BayesianLittlewoodVerrall
+            With ``next_failure_sf`` and its ``cri``, ``next_failure_qf``
+            and ``quantile_cri``, ``current_rate_cri``, ``param_cri``,
+            ``waic``, ``loo`` and ``ppc``.
+
+        Examples
+        --------
+        The rates vary by 30% to 100% from one fix to the next, it is
+        believed:
+
+        >>> import surpyval as sp
+        >>> from surpyval.recurrent import LittlewoodVerrall
+        >>> truth = LittlewoodVerrall.from_params([3.0, 10.0, 2.0])
+        >>> gaps = truth.random(40, random_state=1)
+        >>> model = LittlewoodVerrall.fit_bayes(
+        ...     gaps, gaps=True, priors={"alpha": sp.prior.between(1, 11)})
+        >>> model.cri(10.0).round(2)
+        array([0.58, 0.83])
+        """
+        from surpyval.recurrent.software.bayes import fit_littlewood_verrall
+
+        return fit_littlewood_verrall(
+            x,
+            c,
+            gaps=gaps,
+            psi=psi,
+            priors=priors,
+            method=method,
+            points=points,
+        )
+
+    @takes_unit
+    def fit_bayes_from_df(
+        self,
+        df: Any,
+        x_col: str = "x",
+        c_col: str | None = None,
+        *,
+        gaps: bool = False,
+        psi: str = "linear",
+        priors: Any = None,
+        method: str = "auto",
+        points: int | None = None,
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on one campaign held in a
+        ``pandas.DataFrame``, the columns as for :meth:`fit_from_df`.
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> from surpyval.recurrent import LittlewoodVerrall
+        >>> df = pd.DataFrame({"gap": [9.0, 30, 12, 41, 8, 77, 60, 25, 120]})
+        >>> model = LittlewoodVerrall.fit_bayes_from_df(
+        ...     df, x_col="gap", gaps=True,
+        ...     priors={"alpha": sp.prior.between(1, 11)})
+        >>> model.n
+        9
+        """
+        return fit_from_columns(self, locals(), "fit_bayes")
 
     @takes_unit
     def from_params(

@@ -463,7 +463,10 @@ class ForwardPanelLikelihood:
             M[ex] = np.exp(-out)[:, :, None] * R * obs[ex][:, None, :]
         return M
 
-    def neg_ll(self, models: list) -> float:
+    def _terms(self, models: list) -> Any:
+        """``(units, log factors)`` of the units' first gaps, their
+        second, and so on (``None`` for factors that are not all
+        positive, where it stops)."""
         pdata, K = self.pdata, self.K
         M = np.zeros((self.gap_row.size, K, K))
         values = None if self.batched is None else self._values(models)
@@ -474,17 +477,38 @@ class ForwardPanelLikelihood:
                     models, p, g, None if values is None else values[p]
                 )
         alpha = pdata.obs[self.first].astype(float)
-        total = 0.0
         for j in range(1, int(self.gap_ordinal.max(initial=0)) + 1):
             g = np.flatnonzero(self.gap_ordinal == j)
             u = self.gap_unit[g]
             new = np.einsum("uk,ukl->ul", alpha[u], M[g])
             sc = new.sum(axis=1)
             if not np.all(sc > 0) or not np.all(np.isfinite(sc)):
-                return np.inf
-            total += float(np.sum(np.log(sc)))
+                yield u, None
+                return
+            yield u, np.log(sc)
             alpha[u] = new / sc[:, None]
+
+    def neg_ll(self, models: list) -> float:
+        total = 0.0
+        for _, terms in self._terms(models):
+            if terms is None:
+                return np.inf
+            total += float(np.sum(terms))
         return -total
+
+    def unit_log_lik(self, models: list) -> npt.NDArray:
+        """The log-likelihood of each distinct unit's visits (every unit
+        here), whose sum, by :meth:`unit_counts`, is minus
+        :meth:`neg_ll`."""
+        out = np.zeros(int(self.first.sum()))
+        for u, terms in self._terms(models):
+            if terms is None:
+                return np.full(out.size, -np.inf)
+            out[u] += terms
+        return out
+
+    def unit_counts(self) -> npt.NDArray:
+        return np.ones(int(self.first.sum()))
 
 
 # ---------------------------------------------------------------------------
@@ -1021,7 +1045,8 @@ class ResetPanelLikelihood:
                         found[start + row - lo] = left_out
         return sorted(found.items())
 
-    def neg_ll(self, models: list) -> float:
+    def _terms(self, models: list) -> Any:
+        """Each distinct history's log-likelihood."""
         ev = getattr(self, "_ev", None)
         if ev is None:
             # (the hazards asked for do not depend on the parameters:
@@ -1032,10 +1057,23 @@ class ResetPanelLikelihood:
             self._ev = ev
         with np.errstate(all="ignore"):
             ev.evaluate(models, self.hazard, self.batched)
-            total = 0.0
-            for lo, hi, starts in self.histories:
-                value = self._unit(ev, lo, hi)
-                if not np.isfinite(value):
-                    return np.inf
-                total += len(starts) * value
+            for lo, hi, _ in self.histories:
+                yield self._unit(ev, lo, hi)
+
+    def neg_ll(self, models: list) -> float:
+        total = 0.0
+        for (_, _, starts), value in zip(self.histories, self._terms(models)):
+            if not np.isfinite(value):
+                return np.inf
+            total += len(starts) * value
         return -total
+
+    def unit_log_lik(self, models: list) -> npt.NDArray:
+        """The log-likelihood of each distinct history (the units with the
+        same visits share one), whose sum, by :meth:`unit_counts`, is
+        minus :meth:`neg_ll`."""
+        return np.array([float(v) for v in self._terms(models)])
+
+    def unit_counts(self) -> npt.NDArray:
+        """How many units have each distinct history."""
+        return np.array([len(starts) for _, _, starts in self.histories])

@@ -770,6 +770,10 @@ with its own ``schema``.
      - ``"model": "BayesianFrailty"``
      - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
      - --
+   * - ``BayesianDegradation``
+     - ``"model": "BayesianDegradation"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
    * - ``BayesianProcessModel``
      - ``"model": "BayesianProcessModel"``
      - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
@@ -789,6 +793,22 @@ with its own ``schema``.
    * - ``BayesianMultiStateRegression``
      - ``"model": "BayesianMultiStateRegression"``
      - ``mle``, ``models`` (each transition's Bayesian regression), ``draws``, ``surpyval_version``
+     - --
+   * - ``BayesianPanelMultiState``
+     - ``"model": "BayesianPanelMultiState"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianPanelMultiStateRegression``
+     - ``"model": "BayesianPanelMultiStateRegression"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianJelinskiMoranda``
+     - ``"model": "BayesianJelinskiMoranda"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianLittlewoodVerrall``
+     - ``"model": "BayesianLittlewoodVerrall"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
      - --
 
 

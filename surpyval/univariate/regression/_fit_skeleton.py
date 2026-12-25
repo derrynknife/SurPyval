@@ -639,6 +639,11 @@ def _pairs(names: "tuple[str, ...]", values: npt.ArrayLike) -> str:
     )
 
 
+class BaselineAtOriginError(ValueError):
+    """A fit's baseline at covariates of 0 is past the largest number there
+    is, although the fit at the covariates' means is a good one."""
+
+
 def baseline_at_origin_error(
     what: str,
     center: npt.ArrayLike,
@@ -892,7 +897,7 @@ class Centring:
             )
             if not (runaway or baseline):
                 if verified:
-                    raise ValueError(f"{where} {_CENTER_HINT}")
+                    raise BaselineAtOriginError(f"{where} {_CENTER_HINT}")
                 raise ValueError(
                     "The maximum-likelihood search did not reach a verified "
                     "maximum, and the data may have none. Where it stopped "
