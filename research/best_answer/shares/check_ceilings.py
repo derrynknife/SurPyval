@@ -9,8 +9,8 @@ def packed(law, rows, zeros):
     """The rows as the package's proof takes them."""
     F = sp._LAWS[law]; M = sp._LAWS[F.mirror]; g = {k: [np.array([r[i] for r in rows if r[0] == k], float) for i in (1, 2, 3)] for k in ("exact", "run", "by", "int", "zero")}
     none = np.zeros(0); e, r, b, i, z = (g[k] for k in ("exact", "run", "by", "int", "zero"))
-    if not zeros: return sp._Rows(F, M, e[0], e[2], b[0], b[2], none, none, i[0], i[1], i[2], r[0], r[2], 0.)
-    return sp._Rows(M, F, -e[0], e[2], -r[0], r[2], none, none, -i[1], -i[0], i[2], -b[0], b[2], float(z[2].sum()))
+    if not zeros: return sp._Rows(F, M, e[0], e[2], b[0], b[2], none, none, i[0], i[1], i[2], r[0], r[2], 0., np.eye(2))
+    return sp._Rows(M, F, -e[0], e[2], -r[0], r[2], none, none, -i[1], -i[0], i[2], -b[0], b[2], float(z[2].sum()), np.eye(2))
 def main(first, count):
     worst = nearest = np.inf; points = boxes = inside = none = 0
     for seed in range(first, first + count):
