@@ -115,6 +115,7 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
 )
 from surpyval.utils.no_maximum import (
+    fit_anyway,
     maximum_entry,
     restored_maximum,
     warn_no_maximum,
@@ -743,7 +744,7 @@ def _profile(dist: Any, d: _Data, k: float) -> tuple[float, np.ndarray]:
     distribution's own fit to the combined ages (the Jacobian does not
     involve the distribution's parameters)."""
     T, tl = d.combined(k)
-    with ignoring_warnings():
+    with ignoring_warnings(), fit_anyway():
         fitted = dist.fit(T, d.c, d.n, tl=tl)
     theta = np.asarray(fitted.params, dtype=float)
     return float(_log_lik(dist, d, list(theta), k)), theta

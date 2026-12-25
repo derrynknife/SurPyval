@@ -816,6 +816,60 @@ def _outgrows(rows: Rows, hr: float = 1.0) -> bool:
     return gain - hr * float(np.sum(lost)) > 1e-9 * gain
 
 
+#: The families whose hazard, on their scale, rises, is strictly convex and
+#: has a concave log, which :func:`failures_came_early` is proven for.
+_HAZARD_RISES = ("Normal_", "LogNormal_", "Gumbel_", "Weibull_")
+
+#: How much earlier than the middle of the time watched the failures' mean
+#: must be, as a share of the spread of the ages, for the data to say so:
+#: more than the sums can be off by.
+_EARLIER = 1e-9
+
+
+def failures_came_early(rows: Rows, logs: bool) -> bool:
+    r"""Whether exact failures and running units that all entered late leave
+    the likelihood of a family of ``_HAZARD_RISES``, on the logs of the ages
+    with ``logs``, with no maximum because the failures came early.
+
+    With ``y`` the age (its log), ``n(v)`` units watched at ``v`` and ``a(v)``
+    the hazard in ``y``, the log-likelihood is
+
+    .. math::
+        \sum_{\text{failures}} \log a(y) - \int n(v)\, a(v)\, dv .
+
+    A Gumbel's and a Weibull's hazard is :math:`e^{y/s}` times a constant,
+    and a Normal's and a LogNormal's rises, is strictly convex and has a
+    concave log too (Sampford 1953). So where the failures' mean ``y`` is no
+    later than the middle ``m`` of the time watched (the mean of ``v`` with
+    weight ``n(v)``), the mean of ``log a`` over the failures is at most
+    ``log a(m)``, which is below the log of ``A``, the mean of ``a`` with
+    weight ``n(v)``. With ``d`` failures and a time ``T`` watched, the whole
+    is then below ``d log A - T A``, and that is at most ``d log(d / T) - d``:
+    what the law with a constant hazard in ``y`` has, which none of the family
+    is and all tend to as they spread out. (A known hazard ratio multiplies
+    ``a``, and changes nothing here.) Where the mean is later there is a
+    maximum.
+
+    A tie is left alone, within what the sums can be off by."""
+    ran = np.isfinite(rows.start) & (rows.exact | np.isinf(rows.end))
+    if not (
+        rows.exact.any()
+        and ran.all()
+        and np.isfinite(rows.tl).all()
+        and np.isinf(rows.tr).all()
+    ):
+        return False
+    (y, _, entry, _, n, exact), spans, middle, wide, _ = _scaled(rows, logs)
+    if not wide > 0:
+        return False
+    watched = n * spans.late
+    centre = np.sum(watched * (y + entry)) / (2.0 * np.sum(watched))
+    earlier = centre - np.sum((n * y)[exact]) / np.sum(n[exact])
+    # (the ages' own last digits, where they lie far from 0)
+    digits = 8.0 * np.finfo(float).eps * (1.0 + abs(middle) / wide)
+    return bool(earlier > _EARLIER + digits)
+
+
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     """Whether truncated ``data`` prove that the likelihood of ``dist``, of a
     location-scale family or a discrete one made of it, has no maximum: why,
@@ -824,9 +878,10 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     other distribution, and for data without windows. The data must lie
     inside the support.
 
-    Every reason holds row by row, by comparisons of the ages alone, and with
-    a known hazard ratio ``hr`` too: it only raises the survival function of
-    every law to a power."""
+    Every reason but the last holds row by row, by comparisons of the ages
+    alone; that one, :func:`failures_came_early`, compares two means of them.
+    All hold with a known hazard ratio ``hr`` too: it only raises the survival
+    function of every law to a power."""
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
@@ -834,7 +889,7 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
         return Answer(refusal=refusal)
-    refusal = _why_simpler(dist, rows, spread_parameter(behind))
+    refusal = _why_simpler(dist, behind, rows)
     if refusal is None:
         return None
     return Answer(refusal, limit_to_beat(dist, data))
@@ -876,9 +931,20 @@ def _why_none(dist: Any, behind: str, rows: Rows, hr: float) -> str | None:
     return None
 
 
-def _why_simpler(dist: Any, rows: Rows, spread: str) -> str | None:
+def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
     """What the refusal of ``rows`` says, where a law that no member reaches
     explains them as well as any could; ``None`` elsewhere."""
+    spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
+    if behind in _HAZARD_RISES and failures_came_early(rows, logs):
+        rate = "a rate that falls as one over the age"
+        return no_maximum_refusal(
+            dist.name,
+            "every unit entered late, and the failures came no later than at "
+            f"{rate if logs else 'a constant rate'}, so the likelihood keeps "
+            f"increasing as the {dist.name} spreads out without end",
+            "Give units watched from the start (without a tl), or fix "
+            f"{spread} with `fixed={{'{spread}': ...}}`",
+        )
     if _only_touch(rows):
         at, share = _shared_age(rows)[0], _share_before(rows)
         return touching_refusal(dist.name, at, share, spread, dist.discrete)

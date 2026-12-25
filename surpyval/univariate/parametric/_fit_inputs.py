@@ -20,6 +20,7 @@ import surpyval
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fitted_anyway,
     maximum_warnings_quiet,
     quiet_maximum_warnings,
     warn_no_maximum,
@@ -344,15 +345,16 @@ class FitInputsMixin:
         data can be read for one (``_maximum_exists.read_data``, which has
         the tests and their proofs, or ``fitters._truncated_maximum`` for a
         plain fit to truncated data). A fit whose caller reads its
-        ``maximum`` (a bootstrap's refit) is made where it runs to a
-        simpler law, and is held to it afterwards
-        (``_warn_if_limit_not_beaten``)."""
+        ``maximum`` (a bootstrap's refit), or asks for one all the same
+        (``fit_anyway``), is made where it runs to a simpler law, and is
+        held to it afterwards (``_warn_if_limit_not_beaten``)."""
         answer = read_data(self, surv_data, offset, lfp, zi, fixed, hr)
         if answer is None and not (offset or lfp or zi or fixed):
             answer = windows_prove_none(self, surv_data, hr)
         if answer is None or answer.refusal is None:
             return
-        if answer.limit is None or not maximum_warnings_quiet():
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if answer.limit is None or not wanted:
             raise NoFiniteMaximumError(answer.refusal)
 
     def _warn_if_limit_not_beaten(
