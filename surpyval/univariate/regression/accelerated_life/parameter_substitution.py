@@ -853,7 +853,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             params_at_Z = []
 
             base_line_dist_init = baseline_start(
-                self.dist, data, refuse, gathers
+                self.dist, data, refuse, held, gathers=gathers
             ).params
 
             for s in np.unique(data.Z, axis=0):
@@ -945,6 +945,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             for name, value in fixed.items()
             if name != self.life_parameter
         )
+        held = {k: v for k, v in fixed.items() if k != self.life_parameter}
         user_init = init is not None and len(np.atleast_1d(init)) > 0
         init = np.array(init) if user_init else default_init()
 

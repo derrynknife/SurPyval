@@ -2630,10 +2630,14 @@ estimate pulled towards 0 and no confidence bounds:
 
 The same check refuses data that one law and the covariates explain exactly (as
 many covariates as failures, say), and units each looked at once whose failures
-don't come with age. What it proves is this: some way of moving the parameters
-never lowers any unit's likelihood, and raises one. No fit can then be the best,
-because moving on from it is better. The error is a ``NoFiniteMaximumError``, a
-kind of ``ValueError``.
+don't come with age. Where the baseline has a shape, failures that are all at one
+age are refused too if no unit ran past it: the law tightens around that age
+without end, unless its shape is given (``fixed={"beta": 2}``).
+
+What the check proves is this: some way of moving the parameters never lowers any
+unit's likelihood, and raises one. No fit can then be the best, because moving on
+from it is better. The error is a ``NoFiniteMaximumError``, a kind of
+``ValueError``.
 
 Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
