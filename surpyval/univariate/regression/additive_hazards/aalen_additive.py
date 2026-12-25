@@ -130,6 +130,7 @@ if TYPE_CHECKING:
 BASELINE = "baseline"
 
 _BOUNDS = ("two-sided", "lower", "upper")
+_BOUND_TYPES = ("log-log", "log", "plain")
 _ON = ("sf", "R", "ff", "F", "Hf")
 _ON_ALIASES = {"R": "sf", "F": "ff"}
 
@@ -960,18 +961,18 @@ class AalenAdditiveModel(
         method: str = "wald",
         n_boot: int | None = None,
         random_state: Any = None,
+        bound_type: str = "log-log",
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on a unit's predicted ``sf``, ``ff``
         or ``Hf``. The standard error of ``H(x | Z) = B_0(x) + B(x)'Z`` is
         ``sqrt(X' C(x) X)``, ``X = [1, Z]`` and ``C`` the optional-variation
         covariance of ``B`` (the robust covariance for a fit with weights
-        ``w``); the bound is a Wald bound on ``log H`` about
-        the predicted ``Hf``, so that ``H`` stays positive and ``sf`` in
-        ``(0, 1]``, and ``sf`` and ``ff`` are taken from it. Before the first
-        event both bounds are 0. Where the estimate has not risen above 0
-        since, its logarithm has no bound, and that of ``Hf`` is from 0 to
-        ``z`` standard errors.
+        ``w``); the bound is a Wald bound about the predicted ``Hf`` on the
+        scale ``bound_type``, inside ``[0, 1]`` for ``sf`` and ``ff``, which
+        are taken from it. Before the first event both bounds are 0. Where
+        the estimate has not risen above 0 since, its logarithm has no bound,
+        and that of ``Hf`` is from 0 to ``z`` standard errors.
 
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         instead (Efron 1981; Efron and Tibshirani 1993, ch. 13; for this
@@ -1016,6 +1017,10 @@ class AalenAdditiveModel(
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
+        bound_type : {'log-log', 'log', 'plain'}, optional
+            The scale of the Wald bound, as for ``CoxPH.cb``: ``'log-log'``
+            (the default) bounds ``log H``, ``'log'`` bounds ``H`` and
+            ``'plain'`` the survival. It does not apply to the bootstrap.
 
         Returns
         -------
@@ -1027,6 +1032,7 @@ class AalenAdditiveModel(
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, _BOUNDS)
+        check_option("bound_type", bound_type, _BOUND_TYPES)
         method = self._check_cb_method(method)
         if method == "bootstrap":
             return self._bootstrap_cb(
@@ -1041,7 +1047,7 @@ class AalenAdditiveModel(
             shape = t.shape
         se = self._H_se(t, rows)
         z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
-        lo, hi = survival_bounds(H_star, se, z, "log-log")
+        lo, hi = survival_bounds(H_star, se, z, bound_type)
         if bound != "two-sided":
             # The side of H that gives the side asked for: sf falls as H
             # rises, so a lower bound on sf is an upper bound on H.

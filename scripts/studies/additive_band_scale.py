@@ -57,6 +57,17 @@ get a paragraph on units of low hazard.
 
 prints every cell and the verdict, and writes them to
 ``scripts/studies/additive_band_scale.txt`` when it runs all 2,000 samples.
+
+Result
+------
+(Run once, on 25 Dec 2026; five minutes on four cores.) 89 of the 144 ages
+are judged. Lowest coverage: log-log 0.779, log 0.874, plain 0.827; the mean
+width of log is 1.05 times log-log's, that of plain 1.01. The rule's answer is
+``"log"``. What it does not weigh: log-log falls short in one kind of cell
+only, the unit of hazard 0.05 at the edge of the continuous covariate (12
+ages: 0.850 two-sided, 0.810 for the upper bound of the survival). At the
+other 77 ages it covers 0.954, and 0.958 for the lower bound, where log covers
+0.937 and 0.915.
 """
 
 import sys

@@ -440,6 +440,28 @@ def test_no_band_is_a_point_where_the_estimate_is_not_above_0(fit):
             assert np.all(band[:, 0] < 0.999) and np.all(band[:, 1] == 1)
 
 
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+@pytest.mark.parametrize("on", ["sf", "ff", "Hf"])
+def test_the_scale_of_a_band_is_the_same_option_everywhere(on):
+    """``AalenAdditive.cb`` takes the ``bound_type`` that ``CoxAalen.cb``
+    does, which is the same model with nothing multiplicative."""
+    x, c, tl, z, arm, _ = _sample(8, 120)
+    Z, at = np.c_[z, arm], np.quantile(x, [0.1, 0.4, 0.7])
+    aalen = AalenAdditive.fit(x, Z, c=c, tl=tl)
+    cox = CoxAalen.fit(x, Z, c=c, tl=tl, additive=[0, 1])
+    bands = {}
+    for scale in ("log-log", "log", "plain"):
+        for bound in ("two-sided", "lower", "upper"):
+            kw = dict(on=on, bound=bound, bound_type=scale)
+            for row in Z[:5]:
+                got = aalen.cb(at, row, **kw)
+                assert_allclose(got, cox.cb(at, row, **kw), rtol=1e-9)
+            bands[scale, bound] = got
+    assert not np.allclose(bands["log", "lower"], bands["log-log", "lower"])
+    with pytest.raises(ValueError, match="bound_type"):
+        aalen.cb(at, Z[0], bound_type="logit")
+
+
 def test_a_hair_above_0_is_0():
     """The last digit of an estimate that is 0 does not open its band."""
     se = np.array([0.1, 0.1, 0.1, 0.0])
