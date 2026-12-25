@@ -17,7 +17,7 @@ from typing import Any, TypeVar
 
 import numpy as np
 
-from surpyval.utils.validation import bound_owner
+from surpyval.utils.validation import bound_owner, not_a_caller
 from surpyval.utils.warnings import caller_stacklevel
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -98,4 +98,4 @@ def says_its_state(method: F) -> F:
         )
         return out
 
-    return said  # type: ignore[return-value]
+    return not_a_caller(said)

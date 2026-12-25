@@ -34,6 +34,7 @@ from typing import Any, TypeVar
 
 import numpy as np
 
+from surpyval.utils.validation import not_a_caller
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -176,7 +177,7 @@ def wald_needs_a_maximum(method: F, default: str = "wald") -> F:
 
     # (what ``conformance/test_wald_without_maximum.py`` looks for)
     bound._needs_a_maximum = True  # type: ignore[attr-defined]
-    return bound  # type: ignore[return-value]
+    return not_a_caller(bound)
 
 
 def wald_by_name_needs_a_maximum(method: F) -> F:

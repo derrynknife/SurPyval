@@ -3005,7 +3005,9 @@ class Parametric(
         if is_core:
             self._warn_offset_wald("param_cb")
         if not is_core:
-            cov = self.covariance()
+            with ignoring_warnings(message="This .* fit is not at a max"):
+                # (its bound says so, where that matters to it)
+                cov = self.covariance()
             p_hat = self.f0 if name == "f0" else self.lfp_p
             var = cov[idx, idx]
             param_bounds: tuple[float | None, float | None] = (0, 1)

@@ -1124,10 +1124,11 @@ def warn_missed_target(
     worst: float,
     limit: str,
     rtol: float,
-    stacklevel: int,
 ) -> None:
     """One warning for the query times whose quadrature missed ``rtol``."""
     import warnings
+
+    from surpyval.utils.warnings import caller_stacklevel
 
     advice = (
         "If the path has kinks or jumps, pass their times as "
@@ -1157,7 +1158,7 @@ def warn_missed_target(
             rtol, missed, total, worst, stopped, advice
         ),
         RuntimeWarning,
-        stacklevel=stacklevel,
+        stacklevel=caller_stacklevel(),
     )
 
 
