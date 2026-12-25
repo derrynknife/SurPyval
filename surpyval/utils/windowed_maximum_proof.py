@@ -289,7 +289,7 @@ def _flat_probit(seen: Seen) -> tuple[float, Array | None] | None:
     """The highest value of the flat limit of a LogNormal or a Normal, and the
     ``k`` where it is: ``x'k`` above 0 at the units that failed, and below at
     those from the start that still run. (Minus infinity, ``None``) where
-    there is no such ``k``, and ``None`` where it is not known well enough.
+    no flat law is possible, and ``None`` where it is not known well enough.
 
     ``max(x'k, 0)`` has a corner at 0, and the best ``k`` often holds some
     running unit's rate there: it is approached through smooth functions, and
@@ -300,8 +300,13 @@ def _flat_probit(seen: Seen) -> tuple[float, Array | None] | None:
         return -np.inf, None
     size = X.shape[1]
     above, below = failed, new & ~failed
-    if _opposed(X, above, below):
+    if _opposed(X, seen.late & failed, below):
         return -np.inf, None
+    # (found failed and still running from the start, with the same
+    # covariates: at ``x'k = 0`` they are as likely as the share of each,
+    # while the others follow a flat law, and that value is not known here)
+    if _opposed(X, new & failed, below):
+        return None
     k = _apart(X, above, below)
     if k is None:
         return None
@@ -665,15 +670,18 @@ def _all_certain(model: Model, rows: Rows, programme: _Programme) -> bool:
     return _exact_direction(model, rows, programme, d) is not None
 
 
-def _touching(seen: Seen, link: str) -> _Way:
+def _touching(seen: Seen, link: str) -> _Way | None:
     """The law that gathers at the one age that every range holds, without
     covariates, where some only touch there: those that end there and those
     that start there are as likely as the share of each. Closed where the
-    ranges have no age in common."""
+    ranges have no age in common, and ``None`` where they have one by so
+    little that :func:`_all_certain` does not see it."""
     n, s, e, entry = seen.n, seen.s, seen.e, seen.l
     low, high = np.max(s[seen.lived], initial=-np.inf), np.min(e)
-    if low != high:
+    if low > high + seen.margin:
         return _CLOSED
+    if low != high:
+        return None
     runs, fails = seen.lived & (s == low), e == high
     a, b = float(n[runs].sum()), float(n[fails].sum())
     value = a * np.log(a / (a + b)) + b * np.log(b / (a + b))

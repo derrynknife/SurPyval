@@ -9,6 +9,7 @@ fixed before the first run.
 
 import warnings
 
+import mpmath as mp
 import numpy as np
 import pytest
 from scipy.special import erfcx, log_ndtr
@@ -215,6 +216,86 @@ KINDS = {
 }
 
 
+def _agree(link, s, e, tl, tr, group, spreads):
+    """What is proven of units in groups, compared with a direct search over
+    ``spreads``, a law spread out nearly for ever to one all but gathered at
+    one age."""
+    proof = _answer(link, s, e, tl, tr, _columns(group))
+    word = _word(proof)
+    if proof.why == "covariates":
+        # (a group's place runs off, at any spread)
+        return word
+    with np.errstate(divide="ignore"):
+        y = np.log(np.array([s, e, tl, tr]))
+    found = _profile(link, y, group, spreads)
+    # the likelihood of the ages, not of their logs
+    found -= y[0][s == e].sum()
+    flat, tight, best = found[0], found[-1], found.max()
+    # on to a law spread out for ever, along a parabola
+    limit = max(best, np.polyfit(spreads[:3], found[:3], 2)[-1])
+    where = (link, s, e, tl, tr, group, proof, found)
+    if proof.why == "level":
+        assert np.ptp(found) < 1e-6, where
+    elif word == "none":
+        # nothing is above both ends (the exact failures' has none)
+        assert best <= max(flat, tight) + 1e-6, where
+        if proof.why in ("late", "window", "flat"):
+            assert flat >= best - 1e-9, where
+        elif proof.why != "entered":
+            assert tight >= best - 1e-9, where
+    elif word == "maximum":
+        # (what a law that gathers gains over its limit can be far below a
+        # double's last digit)
+        gained = best > max(flat, tight)
+        assert gained or _gain_at_the_touch(link, s, e, tl) > 0, where
+    elif word == "to beat":
+        assert -proof.to_beat <= limit + 1e-3, where
+        assert -proof.to_beat >= max(flat, tight) - 1e-3, where
+    return word
+
+
+def _gain_at_the_touch(link, s, e, tl):
+    """By how much a law that gathers at the one age at which ranges touch
+    can be above its limit there, in 80 digits: the highest of the laws of
+    some spreads that give that age the chance the limit does. (Less than
+    1e-75 is the rounding of those digits, and counts as nothing.)"""
+    at = np.min(e)
+    before, after = np.sum(e == at), np.sum((s == at) & (s > tl))
+    if not after or np.max(s) != at:
+        return -INF
+    with mp.workdps(80):
+        share = mp.mpf(int(after)) / int(before + after)
+        if link == "cloglog":
+            start = mp.log(-mp.log(share))
+        else:
+            start = -mp.sqrt(2) * mp.erfinv(2 * share - 1)
+        limit = before * mp.log(1 - share) + after * mp.log(share)
+
+        def alive(age, b):
+            if age == 0 or np.isinf(age):
+                return mp.mpf(int(age == 0))
+            z = start + b * mp.log(mp.mpf(age) / mp.mpf(at))
+            if link == "cloglog":
+                return mp.exp(-mp.exp(z))
+            return mp.erfc(z / mp.sqrt(2)) / 2
+
+        most = max(
+            mp.fsum(
+                mp.log((alive(a, b) - alive(f, b)) / alive(entry, b))
+                for a, f, entry in zip(s, e, tl)
+            )
+            - limit
+            for b in np.geomspace(3, 300, 30)
+        )
+        return most if abs(most) > mp.mpf("1e-75") else mp.mpf(0)
+
+
+def _columns(group):
+    """The covariates that name the groups."""
+    names = np.unique(group)
+    return np.column_stack([group == g for g in names]).astype(float)[:, 1:]
+
+
 @pytest.mark.parametrize("groups", [1, 2])
 @pytest.mark.parametrize(
     "kind, link", [(kind, link) for kind in KINDS for link in KINDS[kind]]
@@ -227,40 +308,70 @@ def test_the_answer_is_that_of_a_direct_search(kind, link, groups):
     spreads = np.geomspace(1e-4 if near else 1e-2, 3e2, 30)
     said = {"none": 0, "maximum": 0, "to beat": 0, "not told": 0}
     for _ in range(40):
-        (s, e, tl, tr), group = _sample(rng, kind, groups)
-        proof = _answer(link, s, e, tl, tr, group[:, None][:, : groups - 1])
-        word = _word(proof)
-        said[word] += 1
-        if proof.why == "covariates":
-            # (a group's place runs off, at any spread)
-            continue
-        with np.errstate(divide="ignore"):
-            y = np.log(np.array([s, e, tl, tr]))
-        found = _profile(link, y, group, spreads)
-        # the likelihood of the ages, not of their logs
-        found -= y[0][s == e].sum()
-        flat, tight, best = found[0], found[-1], found.max()
-        # on to a law spread out for ever, along a parabola
-        limit = max(best, np.polyfit(spreads[:3], found[:3], 2)[-1])
-        where = (kind, link, s, e, tl, tr, group, found)
-        if word == "none":
-            # nothing is above both ends (the exact failures' has none)
-            assert best <= max(flat, tight) + 1e-6, where
-            if proof.why in ("late", "window", "flat"):
-                assert flat >= best - 1e-9, where
-            elif proof.why != "entered":
-                assert tight >= best - 1e-9, where
-        elif word == "maximum":
-            assert best > max(flat, tight), where
-        elif word == "to beat":
-            assert -proof.to_beat <= limit + 1e-3, where
-            assert -proof.to_beat >= max(flat, tight) - 1e-3, where
+        rows, group = _sample(rng, kind, groups)
+        said[_agree(link, *rows, group, spreads)] += 1
     # few are left open, and each answer is met
     assert said["not told"] <= 4
     # (units looked at from the start seldom fail when old and last when young)
-    assert said["maximum"] >= (2 if kind == "from the start" else 10)
     # (with ranges and covariates little is told but the number to beat)
     assert said["none"] + (groups == 2) * said["to beat"] >= 3
+
+
+@pytest.mark.parametrize("link", LINKS)
+def test_a_group_looked_at_once_beside_one_that_entered_late(link):
+    """Its units share out a chance while the others follow a law spread out
+    for ever: that is a way out too."""
+    rng = np.random.default_rng([94, len(link)])
+    spreads = np.geomspace(1e-4 if link == "cloglog" else 1e-2, 3e2, 30)
+    met = set()
+    for _ in range(60):
+        rows, group = [], []
+        for _ in range(rng.integers(2, 5)):
+            age = int(rng.integers(3, 31))
+            failed = rng.random() < 0.5
+            rows.append((0, age, 0) if failed else (age, INF, 0))
+            group.append(0)
+        for i in range(rng.integers(3, 6)):
+            entry = int(rng.integers(1, 9))
+            age = entry + int(rng.integers(1, 4 if i < 2 else 20))
+            rows.append((age, INF if i > 1 and age > 9 else age, entry))
+            group.append(1)
+        s, e, tl = np.array(rows, dtype=float).T
+        tr = np.full(s.size, INF)
+        met.add(_agree(link, s, e, tl, tr, np.array(group), spreads))
+    assert "not told" in met
+
+
+@pytest.mark.parametrize("link", LINKS)
+def test_ranges_that_touch_at_one_age(link):
+    """Some end there and others start there: a law gathering at that age
+    gains by the shortest stretch that ends there, and loses by the shortest
+    range on the other side."""
+    rng = np.random.default_rng([95, len(link)])
+    spreads = np.geomspace(1e-2, 3e2, 40)
+    said = dict.fromkeys(("none", "maximum", "to beat", "not told"), 0)
+    for _ in range(80):
+        at, rows = float(rng.integers(8, 20)), []
+        for i in range(rng.integers(2, 6)):
+            near = at * np.exp(-rng.choice([0.05, 0.1, 0.2, 0.5, 1.0]))
+            far = at * np.exp(rng.choice([0.05, 0.1, 0.2, 0.5, INF]))
+            entry = near * rng.choice([1.0, 0.9])
+            how = i if i < 2 else rng.integers(0, 3)
+            if how == 0:
+                rows.append((near, at, rng.choice([entry, 0.0])))
+            elif how == 1:
+                rows.append((at, far, rng.choice([near, 0.0], p=[0.8, 0.2])))
+            else:
+                rows.append((near, far, entry))
+        s, e, tl = np.array(rows).T
+        s = np.maximum(s, tl)
+        tr = np.full(s.size, INF)
+        group = np.zeros(s.size, int)
+        word = _agree(link, s, e, tl, tr, group, spreads)
+        said[word] += 1
+        if _answer(link, s, e, tl).why == "touch":
+            assert _gain_at_the_touch(link, s, e, tl) <= 0
+    assert min(said["none"], said["maximum"]) >= 3
 
 
 # -- answers known beforehand -------------------------------------------------
@@ -340,6 +451,65 @@ KNOWN = {
 def test_known_answers(name, link):
     rows, said = KNOWN[name]
     assert _word(_answer(link, *zip(*rows))) == said[link]
+
+
+#: Units (s, e, tl, group) said to have a maximum where they have none, or
+#: where it was not known (found by a second reader of the proofs).
+NOT_A_MAXIMUM = {
+    # The first group shares out a chance, and the second follows a law
+    # spread out for ever: 2 log(1/2) + 3 log(3 / 11.35) - 3 is not reached
+    "a share beside a flat law": (
+        [(0, 2, 0, 0), (3, INF, 0, 0)]
+        + [(1.05, 1.05, 1, 1), (1.1, 1.1, 1, 1), (1.2, 1.2, 1, 1)]
+        + [(6, INF, 1, 1), (7, INF, 1, 1)],
+        ["probit"],
+    ),
+    # A range that starts where the others end, and closes soon after
+    "a short range past the age they touch at": (
+        [(5, 5.3, 3, 0), (0, 5, 0, 0), (2, 5, 2, 0)],
+        ["probit"],
+    ),
+    # All hold the ages from 5 to 5.000001
+    "ranges that overlap by next to nothing": (
+        [(5, INF, 1, 0), (2, 5 + 1e-6, 1, 0), (4, 9, 2, 0)],
+        LINKS,
+    ),
+}
+
+
+@pytest.mark.parametrize("log", [True, False], ids=["log age", "age"])
+@pytest.mark.parametrize(
+    "name, link",
+    [
+        (name, link)
+        for name, (_, links) in NOT_A_MAXIMUM.items()
+        for link in links
+    ],
+)
+def test_no_maximum_is_said_where_there_is_none(name, link, log):
+    s, e, tl, group = np.array(NOT_A_MAXIMUM[name][0], dtype=float).T
+    if not log:
+        s, tl = (np.where(v == 0, -INF, v) for v in (s, tl))
+    proof = _answer(link, s, e, tl, Z=_columns(group), log=log)
+    assert not proof.exists
+
+
+def test_a_share_beside_a_flat_law_is_above_every_law():
+    rows = np.array(NOT_A_MAXIMUM["a share beside a flat law"][0], float)
+    s, e, tl, group = rows.T
+    # (these numbers taken as the log ages)
+    s, tl = (np.where(v == 0, -INF, v) for v in (s, tl))
+    y = np.array([s, e, tl, np.full(s.size, INF)])
+    limit = 2 * np.log(0.5) + 3 * np.log(3 / 11.35) - 3
+    below = limit - _profile("probit", y, group, [1e-4, 1e-2, 1, 5])
+    assert np.all(np.diff(np.r_[0, below]) > 0)
+    assert below[0] == pytest.approx(8.0e-5, rel=0.02)
+    with np.errstate(over="ignore"):
+        ages = {"x": np.exp(np.where(np.isinf(e), s, e)), "tl": np.exp(tl)}
+    c = np.where(np.isinf(e), 1, np.where(s == e, 0, -1))
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.LogNormalAFT.fit(**ages, c=c, Z=group)
+    assert model.maximum == "no finite maximum"
 
 
 def test_the_number_to_beat():
