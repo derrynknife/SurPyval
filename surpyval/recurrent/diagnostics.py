@@ -516,7 +516,7 @@ def _simulate_windows(
 
 
 def cramer_von_mises(
-    model: Any, n_boot: int = 200, random_state: "int | None" = None
+    model: Any, n_boot: int = 1000, random_state: "int | None" = None
 ) -> "GoodnessOfFitResult":
     """
     Cramer-von Mises goodness-of-fit test of a fitted parametric recurrent
@@ -554,7 +554,7 @@ def cramer_von_mises(
 
 
 def cramer_von_mises_regression(
-    model: Any, n_boot: int = 200, random_state: "int | None" = None
+    model: Any, n_boot: int = 1000, random_state: "int | None" = None
 ) -> "GoodnessOfFitResult":
     """
     Cramer-von Mises goodness-of-fit test of a fitted proportional-intensity
@@ -678,7 +678,7 @@ def renewal_resimulation(model: Any) -> Any:
 
 
 def cramer_von_mises_renewal(
-    model: Any, n_boot: int = 200, random_state: "int | None" = None
+    model: Any, n_boot: int = 1000, random_state: "int | None" = None
 ) -> "GoodnessOfFitResult":
     """
     Cramer-von Mises goodness-of-fit test of a fitted renewal / virtual-age

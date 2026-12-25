@@ -572,7 +572,7 @@ def pooled_rate(
     method: Literal["Bayes", "MLE"] = "Bayes",
     alpha_ci: float = 0.05,
     min_sources: int = MIN_SOURCES,
-    n_boot: int = 200,
+    n_boot: int = 1000,
     random_state: Any = None,
 ) -> PooledRate:
     r"""
@@ -647,7 +647,7 @@ def pooled_rate(
         side by side (each with its own interval), the one-pot estimate
         and the heterogeneity test, and no population, with a warning.
     n_boot : int, optional
-        The bootstrap refits for ``method="MLE"``. Default 200.
+        The bootstrap refits for ``method="MLE"``. Default 1000.
     random_state : None, int or numpy.random.Generator, optional
         The seed of the bootstrap (``method="MLE"`` only).
 

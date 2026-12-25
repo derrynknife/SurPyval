@@ -381,7 +381,7 @@ class ReleaseTimeMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -440,7 +440,7 @@ class ReleaseTimeMixin:
             out and counted.
         n_boot : int, optional
             The bootstrap's refits, at least 2 (a few hundred give rough
-            bounds). Default 200.
+            bounds). Default 1000.
         random_state : int or numpy.random.Generator, optional
             The bootstrap's seed, for a reproducible bound.
 

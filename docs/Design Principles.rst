@@ -345,9 +345,9 @@ Estimation
     (``None`` where there is no proof, 0 for a formula's answer). Where the
     log-likelihood is concave, a distribution, a life regression or a
     ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
-    (the others, and a Normal or LogNormal with late starts and running
-    units, are ``"not proven"``), and a fit with one is never ``"no
-    finite maximum"``. *Checked* by
+    (the others, an additive hazards fit and a Normal or LogNormal with
+    late starts and running units among them, are ``"not proven"``), and a
+    fit with one is never ``"no finite maximum"``. *Checked* by
     ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
     a maximum exists, on random small samples of the seven main families;
     no independent search above a ceiling; three answers enclosed in
@@ -357,7 +357,9 @@ Estimation
     zeros and a limited share (no independent search, and no random member,
     above a ceiling), and for the regressions by
     ``univariate/regression/test_proven_maximum_regression.py``,
-    ``univariate/regression/test_weighted_partial_proofs.py`` and
+    ``univariate/regression/test_weighted_partial_proofs.py``,
+    ``univariate/regression/test_additive_edge_record.py`` (additive
+    hazards, on the boundary of the support too) and
     ``univariate/test_proven_glm.py``, and for the intensities by
     ``utils/test_intensity_proof.py``; and
     ``conformance/test_maximum.py`` checks of every registered model that

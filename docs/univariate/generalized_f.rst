@@ -133,6 +133,14 @@ parameter's space: 0 for ``sigma``'s lower side, ``inf`` for ``P``'s
 upper side, and plus or minus ``inf`` for ``Q``, whichever way the
 limit's asymmetry points.
 
+The likelihood of the asymmetric Laplace can have a peak at every
+failure. Every one is looked at for the best, which the warning names
+and the deviances are measured from. The laws of both limits that the
+level allows, the generalised gammas and the asymmetric Laplaces, are
+searched on their own too, about each such peak, and a bound on ``mu``,
+on a function or on a quantile is taken out to them where they go
+further than the members do.
+
 Covariates
 ----------
 

@@ -1410,6 +1410,79 @@ def _verified_beside(
     return None
 
 
+#: How far, as a share of its scale, Newton's step may move a parameter from
+#: a verified answer that is left where it is (:func:`_to_the_top`).
+_ON_THE_TOP = 1e-5
+
+#: The most steps :func:`_to_the_top` takes. From where a search stops it
+#: takes 2 to 10, the last ones each squaring what is left.
+_TOP_STEPS = 25
+
+
+def _to_the_top(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    args: tuple,
+    search: _Search,
+) -> _Search:
+    """``search`` with its verified answer taken by Newton's method to where
+    the gradient is 0, for a family whose likelihood can be nearly level at
+    its maximum (``dist._can_be_level``).
+
+    A search stops where the likelihood is within 1e-7 of the top. On a
+    level stretch that is some way from it, and the curvature is not the
+    top's: a GeneralizedGamma's standard error of ``Q`` was 75 where it is
+    100 at the maximum, 0.5% further along in ``Q`` (#2043). The answer is
+    kept where the steps do not settle, or end lower, or at no maximum; and
+    where the first is below ``_ON_THE_TOP``, so that a fit the data
+    determine does not move. A bootstrap's refits, of which only the
+    estimates are used, are left as they are."""
+    if (
+        not getattr(model.dist, "_can_be_level", False)
+        or not search.verified
+        or search.runaway
+        or search.falling
+        or estimates_only_active()
+    ):
+        return search
+    jac, hess = derivatives
+    x = np.asarray(search.res.x, dtype=float)
+    if not len(x) or not np.all(np.isfinite(x)):
+        return search
+    floor = np.broadcast_to(search_floor(model), x.shape)
+    before = float(search.res.fun)
+    for taken in range(_TOP_STEPS):
+        try:
+            H = np.atleast_2d(np.asarray(hess(x, *args), dtype=float))
+            step = np.linalg.solve(H, np.asarray(jac(x, *args), dtype=float))
+        except (ValueError, np.linalg.LinAlgError):
+            return search
+        size = float(np.max(np.abs(step) / np.maximum(np.abs(x), floor)))
+        # (a step as long as the parameter is on its way to a limit)
+        if not size < 0.5:
+            return search
+        if size <= _ON_THE_TOP:
+            if not taken:
+                return search
+            break
+        x = x - step
+    else:
+        return search
+    # (one more: the last step squares what is left)
+    x = x - step
+    f = float(fun(x, *args))
+    n = float(np.sum(model.data["n"]))
+    if not (
+        f <= before + 1e-12 * max(abs(before), 1.0)
+        and is_local_minimum(fun, jac, hess, x, args, floor, n)
+    ):
+        return search
+    res = OptimizeResult(search.res)
+    res.x, res.fun = x, f
+    return search._replace(res=res)
+
+
 def _unverified_outcome(search: _Search) -> tuple[Any, Any, bool]:
     """``(warning, unverified_reason, use_initial)`` for the answer.
 
@@ -2234,6 +2307,7 @@ def mle(model: "Parametric") -> Any:
             )
         proven = gap is not None
         if not proven and not on_an_end:
+            search = _to_the_top(model, fun, (jac, hess_kept), args, search)
             ceiling = _family_ceiling(model, search)
             if ceiling is not None:
                 res = OptimizeResult(search.res)

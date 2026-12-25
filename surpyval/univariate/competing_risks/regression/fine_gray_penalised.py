@@ -20,12 +20,12 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.competing_risks.labels import label_mask
+from surpyval.univariate.regression._no_maximum import PENALISE_IT
 from surpyval.univariate.regression._penalised import (
     PenalisedObjective,
     penalised_fit,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
-    PENALISE_IT,
     refuse_if_separated,
     unpenalised,
 )
