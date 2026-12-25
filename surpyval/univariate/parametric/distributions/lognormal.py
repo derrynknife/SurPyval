@@ -12,6 +12,7 @@ from surpyval.univariate.parametric.fitters.closed_form import (
     is_uncensored_and_untruncated,
     weighted_mean_and_std,
 )
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -136,13 +137,22 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
             # (``_offset_seed``), where the log transform is defined
             return self._offset_seed(data)
         x, c, n = data.x, data.c, data.n
+        logs = np.log(x)
         try:
-            norm_mod = para.Normal.fit(np.log(x), c=c, n=n, how="MLE")
+            norm_mod = para.Normal.fit(logs, c=c, n=n, how="MLE")
         except NoFiniteMaximumError:
             # One failure time, say: this start has neither the windows nor
-            # the fixed parameter that can still leave the data a maximum
-            logs = SurpyvalData(np.log(x), c, n, group_and_sort=False)
-            return para.Normal._parameter_initialiser(logs)
+            # the fixed parameter that can still leave the data a maximum.
+            # The plot gives a start all the same
+            seen = (2 in c) or (-1 in c)
+            with starting_point():
+                norm_mod = para.Normal.fit(
+                    logs,
+                    c=c,
+                    n=n,
+                    how="MPP",
+                    heuristic="Turnbull" if seen else "Nelson-Aalen",
+                )
         mu, sigma = norm_mod.params
         return np.array([mu, sigma], dtype=float)
 

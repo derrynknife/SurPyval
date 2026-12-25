@@ -779,11 +779,11 @@ class FitInputsMixin:
     ) -> None:
         """Whether ``how`` (and the model options) can fit this data."""
         # Probability plotting is exempt. It is a regression through the
-        # plotting positions, not a likelihood maximisation, so it has no
-        # unbounded direction to fall into and always returns finite
-        # parameters. It is also how several distributions seed
-        # themselves, and that internal call does not carry the caller's
-        # ``fixed``, so checking it would reject well posed fits.
+        # plotting positions, not a likelihood maximisation, and counts the
+        # points it plots itself (``fitters.mpp._refuse_too_few_points``).
+        # It is also how several distributions seed themselves, and that
+        # internal call does not carry the caller's ``fixed``, so checking
+        # it would reject well posed fits.
         #
         # Nor is a count of distinct values the question for a maximum
         # likelihood fit whose data can be read for a maximum: they are,
