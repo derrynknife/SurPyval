@@ -278,7 +278,8 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
     """The same seed gives the same refits: the same bounds, and one
     warning each counting the same refits with no finite maximum (16
     units, a binary covariate: a resample can leave a level without a
-    failure)."""
+    failure). (Fisher scoring stalled 4e-11 below the maximum of a fourth,
+    which was counted with them.)"""
     m = DiscreteTimeRegression.fit(X, Z, C)
     kw = {"method": "bootstrap", "n_boot": 30, "random_state": 4}
     with warnings.catch_warnings(record=True) as caught:
@@ -291,8 +292,8 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
         str(w.message) for w in caught if "did not reach" in str(w.message)
     ]
     assert len(said) == 3 and len(set(said)) == 1
-    assert said[0].startswith("4 of the 30 bootstrap refits did not reach")
-    assert "4 with no finite maximum, kept" in said[0]
+    assert said[0].startswith("3 of the 30 bootstrap refits did not reach")
+    assert "3 with no finite maximum, kept" in said[0]
     assert a[0] <= m.sf(3, Z[0]) <= a[1]
     assert pc[0] < m.beta[0] < pc[1]
     with pytest.raises(ValueError, match="n_boot"):

@@ -572,14 +572,15 @@ class EllipticalCopulaND(Copula):
 
     def _far_log_mass(
         self, u: Any, lo: Any, hi: Any, R: Any, nu: Any, O: Any, C: Any
-    ) -> npt.NDArray:
+    ) -> tuple[npt.NDArray, npt.NDArray]:
         """The log probability that the coordinates ``C`` lie between the
         probabilities ``lo`` and ``hi`` given the coordinates ``O`` at the
         probabilities ``u``, for the t copula where a quantile's square
         overflows: the limits less :meth:`_conditional`'s mean, over its
         scale, from the quantiles' logs. The limits are ratios, so each
         row's quantiles are taken over its largest observed one (or
-        ``sqrt(nu)``, if larger): the scale is then near 1."""
+        ``sqrt(nu)``, if larger): the scale is then near 1. With it, whether
+        it is not known (:func:`_log_mass_of_far`)."""
         from ._scores import _t_scores
 
         most: Any = 0.0
@@ -690,10 +691,8 @@ class EllipticalCopulaND(Copula):
                         onp.isfinite(logs), logs, mass[lost]
                     )
                     lost[lost] = ~onp.isfinite(logs)
-                if known is not None:
-                    known[rows[lost]] = False
                 if far.any():
-                    mass[far] = self._far_log_mass(
+                    mass[far], lost[far] = self._far_log_mass(
                         U[onp.ix_(rows[far], O)],
                         onp.where(c == -1, 0.0, lo_u)[far],
                         onp.where(c == 1, 1.0, hi_u)[far],
@@ -704,7 +703,7 @@ class EllipticalCopulaND(Copula):
                     )
                 out = out + mass
                 if thin.any():
-                    out[thin] = self._thin_intervals_loglik(
+                    out[thin], lost[thin] = self._thin_intervals_loglik(
                         params,
                         [{**d, "has_trunc": False} for d in dims],
                         rows[thin],
@@ -713,6 +712,8 @@ class EllipticalCopulaND(Copula):
                         ends[0][thin],
                         ends[1][thin],
                     )
+                if known is not None:
+                    known[rows[lost]] = False
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
             ll = ll - self._truncation_logmass(R, nu, dims, known)
@@ -727,8 +728,9 @@ class EllipticalCopulaND(Copula):
         narrow: Any,
         lo: Any,
         hi: Any,
-    ) -> npt.NDArray:
-        """The log-likelihood of ``rows`` whose series ``C[k]``, where
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The log-likelihood of each of ``rows``, and whether it is not
+        known. Their series ``C[k]``, where
         ``narrow``, are censored to an interval from ``lo`` to ``hi`` (t
         quantiles) that is next to nothing beside their scale given the
         observed series, as beside a value far in a t's tail. The ends'
@@ -760,7 +762,8 @@ class EllipticalCopulaND(Copula):
                 - onp.log(poch(nu / 2.0, 0.5) ** -1 * onp.sqrt(nu * onp.pi))
                 - (nu + 1.0) / 2.0 * onp.log1p(middle * (middle / nu))
             )
-        return self._rows_loglik(params, taken)
+        known = onp.ones(len(rows), dtype=bool)
+        return self._rows_loglik(params, taken, known), ~known
 
     def _truncation_logmass(
         self, R: Any, nu: float | None, dims: list, known: Any = None
@@ -1151,7 +1154,9 @@ _AWAY = 1e5
 _FAR_AWAY = 1e7
 
 
-def _log_mass_of_far(signs: list, logs: list, corr: Any, df: Any) -> Any:
+def _log_mass_of_far(
+    signs: list, logs: list, corr: Any, df: Any
+) -> tuple[npt.NDArray, npt.NDArray]:
     """The log of the multivariate t's probability of each rectangle whose
     limits are ``signs * exp(logs)`` (the lower ones, then the upper, a
     row per rectangle; an infinite log is no limit), for limits too far
@@ -1161,7 +1166,11 @@ def _log_mass_of_far(signs: list, logs: list, corr: Any, df: Any) -> Any:
     rectangle that leaves the origin out by a factor ``e^m`` too far are
     divided by it, which divides its probability by ``e^(m df)``. A limit
     still past ``_FAR_T`` then has the origin on its near side, and the
-    rectangle is the one without that limit, less the part beyond it."""
+    rectangle is the one without that limit, less the part beyond it.
+
+    With it, whether each is not known: nothing is left of it, or only the
+    rounding of the parts that were taken from each other, and its log
+    stands at a floor."""
     at = onp.arange(len(logs[0]))
     # (each rectangle: its row, what it counts for, and its log factor)
     parts = [(at, onp.ones(at.size), onp.zeros(at.size), *signs, *logs)]
@@ -1209,8 +1218,12 @@ def _log_mass_of_far(signs: list, logs: list, corr: Any, df: Any) -> Any:
         most = onp.full(at.size, -onp.inf)
         onp.maximum.at(most, row, factor)
         total = onp.zeros(at.size)
-        onp.add.at(total, row, count * mass * onp.exp(factor - most[row]))
-    return most + onp.log(onp.clip(total, _LOG_FLOOR, None))
+        part = mass * onp.exp(factor - most[row])
+        onp.add.at(total, row, count * part)
+        size = onp.zeros(at.size)
+        onp.add.at(size, row, part)
+    lost = ~(total > onp.maximum(_LOG_FLOOR, 1e-12 * size))
+    return most + onp.log(onp.clip(total, _LOG_FLOOR, None)), lost
 
 
 def _where_complete(z: Any, f: Any) -> npt.NDArray:

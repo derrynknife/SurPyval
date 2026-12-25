@@ -203,6 +203,34 @@ def warn_ratio_on_the_boundary(
     )
 
 
+def warn_no_search_from_the_boundary(
+    models: Iterable[tuple[str, Any]], what: str, instead: str = ""
+) -> bool:
+    """Whether one of ``models``, each with its name, is an additive hazards
+    fit on the boundary of its support, with a warning that the
+    likelihood-ratio bounds over the parameters of all of them (of every
+    ``what``) are ``nan``. The search for them starts at the estimate and
+    cannot leave that limit: the upper bound on an incidence of 0.18 was the
+    estimate, for 0.31, and with a baseline at 0 it stopped in an error.
+    ``instead`` is what to do first."""
+    models = list(models)
+    why = on_the_boundary(models)
+    if not why:
+        return False
+    wald = all(_has_wald(model) for _, model in models)
+    use = "method='bootstrap'" + " or method='wald'" * wald
+    warnings.warn(
+        "The likelihood-ratio bounds are nan: an additive hazards fit is on "
+        f"the boundary of its support ({why}), and the search over the "
+        f"parameters of every {what} cannot leave it. The bounds it would "
+        "stop at can be far too narrow. "
+        f"{instead + ', or use' if instead else 'Use'} {use}.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+    return True
+
+
 class _Limits:
     """``H`` and ``h`` at the observed points, less the share ``left`` of
     the baseline's, as the constraints of the search, and their derivatives

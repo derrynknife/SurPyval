@@ -50,11 +50,12 @@ from surpyval.utils.warnings import caller_stacklevel
 #:   be higher elsewhere: the sensible, interior estimate, but not the
 #:   highest point of the likelihood, which has none. It is unbounded for an
 #:   additive hazards model whose baseline can concentrate at the last
-#:   failure, for an offset that can close on the first failure, and for a
-#:   mixture with a component that can shrink onto one failure, which the
-#:   printout says; a limit of the family fits better than an ExpoWeibull
-#:   that has stopped below its power law, which the fit warns of
-#:   (:func:`warn_local_maximum`).
+#:   failure, for an offset that can close on the first failure, for a
+#:   mixture with a component that can shrink onto one failure, and for a
+#:   change of rate at an unknown time that can be a burst at one failure
+#:   (some ``ChangePoint`` models), which the printout says; a limit of the
+#:   family fits better than an ExpoWeibull that has stopped below its power
+#:   law, which the fit warns of (:func:`warn_local_maximum`).
 #: - ``"unverified"``: the search did not end at a point that passes the
 #:   checks, and the fit warned so (:func:`warn_unverified`).
 #: - ``"no finite maximum"``: the likelihood has none on these data, and
@@ -106,10 +107,10 @@ def state_of_checks(model: object) -> str:
     """The ``maximum`` of a fitted ``model``, for code that asks what it is
     worth: ``"not proven"`` in place of the ``"local maximum"`` of a fit
     whose likelihood has no upper limit whatever the data (an offset, a
-    mixture; ``model._no_highest_point``). Its answer is the usual
-    estimate, it passed every check, and it warned of nothing, so it is
-    used as any fit that did is. Any other ``"local maximum"`` is one that
-    a better fit is known beside, and stays.
+    mixture, some change points; ``model._no_highest_point``). Its answer
+    is the usual estimate, it passed every check, and it warned of nothing,
+    so it is used as any fit that did is. Any other ``"local maximum"`` is
+    one that a better fit is known beside, and stays.
 
     Examples
     --------

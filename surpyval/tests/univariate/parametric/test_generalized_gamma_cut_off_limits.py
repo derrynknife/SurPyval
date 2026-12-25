@@ -184,7 +184,9 @@ def test_a_verified_fit_is_above_both():
         assert (model.maximum == "local maximum") <= (not above)
         assert len(said) == int(model.maximum not in PASSED_CHECKS)
         seen[model.maximum] = seen.get(model.maximum, 0) + 1
-    assert seen["not proven"] > 20
+    # (failures alone are proven to be at the maximum: "verified")
+    assert seen.get("not proven", 0) + seen.get("verified", 0) > 20
+    assert seen.get("verified", 0) > 0
     assert seen.get("local maximum", 0) + seen["refused"] > 5
 
 

@@ -1083,16 +1083,14 @@ def _generalized_gamma_refusal(
 def _best_simpler_family(surv_data: SurpyvalData) -> tuple[str, float] | None:
     """The best of the Weibull, LogNormal and Gamma by log-likelihood, with
     it; ``None`` where none of them can be fitted."""
-    import warnings
-
     from surpyval.univariate.parametric import Gamma, LogNormal, Weibull
     from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.warnings import ignoring_warnings
 
     found = []
     for family in (Weibull, LogNormal, Gamma):
         try:
-            with warnings.catch_warnings(), quiet_maximum_warnings():
-                warnings.simplefilter("ignore")
+            with ignoring_warnings(), quiet_maximum_warnings():
                 model = family._fit_from_surpyval_data(surv_data, how="MLE")
             ll = -float(model.neg_ll())
         except Exception:  # (a refusal or failure of its own: not named)

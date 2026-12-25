@@ -757,12 +757,15 @@ class _ParametricMultiStateBase(SerialisableMixin):
         ``method="lr"``, ``"bootstrap"`` or ``"bca"`` (:mod:`._bounds`)."""
         from surpyval.multistate import _bounds
 
+        x_arr = np.ravel(np.asarray(x, dtype=float))
         if method == "lr":
+            if _bounds.stuck_on_the_boundary(self):
+                width = (2,) if bound == "two-sided" else ()
+                return np.full((x_arr.size, *width), np.nan)
             # (a model without its likelihood refuses before any time)
             region = _bounds.likelihood_region(self)
         else:
             _bounds.check_rows(self, method)
-        x_arr = np.ravel(np.asarray(x, dtype=float))
         start = self._start(s)
         args = () if Z is None else (Z,)
         name = "occupancy" if what == "P" else "length_of_stay"
