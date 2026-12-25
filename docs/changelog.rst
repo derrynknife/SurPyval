@@ -1520,6 +1520,16 @@ v0.36 (unreleased)
   wrongly, and 2 do now; so did 43 of 361 refits as a competing-risks bootstrap makes them,
   and none does. A proportional odds fit that does reach a peak stays there, and warns of a
   higher one that the other start finds ("A local maximum", with its ``init=``).
+- **A truncated fit of start-stop rows is judged as the untruncated data it is.** Where each
+  row that enters late (``tl``) does so at the age at which another was still running, a
+  maximum likelihood fit is proven ``"verified"``, or refused, as the same units in one row
+  each, and takes about half the time. The model keeps the rows as given.
+- **A** ``BirnbaumSaunders``, ``InverseGaussian``, ``Gamma`` **or** ``Beta`` **on truncated
+  data with one failure is fitted where it has a best fit.** It was refused as "too few to
+  pin that many parameters down". It is now refused only where the data prove that there is
+  no best fit.
+- A ``Gumbel`` on inspected units with one failure time could fail in a large unit of time.
+  It is now fitted the same in any unit.
 
 v0.35 (24 December 2026)
 ------------------------
