@@ -89,24 +89,24 @@ Cells, one per case, bound function and target, and kind:
      - 148
    * - offered (coverage study recorded)
      - 481
-     - 245
+     - 246
      - 13
      - 109
      - 27
      - 91
      - 2
      - 7
-     - 975
+     - 976
    * - offered (no reference recorded)
      - 1113
-     - 1131
+     - 1130
      - 18
      - 1700
      - 1506
      - 54
      - 16
      - 115
-     - 5653
+     - 5652
    * - offered (reference recorded)
      - 23
      - 20
@@ -1985,7 +1985,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialAH, WeibullAH
+     - ExponentialAH, ExponentialPH, WeibullAH
    * - ParametricRegressionModel
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -1995,7 +1995,7 @@ Regression
      - ◌
      - ●
      - ·
-     - ExponentialPH, GammaAFT, GammaPH, LogNormalAFT, LogNormalPO (+4 more)
+     - GammaAFT, GammaPH, LogNormalAFT, LogNormalPO, WeibullAL[InverseExponential] (+3 more)
    * - ParametricRegressionModel
      - cb (sf, ff, Hf, hf, df)
      - ●
@@ -5027,7 +5027,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - ParametricPanelMultiState: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1).
 - ParametricPanelMultiStateRegression: cb(on='occupancy') ``bca`` (1); cb(on='occupancy') ``bootstrap`` (1); cb(on='occupancy') ``lr`` (1); cb(on='occupancy') ``wald`` (1); length_of_stay_cb ``bca`` (1); length_of_stay_cb ``bootstrap`` (1); length_of_stay_cb ``lr`` (1); length_of_stay_cb ``wald`` (1).
 - ParametricRecurrenceModel: cif_cb ``bca`` (11); cif_cb ``bootstrap`` (11); cif_cb ``exact`` (1); cif_cb ``lr`` (11); cif_cb ``parametric_bootstrap`` (11); cif_cb ``wald`` (7); expected_events_cb ``bca`` (11); expected_events_cb ``bootstrap`` (11); expected_events_cb ``lr`` (10); expected_events_cb ``parametric_bootstrap`` (11); expected_events_cb ``wald`` (11); iif_cb ``bca`` (11); iif_cb ``bootstrap`` (11); iif_cb ``exact`` (2); iif_cb ``lr`` (11); iif_cb ``parametric_bootstrap`` (11); iif_cb ``wald`` (7); mtbf_cb ``bca`` (11); mtbf_cb ``bootstrap`` (11); mtbf_cb ``exact`` (1); mtbf_cb ``lr`` (11); mtbf_cb ``parametric_bootstrap`` (11); mtbf_cb ``wald`` (11); next_failure_sf_cb ``bca`` (11); next_failure_sf_cb ``bootstrap`` (11); next_failure_sf_cb ``lr`` (10); next_failure_sf_cb ``parametric_bootstrap`` (11); next_failure_sf_cb ``wald`` (10); param_cb ``bca`` (11); param_cb ``bootstrap`` (10); param_cb ``lr`` (11); param_cb ``parametric_bootstrap`` (11); param_cb ``wald`` (6); release_time_cb ``bca`` (7); release_time_cb ``bootstrap`` (7); release_time_cb ``lr`` (7); release_time_cb ``parametric_bootstrap`` (7); release_time_cb ``wald`` (6); remaining_faults_cb ``bca`` (7); remaining_faults_cb ``bootstrap`` (7); remaining_faults_cb ``lr`` (7); remaining_faults_cb ``parametric_bootstrap`` (7); remaining_faults_cb ``wald`` (6); time_to_intensity_cb ``bca`` (10); time_to_intensity_cb ``bootstrap`` (10); time_to_intensity_cb ``lr`` (10); time_to_intensity_cb ``parametric_bootstrap`` (10); time_to_intensity_cb ``wald`` (9); time_to_reliability_cb ``bca`` (10); time_to_reliability_cb ``bootstrap`` (10); time_to_reliability_cb ``lr`` (10); time_to_reliability_cb ``parametric_bootstrap`` (10); time_to_reliability_cb ``wald`` (9).
-- ParametricRegressionModel: cb(on='Hf') ``bca`` (42); cb(on='Hf') ``bootstrap`` (42); cb(on='Hf') ``lr`` (37); cb(on='Hf') ``wald`` (42); cb(on='df') ``bca`` (42); cb(on='df') ``bootstrap`` (42); cb(on='df') ``lr`` (37); cb(on='df') ``wald`` (30); cb(on='ff') ``bca`` (42); cb(on='ff') ``bootstrap`` (42); cb(on='ff') ``lr`` (37); cb(on='ff') ``wald`` (42); cb(on='hf') ``bca`` (42); cb(on='hf') ``bootstrap`` (42); cb(on='hf') ``lr`` (36); cb(on='hf') ``wald`` (30); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (41); cb(on='sf') ``lr`` (34); cb(on='sf') ``wald`` (30); cs_cb ``bca`` (42); cs_cb ``bootstrap`` (42); cs_cb ``lr`` (37); cs_cb ``wald`` (30); mean_cb ``bca`` (42); mean_cb ``bootstrap`` (42); mean_cb ``lr`` (35); mean_cb ``wald`` (30); param_cb ``bca`` (42); param_cb ``bootstrap`` (42); param_cb ``lr`` (35); param_cb ``wald`` (30); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (42); quantile_cb ``lr`` (36); quantile_cb ``wald`` (30); rmst ``default`` (42); rmst_cb ``bca`` (42); rmst_cb ``bootstrap`` (42); rmst_cb ``lr`` (36); rmst_cb ``wald`` (30).
+- ParametricRegressionModel: cb(on='Hf') ``bca`` (42); cb(on='Hf') ``bootstrap`` (42); cb(on='Hf') ``lr`` (37); cb(on='Hf') ``wald`` (42); cb(on='df') ``bca`` (42); cb(on='df') ``bootstrap`` (42); cb(on='df') ``lr`` (36); cb(on='df') ``wald`` (30); cb(on='ff') ``bca`` (42); cb(on='ff') ``bootstrap`` (42); cb(on='ff') ``lr`` (37); cb(on='ff') ``wald`` (42); cb(on='hf') ``bca`` (42); cb(on='hf') ``bootstrap`` (42); cb(on='hf') ``lr`` (36); cb(on='hf') ``wald`` (30); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (41); cb(on='sf') ``lr`` (34); cb(on='sf') ``wald`` (30); cs_cb ``bca`` (42); cs_cb ``bootstrap`` (42); cs_cb ``lr`` (37); cs_cb ``wald`` (30); mean_cb ``bca`` (42); mean_cb ``bootstrap`` (42); mean_cb ``lr`` (35); mean_cb ``wald`` (30); param_cb ``bca`` (42); param_cb ``bootstrap`` (42); param_cb ``lr`` (35); param_cb ``wald`` (30); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (42); quantile_cb ``lr`` (36); quantile_cb ``wald`` (30); rmst ``default`` (42); rmst_cb ``bca`` (42); rmst_cb ``bootstrap`` (42); rmst_cb ``lr`` (36); rmst_cb ``wald`` (30).
 - ProportionalIntensityModel: cif_cb ``bca`` (2); cif_cb ``bootstrap`` (2); cif_cb ``lr`` (1); cif_cb ``parametric_bootstrap`` (2); cif_cb ``wald`` (2); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (2); iif_cb ``lr`` (1); iif_cb ``parametric_bootstrap`` (2); iif_cb ``wald`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``parametric_bootstrap`` (2); param_cb ``wald`` (2).
 - ProportionalOddsModel: param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1).
 - QuantileRegressionModel: cb(on='Hf') ``bootstrap`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='sf') ``bootstrap`` (2); param_cb ``bootstrap`` (2); quantile_cb ``bootstrap`` (2).

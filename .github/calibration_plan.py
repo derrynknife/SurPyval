@@ -149,6 +149,9 @@ class Group:
     pool: str = ""
     #: Further pytest options (``-m calibration``, ``-k ...``).
     options: str = ""
+    #: True: tests that read the same cached fits run on one worker (the
+    #: root conftest's ``_shared_unit``).
+    shares_fits: bool = False
     #: The code of tests outside ``surpyval/tests/calibration``, which
     #: declare no ``MODULES`` of their own.
     modules: tuple[str, ...] = ()
@@ -473,7 +476,7 @@ _NAMED: tuple[Group, ...] = (
     Group(
         "bayes-sbc",
         (_c("test_sbc_bayes.py"),),
-        options="--dist loadgroup",
+        shares_fits=True,
     ),
     # 11 minutes.
     Group(
@@ -755,7 +758,7 @@ _NAMED: tuple[Group, ...] = (
         ),
         workers="2",
         # (the tests of one scenario share its fits)
-        options="--dist loadgroup",
+        shares_fits=True,
         job_timeout=50,
     ),
     # The default bounds people read most, every replicate on every core
@@ -1127,7 +1130,7 @@ REST = Group(
     ),
     job_timeout=50,
     # (the Laplace families' tests of one scenario share its fits)
-    options="--dist loadgroup",
+    shares_fits=True,
 )
 
 GROUPS: tuple[Group, ...] = (*_NAMED, REST)
@@ -1240,6 +1243,8 @@ def job(group: Group, tests: tuple[str, ...]) -> dict[str, str | int]:
         args += [f"--deselect {_quote(d)}" for d in _deselected(group, test)]
     if group.options:
         args.append(group.options)
+    if group.shares_fits:
+        args.append("--dist loadgroup")
     return {
         "group": group.name,
         "workers": group.workers,

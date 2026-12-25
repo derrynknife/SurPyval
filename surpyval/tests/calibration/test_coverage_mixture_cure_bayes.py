@@ -51,7 +51,9 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/normal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+    "surpyval/univariate/regression/_fit_skeleton.py",
     "surpyval/univariate/regression/distributional/",
+    "surpyval/univariate/regression/regression_data.py",
 )
 #: The bounds this study covers (_covers.py).
 COVERS = (

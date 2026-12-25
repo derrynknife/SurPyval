@@ -873,7 +873,7 @@ Calibration studies: weekly in full, a smoke run in the release
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
-20 runner-hours, run weekly on ``main``
+25 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
 ``.github/calibration_plan.py`` (``studies``: ``all`` but the

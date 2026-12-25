@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,368 of the 5,490 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,367 of the 5,489 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -26,9 +26,9 @@ Totals
      - 1062
    * - Likelihood ratio
      - 1440
-     - 252
+     - 253
      - 22
-     - 1166
+     - 1165
    * - Exact
      - 58
      - 24
@@ -61,9 +61,9 @@ Totals
      - 4
    * - **All**
      - 6600
-     - 1003
+     - 1004
      - 107
-     - 5490
+     - 5489
 
 .. list-table::
    :header-rows: 1
@@ -80,9 +80,9 @@ Totals
      - 1500
    * - regression
      - 2646
-     - 118
+     - 119
      - 36
-     - 2492
+     - 2491
    * - non-parametric
      - 113
      - 18
@@ -125,9 +125,9 @@ Totals
      - 139
    * - **All**
      - 6600
-     - 1003
+     - 1004
      - 107
-     - 5490
+     - 5489
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -367,13 +367,7 @@ Regression
      - 0 of 42
      - 0 of 42
    * -
-     - ``cb``: df
-     - 12 of 42
-     - 0 of 37
-     - 0 of 42
-     - 0 of 42
-   * -
-     - ``cb``: hf
+     - ``cb``: df, hf
      - 12 of 42
      - 1 of 37
      - 0 of 42
@@ -1526,22 +1520,6 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_cox_npmle``
    - CoxPH[interval, causes]: ``param_cb`` (wald); with delayed entry
 
-``test_coverage_credible_functions``
-   - Weibull[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``mean_cri`` (credible)
-   - Exponential[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``mean_cri`` (credible)
-   - WeibullPH[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
-   - WeibullPO[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
-   - ExponentialAH[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
-   - WeibullDistributional[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
-   - WeibullZeroInflated[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
-   - WeibullPromotionTimeCure[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
-   - WeibullFrailty[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
-   - WeibullMixtureCure[bayes]: ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
-   - CrowAMSAA[bayes]: ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
-   - HPP[bayes]: ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
-   - ProportionalIntensityHPP[bayes]: ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
-   - ParametricCompetingRisks[bayes]: ``cri:sf``, ``cri:ff``, ``param_cri`` (credible)
-
 ``test_coverage_dabrowska``
    - Dabrowska: ``cb:sf`` (wald)
    - Dabrowska: ``cb:sf`` (bootstrap)
@@ -1676,10 +1654,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - Weibull[bayes]: ``param_cri``, ``quantile_cri:qf`` (credible); the Laplace engine
 
 ``test_coverage_laplace_families``
-   - WeibullDistributional[bayes]: ``cri:sf``, ``param_cri`` (credible)
-   - WeibullZeroInflated[bayes]: ``cri:sf``, ``param_cri``, ``doa_cri`` (credible)
-   - WeibullPromotionTimeCure[bayes]: ``cri:sf``, ``param_cri``, ``cure_cri`` (credible)
-   - WeibullFrailty[bayes]: ``cri:sf``, ``param_cri`` (credible)
+   - WeibullDistributional[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
+   - WeibullZeroInflated[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf``, ``doa_cri`` (credible)
+   - WeibullPromotionTimeCure[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf``, ``cure_cri`` (credible)
+   - WeibullFrailty[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
    - RoystonParmar[bayes]: ``cri:sf`` (credible)
    - RoystonParmarPH[bayes]: ``cri:sf`` (credible)
 
@@ -1691,15 +1669,15 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - CrowAMSAA[frailty=inverse_gaussian]: ``param_cb`` (wald)
 
 ``test_coverage_laplace_regression``
-   - ExponentialAH[bayes]: ``cri:sf``, ``param_cri`` (credible)
-   - WeibullPH[bayes]: ``param_cri`` (credible)
-   - WeibullPO[bayes]: ``param_cri`` (credible)
+   - WeibullPH[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
+   - WeibullPO[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
+   - ExponentialAH[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
 
 ``test_coverage_mixture_cure``
    - WeibullMixtureCure: ``cb:sf``, ``param_cb`` (wald)
 
 ``test_coverage_mixture_cure_bayes``
-   - WeibullMixtureCure[bayes]: ``param_cri`` (credible)
+   - WeibullMixtureCure[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
 
 ``test_coverage_multistate_cox``
    - MultiStateProportionalHazards[shared]: ``cb:occupancy`` (wald)
@@ -1910,6 +1888,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - ExponentialAH: ``param_cb``, ``cb:sf``, ``cb:hf``, ``cb:df``, ``quantile_cb:qf``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` (wald)
    - WeibullAL[Power]: ``param_cb``, ``cb:sf``, ``cb:hf``, ``cb:df``, ``quantile_cb:qf``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` (wald)
    - WeibullAL[InverseExponential]: ``param_cb``, ``cb:sf``, ``cb:hf``, ``cb:df``, ``quantile_cb:qf``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` (wald)
+   - ExponentialPH: ``cb:df`` (lr); at one over the rate, where the density does not depend on it
 
 ``test_coverage_relative_survival``
    - RelativeSurvival: ``cb:sf`` (wald)
@@ -1943,19 +1922,19 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - CoxPH[bayes]: ``param_cri`` (credible); tied times, each tie method
 
 ``test_sbc_bayes``
-   - Weibull[bayes]: ``param_cri``, ``quantile_cri:qf`` (credible)
-   - Exponential[bayes]: ``param_cri``, ``quantile_cri:qf`` (credible)
+   - Weibull[bayes]: ``param_cri``, ``quantile_cri:qf``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``mean_cri`` (credible)
+   - Exponential[bayes]: ``param_cri``, ``quantile_cri:qf``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``mean_cri`` (credible)
 
 ``test_sbc_competing_risks_bayes``
-   - ParametricCompetingRisks[bayes]: ``cri:cif``, ``quantile_cri:qf`` (credible)
+   - ParametricCompetingRisks[bayes]: ``cri:cif``, ``quantile_cri:qf``, ``cri:sf``, ``cri:ff``, ``param_cri`` (credible)
 
 ``test_sbc_cox_bayes``
    - CoxPH[bayes]: ``param_cri``, ``cri:sf`` (credible); with a proper prior on the baseline
 
 ``test_sbc_recurrent_bayes``
-   - CrowAMSAA[bayes]: ``param_cri`` (credible)
-   - HPP[bayes]: ``param_cri`` (credible)
-   - ProportionalIntensityHPP[bayes]: ``param_cri`` (credible)
+   - CrowAMSAA[bayes]: ``param_cri``, ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
+   - HPP[bayes]: ``param_cri``, ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
+   - ProportionalIntensityHPP[bayes]: ``param_cri``, ``cri:cif``, ``cri:iif``, ``cri:mtbf``, ``mtbf_cri`` (credible)
 
 ``test_sbc_renewal_bayes``
    - GeneralizedRenewal[bayes]: ``param_cri`` (credible)

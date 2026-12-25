@@ -672,7 +672,7 @@
    "cb:ff": "lr bootstrap bca",
    "cb:Hf": "lr bootstrap bca",
    "cb:hf": "lr bootstrap bca",
-   "cb:df": "lr bootstrap bca",
+   "cb:df": "bootstrap bca",
    "param_cb": "lr bootstrap bca",
    "quantile_cb:qf": "lr bootstrap bca",
    "rmst_cb": "lr bootstrap bca",
