@@ -67,6 +67,9 @@ _MOST = 1.0
 #: A unit has run away when its next gap is this share, times the smallest
 #: term kept, of its age.
 _AWAY = 0.1
+#: How much shorter than the last each gap of a G1 process has to be for the
+#: gaps still to come to be added up.
+_LEAST_SHRINK = 1e-4
 #: In place of a gap of 0.
 _NO_GAP = 1e-200
 #: Counts at more times than this are read off a smooth curve through fewer.
@@ -601,7 +604,25 @@ class MemoryCount:
             first = parts[0][0]
             middle = int(np.argmin(np.abs(first - p @ first)))
             return np.array([middle]), np.array([w.sum()])
-        powers = _powers(moves, least, _MOST_MOMENTS[self.falls])
+        most = _MOST_MOMENTS[self.falls]
+        try:
+            powers = _powers(moves, least, most)
+        except NotResolved:
+            if not self.away:
+                raise
+            # Units that can run away are far apart in what is to come: these
+            # too far for the moments of one group.
+            if len(w) <= most:
+                return np.arange(len(w)), w
+            order = np.argsort(columns[0], kind="stable")
+            kept = []
+            for half in np.array_split(order, 2):
+                if w[half].sum() > 0:
+                    some = [(y[half], scale) for y, scale in parts]
+                    chosen, more = self._least(some, w[half], least)
+                    kept.append((half[chosen], more))
+            chosen, w = (np.concatenate(z) for z in zip(*kept))
+            return chosen, w
         if len(w) <= len(powers):
             return np.arange(len(w)), w
         F = np.ones((len(powers), len(w)))
@@ -1126,6 +1147,8 @@ class StretchCount(MemoryCount):
         found = self._ended.get(least)
         if found is None:
             b = np.sqrt(self.ratio)
+            if self.ratio > 1.0 - _LEAST_SHRINK:
+                raise NotResolved  # (it takes too many gaps to add up)
             k = np.arange(int(np.log(1e-17) / np.log(self.ratio)) + 2)
             spent = -np.log(least * (1.0 - b)) - k * np.log(b)
             found = float(self.ratio**k @ self._by(spent))

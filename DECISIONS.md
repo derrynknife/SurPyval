@@ -347,6 +347,9 @@ Design decisions made while working on the open issues, with the reason for each
 | `forecast` calculates its limits in these cases too. `expected` and `variance` are `inf`, `infinite` is the chance of infinitely many and `finite_expected` the expected number without them. | maintainer | The limits are those of the count and need no mean. | done |
 | Infinitely many failures before a period count as infinitely many in it. | principle | The model has no process after the failures have piled up. `forecast` with `uncertainty="fit"` takes the same rule. | done |
 | `Forecast.infinite` and `NewUnitCount.finite_mean` are new names. | proposed | An infinite expected number is no help in ranking units or in planning, and the finite one is what a reader looks for next. | done |
+| `model.asymptote(p)` is the time by which a new unit's failures have piled up with probability `p`, and `model.infinite_from` the time from which the expected number over all units is infinite. | maintainer (the asymptote and a function of the parameters on every model); proposed (the names) | The first is what a plot of one unit climbs to, `mu / -q` on average for G1. The second is 0 for a life that can be arbitrarily short, which says little by itself. | done |
+| `finite_mean` and `finite_expected` are `nan` where a finite number of failures is less likely than 0.001. | proposed | It is the mean of what is left between two numbers near 1, and was noise there: 15 where simulation gave 8. | done |
+| In a simulated forecast, a future in which a unit's failures pile up counts as infinitely many. | proposed | They were cut short, so `infinite` was 0 and the upper limit depended on the cut-off. | done |
 
 ### The chance of each count with full memory (25 Dec 2026)
 

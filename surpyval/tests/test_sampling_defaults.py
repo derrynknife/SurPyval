@@ -17,6 +17,8 @@ from surpyval.recurrent import (
     GeneralizedRenewal,
     change_point_test,
 )
+from surpyval.recurrent.renewal import _ahead_counts
+from surpyval.recurrent.renewal._settling import NotResolved
 from surpyval.recurrent.simulation import SIMULATED_HISTORIES
 
 ROOT = Path(surpyval.__file__).parent
@@ -126,9 +128,22 @@ def fleet():
     return GeneralizedRenewal.fit(**FLEET)
 
 
-def test_a_repair_forecast_simulates_ten_thousand_futures():
+@pytest.fixture
+def unsettled(monkeypatch):
+    """The calculation of a repair forecast finds no answer, so its counts
+    are simulated."""
+
+    def no_answer(*args):
+        raise NotResolved
+
+    monkeypatch.setattr(_ahead_counts, "expected_ahead", no_answer)
+    monkeypatch.setattr(_ahead_counts, "chances_ahead", no_answer)
+
+
+@pytest.mark.filterwarnings("ignore:The calculation of the")
+def test_a_repair_forecast_simulates_ten_thousand_futures(unsettled):
     """Where its counts cannot be calculated."""
-    model = GeneralizedOneRenewal.from_params([10.0, 1.8], -0.1)
+    model = GeneralizedOneRenewal.from_params([10.0, 1.8], 0.1)
     ask = {"age": [0.0, 4.0], "horizon": [2.0, 5.0], "random_state": 1}
     left_out = forecast(model, **ask)
     given = forecast(model, **ask, items=10_000)
@@ -152,11 +167,13 @@ def test_a_fleet_simulated_a_few_units_at_a_time(fleet, monkeypatch):
     assert parts.simulations == whole.simulations == 20_000
 
 
-def test_each_units_average_is_its_own_whatever_the_groups(monkeypatch):
+@pytest.mark.filterwarnings("ignore:The calculation of the")
+def test_each_units_average_is_its_own_whatever_the_groups(
+    unsettled, monkeypatch
+):
     """The averages, reported where the expected numbers are simulated:
     a unit's is the same alone in its group as beside others."""
-    # (a life a tenth shorter after each repair: an infinite expected count)
-    model = GeneralizedOneRenewal.from_params([10.0, 1.8], -0.1)
+    model = GeneralizedOneRenewal.from_params([10.0, 1.8], 0.1)
     ask = {"age": [0.0, 4.0, 8.0], "horizon": [5.0], "items": 20_000}
     whole = forecast(model, **ask, random_state=1)
     monkeypatch.setattr(forecasting, "_HISTORIES_AT_ONCE", 20_000)

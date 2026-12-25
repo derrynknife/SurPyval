@@ -784,6 +784,13 @@ to be infinite:
   failures pile up towards that time: :math:`b / q` for Kijima I, and
   :math:`b / (1 - \rho)^m` for ARA. This happens at any :math:`q > 0`.
 
+``model.infinite_from`` gives the time from which :math:`M(x)` is infinite, for
+these and for G1, and ``model.asymptote(p)`` the time by which a unit has run away
+with probability :math:`p`. For G1 that is a quantile of :math:`S_\infty`, with
+the mean :math:`E[X] / (-q)` and the variance
+:math:`\mathrm{Var}[X] / (1 - (1 + q)^2)`; under Kijima II it is found from the
+probability of infinitely many failures.
+
 The probability of each number of failures is finite in both, and is calculated
 in the same way. Under Kijima II with :math:`q > 1` some units run away and some
 do not. One that is by now far older than its gaps are long hardly ages over the

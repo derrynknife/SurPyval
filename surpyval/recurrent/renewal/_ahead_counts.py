@@ -32,6 +32,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
+from scipy.special import ndtri
 from scipy.stats import poisson
 
 from surpyval.recurrent.renewal import (
@@ -57,6 +59,12 @@ TOL = 1e-5
 CHANCE_TOL = 3e-4
 #: The levels of ``_memory_counts`` tried for them.
 _CHANCE_LEVELS = (2, 3, 4, 5, 6)
+#: The chance of a finite number of failures below which their mean is not
+#: given, where the rest have infinitely many: it is what is left between two
+#: numbers near 1, each known to about 1e-5.
+LEAST_FINITE = 1e-3
+#: The level at which the time of a runaway is found.
+_ASYMPTOTE_LEVEL = 3
 
 
 def refusal(model: Any) -> str:
@@ -73,7 +81,8 @@ def is_infinite(
     model: Any, states: "UnitStates", span: np.ndarray
 ) -> np.ndarray:
     """``(units, times)``: where the expected number of failures over
-    ``(now, now + span]`` is infinite."""
+    ``(now, now + span]`` is infinite. Raises :class:`NoDirectCount` where
+    :func:`refusal` gives a reason: it is not known."""
     ahead = span > 0
     if model._family() == "GeneralizedOneRenewal":
         life = _g1_counts.Lifetime(model.model)
@@ -91,6 +100,21 @@ def is_infinite(
         # (from when a first failure is possible, at the unit's age)
         return np.asarray(ahead & (states.age[:, None] + span >= start))
     return np.asarray(ahead & (states.now[:, None] + span >= start))
+
+
+def is_certain(
+    model: Any, states: "UnitStates", span: np.ndarray
+) -> np.ndarray:
+    """``(units, times)``: where infinitely many failures over
+    ``(now, now + span]`` are certain, for the models where that is a set
+    time (a bounded lifetime that the repairs use up). Raises as
+    :func:`is_infinite` does."""
+    if model._family() == "GeneralizedOneRenewal":
+        return np.zeros(span.shape, dtype=bool)
+    sure = _repair_counts.certain_from(model)
+    if np.isinf(sure):
+        return np.zeros(span.shape, dtype=bool)
+    return np.asarray((span > 0) & (states.now[:, None] + span >= sure))
 
 
 def expected_ahead(
@@ -235,7 +259,11 @@ def _unit_chances(
         _check(change, tol)
         # (chances that differ by next to nothing can come out below 0)
         found = [np.maximum(f, 0.0) for f in found]
-        found = [f * ((1.0 - a) / f.sum()) for f, a in zip(found, away)]
+        # (none of them has any where infinitely many are certain)
+        found = [
+            f * ((1.0 - a) / f.sum()) if a < 1.0 and f.any() else endless
+            for f, a in zip(found, away)
+        ]
         total, each = found[: ends.size], found[ends.size :]
     total = total + [endless] * beyond.size
     each = each + [endless] * beyond.size
@@ -248,11 +276,14 @@ def _unit_chances(
     )
 
 
-def finite_mean(model: Any, times: np.ndarray, level: int = 2) -> np.ndarray:
-    """The expected number of failures of a new unit by each of the
-    increasing ``times``, given that it is finite (``nan`` where it is sure
-    not to be), at one ``level`` of ``_memory_counts``."""
-    out = np.full(times.shape, np.nan)
+def finite_part(
+    model: Any, times: np.ndarray, level: int = 2
+) -> tuple[np.ndarray, np.ndarray]:
+    """The chance that a new unit has had infinitely many failures by each of
+    the increasing ``times``, and the expected number if it has not (``nan``
+    where a finite number is less likely than ``LEAST_FINITE``), at one
+    ``level`` of ``_memory_counts``."""
+    out, endless = np.full(times.shape, np.nan), np.ones(times.shape)
     if model._family() == "GeneralizedOneRenewal":
         life = _g1_counts.Lifetime(model.model)
         if life.discrete:
@@ -260,8 +291,11 @@ def finite_mean(model: Any, times: np.ndarray, level: int = 2) -> np.ndarray:
             rows = [_g1_counts.at_least(life, ratio, float(t)) for t in times]
             away = np.array([row[-1] for row in rows])
             some = np.array([(row[1:] - row[-1]).sum() for row in rows])
-            return np.where(
-                away < 1.0, some / np.maximum(1.0 - away, 1e-300), out
+            finite = 1.0 - away
+            return away, np.where(
+                finite > LEAST_FINITE,
+                some / np.maximum(finite, LEAST_FINITE),
+                out,
             )
         at = np.ones(times.shape, dtype=bool)
     else:
@@ -271,10 +305,70 @@ def finite_mean(model: Any, times: np.ndarray, level: int = 2) -> np.ndarray:
         found = solver.march(times[at], level, by_number=True)
         some = (found - solver.lost[:, None]).sum(axis=1)
         finite = 1.0 - solver.lost
+        endless[at] = np.clip(solver.lost, 0.0, 1.0)
         out[at] = np.where(
-            finite > 1e-9, some / np.maximum(finite, 1e-9), out[at]
+            finite > LEAST_FINITE,
+            some / np.maximum(finite, LEAST_FINITE),
+            out[at],
         )
-    return out
+    return endless, out
+
+
+def asymptote(model: Any, p: np.ndarray) -> np.ndarray:
+    """The times by which a new unit has had infinitely many failures with
+    each of the probabilities ``p``: ``inf`` where it never has.
+
+    Raises as :func:`expected_ahead` does."""
+    if model._family() == "GeneralizedOneRenewal":
+        life = _g1_counts.Lifetime(model.model)
+        ratio = 1.0 + float(model.restoration)
+        if np.isinf(life.infinite_after(ratio)):
+            return np.full(p.shape, np.inf)
+        pile = _g1_counts.PileUp(life, ratio)
+        if pile.available:
+            return np.array([pile.qf(float(q)) for q in p])
+        # The sum of a thousand or more gaps that matter: normal, but for some
+        # thousandths of its spread, which is itself a small part of it.
+        mean, var = float(model.model.mean()), float(model.model.var())
+        if not np.isfinite(mean + var):
+            raise NotResolved
+        return np.asarray(
+            mean / (1.0 - ratio) + np.sqrt(var / (1.0 - ratio**2)) * ndtri(p)
+        )
+    reason = _repair_counts.refusal(model)
+    if reason:
+        raise NoDirectCount(reason)
+    start = _repair_counts.infinite_from(model)
+    end = _repair_counts.certain_from(model)
+    if not end > start:
+        return np.full(p.shape, start)  # (every unit at the same time)
+
+    def by(times: np.ndarray, level: int) -> np.ndarray:
+        solver = _points(model, float(times[-1]), None)
+        solver.march(times, level, by_number=True)
+        return np.maximum.accumulate(solver.lost)
+
+    def read(times: np.ndarray, chance: np.ndarray) -> np.ndarray:
+        # (the spread of a sum of many gaps: near a straight line so drawn)
+        some = (chance > 1e-9) & (chance < 1.0 - 1e-9)
+        times, chance = times[some], chance[some]
+        rising = np.r_[True, np.diff(chance) > 0][: chance.size]
+        if rising.sum() < 2:
+            raise NotResolved
+        z, x = ndtri(chance[rising]), times[rising]
+        at = np.clip(ndtri(p), z[0], z[-1])
+        return np.asarray(PchipInterpolator(z, x)(at))
+
+    # Roughly where, then closer at a few times around each.
+    sure = end * (1.0 - 1e-9)
+    last = min(2.0 * float(model.model.qf(0.5)), sure)
+    while last < sure and by(np.array([last]), 0)[0] <= p.max():
+        last = min(1.5 * last, sure)
+    grid = last * np.linspace(0.0, 1.0, 25)[1:]
+    rough = read(grid, by(grid, 0))
+    near = rough[:, None] + 0.5 * grid[0] * np.arange(-2, 3)
+    times = np.unique(np.clip(near, 1e-3 * grid[0], last))
+    return read(times, by(times, _ASYMPTOTE_LEVEL))
 
 
 def _new_unit(model: Any) -> "_g1_counts.Numbers | None":
@@ -448,7 +542,8 @@ def _stretched(
         # middle in the form that keeps its precision there)
         below = chance / (1.0 + np.exp(-2.0 * inner))
         above = np.exp(-total) + chance / (1.0 + np.exp(2.0 * inner))
-        spent = np.where(inner < 0, -np.log1p(-below), -np.log(above))
+        low = np.where(inner < 0, below, 0.0)
+        spent = np.where(inner < 0, -np.log1p(-low), -np.log(above))
         lo, hi = np.zeros(spent.shape), np.broadcast_to(ahead, spent.shape)
         for _ in range(60):
             middle = 0.5 * (lo + hi)
