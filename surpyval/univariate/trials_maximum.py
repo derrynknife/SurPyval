@@ -26,9 +26,14 @@ twice, from a slope of at most :math:`\lambda`,
 anywhere within :data:`REACH` standard errors, and the bound is used there
 alone. It is below 0 at that distance, in every direction. A concave
 function that has fallen goes on falling: there is a maximum, it is inside,
-and it is no higher than the bound's own highest point. (The bound is that
-of ``utils.maximum_proof.log_sum_exp_shortfall``, for other likelihoods than
-a sum of logs of sums of exponentials.) It takes one second derivative,
+and it is no higher than the bound's own highest point.
+(A row with a chance of failing within 1e-9 of 1 has a third derivative far
+greater than its second, both next to nothing: it is bounded as it is, by
+:math:`\varepsilon` over all such rows, and lowers the curvature by at most
+:math:`\varepsilon t`, which is taken off the curvature at the fit.) (The
+bound is that of ``utils.maximum_proof.log_sum_exp_shortfall``, for other
+likelihoods than a sum of logs of sums of exponentials.)
+It takes one second derivative,
 whatever the number of coefficients: a free baseline has one for every
 count.
 
@@ -58,6 +63,11 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate.trial_newton import (
+    mills,
+    trial_curvature,
+    trial_score,
+)
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, inverse_root
 from surpyval.utils.no_maximum import (
     reached,
@@ -73,6 +83,9 @@ REACH = 0.01
 #: The least the curvature at the fit is taken to be, in standard errors,
 #: where it is 1 but for the rounding of the information and its inverse.
 _CURVATURE = 0.9
+#: The ratio of a row's third derivative to its second above which the third
+#: is bounded by itself, under the complementary log-log link.
+_FAR_OUT = 20.0
 #: The rounding allowed for in a slope or a second derivative summed over
 #: trials, in units of the last place of a trial each.
 _ROUNDING = 64.0 * float(np.finfo(float).eps)
@@ -83,58 +96,21 @@ _ROUNDING = 64.0 * float(np.finfo(float).eps)
 # ---------------------------------------------------------------------------
 
 
-def failed_cloglog(eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-    r"""The first two derivatives, the second with its sign turned, of
-    ``log(1 - exp(-s))``, a failure's log chance under the complementary
-    log-log link, in ``eta = log s``: :math:`\phi = s / (e^s - 1)` and
-    :math:`\phi A`, :math:`A = s + \phi - 1`."""
-    s = np.exp(np.clip(eta, -700.0, 700.0))
-    small = s < 1e-4
-    with np.errstate(over="ignore"):
-        phi = np.where(small, 1.0 - s / 2.0, s / np.expm1(s))
-    # (s + phi - 1 loses its digits where s is small)
-    A = np.where(small, s / 2.0 + s**2 / 12.0, s + phi - 1.0)
-    return phi, phi * A
-
-
-def trial_curvature(
-    y: npt.NDArray, m: npt.NDArray, link: str, eta: npt.NDArray
-) -> npt.NDArray:
-    """Minus the second derivative, in ``eta``, of the log-likelihood of
-    ``y`` failures in ``m`` trials, row by row: the observed information,
-    not the expected one that the search steps by."""
-    from scipy import special
-
-    if link == "logit":
-        return m * special.expit(eta) * special.expit(-eta)
-    if link == "cloglog":
-        s = np.exp(np.clip(eta, -700.0, 700.0))
-        return y * failed_cloglog(eta)[1] + (m - y) * s
-    up, down = _mills(eta), _mills(-eta)
-    return y * up * (up + eta) + (m - y) * down * (down - eta)
-
-
-def _mills(eta: npt.NDArray) -> npt.NDArray:
-    """The Normal density over its distribution function at ``eta``."""
-    from scipy import special
-
-    log_phi = -0.5 * eta**2 - 0.5 * np.log(2.0 * np.pi)
-    return np.exp(log_phi - special.log_ndtr(eta))
-
-
 def trial_sharpness(
     y: npt.NDArray, link: str, eta: npt.NDArray, by: npt.NDArray
-) -> npt.NDArray:
+) -> tuple[npt.NDArray, npt.NDArray]:
     r"""The most that the third derivative of a row's log-likelihood in
     ``eta`` can be, over the size of the second, within ``by`` of ``eta``.
     Each is a sum over the row's failures and survivals of terms whose
     second derivatives have one sign, so it is at most the greater of the
-    two terms' ratios.
+    two terms' ratios. Under the complementary log-log link that is not
+    used of rows far out: what is left of their third derivative beside it is
+    the second array returned (:func:`_steep`).
 
     - *logit*: both terms have the second derivative :math:`-pq`, whose
       derivative is :math:`q - p` times itself: at most 1.
     - *cloglog*: a survival's is :math:`-s`, :math:`s = e^\eta`: 1. A
-      failure's is :math:`-\phi A` (:func:`failed_cloglog`), and as
+      failure's is :math:`-\phi A` (``failed_cloglog``), and as
       :math:`\phi' = -\phi A` in :math:`\eta` the ratio is :math:`s / A -
       A - \phi = s / A - s + 1 - 2 \phi`. Now :math:`\phi \le 1` gives
       :math:`A \le s`, and :math:`\phi + s / 2 = (s / 2) \coth(s / 2) \ge
@@ -150,24 +126,44 @@ def trial_sharpness(
       between :math:`-B` and 0. :math:`B` rises with :math:`\eta`. A
       survival's is the same at :math:`-\eta`.
     """
+    none = np.zeros_like(eta)
     if link == "logit":
-        return np.ones_like(eta)
+        return np.ones_like(eta), none
     if link == "cloglog":
-        s = np.exp(np.clip(eta + by, -700.0, 700.0))
-        return np.where(y > 0, np.maximum(1.0, s), 1.0)
+        most, rest = _steep(y, eta, by)
+        return np.maximum(1.0, most), rest
     # (B is 0.8 at 0, and less below)
     ends = [np.maximum(eta + by, 0.0), np.maximum(by - eta, 0.0)]
-    return np.maximum(1.0, np.maximum(*[_mills(v) + v for v in ends]))
+    return np.maximum(1.0, np.maximum(*[mills(v) + v for v in ends])), none
+
+
+def _steep(
+    y: npt.NDArray, u: npt.NDArray, by: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
+    r"""The failures' ratio ``s`` of :func:`trial_sharpness`, the
+    complementary log-log link's, within ``by`` of ``u = log s``; and for the
+    rows where ``s`` can be above :data:`_FAR_OUT`, 0 in its place and the
+    most that ``s`` times their second derivative, :math:`y s \phi A`, can
+    be. That is at most :math:`y s^3 / (e^s - 1)`, as :math:`A \le s`, which
+    falls from :math:`s = 3` on."""
+    most = np.where(y > 0, np.exp(np.clip(u + by, -700.0, 700.0)), 0.0)
+    least = np.exp(np.clip(u - by, -700.0, 700.0))
+    far = (most > _FAR_OUT) & (least > 3.0)
+    with np.errstate(over="ignore", invalid="ignore"):
+        # (from 700 on the exponential is out of a double's range)
+        rest = np.where(least < 700.0, y * least**3 / np.expm1(least), 0.0)
+        rest = np.where(least < 700.0, rest, y * 1e-290)
+    return np.where(far, 0.0, most), np.where(far, rest, 0.0)
 
 
 def causes_sharpness(
-    link: str, u: npt.NDArray, by: npt.NDArray, causes: int
-) -> npt.NDArray:
+    y: npt.NDArray, link: str, u: npt.NDArray, by: npt.NDArray, causes: int
+) -> tuple[npt.NDArray, npt.NDArray]:
     r"""As :func:`trial_sharpness`, for rows whose failures have several
-    ``causes``: over the size of the second derivative along a line, on
-    which no cause's predictor moves faster than :math:`\delta`, and in
-    units of it. ``u`` is the log of the sum of the exponentials of the
-    causes' predictors, and moves by at most ``by``.
+    ``causes``: over the size of the second derivative along a line, on which
+    no cause's predictor moves faster than :math:`\delta`, and in units of it.
+    ``y`` are the rows' failures, and ``u`` is the log of the sum of the
+    exponentials of the causes' predictors, and moves by at most ``by``.
 
     - *logit*: a row is linear terms less ``m`` times the log of a sum of
       exponentials, survival's 1 among them. Its second derivative is a
@@ -177,18 +173,20 @@ def causes_sharpness(
     - *cloglog*: a survival is :math:`-\sum_j e^{\eta_j}`: 1. A failure is
       a linear term and :math:`h(u) = \log((1 - e^{-s}) / s)`, :math:`s =
       e^u`, with :math:`h' = \phi - 1` and :math:`h'' = -\phi A`
-      (:func:`failed_cloglog`). Along the line minus the second derivative
+      (``failed_cloglog``). Along the line minus the second derivative
       is :math:`\phi A u'^2 + (1 - \phi) u''`, with :math:`u''` a variance
       among the causes, and the third is at most :math:`\max(1, s) |u'|
       \phi A u'^2 + 3 \phi A |u'| u'' + (1 - \phi) 2 \delta u''`. As
       :math:`\phi A \le 1 - \phi` (which is :math:`s \le 2 \sinh(s / 2)`)
-      and :math:`|u'| \le \delta`, that is at most :math:`\max(5, s)`.
+      and :math:`|u'| \le \delta`, that is at most :math:`\max(5, s)`;
+      with the first term on its own for the rows far out, 5.
     """
     if causes == 1:
-        return trial_sharpness(np.ones_like(u), link, u, by)
+        return trial_sharpness(y, link, u, by)
     if link == "logit":
-        return np.full(u.shape, 2.0)
-    return np.maximum(5.0, np.exp(np.clip(u + by, -700.0, 700.0)))
+        return np.full(u.shape, 2.0), np.zeros_like(u)
+    most, rest = _steep(y, u, by)
+    return np.maximum(5.0, most), rest
 
 
 # ---------------------------------------------------------------------------
@@ -217,8 +215,8 @@ def shortfall(
         for a move of length 1 along the columns of ``S``.
     sharpness : callable
         ``sharpness(by)``: for each row the ratio of its third derivative
-        to its second, where its predictors move by at most ``by``
-        (:func:`trial_sharpness`).
+        to its second, where its predictors move by at most ``by``, and
+        what the third can be beside that (:func:`trial_sharpness`).
     trials : ndarray
         How many trials each row has.
 
@@ -237,7 +235,7 @@ def shortfall(
     ...     np.array([0.0]),
     ...     np.array([[10 * 0.3 * 0.7]]),
     ...     lambda S: np.abs(S[0]),
-    ...     lambda by: np.ones(1),
+    ...     lambda by: (np.ones(1), np.zeros(1)),
     ...     np.array([10.0]),
     ... )
     >>> 0 <= short < 1e-20
@@ -254,12 +252,19 @@ def shortfall(
             return None
         off = S.T @ information @ S - np.eye(score.size)
         delta = np.asarray(moves(S), dtype=float)
-        c = np.asarray(sharpness(REACH * delta), dtype=float)
+        c, rest = sharpness(REACH * delta)
         M = float(np.max(c * delta, initial=0.0))
         far = float(np.max(delta, initial=0.0))
         rounding = _ROUNDING * float(np.sum(trials * np.maximum(c, 1.0)))
         slope = float(np.linalg.norm(S.T @ score)) + rounding * far
         level = float(np.linalg.norm(off)) + rounding * far**2
+        # The curvature k falls no faster than k' = -M k - e, so it is at
+        # least exp(-M t) - e t, and twice integrated the last is e t^3 / 6:
+        # at most e REACH / 2 of the rest, where M REACH is at most 1
+        beside = float(np.sum(rest * delta**3))
+        level += 0.5 * beside * REACH
+        if beside > 0 and M * REACH > 1.0:
+            return None
     if not (np.isfinite(M) and M > 0 and level < 1.0 - _CURVATURE):
         return None
     # The bound at REACH, below 0: the function falls before it
@@ -288,13 +293,12 @@ def binomial_shortfall(
     X: npt.NDArray,
     link: str,
     b: npt.NDArray,
-    score: npt.NDArray,
 ) -> "float | None":
     """:func:`shortfall` of a binomial regression of ``y`` failures in
-    ``m`` trials on the columns ``X``, at the coefficients ``b`` with the
-    gradient ``score``."""
+    ``m`` trials on the columns ``X``, at the coefficients ``b``."""
     eta = X @ b
     with np.errstate(all="ignore"):
+        score = X.T @ trial_score(y, m, link, eta)
         W = trial_curvature(y, m, link, eta)
         information = X.T @ (W[:, None] * X)
     return shortfall(

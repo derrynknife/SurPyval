@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from surpyval import DiscreteTimeCompetingRisks, DiscreteTimeRegression
+from surpyval.univariate import trial_newton as tn
 from surpyval.univariate import trials_maximum as tm
 from surpyval.univariate.binomial_regression import _separated, fit_glm
 from surpyval.univariate.competing_risks.regression._discrete_time_engine import (  # noqa: E501
@@ -123,28 +124,32 @@ def _log_chance(link, failed):
 @pytest.mark.parametrize("failed", [True, False])
 def test_the_rows_derivatives_are_what_the_proof_takes_them_for(link, failed):
     """The second derivative, and the bound on the third over it, against
-    differences at 200 digits (the log chance of a survival at -20 is
+    differences at 400 digits (the log chance of a survival at -20 is
     3e-89 from 0)."""
     y, m = np.array([float(failed)]), np.ones(1)
-    with mpmath.workdps(200):
+    with mpmath.workdps(400):
         f = _log_chance(link, failed)
-        for eta in (-20.0, -9.0, -3.0, -0.5, 0.0, 0.7, 2.0, 3.5):
+        for eta in (-20.0, -9.0, -3.0, -0.5, 0.0, 0.7, 2.0, 3.5, 5.0):
             at = np.array([eta])
+            first = float(mpmath.diff(f, mpmath.mpf(eta)))
+            slope = tn.trial_score(y, m, link, at)[0]
+            assert slope == pytest.approx(first, rel=1e-9, abs=1e-300)
             second = float(mpmath.diff(f, mpmath.mpf(eta), 2))
             third = float(mpmath.diff(f, mpmath.mpf(eta), 3))
-            found = tm.trial_curvature(y, m, link, at)[0]
+            found = tn.trial_curvature(y, m, link, at)[0]
             assert found == pytest.approx(-second, rel=1e-6, abs=1e-300)
-            most = tm.trial_sharpness(y, link, at, np.zeros(1))[0]
-            assert abs(third) <= most * abs(second) * (1 + 1e-9)
+            most, rest = tm.trial_sharpness(y, link, at, np.zeros(1))
+            bound = most[0] * abs(second) + rest[0]
+            assert abs(third) <= bound * (1 + 1e-9)
 
 
 def test_the_bound_for_several_causes_holds_along_lines():
     """Of a failure from one of two causes, cloglog: along random lines the
     third derivative is within the bound times the fastest predictor."""
     rng = np.random.default_rng(8)
-    with mpmath.workdps(50):
+    with mpmath.workdps(400):
         for _ in range(40):
-            a, b = rng.normal(0, 2, 2), rng.normal(0, 1, 2)
+            a, b = rng.normal(0, 3, 2), rng.normal(0, 1, 2)
 
             def f(t):
                 s = [mpmath.exp(p + q * t) for p, q in zip(a, b)]
@@ -153,10 +158,13 @@ def test_the_bound_for_several_causes_holds_along_lines():
 
             second = float(mpmath.diff(f, 0, 2))
             third = float(mpmath.diff(f, 0, 3))
-            u = np.array([np.logaddexp(*a)])
-            most = tm.causes_sharpness("cloglog", u, np.zeros(1), 2)[0]
+            u, one = np.array([np.logaddexp(*a)]), np.ones(1)
+            most, rest = tm.causes_sharpness(one, "cloglog", u, 0 * one, 2)
+            fast = np.max(np.abs(b))
             assert second <= 0
-            assert abs(third) <= most * np.max(np.abs(b)) * abs(second)
+            assert (
+                abs(third) <= most[0] * fast * abs(second) + rest[0] * fast**3
+            )
 
 
 def test_the_covariate_that_separates_is_the_one_named():

@@ -47,6 +47,11 @@ from surpyval.serialisation import (
     declared_from_dict,
     declared_to_dict,
 )
+from surpyval.univariate.trial_newton import (
+    climb,
+    trial_curvature,
+    trial_score,
+)
 from surpyval.univariate.trials_maximum import (
     binomial_shortfall,
     is_proven,
@@ -234,34 +239,64 @@ def fit_glm(
         else:
             break
         b, ll = trial, ll_trial
-    if not converged and link != "logit" and np.all(np.isfinite(b)):
+    if not converged and np.all(np.isfinite(b)):
         # (the expected information can be far from the second derivative)
-        from surpyval.univariate.trial_newton import (
-            climb,
-            trial_curvature,
-            trial_score,
-        )
-
-        def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-            eta = off + X @ b
-            W = trial_curvature(y, m, link, eta)
-            return (
-                X.T @ trial_score(y, m, link, eta),
-                X.T @ (W[:, None] * X),
-            )
-
-        # from where the scoring stopped, and where it began
-        for at in (b, first):
-            found = climb(
-                lambda b: _log_likelihood(y, m, link, off + X @ b),
-                slopes,
-                lambda step: float(np.max(np.abs(X @ step))),
-                at,
-                _DECREMENT,
-            )
-            if found[2]:
-                return found
+        found = _newton(y, m, X, link, off, (b, first))
+        if found is not None:
+            return *found, True
     return b, ll, converged
+
+
+def _newton(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    X: npt.NDArray,
+    link: str,
+    off: npt.NDArray,
+    starts: tuple,
+) -> tuple[npt.NDArray, float] | None:
+    """The maximum of :func:`fit_glm` and its log-likelihood by Newton's
+    method (:mod:`~surpyval.univariate.trial_newton`), from the first of
+    ``starts`` that leads there; ``None`` where none does."""
+
+    def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        eta = off + X @ b
+        W = trial_curvature(y, m, link, eta)
+        return X.T @ trial_score(y, m, link, eta), X.T @ (W[:, None] * X)
+
+    for at in starts:
+        b, ll, converged = climb(
+            lambda b: _log_likelihood(y, m, link, off + X @ b),
+            slopes,
+            lambda step: float(np.max(np.abs(X @ step))),
+            at,
+            _DECREMENT,
+        )
+        if converged:
+            return b, ll
+    return None
+
+
+def fit_proven(
+    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str
+) -> tuple[npt.NDArray, bool, bool]:
+    """:func:`fit_glm`'s ``(b, converged)``, and whether ``b`` is proven to
+    be the maximum. Far from it (a million trials in one row) the expected
+    information can be all but 0, and the scoring stops there as if it had
+    arrived; where its answer is not proven, that of Newton's method from
+    there, or from 0, is taken if it is."""
+    b, _, converged = fit_glm(y, m, X, link)
+    if is_proven(binomial_shortfall(y, m, X, link, b)):
+        return b, True, True
+    if np.all(np.isfinite(b)):
+        at = np.zeros(b.size)
+        for start in (b, at):
+            found = _newton(y, m, X, link, np.zeros(y.size), (start,))
+            if found is not None and is_proven(
+                binomial_shortfall(y, m, X, link, found[0])
+            ):
+                return found[0], True, True
+    return b, converged, False
 
 
 def _separated(y: npt.NDArray, m: npt.NDArray, X: npt.NDArray) -> bool:
@@ -509,9 +544,7 @@ class BinomialRegressionModel(SerialisableMixin):
         except np.linalg.LinAlgError:
             cov_s = np.full((p, p), np.nan)
         self._cov_s = cov_s
-        self.maximum_gap = binomial_shortfall(
-            y, m, self._X, link, self._bs, score
-        )
+        self.maximum_gap = binomial_shortfall(y, m, self._X, link, self._bs)
         self.maximum = state(self.maximum_gap, score, cov_s)
 
     # -- the parameters ---------------------------------------------------
@@ -1350,9 +1383,7 @@ def _fit(
     X = np.column_stack([np.ones(y.size), (Zk - mean) / sd])
     if not y.any() or np.all(y == m):
         raise NoFiniteMaximumError(_no_maximum_message(y, m, []))
-    bs, _, converged = fit_glm(y, m, X, link)
-    score, _ = score_and_information(y, m, X, link, X @ bs)
-    proven = is_proven(binomial_shortfall(y, m, X, link, bs, score))
+    bs, converged, proven = fit_proven(y, m, X, link)
     if not proven:
         moved = separated_columns(y, m, Zk, np.zeros(y.size))
         if moved is not None:

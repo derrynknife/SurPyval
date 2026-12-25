@@ -48,11 +48,15 @@ from surpyval.univariate.discrete_time_parts import (
     row_log_likelihood,
     row_products,
 )
+from surpyval.univariate.trial_newton import (
+    climb,
+    failed_cloglog,
+    trial_score,
+)
 from surpyval.univariate.trials_maximum import (
     Outcomes,
     causes_sharpness,
     exact_columns,
-    failed_cloglog,
     is_proven,
     run_off,
     separation,
@@ -427,18 +431,19 @@ class Design:
                 info[self.at[j], ai] = block.T
         return info
 
-    def shortfall(self, link: str, bs: npt.NDArray) -> "float | None":
-        """The most the log-likelihood can be above its value at ``bs``
-        (:func:`~surpyval.univariate.trials_maximum.shortfall`).
+    def observed(
+        self, bs: npt.NDArray, link: str
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The score, and minus the second derivative of the log-likelihood,
+        which is not the expected information of :meth:`fisher` under the
+        complementary log-log link.
 
-        Its second derivative is not minus the expected one of
-        :meth:`fisher` under the complementary log-log link. A row is a
-        linear term plus ``G(u)``, with ``G' = -m p`` and ``G'' = -m p (1 -
-        p)`` for the logit, and ``G' = y (phi - 1) - (m - y) s`` and
-        ``G'' = -y phi A - (m - y) s`` for the other (``failed_cloglog``);
-        on a count every unit failed on, ``G = -y u``."""
+        A row is a linear term plus ``G(u)``, with ``G' = -m p`` and ``G'' =
+        -m p (1 - p)`` for the logit, and ``G' = y (phi - 1) - (m - y) s``
+        and ``G'' = -y phi A - (m - y) s`` for the other
+        (``failed_cloglog``); on a count every unit failed on, ``G = -y
+        u``."""
         with np.errstate(all="ignore"):
-            score, _ = self.fisher(bs, link)
             u, share = split(self._eta(bs))
             if link == "logit":
                 log_p, log_q, _, _ = link_pieces(link, u)
@@ -452,7 +457,20 @@ class Design:
                 bend = self.y * falls + alive
             slope = np.where(self.sure, self.y, slope)
             bend = np.where(self.sure, 0.0, bend)
-            information = self._information(share, slope, bend)
+            whole = trial_score(self.y, self.m, link, u)
+            whole = np.where(self.sure, 0.0, whole)
+            score = np.zeros(self.size)
+            for j, (X, at) in enumerate(zip(self.X, self.at)):
+                own = share[:, j]
+                score[at] = X.T @ (self.Y[:, j] - self.y * own + whole * own)
+            return score, self._information(share, slope, bend)
+
+    def shortfall(self, link: str, bs: npt.NDArray) -> "float | None":
+        """The most the log-likelihood can be above its value at ``bs``
+        (:func:`~surpyval.univariate.trials_maximum.shortfall`)."""
+        score, information = self.observed(bs, link)
+        with np.errstate(all="ignore"):
+            u, _ = split(self._eta(bs))
 
         def moves(S: npt.NDArray) -> npt.NDArray:
             each = [
@@ -465,7 +483,7 @@ class Design:
             score,
             information,
             moves,
-            lambda by: causes_sharpness(link, u, by, self.C),
+            lambda by: causes_sharpness(self.y, link, u, by, self.C),
             self.m,
         )
 
@@ -595,11 +613,12 @@ class Design:
 
     def maximise(self, link: str) -> tuple[npt.NDArray, str]:
         """The maximising coefficients by Fisher scoring, halving a step
-        that does not raise the likelihood, and what was reached:
+        that does not raise the likelihood (and by Newton's method where that
+        does not converge), and what was reached:
         ``"verified"`` (:meth:`shortfall`), ``"no finite maximum"`` (the
         coefficients then as far as the search ran), ``"not proven"`` or
         ``"unverified"``."""
-        bs = self.start()
+        first = bs = self.start()
         if self.size == 0:
             return bs, "verified"
         ll = self.log_likelihood(bs, link)
@@ -627,9 +646,37 @@ class Design:
             bs, ll = trial, at
         if settled and is_proven(self.shortfall(link, bs)):
             return bs, "verified"
+        # (or the scoring stopped where the expected information is all but
+        # 0, as if it had arrived)
+        if np.all(np.isfinite(bs)):
+            for start in (bs, first, np.zeros(self.size)):
+                found, converged = self._newton(link, start)
+                if converged and is_proven(self.shortfall(link, found)):
+                    return found, "verified"
+                if converged and not settled:
+                    bs, settled = found, True
         if self.separated().size:
             return bs, "no finite maximum"
         return bs, "not proven" if settled else "unverified"
+
+    def _newton(
+        self, link: str, start: npt.NDArray
+    ) -> tuple[npt.NDArray, bool]:
+        """Where Newton's method leads from ``start``, and whether it
+        converged there (:mod:`~surpyval.univariate.trial_newton`)."""
+
+        def moves(step: npt.NDArray) -> float:
+            each = [X @ step[at] for X, at in zip(self.X, self.at)]
+            return float(np.max(np.abs(each)))
+
+        bs, _, converged = climb(
+            lambda b: self.log_likelihood(b, link),
+            lambda b: self.observed(b, link),
+            moves,
+            start,
+            DECREMENT,
+        )
+        return bs, converged
 
 
 def _solve(info: npt.NDArray, score: npt.NDArray) -> npt.NDArray:

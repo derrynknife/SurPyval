@@ -822,3 +822,36 @@ def test_the_logit_recovers_its_coefficients():
     )
     off = (model.params - truth.ravel()) / model.standard_errors()
     assert np.all(np.abs(off) < 4), off
+
+
+def test_a_fit_that_fisher_scoring_does_not_reach():
+    """Data with a maximum on which Fisher scoring did not converge: rows
+    of 200 and 300 lives beside single ones. The slope of the likelihood
+    written out here is 0 at the fit."""
+    d = dict(
+        x=np.array([3, 3, 3, 1, 3, 1, 3, 3, 3, 3, 2, 2, 2, 1, 3]),
+        n=np.array([3, 3, 3, 3, 1, 300, 2, 3, 300, 2, 3, 1, 1, 3, 200]),
+        Z=np.array([1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 0, 2, 2, 1, 0.0]),
+    )
+    e = [1, 2, 0, 0, 0, 0, 1, 1, 2, 0, 2, 0, 1, 0, 0]
+    e = np.array([None, "a", "b"], dtype=object)[e]
+    model = DiscreteTimeCompetingRisks.fit(e=e, baseline="log", **d)
+    assert model.maximum == "verified"
+
+    def nll(b):
+        total = 0.0
+        for x, n, z, own in zip(d["x"], d["n"], d["Z"], e):
+            for k in range(1, x + 1):
+                rate = np.exp(b[0::3] + b[1::3] * np.log(k) + b[2::3] * z)
+                S = rate.sum()
+                if k == x and own is not None:
+                    part = rate["ab".index(own)] / S * -np.expm1(-S)
+                    total -= n * np.log(part)
+                else:
+                    total += n * S
+        return total
+
+    assert_allclose(model.neg_ll(), nll(model.params), rtol=1e-12)
+    for u in np.eye(6) * 1e-5:
+        slope = (nll(model.params + u) - nll(model.params - u)) / 2e-5
+        assert abs(slope) < 1e-4

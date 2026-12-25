@@ -66,7 +66,7 @@ from surpyval.univariate.binomial_regression import (
     _pick,
     _profile,
     _separated,
-    fit_glm,
+    fit_proven,
     link_pieces,
     score_and_information,
     wald_summary,
@@ -84,7 +84,6 @@ from surpyval.univariate.regression._aliasing import (
 from surpyval.univariate.trials_maximum import (
     binomial_shortfall,
     exact_columns,
-    is_proven,
     run_off,
     separated_columns,
     state,
@@ -265,10 +264,7 @@ class _Design:
         """The most the log-likelihood can be above its value at ``bs``
         (:func:`~surpyval.univariate.trials_maximum.shortfall`). A count
         that is not estimated is at its limit already, and adds nothing."""
-        y, m, X = self.y, self.m, self.X
-        with np.errstate(all="ignore"):
-            score, _ = score_and_information(y, m, X, link, X @ bs)
-        return binomial_shortfall(y, m, X, link, bs, score)
+        return binomial_shortfall(self.y, self.m, self.X, link, bs)
 
     def run_off(self) -> "npt.NDArray | None":
         """The columns of ``Z`` whose coefficients run to infinity, by proof
@@ -707,8 +703,8 @@ def _solve(
                 "baseline='constant' or 'log'."
             )
         return design, np.zeros(design.X.shape[1]), False
-    bs, _, converged = fit_glm(design.y, design.m, design.X, link)
-    if is_proven(design.shortfall(link, bs)):
+    bs, converged, proven = fit_proven(design.y, design.m, design.X, link)
+    if proven:
         return design, bs, True
     if not strict:
         open_ = _separated(design.y, design.m, design.X)
