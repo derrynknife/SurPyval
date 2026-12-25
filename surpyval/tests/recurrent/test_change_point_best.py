@@ -26,6 +26,7 @@ from surpyval.recurrent import (
     CoxLewis,
     CrowAMSAA,
     Duane,
+    EffortClock,
     GoelOkumoto,
     InflectionS,
     MusaOkumoto,
@@ -34,6 +35,7 @@ from surpyval.recurrent import (
     change_point_cb,
     change_point_test,
 )
+from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.parametric import _change_point_search
 from surpyval.recurrent.parametric._change_point_search import ChangeTimes
 from surpyval.recurrent.parametric.nhpp_fitter import NHPPFitter
@@ -428,19 +430,52 @@ def test_a_curve_of_the_users_own_can_change_between_failures():
     assert fitted >= best - 1e-6
 
 
-def test_many_failures_are_thinned_and_the_best_still_found(monkeypatch):
-    rng = np.random.default_rng([SEED, 523])
-    x = np.sort(np.r_[rng.uniform(0, 40, 50), 40 + rng.exponential(25, 90)])
-    x = x[x < T]
-    whole = _fit(GoelOkumoto, x)
-    monkeypatch.setattr(_change_point_search, "MAX_STRETCHES", 25)
-    thinned = _fit(GoelOkumoto, x)
-    assert (
-        thinned.change_point["candidates"].size
-        < whole.change_point["candidates"].size
-    )
-    assert np.all(np.diff(thinned.change_point["candidates"]) > 0)
-    assert thinned.change_point["tau"] == whole.change_point["tau"]
+def _many(s):
+    """230 to 700 failures at a rate that rises or falls, with a change at
+    40 where ``s`` is odd."""
+    rng = np.random.default_rng([SEED, 560, s])
+    n = int(rng.integers(230, 500))
+    shape = np.exp(rng.uniform(-0.5, 0.5))
+    x = T * rng.uniform(0, 1, n) ** (1 / shape)
+    if s % 2:
+        more = rng.uniform(0, 1, int(0.6 * n * rng.uniform(0.7, 1.4)))
+        x = np.append(np.sort(x)[np.sort(x) < 40], 40 + 60 * more)
+    return np.sort(x)
+
+
+@pytest.mark.parametrize(
+    "name, s, thin",
+    [
+        ("GoelOkumoto", 1, 200),
+        ("CrowAMSAA", 4, 200),
+        # Two peaks at one time, and the best change near the start, where
+        # the best curve is another at each stretch: from curves of the
+        # stretches beside it alone the search was 5.7 and 5.4 short
+        ("RayleighDefects", 59, 50),
+        ("YamadaDelayedS", 40, 50),
+        ("InflectionS", 4, 200),
+    ],
+)
+def test_the_best_of_many_stretches_is_found(monkeypatch, name, s, thin):
+    x = _many(s)
+    data = event_data(_fit(HPP, x))
+    base = CURVES[name][0]
+    monkeypatch.setattr(_change_point_search, "MAX_STRETCHES", thin)
+    _, _, best, taus, values = ChangeTimes(base, data).best()
+    # every stretch is read, none above what its own search finds
+    assert taus.size == 2 * (x.size - 5)
+    assert np.all(np.diff(taus) > 0)
+    monkeypatch.setattr(_change_point_search, "MAX_STRETCHES", 10**6)
+    if name == "InflectionS":  # (the rest of it takes a minute)
+        some = slice(None, None, 25)
+        whole = ChangeTimes(base, data).at(taus[some])[0]
+        assert np.max(whole) <= best + 1e-7
+        values = values[some]
+    else:
+        _, _, top, _, whole = ChangeTimes(base, data).best()
+        assert best == pytest.approx(top, abs=1e-7)
+    assert np.all(values <= whole + 1e-7)
+    assert np.max(whole - values) < _change_point_search._WITHIN / 2
 
 
 def test_a_model_of_the_users_own_is_searched_too():
@@ -452,6 +487,84 @@ def test_a_model_of_the_users_own_is_searched_too():
     known, own = _fit(GoelOkumoto, x), _fit(Mine(), x)
     assert own.change_point["tau"] == known.change_point["tau"]
     np.testing.assert_allclose(own.params, known.params, rtol=1e-4)
+
+
+# -- the unit of time ---------------------------------------------------------
+BURSTS = np.array([34, 39, 40, 51, 72, 84, 85, 85, 86, 87, 88, 88, 89, 99.0])
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e4, 1e12])
+@pytest.mark.parametrize(
+    "name, best, says",
+    [
+        ("Duane", -32.26526969, "local maximum"),
+        ("CrowAMSAA", -32.26526969, "local maximum"),
+        ("CoxLewis", -29.54702989, "not proven"),
+        ("InflectionS", -29.47884446, "not proven"),
+    ],
+)
+def test_the_unit_of_time_changes_nothing(name, best, says, unit):
+    """A Duane curve's ``b`` is about ``n / T**alpha`` (8e-27 here with a unit
+    of 1), and was lifted to 1e-12: the fit was 12.6 short of its own search.
+    A Cox-Lewis's ``beta`` was checked in steps of 1 a unit of time."""
+    x = np.append(BURSTS, T) * unit
+    c = [0] * 14 + [1]
+    model = ChangePoint(CURVES[name][0]).fit(x, c=c)
+    value = _log_likelihood(model) + 14 * np.log(unit)
+    assert value == pytest.approx(best, abs=1e-6)
+    assert model.maximum == says
+    tau = {"CoxLewis": 84.0, "InflectionS": 84.0}.get(name, 40.0)
+    assert model.change_point["tau"] / unit == pytest.approx(tau, rel=1e-12)
+
+
+@pytest.mark.parametrize("unit", [1.0, 1e6])
+def test_a_cox_lewis_with_tau_given_is_found_in_any_unit(unit):
+    x = np.append(BURSTS, T) * unit
+    c = [0] * 14 + [1]
+    model = ChangePoint(CoxLewis, tau=60.0 * unit).fit(x, c=c)
+    # (it stopped at no change, -36.5931, with a unit of 1e6)
+    value = _log_likelihood(model) + 14 * np.log(unit)
+    assert value == pytest.approx(-36.53256476, abs=1e-6)
+    assert model.params[2] == pytest.approx(0.76503, rel=1e-4)
+    assert model.maximum == "not proven"
+
+
+def test_the_units_of_a_clock_are_its_efforts():
+    # The same fit on an effort of 1e6 a unit of time, whose beta is 1e-6 of
+    # the plain one's
+    x, c = np.append(BURSTS, T), [0] * 14 + [1]
+    plain = CoxLewis.fit(x, c=c)
+    clock = EffortClock(CoxLewis, ([T], [T * 1e6])).fit(x, c=c)
+    assert clock.maximum == plain.maximum == "not proven"
+    np.testing.assert_allclose(
+        clock.params,
+        [plain.params[0] - np.log(1e6), plain.params[1] / 1e6],
+        rtol=1e-4,
+    )
+
+
+def test_a_scale_too_small_for_a_number_is_refused():
+    ages = [0.96, 0.97, 0.975, 0.98, 0.985, 0.99, 0.993, 0.997, 0.999, 1.0]
+    x, c = 1e6 * np.array(ages), [0] * 9 + [1]
+    with pytest.raises(ValueError, match="too small a number") as err:
+        ChangePoint(Duane).fit(x, c=c)
+    assert "divide them by 1e+06" in str(err.value)
+    # what it says to do
+    same = ChangePoint(CrowAMSAA).fit(x, c=c)
+    other = ChangePoint(Duane).fit(x / 1e6, c=c)
+    assert _log_likelihood(other) == pytest.approx(
+        _log_likelihood(same) + 9 * np.log(1e6), abs=1e-7
+    )
+    assert other.params[0] == pytest.approx(same.params[1], rel=1e-5)
+
+
+def test_a_parameter_near_its_bound_is_searched_from_where_it_is():
+    natural, search = unconstraining_maps([(0, None), (0, 1), (None, 2)])
+    near = np.array([8.4e-27, 1e-15, 2 - 1e-15])
+    np.testing.assert_allclose(natural(search(near)), near, rtol=1e-12)
+    # and one on it, or past it, just inside
+    on = natural(search(np.array([0.0, 1.0, 3.0])))
+    np.testing.assert_allclose(on, [1e-12, 1 - 1e-12, 2 - 1e-12], rtol=1e-12)
 
 
 # -- curves whose likelihood has no highest point -----------------------------
@@ -482,6 +595,38 @@ def test_the_likelihood_does_rise_without_limit(name, shape):
         _, expected = CURVES[name][1](end, (shape,))
         grows.append(np.sum(rate) + 8 * log_ratio + 12 * np.log(12 / expected))
     assert np.all(np.diff(grows) > 50.0), grows
+
+
+def _inverse_square(x, tau, before, log_ratio):
+    """The log-likelihood of the limit of an ``InflectionS``, a rate of ``1 /
+    (kappa + u)**2``, at ``kappa = 0``-ish and its best amplitude."""
+    kappa, late = 1.0, np.arange(x.size) >= before
+    u = np.where(late, tau + np.exp(log_ratio) * (x - tau), x)
+    total = 1 / kappa - 1 / (kappa + tau + np.exp(log_ratio) * (65.0 - tau))
+    value = -2 * np.sum(np.log(kappa + u)) + np.sum(late) * log_ratio
+    return value + x.size * np.log(x.size / total) - x.size
+
+
+def test_an_inflection_s_with_a_burst_of_ties_has_no_highest_point():
+    """Three failures at one time and two after it, which each take away what
+    one of the three adds as the ratio goes to infinity."""
+    x = np.array([5.0, 11, 18, 26, 40, 40, 40, 52, 60])
+    rise = [_inverse_square(x, 40.0, 4, r) for r in (20.0, 40.0, 80.0)]
+    assert np.diff(rise) == pytest.approx([20.0, 40.0], rel=1e-6)
+    model = _inflection_s_to_65(x)
+    assert model.maximum == "local maximum"
+    assert model.params[-1] < 1000.0
+    assert "no highest point" in " ".join(repr(model).split())
+    # as many after it as at it: they cancel, and there is one
+    for more in ([40.0, 40.0], [40.0, 40.0, 40.0, 63.0]):
+        x = np.array([5.0, 11, 18, 26, *more, 52, 60])
+        model = _inflection_s_to_65(x)
+        assert model.maximum in ("not proven", "unverified")
+
+
+def _inflection_s_to_65(x):
+    c = [0] * len(x) + [1]
+    return ChangePoint(InflectionS).fit(np.append(x, 65.0), c=c)
 
 
 # -- the interval and the test ------------------------------------------------

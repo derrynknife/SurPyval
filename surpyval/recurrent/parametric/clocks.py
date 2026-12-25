@@ -26,6 +26,7 @@ whose ``fit`` returns the ``ParametricRecurrenceModel`` the others do.
 from __future__ import annotations
 
 import warnings
+from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as np
@@ -565,6 +566,10 @@ class EffortClock(_ClockFitter):
             data, onp.asarray(self.effort.cumulative(x_unique)), mcf_hat
         )
 
+    def _search_units(self, data: Any) -> onp.ndarray:
+        """The base model's own units, for the efforts at the times."""
+        return _base_units(self.base, self.effort.cumulative(data.x))
+
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")
 
@@ -638,9 +643,12 @@ class ChangePoint(_ClockFitter):
         below the failure's time (``numpy.nextafter(105.0, 0.0)`` is
         104.99999999999999). For a constant rate (``HPP``) all of it is in
         closed form, and the estimate exact. For another model on more than
-        200 stretches between failures, 200 evenly spread are looked at
-        first, and then every one near the best 3. Estimating ``tau`` needs
-        exact failure times (not counts in periods) of one system.
+        200 stretches between failures, the best curves are searched for at
+        some of them, every stretch is read at the curves in between, and
+        those that come near the highest are searched too. (That takes about
+        2 seconds for 1,000 failures and 10 to 30 for 5,000, but for
+        ``InflectionS`` 15 seconds for 1,000.) Estimating ``tau`` needs exact
+        failure times (not counts in periods) of one system.
 
     Notes
     -----
@@ -659,7 +667,8 @@ class ChangePoint(_ClockFitter):
     ``tau`` is unknown, whatever the data: it rises without limit for a
     change just before a failure as ``ratio`` goes to infinity, a burst at
     that instant. The estimate is the best peak with a ``ratio`` below
-    1,000.
+    1,000. So it is for ``InflectionS`` where more failures share one time
+    than come after it.
 
     An estimated ``tau`` is not a parameter of the fitted model: its
     ``covariance()``, Wald bounds and ``aic()`` take ``tau`` as given, so
@@ -747,6 +756,10 @@ class ChangePoint(_ClockFitter):
 
     def _default_start(self, data: Any, x_unique: Any, mcf_hat: Any) -> Any:
         return onp.append(_base_start(self.base, data, x_unique, mcf_hat), 1.0)
+
+    def _search_units(self, data: Any) -> onp.ndarray:
+        """The base model's own units, and 1 for ``ratio``."""
+        return onp.append(_base_units(self.base, data.x), 1.0)
 
     def _closed_form_mle(self, data: Any) -> onp.ndarray | None:
         """The exact MLE of ``ChangePoint(HPP, tau)``, as ``HPP`` has its
@@ -982,6 +995,14 @@ def _towards_the_limit(model: Any) -> list:
 
 def _log_likelihood(model: Any) -> float:
     return -float(model._neg_ll(onp.asarray(model.params, dtype=float)))
+
+
+def _base_units(base: Any, times: Any) -> onp.ndarray:
+    """The unit of each of the base model's parameters in the search
+    (``NHPPFitter._search_units``), for data at ``times`` on its clock."""
+    if not hasattr(base, "_search_units"):  # (HPP, a closed form)
+        return onp.ones(len(base.parameter_names))
+    return onp.asarray(base._search_units(SimpleNamespace(x=times)))
 
 
 def _base_start(base: Any, data: Any, x_unique: Any, mcf_hat: Any) -> Any:

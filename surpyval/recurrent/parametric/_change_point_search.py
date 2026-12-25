@@ -31,8 +31,19 @@ the first and the second make the late failures' part of the third its whole
 right side, which leaves ``sum (1 + x_i h(x_i)) <= 0`` over the early
 failures. But by the first line ``h`` is above 0 at one late failure at
 least, and so at every early one, whose ``u`` is less: each term is above 1.
-There is no such peak. A curve of the user's own need not be of this kind, nor
-the times watched: those are searched inside the stretches too.
+There is no such peak. Nor is there one at the edge of the family, where the
+likelihood is highest in a limit of its curves (a constant rate or a power of
+``u``, a ``CoxLewis`` for an ``InflectionS`` with ``psi`` to infinity): each
+limit is a curve of the same kind, and what is said of the slopes holds for it.
+(The time watched has no break: where it has one ``tau`` is not estimated.) A
+curve of the user's own need not be of this kind, and is searched inside the
+stretches too.
+
+This is said of peaks. Where the likelihood has no highest point
+(``_NO_HIGHEST_POINT``), a time inside a stretch can have a higher likelihood
+than either end at a ratio below 1,000 (by up to 8.9 in one history), on the
+way up as the ratio goes on to infinity. That is no peak, and is not what the
+fit reports.
 
 For a constant rate the likelihood at each end is in closed form: with
 ``n_1`` failures over the time ``E_1`` watched before the change and ``n_2``
@@ -59,15 +70,24 @@ from ._change_point_region import (
     _kind,
     _shapes,
 )
+from .crow_amsaa import CrowAMSAA
 
 #: The fewest failures (at different times) on each side of the change.
 MIN_SIDE = 3
-#: The most stretches between failures that are all looked at. Where there
-#: are more, this many are, evenly spread, and then every one between the
-#: neighbours of the best ``PEAKS`` of them.
+#: The most stretches between failures whose best curves are all searched
+#: for from the start. Where there are more, some are, ``_STRIDE`` apart
+#: (:meth:`ChangeTimes._spread`), and the others are read at the curves in
+#: between: a value that the stretch's own best curve is at least as high as.
+#: The ones that come within ``_WITHIN`` of the highest are then climbed too.
 MAX_STRETCHES = 200
+_STRIDE = 0.1
+_WITHIN = 2.0
+#: The most groups of failures that the grid is read at.
+_GROUPS = 250
 #: How many stretches are looked at more closely.
 PEAKS = 3
+#: The most numbers that one table of a reading holds (times by failures).
+_TABLE = 2_000_000
 #: The ratios of the grid, in logarithms, and how many times steeper than
 #: the grid of a fit with ``tau`` given (``_shapes``) its curves can be.
 _LOG_RATIOS = np.linspace(-6.0, 6.0, 21)
@@ -75,14 +95,19 @@ _STEEPER = (3.0, 10.0)
 #: Two starts further apart than this in a coordinate can lead to two peaks.
 _APART = 0.6
 #: The base models whose likelihood with an unknown change has no highest
-#: point. As ``ratio`` goes to infinity their curve starts afresh at ``tau``
-#: with an infinite rate there, ``1 / (x - tau)`` or a power of it. So a
-#: failure just after ``tau`` adds ``log(ratio)``, and the rest take less: ``n
-#: log(log(ratio))`` for ``MusaOkumoto``, ``beta (n_1 + 1) log(ratio)`` for
-#: the power law, which is less for a small ``beta``. The first gains only
-#: past a ``ratio`` of about ``e**n``, over 1,000 for 7 failures, the fewest
-#: there can be: the usual estimate is the best peak with a ratio below that.
-_NO_HIGHEST_POINT = ("MusaOkumoto", "CrowAMSAA", "Duane")
+#: point (a ``Duane`` is a ``CrowAMSAA``). As ``ratio`` goes to infinity their
+#: curve starts afresh at ``tau`` with an infinite rate there, ``1 / (x -
+#: tau)`` or a power of it. So a failure just after ``tau`` adds
+#: ``log(ratio)``, and the rest take less: ``n log(log(ratio))`` for
+#: ``MusaOkumoto``, ``beta (n_1 + 1) log(ratio)`` for the power law, which is
+#: less for a small ``beta``. The first gains only past a ``ratio`` of about
+#: ``e**n``, over 1,000 for 7 failures, the fewest there can be: the usual
+#: estimate is the best peak with a ratio below that.
+#: ``InflectionS`` tends to the rate ``1 / (kappa + u)**2``, as ``psi`` goes to
+#: -1 and ``b`` to 0. With it each failure just after ``tau`` adds
+#: ``log(ratio)`` and each later one takes it away: it has no highest point
+#: either where more failures are tied at an allowed time than come after it.
+_NO_HIGHEST_POINT = ("MusaOkumoto", "CrowAMSAA")
 _MOST = float(np.log(1000.0))
 #: The step of the central differences of a climb, the rounds it has at
 #: most, and the gain in log-likelihood at which it is over.
@@ -102,10 +127,9 @@ def failures(data: Any) -> npt.NDArray:
         )
     if np.unique(data.i).size != 1:
         raise ValueError(
-            "Estimating tau is for one system's failures; the data have "
-            "{} systems. Give tau, or fit each system.".format(
-                np.unique(data.i).size
-            )
+            "Estimating tau is for one system's failures, watched without a "
+            "break; the data have {} systems, or windows of one. Give tau, "
+            "or fit each system.".format(np.unique(data.i).size)
         )
     events = np.unique(np.asarray(data.x, dtype=float)[data.c == 0])
     if events.size < 2 * MIN_SIDE + 1:
@@ -133,6 +157,16 @@ class ChangeTimes:
     ) -> None:
         self.base = base
         self.kind = _kind(base)
+        # The curve that is searched: a Duane one as the power law it is,
+        # whose scale is a time. (Its own, about 1 / T**alpha, can be too
+        # small a number in the data's unit of time.)
+        self._curve = base
+        self._duane = self.kind == "Duane"
+        if self._duane:
+            self._curve, self.kind = CrowAMSAA, "CrowAMSAA"
+            if init is not None:
+                alpha, _, ratio = np.asarray(init, dtype=float)
+                init = (1.0, alpha, ratio)
         events = failures(data)
         s = data.split_for_nhpp_likelihood()
         if np.size(s["sel_to"]) or np.size(s["gap_to"]):
@@ -141,6 +175,13 @@ class ChangeTimes:
                 "(tr): give tau (ChangePoint(model, tau=...))."
             )
         self.x = np.sort(np.asarray(s["x_o"], dtype=float))
+        # The failures, and groups of neighbours at their mean time, which
+        # is near enough to find the peaks of the grid by
+        groups = np.array_split(self.x, min(_GROUPS, self.x.size))
+        self._times = (
+            np.array([np.mean(group) for group in groups]),
+            np.array([group.size for group in groups], dtype=float),
+        )
         # The edges of the time watched, 1 where it starts and -1 where it
         # ends (one failure's end is the next one's start): the expected
         # failures are minus the sum of sign * Lambda(edge).
@@ -162,12 +203,21 @@ class ChangeTimes:
         )
         self._closed = self.kind == "HPP"
         self.no_highest_point = self.kind in _NO_HIGHEST_POINT
+        if self.kind == "InflectionS":
+            at = events[first + 1]
+            tied = np.searchsorted(self.x, at, "right") - np.searchsorted(
+                self.x, at
+            )
+            later = self.x.size - np.searchsorted(self.x, at, "right")
+            self.no_highest_point = bool(np.any(tied > later))
         self._known = self.kind in _AMPLITUDE
         self._start = start
         if self._known and not self._closed:
             k = _AMPLITUDE[self.kind][0]
             shapes = _shapes(self.kind, self.last)
             self._unit = shapes[0][k]
+            if self.kind == "CrowAMSAA":
+                self._unit = self.last
             self._shape_at = [j for j in range(len(shapes[0])) if j != k]
             if self.kind in ("CoxLewis", "InflectionS"):
                 # (their rates can rise more steeply still)
@@ -248,23 +298,29 @@ class ChangeTimes:
                 theta[j] = np.exp(value)
         return theta
 
-    def _over(self, taus: npt.NDArray, zs: npt.NDArray) -> tuple:
+    def _over(
+        self, taus: npt.NDArray, zs: npt.NDArray, grouped: bool = False
+    ) -> tuple:
         """The log-likelihood at each of ``taus``, at the coordinates in its
         row of ``zs`` (or at one row for all) and its greatest over the
-        amplitude, and how many times the grid's that amplitude is."""
+        amplitude, and how many times the grid's that amplitude is; roughly,
+        with the failures ``grouped``."""
+        x, count = self._times if grouped else (self.x, None)
         zs = np.atleast_2d(zs)
         theta, ratio = self._shape(zs), np.exp(zs[:, -1:])
         tau = np.asarray(taus, dtype=float)[:, None]
-        late = self.x > tau
+        late = x > tau
         n = self.x.size
         with np.errstate(all="ignore"):
-            log_rate = self.base.log_iif(
-                np.where(late, tau + ratio * (self.x - tau), self.x), *theta
+            log_rate = self._curve.log_iif(
+                np.where(late, tau + ratio * (x - tau), x), *theta
             )
+            if count is not None:
+                log_rate, late = log_rate * count, late * count
             edge = np.where(
                 self.edges > tau, tau + ratio * (self.edges - tau), self.edges
             )
-            upto = self.base.cif(edge, *theta)
+            upto = self._curve.cif(edge, *theta)
             expected = -upto @ self.signs
             value = (
                 np.sum(log_rate, axis=1)
@@ -397,7 +453,7 @@ class ChangeTimes:
         # The likelihood can have several peaks (where the curve speeds up and
         # where it slows down, for one): each time is climbed from every place
         # of the grid that is as high as those around it.
-        grid = np.array([self._over(taus, z)[0] for z in self._grid])
+        grid = np.array([self._over(taus, z, True)[0] for z in self._grid])
         cube = grid.reshape(*self._sides, taus.size)
         around = maximum_filter(
             cube, size=(*[3] * len(self._sides), 1), mode="nearest"
@@ -410,17 +466,27 @@ class ChangeTimes:
             rows = np.concatenate([rows, np.arange(taus.size)])
         best = np.full(taus.size, -np.inf)
         zs = np.tile(self._grid[0], (taus.size, 1))
+        found = []
 
         def climb_from(places: npt.NDArray, rows: npt.NDArray) -> None:
             tops, there = self._climb(
                 lambda z, which: self._over(taus[rows[which]], z)[0], places
             )
             tops = self._peaks(tops, there[:, -1])
+            found.append((rows, tops, there))
             # (the highest of a time's peaks comes last, and is kept)
             order = np.argsort(tops)
             order = order[tops[order] > best[rows[order]]]
             best[rows[order]], zs[rows[order]] = tops[order], there[order]
 
+        if self._times[0].size < self.x.size:
+            # (most of the way with the failures in groups)
+            tops, there = self._climb(
+                lambda z, which: self._over(taus[rows[which]], z, True)[0],
+                places,
+            )
+            tops = self._peaks(tops, there[:, -1])
+            places, rows = self._distinct(rows, tops, there)
         climb_from(places, rows)
         # The peak of a time next to it, where that is another one
         for shift in (1, -1):
@@ -430,7 +496,42 @@ class ChangeTimes:
             )
             if apart.size:
                 climb_from(beside[apart], apart)
+        self._found = found
         return best, zs
+
+    @staticmethod
+    def _distinct(
+        rows: npt.NDArray, tops: npt.NDArray, there: npt.NDArray
+    ) -> tuple:
+        """``(places, rows)``: of the peaks ``there``, with the values
+        ``tops``, of the times ``rows``, the ``PEAKS`` highest different
+        ones of each time, the highest first."""
+        order = np.lexsort((-tops, rows))
+        kept: dict[int, list] = {}
+        for k in order:
+            mine = kept.setdefault(int(rows[k]), [])
+            if len(mine) < PEAKS and all(
+                np.max(np.abs(there[k] - z)) > 0.01 for z in mine
+            ):
+                mine.append(there[k])
+        return (
+            np.array([z for mine in kept.values() for z in mine]),
+            np.array([row for row, mine in kept.items() for _ in mine]),
+        )
+
+    def _peaks_found(self, size: int) -> npt.NDArray:
+        """The highest peaks (:meth:`_distinct`) that the last :meth:`at`
+        found at each of its ``size`` times: a table of coordinates, a
+        time's best peak repeated where it has fewer than ``PEAKS``."""
+        rows, tops, there = (np.concatenate(v) for v in zip(*self._found))
+        places, rows = self._distinct(rows, tops, there)
+        out = np.tile(self._grid[0], (size, PEAKS, 1))
+        first = np.searchsorted(rows, np.arange(size))
+        for k in range(PEAKS):
+            at = np.minimum(first + k, rows.size - 1)
+            same = rows[at] == np.arange(size)
+            out[same, k:] = places[at[same], None]
+        return out
 
     def _at_by_simplex(self, taus: npt.NDArray) -> tuple:
         plain = np.asarray(self._start, dtype=float)
@@ -469,7 +570,11 @@ class ChangeTimes:
         times = float(self._over(np.array([tau]), z)[1][0])
         shape = [float(v[0, 0]) for v in self._shape(np.atleast_2d(z))]
         whole = np.array([*shape, float(np.exp(z[-1]))])
-        return np.array(_AMPLITUDE[self.kind][1](whole, times), dtype=float)
+        params = np.array(_AMPLITUDE[self.kind][1](whole, times), dtype=float)
+        if self._duane:
+            scale, alpha, ratio = params
+            return np.array([alpha, np.exp(-alpha * np.log(scale)), ratio])
+        return params
 
     # -- the best time -----------------------------------------------------
     def best(self) -> tuple:
@@ -477,29 +582,10 @@ class ChangeTimes:
         log-likelihoods)``: the best time of all, and both ends of each of
         the stretches looked at, in order."""
         count = len(self.stretches)
-        looked = np.arange(count)
         if count > MAX_STRETCHES and not self._closed:
-            looked = np.unique(
-                np.round(np.linspace(0, count - 1, MAX_STRETCHES))
-            ).astype(int)
-        values, zs = self._ends(looked)
-        if looked.size < count:
-            near = np.argsort(np.max(values, axis=1))[::-1][:PEAKS]
-            low, high = (
-                looked[np.maximum(near - 1, 0)],
-                np.append(looked, count - 1)[near + 1],
-            )
-            more = np.setdiff1d(
-                np.concatenate(
-                    [np.arange(a, b + 1) for a, b in zip(low, high)]
-                ),
-                looked,
-            )
-            extra, there = self._ends(more)
-            order = np.argsort(np.concatenate([looked, more]))
-            looked = np.concatenate([looked, more])[order]
-            values = np.concatenate([values, extra])[order]
-            zs = np.concatenate([zs, there])[order]
+            values, zs = self._thinned()
+        else:
+            values, zs = self._ends(np.arange(count))
         if self.no_highest_point and not np.any(np.isfinite(values)):
             raise NoFiniteMaximumError(
                 "No finite maximum: the likelihood of a change in the {} "
@@ -515,15 +601,152 @@ class ChangeTimes:
                 "finite likelihood at any candidate time. Fit the model "
                 "without a change point to see why.".format(self.base.name)
             )
-        taus = self.stretches[looked]
+        taus = self.stretches
         k, end = np.unravel_index(int(np.argmax(values)), values.shape)
         tau, top = float(taus[k, end]), float(values[k, end])
         z = None if self._closed else zs[k, end]
-        if not self._closed and (not self._known or self.edges.size > 2):
+        if not self._known and not self._closed:
             inner = self._inside(taus, values, zs)
             if inner[2] > top:
                 tau, z, top = inner
-        return tau, self.params(tau, z), top, taus.ravel(), values.ravel()
+        params = self.params(tau, z)
+        if self._duane and params[1] < np.finfo(float).tiny:
+            raise ValueError(
+                "The best Duane curve with a change has the shape alpha = "
+                "{:.4g}, and its scale b, about n / T**alpha, is too small a "
+                "number for a computer in this unit of time. Give the times "
+                "in a larger unit (divide them by {:g}), or fit "
+                "ChangePoint(CrowAMSAA), the same curve with a time for its "
+                "scale.".format(
+                    params[0], 10.0 ** np.floor(np.log10(self.last))
+                )
+            )
+        return tau, params, top, taus.ravel(), values.ravel()
+
+    def _thinned(self) -> tuple:
+        """``_ends`` of every stretch where there are too many to search
+        each from the start (``MAX_STRETCHES``). One that is not climbed
+        has the value it was read at, more than ``_WITHIN`` below the
+        highest: its own best is higher by less than that (0.6 at most, over
+        328 fits to 230 to 700 failures)."""
+        count = len(self.stretches)
+        way = self._spread()
+        looked = np.unique(
+            np.append(np.flatnonzero(np.diff(way // 1, prepend=-1)), count - 1)
+        )
+        found, there = self._ends(looked)
+        size = there.shape[-1]
+        values = np.full((count, 2), -np.inf)
+        zs = np.zeros((count, 2, size))
+        values[looked], zs[looked] = found, there
+        rest = np.setdiff1d(np.arange(count), looked)
+        if not rest.size:
+            return values, zs
+        after = np.searchsorted(looked, rest)
+        # Each of the others at the peaks beside it: every one, as the
+        # highest there can be another than the highest here
+        peaks = (
+            self._peaks_found(2 * looked.size)
+            if self._known
+            else there.reshape(-1, 1, size)
+        ).reshape(looked.size, 2, -1, size)
+        # and between the best ones, where those are one peak that has moved
+        share = (way[rest] - way[looked[after - 1]]) / (
+            way[looked[after]] - way[looked[after - 1]]
+        )
+        for end in (0, 1):
+            taus = self.stretches[rest, end]
+            before, behind = there[after - 1, end], there[after, end]
+            between = before + share[:, None] * (behind - before)
+            starts = np.concatenate(
+                [
+                    between[:, None],
+                    peaks[after - 1, end],
+                    peaks[after, end],
+                ],
+                axis=1,
+            )
+            read = np.column_stack(
+                [
+                    self._read(taus, starts[:, k])
+                    for k in range(starts.shape[1])
+                ]
+            )
+            best = np.argmax(read, axis=1)
+            values[rest, end] = np.max(read, axis=1)
+            zs[rest, end] = starts[np.arange(rest.size), best]
+        climbed = np.zeros(count, dtype=bool)
+        climbed[looked] = True
+        for full in (False, True):
+            order = np.argsort(np.max(values, axis=1))[::-1]
+            if full:
+                # (and the few highest searched from the start)
+                near = np.sort(order[:PEAKS])
+                found, there = self._ends(near)
+            else:
+                top = np.max(values[order[0]])
+                near = np.flatnonzero(
+                    (np.max(values, axis=1) > top - _WITHIN) & ~climbed
+                )
+                if not near.size:
+                    continue
+                found, there = self._from(self.stretches[near], zs[near])
+            better = found > values[near]
+            values[near] = np.where(better, found, values[near])
+            zs[near] = np.where(better[..., None], there, zs[near])
+        return values, zs
+
+    def _spread(self) -> npt.NDArray:
+        """How far along each stretch is, in strides: the best curve moves
+        with the logarithms of the time before the change, of the time after
+        it, and of the number of failures on either side, so it can change
+        much from a stretch to the next near the start and the end of the
+        time watched, and little between."""
+        taus = self.stretches[:, 0]
+        n = MIN_SIDE + np.arange(taus.size)
+        logs = [taus - self.edges[0], self.last - taus, n, n[::-1]]
+        steps = np.max([np.abs(np.diff(np.log(v))) for v in logs], axis=0)
+        return np.append(0.0, np.cumsum(steps)) / _STRIDE
+
+    def _read(self, taus: npt.NDArray, zs: npt.NDArray) -> npt.NDArray:
+        """The log-likelihoods at ``taus``, at the curves ``zs``, worked out
+        in tables of ``_TABLE`` numbers at most."""
+        if not self._known:
+            return np.array([self._plain(t, z) for t, z in zip(taus, zs)])
+        rows = max(1, _TABLE // self.x.size)
+        return np.concatenate(
+            [
+                self._over(taus[k : k + rows], zs[k : k + rows])[0]
+                for k in range(0, taus.size, rows)
+            ]
+        )
+
+    def _from(self, taus: npt.NDArray, zs: npt.NDArray) -> tuple:
+        """The peaks reached at each of ``taus``, from the curve of its row
+        of ``zs`` alone."""
+        size = zs.shape[-1]
+        flat, starts = taus.ravel(), zs.reshape(-1, size)
+        if not self._known:
+            pairs = [
+                self._simplex(lambda z, t=t: self._plain(t, z), [z])
+                for t, z in zip(flat, starts)
+            ]
+            tops = np.array([top for top, _ in pairs])
+            there = np.array([z for _, z in pairs])
+        else:
+            some_tops, some_there = [], []
+            rows = max(1, _TABLE // self.x.size)
+            for k in range(0, flat.size, rows):
+                some = flat[k : k + rows]
+                top, z = self._climb(
+                    lambda v, which, some=some: self._over(some[which], v)[0],
+                    starts[k : k + rows],
+                )
+                some_tops.append(self._peaks(top, z[:, -1]))
+                some_there.append(z)
+            tops = np.concatenate(some_tops)
+            there = np.concatenate(some_there)
+        return tops.reshape(taus.shape), there.reshape(*taus.shape, size)
 
     def _ends(self, which: npt.NDArray) -> tuple:
         """The greatest log-likelihood at the two ends of each of the
