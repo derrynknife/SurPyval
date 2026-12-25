@@ -2072,6 +2072,10 @@ quantify how precisely.
     assert np.all(np.abs(ari.model.params / [10, 2.5] - 1) < 0.1)
     assert abs(ari.rho - 0.6) > abs(ari.model.params[1] / 2.5 - 1)
 
+Under a baseline that falls with time (:math:`\beta < 1` here), the repairs can
+take off all of the intensity. It is then 0 from there on: the unit fails no
+more, in the fit as in the simulations and predictions.
+
 Checking a renewal model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
