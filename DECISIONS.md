@@ -471,8 +471,6 @@ Design decisions made while working on the open issues, with the reason for each
 | Where the plain fit of the baseline leaves one of the usual starts of `rho` (0.1, 0.5, 0.9) no intensity at some failure, `ARI.fit` starts that `rho` from two other baselines: the units' first failures alone, and one of nearly constant intensity. Where it leaves none of them one, it starts from smaller values too. | proposed | The plain fit takes repairs for a falling baseline. Under a strong repair of a slowly rising one it ruled out the true `rho`: 11 of 90 simulated fits ended at `rho` near 0, up to 15.7 lower in log-likelihood and "verified"; none of 89 do now. With a falling baseline and `m = inf`, 56 of 60 fits found no start at all. Data that had all three starts keep them. | done |
 | A simulated sequence is ended early only where its events pile up: 50 events in a row that do not move the time in double precision. `tol=` is `None` by default, and a value ends a sequence at the first gap below it, as before. | principle | Principle 6: the fixed 1e-8 made the answer depend on the unit (12% of the systems ended early in one case, and an `mcf` 1% low). One short gap says nothing where the hazard is infinite at 0; 50 in a row do. Seeded results change only where a sequence had a gap below 1e-8. | done |
 
-## 2026-12-24
-
 ### The expected count under imperfect repair (24 Dec 2026)
 
 | Decision | By | Reason | Status |
