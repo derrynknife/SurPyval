@@ -111,11 +111,13 @@ def test_against_a_brute_force_integration(fitted):
         assert found[u] == pytest.approx((w * np.exp(left)).sum(), abs=1e-3)
 
 
-def test_a_posterior_against_the_end_of_its_prior():
+@pytest.mark.parametrize("systems", [3, 60])
+def test_a_posterior_against_the_end_of_its_prior(systems):
     # The best q is below 0, where the prior stops: the density is highest at
     # the end itself. (The grid's slice there was once a rounding error past
-    # it, and held nothing: this fit was refused.)
-    x, i, c, gap, place = _histories(-0.1, 40.0, 3, 5, beta=1.0)
+    # it, and held nothing. And with 60 systems q is within 0.02 of the end,
+    # where the grid took it to be within 1. Both fits were refused.)
+    x, i, c, gap, place = _histories(-0.1, 40.0, systems, 5, beta=1.0)
     with pytest.warns(UserWarning, match="disagree with the prior"):
         model = GeneralizedOneRenewal.fit_bayes(
             x,
@@ -131,7 +133,7 @@ def test_a_posterior_against_the_end_of_its_prior():
     total = sum(g * (1 + q) ** -float(j) for g, j in zip(gap, place))
     lp = -np.sum(place[c == 0]) * np.log1p(q) - np.sum(c == 0) * np.log(total)
     w = np.exp(lp - logsumexp(lp))
-    for e in (0.01, 0.05, 0.1, 0.3):
+    for e in (0.001, 0.003, 0.01, 0.05, 0.1, 0.3):
         assert model._cdf(e) == pytest.approx(w[q < e].sum(), abs=3e-3)
     assert model._cdf(0.0) == 0.0 and model._cdf(1.0) == 1.0
     assert "that q < 0 (each gap shorter than the one before): 0" in (

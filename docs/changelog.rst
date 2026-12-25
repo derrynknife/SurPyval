@@ -692,8 +692,9 @@ v0.36 (unreleased)
   comes is ``inf`` in ``next_failure_qf`` and ``next_failure_random``.
 - **Some Bayesian fits of a repair model** whose prior on the repair parameter
   stops where the posterior is still high, as ``uniform(0, 0.7)`` can, took
-  longer than they needed to: a rounding error could leave the prior's end off
-  the grid. The grid's own check saw it, so the results were within the
+  longer than they needed to, or were refused: a rounding error could leave the
+  prior's end off the grid, and with many failures the grid was far wider than
+  the posterior. The grid's own check saw both, so the results were within the
   accuracy they state.
 - ``next_failure_sf(np.inf)`` of a repair model is the chance that the unit never
   fails again: above 0 for an ``ARI`` with a falling baseline, or one whose total

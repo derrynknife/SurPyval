@@ -1746,6 +1746,9 @@ SLICES_MIN, ACROSS_MIN = 21, 7
 ACROSS = {1: 41, 2: 15}
 ACROSS_MAX = {1: 241, 2: 61}
 POINTS_MAX = 300_000
+#: A posterior that is gone in fewer steps of that walk than the first is
+#: walked again in steps short enough for about the second.
+FELL_MIN, FELL_AIM = 3, 8
 #: The step (in standard deviations of the repair parameter at the peak)
 #: of the walk that finds how far the posterior reaches along it.
 WALK_STEP = 0.5
@@ -1872,7 +1875,17 @@ def sliced_grid(
     d = mode.size
     k = d - 1
     tol = TOLERANCE[d] if tol is None else tol
-    walk = _walk(work, mode, float(np.sqrt(cov[0, 0])), flat_names, prior_ok)
+    sd = float(np.sqrt(cov[0, 0]))
+    walk = _walk(work, mode, sd, flat_names, prior_ok)
+    for _ in range(60):
+        if walk["fell"] >= FELL_MIN:
+            break
+        # The curvature at the peak is not the posterior's width there: the
+        # peak is on the end of a prior, and the density only falls from it.
+        sd *= _stretched(walk["fell"] * WALK_STEP) / _stretched(
+            FELL_AIM * WALK_STEP
+        )
+        walk = _walk(work, mode, sd, flat_names, prior_ok)
     lattice = _Lattices(work, mode, walk, points)
     widened = lattice.widen(flat_names)
     u, _, lw, log_cell = lattice.evaluate(False)
@@ -2023,6 +2036,7 @@ def _walk(
     y0, L0, psi0 = _slice_at(work, centre, mode[1:])
     knots = {0: (y0, L0)}
     reach, walls = {}, {}
+    fell = np.inf
     limit = int(np.ceil(grid_u_of(REPAIR_REACH) / WALK_STEP))
     for side in (-1, 1):
         y, L = y0, L0
@@ -2048,6 +2062,7 @@ def _walk(
             knots[side * j] = (y, L)
             if psi - psi0 < np.log(EDGE):
                 reach[side] = j
+                fell = min(fell, j)
                 break
     keys = sorted(knots)
     v_lo, v_hi = -reach[-1] * WALK_STEP, reach[1] * WALK_STEP
@@ -2065,6 +2080,8 @@ def _walk(
         "y": np.array([knots[j][0] for j in keys]),
         "L": [knots[j][1] for j in keys],
         "walls": walls,
+        # the fewest steps in which the density fell to EDGE of the peak's
+        "fell": fell,
         "v": (v_lo, v_hi),
     }
 
