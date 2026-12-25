@@ -4,7 +4,9 @@ Accelerated failure time (AFT) regressions of a LogLogistic and of a Gamma, and 
 regressions whose covariates act on one parameter, the one that sets the life. In which coordinates is the
 log-likelihood concave, so that a fit can be proven to be its highest point?
 
-**Status.** Written; not yet read by a second reader.
+**Status.** Read by a second reader, who derived every line of sections 1 to 4 again and tested whole data sets
+with code of their own, in 60 digits: right as written, with one addition on parameters held at a value under
+late entry and one on groups (marked *reader*).
 
 ## Setting
 
@@ -77,6 +79,13 @@ The link is the usual one: log for a scale or a rate, none for a location.
 `k_i = log b + a_i`, a row adds its log hazard, if it failed, less the integral of `exp(k_i + b v)` over the time it was
 watched: concave in `(k_i, b)`. And `k_i = (log b + a) + x_i'h` is linear in `(log b + a, h)`.
 
+*Held, with late entry (reader).* `b` and a coefficient (`h_j = v b`) may be held; the life may not: `k = log b - b log(alpha)`
+is not linear. There can then be two peaks. A Weibull with its life held at 1, one failure at 1.03 seen from 0.35 and 50
+units running at 0.88 seen from 0.01: -6.4347 at the shape 0.005, and 1.2786 at 39.15. (The Exponential, in its log rate
+alone, may have it held.) Without a window what section 1 says of held values holds for every law here.
+
+*A mix.* Late entry on some rows and a range on others is covered by neither: the data set as a whole has to fit one line.
+
 A unit's own `z` or `k_i` needs nothing of the covariates but that they enter linearly, so numbers are as good as
 groups.
 
@@ -86,7 +95,7 @@ groups.
 
 **Covariates on the shape too, that name groups.** Let the columns of the shape name groups, and those
 of the life name groups each inside one of the shape's. Then every `(a_h, b_g(h))` can be had, `z` is linear in them, and
-sections 1 and 3 hold for any censoring. (Where a group of the life spans two of the shape it fails:
+sections 1 and 3 hold for any censoring. (*Reader*: "name groups" asks for as many independent columns as groups. Where a group of the life spans two of the shape it fails:
 `a_1/b_1 = a_2/b_2` is not linear.)
 
 **LogNormal and Normal, exact failures in windows.** The density of `y` in a window is an exponential
@@ -98,4 +107,10 @@ family in `(mu_i/sigma^2, 1/(2 sigma^2))`, so its log is concave in them; and `m
 `check_life_only.py`, seed 400, fixed before the run: a row's log-likelihood at the middle of two random points
 against the mean at its ends, in 60 digits, 400 pairs a case. LogLogistic exact, running, found failed and in a range,
 Gamma exact, and LogNormal exact in a window: none broken. The controls break as they should: LogLogistic with
-late entry in 41 pairs, Gamma with a running unit in 25. The other laws of section 3 were not tested here.
+late entry in 41 pairs, Gamma with a running unit in 25. The other laws of section 3 were not tested here, but were
+by the reader: every law and kind of row that the table names, free and with each parameter held, 60 to 400 data sets
+each, none broken where the text claims it.
+
+`check_life_package.py`, seed 500, eight samples a law: the package's fits (`Distributional`, and `AFT` for a
+lifetime) against a search with scipy's laws from 12 starts. It says "verified" for the rows that the text covers and
+for no others, and each such fit is the highest found.
