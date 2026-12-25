@@ -1133,7 +1133,7 @@ class Copula:
             the independence copula (a Clayton, Gumbel or Joe copula on
             negatively dependent data): the family cannot model the data's
             dependence. The estimate is the constrained maximum
-            (``maximum`` is "not proven", as for any answer that passes),
+            (``maximum`` is "verified" where that is proven),
             with no standard error or Wald bound.
 
         Examples
