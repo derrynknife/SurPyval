@@ -2308,7 +2308,7 @@ class DegradationModel(SerialisableMixin):
                     bound,
                 )
             )
-        found = np.concatenate(out)
+        found = np.concatenate(ends)
         return found.reshape(shape + found.shape[1:])[()]
 
     def plot(self, ax: Any = None) -> Any:
