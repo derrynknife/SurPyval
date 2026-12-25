@@ -1,5 +1,6 @@
 """A fit to counts over intervals has a maximum only where it is more likely
-than its model's limits, and data are refused only where no fit is.
+than its model's limits, and data are refused only where no fit is. So it is
+for InflectionS with exact times too.
 
 The profile likelihood is worked out apart from the package, as in
 ``test_order_of_counts.py``, and so are the limits at the two ends of the
@@ -20,6 +21,7 @@ from surpyval.recurrent import (
     Duane,
     EffortClock,
     GoelOkumoto,
+    InflectionS,
     MusaOkumoto,
     RayleighDefects,
     YamadaDelayedS,
@@ -146,6 +148,48 @@ def test_the_limits_are_where_the_likelihood_goes():
     assert ends[-1] == pytest.approx(far[1])
     # (all in the gap from 6 to 10, which two of the three watched)
     assert ends[-1] == pytest.approx(scale - 4 * np.log(2))
+
+
+def test_inflection_s_looks_for_a_peak_before_it_refuses():
+    # One event expected in each of the three, by an S about 5
+    model = fit(InflectionS, ([(4, 6), [1]], [(0, 5, 10), [1, 1]]))
+    assert model.maximum == "verified"
+    at = np.ravel(model.cif([4.0, 5.0, 6.0, 10.0]))
+    expected = [at[2] - at[0], at[1], at[3] - at[1]]
+    assert expected == pytest.approx([1, 1, 1], rel=0.02)
+    # At any time it can do it all at once
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = fit(InflectionS, ([(0, 4, 6, 10), [0, 3, 0]],))
+    assert model.maximum == "no finite maximum"
+
+
+def test_inflection_s_can_run_to_a_hyperbola():
+    # As b falls to 0, and psi to -1 with it, the curve tends to
+    # c x / (k + x). For these no curve of the model is as likely
+    x, c = np.array([0.5, 4.25, 5.0]), [0, 0, 1]
+    k = np.exp(np.linspace(-3, 9, 200001))
+    limit = np.log(k**2 / ((k + 0.5) * (k + 4.25)) ** 2)
+    limit = np.max(limit - 2 * np.log(5 / (k + 5))) + 2 * np.log(2) - 2
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = InflectionS.fit(x, c=c)
+    assert model.maximum == "no finite maximum"
+    assert -model.neg_ll() == pytest.approx(limit, abs=1e-6)
+    for b in (0.001, 0.01, 0.1, 0.5):
+        # the best k for each b is well inside this range
+        psi = b * np.exp(np.linspace(-3, 9, 4001)) - 1
+        scaled = np.array([InflectionS.cif(5.0, 1.0, b, p) for p in psi])
+        value = [
+            np.sum(InflectionS.log_iif(x[:2], 2 / s, b, p)) - 2
+            for s, p in zip(scaled, psi)
+        ]
+        assert max(value) < limit
+    # and these have a maximum, which was refused: 0.13 above a constant
+    # rate and 0.04 above a rising one, the limits its first search ran to
+    x = [0.75, 1, 1.5, 2.5, 3.25, 4, 5, 1.5, 3.5, 4.25, 4.75, 5]
+    c = [0] * 6 + [1] + [0] * 4 + [1]
+    model = InflectionS.fit(x, i=[0] * 7 + [1] * 5, c=c)
+    assert model.maximum == "verified"
+    assert -model.neg_ll() > 10 * np.log(10 / 10) - 10 + 0.13
 
 
 def test_no_estimate_for_a_prior_to_disagree_with():

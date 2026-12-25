@@ -4,6 +4,8 @@ from typing import Any
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
+from scipy.optimize import minimize_scalar
+from scipy.special import gammaln
 
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import (
@@ -11,10 +13,43 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.fitter import singleton_fitter
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
-from ._no_best_fit import log_linear_edge
+from ._no_best_fit import (
+    LIMIT_MARGIN,
+    counted_rows,
+    gathered,
+    log_linear_edge,
+)
 from .software_growth import GrowthNHPPFitter, half_time
+
+
+def _hyperbola(s: dict) -> float:
+    """The greatest log-likelihood, on the data split ``s``, of the curve ``c
+    x / (k + x)`` that the model tends to as ``b`` falls to 0 and ``psi`` to
+    -1, ``k`` being the limit of ``(1 + psi) / b``."""
+    start, end, n = counted_rows(s)
+    exact = onp.asarray(s["x_o"], dtype=float)
+    seen, total = n > 0, float(n.sum()) + exact.size
+    fixed = total * onp.log(total) - total - float(onp.sum(gammaln(n + 1)))
+
+    def neg_ll(log_k: Any) -> Any:
+        k = onp.exp(onp.asarray(log_k, dtype=float))[..., None]
+        share = k * (end - start) / ((k + start) * (k + end))
+        value = fixed - total * onp.log(share.sum(axis=-1))
+        value = value + onp.log(share[..., seen]) @ n[seen]
+        return -value - onp.sum(onp.log(k / (k + exact) ** 2), axis=-1)
+
+    # (There can be more than one peak. Beyond these the curve is a line, or
+    # is level from the start)
+    grid = onp.log(end.max()) + onp.linspace(-12.0, 14.0, 261)
+    at = int(onp.argmin(neg_ll(grid)))
+    ends = grid[max(at - 1, 0)], grid[min(at + 1, grid.size - 1)]
+    best = minimize_scalar(
+        neg_ll, bounds=ends, method="bounded", options={"xatol": 1e-10}
+    )
+    return -float(min(best.fun, neg_ll(grid[at])))
 
 
 @singleton_fitter
@@ -151,8 +186,16 @@ class InflectionS(GrowthNHPPFitter):
         def log_likelihood(model: Any) -> float:
             return -float(model._neg_ll(onp.asarray(model.params)))
 
-        with collecting_warnings() as said:
-            model = fit(data, how, init)
+        try:
+            with collecting_warnings() as said:
+                model = fit(data, how, init)
+        except NoFiniteMaximumError:
+            # (the search can run to a limit past a peak that is higher)
+            found = most_likely(data)
+            limit = max(self._limit_log_likelihoods(data))
+            if found is None or not found[0] > limit + LIMIT_MARGIN:
+                raise
+            return fit(data, how, found[1])
         found = most_likely(data)
         if found is not None and found[0] > log_likelihood(model) + 1e-6:
             with collecting_warnings() as again:
@@ -166,6 +209,12 @@ class InflectionS(GrowthNHPPFitter):
         for w in said:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
         return model
+
+    def _limits_to_beat(self, s: dict) -> list[float]:
+        # (The curve can do it all at once at any time)
+        if self._has_selection(s):
+            return []
+        return [float(np.max(gathered(s))), _hyperbola(s)]
 
     def _limit_log_likelihoods(self, data: Any) -> list[float]:
         from .cox_lewis import CoxLewis
