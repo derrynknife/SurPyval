@@ -420,3 +420,6 @@ Seeds and counts were fixed before each run. `own.py` was written apart from the
   from an underflow in `own.py` (`log(1 - exp(-H))` with `H` below the doubles; the exact value there is
   -10^1215505). With that formula corrected and the same seeds: none.
   Seeds 302 and 303, run once on the package as finished: another 1,080 samples, no contradiction.
+  The same two seeds again after the merge with the third round and the repair for units looked at at few
+  ages (package at b43a83fe1): the same answers, no contradiction. `check_life_package.py`, seed 500, there:
+  112 fits, 84 verified, none that the search beats.
