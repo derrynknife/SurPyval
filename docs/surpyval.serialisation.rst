@@ -269,6 +269,10 @@ Keys any model writes when they apply
      - A fit proven to be the maximum of its likelihood: the most its
        log-likelihood can be below the highest there is, at most 0.000001
        (0 for an exact formula). SurPyval 0.35 and earlier ignore it.
+   * - ``no_highest_point``
+     - A fit with an offset, or a mixture, whose ``maximum`` is
+       ``"local maximum"`` because its likelihood has no highest point:
+       ``true``.
 
 Names shared between families
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
