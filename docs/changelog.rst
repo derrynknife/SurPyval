@@ -871,6 +871,13 @@ v0.36 (unreleased)
   above 0 at the failures only. The refusal says at which time the curve would go wrong,
   and to use a smaller ``df`` or other ``knots``. At the default ``df`` it met 1 in 100
   random samples of 15 failures at most, and none of 30 or more. Other fits do not change.
+- **Likelihood-ratio bounds of a** ``GeneralizedF`` **reach the laws on its edges.** They
+  are measured from the most likely of the family's limits, and taken out to the
+  generalised gamma (``P = 0``) and the asymmetric Laplace (``P`` to infinity) where those
+  join the region. On small samples they were too wide, too short, or 1e304 for a
+  quantile. At a ``P`` below about 1e-16 the functions are those of the generalised gamma;
+  they were wrong or ``nan``. A fit with no finite maximum names the most likely limit.
+  Fits with a finite maximum do not change.
 
 v0.35 (24 December 2026)
 ------------------------
