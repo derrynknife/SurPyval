@@ -62,6 +62,7 @@ from surpyval.univariate.regression._penalised import PENALTY
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.dataframe import fit_from_columns
@@ -1179,6 +1180,7 @@ class AdditiveHazards_(FitterRepr):
         model.maximum = reached(res.verified)
         return model
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -1192,6 +1194,25 @@ class AdditiveHazards_(FitterRepr):
         """
         Fit the additive hazards model from a pandas DataFrame, retaining the
         covariate names for prediction (see :meth:`fit` for the model).
+
+        Parameters
+        ----------
+        df : pandas.DataFrame
+            The data.
+        x_col : str
+            The column of the observed times.
+        Z_cols : str or list of str, optional
+            The covariate column(s). Give this or ``formula``.
+        c_col, n_col : str, optional
+            The columns of the censoring flags and counts.
+        formula : str, optional
+            A ``formulaic`` formula for the covariates (``"age + C(site)"``)
+            instead of ``Z_cols``.
+
+        Returns
+        -------
+        AdditiveHazardsModel
+            The fitted model.
         """
         return fit_from_columns(self, locals(), design=True)
 

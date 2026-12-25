@@ -1043,30 +1043,11 @@ class BivariateNonParametric(SerialisableMixin):
         -------
         matplotlib Axes
         """
-        import matplotlib.pyplot as plt
-
-        if ax is None:
-            _, ax = plt.subplots()
         if t1 is None:
             t1 = np.linspace(0, float(np.max(self.x[:, 0])), 101)
         if t2 is None:
             t2 = np.linspace(0, float(np.max(self.x[:, 1])), 101)
-        a, b = np.asarray(t1, float), np.asarray(t2, float)
-        Z = self.sf_grid(a, b)
-        if filled:
-            # (values outside the levels are shaded, not left blank)
-            cs = ax.contourf(a, b, Z.T, levels=levels, extend="both")
-        else:
-            cs = ax.contour(a, b, Z.T, levels=levels)
-        if filled:
-            ax.figure.colorbar(cs, ax=ax, label="joint survival")
-        else:
-            ax.clabel(cs, inline=True, fontsize=8)
-        names = self.names or ("series 0", "series 1")
-        ax.set_xlabel(str(names[0]))
-        ax.set_ylabel(str(names[1]))
-        ax.set_title(f"Joint survival ({self.estimator})")
-        return ax
+        return plot_surface(self, ax, t1, t2, levels, filled)
 
     def to_dict(self) -> dict:
         """
@@ -1115,6 +1096,36 @@ class BivariateNonParametric(SerialisableMixin):
             f"{cens[1]} in {names[1]}\n"
             f"Failure times      : {len(self.t1)} and {len(self.t2)}"
         )
+
+
+def plot_surface(
+    model: Any,
+    ax: Any,
+    t1: npt.ArrayLike,
+    t2: npt.ArrayLike,
+    levels: Any,
+    filled: bool,
+) -> Any:
+    """The contour plot of ``model.sf_grid`` over the times ``t1`` and
+    ``t2``, for each non-parametric joint survival's ``plot``."""
+    import matplotlib.pyplot as plt
+
+    if ax is None:
+        _, ax = plt.subplots()
+    a, b = np.asarray(t1, float), np.asarray(t2, float)
+    Z = model.sf_grid(a, b)
+    if filled:
+        # (values outside the levels are shaded, not left blank)
+        cs = ax.contourf(a, b, Z.T, levels=levels, extend="both")
+        ax.figure.colorbar(cs, ax=ax, label="joint survival")
+    else:
+        cs = ax.contour(a, b, Z.T, levels=levels)
+        ax.clabel(cs, inline=True, fontsize=8)
+    names = model.names or ("series 0", "series 1")
+    ax.set_xlabel(str(names[0]))
+    ax.set_ylabel(str(names[1]))
+    ax.set_title(f"Joint survival ({model.estimator})")
+    return ax
 
 
 def _points(x: npt.ArrayLike) -> npt.NDArray:
@@ -1206,7 +1217,8 @@ class Dabrowska:
     non-parametric margins handles none of the others either, but a
     copula with parametric margins (``surpyval.multivariate.Clayton.fit``
     and the other families) takes left and interval censoring and
-    truncation.
+    truncation, and :class:`~surpyval.multivariate.BivariateTurnbull`
+    takes left and interval censoring with no family chosen.
 
     References
     ----------
@@ -1387,7 +1399,9 @@ class Dabrowska:
                 "copula with parametric margins takes left and interval "
                 "censoring: surpyval.multivariate.Clayton.fit(x, c=c, "
                 "xl=xl, xr=xr, margins=[surpyval.Weibull, "
-                "surpyval.Weibull]), or another family."
+                "surpyval.Weibull]), or another family; with no family "
+                "chosen, surpyval.multivariate.BivariateTurnbull.fit(x, "
+                "c=c, xl=xl, xr=xr)."
             )
         if ((data.c == 0) & ~np.isfinite(data.x)).any():
             # (an infinite exact time was fitted as an event at infinity)

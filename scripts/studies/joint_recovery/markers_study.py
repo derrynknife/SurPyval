@@ -42,6 +42,8 @@ from multiprocessing import Pool
 
 import numpy as np
 
+from surpyval.utils.no_maximum import PASSED_CHECKS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ITEMS = int(os.environ.get("ITEMS", "200"))
 if ITEMS not in (200, 800):
@@ -101,7 +103,7 @@ def one(seed: int) -> dict:
 
 def summarise(rows: list) -> dict:
     true = truth()
-    good = [r for r in rows if r.get("maximum") == "verified"]
+    good = [r for r in rows if r.get("maximum") in PASSED_CHECKS]
     out: dict = {
         "design": __doc__.split("\n\n")[1 if ITEMS == 200 else 4],
         "items": ITEMS,

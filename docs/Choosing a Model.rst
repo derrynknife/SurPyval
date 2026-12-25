@@ -44,7 +44,8 @@ numbers without an error.
    - Yes: **recurrent events**. Add the unit's id ``i`` to each row (``x``
      is the unit's age at each event, and its last row, flagged ``c = 1``,
      is the end of watching). The mean cumulative function is
-     ``NonParametricCounting``, a non-homogeneous Poisson process such as
+     ``NonParametricCounting`` (``TerminalMCF`` where scrapping or death
+     ends some units' histories, and ``GhoshLin`` with covariates), a non-homogeneous Poisson process such as
      ``CrowAMSAA``, and repair quality the renewal models
      (``GeneralizedRenewal``, ``GeneralizedOneRenewal``), all in
      ``surpyval.recurrent``. See :doc:`Recurrent Event Modelling with

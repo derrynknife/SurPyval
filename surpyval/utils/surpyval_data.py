@@ -3430,6 +3430,14 @@ def needs_data(*names: str) -> Callable[[F], F]:
     return mark
 
 
+def covariates_optional(method: F) -> F:
+    """Mark a fit whose ``Z`` has no default and may be ``None`` (no
+    covariates), so that :func:`accepts_surpyval_data`, applied over it,
+    takes a :class:`SurpyvalData` that holds none as ``Z=None``."""
+    method._surpyval_covariates_optional = True  # type: ignore[attr-defined]
+    return method
+
+
 def accepts_surpyval_data(method: F) -> F:
     """Let a fitter's ``fit`` take a :class:`SurpyvalData` as its ``x``:
     ``Weibull.fit(data)``. The data is the whole of it, so its other data
@@ -3538,7 +3546,13 @@ def accepts_surpyval_data(method: F) -> F:
                     data,
                 )
         state = _state_argument(names)
-        _check_needed(data, names, bound, required, state)
+        if data.Z is None and getattr(
+            method, "_surpyval_covariates_optional", False
+        ):
+            bound.arguments.setdefault("Z", None)
+            _check_needed(data, names, bound, required - {"Z"}, state)
+        else:
+            _check_needed(data, names, bound, required, state)
         filled: dict[str, Any] = {"x": data.x}
         lost = []
         if "c" in names:

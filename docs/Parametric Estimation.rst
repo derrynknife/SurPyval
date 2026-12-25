@@ -1351,7 +1351,10 @@ as for ten.
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
        ``GumbelPH``
      - Any censoring; or failures and right censored rows with left truncation
-   * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``
+   * - ``PH(Geometric)``
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``,
+       ``PH(DiscreteWeibull)``
      - Any censoring
    * - ``GammaAFT``
      - Failures; with the shape ``fixed``, any censoring
@@ -1390,6 +1393,8 @@ as for ten.
    * - ``WeibullZeroInflated``, and that of a LogNormal, LogLogistic or
        Exponential, with covariates on ``f0`` and the life
      - Any censoring that leaves it said which units failed at 0
+   * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
+     - Any that they take
    * - ``CoxPH``, with any ties, strata, late entry and weights, and the
        models that are Cox fits underneath (``AndersenGill``,
        ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,

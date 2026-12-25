@@ -22,7 +22,7 @@ from .._no_maximum import fit_to_the_ages, shares_alone
 _STARTS = 10
 #: How near the log odds of every look have to come.
 _SOLVED = 1e-9
-#: Parameters this many of their sizes from the start are not looked at.
+#: Steps this large from the start (``_units``) are not looked at.
 _FAR = 50.0
 _TO_THE_END = {"ftol": 1e-15, "xtol": 1e-15, "gtol": 1e-15}
 
@@ -40,22 +40,41 @@ def _log_odds(bound: Any, at: npt.NDArray, params: Any) -> npt.NDArray:
     return out
 
 
-def _sizes(bound: Any, at: npt.NDArray, space: Any, start: Any) -> Any:
-    """How far apart the starts are, for each parameter of the search."""
+def _units(bound: Any, at: npt.NDArray, space: Any, start: Any) -> Any:
+    """The matrix that takes steps of about 1 to steps of the search: each
+    moves what one parameter comes to at the looks (its link, the covariates
+    counted) by about its size there, whatever the covariates' own units and
+    origin. A parameter that is held is not at the covariates' centre, and a
+    coefficient that is large for the spread of a covariate far from 0 took
+    every look out of sight."""
     everywhere = not np.isfinite(bound.dist.support[0])
-    size = np.ones(space.n)
-    for k in range(space.k_dist):
-        if space.links[k] == "identity" and k in space.positions_free:
-            here = abs(float(start[space.positions_free[k]]))
-            size[k] = np.std(at[:, -1]) if everywhere else max(1.0, here)
-            size[k] = size[k] or 1.0
+    free = space.positions_free
+    out = np.zeros((len(space.free), len(space.free)))
     j = space.k_dist
     for k, cols in enumerate(space.positions):
-        spread = np.std(at[:, :-2][:, cols], axis=0)
-        spread = np.where(spread > 0, spread, 1.0)
-        size[j : j + cols.size] = size[k] / spread
+        size = 1.0
+        if space.links[k] == "identity" and k in free:
+            here = abs(float(start[free[k]]))
+            size = np.std(at[:, -1]) if everywhere else max(1.0, here)
+            size = float(size) or 1.0
+        design = [(k, np.ones(len(at)))]
+        design += [
+            (j + a, space.signs[k] * at[:, col]) for a, col in enumerate(cols)
+        ]
         j += cols.size
-    return size[space.free]
+        design = [(free[i], column) for i, column in design if i in free]
+        if not design:
+            continue
+        where = [i for i, _ in design]
+        D = np.column_stack([column for _, column in design])
+        scale = np.sqrt(np.mean(D**2, axis=0))
+        scale = np.where(scale > 0, scale, 1.0)
+        _, r, turn = np.linalg.svd(D / scale, full_matrices=True)
+        # (as many as the columns; one the looks say nothing of stays small)
+        r = np.r_[r, np.zeros(len(where) - r.size)] / np.sqrt(len(at))
+        step = turn.T / np.where(r > 1e-12 * r[0], r, 1.0)
+        out[np.ix_(where, where)] = size * step / scale[:, None]
+    return out
 
 
 def fit_at_the_shares(bound: Any, data: Any, space: Any) -> npt.NDArray | None:
@@ -71,11 +90,11 @@ def fit_at_the_shares(bound: Any, data: Any, space: Any) -> npt.NDArray | None:
     # (and half of the units, where there is a share)
     base += [0.5] * (space.k_dist - len(base))
     middle = np.asarray(space.start(base), dtype=float)
-    size = _sizes(bound, shares.at, space, middle)
+    units = _units(bound, shares.at, space, middle)
     target = np.log(shares.share) - np.log1p(-shares.share)
 
     def off(v: npt.NDArray) -> npt.NDArray:
-        params = space.to_natural(middle + size * v)
+        params = space.to_natural(middle + units @ v)
         with np.errstate(all="ignore"):
             out = _log_odds(bound, shares.at, params) - target
         return np.where(np.isfinite(out), np.clip(out, -1e3, 1e3), 1e3)
@@ -86,7 +105,7 @@ def fit_at_the_shares(bound: Any, data: Any, space: Any) -> npt.NDArray | None:
     for start in draws:
         end = _solve(off, start)
         if end is not None:
-            return middle + size * end
+            return middle + units @ end
     return None
 
 
