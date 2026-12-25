@@ -836,10 +836,10 @@ v0.36 (unreleased)
   (or life) is a sum of terms.
 - **A regression in which laws of different spreads fit equally well is refused** with
   "No single best fit": all that is known of each group is the share that failed in one
-  stretch, or by one age. Give the shape or spread (``fixed=``), or look at units at more
-  than one age. For a distributional regression, give those parameters no covariates
-  (``covariates=``) as well; for a cure or zero-inflated one, give every parameter of the
-  law of the lives. This holds for the proportional hazards, accelerated failure time,
+  stretch, or by one age. Give every parameter of the law but its location or scale
+  (``fixed=``), or look at units at more than one age. For a distributional regression,
+  give those parameters no covariates (``covariates=``) as well; for a cure or
+  zero-inflated one, give every parameter of the law of the lives. This holds for the proportional hazards, accelerated failure time,
   proportional odds, additive hazards, accelerated life, distributional and
   Royston-Parmar regressions. Some of them said that the likelihood "keeps increasing" at
   a value it had reached (``NormalAFT``, ``GammaPH``), and others returned one of the many
@@ -977,6 +977,17 @@ v0.36 (unreleased)
   above 0 at the failures only. The refusal says at which time the curve would go wrong,
   and to use a smaller ``df`` or other ``knots``. At the default ``df`` it met 1 in 100
   random samples of 15 failures at most, and none of 30 or more. Other fits do not change.
+- **Likelihood-ratio bounds of a** ``GeneralizedF`` **reach the laws on its edges.** They
+  are measured from the most likely of the family's limits, and taken out to the
+  generalised gamma (``P = 0``) and the asymmetric Laplace (``P`` to infinity) where those
+  join the region. On small samples they were too wide, too short, or 1e304 for a
+  quantile. At a ``P`` below about 1e-16 the functions are those of the generalised gamma;
+  they were wrong or ``nan``. A fit with no finite maximum names the most likely limit.
+  Fits with a finite maximum do not change.
+- **A penalty of 0 on a covariate that separates the data is refused** (``penalizer=0``,
+  or a 0 for one column), as the fit without a penalty is. The parametric regressions, the
+  frailty models and ``ProportionalIntensityHPP`` gave a coefficient of some size, at
+  times with no warning.
 
 v0.35 (24 December 2026)
 ------------------------
