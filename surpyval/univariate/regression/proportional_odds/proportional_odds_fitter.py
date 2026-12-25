@@ -15,6 +15,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
 from .._fit_skeleton import LogLinearPhi, draws_by_row, split_log_linear
+from .._log_age import in_range
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import PROPORTIONAL_ODDS
 from ..parametric_regression_model import ParametricRegressionModel
@@ -61,6 +62,15 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
 
     def _phi(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
         return LogLinearPhi.phi(Z, *phi_params)
+
+    def ages_in_range(
+        self, x: npt.NDArray, Z: npt.NDArray, *params: float
+    ) -> npt.NDArray:
+        """``RegressionFitter.ages_in_range``, and whether ``phi`` and
+        ``F_0``, whose ratio the odds are, have their digits."""
+        ages, dist_params, phi = split_log_linear(self, x, Z, params)
+        factors = [phi, self.ff_dist(ages, *dist_params)]
+        return in_range(self.dist.name, ages, factors, dist_params)
 
     def sf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """

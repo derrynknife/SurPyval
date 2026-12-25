@@ -131,6 +131,12 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
+A life is observed at its failure, at its last sighting and at an inspection.
+The end of its window is not such a time: where it entered (``tl``), or 0, and
+where it would have left (``tr``) only the cumulative hazard is kept from below
+0. So "failed before :math:`x`" gives one fit, whether it is written as a
+left-censored life, as one with ``tl=0``, or as the interval :math:`(0, x]`.
+
 **A fit that prints "Maximum: local".** Many additive hazards models print
 this::
 
@@ -142,7 +148,9 @@ Usually there is nothing to do about it. The estimates are at a peak of the
 likelihood, and the standard errors and the Wald bounds describe that peak.
 The line says only that the likelihood is higher somewhere else, at
 parameters that describe nothing real. ``model.maximum`` is then
-``"local maximum"``.
+``"local maximum"``. (A fit on the boundary of its support is at no peak, and
+stays ``"unverified"``; where its likelihood has no highest point either, the
+warning of the fit says so.)
 
 With few units (30 or fewer, say), look at the baseline all the same. Now and
 then the peak itself puts almost all of the baseline's failures at the last
@@ -162,7 +170,10 @@ baseline says that nothing fails but by the covariates until one instant,
 when everything does. If the covariate term alone can account for every
 earlier failure (some coefficients give a positive :math:`\beta'Z` at each),
 the log-likelihood then rises without limit, as the log of the baseline's
-hazard at the last failure. The same is known of a three-parameter Weibull
+hazard at the last failure. Units alive after the last failure usually rule
+this out, as such a baseline would have them dead. They do not where they are a
+group with a covariate of its own, all last seen at one age: its coefficient
+can cancel the baseline there. The same is known of a three-parameter Weibull
 whose threshold nears the first failure (Smith, 1985). It happens on every
 baseline SurPyval has of two parameters or more. An Exponential's hazard is
 constant and a Rayleigh's a line, and cannot be squeezed so. A distribution of

@@ -64,6 +64,7 @@ from .._fit_skeleton import (
     verdict_limits,
     with_the_answer,
 )
+from .._log_age import in_range
 from .._no_maximum import (
     Answer,
     baseline_start,
@@ -395,6 +396,14 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
 
     def Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._at_rows(self.Hf_dist, x, Z, params)
+
+    def ages_in_range(
+        self, x: npt.NDArray, Z: npt.NDArray, *params: float
+    ) -> npt.NDArray:
+        """``RegressionFitter.ages_in_range``, with the life at each
+        row's stress."""
+        at = self._dist_params_by_row(self._stress_matrix(Z), params)
+        return in_range(str(self.dist.name), x, [], at)
 
     def _at_rows(
         self, f: Callable[..., Boxable], x: Numeric, Z: Numeric, params: tuple

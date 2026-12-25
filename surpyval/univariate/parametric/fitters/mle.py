@@ -19,8 +19,13 @@ from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
     search_floor,
 )
+from surpyval.univariate.parametric.fitters._offset_peaks import (
+    held_minimum,
+    higher_peak,
+)
 from surpyval.univariate.parametric.fitters._truncated_limits import (
     another_peak,
+    higher,
     past_the_family,
 )
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
@@ -231,11 +236,10 @@ _WATCH_EVERY = 100
 _LIMIT_RTOL = 1e-7
 
 #: The most offsets the profile before a runaway by the limit is read at
-#: (``_profile_offsets``), the least ratio of their distances below the
-#: data, and the most BFGS iterations of each one's search.
+#: (``_profile_offsets``), and the least ratio of their distances below
+#: the data.
 _PROFILE_POINTS = 8
 _PROFILE_RATIO = 4.0
-_PROFILE_ITERATIONS = 100
 
 
 def _profile_offsets(high: float, start: float, reached: float) -> list:
@@ -641,26 +645,8 @@ class _Judge(NamedTuple):
         """The least negative log-likelihood a BFGS search over the search
         vector's other parameters finds from ``u``, its offset (first)
         held; ``None`` where it is not finite."""
-        head = u[:1]
-        fun, args = self.fun, self.args
-
-        def held(v: Any) -> Any:
-            return fun(np.concatenate([head, v]), *args)
-
-        with np.errstate(all="ignore"), ignoring_warnings():
-            try:
-                f0 = float(held(u[1:]))
-                res = minimize_with_gradient(
-                    held,
-                    u[1:],
-                    jac=Gradient(held),
-                    method="BFGS",
-                    options={"maxiter": _PROFILE_ITERATIONS},
-                )
-                f = min(f0, float(res.fun)) if np.isfinite(res.fun) else f0
-            except (ValueError, ArithmeticError, TypeError):
-                return None
-        return f if np.isfinite(f) else None
+        found = held_minimum(self.fun, self.args, u)
+        return None if found is None else found[0]
 
     def corner(self, x: npt.NDArray) -> "OptimizeResult | None":
         """Where a search that stopped short of a verified maximum at
@@ -1210,7 +1196,14 @@ def _search(
         model,
         [],
     )
+    below = False
     for method, jac_name, hess_name in _LADDER:
+        # On its way to a law, the likelihood is nearly level in one
+        # direction and Newton's method crawls along it: 12 s of the 13 s
+        # that a Weibull on 35 units took, to end no nearer the law. The
+        # rungs after it need no derivatives.
+        if below and method == "Newton-CG":
+            continue
         jac_i, hess_i = by_name[jac_name], by_name[hess_name]
         for x0 in _rung_starts(method, init, first_success):
             res = _run_rung(
@@ -1285,6 +1278,8 @@ def _search(
         if judge.nears_a_law(best_result.x):
             by_limit = True
             break
+        gap = judge._over_the_laws(best_result.x)
+        below = gap is not None and not gap[0]
 
     if not (verified or runaway or by_limit) and first_success is not None:
         best_result, best_method = first_success
@@ -1875,6 +1870,29 @@ def _prove(
 _PLAIN = (False, False, False, True)
 
 
+def _over_an_entry(
+    model: "Parametric",
+    search: _Search,
+    fun: Any,
+    args: tuple,
+    u_full: npt.NDArray,
+    neg_ll: float,
+) -> npt.NDArray | None:
+    """The parameters to search again from, for an offset fit whose search
+    ended below a peak on the other side of an entry time
+    (``_offset_peaks``, #2043); ``None`` for any other. Where the search ran
+    off, that peak has to beat the family's limit as well: a verified
+    maximum is kept over a runaway, whatever their likelihoods."""
+    if not (model.offset and np.isfinite(neg_ll)):
+        return None
+    found = higher_peak(model, fun, args, u_full, neg_ll)
+    if found is None:
+        return None
+    start, value = found
+    limit = offset_limit(model)() if search.runaway else None
+    return start if limit is None or higher(value, limit) else None
+
+
 def _off_a_level(
     model: "Parametric", u_full: npt.NDArray
 ) -> npt.NDArray | None:
@@ -1993,6 +2011,11 @@ def mle(model: "Parametric") -> Any:
         results["_proven"] = proven
         # (whether there would be a proof if this were a maximum)
         results["_unproven"] = known is not None and not proven
+        results["_higher_peak"] = (
+            None
+            if proven
+            else _over_an_entry(model, search, fun, args, u_full, neg_ll_val)
+        )
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)
