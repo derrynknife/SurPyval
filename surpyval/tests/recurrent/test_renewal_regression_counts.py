@@ -4,8 +4,6 @@ here from the models' definitions. Seeds, sizes and tolerances were set
 before the results were seen.
 """
 
-import warnings
-
 import numpy as np
 import pytest
 from scipy.stats import poisson
