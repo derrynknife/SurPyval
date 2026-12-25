@@ -644,6 +644,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         numpy array
             The bound(s) at each ``x``.
         """
+        check_alpha_ci(alpha_ci)
         self._check_cause(event)
         check_curve_bound(self, "cif_cb", method, bound, interp, alpha_ci)
         return self.models[event].mcf_cb(
@@ -695,6 +696,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         >>> model.total_cif_cb(9, [1], n_boot=200, random_state=1).round(1)
         array([4. , 6.7])
         """
+        check_alpha_ci(alpha_ci)
         check_curve_bound(
             self, "total_cif_cb", method, bound, interp, alpha_ci
         )

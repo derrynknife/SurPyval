@@ -693,6 +693,7 @@ class TerminalMCF(SerialisableMixin):
         -------
         matplotlib Axes
         """
+        check_alpha_ci(alpha_ci)
         return self._mcf_curve.plot(
             alpha_ci=alpha_ci, plot_bounds=plot_bounds, ax=ax, start=start
         )

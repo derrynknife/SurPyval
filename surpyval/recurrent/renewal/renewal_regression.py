@@ -38,7 +38,7 @@ from autograd import elementwise_grad, jacobian
 from numpy.typing import ArrayLike
 
 from surpyval import Weibull
-from surpyval.recurrent.inference import bic_sample_size
+from surpyval.recurrent.inference import bic_sample_size, check_alpha_ci
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.recurrent.parametric.cox_lewis import CoxLewis
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
@@ -1187,6 +1187,7 @@ class RenewalRegressionModel(RenewalModel):
         >>> model.infinite_count_test([1], random_state=1).verdict
         'growing'
         """  # noqa: E501
+        check_alpha_ci(alpha_ci)
         asked = copy(self)
         if self._is_g1():
             self._check_fitted()

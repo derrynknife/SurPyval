@@ -429,6 +429,7 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         numpy array
             The bound(s) at each ``x``.
         """
+        check_alpha_ci(alpha_ci)
         self._check_cause(event)
         check_curve_bound(self, "mcf_cb", method, bound, interp, alpha_ci)
         self._warn_never_seen([event], f"cause {event!r}")
@@ -476,6 +477,7 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
         >>> model.total_mcf_cb(9, n_boot=500, random_state=1).round(2)
         array([2., 4.])
         """
+        check_alpha_ci(alpha_ci)
         check_curve_bound(
             self, "total_mcf_cb", method, bound, interp, alpha_ci
         )
