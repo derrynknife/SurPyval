@@ -177,6 +177,8 @@
   "CustomDistribution": "user-supplied hazard; accuracy is the user's",
   "Discretize": "built from a continuous distribution's sf, which is checked here",
   "DiscretizedFitter": "the class Discretize returns (see Discretize)",
+  "PromotionTime": "its functions are exact ones of F0's, whose values are here: test_promotion_time_in_the_tails checks them on F0's grid",
+  "PromotionTimeFitter": "the class PromotionTime returns (see PromotionTime)",
   "MixtureModel": "a fitted combination of the distributions here",
   "RoystonParmar": "a fitted spline model, not a closed-form distribution"
  },

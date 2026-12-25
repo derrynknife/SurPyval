@@ -27,3 +27,26 @@ def few_items(k):
         for i in range(n)
     ]
     return {"x": x, "c": c, "Z": Z, "markers": markers}
+
+
+def late_items(k):
+    """10 to 18 items that fail soon after the level of 1 that their marker
+    passed 2.5 before, or are running at 5.5, read at six even ages (seed
+    ``k``, from 0 to 299, of a list fixed before any was looked at): a hazard
+    that rises steeply after an age past half of most lives."""
+    r = np.random.default_rng([2512, k])
+    n = int(r.integers(10, 19))
+    level, rate = r.normal(0.0, 0.3, n), np.maximum(r.normal(0.6, 0.2, n), 0.1)
+    x = 2.5 + np.maximum((1.0 - level) / rate + r.normal(0, 0.15, n), 0.05)
+    c = (x > 5.5).astype(int)
+    x = np.round(np.minimum(x, 5.5), 3)
+    markers = [
+        {
+            round(float(a), 3): float(
+                level[i] + rate[i] * a + r.normal(0, 0.1)
+            )
+            for a in np.linspace(0, x[i], 6, endpoint=False)
+        }
+        for i in range(n)
+    ]
+    return {"x": x, "c": c, "markers": markers}

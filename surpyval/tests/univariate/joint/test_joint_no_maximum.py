@@ -279,3 +279,29 @@ def test_one_age_for_every_failure_without_covariates():
     data["c"] = np.array([0] * 4 + [1] * 6)
     with pytest.raises(NoFiniteMaximumError, match="maximum: one Weibull law"):
         WeibullJointPH.fit(**data)
+
+
+def test_failures_all_but_on_one_law_end_in_a_fit():
+    # The search nears the law through every failure, where a covariate's
+    # coefficient is asked for a third derivative along its profile. The
+    # path's Jacobian had two: "'ArrayBox' object has no attribute 'copy'"
+    x = [3, 3.000003, 3, 5, 5, 2, 4]
+    rng, markers = np.random.default_rng(2), []
+    for life in x:
+        level, slope = rng.normal(0, 0.3), rng.normal(0.5, 0.2)
+        readings = {}
+        for a in np.linspace(0, life, 6, endpoint=False):
+            rng.normal()
+            value = 1 + level + slope * a + rng.normal(0, 0.1)
+            readings[round(float(a), 3)] = float(value)
+        markers.append(readings)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = WeibullJointPH.fit(
+            x=x,
+            c=[0, 0, 0, 0, 0, 1, 1],
+            Z=np.array([[0.0], [0], [0], [1], [1], [0], [1]]),
+            markers=markers,
+        )
+    assert model.maximum == "unverified"
+    assert np.isfinite(model.log_likelihood)
