@@ -465,8 +465,9 @@ in 180 of them about a fifth of the units were watched from new.
 | open (from new, found failed) | 21 | 0 |
 
 - Wherever a maximum was claimed, the search found a point above `B`.
-- The search beyond a distance of 100,000 came within 0.00007 of `B` for Weibull
-  and, but for one sample, within 0.0000001 for LogNormal.
+- The search beyond a distance of 100,000 came within 0.00007 of `B` for Weibull.
+  For LogNormal, but for one sample, it was never more than 0.0000001 above `B`
+  and came within 0.00005 of it.
 - That sample (seed 57) had a point 0.79 above `B`, at `b` = 8e-308 and `c` = 8e307,
   the end of what a double can hold. In 2,500 digits `L` is -1.13758 there, below
   `B` = -1.12517. The search now stops at 1e-100 and 1e100. The table is from
