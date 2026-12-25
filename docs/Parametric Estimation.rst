@@ -562,7 +562,7 @@ the discrete distributions.
 
 Like MPP, MSE handles censoring through the non-parametric estimate, so right,
 left and interval censoring are all accepted. It does not yet support
-truncation (SurPyval raises ``NotImplementedError``), and like MPP it carries
+truncation (SurPyval raises a ``ValueError``), and like MPP it carries
 no likelihood-based measure of uncertainty, so an MSE fit has no confidence
 bounds. The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method
@@ -1205,21 +1205,27 @@ worth knowing what they are, because they explain the warnings you may see.
        assert model.maximum == 'not proven'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
-   Rows that prove that there is none are refused: one time explains them
-   all; their ranges only meet at one time; or no unit is known to have
-   failed between two times, so that a distribution spread ever wider
-   explains every row. (And a failure exactly at its own right truncation can
-   raise the likelihood of some families without end, a GumbelLEV, a
-   GeneralizedGamma or a Uniform among them: such data are refused too.)
-   Where the rows
-   prove neither, the fit runs, and is held to the laws of step 4. With a
-   limited failure population or zero inflation the count below is passed over
-   where the rows that neither can explain have the four properties: all but
-   the units still running without a right truncation, and all but the zeros
-   and the units found failed without a left one. A Gamma and a Beta are
-   fitted where the four hold, and a Gompertz where the last does and some
-   unit without a right truncation, running after its entry, is known to have
-   failed by a later time.
+   Rows that prove that there is none are refused: one time explains them all;
+   their ranges only meet at one time; or no unit is known to have failed
+   between two times, so that a distribution spread ever wider explains every
+   row. So are, for a Weibull, LogNormal, Normal and Gumbel, units that all
+   entered late, failed or still running, whose failures came early: with
+   :math:`y` the age (its log for the first two) and :math:`y_l` the entry,
+   where the failures' mean :math:`y` is below
+   :math:`\sum(y^2-y_l^2)/(2\sum(y-y_l))` over all the units, the middle of the
+   time watched. A law whose hazard is constant in :math:`y` then explains the
+   data better than any member of the family, all of which tend to it as they
+   spread out. (And a failure exactly at its own right truncation can raise the
+   likelihood of some families without end, a GumbelLEV, a GeneralizedGamma or
+   a Uniform among them: such data are refused too.) Where the rows prove
+   neither, the fit runs, and is held to the laws of step 4. With a limited
+   failure population or zero inflation the count below is passed over where
+   the rows that neither can explain have the four properties: all but the
+   units still running without a right truncation, and all but the zeros and
+   the units found failed without a left one. A Gamma and a Beta are fitted
+   where the four hold, and a Gompertz where the last does and some unit
+   without a right truncation, running after its entry, is known to have failed
+   by a later time.
 
    Every other fit (another family, two options at once, an option or truncated
    data not named above, or MPS, MSE and MOM) needs at least as many distinct
@@ -1926,7 +1932,11 @@ information criteria are still available). The objective is minimised with
 BFGS with the automatic gradient, on the rescaled search described in
 :ref:`numerical-mle`, escalating to Newton-CG and then to the
 derivative-free Nelder-Mead if needed; if that too fails,
-SurPyval warns ("MPS FAILED: Try alternate estimation method"). The product
+SurPyval warns ("MPS FAILED: Try alternate estimation method"). A start under
+which some spacing is 0 to the last digit, as where the oldest unit failed at
+several times the age of the one before, gives a search nothing to follow. The
+search then starts from the best of a grid of the family's members over the data
+(a custom distribution's from its maximum likelihood fit). The product
 of spacings of an offset fit can have no finite maximum as the likelihood can:
 on data skewed more to the left than any member of the family, the offset
 runs down towards :math:`-\infty` and the family approaches its limit (the

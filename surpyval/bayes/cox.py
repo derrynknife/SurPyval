@@ -141,6 +141,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The seed of the joint draws of the coefficients and the heights that
 #: the predictive functions and intervals are formed from (as the
@@ -1502,6 +1503,7 @@ def fit_from_df(
 # ---------------------------------------------------------------------------
 # The result
 # ---------------------------------------------------------------------------
+@names_its_missing_bounds
 class BayesianCox(BayesianResult):
     """
     A Bayesian fit of the Cox proportional hazards model

@@ -278,9 +278,9 @@ Keys any model writes when they apply
        earlier wrote ``"verified"`` for every fit that passed the checks
        made at it. They ignore the key.
    * - ``no_highest_point``
-     - A fit with an offset, or a mixture, whose ``maximum`` is
-       ``"local maximum"`` because its likelihood has no highest point:
-       ``true``. Without it a ``"local maximum"`` is read as a fit that a
+     - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
+       estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because
+       its likelihood has no highest point: ``true``. Without it a ``"local maximum"`` is read as a fit that a
        simpler model fits better than, and its likelihood-ratio bounds warn
        so. SurPyval 0.35 ignores the key and reads every such file that way;
        the estimates and bounds are the same.
@@ -313,9 +313,10 @@ it:
    * - ``maximum``
      - Whether the fit reached a maximum of the likelihood: ``"verified"``
        (proven), ``"not proven"`` (it passed the checks made at the fit),
-       ``"local maximum"`` (an additive hazards fit, a fit with an offset or
-       a mixture whose likelihood has no highest point, or an
-       ``ExpoWeibull`` that a limit of its family fits better than),
+       ``"local maximum"`` (an additive hazards fit, a fit with an offset,
+       a mixture or a change point at an estimated time whose likelihood has
+       no highest point, or an ``ExpoWeibull`` that a limit of its family
+       fits better than),
        ``"unverified"``, ``"no finite maximum"`` or
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
        that says ``"local maximum"``, and 0.35 and earlier one that says
@@ -586,7 +587,7 @@ with its own ``schema``.
    * - ``InducedFailureDistribution``
      - ``"model": "InducedFailureDistribution"``
      - ``samples``, ``threshold``, ``path_name``
-     - ``stress``
+     - ``stress``, ``law`` (what the exact distribution is built from, where there is one: the path, the mean and covariance of its parameters, the threshold and the side it is crossed from), ``rate`` (how fast the clock asked for runs, where not 1)
    * - ``WienerProcessModel``
      - ``"model": "WienerProcessModel"``
      - ``mu``, ``sigma``, ``threshold``, ``y0``, ``covariance``, ``_neg_ll``, ``ic_n``, ``maximum``

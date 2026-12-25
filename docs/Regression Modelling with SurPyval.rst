@@ -2639,6 +2639,14 @@ unit's likelihood, and raises one. No fit can then be the best, because moving o
 from it is better. The error is a ``NoFiniteMaximumError``, a kind of
 ``ValueError``.
 
+It also refuses what the baseline alone would be refused for in
+truncated data: a failure at the very end of its own window (``x``
+equal to its ``tr``), under a ``GeneralizedGamma``, ``GeneralizedF``,
+``ExpoWeibull`` or ``Uniform`` baseline, where the data prove that
+the likelihood has no upper limit. With every coefficient at 0 the
+regression is that baseline. Give such a failure as an interval that
+ends there.
+
 Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
 stress, so they are refused, and the error names the life model's parameter.
@@ -3619,7 +3627,7 @@ from ``-inf``, a constant covariate reproduces the ordinary ``fit``.
 An accelerated life model whose life parameter scales time (Weibull,
 Exponential, Gamma, LogNormal) accumulates an age like AFT, at the rate
 :math:`1 / L(V)` (see :ref:`tvc-bounds-mean`); one whose life parameter is a
-location (Normal, Gumbel, Logistic) raises ``NotImplementedError``.
+location (Normal, Gumbel, Logistic) raises a ``ValueError``.
 
 .. _tvc-coverage:
 
@@ -4354,8 +4362,8 @@ above is evaluated along a test in which the temperature is ramped from
 A step schedule gives a step-stress test the same way. For the location
 families (Normal, Gumbel, Logistic) the life parameter :math:`\mu` shifts the
 distribution rather than rescaling time. A change of stress then carries no
-accumulated age from one level to the next, so those models raise
-``NotImplementedError`` along a path.
+accumulated age from one level to the next, so those models raise a
+``ValueError`` along a path.
 
 A family that rescales time (AFT, and accelerated life) also accumulates the
 same age over every period of a periodic path, so along one it integrates a
@@ -6610,8 +6618,8 @@ prediction/inference state is serialised — the empirical overlay in ``plot``
 needs the fitted data, so re-fit if you need that. An Accelerated Life model is
 rebuilt from its distribution and life-model names, so the built-in life models
 round-trip but a custom ``LifeModel`` subclass (like ``InverseSquareRoot``
-above) cannot be rebuilt from a name and raises ``NotImplementedError`` when
-serialised:
+above) cannot be rebuilt from a name and raises a ``ValueError`` when
+serialised (keep such a model with ``pickle``):
 
 .. jupyter-execute::
 
@@ -6620,8 +6628,8 @@ serialised:
           np.allclose(al_restored.sf([1e4], [use]), model_arr.sf([1e4], [use])))
     try:
         model_custom.to_dict()
-    except NotImplementedError as err:
-        print('custom life model:', type(err).__name__)
+    except ValueError as err:
+        print('custom life model:', err)
 
 A model fitted from a DataFrame keeps its covariate names, and a formula model
 keeps everything its formula learned from the data -- the levels of each

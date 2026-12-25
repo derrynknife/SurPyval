@@ -49,6 +49,7 @@ from surpyval.serialisation import (
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     refuse_what_no_recurrent_fit_takes,
@@ -62,6 +63,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The whole numbers of faults past which a profile is read from its
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
@@ -308,6 +310,12 @@ def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
 
 
 @singleton_fitter
+@refuses_fit_bayes(
+    "JelinskiMoranda",
+    NO_TARGET,
+    "Use GoelOkumoto.fit_bayes, whose number of faults has a Poisson "
+    "distribution, or fit and its bounds.",
+)
 class JelinskiMoranda(FitterRepr):
     """
     The Jelinski-Moranda software reliability model: the software holds
@@ -561,6 +569,7 @@ def _no_growth(stats: _Campaign, failures: np.ndarray) -> str:
     )
 
 
+@names_its_missing_bounds
 class JelinskiMorandaModel(SerialisableMixin):
     """
     A fitted Jelinski-Moranda model: ``N`` faults in all, each found at

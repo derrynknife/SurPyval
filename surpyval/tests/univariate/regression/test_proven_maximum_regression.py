@@ -11,6 +11,7 @@ from scipy import stats
 from scipy.optimize import minimize
 
 import surpyval as surv
+from surpyval.univariate.regression._likelihood import tail_is_known
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
     runoff_direction,
 )
@@ -275,3 +276,112 @@ def test_a_large_fit_is_finished_to_the_same_figure():
             fun, res, search_derivatives(fun, at), n_obs=1e6
         )
         assert fun(finished.x) < 1e-12
+
+
+#: Lives close together near 1,000 and a unit known only to have failed
+#: between 0.5 and 1: a law as narrow as the 20 gives that unit a chance
+#: too small for floating point.
+CLOSE = {
+    "WeibullPH": [1000.0, 1000.0, 0.1],
+    "LogNormalAFT": [6.9, 0.005, 0.0],
+    "GumbelPH": [1000.0, 1.0, 0.1],
+    # (nothing is proven of this one: it passed the checks there)
+    "GumbelAFT": [1000.0, 1.0, 0.0],
+}
+
+
+def close_lives_and_an_early_one():
+    """The data of ``CLOSE``."""
+    u = (np.arange(20) + 0.5) / 20
+    z = np.resize([0.0, 1.0, 1.0, 0.0, 1.0], 20)
+    lives = 1000.0 * np.exp(0.001 * np.log(-np.log(1 - u)))
+    x = [[0.5, 1.0], *lives.tolist()]
+    return {"x": x, "Z": np.append(0.0, z)[:, None], "c": [2] + [0] * 20}
+
+
+@pytest.mark.parametrize("name", sorted(CLOSE))
+def test_a_row_too_unlikely_for_floating_point_proves_nothing(name):
+    """An interval row far down the lower tail stands at the log of the
+    smallest float, -708, with a slope of 0. A search started at a law
+    that narrow stops there, and the fit was "verified" hundreds below
+    the maximum."""
+    data = close_lives_and_an_early_one()
+    fitter = getattr(surv, name)
+    best = quiet_fit(fitter, **data)
+    assert best.maximum == ("verified" if name in PROVEN else "not proven")
+    with pytest.warns(UserWarning, match="too small for floating point"):
+        short = fitter.fit(**data, init=CLOSE[name])
+    assert short.maximum == "unverified"
+    assert short.neg_ll() > best.neg_ll() + 400
+
+
+@pytest.mark.parametrize(
+    "name", ["LogisticPO", "NormalPO", "GumbelPO", "LogNormalPO", "WeibullPO"]
+)
+def test_a_proportional_odds_model_finds_its_way_from_there(name):
+    """Its log of ``F`` is right that far down, so the search is not left
+    without a slope: these stopped 560 to 620 below the maximum."""
+    start = {
+        "LogNormalPO": [6.9, 0.005, 0.1],
+        "WeibullPO": [1000.0, 1000.0, 0.1],
+    }.get(name, [1000.0, 1.0, 0.1])
+    data = close_lives_and_an_early_one()
+    fitter = getattr(surv, name)
+    best = quiet_fit(fitter, **data)
+    found = fitter.fit(**data, init=start)
+    assert found.maximum == best.maximum != "unverified"
+    assert found.neg_ll() == pytest.approx(best.neg_ll(), abs=1e-6)
+
+
+def test_a_start_too_low_to_search_from_is_not_used():
+    """Here the log-likelihood is -3.4e44, and the search stopped 11,500
+    below the maximum."""
+    data = close_lives_and_an_early_one()
+    best = quiet_fit(surv.WeibullAFT, **data)
+    with pytest.warns(UserWarning, match="is -3.39e.44 at the supplied"):
+        found = surv.WeibullAFT.fit(**data, init=[1000.0, 1000.0, 0.1])
+    assert found.maximum == best.maximum == "verified"
+    assert found.neg_ll() == pytest.approx(best.neg_ll(), abs=1e-6)
+
+
+def test_which_rows_have_a_probability_that_is_known():
+    """A Weibull of scale 1 and shape 100 has ``F(x) = x ** 100`` far down
+    its tail: known in full down to 2.2e-308, to a few digits below that
+    and not at all below 4.9e-324, for each kind of row that ends in the
+    tail."""
+    Z = np.zeros((6, 1))
+    Z[::2] = 1.0
+    others = [1.0, 2.0, 0.7, 1.4, 1.2]
+    never = [np.inf] * 5
+    for tenth, known in ((-300, True), (-322, False), (-400, False)):
+        end = 10.0 ** (tenth / 100)
+        for rows in (
+            {"x": [end, *others], "c": [-1, 0, 0, 0, 0, 0]},
+            {"x": [[end / 4, end], *others], "c": [2, 0, 0, 0, 0, 0]},
+            {"x": [end / 2, *others], "tr": [end, *never]},
+            {"x": [end / 2, *others], "tl": end / 4, "tr": [end, *never]},
+        ):
+            data = surv.SurpyvalData(**rows)
+            data.add_covariates(Z)
+            at = (1.0, 100.0, 0.0)
+            fitter = surv.WeibullPH
+            assert tail_is_known(fitter, data, 1e-6, *at) is known
+
+
+@pytest.mark.parametrize("kind", ["AFT", "PH"])
+@pytest.mark.parametrize(
+    "name",
+    ["Exponential", "ExpoWeibull", "LogLogistic", "LogNormal", "Weibull"],
+)
+def test_windows_that_all_open_at_the_start_are_known(name, kind):
+    # ``tl = 0`` with a ``tr`` on every unit: no row has a probability to
+    # take off, and an accelerated life was asked for that of no rows
+    rng = np.random.default_rng(8)
+    Z = rng.normal(size=(40, 1))
+    x = np.minimum(10 * rng.weibull(1.2, 40) + 0.1, 40.0)
+    fitter = getattr(surv, kind)(getattr(surv, name))
+    model = quiet_fit(fitter, x, Z=Z, tl=0.0, tr=50.0)
+    own = quiet_fit(fitter, x, Z=Z, tr=50.0)
+    assert tail_is_known(fitter, model.data, PROVEN_WITHIN, *model.params)
+    assert model.maximum == own.maximum
+    np.testing.assert_allclose(model.neg_ll(), own.neg_ll(), rtol=1e-9)

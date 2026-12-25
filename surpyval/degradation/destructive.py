@@ -91,6 +91,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._maximum import verified_search
 from ._measurements import validate_xy
@@ -218,6 +219,7 @@ def _data_arrays(data: dict) -> dict:
     }
 
 
+@names_its_missing_bounds
 class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     """
     Result of :meth:`DestructiveDegradation.fit`.

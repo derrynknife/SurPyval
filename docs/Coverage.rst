@@ -433,6 +433,15 @@ the case bootstrap of a Uniform's ends, which cannot spread past the
 sample's extremes (Bickel and Freedman, 1981), warns on every call, and
 ``method='exact'`` or ``method='lr'`` are the Uniform's bounds.
 
+The Wald bound on a density, ``cb(t, on='df')``, is too narrow near a time
+at which the density hardly changes with a parameter: its width is taken
+from the slope of the density there. For an exponential life that is near
+one over the rate, the mean life. In an ``ExponentialPH`` (200 units,
+right-censored, 300 data sets) the 95% Wald bound held the truth in 84% and
+85% of them at 0.8 and 1.2 times that mean, and the likelihood-ratio bound
+of the same data in 96% and 98%. No warning is given. Near there use
+``method='lr'``, or bound the survival or the hazard instead.
+
 The tables
 ----------
 
@@ -517,7 +526,9 @@ library only) from three files in ``docs/_data``:
 - ``coverage_design.csv``: written by hand from each study's code, one
   row per study (or per group of its lines): the section, model, method,
   target, the names of a line's cells, the interval's side, n, the
-  censoring, R and the study's slack. ``render`` checks every row's R and
+  censoring, R and the study's slack. Where the label ends in ``*``,
+  ``{rest}`` in the target is what it matched, so one row serves every
+  line of a study that names them. ``render`` checks every row's R and
   slack against the tolerance each line printed, and stops if one
   disagrees.
 - ``coverage_recorded.csv``: the coverages recorded in the studies' code

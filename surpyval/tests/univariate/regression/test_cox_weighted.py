@@ -249,3 +249,29 @@ def test_no_finite_maximum_warns_once_without_numpy_warnings(ties):
         warnings.simplefilter("ignore", UserWarning)
         warnings.simplefilter("error", RuntimeWarning)
         sp.CoxPH.fit(x, Z, c=c, w=w, tie_method=ties)
+
+
+def test_a_late_unit_of_far_larger_risk_leaves_the_others_their_digits():
+    # The unit that enters late has a covariate far above the others', and
+    # its fitted risk is up to e^700 times theirs. Taken as a sum with it
+    # less that sum, the risk sets before its entry were their rounding:
+    # the search stopped at 1.51, 0.39 below the best (37.748, 60 digits)
+    x, z = [7.9, 3.4, 4.6, 5.3, 4.5], [15, 0.4, 0.2, -0.3, -0.8]
+    c, tl, w = [0, 0, 1, 0, 0], [6.5, 0, 0, 0, 0], [10, 0.1, 10, 0.01, 0.001]
+    how = {"c": c, "tl": tl, "w": w, "tie_method": "breslow", "center": True}
+    model = sp.CoxPH.fit(x, z, **how)
+    assert model.beta[0] == pytest.approx(37.74805, abs=1e-4)
+    assert model.maximum == "verified"
+    # Past the range of a double's exponent there is no proof, but the
+    # answer is as good
+    with pytest.warns(UserWarning, match="did not converge"):
+        model = sp.CoxPH.fit(x, [19] + z[1:], **how)
+    assert model.beta[0] == pytest.approx(37.748, abs=2e-3)
+    assert model.maximum == "unverified"
+
+
+def test_late_entry_with_ordinary_risks_is_proven(data):
+    x = np.asarray(data["x"], dtype=float)
+    tl = np.where(np.arange(x.size) % 3 == 0, 0.5 * x, 0.0)
+    model = sp.CoxPH.fit(x, data["Z"], c=data["c"], tl=tl, w=data["w"])
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6

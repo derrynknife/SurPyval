@@ -171,6 +171,10 @@ def parametric_likelihood_ratio_test(
             x=data.x, c=data.c, n=data.n, t=data.t, **kwargs
         )
     k_null = len(model.distribution_param_map) - len(fixed)
-    return lr_test_result(
+    result = lr_test_result(
         -float(model.neg_ll()), -float(null.neg_ll()), model.k - k_null
     )
+    from .additive_hazards._boundary import warn_ratio_on_the_boundary
+
+    warn_ratio_on_the_boundary([("", model)], test=True)
+    return result

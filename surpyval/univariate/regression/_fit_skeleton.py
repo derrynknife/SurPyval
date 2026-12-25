@@ -41,7 +41,11 @@ from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     runaways_in_units,
     search_derivatives,
 )
-from surpyval.univariate.parametric.parametric_fitter import Boxable, Numeric
+from surpyval.univariate.parametric.parametric_fitter import (
+    Boxable,
+    Numeric,
+    unboxed,
+)
 from surpyval.utils import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -76,6 +80,7 @@ from ._aliasing import (
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
+from ._likelihood import tail_is_known
 from ._no_maximum import (
     Answer,
     baseline_start,
@@ -957,6 +962,7 @@ def alias_coefficients(
     pmap: dict,
     per_column: bool = True,
     absorbs: "Callable[[], bool] | None" = None,
+    center: bool = False,
 ) -> dict:
     """``fixed`` with the coefficients the data cannot determine held at
     0 and named, with one warning (#476; see :mod:`._aliasing`).
@@ -969,6 +975,11 @@ def alias_coefficients(
     R's ``survreg`` and ``lm`` treat an intercept) -- and otherwise only a
     column of zeros is. Columns whose coefficient the caller fixed are
     offsets, left out.
+
+    With ``center`` the model is one of the columns less their means, so
+    those are judged, whatever the family: a constant column is one of
+    zeros there, and two whose sum is constant (an indicator of each of two
+    groups) are each the other's negative.
 
     ``absorbs`` is given for a family whose baseline takes in a constant
     only while a parameter of it stays in its range (an additive hazards
@@ -989,17 +1000,18 @@ def alias_coefficients(
     n = np.asarray(n, dtype=float).reshape(-1)
     Zf = Z[:, free]
 
-    def found(intercept: bool) -> npt.NDArray:
-        Zi = Zf - covariate_center(Zf, n) if intercept else Zf
-        constant = (
-            constant_columns(Zf) if intercept else np.all(Zf == 0, axis=0)
-        )
+    def found(centred: bool) -> npt.NDArray:
+        Zi = Zf - covariate_center(Zf, n) if centred else Zf
+        constant = constant_columns(Zf) if centred else np.all(Zf == 0, axis=0)
         gram = Zi.T @ (n[:, None] * Zi)
         return free[aliased_columns(gram, Z.shape[0], constant)]
 
     intercept = origin_entry(kind, fitter.dist) is not None
-    aliased = found(intercept)
-    if absorbs is not None and not intercept:
+    aliased = found(intercept or center)
+    if center:
+        # (an Exponential's rate takes in a constant about the means)
+        intercept = intercept or absorbs is not None
+    elif absorbs is not None and not intercept:
         within = found(True)
         if within.size > aliased.size and absorbs():
             intercept, aliased = True, within
@@ -1013,8 +1025,14 @@ def alias_coefficients(
             "model's intercept) or a linear combination of the other "
             "columns"
             if intercept
-            else "they are all zero or a linear combination of the other "
-            "columns"
+            else (
+                "they are constant (center=True takes each column's mean "
+                "from it, which leaves nothing of a constant one) or a "
+                "linear combination of the other columns and a constant"
+                if center
+                else "they are all zero or a linear combination of the "
+                "other columns"
+            )
         ),
     )
     held = tuple(names[j] for j in aliased.tolist())
@@ -1118,6 +1136,7 @@ def prepare_regression_fit(
         pmap,
         per_column,
         None if absorbs is None else functools.partial(absorbs, data, fixed),
+        center,
     )
     centring = Centring.plan(fitter, kind, Z_data, data.n, fixed, center)
     if centring is None and getattr(fixed, "absorbed", False):
@@ -1317,6 +1336,12 @@ def check_fixed_and_init(
             )
 
 
+#: A negative log-likelihood above this has too few digits left for a search
+#: to see which way it falls (a unit's share of it changes in the sixth
+#: decimal place and later ones)
+_NO_WAY_DOWN = 1e10
+
+
 def finite_start(
     fun: Callable,
     init_t: npt.ArrayLike,
@@ -1332,22 +1357,30 @@ def finite_start(
     fitted parameter vector from another family, say, with the
     coefficients of the opposite sign) falls back to the default start,
     with a warning; if that is non-finite too the fit cannot begin, and
-    says so instead of returning a model that was never fitted.
+    says so instead of returning a model that was never fitted. A start where
+    it is finite but past ``_NO_WAY_DOWN`` falls back the same way, if the
+    likelihood of the default start is higher.
     """
     start: npt.NDArray = np.asarray(init_t)
     with np.errstate(all="ignore"):
-        if np.isfinite(fun(start)):
+        here = float(fun(start))
+        finite = np.isfinite(here)
+        if finite and (default_init_t is None or here < _NO_WAY_DOWN):
             return start
         if default_init_t is not None:
             alt = default_init_t()
-            if np.isfinite(fun(alt)):
+            there = fun(alt)
+            if np.isfinite(there) and not (finite and here <= there):
+                is_what = f"{-here:.3g}" if finite else "not finite"
                 warnings.warn(
-                    "The log-likelihood is not finite at the supplied "
+                    f"The log-likelihood is {is_what} at the supplied "
                     "`init`, so the fit cannot start there; starting from "
                     "the default initial values instead.",
                     stacklevel=caller_stacklevel(),
                 )
                 return alt
+            if finite:
+                return start
     raise ValueError(
         "The log-likelihood is not finite at the initial parameter values, "
         "so the fit cannot start. Supply an `init` at which the model gives "
@@ -2009,6 +2042,15 @@ _UNPROVEN = (
 )
 
 
+#: What is said of an answer at which a row's probability is not known.
+_BELOW_FLOATS = (
+    "at it an interval- or left-censored row, or a truncation window, has a "
+    "probability too small for floating point, so the likelihood there is "
+    "not known. Another answer is likely to fit better: fit without init=, "
+    "or with one nearer to that row, and check that the row is right"
+)
+
+
 def prove_verdict(
     fun: Callable,
     verdict: SearchVerdict,
@@ -2029,7 +2071,9 @@ def prove_verdict(
     more than 1e-6 short is taken there by Newton's method, whatever the
     search said of it, and one without a proof is ``"unverified"`` where it
     passed the checks. A bootstrap's refit that passes them is left at
-    that: only its estimates are used."""
+    that: only its estimates are used. Where a row is so far down the lower
+    tail that its probability is not known, nothing is proven, and the
+    answer has passed no check worth the name: ``"unverified"``."""
     if verdict.maximum in PASSED_CHECKS and estimates_only_active():
         return verdict
     transform, natural = maps
@@ -2038,6 +2082,12 @@ def prove_verdict(
         return verdict
     with np.errstate(all="ignore"):
         params = np.asarray(natural(x), dtype=float)
+    if verdict.maximum in (*PASSED_CHECKS, "unverified"):
+        with np.errstate(all="ignore"):
+            if not tail_is_known(fitter, data, PROVEN_WITHIN, *params):
+                verdict = verdict._replace(
+                    maximum="unverified", reason=_BELOW_FLOATS
+                )
     held = {i: params[i] for i in range(params.size) if i not in free}
     known = regression_coordinates(
         kind, fitter.dist, data, params.size - fitter.k_dist, held
@@ -2052,8 +2102,16 @@ def prove_verdict(
                 covariance = J @ np.linalg.inv(verdict.derivatives[0]) @ J.T
             except np.linalg.LinAlgError:
                 pass
+
+    def neg_ll(p: Any) -> Any:
+        value = fitter.neg_ll(data, *p)
+        at = [float(unboxed(v)) for v in p]
+        # (a row at the floor of its probability gives no slope to go by)
+        known_there = tail_is_known(fitter, data, PROVEN_WITHIN, *at)
+        return value if known_there else value * np.nan
+
     proven = prove_in(
-        lambda p: fitter.neg_ll(data, *p),
+        neg_ll,
         (known.to, known.back, known.positive),
         flat_of(params.size, [known.held[i](v) for i, v in held.items()]),
         params,

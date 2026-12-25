@@ -31,6 +31,7 @@ import warnings
 import numpy as np
 
 from surpyval import SurpyvalData, WeibullJointPH
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -53,6 +54,16 @@ MODULES = (
     "surpyval/univariate/joint/",
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_joint_causes_recovery_and_coverage",
+        "WeibullJointPH[causes]",
+        "param_cb",
+        "wald",
+        "the intervals of summary(), which are param_cb's",
+    ),
 )
 
 UNITS = 300

@@ -1,0 +1,152 @@
+"""Data a fit was given and did not use, without a word (principle 1).
+
+Found by giving every registered model every letter of the data model
+(#1602, item 9).
+"""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import surpyval as sp
+import surpyval.multistate as ms
+from surpyval import life_models
+from surpyval.bayes import log_likelihood_fn, prior
+from surpyval.pymc.likelihood import as_surpyval_data
+
+# Repeated failures of three units, each row a stretch of its unit's life
+REPEATED = dict(
+    x=[5.0, 13, 25, 8, 30, 9, 16, 30],
+    c=[0, 0, 1, 0, 1, 0, 0, 1],
+    tl=[0.0, 5, 13, 0, 8, 0, 9, 16],
+)
+UNITS = [1, 1, 1, 2, 2, 3, 3, 3]
+
+PRIORS = {
+    "alpha": prior.around(15, between=(5, 45)),
+    "beta": prior.around(2, between=(1.2, 4)),
+}
+
+# Lives at two temperatures and two loads, falling with both
+LIVES = np.array([40.0, 55, 31, 70, 22, 35, 18, 41, 12, 19, 9, 25])
+STRESS = np.array([[1.0, 1]] * 3 + [[1, 2]] * 3 + [[2, 1]] * 3 + [[2, 2]] * 3)
+WEIGHTS = np.array([1, 5, 1] * 4)
+ONE_STRESS = ["Power", "InversePower", "Linear"]
+
+
+@pytest.mark.parametrize(
+    "life_model", ["GeneralLinear", "GeneralLogLinear"] + ONE_STRESS
+)
+def test_whole_weights_are_repeated_rows(life_model):
+    # With a parameter for each stress, the fit called itself for the life
+    # model of the columns given and left the weights out. The estimate
+    # maximises the likelihood, in which a row of weight 5 is five rows.
+    Z = STRESS[:, :1] if life_model in ONE_STRESS else STRESS
+    fitter = sp.AcceleratedLife(sp.Weibull, getattr(life_models, life_model))
+    with pytest.warns(UserWarning, match="effective sample size"):
+        weighted = fitter.fit(LIVES, Z, w=WEIGHTS)
+    assert weighted.weighted
+    rows = np.repeat(np.arange(LIVES.size), WEIGHTS)
+    repeated = fitter.fit(LIVES[rows], Z[rows])
+    np.testing.assert_allclose(weighted.params, repeated.params, rtol=1e-4)
+    counted = fitter.fit(LIVES, Z, n=WEIGHTS)
+    np.testing.assert_allclose(weighted.params, counted.params, rtol=1e-4)
+    plain = fitter.fit(LIVES, Z)
+    assert not np.allclose(weighted.params, plain.params, rtol=1e-2)
+
+
+@pytest.mark.parametrize("life_model", ["GeneralLinear", "GeneralLogLinear"])
+def test_weights_from_arrays_a_frame_and_the_data_object(life_model):
+    fitter = sp.AcceleratedLife(sp.Weibull, getattr(life_models, life_model))
+    frame = pd.DataFrame(
+        dict(x=LIVES, a=STRESS[:, 0], b=STRESS[:, 1], w=WEIGHTS)
+    )
+    with pytest.warns(UserWarning, match="effective sample size"):
+        arrays = fitter.fit(LIVES, STRESS, w=WEIGHTS)
+        from_df = fitter.fit_from_df(
+            frame, x_col="x", Z_cols=["a", "b"], w_col="w"
+        )
+        from_data = fitter.fit(sp.SurpyvalData(LIVES, Z=STRESS, w=WEIGHTS))
+    np.testing.assert_allclose(from_df.params, arrays.params, rtol=1e-6)
+    np.testing.assert_allclose(from_data.params, arrays.params, rtol=1e-4)
+
+
+def test_the_cut_off_of_a_multi_state_regression_from_a_frame():
+    # fit_from_df read tr_col and reached and passed neither on: units kept
+    # because they had died by 15, true rate 0.1 and coefficient 0.5.
+    rng = np.random.default_rng(1)
+    z = np.tile([0.0, 1.0], 200)
+    died = rng.exponential(10 * np.exp(-0.5 * z))
+    kept = died < 15
+    frame = pd.DataFrame(
+        dict(x=died, z=z, e="dead", s="well", i=np.arange(400), tr=15.0)
+    )[kept]
+    options = dict(model=sp.ExponentialPH, reached="dead")
+    fitter = ms.ParametricMultiStateRegression
+    arrays = fitter.fit(
+        frame.x, frame[["z"]], frame.e, frame.s, i=frame.i, tr=frame.tr,
+        **options,
+    )  # fmt: skip
+    got = fitter.fit_from_df(
+        frame, "x", ["z"], "e", "s", i_col="i", tr_col="tr", **options
+    )
+    np.testing.assert_allclose(got.params, arrays.params, rtol=1e-9)
+    # ... and not the fit of the units as if none had been left out
+    untruncated = fitter.fit_from_df(
+        frame, "x", ["z"], "e", "s", i_col="i", model=sp.ExponentialPH
+    )
+    assert untruncated.params[0] > 1.5 * got.params[0]
+
+
+@pytest.mark.parametrize("repairs", [False, True])
+def test_units_with_several_rows_in_a_bayesian_fit(repairs):
+    # fit refused them and fit_bayes read each row as a unit of its own
+    rows = dict(x=REPEATED["x"], c=REPEATED["c"]) if repairs else REPEATED
+    data = sp.SurpyvalData(**rows, i=UNITS)
+    rate = {"failure_rate": sp.Gamma.from_params([2.0, 20.0])}
+    one_each = sp.SurpyvalData(**REPEATED, i=list(range(8)))
+    posterior = sp.Weibull.fit_bayes(one_each, priors=PRIORS)
+    for fit in (
+        lambda: sp.Weibull.fit(data),
+        lambda: sp.Weibull.fit_bayes(data, priors=PRIORS),
+        lambda: sp.Exponential.fit_bayes(data, priors=rate),
+        lambda: posterior.update(data),
+    ):
+        with pytest.raises(ValueError, match="one row per unit"):
+            fit()
+
+
+@pytest.mark.parametrize(
+    "what, function",
+    [
+        ("log_likelihood_fn", lambda d: log_likelihood_fn(sp.Weibull, d)),
+        ("life_table", sp.life_table),
+        # surpyval.pymc's and surpyval.torch's reading of their data
+        (
+            "censored_likelihood",
+            lambda d: as_surpyval_data("censored_likelihood", d),
+        ),
+    ],
+)
+def test_event_types_and_covariates_are_not_left_out(what, function):
+    # Read as one kind of failure, and one kind of unit, without a word
+    x, c = [1.0, 2, 3, 4], [0, 0, 1, 0]
+    causes = sp.SurpyvalData(x, c=c, e=["a", "b", None, "a"])
+    with pytest.raises(ValueError, match=f"^{what} takes no event types.*for"):
+        function(causes)
+    covariates = sp.SurpyvalData(x, c=c, Z=[[1.0], [0], [1], [0]])
+    with pytest.raises(ValueError, match=f"^{what} takes no covariates.*with"):
+        function(covariates)
+    # ... as each refusal says to do it
+    function(causes.without("event_types"))
+    function(causes.for_event_type("a"))
+    function(covariates.without("covariates"))
+
+
+def test_a_regression_in_pymc_keeps_the_covariates_of_its_data():
+    x, Z = [1.0, 2, 3], [[1.0], [0], [1]]
+    data = sp.SurpyvalData(x, Z=Z)
+    assert as_surpyval_data("likelihood", data, takes_covariates=True) is data
+    causes = sp.SurpyvalData(x, Z=Z, e=["a", "b", "a"])
+    with pytest.raises(ValueError, match="^likelihood takes no event types"):
+        as_surpyval_data("likelihood", causes, takes_covariates=True)

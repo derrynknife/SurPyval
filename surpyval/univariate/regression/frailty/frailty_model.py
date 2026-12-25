@@ -66,6 +66,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import aliased_bound
 from .._concordance import ConcordanceMixin
@@ -853,6 +854,7 @@ class _SharedFrailty(
         raise NotImplementedError
 
 
+@names_its_missing_bounds
 class FrailtyModel(_SharedFrailty):
     """A fitted shared-frailty proportional-hazards model.
 

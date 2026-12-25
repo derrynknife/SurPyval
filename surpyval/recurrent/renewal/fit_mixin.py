@@ -18,6 +18,7 @@ from surpyval.univariate.parametric.fitters import (
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import (
+    fit_anyway,
     quiet_maximum_warnings,
     reached,
     warn_no_maximum,
@@ -312,7 +313,8 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             neg_ll, [r, *seed]
         ):
             return seed
-        return np.asarray(dist.fit(x, c, n, tl=tl).params, dtype=float)
+        with fit_anyway():
+            return np.asarray(dist.fit(x, c, n, tl=tl).params, dtype=float)
 
     @staticmethod
     def _life_data(data: Any, neg_ll: Callable, r: float) -> "tuple | None":
@@ -368,7 +370,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         x, c, n, tl = given
         with collecting_warnings() as caught:
             try:
-                with np.errstate(all="ignore"):
+                with np.errstate(all="ignore"), fit_anyway():
                     life = dist.fit(x, c, n, tl=tl)
             except Exception:
                 return params, "unverified", None
@@ -611,6 +613,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         dist_init_params: "np.ndarray | None",
         init: "ArrayLike | None",
         renewal_restoration: "float | None" = None,
+        more_starts: "Callable[[list], list] | None" = None,
     ) -> tuple[Any, np.ndarray]:
         """
         The transform-space fitting spine shared by ``ARA``, ``ARI`` and
@@ -633,6 +636,11 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         boundary's own MLE. From the grid's starts, which share the
         first-event fit, the search can settle on a local maximum at the
         other end and miss a perfect-repair maximum altogether.
+
+        ``more_starts`` gives further starts, ``[restoration, *dist
+        params]``, for data at which some of the grid's are not feasible:
+        it is given their restoration values. Left out, the search would
+        not have looked at that end of the range at all.
 
         ``GeneralizedOneRenewal`` does not use this: its ``q`` has no
         repair bound to settle on, and it runs the same search itself
@@ -668,6 +676,11 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     renewal, dist_init_params
                 ):
                     inits.append([renewal_restoration, *renewal])
+            missing = [
+                x0[0] for x0 in inits if not self._finite_at(neg_ll, x0)
+            ]
+            if more_starts is not None and missing:
+                inits += more_starts(missing)
             if not any(self._finite_at(neg_ll, x0) for x0 in inits):
                 # None is feasible: each restoration start with its own
                 # lifetime (#777).

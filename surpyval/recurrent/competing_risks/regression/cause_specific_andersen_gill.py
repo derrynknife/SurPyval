@@ -96,6 +96,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _NAME = "CauseSpecificAndersenGill"
 
@@ -168,6 +169,7 @@ def _bounds(
     "parametric form, or ProportionalIntensityNHPP.fit_bayes on one "
     "cause's events for its covariates' effects.",
 )
+@names_its_missing_bounds
 class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
     """
     Recurrent events of several types (failure modes) with covariates and
