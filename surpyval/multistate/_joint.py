@@ -162,6 +162,80 @@ class JointFit:
         )
 
 
+def with_apart(
+    joint: JointFit | None, models: list, together: npt.NDArray
+) -> JointFit:
+    """The fit of every transition: ``joint`` that of the transitions
+    ``together`` (positions; ``None`` where there are none), and
+    ``models`` each transition's, the others' own fits. Their likelihoods
+    are factors of the whole, so the covariance between them is 0."""
+    from surpyval.univariate.competing_risks._assembly import block_diagonal
+    from surpyval.utils.no_maximum import combined_maximum
+
+    models = list(models)
+    apart = [m for h, m in enumerate(models) if h not in together]
+    states = [getattr(m, "maximum", "unknown") for m in apart]
+    neg_ll = float(sum(m.neg_ll() for m in apart))
+    if joint is not None:
+        for h, m in zip(together, joint.models):
+            models[h] = m
+        states.append(joint.maximum)
+        neg_ll += joint.neg_ll
+    pack = Packer.of(models)
+    cov = block_diagonal(
+        [
+            (
+                np.zeros((size, size))
+                if h in together
+                else np.atleast_2d(m.covariance())
+            )
+            for h, (m, size) in enumerate(zip(models, pack.sizes))
+        ]
+    )
+    if joint is not None:
+        ends = np.r_[0, np.cumsum(pack.sizes)]
+        at = np.concatenate([np.arange(*ends[h : h + 2]) for h in together])
+        cov[np.ix_(at, at)] = joint.cov
+    return JointFit(
+        models=models,
+        est=pack.est,
+        cov=cov,
+        neg_ll=neg_ll,
+        k=pack.k,
+        maximum=combined_maximum(states),
+    )
+
+
+def warn_not_proven(
+    what: str, transitions: list, one_time: list, rough: bool
+) -> None:
+    """The warning of a joint fit (named ``what``) whose likelihood may
+    rise without reaching a highest point, though it curves down at the
+    answer: a single time explains the ``one_time`` ones of the
+    ``transitions``, or (``rough``) the integrals over the unknown times
+    of the moves are not right there."""
+    from surpyval.utils.no_maximum import warn_unverified
+
+    names = " and ".join(repr(transitions[h]) for h in one_time)
+    why = []
+    if one_time:
+        why.append(
+            f"a single time is consistent with everything seen of {names}, "
+            "or its intervals only meet at one, so the likelihood may rise "
+            "for as long as that distribution gathers around that time. Use "
+            "a distribution with one parameter (Exponential) for it, or "
+            "provide spells that disagree about when the move happens"
+        )
+    if rough:
+        why.append(
+            "a hazard at the answer is too steep for the integrals over "
+            "the unknown times of the moves to be right. Use a simpler "
+            "distribution (Exponential) for the transition whose estimates "
+            "are extreme"
+        )
+    warn_unverified(what, advice="; and ".join(why))
+
+
 def warn_not_definite(what: str) -> None:
     """The warning of a joint fit (named ``what``) whose answer has a
     Hessian that is not positive definite: ``maximum`` ``"unverified"``."""
@@ -211,6 +285,7 @@ def fit(
     central: bool = False,
     units: npt.NDArray | None = None,
     warn: bool = True,
+    gtol: float = 1e-5,
 ) -> JointFit:
     """Maximise the likelihood over every transition's parameters, from
     ``models`` (the transitions' starting fits); ``neg_ll(models)`` is the
@@ -223,7 +298,8 @@ def fit(
     rounding of their forward differences). With ``central`` the search
     takes central-difference gradients (twice the evaluations each, but
     accurate enough to stop on its tolerance rather than wander where the
-    forward differences' rounding hides the slope) and is run once.
+    forward differences' rounding hides the slope) and is run once, to
+    where no slope is above ``gtol``.
     ``units`` (one per free parameter, from :func:`coefficient_units`)
     measures each search value in its own unit: a coefficient of a
     covariate in thousands is searched in steps of its size, so the
@@ -252,7 +328,11 @@ def fit(
     theta0 = pack.to_search(pack.est) / unit
     if central:
         res = minimize(
-            f, theta0, method="BFGS", jac="3-point", options={"gtol": 1e-5}
+            f,
+            theta0,
+            method="BFGS",
+            jac="3-point",
+            options={"gtol": gtol},
         )
         theta = res.x
     else:
@@ -349,9 +429,9 @@ def flag_no_maximum(
     warning that names the parameters, where the likelihood keeps rising
     as some of them run off. ``neg_ll(models)`` is the likelihood it
     maximised, ``transitions`` the transitions' names, and ``what`` and
-    ``units`` the fit's (:func:`fit`). The estimates and covariance stay as
-    they are, those of where the search stopped, as a transition's own
-    regression reports them.
+    ``units`` the fit's (:func:`fit`). The
+    estimates and covariance stay as they are, those of where the search
+    stopped, as a transition's own regression reports them.
 
     The transitions' own fits, from which the search starts, judge
     themselves, but on other data: a move known to lie between two times

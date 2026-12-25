@@ -77,7 +77,7 @@ def test_the_verdict_is_exact_on_small_samples():
             assert model.maximum == "verified" and not said, (rows, z)
         else:
             assert model.maximum == "no finite maximum", (rows, z)
-            assert len(said) == 1 and "z0" in said[0], (rows, z)
+            assert len(said) == 1 and "up -> down" in said[0], (rows, z)
         count[truth] += 1
 
 
@@ -89,8 +89,8 @@ def test_a_group_that_never_moved(model, unit):
     fit, said = _fit(rows, Z, getattr(sp, model))
     assert fit.maximum == "no finite maximum"
     assert len(said) == 1
-    assert said[0].startswith("No finite maximum: ")
-    assert "up -> down: z0 (" in said[0] and "one level with no" in said[0]
+    assert said[0].startswith("No finite maximum: for up -> down, ")
+    assert "coefficient(s) [0]" in said[0]
     restored = type(fit).from_dict(fit.to_dict())
     assert restored.maximum == "no finite maximum"
     # The rest of the fit is that of the group that moved

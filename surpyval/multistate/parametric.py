@@ -5,6 +5,7 @@ equations."""
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
@@ -28,7 +29,10 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.dataframe import fit_from_columns
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -38,9 +42,13 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.warnings import collecting_warnings
 
 _CLOCKS = ("forward", "reset")
 _METHODS = ("wald", "lr", "bootstrap", "bca")
+#: What ``warn_no_maximum`` and ``warn_unverified`` say of a search
+_NO_MAXIMUM = "No finite maximum: "
+_UNVERIFIED = "did not reach a verified maximum of the likelihood"
 
 
 def _check_clock(clock: str) -> None:
@@ -373,7 +381,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
     def _fit(
         cls, data: SpellData, Z: npt.NDArray, fitters: list, clock: str
     ) -> Any:
-        joint = None
+        joint: Any = None
         truncated = data.tr is not None
         if truncated:
             from surpyval.multistate import _truncation
@@ -401,80 +409,23 @@ class _ParametricMultiStateBase(SerialisableMixin):
             lik = _interval.IntervalLikelihood(
                 data, clock, cls._row_hazard(Z), _lows(fitters)
             )
-            given = lik
-            start = _interval.midpoint_data(data, lik.succ)
-            # (they start the search, on data that are not the data: what
-            # they say of their own maximum is held back, and the joint
-            # fit is judged itself)
-            with quiet_maximum_warnings():
-                models = cls._fit_transitions(start, Z, fitters, clock)
-            starts = [models[k] for k in data.tm.transitions]
-            doubt = any(
-                getattr(m, "maximum", None) == "no finite maximum"
-                for m in starts
-            )
-            units = _joint.coefficient_units(starts, Z)
-            what = f"The fit of {cls.__name__} to interval-censored moves"
-            if truncated:
-                what = f"The fit of {cls.__name__} to right-truncated units"
-                lik = cls._truncated(lik, data, Z, fitters)
-                # (the first-passage grids planned at the starting values,
-                # and again at the estimate, the search going on from there
-                # where they moved)
-                nodes = lik.plan(starts)
-                starts = _joint.fit(
-                    starts,
-                    lik.neg_ll,
-                    what,
-                    covariance=False,
-                    central=True,
-                    units=units,
-                ).models
-                again = lik.plan(starts)
-                if len(again) != len(nodes) or any(
-                    not np.array_equal(a, b) for a, b in zip(again, nodes)
-                ):
-                    starts = _joint.fit(
-                        starts,
-                        lik.neg_ll,
-                        what,
-                        covariance=False,
-                        central=True,
-                        units=units,
-                    ).models
-            joint = _joint.fit(
-                starts,
-                lik.neg_ll,
-                what,
-                polish=True,
-                central=True,
-                units=units,
-                warn=False,
-            )
-            if truncated:
-                joint = _truncation.flag_boundary(
-                    joint, data, cls._row_hazard(Z), _lows(fitters), lik.neg_ll
+            starts, together = cls._starting_fits(data, Z, fitters, clock, lik)
+            if together.size:
+                joint = cls._fit_together(
+                    data, Z, fitters, lik, starts, together
                 )
-            # (a right-truncated likelihood takes seconds to follow a
-            # parameter over: only where a transition's own fit ran off)
-            if joint.maximum != "no finite maximum" and (
-                doubt or not truncated
-            ):
-                joint = _joint.flag_no_maximum(
-                    joint, lik.neg_ll, data.tm.transition_names(), what, units
-                )
-            if joint.maximum == "unverified":
-                _joint.warn_not_definite(what)
+            if together.size < len(starts):
+                joint = _joint.with_apart(joint, starts, together)
             if cls._regression:
                 from surpyval.multistate import _ridge
 
-                cut = _ridge.up_to(data, given.succ, clock)
+                cut = _ridge.up_to(data, lik.succ, clock)
 
                 def neg_lls(h: int, last: float) -> Any:
                     # (without the truncation, which divides each unit's
                     # likelihood by a chance, at most 1: where it has no
                     # highest point without it, it has none with it)
-                    yield given.neg_ll
+                    yield lik.neg_ll
                     yield _interval.IntervalLikelihood(
                         cut(h, last), clock, cls._row_hazard(Z), _lows(fitters)
                     ).neg_ll
@@ -498,6 +449,232 @@ class _ParametricMultiStateBase(SerialisableMixin):
         out._fitters = list(fitters)
         out._setup()
         return out
+
+    @classmethod
+    def _starting_fits(
+        cls, data: SpellData, Z: Any, fitters: list, clock: str, lik: Any
+    ) -> tuple[list, npt.NDArray]:
+        """Each transition's own fit, and which ones (positions) are to be
+        fitted together from there.
+
+        A transition whose likelihood is a factor of the whole
+        (``lik.apart``) is fitted to it, intervals and all, and that is its
+        fit: what it says of its maximum is said of the likelihood. Only
+        where its search did not verify the maximum it reached is it
+        searched again with the others. Those start from fits to data that
+        are not the data (:meth:`_starting_fit`), so what these say of
+        their own maximum is held back."""
+        from surpyval.multistate import _one_time
+
+        cls._check_every_move(data)
+        apart = lik.apart() & (data.tr is None)
+        pairs, names = data.tm.transitions, data.tm.transition_names()
+        found: list = []
+        models: dict = {}
+        said: dict = {}
+        unsure = []
+        for h in np.flatnonzero(apart).tolist():
+            this = np.arange(apart.size) == h
+            with collecting_warnings() as said[h]:
+                try:
+                    models.update(
+                        cls._fit_transitions(
+                            data, Z, fitters, clock, this, found
+                        )
+                    )
+                except NoFiniteMaximumError as err:
+                    raise NoFiniteMaximumError(
+                        f"The transition {names[h]}: {err}"
+                    ) from err
+            if getattr(models[pairs[h]], "maximum", None) == "unverified":
+                unsure.append(h)
+        others = np.flatnonzero(~apart).tolist()
+        _one_time.refuse_one_time(data, lik, fitters, others)
+        for h in others:
+            with quiet_maximum_warnings():
+                models[pairs[h]] = cls._starting_fit(
+                    data, Z, fitters, clock, lik, h, found
+                )
+        starts = [models[k] for k in pairs]
+        # (an additive hazard at the edge of what it may be is a start from
+        # which nothing can be searched)
+        if unsure and np.isfinite(lik.neg_ll(starts)):
+            apart[unsure] = False
+        for h, warned in said.items():
+            for w in warned:
+                text = str(w.message)
+                if _UNVERIFIED in text and not apart[h]:
+                    continue
+                message: Any = w.message
+                if text.startswith(_NO_MAXIMUM):
+                    rest = text.removeprefix(_NO_MAXIMUM)
+                    message = f"{_NO_MAXIMUM}for {names[h]}, {rest}"
+                warnings.warn_explicit(
+                    message, w.category, w.filename, w.lineno
+                )
+        cls._warn_found(found)
+        return starts, np.flatnonzero(~apart)
+
+    @classmethod
+    def _starting_fit(
+        cls,
+        data: SpellData,
+        Z: Any,
+        fitters: list,
+        clock: str,
+        lik: Any,
+        h: int,
+        found: list,
+    ) -> Any:
+        """The model from which the search for the ``h``-th transition's
+        starts: its fit to the moves of unknown time put half way through
+        their intervals. Data so made up can have no maximum where the data
+        have one, or none proven, and this does not refuse them: the moves
+        are spread over their intervals then, and where that will not do
+        either (a transition made once, say) every spell in the state is
+        taken to have ended by the move, at three times about their usual
+        length."""
+        from dataclasses import replace
+
+        from surpyval.multistate._interval import placed_data
+
+        this = np.arange(data.tm.n_transitions) == h
+        pair = data.tm.transitions[h]
+        refused = None
+        for spread in (False, True):
+            placed = placed_data(data, lik.succ, spread)
+            try:
+                return cls._fit_transitions(
+                    placed, Z, fitters, clock, this, found
+                )[pair]
+            except NoFiniteMaximumError as err:
+                refused = refused or err
+        rows = np.tile(np.flatnonzero(data.g == lik.frm[h]), 3)
+        length = _durations(placed) if clock == "reset" else placed.x
+        usual = float(np.median(length[rows]))
+        rough = replace(
+            placed,
+            x=np.repeat([0.8, 1.0, 1.25], rows.size // 3) * usual,
+            tl=np.full(rows.size, -np.inf),
+            g=data.g[rows],
+            h=np.full(rows.size, lik.to[h]),
+            n=np.ones_like(data.n[rows]),
+            cluster=np.arange(rows.size),
+            carry=None,
+        )
+        rows_of = Z.iloc if hasattr(Z, "iloc") else Z
+        try:
+            return cls._fit_transitions(
+                rough, rows_of[rows], fitters, clock, this, found
+            )[pair]
+        except NoFiniteMaximumError:
+            assert refused is not None
+            raise refused from None
+
+    @classmethod
+    def _fit_together(
+        cls,
+        data: SpellData,
+        Z: Any,
+        fitters: list,
+        lik: Any,
+        starts: list,
+        together: npt.NDArray,
+    ) -> Any:
+        """The transitions ``together`` (positions) fitted at once from
+        their ``starts``, on the likelihood ``lik`` without the factors of
+        the others (``_joint.JointFit``, with a warning where its maximum
+        is not verified)."""
+        from dataclasses import replace
+
+        from surpyval.multistate import _joint, _one_time, _truncation
+
+        truncated = data.tr is not None
+        names = [data.tm.transition_names()[h] for h in together]
+        what = f"The fit of {cls.__name__} to interval-censored moves"
+        every = list(starts)
+        rest = np.ones(len(starts), dtype=bool)
+        rest[together] = False
+        within = lik.without(rest)
+        starts = [starts[h] for h in together]
+        units = _joint.coefficient_units(starts, Z)
+
+        # Where a single time explains a transition, its distribution may
+        # gather there without end, and there is no use in going after it
+        # or in asking what else runs off
+        gathers = []
+        if not truncated:
+            gathers = _one_time.one_time(data, lik, fitters, together)
+
+        def of_these(models: list) -> float:
+            for h, m in zip(together, models):
+                every[h] = m
+            return within.neg_ll(every)
+
+        neg_ll = of_these
+        if truncated:
+            what = f"The fit of {cls.__name__} to right-truncated units"
+            whole = cls._truncated(lik, data, Z, fitters)
+            neg_ll = whole.neg_ll
+            # (the first-passage grids planned at the starting values, and
+            # again at the estimate, the search going on from there where
+            # they moved)
+            nodes = whole.plan(starts)
+            starts = _joint.fit(
+                starts,
+                neg_ll,
+                what,
+                covariance=False,
+                central=True,
+                units=units,
+            ).models
+            again = whole.plan(starts)
+            if len(again) != len(nodes) or any(
+                not np.array_equal(a, b) for a, b in zip(again, nodes)
+            ):
+                starts = _joint.fit(
+                    starts,
+                    neg_ll,
+                    what,
+                    covariance=False,
+                    central=True,
+                    units=units,
+                ).models
+        joint = _joint.fit(
+            starts,
+            neg_ll,
+            what,
+            polish=True,
+            central=True,
+            units=units,
+            warn=False,
+            gtol=1e-3 if gathers else 1e-5,
+        )
+        if truncated:
+            joint = _truncation.flag_boundary(
+                joint, data, cls._row_hazard(Z), _lows(fitters), neg_ll
+            )
+        # (a right-truncated likelihood takes seconds to follow a parameter
+        # over: only where a transition's own fit ran off)
+        ran_off = any(
+            getattr(m, "maximum", None) == "no finite maximum" for m in every
+        )
+        if joint.maximum != "no finite maximum" and (
+            ran_off if truncated else not gathers
+        ):
+            joint = _joint.flag_no_maximum(joint, neg_ll, names, what, units)
+        if joint.maximum != "no finite maximum":
+            for h, m in zip(together, joint.models):
+                every[h] = m
+            rough = not within.resolved(every)
+            if gathers or rough:
+                joint = replace(joint, maximum="unverified")
+                _joint.warn_not_proven(
+                    what, data.tm.transition_names(), gathers, rough
+                )
+            elif joint.maximum == "unverified":
+                _joint.warn_not_definite(what)
+        return joint
 
     def _bound_method(self, name: str, method: Any) -> str:
         """``method`` of the bound method ``name``, checked: the
@@ -644,12 +821,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
             bound,
         )
 
-    @classmethod
-    def _fit_transitions(
-        cls, data: SpellData, Z: Any, fitters: list, clock: str
-    ) -> dict:
-        """Each transition's model fitted to its own factor of the
-        likelihood (the whole fit, where every move's time is known)."""
+    @staticmethod
+    def _check_every_move(data: SpellData) -> None:
+        """Refuse a transition that no unit made."""
         tm = data.tm
         frm, to = tm.from_index(), tm.to_index()
         counts = np.array(
@@ -665,16 +839,46 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 "distributions cannot be estimated: leave them out of "
                 "'transitions'."
             )
+
+    @classmethod
+    def _fit_transitions(
+        cls,
+        data: SpellData,
+        Z: Any,
+        fitters: list,
+        clock: str,
+        which: npt.NDArray | None = None,
+        found: list | None = None,
+    ) -> dict:
+        """Each transition's model fitted to its own factor of the
+        likelihood (the whole fit, where every move's time is known): of
+        the transitions ``which`` (bool; all of them). What the fits found
+        of the covariates is added to ``found``, or without it warned of
+        here."""
+        if which is None:
+            cls._check_every_move(data)
+        tm = data.tm
+        frm, to = tm.from_index(), tm.to_index()
         models = {}
-        found: list = []
+        say = found is None
+        found = [] if found is None else found
         if clock == "reset":
             _check_reset(fitters, tm, "model" if cls._regression else "dist")
             x_fit = _durations(data)
         else:
             x_fit = data.x
         for h, pair in enumerate(tm.transitions):
+            if which is not None and not which[h]:
+                continue
             rows = data.g == frm[h]
             c = np.where(data.h[rows] == to[h], 0, 1)
+            x_rows = x_fit[rows]
+            if data.xl is not None and np.any(data.interval[rows]):
+                # (a move between two times, of the only transition out of
+                # its state: ``IntervalLikelihood.apart``)
+                c[data.interval[rows]] = 2
+                since = _stays(data)[rows] if clock == "reset" else 0.0
+                x_rows = np.column_stack([data.xl[rows] - since, x_rows])
             if clock == "reset":
                 # The clock starts at 0 on entry to the state: no
                 # truncation, but for a row that carries on a stay (a
@@ -693,14 +897,15 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 extra = {"tl": tl} if np.any(np.isfinite(tl)) else {}
             models[pair] = cls._fit_one(
                 fitters[h],
-                x_fit[rows],
+                x_rows,
                 Z[rows],
                 c,
                 data.n[rows],
                 extra,
                 found,
             )
-        cls._warn_found(found)
+        if say:
+            cls._warn_found(found)
         return models
 
     @classmethod

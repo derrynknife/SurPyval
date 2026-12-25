@@ -798,19 +798,38 @@ share the integral, and so do the old and new states' hazards), so they
 are no longer fitted one at a time but all at once, from their one-at-a-
 time fits to the middles of the intervals, and the covariance is the
 inverse of the whole likelihood's curvature, with terms between
-transitions. On the clock reset the next spell's hazard runs from the
+transitions. A move that is the only way out of its state, into a state
+that is never left, ties nothing: the average is the chance of still being
+in the old state at ``xl`` less that at ``xr``, and the transition is
+fitted on its own, as a distribution to interval-censored data.
+
+On the clock reset the next spell's hazard runs from the
 unknown entry, so its density is averaged over the interval too (and
 over the next interval, where that move was found at an inspection as
 well). The integrals use tanh-sinh quadrature, which stays accurate
 where a hazard is infinite at the start of an interval (a Weibull with a
-shape below 1).
+shape below 1). Where a hazard is steep, the interval is cut into smaller
+ones until the quadrature gives the chance of leaving the state in each
+that the cumulative hazard does.
 
-A joint likelihood can lack a maximum as any other can: where no unit with
-one value of a covariate made a move, that move's coefficient runs off to
-minus infinity. The fit then warns "No finite maximum", names the
-transition and the parameter, and records it in ``maximum``, which is about
-the joint likelihood itself and not the transitions' own fits that start
-its search.
+A joint likelihood can lack a maximum as any other can, and ``maximum``
+says so of the joint likelihood itself, not of the fits that start its
+search:
+
+- Where no unit with one value of a covariate made a move, that move's
+  coefficient runs off to minus infinity. The fit warns "No finite
+  maximum" and names the transition.
+- Where a single time is consistent with everything seen of a transition,
+  or its intervals only meet at one, a distribution gathered ever more
+  tightly around that time explains it ever better. A transition fitted on
+  its own then gets what its distribution's own fit says: a refusal, or
+  "no finite maximum". One tied to others is refused if the move was made
+  at that time by a unit whose move was timed exactly, which proves that
+  there is no maximum. Otherwise what the units did before and after the
+  move may yet decide between the times, and the fit is ``"unverified"``,
+  with a warning that names the transition. Its estimates may be right,
+  but nothing proves it; a distribution with one parameter
+  (``Exponential``) does not gather anywhere.
 
 The model takes each move to be direct: in the interval the unit went
 from one state to the next with nothing in between. Where it might have
