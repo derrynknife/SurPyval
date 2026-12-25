@@ -78,7 +78,7 @@ class SteepNodes(tuple):
         those they were placed at; ``log_H(b, ages)`` there."""
         if not self.crossings:
             return self[0], self[1]
-        shift = 0.0
+        shift: Any = 0.0
         for ages, points, gains in self.crossings:
             here = -log_H(points, ages) * gains
             shift = shift + anp.where(gains == 0, 0.0, here)
@@ -367,6 +367,9 @@ def _log_H(theta: dict, model: Any, arrays: Any) -> Any:
     return log_H
 
 
-def moved(theta: dict, model: Any, arrays: Any, nodes: SteepNodes) -> tuple:
-    """The nodes ``(b, logw)`` of ``nodes`` at ``theta``."""
+def moved(theta: dict, model: Any, arrays: Any, nodes: tuple) -> tuple:
+    """The nodes ``(b, logw)`` of ``nodes`` at ``theta``: where they are, for
+    those that do not move."""
+    if not isinstance(nodes, SteepNodes):
+        return nodes
     return nodes.moved(_log_H(theta, model, arrays))

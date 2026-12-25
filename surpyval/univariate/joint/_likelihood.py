@@ -2973,7 +2973,7 @@ def log_integrand(
 ) -> Any:
     """The terms ``(N, K)`` of :func:`log_integrals`' sums: the log of
     the integrand at each node plus the node's log weight."""
-    if model.steep and not type(nodes) is tuple:
+    if model.steep:
         from ._steep import moved
 
         nodes = moved(theta, model, arrays, nodes)
@@ -3018,7 +3018,8 @@ def find_modes(
     the data (``None`` without any). ``starts`` and ``far``: where each
     mode is searched from."""
     lik_start, entry_start = starts
-    d, T, U = arrays.d, arrays.T, arrays.U
+    d, T = arrays.d, arrays.T
+    U: npt.NDArray | None = arrays.U
     if model.steep:
         # (given their readings alone: :mod:`._steep`)
         d, T, U = np.zeros(len(T)), np.zeros(len(T)), None
