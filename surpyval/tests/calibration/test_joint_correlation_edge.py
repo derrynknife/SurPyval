@@ -29,6 +29,7 @@ import warnings
 
 from surpyval import JointPH, Weibull
 from surpyval.degradation import QuadraticPath
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.conformance.registry_fixtures import joint_data
 
 #: The code this study checks: a change to it re-runs the study in
@@ -37,6 +38,10 @@ MODULES = (
     "surpyval/degradation/",
     "surpyval/univariate/joint/",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "where a search for the maximum ends, on one data set"
 )
 
 

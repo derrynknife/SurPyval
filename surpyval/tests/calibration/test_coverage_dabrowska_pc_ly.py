@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 
 from surpyval import multivariate as mv
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     smoke_reps,
@@ -41,6 +42,18 @@ MODULES = (
     "surpyval/multivariate/nonparametric/",
     "surpyval/multivariate/parametric/copula/",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_prentice_cai_wald_coverage",
+        "Dabrowska[prentice-cai]",
+        "cb:sf",
+        "wald",
+    ),
+    covers(
+        "test_lin_ying_wald_coverage", "Dabrowska[lin-ying]", "cb:sf", "wald"
+    ),
 )
 
 REPS = smoke_reps(400)

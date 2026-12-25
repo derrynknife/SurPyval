@@ -38,6 +38,7 @@ import numpy as np
 
 import surpyval as sp
 from surpyval.tests._helpers import random_right_censoring
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -51,6 +52,35 @@ MODULES = (
     "surpyval/univariate/regression/_fit_skeleton.py",
     "surpyval/univariate/regression/distributional/",
     "surpyval/univariate/regression/regression_data.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_wald_coverage_weibull_scale_and_shape",
+        "WeibullDistributional",
+        ("cb:sf", "param_cb"),
+        "wald",
+    ),
+    covers(
+        "test_likelihood_ratio_coverage_of_the_coefficients",
+        "WeibullDistributional",
+        "param_cb",
+        "lr",
+        "two of the three coefficients",
+    ),
+    covers(
+        "test_bootstrap_coverage_of_the_shape_coefficient",
+        "WeibullDistributional",
+        "param_cb",
+        "bootstrap",
+        "one coefficient, on the shape",
+    ),
+    covers(
+        "test_wald_coverage_lognormal_location_and_spread",
+        "LogNormalDistributional",
+        "param_cb",
+        "wald",
+    ),
 )
 
 N = 200
