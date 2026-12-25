@@ -1905,7 +1905,8 @@ def log_event(
 # hazard, ``int_l^u h_k(s) exp(-(H(s) - H(l))) ds`` with ``H`` the sum of
 # the causes' cumulative hazards: the cause's hazard and the survival of
 # all of them to each age of the interval, which does not factor by
-# cause.
+# cause. An accelerated model's causes each have an effective age of
+# their own (:mod:`._aft_causes`); the terms are the same.
 
 
 def log_hazard(

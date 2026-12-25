@@ -3412,7 +3412,8 @@ def _joint():
     to all items (``[spline]``); or the marker's value speeds up the
     item's ageing (``WeibullJointAFT``); or the items fail by one of two
     failure modes, each with a baseline, a coefficient and an effect of
-    its own (``[causes]``: the fit of data with event types ``e``)."""
+    its own (``[causes]``: the fit of data with event types ``e``), the
+    accelerated ones each ageing the item at a rate of its own."""
     fitters = {
         "WeibullJointPH": sp.WeibullJointPH,
         "WeibullJointAFT": sp.WeibullJointAFT,
@@ -3436,6 +3437,7 @@ def _joint():
             varying=("level", "rate"),
         ),
         "WeibullJointPH[causes]": sp.WeibullJointPH,
+        "WeibullJointAFT[causes]": sp.WeibullJointAFT,
     }
     out = []
     for name, fitter in fitters.items():

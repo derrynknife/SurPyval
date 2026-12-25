@@ -2066,6 +2066,12 @@
    "quantile_cb:qf": "wald lr bootstrap bca",
    "param_cb": "lr bootstrap bca"
   },
+  "WeibullJointAFT[causes]": {
+   "cb:sf": "wald lr bootstrap bca",
+   "cb:ff": "wald lr bootstrap bca",
+   "quantile_cb:qf": "wald lr bootstrap bca",
+   "param_cb": "wald lr bootstrap bca"
+  },
   "WeibullJointPH[markers]": {
    "cb:sf": "wald lr bootstrap bca",
    "cb:ff": "wald lr bootstrap bca",
