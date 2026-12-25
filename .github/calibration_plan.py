@@ -776,6 +776,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_everyday_curves.py"),
             _c("test_coverage_degradation_processes.py"),
+            _c("test_coverage_degradation_life.py"),
         ),
         workers="0",
         job_timeout=75,

@@ -292,6 +292,14 @@ def _level(spec, alpha):
     return {spec.level: alpha}
 
 
+#: The parameters a kind of bound is refused on alone, where the model's
+#: others have it, and those kinds.
+_NOT_BY = {
+    # (a resample's estimate of a spread is too low: #1602)
+    ("DestructiveDegradationModel", "sigma"): ("bootstrap", "bca"),
+}
+
+
 def _parameters(model):
     """(names, estimates, supports) of the parameters ``param_cb`` takes."""
     if type(model).__name__ in (
@@ -363,6 +371,21 @@ def _parameters(model):
         values = np.r_[np.ravel(model.params), model.w]
         supports = list(model.dist.bounds) * model.m + [(0, 1)] * model.m
         return names, np.asarray(values, float), supports
+    if hasattr(model, "transitions"):
+        # a parametric multi-state model: each transition's parameters
+        names = list(model.parameter_names)
+        supports = [
+            b
+            for pair in model.transitions.transitions
+            for b in model.models[pair].parameter_bounds
+        ]
+        return names, np.asarray(model.params, float), supports
+    if not hasattr(model, "dist"):
+        # coefficients (a Fine-Gray or recurrent Cox fit's, a spline's, a
+        # destructive test's line), with a spread where the model has one
+        names = list(model.parameter_names)
+        supports = [(0 if n == "sigma" else None, None) for n in names]
+        return names, np.asarray(model.params, float), supports
     names = list(model.dist.parameter_names)
     values = list(model.params)
     supports = list(model.dist.bounds)
@@ -421,7 +444,12 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             args.append(event)
         return np.asarray(method(*args, **kw), float)
     if spec.kind == "param":
-        names = _parameters(model)[0]
+        names = [
+            n
+            for n in _parameters(model)[0]
+            if str(kw.get("method")).lower()
+            not in _NOT_BY.get((type(model).__name__, n), ())
+        ]
         if not names:
             # (the independence copula: nothing to bound)
             return np.empty((0, 2) if side == "two-sided" else (0,))

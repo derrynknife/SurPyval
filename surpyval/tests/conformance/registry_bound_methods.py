@@ -103,8 +103,20 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("wald", "bca"),
         "quantile_cb": ("bca",),
     },
-    "GammaProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
-    "WienerProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
+    **{
+        model: {
+            "cb": ("bca",),
+            "mean_cb": ("bootstrap", "bca"),
+            "param_cb": ("bca",),
+            "quantile_cb": ("bootstrap", "bca"),
+        }
+        for model in ("GammaProcessModel", "WienerProcessModel")
+    },
+    "DestructiveDegradationModel": {
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+    },
     "Parametric": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),

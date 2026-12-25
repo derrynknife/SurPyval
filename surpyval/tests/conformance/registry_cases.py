@@ -5977,6 +5977,41 @@ _COEFFICIENT_BOUNDS = (
 )
 
 
+# A degradation model's bounds on the quantiles and the mean of the life it
+# gives, and a destructive one's on its parameters: the Wald and the
+# likelihood-ratio ones (the bootstraps in registry_bound_methods.py).
+_LIFE_BOUNDS = tuple(
+    Bound(
+        method,
+        kind=kind,
+        point="qf",
+        query=() if kind == "function" else ((),),
+        kwargs={"method": how},
+        label=f"{method}[{how}]",
+        wald=how == "wald",
+        rtol=1e-8 if how == "wald" else 1e-3,
+    )
+    for method, kind in (("quantile_cb", "function"), ("mean_cb", "summary"))
+    for how in ("wald", "lr")
+)
+_LIFE_AND_PARAMETER_BOUNDS = _LIFE_BOUNDS + (
+    Bound(
+        "param_cb",
+        kind="param",
+        kwargs={"method": "wald"},
+        label="param_cb[wald]",
+    ),
+    Bound(
+        "param_cb",
+        kind="param",
+        kwargs={"method": "lr"},
+        wald=False,
+        rtol=1e-3,
+        label="param_cb[lr]",
+    ),
+)
+
+
 def _frailty_curve_bounds(case):
     """A shared-frailty model's bounds on its curves, quantiles and
     within-group dependence: the Wald ones, and the likelihood ratio at
@@ -7547,9 +7582,9 @@ def _bounds(case):
                 rtol=1e-3,
                 label="cb[lr]",
             ),
-        )
+        ) + _LIFE_AND_PARAMETER_BOUNDS
     if cls in ("WienerProcessModel", "GammaProcessModel"):
-        return (
+        return _LIFE_BOUNDS + (
             # Wald bounds from the fit's covariance (#666); the profile
             # likelihood and the path bootstrap (#1633)
             Bound("cb", on=_ON_SURVIVAL),

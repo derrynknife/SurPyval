@@ -527,18 +527,6 @@ MISSING: dict[str, dict[str, Entry]] = {
         "quantile_cb": _quantile(),
         "mean_cb": (_PATH, "cb(x) for the survival function"),
     },
-    "DestructiveDegradationModel": {
-        "param_cb": (
-            _not_built("a parameter"),
-            "cb(x) for the survival function",
-        ),
-        "quantile_cb": _quantile(),
-        "mean_cb": (_PATH, "cb(x) for the survival function"),
-    },
-    "FirstPassageProcessModel": {
-        "quantile_cb": _quantile(),
-        "mean_cb": (_PATH, "cb(x) for the survival function"),
-    },
     "InducedFailureDistribution": {
         name: (
             "it is computed from a fitted degradation model, and carries no "

@@ -1,6 +1,7 @@
 """The likelihood-ratio and bootstrap bounds of the Wiener and gamma
 process models (``param_cb`` and ``cb`` with ``method="lr"``,
-``"bootstrap"`` and ``"bca"``).
+``"bootstrap"`` and ``"bca"``), and every kind of bound on the quantiles
+and the mean of the first-passage time (``quantile_cb``, ``mean_cb``).
 
 **Likelihood ratio.** The profile-likelihood bound at level ``alpha_ci``
 on a quantity ``psi`` of the parameters is ``{psi : 2[l_hat - sup{l :
@@ -215,4 +216,58 @@ def boot(
     )
     return rb.interval(
         kind, value, value(model), alpha_ci, bound, n_boot, random_state, fits
+    )
+
+
+# -- the quantiles and the mean --------------------------------------------
+
+
+def life_bounds(
+    model: FirstPassageProcessModel,
+    value: Any,
+    size: int,
+    method: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    names: list,
+) -> npt.NDArray:
+    """The ``method`` bounds of ``size`` times of the first passage,
+    ``value(model)`` at any parameters
+    (:mod:`surpyval._function_bounds`). A time that some parameters make
+    infinite (a drift of 0, or away from the threshold) is bounded on a
+    scale where that is an end like any other."""
+    from surpyval._function_bounds import (
+        Source,
+        function_bounds,
+        over_refits,
+        time_scale,
+    )
+
+    with np.errstate(all="ignore"):
+        hat = np.ravel(np.asarray(value(model), dtype=float))
+    known = hat[np.isfinite(hat) & (hat > 0)]
+
+    def at_values(theta: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
+        return np.ravel(value(model._with_estimates(theta)))[at]
+
+    return function_bounds(
+        Source(
+            model._estimates(),
+            model.covariance,
+            lambda: region(model),
+            over_refits(
+                lambda: refit_bounds(model), lambda fit: fit._estimates()
+            ),
+        ),
+        at_values,
+        size,
+        time_scale(method, float(np.median(known)) if known.size else 1.0),
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        names,
     )

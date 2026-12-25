@@ -100,7 +100,6 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._clock import StressClock, covariates_by_name, stress_row
 from ._maximum import verified_search
@@ -1296,7 +1295,6 @@ class ProcessLevel:
 # --------------------------------------------------------------------------
 
 
-@names_its_missing_bounds
 class FirstPassageProcessModel(
     ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
 ):
@@ -1942,6 +1940,136 @@ class FirstPassageProcessModel(
             sf_hat, se, alpha_ci, bound, "logit", ff_hat=ff_hat, on=on
         )
         return out.reshape(shape)[()]
+
+    @keeps_query_shape
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        Z: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        *,
+        y0: float | None = None,
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the quantiles :meth:`qf` of the first-passage
+        time (the B10 life at ``p=0.1``). The starting level ``y0`` is held
+        fixed.
+
+        ``method="wald"`` (the default) is the delta method from
+        :meth:`covariance`, on the log of the time; ``"lr"`` the extremes
+        of the quantile over the likelihood-ratio region (Meeker and
+        Escobar 1998, section 8.3), and ``"bootstrap"`` and ``"bca"`` the
+        intervals of the path bootstrap, as for :meth:`param_cb`. An upper
+        likelihood-ratio bound is ``inf`` where the data do not rule out a
+        unit in ``p`` never crossing the threshold.
+
+        Parameters
+        ----------
+        p : array_like
+            The probabilities, in (0, 1); ``nan`` elsewhere.
+        Z, y0 : optional
+            The stress and the starting level, as for :meth:`qf`.
+        alpha_ci, bound, method, n_boot, random_state : optional
+            As for :meth:`cb`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import WienerProcess
+        >>> rng = np.random.default_rng(1)
+        >>> t = np.tile(np.arange(0, 110, 10.0), 5)
+        >>> i = np.repeat(np.arange(5), 11)
+        >>> steps = rng.normal(0.5 * 10, 1.0 * np.sqrt(10), size=(5, 10))
+        >>> y = np.hstack([np.r_[0.0, np.cumsum(s)] for s in steps])
+        >>> model = WienerProcess.fit(t, y, i, threshold=100)
+        >>> model.qf(0.1).round(1)
+        np.float64(172.9)
+        >>> model.quantile_cb(0.1).round(1)
+        array([149. , 200.5])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_life_bound("quantile_cb", method, alpha_ci, bound)
+        from ._process_bounds import life_bounds
+
+        u = np.asarray(p, dtype=float).reshape(-1)
+        warn_outside_unit_interval(u, "quantile_cb", closed=False)
+        # (0 and 1 are the ends of the support, which are not bounded)
+        u = np.where((u > 0) & (u < 1), u, np.nan)
+        y0 = self.y0 if y0 is None else y0
+        return life_bounds(
+            self,
+            lambda model: model.qf(u, Z, y0=y0),
+            u.size,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            [f"p = {v:g}" for v in u],
+        )
+
+    def mean_cb(
+        self,
+        Z: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        *,
+        y0: float | None = None,
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on :meth:`mean`, the mean time to failure; the
+        rest is as for :meth:`quantile_cb`. The mean of a Wiener process is
+        infinite at a drift of 0, so its upper likelihood-ratio bound is
+        ``inf`` where the data do not rule that out.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import GammaProcess
+        >>> rng = np.random.default_rng(1)
+        >>> t = np.tile(np.arange(0, 60, 10.0), 5)
+        >>> i = np.repeat(np.arange(5), 6)
+        >>> steps = rng.gamma(4.0, 1.0, size=(5, 5))
+        >>> y = np.hstack([np.r_[0.0, np.cumsum(s)] for s in steps])
+        >>> model = GammaProcess.fit(t, y, i, threshold=40)
+        >>> round(model.mean(), 1)
+        111.0
+        >>> model.mean_cb().round(1)
+        array([ 91.8, 134.2])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_life_bound("mean_cb", method, alpha_ci, bound)
+        from ._process_bounds import life_bounds
+
+        y0 = self.y0 if y0 is None else y0
+        return life_bounds(
+            self,
+            lambda model: model.mean(Z, y0=y0),
+            1,
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            ["the mean life"],
+        )[0]
+
+    def _check_life_bound(
+        self, name: str, method: Any, alpha_ci: float, bound: str
+    ) -> str:
+        """The kind of bound asked of ``quantile_cb`` or ``mean_cb``."""
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        method = self._check_method(name, method)
+        warn_past_tested(alpha_ci, method, depth=1)
+        return method
 
     # -- information criteria (#711) ----------------------------------------
 
@@ -2886,6 +3014,12 @@ class WienerProcessModel(FirstPassageProcessModel):
         self._init_stress(gamma, stress_ref)
         self._init_y0(y0)
 
+    @property
+    def _variance(self) -> float:
+        """``sigma**2``, infinite where that is beyond a float (Python's
+        power raises there, which stopped a likelihood-ratio search)."""
+        return self.sigma * self.sigma
+
     def _ig_terms(
         self, t: npt.NDArray, distance: float
     ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -2908,7 +3042,7 @@ class WienerProcessModel(FirstPassageProcessModel):
         root = self.sigma * np.sqrt(t)
         a = (self.mu * t - distance) / root
         b = (self.mu * t + distance) / root
-        log_second = 2.0 * self.mu * distance / self.sigma**2 + log_ndtr(-b)
+        log_second = 2.0 * self.mu * distance / self._variance + log_ndtr(-b)
         return a, log_second
 
     def _ff_distance(self, t: npt.ArrayLike, distance: float) -> npt.NDArray:
@@ -2928,7 +3062,7 @@ class WienerProcessModel(FirstPassageProcessModel):
         # (#665: sf, ff and Hf at inf were nan with a RuntimeWarning).
         if self.mu > 0:
             return 1.0
-        return float(np.exp(2.0 * self.mu * distance / self.sigma**2))
+        return float(np.exp(2.0 * self.mu * distance / self._variance))
 
     def _log_sf_distance(
         self, t: npt.ArrayLike, distance: float
@@ -2963,7 +3097,7 @@ class WienerProcessModel(FirstPassageProcessModel):
         out[pos] = (
             np.log(distance / self.sigma)
             - 0.5 * np.log(2.0 * np.pi * tp**3)
-            - (distance - self.mu * tp) ** 2 / (2.0 * self.sigma**2 * tp)
+            - (distance - self.mu * tp) ** 2 / (2.0 * self._variance * tp)
         )
         return out
 
@@ -2985,12 +3119,12 @@ class WienerProcessModel(FirstPassageProcessModel):
         # ``D**2 / sigma**2`` of the diffusion when there is no mean
         if self.mu > 0:
             return distance / self.mu
-        return distance**2 / self.sigma**2
+        return distance**2 / self._variance
 
     def _random0(
         self, size: int, rng: np.random.Generator, distance: float
     ) -> npt.NDArray:
-        lam = distance**2 / self.sigma**2
+        lam = distance**2 / self._variance
         if self.mu > 0:
             return rng.wald(distance / self.mu, lam, size=size)
         if self.mu == 0:
