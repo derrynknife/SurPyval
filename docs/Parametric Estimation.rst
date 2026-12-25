@@ -1228,7 +1228,8 @@ worth knowing what they are, because they explain the warnings you may see.
    data better than any member of the family, all of which tend to it as they
    spread out. Where the mean is above it there is a maximum, and no fit says
    otherwise, but where it is only just above, the maximum is far out and
-   hardly higher than that law. (And a failure exactly at its own right truncation can raise the
+   hardly higher than that law, and a fit that stops short of it warns that its
+   parameters can be far from the best. (And a failure exactly at its own right truncation can raise the
    likelihood of some families without end, a GumbelLEV, a GeneralizedGamma or
    a Uniform among them: such data are refused too.) Units all seen through
    one window (one ``tl``, or none, and one ``tr``, or none) and looked at

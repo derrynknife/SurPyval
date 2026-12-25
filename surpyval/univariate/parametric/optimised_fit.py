@@ -22,6 +22,7 @@ from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
     reached,
     warn_local_maximum,
+    warn_nearly_level,
     warn_no_maximum,
     warn_unverified,
 )
@@ -1127,10 +1128,15 @@ turnbull_estimator, hr
         maximum = "local maximum" if model._no_highest_point else maximum
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
+        plain = seeks and not (offset or zi or lfp or fixed)
         if unverified:
-            plain = seeks and not (offset or zi or lfp or fixed)
             known = far_out(self, surv_data) if plain else {}
             warn_unverified("The maximum-likelihood search", reason, **known)
+        elif plain and maximum in PASSED_CHECKS and warning is None:
+            # (it can pass the checks far from the maximum)
+            known = far_out(self, surv_data, -float(results["_neg_ll"]))
+            if known:
+                warn_nearly_level("The maximum-likelihood search", **known)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
         # (nothing is proven of an answer that is not the maximum)

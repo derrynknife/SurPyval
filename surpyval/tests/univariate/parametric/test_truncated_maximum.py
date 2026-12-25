@@ -674,7 +674,17 @@ def test_failures_that_came_later_leave_a_maximum(name, later):
         assert fit.maximum in ("verified", "not proven", "unverified")
         said = [str(w.message) for w in caught]
         assert not any("No finite maximum" in m for m in said)
-        assert len(said) == (fit.maximum == "unverified")
+        # one warning, also of a fit that passes the checks but is no more
+        # likely than that law: its mu was -266 where the best is -8,000
+        level = not limit.beaten_by(-fit.neg_ll())
+        warned = (
+            level
+            if fit.maximum == "not proven"
+            else (fit.maximum == "unverified")
+        )
+        assert len(said) == warned
+        if said and fit.maximum == "not proven":
+            assert "the parameters can change by far" in said[0]
         assert all(
             "so there is a maximum, but it can be far from the data" in m
             and "may have no maximum" not in m

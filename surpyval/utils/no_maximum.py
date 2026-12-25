@@ -634,6 +634,22 @@ def warn_unverified(
     )
 
 
+def warn_nearly_level(what: str, known: str, advice: str) -> None:
+    """Warn that ``what``, a search, passes the checks of a maximum at a
+    point far from the one that the data are ``known`` to have, as the
+    likelihood is nearly level from there to it, and ``advice``. Nothing is
+    said inside :func:`quiet_maximum_warnings`."""
+    if _QUIET.get():
+        return
+    warnings.warn(
+        f"{what} ended where the likelihood is nearly level: from there to "
+        "its maximum it hardly rises, but the parameters can change by far. "
+        f"{known}: {advice}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 class NoFiniteMaximumError(ValueError):
     """A fit refused its data because the likelihood has no finite
     maximum on them: no failures, one failure time that explains every

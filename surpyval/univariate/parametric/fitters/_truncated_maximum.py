@@ -1313,13 +1313,16 @@ def limit_to_beat(
     )
 
 
-def far_out(dist: Any, data: Any) -> dict[str, str]:
-    """What an unverified fit of ``dist`` to truncated ``data`` is told of
-    the maximum (``known`` and ``advice`` of ``warn_unverified``), where the
-    rows prove that there is one but a law that no member reaches is all but
-    as likely (``Limit.passed``); nothing elsewhere."""
+def far_out(
+    dist: Any, data: Any, log_likelihood: float = -np.inf
+) -> dict[str, str]:
+    """What a fit of ``dist`` to truncated ``data`` is told of the maximum
+    (``known`` and ``advice`` of ``warn_unverified`` and
+    ``warn_nearly_level``), where the rows prove that there is one but a law
+    that no member reaches is all but as likely (``Limit.passed``); nothing
+    elsewhere, nor for a fit whose ``log_likelihood`` is above that law's."""
     limit = best_limit(dist, data)
-    if limit is None or not limit.passed:
+    if limit is None or not limit.passed or limit.beaten_by(log_likelihood):
         return {}
     behind = _law_behind(dist)
     spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
