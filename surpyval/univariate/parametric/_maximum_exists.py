@@ -972,6 +972,29 @@ def spread_parameter(family: str) -> str:
     return _FAMILIES[family].spread
 
 
+#: For the families of two parameters that can put any share of the failures
+#: before an age, by class: the one that a refusal says to fix
+#: (:func:`_one_time`, :func:`_dispersed_counts`)
+_ANY_SHARE = {
+    **{name: family.spread for name, family in _FAMILIES.items()},
+    "BirnbaumSaunders_": "alpha",
+    "InverseGaussian_": "lam",
+    "NegativeBinomial_": "r",
+    "BetaGeometric_": "a",
+}
+
+
+def spread_of_any_share(dist: Any) -> str:
+    """The parameter that a refusal of units all looked at once, at one age,
+    says to fix for ``dist``; ``""`` for a family that such data settle, or
+    that is not known here."""
+    base = getattr(dist, "dist", dist)
+    if base is not dist and not np.isposinf(base.support[1]):
+        # (a Discretize of a Beta has the one value 1)
+        return ""
+    return _ANY_SHARE.get(type(base).__name__, "")
+
+
 _READERS: dict[str, _Reader] = {
     **{
         name: partial(_two_ways_out, family)
