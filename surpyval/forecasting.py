@@ -919,17 +919,74 @@ def _fit_mixed(
 
 
 #: The mixtures' grid on the standard normal: to 8.5 standard deviations
-#: (the mass past it is below 2e-17), at a step of at most 0.1 and at most
-#: a quarter of the Poisson's own spread there on that scale
+#: (the mass past it is below 2e-17) at a step of 0.1, where the
+#: Poisson's own spread on that scale, 1 / (s sqrt(j + 1)), is at least
+#: four steps (s sqrt(j + 1) <= _GRID_SWITCH)
 _GRID_END = 8.5
 _GRID_STEP = 0.1
+_GRID_SWITCH = 2.5
+#: Past the switch the count's distribution function is read off the
+#: gamma whose tail it is, on a grid of the log of that gamma: from 15 of
+#: its standard deviations below its mode to 10 above, at an eighth of one
+_GAMMA_BELOW, _GAMMA_ABOVE, _GAMMA_STEPS = 15.0, 10.0, 200
 #: The step of a frailty forecast's mixture: at most 0.5 (the trapezoid
 #: rule's error on the normal is then below 1e-30) and at most a quarter
 #: of the count's own spread at known parameters, on the scale of log W
 _MIXTURE_STEP = 0.5
-#: Counts up to where the Poisson at the largest mean of the grid has
-#: less than this left
-_TAIL = 1e-13
+#: A frailty mixture's count runs to where W's normal has 1e-12 left
+_W_TAIL = 7.1
+#: Beyond this many operations (grid points x clusters x counts) a
+#: frailty mixture is refused, saying why (a few tens of seconds)
+_MIXTURE_WORK = 2e9
+#: The pmf of the total runs to where what is left is below this
+_TAIL = 1e-12
+
+
+def _mixed_poisson_cdf(
+    j: npt.ArrayLike, log_mu: float, se: float
+) -> npt.NDArray:
+    """:math:`P(N \\le j)` for each count ``j``, ``N`` Poisson with a mean
+    :math:`\\mu`, :math:`\\log \\mu \\sim N(` ``log_mu``, ``se``
+    :math:`^2)`.
+
+    It is :math:`E[Q(j + 1, \\mu)]`, ``Q`` the regularised upper incomplete
+    gamma: the chance that a Gamma(:math:`j + 1`) variable :math:`G`
+    exceeds :math:`\\mu`. Where :math:`s \\sqrt{j + 1}` is at most 2.5 the
+    expectation is taken over :math:`\\log \\mu`, by the trapezoid rule on
+    the standard normal at a step of 0.1 (at least four to the width of
+    the Poisson's fall there). Past that it is taken over :math:`G` instead,
+    :math:`E[\\Phi((\\log G - \\log \\hat\\mu) / s)]`, on a grid of
+    :math:`\\log G` (whose spread, :math:`1 / \\sqrt{j + 1}`, is then the
+    narrower), to 15 of its standard deviations below its mode and 10
+    above, at an eighth of one: :math:`\\Phi` changes on the scale
+    :math:`s`, at least 20 steps. Both rules converge geometrically for
+    these smooth integrands."""
+    from scipy.special import gammaincc, gammaln, ndtr
+
+    j = np.atleast_1d(np.asarray(j, dtype=float))
+    out = np.empty(j.size)
+    narrow = se * np.sqrt(j + 1.0) <= _GRID_SWITCH
+    if narrow.any():
+        z = np.arange(-_GRID_END, _GRID_END + 0.5 * _GRID_STEP, _GRID_STEP)
+        w = np.exp(-0.5 * z**2)
+        w /= w.sum()
+        mu = np.exp(log_mu + se * z)
+        rows = np.flatnonzero(narrow)
+        for at in range(0, rows.size, 4096):
+            block = rows[at : at + 4096]
+            out[block] = gammaincc(j[block, None] + 1.0, mu[None, :]) @ w
+    wide = np.flatnonzero(~narrow)
+    if wide.size:
+        t = np.linspace(-_GAMMA_BELOW, _GAMMA_ABOVE, _GAMMA_STEPS + 1)
+        for at in range(0, wide.size, 4096):
+            block = wide[at : at + 4096]
+            shape = j[block, None] + 1.0
+            u = np.log(shape) + t[None, :] / np.sqrt(shape)
+            log_density = shape * u - np.exp(u) - gammaln(shape)
+            weight = np.exp(log_density - log_density.max(axis=1)[:, None])
+            weight /= weight.sum(axis=1)[:, None]
+            out[block] = np.sum(weight * ndtr((u - log_mu) / se), axis=1)
+    return np.clip(out, 0.0, 1.0)
 
 
 def _mixed_poisson_summary(
@@ -937,61 +994,37 @@ def _mixed_poisson_summary(
 ) -> tuple[float, float, float, npt.NDArray | None]:
     """``(variance, lower, upper, pmf)`` of a count that is Poisson with a
     mean :math:`\\mu`, :math:`\\log \\mu \\sim N(` ``log_mu``, ``se``
-    :math:`^2)`: the mixture's variance, its equal-tailed interval at
-    ``level`` (the least counts whose distribution function reaches each)
-    and, with ``pmf``, its distribution from 0 up.
-
-    The integral over :math:`\\log \\mu` is the trapezoid rule on a grid
-    of the standard normal to 8.5, at a step of at most 0.1 and at most a
-    quarter of the Poisson's spread in :math:`\\log \\mu` at the largest
-    count it reaches, :math:`1 / (s \\sqrt{j})`: the rule converges
-    geometrically for these smooth integrands, so this is exact to far
-    below a count's rounding."""
-    from scipy.stats import norm, poisson
-
+    :math:`^2)`: the mixture's variance (in closed form, :math:`E[\\mu] +
+    \\mathrm{Var}[\\mu]` of the log-normal), its equal-tailed interval at
+    ``level`` (the least counts whose distribution function reaches each,
+    by bisection on :func:`_mixed_poisson_cdf`) and, with ``pmf``, its
+    distribution from 0 to where what is left is below 1e-12."""
     if not np.isfinite(log_mu):
         # no exposure ahead: no failure, whatever the parameters
         return 0.0, 0.0, 0.0, (np.ones(1) if pmf else None)
-    top_mean = float(np.exp(log_mu + _GRID_END * se))
-    top = int(poisson.isf(_TAIL, top_mean)) + 1
-    step = _GRID_STEP
-    if se > 0:
-        step = min(step, 0.25 / (se * np.sqrt(top + 1.0)))
-    z = (
-        np.arange(-_GRID_END, _GRID_END + 0.5 * step, step)
-        if se > 0
-        else np.zeros(1)
-    )
-    w = norm.pdf(z)
-    w /= w.sum()
-    mu = np.exp(log_mu + se * z)
-    first = float(w @ mu)
-    variance = first + float(w @ mu**2) - first**2
+    first = float(np.exp(log_mu + 0.5 * se**2))
+    variance = first + first**2 * float(np.expm1(se**2))
 
-    def cdf(j: int) -> float:
-        return float(w @ poisson.cdf(j, mu))
-
-    ends = []
-    for q in level:
-        lo, hi = -1, top
+    def least(q: float) -> int:
+        """The least count whose distribution function reaches ``q``."""
+        hi = 1
+        while _mixed_poisson_cdf(hi, log_mu, se)[0] < q:
+            hi *= 2
+        lo = -1
         while hi - lo > 1:
             mid = (lo + hi) // 2
-            if cdf(mid) >= q:
+            if _mixed_poisson_cdf(mid, log_mu, se)[0] >= q:
                 hi = mid
             else:
                 lo = mid
-        ends.append(float(hi))
+        return hi
+
+    ends = [float(least(q)) for q in level]
     dist = None
     if pmf:
-        dist = np.zeros(top + 1)
-        for weight, mean in zip(w, mu):
-            spread = 12.0 * np.sqrt(mean) + 30.0
-            a = int(max(0.0, np.floor(mean - spread)))
-            b = int(min(float(top), np.ceil(mean + spread)))
-            dist[a : b + 1] += weight * poisson.pmf(np.arange(a, b + 1), mean)
-        last = np.flatnonzero(np.cumsum(dist[::-1]) > _TAIL * 10)
-        keep = top + 1 - (int(last[0]) if last.size else 0)
-        dist = dist[:keep]
+        top = least(1.0 - _TAIL)
+        cdf = _mixed_poisson_cdf(np.arange(top + 1), log_mu, se)
+        dist = np.diff(cdf, prepend=0.0)
     return variance, ends[0], ends[1], dist
 
 
@@ -1377,7 +1410,8 @@ def _mixed_negative_binomial_summary(
         shape, rate = n + 1.0 / theta, a + 1.0 / theta
         mean1 = float(np.sum(m * shape / rate))
         var1 = mean1 + float(np.sum(m**2 * shape / rate**2))
-    spread = np.exp(_GRID_END * se)
+    # (the count's top: its known-parameter spread at the 1e-12 tail of W)
+    spread = np.exp(_W_TAIL * se)
     size = int(
         2 ** np.ceil(np.log2(spread * (mean1 + 14.0 * np.sqrt(var1)) + 64))
     )
@@ -1388,6 +1422,19 @@ def _mixed_negative_binomial_summary(
     else:
         z = np.zeros(1)
     w = norm.pdf(z)
+    work = float(z.size) * m.size * size
+    if work > _MIXTURE_WORK:
+        raise ValueError(
+            "uncertainty='fit' would need about {:.1e} operations for this "
+            "forecast: the standard error of the log of its expected count "
+            "is {:.2f}, so the count's range spans a factor of about {:.0f} "
+            "while its own spread at known parameters is {:.0%} of its "
+            "mean. Forecast a shorter horizon (the error grows with it), "
+            "or use uncertainty=None, whose range leaves the fit's "
+            "uncertainty out.".format(
+                work, se, np.exp(2 * 1.645 * se), np.sqrt(var1) / mean1
+            )
+        )
     w /= w.sum()
     unit = 1.0 - np.exp(-2j * np.pi * np.arange(size) / size)
     cf = np.zeros(size, dtype=complex)
@@ -1410,7 +1457,7 @@ def _mixed_negative_binomial_summary(
     ends = [float(np.searchsorted(cdf, q - 1e-12, side="left")) for q in level]
     out = None
     if pmf:
-        last = np.flatnonzero(cdf < 1.0 - _TAIL * 10)
+        last = np.flatnonzero(cdf < 1.0 - _TAIL)
         out = dist[: (int(last[-1]) + 2 if last.size else 1)]
     return variance, ends[0], ends[1], out
 

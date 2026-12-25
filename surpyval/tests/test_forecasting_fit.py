@@ -472,3 +472,12 @@ def test_a_cluster_seen_with_no_event_has_its_posterior(frail):
         new.expected[0] * (1 / theta) / (a + 1 / theta)
     )
     assert seen.upper[0] <= new.upper[0]
+
+
+def test_a_frailty_mixture_too_large_is_refused_saying_why(frail, monkeypatch):
+    import surpyval.forecasting as forecasting
+
+    model, _ = frail
+    monkeypatch.setattr(forecasting, "_MIXTURE_WORK", 1.0)
+    with pytest.raises(ValueError, match="Forecast a shorter horizon"):
+        model.forecast(30.0, uncertainty="fit")
