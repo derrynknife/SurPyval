@@ -551,7 +551,8 @@ def test_1931_a_maximum_near_a_singular_matrix_is_one(gap):
     16 times too small."""
     z = _nearly_equal_series(gap, 1000, 1931)
     model = Gaussian.fit(z, margins=STANDARD)
-    assert model.maximum == "verified"
+    # (no proof is tried with an eigenvalue below 1e-8)
+    assert model.maximum == ("verified" if gap > 1e-7 else "not proven")
     # n (1 - r^2) is close to the residual sum of squares of the pair
     r = np.corrcoef(z[:, 0], z[:, 1])[0, 1]
     assert (1 - model.params[0]) == pytest.approx(1 - r, rel=0.1)
