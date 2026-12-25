@@ -96,8 +96,11 @@ def test_a_curve_held_at_its_maximum():
     np.testing.assert_allclose(model.cb(t, z0), model.cb(top, z0))
     still = grid[H == 0]
     assert still.size
-    with pytest.warns(UserWarning, match="estimated cumulative hazard is 0"):
-        assert np.all(np.isnan(model.cb(still[-1], z0)))
+    # (no bound on its logarithm there: from 0 to z standard errors)
+    se = model._hazard_with_se(still[-1:], z0[None, :])[1][0]
+    low = np.exp(-norm.isf(0.025) * se)
+    assert 0 < low < 1
+    np.testing.assert_allclose(model.cb(still[-1], z0), [low, 1.0])
 
 
 def test_the_quantiles_invert_the_curve_s_bounds():

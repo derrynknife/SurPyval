@@ -24,7 +24,6 @@ coefficients' own (:meth:`covariance`)."""
 
 from __future__ import annotations
 
-import warnings
 from typing import Any
 
 import numpy as np
@@ -43,7 +42,6 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     warn_past_tested,
 )
-from surpyval.utils.warnings import caller_stacklevel
 
 from .._prediction import paired_probabilities, unique_rows
 from .._resampled_curves import (
@@ -231,11 +229,11 @@ class LinYingBoundsMixin(CurveHooks):
         bound_type: str,
     ) -> npt.NDArray:
         """The Wald bounds of the survival at ``t``, ``nan`` past the last
-        observed time and where the estimated hazard is still 0."""
+        observed time."""
         H, se = self._hazard_with_se(t, rows)
         z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
         lo, hi = survival_bounds(H, se, z, bound_type)
-        unknown = (t > self.x[-1]) | ((H <= 0) & (t > 0) & (se > 0))
+        unknown = t > self.x[-1]
         ends = {"lower": np.exp(-hi), "upper": np.exp(-lo)}
         ends = {k: np.where(unknown, np.nan, v) for k, v in ends.items()}
         if bound == "two-sided":
@@ -314,8 +312,9 @@ class LinYingBoundsMixin(CurveHooks):
         carries the uncertainty of the baseline and of the coefficients, on
         the scale ``bound_type`` (as for ``CoxPH.cb``: ``"log-log"``, the
         default, bounds ``log H``). Where the estimate is held at an earlier
-        maximum (see :meth:`Hf`), the bounds are the maximum's; where it is
-        still 0 there is none, and they are ``nan``, with a warning.
+        maximum (see :meth:`Hf`), the bounds are the maximum's; where it has
+        not risen above 0, its logarithm has no bound, and that of ``Hf`` is
+        from 0 to ``z`` standard errors.
         ``"bootstrap"`` and ``"bca"`` are the percentile and BCa intervals of
         the refits' curves, the units drawn with replacement; a refit has no
         value past its own last observed time, and is left out there. There
@@ -383,24 +382,8 @@ class LinYingBoundsMixin(CurveHooks):
             np.array(t), rows, alpha_ci, swapped(bound, on), bound_type
         )
         asked = ~np.isnan(t) & ~np.isnan(rows).any(axis=1)
-        past = asked & (t > self.x[-1])
-        warn_past_the_end(t, past)
-        lost = np.isnan(out).reshape(size, -1).any(axis=1) if size else past
-        self._warn_still_0(t, asked & lost & ~past)
+        warn_past_the_end(t, asked & (t > self.x[-1]))
         return on_curve(out, on, bound)
-
-    def _warn_still_0(self: Any, t: npt.NDArray, at: npt.NDArray) -> None:
-        if not at.any():
-            return
-        shown = ", ".join(f"{v:g}" for v in np.unique(t[at])[:5])
-        warnings.warn(
-            f"cb: the Wald bounds are nan at x = {shown}, where the "
-            "estimated cumulative hazard is 0 (the additive effect takes it "
-            "no higher), which its logarithm has no bound at. "
-            "method='bootstrap' gives one.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
 
     @keeps_query_shape
     def quantile_cb(

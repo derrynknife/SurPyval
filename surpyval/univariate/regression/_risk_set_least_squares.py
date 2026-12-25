@@ -148,12 +148,12 @@ def _by_rows(
             return None
         told = np.linalg.svd(alone / size, compute_uv=False)
     # (a combination of the covariates that holds to their own last digits
-    # holds)
-    spread = np.ptp(Z, axis=0)
+    # holds: each is off by up to its size times eps, which in a column scaled
+    # to length 1 is that over its standard deviation)
     with np.errstate(divide="ignore", invalid="ignore"):
-        lost = (np.max(np.abs(Z), axis=0) / spread)[spread > 0]
-    most = float(np.max(lost, initial=1.0)) if len(ridge) > 1 else 1.0
-    rounding = min(4.0 * max(rows.shape) * _EPS * most, 0.5)
+        own = np.abs(Z).max(axis=0) / (Z - Z[0]).std(axis=0)
+    most = float(np.max(own[np.isfinite(own)], initial=0.0))
+    rounding = min(4.0 * _EPS * (max(rows.shape) + most), 0.5)
     if not told[-1] > rounding * told[0] or not r[-1] > 0:
         return None
     step = (left[: len(w)] / r) @ turn / norm / root
