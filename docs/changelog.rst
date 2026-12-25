@@ -25,11 +25,12 @@ v0.36 (unreleased)
   ``ARA`` and ``ARI`` gives that of a new unit in its first ``duration``, with
   the ``mean``, ``pmf``, ``cdf``, ``quantile`` and ``interval`` that the
   Bayesian fits' ``count`` has. It is calculated, to about 1e-6, or 2e-5 for
-  Kijima II and a memory ``m`` of 2 or more. For a ``GeneralizedOneRenewal``
-  with ``q < 0``, whose expected count is infinite, the probabilities are still
-  finite, and ``infinite`` is the probability of infinitely many failures.
-  Kijima II with ``q > 1`` is refused where its failures can run away to
-  infinitely many (a wear-out lifetime).
+  Kijima II and a memory ``m`` of 2 or more. Under a ``GeneralizedOneRenewal``
+  with ``q < 0``, or Kijima II with ``q > 1`` and a hazard that keeps rising, the
+  failures can run away to infinitely many and the expected count is infinite.
+  The probabilities are still finite (to about 1e-4 for that Kijima II):
+  ``infinite`` is that of infinitely many, and ``finite_mean`` the expected
+  number without them.
 - **Whether a G1 renewal model's expected count is infinite**:
   ``infinite_count_test()`` tests ``q < 0``, where the gaps shrink so fast that
   infinitely many events fit in a finite time. It gives the one-sided
@@ -391,26 +392,47 @@ v0.36 (unreleased)
 
   Giving ``items``, ``random_state`` or ``method="simulation"`` still simulates.
   Code that relied on ``np.random.seed`` alone needs ``method="simulation"``.
-  The default is still the simulation where the expected count is infinite, and
-  ``method="exact"`` then refuses and says why: a ``GeneralizedOneRenewal`` with
-  ``q < 0``, Kijima II with ``q > 1`` and a hazard that keeps rising, and a
-  lifetime with a longest value that the repairs let the age reach.
+- **An infinite expected count is given as** ``inf``. Under a
+  ``GeneralizedOneRenewal`` with ``q < 0``, Kijima II with ``q > 1`` and a hazard
+  that keeps rising, and a lifetime with a longest value that the repairs let the
+  age reach, infinitely many failures fit in a finite time, and however small the
+  chance of that, the expected number is infinite. ``mcf`` gave the average of
+  simulated histories, which are cut short once the gaps are tiny: a finite
+  number that depended on where. It now gives ``inf``, with a warning that says
+  how likely infinitely many failures are and what the expected number is
+  without them, which is also what ``plot`` draws. ``method="simulation"`` still
+  gives the average.
+- **When a repair model's failures pile up**: ``model.asymptote(p)`` is the time
+  by which a new unit has had infinitely many failures with probability ``p``
+  (0.5 if not given), where each repair leaves it worse than the last did: a
+  ``GeneralizedOneRenewal`` with ``q < 0``, or Kijima II with ``q > 1`` and a
+  hazard that keeps rising. ``model.infinite_from`` is the earliest that can
+  happen, from when the expected number over all units is infinite: 0 for a life
+  that can be arbitrarily short. Both are ``inf`` where it never does.
 - **A repair model's forecast is calculated, not simulated** (with
   ``uncertainty=None``): the expected numbers, the variance and the prediction
   limits of ``forecast`` for the same four models came from 1000 simulated
   futures of each unit, different on every call (the expected numbers 0.5% to
   1.5% out). They now come from the probability of each number of failures of
   each unit, from its current state, and ``simulations`` is ``None``. It takes
-  longer: about 0.1 to 2 seconds a unit in the models tried.
+  longer: about 0.1 to 2 seconds a unit in most of the models tried, and up to
+  half a minute for a G1 with ``q < 0`` and a life that has a minimum.
 
   ``items=`` simulates the variance and the limits, which is quicker for a large
   fleet; the expected numbers stay calculated. ``random_state=`` alone does not
   ask for the simulation, as it does for ``mcf``, and changes nothing where the
   forecast is calculated. The variance and the limits are also simulated where a
-  unit is expected to have more than 50 failures. Where the expected count can
-  be infinite (as above), or a ``GeneralizedOneRenewal`` has a discrete
-  lifetime, the expected numbers are simulated too, and the result's new
-  ``expected_simulated`` is ``True``.
+  unit is expected to have more than 50 failures. Where a
+  ``GeneralizedOneRenewal`` has a discrete lifetime the expected numbers are
+  simulated too, and the result's new ``expected_simulated`` is ``True``.
+
+  Where the expected count is infinite (as above) so are ``expected`` and
+  ``variance``, with a warning, and the limits are calculated all the same. The
+  result's new ``infinite`` is the chance of infinitely many failures, and
+  ``finite_expected`` the expected number without them. With the uncertainty of
+  the fit (the default) both are over the futures at the parameters drawn from
+  it, so ``infinite`` can be above 0 where the expected number, which is at the
+  estimate, is finite.
 - **Where a repair model is still simulated, it is from 10,000 histories by
   default**, not 1,000, so the error is about a third of what it was. A
   ``forecast`` of more than 500,000 simulated futures in all is simulated a
@@ -1083,7 +1105,8 @@ v0.36 (unreleased)
   ratio is cured too.
 - **Joint models with failure modes:** the chance of failing by each mode was wrong where a
   mode's shape is large. With shapes of 50 and 1.5 a mode was given 0.14 for 0.33. The
-  chance of failing at all was right.
+  chance of failing at all was right. Where a mode's shape is above 4, ``cif`` and its
+  bounds now take about ten times as long.
 - **Joint models with a lag, a window on the exposure or a spline:** the likelihood could be
   too high, by up to 0.1 and in rare fits without end, where the lag or knot is past half
   of an item's life. The integral over age is now split on both sides of it, at no cost in
@@ -1095,6 +1118,37 @@ v0.36 (unreleased)
   ``"verified"`` with a ``maximum_gap``. Before they were ``"not proven"``. Their
   log-likelihood is not known to be concave, but it has one peak at most, and the fit is
   shown to be at it.
+- **AalenAdditive and CoxAalen with late entry** (``tl``) **could give coefficients made of
+  rounding: fit again.** Where, at some event time, fewer different units were at risk than
+  the model has coefficients (one unit, for a baseline and one covariate) while others were
+  still to enter, the fit should have stopped there and said so. It often went on, and
+  everything from that time on was wrong, without weights too: with one unit at risk at the
+  first event, in 13% of fits of 6 units and 64% of 20. If the new fit warns that it stopped
+  earlier (``model.stopped_at``), the old curves after that time have no meaning. If it
+  doesn't, they were right. To have the curves from a later time ``s``, leave out the units
+  gone by then and give ``tl = max(tl, s)``.
+- ``CoxPH.fit_bayes`` with late entry no longer refuses a posterior because units that enter
+  later have far larger hazards.
+- ``CoxLewis`` fits whose events come late in a long watch (a growth of more than e^700 over
+  it) reach their maximum; their curve was ``nan``.
+- **More fits are proven to be the maximum of their likelihood**: most accelerated life
+  models, the Royston-Parmar splines (``RoystonParmar``, ``RoystonParmarPH``,
+  ``RoystonParmarPO``), ``ExponentialAH`` and ``GammaAFT`` on exact failures (with the shape
+  fixed, any censoring). ``model.maximum`` is then ``"verified"`` and ``model.maximum_gap``
+  is at most 0.000001. "Proof of the maximum" in the chapter on parametric estimation lists
+  the models and data. A fit of one of these on data where a proof is possible, but was not
+  found, is now ``"unverified"``, with a warning.
+- ``RoystonParmar``, its regressions and ``ExponentialAH`` refuse
+  (``NoFiniteMaximumError``) data proven to have no maximum: failures that one age explains,
+  and for ``ExponentialAH`` a group in which every unit was found failed and none is known
+  to have been running at any age. The error says what to do.
+- ``ExponentialAH`` on right-truncated data says so where its best baseline rate is 0, and
+  suggests ``center=True``.
+- A regression with a unit whose chance of failing in its range is below the smallest
+  floating-point number could stop far below the maximum and still pass its checks: an
+  accelerated life fit ended at a log-likelihood of -1714.7 where the maximum is -22.2. Such
+  a chance is now taken from the distribution's own logarithm. Where that is not known the
+  fit says ``"unverified"``.
 
 v0.35 (24 December 2026)
 ------------------------

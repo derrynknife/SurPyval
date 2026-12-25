@@ -60,7 +60,7 @@ class InversePower_(LifeModel):
         return [np.exp(a), n]
 
     def _linear_form(self) -> LinearForm:
-        return LinearForm("a", (("n", "log"),))
+        return LinearForm("a", (("n", "log"),), signs=(-1, -1))
 
 
 InversePower = InversePower_()

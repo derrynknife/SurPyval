@@ -27,6 +27,7 @@ here checks.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -39,6 +40,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     Coordinates,
     coordinates,
     family_of,
+    in_the_set,
     kinds_of_data,
     regression_coordinates,
 )
@@ -184,8 +186,9 @@ def life_alone(bound: Any, data: Any, held: dict) -> "Concave | None":
     )
     if base is None:
         return None
-    above = list(base.positive)
-    return Concave(base.to, base.back, lambda t: bool(onp.all(t[above] > 0)))
+    return Concave(
+        base.to, base.back, functools.partial(in_the_set, base.positive)
+    )
 
 
 # -- zero-inflated ------------------------------------------------------------
@@ -250,7 +253,7 @@ def _side_by_side(base: Coordinates, layout: Layout, link: str) -> Concave:
         return np.concatenate([base.back(t[:m]), first, t[m + 1 :]])[where]
 
     def inside(t: npt.NDArray) -> bool:
-        return bool(onp.all(t[list(base.positive)] > 0))
+        return in_the_set(base.positive, t)
 
     return Concave(to, back, inside)
 
