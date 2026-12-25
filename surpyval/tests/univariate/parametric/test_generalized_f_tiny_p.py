@@ -7,13 +7,14 @@ whose region reaches P = 0 is searched for down there: the lower end of a 95%
 bound on a survival of 0.18 was 4e-6 where it is 0.073.
 """
 
-import mpmath as mp
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
 from surpyval import GeneralizedF, GeneralizedGamma
 from surpyval.tests._helpers import quietly
+
+mp = pytest.importorskip("mpmath")
 
 TINY = [1e-16, 1e-18, 1e-20, 1e-50, 1e-200, 1e-300, 1e-305, 2.3e-308, 5e-324]
 X = np.array([1.0, 5.0, 14.6, 40.0])

@@ -205,7 +205,9 @@ def test_covariates_on_the_scale_alone_are_the_aft_model(dist, aft, parameter):
     model = Distributional(distribution).fit(
         x, Z, c=c, covariates={parameter: [0, 1]}
     )
-    assert model.maximum == "not proven"
+    # (a Gamma has no proof with units still running, a Rayleigh none at all)
+    unproven = dist in ("Gamma", "Rayleigh")
+    assert model.maximum == ("not proven" if unproven else "verified")
     np.testing.assert_allclose(model.neg_ll(), plain.neg_ll(), rtol=1e-9)
     k = model.k_dist
     np.testing.assert_allclose(model.params[:k], plain.params[:k], rtol=1e-5)

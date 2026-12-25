@@ -125,7 +125,7 @@ def test_what_says_more_than_the_shares():
     for data in (LATE, ONCE):
         found = shares(**data)
         assert found.neg_ll == pytest.approx(SHARES, abs=1e-12)
-        assert found.groups == 2
+        assert found.looks == 2
         for change in (
             # a failure at a known age; a group that all failed; one looked
             # at at two ages
@@ -136,6 +136,37 @@ def test_what_says_more_than_the_shares():
             assert shares(**{**data, **change}) is None
     # one unit that entered at another age
     assert shares(**{**LATE, "tl": [2, 2, 1, 3, 3, 3, 3]}) is None
+
+
+@pytest.mark.parametrize("data", [LATE, ONCE], ids=["late entry", "once"])
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        sp.WeibullMixtureCure,
+        sp.ExponentialMixtureCure,
+        sp.LogNormalPromotionTimeCure,
+        sp.ExponentialPromotionTimeCure,
+        sp.WeibullZeroInflated,
+        sp.ExponentialZeroInflated,
+    ],
+    ids=lambda fitter: fitter.name,
+)
+def test_a_share_that_never_fails_or_fails_at_0_is_no_different(fitter, data):
+    """Whether one of many equal fits is asked before any proof: none of
+    them is "verified", nor is the follow-up said to be too short."""
+    if "tl" in data and "ZeroInflated" in fitter.name:
+        # (each unit is known to have worked)
+        with pytest.raises(ValueError, match="No unit failed at time 0"):
+            fitter.fit(**data)
+        return
+    with pytest.raises(NoFiniteMaximumError, match="^No single best fit: "):
+        fitter.fit(**data)
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(**data)
+    assert model.maximum == "unverified"
+    assert model.maximum_gap is None
+    assert model.neg_ll() == pytest.approx(SHARES, abs=1e-6)
 
 
 #: Every unit looked at at one age, so the baseline alone, too, has no

@@ -170,6 +170,14 @@ SHAPES = ((12.0, 0), (34.0, 1), (200.0, 2), (2000.0, 3), (np.inf, 4))
 #: times an interval is halved for it.
 EARLY = 10.0
 MOST_HALVES = 80
+#: The shape of a hazard up to which that rule does for the hazard's own rise
+#: with age (within 3e-6); the most that the log of one with a larger shape
+#: rises by it over a piece (within 1e-6); and the cumulative hazard past
+#: which nothing is left of an item, or, below 0, the log of one that has done
+#: nothing to it yet.
+LARGE_SHAPE = 4.0
+SHAPE_RISE = 4.0
+NO_MORE = 45.0
 #: The log of a cumulative hazard past which the survival is nothing: how
 #: steeply it came there is of no matter.
 GONE = 4.0
@@ -373,7 +381,8 @@ def fails_in_pieces(
     one length): those ``model``'s age integral was split at (``whole``'s
     not), and ``u`` plus the halves of ``x - u``, down to the first by which
     the cumulative hazard of the median path of those that fail is at most
-    :data:`EARLY`.
+    :data:`EARLY`. Before them, from ``x`` down, come the pieces that a shape
+    above :data:`LARGE_SHAPE` needs (:func:`_by_shape`).
 
     The failures come early in a long interval, as the survival has died
     away long before its end, and the 15 points of the whole of it see few
@@ -390,6 +399,13 @@ def fails_in_pieces(
     log_p = log_at(start)
     seen = np.where(np.isfinite(log_p), log_p, -np.inf)
     p = np.exp(seen - np.max(seen, axis=1, keepdims=True))
+    chains = []
+    for shape in sorted({*np.ravel(theta["beta"])}, reverse=True):
+        if shape > LARGE_SHAPE:
+            chains.append(
+                _by_shape(shape, p, lambda t: log_p - log_at(t), u, x)
+            )
+            x = chains[-1][:, -1]
 
     def median(t: npt.NDArray) -> npt.NDArray:
         H = np.where(p > 0, log_p - log_at(t), np.inf)
@@ -406,15 +422,56 @@ def fails_in_pieces(
             break
         halves += more
     added = np.setdiff1d(model.path.cuts, whole.path.cuts)
-    if not halves.any() and not added.size:
+    if not halves.any() and not added.size and not chains:
         return np.stack([start, x], axis=1)
     rows = []
-    for x_i, count in zip(x, halves):
+    for i, (x_i, count) in enumerate(zip(x, halves)):
         cut = u + (x_i - u) * 0.5 ** np.arange(count, 0, -1)
-        inside = added[(added > u) & (added < x_i)]
-        rows.append(np.unique(np.concatenate([[u, x_i], cut, inside])))
+        above = np.concatenate([[x_i], *(chain[i] for chain in chains)])
+        inside = added[(added > u) & (added < np.max(above))]
+        rows.append(np.unique(np.concatenate([[u], cut, inside, above])))
     most = max(len(row) for row in rows)
     return np.stack([np.pad(r, (0, most - len(r)), "edge") for r in rows])
+
+
+def _by_shape(
+    shape: float,
+    p: npt.NDArray,
+    hazard: Callable[[npt.NDArray], npt.NDArray],
+    u: float,
+    x: npt.NDArray,
+) -> npt.NDArray:
+    """The ages, a row for each of ``x``, descending, between which the
+    failures of a large ``shape`` come: ``x``, or the age by which every path
+    has failed where that is before it, and on down by :data:`SHAPE_RISE` of
+    the log hazard at a time, to where it has done nothing yet on any path
+    (or ``u``). They all come in the last ``1 / shape`` or so of that,
+    wherever in ``(u, x]`` it is. ``p``: the paths' shares; ``hazard(t)``:
+    their cumulative hazards from ``u`` to the ages ``t``."""
+    counts = p > 1e-12
+
+    def least(t: npt.NDArray) -> npt.NDArray:
+        H = np.nan_to_num(hazard(t), nan=np.inf)
+        return np.min(np.where(counts, H, np.inf), axis=1)
+
+    # between where a path is left and where none is, to a piece's width
+    left, none = np.full(len(x), u), np.array(x, dtype=float)
+    over = least(x) > NO_MORE
+    near = 1.0 + SHAPE_RISE / shape
+    for _ in range(MOST_HALVES):
+        open_ = over & (none > near * left)
+        if not open_.any():
+            break
+        middle = np.where(left > 0, np.sqrt(left * none), none / 2.0)
+        gone = least(middle) > NO_MORE
+        none = np.where(open_ & gone, middle, none)
+        left = np.where(open_ & ~gone, middle, left)
+    H = np.where(counts, np.nan_to_num(hazard(none), nan=np.inf), 1.0)
+    # (a double's largest is e^710)
+    most = np.log(np.clip(np.max(H), 1.0, 1e300))
+    count = int(np.ceil((NO_MORE + most) / SHAPE_RISE))
+    down = np.exp(-SHAPE_RISE / shape * np.arange(count + 1))
+    return np.maximum(none[:, None] * down, u)
 
 
 def _alive(
