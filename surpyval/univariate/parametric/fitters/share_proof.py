@@ -812,11 +812,84 @@ class _Ceilings(NamedTuple):
     #: Its middle, and the log share there
     middle: _Array
     phi: _Array
-    #: The running units' weights times their odds
-    odds: _Array
 
 
-def _ceilings(rows: _Rows, corners: _Array, log_G: _Array) -> _Ceilings:
+def _near_share(
+    rows: _Rows, log_cdf: _Array, start: _Array
+) -> "tuple[_Array, _Array, _Array]":
+    """:meth:`_Rows.best_share` from a ``start`` close to it, to less
+    accuracy, with the odds of the running units there and what they fall
+    short of the units that failed."""
+    failed, n, sure = rows.failed, rows.n_never, rows.sure
+    G, phi = np.exp(log_cdf), start
+    for turn in range(3):
+        part = np.exp(phi)[:, None] * G
+        odds = part / (1.0 - part)
+        total = odds @ n
+        rise = total + (odds * odds) @ n
+        if sure:
+            own = _odds(phi)
+            total, rise = total + sure * own, rise + sure * own * (1.0 + own)
+        # Newton's method; the last step is from above, and past the root
+        step = (total - failed) / (rise if turn < 2 else failed)
+        if turn == 2:
+            step = np.where(step > 0, 1.001 * step + 1e-15, 0.0)
+        phi = np.minimum(phi - step, 0.0)
+    part = np.exp(phi)[:, None] * G
+    odds = part / (1.0 - part)
+    left = failed - odds @ n
+    if sure:
+        left = left - sure * _odds(phi)
+    bad = ~((left >= -1e-12 * failed) & (part.max(axis=1, initial=0.0) < 1.0))
+    if np.any(bad):
+        phi[bad] = rows.best_share(log_cdf[bad], failed)
+        odds[bad] = _odds(phi[bad][:, None] + log_cdf[bad])
+        left[bad] = failed - rows.odds_of(phi[bad], log_cdf[bad])
+    return phi, odds, left
+
+
+#: The groups that a kind of row is put into where a value near enough will
+#: do (it places the proof's steps, and is no part of the proof).
+_GROUPS = 24
+
+
+def _coarse(rows: _Rows) -> _Rows:
+    """The rows with those next to each other put together."""
+
+    def grouped(y: _Array, n: _Array) -> "tuple[_Array, _Array]":
+        if y.size <= _GROUPS:
+            return y, n
+        low, high = float(y[0]), float(y[-1])
+        ends = sorted((low, high))
+        width = (ends[1] - ends[0]) / _GROUPS
+        place = np.minimum((y - ends[0]) // width, _GROUPS - 1).astype(int)
+        weight = np.bincount(place, n, minlength=_GROUPS)
+        some = weight > 0
+        middle = np.bincount(place, n * y, minlength=_GROUPS)
+        return middle[some] / weight[some], weight[some]
+
+    exact, n_exact = grouped(rows.exact, rows.n_exact)
+    by, n_by = grouped(rows.by, rows.n_by)
+    after, n_after = grouped(rows.after, rows.n_after)
+    never, n_never = grouped(rows.never, rows.n_never)
+    return rows._replace(
+        exact=exact,
+        n_exact=n_exact,
+        by=by,
+        n_by=n_by,
+        after=after,
+        n_after=n_after,
+        never=never,
+        n_never=n_never,
+    )
+
+
+def _ceilings(
+    rows: _Rows,
+    corners: _Array,
+    log_G: _Array,
+    coarse: "_Rows | None" = None,
+) -> _Ceilings:
     """The most that the log-likelihood can be on each triangle, at any
     share: from its ``corners`` and the running units' ``log G`` at them.
 
@@ -826,14 +899,15 @@ def _ceilings(rows: _Rows, corners: _Array, log_G: _Array) -> _Ceilings:
     failed = rows.failed
     c, u = corners.mean(axis=1), log_G.mean(axis=1)
     value, slope = rows.failures(c)
-    phi = rows.best_share(u, failed)
+    coarse = coarse or _coarse(rows)
+    start = coarse.best_share(coarse.log_cdf(c), failed)
+    # (left: the slope in phi that is left, at least 0, where phi is at
+    # most 0)
+    phi, odds, left = _near_share(rows, u, start)
+    odds = odds * rows.n_never
     v = phi[:, None] + u
-    odds = _odds(v) * rows.n_never
-    # (the slope in phi that is left, at least 0, where phi is at most 0)
-    left = failed - np.sum(odds, axis=1)
     level = value + failed * phi + _log_rest(v) @ rows.n_never
     if rows.sure:
-        left = left - rows.sure * _odds(phi)
         level = level + rows.sure * _log_rest(phi)
     heights = (
         (level - left * phi)[:, None]
@@ -843,7 +917,7 @@ def _ceilings(rows: _Rows, corners: _Array, log_G: _Array) -> _Ceilings:
     )
     highest = np.max(heights, axis=1)
     highest = np.where(left >= -1e-12 * failed, highest, np.inf)
-    return _Ceilings(highest, c, phi, odds)
+    return _Ceilings(highest, c, phi)
 
 
 def _cover(rows: _Rows, peak: _Peak, near: _Neighbourhood) -> _Covered:
@@ -868,8 +942,9 @@ def _cover(rows: _Rows, peak: _Peak, near: _Neighbourhood) -> _Covered:
     batch = max(16, min(400, _AT_ONCE // max(rows.size, 1)))
     limit = max(_LEAST_TRIANGLES, _WORK // max(rows.size, 1))
     limit = min(limit, 20_000)
-    if limit * rows.size > 10 * _WORK:
+    if limit * rows.size > 3 * _WORK:
         return _Covered(False)
+    coarse = _coarse(rows)
     # What the rounding of the sums can hide
     slack = 1e-12 * (abs(peak.value) + failed * (1.0 + abs(peak.phi)))
     seen = 0
@@ -883,26 +958,28 @@ def _cover(rows: _Rows, peak: _Peak, near: _Neighbourhood) -> _Covered:
         if not len(T):
             continue
         seen += len(T)
-        top = _ceilings(rows, T, G)
+        top = _ceilings(rows, T, G, coarse)
         left = ~(top.highest <= peak.value - slack)
-        T, G, c, phi, odds = (w[left] for w in (T, G, *top[1:]))
+        T, G, c, phi = (w[left] for w in (T, G, *top[1:]))
         if not len(T):
             continue
-        there = rows.value(c, phi)
-        best = int(np.nanargmax(np.where(np.isnan(there), -np.inf, there)))
-        if there[best] > peak.value + max(1e-8, 1e-10 * abs(peak.value)):
-            return _Covered(False, c[best])
-        triangles, log_G = _halved(rows, (T, G, c, odds), (triangles, log_G))
+        # A member that is higher than the peak?
+        there = coarse.value(c, phi)
+        there = np.where(np.isnan(there), -np.inf, there)
+        best = np.argsort(-there)[:3]
+        there = rows.value(c[best], phi[best])
+        there = np.where(np.isnan(there), -np.inf, there)
+        k = int(np.argmax(there))
+        if there[k] > peak.value + max(1e-8, 1e-10 * abs(peak.value)):
+            return _Covered(False, c[best[k]])
+        cut = _longest(coarse, T, c, phi)
+        triangles, log_G = _halved(rows, (T, G, cut), (triangles, log_G))
     return _Covered(True)
 
 
-def _halved(
-    rows: _Rows, these: tuple, others: tuple
-) -> "tuple[_Array, _Array]":
-    """``others``, triangles with ``log G`` at their corners, and the halves
-    of ``these``, each cut at the edge along which its ceiling gives the
-    most away."""
-    T, G, c, odds = these
+def _longest(rows: _Rows, T: _Array, c: _Array, phi: _Array) -> _Array:
+    """The edge of each triangle along which its ceiling gives the most
+    away: by the second derivatives, each part's own size, at its middle."""
     a, b = c[:, :1], c[:, 1:]
     edges = np.roll(T, -1, axis=1) - T
     along_a, along_b = edges[:, :, 0], edges[:, :, 1]
@@ -936,11 +1013,20 @@ def _halved(
         z = -(a + b * rows.after)
         add(rows.after, mirror.hazard(z) * mirror.excess(z) * rows.n_after)
     z = a + b * rows.never
+    odds = _odds(phi[:, None] + law.log_G(z)) * rows.n_never
     add(rows.never, law.hazard(z) * law.excess(z) * odds)
 
     gives = np.where(np.isfinite(gives), gives, 1e300)
+    return np.argmax(gives, axis=1)
+
+
+def _halved(
+    rows: _Rows, these: tuple, others: tuple
+) -> "tuple[_Array, _Array]":
+    """``others``, triangles with ``log G`` at their corners, and the halves
+    of ``these``, each cut at the edge given with it."""
+    T, G, i = these
     k = np.arange(len(T))
-    i = np.argmax(gives, axis=1)
     first, second, third = i, (i + 1) % 3, (i + 2) % 3
     middle = 0.5 * (T[k, first] + T[k, second])
     middle_G = rows.log_cdf(middle)
