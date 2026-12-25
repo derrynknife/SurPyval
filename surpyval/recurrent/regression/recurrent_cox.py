@@ -60,6 +60,7 @@ from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -1565,26 +1566,34 @@ def fit_layout(
             "firth=True), Firth's fit to the items' (start, stop] rows, "
             "whose estimates are finite."
         )
-    with (
-        strata_set_internally(),
-        refused_as(
-            ways,
-            None if names is None else [str(name) for name in names],
-            event="every event",
-            among="the items at risk"
-            + (" of the same event number" if kind != ANDERSEN_GILL else ""),
-        ),
-    ):
-        cox = CoxPH.fit(
-            layout["x"],
-            layout["Z"],
-            c=layout["c"],
-            tl=layout["tl"],
-            strata=layout["strata"],
-            tie_method=tie_method,
-            tol=tol,
-            center=center,
-        )
+
+    def fitted(Z: Any) -> Any:
+        with (
+            strata_set_internally(),
+            refused_as(
+                ways,
+                None if names is None else [str(name) for name in names],
+                event="every event",
+                among="the items at risk"
+                + (
+                    " of the same event number"
+                    if kind != ANDERSEN_GILL
+                    else ""
+                ),
+            ),
+        ):
+            return CoxPH.fit(
+                layout["x"],
+                Z,
+                c=layout["c"],
+                tl=layout["tl"],
+                strata=layout["strata"],
+                tie_method=tie_method,
+                tol=tol,
+                center=center,
+            )
+
+    cox = fitted(layout["Z"])
     if names is not None:
         cox.feature_names = [str(name) for name in names]
     model = RecurrentCoxModel()
@@ -1597,13 +1606,19 @@ def fit_layout(
     # Each Cox row's item, for the robust bounds on the curve
     model._cluster = np.asarray(layout["cluster"])
     size = np.asarray(cox.params).shape[0]
+    robust = np.full((size, size), np.nan)
+    kept = np.setdiff1d(np.arange(size), cox.aliased)
+    own = cox
+    if 0 < kept.size < size:
+        # An aliased column has no estimate, and the others' are those of
+        # the fit without it, whose residuals can be had.
+        with quiet_maximum_warnings():
+            own = fitted(np.asarray(layout["Z"], dtype=float)[:, kept])
     try:
-        robust = np.array(
-            cox.robust_covariance(layout["cluster"]), dtype=float
-        )
+        robust[np.ix_(kept, kept)] = own.robust_covariance(layout["cluster"])
     except (ValueError, np.linalg.LinAlgError):
         # No finite maximum (the fit has warned): no covariance either
-        robust = np.full((size, size), np.nan)
+        pass
     # A coefficient with no finite estimate (the fit has warned) has no
     # standard error, model-based or robust.
     lost = np.isnan(np.asarray(cox.standard_errors(), dtype=float))
