@@ -466,6 +466,18 @@ lower bound is that parameter's upper bound at the row
 (``param_cb("theta", Z=...)``) taken through the function, and the other way
 round.
 
+**Prefer** ``method="lr"`` **unless the units were followed well past the last
+failures.** Where failures are still arriving when the study ends, the share
+is read from the shape of the fitted curve, and the Wald bound is too sure of
+it. In a study of the coverage (300 units followed to the median life, a
+share of 0.3), nominal 95% Wald bounds held the share in 81% of
+promotion-time fits, and in 37% of mixture-cure ones, 43% of which had no
+Wald bound at all; the likelihood-ratio bounds held it in 96% and 97%.
+Followed past every life, both kinds held it in 95%. ``cure_probability_cb``
+warns where more than 15% of the failures came in the last fifth of the
+study, but where the hazard does not rise a study can end too early without
+showing it.
+
 **One sample.** Without covariates the model is a distribution of its own,
 ``PromotionTime(F0)``, fitted like any other, and ``distribution_at(z)``
 gives one for a unit with covariates :math:`z`:

@@ -222,7 +222,16 @@ def PromotionTime(distribution: ParametricFitter) -> PromotionTimeFitter:
     the one to use unless the hidden causes are the point: the two differ in
     the shape of the rise, not in having a level. With the same
     :math:`F_0` no promotion-time curve is a limited-failure one, whatever
-    the parameters.
+    the parameters, but the two can be too close to tell apart: with
+    everyone followed to the end and :math:`\theta = 0.7`, it takes some
+    3,000 units with a Rayleigh :math:`F_0`, 10,000 with a Weibull and over
+    a million with a LogLogistic.
+
+    The fit is not proven to be the highest point of the likelihood
+    (``maximum`` is ``"not proven"``), and says so by a warning only where
+    :math:`\theta` runs off without end. With a BirnbaumSaunders
+    :math:`F_0` the likelihood is now and then a little higher (0.02 to 0.2
+    in the logarithm) as ``alpha`` and ``beta`` both grow without bound.
 
     Parameters
     ----------

@@ -774,6 +774,9 @@ class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
     _cure_parameter = INCIDENCE
     _cure_words = "1 - lfp_p"
 
+    def _cured_from_value(self, value: npt.NDArray) -> npt.NDArray:
+        return 1.0 - value
+
     def _cured_from_link(self, eta: npt.NDArray) -> npt.NDArray:
         # (the share at eta is 1 less than one at -eta, or falls from 1 as
         # exp(-exp(eta)): not 1 - lfp_p, whose digits are gone next to 1)
@@ -782,12 +785,8 @@ class MixtureCureModel(CuredShareBounds, DistributionalRegressionModel):
             return onp.exp(-onp.exp(eta))
         return onp.asarray(_links.inverse(link, -eta), dtype=float)
 
-    def _check_cure_bound(self, method: str) -> None:
-        from surpyval.univariate.regression._bootstrap import bound_method
-
-        self._refuse_wald(
-            bound_method(self, "cure_probability_cb", method, bca=True)
-        )
+    def _wald_cure_problem(self) -> str | None:
+        return self._wald_problem()
 
     def _share_hazard(self, Z: Any, params: Any) -> Any:
         return -np.log1p(-self.model._dist_params_at(Z, params)[-1])
