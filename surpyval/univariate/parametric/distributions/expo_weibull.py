@@ -13,6 +13,7 @@ from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.tracer import isbox
 
 from surpyval.univariate import parametric as para
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -540,11 +541,12 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         """
         log_x = np.log(x)
         log_x[np.isnan(log_x)] = 0
-        gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
-        # ``res`` is the optimiser result, present only on an MLE
-        # fit -- which is the only branch that sets refine.
-        if refine and not gumb.res.success:  # type: ignore[attr-defined]
-            gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
+        with starting_point():
+            gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
+            # ``res`` is the optimiser result, present only on an MLE
+            # fit -- which is the only branch that sets refine.
+            if refine and not gumb.res.success:  # type: ignore[attr-defined]
+                gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
         mu, sigma = gumb.params
         alpha, beta = np.exp(mu), 1.0 / sigma
         if np.isinf(alpha) | np.isnan(alpha):

@@ -823,7 +823,21 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         >>> Gamma.moment(3, 3, 4)
         np.float64(0.9375)
         """
+        if m == int(m) and np.any(getval(alpha) + m > 170):
+            # The Gamma function overflows from 171.6 on, and the ratio was
+            # nan there (a sample whose standard deviation is under 8% of
+            # its mean): the ratio as a product
+            out = 1.0 / beta**m
+            for i in range(int(m)):
+                out = out * (alpha + i)
+            return out
         return agamma(m + alpha) / (beta**m * agamma(alpha))
+
+    def _mom(self, x: npt.NDArray) -> tuple[float, float]:
+        r"""The Gamma whose mean :math:`\alpha / \beta` and variance
+        :math:`\alpha / \beta^2` are the sample's."""
+        mean, var = x.mean(), x.var()
+        return mean**2 / var, mean / var
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

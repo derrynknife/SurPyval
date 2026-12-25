@@ -71,7 +71,7 @@ Every distribution is an object in the ``surpyval`` namespace
      - :math:`(0, \infty)`
      - yes / yes
      - no
-     -
+     - MOM
    * - ``LogNormal`` (also ``Galton``)
      - ``mu``, ``sigma``
      - :math:`(0, \infty)`

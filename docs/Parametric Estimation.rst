@@ -182,7 +182,7 @@ This is to say that the method of moments solution for the parameter of the expo
     assert np.isclose(surv.Exponential.fit(x, how='MOM').params[0],
                       1 / x.mean())
 
-This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions.
+This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta, Gamma and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions.
 
 One closed form is SurPyval's own choice and worth knowing about: for the
 LogNormal, ``how='MOM'`` matches the mean and variance of :math:`\ln x`, not
@@ -243,11 +243,17 @@ moments are still not matched, polishes the answer with Nelder-Mead. The
 scaling by :math:`\hat{s}` applies however many moments are matched -- with
 one free parameter the objective is the error in the mean in standard
 deviations -- so the mismatch, and the optimiser's stopping test with it, is
-the same whatever units the data are in. If the scaled mismatch above
-is still larger than :math:`10^{-2}` SurPyval warns that the parameters may be
-unreliable. A healthy fit lands far below that: at about :math:`10^{-12}` when
-the moment equations have an exact solution, or at about :math:`10^{-3}` when
-sampling noise means no parameter vector reproduces the sample moments exactly.
+the same whatever units the data are in. Where the moment equations have a
+solution the scaled mismatch above ends at about :math:`10^{-12}`. If it is
+still larger than :math:`10^{-6}` (a moment off by :math:`10^{-3}` standard
+deviations), SurPyval warns and names the moments that are off, with their
+values and the sample's: the parameters are then the closest found, and not a
+method of moments estimate. A family with two parameters nearly always reaches
+two moments. A third is another matter: a sample's skewness is noisy, and
+often no member of the family has it, above all with an offset, which must stay
+below the first failure. A LogLogistic's search starts from the shape that has
+the sample's coefficient of variation, as its variance exists only above a
+shape of 2.
 If the model's moments are not finite at all -- at the starting point, or
 anywhere the search goes -- the objective is undefined and SurPyval raises a
 ``ValueError`` rather than return a fit; pass an ``init`` at which the moments
@@ -466,6 +472,18 @@ window, the non-parametric estimate cannot tell how much probability lies
 outside that window, so a probability plot of such data runs from about 0 to
 about 1 inside the window and the fitted line ignores the truncation. The
 :doc:`Parametric SurPyval Modelling` notes show this and how MLE avoids it.
+
+How many points a line needs
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A line through one point can have any slope, so failures at a single time say
+nothing about the shape (or spread) of a two-parameter distribution. SurPyval
+refuses such a fit: a plot needs as many distinct failure times as there are
+parameters to find, counting an offset as one, since two points lie on a
+straight line whatever the offset. Points at a probability of 0 or 1 are not on
+the plot, so ``heuristic='Kaplan-Meier'``, which puts the last failure at 1,
+needs one failure time more. With too few, hold a parameter at a value you know
+and use maximum likelihood (``fixed={'beta': 2}``, say).
 
 Details of the regression
 ^^^^^^^^^^^^^^^^^^^^^^^^^

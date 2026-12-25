@@ -4,6 +4,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from numpy import euler_gamma
 
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -67,12 +68,11 @@ class GumbelLEV_(OptimisedFitMixin, ParametricFitter):
         self, data: SurpyvalData, offset: bool = False
     ) -> npt.NDArray:
         heuristic = "Fleming-Harrington"
-        return np.asarray(
-            self._fit_from_surpyval_data(
+        with starting_point():
+            start = self._fit_from_surpyval_data(
                 data, how="MPP", heuristic=heuristic
-            ).params,
-            dtype=float,
-        )
+            ).params
+        return np.asarray(start, dtype=float)
 
     def sf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""
