@@ -290,7 +290,7 @@ def test_the_group_is_named_as_the_user_named_it():
             "lot": np.r_[np.zeros(80), np.full(40, 7)],
         }
     )
-    with pytest.raises(NoFiniteMaximumError, match="group with lot = 7 ") as e:
+    with pytest.raises(NoFiniteMaximumError, match="group with lot = 7:") as e:
         sp.WeibullMixtureCure.fit_from_df(
             df, x_col="days", c_col="c", Z_cols="lot"
         )

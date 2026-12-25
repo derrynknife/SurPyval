@@ -195,9 +195,9 @@ def _alone(bound: Any) -> str:
 def _instead(bound: Any) -> str:
     """What to fit in place of a cure model, and what one needs."""
     return (
-        f"Fit the life alone, without a cured share ({_alone(bound)}). A "
-        "cured share needs a longer follow-up, until failures have stopped with "
-        "units still running, or knowledge from elsewhere: a prior on "
+        f"Fit the life alone, without a cured share ({_alone(bound)}). "
+        "A cured share needs a longer follow-up, until failures have stopped "
+        "with units still running, or knowledge from elsewhere: a prior on "
         "lfp_p, fit_bayes(..., priors={'lfp_p': "
         "surpyval.prior.between(0.6, 0.95)})."
     )
