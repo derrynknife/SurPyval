@@ -1316,7 +1316,8 @@ fresh ones beside them. None gave a wrong verdict.
 
 ## Part 7: windows that end, Weibull and Gumbel, any rows with an exact failure among them
 
-**Status:** a written argument, not yet read by anyone else. The models are those of part 6. A
+**Status:** a written argument. A second reader derived every step again before looking at the code, tested
+the program against one of their own, and found no fault. The models are those of part 6. A
 unit failed after `s` and by `e`, and would only be known of if it failed after `l` and by `r`.
 
 - `e = s`: an exact failure. There has to be at least one.
@@ -1400,7 +1401,8 @@ The strips of `b` are settled as in part 6: by `D < 0`, by a ceiling of `M`, or 
   If a unit from new was found failed by `e` in a window without an end, it needs a hazard, and that costs the others. With
   `d = |D| exp(-b e)` the best the two can do is `-log(1 + d b) - d b log(1 + 1/(d b))`, at most `d b log(d b)`. In a window that
   ends at `r` it's at most `-b` times the least, over `y >= 0`, of `d y + R y/(exp(y) - 1)`, with `d = |D| exp(-q r)`, `R = (r - e) exp(-q (r - e))` and `y` the
-  hazard up to `r`.
+  hazard up to `r`. (Both have `q` in place of `b` because the ages are on [0, 1]: with `e >= 0` and `b <= q`, `exp(-b e)` is at
+  least `exp(-q e)`.)
 
 ### Checks
 
@@ -1423,7 +1425,12 @@ Nothing disagreed. The open one has two units from new in one group, one found f
 - The likelihood of the search agrees with mpmath to 7e-15. `check_bounds.py` tries the inequalities of steps 2 and 5, and the two
   for units from new, at random points in 30 to 50 digits: all hold. In step 2 the most seen was 0.44, against 3/2.
 
-The median time was 0.1 seconds or less for most, the longest 19.
+The second reader compared 1,565 decided samples of 2 to 8 rows with their own version of the theorem: the same answer in
+all, and one more left open next to `b = 0`.
+
+The median time was 0.1 seconds or less for most, the longest 19. But of the second reader's 2,900 samples three took much longer:
+one 73 seconds, and two had no answer after two minutes, such as (3, 24] entered at 3 to be known of by 25, (27, 40] from the start by
+41, and (46, 69] from the start by 69, with a failure at 19. Anyone who uses this needs a limit on the work, and "it can't tell" beyond it.
 
 ## What next
 - **LogisticPO with two covariates or more:** the far ends of a pattern's boxes.
