@@ -18,7 +18,11 @@ import numpy.typing as npt
 
 import surpyval
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import NoFiniteMaximumError, warn_no_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    maximum_warnings_quiet,
+    warn_no_maximum,
+)
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
@@ -28,8 +32,8 @@ from ..nonparametric._heuristics import canonical_heuristic
 from ._maximum_exists import covered, limit_to_beat, read_data
 from .fitters import offset_step
 from .fitters._truncated_maximum import (
-    refuse_if_windows_prove,
     windows_decide,
+    windows_prove_none,
 )
 from .parametric import Parametric
 
@@ -326,18 +330,22 @@ class FitInputsMixin:
         """Refuse, before any search, data that are proven to leave the
         likelihood without a maximum, for the fits whose data can be read
         for one (``_maximum_exists.read_data``, which has the tests and
-        their proofs; ``fitters._truncated_maximum`` for truncated
-        data)."""
+        their proofs, or ``fitters._truncated_maximum`` for truncated
+        data). A fit whose caller reads its ``maximum`` (a bootstrap's
+        refit) is made where it runs to a simpler law, and is held to it
+        afterwards (``_warn_if_limit_not_beaten``)."""
         answer = read_data(self, surv_data, offset, lfp, zi, fixed)
-        if answer is not None and answer.refusal is not None:
+        if answer is None and not (offset or lfp or zi or fixed):
+            answer = windows_prove_none(self, surv_data)
+        if answer is None or answer.refusal is None:
+            return
+        if answer.limit is None or not maximum_warnings_quiet():
             raise NoFiniteMaximumError(answer.refusal)
-        if not (offset or lfp or zi or fixed):
-            refuse_if_windows_prove(self, surv_data)
 
     def _warn_if_limit_not_beaten(
         self, surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
     ) -> bool:
-        """Warn, and return ``True``, when the data do not settle whether
+        """Warn, and return ``True``, when the data do not prove that
         there is a maximum and the fit is no better than the simpler law
         it could run to (``_maximum_exists.limit_to_beat``): a law that
         no member of the family reaches, so the fit is not the maximum,

@@ -18,7 +18,10 @@ from scipy.optimize import minimize, minimize_scalar
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 
 INF = np.inf
 SEVEN = [
@@ -1051,3 +1054,64 @@ def test_a_search_on_its_way_to_a_law_stops():
     assert model.optimizer in ("BFGS", "TNC")
     limit = tm.best_limit(model.dist, model.surv_data)
     assert 0 < limit.log_likelihood + model.neg_ll() < 1e-2
+
+
+def test_a_search_stops_on_the_best_point_it_reached():
+    """Its first rung ended 0.31 below the law it was on its way to, its
+    second 0.004 below, and the fit reported the first. (A bootstrap's
+    refit: the user's own is refused.)"""
+    data = sp.SurpyvalData(
+        [6, 5, 6], c=[1, -1, -1], n=[3, 4, 1], tl=[5, -INF, -INF]
+    )
+    limit = tm.best_limit(sp.Logistic, data)
+    with quiet_maximum_warnings():
+        model = sp.Logistic.fit(data)
+    assert model.maximum == "no finite maximum"
+    assert 0 < limit.log_likelihood + model.neg_ll() < 1e-2
+
+
+#: The cases above that a bootstrap's refit is made for all the same
+RUN_TO_A_LAW = [
+    "ranges that only touch",
+    "a law spread ever wider, all failures before",
+]
+
+
+@pytest.mark.parametrize("case", REFUSED)
+def test_a_bootstraps_refit_runs_to_a_law_where_there_is_one(case):
+    """A bootstrap reads its refits' ``maximum``, and one left out would take
+    with it the end of the bounds that it reaches."""
+    name, data, said, top = REFUSED[case]
+    dist, data = getattr(sp, name), sp.SurpyvalData(**data)
+    answer = tm.windows_prove_none(dist, data)
+    assert (answer.limit is not None) == (case in RUN_TO_A_LAW)
+    if answer.limit is None:
+        with quiet_maximum_warnings(), pytest.raises(NoFiniteMaximumError):
+            dist.fit(data)
+        return
+    assert answer.limit.log_likelihood == pytest.approx(top, abs=1e-12)
+    with quiet_maximum_warnings():
+        model = dist.fit(data)
+    assert model.maximum == "no finite maximum"
+    assert 0 < top + model.neg_ll() < 1e-2
+    # (no value of any parameter: they are where the search stopped)
+    assert np.all(np.isnan(list(model._runaway.values())))
+    assert list(model._runaway) == list(dist.parameter_names)
+
+
+def test_a_bootstrap_counts_the_truncated_resamples_that_run_to_a_law():
+    data = {
+        "x": [3, 4, 5, 6, 7, 8, 9, 10],
+        "c": [1, 1, -1, 1, -1, 1, -1, -1],
+        "tl": [1, 2, 3, 2, -INF, 4, -INF, 2],
+    }
+    model, said = fitted(sp.Normal, **data)
+    assert model.maximum == "verified" and not said
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        low, high = np.ravel(
+            model.cb(6.0, method="bootstrap", n_boot=60, random_state=3)
+        )
+    assert 0 <= low < model.sf(6.0) < high <= 1
+    text = " ".join(str(w.message) for w in caught)
+    assert "with no finite maximum, kept at the estimate they reach" in text

@@ -32,7 +32,6 @@ from scipy.special import erfcx, log_expit, log_ndtr, logit, ndtri
 
 from surpyval.univariate.parametric import _maximum_exists
 from surpyval.utils.no_maximum import (
-    NoFiniteMaximumError,
     _refusal,
     one_age_refusal,
     one_time_refusal,
@@ -743,6 +742,16 @@ def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
     return np.array([place, spread])
 
 
+def _share_before(rows: Rows) -> float:
+    """Where the ranges meet at one age: the share of the units on either
+    side of it that failed by then."""
+    latest, earliest = _shared_age(rows)
+    before = (rows.end < rows.tr) & (rows.end == earliest)
+    after = (rows.start > rows.tl) & (rows.start == latest)
+    units = float(np.sum(rows.n[before | after]))
+    return float(np.sum(rows.n[before])) / units
+
+
 def _only_touch(rows: Rows) -> bool:
     """Whether the ranges only meet at one age, where some end and others
     start, in a way that leaves the likelihood without a maximum.
@@ -786,24 +795,34 @@ def _outgrows(rows: Rows) -> bool:
     return gain - float(np.sum(lost)) > 1e-9 * gain
 
 
-def refuse_if_windows_prove(dist: Any, data: Any) -> None:
-    """Refuse truncated ``data`` that prove that the likelihood of ``dist``,
-    of a location-scale family or a discrete one made of it, has no maximum;
-    nothing for any other distribution, and for data without windows. The
-    data must lie inside the support."""
+def windows_prove_none(dist: Any, data: Any) -> _maximum_exists.Answer | None:
+    """Whether truncated ``data`` prove that the likelihood of ``dist``, of a
+    location-scale family or a discrete one made of it, has no maximum: why,
+    and the simpler law that a fit made all the same runs to, where there is
+    one (``_maximum_exists.Answer``). ``None`` where they do not, for any
+    other distribution, and for data without windows. The data must lie
+    inside the support.
+
+    Every reason holds row by row, by comparisons of the ages alone."""
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
-        return
+        return None
     refusal = _why_none(dist, behind, rows)
     if refusal is not None:
-        raise NoFiniteMaximumError(refusal)
+        return _maximum_exists.Answer(refusal=refusal)
+    refusal = _why_simpler(
+        dist, rows, _maximum_exists._FAMILIES[behind].spread
+    )
+    if refusal is None:
+        return None
+    return _maximum_exists.Answer(refusal, limit_to_beat(dist, data))
 
 
 def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
-    """What the refusal of ``rows`` says, where they prove that there is no
-    maximum; ``None`` where they do not. Every reason holds row by row, by
-    comparisons of the ages alone."""
+    """What the refusal of ``rows`` says, where they leave a fit nowhere to
+    go: many answers are equally good, or the likelihood rises without end;
+    ``None`` elsewhere."""
     name, spread = dist.name, _maximum_exists._FAMILIES[behind].spread
     if not len(rows.n):
         return _refusal(
@@ -813,6 +832,7 @@ def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
             "Provide observations that say more: failures at a known time, "
             "or units known to have failed, or still running, by a time "
             "inside their windows",
+            wrong="has no single best answer",
         )
     latest, earliest = _shared_age(rows)
     if settled(rows) is False:
@@ -822,26 +842,8 @@ def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
         if latest == earliest or (dist.discrete and earliest == latest + 1):
             when = f"{earliest:g}"
         return one_time_refusal(name, when, spread)
-    ends = (rows.end < rows.tr) & (rows.end == earliest)
-    starts = (rows.start > rows.tl) & (rows.start == latest)
-    before, after = (float(np.sum(rows.n[v])) for v in (ends, starts))
     if not _tells_two_ages(rows):
-        return one_age_refusal(
-            name, earliest, before / (before + after), spread
-        )
-    if _only_touch(rows):
-        share = before / (before + after)
-        return touching_refusal(name, latest, share, spread, dist.discrete)
-    side = spread_out_fits(rows)
-    if side:
-        return _refusal(
-            name,
-            "no unit is known to have failed between two times, and a "
-            "distribution spread ever wider, with nearly all of its "
-            f"failures {side} every time in the data, explains the data "
-            f"ever better, and no {name} reaches that limit",
-            "Provide a failure at a known time, or between two known ones",
-        )
+        return one_age_refusal(name, earliest, _share_before(rows), spread)
     if behind == "GumbelLEV_" and _outgrows(rows):
         return _refusal(
             name,
@@ -851,6 +853,25 @@ def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
             f"{spread} with `fixed={{'{spread}': ...}}`",
         )
     return None
+
+
+def _why_simpler(dist: Any, rows: Rows, spread: str) -> str | None:
+    """What the refusal of ``rows`` says, where a law that no member reaches
+    explains them as well as any could; ``None`` elsewhere."""
+    if _only_touch(rows):
+        at, share = _shared_age(rows)[0], _share_before(rows)
+        return touching_refusal(dist.name, at, share, spread, dist.discrete)
+    side = spread_out_fits(rows)
+    if not side:
+        return None
+    return _refusal(
+        dist.name,
+        "no unit is known to have failed between two times, and a "
+        "distribution spread ever wider, with nearly all of its failures "
+        f"{side} every time in the data, explains the data ever better, and "
+        f"no {dist.name} reaches that limit",
+        "Provide a failure at a known time, or between two known ones",
+    )
 
 
 def windows_decide(
@@ -868,7 +889,7 @@ def windows_decide(
 
     - those of a location-scale family, and of a discrete one made of it,
       are. Where they prove that there is no maximum the fit is refused
-      (:func:`refuse_if_windows_prove`), and where they prove nothing it is
+      (:func:`windows_prove_none`), and where they prove nothing it is
       held to :func:`number_to_beat`;
     - with a limited share (``lfp``) or zero inflation (``zi``) they are
       where the rows that neither can explain settle a maximum: all but the

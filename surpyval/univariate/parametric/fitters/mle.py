@@ -1260,7 +1260,7 @@ def _search(
             by_limit = True
             break
 
-    if not (verified or runaway) and first_success is not None:
+    if not (verified or runaway or by_limit) and first_success is not None:
         best_result, best_method = first_success
     off_bound = None
     falling: tuple[int, ...] = ()
@@ -1534,7 +1534,7 @@ def _held_to_the_limit(
             if ran_off:
                 return search
             return search._replace(
-                falling=runs_off(dist, limit), by_limit=True
+                verified=False, runaway=runs_off(dist, limit), by_limit=True
             )
     return search._replace(
         verified=False,

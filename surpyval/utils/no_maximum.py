@@ -379,12 +379,12 @@ class NoFiniteMaximumError(ValueError):
     """
 
 
-def _refusal(name: str, why: str, advice: str) -> str:
+def _refusal(
+    name: str, why: str, advice: str, wrong: str = "has no maximum"
+) -> str:
     """The one form of the message of a :class:`NoFiniteMaximumError`
     raised before the search: what is wrong, why, and what to do."""
-    return (
-        f"The {name} likelihood has no maximum on this data: {why}. {advice}."
-    )
+    return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
 
 
 def one_time_refusal(name: str, when: str, spread: str) -> str:
@@ -436,10 +436,11 @@ def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
         name,
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
-        f"{share:.3g} by {at:g} fits equally well, and there is no single "
-        "best one",
+        f"{share:.3g} by {at:g} fits equally well",
         "Provide observations at a second age, or fix "
         f"{spread} with `fixed={{'{spread}': ...}}`",
+        # (the highest value is reached, by a whole curve of parameters)
+        "has no single best answer",
     )
 
 
