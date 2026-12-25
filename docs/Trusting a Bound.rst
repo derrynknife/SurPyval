@@ -495,10 +495,7 @@ it can matter, unless its entry says otherwise:
   ``mean_cb``) or on a parameter is then over the fits on the estimate's side of
   that degenerate one, which is left out: values past the bound can fit as well.
   Each of them says so. Hold the ends if you know them, or fit with
-  ``how="MPS"`` and use its bootstrap bounds. On truncated data (``tl=``,
-  ``tr=``) the degenerate fits are not left out: the interval on an end can run
-  past the observation, to infinity, and a bound on a function can be as far as
-  the search went (#1872).
+  ``how="MPS"`` and use its bootstrap bounds (#1872).
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
   maximum", or "No finite maximum" where it ran all the way there). A
   likelihood-ratio bound on a function is searched for near the power law and far

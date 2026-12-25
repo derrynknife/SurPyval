@@ -119,9 +119,7 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        The bounds that this concerns warn (#1872): each is then over the
        fits on the estimate's side of that place, and the degenerate ones
        are left out. Hold the ends if you know them, or use ``how="MPS"``
-       and its bootstrap bounds. On truncated data the searches do not
-       have this: the interval on an end can run past its observation, to
-       infinity.
+       and its bootstrap bounds.
 
        Any other can still be short of its region, above all where the data
        are interval-censored (#1872), and says so unless both ends are held.
@@ -260,6 +258,33 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
                 if not gained > 1e-9:
                     break
         return f
+
+    @staticmethod
+    def _lr_far_members(params: Any) -> list[tuple[float, ...]]:
+        """The members with the mean and the variance of ``params`` and one
+        end of the support 10, 100 or 3,000 standard deviations from the
+        mean: on the way to the gamma distribution that the family tends to
+        as an end runs off. A likelihood-ratio search on truncated data
+        starts from them too (``SplitStartSearch``).
+
+        They are at set distances, so that an end that has run off is
+        brought back as well: a search stopped with ``b`` as far as double
+        precision allows (``_lr_rounding``), at 0.795 for the 95% upper
+        bound on a survival of 0.801."""
+        alpha, beta, a, b = (float(v) for v in params)
+        width, total = b - a, alpha + beta
+        mean = a + width * alpha / total
+        variance = width**2 * alpha * beta / (total**2 * (total + 1.0))
+        members: list[tuple[float, ...]] = []
+        for off in (10.0, 100.0, 3000.0):
+            far = off * variance**0.5
+            for low, high in ((mean - far, b), (a, mean + far)):
+                below, above = mean - low, high - mean
+                size = below * above / variance - 1.0
+                if np.isfinite(size) and size > 0:
+                    at = below / (below + above)
+                    members.append((at * size, (1.0 - at) * size, low, high))
+        return members
 
     def _lr_can_be_short(self, fixed: Any) -> str | None:
         """When a likelihood-ratio bound can be short of its region with
