@@ -315,18 +315,56 @@ fast. The bounds of section 2b don't settle it: below a shape `k1` they allow
 | failed 0, 0.4, 0.9, 1; running 0.2, 0.5 (cut-off at the failure at 1) | -0.39, -0.134, -0.038 | about `-3 k log(1/k)` |
 | failed 0, 0.3, 0.6; running 0.2, 0.55, 0.62 (cut-off at 0.739, between rows) | -1.4e-5, then +2e-12 at 0.02, then level to rounding | `+-e^(-rho d / k)` |
 
-**The cut-off at an exact failure.** In `u = k z = rho y - a` a member's density
-is `e^(u - e^(u/k)) / Gamma(1 + k)`, a power law rounded off within about `k` of
-`u = 0`. The failure at the cut-off is best at `u = k log k`, below the rounding,
-and every other exact failure then pays about `k log(1/k)`. A unit still running
-at `u_j` gives back about `k log(1/k) F_j / S_j` (its chances under the cut-off
-law). So, to first order, `Lam(k) - B` is
-`-(N_e - n_T - sum over running units of F_j / S_j) k log(1/k)`, with `N_e`
-exact failures, `n_T` of them at the cut-off. That is -3.55 here, against about
--3.0 measured; the terms of order `k` aren't small at these `k`. Where it is below
-0, the limit is approached from below, and a refusal is possible with a bound of
-this form that holds for every `k` up to some `k0`. Cells above `k0` cover the
-rest.
+**The cut-off at an exact failure: a dual bound** (`dual_at_zero.py`). At a
+fixed shape, write a member as `u = rho y - a`. An exact failure adds
+`log rho + g_k(u)` with `g_k(u) = u - e^(u/k) - log Gamma(1 + k)`, and a running
+unit adds `s_k(u) = log S_k(u)`. For any multipliers `lambda_i` (exact
+failures) and `mu_j` (running units) that sum to 0, weak duality gives
+
+    Lam(k) <= sum g_k*(lambda_i) + sum s_k*(mu_j) + N_e log(N_e / -T) - N_e,
+    T = sum lambda_i y_i + sum mu_j s_j < 0,
+
+with `f*(l) = sup over u of f(u) - l u`. No concavity is needed for this: it is
+only the Lagrangian. Take the multipliers of the cut-off law's own optimum:
+
+- `lambda = 1` for the failures below the cut-off, where `g_k*(1) = 0` for every
+  `k`, as for the law itself;
+- `mu_j = -t_j` with `t_j = F_j / S_j` for the running units;
+- `lambda_T` at the cut-off from the sum being 0.
+
+At `k = 0` the bound is `B`: strong duality for the cut-off law. For `k > 0`:
+
+    Lam(k) <= B + (N_e - sum t_j) k (log(k (N_e - sum t_j) / n_T) - 1)
+               + sum over j of (s_k*(-t_j) - s_0*(-t_j)) - N_e log Gamma(1 + k).
+
+The second term is the deficit, about `-(N_e - sum t_j) k log(1/k)`. (Section
+2c first said `N_e - n_T - sum t_j`. That was wrong: it is 3.55 on the example,
+not 2.55.) The running units' terms are exponentially small in `1/k` where they
+are away from the cut-off, and `-log Gamma(1 + k) <= gamma k`. On the example,
+in 40 digits:
+
+| k | 0.2 | 0.05 | 0.01 | 0.002 |
+|---|---|---|---|---|
+| bound - B | -0.650 | -0.3889 | -0.13375 | -0.038123 |
+| profile - B | -0.805 | -0.3904 | -0.1339 | -0.03814 |
+
+So the bound holds and is all but exact near 0. To cover every `k` up to `k0`,
+split it into cells `[k/2, k]`: on a cell the deficit is at its smallest at
+`k/2`, and the running terms are largest at `k`. Bound `S_k` above by
+`1 - e^(u - e^(u/k))` for `u < 0` (rising with `k`) and by
+`k e^(-e^(u/k)) / Gamma(1 + k)` for `u >= 0`. Each cell is then one sum, and
+below some `k` the exponentially small terms lose to `k log(1/k)` in closed
+form. That last step isn't written out yet.
+
+**The same bound elsewhere.** It holds at any shape with any feasible
+multipliers. With the multipliers of the optimum at a shape `k0`, it is tight at
+`k0`, and its slope in the shape there is `Lam'(k0)` (envelope theorem). So it
+is off by only the square of the distance. That answers two open points of
+section 2b at once, if the conjugates can be bounded over a cell of shapes:
+
+- the cells next to the peak can be wide, which brings 1e-6 within reach;
+- near the Normal, in Prentice's `Q`, the multipliers of the Normal fit give a
+  bound that is continuous through `Q = 0`.
 
 **The cut-off between rows.** Then only the nearest row feels the rounding, by
 about `e^(-rho d / k)`, `d` its distance from the cut-off. If that row is a
@@ -335,11 +373,9 @@ nothing (+2e-12 here, and 1e-301 in `tiny_rise.py`). If it is an exact failure
 `L` falls, but by an amount that no cell can see at moderate `k`. Only an
 analytic bound settles it.
 
-**Not done.** The bound for the first kind, with constants, valid for all `k`
-up to `k0`. A first attempt bounded the member by the cut-off law at the top
-failure plus an excess. Taken apart, the excess has no upper limit as `rho`
-falls (a running unit's term), so the two have to be bounded together: a
-two-number problem for each `k`, whose dependence on `k` is the hard part.
+**Not done.** The closed-form step for the smallest cells. The conjugates'
+bounds over a cell of shapes, for the uses beyond `k = 0`. The cut-off between
+rows, where the exponentially small sign has to be bounded analytically.
 
 ## 3. GeneralizedF
 
@@ -614,6 +650,6 @@ one: `L` is concave in `(u, v)`.
 - `windows_by_slopes.md`: section 5 on one page. `refusals.md`: drafts for the fix
   session, and how often a best answer exists.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
-- `rate_at_zero.py`: section 2c.
+- `rate_at_zero.py`, `dual_at_zero.py`: section 2c.
 - `tiny_rise.py`, `own_tr.py`, `near_normal.py`, `slope_check.py`, `check_accuracy.py`: single checks
   in high precision.
