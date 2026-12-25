@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-24
 
+### `count` over several periods (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Every `count` takes an array of periods: `duration`, and `start` and `end`, broadcast together. Each is its own period, not a running total. `mean` has their shape, `pmf`, `cdf` and `quantile` that shape followed by their argument's, `interval` a last axis of 2. A scalar call is unchanged, to the bit. | maintainer (25 Dec 2026) | Principle 7. `systems` stays one number and a regression takes one covariate set a call, as decided on 26 Nov 2026. | done |
+| `BayesianRenewal.count` simulates once, to the longest period, and counts the failures up to each. | maintainer (25 Dec 2026) | A longer period then never has fewer failures. A shorter one differs from its own call at the same seed, within `mean_se`; said in the docstring. | done |
+| The results share `CountDistribution` (`recurrent/_counts.py`), which also reads the periods, once for the three processes that had a copy each. | proposed | One rule for the shapes and the refusals. | done |
+| Posterior points whose expected count is above 1e6 are left out of a `CountPrediction` if they hold no more than 1e-9 of the weight in all. | proposed | One such point overflowed and the call failed. Not done: a long projection from vague priors still tabulates to the largest mean left, which can take minutes. A cut that avoids it would move scalar answers. | done |
+
 ### The expected count of the G1 renewal process (24 Dec 2026)
 
 | Decision | By | Reason | Status |

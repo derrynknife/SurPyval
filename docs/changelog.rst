@@ -19,6 +19,16 @@ v0.36 (unreleased)
   ``"simulation"``. ``"exact"`` is for ``GeneralizedOneRenewal``;
   ``GeneralizedRenewal``, ``ARA`` and ``ARI`` refuse it and simulate as before.
 
+- **``count`` takes several periods at once** on every Bayesian recurrent-event
+  fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
+  ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
+  ``start`` and ``end`` where there are any, may be arrays. Each element is a
+  period of its own, not a running total. ``mean`` has the shape of the
+  periods, and the other members that shape first. A renewal fit reads every
+  period off the same simulated futures, so a shorter one is not, to the digit,
+  what it gives alone at the same seed. A call for one period gives exactly
+  what it did.
+
 **Changed.**
 
 - **The expected count of a G1 renewal model is calculated, not simulated**,
@@ -30,6 +40,14 @@ v0.36 (unreleased)
   of a larger one). A call that gives ``items`` or ``random_state`` still
   simulates and gives the numbers it gave; one that relied on ``np.random.seed`` alone needs
   ``method="simulation"``. With ``q < 0`` nothing changes.
+
+**Fixed.**
+
+- ``BayesianCauseSpecific.count`` over every cause took ``systems=-1`` and gave
+  a negative number of events: it refuses now, as the other fits do.
+- A Bayesian ``count`` of a long period could end in an ``OverflowError`` over a
+  posterior point of next to no weight (1e-9 or less in all). Such points are
+  left out; a period whose expected number of events is infinite is refused.
 
 v0.35 (24 December 2026)
 ------------------------
