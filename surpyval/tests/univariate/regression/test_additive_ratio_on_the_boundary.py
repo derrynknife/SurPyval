@@ -11,9 +11,6 @@ import pytest
 
 import surpyval as sp
 from surpyval.tests._helpers import quietly
-from surpyval.univariate.regression.additive_hazards._boundary import (
-    held_point,
-)
 
 RayleighAH = sp.AH(sp.Rayleigh)
 Z1 = [[1.0]]
@@ -60,7 +57,7 @@ def test_the_observation_that_holds_the_fit(fitter, center):
     # Against the cumulative hazard written out: b x takes away all of
     # (x / a) ** k at the group's first failure
     model = _fit(fitter, center=center)
-    assert held_point(model) == 5.1
+    assert model.held_at == 5.1
     *base, b = (float(p) for p in model.params)
     a, k = base if len(base) == 2 else (base[0] * np.sqrt(2.0), 2.0)
     middle = 0.5 if center else 0.0
@@ -69,7 +66,7 @@ def test_the_observation_that_holds_the_fit(fitter, center):
     # (about the means the other group is the one with the lower hazard, and
     # its first failure, at 2.1, holds the fit)
     other = _fit(fitter, protects=False, center=center)
-    assert held_point(other) == (2.1 if center else None)
+    assert other.held_at == (2.1 if center else None)
 
 
 @pytest.mark.parametrize("what", list(BOUNDS))
@@ -115,7 +112,7 @@ def test_a_baseline_estimated_at_0_is_on_the_boundary(fitter):
     x, Z = _groups(True)
     c = Z[:, 0].astype(int)
     model = quietly(fitter.fit, x, 1.0 - Z, c=c)
-    assert held_point(model) is None
+    assert model.held_at is None
     (said,) = _said(lambda: model.param_cb("coef_0", method="lr"))
     assert "support (the baseline hazard is estimated at 0)" in said
     (said,) = _said(model.likelihood_ratio_test)
@@ -140,7 +137,7 @@ def test_what_is_not_affected_says_nothing():
     assert not _said(lambda: model.cb([6.0], Z1))
     # ... nor another family, whose support does not move
     other = _fit(sp.WeibullPH)
-    assert held_point(other) is None
+    assert other.held_at is None
     assert not _said(other.likelihood_ratio_test)
 
 
@@ -157,8 +154,8 @@ def test_a_model_of_several_causes_names_the_cause():
         e,
         model=sp.ExponentialAH,
     )
-    assert held_point(model.models[1]) is None
-    assert held_point(model.models[2]) is not None
+    assert model.models[1].held_at is None
+    assert model.models[2].held_at is not None
     (said,) = _said(lambda: model.cb(6.0, Z1, event=1, method="lr"))
     assert "held by the observation of cause 2 at x = " in said
     assert "There is no Wald bound" in said
@@ -176,7 +173,7 @@ def test_the_law_that_does_not_hold():
         model = quietly(RayleighAH.fit, x, Z)
         low = quietly(model.likelihood_ratio_test)["p_value"] < 0.05
         small += low
-        held += low and held_point(model) is not None
+        held += low and model.held_at is not None
     assert small >= 32
     # ... and most of them on the boundary, where it is said
     assert held > small / 2

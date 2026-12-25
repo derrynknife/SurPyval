@@ -241,7 +241,7 @@ class ResampledCurvesMixin(CurveHooks):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -277,7 +277,7 @@ class ResampledCurvesMixin(CurveHooks):
             The percentile interval (the default) or Efron's BCa interval,
             whose acceleration is from refits with each unit left out.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling. The refits of an integer seed are
             kept on the model, and shared with :meth:`quantile_cb`.
@@ -301,7 +301,7 @@ class ResampledCurvesMixin(CurveHooks):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """

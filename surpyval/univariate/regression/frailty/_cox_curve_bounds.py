@@ -84,7 +84,7 @@ class CoxFrailtyCurvesMixin(CurveHooks, FrailtyBoundsMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         frailty: "float | None" = None,
     ) -> npt.NDArray:
@@ -125,7 +125,7 @@ class CoxFrailtyCurvesMixin(CurveHooks, FrailtyBoundsMixin):
             The percentile interval (the default) or Efron's BCa interval,
             whose acceleration is from refits with each group left out.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling.
         frailty : float, optional
@@ -170,7 +170,7 @@ class CoxFrailtyCurvesMixin(CurveHooks, FrailtyBoundsMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         frailty: "float | None" = None,
     ) -> npt.NDArray:
@@ -263,7 +263,7 @@ class MixedEffectsCurvesMixin(CurveHooks):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         marginal: bool = True,
         stratum: Any = None,
@@ -344,7 +344,7 @@ class MixedEffectsCurvesMixin(CurveHooks):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         marginal: bool = True,
         stratum: Any = None,

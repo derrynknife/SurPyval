@@ -330,10 +330,9 @@ def test_a_ridge_is_found_from_a_negative_fitted_coefficient(name):
     ridge = _ridge(model)
     params = *ridge.path.params(x.max(), 1e-16), *ridge.coef
     assert model.model.neg_ll(model.data, *params) < model.neg_ll() - 2.0
-    # (the other two end on the boundary of their support, and say so)
-    assert model.maximum == (
-        "local maximum" if name == "Gumbel" else "unverified"
-    )
+    assert model.maximum == "local maximum"
+    # (the Weibull ends on the boundary of its support, and says so)
+    assert (model.held_at is not None) == (name == "Weibull")
 
 
 NO_RIDGE = {
@@ -364,7 +363,7 @@ def test_a_coefficient_held_can_remove_the_ridge():
 
 
 def test_the_exponential_and_a_users_baseline_say_nothing():
-    assert _fit_with("Exponential").maximum == "not proven"
+    assert _fit_with("Exponential").maximum == "verified"
     own = sp.CustomDistribution(
         "Weibull",
         lambda x, a, b: (x / a) ** b,

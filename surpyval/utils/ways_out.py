@@ -377,13 +377,9 @@ MISSING: dict[str, dict[str, Entry]] = {
     "_PanelMultiStateBase": _states("sojourn_cb(state)"),
     "PanelMultiStateRegression": _states("sojourn_cb(state, Z)"),
     # -- recurrent events -------------------------------------------------
-    "ParametricRecurrenceModel": {
-        **_recurrent("cif_cb(x)", "mtbf_cb(x)", "mcf_cb"),
-        "next_failure_qf_cb": (
-            _not_built("a quantile of the time to the next failure"),
-            "next_failure_sf_cb(x) for the chance to run a time x",
-        ),
-    },
+    "ParametricRecurrenceModel": _recurrent(
+        "cif_cb(x)", "mtbf_cb(x)", "mcf_cb"
+    ),
     "ProportionalIntensityModel": _recurrent(
         "cif_cb(x, Z)", "1 / iif_cb(x, Z)", "mcf_cb"
     ),

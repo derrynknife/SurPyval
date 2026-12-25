@@ -2040,6 +2040,42 @@ class VineCopula(Copula):
                 break
         return theta, verified
 
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """For rows observed in every series and a vine whose trees after
+        the first are all independence copulas. Its log-likelihood is then
+        the sum of its first tree's pairs', each with a parameter of its
+        own, so the vine is at its maximum where each pair is.
+
+        In any other vine a later pair's arguments depend on the earlier
+        pairs' parameters, and the maximum of each pair in turn (where the
+        search starts) is not that of the vine's likelihood (which it ends
+        at): that is not proven."""
+        from . import _proof
+
+        pairs = [edge for edge in self.edges if not edge.independent]
+        if (data.c != 0).any() or not pairs:
+            return theta, None
+        if any(e.tree != 1 or not _proof.covers(e.family) for e in pairs):
+            return theta, None
+        dims = self._prepared(margin_models, data)
+        out, total = onp.array(theta, dtype=float), 0.0
+        for edge in pairs:
+            two = [dims[d] for d in edge.pair]
+            found = _proof.prove(
+                edge.family,
+                two,
+                data.n,
+                float(theta[edge.slice][0]),
+                _proof.PROVEN_WITHIN / len(pairs),
+            )
+            if found is None or found.short_by is None:
+                return theta, None
+            out[edge.slice] = found.theta
+            total += found.short_by
+        return out, total
+
     def _off_its_ends(
         self, theta: npt.NDArray, dims: list, weights: npt.NDArray
     ) -> npt.NDArray | None:
@@ -2073,29 +2109,52 @@ class VineCopula(Copula):
         )[1]
 
     def _warn_if_perfectly_dependent(
-        self, data: Any, theta: npt.NDArray
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        margin_models: list,
+        fitted: list,
+        joint: bool,
     ) -> bool:
+        """As the bivariate families, for each pair of series that the
+        vine's first tree joins, towards the ends its family has. (A pair
+        joined given others is left to the likelihood.)"""
+        from ._perfect import runs_off
         from .elliptical_nd import _pair_view
 
-        for i, j in itertools.combinations(range(self.n_axes), 2):
-            sign, rows = _perfect_dependence(_pair_view(data, i, j))
-            if not sign:
+        for edge in self.edges:
+            if edge.given:
                 continue
+            i, j = sorted(edge.pair)
+            for sign in edge.family.dependence_limits:
+                if runs_off(
+                    sign,
+                    self,
+                    dims,
+                    margin_models,
+                    fitted,
+                    joint,
+                    data,
+                    (i, j),
+                ):
+                    break
+            else:
+                continue
+            rows = _perfect_dependence(_pair_view(data, i, j))[1]
             word, relation = (
                 ("concordant", "increasing")
                 if sign > 0
                 else ("discordant", "decreasing")
             )
             warn_no_maximum(
-                f"the {rows} rows of series {i} and {j} are perfectly "
+                f"the {rows} row(s) of series {i} and {j} are perfectly "
                 f"{word} (Kendall's tau = {sign}), a dependence no "
-                "pair-copula with a finite parameter has; the likelihood "
-                "keeps increasing towards it, or peaks only where the "
-                "fitted margins stop mapping one series exactly onto the "
-                "other",
+                "pair-copula with a finite parameter has, and the likelihood "
+                "keeps increasing towards it",
                 "The reported parameters and the dependence measures "
                 "derived from them are meaningless",
-                f"series {j} is an {relation} function of series {i}: "
+                f"if series {j} is an {relation} function of series {i}, "
                 "model that relationship directly, and fit the vine to "
                 "the other series",
             )

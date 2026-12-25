@@ -92,7 +92,11 @@ from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_gap, combined_maximum
+from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_maximum,
+    refused_in,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -1463,7 +1467,7 @@ class ParametricCompetingRisks(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1950,7 +1954,7 @@ class ParametricCompetingRisks(
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> dict:
         r"""
@@ -2435,7 +2439,8 @@ class ParametricCompetingRisks(
             # The same entry time for every cause (left truncation
             # factorises; see Notes).
             extra = {"t": t} if truncated else {}
-            models[k] = distribution.fit(x=x, c=c_k, n=n, how=how, **extra)
+            with refused_in(f"cause {k!r}"):
+                models[k] = distribution.fit(x=x, c=c_k, n=n, how=how, **extra)
 
         model = cls()
         model.causes = causes

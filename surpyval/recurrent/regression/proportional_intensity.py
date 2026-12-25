@@ -12,7 +12,10 @@ from surpyval.recurrent.inference import (
     check_alpha_ci,
 )
 from surpyval.recurrent.serialisation import intensity_dist_by_name
-from surpyval.recurrent.simulation import RecurrenceSimulationMixin
+from surpyval.recurrent.simulation import (
+    SIMULATED_HISTORIES,
+    RecurrenceSimulationMixin,
+)
 from surpyval.serialisation import (
     ARRAY,
     LIST,
@@ -186,6 +189,9 @@ class ProportionalIntensityModel(
     #: applicable"`` for a model built from its parameters, ``"unknown"``
     #: for one restored from a dict saved without it.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven; otherwise ``None``.
+    maximum_gap: "float | None" = None
     #: The covariates' column names (``fit_from_df`` or a DataFrame
     #: ``Z``), which name the coefficients (#614); ``None`` for an array
     #: ``Z``, whose coefficients are ``coef_0``, ``coef_1``, ...
@@ -546,7 +552,7 @@ class ProportionalIntensityModel(
         )
 
     def cramer_von_mises(
-        self, n_boot: int = 200, random_state: "int | None" = None
+        self, n_boot: int = 1000, random_state: "int | None" = None
     ) -> Any:
         """
         Cramer-von Mises goodness-of-fit test of the fitted proportional-
@@ -566,7 +572,7 @@ class ProportionalIntensityModel(
         ----------
 
         n_boot: int, optional
-            Number of bootstrap replicates for the p-value. Default is 200.
+            Number of bootstrap replicates for the p-value. Default is 1000.
         random_state: int or numpy.random.Generator, optional
             Seed for a reproducible p-value.
 
@@ -1313,7 +1319,7 @@ class ProportionalIntensityModel(
             One unit's covariate vector. A missing (NaN) value in it raises
             a ``ValueError``, as it does for the simulation methods.
         items : int, optional
-            Number of histories to simulate, 1000 if not given.
+            Number of histories to simulate, 10,000 if not given.
         random_state : int or numpy.random.Generator, optional
             Seed for a reproducible simulation.
         method : {"exact", "simulation"}, optional
@@ -1363,7 +1369,7 @@ class ProportionalIntensityModel(
         np_model = self.time_terminated_simulation(
             float(x.max()),
             Z,
-            items=1000 if items is None else items,
+            items=SIMULATED_HISTORIES if items is None else items,
             random_state=random_state,
         )
         return np_model.mcf(x)

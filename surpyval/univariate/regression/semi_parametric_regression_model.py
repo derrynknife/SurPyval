@@ -1439,7 +1439,7 @@ class SemiParametricRegressionModel(
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -1477,6 +1477,7 @@ class SemiParametricRegressionModel(
             cumulative_hazard_se,
             survival_bounds,
         )
+        from .proportional_hazards._sampled_curves import warn_where_no_bounds
 
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1515,6 +1516,7 @@ class SemiParametricRegressionModel(
         )
         if missing:
             se = onp.full(se.shape, onp.nan)
+        warn_where_no_bounds(parts, t)
 
         if bound == "two-sided":
             z = norm.isf(alpha_ci / 2)
@@ -1592,7 +1594,7 @@ class SemiParametricRegressionModel(
             bound, as for :meth:`cb`.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out).
+            (1000 if left out).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -1633,7 +1635,7 @@ class SemiParametricRegressionModel(
         rows = covariate_rows(self._prepare_Z(Z), self._covariate_width())
         u, rows, _ = paired_probabilities(p, rows)
         if method == "bootstrap":
-            n_boot = 200 if n_boot is None else n_boot
+            n_boot = 1000 if n_boot is None else n_boot
             draws = self._quantile_draws(
                 u, rows, stratum, n_boot, random_state
             )
@@ -1726,7 +1728,7 @@ class SemiParametricRegressionModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1768,7 +1770,7 @@ class SemiParametricRegressionModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed of the bootstrap's resamples.
 
@@ -1977,7 +1979,7 @@ class SemiParametricRegressionModel(
             on_scale,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         self._baseline_arrays(stratum)  # checks the stratum
         t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
         rows = covariate_rows(self._prepare_Z(Z), onp.size(self.params))

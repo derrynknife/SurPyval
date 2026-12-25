@@ -482,7 +482,7 @@ class _SharedFrailty(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
         """Confidence bound on a named parameter.
@@ -938,7 +938,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
         """Confidence bound(s) on a named parameter.

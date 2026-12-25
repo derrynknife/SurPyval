@@ -76,7 +76,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
-from surpyval.utils.no_maximum import combined_gap, combined_maximum
+from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_maximum,
+    refused_in,
+)
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -301,9 +305,16 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
                     raise ValueError(
                         f"Event type {cause!r} has no events left to fit."
                     )
-                models[cause] = fit_layout(
-                    ANDERSEN_GILL, rows, None, tie_method, tol, center, names
-                )
+                with refused_in(f"event type {cause!r}"):
+                    models[cause] = fit_layout(
+                        ANDERSEN_GILL,
+                        rows,
+                        None,
+                        tie_method,
+                        tol,
+                        center,
+                        names,
+                    )
                 items[cause] = pd.factorize(rows["i"], sort=False)[1]
         warn_collected(aliased, "in the fit of each event type")
         out = cls()
@@ -989,7 +1000,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             has no likelihood for a likelihood-ratio bound, which is
             refused.
         n_boot, random_state : optional
-            The number of resamples (200 if left out) and their seed, with
+            The number of resamples (1000 if left out) and their seed, with
             ``method='bootstrap'``; refused with the Wald bound.
 
         Examples
@@ -1085,7 +1096,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         (Efron and Tibshirani 1993, ch. 13; Davison and Hinkley 1997,
         section 3.8): the items, each with all of its rows, are drawn
-        with replacement ``n_boot`` times (200 if left out, seeded by
+        with replacement ``n_boot`` times (1000 if left out, seeded by
         ``random_state``), every type's model is refitted to the same
         resample, so the dependence between the types within an item is
         kept, and the bounds at each time are the levels of the refits'
@@ -1171,7 +1182,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             last_time,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         causes = list(self.event_types)
         models = [self.models[k] for k in causes]
         # The items, coded across the types (each type's model codes its

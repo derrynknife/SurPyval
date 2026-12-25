@@ -32,7 +32,11 @@ from surpyval.utils.linalg import (
     wald_bound_on_support,
     warn_wald_undefined,
 )
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     BCA_NOT_BUILT,
@@ -155,6 +159,9 @@ class CopulaModel(
         # fit; "not applicable" for a model built from its parameters,
         # "unknown" for one restored from a dict saved without it.
         self.maximum = "not applicable"
+        # The most the log-likelihood of the fit's stages can be below
+        # their maxima, added up, where each is proven (``"verified"``)
+        self.maximum_gap: float | None = None
         # Which margins the fit estimated (all of them for ``how="MLE"``;
         # under IFM those passed as distributions, not already fitted):
         # the others are known, with no variance. Set by the fit.
@@ -694,7 +701,7 @@ class CopulaModel(
         self,
         margins: bool = False,
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -768,7 +775,7 @@ class CopulaModel(
             ``"wald"`` (the default, ``None``), the covariance of the fit
             as above, or ``"bootstrap"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -835,7 +842,7 @@ class CopulaModel(
         self,
         margins: bool = False,
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -876,7 +883,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -936,7 +943,7 @@ class CopulaModel(
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1043,7 +1050,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1096,7 +1103,7 @@ class CopulaModel(
             The delta method (the default), the profile likelihood, or the
             case bootstrap's percentile or BCa interval.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1333,7 +1340,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -1367,7 +1374,7 @@ class CopulaModel(
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
             ``"bca"``.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -1400,7 +1407,7 @@ class CopulaModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> Any:
         """
@@ -1577,7 +1584,7 @@ class CopulaModel(
             "params": self.params.tolist(),
             "how": self.method,
             "margins": margins,
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self.copula.rotation:
             out["rotation"] = int(self.copula.rotation)
@@ -1664,6 +1671,7 @@ class CopulaModel(
             k=model_dict.get("k"),
         )
         model.maximum = restored_maximum(model_dict)
+        model.maximum_gap = restored_gap(model_dict)
         if "covariance" in model_dict:
             size = len(model_dict["covariance"])
             model._covariance = onp.array(

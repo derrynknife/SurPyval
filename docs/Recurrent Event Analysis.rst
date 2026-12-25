@@ -723,9 +723,37 @@ failure at :math:`t` the reduction :math:`c` becomes
 :math:`c + \rho(\lambda_0(t) - c)`; SurPyval follows the distribution of
 :math:`c / \lambda_0(t)`, which stays between 0 and 1.
 
-Each is refined until it changes by no more than :math:`10^{-6}` (relative,
-above a count of 1). With a finite memory :math:`m \ge 2` the state is the last
-:math:`m` failure times, and the count is simulated.
+**The last few failure times** (ARA and ARI with a finite memory
+:math:`m \ge 2`). No equation for the count alone holds, and a grid over
+:math:`m` times is out of reach. SurPyval cuts time into cells of at most one
+expected failure, and holds the failures expected in each as weighted points: a
+time, the reduction in force after it, and the older failures the repairs still
+remember. Every point sends its next failure, with its exact probability, into
+each later cell. What arrives in a cell is replaced by a few of its points,
+reweighted to have the same moments (Tchakaloff's theorem says that as many
+points as moments are enough, with weights that are not negative [LiLy2012]_).
+The moments kept are those of the terms that can still move the count by more
+than a threshold, which is lowered until the count settles. The same points,
+kept apart by the number of the failure, give the probability of each count.
+They also give the rate at which failures come at the end of a cell, and how
+fast it changes, so a long list of times (a plot) is read off a smooth curve
+through the cells, checked in the middle of each. The probabilities of each
+count come the same way where the state is one number and the time (Kijima II,
+and ARA and ARI with :math:`m = \infty`): each point carries that number.
+
+A forecast uses the points for every repair, from each unit's own state (for G1
+each carries the stretch of its gap). They give the probability of each number
+of failures of a unit by each horizon, and, started from the points that stand
+for it at the end of one period, in the next. The units are independent, so the
+fleet's count has the distribution of their sum, which gives its variance and
+its prediction limits with the parameters taken as known (``uncertainty=None``;
+by default the limits carry the fit's uncertainty, read off simulated futures).
+
+The first three are refined until they change by no more than :math:`10^{-6}`
+(relative, above a count of 1), and the last until it changes by no more than
+:math:`2 \times 10^{-5}`. A long memory with weak repairs (:math:`m = 10`,
+:math:`\rho = 0.1`) can stop short of that, with a warning that gives the last
+change.
 
 Where a falling ARI baseline drops below the reduction in force, the intensity
 is taken as 0: the system does not fail again. The simulations and the
@@ -959,16 +987,22 @@ Two different questions are easily confused when forecasting:
    before :math:`t_1`, so a *prediction interval* for the count comes from
    the Poisson quantiles. This interval does not shrink to zero width, however
    much data you have. Plugging in the fitted :math:`\hat{\Lambda}` ignores
-   the parameter uncertainty, so with little data it is somewhat too narrow.
+   the parameter uncertainty, so with little data, or far ahead, it is too
+   narrow.
 
 :func:`surpyval.forecast` gives both for a fleet: each unit's expected count
-from its current age, :math:`\Lambda(a + h) - \Lambda(a)`, and the Poisson
-prediction interval of the fleet's count. For the renewal models the future
-count depends on the item's history, so there is no simple formula: each
-unit's state at the end of its history -- its virtual age now, or for ARI the
-intensity reduction in force -- gives the distribution of its next failure in
-closed form (``next_failure_sf``), and ``forecast`` simulates each unit's
-future from that state for the expected counts and their interval.
+from its current age, :math:`\Lambda(a + h) - \Lambda(a)`, and a prediction
+interval of the fleet's count that carries the parameter uncertainty too: the
+count is Poisson given its mean, and the mean's logarithm normal about its
+estimate, with its delta-method standard error (``uncertainty=None`` gives the
+plain Poisson interval). For the renewal models the future count depends on
+the item's history, so there is no simple formula: each unit's state at the
+end of its history -- its virtual age now, or for ARI the intensity reduction
+in force -- gives the distribution of its next failure in closed form
+(``next_failure_sf``). ``forecast`` calculates the expected counts from that
+state, and reads the interval off futures simulated from it at parameters
+drawn from the fit (with ``uncertainty=None`` it calculates the interval at
+the fitted parameters).
 
 Truncation and Delayed Entry
 ----------------------------
@@ -1359,6 +1393,10 @@ the :doc:`Recurrent Event Regression Analysis` and
 
 References
 ----------
+
+.. [LiLy2012] Litterer, C. and Lyons, T., 2012. High order recombination and
+   an application to cubature on Wiener space. *The Annals of Applied
+   Probability*, 22(4), pp.1301-1327.
 
 .. [Doyen2004] Doyen, L. and Gaudoin, O., 2004. Classes of imperfect repair
    models based on reduction of failure intensity or virtual age. *Reliability

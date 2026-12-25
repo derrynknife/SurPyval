@@ -134,7 +134,7 @@ class CauseSpecificBoundsMixin(CurveHooks):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -222,7 +222,7 @@ class CauseSpecificBoundsMixin(CurveHooks):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -266,7 +266,7 @@ class CauseSpecificBoundsMixin(CurveHooks):
         method : {'bootstrap', 'bca', 'wald'}, optional
             As above; ``'wald'`` for a net curve or a Fine-Gray model.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling.
 

@@ -240,14 +240,12 @@ def at_models(model: Any, fitted: Any) -> Any:
 def stuck_on_the_boundary(model: Any) -> bool:
     """Whether a transition is an additive hazards fit on the boundary of its
     support, from which the search of :func:`likelihood_region` does not get
-    away, with a warning (``warn_no_search_from_the_boundary``). A joint
-    fit's transitions do not hold its data, so it is not judged."""
+    away, with a warning (``warn_no_search_from_the_boundary``). Transitions
+    fitted together do not hold their data, so they are not judged."""
     from surpyval.univariate.regression.additive_hazards._boundary import (
         warn_no_search_from_the_boundary,
     )
 
-    if getattr(model, "_joint", None) is not None:
-        return False
     names = model.transitions.transition_names()
     named = [(f"of {name}", m) for name, m in zip(names, model._models())]
     return warn_no_search_from_the_boundary(named, "transition")
@@ -365,6 +363,7 @@ class Refit:
     def __init__(self, model: Any, maximum: str) -> None:
         self.model = model
         self.maximum = maximum
+        self.held_at = getattr(model, "held_at", None)
 
 
 def panel_resample(pdata: Any, drawn: npt.NDArray) -> Any:

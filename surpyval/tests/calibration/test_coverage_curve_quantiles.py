@@ -57,7 +57,12 @@ MODULES = (
 #: The bounds this study covers (_covers.py).
 COVERS = (
     covers("test_quantiles", "CoxAalen", "quantile_cb:qf", "wald"),
-    covers("test_quantiles", "DegradationAnalysis", "quantile_cb:qf", "wald"),
+    covers(
+        "test_quantiles",
+        "DegradationAnalysis[linear]",
+        "quantile_cb:qf",
+        "wald",
+    ),
     covers(
         "test_quantile_of_a_joint_model",
         "WeibullJointPH",

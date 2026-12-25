@@ -814,7 +814,7 @@ class RecurrentCoxModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -964,7 +964,7 @@ class RecurrentCoxModel(SerialisableMixin):
             the items the units (Efron and Tibshirani 1993, ch. 13;
             Davison and Hinkley 1997, section 3.8, for clustered data):
             the items, each with all of its rows, are drawn with
-            replacement ``n_boot`` times (200 if left out, seeded by
+            replacement ``n_boot`` times (1000 if left out, seeded by
             ``random_state``), the model is refitted to each resample's
             rows as it was fitted (the same layout, strata and ties), and
             the bounds at each time are the ``alpha_ci / 2`` and ``1 -
@@ -1544,6 +1544,10 @@ def fit_layout(
     from surpyval.univariate.regression.proportional_hazards.cox_ph import (
         strata_set_internally,
     )
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        LEAVE_OUT,
+        refused_as,
+    )
 
     layout = _layout(kind, rows, _check_max_events(max_events))
     if not (layout["c"] == 0).any():
@@ -1554,7 +1558,23 @@ def fit_layout(
     # (the strata are event numbers: the last ones often hold only the
     # censored tail after the last event, which is not the user's to fix
     # with strata=None)
-    with strata_set_internally():
+    ways = f"{LEAVE_OUT}."
+    if kind == ANDERSEN_GILL:
+        ways = (
+            f"{LEAVE_OUT}; or keep it with CoxPH.fit(stop, Z, c=c, tl=start, "
+            "firth=True), Firth's fit to the items' (start, stop] rows, "
+            "whose estimates are finite."
+        )
+    with (
+        strata_set_internally(),
+        refused_as(
+            ways,
+            None if names is None else [str(name) for name in names],
+            event="every event",
+            among="the items at risk"
+            + (" of the same event number" if kind != ANDERSEN_GILL else ""),
+        ),
+    ):
         cox = CoxPH.fit(
             layout["x"],
             layout["Z"],

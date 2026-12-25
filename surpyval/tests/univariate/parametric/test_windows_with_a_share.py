@@ -231,6 +231,8 @@ def test_zeros_beside_late_entries_leave_the_bound_of_the_lives():
         np.r_[x, np.zeros(6)],
         tl=np.r_[np.full(7, 9.53), np.full(6, -np.inf)],
         zi=True,
+        # (without it these data are refused: the share runs to 1)
+        fixed={"f0": 0.9},
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -251,7 +253,7 @@ def test_a_fit_with_zeros_and_some_late_entries_has_its_maximum():
         model = surv.Weibull.fit(
             np.r_[x, 0.0, 0.0], tl=np.r_[tl, -np.inf, -np.inf], zi=True
         )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     np.testing.assert_allclose(model.params, [11.396715, 3.015863], rtol=1e-6)
 
 

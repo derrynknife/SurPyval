@@ -236,7 +236,7 @@ def function_bounds(
     method: str,
     alpha_ci: float,
     bound: str,
-    n_boot: Any = 200,
+    n_boot: Any = 1000,
     random_state: Any = None,
     names: Any = None,
     past: Callable[[npt.NDArray, npt.NDArray], npt.ArrayLike] | None = None,

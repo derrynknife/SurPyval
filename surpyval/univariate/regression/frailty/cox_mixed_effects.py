@@ -96,6 +96,7 @@ from ..proportional_hazards.cox_likelihood import (
     strata_labels,
 )
 from ..proportional_hazards.cox_ph import CoxPH
+from ..proportional_hazards.cox_separation import LEAVE_OUT, refused_as
 from ..regression_data import (
     FrameDesign,
     check_covariate_width,
@@ -872,7 +873,17 @@ def _fit(
     maximum = reached(True)
     cox = None
     if p_all:
-        with collecting_warnings() as caught:
+        ways = (
+            f"{LEAVE_OUT}; or keep it with CoxPH.fit(..., firth=True) or "
+            "CoxPH.fit(..., penalizer=0.1), which have no random effects."
+        )
+        with (
+            collecting_warnings() as caught,
+            refused_as(
+                ways,
+                what="the partial likelihood, whatever the random effects,",
+            ),
+        ):
             cox = CoxPH.fit(
                 x,
                 Zfull,
@@ -1234,7 +1245,7 @@ class CoxMixedEffectsModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
         """The bound on a fixed coefficient, by name; the variance

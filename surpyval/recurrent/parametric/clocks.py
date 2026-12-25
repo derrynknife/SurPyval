@@ -26,6 +26,7 @@ whose ``fit`` returns the ``ParametricRecurrenceModel`` the others do.
 from __future__ import annotations
 
 import warnings
+from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as np
@@ -33,7 +34,6 @@ import numpy as onp
 from autograd.numpy.numpy_boxes import ArrayBox
 from numpy.typing import ArrayLike
 from scipy.optimize import curve_fit, minimize_scalar
-from scipy.stats import chi2
 
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
@@ -565,6 +565,10 @@ class EffortClock(_ClockFitter):
             data, onp.asarray(self.effort.cumulative(x_unique)), mcf_hat
         )
 
+    def _search_units(self, data: Any) -> onp.ndarray:
+        """The base model's own units, for the efforts at the times."""
+        return _base_units(self.base, self.effort.cumulative(data.x))
+
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")
 
@@ -638,9 +642,12 @@ class ChangePoint(_ClockFitter):
         below the failure's time (``numpy.nextafter(105.0, 0.0)`` is
         104.99999999999999). For a constant rate (``HPP``) all of it is in
         closed form, and the estimate exact. For another model on more than
-        200 stretches between failures, 200 evenly spread are looked at
-        first, and then every one near the best 3. Estimating ``tau`` needs
-        exact failure times (not counts in periods) of one system.
+        200 stretches between failures, the best curves are searched for at
+        some of them, every stretch is read at the curves in between, and
+        those that come near the highest are searched too. (That takes about
+        2 seconds for 1,000 failures and 10 to 30 for 5,000, but for
+        ``InflectionS`` 15 seconds for 1,000.) Estimating ``tau`` needs exact
+        failure times (not counts in periods) of one system.
 
     Notes
     -----
@@ -659,7 +666,8 @@ class ChangePoint(_ClockFitter):
     ``tau`` is unknown, whatever the data: it rises without limit for a
     change just before a failure as ``ratio`` goes to infinity, a burst at
     that instant. The estimate is the best peak with a ``ratio`` below
-    1,000.
+    1,000. So it is for ``InflectionS`` where more failures share one time
+    than come after it.
 
     An estimated ``tau`` is not a parameter of the fitted model: its
     ``covariance()``, Wald bounds and ``aic()`` take ``tau`` as given, so
@@ -689,7 +697,7 @@ class ChangePoint(_ClockFitter):
     >>> model.params.round(3).tolist()
     [88.937, 0.009, 4.577]
     >>> change_point_cb(model).round(1).tolist()
-    [28.0, 30.7]
+    [26.3, 30.7]
     """
 
     def __init__(self, base: Any, tau: float | None = None) -> None:
@@ -747,6 +755,10 @@ class ChangePoint(_ClockFitter):
 
     def _default_start(self, data: Any, x_unique: Any, mcf_hat: Any) -> Any:
         return onp.append(_base_start(self.base, data, x_unique, mcf_hat), 1.0)
+
+    def _search_units(self, data: Any) -> onp.ndarray:
+        """The base model's own units, and 1 for ``ratio``."""
+        return onp.append(_base_units(self.base, data.x), 1.0)
 
     def _closed_form_mle(self, data: Any) -> onp.ndarray | None:
         """The exact MLE of ``ChangePoint(HPP, tau)``, as ``HPP`` has its
@@ -984,6 +996,14 @@ def _log_likelihood(model: Any) -> float:
     return -float(model._neg_ll(onp.asarray(model.params, dtype=float)))
 
 
+def _base_units(base: Any, times: Any) -> onp.ndarray:
+    """The unit of each of the base model's parameters in the search
+    (``NHPPFitter._search_units``), for data at ``times`` on its clock."""
+    if not hasattr(base, "_search_units"):  # (HPP, a closed form)
+        return onp.ones(len(base.parameter_names))
+    return onp.asarray(base._search_units(SimpleNamespace(x=times)))
+
+
 def _base_start(base: Any, data: Any, x_unique: Any, mcf_hat: Any) -> Any:
     """Where the base model's own search starts (its fit, for HPP,
     which has no search)."""
@@ -1068,17 +1088,56 @@ def _estimated(model: Any, what: str) -> dict:
     return info
 
 
+def _jump_cut_off(alpha_ci: float) -> float:
+    """How far twice the log-likelihood can be below its highest at the true
+    time of a change, ``alpha_ci`` of the time at most, in large samples:
+    ``-2 log(1 - sqrt(1 - alpha))``.
+
+    Near the change the likelihood ratio of another time to the true one is
+    a walk with a jump at each failure, on either side. It is a martingale
+    where the failures are the true rate's, so its logarithm gets above ``m``
+    with a chance of ``exp(-m)`` at most (Ville's inequality), whatever the
+    two rates, and of just that on the side where it rises between the
+    failures. So the highest of the two sides is below ``m`` with a chance of
+    ``(1 - exp(-m))**2`` at least; and that is the chance in the limit of a
+    small change (Yao 1987, Hansen 2000)."""
+    return float(-2.0 * onp.log(-onp.expm1(0.5 * onp.log1p(-alpha_ci))))
+
+
 def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     """
     Likelihood-ratio bounds on an estimated change point: the earliest
-    and the latest time whose profile log-likelihood is within half the
-    chi-squared quantile of the best. The likelihood jumps at each failure,
-    so a bound is at a failure or where the likelihood crosses the level
-    between two. For the same reason the level is approximate; and the
-    times within the cut-off need not be one stretch (a second, weaker
-    candidate for the change widens the bounds to take it in):
-    ``model.change_point`` has the ``candidates`` and their
-    ``log_likelihood`` to look at.
+    and the latest time at which the log-likelihood is within half the
+    cut-off :math:`-2 \\log(1 - \\sqrt{1 - \\alpha})` of its highest: 7.35 at
+    95% and 5.94 at 90%. (The usual quantile of chi-squared, 3.84 at 95%,
+    is for a likelihood that is smooth in the parameter. This one jumps at
+    each failure, and an interval by it held the true time in 84%.)
+
+    A bound is at a failure, or where the likelihood crosses the level
+    between two. The times within the cut-off need not be one stretch: a
+    second, weaker candidate for the change widens the bounds to take it
+    in. ``model.change_point`` has the ``candidates`` and their
+    ``log_likelihood`` to look at. For ``CrowAMSAA``, ``Duane`` and
+    ``MusaOkumoto`` a bound can, now and then, leave out times inside the
+    stretch next to it where the likelihood is as high.
+
+    With many failures the interval holds the true time at least as often
+    as its level says, whatever the size of the change and the base model.
+    (Where the data barely show the change that argument does not hold; the
+    interval is then very wide, and still held the true time.) In
+    samples it was measured on 1,000 simulated histories of each design:
+
+    - a constant rate that changes once, by a factor of 1.5 to 3, with
+      about 40 failures or 300: in 96% to 98% at 95%, and 93% to 95% at 90%;
+    - with few failures on one side (rates of 0.1 and 1.5 a day for 100
+      days): in 78% at 95%. A change with fewer than 3 failures on one side
+      is never in the interval, as the fit does not look for one, and a
+      fifth of these were. Where the estimate or a bound leaves only 3 or 4
+      failures on a side, the change can be nearer that end: watch for
+      longer, or give ``tau`` from a record of what was changed;
+    - a base model with a trend of its own needs more failures (measured on
+      about 450 histories): with about 57 from ``GoelOkumoto``, 92% at 95%;
+      with about 40 from ``CrowAMSAA``, 84% at 95%, and 88% at 99%.
 
     Parameters
     ----------
@@ -1101,19 +1160,21 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     >>> d = truth.time_terminated_simulation_data(100.0, random_state=1)
     >>> model = ChangePoint(GoelOkumoto).fit(d.x, c=d.c)
     >>> change_point_cb(model).round(1).tolist()
-    [28.0, 30.7]
+    [26.3, 30.7]
     """
     check_alpha_ci(alpha_ci)
     info = _estimated(model, "change_point_cb")
     warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
-    best = _log_likelihood(model)
-    level = best - 0.5 * chi2.ppf(1 - alpha_ci, 1)
-    # the two ends of each stretch between failures, and the estimate
-    times = onp.append(info["candidates"], info["tau"])
-    inside = onp.append(info["log_likelihood"] >= level, True)
+    level = _log_likelihood(model) - 0.5 * _jump_cut_off(alpha_ci)
     search = ChangeTimes(
         model.dist.base, event_data(model), model.params[:-1], model.params
     )
+    # the two ends of each stretch between failures, and the estimate
+    values = search.exact_near(
+        level, info["candidates"], info["log_likelihood"]
+    )
+    times = onp.append(info["candidates"], info["tau"])
+    inside = onp.append(values >= level, True)
     bounds = []
     for end in (onp.min, onp.max):
         found = float(end(times[inside]))
@@ -1130,7 +1191,7 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
 
 
 def change_point_test(
-    model: Any, n_boot: int = 99, random_state: Any = None
+    model: Any, n_boot: int = 999, random_state: Any = None
 ) -> dict:
     """
     A test of "no change" against a change at an unknown time.
@@ -1154,8 +1215,8 @@ def change_point_test(
     model : ParametricRecurrenceModel
         A fit of ``ChangePoint(base).fit(x)`` (``tau`` estimated).
     n_boot : int, optional
-        The simulated data sets. Default 99, so the p-value is a
-        multiple of 0.01. Each takes as long as the fit did.
+        The simulated data sets. Default 999, so the p-value is a
+        multiple of 0.001. Each takes as long as the fit did.
     random_state : int or numpy.random.Generator, optional
         The seed, for a reproducible p-value.
 

@@ -250,7 +250,7 @@ class LinYingBoundsMixin(CurveHooks):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -342,7 +342,7 @@ class LinYingBoundsMixin(CurveHooks):
         method : {'wald', 'bootstrap', 'bca'}, optional
             As above.
         n_boot, random_state : optional
-            The number of bootstrap refits (200 if left out) and their seed;
+            The number of bootstrap refits (1000 if left out) and their seed;
             refused with the Wald bound.
 
         Examples
@@ -363,7 +363,7 @@ class LinYingBoundsMixin(CurveHooks):
         check_option("bound_type", bound_type, _BOUND_TYPES)
         method = self._curve_method("cb", method)
         if method != "wald":
-            n_boot = 200 if n_boot is None else n_boot
+            n_boot = 1000 if n_boot is None else n_boot
             return curve_cb(
                 self, x, Z, on, alpha_ci, bound, method, n_boot, random_state
             )
@@ -451,7 +451,7 @@ class LinYingBoundsMixin(CurveHooks):
         check_option("bound_type", bound_type, _BOUND_TYPES)
         method = self._curve_method("quantile_cb", method)
         if method != "wald":
-            n_boot = 200 if n_boot is None else n_boot
+            n_boot = 1000 if n_boot is None else n_boot
             return curve_quantile_cb(
                 self, p, Z, alpha_ci, bound, method, n_boot, random_state
             )

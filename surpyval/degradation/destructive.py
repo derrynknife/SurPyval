@@ -576,7 +576,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: int | None = None,
         method: str = "bootstrap",
     ) -> npt.NDArray:
@@ -617,7 +617,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             Two-sided bounds put ``[lower, upper]`` on the last axis, with
             ``alpha_ci / 2`` in each tail. Default ``'two-sided'``.
         n_boot : int, optional
-            Number of bootstrap resamples. Default 200.
+            Number of bootstrap resamples. Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the resampling. ``None`` (the default) seeds
             from numpy's global RNG, so ``np.random.seed`` controls it.
@@ -686,7 +686,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         method: str = "wald",
     ) -> npt.NDArray:
@@ -739,7 +739,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         p: npt.ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         method: str = "bootstrap",
     ) -> npt.NDArray:
@@ -784,7 +784,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         self,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         method: str = "bootstrap",
     ) -> npt.NDArray:

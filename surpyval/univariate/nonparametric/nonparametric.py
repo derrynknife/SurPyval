@@ -1212,7 +1212,7 @@ class NonParametric(
         bound_type: str = "log-log",
         dist: str = "z",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1386,7 +1386,7 @@ class NonParametric(
             ``with_data=True``).
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``.
-            Defaults to 200; more give smoother bounds, at a linear cost.
+            Defaults to 1000; more give smoother bounds, at a linear cost.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
             ``None`` (the default) seeds from numpy's global RNG.
@@ -1552,7 +1552,7 @@ class NonParametric(
         bound_type: str,
         dist: str,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         asked: npt.ArrayLike | None = None,
     ) -> npt.NDArray:
@@ -1941,7 +1941,7 @@ class NonParametric(
         dist: str = "z",
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1995,7 +1995,7 @@ class NonParametric(
             as ``cb``'s is.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -2084,7 +2084,7 @@ class NonParametric(
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray | float:
         r"""
@@ -2116,7 +2116,7 @@ class NonParametric(
             interval of the refits' medians (see :meth:`quantile_cb`).
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -2335,7 +2335,7 @@ class NonParametric(
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -2407,7 +2407,7 @@ class NonParametric(
             Fleming-Harrington estimate and by a model without its data.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -2503,7 +2503,7 @@ class NonParametric(
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> dict:
         r"""
@@ -2575,7 +2575,7 @@ class NonParametric(
             Fleming-Harrington estimate and by a model without its data.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -2767,7 +2767,7 @@ class NonParametric(
         bound: str = "two-sided",
         on: str = "sf",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         bound_type: str = "log-log",
     ) -> npt.NDArray:
@@ -2861,7 +2861,7 @@ class NonParametric(
             ratio), as does a weighted estimate.
         n_boot : int, optional
             The number of bootstrap refits, with ``method='bootstrap'``.
-            Defaults to 200.
+            Defaults to 1000.
         random_state : int or numpy.random.Generator, optional
             The seed of the bootstrap's resamples.
         bound_type : str, optional
@@ -2914,7 +2914,7 @@ class NonParametric(
         The case bootstrap, seeded:
 
         >>> model.cs_cb(3, 3, method="bootstrap", random_state=1).round(4)
-        array([0.2, 1. ])
+        array([0.2192, 1.    ])
 
         References
         ----------

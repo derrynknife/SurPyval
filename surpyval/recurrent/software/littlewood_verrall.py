@@ -1299,6 +1299,42 @@ class LittlewoodVerrallModel(SerialisableMixin):
         )[0]
         return out if bound == "two-sided" else float(out)
 
+    def next_failure_mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on :meth:`next_failure_mean`: :meth:`mtbf_cb`,
+        by the name the other models use (its arguments and methods).
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import LittlewoodVerrall
+        >>> truth = LittlewoodVerrall.from_params([3.0, 10.0, 2.0])
+        >>> gaps = truth.random(200, random_state=1)
+        >>> model = LittlewoodVerrall.fit(gaps, gaps=True)
+        >>> round(model.next_failure_mean_cb(bound="lower"), 1)
+        153.5
+        """
+        check_alpha_ci(alpha_ci)
+        # (mtbf_cb, called from here, leaves the warning to its caller,
+        # which refuses a wrong method or side first)
+        method = self._bound_kind("next_failure_mean_cb", method)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        return self.mtbf_cb(
+            alpha_ci,
+            bound,
+            method,
+            n_boot=n_boot,
+            random_state=random_state,
+        )
+
     def param_cb(
         self,
         name: str,

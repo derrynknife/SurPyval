@@ -1,193 +1,177 @@
-"""Coverage of the bounds on the time to the next failure: of a software
-system under the Littlewood-Verrall model (``next_failure_sf_cb``,
-``next_failure_qf_cb``, ``current_rate_cb``, ``mtbf_cb``), and of a system
-that each repair leaves partly renewed (``GeneralizedRenewal``:
-``next_failure_sf_cb``, ``next_failure_qf_cb``).
+"""Coverage of what a fitted Poisson process says of the time ahead: the
+ranges of ``forecast`` by default, which carry the fit's uncertainty
+(``uncertainty="fit"``), and the bounds on
+the time to a unit's next failure, ``next_failure_qf_cb`` and
+``next_failure_mean_cb``.
 
-Littlewood-Verrall: 40 gaps, the ``j``-th exponential with a rate drawn from
-a gamma of shape 3 and rate ``10 + 2 j``, so that the next one is Pareto:
-``(1 + x / 92)^-3``. Its likelihood has no finite maximum for some samples,
-which the fit refuses: those are counted and left out (the coverage is that
-of a bound that was given). The mean is bounded where the fit's exists
-(``alpha`` above 1).
+Data: 3 systems tested to T = 100, each a Crow-AMSAA process with
+:math:`\\Lambda(t) = (t / 20)^{1.3}` (about 8 failures a system, 24 in
+all), simulated from the definition (``_montecarlo.simulate_nhpp``); then
+each system's failures in the four periods of 20 after T, drawn Poisson
+from the truth with the same generator. 1000 data sets, each with its own
+seed ``[1306, r]``.
 
-The repaired system: 6 items on a Weibull lifetime (scale 10, shape 2),
-each repair restoring all but 0.3 of the last gap's age (Kijima I), watched
-for 50. The truth is the chance that the first item, given its history,
-runs a further 3, and its median time to the next failure, which differ
-from replicate to replicate. The data are simulated from the definitions,
-not with the package.
+Checked, at the 90% level:
 
-Checked at 90%: the likelihood-ratio and Wald bounds, over 500 replicates
-of the first and 300 of the second; the parametric bootstrap (199) of the
-Littlewood-Verrall chance over the first 150.
+- the forecast's ranges by default (with the fit's uncertainty, the
+  default since 25 December 2026), of the fleet's failures in each
+  period and to the end of each: 8 rates. A count is discrete, so an
+  equal-tailed range holds at least its level: the check is one sided.
+  A forecast whose range falls back to known parameters counts as a
+  miss. Beside each, the range of the model taken as known
+  (``uncertainty=None``) is printed, not asserted;
+- the median time to the next failure of a system at 100, and the mean
+  time to it, by the Wald and the likelihood-ratio bounds (two-sided
+  90%): 4 coverages. The truths are :math:`20 ((100/20)^{1.3} + \\log
+  2)^{1/1.3} - 100` and scipy's quadrature of the survival function of
+  the time to it.
 
-The seeds, replicates, sizes and tolerances (the suite's) were fixed before
-any run of this file.
+A replicate whose fit or bound fails counts as a miss. The seeds, the
+design, the replicates and the tolerances (the suite's: 3 Monte Carlo
+standard errors plus a slack of 0.01) were fixed before any run.
+
+The first full run (25 December 2026; 4.5 minutes on four workers): the
+ranges with the fit held 0.908 to 0.928, those of the model taken as
+known 0.564 to 0.849 (the further ahead, the less); the bounds on the
+time to the next failure 0.895 to 0.900.
 """
 
+import os
 import warnings
 
 import numpy as np
+from scipy.integrate import quad
 
-from surpyval.recurrent import GeneralizedRenewal, LittlewoodVerrall
+import surpyval
+from surpyval.recurrent import CrowAMSAA
 from surpyval.tests.calibration._covers import covers
-from surpyval.tests.calibration._functions import (
-    check_lines,
-    replicates,
-    with_truth,
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    check_rate,
+    process_pool,
+    simulate_nhpp,
+    smoke_reps,
 )
-from surpyval.tests.calibration._montecarlo import smoke_reps
 
-#: The code this study checks (.github/calibration_plan.py).
+#: The code this study checks: a change to it re-runs the study in
+#: the release run (.github/calibration_plan.py).
 MODULES = (
-    "surpyval/_function_bounds.py",
     "surpyval/_likelihood_ratio/",
-    "surpyval/recurrent/renewal/",
-    "surpyval/recurrent/software/",
+    "surpyval/forecasting.py",
+    "surpyval/recurrent/parametric/",
 )
-_NEXT = ("next_failure_sf_cb", "next_failure_qf_cb", "current_rate_cb")
-#: The bounds this study covers (_covers.py).
-COVERS = (
-    *(
-        covers(
-            "test_littlewood_verrall",
-            "LittlewoodVerrall",
-            (*_NEXT, "mtbf_cb"),
-            method,
-        )
-        for method in ("lr", "wald")
-    ),
+
+#: The bounds whose coverage the study checks (the forecast's ranges are
+#: prediction intervals of a count, not bounds of the registry)
+COVERS = tuple(
     covers(
-        "test_littlewood_verrall_by_simulation",
-        "LittlewoodVerrall",
-        "next_failure_sf_cb",
-        "parametric_bootstrap",
-    ),
-    *(
-        covers(
-            "test_a_repaired_system", "GeneralizedRenewal", _NEXT[:2], method
-        )
-        for method in ("lr", "wald")
-    ),
+        "test_next_failure_and_forecast_coverage",
+        "CrowAMSAA",
+        ("next_failure_qf_cb", "next_failure_mean_cb"),
+        method,
+        "the median time to the next failure, and the mean, of one system "
+        "at the end of its test",
+    )
+    for method in ("wald", "lr")
 )
 
-REPS = smoke_reps(500)
-REPS_RENEWAL = smoke_reps(300)
-REPS_BOOT = smoke_reps(150, smoke=8)
-SEED = 160203
-GAPS, ALPHA = 40, 3.0
-LAST = 10.0 + 2.0 * (GAPS + 1)
-TRUTH = [
-    (1 + 20 / LAST) ** -ALPHA,
-    LAST * (2 ** (1 / ALPHA) - 1),
-    ALPHA / LAST,
-    LAST / (ALPHA - 1),
-]
-KEPT = 0.3
+ALPHA, BETA, T_END, SYSTEMS = 20.0, 1.3, 100.0, 3
+HORIZON = np.array([20.0, 40.0, 60.0, 80.0])
+LEVEL = 0.1
+REPS = smoke_reps(1000)
+SEED = 1306
+WORKERS = min(os.cpu_count() or 1, 4)
 
 
-def _gaps(r):
-    rng = np.random.default_rng([SEED, 1, r])
-    psi = 10.0 + 2.0 * np.arange(1, GAPS + 1)
-    return rng.exponential(size=GAPS) / rng.gamma(ALPHA, 1 / psi)
+def _cif(t):
+    return (np.asarray(t, dtype=float) / ALPHA) ** BETA
 
 
-def _software(r):
+def _inv_cif(n):
+    return ALPHA * np.asarray(n, dtype=float) ** (1.0 / BETA)
+
+
+#: The truths of the next failure from T
+MEDIAN = float(_inv_cif(_cif(T_END) + np.log(2.0)) - T_END)
+MEAN = quad(lambda x: np.exp(-(_cif(T_END + x) - _cif(T_END))), 0, np.inf)[0]
+
+
+def _one(r):
+    rng = np.random.default_rng([SEED, r])
+    x, i, c = simulate_nhpp(rng, _cif, _inv_cif, SYSTEMS, T_END)
+    ahead = _cif(T_END + HORIZON) - _cif(T_END)
+    period = rng.poisson(
+        np.diff(ahead, prepend=0.0), size=(SYSTEMS, HORIZON.size)
+    ).sum(axis=0)
+    future = np.concatenate([np.cumsum(period), period])
+    out = {
+        "future": future,
+        "fit": np.full((2 * HORIZON.size, 2), np.nan),
+        "known": np.full((2 * HORIZON.size, 2), np.nan),
+        "next": np.full((4, 2), np.nan),
+    }
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            model = LittlewoodVerrall.fit(_gaps(r), gaps=True)
+            model = CrowAMSAA.fit(x, i, c=c)
         except ValueError:
-            return None
-        rows = []
-        for method in ("lr", "wald"):
-            how = {"alpha_ci": 0.1, "method": method}
-            rows += [
-                model.next_failure_sf_cb(20.0, **how),
-                model.next_failure_qf_cb(0.5, **how),
-                model.current_rate_cb(**how),
-                (
-                    model.mtbf_cb(**how)
-                    if model.alpha > 1
-                    else np.full(2, np.nan)
-                ),
-            ]
-    return np.vstack(rows)
+            return out
+        for key, how in (("fit", {}), ("known", {"uncertainty": None})):
+            # (the default carries the fit's uncertainty)
+            f = surpyval.forecast(
+                model, horizon=HORIZON, alpha_ci=LEVEL, **how
+            )
+            if key == "fit" and f.uncertainty != "fit":
+                continue
+            out[key][:, 0] = np.concatenate([f.lower, f.period_lower])
+            out[key][:, 1] = np.concatenate([f.upper, f.period_upper])
+        for k, method in enumerate(("wald", "lr")):
+            try:
+                out["next"][k] = model.next_failure_qf_cb(
+                    0.5, age=[T_END], alpha_ci=LEVEL, method=method
+                )[0]
+                out["next"][2 + k] = model.next_failure_mean_cb(
+                    age=[T_END], alpha_ci=LEVEL, method=method
+                )[0]
+            except ValueError:
+                pass
+    return out
 
 
-def _simulated(r):
-    how = {"method": "parametric_bootstrap", "n_boot": 199, "random_state": r}
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        try:
-            model = LittlewoodVerrall.fit(_gaps(r), gaps=True)
-        except ValueError:
-            return None
-        return np.vstack([model.next_failure_sf_cb(20.0, alpha_ci=0.1, **how)])
-
-
-def _repaired(r):
-    rng = np.random.default_rng([SEED, 2, r])
-    x, i, c, first = [], [], [], 0.0
-    for item in range(6):
-        now = age = 0.0
-        while True:
-            gap = 10 * np.sqrt((age / 10) ** 2 + rng.exponential()) - age
-            if now + gap > 50:
-                break
-            now, age = now + gap, age + KEPT * gap
-            x, i, c = x + [now], i + [item], c + [0]
-        x, i, c = x + [50.0], i + [item], c + [1]
-        if item == 0:
-            first = age + 50.0 - now
-    ahead = np.exp((first / 10) ** 2 - ((first + 3) / 10) ** 2)
-    half = 10 * np.sqrt((first / 10) ** 2 + np.log(2)) - first
-    rows = []
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model = GeneralizedRenewal.fit(x, i, c=c)
-        for method in ("lr", "wald"):
-            how = {"alpha_ci": 0.1, "method": method}
-            rows += [
-                [ahead, *model.next_failure_sf_cb(3.0, **how)[0]],
-                [half, *model.next_failure_qf_cb(0.5, **how)[0]],
-            ]
-    return np.array(rows)
-
-
-def _found(out, what):
-    kept = [o for o in out if o is not None]
-    print(
-        f"{what}: no finite maximum in {len(out) - len(kept)} of "
-        f"{len(out)} samples, left out"
-    )
-    return np.array(kept)
-
-
-def test_littlewood_verrall():
-    out = _found(replicates(_software, list(range(REPS))), "LV")
-    names = ("sf at 20", "median", "rate now", "mean")
-    for k, method in enumerate(("LR", "Wald")):
-        labels = [f"LittlewoodVerrall {method} {n}" for n in names]
-        rows = with_truth(out[:, 4 * k : 4 * k + 4], TRUTH)
-        check_lines(rows[:, :3], labels[:3], 0.9)
-        some = ~np.isnan(rows[:, 3]).any(axis=1)
-        print(f"{labels[3]}: of the {some.sum()} fits that have a mean")
-        check_lines(rows[some][:, 3:], labels[3:], 0.9)
-
-
-def test_littlewood_verrall_by_simulation():
-    out = _found(replicates(_simulated, list(range(REPS_BOOT))), "LV")
-    label = "LittlewoodVerrall parametric bootstrap sf at 20"
-    check_lines(with_truth(out, TRUTH[:1]), [label], 0.9)
-
-
-def test_a_repaired_system():
-    out = replicates(_repaired, list(range(REPS_RENEWAL)))
-    labels = [
-        f"GeneralizedRenewal {method} {n}"
-        for method in ("LR", "Wald")
-        for n in ("sf at 3 ahead", "median ahead")
+def test_next_failure_and_forecast_coverage():
+    with process_pool(max_workers=WORKERS) as pool:
+        out = list(pool.map(_one, range(REPS)))
+    future = np.array([o["future"] for o in out], dtype=float)
+    fit = np.array([o["fit"] for o in out])
+    known = np.array([o["known"] for o in out])
+    nxt = np.array([o["next"] for o in out])
+    names = [f"to {h:g}" for h in HORIZON] + [
+        f"in ({a:g}, {b:g}]" for a, b in zip(np.r_[0.0, HORIZON], HORIZON)
     ]
-    check_lines(out, labels, 0.9)
+    for j, name in enumerate(names):
+        hits = np.sum(
+            (fit[:, j, 0] <= future[:, j]) & (future[:, j] <= fit[:, j, 1])
+        )
+        rate = check_rate(
+            hits,
+            REPS,
+            1 - LEVEL,
+            f"forecast uncertainty='fit', fleet failures {name} after T",
+            side="lower",
+        )
+        plain = np.mean(
+            (known[:, j, 0] <= future[:, j]) & (future[:, j] <= known[:, j, 1])
+        )
+        print(
+            f"  (the model taken as known: {plain:.4f}; with the fit "
+            f"{rate:.4f}; target 0.90, not asserted)"
+        )
+    for k, (what, truth) in enumerate(
+        (
+            ("next_failure_qf_cb(0.5) wald", MEDIAN),
+            ("next_failure_qf_cb(0.5) lr", MEDIAN),
+            ("next_failure_mean_cb wald", MEAN),
+            ("next_failure_mean_cb lr", MEAN),
+        )
+    ):
+        check_coverage(nxt[:, k, 0], nxt[:, k, 1], truth, 1 - LEVEL, what)

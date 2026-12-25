@@ -95,6 +95,9 @@ NOT_REACHED = {
         "climbed by self-consistency: test_maximum.SEARCHES has none",
     ),
     "InducedFailureDistribution": "computed from a DegradationModel",
+    "CaseCohortModel": (
+        "a pseudo-likelihood's estimating equation: no likelihood to call"
+    ),
     "LandmarkCox": "Cox fits of landmark data (a CoxPH case is here)",
     "JelinskiMorandaModel": (
         "a whole number of faults, found exactly: no search vector"
@@ -132,6 +135,7 @@ SCORES = frozenset(
         "CauseSpecificAndersenGill",
         "CompetingRisksProportionalHazards",
         "MultiStateProportionalHazards",
+        "NestedCaseControlModel",
         "RecurrentCoxModel",
         "SemiParametricRegressionModel",
     }
