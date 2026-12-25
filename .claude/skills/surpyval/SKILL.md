@@ -222,8 +222,10 @@ right fitter. Their `params` is the repair parameter (`q` or
 With covariates fixed for each item: `ProportionalIntensityRenewal.fit(x, Z, i,
 c, kijima="i")`, `ProportionalIntensityARA.fit(x, Z, i, c, m=1)`,
 `ProportionalIntensityARI.fit(x, Z, i, c, m=1, baseline=CrowAMSAA)` and
-`ProportionalIntensityG1Renewal.fit(x, Z, i, c)`; their simulations take one
-item's `Z` (`model.mcf(x, [z])`).
+`ProportionalIntensityG1Renewal.fit(x, Z, i, c)`; `model.mcf(x, [z])`,
+`model.count(duration, [z])` and the simulations take one item's `Z`. A group
+of items with no failure, or no item watched after a failure, is refused
+(`NoFiniteMaximumError`, a `ValueError`).
 
 (Sub-namespaces like `surpyval.recurrent`, `surpyval.degradation`,
 `surpyval.multivariate`, `surpyval.ml` are **not** auto-imported by

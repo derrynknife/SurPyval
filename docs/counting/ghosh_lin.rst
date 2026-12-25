@@ -11,6 +11,10 @@ of both kinds of event. The theory is on :doc:`/Recurrent Event Regression
 Analysis`, and a worked example on :doc:`/Recurrent Event Regression
 Modelling with SurPyval`.
 
+A group of units without an event has no finite coefficient, and the fit
+refuses such data, naming the covariate. :doc:`mcf_diff <mcf_diff>` compares
+such groups.
+
 The fitter
 ----------
 

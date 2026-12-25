@@ -23,7 +23,13 @@ its observation add up to :math:`A`, has the marginal likelihood
     \frac{\prod_{m=0}^{N-1}(1 + m\theta)}{(1 + \theta A)^{N + 1/\theta}},
 
 so what the data say of the frailty is in each item's number of events and
-its exposure, whatever the types. The worked example is "Machines that are
+its exposure, whatever the types.
+
+A group of items without an event of some type has no finite coefficient for
+it, and a type whose events all come at the end of what was watched has no
+best shape. Such data are refused, naming the covariate and the event type.
+Of a fit that passes its checks ``maximum`` says ``"not proven"``: the
+likelihood is not known to have one peak alone. The worked example is "Machines that are
 good or bad as a whole" in
 :doc:`../Recurrent Event Regression Modelling with SurPyval`.
 
