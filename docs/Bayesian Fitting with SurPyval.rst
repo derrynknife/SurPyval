@@ -1828,9 +1828,12 @@ what to use.
    * - ``CoxFrailty``, ``CoxMixedEffects``
      - Refuse, naming ``WeibullFrailty.fit_bayes``.
    * - ``AndersenGill``, ``PrenticeWilliamsPeterson``,
-       ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``
+       ``WeiLinWeissfeld``, ``RecurrentCoxFrailty``, ``GhoshLin``,
+       ``CauseSpecificAndersenGill``
      - Refuse, naming ``ProportionalIntensityNHPP.fit_bayes`` and
        ``CauseSpecificNHPP.fit_bayes``.
+   * - ``CauseSpecificFrailty``
+     - Refuses, naming ``CauseSpecificNHPP.fit_bayes``, without the frailty.
    * - ``CompetingRisksProportionalHazards``, ``FineGray``
      - Refuse, naming ``ParametricCompetingRisksRegression.fit_bayes``.
    * - ``MultiStateProportionalHazards``
@@ -1841,10 +1844,23 @@ what to use.
      - Refuse (margins fitted first and held, a two-stage
        pseudo-likelihood), naming ``fit`` and each margin's own
        ``fit_bayes``.
+   * - ``CopulaRegression``
+     - Refuses (no Bayesian target is written for its joint likelihood),
+       naming ``fit`` and its bounds, and each margin's own ``fit_bayes``.
    * - The joint models (``WeibullJointPH``, ``WeibullJointAFT``,
        ``JointFrailty``)
      - Refuse (random effects integrated for every unit), naming
        ``fit``.
+   * - ``CompetingRisksFrailty``
+     - Refuses, naming ``WeibullFrailty.fit_bayes`` on the failures of any
+       cause and ``ParametricCompetingRisksRegression.fit_bayes`` without
+       the frailty.
+   * - ``DiscreteTimeCompetingRisks``
+     - Refuses, naming ``ParametricCompetingRisksRegression.fit_bayes`` on
+       the counts as times.
+   * - ``DiscreteTimeMultiState``
+     - Refuses, naming ``ParametricMultiStateRegression.fit_bayes`` on the
+       counts as times.
    * - ``DiscreteTimeRegression``
      - Refuses, naming ``WeibullPH.fit_bayes`` on the periods as
        interval-censored times.

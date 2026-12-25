@@ -19,6 +19,7 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
+from .._count_life import before, is_discrete, log1mexp, log_step
 from .._covariate_link import CovariateLink
 from .._fit_skeleton import (
     HazardIdentitiesMixin,
@@ -124,6 +125,13 @@ class ProportionalHazardsFitter(
     *params)`` with its own bounds and parameter names. ``fit`` returns a
     :class:`~surpyval.univariate.regression.parametric_regression_model.ParametricRegressionModel`.
 
+    On a discrete baseline (``PH(DiscreteWeibull)``) the model is
+    :math:`S(k \\mid Z) = S_0(k)^{\\phi(Z)}`, fitted by the probability
+    :math:`S(k - 1 \\mid Z) - S(k \\mid Z)` of each failure: it is the
+    cumulative hazard :math:`-\\log S` that is multiplied by
+    :math:`\\phi(Z)`, and the probability of failing at :math:`k` given
+    survival to it is :math:`1 - (1 - h_0(k))^{\\phi(Z)}`.
+
     Parameters
     ----------
     name : str
@@ -181,6 +189,7 @@ class ProportionalHazardsFitter(
     _penalised_kind = PROPORTIONAL_HAZARD
     name_suffix = "PH"
     _baseline_functions = ("Hf", "hf", "sf", "ff", "df")
+    _takes_discrete_baseline = True
 
     def __init__(
         self,
@@ -237,10 +246,47 @@ class ProportionalHazardsFitter(
         ``params`` as for :meth:`Hf`, and on the log scale where
         :math:`h_0(x)` is very small as :meth:`Hf` is, with
         :math:`\\log h_0 = \\log f_0 - \\log S_0`.
+
+        On a discrete baseline, the probability of failing at the count
+        ``x`` given survival to it, :math:`1 - (1 - h_0(x))^{\\phi(Z)}`.
         """
+        if is_discrete(self.dist):
+            with np.errstate(over="ignore"):
+                return -np.expm1(-np.exp(self._log_step(x, Z, params)))
         dist_params = np.array(params[0 : self.k_dist])
         h0 = self.hf_dist(x, *dist_params)
         return self._scaled(h0, self._log_h0(dist_params), x, Z, params)
+
+    # -- on a discrete baseline (#2236) ------------------------------------
+
+    def _log_step(self, x: Numeric, Z: Numeric, params: tuple) -> Boxable:
+        """``log(H(k | Z) - H(k - 1 | Z))`` on a discrete baseline:
+        ``log phi`` plus the baseline's."""
+        dist_params = tuple(params[: self.k_dist])
+        phi_params = np.array(params[self.k_dist :])
+        step = log_step(self.dist, x, dist_params, self.Hf_dist)
+        return self._log_phi(Z, phi_params) + step
+
+    def df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """
+        Density :math:`h(x \\mid Z) e^{-H(x \\mid Z)}` at ``x`` for
+        covariates ``Z``; on a discrete baseline the probability of
+        failing at the count ``x``, :math:`S(x - 1 \\mid Z) - S(x \\mid
+        Z)`. ``params`` as for :meth:`Hf`.
+        """
+        if is_discrete(self.dist):
+            return np.exp(self.log_df(x, Z, *params))
+        return super().df(x, Z, *params)
+
+    def phi_at(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
+        """The covariate multiplier at the rows ``Z``."""
+        return self.phi(Z, *phi_params)
+
+    @staticmethod
+    def baseline_target(h: npt.NDArray, phi: npt.NDArray) -> npt.NDArray:
+        """The baseline cumulative hazard at the time where the model's,
+        with the multiplier ``phi``, is ``h``."""
+        return h / phi
 
     # -- on the log scale where the baseline is very small (#728) ---------
     #
@@ -322,7 +368,13 @@ class ProportionalHazardsFitter(
 
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """The log density, ``log h - H``, with ``log h`` taken as
-        ``log phi + log h0`` where ``h0`` is very small (see above)."""
+        ``log phi + log h0`` where ``h0`` is very small (see above). On a
+        discrete baseline the log of the probability of failing at the
+        count ``x``, ``-H(x - 1) + log(1 - exp(-(H(x) - H(x - 1))))``."""
+        if is_discrete(self.dist):
+            at, started = before(self.dist, x)
+            H_before = np.where(started, self.Hf(at, Z, *params), 0.0)
+            return log1mexp(self._log_step(x, Z, params)) - H_before
         dist_params = np.array(params[0 : self.k_dist])
         phi_params = np.array(params[self.k_dist :])
         h0 = self.hf_dist(x, *dist_params)
@@ -412,7 +464,7 @@ class ProportionalHazardsFitter(
             phi_init=_zero_init,
         )
 
-    @penalty_argument("_fit_penalised")
+    @penalty_argument("_fit_penalised", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data

@@ -28,6 +28,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cif_cb": ("bootstrap",),
         "total_cif_cb": ("bootstrap",),
     },
+    "CauseSpecificFrailty": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "total_cif_cb": ("bootstrap", "bca"),
+        "total_iif_cb": ("lr", "bootstrap", "bca"),
+        "correlation_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "CompetingRisks": {
         "cb": ("bootstrap",),
         "rmtl": ("bootstrap",),
@@ -39,6 +47,23 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap", "bca"),
         "spearman_rho_cb": ("bootstrap", "bca"),
+    },
+    "CopulaRegressionModel": {
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
+    },
+    "CompetingRisksFrailty": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "DiscreteTimeCompetingRisksModel": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "DiscreteTimeMultiState": {
+        "cb": ("bca",),
+        "length_of_stay_cb": ("bca",),
+        "param_cb": ("bca",),
+        "probability_of_reaching_cb": ("bca",),
     },
     "DiscreteTimeRegressionModel": {
         "cb": ("bca",),
@@ -71,6 +96,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "ExcessHazard": {
         "cb": ("bca",),
         "param_cb": ("bca",),
+    },
+    "GhoshLinModel": {
+        "mcf_cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "RecurrentCoxFrailtyModel": {
+        "cif_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
     },
     "RecurrentCoxModel": {
         "cif_cb": ("bootstrap",),
@@ -179,6 +212,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     # The case bootstrap over the systems (#1634), and the parametric
     # bootstrap (#1730).
     "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
+    "RenewalRegressionModel": {
+        "param_cb": ("bootstrap", "bca", "parametric_bootstrap")
+    },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), each type's and the totals', and the parametric bootstrap
     # (#1730).

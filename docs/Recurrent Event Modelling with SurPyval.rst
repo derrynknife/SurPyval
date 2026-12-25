@@ -184,8 +184,8 @@ was scrapped at its fourth failure, at 650 hours:
     pump_model = CrowAMSAA.fit(pumps)
     print(pump_model)
 
-Apart from the joint frailty model, none of the recurrent models models a
-terminal event, so a unit that ended for good (``a = 1``) is fitted as an
+Apart from ``JointFrailty``, ``TerminalMCF`` and ``GhoshLin``, none of the
+recurrent models models a terminal event, so a unit that ended for good (``a = 1``) is fitted as an
 event followed by the end of its observation: what the arrays give for a unit with no ``c = 1`` row. The
 model's ``notes`` say so, and say where ``a`` was read rather than given
 (an event on a unit's last row with no ``a`` is read as ``a = 1``). A unit
@@ -198,13 +198,15 @@ table and adds the same notes. Data without ``i``, in more than one state
 to use.
 
 The joint frailty model (``JointFrailty``, see :doc:`counting/joint_frailty`)
-does model the terminal event, so ``JointFrailty.fit(data)`` reads the event
+does model the terminal event, as do ``TerminalMCF`` (see
+:doc:`counting/terminal_mcf`) and ``GhoshLin`` (:doc:`counting/ghosh_lin`),
+so their ``fit(data)`` read the event
 with ``a = 1`` as the unit's terminal event and a ``c = 1`` row as the end of
 its record without one; where ``a`` was read rather than given, its notes say
 that the last event was taken as the terminal event, and to give ``a = 0`` on
 a last event that was an ordinary one. The panel-count models
-(``PanelCountMCF``, ``PanelCountRegression``) take counts found at
-inspections, which have no rows in a ``SurpyvalData``: they take arrays (or
+(``PanelCountMCF``, ``PanelCountRegression`` and their ``CauseSpecific``
+forms) take counts found at inspections, which have no rows in a ``SurpyvalData``: they take arrays (or
 ``fit_from_df``) and refuse a ``SurpyvalData`` in words.
 
 .. jupyter-execute::
@@ -457,6 +459,68 @@ non-parametric risk-set construction; SurPyval raises an error for these
 rather than return a wrong MCF. For such data use a parametric intensity
 model.
 
+Histories that end in a terminal event
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A machine is repaired until it is scrapped; a patient is readmitted until
+death. ``NonParametricCounting`` reads the end of every record as the end of
+watching, so it estimates how many events a unit *would* have if it could
+not be scrapped. To know how many events units *do* have, scrapped ones
+included, with no more after scrapping, use ``TerminalMCF``. It takes one
+more column, ``terminal``: 1 on the closing row (``c = 1``) of a unit the
+terminal event ended, 0 where watching simply stopped.
+
+Two hundred simulated machines, watched for up to 15 years, in which those
+that fail often are also scrapped sooner:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import JointFrailty, NonParametricCounting, TerminalMCF
+
+    truth = JointFrailty.from_params(
+        recurrent=(10.0, 1.2), terminal=(20.0, 1.5), theta=0.5, alpha=1.0
+    )
+    machines = truth.random(200, end=15.0, random_state=1)
+    actual = TerminalMCF.fit(**machines)
+    unscrapped = NonParametricCounting.fit(
+        machines["x"], i=machines["i"], c=machines["c"]
+    )
+    print("repairs per machine by 15        :", actual.mcf(15).round(2))
+    print("95% bounds                       :", actual.mcf_cb(15).round(2))
+    print("the model they were drawn from   :", truth.mcf(15).round(2))
+    print("treating scrapping as censoring  :", unscrapped.mcf(15).round(2))
+    print("machines not yet scrapped at 15  :", actual.terminal_survival.sf(15).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _b = actual.mcf_cb(15)
+    assert _b.lower < truth.mcf(15) < _b.upper < unscrapped.mcf(15)
+
+Which to use:
+
+- **``TerminalMCF``** for what happens to units as they are: the repairs a
+  fleet will need, the admissions a group of patients will have. A low
+  curve can mean few events or early terminal events, so read it with
+  ``terminal_survival``, the Kaplan-Meier estimate of the terminal event.
+- **``NonParametricCounting``** where records end for reasons unrelated to
+  the unit (the end of the study, units sold), or where the question is the
+  rate of events of a unit kept in service and scrapping is independent of
+  it.
+- **``JointFrailty``** (:doc:`counting/joint_frailty`) to say *how* the
+  terminal event depends on the recurrences, to include covariates or to
+  look past the data, given a Weibull form for both. It takes the same
+  arrays.
+
+- **``GhoshLin``** (:doc:`counting/ghosh_lin`) for the effect of covariates
+  on the curve ``TerminalMCF`` estimates, with no form given to it: a worked
+  example is on :doc:`Recurrent Event Regression Modelling with SurPyval`.
+
+``mcf_cb``, ``set_support``, ``plot``, delayed entry ``tl`` and saving work as
+for ``NonParametricCounting``. ``mcf_diff`` compares two groups' curves, as
+in the next section.
+
 Comparing two groups' MCFs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -551,6 +615,38 @@ the difference is known exactly: the bounds and the p-value are NaN, and
 events at the same rate. The bounds of one group's own MCF, ``mcf_cb``, are
 NaN for the same reason at a time by which every item had had the same
 number of events, as they are for a single item.
+
+Where a terminal event ends some histories, pass two ``TerminalMCF`` fits.
+The null hypothesis is then that units of the two groups have the same mean
+number of events by every time of the common follow-up, those that the
+terminal event has ended included:
+
+.. jupyter-execute::
+
+    harsh = JointFrailty.from_params(
+        recurrent=(10.0, 1.2), terminal=(12.0, 1.5), theta=0.5, alpha=1.0
+    ).random(200, end=15.0, random_state=2)
+    result = mcf_diff(actual, TerminalMCF.fit(**harsh))
+    print(result)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert result.p_value < 0.05
+
+Both groups were simulated with the same rate of repairs in service; in the
+second machines are scrapped sooner, and so are repaired fewer times. The
+groups can differ in the mean because their rates differ, because their
+terminal events do, or both, and the test does not say which: compare the
+groups' ``terminal_survival`` too. It also cannot see a difference in the
+rates that a difference in the terminal events hides in the mean. The
+weight is the same :math:`w` with :math:`r(t) = Y(t) / \hat S(t-)`, the
+units at risk over the chance of being without the terminal event, which is
+the number of units still followed whether or not it has happened to them;
+the variance adds each unit's influence through :math:`\hat S`, and there is
+no Poisson variance. For more than two groups, or groups and other
+covariates, use ``GhoshLin``.
 
 Trend tests before fitting
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1087,8 +1183,103 @@ from the same bootstrap (``standard_errors``, ``param_cb``, ``mcf_cb``).
 
     assert abs(clinic_model.params[0] - np.log(0.5)) < 0.35
 
-Least squares
-~~~~~~~~~~~~~
+**Counts split by failure mode.** Where each count says how many events
+were of each cause, ``CauseSpecificPanelCountMCF`` estimates every cause's
+mean cumulative function, and ``CauseSpecificPanelCountRegression`` fits
+the proportional means model to every cause, with its own baseline and
+coefficients. The data have one row per inspection *and cause*, with the
+cause in ``e``. Here 60 simulated pumps are inspected at their own times
+for seal and motor failures; one factor a pump makes its failures of both
+kinds more or less frequent, and harsh service (every other pump) triples
+the seal failures and does nothing to the motors:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import (
+        CauseSpecificPanelCountMCF, CauseSpecificPanelCountRegression
+    )
+
+    mode_rng = np.random.default_rng(5)
+    mode_rows = []
+    for pump in range(60):
+        harsh = pump % 2
+        factor = mode_rng.gamma(2.0, 0.5)
+        visits = np.sort(mode_rng.choice(np.arange(1, 25), 4, replace=False))
+        gaps = np.diff(np.r_[0, visits])
+        seal = mode_rng.poisson(factor * 0.05 * 3**harsh * gaps)
+        motor = mode_rng.poisson(factor * 0.06 * gaps)
+        for month, s, m in zip(visits, seal, motor):
+            mode_rows.append((pump, month, harsh, s, m))
+    checks = pd.DataFrame(
+        mode_rows, columns=["pump", "month", "harsh", "seal", "motor"]
+    )
+    # One row per inspection and cause
+    checks = checks.melt(
+        ["pump", "month", "harsh"], var_name="mode", value_name="found"
+    )
+    modes_mcf = CauseSpecificPanelCountMCF.fit_from_df(
+        checks, "month", "found", i_col="pump", e_col="mode"
+    )
+    print(modes_mcf)
+    print("seal, motor and total by month 20:",
+          modes_mcf.mcf(20, "seal").round(2),
+          modes_mcf.mcf(20, "motor").round(2),
+          modes_mcf.total_mcf(20).round(2))
+    print("95% bounds on the total:",
+          modes_mcf.total_mcf_cb(20, n_boot=300, random_state=1).round(2))
+
+    modes_reg = CauseSpecificPanelCountRegression.fit_from_df(
+        checks, "month", "harsh", "found", i_col="pump", e_col="mode"
+    )
+    table = modes_reg.coefficients(n_boot=300, random_state=1)
+    table.filter(like="exp(coef)").round(2)
+
+What to know about these two models:
+
+- **An inspection with no row for a cause is refused.** The count is most
+  likely 0, but it could be a row that was forgotten, which would lower
+  that cause's mean without a word. Give every inspection a row for every
+  cause (``n = 0`` where none was found), or, for an inspection that found
+  nothing at all, one row with ``n = 0`` and no cause. If the log lists
+  only what was found and every cause was looked for each time, say so
+  with ``unlisted="zero"``. A cause that was *not* looked for at an
+  inspection has an unknown count, not 0: fit ``PanelCountMCF`` to that
+  cause's own inspections.
+- **Events of unknown cause are refused.** Give them a label of their own,
+  such as ``"unknown"``: the total then counts them, and each named
+  cause's mean is of the events known to be its own.
+- **Each cause's estimate is the single-cause fit of its own counts**
+  (``models[cause]``), whether or not the causes are independent.
+- **The causes of one unit are correlated**, so the bounds on the total
+  (``total_mcf_cb``, ``total_cif_cb``) resample whole units with all their
+  causes, and a comparison of two causes should too: ``bootstrap`` returns
+  every cause's refit to each resample.
+- **The total is the sum of the causes' estimates.** Where all units are
+  inspected at the same times it is ``PanelCountMCF`` of the counts added
+  over the causes; otherwise the two can differ a little, as each fit makes
+  its own estimate non-decreasing.
+
+The ratio of the harsh effect on seals to that on motors, from the joint
+refits:
+
+.. jupyter-execute::
+
+    betas, _ = modes_reg.bootstrap(300, random_state=1)
+    motor, seal = 0, 1  # the order of modes_reg.event_types
+    ratio = np.exp(betas[:, seal, 0] - betas[:, motor, 0])
+    print(np.nanquantile(ratio, [0.025, 0.975]).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert modes_reg.event_types == ["motor", "seal"]
+    assert abs(modes_reg.models["seal"].params[0] - np.log(3)) < 0.6
+    assert abs(modes_reg.models["motor"].params[0]) < 0.6
+    assert np.nanquantile(ratio, 0.025) > 1
+
+Least squares, and models from parameters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The NHPP models (``CrowAMSAA``, ``Duane``, ``CoxLewis``) are fitted by maximum
 likelihood by default, with the search started from a least-squares fit
@@ -2472,6 +2663,9 @@ an event row whose mark is missing counts towards no cause:
 
     assert np.allclose(model.mcf(4.5, "A") + model.mcf(4.5, "B"),
                        NonParametricCounting.fit(x, i, c).mcf(4.5))
+
+(When the event times are not known, only counts at inspections, use
+``CauseSpecificPanelCountMCF``: see `Counts at inspections (panel counts)`_.)
 
 (When the items also differ in covariates -- an environment, a duty, an
 overhaul state -- and a covariate may drive one failure mode and not

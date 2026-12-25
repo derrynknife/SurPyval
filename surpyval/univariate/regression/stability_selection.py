@@ -464,6 +464,14 @@ def stability_selection(
             "penalties itself; do not give `penalizer` (or "
             "`penalty_factor`)."
         )
+    if kwargs.get("penalty_groups") is not None:
+        raise ValueError(
+            "stability_selection does not take penalty_groups: its bound "
+            "(q, cutoff, pfer) counts the columns selected one by one, and "
+            "a group's columns enter together. Leave penalty_groups out to "
+            "select columns, or follow the groups with "
+            "penalty_path(fit, ..., penalty_groups=...)."
+        )
     check_option("sampling", sampling, SAMPLINGS)
     if assumption is None:
         assumption = "unimodal" if sampling == "pairs" else "none"

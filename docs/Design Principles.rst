@@ -251,7 +251,9 @@ Estimation
     search);
     the frailty, distributional, cure, zero-inflated, excess hazard, joint
     and time-varying accelerated failure time ones refuse covariates that
-    separate the units, by the same check. The growth and
+    separate the units, by the same check, and so do the competing-risks
+    regressions fitted over every cause together, a cause at a time
+    (``univariate/competing_risks/test_causes_no_maximum.py``). The growth and
     repairable-system models refuse data on which the fitting method asked
     for is proven to have no best fit, before the search, each method by a
     test of its own (``recurrent/test_no_best_fit.py``: every small event

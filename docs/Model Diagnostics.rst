@@ -2156,5 +2156,6 @@ frailty variance and the Cox-Snell plot), and the report says why.
 Influence and outliers are not screened: a frailty model's residuals
 depend on each group's shrunken frailty estimate, and the rows of a group
 are not independent. ``diagnose()`` refuses, saying what to do: a model
-restored with ``from_dict``, one with an aliased coefficient, and one
-whose fit is not a verified maximum.
+restored with ``from_dict``, one with an aliased coefficient, one whose
+fit is not a verified maximum, and one fitted to rows with delayed entry
+or left- or interval censoring (``zero_variance_test`` takes those).

@@ -71,8 +71,8 @@ from surpyval.recurrent.inference import (
 )
 from surpyval.recurrent.joint_frailty import (
     _is_maximum,
-    _minimise,
     log_frailty_integral,
+    minimise,
 )
 from surpyval.recurrent.regression._separation import (
     no_maximum,
@@ -127,7 +127,7 @@ FAMILIES = ("gamma", "lognormal", "inverse_gaussian", "positive_stable")
 BOUNDS = ("two-sided", "lower", "upper")
 #: Below this the frailty variance is taken as 0 (the model without
 #: frailty): the two differ by less than ``theta`` times the score there.
-_THETA_ZERO = 1e-12
+THETA_ZERO = 1e-12
 
 
 # ---------------------------------------------------------------------------
@@ -189,7 +189,7 @@ def mixed_poisson_log_moment(
         np.asarray(D, dtype=float), np.asarray(A, dtype=float)
     )
     theta = float(theta)
-    if not theta >= _THETA_ZERO:
+    if not theta >= THETA_ZERO:
         # (a nan theta gives nan)
         return -1.0 * Av + 0.0 * Dv + 0.0 * theta
     if family in LAPLACE_FAMILIES:
@@ -238,7 +238,7 @@ def frailty_moments(
     """
     n = np.asarray(n, dtype=float)
     A = np.asarray(A, dtype=float)
-    if theta < _THETA_ZERO:
+    if theta < THETA_ZERO:
         return np.ones(n.shape), np.zeros(n.shape)
     if family == "gamma":
         shape, rate = n + 1.0 / theta, A + 1.0 / theta
@@ -249,7 +249,7 @@ def frailty_moments(
     return m1, np.maximum(m2 - m1**2, 0.0)
 
 
-def _frailty_quantiles(
+def frailty_quantiles(
     n: npt.NDArray,
     A: npt.NDArray,
     theta: float,
@@ -261,7 +261,7 @@ def _frailty_quantiles(
     n = np.asarray(n, dtype=float).reshape(-1)
     A = np.asarray(A, dtype=float).reshape(-1)
     out = np.ones((n.size, len(probs)))
-    if theta < _THETA_ZERO:
+    if theta < THETA_ZERO:
         return out
     if family == "gamma":
         from scipy.stats import gamma
@@ -527,7 +527,7 @@ class _Likelihood:
         const, A = self.parts(params)
         d = self.layout
         tv = float(getval(theta))
-        if not tv >= _THETA_ZERO:
+        if not tv >= THETA_ZERO:
             ll = const - anp.sum(A) + 0.0 * theta
         elif self.family in LAPLACE_FAMILIES:
             ll = const + anp.sum(
@@ -738,7 +738,7 @@ def fit_shared_frailty(
     # The model without frailty, from the baseline's own fit
     null = _Search(lik_s, bounds, units, no_frailty=True)
     start = np.r_[_baseline_start(data, dist), 0.0, np.zeros(q)]
-    res0 = _minimise(null, null.search(start))
+    res0 = minimise(null, null.search(start))
     null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
     ll_null = -float(res0.fun)
     if not np.isfinite(ll_null) or res0.fun >= 1e300:
@@ -790,7 +790,7 @@ def fit_shared_frailty(
             u0 = search.search(s)
         if not np.all(np.isfinite(u0)):
             continue
-        res = _minimise(search, u0)
+        res = minimise(search, u0)
         if best is None or (np.isfinite(res.fun) and res.fun < best.fun):
             best = res
     std = null_nat.copy()
@@ -2047,7 +2047,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         n = np.asarray(self.cluster_events, dtype=float)
         A = np.asarray(self.cluster_exposure, dtype=float)
         mean, _ = frailty_moments(n, A, self.theta, self.family)
-        ends = _frailty_quantiles(
+        ends = frailty_quantiles(
             n, A, self.theta, self.family, (alpha_ci / 2, 1 - alpha_ci / 2)
         )
         level = f"{100 * (1 - alpha_ci):g}%"

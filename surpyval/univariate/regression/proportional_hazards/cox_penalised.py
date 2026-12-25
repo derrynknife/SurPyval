@@ -96,6 +96,7 @@ def fit_cox_penalised(
     tr: npt.ArrayLike | None = None,
     t: npt.ArrayLike | None = None,
     units: tuple[npt.NDArray, npt.NDArray] | None = None,
+    penalty_groups: Any = None,
 ) -> SemiParametricRegressionModel:
     """:meth:`CoxPH_.fit_penalised`. ``units``, ``(Z, n)`` with one row
     per unit (subject), gives the penalty's ``N`` and the covariates'
@@ -121,6 +122,7 @@ def fit_cox_penalised(
             tol,
             strata,
             units,
+            penalty_groups,
         )
     func_generator = fitter._resolve_func_generator(tie_method)
     if strata is not None:
@@ -140,6 +142,7 @@ def fit_cox_penalised(
             center,
             tol,
             units,
+            penalty_groups,
         )
     x, c, n, tl, Z = validate_coxph(x, c, n, Z, tl, tie_method)
     from .cox_ph import _require_an_event
@@ -157,6 +160,7 @@ def fit_cox_penalised(
         l1_ratio,
         standardise,
         tol,
+        penalty_groups,
     )
 
     likelihood_args = (x, Zc, c, n, tl)
@@ -210,6 +214,7 @@ def _solve(
     l1_ratio: Any,
     standardise: Any,
     tol: float,
+    penalty_groups: Any = None,
 ) -> tuple[Any, npt.NDArray, Penalty]:
     """Minimise the penalised objective of the partial likelihood
     ``generators(scale)`` (the negative log-likelihood and its ``jac``)
@@ -229,7 +234,15 @@ def _solve(
 
     p = Z.shape[1]
     fit = penalised_fit(
-        build, Z, n, np.arange(p), penalizer, l1_ratio, standardise, tol
+        build,
+        Z,
+        n,
+        np.arange(p),
+        penalizer,
+        l1_ratio,
+        standardise,
+        tol,
+        penalty_groups,
     )
     if not fit.result.verified:
         warn_unverified("The penalised Cox fit")
@@ -252,6 +265,7 @@ def _fit_weighted_penalised(
     tol: float,
     strata: npt.ArrayLike | None,
     units: tuple[npt.NDArray, npt.NDArray] | None,
+    penalty_groups: Any = None,
 ) -> SemiParametricRegressionModel:
     """The penalised Cox fit with weights ``w``: the weighted partial
     likelihood of :meth:`CoxPH_.fit` with ``w`` (R's tie rules with
@@ -324,6 +338,7 @@ def _fit_weighted_penalised(
         l1_ratio,
         standardise,
         tol,
+        penalty_groups,
     )
     # The value with the weights as given, as CoxPH.fit with w reports it
     full = WeightedCox(x, c, n, w_arr, tl, Zc, tie_method)
@@ -401,6 +416,7 @@ def _fit_stratified_penalised(
     center: bool,
     tol: float,
     units: tuple[npt.NDArray, npt.NDArray] | None = None,
+    penalty_groups: Any = None,
 ) -> SemiParametricRegressionModel:
     """The penalised stratified Cox fit: the partial likelihood summed
     over the strata, one set of coefficients, a baseline per stratum
@@ -443,7 +459,14 @@ def _fit_stratified_penalised(
 
     Z_units, n_units = (Z_all, n_all) if units is None else units
     res, beta, penalty = _solve(
-        generators, Z_units, n_units, penalizer, l1_ratio, standardise, tol
+        generators,
+        Z_units,
+        n_units,
+        penalizer,
+        l1_ratio,
+        standardise,
+        tol,
+        penalty_groups,
     )
 
     per_stratum = []

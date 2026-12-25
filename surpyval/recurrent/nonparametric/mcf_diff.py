@@ -13,6 +13,11 @@ and answers two questions:
   at a higher rate than the other (the pseudo-score tests of Cook, Lawless
   and Nadeau 1996)?
 
+Two :class:`~surpyval.recurrent.TerminalMCF` estimates, whose histories a
+terminal event can end, are compared the same way: the mean number of
+events per unit with none after the terminal event, and variances from the
+units' influence on Ghosh and Lin's (2000) estimate.
+
 References
 ----------
 Lawless, J. F. and Nadeau, C. (1995), "Some simple robust methods for the
@@ -20,13 +25,16 @@ analysis of recurrent events", Technometrics 37, 158-168.
 Cook, R. J., Lawless, J. F. and Nadeau, C. (1996), "Robust tests for
 treatment comparisons based on recurrent event responses", Biometrics 52,
 557-571.
+Ghosh, D. and Lin, D. Y. (2000), "Nonparametric analysis of recurrent
+events and death", Biometrics 56, 554-562.
 """
 
 from __future__ import annotations
 
+import functools
 import warnings
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -48,12 +56,16 @@ if TYPE_CHECKING:
     from surpyval.utils.event_history_data import EventHistoryData
 
     from .mcf import NonParametricCounting
+    from .terminal_mcf import TerminalMCF
 
 #: The ``test_variance`` values of :func:`mcf_diff`.
 TEST_VARIANCES = ("robust", "poisson")
 
 #: The weights of the pseudo-score tests, in the order they are reported.
 TEST_WEIGHTS = ("constant", "linear")
+
+#: The names of the two groups' models, for the refusals.
+_NAMES = ("model_a", "model_b")
 
 #: The fewest items per group whose robust variance goes without a warning.
 #: The variance has no small-sample correction: simulated with 1 or 4
@@ -140,7 +152,10 @@ class MCFDiffResult:
     n_items : list of int
         The items in group a and in group b.
     n_events : list of int
-        The events in group a and in group b.
+        The (recurrent) events in group a and in group b.
+    n_terminal : list of int or None
+        The terminal events in group a and in group b, for the comparison
+        of two ``TerminalMCF``; ``None`` without a terminal event.
     unit : str or None
         The time unit of the models, when they have one.
 
@@ -173,6 +188,7 @@ class MCFDiffResult:
     n_items: list = field(default_factory=list)
     n_events: list = field(default_factory=list)
     unit: str | None = None
+    n_terminal: list | None = None
 
     @property
     def se(self) -> npt.NDArray:
@@ -295,9 +311,14 @@ class MCFDiffResult:
             text += ". "
         warnings.warn(
             text
-            + "Use more items per group, or, where every item of a group has "
-            "events at the same rate, fit a Poisson process (HPP or "
-            "CrowAMSAA) to each group that has events and read its cif_cb.",
+            + "Use more items per group"
+            + (
+                "."
+                if self.n_terminal is not None
+                else ", or, where every item of a group has events at the "
+                "same rate, fit a Poisson process (HPP or CrowAMSAA) "
+                "to each group that has events and read its cif_cb."
+            ),
             stacklevel=caller_stacklevel(),
         )
 
@@ -413,6 +434,8 @@ class MCFDiffResult:
                 "wrote (with 'result': 'MCFDiffResult')"
             )
         values = decode_non_finite(dict(result_dict))
+        # (a dict written before n_terminal was a field has none)
+        values.setdefault("n_terminal", None)
         names = {f.name for f in fields(cls)}
         missing = sorted(names - set(values))
         if missing:
@@ -432,6 +455,10 @@ class MCFDiffResult:
             "Items            : {} in a, {} in b".format(*self.n_items),
             "Events           : {} in a, {} in b".format(*self.n_events),
         ]
+        if self.n_terminal is not None:
+            lines.append(
+                "Terminal events  : {} in a, {} in b".format(*self.n_terminal)
+            )
         if self.x.size:
             last = float(self.x[-1])
             lines.append(
@@ -444,9 +471,13 @@ class MCFDiffResult:
             )
         lines.append(
             "Test variance    : {}".format(
-                "robust (Lawless-Nadeau)"
-                if self.test_variance == "robust"
-                else "Poisson"
+                "Poisson"
+                if self.test_variance == "poisson"
+                else (
+                    "robust (Lawless-Nadeau)"
+                    if self.n_terminal is None
+                    else "robust (the units' influence)"
+                )
             )
         )
         for weight in TEST_WEIGHTS:
@@ -466,6 +497,7 @@ def _warn_of_the_tests(
     n_items: list,
     n_events: list,
     no_spread: list,
+    terminal: bool,
 ) -> None:
     """Warn where the robust tests have no answer (``missing`` names their
     weights) or their variance is not to be relied on."""
@@ -500,15 +532,18 @@ def _warn_of_the_tests(
     if not text:
         return
     advice = (
-        " Use test_variance='poisson' if every item of a group has events "
-        "at the same rate"
+        " Use more items per group"
+        if terminal
+        else " Use test_variance='poisson' if every item of a group has "
+        "events at the same rate"
     )
     if n_events[0] and n_events[1] and not missing:
         advice += (
             ", or, where all items were watched for the same time, compare "
             "their numbers of events by Welch's t test"
         )
-    advice += "; otherwise more items per group are needed"
+    if not terminal:
+        advice += "; otherwise more items per group are needed"
     warnings.warn(text + advice + ".", stacklevel=caller_stacklevel())
 
 
@@ -546,9 +581,9 @@ def _group_data(model: Any, name: str) -> EventHistoryData:
         model, "mcf_hat"
     ):
         raise TypeError(
-            "'{}' must be a fitted NonParametricCounting estimate (the "
-            "result of NonParametricCounting.fit on one group's data); "
-            "got {!r}.".format(name, type(model).__name__)
+            "'{}' must be a fitted NonParametricCounting or TerminalMCF "
+            "estimate (the result of its fit on one group's data); got "
+            "{!r}.".format(name, type(model).__name__)
         )
     data = event_data(model)
     if data is None or model.var is None:
@@ -628,9 +663,119 @@ class _Group:
         return float(np.sum(per_cluster**2))
 
 
+class _Side(NamedTuple):
+    """What the comparison reads of one group, on the grid of both groups'
+    times: the units' weight there (those under observation), the steps
+    of its MCF, the function giving the variance of a weighted sum of
+    them, and the last time its MCF is known at."""
+
+    size: npt.NDArray
+    step: npt.NDArray
+    robust_var: Any
+    last: float
+    n_items: int
+    n_events: int
+
+
+def _plain_side(
+    model: Any, data: EventHistoryData, grid: npt.NDArray, keep: npt.NDArray
+) -> _Side:
+    """A ``NonParametricCounting``'s side, at the times ``keep`` of
+    ``grid``."""
+    group = _Group(data, grid[keep])
+    return _Side(
+        group.r,
+        group.dL,
+        group.robust_var,
+        float(model.x.max()),
+        group.n_clusters,
+        group.n_events,
+    )
+
+
+def _terminal_side(
+    model: TerminalMCF, grid: npt.NDArray, keep: npt.NDArray
+) -> _Side:
+    """A ``TerminalMCF``'s side, at the times ``keep`` of ``grid``.
+
+    Its size at ``t`` is ``Y(t) / S(t-)``: the units at risk, and with
+    them those that had the terminal event, each counted with the chance
+    that it would still have been under observation (without delayed entry
+    it is ``n G(t-)``, ``G`` the Kaplan-Meier of the ends of observation).
+    Once the terminal event has taken every unit the mean stays where it
+    is, so the group goes on being compared, at its size then."""
+    from .terminal_mcf import _estimate, _influence_blocks, _ratio
+
+    h = model._histories
+    assert h is not None  # (_terminal_group refused it otherwise)
+    s = _estimate(h)
+    own = np.searchsorted(h.grid, grid)
+    m = h.grid.size
+    # At risk at a time of the grid: entry < t <= end.
+    r = np.searchsorted(np.sort(h.entry), grid, side="left") - (
+        np.searchsorted(np.sort(h.grid[h.hi]), grid, side="left")
+    )
+    after = s.before * (1.0 - _ratio(s.ended, s.r))
+    before = np.r_[s.before, after[-1]][own]
+    alive = before > 0
+    size = np.where(alive, r / np.where(alive, before, 1.0), 0.0)
+    size = size[np.maximum.accumulate(np.where(alive, np.arange(r.size), 0))]
+    at = np.minimum(own, m - 1)
+    mine = h.grid[at] == grid
+    step = np.where(mine, np.diff(s.mcf, prepend=0.0)[at], 0.0)
+    on_own = mine & keep
+
+    def robust_var(w: npt.NDArray) -> float:
+        weight = np.zeros(m)
+        weight[at[on_own]] = w[on_own[keep]]
+        return float(
+            sum(
+                np.sum((np.diff(psi, axis=1, prepend=0.0) @ weight) ** 2)
+                for psi in _influence_blocks(h, s)
+            )
+        )
+
+    return _Side(
+        size[keep],
+        step[keep],
+        robust_var,
+        np.inf if after[-1] == 0 else float(h.grid[-1]),
+        h.n_units,
+        int(h.event_at.size),
+    )
+
+
+def _is_terminal(model_a: Any, model_b: Any) -> bool:
+    """Whether the two are ``TerminalMCF`` estimates; one of each kind is
+    refused, and so is one without its data."""
+    from .terminal_mcf import TerminalMCF
+
+    kinds = [isinstance(m, TerminalMCF) for m in (model_a, model_b)]
+    if not any(kinds):
+        return False
+    if not all(kinds):
+        raise TypeError(
+            "'model_a' and 'model_b' must be the same kind of estimate, "
+            "and one is a TerminalMCF and the other is not: the one counts "
+            "no events after a terminal event, the other treats it as the "
+            "end of observation, so their difference mixes the two. Fit "
+            "both groups with TerminalMCF.fit (terminal=0 on every row for "
+            "a group without terminal events)."
+        )
+    for name, model in zip(_NAMES, (model_a, model_b)):
+        if getattr(model, "_histories", None) is None:
+            raise ValueError(
+                f"'{name}' carries no per-item data (it was built by "
+                "from_dict), so the tests cannot be computed. Fit it with "
+                "TerminalMCF.fit(x, i=i, c=c, terminal=terminal) on that "
+                "group's data."
+            )
+    return True
+
+
 def mcf_diff(
-    model_a: NonParametricCounting,
-    model_b: NonParametricCounting,
+    model_a: NonParametricCounting | TerminalMCF,
+    model_b: NonParametricCounting | TerminalMCF,
     alpha_ci: float = 0.05,
     test_variance: str = "robust",
 ) -> MCFDiffResult:
@@ -673,19 +818,49 @@ def mcf_diff(
     Poisson variance, :math:`\sum_j w_j^2 (d\hat M_a/r_a + d\hat M_b/r_b)`,
     is right only when every item follows the same Poisson process.
 
+    **With a terminal event** (scrapping, death), fit one
+    :class:`TerminalMCF` per group and pass both. The curves are then the
+    mean numbers of events per unit with none after the terminal event,
+    :math:`\mu_a` and :math:`\mu_b` (Ghosh and Lin 2000), and the null
+    hypothesis of the tests is that they are the same function,
+
+    .. math::
+        H_0: \mu_a(t) = \mu_b(t) \quad \text{for all } t \le \tau.
+
+    It says nothing about the terminal event itself, nor about the rate of
+    events among the units still alive. Two groups can have the same mean
+    where one has more frequent events and earlier deaths, and different
+    means where units alive have events at the same rate; compare
+    ``terminal_survival`` too (:func:`surpyval.logrank`). The test is
+    aimed at one mean lying above the other: means that cross can give a
+    small :math:`U`. The weight is the one above, with
+    :math:`r(t) = Y(t) / \hat{S}(t-)` in place of the units under
+    observation: the :math:`Y` at risk, and with them the units that had
+    the terminal event, each counted with the chance that it would still
+    have been under observation. Without terminal events it is the same
+    weight, and the result is that of the two ``NonParametricCounting``
+    estimates. The robust variance sums the squares of the units' weighted
+    influence, that through the terminal survival included. Once the
+    terminal event has taken every unit of a group its mean is known from
+    then on, so the comparison goes on to the end of the other group's
+    follow-up. For more than two groups, or to allow for covariates, fit
+    :data:`GhoshLin` with the groups as covariates (each against one of
+    them; there is no single test of them all here).
+
     Parameters
     ----------
-    model_a : NonParametricCounting
-        Group a's MCF, fitted with ``NonParametricCounting.fit`` (it keeps
-        the per-item data the robust variance needs).
-    model_b : NonParametricCounting
+    model_a : NonParametricCounting or TerminalMCF
+        Group a's MCF, fitted with ``NonParametricCounting.fit`` or
+        ``TerminalMCF.fit`` (it keeps the per-item data the robust
+        variance needs).
+    model_b : NonParametricCounting or TerminalMCF
         Group b's MCF, fitted the same way.
     alpha_ci : float, optional
         The significance level of the tests and one minus the confidence
         level of the pointwise interval. Defaults to 0.05.
     test_variance : str, optional
         The variance of the test statistics: ``"robust"`` (the default)
-        or ``"poisson"``.
+        or ``"poisson"``, which two ``TerminalMCF`` refuse.
 
     Returns
     -------
@@ -696,7 +871,8 @@ def mcf_diff(
     Raises
     ------
     TypeError
-        If a model is not a fitted ``NonParametricCounting``.
+        If a model is not a fitted ``NonParametricCounting`` or
+        ``TerminalMCF``, or one is of each kind.
     ValueError
         If a model has no per-item data (built by ``from_xrd``,
         ``from_dict`` or a simulation), ``test_variance`` is not one of its
@@ -720,6 +896,23 @@ def mcf_diff(
     array([0. , 1. , 0.5])
     >>> round(result.tests["linear"]["p_value"], 4)
     0.294
+
+    Pumps that are scrapped in the end, of two makes:
+
+    >>> from surpyval.recurrent import TerminalMCF
+    >>> a = TerminalMCF.fit(
+    ...     [2, 5, 6, 3, 8, 1, 4, 9], i=[1, 1, 1, 2, 2, 3, 3, 3],
+    ...     c=[0, 0, 1, 0, 1, 0, 0, 1], terminal={1: 1, 2: 0, 3: 1},
+    ... )
+    >>> b = TerminalMCF.fit(
+    ...     [7, 9, 3, 5, 8], i=[1, 1, 2, 3, 3], c=[0, 1, 1, 0, 1],
+    ...     terminal={1: 0, 2: 1, 3: 1},
+    ... )
+    >>> result = mcf_diff(a, b)
+    >>> result.diff([4, 8]).round(3)
+    array([1.333, 1.   ])
+    >>> round(result.p_value, 3)
+    0.009
 
     Notes
     -----
@@ -747,22 +940,53 @@ def mcf_diff(
     Cook, R. J., Lawless, J. F. and Nadeau, C. (1996), "Robust tests for
     treatment comparisons based on recurrent event responses", Biometrics
     52, 557-571.
+
+    Ghosh, D. and Lin, D. Y. (2000), "Nonparametric analysis of recurrent
+    events and death", Biometrics 56, 554-562.
     """
     check_alpha_ci(alpha_ci)
     check_option("test_variance", test_variance, TEST_VARIANCES)
-    data_a = _group_data(model_a, "model_a")
-    data_b = _group_data(model_b, "model_b")
+    terminal = _is_terminal(model_a, model_b)
+    models: Any = (model_a, model_b)
+    if terminal:
+        if test_variance == "poisson":
+            raise ValueError(
+                "test_variance='poisson' is not defined for two TerminalMCF: "
+                "the number of events a unit has before its terminal event "
+                "is not a Poisson count, whatever the events do while it "
+                "lives. Use test_variance='robust' (the default)."
+            )
+        origin = max(model.origin for model in models)
+        sides = [functools.partial(_terminal_side, m) for m in models]
+    else:
+        data = [_group_data(m, n) for m, n in zip(models, _NAMES)]
+        origin = max(model._origin() for model in models)
+        sides = [
+            functools.partial(_plain_side, m, d) for m, d in zip(models, data)
+        ]
+
+    # The tests: on the times both groups have items at risk.
+    grid = np.union1d(model_a.x, model_b.x)
+    a, b = (side(grid, np.ones(grid.size, dtype=bool)) for side in sides)
+    last = min(a.last, b.last)
+    if np.isinf(last):
+        # The terminal event took every unit of both groups
+        last = float(grid.max())
+    both = (a.size > 0) & (b.size > 0)
+    if not both.any():
+        raise ValueError(
+            "The two groups never have items under observation at the "
+            "same time, so their MCFs cannot be compared. Check that both "
+            "models use the same time scale (and origin)."
+        )
 
     # The difference: on every time of either group, from the later origin
     # to the end of the shorter follow-up.
-    origin = max(model_a._origin(), model_b._origin())
-    last = min(float(model_a.x.max()), float(model_b.x.max()))
-    x = np.union1d(model_a.x, model_b.x)
-    x = x[(x >= origin) & (x <= last)]
+    x = grid[(grid >= origin) & (grid <= last)]
     difference = _step(model_a.x, model_a.mcf_hat, x) - _step(
         model_b.x, model_b.mcf_hat, x
     )
-    # Both variances are there (_group_data refuses a model without).
+    # Both variances are there (a model without is refused above).
     var = _step(model_a.x, np.asarray(model_a.var), x) + _step(
         model_b.x, np.asarray(model_b.var), x
     )
@@ -773,21 +997,10 @@ def mcf_diff(
     )
     var[without_spread(var, height)] = np.nan
 
-    # The tests: on the times both groups have items at risk.
-    grid = np.union1d(model_a.x, model_b.x)
-    a = _Group(data_a, grid)
-    b = _Group(data_b, grid)
-    both = (a.r > 0) & (b.r > 0)
-    if not both.any():
-        raise ValueError(
-            "The two groups never have items under observation at the "
-            "same time, so their MCFs cannot be compared. Check that both "
-            "models use the same time scale (and origin)."
-        )
+    a, b = (side(grid, both) for side in sides)
     grid = grid[both]
-    a, b = _Group(data_a, grid), _Group(data_b, grid)
     tau = float(grid.max())
-    w_constant = a.r * b.r / (a.r + b.r)
+    w_constant = a.size * b.size / (a.size + b.size)
     weights = {
         "constant": w_constant,
         # tau = 0 (every common time at 0) leaves nothing to weight.
@@ -798,10 +1011,10 @@ def mcf_diff(
     no_spread = [False, False]
     for name in TEST_WEIGHTS:
         w = weights[name]
-        score = float(np.sum(w * (a.dL - b.dL)))
+        score = float(np.sum(w * (a.step - b.step)))
         if test_variance == "robust":
             # (a sum of squares of rounding errors is 0)
-            totals = [float(np.sum(w * side.dL)) for side in (a, b)]
+            totals = [float(np.sum(w * side.step)) for side in (a, b)]
             parts = [
                 0.0 if v <= 1e-20 * max(totals) ** 2 else v
                 for v in (a.robust_var(w), b.robust_var(w))
@@ -812,7 +1025,9 @@ def mcf_diff(
             if score_var == 0.0 and abs(score) > 1e-10 * max(totals):
                 missing.append(name)
         else:
-            score_var = float(np.sum(w**2 * (a.dL / a.r + b.dL / b.r)))
+            score_var = float(
+                np.sum(w**2 * (a.step / a.size + b.step / b.size))
+            )
         if name in missing:
             statistic, p_value = np.nan, np.nan
         elif score_var > 0:
@@ -828,12 +1043,10 @@ def mcf_diff(
             "statistic": float(statistic),
             "p_value": p_value,
         }
-    n_items = [len(set(a.cluster.tolist())), len(set(b.cluster.tolist()))]
-    n_events = [a.n_events, b.n_events]
+    n_items, n_events = [a.n_items, b.n_items], [a.n_events, b.n_events]
     if test_variance == "robust":
-        _warn_of_the_tests(missing, n_items, n_events, no_spread)
-    unit_a = getattr(model_a, "unit", None)
-    unit_b = getattr(model_b, "unit", None)
+        _warn_of_the_tests(missing, n_items, n_events, no_spread, terminal)
+    unit_a, unit_b = (getattr(model, "unit", None) for model in models)
     return MCFDiffResult(
         x=x,
         difference=difference,
@@ -848,4 +1061,9 @@ def mcf_diff(
         n_items=n_items,
         n_events=n_events,
         unit=unit_a if same_unit(unit_a, unit_b) else None,
+        n_terminal=(
+            [int(model._histories.delta.sum()) for model in models]
+            if terminal
+            else None
+        ),
     )

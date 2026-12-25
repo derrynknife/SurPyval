@@ -378,6 +378,15 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cb(x, Z, event) for the incidence itself",
         ),
     },
+    "CompetingRisksFrailty": {
+        "quantile_cb": _quantile("x, Z"),
+        "mean_cb": (_PATH, "cb(x, Z, on='sf') for the survival function"),
+        "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
+        "iif_cb": (
+            _not_built("the rate of an incidence"),
+            "cb(x, Z, event) for the incidence itself",
+        ),
+    },
     "CompetingRisksProportionalHazards": {
         "param_cb": _COEFFICIENTS,
         **{

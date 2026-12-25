@@ -158,8 +158,9 @@ so on.
    * - Multi-state models
      - Units that move between several states (healthy, ill, dead;
        working, degraded, failed): Aalen-Johansen transition and state
-       occupation probabilities with delayed entry, and a Cox model of
-       each transition with the probabilities it predicts.
+       occupation probabilities with delayed entry, a Cox model of
+       each transition with the probabilities it predicts, and a
+       discrete-time model for states recorded on every count.
      - :doc:`Multi-State Models`
    * - Recurrent events
      - Events that happen again and again to the same unit (a repairable

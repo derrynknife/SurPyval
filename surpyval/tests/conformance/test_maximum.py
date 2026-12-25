@@ -819,27 +819,26 @@ def _search_frailty(model, data):
     flat towards 0 and not rising away from it."""
     from surpyval.univariate.regression.frailty.frailty_fitter import (
         _AUTOGRAD,
-        grouped_data,
+        grouped_rows,
     )
 
     if data is None:
         return None
     fitter = sp.Frailty(model.dist, family=model.family)
-    x, Z, c, w, _, inv = grouped_data(
-        data["x"], data["Z"], data["c"], data["n"], data["groups"]
+    rows = grouped_rows(
+        *(data[k] for k in ("x", "Z", "c", "n", "groups")), data.get("tl")
     )
+    held = rows.fit_data(rows.Z, model.dist.support, model.family)
     n_beta = model.beta.size
     nat = np.r_[model.dist_params, model.beta, model.theta]
     bounds = [*model.dist.bounds, *[(None, None)] * n_beta, (0, None)]
-    n_obs = float(np.sum(w))
+    n_obs = float(np.sum(rows.w))
 
     def neg_ll(v):
-        return fitter._neg_ll_natural(
-            anp.array(v), x, c, w, Z, inv, n_beta, _AUTOGRAD
-        )
+        return fitter._neg_ll_of(anp.array(v), held, n_beta, _AUTOGRAD)
 
     search = _canonical(neg_ll, nat, bounds, n_obs).in_covariate_units(
-        [(model.dist_params.size + j, j) for j in range(n_beta)], Z
+        [(model.dist_params.size + j, j) for j in range(n_beta)], rows.Z
     )
     f = search.fun(search.x)
     toward = search.x.copy()
@@ -855,6 +854,32 @@ def _search_frailty(model, data):
         )
         search = search._replace(held=(search.x.size - 1,))
     return [search]
+
+
+def _search_causes_frailty(model, data):
+    """The competing-risks shared-frailty likelihood in the canonical
+    space, the frailty variance inside its space on these data."""
+    from surpyval.univariate.regression.frailty.frailty_fitter import (
+        AUTOGRAD_OPS,
+    )
+
+    if data is None:
+        return None
+    assert model.theta > 0
+    lik = model._lik
+    where = [
+        (part.coef.start + j, int(col))
+        for part in lik.parts
+        for j, col in enumerate(part.kept)
+    ]
+    return [
+        _canonical(
+            lambda v: lik.neg_ll(anp.array(v), AUTOGRAD_OPS),
+            model.params,
+            model._declared_bounds(),
+            float(np.sum(lik.n)),
+        ).in_covariate_units(where, lik.Z)
+    ]
 
 
 def _search_cox(model, data):
@@ -1058,6 +1083,68 @@ def _search_shared_frailty(model, data):
     search = Search(fun, u, model._n_obs)
     coefs = [(k + 1 + at, int(j)) for at, j in enumerate(kept)]
     return [search.in_covariate_units(coefs, lik.Z)]
+
+
+def _search_cause_specific_frailty(model, data):
+    """The marginal likelihood of the event types with a frailty of the
+    item (the model keeps it), each type's part in the space of its fit as
+    in ``_search_shared_frailty`` and the log of theta last. A fit with
+    theta on its boundary 0 reports the model without frailty."""
+    from surpyval.recurrent._bounded import unconstraining_maps
+
+    lik = model._lik
+    if lik is None or model.theta == 0:
+        return None
+    p_hat, estimated = model._p(), model._estimated()
+    units, bounds, coefs, free = np.ones(p_hat.size - 1), [], [], []
+    for dist, (base, coef) in zip(lik.dists, lik.parts):
+        if hasattr(dist, "_search_units"):
+            units[base] = np.asarray(dist._search_units(model.data), float)
+        bounds += [*dist.bounds, *[(None, None)] * model.n_covariates]
+        free += range(base.start, base.stop)
+        for j in np.flatnonzero(estimated[coef]):
+            coefs.append((len(free), int(j)))
+            free.append(coef.start + int(j))
+    to_natural, to_search = unconstraining_maps(bounds)
+
+    def fun(u):
+        parts = [0.0 * u[0]] * (p_hat.size - 1)
+        for at, j in enumerate(free):
+            parts[j] = u[at] * units[j]
+        base = to_natural(anp.array(parts))
+        return lik(anp.concatenate([base, anp.exp(u[-1:])]))
+
+    u = np.r_[(to_search(p_hat[:-1]) / units)[free], np.log(p_hat[-1])]
+    return [Search(fun, u, model._n_obs).in_covariate_units(coefs, lik.Z)]
+
+
+def _search_recurrent_cox_frailty(model, data):
+    """The marginal likelihood of the Andersen-Gill model with a frailty,
+    with the log of every jump of the baseline a parameter, the
+    coefficients those of the scaled covariates and the log of theta."""
+    if model._rows is None or model.theta == 0:
+        return None
+    from surpyval.recurrent.regression._cox_frailty_engine import State
+
+    engine, state, *_ = model._engine("lr")
+    k = engine.K
+
+    def fun(u):
+        return -engine.value(u[:k], u[k:-1], float(np.exp(u[-1])))
+
+    def jac(u):
+        u = np.asarray(u, dtype=float)
+        parts = engine._system(
+            State(u[:k], u[k:-1], float(np.exp(u[-1]))), True
+        )
+        return -np.r_[parts["g_eta"], parts["g_e"]]
+
+    def hess(u):
+        steps = 1e-5 * np.eye(np.size(u))
+        return np.array([(jac(u + e) - jac(u - e)) / 2e-5 for e in steps])
+
+    u = np.r_[state.eta, state.beta, np.log(state.theta)]
+    return [Search(fun, u, float(model.n_events), jac=jac, hess=hess)]
 
 
 def _search_panel_multistate(model, data):
@@ -1292,6 +1379,36 @@ def _search_discrete_time(model, data):
     return [search.in_covariate_units(coefs, model.Z[:, model._kept])]
 
 
+def _search_discrete_time_causes(model, data):
+    """The discrete-time competing-risks likelihood in every cause's
+    parameters, by central differences."""
+    d = model._design
+    kept = ~np.isnan(np.asarray(model.params, dtype=float))
+
+    def fun(params):
+        bs = np.linalg.solve(d.T(), np.asarray(params, dtype=float))
+        return -d.log_likelihood(bs, model.link)
+
+    x = np.asarray(model.params, dtype=float)[kept]
+    search = _numerical(fun, x, d.trials)
+    where, start = [], 0
+    for q, own in zip(d.q, d.kept):
+        where += [(start + q + r, int(c)) for r, c in enumerate(own)]
+        start += q + own.size
+    return [search.in_covariate_units(where, model.Z)]
+
+
+def _search_discrete_time_multistate(model, data):
+    """The discrete-time multi-state likelihood in every transition's
+    parameters: one discrete-time competing-risks likelihood for each
+    state left, each searched apart."""
+    return [
+        search
+        for sub in model.models.values()
+        for search in _search_discrete_time_causes(sub, data)
+    ]
+
+
 def _numerical(fun, x, n_obs):
     """A :class:`Search` of a likelihood written in plain numpy, by
     central differences (see :func:`_derivatives`)."""
@@ -1323,6 +1440,49 @@ def _search_fine_gray(model, data, name=""):
     events = max(float(n[(c == 0) & is_cause].sum()), 1.0)
     Z = np.asarray(data["Z"], dtype=float).reshape(e.size, -1)[:, kept]
     search = Search(neg_ll, beta, events, name=name)
+    return [search.in_covariate_units(_columns(beta), Z)]
+
+
+def _search_ghosh_lin(model, data, name=""):
+    """The weighted partial likelihood whose gradient is Ghosh and Lin's
+    estimating equation, written out: at each recurrent event the unit's
+    ``exp(beta'Z)`` over the sum of the units under observation and, by
+    the chance of still being followed, of those the terminal event has
+    ended."""
+    if data is None:
+        return None
+    x, i, c = (np.asarray(data[k]) for k in ("x", "i", "c"))
+    end = c == 1
+    order = np.argsort(i[end], kind="stable")
+    stop = x[end][order].astype(float)
+    dead = np.asarray(data["terminal"])[end][order] == 1
+    Z = np.asarray(data["Z"], dtype=float)[end][order]
+    times = x[c == 0].astype(float)
+    who = np.searchsorted(i[end][order], i[c == 0])
+
+    def followed(t):
+        """The product limit of the ends of observation before ``t``,
+        which come after the terminal events of their time."""
+        out = 1.0
+        for s in np.unique(stop[~dead & (stop < t)]):
+            left = (stop > s) | (~dead & (stop == s))
+            out *= 1 - np.sum(~dead & (stop == s)) / left.sum()
+        return out
+
+    G_end = np.array([followed(s) for s in stop])
+    G_at = np.array([followed(t) for t in times])
+    W = (times[:, None] <= stop) + ((times[:, None] > stop) & dead) * G_at[
+        :, None
+    ] / G_end
+    kept = ~np.isnan(np.asarray(model.beta, dtype=float))
+    Z = Z[:, kept]
+
+    def neg_ll(beta):
+        eta = Z @ beta
+        return np.sum(np.log(W @ np.exp(eta)) - eta[who])
+
+    beta = np.asarray(model.beta, dtype=float)[kept]
+    search = Search(neg_ll, beta, max(times.size, 1.0), name=name)
     return [search.in_covariate_units(_columns(beta), Z)]
 
 
@@ -1479,6 +1639,26 @@ def _search_cause_specific_nhpp(model, data):
         for cause in model.event_types
         for s in _search_recurrence(model.models[cause], data, f"{cause!r}")
     ]
+
+
+def _search_copula_regression(model, data):
+    """The joint likelihood in every parameter, the copula's and the two
+    regressions', each on its canonical scale (the fixtures' estimates are
+    inside their spaces)."""
+    layout = model._parameter_layout()
+    fitted = model.data
+
+    def neg_ll(params):
+        parts = layout.build(params)
+        if parts is None:
+            return np.inf
+        entries, margins = parts
+        dims = [m.prepare(*fitted.dimension(d)) for d, m in enumerate(margins)]
+        return layout.copula.neg_ll(entries, dims, fitted.n)
+
+    n_obs = float(np.sum(fitted.n))
+    bounds = list(layout.bounds)
+    return [_canonical(neg_ll, layout.values, bounds, n_obs)]
 
 
 def _search_copula(model, data):
@@ -1694,7 +1874,21 @@ def _search_gaps(model):
     )
 
 
+def _search_bivariate_turnbull(model, data):
+    """No search in parameters: the masses are on a simplex, most of its
+    walls touching the maximum. The Karush-Kuhn-Tucker conditions instead,
+    from the rows and rectangles: no mass's derivative above ``N``, and
+    ``N`` where there is mass."""
+    a, b = model.rectangles[..., 0], model.rectangles[..., 1]
+    lower, upper = model.lower[:, None], model.upper[:, None]
+    held = ((lower <= a) & (b <= upper)).all(axis=2)
+    slope = (model.n / (held @ model.mass)) @ held / model.n.sum()
+    assert slope.max() <= 1 + 1e-9
+    np.testing.assert_allclose(slope[model.mass > 0], 1, atol=1e-7)
+
+
 SEARCHES: dict[str, Callable] = {
+    "BivariateTurnbullModel": _search_bivariate_turnbull,
     "EquivalenceModel": _search_equivalence,
     "ExcessHazard": _search_excess_hazard,
     "JointModel": _search_joint,
@@ -1707,14 +1901,18 @@ SEARCHES: dict[str, Callable] = {
     "PromotionTimeCureModel": _search_regression,
     "ZeroInflatedModel": _search_regression,
     "FrailtyModel": _search_frailty,
+    "CompetingRisksFrailty": _search_causes_frailty,
     "CoxFrailtyModel": _search_cox_frailty,
     "CoxMixedEffectsModel": _search_cox_mixed_effects,
     "SemiParametricRegressionModel": _search_cox,
     "ProportionalOddsModel": _search_proportional_odds,
     "IntervalCoxPHModel": _search_interval_cox,
+    "DiscreteTimeCompetingRisksModel": _search_discrete_time_causes,
+    "DiscreteTimeMultiState": _search_discrete_time_multistate,
     "DiscreteTimeRegressionModel": _search_discrete_time,
     "CoxNPMLEModel": _search_cox_npmle,
     "FineGrayModel": _search_fine_gray,
+    "GhoshLinModel": _search_ghosh_lin,
     "CompetingRisksProportionalHazards": _search_crph,
     "MultiStateProportionalHazards": _search_multistate_cox,
     "ParametricMultiState": _search_parametric_multistate,
@@ -1736,13 +1934,17 @@ SEARCHES: dict[str, Callable] = {
     "ParametricRecurrenceModel": _search_recurrence,
     "ProportionalIntensityModel": _search_recurrence,
     "RecurrentCoxModel": _search_recurrent_cox,
+    "RecurrentCoxFrailtyModel": _search_recurrent_cox_frailty,
     "RenewalModel": _search_recurrence,
+    "RenewalRegressionModel": _search_recurrence,
+    "CauseSpecificFrailty": _search_cause_specific_frailty,
     "CauseSpecificNHPP": _search_cause_specific_nhpp,
     # (each cause's own proportional-intensity model, as above)
     "CauseSpecificProportionalIntensity": _search_cause_specific_nhpp,
     # (each cause's own Andersen-Gill model)
     "CauseSpecificAndersenGill": _search_cause_specific_cox,
     "CopulaModel": _search_copula,
+    "CopulaRegressionModel": _search_copula_regression,
     # (a copula of more than two series)
     "MultivariateCopulaModel": _search_copula,
     "WienerProcessModel": _search_wiener,
