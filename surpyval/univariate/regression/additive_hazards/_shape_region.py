@@ -39,7 +39,7 @@ from ._linear_region import (
     concave,
     finite,
 )
-from ._ridge import _signs
+from ._ridge import _feasible, _signs
 
 #: The most that the room above the region's least log-likelihood changes from
 #: one slice to the next, as a share of the most there can be, where the range
@@ -200,6 +200,25 @@ class _Range:
     slices: list[Any]
     limits: list[Any]
     ends: tuple[float, float]
+    #: The place of the shape at which the hazard is constant
+    constant: float = np.nan
+
+    def about_tops(self, values: list[float]) -> list[list[int]]:
+        """The slices beside each of the highest two that are at least as high
+        as those beside them, by ``values`` of each, itself between them. A
+        function can jump at the constant hazard's shape and hide a top next
+        to it: with that slice among the others, and without."""
+        out: list[list[int]] = []
+        every = list(range(len(values)))
+        for some in (
+            every,
+            [k for k in every if self.places[k] != self.constant],
+        ):
+            for near in _peaks([values[k] for k in some]):
+                beside = some[max(near - 1, 0) : near + 2]
+                if beside not in out:
+                    out.append(beside)
+        return out
 
 
 class ShapeRegion:
@@ -300,12 +319,7 @@ class ShapeRegion:
 
     def _range(self, crit: float) -> _Range:
         if crit not in self._ranges:
-            try:
-                self._ranges[crit] = self._walk(crit)
-            except _NotFound:
-                # (nothing is known of what is over it)
-                none = np.nan, np.nan
-                self._ranges[crit] = _Range([], [], [None], none)
+            self._ranges[crit] = self._walk(crit)
         return self._ranges[crit]
 
     def _walk(self, crit: float) -> _Range:
@@ -317,15 +331,22 @@ class ShapeRegion:
             if not self.moves or not crit > 0:
                 break
             found = [self.here]
-            end = self._end(way, self.caps[side], crit, found)
+            try:
+                end = self._end(way, self.caps[side], crit, found)
+            except _NotFound:
+                # (nothing is known of what is past those met)
+                ends[side] = np.nan
+                limits.append(None)
+                places += found[1:]
+                continue
             if end is None:
-                limit = self._limit(way)
-                if isinstance(limit, LinearRegion) and limit.drop(crit) < 0:
+                limit = self._known(self._limit(way), found[-1], crit)
+                if limit is not None and limit.drop(crit) < 0:
                     # (it ends past the cap, where there is next to nothing
                     # left between the two)
                     end = self.caps[side]
                 else:
-                    ends[side] = way * np.inf
+                    ends[side] = np.nan if limit is None else way * np.inf
                     limits.append(limit)
             if end is not None:
                 ends[side] = end
@@ -334,25 +355,31 @@ class ShapeRegion:
         # (about a constant hazard a mean can have a peak of its own: whether
         # the hazard's least is at the start or the end changes there)
         constant = self.family.place(self.family.constant, self.T)
-        if ends[0] < constant < ends[1]:
-            places.append(constant)
         places = sorted(set(places))
+        if places[0] < constant < places[-1] and constant not in places:
+            places = sorted([*places, constant])
         shape = self.family.shape
         slices = [self.slice(place) for place in places]
-        with np.errstate(over="ignore"):
-            low, high = (
-                (shape(u, self.T) if np.isfinite(u) else None) for u in ends
-            )
-        none = 0.0 if self.family.at else -np.inf
-        return _Range(
-            places,
-            slices,
-            limits,
-            (
-                none if low is None else low,
-                np.inf if high is None else high,
-            ),
+        least = 0.0 if self.family.at else -np.inf
+        low, high = (
+            shape(u, self.T) if np.isfinite(u) else none if np.isinf(u) else u
+            for u, none in zip(ends, (least, np.inf))
         )
+        return _Range(places, slices, limits, (low, high), constant)
+
+    def _known(
+        self, limit: LinearRegion | None, last: float, crit: float
+    ) -> LinearRegion | None:
+        """``limit``, or ``None`` where the slices do not lead to it: where the
+        greatest likelihood at the place ``last``, next to it, is not its own.
+        It has coefficients that are finite, and they can run off with the
+        shape: those of a group that never failed and outlived every other, at
+        one age, cancel whatever hazard the baseline has by then."""
+        if limit is None or isinstance(limit, _Ridge):
+            return limit
+        units = float(np.sum(self.search.surv_data.n))
+        apart = abs(limit.drop(crit) - self._drop(last, crit))
+        return limit if apart <= 1e-6 + 1e-4 * units else None
 
     def _end(
         self, way: float, cap: float, crit: float, found: list[float]
@@ -458,11 +485,19 @@ class ShapeRegion:
                 lambda _: 0.0,
                 True,
             )
+            free = self.free[self.free > 0]
             found.without = self._settled(
-                LinearRegion(
-                    self.search, none, estimate, self.free[self.free > 0]
-                )
+                LinearRegion(self.search, none, estimate, free)
             )
+            if found.without is None:
+                # (not found, or there is none: no coefficients give every
+                # failure a hazard, and take none below 0)
+                data = self.search.surv_data
+                positive, signed = _signs(data, np.inf)
+                found.needed = (
+                    _feasible(positive, signed, self.coefs, list(free - 1))
+                    is None
+                )
         return found
 
     # -- the greatest value over the range ---------------------------------
@@ -487,8 +522,8 @@ class ShapeRegion:
             return np.nan, None
         best = int(np.argmax(every))
         top, part = every[best], parts[best]
-        for near in _peaks(found):
-            then, place = self._look_about(value, near, over)
+        for beside in over.about_tops(found):
+            then, place = self._look_about(value, beside, over)
             if np.isnan(then):
                 return np.nan, None
             if then > top:
@@ -496,13 +531,12 @@ class ShapeRegion:
         return top, part
 
     def _look_about(
-        self, value: Callable[[Any], float], near: int, over: _Range
+        self, value: Callable[[Any], float], beside: list[int], over: _Range
     ) -> tuple[float, float]:
-        """The greatest ``value(slice)`` between the shapes beside the
-        ``near``-th of the range, and its place; ``nan`` where one is not
-        found."""
-        lo = over.places[max(near - 1, 0)]
-        hi = over.places[min(near + 1, len(over.places) - 1)]
+        """The greatest ``value(slice)`` between the first and the last of the
+        shapes ``beside`` one of the range, and its place; ``nan`` where one is
+        not found."""
+        lo, hi = over.places[beside[0]], over.places[beside[-1]]
         if not hi > lo:
             return -np.inf, lo
         tried: dict[float, float] = {}
@@ -690,16 +724,15 @@ class ShapeRegion:
         best = float(np.max([*found, *ends]))
         if not np.isfinite(best):
             return best
-        for near in _peaks(found):
-            about = tops[max(near - 1, 0) : near + 2]
-            starts = [turn for each in about for _, turn in each]
+        for beside in over.about_tops(found):
+            starts = [turn for k in beside for _, turn in tops[k]]
 
             def value(part: Any, starts: list = starts) -> float:
                 edge = edge_of(part)
                 each = edge.tops([edge.at(turn) for turn in starts], 3)
                 return float(np.max([at[0] for at in each]))
 
-            then, place = self._look_about(value, near, over)
+            then, place = self._look_about(value, beside, over)
             part = self.slice(place)
             if part is None:
                 return np.nan
@@ -793,12 +826,16 @@ class _Last(LinearRegion):
     #: is not known)
     last: float
     without: LinearRegion | None = None
+    #: Whether there are no parameters with no baseline left
+    needed = False
 
     def most(self, a: npt.NDArray, crit: float) -> float:
         a = np.asarray(a, dtype=float)
         if a[0] > _INFINITE:
             return np.inf
         if a[0] < -_INFINITE:
+            if self.needed:
+                return -np.inf
             if self.without is None:
                 return np.nan
             if self.without.drop(crit) < 0:
@@ -833,7 +870,7 @@ class _Last(LinearRegion):
             return np.inf, -np.inf
         low = _until(most, min(until, self.last))
         high = _until(max(least, 0.0), min(until, self.last))
-        if until > self.last and want[1] and 0 in self.free:
+        if until > self.last and want[1] and not self.needed:
             if self.without is None:
                 return low, np.nan
             if self.without.drop(crit) >= 0:

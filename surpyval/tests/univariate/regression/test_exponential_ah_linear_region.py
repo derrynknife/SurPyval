@@ -116,6 +116,18 @@ def test_a_rate_that_can_be_0_ends_at_0():
     assert lower == 0 and not np.signbit(lower)
 
 
+def test_a_line_in_a_coefficient_is_found_in_the_region_itself(groups):
+    # A group with no failure has no curvature in its coefficient: the search
+    # took its scale from that alone and found nothing, and the bound was left
+    # to the walks from the estimate
+    model = groups[0]
+    region = lr_search(model, True)._linear()
+    ends = region.ends(np.array([0.0, 1.0]), chi2.ppf(0.95, 1), (True, True))
+    np.testing.assert_allclose(
+        ends, _silent(model.param_cb, "coef_0"), rtol=1e-7
+    )
+
+
 def test_a_life_with_no_end(groups):
     # The region holds a hazard of 0 there: no upper bound on a time
     model, _, _, T = groups
