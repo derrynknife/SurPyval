@@ -15,6 +15,61 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### What "verified" means, for every model (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A model fitted in parts is proven where every part is, and its gap is the sum of theirs. | proposed | The parts share no parameter, so the shortfalls add. | done |
+| A fit at a value chosen by a search (a change point) is not proven by a proof at that value. | proposed | Another value may do better. | done |
+| A saved "verified" without its gap is read as "not proven". | proposed | The file cannot show more. | done |
+
+### `GeneralizedGamma` on failures alone, with no maximum (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `GeneralizedGamma` refuses failures at known ages that are proven to have no maximum, and names the best of the Weibull, LogNormal and Gamma, which it holds. | maintainer | Asked whether it should refuse small samples proven to have no best answer: yes. | done |
+| The proof: on failures alone the family tends only to a power law cut off at the last failure and a Pareto law from the first, so there is a maximum exactly when some member is above the better of the two. A ceiling over every parameter value settles it, each claim clearing the law by 1e-10 a unit; near a tie it cannot tell, and the fit is made as before. | proposed | Refuse only on a proof. Read by a second reader. | done |
+
+### Bounds and fits a model lacks (25 Dec 2026, #1602)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bound that a model lacks is refused when its name is read, by an error that is a `ValueError` and an `AttributeError` (`MissingBound`), from one table in `surpyval/utils/bound_refusals.py`; so `hasattr` stays `False`, and `dir` leaves the name out. A refusal that was a `NotImplementedError` is one that is a `ValueError` too (`NotAvailable`, `surpyval/utils/errors.py`). | coordinator | Principle 2, with no break for code that asks `hasattr` or catches the old types. | done |
+
+### Covariate columns with `center=True` (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Aliasing is judged on the columns the model is fitted to: about their means with `center=True`, as given otherwise. | proposed | An indicator for every group is a constant about its means, whatever the family. | done |
+
+### Additive hazards near no effect (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio bounds of a fit on the boundary of its support are kept, with a warning that names the Wald bounds. | proposed | On a baseline whose hazard starts from 0 fast enough (a Weibull of shape 2 or more, a Rayleigh) the likelihood ratio has no chi-squared law near no effect, and more data helps little. | done |
+| No bootstrap is named as a way out there. | proposed | At shape 3 and 40 units the percentile interval covered 77%. A coverage study of this case that fails is reported as it is. | done |
+
+### A joint model at an infinite age (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `sf`, `ff`, `Hf` and their bounds at an infinite age are taken from the average over the item's paths of `exp(-H(inf; b))`, as `S(X)` times that average over the paths still running at a late age `X`. | coordinator | An item whose marker carries it away from failure for good may never fail; 1 and 0 were both artefacts of the integral. | done |
+| `cif(inf)` is the share that ever fails by each mode; the modes add to `ff(inf)`. | proposed; for the maintainer to confirm | The same average, split between the modes. It was `nan`. | done |
+| `mean()` is `inf` with its warning only where `sf(inf)` is above 0; else the integral goes on until what is left is nothing, and is `nan` with a warning where that is out of reach (in place of the 1e-17 stop of 25 Nov 2026, "A joint model's quantiles and mean"). | proposed; for the maintainer to confirm | A search that stops at a small survival was up to 5% low, and one that looks at the survival at a thousand `alpha` called a finite mean infinite. | done |
+| A joint prediction whose integral may be more than 0.1% out says so once a call, about the age it is taken from. | proposed | It was said for each late age tried, used or not. | done |
+
+### Maximum product of spacings (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An MPS start at which the objective is not finite is replaced by the best of the laws that a least-squares fit starts from, or by the maximum-likelihood fit for a family without them. A finite start is kept as it is. | proposed | Of 133 such starts none led to a verified fit. Fits that worked do not change by a digit. | done |
+
+### Bayesian quantiles (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A posterior predictive quantile is `inf` only where the predictive curve itself does not reach the probability, not where some draws' own curves do not. | proposed | The curve is the average of the draws', and can reach what some of them never do. | done |
+
 ### An additive hazards fit on the edge of its support (25 Dec 2026, #2190)
 
 | Decision | By | Reason | Status |
