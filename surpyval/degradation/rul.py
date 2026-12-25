@@ -279,8 +279,8 @@ class InducedFailureDistribution(SerialisableMixin):
             values.pop("threshold"),
             values.pop("path_name"),
             stress=values.pop("stress", None),
-            law=values.pop("law", None),
-            rate=values.pop("rate", 1.0),
+            law=values.pop("_law", None),
+            rate=values.pop("_rate", 1.0),
         )
 
     @keeps_query_shape

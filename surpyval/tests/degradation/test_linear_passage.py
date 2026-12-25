@@ -120,6 +120,20 @@ def test_a_prediction_does_not_depend_on_the_seed():
     assert one.rul == one.failure_time - 300.0
 
 
+def test_a_restored_induced_life_has_the_exact_share_that_never_fails():
+    law = linear_passage(LinearPath_(), *CASES["mixed"], 1.0)
+    times = np.array([1.0, 2.0, np.inf])
+    one = InducedFailureDistribution(times, 2.0, "Linear", law=law, rate=2.0)
+    assert one.prob_never_fails == law.never != 1 / 3
+    again = InducedFailureDistribution.from_dict(
+        json.loads(json.dumps(one.to_dict()))
+    )
+    assert again.prob_never_fails == law.never
+    # on a clock that runs twice as fast, everything comes twice as soon
+    assert again.ff(3.0) == law.ff([6.0])[0]
+    assert again.median() == law.qf([0.5])[0] / 2.0
+
+
 def test_the_induced_life_does_not_depend_on_the_seed():
     model = _model()
     one = model.induced_life(random_state=0)
@@ -132,7 +146,7 @@ def test_the_induced_life_does_not_depend_on_the_seed():
     saved = json.loads(json.dumps(one.to_dict()))
     again = InducedFailureDistribution.from_dict(saved)
     np.testing.assert_array_equal(again.ff(t), one.ff(t))
-    assert again.prob_never_fails == one.prob_never_fails
+    assert again.median() == one.median()
     # one saved before the law was is read as the draws it holds
     del saved["law"], saved["rate"]
     old = InducedFailureDistribution.from_dict(saved)

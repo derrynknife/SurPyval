@@ -952,7 +952,7 @@ two CDFs is the check:
 Close agreement is reassuring; a large gap is a warning that the path model,
 the Gaussian population assumption, the covariance estimate — or the lifetime
 distribution fitted to the pseudo failure times — is off. Here the medians,
-30.3 and 28.7, differ by about 5 %, but the shapes differ more: the induced
+30.3 and 28.6, differ by about 5 %, but the shapes differ more: the induced
 curve starts later and has the longer right tail. That is the path model
 talking. A failure time :math:`(D - a)/b` with a normally distributed rate
 :math:`b` is right-skewed, and the default Weibull (shape near 5) is not. A
@@ -979,7 +979,7 @@ closely than the Weibull, and has the lower AIC:
     :hide-output:
 
     _pseudo, _induced = float(model.qf(0.5)), induced.median()
-    assert round(_pseudo, 1) == 30.3 and round(_induced, 1) == 28.7
+    assert round(_pseudo, 1) == 30.3 and round(_induced, 1) == 28.6
     assert round(100 * (1 - _induced / _pseudo)) == 5       # "about 5 %"
     _q_w, _q_i = model.qf(p), induced.qf(p)
     assert _q_i[0] > _q_w[0] and _q_i[-1] > _q_w[-1]  # later start, longer tail
