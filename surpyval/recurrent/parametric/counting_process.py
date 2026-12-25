@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -83,11 +84,23 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
     #: What a printed model adds of its process: a line, or nothing.
     _printed_note: str = ""
 
-    def _refuse_edge(self, params: npt.NDArray, passed: bool) -> None:
-        """Refuse the parameters where another model's search over this
-        baseline stopped, where they are of no process or on the edge of
-        those that are (``SplineNHPP``). ``passed`` says whether they passed
-        the checks of a maximum."""
+    def _is_flat(self, params: npt.NDArray) -> bool:
+        """Whether the parameters are on their way to a limit that no
+        parameters reach (``SplineNHPP``)."""
+        return False
+
+    def _other_peaks(self, data: Any) -> list:
+        """More parameters to search from where a search over this baseline
+        ended on its way to that limit (``SplineNHPP``)."""
+        return []
+
+    def _ran_to_its_limit(self, params: npt.NDArray, passed: bool) -> bool:
+        """Whether another model's search over this baseline ended on its way
+        to a limit of the process that no parameters reach, which is then
+        warned of (``SplineNHPP``); refused where it stopped at the edge of
+        the parameters that are of a process. ``passed`` says whether it
+        passed the checks of a maximum."""
+        return False
 
     @abstractmethod
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:

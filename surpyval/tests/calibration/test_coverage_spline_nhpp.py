@@ -11,6 +11,11 @@ bound's and not the spline's:
 - a spline that falls and rises again, on given knots (60 systems to T = 50,
   about 3 events a system).
 
+A third, ``JointFrailty`` with ``baseline=SplineNHPP``: 100 systems to T = 50
+from a spline that falls and rises again, on given knots, with a gamma frailty
+(``theta`` = 0.5, ``alpha`` = 1) and a Weibull terminal event. The registry has
+no case of it, so it is not among ``COVERS``. Slack 0.015.
+
 A data set whose best spline falls, which the fit refuses, counts as a miss
 at every time; how many there were is printed. Seeds and sizes were fixed
 before the results were seen. Slack 0.01, and 0.015 for the likelihood
@@ -21,7 +26,7 @@ import warnings
 
 import numpy as np
 
-from surpyval.recurrent import SplineNHPP
+from surpyval.recurrent import JointFrailty, SplineNHPP
 from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
@@ -32,6 +37,7 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/recurrent/joint_frailty.py",
     "surpyval/recurrent/parametric/",
     "surpyval/utils/splines.py",
 )
@@ -174,5 +180,46 @@ def test_likelihood_ratio_bounds_of_a_power_law():
             true,
             0.95,
             f"SplineNHPP power law {name}[lr]",
+            slack=0.015,
+        )
+
+
+def test_wald_bounds_of_a_joint_frailty_model():
+    knots = SplineNHPP(np.log([2.0, 8.0, 20.0, 60.0]))
+    truth = JointFrailty.from_params(
+        [-0.4, 0.5, 0.2, -0.25], (60.0, 1.5), 0.5, 1.0, baseline=knots
+    )
+    rng = np.random.default_rng(408)
+    reps = smoke_reps(300)
+    got = {
+        "mcf_cb": np.full((reps, TIMES.size, 2), np.nan),
+        "param_cb": np.full((reps, 8, 2), np.nan),
+    }
+    edge = refused = 0
+    for r in range(reps):
+        rows = truth.random(100, end=T_END, random_state=rng)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                model = JointFrailty.fit(**rows, baseline=knots)
+            except ValueError as error:
+                assert "fewer knots" in str(error)
+                refused += 1
+                continue
+            edge += model.theta == 0
+            got["mcf_cb"][r] = model.mcf_cb(TIMES)
+            got["param_cb"][r] = [
+                np.ravel(model.param_cb(p)) for p in model.parameter_names
+            ]
+    print(f"joint frailty, spline: {refused} refused, theta = 0 in {edge}")
+    for (name, b), true in zip(
+        got.items(), (truth.mcf(TIMES), np.asarray(truth.params))
+    ):
+        check_coverage(
+            b[..., 0],
+            b[..., 1],
+            true,
+            0.95,
+            f"JointFrailty spline {name}",
             slack=0.015,
         )

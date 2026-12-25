@@ -359,6 +359,10 @@ def test_refits_that_fall_are_counted_in_one_warning():
     with pytest.warns(match="the best spline falls somewhere") as seen:
         model.cif_cb([300.0], method="bootstrap", n_boot=50, random_state=1)
     assert len(seen) == 1
+    # more than a tenth left out: what is left is a selection
+    assert seen[0].message.failed > 5
+    assert "a selection" in str(seen[0].message)
+    assert "method='lr'" in str(seen[0].message)
 
 
 def test_saved_and_read_back():
@@ -510,7 +514,11 @@ def test_data_with_no_best_spline_are_refused():
                 model.log_likelihood, crow.log_likelihood, atol=1e-6
             )
     assert 5 < refused < 35
-    x, i, c = _watched_late(rng, 0.1)
+
+
+def test_a_search_that_runs_off_warns_and_is_not_refused():
+    # With knots it is not proven that there is no maximum
+    x, i, c = _watched_late(np.random.default_rng(6), 0.2)
     for fit in (
         lambda: SplineNHPP(1).fit(x, i, c, tl=10.0),
         lambda: SplineNHPP(1).fit(x, i, c, tl=10.0, frailty="gamma"),
@@ -518,5 +526,66 @@ def test_data_with_no_best_spline_are_refused():
             x, i % 2, i, c, tl=10.0, baseline=SplineNHPP(1)
         ),
     ):
-        with pytest.raises(NoFiniteMaximumError, match="from time 0"):
-            fit()
+        with pytest.warns(match="no spline likelier than a limit") as seen:
+            model = fit()
+        assert "from time 0" in str(seen[-1].message)
+        assert not any("did not reach" in str(w.message) for w in seen)
+        assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize(
+    "x, ends, knots",
+    [
+        (
+            [11.0, 14.8, 18.7, 19.6, 23.9, 27.6, 28.5],
+            [4.4, 2.9, 4.6],
+            [2.696, 3.046, 6.287, 30.0],
+        ),
+        (
+            [8.4, 8.9, 13.9, 20.0, 21.3, 24.0, 25.9, 28.1],
+            [5.9, 1.0, 6.1],
+            [0.718, 1.642, 5.243, 30.0],
+        ),
+    ],
+)
+def test_knots_outside_the_failures_are_named(x, ends, knots):
+    # From time 0, one system with every failure and three watched to ages
+    # among the knots before the first: the spline can fall without bound
+    # there
+    i = [0] * (len(x) + 1) + [1, 2, 3]
+    c = [0] * len(x) + [1] * 4
+    with pytest.warns(match="the knots given are not at the first"):
+        model = SplineNHPP(np.log(knots)).fit([*x, 30.0, *ends], i, c)
+    assert model.maximum == "unverified"
+    # with the knots left to the fit there is a maximum, and a proof of it
+    placed = SplineNHPP(1).fit([*x, 30.0, *ends], i, c)
+    assert placed.maximum == "verified"
+
+
+def test_a_peak_away_from_the_limit_is_found():
+    # Every system watched late: from one start the search slid to the
+    # limit of a flat spline (log-likelihood -13.2144) and the data were
+    # refused, where a steep one is likelier
+    x = [7.336, 9.639, 12.86, 36.096, 5.08, 6.616, 6.625, 6.683, 6.756]
+    x += [9.051, 9.518, 9.562, 10.028]
+    i, c = [0, 0, 1, 1] + [2] * 9, [0, 1, 0, 1] + [0] * 8 + [1]
+    entry = [6.843] * 2 + [10.677] * 2 + [4.015] * 9
+    model = no_warnings(lambda: SplineNHPP(2).fit(x, i, c, tl=entry))
+    assert_allclose(model.log_likelihood, -12.3697, atol=1e-4)
+    assert model.maximum == "not proven"
+    # a start given is followed as well, and the better answer kept
+    told = SplineNHPP(2).fit(x, i, c, tl=entry, init=[1.0, 0.5, 0.0, 0.0])
+    assert_allclose(told.params, model.params, rtol=1e-6)
+
+
+def test_a_search_that_overflows_ends():
+    knots = [-1.191336047381148, -0.8818706578478361]
+    knots += [0.04220842874069852, 0.6795624110247944]
+    x = [2.37, 2.49, 2.55, 2.68, 2.7, 2.72, 2.75, 0.63, 1.91]
+    with pytest.raises(ValueError, match="Fit with fewer knots"):
+        SplineNHPP(knots).fit(
+            x,
+            [0] * 7 + [1] * 2,
+            [0] * 6 + [1, 0, 1],
+            tl=[1.45] * 7 + [0.3] * 2,
+        )

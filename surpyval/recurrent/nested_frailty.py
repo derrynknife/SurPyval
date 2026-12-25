@@ -758,7 +758,7 @@ def fit_nested_frailty(
         params[: k + 2] = std[: k + 2]
         params[k + 2 + kept] = std[k + 2 :] / sd
         if not ran_off:
-            dist._refuse_edge(params[:k], verified)
+            ran_off = dist._ran_to_its_limit(params[:k], verified)
     else:
         # A variance at its boundary 0: the shared-frailty model
         model, params = edges[at]

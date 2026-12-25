@@ -987,8 +987,8 @@ your choice; ``compare`` fits a few numbers and lists their AIC:
 Two knots do much better than none, and a third adds little. Three
 cautions:
 
-- The bounds take the number of knots as given. After choosing it from the
-  same data they are somewhat too narrow.
+- The bounds are given the knots, their number and their places. After
+  choosing the number from the same data they are somewhat too narrow.
 - Too many knots for the data can give a curve that falls in a gap between
   failures, which a cumulative intensity cannot do. The fit then refuses and
   asks for fewer.

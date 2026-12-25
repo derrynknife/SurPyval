@@ -422,6 +422,13 @@ v0.36 (unreleased)
   v0.35 (of a fleet of up to 500 units), except where a repair to the simulation
   itself changes them: an ``ARI`` model with a falling baseline, and sequences
   with gaps below 1e-8 (both under **Fixed**).
+- ``RoystonParmar.fit`` **places its knots by every event**, as flexsurv and the
+  Royston-Parmar regressions do. An age counted once however many events were at it, or
+  however large its ``n``. **Fits to data with tied ages change a little**; without ties
+  nothing does.
+- A bootstrap that leaves out more than a tenth of its refits says that the bounds then
+  come only from the resamples that could be fitted, which can make them too narrow or too
+  wide.
 
 **Fixed.**
 

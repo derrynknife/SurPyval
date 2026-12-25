@@ -32,9 +32,18 @@ expected events of a stretch, ``exp(s(b)) - exp(s(a))``, tend to ``q(b) -
 q(a)``, and the intensity to ``q'(u) / t``. So the likelihood tends to that
 of a process whose cumulative intensity is ``q`` itself, not its exponential
 (for a power law, the rate ``c / t``). That likelihood is concave in ``q``
-and has its own best; where the fit is no likelier than it, the likelihood
-keeps rising that way, and the data are refused. A system watched from 0
-would have ``M`` events before the first failure, which stops it.
+and has its own best. A system watched from 0 would have ``M`` events before
+the first failure, which stops it. With late entry the likelihood can have
+more than one peak, so the search starts from several places, and where nothing
+it finds is likelier than the limit the fit warns that it has found no
+maximum: that is no proof that there is none. With no interior knots and exact
+times there is one (``_no_best_fit``, as for ``CrowAMSAA``), and the data are
+refused.
+
+The other way to run off needs knots that were given. Where they are not at
+the first and the last failure the spline can fall without bound before the
+failures begin, also with every system watched from time 0. The fit is then
+not verified, and its warning names it.
 """
 
 from __future__ import annotations
@@ -52,6 +61,7 @@ from scipy.special import gammaln
 
 from surpyval.recurrent.parametric._no_best_fit import (
     LIMIT_MARGIN,
+    power_law_edge,
     run_offs_are_kept,
 )
 from surpyval.recurrent.parametric.counting_process import Boxable
@@ -69,6 +79,8 @@ from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     quiet_maximum_warnings,
+    warn_no_maximum,
+    warn_unverified,
 )
 from surpyval.utils.splines import natural_cubic_basis, natural_cubic_bends
 from surpyval.utils.warnings import caller_stacklevel
@@ -93,14 +105,30 @@ _FEWER = (
 )
 
 
-_NO_BEST = (
-    "The {what} has no maximum-likelihood fit to these data: no system was "
-    "watched from time 0, and the failures come so soon after the watch "
-    "began that the likelihood keeps rising as the spline flattens and its "
-    "level grows without bound (gamma_1 to 0, gamma_0 to infinity). Give "
-    "each system's record from time 0 if there is one, or fit CoxLewis or "
-    "GoelOkumoto, whose rates can start high and fall."
-)
+#: The shapes of the power laws, and how far from the limit the splines, that
+#: a search with late entry also starts from (``_other_starts``).
+_SHAPES = (3.0, 10.0, 30.0)
+_LEVELS = (0.3, 1.0, 3.0, 10.0)
+
+
+def _warn_run_off(what: str) -> None:
+    """Warn that the search of the fit ``what`` found nothing likelier than
+    the limit of the module's notes."""
+    warn_no_maximum(
+        f"the search of the {what} found no spline likelier than a limit "
+        "that no spline reaches, where it flattens and its level grows "
+        "without bound (gamma_1 to 0, gamma_0 to infinity): no system was "
+        "watched from time 0, so nothing in the data holds the level. That "
+        "is what the search found and no proof: the likelihood can have a "
+        "peak elsewhere",
+        "The reported coefficients are only where the search stopped, and "
+        "their standard errors and bounds mean nothing (the expected events "
+        "of a stretch watched are near those of the limit)",
+        "give a system's record from time 0 if there is one, fit fewer "
+        "knots, or fit CoxLewis or GoelOkumoto, whose rates can start high "
+        "and fall; where you know a likelier curve, start the search there "
+        "with init=",
+    )
 
 
 def event_times(data: Any) -> npt.NDArray:
@@ -201,14 +229,25 @@ class SplineNHPP(NHPPFitter):
     fall in between. The fit then refuses, and says to use fewer knots.
 
     *The maximum.* With every system watched from time 0 the log-likelihood
-    is concave, and the fit is proven to be its maximum (``maximum`` is
-    ``"verified"``). With late entry, covariates or a frailty it is ``"not
-    proven"``. Where no system at all was watched from time 0 the likelihood
-    can rise without end as the spline flattens, and the fit then refuses,
-    as ``CrowAMSAA`` does.
+    is concave, and with the knots among the failures, where ``fit`` places
+    them, the fit is proven to be its maximum (``maximum`` is
+    ``"verified"``). Knots given well before the first failure can leave it
+    no maximum, and the fit is then not called verified. With late entry,
+    covariates or a frailty it is ``"not proven"``: with late entry there can
+    be more than one peak, and the search starts from several places. Where
+    no system at all was watched from time 0 the likelihood can also rise
+    without end as the spline flattens; where the search found nothing
+    likelier than that the fit warns, and ``maximum`` is ``"no finite
+    maximum"``. (With ``knots=0`` and exact times it is proven that there is
+    none, and the data are refused, as ``CrowAMSAA`` refuses them.)
 
-    Bounds from the bootstrap refit on the knots of the fit, as the others
-    take them as given.
+    *Bounds* of every kind are given the knots: they hold for a curve with
+    knots where the fit has them, and leave out that other data would place
+    them elsewhere. The bootstraps too refit on the knots of the fit. A
+    resample whose best spline falls has no refit and is left out, so on
+    small data the bootstrap's bounds are of a selection of the resamples
+    (10 of 50 were left out on the data below); the warning counts them, and
+    ``method="lr"`` needs none.
 
     References
     ----------
@@ -237,6 +276,8 @@ class SplineNHPP(NHPPFitter):
     """
 
     can_rise_again = True
+    _shape_parameter = "gamma_1"
+    _sooner = "gamma_1 falls to 0"
 
     def __init__(self, knots: "int | npt.ArrayLike" = 2) -> None:
         self.name = "Spline NHPP"
@@ -484,21 +525,29 @@ class SplineNHPP(NHPPFitter):
             "there"
         )
 
-    def _refuse_edge(self, params: Any, passed: bool) -> None:
-        """Refuse a fit whose search, inside the splines that rise, stopped
-        at their edge without a peak, or ran off to the limit of the module's
-        notes."""
+    def _rise(self, params: Any) -> float:
+        """How far the spline rises from the first knot to the last."""
+        ends = self._placed()[[0, -1]]
+        low, high = self._sum(ends, [float(p) for p in params], 0)
+        return float(high - low)
+
+    def _is_flat(self, params: Any) -> bool:
+        return self._rise(params) < _LEVEL
+
+    def _ran_to_its_limit(self, params: Any, passed: bool) -> bool:
+        """Whether a search inside the splines that rise ended where the
+        spline has flattened, on its way to the limit of the module's notes,
+        and warn that it did. One that stopped at the edge of the splines
+        that rise, without a peak, is refused."""
         lowest = self._lowest_slope(params)[0]
         knots = self._placed()
-        ends = onp.asarray(
-            self._sum(knots[[0, -1]], [float(p) for p in params], 0)
-        )
-        rise = float(ends[1] - ends[0])
-        if rise < _LEVEL and not run_offs_are_kept():
-            raise NoFiniteMaximumError(_NO_BEST.format(what="spline model"))
+        rise = self._rise(params)
+        if rise < _LEVEL:
+            _warn_run_off("spline intensity with covariates or a frailty")
+            return True
         mean = rise / float(knots[-1] - knots[0])
         if passed or lowest > _AT_THE_EDGE * mean:
-            return
+            return False
         if run_offs_are_kept():
             raise ValueError(
                 "the best spline is at the edge of those that rise"
@@ -645,21 +694,25 @@ class SplineNHPP(NHPPFitter):
 
         validate_nhpp_data(data, self)
         self._check_determined(data)
-        start = self._power_law(data)
+        s = data.split_for_nhpp_likelihood()
+        edge = power_law_edge(s) if self.n_knots == 0 else None
+        if edge is not None and not run_offs_are_kept():
+            # (a proof, for a power law)
+            raise NoFiniteMaximumError(self._no_maximum(edge, s))
         (both, curved), units = self._any_spline(data), self._search_units(
             data
         )
+        starts = [self._power_law(data)]
         if init is not None:
             given = onp.atleast_1d(onp.asarray(init, dtype=float))
-            if given.shape != start.shape:
+            if given.shape != starts[0].shape:
                 raise ValueError(
-                    f"init must have {start.size} values "
+                    f"init must have {starts[0].size} values "
                     f"({', '.join(self.parameter_names)}); got {given.size}."
                 )
-            with onp.errstate(all="ignore"):
-                if both(given / units)[0] < both(start / units)[0]:
-                    start = given
-        best = units * _newton(both, curved, start / units)
+            starts.append(given)
+        starts += self._other_starts(data)
+        best = units * _best(both, curved, [v / units for v in starts])
         if not self._rises(best) and run_offs_are_kept():
             # (one text for all of a bootstrap's refits, which it counts)
             raise ValueError(
@@ -673,22 +726,124 @@ class SplineNHPP(NHPPFitter):
                 f"{_FEWER.format(max(self.n_knots - 1, 0))}."
             )
         off = self._runs_off(data, -float(both(best / units)[0]))
-        if off and not run_offs_are_kept():
-            raise NoFiniteMaximumError(_NO_BEST.format(what="Spline NHPP"))
+        with quiet_maximum_warnings():
+            model = super()._fitted(data, how, best, searched=True)
         if off:
-            # (a refit or a start, whose caller reads ``maximum``)
-            with quiet_maximum_warnings():
-                model = super()._fitted(data, how, best, searched=True)
             model.maximum = "no finite maximum"
+            if not run_offs_are_kept():
+                _warn_run_off("Spline NHPP fit")
             return model
-        model = super()._fitted(data, how, best, searched=True)
         # (a bootstrap's refits are not proven)
         proven = (
             None if run_offs_are_kept() else self._prove(data, model.params)
         )
         if proven is not None:
             model.maximum, model.maximum_gap = "verified", proven
+        elif (
+            not run_offs_are_kept()
+            and self._knots_outside(data)
+            and self._is_concave(data)
+        ):
+            # (one peak at most, and the search is not proven to be at it)
+            model.maximum = "unverified"
+        if model.maximum == "unverified":
+            self._warn_unverified(data)
         return model
+
+    def _knots_outside(self, data: Any) -> bool:
+        """Whether the knots are not the first failure to the last."""
+        first, last = self._placed()[[0, -1]]
+        seen = onp.log(event_times(data))
+        return bool(first < seen.min() - 1e-9 or last < seen.max() - 1e-9)
+
+    def _warn_unverified(self, data: Any) -> None:
+        """Warn that the search did not reach a peak, naming the way it can
+        have run off where the knots given are not among the failures."""
+        if not self._knots_outside(data):
+            warn_unverified("The Spline NHPP fit")
+            return
+        warn_unverified(
+            "The Spline NHPP fit",
+            "the knots given are not at the first and the last failure, and "
+            "the spline can then fall without bound before the failures "
+            "begin",
+            "leave the knots to the fit (SplineNHPP(knots=2), say), or give "
+            "knots from the first failure to the last",
+        )
+
+    def _other_starts(self, data: Any) -> list:
+        """More coefficients to search from, where the likelihood is not
+        known to have one peak (late entry, right truncation): steeper and
+        flatter power laws, and splines on the way to the limit of the
+        module's notes, which has the shape of a likely curve."""
+        s = data.split_for_nhpp_likelihood()
+        truncated = onp.size(s["sel_to"]) or onp.size(s["gap_to"])
+        entry, end = (
+            onp.asarray(side, dtype=float)
+            for side in data.item_observation_windows()
+        )
+        if not (truncated or onp.any(entry > 0)):
+            return []
+        watched = onp.isfinite(end)
+        entry, end = onp.maximum(entry[watched], 0.0), end[watched]
+        events = event_times(data).size
+        shapes = [onp.r_[0.0, k, onp.zeros(self.n_knots)] for k in _SHAPES]
+        if not truncated and onp.all(entry > 0):
+            limit = self._limit(s, data)
+            if limit is not None:
+                shapes += [onp.r_[0.0, limit[1] / size] for size in _LEVELS]
+        out = []
+        begun = entry > 0
+        for shape in shapes:
+            # its level: as many events expected as were seen
+            top = self._rows(end) @ shape
+            gone = onp.zeros(end.size)
+            gone[begun] = self._rows(entry[begun]) @ shape
+            high = float(onp.max(top, initial=0.0))
+            with onp.errstate(all="ignore"):
+                expected = onp.sum(
+                    onp.exp(top - high)
+                    - onp.where(begun, onp.exp(gone - high), 0.0)
+                )
+                shape[0] = onp.log(events / expected) - high
+            if onp.isfinite(shape[0]):
+                out.append(shape)
+        return out
+
+    def _other_peaks(self, data: Any) -> list:
+        """The best two peaks of the likelihood away from its limit, without
+        covariates or a frailty: where another model's search over this
+        baseline starts again if it ran off. (Its own searches from every
+        other start would each take thousands of steps toward the limit.)"""
+        (both, curved), units = self._any_spline(data), self._search_units(
+            data
+        )
+        found: dict = {}
+        for start in self._other_starts(data):
+            at = _newton(both, curved, start / units)
+            with onp.errstate(all="ignore"):
+                value = float(both(at)[0])
+            if not onp.isfinite(value):
+                continue
+            here = at * units
+            if self._rises(here) and not self._is_flat(here):
+                found.setdefault(round(value, 6), here)
+        return [found[value] for value in sorted(found)[:2]]
+
+    def _limit(self, s: dict, data: Any) -> "tuple | None":
+        """The highest log-likelihood that the data tend to as the spline
+        flattens (the module's notes), with the coefficients of its spline
+        but the constant; ``None`` where that spline falls, which is no
+        limit of splines that rise."""
+        limit = _Limit(self, s, self._search_units(data))
+        start = limit.start()
+        if start is None:
+            return None
+        best = _newton(limit.both, limit.curved, start)
+        shape = best * limit.units
+        if not min(float(onp.min(b[:, 1:] @ shape)) for b in self._slopes) > 0:
+            return None
+        return -limit.both(best)[0], shape
 
     def _runs_off(self, data: Any, reached: float) -> bool:
         """Whether the log-likelihood ``reached`` is no higher than the one
@@ -699,15 +854,8 @@ class SplineNHPP(NHPPFitter):
         entry = onp.asarray(data.item_observation_windows()[0], dtype=float)
         if not onp.all(entry > 0):
             return False
-        limit = _Limit(self, s, self._search_units(data))
-        start = limit.start()
-        if start is None:
-            return False
-        best = _newton(limit.both, limit.curved, start)
-        # (a limit whose own spline falls is none that the model tends to)
-        slopes = [b[:, 1:] @ (best * limit.units) for b in self._slopes]
-        rises = min(float(onp.min(q)) for q in slopes) > 0
-        return rises and reached <= -limit.both(best)[0] + LIMIT_MARGIN
+        limit = self._limit(s, data)
+        return limit is not None and reached <= limit[0] + LIMIT_MARGIN
 
     def _is_peak(self, data: Any, params: npt.NDArray) -> bool:
         both, curved = self._any_spline(data)
@@ -717,7 +865,10 @@ class SplineNHPP(NHPPFitter):
             H = onp.asarray(curved(at), dtype=float)
         if not (onp.isfinite(value) and onp.all(onp.isfinite(H))):
             return False
-        w, V = onp.linalg.eigh(0.5 * (H + H.T))
+        try:
+            w, V = onp.linalg.eigh(0.5 * (H + H.T))
+        except onp.linalg.LinAlgError:
+            return False
         if not w[0] > 1e-13 * w[-1]:
             return False
         # What a Newton step would still gain
@@ -747,15 +898,20 @@ class SplineNHPP(NHPPFitter):
                 f"{_FEWER.format(max(self.n_knots - 1, 0))}."
             )
 
+    @staticmethod
+    def _is_concave(data: Any) -> bool:
+        """Whether the likelihood is concave (the module's notes): every
+        system watched from time 0, and nothing right truncated."""
+        s = data.split_for_nhpp_likelihood()
+        entry = onp.asarray(data.item_observation_windows()[0], dtype=float)
+        truncated = onp.size(s["sel_to"]) or onp.size(s["gap_to"])
+        return not (truncated or onp.any(entry > 0))
+
     def _prove(self, data: Any, params: npt.NDArray) -> "float | None":
         """The most the log-likelihood can be below its maximum at
         ``params``, where that is proven (the module's notes): with every
         system watched from time 0."""
-        s = data.split_for_nhpp_likelihood()
-        if onp.size(s["sel_to"]) or onp.size(s["gap_to"]):
-            return None
-        entry = onp.asarray(data.item_observation_windows()[0], dtype=float)
-        if onp.any(entry > 0):
+        if not self._is_concave(data):
             return None
         (both, curved), units = self._any_spline(data), self._search_units(
             data
@@ -965,6 +1121,19 @@ class _Limit:
         return a.T @ a + (b.T * self.n) @ b
 
 
+def _best(both: Any, curved: Any, starts: list) -> npt.NDArray:
+    """The best of the points that Newton's method leads to from the
+    ``starts`` with a likelihood (the first is one)."""
+    found, lowest = starts[0], onp.inf
+    for start in starts:
+        at = _newton(both, curved, start)
+        with onp.errstate(all="ignore"):
+            value = float(both(at)[0])
+        if value < lowest:
+            found, lowest = at, value
+    return found
+
+
 def _newton(both: Any, curved: Any, start: npt.NDArray) -> npt.NDArray:
     """Where the function with the value and gradient ``both`` is lowest, by
     Newton's method from ``start``: steps that do not lower it are shortened,
@@ -973,10 +1142,17 @@ def _newton(both: Any, curved: Any, start: npt.NDArray) -> npt.NDArray:
     at = onp.array(start, dtype=float)
     with onp.errstate(all="ignore"):
         value, slope = both(at)
+        if not onp.isfinite(value):
+            return at
         for _ in range(500):
             H = onp.asarray(curved(at), dtype=float)
-            H = 0.5 * (H + H.T)
-            w, V = onp.linalg.eigh(H)
+            if not onp.all(onp.isfinite(H)):
+                break
+            try:
+                w, V = onp.linalg.eigh(0.5 * (H + H.T))
+            except onp.linalg.LinAlgError:
+                # (numbers near the largest there are, on a run-off)
+                break
             w = onp.maximum(
                 onp.abs(w), 1e-12 * max(float(abs(w).max()), 1e-300)
             )
