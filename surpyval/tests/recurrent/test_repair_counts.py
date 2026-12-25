@@ -560,7 +560,8 @@ def test_the_bayesian_next_failure_of_a_unit_that_can_go_dormant():
     now = np.array([0.1, 2.5])
     x = np.r_[0.0, np.geomspace(1e-3, 1e3, 12)]
     state = BayesianRenewal._state_rows(model, points, failures, now)
-    got = BayesianRenewal._sf_given(model, state, now, x[None, None, :])
+    beside = BayesianRenewal._beside(model, state, failures, now)
+    got = BayesianRenewal._sf_given(model, state, now, x[None, None, :], stops)
     for k, (rho, *params) in enumerate(points):
         plain = ARI_.from_params(params, rho)
         for u, times in enumerate(failures):

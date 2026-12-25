@@ -326,18 +326,18 @@ def test_a_baseline_that_ends_or_is_taken_off_whole():
 
 
 @pytest.mark.parametrize(
-    "model",
+    "family, params, repair, options",
     [
-        ARI.from_params([10.0, 1.7], 0.4),
-        ARA.from_params([10.0, 0.7], 0.4, m=2),
-        GeneralizedRenewal.from_params([10.0, 0.7], 0.4),
-        GeneralizedRenewal.from_params([10.0, 1.7], 1.4, "ii"),
-        GeneralizedRenewal.from_params([0.0, 10.0], 0.4, dist=sp.Uniform),
-        GeneralizedOneRenewal.from_params([2.0, 0.7], 0.1, dist=sp.LogNormal),
+        (ARI, [10.0, 1.7], 0.4, {}),
+        (ARA, [10.0, 0.7], 0.4, {"m": 2}),
+        (GeneralizedRenewal, [10.0, 0.7], 0.4, {}),
+        (GeneralizedRenewal, [10.0, 1.7], 1.4, {"kijima": "ii"}),
+        (GeneralizedRenewal, [0.0, 10.0], 0.4, {"dist": sp.Uniform}),
+        (GeneralizedOneRenewal, [2.0, 0.7], 0.1, {"dist": sp.LogNormal}),
     ],
-    ids=lambda model: model.kind,
 )
-def test_every_other_unit_is_sure_to_fail(model):
+def test_every_other_unit_is_sure_to_fail(family, params, repair, options):
+    model = family.from_params(params, repair, **options)
     states = model.states(failures=[[3.0, 8.0], []], now=[9.0, 2.0])
     found = model.next_failure_sf([1.0, np.inf], states=states)
     assert np.all(found[:, 0] > 0.0) and np.all(found[:, 1] == 0.0)

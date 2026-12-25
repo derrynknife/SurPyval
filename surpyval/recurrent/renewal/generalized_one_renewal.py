@@ -79,10 +79,10 @@ class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
     any ``q``. With ``q < 0`` the gaps shrink so fast that infinitely many fit
     in a finite time, so the expected count itself is infinite (at every time
     after 0, for a lifetime that can be arbitrarily short): ``mcf`` then
-    averages simulated histories, cut short once their gaps are tiny, and
-    ``infinite_count_test`` says how sure the data are that ``q < 0``. The
-    model can also simulate recurrence data, fitted to a
-    ``NonParametricCounting`` model.
+    gives ``inf`` with a warning, ``asymptote`` the time by which a unit's
+    gaps have shrunk to nothing, and ``infinite_count_test`` says how sure the
+    data are that ``q < 0``. The model can also simulate recurrence data,
+    fitted to a ``NonParametricCounting`` model.
 
     Examples
     --------
