@@ -42,6 +42,7 @@ from surpyval.utils.no_maximum_proof import (
 )
 from surpyval.utils.windowed_maximum_proof import windowed_proof
 
+from ._held_logistic import outrun
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -293,11 +294,47 @@ def refuse_no_maximum(
         return Answer()
     proof = truncated_answer(rows, model) or prove(rows, model)
     _refuse(proof, called, name, rows, words)
+    if rows.windows and "beta" in fixed and (kind, name) in _LOG_LOGISTIC:
+        shape = float(fixed["beta"])
+        from_origin = Z if origin is None else Z - origin
+        moved = outrun(data, from_origin, free, shape, model.constant)
+        if moved is not None:
+            runs = [called[j] for j in np.flatnonzero(moved)]
+            raise NoFiniteMaximumError(_outrun_message(runs, shape))
     once = not (rows.windows or np.any(rows.has_low & rows.has_high))
     return Answer(
         proof.exists,
         proof.exists and once and model.link is not None,
         proof.to_beat,
+    )
+
+
+#: The families whose units' odds of having failed are the baseline's, at
+#: another age or times a number, where that is a log-logistic law.
+_LOG_LOGISTIC = {
+    (PROPORTIONAL_ODDS, "LogLogistic"),
+    (ACCELERATED_FAILURE_TIME, "LogLogistic"),
+}
+
+
+def _outrun_message(runs: list[str], shape: float) -> str:
+    """What is said where more units failed than a log-logistic law of the
+    ``shape`` held can let fail, the coefficients ``runs`` running off with
+    its scale (``_held_logistic``)."""
+    how = "every life shrinks"
+    if runs:
+        listed = ", ".join(repr(run) for run in runs)
+        several = len(runs) > 1
+        how = (
+            f"the coefficient{'s' if several else ''} of {listed} "
+            f"grow{'' if several else 's'}"
+        )
+    return (
+        "No finite maximum: of units still running when they entered (tl), "
+        f"at the age l, a LogLogistic law with beta held at {shape:g} lets no "
+        f"more than 1 - (l / x)**{shape:g} fail by the age x. More of these "
+        f"did, so the likelihood keeps increasing as {how} without end. "
+        "Leave beta free, or hold it at a larger value."
     )
 
 
