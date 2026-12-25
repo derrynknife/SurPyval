@@ -62,6 +62,7 @@ from surpyval.tests.calibration._montecarlo import (
     smoke_reps,
 )
 from surpyval.tests.multistate._inspected import NAMES, visits_recovery
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -129,7 +130,9 @@ def test_recovery_and_coverage():
             f"{name}: observed moves a replicate mean {m.mean():.1f}, "
             f"min {m.min()}, 10th percentile {np.percentile(m, 10):.1f}"
         )
-    unverified = [(r, o[3]) for r, o in enumerate(out) if o[3] != "verified"]
+    unverified = [
+        (r, o[3]) for r, o in enumerate(out) if o[3] not in PASSED_CHECKS
+    ]
     runaway = np.flatnonzero(np.any(~(est[:, ::2] < 100 * TRUTH[::2]), 1))
     print(
         f"largest truncation error {np.nanmax([o[2] for o in out]):.3g}; "

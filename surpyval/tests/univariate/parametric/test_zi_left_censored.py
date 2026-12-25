@@ -194,9 +194,12 @@ def _reference_data():
 
 #: ``(neg_ll at alpha 9, beta 1.4, f0 0.12 (p 0.95 with lfp), fitted
 #: neg_ll, fitted f0)`` before the change, which these data do not touch.
+#: (Where the best share is an end of its range, 1 for ``p`` or 0 for
+#: ``f0``, the fitted value is that of the fit without it, as a share is
+#: set there exactly: it was up to 1.2e-5 higher.)
 _REFERENCE = {
     ("exact", False): (375.3140284153682, 373.541063665918, 0.13333333333),
-    ("exact", True): (381.3976339102555, 373.5410760199729, 0.13333306746),
+    ("exact", True): (381.3976339102555, 373.541063665918, 0.13333306746),
     ("right", False): (303.6090719609826, 302.15166788417804, 0.13333333333),
     ("right", True): (303.5010252627216, 302.1516679124658, 0.13333303308),
     ("left_pos", False): (
@@ -215,8 +218,8 @@ _REFERENCE = {
         327.38787436953874,
         0.13333334653,
     ),
-    ("late_entry", False): (332.61018585466525, 322.3084318229629, 0.0),
-    ("late_entry", True): (338.6723539961537, 322.3084312807524, 0.0),
+    ("late_entry", False): (332.61018585466525, 322.3084312347284, 0.0),
+    ("late_entry", True): (338.6723539961537, 322.3084312347284, 0.0),
     ("tl_negative", False): (
         375.3140284153682,
         373.541063665918,
@@ -224,7 +227,7 @@ _REFERENCE = {
     ),
     ("tl_negative", True): (
         381.3976339102555,
-        373.5410760199729,
+        373.541063665918,
         0.13333306746,
     ),
 }

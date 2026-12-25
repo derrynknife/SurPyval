@@ -79,9 +79,19 @@ def test_flat_with_no_failures_is_refused():
 
 
 def test_all_flat_needs_a_verified_maximum():
-    # one failure: the likelihood rises without bound in beta
+    # one failure, after every other unit: the likelihood rises without
+    # bound in beta
     with pytest.raises(ValueError, match="do not determine them"):
-        sp.Weibull.fit_bayes([100.0, 200, 300], c=[0, 1, 1])
+        sp.Weibull.fit_bayes([300.0, 100, 200], c=[0, 1, 1])
+
+
+def test_all_flat_with_one_failure_has_no_finite_mass():
+    # Units that outlast the failure give the likelihood a maximum, but as
+    # beta falls to 0 the scales that fit spread as 1 / beta
+    x, c = [100.0, 200, 300], [0, 1, 1]
+    assert sp.Weibull.fit(x, c).maximum == "verified"
+    with pytest.raises(ValueError, match="no finite mass.*alpha, beta"):
+        sp.Weibull.fit_bayes(x, c=c)
 
 
 def test_all_flat_with_enough_data_is_the_reference_posterior():

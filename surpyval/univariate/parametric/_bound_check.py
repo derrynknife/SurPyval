@@ -37,7 +37,11 @@ from scipy.optimize import minimize_scalar
 from scipy.special import erfc, ndtri
 
 from surpyval import plotting
-from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.no_maximum import (
+    AT_A_MAXIMUM,
+    PASSED_CHECKS,
+    state_of_checks,
+)
 from surpyval.utils.validation import (
     BOUNDS,
     canonical_bound_method,
@@ -702,7 +706,9 @@ def _nearer_a_limit(
         found = limit.hold(value)
     except NotMet:
         return best
-    nearly = LEVEL if best.maximum != "verified" and found.verified else 0.0
+    nearly = (
+        LEVEL if best.maximum not in PASSED_CHECKS and found.verified else 0.0
+    )
     if not found.neg_ll < best.neg_ll + nearly:
         return best
     return replace(_held_function(found), model=None)
@@ -746,7 +752,11 @@ class _SecondLook:
             now = over + 2.0 * (found.neg_ll - held.neg_ll)
             # (one that has not settled, and is outside or on the edge as
             # well, says less than one that has)
-            if not settled or found.maximum == "verified" or now < -self.tol:
+            if (
+                not settled
+                or found.maximum in PASSED_CHECKS
+                or now < -self.tol
+            ):
                 held, over = found, now
         # (one that came unverified was followed already; and with two
         # parameters none of the values asked for was found to be wrong)
@@ -815,7 +825,7 @@ def _follow(
     followed there to begin with, and is started again from further out."""
     if isinstance(problem, FunctionProblem):
         # (one not verified was already)
-        done = best.maximum != "verified"
+        done = best.maximum not in PASSED_CHECKS
         return best if done else _wider(problem, value, best)
     if len(problem.starts) < 2:
         return best
@@ -870,7 +880,7 @@ def _best_of(fits: list, best: _Held | None = None) -> _Held:
             try:
                 found = fit()
                 out = _Held(
-                    float(found.neg_ll()), str(found.maximum), model=found
+                    float(found.neg_ll()), state_of_checks(found), model=found
                 )
             except (ValueError, ArithmeticError, np.linalg.LinAlgError) as e:
                 if not best.message:
@@ -1706,7 +1716,7 @@ def _measured_from(
     """The ``neg_ll`` a drop is measured from, and what the model's fit is
     at (``Parametric.maximum``). A function's refits say more of a fit that
     is at no verified maximum: whether one from it finds a better."""
-    base, reached = float(model.neg_ll()), model.maximum
+    base, reached = float(model.neg_ll()), state_of_checks(model)
     if reached == "local maximum" and not _is_regression(model):
         reached = "no finite maximum"  # (a limit of the family is higher)
     if reached == "no finite maximum":

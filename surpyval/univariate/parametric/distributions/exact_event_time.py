@@ -151,6 +151,9 @@ class ExactEventTime_(ParametricFitter):
         """
         return T**m
 
+    def _var(self, T: Any) -> Any:
+        return 0.0 * T
+
     def random(  # type: ignore[override]
         self,
         size: int | tuple[int, ...],

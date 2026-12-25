@@ -31,7 +31,7 @@ PAST = "inside, past the bound"
 @pytest.fixture(scope="module")
 def model():
     out = sp.ExpoWeibull.fit(X)
-    assert out.maximum == "verified"
+    assert out.maximum == "not proven"
     return out
 
 
@@ -183,7 +183,7 @@ def test_a_range_that_cannot_be_told_is_only_said_to_be_there(ask):
     # values=[0], "refit failed". A window's range was given as a
     # cumulative hazard for bounds on a survival
     model = sp.ExpoWeibull.fit(LIVES)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     _, (text,) = _said(lambda: ask(model))
     assert text.endswith(
         "also allows a separate range further out, near a simpler model "

@@ -28,7 +28,7 @@ from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
 )
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -50,17 +50,26 @@ from .._fit_skeleton import (
     check_fixed_and_init,
     covariate_center,
     drop_nonfinite_covariates,
-    finish_search,
     finite_start,
     free_baseline,
     free_coefficients,
+    judge_search,
     keep_information,
     make_objective,
     newton_finish,
     one_sided_positions,
     require_finite_fit,
+    say_verdict,
     uniform_draws,
     verdict_limits,
+    with_the_answer,
+)
+from .._log_age import in_range
+from .._no_maximum import (
+    Answer,
+    baseline_start,
+    refusal_wanted,
+    refuse_no_maximum_life,
 )
 from .._regression_fitter import RegressionFitter
 from .._robust import note_source_rows
@@ -239,7 +248,7 @@ def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
         model = dist._fit_from_surpyval_data(level_data)
     params = np.asarray(model.params, dtype=float)
     if getattr(model, "maximum", "verified") not in (
-        "verified",
+        *PASSED_CHECKS,
         "not applicable",
     ):
         raise _LevelFitUnusable(f"the level's fit is {model.maximum!r}")
@@ -387,6 +396,14 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
 
     def Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._at_rows(self.Hf_dist, x, Z, params)
+
+    def ages_in_range(
+        self, x: npt.NDArray, Z: npt.NDArray, *params: float
+    ) -> npt.NDArray:
+        """``RegressionFitter.ages_in_range``, with the life at each
+        row's stress."""
+        at = self._dist_params_by_row(self._stress_matrix(Z), params)
+        return in_range(str(self.dist.name), x, [], at)
 
     def _at_rows(
         self, f: Callable[..., Boxable], x: Numeric, Z: Numeric, params: tuple
@@ -835,10 +852,8 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             stress_data = []
             params_at_Z = []
 
-            # How do I make this work when there is only one failure per
-            # stress?
-            base_line_dist_init = self.dist._fit_from_surpyval_data(
-                data
+            base_line_dist_init = baseline_start(
+                self.dist, data, refuse, gathers
             ).params
 
             for s in np.unique(data.Z, axis=0):
@@ -907,9 +922,6 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         }
         check_fixed_and_init(fixed, init, param_map, self.fixed)
 
-        user_init = init is not None and len(np.atleast_1d(init)) > 0
-        init = np.array(init) if user_init else default_init()
-
         if self.baseline != []:
             baseline_model = self.dist._fit_from_surpyval_data(data)
             baseline_fixed = {
@@ -920,6 +932,21 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
 
         if self.fixed != {}:
             fixed = {**self.fixed, **fixed}
+
+        answer, refuse = Answer(), refusal_wanted()
+        if refuse and n_levels >= len(free_phi):
+            answer = refuse_no_maximum_life(self, data, fixed)
+        data._answer = answer
+        # The law can gather at one age if one life at every stress is one of
+        # the life model's
+        form = self.life_model._linear_form()
+        gathers = (form is None or form.power == 0) and not any(
+            value != 0
+            for name, value in fixed.items()
+            if name != self.life_parameter
+        )
+        user_init = init is not None and len(np.atleast_1d(init)) > 0
+        init = np.array(init) if user_init else default_init()
 
         # Dynamic or static bounds determination
         if callable(self.life_model.phi_bounds):
@@ -1050,19 +1077,23 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             # off (stress levels with no failures at one end, say), or
             # else a search that did not reach a verified maximum. (A
             # ridge of non-identifiable parameters was said above.)
-            verdict = finish_search(
+            verdict = judge_search(
                 fun,
                 res,
                 free_coefficients(self, fixed, phi_param_map),
                 start,
                 n_obs,
                 verified=verified,
-                what="The accelerated life fit",
                 floor=floor,
                 one_sided=one_sided,
                 baseline=free_baseline(self, fixed),
-                dist=self.dist.name,
-                values=dict(zip(self.param_map, model.params)),
+            )
+            verdict = with_the_answer(verdict, data, self, fixed)
+            say_verdict(
+                verdict,
+                "The accelerated life fit",
+                self.dist.name,
+                dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
             # What ran off, for a bootstrap (#1684): a life model's

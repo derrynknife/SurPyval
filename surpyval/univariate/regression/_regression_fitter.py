@@ -34,6 +34,7 @@ from ._fit_skeleton import (
     optimise_nm_tnc,
 )
 from ._likelihood import regression_neg_ll
+from ._log_age import in_range
 from ._penalised_fit import PenalisedFitMixin
 from .parametric_regression_model import ParametricRegressionModel
 from .regression_data import DataFrameRegressionMixin, truncation_window
@@ -86,6 +87,15 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
         distribution parameters followed by the covariate parameters),
         for every kind of censoring and truncation."""
         return regression_neg_ll(self, data, *params)
+
+    def ages_in_range(
+        self, x: npt.NDArray, Z: npt.NDArray, *params: float
+    ) -> npt.NDArray:
+        """Whether the baseline is worked out at each of the ages ``x``,
+        for the covariates ``Z``, with no number on the way to its scaled
+        age outside the range of a double (``_log_age.in_range``)."""
+        k = self.k_dist
+        return in_range(str(self.dist.name), x, [], params[:k])
 
     def fit_bayes(
         self,

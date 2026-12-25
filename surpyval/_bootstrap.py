@@ -67,6 +67,7 @@ from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
     NoFiniteMaximumError,
     describe_causes,
+    fit_anyway,
     refit_cause,
     warn_bootstrap_refits,
 )
@@ -422,7 +423,11 @@ def bootstrap_draws(
         # drawing it is raised)
         resample: Any = None if simulated else rs.draw(rng)
         try:
-            with ignoring_warnings(), np.errstate(all="ignore"):
+            with (
+                ignoring_warnings(),
+                np.errstate(all="ignore"),
+                fit_anyway(),
+            ):
                 # (a simulated data set that cannot be made is left out and
                 # counted as a refit that fails is)
                 if simulated:
@@ -1003,7 +1008,11 @@ def jackknife_fits(rs: Resampling) -> list:
     no_estimate = 0
     for resample, weight in leave:
         try:
-            with ignoring_warnings(), np.errstate(all="ignore"):
+            with (
+                ignoring_warnings(),
+                np.errstate(all="ignore"),
+                fit_anyway(),
+            ):
                 out.append((rs.refit(resample), weight))
         except NoFiniteMaximumError:
             no_estimate += 1

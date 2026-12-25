@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
@@ -9,6 +11,7 @@ from surpyval.univariate.parametric.fitters.closed_form import (
     is_uncensored_and_untruncated,
     weighted_mean_and_std,
 )
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -18,6 +21,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils import normal as norm
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import normal_standard, power_product, symmetric_moment
 from ._stable import normal_hazard
 
 
@@ -88,12 +92,11 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         x, c, n = data.x, data.c, data.n
         if 2 in c:
             raise ValueError(c)
-        return np.asarray(
-            para.Normal.fit(
+        with starting_point():
+            start = para.Normal.fit(
                 x[c != -1], c[c != -1], n[c != -1], how="MPP"
-            ).params,
-            dtype=float,
-        )
+            ).params
+        return np.asarray(start, dtype=float)
 
     def _closed_form_mle(self, data: SurpyvalData) -> npt.NDArray | None:
         r"""Exact MLE on complete data: the sample mean and (MLE)
@@ -402,9 +405,10 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         >>> Normal.moment(2, 3, 4)
         np.float64(25.0)
         """
-        from scipy.stats import norm as scipy_norm
+        return symmetric_moment(m, mu, sigma, normal_standard)
 
-        return scipy_norm.moment(m, mu, sigma)
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        return power_product(1.0, (sigma, 2)) + 0.0 * mu
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""
@@ -434,7 +438,8 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         >>> Normal.entropy(3, 4)
         np.float64(2.8052328943245635)
         """
-        return 0.5 * np.log(2 * np.pi * np.e * sigma**2)
+        # (not the log of sigma^2, which can overflow or be 0)
+        return 0.5 * np.log(2 * np.pi * np.e) + np.log(sigma)
 
     def log_df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         return norm.logpdf(x, mu, sigma)

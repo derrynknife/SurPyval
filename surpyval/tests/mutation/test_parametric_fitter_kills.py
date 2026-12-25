@@ -52,7 +52,7 @@ def test_lfp_and_zi_together():
     x, c = _lfp_zi_data()
     assert np.sum(x == 0) == 11
     m = _fit(x, c, lfp=True, zi=True)
-    assert m.maximum == "verified"
+    assert m.maximum == "not proven"
     assert m.f0 == pytest.approx(11 / 120, rel=1e-6)
     assert m.lfp_p == pytest.approx(0.764399, rel=1e-5)
     assert np.isfinite(m.neg_ll())
