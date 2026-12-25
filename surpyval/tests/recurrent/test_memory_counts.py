@@ -24,6 +24,7 @@ X = np.array([2.0, 5.0, 10.0, 20.0, 40.0])
 #: (the fitters are instances, which mypy reads as their classes)
 ARA_: Any = ARA
 ARI_: Any = ARI
+KIJIMA_: Any = GeneralizedRenewal
 #: Twice the change at which a count has settled.
 CLOSE = 2 * mc.TOL
 LIVES: dict[str, Any] = {
@@ -306,12 +307,10 @@ def test_count_probabilities_of_a_memory_as_good_as_full(fitter, shape):
 
 
 FULL: dict[str, Any] = {
-    "Kijima II": GeneralizedRenewal.from_params([10.0, 2.0], 0.4, "ii"),
-    "Kijima II, sharp": GeneralizedRenewal.from_params([10, 8], 0.6, "ii"),
-    "Kijima II, worse than old": GeneralizedRenewal.from_params(
-        [10.0, 0.7], 1.5, "ii"
-    ),
-    "Kijima II, infinite hazard at 0": GeneralizedRenewal.from_params(
+    "Kijima II": KIJIMA_.from_params([10.0, 2.0], 0.4, "ii"),
+    "Kijima II, sharp": KIJIMA_.from_params([10, 8], 0.6, "ii"),
+    "Kijima II, worse than old": KIJIMA_.from_params([10.0, 0.7], 1.5, "ii"),
+    "Kijima II, infinite hazard at 0": KIJIMA_.from_params(
         [10.0, 0.5], 0.6, "ii"
     ),
     "ARA": ARA_.from_params([2.0, 0.4], 0.7, m=np.inf, dist=sp.LogNormal),
