@@ -1,17 +1,5 @@
 Changelog
 =========
-v0.36 (unreleased)
-------------------
-
-**Changed.**
-
-- **An equal precision band no longer stalls on a busy machine** (#2281). The
-  critical value of ``band(method="nair")`` (``"equal-precision"``) could wait
-  up to about a second at each step of its search, while the threads of the
-  linear algebra waited for each other. It now takes about 1 ms a step, busy or
-  not. Critical values move by less than 1e-12.
-
-=========
 v0.35 (24 December 2026)
 ------------------------
 

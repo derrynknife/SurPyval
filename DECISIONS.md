@@ -13,15 +13,6 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
-## 2026-12-25
-
-### The equal precision band's critical value (25 Dec 2026, #2281)
-
-| Decision | By | Reason | Status |
-|---|---|---|---|
-| 64 basis functions over every range, in place of 160. | proposed | Within 2e-13 of 260 over 2,040 random points, which is rounding, and within 2.1e-14 of the exact series at 36. | done |
-| The generalised eigenproblem is reduced by a Cholesky factor and a general solve, and solved with `driver="ev"`. | proposed | OpenBLAS threads scipy's generalised `eigh` at any size tried; with 64 functions it still took 280 ms on a busy machine, for 0.86 ms this way. No new dependency and no global thread setting. | done |
-
 ## 2026-12-23
 
 ### A second `Beta4` case in the conformance suite (23 Dec 2026, #1945)
