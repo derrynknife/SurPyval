@@ -10,7 +10,7 @@ InverseGaussian and ExpoWeibull in section 8.
 | Best answer exists exactly when | some member has `L >= B` (proven, section 1) | the same |
 | `B`, without windows | the better of two power laws cut off at an age. Two numbers each; by hand on complete data (section 2) | the best of: those two, a law with two exponential tails on the log age, and **every GeneralizedGamma** (section 3) |
 | The data decide "yes" by themselves | in one case, from the signs of the rows (section 2). The rise can be too small to matter: 1e-301 in one sample | from the signs of the rows at each limit (section 3) |
-| The data decide "no" by themselves | complete data: always settled either way, by a ceiling over every parameter value (section 2) | open |
+| The data decide "no" by themselves | complete data: settled either way by a ceiling over every parameter value, except near a tie, where it says it can't tell (section 2) | open |
 | What is left of the search | one shape: for a fixed shape the rest is one concave problem. Any censoring: a ceiling over the shape for `|Q| >= 0.01`, proven but slow near the peak (section 2b) | two shapes, the same |
 | With windows | the list of limits is written out (section 5), not tested yet. A failure at its own `tr` can leave `L` without an upper limit | the same |
 
@@ -172,8 +172,28 @@ with `D`. So:
   gives `-D - log(2 pi)/2`, lower still past `beta_T`.
 
 What's left is a bounded stretch, cut into cells until each is below `B` or a
-member above `B` turns up. All 3,001 samples tried were settled, in about 2
-milliseconds each. The arithmetic is in doubles, without a bound on rounding.
+member above `B` turns up.
+
+*Repaired after the second reading.* The first version took "yes" from `H`,
+which is an upper bound, and lost digits in `h(k)` for large `k` and in `D` for
+small `beta`. On ages -1, -0.5, -v, v, 0.5, 1 (log scale) with
+v = 0.21882505980238395 it said "yes", while the best member, the Normal, is
+1.69e-7 below `B`. Now:
+
+- "yes" comes from an actual member, `log beta + h(k) - k D(beta)`;
+- `h` and `h'` come from Stirling's series for `k >= 20`;
+- `D` comes from centred values with a series for `e^t - 1 - t`;
+- the root of `h'(k) = D` is bracketed by bisection between `1/(2D)` and `1/D`,
+  and `H` is bounded from the bracket;
+- every claim has to clear `B` by 1e-10 a unit, and otherwise the answer is
+  "can't tell".
+
+That example and two nearer ones now give "can't tell" after about 65,000
+cells. On the 3,001 earlier samples the answers are unchanged.
+`check_complete.py` checks each "yes" by working its member out again in 50
+digits, and each "no" by the profile in 50 digits on a grid of `beta`: 672
+samples (ties, counts, units from 1e-6 to 1e6), none wrong. Rounding is
+bounded by the margin, not by interval arithmetic.
 
 `L` nears `B` from below at both ends on complete data (that's what `beta_T`
 shows), so `B` is always a local ceiling there, never a point to climb from.
