@@ -1325,3 +1325,67 @@ def test_a_fit_that_the_look_finds_nothing_above_stays_as_it_is(monkeypatch):
     assert model.params.tolist() == before.params.tolist()
     assert model.neg_ll() == before.neg_ll()
     assert model.covariance().tolist() == before.covariance().tolist()
+
+
+#: Units that entered late and were seen only if they failed by a limit: the
+#: life (or the two inspections around it), its code, and the window
+SLOW = [
+    ((120, 130), 2, 77.8, 249.3),
+    (104.9, 0, 51.8, 152),
+    (22, 0, 15.5, 162.8),
+    (76.2, 0, 36, 188.9),
+    (95.1, 0, 42.3, 183.8),
+    (28.9, 0, 10.3, 124.6),
+    (70.6, 0, 69.1, 217.4),
+    (59.3, 1, 5.2, 172.6),
+    (143.6, 0, 72.5, 219),
+    (112.6, 1, 72.4, 236.2),
+    (29.9, 0, 7.9, 108),
+    (49.1, 0, 23.3, 114.7),
+    (5.2, 0, 2.7, 161.7),
+    ((120, 130), 2, 36, 212.7),
+    (60.2, 1, 38.2, 232.4),
+    (164.9, 0, 78.4, 180.4),
+    (95.3, 0, 63.4, 112.2),
+    (64.6, 1, 64, 203.6),
+    (38.6, 0, 15.6, 156.4),
+    (92.7, 1, 41.6, 168.2),
+    (110.8, 0, 17.2, 171.9),
+    ((80, 90), 2, 24.7, 201.7),
+    (88.4, 0, 31.4, 90.5),
+    (122.9, 0, 64.8, 200),
+    (77, 0, 65.2, 179.1),
+    (1.6, 0, 0.4, 79.5),
+    (58.6, 1, 6.4, 244.2),
+    (53.2, 0, 11.4, 86.5),
+    (40.1, 0, 34.9, 97.4),
+    ((100, 110), 2, 19.9, 183.3),
+    (32.3, 0, 13.4, 171.3),
+    (109, 0, 70.2, 180.8),
+    (41.2, 1, 23.4, 170.1),
+    ((130, 140), 2, 40.1, 154.4),
+    (106.5, 0, 21.9, 233.9),
+]
+
+
+def test_newtons_method_is_not_run_on_the_way_to_a_law(monkeypatch):
+    """The first two searches stop 0.21 and 0.02 below the power law, and
+    Newton's method then crept along the ridge for 12 s, to end no nearer.
+    The next search gets there in 0.4 s."""
+    ran = []
+    run = mle._run_rung
+
+    def rung(fun, method, *args, **options):
+        ran.append(method)
+        return run(fun, method, *args, **options)
+
+    monkeypatch.setattr(mle, "_run_rung", rung)
+    lives, codes, tl, tr = zip(*SLOW)
+    x = [v if isinstance(v, tuple) else (v, v) for v in lives]
+    model, said = fitted("Weibull", x=x, c=codes, tl=tl, tr=tr)
+    assert "Newton-CG" not in ran and ran[-1] == "Nelder-Mead"
+    assert model.maximum == "no finite maximum" and len(said) == 1
+    limit = tm.best_limit(model.dist, model.surv_data)
+    assert limit.kind == "power"
+    at = tm.likelihood_at(model.dist, model.surv_data, model.params)
+    assert at == pytest.approx(limit.log_likelihood, abs=1e-6)
