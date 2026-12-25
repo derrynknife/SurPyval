@@ -13,6 +13,7 @@ age of ``alpha``). ``steep_limit_by_hand`` is that model's own likelihood.
 
 And a maximum whose ``alpha`` is no number that a computer holds."""
 
+import re
 import warnings
 
 import numpy as np
@@ -234,10 +235,13 @@ def test_a_maximum_whose_alpha_is_no_number(k, highest, shape, reported):
     # infinite. The model had predictions of nan
     model, said = fitted(k, WeibullJointPH)
     assert model.maximum == "unverified"
-    words = said[0].split()
-    assert float(words[5].strip(",")) == pytest.approx(highest, abs=1e-3)
-    assert float(words[11].strip(",")) == pytest.approx(shape, rel=0.02)
-    assert "any number a computer holds" in said[0]
+    numbers = re.match(
+        r"The joint likelihood's maximum, a log-likelihood of (\S+), is at a "
+        r"shape beta of (\S+), where alpha is .* any number a computer holds",
+        said[0],
+    ).groups()
+    assert float(numbers[0]) == pytest.approx(highest, abs=1e-3)
+    assert float(numbers[1]) == pytest.approx(shape, rel=0.02)
     given = dict(zip(model.parameter_names, model.params))
     assert 0 < given["alpha"] < np.inf
     assert 680 < abs(np.log(given["alpha"])) < 700

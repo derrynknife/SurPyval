@@ -3630,13 +3630,14 @@ def _with_an_alpha(
         u = held[0]
     if held is None or not abs(log_alpha(u)) < _ALPHA_LOG:
         return answer, kept
+    where = "maximum" if answer[3] in PASSED_CHECKS else "highest point found"
     with collecting_warnings() as caught:
         warnings.warn(
-            f"The joint log-likelihood is highest, {-value:.7g}, at a shape "
-            f"beta of {top:.3g}, where alpha is exp({size:.3g}): "
-            f"{'smaller' if size < 0 else 'larger'} than any number a "
-            "computer holds. The parameters reported are the best with an "
-            f"alpha that is a number, at beta = {shape:.3g} and a "
+            f"The joint likelihood's {where}, a log-likelihood of "
+            f"{-value:.7g}, is at a shape beta of {top:.3g}, where alpha is "
+            f"exp({size:.3g}): {'smaller' if size < 0 else 'larger'} than any "
+            "number a computer holds. The parameters reported are the best "
+            f"with an alpha that is a number, at beta = {shape:.3g} and a "
             f"log-likelihood of {-held[1]:.7g}, with no standard errors; "
             "alpha and beta mean nothing by themselves. The data say too "
             "little of how the hazard changes with age: fit fewer "
