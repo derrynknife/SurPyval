@@ -451,6 +451,23 @@ def test_a_baseline_that_starts_and_ends_at_nothing(baseline, params):
         assert np.all(np.abs(value - count(model, x)) <= 4 * error)
 
 
+def test_units_with_and_without_a_repair_drawn_together():
+    """Neither fails again: the first two because the repairs have removed
+    all of the intensity, the last for want of any (a falling baseline has a
+    finite total). They were settled in different passes, and the second
+    counted the units of the first."""
+    params = np.array([0.7, -0.1])
+    now, taken = np.full(3, 30.0), np.array([0.5, 0.5, 0.0])
+    energy = np.array([1.0, 2.0, 3.0])
+    gaps = ari_gaps(CoxLewis, params, now, taken, energy)
+    assert np.all(np.isinf(gaps))
+    left = np.exp(0.7 - 3.0) / 0.1
+    energy[2] = 0.5 * left
+    gaps = ari_gaps(CoxLewis, params, now, taken, energy)
+    assert np.all(np.isinf(gaps[:2]))
+    np.testing.assert_allclose(gaps[2], np.log(2.0) / 0.1, rtol=1e-9)
+
+
 FALLING = {
     "CrowAMSAA": lambda u: ([1.0 * u, 0.6], CrowAMSAA),
     "CoxLewis": lambda u: ([np.log(2.0 / u), -0.1 / u], CoxLewis),
