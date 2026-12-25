@@ -2084,6 +2084,34 @@ Every distribution used so far is *continuous* -- a failure time can be any posi
 
 along with the ``Poisson``, a count on :math:`\{0, 1, 2, \dots\}`. They are used exactly like the continuous distributions -- the same ``fit()`` call, the same ``sf``, ``ff``, ``hf``, ``Hf`` and ``df`` methods, and the same support for censoring, truncation, and counts. Two meanings shift slightly, and are explained in :doc:`Parametric Estimation`: ``df`` is the probability *mass* :math:`P(T = k)` and ``sf`` is :math:`P(T > k)`. The data (and any truncation bounds) must be whole numbers; ``fit`` refuses anything else rather than guess how to round it.
 
+The functions can be asked at any age, and between two whole counts they hold steady, as nothing fails there. A switch that has survived its 2nd cycle works until its 3rd, so ``sf(2.5)``, ``ff(2.5)`` and ``Hf(2.5)`` are those of 2, and ``df(2.5)`` and ``hf(2.5)`` are 0:
+
+.. jupyter-execute::
+
+    import surpyval as surv
+
+    switch = surv.Geometric.from_params([0.3])
+    print("survival at 2, 2.5 and 3:   ", switch.sf([2, 2.5, 3]))
+    print("probability at 2, 2.5 and 3:", switch.df([2, 2.5, 3]))
+
+This matters where a count competes with a time. Say the switch above can also corrode, at any moment, with a Weibull life of 5 cycles: every switch that finished its last cycle is still there to corrode until the next cycle ends (:doc:`Competing Risks SurPyval Modelling` explains the model):
+
+.. jupyter-execute::
+
+    both = surv.ParametricCompetingRisks.from_fitted(
+        {"cycle": switch, "corrosion": surv.Weibull.from_params([5, 2])}
+    )
+    for cause in both.causes:
+        print(cause, "in the end:", round(float(both.cif(np.inf, cause)), 3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert switch.sf(2.5) == switch.sf(2) and switch.df(2.5) == 0
+    assert np.isclose(both.cif(np.inf, "corrosion"), 0.32968, atol=1e-5)
+    assert np.isclose(sum(both.cif(np.inf, c) for c in both.causes), 1)
+
 The ``Geometric`` distribution is the discrete analogue of the ``Exponential``: each cycle fails independently with a constant probability ``p``, so it is *memoryless*. It models the number of cycles until the first failure.
 
 .. jupyter-execute::
