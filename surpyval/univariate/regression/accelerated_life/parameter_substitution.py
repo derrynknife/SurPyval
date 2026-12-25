@@ -33,7 +33,11 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
-from surpyval.utils.weights import SMALL_EFFECTIVE_SIZE, effective_sample_size
+from surpyval.utils.weights import (
+    SMALL_EFFECTIVE_SIZE,
+    effective_sample_size,
+    few_effective_said_later,
+)
 
 from .._aliasing import (
     aliased_columns,
@@ -852,9 +856,13 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             stress_data = []
             params_at_Z = []
 
-            base_line_dist_init = baseline_start(
-                self.dist, data, refuse, gathers
-            ).params
+            # The regression warns of few effective units itself, once, and
+            # says what its own search reached: the start's fit does not
+            # (principle 22).
+            with few_effective_said_later(), quiet_maximum_warnings():
+                base_line_dist_init = baseline_start(
+                    self.dist, data, refuse, gathers
+                ).params
 
             for s in np.unique(data.Z, axis=0):
                 mask = (data.Z == s).all(axis=1)
