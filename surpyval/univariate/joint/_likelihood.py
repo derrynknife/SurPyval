@@ -1931,12 +1931,18 @@ def log_hazard(
 
 
 def log_event_of(
-    thetas: list, path: PathFunction, params: Any, arrays: JointArrays, c: Any
+    thetas: list,
+    path: PathFunction,
+    params: Any,
+    arrays: JointArrays,
+    c: Any,
+    event: Any = log_event,
 ) -> Any:
     """The log of each item's hazard at its age ``T``, at the nodes
     ``(N, K)``: its cause's, and for an item with no cause (``e`` -1) the
-    sum of the causes' (the hazard of failing at all)."""
-    each = [log_event(th, path, params, arrays, c) for th in thetas]
+    sum of the causes' (the hazard of failing at all). ``event``: the log
+    of one cause's hazard at each item's age (:func:`lifetime_functions`)."""
+    each = [event(th, path, params, arrays, c) for th in thetas]
     out = logsumexp(anp.stack(each), axis=0)
     for k, log_h in enumerate(each):
         out = anp.where((arrays.e == k)[:, None], log_h, out)
@@ -1951,11 +1957,17 @@ def _failing_ages(
     a: npt.NDArray,
     b: npt.NDArray,
     centre: float,
-) -> tuple[AgeRule, npt.NDArray, Any]:
+    survival: str = "PH",
+) -> tuple[AgeRule, npt.NDArray, Any, list]:
     """The rule for a failure in ``(a, b]``, the cumulative hazard's over the
     interval (:func:`age_rule`), its log weights ``(N, A)``, and the hazard
     of every cause together from ``a`` to each of its ages at the nodes,
-    ``(N, K, A)``, by the same rule."""
+    ``(N, K, A)``, by the same rule, and the log of each cause's hazard
+    there."""
+    if survival == "AFT":
+        from ._aft_causes import failing_ages
+
+        return failing_ages(thetas, path, params, arrays, a, b, centre)
     rule = age_rule(a, b, path.cuts, path.finer)
     s, logw = rule.ages, rule.logw
     n, A = s.shape
@@ -1980,7 +1992,8 @@ def _failing_ages(
     H_to = anp.transpose(anp.reshape(H_to, (n, A, params.shape[1])), (0, 2, 1))
     with np.errstate(divide="ignore"):
         logw = np.where(live.reshape(n, A), logw, -np.inf)
-    return rule, logw, H_to
+    log_h = [log_hazard(th, path, params, arrays, s, centre) for th in thetas]
+    return rule, logw, H_to, log_h
 
 
 def log_each_cause_fails_between(
@@ -1991,6 +2004,7 @@ def log_each_cause_fails_between(
     lo: npt.NDArray,
     hi: npt.NDArray,
     centre: float,
+    survival: str = "PH",
 ) -> Any:
     """:func:`log_cause_fails_between` for every cause at once, whatever the
     items' own, ``(n_causes, N, K)``: the cumulative hazards, nearly all the
@@ -2000,18 +2014,16 @@ def log_each_cause_fails_between(
     if not rows.size:
         return np.full((len(thetas), *params.shape[:2]), -np.inf)
     sub, sub_params = arrays.take(rows), params[rows]
-    rule, logw, H_to = _failing_ages(
-        thetas, path, sub_params, sub, lo[rows], hi[rows], centre
+    rule, logw, H_to, log_h = _failing_ages(
+        thetas, path, sub_params, sub, lo[rows], hi[rows], centre, survival
     )
     found = anp.stack(
         [
             logsumexp(
-                (logw + rule.shift(th["beta"]))[:, None, :]
-                + log_hazard(th, path, sub_params, sub, rule.ages, centre)
-                - H_to,
+                (logw + rule.shift(th["beta"]))[:, None, :] + own - H_to,
                 axis=-1,
             )
-            for th in thetas
+            for th, own in zip(thetas, log_h)
         ]
     )
     if rows.size == len(lo):
@@ -2029,6 +2041,7 @@ def log_cause_fails_between(
     lo: npt.NDArray,
     hi: npt.NDArray,
     centre: float,
+    survival: str = "PH",
 ) -> Any:
     """The log of the probability, at the nodes ``(N, K)``, that an item
     which reached ``lo`` fails in ``(lo, hi]``, by its cause where it
@@ -2038,16 +2051,17 @@ def log_cause_fails_between(
     path's cuts), the causes' cumulative hazards from ``lo`` to each of
     its ages by the same rule. An item with no cause (-1) fails by any:
     ``1 - exp(-(H(hi) - H(lo)))``. 0 for a row whose ``hi`` is ``inf``
-    (no upper end)."""
+    (no upper end). ``survival``: the layout's."""
     rows, lo_s, hi_s = _between(lo, hi)
     if not rows.any():
         return anp.zeros(params.shape[:2])
+    cumhaz = log_cumhaz_between
+    if survival == "AFT":
+        from ._aft_causes import log_cumhaz_between as cumhaz
     total = logsumexp(
         anp.stack(
             [
-                log_cumhaz_between(
-                    th, path, params, arrays, lo_s, hi_s, centre
-                )
+                cumhaz(th, path, params, arrays, lo_s, hi_s, centre)
                 for th in thetas
             ]
         ),
@@ -2059,13 +2073,19 @@ def log_cause_fails_between(
         return out
     sub = arrays.take(known)
     sub_params = params[known]
-    rule, logw, H_to = _failing_ages(
-        thetas, path, sub_params, sub, lo_s[known], hi_s[known], centre
+    rule, logw, H_to, each_h = _failing_ages(
+        thetas,
+        path,
+        sub_params,
+        sub,
+        lo_s[known],
+        hi_s[known],
+        centre,
+        survival,
     )
     log_h: Any = 0.0
-    for k, th in enumerate(thetas):
+    for k, (th, own_h) in enumerate(zip(thetas, each_h)):
         own = (sub.e == k).astype(float)[:, None, None]
-        own_h = log_hazard(th, path, sub_params, sub, rule.ages, centre)
         log_h = log_h + own * own_h
         log_h = log_h + own * rule.shift(th["beta"])[:, None, :]
     found = logsumexp(logw[:, None, :] + log_h - H_to, axis=-1)
@@ -2203,7 +2223,7 @@ def _mode_objective(
             f = f + np.sum(r**2, axis=1) / (2 * s2)
             g = g - np.einsum("nr,nrj->nj", r, J) / s2
             H = H + np.einsum("nri,nrj->nij", J, J) / s2
-        if layout.survival == "AFT":
+        if layout.survival == "AFT" and layout.n_causes == 1:
             from ._aft import mode_terms
 
             life = mode_terms(
@@ -2219,7 +2239,10 @@ def _mode_objective(
             )
             f, g, H = f + life[0], g + life[1], H + life[2]
         elif layout.n_causes > 1:
-            life = _cause_mode_terms(
+            of_causes: Any = _cause_mode_terms
+            if layout.survival == "AFT":
+                from ._aft_causes import cause_mode_terms as of_causes
+            life = of_causes(
                 theta,
                 layout,
                 path,
@@ -2978,11 +3001,11 @@ def log_integrand(
             log_g = log_g - anp.exp(cumhaz(th, path, params, arrays, t, c))
         if np.any(d > 0):
             log_g = log_g + d[:, None] * log_event_of(
-                thetas, path, params, arrays, c
+                thetas, path, params, arrays, c, event
             )
         if upper is not None and np.any(np.isfinite(upper)):
             log_g = log_g + log_cause_fails_between(
-                thetas, path, params, arrays, t, upper, c
+                thetas, path, params, arrays, t, upper, c, layout.survival
             )
         return log_g
     H = anp.exp(cumhaz(theta, path, params, arrays, t, c))

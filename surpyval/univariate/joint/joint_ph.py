@@ -1676,13 +1676,6 @@ def _causes(
     # or the chance of failing in its interval by any mode (inspected);
     # the index -1 says so (:func:`._likelihood.log_event_of`,
     # :func:`._likelihood.log_cause_fails_between`).
-    if fitter.survival == "AFT":
-        raise ValueError(
-            "An accelerated joint model (JointAFT) takes no failure modes "
-            f"('e' has {causes!r}) for now: fit them with the proportional "
-            "hazards one, JointPH (WeibullJointPH), or leave 'e' out to "
-            "fit every failure as one kind."
-        )
     index = np.array(
         [-1 if label is None else causes.index(label) for label in mine],
         dtype=int,

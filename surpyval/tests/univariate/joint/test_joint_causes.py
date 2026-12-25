@@ -25,7 +25,6 @@ from surpyval import (
     JointPH,
     SurpyvalData,
     Weibull,
-    WeibullJointAFT,
     WeibullJointPH,
 )
 from surpyval.tests.univariate.joint._fleet import (
@@ -782,8 +781,6 @@ def test_covariates_enter_each_modes_hazard():
 def test_what_the_fit_of_modes_cannot_take_is_refused():
     data = _data(120, seed=5)
     arrays = _arrays(data)
-    with pytest.raises(ValueError, match="JointAFT.*JointPH"):
-        WeibullJointAFT.fit(**arrays)
     failed = np.flatnonzero(arrays["c"] == 0)
     running = np.flatnonzero(arrays["c"] == 1)
     e = arrays["e"].copy()
