@@ -1,5 +1,5 @@
 Changelog
-==
+=========
 v0.36 (unreleased)
 ------------------
 
@@ -13,6 +13,7 @@ v0.36 (unreleased)
   digits far out, and could give 1 where the slowest rate is 0.001. At ordinary
   times only ``hf`` moves, in its last digits.
 
+=========
 v0.35 (24 December 2026)
 ------------------------
 
