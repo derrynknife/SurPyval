@@ -113,6 +113,12 @@ NOT_SWEPT = {
     "cured fraction at one covariate row (the posterior's quantiles of "
     "MixtureCureModel.cure_probability, not a function of time); checked "
     "against the draws' own values in tests/bayes/test_mixture_cure_bayes.py",
+    "cure_probability_cb": "a cure regression's bounds on the share that "
+    "never fails at covariate rows (not a function of time): the bound of "
+    "lfp_p or theta there (param_cb with Z, swept) through 1 - lfp_p or "
+    "exp(-theta); every kind checked against it, and the likelihood-ratio "
+    "one against a profile of the share itself, in "
+    "univariate/regression/test_cure_probability_cb.py",
     "doa_cri": "a Bayesian zero-inflated fit's credible interval of the "
     "probability of a failure at time 0 at one covariate row (the "
     "posterior's quantiles of ZeroInflatedModel.doa_probability, not a "

@@ -29,7 +29,9 @@ slope at the mode (:func:`_steep`):
   on intervals, halved where they have not settled. For more parameters it
   is a Gauss-Hermite grid, a larger one until it settles.
 
-An integral that does not settle says so (:func:`_warn_unsettled`).
+An integral that does not settle says so (:func:`_warn_unsettled`): where the
+last rule is more than :data:`ROUGH` from a rougher one, or, for three
+parameters, has moved by more than :data:`STILL_MOVES` from the rule before.
 
 An item's slope is taken in the parameters' scale given its readings, which
 tell it more closely than the prior does. Below :data:`STEEP`, at the mode
@@ -44,7 +46,9 @@ The hazard is integrated over age by 15 points (``GL_NODES``), which is off
 by 1e-3 where its log rises or falls by 24 on the way. Where it moves by
 more than :data:`SPLIT_FROM` the interval is split, as it is split at a lag
 (``PathFunction.cuts``): evenly where it rises, into pieces of at most
-:data:`RISE`, and by halves towards the first age where it falls.
+:data:`RISE`, and by halves towards the first age where it falls. For a
+large shape, whose hazard is all at the end of an item's life, it is split
+towards both ends (:data:`SHAPES`).
 
 The ages of one call share these decisions (the pieces of the age integral
 are those of the steepest of them, and the lines' points those that the
@@ -80,6 +84,7 @@ from ._likelihood import (
     _path_params,
     _whitened_objective,
     adaptive_nodes,
+    age_pieces,
     cause_thetas,
     continued_modes,
     gh_grid,
@@ -118,12 +123,20 @@ LAPLACE_STEEP = 0.3
 DROP = 34.0
 #: ... and by this many standard deviations of a normal.
 FAR = 8.4
-#: A log hazard that is as good as infinite.
-HUGE = 1e6
+#: The log hazard of a point where it is not a number. (Not less: that of a
+#: path that curves up is over 1e6 at a thousand ``alpha``, and a search
+#: for the cut that starts where it has been cut short finds no slope.)
+HUGE = 1e100
 #: The relative change of an integral, from a rule of half the points,
 #: from which it has settled, and from which it is said to be rough.
 SETTLED = 4e-4
 ROUGH = 1e-3
+#: ... and the change, from the last rule across the slope but one to the
+#: last, from which it is said to be rough too, by the number of varying
+#: parameters: a rough rule can be as far out as the one it is held against.
+#: Of 155 random predictions over 0.1% out at a thousand ``alpha``, ROUGH
+#: alone told of 114 and both of 126; of the 64 over 1%, of 62 and of 63.
+STILL_MOVES = {3: 2e-3}
 #: The relative change of an integral, from the adaptive grid to two of
 #: three and four points a parameter fewer, up to which the grid is kept
 #: however steep the hazard.
@@ -148,6 +161,10 @@ SPLIT_FROM = 12.0
 RISE = 8.0
 #: The most pieces.
 PIECES = 32
+#: The shape of a Weibull hazard up to which 15 points are within 1e-7, and
+#: how finely the integral is split up to each larger one
+#: (``PathFunction.finer``), within as much.
+SHAPES = ((12.0, 0), (34.0, 1), (200.0, 2), (2000.0, 3), (np.inf, 4))
 #: The cumulative hazard up to which the chance of failing by a mode is
 #: integrated over age by one rule of 15 points (within 5e-6), and the most
 #: times an interval is halved for it.
@@ -196,6 +213,9 @@ def placed(
     out; or a function, which is given what would say it instead."""
     theta = numeric_theta(theta)
     later = t if steep_at is None else steep_at
+    if model.layout.survival == "PH":
+        shape = float(np.max(theta["beta"]))
+        model = model.split(next(k for most, k in SHAPES if shape <= most))
 
     mode, root = continued_modes(
         theta, model.layout, model.path, arrays, t, model.centre
@@ -225,7 +245,7 @@ def placed(
 def _few(rows: npt.NDArray, model: Model, each: int) -> Iterator[Any]:
     """``rows`` as many at a time as :data:`PART` takes at ``each`` nodes a
     row."""
-    size = max(1, PART // (each * (len(model.path.cuts) + 1)))
+    size = max(1, PART // (each * age_pieces(model.path)))
     for lo in range(0, len(rows), size):
         yield rows[lo : lo + size]
 
@@ -560,7 +580,7 @@ def _log_hazard_at(
     """The log of the cumulative hazard to ``t``, of every cause, at the
     nodes ``b`` ``(N, K, q)``."""
     n, K = b.shape[:2]
-    most = max(1, PART // (len(model.path.cuts) + 1))
+    most = max(1, PART // age_pieces(model.path))
     if n * K > most and n > 1:
 
         def of(i: Any) -> tuple:
@@ -788,7 +808,7 @@ def _steep(
     ) -> Iterator[tuple[npt.NDArray, list[_Lines]]]:
         """The integrals along the lines at ``y`` ``(n, J, q - 1)`` of
         the steep rows ``some``, a few of them at a time."""
-        size = max(1, CHUNK // (y.shape[1] * (len(model.path.cuts) + 1)))
+        size = max(1, CHUNK // (y.shape[1] * age_pieces(model.path)))
         for lo in range(0, len(some), size):
             i = some[lo : lo + size]
             yield (
@@ -821,6 +841,7 @@ def _steep(
 
     left = np.arange(len(rows))
     peak = np.zeros(len(rows))
+    before = np.full(len(rows), np.nan)
     settled = True
     rules = _rules(q)
     for turn, (y, w, rough) in enumerate(rules):
@@ -846,7 +867,11 @@ def _steep(
             again.append(some[more])
             if last:
                 settled &= not np.any(change > ROUGH)
+                moved = np.abs(np.exp(before[some] - peak[some]) - A @ w)
+                moves = off(A @ w, moved, total @ w, some)
+                settled &= not np.any(moves > STILL_MOVES.get(q, np.inf))
                 more[:] = False
+            before[some] = peak[some] + np.log(A @ w)
             yield from _own_parts(
                 model,
                 mode,
@@ -931,7 +956,7 @@ def _own_parts(
     """The parts of ``rows`` with nodes ``(b, log_w)`` of their ``own``, as
     many each time as :data:`PART` takes at the most nodes any of them
     has."""
-    pieces = len(model.path.cuts) + 1
+    pieces = age_pieces(model.path)
     counts = np.array([len(w) for _, w in own], dtype=int)
     lo = 0
     while lo < len(rows):

@@ -476,6 +476,7 @@ pass both to :func:`~surpyval.recurrent.mcf_diff`. It gives two answers:
 whether the same systems changed at an intervention.)
 
 .. jupyter-execute::
+    :stderr:
 
     from surpyval.recurrent import NonParametricCounting, mcf_diff
 

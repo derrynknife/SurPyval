@@ -399,6 +399,18 @@ def _univariate():
             slow=REFIT_PROPERTIES,
         )
     )
+    out.append(
+        continuous(
+            "PromotionTime(Weibull)",
+            fitter=sp.PromotionTime(sp.Weibull),
+            data=lfp_data,
+            fitters=(
+                "surpyval.PromotionTime",
+                "surpyval.univariate.parametric.PromotionTimeFitter",
+            ),
+            slow=REFIT_PROPERTIES,
+        )
+    )
     # discrete
     out.append(discrete("Poisson"))
     for name in ("Geometric", "NegativeBinomial", "DiscreteWeibull"):
@@ -5189,6 +5201,7 @@ _LR_X = {
     # take seconds each, and three times tripled a 17-minute sweep. The
     # tail (13) is where its bands were hardest (the hf nesting in #421).
     "ExpoWeibull": np.array([13.0]),
+    "PromotionTime(Weibull)": np.array([4.0, 8.0, 13.0]),
 }
 # The offset, limited-failure and zero-inflated fits' searches run over
 # their extra parameters too: the Weibull's in every full run, the other

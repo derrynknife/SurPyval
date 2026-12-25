@@ -482,3 +482,58 @@ def test_a_gaussian_box_at_a_correlation_that_rounds_to_one():
     margins = [Uniform(), Uniform()]
     model = Gaussian.fit(x, c=c, xl=x, xr=hi, margins=margins)
     assert -1 < model.params[0] < -0.99
+
+
+@pytest.mark.parametrize(
+    "params, codes, ends",
+    [
+        (
+            (0.64296375436047, -0.39516336626072124, 0.13646935221556888)
+            + (0.027062880006532914,),
+            (2, 2, 0),
+            [(1e-10, 1.3778331914674293e-08)]
+            + [(0.015819442241898365, 0.9546922877409421)]
+            + [(0.3830686623888907,) * 2],
+        ),
+        (
+            (-0.6897620312254116, 0.523003999963694, -0.009441021193040688)
+            + (0.03388888521195465,),
+            (2, 2, 0),
+            [(1e-10, 0.00029074922292637276)]
+            + [(0.8760824729835489, 0.9998116810502446)]
+            + [(1.7489060940856666e-09,) * 2],
+        ),
+        (
+            (0.17351947668519485, -0.40307986589352374, -0.5802634075009634)
+            + (0.01657966083012978,),
+            (0, 2, 0),
+            [(0.26563248843508236,) * 2]
+            + [(0.0010879961404757959, 0.0010880042781616127)]
+            + [(0.9992886983926498,) * 2],
+        ),
+    ],
+    ids=["a", "b", "c"],
+)
+def test_t_rows_that_are_only_rounding_are_not_known(params, codes, ends):
+    """Few degrees of freedom, and an interval that has lost its digits
+    beside a value far out (an independent reader's rows): they counted as
+    known, off by 331, 252 and 0.08 in the log."""
+    from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
+
+    dims = [
+        {
+            "c": np.array([c]),
+            "u": np.array([low]),
+            "ulo": np.array([low]),
+            "uhi": np.array([high]),
+            "ul": np.zeros(1),
+            "ur": np.ones(1),
+            "logf": np.zeros(1),
+            "has_trunc": False,
+        }
+        for c, (low, high) in zip(codes, ends)
+    ]
+    known = np.ones(1, dtype=bool)
+    copula = for_axes("StudentT", 3, "unstructured")
+    copula._rows_loglik(np.array(params), dims, known)
+    assert not known[0]

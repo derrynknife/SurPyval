@@ -387,15 +387,14 @@ Gaussian copula second.
     assert sorted(_ll, key=_ll.get)[-2:] == ["Gaussian", "Frank"], _ll
     assert abs(_neg["Frank"].params[0] + 5) < 0.25
 
-The other limit is perfect dependence. When the rows observed in both series
-are perfectly concordant (Kendall's tau of 1: one lifetime an increasing
-function of the other, the comonotone copula), no Clayton, Gumbel, Frank or
-Gaussian copula with a finite parameter matches them; the families reach that
-copula only as their parameter runs off to its limit. The likelihood then
-keeps increasing, or peaks only where the fitted margins stop mapping one
-series exactly onto the other, and the parameter the search returns means
-nothing. The fit says so with a ``UserWarning`` (and Frank and Gaussian do the
-same for perfectly discordant data):
+The other limit is perfect dependence. Where every row observed in both series
+has the same probability in each (one lifetime is an increasing function of
+the other, and the margins map one onto the other: the comonotone copula), no
+Clayton, Gumbel, Frank or Gaussian copula with a finite parameter matches
+them; the families reach that copula only as their parameter runs off to its
+limit. The likelihood then keeps increasing, and the parameter the search
+returns means nothing. The fit says so with a ``UserWarning`` (and Frank and
+Gaussian do the same for perfectly discordant data):
 
 .. jupyter-execute::
 
@@ -413,6 +412,12 @@ same for perfectly discordant data):
 
     assert len(caught) == 1
     assert str(caught[0].message).startswith("No finite maximum")
+
+Rows in one order are not enough for that: any two are, in that order or in the
+other, and a few of them among censored rows say little. The likelihood then
+has a maximum like any other. Where *all* the data could lie on one curve and
+the margins were fitted to them, the fit has a maximum too, but one that may
+say only how nearly those margins follow the curve, and a warning says that.
 
 Joint extremes in both tails: the Student-t copula
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

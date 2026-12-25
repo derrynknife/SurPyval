@@ -287,6 +287,11 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
+    "PromotionTime(Weibull)": {
+        "cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+    },
     "ExpoWeibull": {
         "cb": ("bootstrap", "bca"),
         "mean_cb": ("bootstrap", "bca"),
