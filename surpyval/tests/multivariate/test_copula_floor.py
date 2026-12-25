@@ -401,3 +401,30 @@ def test_a_fit_with_closed_windows_is_at_its_peak(family):
     here = family.neg_ll(model.params, dims, data.n)
     grid = np.geomspace(0.2, 300, 200) + (family is not Clayton)
     assert min(family.neg_ll([g], dims, data.n) for g in grid) > here - 1e-6
+
+
+def test_a_gaussian_box_is_one_integral():
+    """Beside the plain difference where that has its digits, and at an end
+    without a limit."""
+    from surpyval.multivariate.parametric.copula._scores import _log_normal_box
+    from surpyval.multivariate.parametric.copula.elliptical import _normal_cdf2
+
+    r = np.random.default_rng(1)
+    x0, y0 = r.normal(size=(2, 200))
+    x1 = x0 + r.uniform(0.01, 2, 200)
+    y1 = y0 + r.uniform(0.01, 2, 200)
+    for rho in (0.0, 0.3, -0.6, 0.9, -0.99, 0.9999):
+        plain = _normal_cdf2(x1, y1, rho) - _normal_cdf2(x0, y1, rho)
+        below = _normal_cdf2(x1, y0, rho) - _normal_cdf2(x0, y0, rho)
+        for low, mass in ((y0, plain - below), (-np.inf, plain)):
+            got = _log_normal_box(x0, x1, low, y1, rho)
+            sure = mass > 1e-4
+            np.testing.assert_allclose(
+                got[sure], np.log(mass[sure]), rtol=0, atol=2e-11
+            )
+    # (rho = 0.99909, a box 38 standard deviations off: by mpmath)
+    far = _log_normal_box(
+        *(np.array([v]) for v in (0.318249, 0.788681, -1.438445, -1.298876)),
+        0.999087,
+    )
+    assert np.isfinite(far[0]) and -900 < far[0] < -600

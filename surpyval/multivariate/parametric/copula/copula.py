@@ -73,11 +73,12 @@ _LOG_FLOOR = 1e-300
 
 
 #: The likelihood of a row with an interval is a difference of
-#: probabilities, off by up to 1e-16 times the parameter, so it is taken from
-#: the smaller of them, in logs (``Copula._log_factor``). Where that has
-#: lost its digits the plain difference is not known below the first of
-#: these, and where the family has no such form, below the second.
-_SMALL_DIFFERENCE, _LOST_DIFFERENCE = 1e-4, 1e-12
+#: probabilities, off by about 1e-16 times the parameter. Below the first of
+#: these it is taken from the smaller of them, in logs
+#: (``Copula._log_factor``, which costs more), or is not known where that has
+#: lost its digits too; where the family has no such form it is not known
+#: below the second.
+_SMALL_DIFFERENCE, _LOST_DIFFERENCE = 1e-6, 1e-12
 
 #: Why a fit whose row stands at that floor is not verified.
 _BELOW_FLOATS = (
@@ -593,7 +594,7 @@ class Copula:
         out has a log-likelihood of -1e4 and less, and a floor under it
         made it cheap, and the fit follow the other rows. So did the
         rounding of a difference, for a row with an interval, which is
-        always taken here. ``ends0`` and
+        taken here below ``_SMALL_DIFFERENCE``. ``ends0`` and
         ``ends1`` are each slot's ``(u, ulo, uhi)``. ``nan`` or ``None``
         where there is no such form, and the row keeps ``_LOG_FLOOR``
         (:meth:`_tail_is_known`)."""
@@ -637,8 +638,8 @@ class Copula:
                 if L is None:
                     L = self._operator_likelihood(a, b, d0, d1, mask, params)
                 logL = onp.log(onp.clip(L, _LOG_FLOOR, None))
-                lost = ~((L > _LOG_FLOOR) & (L < onp.inf))
-                lost = lost | (2 in (a, b))
+                least = _SMALL_DIFFERENCE if 2 in (a, b) else _LOG_FLOOR
+                lost = ~((L > least) & (L < onp.inf))
                 if lost.any():
                     ends = [
                         tuple(d[k][mask][lost] for k in ("u", "ulo", "uhi"))
@@ -740,8 +741,8 @@ class Copula:
         """Put into ``out`` the log mass of the windows closed on the right
         in either series (and not open on both sides in the other): the
         four-term difference of the CDF is rounding where the mass is
-        small, so each is taken as the row of its codes is, an interval in
-        a series closed on both sides. Returns which were."""
+        small, so each that is small is taken as the row of its codes is, an
+        interval in a series closed on both sides. Returns which were."""
         taken = onp.zeros(out.shape, dtype=bool)
         codes = []
         for d in (d0, d1):
@@ -755,6 +756,7 @@ class Copula:
                 if a == b == 1:
                     continue
                 mask = (codes[0] == a) & (codes[1] == b)
+                mask &= ~(out > onp.log(_SMALL_DIFFERENCE))
                 if not mask.any():
                     continue
                 taken |= mask

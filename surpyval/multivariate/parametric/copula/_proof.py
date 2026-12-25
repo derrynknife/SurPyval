@@ -41,7 +41,10 @@ from surpyval.multivariate.parametric.copula._curvature import (
     Cells,
     Points,
 )
-from surpyval.multivariate.parametric.copula.copula import _U_CLIP
+from surpyval.multivariate.parametric.copula.copula import (
+    _SMALL_DIFFERENCE,
+    _U_CLIP,
+)
 from surpyval.utils import maximum_proof
 from surpyval.utils.intervals import widened
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -53,6 +56,9 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 #: its width. Measured, not
 #: derived: ``research/best_answer/copulas/check_rounding.py``.
 _ROUNDING, _NEAR_A_SIDE = 1e-13, 1e-3
+#: The rounding of the probabilities whose difference is the likelihood of a
+#: row with an interval, with a factor for the log of the nearest side.
+_DIFFERENCE = 6e-15
 
 #: Rows of a kind beyond this many are put in about this many boxes, or
 #: about a fifteenth of the rows if that is more.
@@ -269,6 +275,11 @@ class Problem:
             width = np.asarray(d["uhi"], float) - np.asarray(d["ulo"], float)
             width = np.where(d["c"] == 2, np.maximum(width, 1e-300), 1.0)
             self.rounding = self.rounding / width
+        # ... and it is off by about this over itself (``_DIFFERENCE``)
+        wide = (dims[0]["c"] == 2) | (dims[1]["c"] == 2)
+        self.difference = np.where(
+            wide, _DIFFERENCE * self.weights * (1.0 - np.log(near)), 0.0
+        )
         # The margins' densities do not depend on the parameter
         self.dims = [
             {**d, "logf": np.zeros_like(np.asarray(d["logf"], dtype=float))}
@@ -357,7 +368,12 @@ class Problem:
             return -np.inf, np.inf
         return (
             float(self.weights @ rows),
-            self.strain(t) * float(self.rounding @ (1.0 + np.abs(rows))),
+            self.strain(t)
+            * float(
+                self.rounding @ (1.0 + np.abs(rows))
+                + self.difference
+                @ np.exp(-np.maximum(rows, np.log(_SMALL_DIFFERENCE)))
+            ),
         )
 
     def strain(self, t: float) -> float:
@@ -843,7 +859,8 @@ def prove(
     try:
         with np.errstate(all="ignore"):
             here, error = problem.value(t)
-            if not 4 * error < 0.1 * within:
+            strained = problem.strain(t) > 10 and 4 * error >= 0.1 * within
+            if strained or not np.isfinite(here):
                 # Too far out to tell 1e-6, or where the likelihood is not
                 # known: a search that stopped there may have stopped early
                 other_t = _uphill(problem, _start(problem))
