@@ -157,7 +157,7 @@ def _row_log_likelihood(
     """Each row's binomial log-likelihood without its constant (a
     probability of 0 or 1 with no outcome against it adds 0)."""
     log_p, log_q, _, _ = link_pieces(link, eta)
-    with np.errstate(invalid="ignore"):
+    with np.errstate(invalid="ignore", over="ignore"):
         fail = np.where(y > 0, y * log_p, 0.0)
         work = np.where(m - y > 0, (m - y) * log_q, 0.0)
     return fail + work

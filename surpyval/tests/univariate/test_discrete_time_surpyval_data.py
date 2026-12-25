@@ -20,7 +20,8 @@ C = RNG.integers(0, 2, N)
 NOW = RNG.integers(1, 3, N)
 TL = np.minimum(RNG.integers(0, 3, N), X - 1)
 Z = pd.DataFrame({"a": RNG.normal(size=N), "b": RNG.normal(size=N)})
-E = np.where(C == 0, RNG.choice(["p", "q"], N), None)
+E = RNG.choice(["p", "q"], N).astype(object)
+E[C != 0] = None
 
 
 @pytest.mark.parametrize("baseline", ["free", "constant", "log"])

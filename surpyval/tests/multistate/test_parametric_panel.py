@@ -73,7 +73,7 @@ def test_exponential_is_panel_multistate(small, clock):
         model = ParametricPanelMultiState.fit(
             transitions=TM, dist=Exponential, clock=clock, **small
         )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert_allclose(model.log_likelihood, markov.log_likelihood, rtol=1e-10)
     assert_allclose(model.params, markov.params, rtol=1e-5)
     assert_allclose(
@@ -270,7 +270,7 @@ def test_weibull_fit_and_predictions():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = ParametricPanelMultiState.fit(transitions=TM, **data)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     truth = np.concatenate([PARS[p] for p in TM.transitions])
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 3.5)
