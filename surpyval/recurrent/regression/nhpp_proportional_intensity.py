@@ -170,9 +170,8 @@ class ProportionalIntensityNHPP(
         1e-3 or smaller -- orders of magnitude from its optimum, and
         Nelder-Mead stopped short of it while reporting success (AICs
         5-40 worse than the same model fitted as Crow-AMSAA). The fit that
-        ignores the covariates is the natural start, with coefficients 0
-        (a constant rate where that has no maximum); if it fails, the old
-        unit start is used.
+        ignores the covariates is the natural start, with coefficients 0;
+        if it fails, the old unit start is used.
 
         Data the items' records refuse but this fit takes (a blank id, an
         end of observation at entry, a failure at the top of an

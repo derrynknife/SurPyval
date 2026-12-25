@@ -22,7 +22,6 @@ import pytest
 
 from surpyval import prior
 from surpyval.recurrent import (
-    ARI,
     HPP,
     CauseSpecificNHPP,
     CauseSpecificProportionalIntensity,
@@ -39,6 +38,7 @@ from surpyval.recurrent import (
     RayleighDefects,
     YamadaDelayedS,
 )
+from surpyval.recurrent.parametric.nhpp_fitter import start_from_baseline
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.recurrent_utils import handle_xicn
 
@@ -738,34 +738,40 @@ def test_a_bayesian_fit_does_not_need_a_maximum():
     assert causes.cri(8.0, "b", on="cif").shape == (2,)
 
 
-def test_the_models_that_start_from_such_a_fit_still_fit():
-    # Their search starts from the baseline's own fit; with none to be had
-    # it starts from a constant rate, not from every parameter at 1
-    late = arrays([(500, 1000, (510, 520, 550)), (500, 1000, (505, 540))])
-    with pytest.raises(NoFiniteMaximumError):
-        CrowAMSAA.fit(**late)
-    Z = [[float(item)] for item in late["i"]]
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model = ProportionalIntensityNHPP.fit(
-            late["x"], Z=Z, i=late["i"], c=late["c"], tl=late["tl"]
-        )
-        repair = ARI.fit([10, 10, 10], c=[0, 0, 1], baseline=CrowAMSAA)
-    # (the covariate cannot help: the power law still falls to 0)
-    assert model.maximum != "verified"
-    assert np.all(np.isfinite(repair.params))
-
-
-def test_the_start_of_another_models_search():
-    from surpyval.recurrent.parametric.nhpp_fitter import start_from_baseline
-
+def test_another_models_search_starts_where_the_baselines_stopped():
     data = handle_xicn([10, 10, 10], c=[0, 0, 1], as_recurrent_data=True)
-    assert start_from_baseline(data, CrowAMSAA) == pytest.approx([5.0, 1.0])
+    start = start_from_baseline(data, CrowAMSAA)
+    assert np.all(np.isfinite(start)) and start[1] > 100
+    with pytest.raises(NoFiniteMaximumError):
+        CrowAMSAA.fit(data)
     data = handle_xicn([3, 9, 10], c=[0, 0, 1], as_recurrent_data=True)
-    fit = CrowAMSAA.fit([3, 9, 10], c=[0, 0, 1])
     np.testing.assert_array_equal(
-        start_from_baseline(data, CrowAMSAA), fit.params
+        start_from_baseline(data, CrowAMSAA), CrowAMSAA.fit(data).params
     )
+
+
+def test_a_covariate_can_give_a_late_start_a_maximum():
+    # Many failures at young ages and few at old ones: no power law falls
+    # fast enough for both systems together. With a rate for each system
+    # the failures within each come late, and there is a maximum
+    young, old = (100, 150, (120, 135, 140, 148)), (500, 1000, (850, 950))
+    rows = arrays([young, old])
+    assert not mean_log_time_is_late([young, old])
+    assert mean_log_time_is_late([young]) and mean_log_time_is_late([old])
+    with pytest.raises(NoFiniteMaximumError):
+        Duane.fit(**rows)
+    Z = [[float(item)] for item in rows["i"]]
+    model = ProportionalIntensityNHPP.fit(**rows, Z=Z, baseline=Duane)
+    assert model.maximum == "verified"
+    # (each system's rate at its best: its events over the curve's rise)
+    b = np.linspace(0.01, 12, 200_001)
+    best = np.zeros_like(b)
+    for entry, end, times in (young, old):
+        n, t = len(times), np.array(times)
+        best += n * np.log(b) + (b - 1) * np.log(t).sum() - n
+        best += n * np.log(n / (float(end) ** b - float(entry) ** b))
+    assert 0 < best.argmax() < b.size - 1
+    assert -model.neg_ll() == pytest.approx(best.max(), abs=1e-6)
 
 
 def late_fleet(seed=0):
