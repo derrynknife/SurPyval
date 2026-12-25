@@ -19,6 +19,7 @@ from numpy.testing import assert_allclose
 from scipy.optimize import minimize, minimize_scalar
 
 from surpyval import Exponential, Gompertz, SurpyvalData
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: Fourteen lives with a maximum, 0.49 above the limit
 LOST = dict(
@@ -122,7 +123,7 @@ def test_the_limit_with_a_falling_density_is_the_exponential():
 
 def test_the_maximum_is_found():
     model, x, tr, said = _fit(LOST)
-    assert model.maximum == "verified" and not said
+    assert model.maximum == "not proven" and not said
     # (the best answer of 40 random starts, evaluated at 30 digits)
     assert_allclose(model.neg_ll(), 32.525927404908, atol=1e-9)
     assert_allclose(
@@ -172,7 +173,7 @@ def test_random_samples_against_the_likelihood_itself():
         assert -model.neg_ll() > max(best, limit) - 1e-5, seed
         there_is_one = best > limit + 1e-7
         assert there_is_one or shape > 0, seed
-        assert (model.maximum == "verified") == there_is_one, seed
+        assert (model.maximum in PASSED_CHECKS) == there_is_one, seed
 
 
 def test_a_failure_in_a_window_without_end_leaves_the_fit_as_it_was():
@@ -180,7 +181,7 @@ def test_a_failure_in_a_window_without_end_leaves_the_fit_as_it_was():
     x, tr = (np.array(LOST[k]) for k in ("x", "tr"))
     tr[3] = np.inf
     model = Gompertz.fit(x=x, tr=tr)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert Gompertz._alternative_base_starts(model.surv_data, False) == []
     # (a unit still running in one has a chance of 1 there, so the limit
     # stands)

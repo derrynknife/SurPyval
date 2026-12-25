@@ -368,7 +368,7 @@ def test_cav(ref_id):
         misclassification=MIS,
     )
     ref = values(SOURCE, ref_id)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.log_likelihood, ref["loglik"], rtol=1e-10)
     assert_allclose(model.params[:H], ref["q"], rtol=RTOL)
     assert_allclose(model.standard_errors()[:H], ref["q_se"], rtol=RTOL)

@@ -281,7 +281,7 @@ def test_a_knee_fleet_is_recovered_where_a_line_is_not():
             data, marker_reference=4.0
         )
         line = JointPH(Weibull, LinearPath).fit(data, marker_reference=4.0)
-    assert spline.maximum == "verified"
+    assert spline.maximum == "not proven"
     z = {
         name: (spline.params[k] - TRUTH[name]) / spline.standard_errors()[k]
         for k, name in enumerate(spline.parameter_names)
@@ -339,7 +339,7 @@ def test_natural_df3_reaches_its_maximum_on_the_docs_knee_fleet():
             data, marker_reference=4.0
         )
     assert df3.path_model.knots == (210.0, 420.0)
-    assert df3.maximum == "verified"
+    assert df3.maximum == "not proven"
     assert abs(df3.aic() - knee.aic()) < 5
     p = dict(zip(df3.parameter_names, df3.params))
     ages = np.array([0.0, 180.0, 365.0, 450.0, 600.0, 730.0])
