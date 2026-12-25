@@ -2,6 +2,8 @@
 life, calculated from its state (``_ahead_counts``), and the forecasts built
 on it."""
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.stats import poisson
@@ -410,3 +412,122 @@ def test_a_forecast_past_a_bounded_lifetime():
     for name in ("expected", "lower", "upper", "period_lower"):
         assert getattr(result, name)[1] == np.inf
     assert result.infinite[1] == 1 and np.isnan(result.finite_expected[1])
+
+
+def _forecast(model, **ask):
+    """A forecast that says that the expected number is infinite, and
+    nothing else."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        found = sp.forecast(model, **ask)
+    assert [m.category for m in caught] == [UserWarning]
+    assert "is infinite" in str(caught[0].message)
+    assert "nan" not in str(caught[0].message)
+    return found
+
+
+@pytest.mark.parametrize(
+    "fitter, params, horizon",
+    [
+        (GeneralizedOneRenewal, ([10.0, 2.0], -0.5), 200.0),
+        (GeneralizedRenewal, ([10.0, 3.0], 1.5, "ii"), 300.0),
+    ],
+)
+def test_a_pile_up_that_is_certain_is_not_no_failures(fitter, params, horizon):
+    model = fitter.from_params(*params)
+    # (the chances of every finite number are 0 there)
+    result = _forecast(model, age=[0.0], horizon=[5.0, horizon / 2, horizon])
+    assert result.infinite[0] < 0.01
+    np.testing.assert_allclose(result.infinite[1:], 1.0, atol=1e-4)
+    assert np.all(np.isnan(result.finite_expected[1:]))
+    for name in ("lower", "upper", "period_lower", "period_upper"):
+        assert np.isfinite(getattr(result, name)[0])
+        assert np.all(getattr(result, name)[1:] == np.inf)
+
+
+@pytest.mark.parametrize("name", ["G1", "Kijima II", "Kijima I"])
+def test_simulated_futures_that_pile_up_count_as_infinite(name):
+    model, ask = {
+        "G1": (
+            GeneralizedOneRenewal.from_params([10.0, 2.0], -0.3),
+            {"age": [0.0, 5.0], "horizon": [10.0, 20.0, 25.0, 30.0]},
+        ),
+        "Kijima II": (
+            GeneralizedRenewal.from_params([10.0, 2.0], 1.5, "ii"),
+            {"age": [0.0, 5.0], "horizon": [10.0, 14.0, 16.0, 30.0]},
+        ),
+        # (sure to have piled up by 20)
+        "Kijima I": (
+            GeneralizedRenewal.from_params([0.0, 10.0], 0.5, dist=sp.Uniform),
+            {"age": [0.0, 4.0], "horizon": [5.0, 12.0, 20.0, 22.0]},
+        ),
+    }[name]
+    # The second unit is watched to 18 only
+    ask["limit"] = [100.0, 18.0]
+    items = 20_000
+    found = _forecast(model, **ask)
+    drawn = _forecast(model, **ask, items=items, random_state=1)
+    assert found.simulations is None and drawn.simulations == items
+    p = found.infinite
+    assert np.all(
+        np.abs(drawn.infinite - p) <= 4 * np.sqrt(p * (1 - p) / items) + 1e-4
+    )
+    # (over the futures that are finite; a count here spreads less than a
+    # Poisson one)
+    mean, left = found.finite_expected, np.maximum(items * (1 - p), 1)
+    some = np.isfinite(mean)
+    assert some[:3].all() or name == "Kijima I"
+    off = np.abs(drawn.finite_expected - mean)[some]
+    assert np.all(off <= 4 * np.sqrt(mean / left)[some])
+    for name in ("expected", "period_expected"):
+        np.testing.assert_array_equal(
+            getattr(drawn, name), getattr(found, name)
+        )
+    for name in ("lower", "upper", "period_lower", "period_upper"):
+        ours, theirs = getattr(drawn, name), getattr(found, name)
+        np.testing.assert_array_equal(np.isinf(ours), np.isinf(theirs))
+        some = np.isfinite(ours)
+        assert np.all(np.abs(ours[some] - theirs[some]) <= 1)
+
+
+def test_no_failures_are_expected_after_every_unit_is_past_its_limit():
+    model = GeneralizedOneRenewal.from_params([10.0, 2.0], -0.3)
+    ask = {"age": [0.0, 5.0], "horizon": [20.0, 25.0, 30.0], "limit": 22.0}
+    for more in ({}, {"items": 2000, "random_state": 1}):
+        result = _forecast(model, **ask, **more)
+        assert np.all(np.isinf(result.period_expected[:2]))
+        for name in ("period_expected", "period_lower", "period_upper"):
+            assert getattr(result, name)[2] == 0
+
+
+def test_forecasts_that_can_only_be_simulated():
+    # A discrete lifetime: no hazard rate for the calculation
+    steps = {"dist": sp.Geometric}
+    kijima = GeneralizedRenewal.from_params([0.2], 1.5, "ii", **steps)
+    result = sp.forecast(kijima, age=[0.0], horizon=10.0, random_state=1)
+    assert result.expected_simulated and result.infinite[0] == 0
+    # (a Geometric does not age: 10 chances of 0.2, but none on the day of
+    # a failure)
+    assert 1.8 < result.expected[0] < 2.0
+    g1 = GeneralizedOneRenewal.from_params([0.2], -0.5, **steps)
+    result = _forecast(g1, age=[0.0], horizon=10.0, random_state=1)
+    count = g1.count(10.0)
+    assert result.expected[0] == np.inf == result.upper[0]
+    # (four standard errors at 10,000 futures)
+    assert result.infinite[0] == pytest.approx(count.infinite, abs=0.02)
+    assert result.finite_expected[0] == pytest.approx(
+        count.finite_mean, abs=0.06
+    )
+
+
+def test_a_q_just_below_0_is_forecast_as_0_is():
+    # The gaps to come are too many to add up: the counts are simulated
+    ask = {"age": [3.0], "horizon": [5.0, 30.0], "random_state": 1}
+    model = GeneralizedOneRenewal.from_params([10.0, 2.0], -1e-9)
+    with pytest.warns(UserWarning, match="did not settle"):
+        near = sp.forecast(model, **ask)
+    model = GeneralizedOneRenewal.from_params([10.0, 2.0], 0.0)
+    even = sp.forecast(model, **ask)
+    assert np.all(near.infinite == 0) and near.simulations == 10_000
+    np.testing.assert_allclose(near.finite_expected, even.expected, rtol=0.03)
+    np.testing.assert_array_equal(near.upper, even.upper)

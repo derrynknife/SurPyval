@@ -9,8 +9,10 @@ model; for ``ARI`` the baseline intensity model) and the restoration
 parameter (``q`` or ``rho``), and provides the expected number of events
 (``mcf`` and ``plot``: these processes have no closed-form intensity, so it is
 calculated numerically), the probability of
-each number of events (``count``), for a ``GeneralizedOneRenewal`` the test of
-whether the expected number is infinite (``infinite_count_test``), the
+each number of events (``count``), the time past which the expected number is
+infinite (``infinite_from``), the time at which a unit's failures pile up
+(``asymptote``), for a ``GeneralizedOneRenewal`` the test of
+whether it is (``infinite_count_test``), the
 simulations (``count_terminated_simulation``,
 ``time_terminated_simulation``), inference (``standard_errors``,
 ``param_cb``) and diagnostic (``residuals``, ``trend_test``,

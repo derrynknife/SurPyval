@@ -271,13 +271,21 @@ v0.36 (unreleased)
   how likely infinitely many failures are and what the expected number is
   without them, which is also what ``plot`` draws. ``method="simulation"`` still
   gives the average.
+- **When a repair model's failures pile up**: ``model.asymptote(p)`` is the time
+  by which a new unit has had infinitely many failures with probability ``p``
+  (0.5 if not given), where each repair leaves it worse than the last did: a
+  ``GeneralizedOneRenewal`` with ``q < 0``, or Kijima II with ``q > 1`` and a
+  hazard that keeps rising. ``model.infinite_from`` is the earliest that can
+  happen, from when the expected number over all units is infinite: 0 for a life
+  that can be arbitrarily short. Both are ``inf`` where it never does.
 - **A repair model's forecast is calculated, not simulated**: the expected
   numbers, the variance and the prediction limits of ``forecast`` for the same
   four models came from 1000 simulated futures of each unit, different on every
   call (the expected numbers 0.5% to 1.5% out). They now come from the
   probability of each number of failures of each unit, from its current state,
   and ``simulations`` is ``None``. It takes longer: about 0.1 to 2 seconds a
-  unit in the models tried.
+  unit in most of the models tried, and up to half a minute for a G1 with
+  ``q < 0`` and a life that has a minimum.
 
   ``items=`` simulates the variance and the limits, which is quicker for a large
   fleet; the expected numbers stay calculated. ``random_state=`` alone does not

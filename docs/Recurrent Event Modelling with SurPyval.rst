@@ -2001,9 +2001,32 @@ each history short once its gaps are tiny, so its average is finite, and
 depends on where.) Everything else about the count is finite and is still
 calculated: ``count(x)`` gives the probability of each number, the median and
 limits, ``infinite``, the probability of infinitely many, and ``finite_mean``,
-the expected number without them, which is what ``plot`` draws. The limits of a
-``forecast`` hold in the same way. Whether the data really say ``q < 0`` is what
-``infinite_count_test`` answers:
+the expected number without them, which is what ``plot`` draws. The
+limits of a ``forecast`` hold in the same way.
+
+Each unit's failures climb to an asymptote of its own. If the first life is 10
+and each gap is 20% shorter than the one before, the gaps are 10, 8, 6.4 and so
+on, which add up to 10 / 0.2 = 50 and no more. With a life that
+varies, the average asymptote is the average life over ``-q``, and
+``model.asymptote(p)`` is the time by which a share ``p`` of units have reached
+theirs. It answers for every repair model, and is ``inf`` where there is none:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import GeneralizedOneRenewal, GeneralizedRenewal
+
+    worse = GeneralizedOneRenewal.from_params([10, 2], -0.2)
+    print("average", round(worse.model.mean() / 0.2, 1))
+    print("90% of units", worse.asymptote([0.05, 0.95]).round(1))
+    # Kijima II with q above 1 has no formula; it is calculated
+    second = GeneralizedRenewal.from_params([10, 2], 1.5, "ii")
+    print("median, Kijima II", round(second.asymptote(), 1))
+
+The expected number over all units is infinite well before that: some units reach
+their asymptote early, and it takes only a few. ``model.infinite_from`` is the
+time from which it is: 0 here, as a Weibull life can be arbitrarily short.
+
+Whether the data really say ``q < 0`` is what ``infinite_count_test`` answers:
 
 .. jupyter-execute::
 

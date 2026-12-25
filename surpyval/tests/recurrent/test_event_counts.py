@@ -45,6 +45,18 @@ def g1(name, params, q):
     return GeneralizedOneRenewal.from_params(params, q, dist=getattr(sp, name))
 
 
+def repair(fitter, name, params, r, **options):
+    return fitter.from_params(params, r, dist=getattr(sp, name), **options)
+
+
+def ari(params, rho):
+    return ARI.from_params(params, rho, m=1)
+
+
+def kijima_ii(name, params, q):
+    return repair(GeneralizedRenewal, name, params, q, kijima="ii")
+
+
 # -- against closed forms ---------------------------------------------------
 
 
@@ -910,3 +922,129 @@ def test_gap_trend_holds_its_size_for_units_watched_to_a_fixed_time():
         got = gap_trend(gaps, 199, rng)
         rejected += [got.p_shrinking <= 0.05, got.p_growing <= 0.05]
     assert np.all(np.abs(rejected / 1000 - 0.05) < 3 * 0.0069), rejected
+
+
+# -- when the expected count becomes infinite -------------------------------
+
+
+@pytest.mark.parametrize(
+    "model, limit",
+    [
+        # The shortest life, 1, and every gap after it 0.8 of the last
+        (g1("Uniform", [1.0, 3.0], -0.2), 5.0),
+        (g1("Weibull", [10.0, 2.0], -0.2), 0.0),
+        (g1("Uniform", [1.0, 3.0], 0.2), np.inf),
+        # Some units never fail
+        (g1("Gompertz", [-0.5, 0.1], -0.2), np.inf),
+        # The age, half the time since new, reaches the longest life
+        (repair(GeneralizedRenewal, "Uniform", [0.0, 10.0], 0.5), 20.0),
+        (repair(GeneralizedRenewal, "Uniform", [0.0, 10.0], 1.0), 10.0),
+        (repair(GeneralizedRenewal, "Uniform", [0.0, 10.0], 0.0), np.inf),
+        (repair(GeneralizedRenewal, "Weibull", [10.0, 2.0], 1.5), np.inf),
+        (repair(ARA, "Uniform", [0.0, 10.0], 0.5, m=2), 40.0),
+        (repair(ARA, "Uniform", [0.0, 10.0], 0.0, m=2), 10.0),
+        (repair(ARA, "Uniform", [0.0, 10.0], 0.5, m=np.inf), np.inf),
+        (kijima_ii("Uniform", [0.0, 10.0], 0.5), np.inf),
+        (kijima_ii("Weibull", [10.0, 2.0], 1.5), 0.0),
+        (kijima_ii("Weibull", [10.0, 0.8], 1.5), np.inf),
+        # (its hazard levels off)
+        (kijima_ii("Gamma", [2.0, 0.2], 1.5), np.inf),
+        (ari([10.0, 2.0], 0.5), np.inf),
+    ],
+)
+def test_infinite_from_is_where_mcf_becomes_infinite(model, limit):
+    assert type(model.infinite_from) is float
+    assert model.infinite_from == pytest.approx(limit)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if np.isfinite(limit):
+            assert 0 < model.asymptote(0.01) < model.asymptote(0.99) or (
+                model.asymptote(0.01) == model.asymptote(0.99) == limit
+            )
+            assert model.mcf(1.02 * limit + 1e-6) == np.inf
+            assert limit == 0 or np.isfinite(model.mcf(0.98 * limit))
+        else:
+            assert np.isfinite(model.mcf(30.0))
+            assert model.asymptote() == np.inf
+
+
+def pile_ups(gap, q, units=100_000, rounds=400, seed=3):
+    """When each of ``units`` simulated Kijima II units has run away, ``gap``
+    the next from an age and an Exp(1) amount of hazard."""
+    rng = np.random.default_rng(seed)
+    total, age = np.zeros(units), np.zeros(units)
+    for _ in range(rounds):
+        x = gap(age, rng.exponential(size=units))
+        total += x
+        age = np.minimum(q * (age + x), 1e100)
+    assert x.max() < 1e-6
+    return total
+
+
+def weibull_gap(age, energy):
+    # A Weibull(10, 2)'s, without a difference of large numbers
+    age = np.maximum(age, 1e-9)
+    return age * np.expm1(0.5 * np.log1p(100.0 * energy / age**2))
+
+
+def gompertz_gap(age, energy):
+    # A Gompertz(0.2, 0.05)'s
+    return np.log1p(4.0 * energy * np.exp(-0.2 * np.minimum(age, 1e3))) / 0.2
+
+
+@pytest.mark.parametrize(
+    "name, params, q, gap",
+    [
+        ("Weibull", [10.0, 2.0], 1.5, weibull_gap),
+        ("Gompertz", [0.2, 0.05], 1.2, gompertz_gap),
+    ],
+)
+def test_asymptote_and_count_of_kijima_ii_against_simulation(
+    name, params, q, gap
+):
+    model, drawn = kijima_ii(name, params, q), pile_ups(gap, q)
+    p = np.array([0.05, 0.5, 0.95])
+    # (four standard errors of the simulated share)
+    share = [np.mean(drawn <= t) for t in model.asymptote(p)]
+    assert np.all(np.abs(share - p) < 4 * np.sqrt(p * (1 - p) / drawn.size))
+    x = model.asymptote(0.1)
+    infinite = float(model.count(x).infinite)
+    assert infinite == pytest.approx(0.1, abs=1e-3)
+
+
+def test_asymptote_of_g1():
+    # The gaps' sum has the mean mu / -q and the variance
+    # var / (1 - (1 + q)**2)
+    for q in (-0.5, -0.05):
+        model = g1("Weibull", [10.0, 2.0], q)
+        p = (np.arange(400) + 0.5) / 400
+        at = model.asymptote(p)
+        assert np.mean(at) == pytest.approx(model.model.mean() / -q, rel=2e-3)
+        spread = np.sqrt(model.model.var() / (1 - (1 + q) ** 2))
+        assert np.std(at) == pytest.approx(spread, rel=0.01)
+    # Too many gaps to follow: their sum is as good as normal
+    near = [g1("Weibull", [10.0, 2.0], q) for q in (-2e-3, -5e-4)]
+    pile, normal = (m.asymptote(0.05) * -m.restoration for m in near)
+    assert not _g1_counts.PileUp(None, 1 - 5e-4).available
+    assert pile == pytest.approx(normal, rel=0.03)
+
+
+def test_asymptote_shapes_and_refusals():
+    model = g1("Weibull", [10.0, 2.0], -0.2)
+    assert type(model.asymptote()) is float
+    assert model.asymptote([[0.1, 0.5]]).shape == (1, 2)
+    for p in (0, 1, -0.1, np.nan, [0.5, 2.0]):
+        with pytest.raises(ValueError, match="between 0 and 1"):
+            model.asymptote(p)
+    steps = kijima_ii("Geometric", [0.2], 1.5)
+    with pytest.raises(ValueError, match="step function"):
+        steps.asymptote()
+    with pytest.raises(ValueError, match="step function"):
+        steps.infinite_from
+
+
+def test_finite_mean_is_not_given_where_next_to_no_unit_has_one():
+    count = kijima_ii("Weibull", [10.0, 2.0], 1.5).count([15.0, 40.0])
+    assert count.infinite[1] > 0.999
+    assert np.isfinite(count.finite_mean[0]) and np.isnan(count.finite_mean[1])
+    assert "nan" not in repr(count)

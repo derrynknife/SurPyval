@@ -29,7 +29,7 @@ from surpyval.utils.model_data import event_data
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_option
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 _METHODS = ("exact", "simulation", "corrected")
 #: Events of one history at which its simulation stops.
@@ -328,14 +328,17 @@ class NewUnitCount(CountDistribution):
     def finite_mean(self) -> Any:
         """The expected number of events where it is finite: the mean of
         the finite numbers, leaving out the units with infinitely many. It
-        is ``mean`` where ``infinite`` is 0, and ``nan`` where that is 1."""
+        is ``mean`` where ``infinite`` is 0, and ``nan`` where infinitely
+        many are certain, or a finite number less likely than 0.001: too
+        few units are then left to tell."""
+        from surpyval.recurrent.renewal._ahead_counts import LEAST_FINITE
 
         def one(mean: float, chance: npt.NDArray) -> float:
             if np.isfinite(mean):
                 return float(mean)
             finite = 1.0 - float(chance[-1])
             some = float((chance[1:] - chance[-1]).sum())
-            return some / finite if finite > 0 else float("nan")
+            return some / finite if finite > LEAST_FINITE else float("nan")
 
         return self._shaped(
             [one(*each) for each in zip(np.ravel(self.mean), self._at_least)]
@@ -351,7 +354,7 @@ class NewUnitCount(CountDistribution):
 
         def line(at: tuple) -> str:
             lo, hi = interval[at]
-            some = np.isinf(mean[at]) and infinite[at] < 1
+            some = np.isinf(mean[at]) and np.isfinite(rest[at])
             text = (
                 f"first {np.asarray(self.duration)[at]:g}: mean "
                 f"{mean[at]:.4g}"
@@ -427,6 +430,132 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         at: npt.NDArray = x > 0
         return at
 
+    @property
+    def infinite_from(self) -> float:
+        """
+        The time past which the expected number of failures of a new unit
+        (``mcf``) is infinite: ``inf`` if it is finite at every time.
+
+        With ``g`` the shortest lifetime possible and ``b`` the longest (0 and
+        ``inf`` for a Weibull), it is
+
+        - ``g / -q`` for a ``GeneralizedOneRenewal`` with ``q < 0``;
+        - ``g`` for Kijima II with ``q > 1``, if the hazard rises as a power
+          of the age or faster (a Weibull with ``beta > 1``);
+        - ``b / q`` for Kijima I;
+        - ``b / (1 - rho)**m`` for ``ARA`` with memory ``m``;
+        - ``b`` for any of the last three with minimal repair (``q = 1`` or
+          ``rho = 0``);
+        - ``inf`` otherwise, and always for ``ARI``.
+
+        So for a Weibull it is 0 or ``inf``: where it is 0 the expected
+        number is infinite at every time after 0, however unlikely
+        infinitely many failures are. ``count(x).infinite`` is how likely,
+        and ``count(x).finite_mean`` (which ``plot`` draws) is the expected
+        number without them.
+
+        That is when the first units could have run away. When a typical one
+        has is :meth:`asymptote`.
+
+        Examples
+        --------
+        A life of 1 to 3, and gaps a fifth shorter after each repair: at the
+        soonest the failures are at 1, 1.8, 2.44 and so on, up to 5.
+
+        >>> import surpyval as sp
+        >>> from surpyval.recurrent import GeneralizedOneRenewal
+        >>> model = GeneralizedOneRenewal.from_params(
+        ...     [1.0, 3.0], -0.2, dist=sp.Uniform
+        ... )
+        >>> model.infinite_from
+        5.0
+        >>> model.mcf(4.9).round(2)
+        np.float64(2.63)
+        """
+        if self._is_g1():
+            life = _g1_counts.Lifetime(self.model)
+            return float(life.infinite_after(1.0 + float(self.restoration)))
+        reason = _repair_counts.refusal(self)
+        if reason:
+            raise ValueError(
+                f"infinite_from is not known for this {self.kind} model: "
+                f"{reason}. mcf(x, method='simulation') averages simulated "
+                "histories."
+            )
+        # (the calculations have the first time after ``g``, not ``g``)
+        start = float(_repair_counts.infinite_from(self))
+        return 0.0 if start < 1e-300 else start
+
+    def asymptote(self, p: npt.ArrayLike = 0.5) -> Any:
+        """
+        The time at which a new unit's failures pile up: by which it has had
+        infinitely many with probability ``p``. ``inf`` if they never do.
+
+        Where each repair leaves a unit worse than the last did, its gaps
+        shrink so fast that they have a finite sum, and its number of failures
+        climbs to an asymptote there. Each unit has its own:
+
+        - for a ``GeneralizedOneRenewal`` with ``q < 0`` it is the sum of
+          gaps each ``1 + q`` times as long as the one before. With a life of
+          mean ``mu`` and standard deviation ``sigma``, its mean is
+          ``mu / -q`` and its standard deviation
+          ``sigma / sqrt(1 - (1 + q)**2)``;
+        - for Kijima II with ``q > 1`` and a hazard that keeps rising it has
+          no formula, and is calculated;
+        - for Kijima I and ``ARA`` there is none, unless the life has a
+          longest value: it is then the same for every unit, and so for every
+          ``p`` (``infinite_from``).
+
+        Parameters
+        ----------
+        p : float or array_like
+            The probability, between 0 and 1: 0.5 for the median unit.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            The time, of the shape of ``p``, with an error of about 1e-3 in
+            the probability. Kijima II takes some 5 to 30 seconds, and
+            several minutes for a ``q`` just above 1, which has very many
+            failures before it.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import GeneralizedOneRenewal
+        >>> model = GeneralizedOneRenewal.from_params([10, 2], -0.2)
+        >>> round(model.asymptote(), 1)
+        43.9
+        >>> model.asymptote([0.05, 0.95]).round(1)
+        array([32.3, 57.6])
+        >>> GeneralizedOneRenewal.from_params([10, 2], 0.2).asymptote()
+        inf
+        """
+        from surpyval.recurrent.renewal._ahead_counts import asymptote
+        from surpyval.recurrent.renewal._repair_counts import (
+            NoDirectCount,
+            NotResolved,
+        )
+
+        at = np.asarray(p, dtype=float)
+        if not np.all((at > 0) & (at < 1)):
+            raise ValueError(
+                f"p must be between 0 and 1, both left out; got {p!r}."
+            )
+        try:
+            found = asymptote(self, at.ravel()).reshape(at.shape)
+        except NoDirectCount as error:
+            raise ValueError(
+                f"asymptote is not available for this {self.kind} model: "
+                f"{error}."
+            ) from None
+        except NotResolved:
+            raise ValueError(
+                "The asymptote could not be calculated: the repairs make so "
+                "little difference that there are too many failures before "
+                "it to follow, or the life has no finite variance."
+            ) from None
+        return float(found) if at.ndim == 0 else found
+
     def _infinite_at(self, x: npt.NDArray) -> npt.NDArray:
         """The times ``x`` at which the expected count is infinite."""
         if self._is_g1():
@@ -479,24 +608,29 @@ class EventCountsMixin(RecurrenceSimulationMixin):
     def _warn_infinite(self, x: npt.NDArray) -> None:
         """Say that the expected count is infinite at the times ``x``, and
         how likely that many events are by the last of them."""
+        from surpyval.recurrent.renewal._ahead_counts import finite_part
+        from surpyval.recurrent.renewal._repair_counts import (
+            NoDirectCount,
+            NotResolved,
+        )
+
         last = float(np.max(x[np.isfinite(x)], initial=0.0))
         chance = ""
         if last > 0:
             try:
-                with warnings.catch_warnings():
-                    # (whether it settled is count's to say)
-                    warnings.simplefilter("ignore")
-                    by = self.count(last)
-                    infinite, rest = float(by.infinite), by.finite_mean
-            except ValueError:
+                # (at one level: how well it settles is count's to say)
+                with ignoring_warnings():
+                    found = finite_part(self, np.array([last]))
+                    infinite, rest = (float(z[0]) for z in found)
+            except (NoDirectCount, NotResolved):
                 pass
             else:
                 chance = f" By {last:.4g} that has the probability "
                 chance += f"{infinite:.3g}"
-                if infinite < 1:
+                if np.isfinite(rest):
                     chance += (
                         ", and without it the expected number is "
-                        f"{float(rest):.4g} (count(x).finite_mean)"
+                        f"{rest:.4g} (count(x).finite_mean)"
                     )
                 chance += "."
         warnings.warn(
@@ -809,10 +943,10 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         from 0, of the units with finitely many (to about 1e-3)."""
         from scipy.interpolate import PchipInterpolator
 
-        from surpyval.recurrent.renewal._ahead_counts import finite_mean
+        from surpyval.recurrent.renewal._ahead_counts import finite_part
 
         few = np.linspace(0.0, float(x[-1]), 25)
-        found = np.r_[0.0, finite_mean(self, few[1:])]
+        found = np.r_[0.0, finite_part(self, few[1:])[1]]
         known = np.isfinite(found)
         out = np.full(x.shape, np.nan)
         at = x <= few[known][-1]
@@ -858,7 +992,7 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         baseline. It is accurate to about 1e-6, or 2e-5 where the next gap
         depends on more than the last failure (Kijima II, and a memory
         ``m`` of 2 or more), and 1e-4 where failures can run away to
-        infinitely many under Kijima II, which can take half a minute.
+        infinitely many under Kijima II, which can take a minute or more.
 
         This is over one **new** unit, from time 0, and the uncertainty in
         the fit is not in it. ``count`` on a Bayesian fit
