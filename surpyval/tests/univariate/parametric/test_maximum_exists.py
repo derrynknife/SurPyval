@@ -385,6 +385,24 @@ def test_no_failure_at_the_youngest_age_proves_a_gompertz_maximum():
     assert model.maximum == "verified" and caught == []
 
 
+def test_a_gamma_with_a_hazard_ratio_can_beat_the_flat_law_without_a_rise():
+    # The mean log age of the failed is below that of the working, which
+    # settles it for a Gamma, but not with a hazard ratio of 0.2
+    data = dict(
+        x=[0.1912, 14.2008, 1.0475, 3.5149],
+        c=[-1, -1, 1, 1],
+        n=[26, 26, 27, 18],
+    )
+    with pytest.raises(NoFiniteMaximumError, match="does not rise"):
+        sp.Gamma.fit(**data)
+    limit = limit_to_beat(sp.Gamma, sp.SurpyvalData(**data), hr=0.2)
+    model, _ = _fit(sp.Gamma, **data, hr=0.2)
+    assert model.log_likelihood > limit.log_likelihood + 2.4
+    # The first families' answer does not depend on it
+    with pytest.raises(NoFiniteMaximumError, match="does not rise"):
+        sp.LogNormal.fit(**data, hr=0.2)
+
+
 def test_beating_a_limit_law_takes_more_than_rounding():
     law = LimitLaw(-3.365, "a law")
     assert law.beaten_by(-3.36499)

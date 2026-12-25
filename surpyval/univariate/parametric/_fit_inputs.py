@@ -316,20 +316,16 @@ class FitInputsMixin:
             )
 
     def _refuse_without_maximum(
-        self,
-        surv_data: SurpyvalData,
-        offset: bool,
-        lfp: bool,
-        zi: bool,
-        fixed: dict[str, float] | None,
+        self, surv_data: SurpyvalData, hr: float
     ) -> None:
         """Refuse, before any search, data that are proven to leave the
-        likelihood without a maximum, for the fits whose data can be read
-        for one (``_maximum_exists.read_data``, which has the tests and
-        their proofs). A fit whose caller reads its ``maximum`` (a
-        bootstrap's refit) is made where it runs to a simpler law, and is
-        held to it afterwards (``_warn_if_limit_not_beaten``)."""
-        answer = read_data(self, surv_data, offset, lfp, zi, fixed)
+        likelihood of a plain fit without a maximum, for the families
+        whose data can be read for one (``_maximum_exists.read_data``,
+        which has the tests and their proofs). A fit whose caller reads
+        its ``maximum`` (a bootstrap's refit) is made where it runs to a
+        simpler law, and is held to it afterwards
+        (``_warn_if_limit_not_beaten``)."""
+        answer = read_data(self, surv_data, hr=hr)
         if answer is None or answer.refusal is None:
             return
         if answer.limit is None or not maximum_warnings_quiet():
@@ -346,7 +342,12 @@ class FitInputsMixin:
         verify that. A Beta fitted to a unit found failed by 0.2 and
         others working at 0.1 and 0.4 came back so."""
         limit = limit_to_beat(
-            self, surv_data, bool(results.get("offset")), lfp, zi
+            self,
+            surv_data,
+            bool(results.get("offset")),
+            lfp,
+            zi,
+            hr=float(results.get("hr", 1.0)),
         )
         ll = -float(results.get("_neg_ll", np.nan))
         if limit is None or not np.isfinite(ll) or limit.beaten_by(ll):
@@ -356,13 +357,8 @@ class FitInputsMixin:
             f"went (log-likelihood {ll:.7g}) than in the limit where the "
             f"distribution tends to {limit.what} (log-likelihood "
             f"{limit.log_likelihood:.7g}), which no {self.name} reaches",
-            f"The reported {self._reached(results)}, the standard errors "
-            f"and the bounds are where the search stopped and are "
-            f"meaningless",
-            "every observation is left or right censored and they show no "
-            "clear rise in the chance of failure with age; a fit needs "
-            "exact failure times or intervals, or units inspected at ages "
-            "that tell early failures from late ones",
+            f"The reported {self._reached(results)}{limit.reported}",
+            limit.advice,
         )
         return True
 
@@ -655,6 +651,7 @@ class FitInputsMixin:
         fixed: dict[str, float] | None,
         heuristic: str,
         turnbull_estimator: str,
+        hr: float = 1.0,
     ) -> Any:
         # (imported here: ``turnbull`` imports the fitters)
         from surpyval.univariate.nonparametric.turnbull import (
@@ -666,6 +663,22 @@ class FitInputsMixin:
         # value was ignored where it was not used (principle 2).
         check_turnbull_estimator(turnbull_estimator)
         self._check_offset_and_grid(surv_data, offset)
+        # A count of distinct values is not the question for a maximum
+        # likelihood fit whose data can be read for a maximum: they are,
+        # once they are known to lie in the support
+        read = how == "MLE" and covered(
+            self, surv_data, offset, lfp, zi, fixed, hr
+        )
+        # Probability plotting is exempt. It is a regression through the
+        # plotting positions, not a likelihood maximisation, so it has no
+        # unbounded direction to fall into and always returns finite
+        # parameters. It is also how several distributions seed
+        # themselves, and that internal call does not carry the caller's
+        # ``fixed``, so checking it would reject well posed fits.
+        if how != "MPP" and not read:
+            self._check_identifiable(surv_data, offset, lfp, zi, fixed)
+        if how == "MLE" and not read:
+            self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         self._check_censoring_for_method(surv_data, how, heuristic)
 
@@ -698,8 +711,8 @@ class FitInputsMixin:
 
         if how == "MPS":
             _check_mps_data(surv_data)
-        if how == "MLE":
-            self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed)
+        if read:
+            self._refuse_without_maximum(surv_data, hr)
 
         return heuristic
 
@@ -771,25 +784,6 @@ class FitInputsMixin:
         fixed: dict[str, float] | None,
     ) -> None:
         """Whether ``how`` (and the model options) can fit this data."""
-        # Probability plotting is exempt. It is a regression through the
-        # plotting positions, not a likelihood maximisation, so it has no
-        # unbounded direction to fall into and always returns finite
-        # parameters. It is also how several distributions seed
-        # themselves, and that internal call does not carry the caller's
-        # ``fixed``, so checking it would reject well posed fits.
-        #
-        # Nor is a count of distinct values the question for a maximum
-        # likelihood fit whose data can be read for a maximum: they are,
-        # once they are known to lie in the support
-        # (``_refuse_without_maximum``).
-        read = how == "MLE" and covered(
-            self, surv_data, offset, lfp, zi, fixed
-        )
-        if how != "MPP" and not read:
-            self._check_identifiable(surv_data, offset, lfp, zi, fixed)
-        if how == "MLE" and not read:
-            self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
-
         if fixed and how == "MPP":
             detail = (
                 "Probability plotting (MPP) does not support"

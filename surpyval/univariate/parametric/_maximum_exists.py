@@ -41,7 +41,11 @@ the Beta too. The density of ``y`` is log-concave, so ``log F`` and
 ``log(1 - F)`` are concave in ``y`` and lie below their tangents where
 ``F = N_1 / N``. Those add up to at most ``g N`` times the difference of
 the two mean ``y`` (``g`` the density there) above the flat law's
-log-likelihood: with no rise, no member is above it.
+log-likelihood: with no rise, no member is above it. (A known hazard
+ratio changes the law. For the first families its density stays
+log-concave, or in the family, and the tests stand. For the Gamma and the
+Beta it need not, and without a rise a member can be above the flat law:
+there only flat data prove that there is no maximum, as below.)
 
 The Gompertz has a maximum there where the share found failed at the
 youngest age is below the share over all ages (:func:`fewest_first`): on
@@ -89,6 +93,8 @@ class _Family(NamedTuple):
     scale: str | None
     #: The parameter that sets the spread, which a refusal says to fix
     spread: str
+    #: Whether no rise proves that there is no maximum (test 2)
+    settles: bool = True
 
 
 # Keyed by the fitter's class, not by its name: a ``CustomDistribution``
@@ -115,6 +121,14 @@ class LimitLaw(NamedTuple):
     log_likelihood: float
     #: What it is, to follow "towards"
     what: str
+    #: What to do where the fit does not beat it
+    advice: str = ""
+    #: What the reported parameters are then; by default, only where the
+    #: search stopped
+    reported: str = (
+        ", the standard errors and the bounds are where the search stopped "
+        "and are meaningless"
+    )
 
     def beaten_by(self, log_likelihood: float) -> bool:
         """Whether a fit's log-likelihood is above the law's by more than
@@ -278,6 +292,10 @@ def flat_law(rows: Ranges) -> LimitLaw:
         failed * float(np.log(failed / total))
         + working * float(np.log(working / total)),
         f"the same chance of failure, {failed / total:.3g}, at every age",
+        "every observation is left or right censored and they show no "
+        "clear rise in the chance of failure with age; a fit needs exact "
+        "failure times or intervals, or units inspected at ages that tell "
+        "early failures from late ones",
     )
 
 
@@ -333,6 +351,7 @@ def covered(
     lfp: bool = False,
     zi: bool = False,
     fixed: dict[str, float] | None = None,
+    hr: float = 1.0,
 ) -> _Family | None:
     """How these tests read ``dist``, or ``None`` for a fit they do not
     cover: another family, or one with an offset, a limited failure
@@ -347,7 +366,11 @@ def covered(
         return None
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)
-    return None if np.any(tl > low) or np.any(tr < high) else family
+    if family is None or np.any(tl > low) or np.any(tr < high):
+        return None
+    if hr != 1 and type(base).__name__ in ("Gamma_", "Beta_"):
+        return family._replace(settles=False)
+    return family
 
 
 def read_data(
@@ -357,11 +380,13 @@ def read_data(
     lfp: bool = False,
     zi: bool = False,
     fixed: dict[str, float] | None = None,
+    hr: float = 1.0,
 ) -> Answer | None:
     """What the data, which must lie inside the support, say about
-    whether the maximum-likelihood fit of ``dist`` has a maximum
-    (:class:`Answer`); ``None`` for a fit that is not :func:`covered`."""
-    family = covered(dist, surv_data, offset, lfp, zi, fixed)
+    whether the maximum-likelihood fit of ``dist`` (with the known hazard
+    ratio ``hr``) has a maximum (:class:`Answer`); ``None`` for a fit that
+    is not :func:`covered`."""
+    family = covered(dist, surv_data, offset, lfp, zi, fixed, hr)
     if family is None:
         return None
     rows = failure_ranges(dist, surv_data)
@@ -371,17 +396,19 @@ def read_data(
     if not rows.one_sided:
         return Answer()
     limit = flat_law(rows)
-    if family.scale is not None:
-        if chance_rises(family.scale, rows):
-            return Answer()
+    if (
+        fewest_first(rows)
+        if family.scale is None
+        else chance_rises(family.scale, rows)
+    ):
+        return Answer()
+    if family.scale is not None and family.settles:
         failed, working, _ = _mean_ages(family.scale, rows)
         shown = (
             f"the units found failed have a {_MEAN[family.scale]} of "
             f"{failed:.4g}, not above the {working:.4g} of those found "
             "working"
         )
-    elif fewest_first(rows):
-        return Answer()
     elif is_flat(rows):
         shown = (
             "the share found failed among the units inspected up to an age "
@@ -400,6 +427,7 @@ def limit_to_beat(
     lfp: bool = False,
     zi: bool = False,
     fixed: dict[str, float] | None = None,
+    hr: float = 1.0,
 ) -> LimitLaw | None:
     """The simpler law that a maximum-likelihood fit has to beat to be a
     maximum, where the data do not settle whether there is one, or show
@@ -413,5 +441,5 @@ def limit_to_beat(
 
     (``log_likelihood`` as the fit searches it, with a weighted fit's
     weights scaled to sum to the units.)"""
-    answer = read_data(dist, surv_data, offset, lfp, zi, fixed)
+    answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
     return None if answer is None else answer.limit
