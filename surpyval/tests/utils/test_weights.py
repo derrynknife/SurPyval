@@ -1,7 +1,9 @@
 """Sampling weights ``w`` in the data model: checks, grouping, printouts,
 reshapes, serialisation and the routes into the fitters."""
 
+import inspect
 import json
+import re
 import warnings
 from decimal import Decimal, localcontext
 
@@ -20,6 +22,7 @@ from surpyval.utils.weights import (
     check_weights,
     effective_sample_size,
     mean_weight,
+    refuse_unsupported_weights,
 )
 
 
@@ -442,3 +445,28 @@ def test_as_weighted():
     assert mean_weight([1, 3], None) == 1.0
     assert as_weighted(0.5, [1, 3], [10.0, 50.0]) == 20.0
     assert as_weighted(None, [1, 3], [10.0, 50.0]) is None
+
+
+@pytest.mark.parametrize(
+    "fitter, fits",
+    [
+        (sp.BinomialRegression, ["fit_from_df"]),
+        (sp.DiscreteTimeRegression, ["fit_tvc", "fit_tvc_from_df"]),
+        (
+            sp.DiscreteTimeCompetingRisks,
+            ["fit_from_df", "fit_tvc", "fit_tvc_from_df"],
+        ),
+    ],
+)
+def test_a_fit_that_refuses_w_does_not_say_that_fit_takes_it(fitter, fits):
+    # Their fit has w only to refuse it, and the others were told that it
+    # took weights, or of the weights of a sampled cohort
+    for name in fits:
+        w = "w_col" if name.endswith("_from_df") else "w"
+        text = str(refuse_unsupported_weights(fitter, name, w))
+        assert f"{name} does not take weights ({w})" in text
+        assert re.search("KaplanMeier.*Weibull.fit", text), text
+        assert not re.search("but .* does|cohort", text), text
+    assert "w" in inspect.signature(fitter.fit).parameters
+    text = str(refuse_unsupported_weights(sp.CoxPH, "fit_case_cohort"))
+    assert "follow from how it was drawn" in text

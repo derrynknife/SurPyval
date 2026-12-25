@@ -2508,6 +2508,9 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
 
     name = "DiscreteTimeRegression"
 
+    #: ``w`` is an argument of the fits only to be refused
+    _refuses_weights = True
+
     def __repr__(self) -> str:
         return (
             "DiscreteTimeRegression: lives in whole counts with covariates "

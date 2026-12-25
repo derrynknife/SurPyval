@@ -93,7 +93,10 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     warn_past_tested,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 #: Why there is no likelihood-ratio bound.
 _NO_LIKELIHOOD = (
@@ -1035,6 +1038,7 @@ class GhoshLin(FitterRepr):
         model._solution = fit
         return model
 
+    @refuses_other_letters()
     @column_arguments("x", "Z", "i", "c", "terminal", "n", "tl")
     def fit_from_df(
         self,

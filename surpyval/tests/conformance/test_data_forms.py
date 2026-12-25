@@ -194,9 +194,16 @@ OWN_RULE: dict[tuple[str, str], str] = {
         "with three failures fewer, no unit without the covariate fails of "
         "cause b, so its coefficient has no finite estimate"
     ),
-    ("CompetingRisksProportionalHazards[Fine-Gray]", "c=1"): (
-        "the same: every failure of cause b left has the covariate"
-    ),
+    **{
+        (name, "c=1"): "the same: every failure of cause b left has it"
+        for name in (
+            "CompetingRisksProportionalHazards[Fine-Gray]",
+            "CompetingRisksFrailty",
+            "CompetingRisksFrailty[entry]",
+            "DiscreteTimeCompetingRisks",
+            "DiscreteTimeCompetingRisks[logit,constant]",
+        )
+    },
 }
 
 #: Forms that no model takes with what the case holds; the refusal says so,
@@ -494,6 +501,9 @@ def _pair_forms(case, data):
     rows, series = x.shape
     some = np.array([rows // 4, rows // 2, 3 * rows // 4])
     c = np.array(data.get("c", np.zeros((rows, series))), dtype=int)
+    # (the ends of the intervals the fixture has, and its times elsewhere)
+    first = np.where(c == 2, data.get("xl", x), x)
+    last = np.where(c == 2, data.get("xr", x), x)
 
     def flagged(code):
         flags = c.copy()
@@ -501,7 +511,7 @@ def _pair_forms(case, data):
         return dict(data, c=flags)
 
     def ranges(as_pairs):
-        low, high = x.copy(), x.copy()
+        low, high = first.copy(), last.copy()
         low[some, 0] *= 0.7
         high[some, 0] *= 1.3
         if as_pairs:
@@ -511,7 +521,7 @@ def _pair_forms(case, data):
     tl = np.full((rows, series), -np.inf)
     tl[::2, 0] = 0.5 * x[::2, 0]
     tr = np.full((rows, series), np.inf)
-    tr[::2, 0] = 1.5 * x[::2, 0]
+    tr[::2, 0] = 1.5 * last[::2, 0]
     counts = np.array(data.get("n", np.ones(rows, dtype=int)))
     counts[some] += 1
     out = {
@@ -551,6 +561,8 @@ def _forms(name):
     held = {"e", "i", "s", "Z", "w", "a"} & set(data)
     if "state" in data:
         held.add("s")
+    if "Z" in case.call_kwargs:
+        held.add("Z")  # (covariates under names of its own)
     if "tl" in data and case.interface.startswith("states"):
         held.add("tl")
     if "tr" in data:
@@ -681,6 +693,8 @@ def _takes(name, form):
     fitter = _public()[name]
     form = "c=1" if form == "c=0" else form
     if form in ("c=-1", "c=1", "c=2", "xl,xr"):
+        if form != "c=1" and name.startswith("CauseSpecificPanelCount"):
+            return True  # (counts by type between looks, as n, not by c)
         cases = [
             case
             for case in CASES
@@ -865,15 +879,17 @@ def _by_frame(case, data):
     entry = case.fit.fitter.fit_from_df
     data = dict(data, **_fixed(case))
     rows = len(data["x"])
+    parameters = inspect.signature(entry).parameters
     columns, names = {}, {}
     if np.ndim(data["x"]) == 2:
         data["xl"], data["xr"] = np.asarray(data.pop("x")).T
-        parameter = inspect.signature(entry).parameters["x_col"]
-        if parameter.default is inspect.Parameter.empty:
+        if parameters["x_col"].default is inspect.Parameter.empty:
             names["x_col"] = None
     for key, value in list(data.items()):
         if key not in (*_LETTERS, "a", "w", "state", *case.rows):
             continue
+        if key == "cluster" and "cluster_col" not in parameters:
+            continue  # (an option: a label for each row of x)
         value = data.pop(key)
         if key == "Z":
             value = np.asarray(value)

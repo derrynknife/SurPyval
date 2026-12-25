@@ -242,7 +242,7 @@ def refuse_unsupported_weights(
     ...     print(str(error)[:47])
     BuckleyJames.fit does not take weights (w) yet:
     """
-    from surpyval.utils.ways_out import public_name
+    from surpyval.utils.ways_out import SAMPLED, public_name
 
     name = public_name(owner, qualname)
     method = qualname.rsplit(".", 1)[-1]
@@ -257,15 +257,17 @@ def refuse_unsupported_weights(
     counts = " (identical units can be given as counts, n)"
     counts = counts if "n" in takes or not takes else ""
     if method != "fit" and fit is not None:
-        if "w" in takes and not method.endswith("_from_df"):
-            # (CoxPH's fits to a sample of a cohort)
+        weighted = "w" in takes and not getattr(
+            owner, "_refuses_weights", False
+        )
+        if weighted and method in SAMPLED:
             return WeightedRefusal(
                 f"{name}.{method} does not take weights ({argument}): the "
                 "weights of a sampled cohort follow from how it was drawn. "
                 f"For the whole cohort, with weights of your own, use "
                 f"{name}.fit(x, Z, c=c, w=w)."
             )
-        if "w" in takes:
+        if weighted and method.endswith("_from_df"):
             return WeightedRefusal(
                 f"{name}.{method} does not take weights ({argument}) yet, "
                 f"but {name}.fit does: pass the columns as arrays, "

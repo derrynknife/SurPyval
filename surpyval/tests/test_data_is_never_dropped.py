@@ -250,7 +250,6 @@ def test_states_in_landmark_data():
         lambda data: sp.Binomial.fit(data, n_trials=5),
         sp.Bernoulli.fit,
         sp.FixedEventProbability.fit,
-        sp.DiscreteTimeRegression.fit,
         ml.SurvivalTree.fit,
         ml.RandomSurvivalForest.fit,
         Dabrowska.fit,

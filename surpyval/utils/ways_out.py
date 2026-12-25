@@ -939,16 +939,20 @@ WHO_TAKES: dict[str, dict[str, str]] = {
     },
     "frailty": {
         "inspected": (
-            "No frailty fit takes them. Without the frailty, WeibullPH, "
-            f"WeibullAFT and IntervalCoxPH take {_CODES}."
+            f"WeibullFrailty and the other parametric frailty fits take "
+            f"{_CODES}. Without the frailty, so does IntervalCoxPH."
         ),
         "range": (
-            "No frailty fit takes an interval. Without the frailty, "
-            f"WeibullPH, WeibullAFT and IntervalCoxPH take {_RANGES}."
+            "WeibullFrailty and the other parametric frailty fits take "
+            f"{_RANGES}. Without the frailty, so does IntervalCoxPH."
         ),
         "tl": (
-            "CoxMixedEffects takes left truncation (tl) with random effects "
-            "by group."
+            "WeibullFrailty and the other parametric frailty fits, and "
+            "CoxMixedEffects, take left truncation (tl)."
+        ),
+        "e": (
+            "CompetingRisksFrailty takes event types with groups that share "
+            "a frailty."
         ),
         "tr": (
             "No frailty fit takes it. Without the frailty, WeibullPH, "
@@ -996,9 +1000,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "take ranges xl and xr."
         ),
         "Z": (
-            "No copula takes covariates. WeibullFrailty and CoxFrailty take "
-            "them, each lifetime a row and the lifetimes of a unit one "
-            "group."
+            "CopulaRegression takes covariates on each lifetime. So do "
+            "WeibullFrailty and CoxFrailty, each lifetime a row and the "
+            "lifetimes of a unit one group."
         ),
     },
     "causes": {
@@ -1025,11 +1029,13 @@ WHO_TAKES: dict[str, dict[str, str]] = {
     },
     "causes-regression": {
         "inspected": (
-            "With event types and covariates CoxPH takes "
-            f"{_CODES}: fit(x, Z, c=c, e=e)."
+            "With event types and covariates CoxPH and "
+            f"ParametricCompetingRisksRegression take {_CODES}: "
+            "fit(x, Z, c=c, e=e)."
         ),
         "range": (
-            "With event types and covariates CoxPH takes ranges: "
+            "With event types and covariates CoxPH and "
+            "ParametricCompetingRisksRegression take ranges: "
             "fit(Z=Z, xl=xl, xr=xr, c=c, e=e)."
         ),
         "tl": (
@@ -1094,8 +1100,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
     },
     "recurrent-causes": {
         "inspected": (
-            "No cause-specific recurrent model takes them. Fitted to the "
-            f"events of one type at a time, {_INTENSITY} take {_COUNTS}."
+            "CauseSpecificPanelCountMCF takes the counts of each type "
+            "between inspections. Fitted to the events of one type at a "
+            f"time, {_INTENSITY} take {_COUNTS}."
         ),
         "tl": (
             "CauseSpecificMCF and CauseSpecificNHPP take left truncation "
@@ -1113,8 +1120,9 @@ WHO_TAKES: dict[str, dict[str, str]] = {
     },
     "recurrent-causes-regression": {
         "inspected": (
-            "No cause-specific recurrent model takes them. Fitted to the "
-            f"events of one type at a time, {_PROPORTIONAL} take {_COUNTS}."
+            "CauseSpecificPanelCountRegression takes the counts of each "
+            "type between inspections. Fitted to the events of one type at "
+            f"a time, {_PROPORTIONAL} take {_COUNTS}."
         ),
         "tl": (
             "CauseSpecificProportionalIntensity takes left truncation (tl)."
@@ -1304,10 +1312,13 @@ def _joined(*sentences: str) -> str:
     return " ".join(dict.fromkeys(sentences))
 
 
-def _ways(given: Iterable[str], names: Collection[str]) -> str:
+def _ways(
+    given: Iterable[str], names: Collection[str], kind: str | None = None
+) -> str:
     """What to do with the letters ``given`` to a fit that takes the
-    arguments ``names`` and none of them."""
-    kind = kind_of(names)
+    arguments ``names`` and none of them, of a model of ``kind``
+    (:func:`kind_of` the arguments by default)."""
+    kind = kind or kind_of(names)
     out = []
     for letter in given:
         if letter == "t" and "tl" in names:
@@ -1356,7 +1367,7 @@ def public_name(owner: Any, qualname: str) -> str:
 
 
 #: The fits to a sample of a cohort, methods of ``CoxPH``.
-_SAMPLED = ("fit_case_cohort", "fit_nested_case_control")
+SAMPLED = ("fit_case_cohort", "fit_nested_case_control")
 
 
 def _keywords(method: Callable[..., Any]) -> dict[str, str]:
@@ -1369,7 +1380,7 @@ def _keywords(method: Callable[..., Any]) -> dict[str, str]:
         p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
     )
     out = {}
-    if method.__name__ in ("fit", "fit_bayes", *_SAMPLED):
+    if method.__name__ in ("fit", "fit_bayes", *SAMPLED):
         if any_keyword and method.__name__ == "fit":
             return {}
         out = {letter: letter for letter in MEANING}
@@ -1564,6 +1575,8 @@ def refuse_other_letters(
                 [letter for letter in letters if letter not in names]
                 or letters,
                 names,
+                # (a fitter whose arguments do not tell its kind says it)
+                getattr(owner, "_data_kind", None),
             )
         raise ValueError(message)
 
@@ -1582,7 +1595,7 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
         names = set(inspect.signature(method).parameters)
         weights = None
         if (
-            method.__name__ in ("fit", *_SAMPLED)
+            method.__name__ in ("fit", *SAMPLED)
             and not {"w", "kwargs", "options"} & names
         ):
             weights = "w"

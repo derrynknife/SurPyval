@@ -1330,6 +1330,9 @@ class BinomialRegression_:
 
     name = "BinomialRegression"
 
+    #: ``w`` is an argument of the fits only to be refused
+    _refuses_weights = True
+
     def __repr__(self) -> str:
         return "BinomialRegression: failures out of demands with covariates"
 
