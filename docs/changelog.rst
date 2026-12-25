@@ -1092,10 +1092,12 @@ v0.36 (unreleased)
   run off.
 - Cure regressions no longer refuse data in which a unit that entered late was found
   failed, as if one failure age explained them.
-- Cure and zero-inflated regressions of units each looked at once, at few ages: a fit that
-  reaches the shares that failed is ``"verified"`` where it has as many parameters as there
-  are looks, and refused with "No single best fit" where it has more. Regressions of groups
-  looked at at several ages are refused so too, where they have parameters to spare.
+- Cure, zero-inflated and distributional regressions of units each looked at once, at few
+  ages: a fit that reaches the shares that failed is found even where the search runs off,
+  and is ``"verified"`` where it has as many parameters as there are looks, and refused with
+  "No single best fit" where it has more. Such fits warned of a likelihood that keeps
+  increasing. Regressions of groups looked at at several ages are refused so too, where they
+  have parameters to spare.
 - ``AFT(LogLogistic)``, ``GammaAFT`` on failures at known ages, and ``Distributional``
   regressions with covariates on the life alone say ``"verified"`` where the fit is proven to
   be the highest point of the likelihood.
