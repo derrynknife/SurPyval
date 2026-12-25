@@ -359,6 +359,10 @@ def test_refits_that_fall_are_counted_in_one_warning():
     with pytest.warns(match="the best spline falls somewhere") as seen:
         model.cif_cb([300.0], method="bootstrap", n_boot=50, random_state=1)
     assert len(seen) == 1
+    # more than a tenth left out: what is left is a selection
+    assert seen[0].message.failed > 5
+    assert "a selection" in str(seen[0].message)
+    assert "method='lr'" in str(seen[0].message)
 
 
 def test_saved_and_read_back():

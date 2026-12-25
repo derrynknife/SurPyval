@@ -694,6 +694,10 @@ def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
 #: no finite maximum is always reported (:func:`warn_bootstrap_refits`).
 FAILED_SHARE = 0.02
 
+#: The share of a bootstrap's refits that failed and were left out above
+#: which the warning says that what is left is a selection.
+SELECTED_SHARE = 0.1
+
 
 class BootstrapRefitWarning(UserWarning):
     """Some of a bootstrap's refits reached no verified maximum of the
@@ -817,7 +821,8 @@ def warn_bootstrap_refits(
     its message, with its count, as
     :func:`describe_causes` says them). ``what`` names
     what the refits make (the bounds, the refits' spread, the p-values)
-    and ``advice`` what to do.
+    and ``advice`` what to do. Where more than :data:`SELECTED_SHARE`
+    failed, the warning says that the rest are a selection.
 
     Examples
     --------
@@ -832,6 +837,13 @@ def warn_bootstrap_refits(
     bad = no_maximum + no_estimate + unverified + failed
     if not (no_maximum or no_estimate) and bad <= FAILED_SHARE * n_boot:
         return
+    if failed > SELECTED_SHARE * n_boot:
+        advice = (
+            f"the {what} come only from the resamples it could be fitted to, "
+            "a selection that can make them too narrow or too wide by an "
+            "amount that has not been measured (method='lr', where the "
+            f"model has it, needs no refits); {advice}"
+        )
     parts = []
     if no_maximum:
         moved = no_maximum if at_limit is True else int(at_limit)

@@ -207,8 +207,13 @@ class SplineNHPP(NHPPFitter):
     can rise without end as the spline flattens, and the fit then refuses,
     as ``CrowAMSAA`` does.
 
-    Bounds from the bootstrap refit on the knots of the fit, as the others
-    take them as given.
+    *Bounds* of every kind are given the knots: they hold for a curve with
+    knots where the fit has them, and leave out that other data would place
+    them elsewhere. The bootstraps too refit on the knots of the fit. A
+    resample whose best spline falls has no refit and is left out, so on
+    small data the bootstrap's bounds are of a selection of the resamples
+    (10 of 50 were left out on the data below); the warning counts them, and
+    ``method="lr"`` needs none.
 
     References
     ----------
