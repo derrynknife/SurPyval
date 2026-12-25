@@ -745,6 +745,14 @@ def fit_shared_frailty(
     start = np.r_[_baseline_start(data, dist), 0.0, np.zeros(q)]
     res0 = minimise(null, null.search(start))
     null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
+    others = dist._other_peaks(data) if dist._is_flat(null_nat[:k]) else []
+    for other in others:
+        # (a spline whose search ran off: is a peak elsewhere higher?)
+        with np.errstate(all="ignore"):
+            again = minimise(null, null.search(np.r_[other, 0.0, np.zeros(q)]))
+        if np.isfinite(again.fun) and again.fun < res0.fun:
+            res0 = again
+            null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
     ll_null = -float(res0.fun)
     if not np.isfinite(ll_null) or res0.fun >= 1e300:
         raise ValueError(
@@ -768,6 +776,7 @@ def fit_shared_frailty(
         starts.append(s)
     if abs(np.log(moment / 0.5)) < np.log(2.0):
         starts.pop()
+    starts += [np.r_[other, moment, np.zeros(q)] for other in others]
     if init is not None:
         given = np.asarray(init, dtype=float).reshape(-1)
         if given.size != k + 1 + p:

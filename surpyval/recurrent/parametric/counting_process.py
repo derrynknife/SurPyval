@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -82,6 +83,16 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
 
     #: What a printed model adds of its process: a line, or nothing.
     _printed_note: str = ""
+
+    def _is_flat(self, params: npt.NDArray) -> bool:
+        """Whether the parameters are on their way to a limit that no
+        parameters reach (``SplineNHPP``)."""
+        return False
+
+    def _other_peaks(self, data: Any) -> list:
+        """More parameters to search from where a search over this baseline
+        ended on its way to that limit (``SplineNHPP``)."""
+        return []
 
     def _ran_to_its_limit(self, params: npt.NDArray, passed: bool) -> bool:
         """Whether another model's search over this baseline ended on its way

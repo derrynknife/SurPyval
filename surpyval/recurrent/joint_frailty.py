@@ -84,6 +84,7 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.model_data import event_data
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -2219,12 +2220,20 @@ class JointFrailty(FitterRepr):
         if spline is not None:
             # The spline of the recurrent events alone, which refuses data
             # whose best spline falls
-            alone = _spline_alone(units, spline)
-            start = np.r_[alone, start[2:]]
+            alone, others = _spline_alone(units, spline)
+            rest = start[2:]
+            start = np.r_[alone, rest]
         fixed = {4 + more: 0.0, 5 + more: 0.0}
         search = _Search(lik, q, fixed)
         res = minimise(search, search.search(start))
         out = np.asarray(getval(search.natural(res.x)), dtype=float)
+        if spline is not None and spline._is_flat(out[: 2 + more]):
+            # (it ran off: is a peak elsewhere higher?)
+            for other in others:
+                again = minimise(search, search.search(np.r_[other, rest]))
+                if np.isfinite(again.fun) and again.fun < res.fun:
+                    res = again
+            out = np.asarray(getval(search.natural(res.x)), dtype=float)
         passed = spline is None or _is_maximum(
             search, res.x, float(units.n_events.sum() + units.delta.sum())
         )
@@ -2494,9 +2503,12 @@ def _checked_baseline(baseline: Any, time_scale: str) -> "SplineNHPP | None":
     return baseline
 
 
-def _spline_alone(units: _Units, spline: SplineNHPP) -> npt.NDArray:
+def _spline_alone(
+    units: _Units, spline: SplineNHPP
+) -> tuple[npt.NDArray, list]:
     """The coefficients of ``spline`` fitted to the recurrent events of
-    ``units`` as a Poisson process."""
+    ``units`` as a Poisson process, and others to start from should the
+    search from them run off."""
     rows = np.r_[units.event_unit, np.arange(units.n_units)]
     with quiet_maximum_warnings():
         fit = spline.fit(
@@ -2505,7 +2517,8 @@ def _spline_alone(units: _Units, spline: SplineNHPP) -> npt.NDArray:
             np.repeat([0, 1], [units.event_times.size, units.n_units]),
             tl=units.entry[rows],
         )
-    return np.asarray(fit.params, dtype=float)
+    params = np.asarray(fit.params, dtype=float)
+    return params, spline._other_peaks(event_data(fit))
 
 
 def _coefficients(model: Any) -> npt.NDArray:

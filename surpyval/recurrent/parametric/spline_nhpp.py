@@ -525,6 +525,15 @@ class SplineNHPP(NHPPFitter):
             "there"
         )
 
+    def _rise(self, params: Any) -> float:
+        """How far the spline rises from the first knot to the last."""
+        ends = self._placed()[[0, -1]]
+        low, high = self._sum(ends, [float(p) for p in params], 0)
+        return float(high - low)
+
+    def _is_flat(self, params: Any) -> bool:
+        return self._rise(params) < _LEVEL
+
     def _ran_to_its_limit(self, params: Any, passed: bool) -> bool:
         """Whether a search inside the splines that rise ended where the
         spline has flattened, on its way to the limit of the module's notes,
@@ -532,10 +541,7 @@ class SplineNHPP(NHPPFitter):
         that rise, without a peak, is refused."""
         lowest = self._lowest_slope(params)[0]
         knots = self._placed()
-        ends = onp.asarray(
-            self._sum(knots[[0, -1]], [float(p) for p in params], 0)
-        )
-        rise = float(ends[1] - ends[0])
+        rise = self._rise(params)
         if rise < _LEVEL:
             _warn_run_off("spline intensity with covariates or a frailty")
             return True
@@ -800,6 +806,26 @@ class SplineNHPP(NHPPFitter):
             if onp.isfinite(shape[0]):
                 out.append(shape)
         return out
+
+    def _other_peaks(self, data: Any) -> list:
+        """The best two peaks of the likelihood away from its limit, without
+        covariates or a frailty: where another model's search over this
+        baseline starts again if it ran off. (Its own searches from every
+        other start would each take thousands of steps toward the limit.)"""
+        (both, curved), units = self._any_spline(data), self._search_units(
+            data
+        )
+        found: dict = {}
+        for start in self._other_starts(data):
+            at = _newton(both, curved, start / units)
+            with onp.errstate(all="ignore"):
+                value = float(both(at)[0])
+            if not onp.isfinite(value):
+                continue
+            here = at * units
+            if self._rises(here) and not self._is_flat(here):
+                found.setdefault(round(value, 6), here)
+        return [found[value] for value in sorted(found)[:2]]
 
     def _limit(self, s: dict, data: Any) -> "tuple | None":
         """The highest log-likelihood that the data tend to as the spline

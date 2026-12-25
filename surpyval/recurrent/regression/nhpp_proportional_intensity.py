@@ -400,6 +400,10 @@ class ProportionalIntensityNHPP(
         # in silence (#429).
         if user_init:
             res = better_result(res, search(default_init()))
+        if not varying and dist._is_flat(full(to_natural(res.x))[:n_dist]):
+            for other in dist._other_peaks(args[0]):
+                start = np.r_[other, np.zeros(num_covariates)]
+                res = better_result(res, search(start))
         # Accepted only as a verified maximum: polished where it is not one
         # (by central differences: the likelihood is in plain numpy), and
         # said otherwise (principle 13).
