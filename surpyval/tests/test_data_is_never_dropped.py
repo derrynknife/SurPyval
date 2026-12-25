@@ -320,6 +320,28 @@ def test_columns_of_a_frame_a_fit_does_not_take():
         Dabrowska.fit_from_df(log, ["x", "lo"], w_col="w")
 
 
+@pytest.mark.parametrize("name", ["ARA", "GeneralizedRenewal"])
+def test_a_bayesian_repair_fit_takes_late_entry(name):
+    # It hands tl to the model's fit, among its options
+    log = pd.DataFrame(
+        {
+            "x": [3.0, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60],
+            "i": [1] * 6 + [2] * 5,
+            "c": [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+            "tl": [2.4] * 6 + [3.2] * 5,
+        }
+    )
+    fitter = getattr(rc, name)
+    x, i, c, tl = (log[k].to_numpy() for k in ("x", "i", "c", "tl"))
+    late = fitter.fit_bayes(x, i, c=c, tl=tl)
+    named = fitter.fit_bayes_from_df(log, "x", "i", c_col="c", tl_col="tl")
+    np.testing.assert_allclose(named.params, late.params)
+    plain = fitter.fit_bayes(x, i, c=c)
+    assert np.max(np.abs(late.params / plain.params - 1.0)) > 0.1
+    with pytest.raises(ValueError, match="does not take tr"):
+        fitter.fit_bayes(x, i, c=c, tr=np.full(11, 70.0))
+
+
 def test_a_case_cohort_fit_reads_no_late_entry():
     # -inf is "not left truncated" in every fit; this one refused it
     x = np.array([2.0, 3.0, 5.0, 7.0, 8.0, 9.0, 11.0, 12.0])

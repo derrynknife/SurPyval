@@ -1288,16 +1288,22 @@ def _keywords(method: Callable[..., Any]) -> dict[str, str]:
     return {k: letter for k, letter in out.items() if k not in params}
 
 
+def _parameters(function: Any) -> set[str]:
+    """The names of a function's arguments; none where it has none to
+    show."""
+    try:
+        return set(inspect.signature(function).parameters)
+    except (TypeError, ValueError):
+        return set()
+
+
 def _letters_taken(method: Callable[..., Any], owner: Any) -> set[str]:
     """The arguments of the ``fit`` that ``method`` is, or is the
     DataFrame form of."""
     names = set(inspect.signature(method).parameters)
     if method.__name__.endswith("_from_df"):
         fit = getattr(owner, method.__name__.removesuffix("_from_df"), None)
-        try:
-            names |= set(inspect.signature(fit).parameters)  # type: ignore
-        except (TypeError, ValueError):
-            pass
+        names |= _parameters(fit)
         if getattr(fit, "_ranges_are_pairs", False):
             # (which a fit that takes no interval is given too)
             names -= {"xl", "xr"}
@@ -1426,11 +1432,23 @@ def refuse_other_letters(
         if letter not in answered
     }
 
+    passes_on = method.__name__ == "fit_bayes" and any(
+        p.kind is inspect.Parameter.VAR_KEYWORD
+        for p in inspect.signature(method).parameters.values()
+    )
+
     def check(args: tuple, kwargs: dict) -> None:
         given = [k for k in known if kwargs.get(k) is not None]
         if not given:
             return
         owner = args[0] if args else None
+        if passes_on:
+            # (what the model's fit takes is for the method to answer: ARA
+            # hands tl to it among its options)
+            fits = _parameters(getattr(owner, "fit", None))
+            given = [k for k in given if known[k] not in fits]
+            if not given:
+                return
         names = _letters_taken(method, owner)
         fit = method.__name__.removesuffix("_from_df")
         where = public_name(owner, method.__qualname__)
