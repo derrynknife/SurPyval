@@ -365,7 +365,7 @@ def _mp_log_tail(alpha: Any, y: Any, upper: bool) -> Any:
         span = (0, y) if not upper else (y, mpmath.inf)
         try:
             return mpmath.log(mpmath.gammainc(alpha, *span, regularized=True))
-        except mpmath.NoConvergence:
+        except mpmath.libmp.NoConvergence:
             return mpmath.nan
     a_bits = mpmath.mag(alpha)
     y_bits = mpmath.mag(y)
@@ -977,6 +977,25 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         return on_support(
             x, inside, lambda: power_at_zero(alpha - 1, log_scale)[1]
         )
+
+    #: A Wald standard error of log alpha or log beta above this is no
+    #: scale for a search (``_lr_search_sd``).
+    _WALD_NO_SCALE = 100.0
+
+    def _lr_search_sd(self, theta: Any, free: list, sd: Any) -> Any:
+        """The likelihood-ratio searches' scale (``_wald_sd``), held to at
+        most 1 where a standard error is past ``_WALD_NO_SCALE``. A fit
+        with no finite maximum lies on a flat ridge, alpha and beta
+        running off together, and its standard errors along it are in the
+        thousands: a search's first step left the coordinates, and the
+        bounds came out ``nan``."""
+        sd = onp.array(sd, dtype=float)
+        # alpha and beta only: a regression's coefficients follow them, and
+        # theirs is large where the covariate's units are small
+        own = [k for k, j in enumerate(free) if j < 2]
+        if onp.any(sd[own] > self._WALD_NO_SCALE):
+            sd[own] = onp.minimum(sd[own], 1.0)
+        return sd
 
     # The functions at 50 digits for the check of a far likelihood-ratio
     # root (``_likelihood_ratio.precision``; an offset model's: its
