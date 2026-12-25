@@ -1741,21 +1741,53 @@ def _is_plain(model: "Parametric", any_hr: bool = False) -> bool:
     )
 
 
+#: How far below 1 a limited share is put to search again from a member that
+#: was found without one: where it is 1 a search cannot move it.
+_OFF_ONE = 1e-3
+
+
 def _beside_a_limit(
     model: "Parametric",
     search: _Search,
     params: Any,
+    p: float,
     neg_ll: float,
     provable: bool = False,
 ) -> _Search:
-    """``search``, which ended at ``params``, with ``neg_ll``, with what a
-    limit of the family more likely than the fit says of it, on truncated
-    data (``_truncated_limits``, #2043): the parameters on their way there
-    (``falling``), or another peak to search from (``off_bound``).
-    ``provable`` says that the likelihood is one whose maximum can be proven
-    (``_prove``), which this answer was not."""
-    if not _is_plain(model, any_hr=True):
+    """``search``, which ended at ``params`` and a limited share ``p``, with
+    ``neg_ll``, with what a limit of the family more likely than the fit says
+    of it, on truncated data (``_truncated_limits``, #2043): the parameters on
+    their way there (``falling``), or another peak to search from
+    (``off_bound``). ``provable`` says that the likelihood is one whose
+    maximum can be proven (``_prove``), which this answer was not.
+
+    A fit with a limited share is looked at where the share is 1, to the last
+    digit of a double. The likelihood is that of the fit without a share
+    there, whatever the other parameters are, so where that has no maximum at
+    ``params`` this one has none either. (A share that is only next to 1 says
+    nothing of the kind: where 1e-15 of the units outlive their entry, one
+    1e-15 below 1 makes half of those immune.) A LogNormal with a share, on
+    lives with a power law's tail seen from an age on, passed the checks at a
+    ``mu`` of -63057, on the way to that law."""
+    if _is_plain(model, any_hr=True):
+        return _held_to_a_law(model, search, params, neg_ll, provable)
+    alone = not (model.offset or model.zi or model.fitting_info["fixed_idx"])
+    if not (alone and model.lfp and p == 1.0):
         return search
+    held = _held_to_a_law(model, search, params, neg_ll, False)
+    if held.off_bound is None or held.off_bound is search.off_bound:
+        return held
+    return held._replace(off_bound=np.append(held.off_bound, 1.0 - _OFF_ONE))
+
+
+def _held_to_a_law(
+    model: "Parametric",
+    search: _Search,
+    params: Any,
+    neg_ll: float,
+    provable: bool,
+) -> _Search:
+    """:func:`_beside_a_limit` for the family's own parameters alone."""
     dist, data = model.dist, model.surv_data
     limit = best_limit(dist, data)
     if model.hr != 1:
@@ -1790,7 +1822,7 @@ def _held_to_the_limit(
     limit: Limit,
     provable: bool,
 ) -> _Search:
-    """``_beside_a_limit`` for a location-scale family, whose likelihood
+    """``_held_to_a_law`` for a location-scale family, whose likelihood
     has a maximum exactly where some member is more likely than the best of
     the laws that the family tends to, ``limit`` (``_truncated_maximum``).
 
@@ -2449,7 +2481,7 @@ def mle(model: "Parametric") -> Any:
             search
             if proven
             else _beside_a_limit(
-                model, search, params, neg_ll_val, known is not None
+                model, search, params, p, neg_ll_val, known is not None
             )
         )
         # (of a search that failed, only where else to start from)

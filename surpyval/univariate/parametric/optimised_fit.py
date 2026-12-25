@@ -1094,6 +1094,7 @@ turnbull_estimator, hr
                 )
             )
             told = {**results, "falling": bool(falling), "limit_fits": fits}
+            told["without_share"] = bool(lfp) and results["lfp_p"] == 1
             self._warn_runaway(surv_data, runaway, told, offset, by_limit)
             warning = None
             unverified = False
@@ -1539,6 +1540,11 @@ turnbull_estimator, hr
         )
         family = self._offset_limit_family() if offset else None
         limit = family if results.get("limit_fits", True) else None
+        if results.get("without_share", False):
+            how_found += (
+                " (the limited share lfp_p is 1 there, so this is the fit "
+                "without `lfp=True`)"
+            )
         if family is not None:
             # The likelihood-ratio bounds are measured from the limit's
             # fit where it is the supremum (``ExtendedLikelihoodRatio
