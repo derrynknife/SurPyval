@@ -64,13 +64,13 @@ from .._fit_skeleton import (
     verdict_limits,
     with_the_answer,
 )
+from .._log_age import in_range
 from .._no_maximum import (
     Answer,
     baseline_start,
     refusal_wanted,
     refuse_no_maximum_life,
 )
-from .._log_age import in_range
 from .._regression_fitter import RegressionFitter
 from .._robust import note_source_rows
 from ..parametric_regression_model import ParametricRegressionModel
