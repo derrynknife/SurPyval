@@ -50,6 +50,7 @@ from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate.parametric._lr_other_fit import ByPlace, further_side
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import (
@@ -188,6 +189,10 @@ _RIDGES: dict[str, tuple[Callable, Callable, tuple[Callable, Callable]]] = {
         for name in ("Weibull", "LogLogistic")
     },
 }
+
+#: The same for every family whose scale and shape say the place and the
+#: spread of the lives; an ExpoWeibull's do with its third parameter held.
+_PLACES = {**_RIDGES, "ExpoWeibull": _RIDGES["Weibull"]}
 
 #: For each family whose density at its origin goes from 0 to infinity as a
 #: shape falls: the parameter that says which, and its value, from the core
@@ -2235,6 +2240,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 # is lost there as this one is)
                 value = self._lr_lower_side(idx, crit, direction, value)
             value = self._tail_side(idx, crit, direction, value)
+            value = self._past_the_crossing(idx, crit, direction, value)
             # (only now: an interrupted call leaves it to the next)
             settled[key] = True
             return value
@@ -2872,6 +2878,69 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 if level is not None and level < crit - _LR_RESOLVED:
                     return self._side_is_edge(idx, crit, direction)
         return value
+
+    def _past_the_crossing(
+        self, idx: int, crit: float, direction: Any, value: float
+    ) -> float:
+        """A side that ends on a crossing ``value``, or further out where
+        another fit of the other parameters is still in the region past it
+        (``_lr_other_fit``): a limited-failure LogNormal's offset ended at
+        15.70, for minus infinity, and an ExpoWeibull's shape at 90,500, for
+        infinity, lost to rounding.
+
+        Not the sides of the scale and the shape where the region reaches
+        the corner, which are told by that. On the way to a power law past
+        the entry (``_TAILS``) the location runs off with the square of the
+        spread, and a double has no share close enough to 1: a side there
+        that goes on past its crossing is left open."""
+        coords, _ = self._lr_coords()
+        ridge = _PLACES.get(self.dist.name)
+        if (
+            ridge is None
+            or self._gamma_idx is None
+            or self._held
+            or idx not in (self._gamma_idx, *self._core_idx[:2])
+            or (idx == self._gamma_idx and direction > 0)
+            or not onp.isfinite(value)
+            or value == coords[idx].edge(direction)
+            or self._lr_offset_reach() is None
+            or (idx != self._gamma_idx and self._lr_corner(crit))
+        ):
+            return value
+        tail = _TAILS.get(self.dist.name)
+        on_tail = (
+            tail is not None
+            and idx != self._gamma_idx
+            and direction * tail[self._core_idx.index(idx)][0] > 0
+            and bool(onp.isfinite(onp.asarray(self.surv_data.tl)).any())
+        )
+        end, points, reached = further_side(
+            ByPlace(self, idx, ridge),
+            crit,
+            float(direction),
+            float(value),
+            _LR_LEVEL_GAPS[1],
+            _LR_RESOLVED,
+            ends=not on_tail,
+        )
+        if end is None:
+            return value
+        key = self._lr_key(idx, crit, direction)
+        for kept in (
+            "_lr_open",
+            "_lr_unresolved",
+            "_lr_rejected",
+            "_lr_rejected_why",
+            "_lr_param_checked",
+        ):
+            self.__dict__.get(kept, {}).pop(key, None)
+        self.__dict__.setdefault("_lr_sides", {})[key] = end
+        self.__dict__.setdefault("_lr_points", {}).setdefault(key, []).extend(
+            points
+        )
+        if reached is not None:
+            self.__dict__.setdefault("_lr_open", {})[key] = reached
+        return end
 
     def _tail_side(
         self, idx: int, crit: float, direction: Any, value: float
