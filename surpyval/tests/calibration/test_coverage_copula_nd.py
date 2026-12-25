@@ -27,6 +27,7 @@ import pytest
 
 from surpyval import Weibull
 from surpyval import multivariate as mv
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
@@ -35,6 +36,23 @@ MODULES = (
     "surpyval/multivariate/parametric/copula/",
     "surpyval/univariate/parametric/distributions/gumbel.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_copula_of_three_series_bound_coverage",
+        (
+            "GaussianCopula[D=3]",
+            "GaussianCopula[D=3,exchangeable]",
+            "StudentTCopula[D=3]",
+            "ClaytonCopula[D=3]",
+            "GumbelCopula[D=3]",
+            "FrankCopula[D=3]",
+            "JoeCopula[D=3]",
+        ),
+        ("param_cb", "cb:sf"),
+        "wald",
+    ),
 )
 
 N = 200

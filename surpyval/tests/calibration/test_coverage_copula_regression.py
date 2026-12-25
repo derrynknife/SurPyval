@@ -23,6 +23,7 @@ import pytest
 
 from surpyval import WeibullPH
 from surpyval import multivariate as mv
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     smoke_reps,
@@ -39,6 +40,16 @@ MODULES = (
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/tvc_fit.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py). The registry's case with a
+#: dependence that follows covariates is a Frank with other margins.
+COVERS = (
+    covers(
+        "test_copula_regression_bound_coverage[Clayton (MLE)]",
+        "CopulaRegression",
+        ("param_cb", "cb:sf"),
+        "wald",
+    ),
 )
 
 N = 200

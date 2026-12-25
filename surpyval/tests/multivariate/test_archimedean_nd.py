@@ -14,7 +14,6 @@ tolerances were fixed before any result was seen.
 import itertools
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -30,6 +29,8 @@ from surpyval.multivariate import (
     MultivariateSurpyvalData,
 )
 from surpyval.multivariate.parametric.copula import archimedean_nd as nd
+
+mp = pytest.importorskip("mpmath")
 
 FAMILIES = {"Clayton": Clayton, "Gumbel": Gumbel, "Frank": Frank, "Joe": Joe}
 NAMES = list(FAMILIES)

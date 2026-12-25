@@ -588,3 +588,28 @@ def test_the_weekly_only_tests_are_real_and_carry_the_mark(
     assert set(plan.WEEKLY_ONLY) <= set(weekly_collected)
     unit = {i for i in weekly_collected if i.endswith(plan._JF_LR)}
     assert unit == set(plan.WEEKLY_ONLY_JOINT_FRAILTY)
+
+
+def test_a_group_whose_tests_share_fits_keeps_them_on_one_worker(
+    plan, pytestconfig
+):
+    """Each study the root conftest keeps together is in a group that runs
+    with ``--dist loadgroup``, without which it is not kept together."""
+    root = str(plan.ROOT / "conftest.py")
+    conftest = next(
+        m
+        for m in pytestconfig.pluginmanager.get_plugins()
+        if getattr(m, "__file__", None) == root
+    )
+    shared = [
+        path
+        for path in (
+            *conftest.SHARED_BY_PARAMETER,
+            *conftest.SHARED_BY_MODULE,
+        )
+        if path.startswith(plan.CALIBRATION + "/")
+    ]
+    assert shared
+    for path in shared:
+        (group,) = [g for g in plan.GROUPS if path in g.tests]
+        assert "--dist loadgroup" in plan.job(group, (path,))["args"], path
