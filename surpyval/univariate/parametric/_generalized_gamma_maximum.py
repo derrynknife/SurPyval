@@ -308,58 +308,126 @@ def _tilted(y: npt.NDArray, w: npt.NDArray, beta: npt.NDArray) -> tuple:
     return mean, (q * (y - mean[:, None]) ** 2).sum(1)
 
 
-def _moments(y: npt.NDArray, w: npt.NDArray, beta: npt.NDArray) -> tuple:
-    """``D``, ``D'`` and ``D''`` at each beta, from one pass over the ages
-    where ``beta y`` stays below 1 (then ``D`` keeps its digits by the
-    series of :func:`_phi`), else as :func:`_D` and :func:`_tilted` do."""
-    t = np.multiply.outer(beta, y)
-    top = t.max(1)
-    small = top < 1
+#: The terms of the series of e^(beta y) that :func:`_moments` uses where
+#: ``beta |y| <= 1``. What is left out is at most ``e (beta Y)^26 / 26!``
+#: (``Y = max|y|``), and the sum is at least ``beta^2 / 3`` (``phi(t) >=
+#: t^2 / 3`` for ``|t| <= 1``): at most ``3 e Y^2 / 26!`` of it, below 1e-20
+#: for ``Y^2`` up to 1e6, which a standardised ``y`` reaches only with a
+#: million rows.
+_TERMS = 26
+
+
+def _power_moments(y: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
+    """``sum w y^j / j!`` for ``j`` from 0 to ``_TERMS + 2``: with them
+    ``sum w y^m e^(beta y)`` is ``sum_j beta^j M_(j+m) (j+m)!/j!``, a sum of
+    ``_TERMS`` numbers in place of one over every row."""
+    j = np.arange(_TERMS + 3)
+    powers = y[None, :] ** j[:, None] / np.exp(gammaln(j + 1))[:, None]
+    return (powers * w).sum(1)
+
+
+def _moments(
+    y: npt.NDArray,
+    w: npt.NDArray,
+    beta: npt.NDArray,
+    series: npt.NDArray | None = None,
+) -> tuple:
+    """``D``, ``D'`` and ``D''`` at each beta, and how many of the betas
+    read every row.
+
+    Where ``beta max|y| <= 1`` and ``series`` (:func:`_power_moments` of
+    ``y``) is given, by the series of e^(beta y). Its terms from ``beta^2 /
+    2`` on fall by ``beta max|y|`` and more each, so ``D`` keeps its digits
+    (a few eps relative), and the rest after ``_TERMS`` is below 1e-20 of
+    it. Elsewhere from one pass over the ages: where ``beta y`` stays below 1
+    by the series of :func:`_phi`, else as :func:`_D` and :func:`_tilted`
+    do."""
     D = np.empty(len(beta))
     mean = np.empty(len(beta))
     var = np.empty(len(beta))
-    if small.any():
-        ts = t[small]
-        e = np.exp(ts)
-        D[small] = np.log1p((_phi(ts) * w).sum(1))
-        q = w * e
-        q = q / q.sum(1)[:, None]
-        mean[small] = (q * y).sum(1)
-        var[small] = (q * (y - mean[small][:, None]) ** 2).sum(1)
-    big = ~small
-    if big.any():
-        tb = t[big]
-        e = w * np.exp(tb - top[big][:, None])
-        total = e.sum(1)
-        D[big] = top[big] + np.log(total)
-        q = e / total[:, None]
-        mean[big] = (q * y).sum(1)
-        var[big] = (q * (y - mean[big][:, None]) ** 2).sum(1)
-    return D, mean, var
+    near = np.zeros(len(beta), dtype=bool)
+    if series is not None:
+        near = beta * float(np.max(np.abs(y))) <= 1
+    if series is not None and near.any():
+        b = beta[near]
+        j = np.arange(_TERMS)
+        bj = b[:, None] ** j[None, :]
+        # sum w phi(b y), sum w y e^(b y) and sum w y^2 e^(b y)
+        less1 = (bj[:, 2:] * series[2:_TERMS]).sum(1)
+        S1 = (bj * ((j + 1) * series[1 : _TERMS + 1])).sum(1)
+        S2 = (bj * ((j + 1) * (j + 2) * series[2 : _TERMS + 2])).sum(1)
+        D[near] = np.log1p(less1)
+        mean[near] = S1 / (1 + less1)
+        var[near] = S2 / (1 + less1) - mean[near] ** 2
+    rest = ~near
+    if rest.any():
+        t = np.multiply.outer(beta[rest], y)
+        top = t.max(1)
+        small = top < 1
+        Dr = np.empty(len(top))
+        mr = np.empty(len(top))
+        vr = np.empty(len(top))
+        if small.any():
+            ts = t[small]
+            e = np.exp(ts)
+            Dr[small] = np.log1p((_phi(ts) * w).sum(1))
+            q = w * e
+            q = q / q.sum(1)[:, None]
+            mr[small] = (q * y).sum(1)
+            vr[small] = (q * (y - mr[small][:, None]) ** 2).sum(1)
+        big = ~small
+        if big.any():
+            tb = t[big]
+            e = w * np.exp(tb - top[big][:, None])
+            total = e.sum(1)
+            Dr[big] = top[big] + np.log(total)
+            q = e / total[:, None]
+            mr[big] = (q * y).sum(1)
+            vr[big] = (q * (y - mr[big][:, None]) ** 2).sum(1)
+        D[rest], mean[rest], var[rest] = Dr, mr, vr
+    return D, mean, var, int(rest.sum())
+
+
+#: The relative rounding allowed for ``D'``, ``D''`` and the ends of the
+#: bracket of the best shape (whose root moves with ``D``'s own rounding,
+#: ``_D_ROUND``, by about as much), in the bounds of :func:`gap`
+_SLACK = 1e-12
 
 
 class _Edges:
     """What a cell needs of each of its ends (and of its middle, which
     becomes an end when it is split), worked out once."""
 
-    def __init__(self, y: npt.NDArray, w: npt.NDArray, beta: npt.NDArray):
+    def __init__(
+        self,
+        y: npt.NDArray,
+        w: npt.NDArray,
+        beta: npt.NDArray,
+        series: npt.NDArray | None = None,
+    ):
         self.beta = beta
-        D, self.slope, self.var = _moments(y, w, beta)
+        D, self.slope, var, self.rows = _moments(y, w, beta, series)
+        self.var_low = var * (1 - _SLACK)
         self.D_low = D * (1 - _D_ROUND)
         # H above, as _H_above, and its bracket's lower end, from one search
         k1, k2 = _bracket(self.D_low)
-        self.k_low = k1
         self.H_up = (
             _h(k1)
             - k1 * self.D_low
             + np.maximum(_dh(k1) - self.D_low, 0) * (k2 - k1)
         )
+        # The best shape at beta is between these (D rounded either way)
+        self.k_least = k1 * (1 - _SLACK)
+        self.k_most = k2 * (1 + _SLACK)
         # A member at the same shape (any shape is one), all but the best
-        self.k = k1
         self.member = np.log(beta) + _h(k1) - k1 * D
 
     def take(self, i: npt.NDArray) -> dict:
-        return {name: getattr(self, name)[i] for name in vars(self)}
+        return {
+            name: getattr(self, name)[i]
+            for name in vars(self)
+            if name != "rows"
+        }
 
 
 def _fit_value(
@@ -446,7 +514,9 @@ def gap(
     at the ages ``x`` (``n`` of each): a number no more than ``within``, with
     the fit above the limit ``B`` and so a maximum (the README, section 1);
     or ``None`` where that isn't shown within ``cells`` profile points, and
-    ``_WORK`` points times rows. In ``memo`` (one fit's, ``fitters.mle``) it
+    ``_WORK`` points times rows (a point next to the Normal, by the series
+    of :func:`_moments`, reads no row). In ``memo`` (one fit's,
+    ``fitters.mle``) it
     keeps the highest target for these ages on which it ran out of work, and
     does not try again for a fit no higher: with a lower target every cell
     is harder to drop, so it would run out again. A higher fit, from another
@@ -455,11 +525,16 @@ def gap(
     The ceiling of :func:`decide`, aimed at the fit plus ``within``, with a
     second-order bound on each cell as well: on ``[b1, b2]``, the profile's
     ``p'' = -1/beta^2 + D'^2 / |h''(k)| - k D''`` is at most
-    ``-1/b2^2 + max D'^2 / |h''(k1)| - k2 D''(b1) e^{-(b2 - b1) R}``. ``D'``
-    rises with beta, the best shape ``k`` falls, ``|h''|`` falls with ``k``,
-    and a tilt changes the variance by at most that factor. So the cells
-    next to the peak can be wide. Next to the Normal (beta near 0) the bound
-    of :func:`decide` is used, which is of the first order only.
+    ``-1/b2^2 + max D'^2 / |h''(k(b1))| - k(b2) D''(b1) e^{-(b2 - b1) R}``.
+    ``D'`` rises with beta, the best shape ``k`` falls (so is at most
+    ``k(b1)`` and at least ``k(b2)``), ``|h''|`` falls with ``k``, and a tilt
+    changes the variance by at most that factor. Each is taken at the end of
+    its bracket and rounding that makes the bound higher (``_SLACK``, and
+    ``D'`` to the rounding of the weighted mean of the ages, which ``k D'``
+    multiplies by ``1/beta^2`` next to the Normal). So the cells next to the
+    peak can be wide. Next to the Normal (beta near 0) the second-order
+    bound is a difference of terms of ``1/beta^2``, and of the first order
+    in effect: the cells there are many, and cheap.
     """
     x = np.asarray(x, dtype=float)
     w = np.ones(len(x)) if n is None else np.asarray(n, dtype=float)
@@ -496,6 +571,8 @@ def gap(
     start = 2 * (target - margin - normal) / max(reach, 1e-300)
     highest = max(limit, normal + start * reach / 2)
     used = 0
+    work = 0.0
+    eps = float(np.finfo(float).eps)
     for v in (y, -y):
         up = float(v.max())
         share = float(w[v == up].sum())
@@ -503,38 +580,59 @@ def gap(
         last = last * (1 + 1e-12) + 1e-9
         if not start < last:
             continue
-        ends = _Edges(v, w, np.geomspace(start, last, 17))
+        series = _power_moments(v, w)
+        # D' is the tilted mean less the weighted mean, which is 0 only to
+        # its rounding: next to the Normal k D' is 1/beta^2 times it
+        off = abs(float(np.sum(w * v))) + 4 * eps * float(np.max(np.abs(v)))
+        ends = _Edges(v, w, np.geomspace(start, last, 17), series)
+        work += ends.rows * len(v)
         lo, hi = ends.take(np.arange(16)), ends.take(np.arange(1, 17))
         while len(lo["beta"]):
             used += len(lo["beta"])
-            if used > cells:
+            if used > cells or work > _WORK:
                 if memo is not None:
                     memo[key] = max(memo.get(key, -np.inf), target)
                 return None
-            mid = _Edges(v, w, np.sqrt(lo["beta"] * hi["beta"]))
+            mid = _Edges(v, w, np.sqrt(lo["beta"] * hi["beta"]), series)
+            work += mid.rows * len(v)
             if np.any(mid.member > target + margin):
                 return None  # (a member above the fit: not the maximum)
             with np.errstate(divide="ignore", invalid="ignore"):
                 first = np.log(hi["beta"]) + lo["H_up"]
+                # p'' = -1/beta^2 + D'^2 / |h''(k)| - k D'' on the cell: D'
+                # rises with beta, the best shape k falls, |h''| falls with
+                # k (so at lo's largest shape), and D'' is at least its
+                # value at lo times e^{-(hi - lo) R}
+                most = (
+                    np.maximum(np.abs(lo["slope"]), np.abs(hi["slope"])) + off
+                ) ** 2
                 curve = (
                     -1 / hi["beta"] ** 2
-                    + np.maximum(lo["slope"] ** 2, hi["slope"] ** 2)
-                    / -_d2h(lo["k_low"])
-                    - hi["k"]
-                    * lo["var"]
+                    + most / (-_d2h(lo["k_most"]) * (1 - _SLACK))
+                    - hi["k_least"]
+                    * lo["var_low"]
                     * np.exp(-(hi["beta"] - lo["beta"]) * reach)
                 )
-                # p'(mid) = 1/mid - k D'(mid), to its rounding
-                p1 = 1 / mid.beta - mid.k * mid.slope
-                half = np.maximum(hi["beta"] - mid.beta, mid.beta - lo["beta"])
-                rise = (np.abs(p1) + 1e-12) * half
+                # |p'(mid)| = |1/mid - k D'(mid)| at most, for any k in the
+                # bracket and D' to its rounding
+                m, k1, k2 = mid.beta, mid.k_least, mid.k_most
+                p1 = (
+                    np.maximum(
+                        np.abs(1 / m - k1 * mid.slope),
+                        np.abs(1 / m - k2 * mid.slope),
+                    )
+                    + k2 * off
+                    + 4 * eps * (1 / m + k2 * np.abs(mid.slope))
+                )
+                half = np.maximum(hi["beta"] - m, m - lo["beta"])
+                rise = p1 * half
                 # the highest a parabola with that curvature can be
                 inside = np.where(
                     curve < 0,
                     np.minimum(p1**2 / (2 * -curve), rise),
                     rise + 0.5 * curve * half**2,
                 )
-                second = np.log(mid.beta) + mid.H_up + inside
+                second = np.log(m) + mid.H_up + inside
             ceiling = np.minimum(first, second)
             # (a cell whose ceiling is nan is kept: it proves nothing)
             keep = ~(ceiling < target - margin)
@@ -543,7 +641,7 @@ def gap(
             )
             middle = mid.take(np.flatnonzero(keep))
             lo, hi = (
-                {key: np.r_[lo[key][keep], middle[key]] for key in lo},
-                {key: np.r_[middle[key], hi[key][keep]] for key in hi},
+                {name: np.r_[lo[name][keep], middle[name]] for name in lo},
+                {name: np.r_[middle[name], hi[name][keep]] for name in hi},
             )
     return max(0.0, (highest - fit) * units)
