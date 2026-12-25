@@ -92,7 +92,7 @@ arriving dead.
     :hide-output:
 
     _p = dict(zip(model.parameter_names, model.params))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.fit_route == "two-stage"
     assert round(_p["f0"], 3) == 0.048, _p
     assert round(_p["f0_supplier_b"], 1) == 0.8, _p
@@ -233,7 +233,7 @@ failing by day 30.
     :hide-output:
 
     assert joint.fit_route == "joint"
-    assert joint.maximum == "verified"
+    assert joint.maximum == "not proven"
     _pj = dict(zip(joint.parameter_names, joint.params))
     assert abs(_pj["f0_distance"] - _p["f0_distance"]) < 0.05, _pj
 

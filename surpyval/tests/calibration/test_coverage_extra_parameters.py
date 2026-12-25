@@ -97,6 +97,13 @@ COVERS = (
         "bootstrap",
     ),
     covers(
+        "test_bootstrap_coverage[lognormal_lfp]",
+        "LogNormal[lfp]",
+        ("param_cb", "cb:sf", "quantile_cb:qf"),
+        "bootstrap",
+        "a recorded shortfall",
+    ),
+    covers(
         "test_bca_coverage[lfp_edge]",
         "Weibull[lfp]",
         ("param_cb", "cb:sf", "quantile_cb:qf"),

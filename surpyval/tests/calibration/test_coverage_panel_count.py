@@ -65,6 +65,7 @@ COVERS = (
         "PanelCountRegression",
         "param_cb",
         "bootstrap",
+        "the coefficient",
     ),
 )
 

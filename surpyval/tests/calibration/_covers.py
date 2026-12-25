@@ -100,6 +100,11 @@ def declared_studies() -> (
     out: dict = {}
     for path in sorted(Path(__file__).parent.glob("test_*.py")):
         module = import_module(f"{__package__}.{path.stem}")
+        if not hasattr(module, "COVERS"):
+            raise ValueError(
+                f"{path.name} does not say which bounds it covers: declare "
+                "COVERS (surpyval/tests/calibration/_covers.py)"
+            )
         for study in module.COVERS:
             for key in study.keys():
                 out.setdefault(key, []).append((path.stem, study))

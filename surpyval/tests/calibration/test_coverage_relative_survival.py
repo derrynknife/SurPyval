@@ -38,7 +38,11 @@ COVERS = (
         "test_relative_survival_coverage", "RelativeSurvival", "cb:sf", "wald"
     ),
     covers(
-        "test_relative_survival_coverage", "ExcessHazard", "param_cb", "wald"
+        "test_relative_survival_coverage",
+        "ExcessHazard",
+        "param_cb",
+        "wald",
+        "the coefficient",
     ),
 )
 

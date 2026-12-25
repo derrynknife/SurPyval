@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+from math import factorial
 from typing import Any
 
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import expit
+from scipy.optimize import brentq
 from scipy.special import hyp2f1
 
+from surpyval.univariate.parametric.fitters._truncated_limits import (
+    offset_past_logistic,
+)
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -16,6 +22,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
 from ._stable import (
     log_ratio,
     on_support,
@@ -97,6 +104,46 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
             return ""
         return ", a power law on the window the data are truncated to"
 
+    def _warn_if_at_limit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        zi: bool,
+        lfp: bool,
+    ) -> bool:
+        """And when the offset of a fit to truncated data has run off to
+        where the ``Logistic`` it tends to runs off as well
+        (``offset_past_logistic``), and the search did not see it: on lives
+        past a window's start, 2 of 150 random fits said "verified" with
+        their offset at -9e4 and -1e6, on one processor, and on another
+        warned (#2043)."""
+        if super()._warn_if_at_limit(surv_data, results, zi, lfp):
+            return True
+        if (
+            not results.get("offset", False)
+            or zi
+            or lfp
+            or results.get("hr", 1.0) != 1
+            or results.get("_runaway")
+            or results.get("_falling_to_0")
+            or not len(surv_data.n_t_unique)
+            or not offset_past_logistic(
+                self,
+                surv_data,
+                float(results["gamma"]),
+                float(results["_neg_ll"]),
+            )
+        ):
+            return False
+        self._warn_runaway(
+            surv_data,
+            ["gamma", *self.parameter_names],
+            {**results, "limit_fits": False},
+            offset=True,
+            by_limit=True,
+        )
+        return True
+
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
     ) -> npt.NDArray:
@@ -109,10 +156,35 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
             # large, and the search's first step overshot so far that it
             # underflowed.
             return self._offset_seed(data)
-        return np.asarray(
-            self._fit_from_surpyval_data(data, how="MPP").params,
-            dtype=float,
+        with starting_point():
+            start = self._fit_from_surpyval_data(data, how="MPP").params
+        return np.asarray(start, dtype=float)
+
+    @staticmethod
+    def _mom_start(x: npt.NDArray, moments: int) -> tuple[float, float]:
+        r"""A start for the method of moments at which the first
+        ``moments`` moments exist, which takes a shape above that number:
+        the plot's shape, the usual start, is often below 2.
+
+        With :math:`b = \pi / \beta` the mean is :math:`\alpha b /
+        \sin b` and the second moment :math:`2 \alpha^2 b / \sin 2b`, so
+        the squared coefficient of variation is :math:`\tan(b) / b - 1`,
+        which rises from 0 without limit as :math:`b` goes from 0 to
+        :math:`\pi / 2`. The start has the sample's mean and, where its
+        shape leaves the higher moments finite, its coefficient of
+        variation: with two moments to match it is the answer."""
+        mean = float(x.mean())
+        ratio = 1.0 + float(x.var()) / mean**2
+        b = brentq(
+            lambda b: onp.sin(b) - ratio * b * onp.cos(b),
+            min(1e-3, onp.sqrt(ratio - 1.0)),
+            onp.pi / 2,
+            xtol=1e-300,
+            rtol=4 * onp.finfo(float).eps,
         )
+        beta = max(onp.pi / b, moments + 0.5)
+        b = onp.pi / beta
+        return mean * float(onp.sin(b)) / b, beta
 
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -483,9 +555,35 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
         >>> LogLogistic.moment(2, 10, 3)
         np.float64(241.83991523122904)
         """
-        from scipy.stats import fisk
+        if m == 0:
+            return onp.float64(1.0) + 0.0 * alpha
+        # infinite from the order of the shape on, as the mean is
+        exists = beta > m
+        shape = np.where(exists, beta, 2.0 * m)
+        angle = np.pi * m / shape
+        # (its sine from the nearer end, exact where it is next to pi)
+        sine = np.sin(np.minimum(angle, np.pi * (shape - m) / shape))
+        out = power_product(angle / sine, (alpha, m))
+        out = np.where(exists, out, np.inf)
+        return out[()] if isinstance(out, onp.ndarray) else out
 
-        return fisk.moment(m, beta, scale=alpha)
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        # With b = pi / beta: b (sin b - b cos b) / (sin(b)^2 cos b) scales
+        # squared; infinite, as the second moment is, for a shape up to 2
+        exists = onp.asarray(beta) > 2.0
+        shape = onp.where(exists, beta, 4.0)
+        b = onp.pi / shape
+        small = b < 0.5
+        bs = onp.where(small, b, 0.0)
+        series: Any = 0.0
+        for n in range(8, 0, -1):
+            c = (-1.0) ** (n + 1) * 2 * n / factorial(2 * n + 1)
+            series = series * bs * bs + c
+        rest = onp.where(small, series * bs**3, onp.sin(b) - b * onp.cos(b))
+        # (cos b from the nearer end, exact where the shape is next to 2)
+        cosine = onp.sin(onp.pi * (shape - 2.0) / (2.0 * shape))
+        out = power_product(b * rest / onp.sin(b) ** 2 / cosine, (alpha, 2))
+        return onp.where(exists, out, onp.inf)[()]
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

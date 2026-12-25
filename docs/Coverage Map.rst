@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,261 of the 5,718 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,261 of the 5,721 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -21,24 +21,24 @@ Totals
      - No study yet
    * - Wald
      - 1624
-     - 386
+     - 387
      - 24
-     - 1214
+     - 1213
    * - Likelihood ratio
-     - 1430
-     - 236
+     - 1440
+     - 237
      - 12
-     - 1182
+     - 1191
    * - Exact
      - 58
-     - 23
+     - 24
      - 12
-     - 23
+     - 22
    * - Bootstrap
      - 1809
-     - 107
-     - 3
-     - 1699
+     - 110
+     - 4
+     - 1695
    * - BCa
      - 1524
      - 27
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 6590
-     - 811
-     - 61
-     - 5718
+     - 6600
+     - 817
+     - 62
+     - 5721
 
 .. list-table::
    :header-rows: 1
@@ -75,14 +75,14 @@ Totals
      - No study yet
    * - parametric univariate
      - 2173
-     - 646
-     - 20
-     - 1507
+     - 652
+     - 21
+     - 1500
    * - regression
-     - 2636
+     - 2646
      - 22
      - 10
-     - 2604
+     - 2614
    * - non-parametric
      - 113
      - 10
@@ -124,10 +124,10 @@ Totals
      - 0
      - 139
    * - **All**
-     - 6590
-     - 811
-     - 61
-     - 5718
+     - 6600
+     - 817
+     - 62
+     - 5721
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -217,7 +217,7 @@ Parametric univariate
      - 25 of 44
      - 25 of 45
      - 6 of 7
-     - 12 of 47
+     - 13 of 47
      - 2 of 47
    * -
      - ``cb``: hf
@@ -231,7 +231,7 @@ Parametric univariate
      - 25 of 44
      - 25 of 45
      - 6 of 7
-     - 12 of 47
+     - 13 of 47
      - 5 of 47
    * -
      - ``cs_cb``
@@ -256,17 +256,17 @@ Parametric univariate
      - 2 of 45
    * -
      - ``param_cb``
-     - 27 of 47
-     - 28 of 48
-     - 9 of 13
-     - 12 of 50
+     - 28 of 47
+     - 29 of 48
+     - 10 of 13
+     - 13 of 50
      - 5 of 50
    * -
      - ``quantile_cb``: qf
      - 25 of 44
      - 22 of 45
      - 6 of 7
-     - 12 of 47
+     - 13 of 47
      - 5 of 47
    * -
      - ``rmst_cb``
@@ -363,49 +363,49 @@ Regression
    * - ``ParametricRegressionModel`` (42)
      - ``cb``: Hf, ff
      - 1 of 42
-     - 0 of 36
+     - 0 of 37
      - 0 of 42
      - 0 of 42
    * -
      - ``cb``: df, hf
      - 0 of 42
-     - 0 of 36
+     - 0 of 37
      - 0 of 42
      - 0 of 42
    * -
      - ``cb``: sf
      - 1 of 42
-     - 1 of 36
+     - 1 of 37
      - 1 of 42
      - 0 of 42
    * -
      - ``cs_cb``
      - 0 of 42
-     - 0 of 36
+     - 0 of 37
      - 0 of 42
      - 0 of 42
    * -
      - ``mean_cb``
      - 0 of 42
-     - 0 of 36
+     - 0 of 37
      - 0 of 42
      - 0 of 42
    * -
      - ``param_cb``
      - 5 of 42
-     - 0 of 36
+     - 0 of 37
      - 0 of 42
      - 0 of 42
    * -
      - ``quantile_cb``: qf
      - 0 of 42
-     - 0 of 36
+     - 0 of 37
      - 0 of 42
      - 0 of 42
    * -
      - ``rmst_cb``
      - 0 of 42
-     - 0 of 36
+     - 0 of 37
      - 0 of 42
      - 0 of 42
    * - ``RoystonParmarModel`` (1)
@@ -1539,7 +1539,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_coverage_distributional``
    - WeibullDistributional: ``cb:sf``, ``param_cb`` (wald)
-   - WeibullDistributional: ``param_cb`` (lr); the coefficients
+   - WeibullDistributional: ``param_cb`` (lr); two of the three coefficients
    - WeibullDistributional: ``param_cb`` (bootstrap); one coefficient, on the shape
    - LogNormalDistributional: ``param_cb`` (wald)
 
@@ -1565,6 +1565,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - Weibull[offset]: ``param_cb``, ``cb:sf`` (lr)
    - Weibull[lfp]: ``param_cb``, ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
    - Weibull[zi]: ``param_cb``, ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
+   - LogNormal[lfp]: ``param_cb``, ``cb:sf``, ``quantile_cb:qf`` (bootstrap); a recorded shortfall
    - Weibull[lfp]: ``param_cb``, ``cb:sf``, ``quantile_cb:qf`` (bca); the true lfp_p at 1
    - LogNormal[lfp]: ``param_cb``, ``cb:sf``, ``quantile_cb:qf`` (bca)
 
@@ -1681,6 +1682,8 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - InverseGaussian: ``cb:sf``, ``quantile_cb:qf``, ``mean_cb``, ``param_cb`` (wald)
    - Gompertz: ``param_cb`` (lr)
    - InverseGaussian: ``param_cb`` (lr)
+   - GeneralizedF: ``param_cb`` (lr)
+   - GeneralizedF: ``param_cb`` (wald); a recorded shortfall
 
 ``test_coverage_nonparametric``
    - KaplanMeier: ``cb:sf`` (wald)
@@ -1694,12 +1697,12 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - KaplanMeier: ``band:sf`` (hall-wellner)
    - KaplanMeier: ``band:sf`` (nair)
    - KaplanMeier: ``band:sf`` (bootstrap)
-   - CompetingRisks[Kaplan-Meier]: ``cb:cif``, ``rmtl`` (wald)
+   - CompetingRisks[Nelson-Aalen]: ``cb:cif``, ``rmtl`` (wald)
    - ParametricCompetingRisks: ``rmtl`` (wald)
 
 ``test_coverage_panel_count``
    - PanelCountMCF: ``mcf_cb:mcf`` (bootstrap)
-   - PanelCountRegression: ``param_cb`` (bootstrap)
+   - PanelCountRegression: ``param_cb`` (bootstrap); the coefficient
 
 ``test_coverage_parametric``
    - LogNormal: ``param_cb``, ``cb:sf`` (lr)
@@ -1708,7 +1711,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - Weibull: ``param_cb``, ``cb:sf`` (lr)
 
 ``test_coverage_pivotal``
-   - Weibull[MPP]: ``quantile_cb:qf``, ``cb:sf`` (pivotal)
+   - Weibull[MPP]: ``param_cb``, ``quantile_cb:qf``, ``cb:sf`` (pivotal)
 
 ``test_coverage_plain_families``
    - Weibull: ``param_cb``, ``cb:sf``, ``quantile_cb:qf``, ``cb:ff``, ``cb:Hf``, ``cb:hf``, ``cb:df``, ``rmst_cb``, ``mrl_cb:mrl`` (bootstrap); complete data
@@ -1835,7 +1838,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - MusaOkumoto: ``cif_cb:cif``, ``iif_cb:iif``, ``param_cb`` (wald)
    - Duane: ``param_cb`` (wald)
    - CauseSpecificNHPP: ``total_cif_cb:total_cif``, ``total_iif_cb:total_iif`` (wald)
-   - CrowAMSAA: ``mtbf_cb:mtbf`` (exact)
+   - CrowAMSAA: ``mtbf_cb:mtbf`` (exact); the two one-sided bounds
 
 ``test_coverage_recurrent_cox``
    - AndersenGill: ``cif_cb:cif`` (wald)
@@ -1856,7 +1859,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_coverage_relative_survival``
    - RelativeSurvival: ``cb:sf`` (wald)
-   - ExcessHazard: ``param_cb`` (wald)
+   - ExcessHazard: ``param_cb`` (wald); the coefficient
 
 ``test_coverage_semimarkov``
    - ParametricMultiState[reset]: ``cb:occupancy``, ``length_of_stay_cb:length_of_stay`` (wald)
@@ -1881,6 +1884,9 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_zero_inflated``
    - WeibullZeroInflated: ``cb:sf``, ``param_cb`` (wald)
    - WeibullZeroInflated: ``cb:sf``, ``param_cb`` (wald); both parts fitted together
+
+``test_cox_bayes_ties``
+   - CoxPH[bayes]: ``param_cri`` (credible); tied times, each tie method
 
 ``test_sbc_bayes``
    - Weibull[bayes]: ``param_cri``, ``quantile_cri:qf`` (credible)

@@ -229,6 +229,10 @@ def _window_nodes(
         with np.errstate(all="ignore"):
             return np.asarray(dist.qf(np.clip(p, 0.0, 1.0), *p_i), float)
 
+    def later_than(q: npt.NDArray) -> npt.NDArray:
+        with np.errstate(all="ignore"):
+            return np.asarray(dist.isf(np.clip(q, 0.0, 1.0), *p_i), float)
+
     def others(u: npt.NDArray) -> npt.NDArray:
         H = np.zeros(u.shape)
         for j, d in enumerate(data.dists):
@@ -240,18 +244,27 @@ def _window_nodes(
                     )
         return np.exp(-H)
 
-    if Pb - Pa > 1e-13 * max(Pb, 1e-300):
-        edges = _panels(lambda p: others(time_at(p)), Pa, Pb)
+    at: Any = time_at
+    lost = not Pb - Pa > 1e-13 * max(Pb, 1e-300)
+    if Pa > 0.5:
+        # Above the median F(a) and F(b) are next to 1, and their
+        # difference loses its digits: on the survival scale, S(b) to S(a).
+        with np.errstate(all="ignore"):
+            Qa, Qb = np.asarray(dist.sf(np.array([a, b]), *p_i), dtype=float)
+        lost = not Qa - Qb > 1e-13 * max(Qa, 1e-300)
+        Pa, Pb, at = float(Qb), float(Qa), later_than
+    if not lost:
+        edges = _panels(lambda p: others(at(p)), Pa, Pb)
         P, Wp = _gl(edges[:-1], edges[1:])
-        U = time_at(P).ravel()
+        U = at(P).ravel()
         with np.errstate(all="ignore"):
             f = np.asarray(dist.df(U, *p_i), dtype=float)
         ok = np.isfinite(U) & (f > 1e-300) & np.isfinite(f)
         W = np.where(ok, Wp.ravel() / np.where(ok, f, 1.0), 0.0)
         U = np.where(ok, U, b)
         return U, W
-    # A window too far in the cause's tail for its probability scale to
-    # resolve (F(a) and F(b) equal in double precision): in time.
+    # A window that the cause's probability scale cannot resolve (F, or S,
+    # is the same at both ends in double precision): in time.
     lo = a if np.isfinite(a) else b - 1.0
     U, W = _gl(np.array([lo]), np.array([b]))
     return U.ravel(), W.ravel()

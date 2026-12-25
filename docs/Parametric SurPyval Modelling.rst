@@ -71,7 +71,7 @@ Every distribution is an object in the ``surpyval`` namespace
      - :math:`(0, \infty)`
      - yes / yes
      - no
-     -
+     - MOM
    * - ``LogNormal`` (also ``Galton``)
      - ``mu``, ``sigma``
      - :math:`(0, \infty)`
@@ -272,8 +272,10 @@ region) are given; at ``given = 0`` they are ``cb``'s:
 
 The model also records how it was made: the estimation method, the optimiser
 that converged (see :doc:`Parametric Estimation`), whether a maximum
-likelihood fit reached a verified maximum (``maximum``: ``'verified'``,
-``'local maximum'``, ``'unverified'`` or ``'no finite maximum'``, the last three
+likelihood fit reached the maximum of its likelihood (``maximum``:
+``'verified'`` where that is proven, ``'not proven'`` where the fit passes every
+check and SurPyval has no proof that no other parameter values fit better, or
+``'local maximum'``, ``'unverified'`` or ``'no finite maximum'``, the last two
 with a warning; see
 :class:`~surpyval.univariate.parametric.parametric.Parametric`), the support,
 and, for a maximum likelihood fit, the parameter covariance ``covariance()``
@@ -437,7 +439,7 @@ a two-stage chain are followed until time 12:
     :hide-code:
     :hide-output:
 
-    assert two.maximum == "verified"
+    assert two.maximum == "not proven"
     assert two.aic() < surv.Exponential.fit(observed, censored).aic()
     assert np.all(np.diff(two.params) >= 0)
 
@@ -955,6 +957,14 @@ interval about it has a meaning (#1862). Fit with ``how="MPS"``
 instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
+It can also have no maximum because the data have no use for an end: as
+the support grows on one side the Beta4 tends to a gamma distribution from
+its other end, and as it grows on both to a Normal, and on data that one of
+those describes the likelihood rises all the way there. That fit warns "No
+finite maximum" too, names the distribution to fit instead, and stands next
+to the limit. Its curve is that of the limit; its parameters say only that
+the support is wide.
+
 The first likelihood-ratio bound on a function of a ``Beta4`` fitted to
 interval-censored data can take a few minutes; later ones on the same model
 take about 15 seconds.
@@ -1028,7 +1038,7 @@ The underlying caution still stands, though, and it is worth keeping in mind for
     _m = surv.Weibull.fit(_x, offset=True, how="MPS")
     assert round(_m.gamma, 1) == 49.8 and round(_m.params[1], 2) == 0.95
 
-- **An offset can also run the other way**, down towards :math:`-\infty`, when the data are skewed more to the left than any member of the family can be: the shifted family then approaches its limit -- the Normal for the LogNormal and the Gamma, the smallest extreme value distribution (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic -- and the likelihood rises towards the limit's without reaching it. Such a fit warns "No finite maximum" and recommends the limit itself. The fit returned is where the search stopped, not a maximum, so its standard errors and Wald bounds mean nothing; its likelihood-ratio bounds are measured from the limit's fit, the best the family can approach, which is what a likelihood-ratio region asks for. On data that are close to Normal this happens even without an outlier: there the data simply do not support an offset, and the limit is the model to fit. With one failure at -1 well below the rest (9 to 22), the offset LogNormal's ``gamma`` runs down past -100 before the search stops, and the Normal (log-likelihood -42.27) fits better than any LogNormal it reached. Maximum product of spacings is no way out here: its product of spacings rises towards the Normal's in the same way, and an ``how="MPS"`` fit warns "No finite maximum" too.
+- **An offset can also run the other way**, down towards :math:`-\infty`, when the data are skewed more to the left than any member of the family can be: the shifted family then approaches its limit -- the Normal for the LogNormal and the Gamma, the smallest extreme value distribution (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, the law of the log of a GeneralizedGamma for the GeneralizedGamma itself -- and the likelihood rises towards the limit's without reaching it. Such a fit warns "No finite maximum" and recommends the limit itself. The fit returned is where the search stopped, not a maximum, so its standard errors and Wald bounds mean nothing; its likelihood-ratio bounds are measured from the limit's fit, the best the family can approach, which is what a likelihood-ratio region asks for. On data that are close to Normal this happens even without an outlier: there the data simply do not support an offset, and the limit is the model to fit. With one failure at -1 well below the rest (9 to 22), the offset LogNormal's ``gamma`` runs down past -100 before the search stops, and the Normal (log-likelihood -42.27) fits better than any LogNormal it reached. Maximum product of spacings is no way out here: its product of spacings rises towards the Normal's in the same way, and an ``how="MPS"`` fit warns "No finite maximum" too.
 
 .. jupyter-execute::
     :hide-code:
@@ -1114,12 +1124,11 @@ than estimated, so it has no standard error, the confidence bounds of the other
 parameters are conditional on it, and it does not count in the parameter number
 :math:`k` of ``aic()``, ``aic_c()`` and ``bic()``.
 
-Fixing a parameter also reduces how much data a fit needs. SurPyval refuses to
-fit when there are fewer distinct (non-right-censored) values than free
-parameters, because the answer would be arbitrary; a Weibull cannot be fitted
-to a single value. With the shape fixed -- a common practice in reliability,
-where a "Weibayes" analysis assumes a shape from experience -- one value is
-enough:
+Fixing a parameter also reduces how much data a fit needs. A Weibull cannot be
+fitted to a single value: a distribution ever more concentrated on it explains
+it ever better, so there is no best answer and SurPyval refuses. With the shape
+fixed -- a common practice in reliability, where a "Weibayes" analysis assumes
+a shape from experience -- one value is enough:
 
 .. jupyter-execute::
 
@@ -1430,11 +1439,12 @@ The information criteria assume a *regular* maximum of the likelihood, so two
 kinds of candidate are set aside, and ranked only when no regular candidate
 fitted, with a warning that names them: the ``Uniform`` and ``Beta4``, whose
 support ends are parameters fitted on the extreme observations (they are tried
-only when named in ``include``), and any fit that is not a verified maximum --
-one whose ``maximum`` is ``'no finite maximum'``, ``'local maximum'`` or
+only when named in ``include``), and any fit that did not pass the checks of a
+maximum -- one whose ``maximum`` is ``'no finite maximum'``, ``'local maximum'`` or
 ``'unverified'`` (it warns "No finite maximum", "A local maximum", or that its
 search did not reach a verified maximum; ``fit_best`` holds that warning back
-and gives its own). Without
+and gives its own). A fit that is ``'local maximum'`` only because its
+likelihood has no highest point, as a mixture's, is ranked as usual. Without
 that rule a Uniform "won" on 50 draws from a Weibull, and a
 Beta4 with no maximum at all on the seven values 1 to 7.
 
@@ -1654,7 +1664,11 @@ The mixture's AIC is lower by about 42, decisive evidence for two populations, a
     assert np.allclose(np.sort(wmm.w), [0.4, 0.6], atol=0.02), wmm.w
     assert np.allclose(restored.sf([5, 10]), wmm.sf([5, 10]))
 
-This makes SurPyval a truly powerful package for your survival analysis. Two cautions. A mixture has many parameters, so it needs a good amount of data: SurPyval refuses a fit with fewer than :math:`m(k + 1)` units. And the EM finds *a* maximum, which depends on where it starts. SurPyval starts twice and keeps the better answer (a verified maximum before one that is not). The first start sorts the data, cuts its distinct values into :math:`m` consecutive blocks and fits one component to each, with equal weights. The second cuts only the failures, by count, into :math:`m` blocks, gives every survivor to the last component and weights each component by its share of the units: the usual reliability shape of a few early (infant-mortality) failures plus wear-out, which on field data with many survivors the first start can miss. With poorly separated components, still check that the answer makes sense.
+This makes SurPyval a truly powerful package for your survival analysis. Two cautions. A mixture has many parameters, so it needs a good amount of data: SurPyval refuses a fit with fewer than :math:`m(k + 1)` units. And a fit finds *a* maximum, which depends on where it starts: its answer is the best of the peaks its search found, not one proven to be the highest. SurPyval starts twice and keeps the better answer (a verified maximum before one that is not). The first start sorts the data, cuts its distinct values into :math:`m` consecutive blocks and fits one component to each, with equal weights. The second cuts only the failures, by count, into :math:`m` blocks, gives every survivor to the last component and weights each component by its share of the units: the usual reliability shape of a few early (infant-mortality) failures plus wear-out, which on field data with many survivors the first start can miss. A higher peak, where there is one, is not always nearer the truth, because a component can settle on a cluster that is there by chance: on 360 truncated samples of 80 to 300 lives from known mixtures of two, more starts found a higher peak on 41, and on 33 of those the fit there was further from the mixture that the lives came from. With poorly separated components, still check that the answer makes sense.
+
+With any failure recorded at an exact age, a mixture's likelihood has no highest point: one component can shrink onto a single failure, where its density grows without end. The fit is the peak away from those spikes, which is the usual estimate, and ``model.maximum`` is ``'local maximum'``. The printout says so, nothing warns, and nothing is wrong with your data. (A mixture of Exponentials or Rayleighs cannot do this, and on grouped or inspection data no mixture can: those say ``'not proven'``.)
+
+On inspection data a component can be narrower than the gaps between inspections. However narrow it is, the same interval then holds all its failures, so the data cannot say what its spread is. SurPyval warns, naming the component and the parameter, and ``model.maximum`` is ``'unverified'``. The share of units in it, and where it lies to within that interval, can still be read; its spread, and its standard error, cannot. More frequent inspections there, or fewer components, would settle it.
 
 
 Limited Failure Population

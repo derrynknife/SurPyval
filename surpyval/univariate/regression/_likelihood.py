@@ -15,16 +15,203 @@ single, well-tested place rather than duplicated — and subtly inconsistent —
 across each fitter.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
+import numpy.typing as npt
 
-from surpyval.univariate.parametric.parametric_fitter import Boxable
+from surpyval.univariate.parametric.parametric_fitter import (
+    Boxable,
+    log1mexp,
+    unboxed,
+)
+from surpyval.utils.share_window import FEW_DIGITS
 from surpyval.utils.surpyval_data import SurpyvalData
 
 # Smallest positive float; used to floor probability masses so that
 # ``log`` stays finite for impossible (zero-width) intervals.
 _TINY = np.finfo(float).tiny
+
+#: A distribution function of a window's ends: called with the times of
+#: some of the windows and which windows they are of.
+AtRows = Callable[[npt.NDArray, npt.NDArray], Any]
+
+
+def _put(values: Any, rows: npt.NDArray, others: Boxable) -> Boxable:
+    """``others`` with ``values``, one for each true of ``rows``, there."""
+    at = onp.where(rows, onp.cumsum(rows) - 1, 0)
+    return np.where(rows, values[at], others)
+
+
+def log_window(
+    low: npt.NDArray,
+    high: npt.NDArray,
+    ff: AtRows,
+    log_sf: AtRows,
+    log_ff: AtRows,
+    hf: AtRows,
+    start: float = -np.inf,
+) -> Boxable:
+    """The log probability of each window ``(low, high]``, both ends
+    finite, to nearly the digits that the functions have, by the rule of
+    the univariate fits (``ParametricFitter._window_log_probs``):
+
+    - up to the median, the difference ``F(high) - F(low)``;
+    - above it (``F(low) > 1/2``), where the two are next to 1 and their
+      difference loses its digits and then is 0, ``log S(low) + log(1 -
+      S(high) / S(low))``;
+    - where the difference is below the normal range far down the lower
+      tail, ``log F(high) + log(1 - F(low) / F(high))``.
+
+    A difference that was 0 used to be floored at the smallest normal
+    float in every case: a unit far past the others counted for a constant
+    708, however unlikely the parameters made it, and the fit no longer
+    saw it (an ExponentialPH rate 22% too high, called "verified").
+
+    A window so narrow that its two ends still share half of their digits
+    or more has ``S(high) / S(low)`` from the hazard at its middle times
+    its width. One whose probability no form has (``log F`` is -inf too)
+    stays at the floor.
+
+    A window that opens at or below ``start``, the start of the
+    distribution's support, is ``F(high)``: ``F(low)`` is 0 there, and is
+    not evaluated, as its slope can be a nan (``0 * log 0`` in a
+    Weibull's), which left the search without a gradient.
+
+    Each function is called as ``f(x, rows)`` with the times of the windows
+    ``rows`` (positions), so that a form is evaluated only where it is
+    used: autograd then meets no infinity from the others."""
+    every = onp.arange(low.shape[0])
+    opens = low > start
+    window = upper = ff(high, every)
+    lower: Boxable = onp.zeros(low.shape[0])
+    if opens.all():
+        lower = ff(low, every)
+        window = upper - lower
+    elif opens.any():
+        rows = onp.flatnonzero(opens)
+        lower = _put(ff(low[rows], rows), opens, lower)
+        window = upper - lower
+    # (each written so that a nan is not one of these, and stays a nan)
+    tail = unboxed(lower) > 0.5
+    small = ~tail & (unboxed(window) < _TINY)
+    narrow = ~(tail | small) & (unboxed(window) < FEW_DIGITS * unboxed(upper))
+    others = tail | small | narrow
+    out = np.log(np.where(others, _TINY, window))
+    if tail.any() or narrow.any():
+        both = tail | narrow
+        rows = onp.flatnonzero(both)
+        out = _put(
+            _log_window_from_sf(
+                low[rows], high[rows], rows, log_sf, hf, narrow[rows]
+            ),
+            both,
+            out,
+        )
+    if small.any():
+        rows = onp.flatnonzero(small)
+        out = _put(
+            _log_lower_window(
+                low[rows], high[rows], rows, log_ff, opens[rows]
+            ),
+            small,
+            out,
+        )
+    return out
+
+
+def _log_window_from_sf(
+    low: npt.NDArray,
+    high: npt.NDArray,
+    rows: npt.NDArray,
+    log_sf: AtRows,
+    hf: AtRows,
+    narrow: npt.NDArray,
+) -> Boxable:
+    """:func:`log_window` for windows above the median, and for those
+    known to be ``narrow``."""
+    at_low = log_sf(low, rows)
+    # (no unit is still running at ``low``: nor does one fail after it)
+    none = onp.isneginf(unboxed(at_low))
+    gap = at_low - np.where(none, 0.0, log_sf(high, rows))
+    few = FEW_DIGITS * onp.abs(unboxed(at_low))
+    narrow = ~none & (narrow | (unboxed(gap) <= few))
+    if narrow.any():
+        a, b = low[narrow], high[narrow]
+        by_hazard = hf(a + 0.5 * (b - a), rows[narrow]) * (b - a)
+        gap = _put(by_hazard, narrow, gap)
+    return at_low + log1mexp(np.where(none, 1.0, gap))
+
+
+def _log_lower_window(
+    low: npt.NDArray,
+    high: npt.NDArray,
+    rows: npt.NDArray,
+    log_ff: AtRows,
+    opens: npt.NDArray,
+) -> Boxable:
+    """:func:`log_window` for windows below the normal range; ``opens``
+    says which open inside the support."""
+
+    def has_log(x: npt.NDArray, of: npt.NDArray) -> npt.NDArray:
+        with onp.errstate(divide="ignore", invalid="ignore"):
+            return onp.isfinite(unboxed(log_ff(x, of)))
+
+    floor = onp.full(rows.shape, onp.log(_TINY))
+    have = has_log(high, rows)
+    if not have.any():
+        return floor
+    at_high = _put(log_ff(high[have], rows[have]), have, floor)
+    both = have & opens
+    both[both] = has_log(low[both], rows[both])
+    if not both.any():
+        return at_high
+    gap = _put(log_ff(low[both], rows[both]), both, floor)
+    gap = at_high - gap
+    # (no digits left between the two ends: the floor, as it was)
+    lost = both & ~(unboxed(gap) > 0.0)
+    inside = log1mexp(np.where(both & ~lost, gap, 1.0))
+    return np.where(lost, floor, at_high + np.where(both, inside, 0.0))
+
+
+def model_log_window(
+    model: Any,
+    low: npt.NDArray,
+    high: npt.NDArray,
+    Z: npt.NDArray,
+    *params: Boxable,
+) -> Boxable:
+    """:func:`log_window` for a regression ``model`` at the rows of ``Z``.
+    A model whose units may never fail, or fail at 0, has its own
+    (``model.log_window``): the share, or the mass at 0, takes the digits
+    of a window that the distribution alone still has."""
+    own = getattr(model, "log_window", None)
+    if own is not None:
+        return own(low, high, Z, *params)
+
+    def at_rows(name: str) -> AtRows:
+        fn = getattr(model, name)
+        return lambda x, rows: fn(x, Z[rows], *params)
+
+    return log_window(
+        low,
+        high,
+        at_rows("ff"),
+        at_rows("log_sf"),
+        at_rows("log_ff"),
+        at_rows("hf"),
+        support_start(model),
+    )
+
+
+def support_start(model: Any) -> float:
+    """The start of the support of ``model``'s distribution, where its
+    ``F`` is 0: ``-inf`` where it has none, or moves with the parameters
+    (nan)."""
+    start = float(getattr(model, "support", (-onp.inf, onp.inf))[0])
+    return -onp.inf if onp.isnan(start) else start
 
 
 def truncation_correction(
@@ -64,12 +251,12 @@ def truncation_log_mass(
 
     ``log_sf`` and ``log_ff`` compute those two cases directly and stay
     finite where the difference cannot, so there is nothing to floor.
-    Only a genuinely two-sided window still needs the difference, and
-    there both bounds are finite and the mass is not driven to zero by
-    the scale alone.
+    A window with both ends is :func:`log_window`'s.
     """
     tl, tr, Z = data.x_tl, data.x_tr, data.Z_t
-    lo_finite = np.isfinite(tl)
+    # (a window that opens at the start of the support, the usual ``tl`` of
+    # 0, cuts nothing off below: see ``log_window``)
+    lo_finite = np.isfinite(tl) & (tl > support_start(model))
     hi_finite = np.isfinite(tr)
 
     # Each window shape is evaluated only when some row has it, and with a
@@ -85,11 +272,10 @@ def truncation_log_mass(
     log_mass: Boxable = np.zeros(tl.shape[0])
     both = lo_finite & hi_finite
     if both.any():
-        tl_b, tr_b = stand_in(tl, both), stand_in(tr, both)
-        window = np.maximum(
-            model.ff(tr_b, Z, *params) - model.ff(tl_b, Z, *params), _TINY
+        log_both = model_log_window(
+            model, tl[both], tr[both], Z[both], *params
         )
-        log_mass = np.where(both, np.log(window), log_mass)
+        log_mass = _put(log_both, both, log_mass)
     left = lo_finite & ~hi_finite  # (tl, inf)
     if left.any():
         log_left = model.log_sf(stand_in(tl, left), Z, *params)
@@ -110,7 +296,8 @@ def regression_neg_ll(
     ----------
     model : object
         Must provide ``log_df``, ``log_sf``, ``log_ff`` and ``ff``, each
-        taking ``(x, Z, *params)``.
+        taking ``(x, Z, *params)``; and may provide ``log_window(low,
+        high, Z, *params)`` (:func:`model_log_window`).
     data : SurpyvalData
         Data split into observation types with covariates attached via
         ``add_covariates``.
@@ -130,9 +317,10 @@ def regression_neg_ll(
 
     if data.x_il.size > 0:
         # Interval censoring: P(xl < X < xr | Z) = F(xr) - F(xl).
-        right = model.ff(data.x_ir, data.Z_i, *params)
-        left = model.ff(data.x_il, data.Z_i, *params)
-        ll = ll + (data.n_i * np.log(np.maximum(right - left, _TINY))).sum()
+        inside = model_log_window(
+            model, data.x_il, data.x_ir, data.Z_i, *params
+        )
+        ll = ll + (data.n_i * inside).sum()
 
     ll = ll - truncation_correction(model, data, *params)
 
@@ -161,8 +349,6 @@ def regression_row_ll(model: Any, data: SurpyvalData, *params: Boxable) -> Any:
     ...                 fit.model.neg_ll(fit.data, *fit.params)))
     True
     """
-    import numpy as onp
-
     out = onp.zeros(len(data.c))
     if data.x_o.size > 0:
         out[data.mask_o] = model.log_df(data.x_o, data.Z_o, *params)
@@ -171,9 +357,9 @@ def regression_row_ll(model: Any, data: SurpyvalData, *params: Boxable) -> Any:
     if data.x_l.size > 0:
         out[data.mask_l] = model.log_ff(data.x_l, data.Z_l, *params)
     if data.x_il.size > 0:
-        right = model.ff(data.x_ir, data.Z_i, *params)
-        left = model.ff(data.x_il, data.Z_i, *params)
-        out[data.mask_i] = onp.log(onp.maximum(right - left, _TINY))
+        out[data.mask_i] = model_log_window(
+            model, data.x_il, data.x_ir, data.Z_i, *params
+        )
     if data.x_tl.size > 0:
         out[data.truncated_mask] -= onp.asarray(
             truncation_log_mass(model, data, *params), dtype=float

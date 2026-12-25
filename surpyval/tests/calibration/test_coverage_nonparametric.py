@@ -136,13 +136,13 @@ COVERS = (
     ),
     covers(
         "test_competing_risks_cif_coverage",
-        "CompetingRisks[Kaplan-Meier]",
+        "CompetingRisks[Nelson-Aalen]",
         "cb:cif",
         "wald",
     ),
     covers(
         "test_competing_risks_rmtl_coverage",
-        "CompetingRisks[Kaplan-Meier]",
+        "CompetingRisks[Nelson-Aalen]",
         "rmtl",
         "wald",
     ),

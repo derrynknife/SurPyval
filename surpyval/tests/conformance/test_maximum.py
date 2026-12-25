@@ -11,7 +11,8 @@ whose fit is a likelihood maximisation, and for its time-varying
 covariate fit where its fitter has one, the property checks that
 
 - the fitted model's ``maximum`` is what a fit can reach: ``"verified"``,
-  ``"unverified"`` or ``"no finite maximum"``, or ``"local maximum"``
+  ``"not proven"``, ``"unverified"`` or ``"no finite maximum"``, or
+  ``"local maximum"``
   (``"unknown"`` is only for a
   model restored from a dictionary saved without it, ``"not applicable"``
   for parameters that do not come from a likelihood);
@@ -19,8 +20,8 @@ covariate fit where its fitter has one, the property checks that
   ``maximum`` is ``"unverified"`` (``warn_unverified``; a few fitters say
   so in their own words, :data:`OWN_WORDS`), and "No finite maximum"
   exactly when it is ``"no finite maximum"`` (``warn_no_maximum``);
-- where ``maximum`` is ``"verified"`` or ``"local maximum"``, an
-  independent check at the
+- where ``maximum`` is ``"verified"``, ``"not proven"`` or
+  ``"local maximum"``, an independent check at the
   reported parameters passes: the gradient of the model's own negative
   log-likelihood, scaled per observation and by each parameter's size,
   is ~0 and its Hessian positive definite (``is_local_minimum``). The
@@ -77,11 +78,16 @@ from surpyval.univariate.parametric.fitters import (
     search_floor,
 )
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.no_maximum import AT_A_MAXIMUM, MAXIMUM_STATES
+from surpyval.utils.no_maximum import (
+    AT_A_MAXIMUM,
+    MAXIMUM_STATES,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 UNVERIFIED = "did not reach a verified maximum"
 NO_MAXIMUM = "No finite maximum"
-FITTED = ("verified", "local maximum", "unverified", "no finite maximum")
+FITTED = (*AT_A_MAXIMUM, "unverified", "no finite maximum")
 
 # Fitters that say a search did not reach a verified maximum in their own
 # words, each saying why (the state is "unverified" all the same).
@@ -339,7 +345,20 @@ def _log_linear(case):
 @pytest.mark.parametrize("case", _params("maximum[corner]", _log_linear))
 def test_628_events_in_one_corner_have_no_finite_maximum(case):
     data = _corner(case.data())
-    model, said = _said(lambda: case.fit(data))
+    if case.name.endswith(("PH", "PO", "AFT")):
+        # refused before the search, by name
+        with pytest.raises(
+            NoFiniteMaximumError, match="'coef_0', 'coef_1' grow without"
+        ):
+            case.fit(data)
+    elif case.name.endswith("Distributional"):
+        with pytest.raises(
+            NoFiniteMaximumError, match="_coef_0', '.*_coef_1' grow without"
+        ):
+            case.fit(data)
+    # The search's own check, which is all that the other families have
+    with fit_anyway():
+        model, said = _said(lambda: case.fit(data))
     _check(case, model, said, data)
     assert model.maximum == "no finite maximum", said
 
@@ -1373,7 +1392,7 @@ def _search_copula(model, data):
     copula, fitted = model.copula, model.data
     out = []
     for d, margin in enumerate(model.margins):
-        if getattr(margin, "maximum", None) == "verified":
+        if getattr(margin, "maximum", None) in AT_A_MAXIMUM:
             out += _search_parametric(margin, None, name=f"margin {d}")
     if not copula.parameter_names:
         return out

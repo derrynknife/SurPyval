@@ -75,7 +75,16 @@ COVERS = (
         covers(
             f"test_likelihood_ratio_coverage[{name}]", name, "param_cb", "lr"
         )
-        for name in ("Gompertz", "InverseGaussian")
+        for name in ("Gompertz", "InverseGaussian", "GeneralizedF")
+    ),
+    # (its parameters' check fails first, as recorded: the study compares
+    # none of its other bounds with the truth)
+    covers(
+        "test_wald_coverage[GeneralizedF]",
+        "GeneralizedF",
+        "param_cb",
+        "wald",
+        "a recorded shortfall",
     ),
 )
 

@@ -70,6 +70,7 @@ COVERS = (
         "CrowAMSAA",
         "mtbf_cb:mtbf",
         "exact",
+        "the two one-sided bounds",
     ),
 )
 

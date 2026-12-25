@@ -67,22 +67,43 @@ def fresh_conformance_fit(name):
 
 
 def lift_weibull_ah_lr_gap(monkeypatch):
-    """Let a WeibullAH fit (or another additive hazards fit with the
-    gap) run the likelihood-ratio searches it refuses.
+    """Let a WeibullAH fit (or another additive hazards fit) run the
+    likelihood-ratio searches it is not given: those from the estimate.
 
-    ``WeibullAH`` refuses ``method='lr'`` as a documented gap (its region
-    can hold a second optimum the search can stop short of), as do the
-    baselines outside ``LR_CHECKED_ADDITIVE``. The tests
-    that use its fixture to check the shared search engine itself (the
-    support constraint, a walk off the doubles' range, the band's own
-    points) still run the engine on it: this lifts the refusal for one
-    test, and says nothing about the bound a user is offered."""
+    A WeibullAH's bounds are found in its region's slices
+    (``additive_hazards/_shape_region``), and most other baselines refuse
+    ``method='lr'`` as a documented gap, as their search can stop short. The
+    tests that use the fixture to check the shared search engine itself (the
+    support constraint, a walk off the doubles' range, the band's own points)
+    still run the engine on it: this lets them, for one test, and says nothing
+    about the bound a user is offered."""
+    from surpyval.univariate.regression._likelihood_ratio import (
+        RegressionLikelihoodRatio,
+    )
     from surpyval.univariate.regression.parametric_regression_model import (
         ParametricRegressionModel,
     )
 
     monkeypatch.setattr(
         ParametricRegressionModel, "_lr_gap", lambda self, name=None: None
+    )
+    search_from_the_estimate(monkeypatch)
+    monkeypatch.setattr(
+        RegressionLikelihoodRatio, "_linear_alone", lambda self: False
+    )
+
+
+def search_from_the_estimate(monkeypatch):
+    """Let an ExponentialAH fit's likelihood-ratio bounds be searched for from
+    the estimate, as those of a fit whose likelihood is not concave are, and
+    not read from its convex region (``additive_hazards/_linear_region``):
+    for the tests that use its fixture to check those searches."""
+    from surpyval.univariate.regression._likelihood_ratio import (
+        RegressionLikelihoodRatio,
+    )
+
+    monkeypatch.setattr(
+        RegressionLikelihoodRatio, "_linear", lambda self: None
     )
 
 

@@ -66,7 +66,7 @@ COVERS = (
         "WeibullDistributional",
         "param_cb",
         "lr",
-        "the coefficients",
+        "two of the three coefficients",
     ),
     covers(
         "test_bootstrap_coverage_of_the_shape_coefficient",

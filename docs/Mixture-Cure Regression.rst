@@ -93,7 +93,7 @@ chance of being defective.
     :hide-output:
 
     _p = dict(zip(model.parameter_names, model.params))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert round(_p["lfp_p"], 2) == 0.39, _p
     assert round(_p["lfp_p_late_lot"], 1) == 1.1, _p
     assert round(np.exp(_p["lfp_p_late_lot"]), 1) == 2.9, _p

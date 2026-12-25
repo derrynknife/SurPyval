@@ -193,7 +193,7 @@ def test_582_warranty_counts_reach_the_maximum(seed, neg_ll):
         warnings.simplefilter("always")
         model = sp.MixtureModel.fit(x=x, c=c, n=n, dist=sp.Weibull, m=2)
     assert not caught, [str(w.message) for w in caught]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     # The maximum found by Nelder-Mead on the written-out likelihood from
     # the truth (the issue's check), to its precision
     assert model.neg_ll() == pytest.approx(neg_ll, abs=1e-3)
@@ -262,7 +262,7 @@ def test_589_squarem_changes_nothing_where_the_short_run_verifies():
     x, c = _censored_mixture()
     plain = sp.MixtureModel.fit(x, c=c, dist=sp.Weibull, m=2)
     fast = sp.MixtureModel.fit(x, c=c, dist=sp.Weibull, m=2, em="squarem")
-    assert plain.maximum == fast.maximum == "verified"
+    assert plain.maximum == fast.maximum == "local maximum"
     np.testing.assert_array_equal(fast.params, plain.params)
     np.testing.assert_array_equal(fast.w, plain.w)
 

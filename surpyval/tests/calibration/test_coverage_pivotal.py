@@ -44,7 +44,7 @@ COVERS = (
     covers(
         "test_pivotal_bounds_cover",
         "Weibull[MPP]",
-        ("quantile_cb:qf", "cb:sf"),
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
         "pivotal",
     ),
 )

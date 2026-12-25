@@ -180,17 +180,20 @@ through each property that applies to it:
   (``test_aliasing.py``; a model with covariates declares its
   ``coefficients``);
 - that a fit which maximises a likelihood says what it reached
-  (``test_maximum.py``): its model's ``maximum`` is ``"verified"``,
+  (``test_maximum.py``): its model's ``maximum`` is ``"verified"`` (only
+  with a proof), ``"not proven"`` (its answer passes the checks),
   ``"local maximum"`` (as good a maximum, of a likelihood known to be
   higher elsewhere), ``"unverified"`` or ``"no finite maximum"``, it
   gives the warning of one of the last two exactly when it is that one, and
-  a verified or local maximum has a zero gradient and
+  one of the first three has a zero gradient and
   a positive-definite Hessian of the likelihood at the reported
   parameters. **A new likelihood fitter must set** ``maximum``
   (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a check of its
   answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
   whose answer may need polishing -- with ``warn_unverified`` or
-  ``warn_no_maximum`` where it is not a verified maximum, and pass this
+  ``warn_no_maximum`` where it does not pass, and
+  ``surpyval.utils.no_maximum.reached`` for the word (``"not proven"``
+  unless the fitter has a proof or an exact answer), and pass this
   property (a family's likelihood goes in ``SEARCHES`` there; a fit that
   is not a likelihood maximisation is excluded with the reason);
 - that invalid input is refused with a ``ValueError`` naming the
