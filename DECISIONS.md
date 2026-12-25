@@ -70,6 +70,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Zeros beside late entries alone are refused, unless `f0` or `lfp_p` is held or there is an offset. | proposed; for the maintainer to confirm | `f0` runs to 1. With an offset the package has tested likelihood-ratio bounds on such data. | done |
 | No proof of a limited share is tried above about 3,000 different ages for the families that need triangles. | proposed; for the maintainer to confirm | Its cost grows with the ages and would pass the fit's own. | done |
 | Fine-Gray and case-cohort fits use Cox's proof. | proposed; for the maintainer to confirm | A partial likelihood with fixed weights, none negative, is concave whatever the weights stand for. | done |
+| Units all seen through one window and looked at once, at one age, are refused with "has no single best answer", for the families refused without a window. | proposed; for the maintainer to confirm | The likelihood depends on one number, and a whole curve of parameters gives its highest value. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 

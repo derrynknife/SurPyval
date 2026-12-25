@@ -28,6 +28,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
     fitted_anyway,
+    late_entry_advice,
     maximum_warnings_quiet,
 )
 from surpyval.utils.no_maximum_proof import (
@@ -631,12 +632,15 @@ def _message(
         rate = "a constant rate"
         if name not in _ON_THE_AGE:
             rate = "a rate that falls as one over the age"
+        advice = late_entry_advice(
+            "watched from the start",
+            "fix the law's shape or scale (fixed={...})",
+        )
         return (
             f"{start}every unit entered late, and the failures came no later "
             f"than at {rate} once {words.them} are allowed for, so the "
             f"likelihood keeps increasing as the {name} law spreads out "
-            "without end. Give units watched from the start, or fix the "
-            "law's shape or scale (fixed={...})."
+            f"without end. {advice}."
         )
     if why == "entered":
         return (

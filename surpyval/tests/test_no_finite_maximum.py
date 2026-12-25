@@ -451,3 +451,68 @@ def test_a_truncated_fit_that_beats_the_spike_is_not_told():
     )
     found = sp.Weibull._abutting_limit(sp.SurpyvalData(**data), False)
     assert found is None or found[3] < 0.0
+
+
+#: Units that all entered late, and whose failures came early
+LATE = dict(
+    x=[5.0, 6.0, 7.0, 9.0, 12.0, 14.0],
+    c=[0, 0, 0, 1, 1, 1],
+    tl=[4.0, 4.5, 4.0, 4.0, 5.0, 4.2],
+)
+
+
+def test_a_refusal_of_late_units_says_what_can_be_done():
+    with pytest.raises(NoFiniteMaximumError) as error:
+        sp.Weibull.fit(**LATE)
+    said = str(error.value)
+    assert "watched from the start" in said and "fixed={'beta': ...}" in said
+    assert said.endswith("another distribution, such as an Exponential.")
+    assert sp.Exponential.fit(**LATE).maximum == "verified"
+
+
+def _causes(dist):
+    # ("b" fails as "a" is cut off, late enough for a maximum of its own)
+    x, tl = np.array(LATE["x"]), LATE["tl"]
+    e = ["a", "a", "a", "b", "b", "b"]
+    return sp.ParametricCompetingRisks.fit(x, e, tl=tl, dist=dist)
+
+
+def _transitions(dist):
+    # Every unit is well from the start, and ill from its entry above
+    x, tl, n = LATE["x"], LATE["tl"], len(LATE["x"])
+    return sp.ParametricMultiState.fit(
+        x=[*tl, *x],
+        e=["ill"] * n + ["dead" if c == 0 else None for c in LATE["c"]],
+        state=["well"] * n + ["ill"] * n,
+        tl=[0.0] * n + tl,
+        i=[*range(n)] * 2,
+        dist=dist,
+    )
+
+
+@pytest.mark.parametrize(
+    "fit, part, early, other",
+    [
+        (_causes, "cause 'a'", "a", "b"),
+        (
+            _transitions,
+            "the transition ('ill', 'dead')",
+            ("ill", "dead"),
+            ("well", "ill"),
+        ),
+    ],
+    ids=["competing risks", "multi-state"],
+)
+def test_a_refusal_in_a_part_of_a_model_names_it(fit, part, early, other):
+    # A unit enters its second state late whatever is done, and these take
+    # no fixed parameters: neither is the advice there
+    with pytest.raises(NoFiniteMaximumError) as error:
+        fit(sp.Weibull)
+    said = str(error.value)
+    assert said.startswith(f"In the fit of {part}: The Weibull likelihood")
+    assert said.endswith(
+        "out without end. Fit another distribution, such as an Exponential."
+    )
+    # and with another distribution there alone it is fitted
+    model = fit({early: sp.Exponential, other: sp.Weibull})
+    assert model.maximum != "no finite maximum"
