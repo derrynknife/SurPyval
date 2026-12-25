@@ -53,6 +53,7 @@ from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.parametric._lr_other_fit import ByPlace, further_side
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 from surpyval.utils.no_maximum import state_of_checks
+from surpyval.utils.share_window import FEW_DIGITS, log_alive
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import (
     caller_stacklevel,
@@ -402,13 +403,26 @@ class _QuickLikelihood:
                     log_sf = fns["log_sf"](dist, x, *core)
                     ll = ll + onp.sum(n * (onp.log1p(-0.0) + log_sf))
                 else:
-                    F = fns["ff"](dist, x, *core)
-                    ll = ll + onp.sum(n * onp.log(1 - 0.0 - (p - 0.0) * F))
+                    alive = 1 - 0.0 - (p - 0.0) * fns["ff"](dist, x, *core)
+                    ll = ll + onp.sum(n * self._log_alive(alive, x, core, p))
             if self.left is not None:
                 x, n = self.left
                 log_ff = fns["log_ff"](dist, self._held(x - gamma), *core)
                 ll = ll + (onp.sum(n * log_ff) + n.sum() * onp.log(p))
         return ll
+
+    def _log_alive(
+        self, alive: npt.NDArray, x: npt.NDArray, core: npt.NDArray, p: Any
+    ) -> npt.NDArray:
+        """The log of ``alive``, the share of units alive at ``x``."""
+        few = alive < FEW_DIGITS
+        if not few.any():
+            return onp.log(alive)
+
+        def log_sf(at: npt.NDArray) -> npt.NDArray:
+            return self.fns["log_sf"](self.dist, at, *core)
+
+        return log_alive(alive, few, log_sf, x, False, 0.0, p)
 
     def _held(self, x: npt.NDArray) -> npt.NDArray:
         """A censored time held at the support's lower edge

@@ -1029,6 +1029,10 @@ v0.36 (unreleased)
 - **Log-logistic proportional odds and accelerated failure time fits with the shape held**
   (``fixed={"beta": ...}``) refuse units that entered late if more of them failed than that
   shape lets fail. They gave a scale such as 1e-28, at times with no warning.
+- **Limited-failure fits** (``lfp=True``) **where fewer than 1 in 10 million units would
+  still be alive at a censored time**: the likelihood kept 1 to 3 digits there and was up
+  to 0.1 too high, so a worse point could be taken for the fit, and likelihood-ratio bounds
+  were off by up to 0.2 in deviance. It now keeps its digits. Other fits do not change.
 
 v0.35 (24 December 2026)
 ------------------------
