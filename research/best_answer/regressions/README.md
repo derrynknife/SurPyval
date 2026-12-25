@@ -435,6 +435,7 @@ A random test can show an error. It proves nothing.
   `example_ranges.py`, in the same order.
 - Part 3: `logistic.py`, `test_logistic.py`, `jobs_logistic.txt` and
   `example_logistic.py`. They need python-flint.
+- Part 5: `windows.py`, `test_windows.py` and `jobs_windows.txt`.
 - Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt` and `tally.py`.
 
 ### Using it
@@ -950,6 +951,82 @@ in `jobs_seen.txt`, fixed before the run.
   (`from_new.py`, seeds 3 and 4): one search stopped 0.24 below `B`. There the log
   ages leave a gap of only 0.005 to gather in, and `b` = 1,000 isn't far enough.
 
+## Part 5: windows that end, LogNormal, every unit an exact failure
+
+**Status:** a written argument, not yet read by anyone else. It covers
+LogNormalAFT, and a Normal life that is linear in its covariates, with any
+covariates and any windows `(l, r]`, open at either end or not. Every unit failed at a
+known time. That's the usual case for `tr`: units that hadn't failed by then
+aren't in the data at all.
+
+**Result: decided both ways, with one peak.**
+
+- *A mix* here is `(beta, delta)`, not 0, with `beta >= 0` and, for every unit:
+  `beta y + x'delta = 0` if `y` is inside its window, `<= 0` if it failed at the very
+  end `r`, `>= 0` if at the very start `l`. In words: each failure lies where its
+  window comes closest to one age, seen through the covariates. Then there's no
+  maximum.
+- *No mix, and some unit has no window,* or no `k` has `x'k > 0` at every unit with
+  only a start and `x'k < 0` at every unit with only an end: a maximum.
+- *Otherwise* `B` is one concave problem. With `u = x'k`,
+
+      B = max over k of the sum of [-u y - log of the integral of exp(-u v) over (l, r)]
+
+  and there's a maximum exactly when, at the best `k`, the failures' sum of `y^2` is
+  below the sum of its means under the laws `exp(-u v)` on their windows.
+
+With late entry only this is "every unit failed" of part 1.
+
+**Argument.** With `s = b^2` and `u = b x'c`, a unit adds
+
+    -s y^2/2 - u y - log of the integral over (l, r) of exp(-s v^2/2 - u v) dv
+
+That's an exponential family in `(v, v^2)` on the window, so it's concave in `(u, s)`,
+and `L` is concave in `(k, s)`, `k = b c`: strictly, because every window has a width and
+the columns aren't aliased. So there's at most one peak, and only rays and the edge
+`s = 0` matter.
+
+*Rays.* Along `(delta, beta)` from any point, a unit's term changes by
+`-t (beta y^2/2 + m y)`, `m = x'delta`, less the change of the log integral. That
+integral grows like `t` times the highest value of `-(beta v^2/2 + m v)` on the
+window, less at most a logarithm of `t`. So `L` never falls only if `y` is where that
+is highest, for every unit. For `beta > 0` the highest value is at the age `-m/beta`,
+or at the end of the window nearest to it. For `beta = 0` it's at `r` if `m < 0`, at `l`
+if `m > 0`, and anywhere if `m = 0`. Those are the conditions of a mix. With one, the
+unit's law closes in on its `y`, or doesn't change, so `L` never falls and at least
+one unit's term rises all the way: no maximum.
+
+*The edge, no mix.* `L` is closed if it's given its limit at `s = 0`. For a unit
+with no window that's minus infinity, because its law spreads over the whole line.
+For one with only a start, the integral of `exp(-u v)` is finite only if `u > 0`, and
+for one with only an end only if `u < 0`. If no `k` does all that, `L` is minus infinity
+on the whole edge, and the maximum that a closed concave function without such
+rays has is inside. Otherwise the highest value on the edge is `B`. It's attained:
+there's no ray, and `L` falls to minus infinity where some `u` goes to 0 on the
+wrong side. There the slope of `L` in `k` is 0, and in `s` it's half the sum of
+`E(v^2) - y^2`. If that's above 0, nearby points beat `B`. If not, concavity keeps `L`
+below `B`.
+
+**For a fit** this also means that the proof by tangent planes, used for the models
+without windows, works in `(k, s)`.
+
+### Checks
+
+`test_windows.py` with `jobs_windows.txt`, seeds and counts fixed before the run: 260
+samples, 80 without a covariate, 100 with one, 80 with two. Late entry, right
+truncation at one common age, both, neither, and failures at the very end of their
+window. Nothing disagreed.
+
+| verdict | samples | the search |
+|---|---|---|
+| a maximum, no edge | 84 | a point found in all |
+| a maximum, by the slope | 158 | a point above `B` in all |
+| none, by the slope | 15 | nothing above `B` |
+| none, a mix | 3 | `L` rises along it from every start |
+
+A search at `b` = 1e-4 gave `B` to 4e-7. The likelihood agrees with mpmath to 2e-11,
+`b` from 1e-5 to 10.
+
 ## What next
 - **LogisticPO with two covariates or more:** the far ends of a pattern's boxes.
 - **More of "no maximum" with covariates.** For LogNormal the test with `K` has a
@@ -960,8 +1037,14 @@ in `jobs_seen.txt`, fixed before the run.
 - **Weibull with covariates, late units found failed, and units from new both
   found failed and running.** The running ones need `x'k` below `log b`, the others
   above.
-- **Windows that end (`tr`): open, because** a unit in a closed window doesn't
-  have to keep a hazard above 0. Its law can lean either way or gather at an end
-  of the window. For LogNormal the flat limit still looks like one concave
-  problem. For Weibull it becomes sign patterns, as in part 3.
+- **Windows that end, the rest.** Outlines, not checked.
+  - *Weibull and Gumbel, exact failures.* Not concave. A unit in a window with an
+    end doesn't have to keep a hazard above 0. As `x'c` runs to minus infinity its law
+    becomes `exp(b v)` on the window, with the same `b` for every such unit, whatever
+    its covariates. So the limits are sign patterns again, `-` for units whose
+    window ends and `0` for the rest, and as `b` goes to 0 they join the flat laws
+    `exp(-r v)`, `r = exp(x'k)` or 0. The boxes of part 3 should give each a ceiling.
+  - *Rows that aren't exact, in windows that end.* A row's chance is a ratio of two
+    integrals, and its log is no longer concave, not even at the edge. Both
+    families would need boxes.
 - **Frailty and mixtures:** not looked at.
