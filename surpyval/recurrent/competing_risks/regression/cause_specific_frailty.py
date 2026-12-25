@@ -290,8 +290,9 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
         Each item's number of events of any type, and the number expected
         of it at frailty 1.
     maximum : str
-        What the fit reached: ``"verified"``, ``"unverified"`` or ``"no
-        finite maximum"``.
+        What the fit reached: ``"not proven"`` where it passed its checks
+        (its likelihood is not known to have one peak alone),
+        ``"unverified"`` or ``"no finite maximum"``.
 
     Examples
     --------
@@ -409,7 +410,9 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
                     "'init' must be finite, and above 0 for the baselines' "
                     f"positive parameters and theta; got {start.tolist()}."
                 )
-        found_at = maximise(data, h, dists, kept, start)
+        found_at = maximise(
+            data, h, dists, kept, start, coefficient_names(p, names, [])
+        )
         out.params = found_at["params"]
         out.maximum = found_at["maximum"]
         if found_at["theta_zero"]:

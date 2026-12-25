@@ -19,6 +19,7 @@ from surpyval.recurrent import (
     PanelCountMCF,
     PanelCountRegression,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 HOW = pytest.mark.parametrize("how", ["pseudo", "MLE"])
 CAUSES = ("a", "b", "c")
@@ -577,10 +578,30 @@ def test_a_cause_never_found():
         )
 
 
+def test_a_cause_not_found_in_a_group_is_refused(wide):
+    """The pseudo-likelihood of that cause, written here with a mean of
+    ``t`` in the group that counted it: it rises as the other group's
+    expected counts fall."""
+    d = wide.copy()
+    d.loc[d["z"] == 0, "b"] = 0
+    for how in ("pseudo", "MLE"):
+        with pytest.raises(NoFiniteMaximumError, match="cause 'b' runs off"):
+            _fit_z(d, how)
+    # The coefficients of a and c alone are finite
+    assert _fit_z(d.drop(columns="b"), causes=("a", "c")).converged
+    total = d.groupby("i")["b"].cumsum()
+
+    def value(beta):
+        mean = d["x"] * np.exp(beta * (d["z"] - 1))
+        return float(np.sum(total * np.log(mean) - mean))
+
+    assert np.all(np.diff([value(b) for b in (0, 2, 5, 10)]) > 0)
+
+
 def test_warnings_name_the_cause_and_come_once(wide):
     d = wide.copy()
     d.loc[d["z"] == 0, "b"] = 0
-    with warnings.catch_warnings(record=True) as caught:
+    with fit_anyway(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = _fit_z(d)
     assert len(caught) == 1

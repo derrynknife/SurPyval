@@ -25,6 +25,8 @@ from autograd.tracer import getval
 
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.joint_frailty import minimise
+from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
+from surpyval.recurrent.regression._separation import Watched, _running_off
 from surpyval.recurrent.regression.nhpp_proportional_intensity import (
     ProportionalIntensityNHPP,
 )
@@ -34,6 +36,8 @@ from surpyval.univariate.regression._fit_skeleton import (
     judge_search,
     say_verdict,
 )
+from surpyval.univariate.regression._no_maximum import refusal_wanted
+from surpyval.utils.no_maximum import NoFiniteMaximumError, no_maximum_refusal
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -227,13 +231,79 @@ class Search:
             return self.lik(self.natural(u))
 
 
-def baseline_starts(data: Any, event_types: list, dists: list) -> list:
+def refuse_run_off(
+    h: CauseHistories, k: int, dist: Any, kept: npt.NDArray, names: list
+) -> None:
+    """Refuse histories proven to have no maximum because of the events of
+    the ``k``-th type.
+
+    That type's log intensity can take a direction that leaves it as it is
+    at each of its events and lowers it, or leaves it, everywhere an item
+    was watched (``regression._separation``: a group of items without an
+    event of the type, or every event at the end of what was watched).
+    Along it the items' cumulative intensities fall. An item's likelihood,
+    the mean of ``u**N exp(-u A)`` over its frailty, rises as ``A`` falls,
+    whatever ``theta`` and the other types' parameters are. So none are
+    the best."""
+    if not refusal_wanted() or run_offs_are_kept():
+        return
+    # (an item with no entry given is watched from 0)
+    start = np.where(np.isfinite(h.start), h.start, 0.0)
+    some = h.end > start
+    found = _running_off(
+        Watched(
+            start[some],
+            h.end[some],
+            h.Z[some][:, kept],
+            h.times[k],
+            h.event_Z[k][:, kept],
+        ),
+        True,
+        getattr(dist, "_log_intensity_line", None),
+    )
+    if found is None:
+        return
+    way, moved = found
+    cause = h.event_types[k]
+    listed = ", ".join(repr(names[kept[j]]) for j in moved)
+    coefficients = f"the coefficient{'' if len(moved) == 1 else 's'} of "
+    if way == "covariates":
+        why = (
+            f"it keeps rising as {coefficients}{listed} for {cause!r} "
+            f"run{'s' if len(moved) == 1 else ''} off (a covariate separates "
+            f"the items that had an event of type {cause!r} from those that "
+            "had none, as a group of items with none does)"
+        )
+        advice = (
+            "Merge the group with another, leave the covariate out, or give "
+            "that event type and a similar one the same label"
+        )
+    else:
+        shape = getattr(dist, "_shape_parameter", "the baseline's shape")
+        also = f", and {coefficients}{listed} with it" if len(moved) else ""
+        why = (
+            f"it keeps rising as {shape} of {cause!r} runs off{also} (every "
+            f"{cause!r} event is at one end of what was watched with its "
+            "covariates)"
+        )
+        advice = (
+            "Watch for longer, or give that event type a constant baseline "
+            f"(baseline={{{cause!r}: HPP, ...}})"
+        )
+    raise NoFiniteMaximumError(
+        no_maximum_refusal("CauseSpecificFrailty", why, advice)
+    )
+
+
+def baseline_starts(
+    data: Any, h: CauseHistories, dists: list, kept: npt.NDArray, names: list
+) -> list:
     """Each type's baseline fitted alone to its own events, without
     covariates or frailty; data a type's baseline cannot be fitted to are
     refused, naming the type."""
     windows = {k: CauseSpecificNHPP._item_window(data, k) for k in data.ids}
     out = []
-    for cause, dist in zip(event_types, dists):
+    for k, (cause, dist) in enumerate(zip(h.event_types, dists)):
         x, i, c, tl = cause_rows(data, cause, windows)
         with ignoring_warnings():
             own = handle_xicn(x, i, c, tl=tl)
@@ -241,6 +311,7 @@ def baseline_starts(data: Any, event_types: list, dists: list) -> list:
             validate_nhpp_data(own, dist)
         except ValueError as err:
             raise ValueError(f"Events of type {cause!r}: {err}") from err
+        refuse_run_off(h, k, dist, kept, names)
         with ignoring_warnings():
             out.append(
                 np.asarray(
@@ -257,18 +328,19 @@ def maximise(
     dists: list,
     kept: npt.NDArray,
     init: npt.NDArray | None,
+    names: list,
 ) -> dict:
     """The maximum of the marginal likelihood: the parameters (an aliased
     coefficient ``nan``), whether ``theta`` is at its boundary 0, the
     log-likelihood of the model without frailty, and what the search
-    reached."""
+    reached. ``names`` are the covariates'."""
     p = histories.Z.shape[1]
     # Each coefficient searched in its covariate's own scale
     sd = histories.Z.std(axis=0) if p else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
     lik = CauseFrailtyLikelihood(histories, dists, sd)
     n_obs = float(histories.N.sum())
-    starts = baseline_starts(data, histories.event_types, dists)
+    starts = baseline_starts(data, histories, dists, kept, names)
     first = np.zeros(lik.size)
     units = np.ones(lik.size - 1)
     to_sd = np.ones(lik.size)

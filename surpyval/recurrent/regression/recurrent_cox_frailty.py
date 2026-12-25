@@ -66,6 +66,8 @@ from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     MAXIMUM_STATES,
+    PASSED_CHECKS,
+    reached,
     warn_no_maximum,
     warn_unverified,
 )
@@ -91,6 +93,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel
 
 from ._cox_frailty_engine import FAMILIES, THETA_MAX, CoxFrailtyEngine, State
+from ._cox_runoff import refusing_runoffs
 from .recurrent_cox import (
     ANDERSEN_GILL,
     checked_rows,
@@ -265,7 +268,9 @@ def _search(
     if not (found.converged and null.converged):
         warn_unverified("The recurrent-event Cox frailty fit")
         return found, null, "unverified"
-    return found, null, maximum
+    # The Andersen-Gill partial likelihood is concave and its maximum can be
+    # proven; the marginal likelihood is not known to be.
+    return found, null, reached(maximum in PASSED_CHECKS)
 
 
 def _fit_frailty(
@@ -285,7 +290,13 @@ def _fit_frailty(
 
     # The Andersen-Gill fit: the start, the model at theta = 0, and its
     # aliasing and refusals, with its warnings.
-    ag = fit_layout(ANDERSEN_GILL, rows, None, tie_method, 1e-10, True, None)
+    ag = refusing_runoffs(
+        "RecurrentCoxFrailty",
+        lambda: fit_layout(
+            ANDERSEN_GILL, rows, None, tie_method, 1e-10, True, None
+        ),
+        lambda: (rows["xl"], rows["xr"], rows["c"], rows["Z"]),
+    )
     Z, c = rows["Z"], rows["c"]
     p = Z.shape[1]
     kept = np.setdiff1d(np.arange(p), ag.aliased)
@@ -297,7 +308,7 @@ def _fit_frailty(
         engine, ag.params[kept] * sd, theta, ag.maximum
     )
     estimated = theta is None and found.theta > 0
-    if theta is None and not estimated and maximum == "verified":
+    if theta is None and not estimated and maximum in PASSED_CHECKS:
         warnings.warn(
             "The frailty variance theta is estimated at its boundary 0: the "
             f"{len(labels)} clusters' counts of events differ no more than "

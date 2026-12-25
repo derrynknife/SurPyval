@@ -23,6 +23,7 @@ from surpyval.recurrent import (
     ProportionalIntensityNHPP,
 )
 from surpyval.tests.recurrent import _cause_frailty_sims as sims
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 X = [12, 31, 60, 22, 60, 60, 8, 15, 24, 39, 47, 55, 60]
 X += [5, 18, 26, 33, 41, 52, 58, 60, 28, 60]
@@ -215,7 +216,7 @@ def test_types_against_each_other_give_theta_0():
             **data, Z=np.array(data["i"]) // 2 % 2, baseline=CrowAMSAA
         )
     assert len(caught) == 1
-    assert model.theta == 0 and model.maximum == "verified"
+    assert model.theta == 0 and model.maximum == "not proven"
     apart = CauseSpecificProportionalIntensity.fit(
         **data, Z=np.array(data["i"]) // 2 % 2, baseline=CrowAMSAA
     )
@@ -250,7 +251,7 @@ def test_recovery():
     # errors of the truth (seed and size fixed beforehand).
     data = _simulated(items=1500, theta=0.6, seed=20261224)
     model = CauseSpecificFrailty.fit(**data, baseline=CrowAMSAA)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     truth = np.r_[sims.TRUTH, 0.6]
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 4), z
@@ -260,10 +261,26 @@ def test_a_type_without_events_of_a_covariate_has_no_maximum():
     e = [None if k is None else "a" for k in MODE]
     e[3] = "b"  # one bearing failure, of pump 2
     Z = [float(k in (4, 5)) for k in PUMP]
-    with pytest.warns(UserWarning) as caught:
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' for 'b' runs"):
+        CauseSpecificFrailty.fit(X, Z, PUMP, C, e=e, baseline=HPP)
+    with fit_anyway(), pytest.warns(UserWarning) as caught:
         model = CauseSpecificFrailty.fit(X, Z, PUMP, C, e=e, baseline=HPP)
     assert any("finite maximum" in str(w.message) for w in caught)
     assert model.maximum == "no finite maximum"
+
+
+def test_a_type_at_the_end_of_the_watch_has_no_maximum():
+    # Every bearing failure is at the end of what any pump was watched to:
+    # a power law's shape runs off, whatever the frailty. A constant rate's
+    # fit is there.
+    e = [None if k is None else "a" for k in MODE]
+    x, i, c, e = [*X, 60, 60], [*PUMP, 7, 8], [*C, 0, 0], [*e, "b", "b"]
+    with pytest.raises(NoFiniteMaximumError, match="'b' runs off.*HPP"):
+        CauseSpecificFrailty.fit(x, i=i, c=c, e=e, baseline=CrowAMSAA)
+    model = CauseSpecificFrailty.fit(
+        x, i=i, c=c, e=e, baseline={"a": CrowAMSAA, "b": HPP}
+    )
+    assert model.maximum == "not proven"
 
 
 def test_an_aliased_column():

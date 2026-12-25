@@ -24,8 +24,10 @@ from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
 from surpyval.recurrent.panel_count import (
     DEGENERATE_RESAMPLE,
     HOW,
+    Panel,
     PanelCountConvergenceWarning,
     PanelCountRegression,
+    _aliased,
     boot_bounds,
     check_boot_args,
     check_curve_bound,
@@ -33,6 +35,7 @@ from surpyval.recurrent.panel_count import (
     seed_key,
     step_lookup,
 )
+from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -41,10 +44,17 @@ from surpyval.serialisation import (
 from surpyval.univariate.regression._aliasing import (
     collect_aliased,
     covariate_columns,
+    describe_columns,
     warn_collected,
 )
+from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.utils.dataframe import fit_from_columns
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    no_maximum_refusal,
+    quiet_maximum_warnings,
+)
+from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -55,6 +65,49 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import ignoring_warnings
 
 _NAME = "CauseSpecificPanelCountRegression"
+
+
+def _refuse_separated(panel: Panel, cause: Any) -> None:
+    """Refuse the counts of ``cause`` where a covariate, or a combination of
+    them, separates the units that counted an event from units that counted
+    none.
+
+    Take coefficients ``d`` and a constant ``a`` with ``a + d'Z`` equal to 0
+    for every unit with an event and nowhere above 0. Along them, the
+    baseline scaled by ``exp(a)``, a unit's likelihood (or
+    pseudo-likelihood) moves through its mean function alone: that of a unit
+    with an event stays as it is, and that of a unit with none, which is
+    ``exp`` of minus it, or of minus its values at the inspections, rises.
+    So no coefficients are the best. (Units whose counts separate only by
+    the times of their inspections are left to the fit, which warns.)"""
+    if not refusal_wanted() or run_offs_are_kept():
+        return
+    assert panel.Z is not None
+    columns = np.setdiff1d(np.arange(panel.Z.shape[1]), _aliased(panel.Z))
+    seen = np.unique(
+        np.column_stack([panel.total > 0, panel.Z[:, columns]]), axis=0
+    )
+    until = np.where(seen[:, 0] == 1, 1.0, np.inf)
+    moved = raising_direction(
+        Model(True, False),
+        rows_of(np.ones(len(seen)), until, seen[:, 1:]),
+        False,
+    )
+    if moved is None:
+        return
+    off = columns[np.flatnonzero(moved)]
+    raise NoFiniteMaximumError(
+        no_maximum_refusal(
+            _NAME,
+            f"it keeps rising as the coefficient{'s' if off.size > 1 else ''} "
+            f"of covariate column(s) {describe_columns(off)} of Z for cause "
+            f"{cause!r} run{'' if off.size > 1 else 's'} off (a covariate "
+            "separates the units that counted an event of that cause from "
+            "those that counted none, as a group of units with none does)",
+            "Merge the group with another, leave the covariate out, or fit "
+            "CauseSpecificPanelCountMCF to each group",
+        )
+    )
 
 
 class CauseSpecificPanelCountRegression(SerialisableMixin):
@@ -168,7 +221,9 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
             A missing cause (``None``, ``NaN``) with ``n = 0`` is an
             inspection that found nothing of any cause; with ``n > 0`` it
             is refused. A cause never found cannot have its covariate
-            effects estimated and is refused.
+            effects estimated and is refused, and so is one that no unit of
+            some group counted (the group's coefficient has no finite
+            estimate).
         how : str, optional
             ``"pseudo"`` (the default) or ``"MLE"``.
         init : array_like, optional
@@ -243,6 +298,7 @@ class CauseSpecificPanelCountRegression(SerialisableMixin):
         # causes share the units, and so their covariates
         with collect_aliased() as aliased:
             for k, cause in enumerate(out.event_types):
+                _refuse_separated(data.panels[k], cause)
                 model = PanelCountRegression._fit_checked(
                     data.panels[k], how, inits[k], f" of cause {cause!r}"
                 )
