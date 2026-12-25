@@ -1375,6 +1375,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             **options,
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_case_cohort(
         self,
@@ -1431,6 +1432,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             tol=tol,
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_nested_case_control(
         self,

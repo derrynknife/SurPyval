@@ -113,12 +113,15 @@ SAME: dict[tuple[str, str], str] = {
 
 _WITHOUT_FRAILTY = r"leave out 'frailty'"
 _IN_Z = r"put the stratum in Z"
+_NO_C = r"so leave c out"
 #: Ways of writing the data, or of asking for the fit, that a refusal may
 #: name in place of a model.
 REWRITTEN = {
-    "c=-1": rf"{_WITHOUT_FRAILTY}|{_IN_Z}",
+    "c=0": _NO_C,
+    "c=1": _NO_C,
+    "c=-1": rf"{_WITHOUT_FRAILTY}|{_IN_Z}|{_NO_C}",
     "c=2": (
-        rf"{_WITHOUT_FRAILTY}|{_IN_Z}|secondary clock"
+        rf"{_WITHOUT_FRAILTY}|{_IN_Z}|{_NO_C}|secondary clock"
         r"|by its ends, xl and xr|as the two checks it is"
     ),
     "xl,xr": (
@@ -128,7 +131,7 @@ REWRITTEN = {
     "t": rf"{_WITHOUT_FRAILTY}|columns? of t\b|as the check it is",
     "tl": (
         r"two columns of t\b|SecondaryClock\(\.\.\., tl=\.\.\.\)"
-        r"|as the check it is"
+        r"|as the check it is|and leave tl out"
     ),
     "tr": (
         rf"{_WITHOUT_FRAILTY}|{_IN_Z}|two columns of t\b"
@@ -136,6 +139,7 @@ REWRITTEN = {
     ),
     "w": (
         rf"{_IN_Z}|counts n for identical|with the weights, \w+\.fit\("
+        r"|with weights of your own, use CoxPH\.fit\("
         r"|no recurrent model takes weights"
     ),
     "e": r"fit each cause with CoxPH",
@@ -188,6 +192,9 @@ OWN_RULE: dict[tuple[str, str], str] = {
     ("ParametricCompetingRisksRegression", "c=1"): (
         "with three failures fewer, no unit without the covariate fails of "
         "cause b, so its coefficient has no finite estimate"
+    ),
+    ("CompetingRisksProportionalHazards[Fine-Gray]", "c=1"): (
+        "the same: every failure of cause b left has the covariate"
     ),
 }
 
@@ -796,6 +803,10 @@ def test_every_form_is_used_or_refused(case, form):
         assert _distance(got, same) < 1e-4, f"{form} is not {other}"
 
 
+#: Sentences that say how to write the data for the fit itself.
+SAYS_HOW = {("sampled", "n"), ("nested-sets", "c"), ("nested-sets", "tl")}
+
+
 def test_the_tables_are_current():
     for table in (SAME, OWN_RULE, NO_MODEL, KNOWN):
         for name, form in table:
@@ -814,7 +825,7 @@ def test_who_takes_is_true(kind, form):
     if (kind, form) == ("panel", "c"):
         form = "e"  # (censored where e is blank)
     names = _named(text)
-    if form == "a" and "leave a out" in text:
+    if (kind, form) in SAYS_HOW or form == "a" and "leave a out" in text:
         assert not names
         return
     assert names, text

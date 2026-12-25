@@ -813,6 +813,38 @@ WHO_TAKES: dict[str, dict[str, str]] = {
             "ParametricMultiStateRegression take states with covariates."
         ),
     },
+    "sampled": {
+        "inspected": (
+            "No fit to a sampled cohort takes them. With the whole cohort, "
+            f"WeibullPH, WeibullAFT and IntervalCoxPH take {_CODES}."
+        ),
+        "range": (
+            "No fit to a sampled cohort takes an interval. With the whole "
+            f"cohort, WeibullPH, WeibullAFT and IntervalCoxPH take {_RANGES}."
+        ),
+        "n": "Give each unit sampled its own row.",
+        "tr": (
+            "No fit to a sampled cohort takes it. With the whole cohort, "
+            "WeibullPH, WeibullAFT and CoxPH take right truncation (tr)."
+        ),
+        "e": (
+            "Count the cause of interest as the event, and a unit's failure "
+            "from another as censored. With the whole cohort, "
+            "CompetingRisksProportionalHazards and FineGray take event types "
+            "with covariates."
+        ),
+    },
+    "nested-sets": {
+        "c": (
+            "case marks the unit of each set that had the event; the others "
+            "were at risk then, so leave c out."
+        ),
+        "tl": (
+            "The sets say who was at risk at each event: draw each set's "
+            "controls from the units under observation then, and leave tl "
+            "out."
+        ),
+    },
     "frailty": {
         "inspected": (
             "No frailty fit takes them. Without the frailty, WeibullPH, "
@@ -1087,6 +1119,8 @@ WHO_TAKES: dict[str, dict[str, str]] = {
 _CASE_OF = {
     "regression": "lifetime",
     "frailty": "regression",
+    "sampled": "regression",
+    "nested-sets": "sampled",
     "relative": "lifetime",
     "relative-regression": "relative",
     "degradation": "lifetime",
@@ -1126,6 +1160,8 @@ def kind_of(names: Collection[str]) -> str:
         return "relative-regression" if has("Z") else "relative"
     if has("margins") or has("common_censoring"):
         return "copula"
+    if has("subcohort") or has("sets"):
+        return "nested-sets" if has("sets") else "sampled"
     if has("markers"):
         return "regression"
     if has("i") or has("gaps"):
@@ -1227,6 +1263,10 @@ def public_name(owner: Any, qualname: str) -> str:
     return type(owner).__name__.strip("_").removesuffix("Fitter")
 
 
+#: The fits to a sample of a cohort, methods of ``CoxPH``.
+_SAMPLED = ("fit_case_cohort", "fit_nested_case_control")
+
+
 def _keywords(method: Callable[..., Any]) -> dict[str, str]:
     """The keywords that name a letter of the data model and that
     ``method`` (a ``fit``, a ``fit_bayes`` or the ``_from_df`` form of one)
@@ -1237,7 +1277,7 @@ def _keywords(method: Callable[..., Any]) -> dict[str, str]:
         p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
     )
     out = {}
-    if method.__name__ in ("fit", "fit_bayes"):
+    if method.__name__ in ("fit", "fit_bayes", *_SAMPLED):
         if any_keyword and method.__name__ == "fit":
             return {}
         out = {letter: letter for letter in MEANING}
@@ -1431,7 +1471,10 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
         check = refuse_other_letters(method, answered)
         names = set(inspect.signature(method).parameters)
         weights = None
-        if method.__name__ == "fit" and not {"w", "kwargs", "options"} & names:
+        if (
+            method.__name__ in ("fit", *_SAMPLED)
+            and not {"w", "kwargs", "options"} & names
+        ):
             weights = "w"
         elif method.__name__ == "fit_from_df" and "w_col" not in names:
             weights = "w_col"

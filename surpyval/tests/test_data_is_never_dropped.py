@@ -318,3 +318,39 @@ def test_columns_of_a_frame_a_fit_does_not_take():
     assert "counts" not in str(said.value)
     with pytest.raises(ValueError, match="w_col.*counts, n.*KaplanMeier"):
         Dabrowska.fit_from_df(log, ["x", "lo"], w_col="w")
+
+
+def test_a_case_cohort_fit_reads_no_late_entry():
+    # -inf is "not left truncated" in every fit; this one refused it
+    x = np.array([2.0, 3.0, 5.0, 7.0, 8.0, 9.0, 11.0, 12.0])
+    Z = np.array([1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0])
+    c = np.array([0, 0, 0, 1, 0, 1, 1, 1])
+    subcohort = np.array([0, 1, 1, 1, 0, 1, 1, 1], bool)
+    given = dict(c=c, subcohort=subcohort, cohort_size=20)
+    plain = sp.CoxPH.fit_case_cohort(x, Z, **given)
+    tl = np.full(8, -np.inf)
+    same = sp.CoxPH.fit_case_cohort(x, Z, tl=tl, **given)
+    np.testing.assert_allclose(same.params, plain.params)
+    tl[0] = 1.0
+    late = sp.CoxPH.fit_case_cohort(x, Z, tl=tl, **given)
+    np.testing.assert_allclose(late.params, plain.params)
+
+
+@pytest.mark.parametrize(
+    "letter, way",
+    [
+        ("w", "use CoxPH.fit"),
+        ("n", "its own row"),
+        ("tr", "With the whole cohort"),
+        ("e", "FineGray"),
+    ],
+)
+def test_a_fit_to_a_sampled_cohort_refuses_a_letter(letter, way):
+    # Python's TypeError: "unexpected keyword argument"
+    ones = np.ones(4)
+    with pytest.raises(ValueError, match=way):
+        sp.CoxPH.fit_case_cohort(
+            [1.0, 2, 3, 4], ones, ones, 9, **{letter: ones}
+        )
+    with pytest.raises(ValueError, match=way):
+        sp.CoxPH.fit_nested_case_control(ones, ones, ones, **{letter: ones})
