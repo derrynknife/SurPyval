@@ -10,7 +10,7 @@ def draw(rng):
     for _ in range(rng.integers(3, 12)):
         kind = rng.choice(["zero", "exact", "running", "interval", "late", "late failed by", "late window"])
         a, b = np.sort(rng.uniform(.2, 5, 2)); e = a * rng.uniform(.1, .9)
-        row = {"zero": ((0, 0), 0, 0, np.inf), "exact": ((a, a), 0, 0, np.inf), "running": ((a, a), 1, 0, np.inf), "interval": ((a, b), 2, 0, np.inf),
+        row = {"zero": ((0, 0), 0, -np.inf, np.inf), "exact": ((a, a), 0, 0, np.inf), "running": ((a, a), 1, 0, np.inf), "interval": ((a, b), 2, 0, np.inf),
                "late": ((a, a), int(rng.integers(2)), e, np.inf), "late failed by": ((a, a), -1, e, np.inf), "late window": ((a, a), 0, e, b)}[kind]
         for v, w in zip((x, c, tl, tr), row): v.append(w)
     return np.array(x, float), np.array(c), rng.integers(1, 9, len(c)), np.array(tl, float), np.array(tr, float)
