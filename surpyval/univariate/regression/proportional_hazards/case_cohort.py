@@ -534,7 +534,9 @@ def fit_case_cohort(
       close; ties by ``tie_method``). Its variance is Self-Prentice's
       below: the two have the same asymptotic variance (Self and
       Prentice 1988), and R's ``cch`` takes it, with its information and
-      dfbetas, at the Self-Prentice estimate, as here.
+      dfbetas, at the Self-Prentice estimate, as here. Where those data
+      give no Self-Prentice estimate the standard errors are ``nan``, with
+      a warning; the estimate itself stands.
     * ``"self-prentice"`` (Self and Prentice 1988): the risk set is the
       subcohort at risk alone,
       :math:`U(\beta) = \sum_{\text{cases}} (Z_i - \bar Z_S)`. Variance
