@@ -341,3 +341,63 @@ def test_a_fit_resting_on_an_unknown_far_mass_is_not_verified(monkeypatch):
     monkeypatch.setattr(elliptical_nd, "_log_mass_of_far", nothing)
     assert not three._tail_is_known(at, dims, np.ones(2))
     assert three._tail_is_known(at, dims, np.array([0, 1]))
+
+
+WINDOWS = {
+    "closed": ((0.1, 0.2), (0.7, 0.9)),
+    "open below": ((0.0, 0.2), (0.7, 0.9)),
+    "open above": ((0.1, 0.2), (0.7, 1.0)),
+    "a corner": ((0.0, 0.2), (0.7, 1.0)),
+    "one series": ((0.1, 0.2), (0.0, 1.0)),
+}
+
+
+@pytest.mark.parametrize("window", list(WINDOWS))
+@pytest.mark.parametrize("theta", [3.0, 40.0, 400.0])
+@pytest.mark.parametrize("name", ["Clayton", "Gumbel", "Joe", "Frank"])
+def test_the_mass_of_a_window(name, theta, window):
+    """A window closed on the right was a difference of four values of the
+    CDF: a Clayton with theta = 40 gave the first a log mass of -690.8, where
+    it is -55.4, and a fit to such data went to a false peak."""
+    family = {f.name: f for f in FAMILIES}[name]
+    (a, b), (c, d) = WINDOWS[window]
+    dims = [
+        {"ul": np.array([lo]), "ur": np.array([hi])}
+        for lo, hi in ((a, b), (c, d))
+    ]
+    known = np.ones(1, dtype=bool)
+    got = float(family._trunc_logmass([theta], *dims, known)[0])
+
+    def C(u, v):
+        if u == 0 or v == 0:
+            return mp.mpf(0)
+        u, v = mp.mpf(u), mp.mpf(v)
+        if u == 1 or v == 1:
+            return u if v == 1 else v
+        return cdf(name, u, v, mp.mpf(theta))
+
+    with mp.workdps(2000):
+        want = float(mp.log(C(b, d) - C(a, d) - C(b, c) + C(a, c)))
+    assert known[0]
+    assert got == pytest.approx(want, rel=1e-11, abs=1e-11)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("family", [Clayton, Gumbel, Joe])
+def test_a_fit_with_closed_windows_is_at_its_peak(family):
+    """Pairs of strong dependence, and three units only seen because they
+    lie in a window that the dependence all but empties."""
+    r = np.random.default_rng(5)
+    u = np.sort(r.uniform(0.05, 0.95, 40))
+    x = np.column_stack([u, np.clip(u + 0.01 * r.normal(size=40), 0.01, 0.99)])
+    x = np.r_[x, [[0.24, 0.61], [0.2, 0.62], [0.23, 0.65]]]
+    t = np.empty((43, 2, 2))
+    t[:, :, 0], t[:, :, 1] = -np.inf, np.inf
+    t[40:] = [[0.1, 0.25], [0.6, 0.85]]
+    margins = [Uniform(), Uniform()]
+    model = family.fit(x, t=t, margins=margins)
+    data = MultivariateSurpyvalData(x, t=t)
+    dims = [family._prepare_dim(Uniform(), *data.dimension(d)) for d in (0, 1)]
+    here = family.neg_ll(model.params, dims, data.n)
+    grid = np.geomspace(0.2, 300, 200) + (family is not Clayton)
+    assert min(family.neg_ll([g], dims, data.n) for g in grid) > here - 1e-6
