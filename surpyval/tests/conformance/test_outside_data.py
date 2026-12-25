@@ -113,6 +113,9 @@ NOT_DATA_BOUNDED = {
     "or beyond the data, and its ff holds tau_max past the largest of "
     "them; on this row the largest (14.3) is before the last time (17.0), "
     "and for others (the Peng-Huang case's first row) it is after it",
+    "DiscreteTimeCompetingRisks": "every unit still at risk at the last "
+    "count (6) fails there, so sf is 0 from then on and each cause's cif has "
+    "its final value: nothing is left to fail, and no estimate stops",
     "WeibullMixtureCure": "parametric: the latency's survival at the last "
     "censoring time (60) is 5e-27, so the population's sf is on its "
     "plateau, 1 - lfp_p(z), to the last bit there and beyond; within the "

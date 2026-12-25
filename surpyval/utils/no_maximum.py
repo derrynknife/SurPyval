@@ -1008,8 +1008,7 @@ def warn_bootstrap_refits(
         advice = (
             f"the {what} come only from the resamples it could be fitted to, "
             "a selection that can make them too narrow or too wide by an "
-            "amount that has not been measured (method='lr', where the "
-            f"model has it, needs no refits); {advice}"
+            f"amount that has not been measured; {advice}"
         )
     parts = []
     if no_maximum:
