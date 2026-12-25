@@ -135,15 +135,16 @@ def test_groups_beside_rows_of_unknown_order_are_refused():
 
 #: The arguments of the fits that are not one per row of the data
 NOT_PER_ROW = set("""
-    additive alpha_ci carry_on center clock cls covariates df dist em event
-    exclude family firth fixed hazard_covariates heuristic how hr importance
-    include init integration knots l1_ratio lfp links m marker_reference
-    marker_unit masked max_iter method metric model offset on_d_is_0 options
-    path_covariates penalizer points priors profile proportional_baselines
-    rank_weights reached return_table rr scale self set_lower_limit shared
-    stages standardise step strata_censoring theta tie_method
-    time_interaction time_varying_covariates tol transitions
-    turnbull_algorithm turnbull_estimator unit variance zi
+    additive alpha_ci baseline_prior baseline_strength breakpoints carry_on
+    center clock cls covariates df dist em event exclude family firth fixed
+    hazard_covariates heuristic how hr importance include init integration
+    knots l1_ratio lfp links m marker_reference marker_unit masked max_iter
+    method metric model offset on_d_is_0 options path_covariates penalizer
+    points priors profile proportional_baselines rank_weights reached
+    return_table rr scale self set_lower_limit shared stages standardise
+    step strata_censoring theta tie_method time_interaction
+    time_varying_covariates tol transitions turnbull_algorithm
+    turnbull_estimator unit variance zi
     """.split())
 
 

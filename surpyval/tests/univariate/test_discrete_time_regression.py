@@ -585,7 +585,7 @@ def test_fit_from_df_names_and_formula():
     assert_allclose(
         m.sf(3, df[["heavy", "load"]].iloc[:2]), m.sf(3, Z[:2]), rtol=1e-12
     )
-    with pytest.raises(ValueError, match="c_col names the column"):
+    with pytest.raises(ValueError, match="c_col='cc' is not a column"):
         DiscreteTimeRegression.fit_from_df(df, x_col="landings", c_col="cc")
 
 

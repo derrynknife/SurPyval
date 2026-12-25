@@ -1250,8 +1250,10 @@ def test_data_refused_with_what_to_use():
         sp.CoxPH.fit_bayes_from_df(
             df, x_col="x", Z_cols=["load"], c_col="c", w_col="w"
         )
+    df["later"] = df["x"] + 1.0
+    ends = dict(xl_col="x", xr_col="later", Z_cols=["load"])
     with pytest.raises(ValueError, match=r"IntervalCoxPH\.fit"):
-        sp.CoxPH.fit_bayes_from_df(df, xl_col="x", xr_col="x", Z_cols=["load"])
+        sp.CoxPH.fit_bayes_from_df(df, **ends)
     with pytest.raises(ValueError, match="does not take colour_col"):
         sp.CoxPH.fit_bayes_from_df(
             df, x_col="x", Z_cols=["load"], colour_col="c"
