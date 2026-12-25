@@ -533,3 +533,14 @@ def test_a_search_that_goes_far_out_ends_without_an_overflow():
         assert np.all(model.beta < -5)
     held = sp.ProportionalOdds.fit(x, Z, tl=tl, penalizer=0.1)
     assert np.all(np.abs(held.beta) < 2)
+
+
+def test_a_covariate_that_no_failure_is_compared_on_is_aliased():
+    """One failure, the only row with an age of failure in its window: the
+    likelihood does not depend on the covariate. It raised numpy's "need at
+    least one array to concatenate"."""
+    x, tl, c = [3.0, 4.0, 1.0, 2.0, 3.0], [1, 2, 0, 0, 0], [1, 0, 1, 1, 1]
+    with pytest.warns(UserWarning, match="column.* 0 of Z"):
+        model = sp.ProportionalOdds.fit(x, [0, 0, 0, 1, 0], c=c, tl=tl)
+    assert np.isnan(model.beta).all()
+    assert np.isfinite(model.sf([4.0], [0.0])).all()
