@@ -140,4 +140,3 @@ def row(name, a, b, u, v, t):
         - C(name, U[1], V[0], t)
         + C(name, U[0], V[0], t)
     )
-

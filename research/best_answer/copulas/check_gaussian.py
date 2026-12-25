@@ -86,7 +86,7 @@ for i in range(int(sys.argv[2])):
             ) / (2 * mp.mpf(10) ** -8)
             assert abs(num - e1) < 1e-12 * max(1, 1), (num, e1)
         R.append(("C", cv.Curvature(d, dd), (e1, e2)))
-    s = G.bend_of_sums(1.0, a * a + b * b, a * b)
+    s = G.bend_of_sums(1.0, (a - b) ** 2, (a + b) ** 2)
     tot += 1
     if not s.max() >= float(R[0][2][1]) - 1e-9:
         bad += 1

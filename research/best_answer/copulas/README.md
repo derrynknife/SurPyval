@@ -145,13 +145,21 @@ counted and not timed, so that the label does not depend on the machine).
 Then it is given up, and nothing is said. `share.py` measured medians of 0.02
 to 0.54 of the fit's time and at most 0.7.
 
-Rounding: every value of `L` is allowed an error of `1e-13` of one more than
-its size, row by row, and that goes into every top and slope. This is the one
-assumption that is not proven: it is what the package's functions keep to
-where they were compared with 60 digits, not a bound derived for them. The
-numbers `K` come from interval arithmetic, each operation widened by 16 units
-in the last place (which takes for granted that numpy's `exp`, `log` and the
-like are within 7 units).
+Rounding: every value of `L` is allowed an error, row by row, of `1e-13` of one
+more than the row's size, times `1 + 1e-3/d` with `d` the row's distance to the
+nearest side of the square, times `1 + theta/30` (Gaussian: `1/sqrt(1 - rho^2)`).
+It goes into every top and slope. This is the one assumption that is not
+proven: it is what the package's functions keep to where they were compared
+with 60 digits and more (`check_rounding.py`: at most a quarter of it used, by
+10,800 rows as near as 1e-9 to a side), not a bound derived for them. The first
+version had `1e-13` alone, which the reader found too small by up to 24,000
+times next to a corner. The numbers `K` come from interval arithmetic, each
+operation widened by 16 units in the last place (which takes for granted that
+numpy's `exp`, `log` and the like are within 7 units).
+
+For the Gaussian the sums of `(a - b)^2` and `(a + b)^2` are taken as they are;
+from the squares and products they cancel (the reader: pairs 1e-11 apart). And a
+point `z` is moved to the one whose `rho` is a double exactly.
 
 **The floor.** The package keeps every likelihood at 1e-300 or above, so far
 out its log-likelihood is a flat -690.78 a row and not `L`. The first version
@@ -269,13 +277,26 @@ parameters together, from there. What a fit returns is the second. So
 
 ## 7. Student-t
 
-Two numbers. Towards `rho = +-1` its rows have the limits of the table in
-section 1 at every `nu`, so the two kinds of data with no maximum are the same.
+Two numbers. At a fixed `nu`, towards `rho = 1`, with `e = 1 - rho^2`:
+
+- a row off the diagonal, and a chance that tends to 0, falls as `((nu + 1)/2)
+  log e`: with the *log* of `e`, not with `1/e` as for the Gaussian;
+- a `density` row with `u = v` rises as `(1/2) log(1/e)`;
+- the other rows tend to the limits of the table in section 1.
+
+So `L` has no upper limit as soon as the rows with `u = v` outnumber `nu + 1`
+times the falling ones for *some* `nu`, that is, as soon as they outnumber the
+falling ones (`nu` near 0). The first version of these notes said that the kinds
+of data with no maximum are those of the other families; the reader's example
+is 6 rows with `u = v` and 2 without. What the package refuses for the Student-t
+(section 1's two kinds) is right but not all there is: the rest gets the
+warning "no finite maximum" that the search gives.
+
 As `nu` grows, `L` tends to the Gaussian's at every `rho`, evenly away from
-`+-1`, so `B` there is the Gaussian's best. That `L` stays below its best
-as `nu` falls to 0, and a ceiling in `nu`, are open: the scores themselves move
-with `nu`. So "no finite maximum" for a fit that ran off to the Gaussian is
-what the search found, not a proof, and it stays a warning.
+`+-1`, so `B` there is the Gaussian's best. A ceiling in `nu`, and what happens
+as `nu` falls to 0, are open: the scores themselves move with `nu`. So "no
+finite maximum" for a fit that ran off to the Gaussian is what the search
+found, not a proof, and it stays a warning.
 
 ## 8. Margins and copula together
 
@@ -289,6 +310,14 @@ copula follows), and any ceiling. Not looked into.
   (`likelihoods.py`).
 - `share.py`: how many ordinary samples are settled, and the time.
 - The ranges of `_curvature.py` against 400-digit derivatives: `check_curvature.py`.
+
+## The reading
+
+An independent reader derived the argument again and found it right for the six
+families and for section 5. The program was not: the floor (nine false proofs
+in 970), the cancelling sums, the rounding next to a corner, ties made by the
+clip of the probabilities at 1e-10 or by rounding `1 - u`. All are repaired and
+in the tests. Section 7 was wrong and is written anew.
 
 ## Worries for a reader
 
