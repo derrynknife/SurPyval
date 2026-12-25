@@ -2695,6 +2695,15 @@ _cov(
     "wald",
     "test_coverage_growth_answers.py::test_growth_answers_coverage",
 )
+# the time to the next failure, by both of its kinds swept (#1306)
+for _kind in ("wald", "lr"):
+    _cov(
+        "CrowAMSAA",
+        (("next_failure_qf_cb", "*"), ("next_failure_mean_cb", "*")),
+        _kind,
+        "test_coverage_next_failure.py::"
+        "test_next_failure_and_forecast_coverage",
+    )
 _cov(
     "CoxMixedEffects",
     (_PARAM,),
