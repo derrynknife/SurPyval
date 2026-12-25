@@ -10,7 +10,6 @@ are the distributions' own formulas at 60 digits (mpmath) or closed forms.
 import warnings
 
 import autograd.numpy as anp
-import mpmath as mp
 import numpy as np
 import pytest
 from autograd import grad, hessian
@@ -28,6 +27,8 @@ from surpyval.univariate.regression._likelihood import (
 )
 from surpyval.univariate.regression._robust import row_log_likelihood
 from surpyval.utils.no_maximum import PASSED_CHECKS, fit_anyway
+
+mp = pytest.importorskip("mpmath")
 
 DIGITS = 60
 
