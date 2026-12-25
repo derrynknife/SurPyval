@@ -286,9 +286,12 @@ def test_nothing_is_claimed_of_a_likelihood_not_known_to_be_concave():
     weibull = quietly(sp.WeibullAH.fit, x, Z, c=c)
     assert (weibull.maximum, weibull.maximum_gap) == ("not proven", None)
     assert weibull.held_at == 8.7
-    # Units seen only because they failed before a time
-    late = quietly(sp.ExponentialAH.fit, x[:6], Z[:6, :1], tr=20.0)
+    # Units seen only because they failed before a time (with a constant
+    # baseline it is concave: ``concave.rate_coordinates``)
+    late = quietly(sp.AH(sp.Rayleigh).fit, x[:6], Z[:6, :1], tr=20.0)
     assert late.maximum != "verified" and late.maximum_gap is None
+    rate = quietly(sp.ExponentialAH.fit, x[:6], Z[:6, :1], tr=20.0)
+    assert rate.maximum == "verified" and rate.held_at is None
 
 
 @pytest.mark.parametrize("fitter", [sp.WeibullAH, sp.AH(sp.Gompertz)])

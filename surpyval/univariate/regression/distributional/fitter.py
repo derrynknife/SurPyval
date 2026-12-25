@@ -78,6 +78,8 @@ from .._fit_skeleton import (
     LOG_MAX,
     MirroredDistributionAttrs,
     SearchVerdict,
+    at_known_tail,
+    below_floats,
     canonical_order,
     centred_copy,
     check_baseline_support,
@@ -98,6 +100,8 @@ from .._fit_skeleton import (
     verdict_limits,
 )
 from .._likelihood import (
+    OWN_FORMS,
+    has_own,
     log_window,
     log_window_error,
     regression_neg_ll,
@@ -675,6 +679,10 @@ class DistributionalFitter(
         given = at[: len(dist.parameter_names)]
 
         def named(name: str) -> Any:
+            if name in OWN_FORMS:
+                if not has_own(dist, OWN_FORMS[name]):
+                    raise AttributeError(name)
+                name = OWN_FORMS[name]
             fn = getattr(dist, name)
             return lambda x, rows: fn(x, *[p[rows] for p in given])
 
@@ -937,6 +945,7 @@ class DistributionalFitter(
         require_finite_fit(float(res.fun))
         with np.errstate(all="ignore"):
             params_c = np.asarray(space.to_natural(res.x), dtype=float)
+        verdict = at_known_tail(verdict, bound, data_c, params_c)
 
         fit_centring = None
         model_center = np.zeros(p)
@@ -1209,11 +1218,13 @@ class DistributionalFitter(
             None,
         )
         model.penalty = fit.penalty
-        model.maximum = reached(res.verified)
-        if not res.verified:
+        reason = below_floats(bound, data, params)
+        passed = res.verified and reason is None
+        model.maximum = reached(passed)
+        if not passed:
             from surpyval.utils.no_maximum import warn_unverified
 
-            warn_unverified("The penalised fit")
+            warn_unverified("The penalised fit", reason)
         return model
 
     def fit_from_df(
