@@ -757,7 +757,6 @@ _MOVED = {
         (
             "DiscretizedFitter",
             "LikelihoodContourPlot",
-            "PromotionTimeFitter",
             "RoystonParmarModel",
         ),
         "surpyval.univariate.parametric",
