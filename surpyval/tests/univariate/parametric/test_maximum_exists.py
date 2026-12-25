@@ -18,7 +18,11 @@ from surpyval.univariate.parametric._maximum_exists import (
     limit_to_beat,
     read_data,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    BootstrapRefitWarning,
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 
 from ._direct_search import as_fit_data, direct_search, small_cases
 
@@ -355,6 +359,61 @@ def test_beating_a_limit_law_takes_more_than_rounding():
     law = LimitLaw(-3.365, "a law")
     assert law.beaten_by(-3.36499)
     assert not law.beaten_by(-3.365) and not law.beaten_by(-3.365 + 1e-10)
+
+
+# -- fits made on the user's behalf ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dist, data",
+    [
+        (sp.Weibull, dict(x=[10.0, 30, 20], c=[-1, -1, 1])),
+        (sp.Beta, dict(x=[0.07, 0.41], c=[-1, 1], n=[1, 3])),
+        (sp.Normal, dict(xl=[80.0, 100], xr=[100, 120])),
+        (sp.DiscreteWeibull, dict(x=[1, 2], n=[4, 2])),
+    ],
+)
+def test_a_refit_that_runs_to_a_simpler_law_is_made(dist, data):
+    # A caller that reads ``maximum`` gets the fit next to its limit, as
+    # it did; the user's own fit is refused
+    with pytest.raises(NoFiniteMaximumError):
+        dist.fit(**data)
+    with quiet_maximum_warnings():
+        model = dist.fit(**data)
+    assert model.maximum == "no finite maximum"
+    limit = limit_to_beat(dist, sp.SurpyvalData(**data))
+    assert model.log_likelihood == pytest.approx(
+        limit.log_likelihood, abs=1e-2
+    )
+    assert model.log_likelihood <= limit.log_likelihood + 1e-9
+
+
+def test_a_refit_that_one_failure_time_explains_is_not():
+    with quiet_maximum_warnings():
+        with pytest.raises(NoFiniteMaximumError):
+            sp.Weibull.fit([100, 40, 90], c=[0, 1, 1])
+
+
+def test_a_bootstrap_keeps_the_resamples_that_run_to_a_flat_law():
+    # Inspections, 22 of 40 found failed: a few resamples show no rise in
+    # the chance of failure, and reach the lower end of a B10 life. Left
+    # out, they took it from 0.05 to 0.13
+    rng = np.random.default_rng(20261227)
+    for n in (20, 40):
+        t = np.round(rng.uniform(5, 100, n))
+        c = np.where(50 * rng.weibull(1.0, n) <= t, -1, 1)
+    model = sp.Weibull.fit(t, c)
+    with pytest.warns(BootstrapRefitWarning) as caught:
+        low, _ = model.quantile_cb(
+            [0.1], method="bootstrap", n_boot=300, random_state=1, alpha_ci=0.1
+        )[0]
+    warned = [
+        w.message
+        for w in caught
+        if isinstance(w.message, BootstrapRefitWarning)
+    ]
+    assert (warned[0].no_maximum, warned[0].no_estimate) == (4, 0)
+    assert low == pytest.approx(0.054, abs=0.01)
 
 
 # -- what the tests do not cover ---------------------------------------------

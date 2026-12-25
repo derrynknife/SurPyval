@@ -120,7 +120,14 @@ class LimitLaw(NamedTuple):
 class Answer(NamedTuple):
     """What the data say about the maximum: that there is none
     (``refusal``, the reason), that they do not settle it (``limit``, the
-    law that the fit has to beat), or, with neither, that there is one."""
+    law that the fit has to beat), or, with neither, that there is one.
+
+    With both there is none, and ``limit`` is the law that the fit would
+    run to. The user's own fit is refused. One made on their behalf by a
+    caller that reads its ``maximum`` (a bootstrap's refit, ``fit_best``;
+    ``quiet_maximum_warnings``) is made, and ends as "no finite maximum"
+    next to that law: a bootstrap that left such resamples out would lose
+    the end of its bounds that they reach."""
 
     refusal: str | None = None
     limit: LimitLaw | None = None
@@ -255,7 +262,7 @@ def _span(low: float, high: float, one: str) -> str:
     return f"any {one} in ({low:g}, {high:g}]"
 
 
-def _one_time(dist: Any, rows: Ranges, spread: str) -> str | None:
+def _one_time(dist: Any, rows: Ranges, spread: str) -> Answer | None:
     """Why there is no maximum where one time explains every row
     (:func:`meeting_time`), else ``None``."""
     met = meeting_time(rows)
@@ -266,17 +273,28 @@ def _one_time(dist: Any, rows: Ranges, spread: str) -> str | None:
         span = _span(last, first, "value" if dist.discrete else "time")
         if dist.discrete and first == last + 1.0:
             span = f"{first:g}"
-        return one_time_refusal(dist.name, span, spread)
+        return Answer(refusal=one_time_refusal(dist.name, span, spread))
     # The ranges meet at one time only: some end there and some start
     # there (an exact failure does both)
     ends, starts = rows.end <= last, rows.start >= first
     if np.any(ends & starts):
-        return one_time_refusal(dist.name, f"{first:g}", spread)
-    below, above = np.sum(rows.weight[ends]), np.sum(rows.weight[starts])
-    share = float(below / (below + above))
+        why = one_time_refusal(dist.name, f"{first:g}", spread)
+        return Answer(refusal=why)
+    below = float(np.sum(rows.weight[ends]))
+    above = float(np.sum(rows.weight[starts]))
+    share = below / (below + above)
     if rows.one_sided and np.all(ends | starts):
-        return one_age_refusal(dist.name, first, share, spread)
-    return touching_refusal(dist.name, first, share, spread, dist.discrete)
+        return Answer(refusal=one_age_refusal(dist.name, first, share, spread))
+    return Answer(
+        refusal=touching_refusal(
+            dist.name, first, share, spread, dist.discrete
+        ),
+        limit=LimitLaw(
+            below * float(np.log(share)) + above * float(np.log1p(-share)),
+            f"one gathered at {first:g}, with {share:.3g} of its mass just "
+            "below it and the rest just above",
+        ),
+    )
 
 
 def covered(
@@ -318,9 +336,9 @@ def read_data(
     if family is None:
         return None
     rows = failure_ranges(dist, surv_data)
-    refusal = _one_time(dist, rows, family.spread)
-    if refusal is not None:
-        return Answer(refusal=refusal)
+    gathers = _one_time(dist, rows, family.spread)
+    if gathers is not None:
+        return gathers
     if not rows.one_sided:
         return Answer()
     if family.rise_proves and chance_rises(family.scale, rows):
@@ -340,9 +358,8 @@ def read_data(
         )
     else:
         return Answer(limit=limit)
-    return Answer(
-        refusal=flat_law_refusal(dist.name, shown, limit.what, family.spread)
-    )
+    why = flat_law_refusal(dist.name, shown, limit.what, family.spread)
+    return Answer(refusal=why, limit=limit)
 
 
 def limit_to_beat(
@@ -354,9 +371,10 @@ def limit_to_beat(
     fixed: dict[str, float] | None = None,
 ) -> LimitLaw | None:
     """The simpler law that a maximum-likelihood fit has to beat to be a
-    maximum, where the data do not settle whether there is one; ``None``
-    where they do, or where no such law is known. The one comparison to
-    make after a fit::
+    maximum, where the data do not settle whether there is one, or show
+    that there is none and the fit was made all the same
+    (:class:`Answer`); ``None`` where there is one, or where no such law
+    is known. The one comparison to make after a fit::
 
         limit = limit_to_beat(dist, surv_data)
         if limit is not None and not limit.beaten_by(log_likelihood):
