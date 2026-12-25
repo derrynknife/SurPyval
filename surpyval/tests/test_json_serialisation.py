@@ -907,6 +907,7 @@ CASES = [
     "bayesian_zero_inflated",
     "bayesian_royston_parmar",
     "bayesian_frailty",
+    "bayesian_degradation",
     "bayesian_process",
     "bayesian_competing_risks",
     "bayesian_multistate",

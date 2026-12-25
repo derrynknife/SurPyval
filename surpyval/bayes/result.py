@@ -1322,7 +1322,10 @@ class BayesianResult(SerialisableMixin):
                 lines.append(f"  and {j.describe()}")
         for name, v in self.fixed.items():
             lines.append(f"  {name}: fixed at {fmt(float(v))}")
-        width = max(len(s) for s in names)
+        # (a parameter with no number is reported under the name it has one
+        # by: the baseline's at the covariates' means)
+        shown = list(self.posterior.parameter_names)
+        width = max(len(s) for s in shown)
         lines.append(
             f"Posterior{' ' * max(width - 7, 1)}  median   {lvl} credible "
             "interval      max. lik."
@@ -1338,11 +1341,13 @@ class BayesianResult(SerialisableMixin):
             why = self._not_held(name)
             if why is not None:
                 lost.append(why)
-                continue
             i = names.index(name)
-            lo, hi = self.param_cri(name, alpha_ci=alpha_ci)
+            lo, hi = self.param_cri(shown[i], alpha_ci=alpha_ci)
+            middle = (
+                self.params[i] if why is None else self.posterior.median()[i]
+            )
             lines.append(
-                f"  {name:<{width}}  {fmt(float(self.params[i])):>8}   "
+                f"  {shown[i]:<{width}}  {fmt(float(middle)):>8}   "
                 f"{fmt(float(lo))} - {fmt(float(hi))}"
                 + (
                     ""

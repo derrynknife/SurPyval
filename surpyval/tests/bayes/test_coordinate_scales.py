@@ -249,7 +249,14 @@ def test_what_a_baseline_held_at_the_means_reports(far):
         np.testing.assert_allclose(
             model.param_cri(own), post.wquantile(column, [0.025, 0.975]), RULE
         )
-    assert "alpha is the baseline's at covariates of 0" in model.summary()
+    said = model.summary()
+    assert "alpha is the baseline's at covariates of 0" in said
+    (row,) = [s for s in said.splitlines() if s.startswith("  alpha_at_means")]
+    middle = model.posterior.quantile("alpha_at_means", 0.5)
+    assert float(row.split()[1]) == pytest.approx(middle, rel=1e-3)
+    assert float(row.split()[-1]) == pytest.approx(
+        centred.mle.params[0], rel=1e-3
+    )
     assert sorted(model.compare().table) == ["beta", "coef_0", "coef_1"]
     # it compares with another fit of the same rows, and only of them
     other = quietly(sp.LogNormalAFT.fit_bayes, x, Z)

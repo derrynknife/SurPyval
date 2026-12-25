@@ -1898,6 +1898,13 @@ class BayesianRegression(BayesianResult):
         another.
     kind : str
         The family, as the maximum-likelihood model names it.
+    center : numpy.ndarray or None
+        ``None``, except where the covariates are so far from 0 that no
+        number holds the baseline there: then the covariates' means, at
+        which the baseline is held. Every prediction is as it would be; a
+        baseline parameter such as ``alpha`` is nan in ``params`` and its
+        interval refuses, and ``param_cri("alpha_at_means")`` is the
+        baseline's at those means.
 
     Examples
     --------

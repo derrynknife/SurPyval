@@ -500,6 +500,17 @@ posterior spreads their standard errors (within 0.01%). For the exact
 posterior of a small or awkward regression, sample it with PyMC through
 :mod:`surpyval.pymc`.
 
+A covariate may be far from 0, such as a calendar year or a temperature in
+kelvin: the posterior is worked out with the baseline at the covariates'
+means, and reported at covariates of 0 as ever. Where the baseline at 0 is
+past the largest (or the smallest) number a computer holds, which takes a
+covariate near 1000 with a coefficient near 1, a warning says so, and it is
+reported at the means instead: ``param_cri("alpha")`` refuses,
+``param_cri("alpha_at_means")`` answers, and ``model.center`` holds those
+means. Every prediction is unchanged. A prior on ``alpha`` is
+a belief about the baseline at 0, so to state one about lives like those in
+the data, subtract a typical value from the covariate first.
+
 A coefficient of ``exp(beta'Z)`` that is given no prior gets
 ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's standard deviation in the
 data: a change of 2.5 in the log hazard (or the log life) for one

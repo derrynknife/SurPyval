@@ -146,18 +146,13 @@ Degradation paths
 A fleet of units, each on a line of its own; see "Degradation paths: a small
 fleet" in :doc:`Bayesian Fitting with SurPyval`.
 
-.. automethod:: surpyval.degradation.degradation_analysis.DegradationAnalysis_.fit_bayes
-
-.. automethod:: surpyval.degradation.degradation_analysis.DegradationAnalysis_.fit_bayes_from_df
+The fit is
+:meth:`~surpyval.degradation.degradation_analysis.DegradationAnalysis_.fit_bayes`
+or
+:meth:`~surpyval.degradation.degradation_analysis.DegradationAnalysis_.fit_bayes_from_df`.
 
 .. automodule:: surpyval.degradation.path_bayes
-   :no-members:
-
-.. autoclass:: surpyval.degradation.path_bayes.BayesianDegradation
-   :members:
-
-.. autoclass:: surpyval.degradation.path_bayes.DegradationPopulation
-   :members:
+   :members: BayesianDegradation, DegradationPopulation
 
 Degradation processes
 ---------------------
