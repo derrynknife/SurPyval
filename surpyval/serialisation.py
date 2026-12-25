@@ -114,6 +114,7 @@ _TAGGED_MODELS: dict[str, str] = {
     ),
     "JointModel": "surpyval.univariate.joint.joint_model",
     "EquivalenceModel": "surpyval.univariate.equivalence",
+    "ServiceAgeingModel": "surpyval.univariate.service_ageing",
     "RoystonParmarModel": ("surpyval.univariate.parametric.royston_parmar"),
     "FineGrayModel": (
         "surpyval.univariate.competing_risks.regression.fine_gray"

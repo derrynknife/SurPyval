@@ -257,6 +257,18 @@ MISSING: dict[str, dict[str, Entry]] = {
         ),
         "mean_cb": (_PATH, "quantile_cb_at_usage(0.5, rate) for a median"),
     },
+    "ServiceAgeingModel": {
+        "quantile_cb": (
+            "the bound of a quantile is given for an interval between "
+            "services",
+            "quantile_cb_at_interval(p, interval)",
+        ),
+        "mean_cb": (
+            _not_built("the mean life alone"),
+            "interval_effect_cb(interval, than) for the ratio of two mean "
+            "lives, or quantile_cb_at_interval(0.5, interval) for a median",
+        ),
+    },
     "RelativeSurvival": {
         "param_cb": (_NO_PARAMETERS, "cb(x) for the net survival"),
         "quantile_cb": _quantile(),

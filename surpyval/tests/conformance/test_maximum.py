@@ -1672,6 +1672,44 @@ def _search_equivalence(model, data):
     return [Search(fun, u, d.size, held=held)]
 
 
+def _search_service_ageing(model, data):
+    """The likelihood of a life that ages with the time since a service, in
+    the logs of its positive parameters and ``b`` times the typical time
+    since a service; a parameter held in the fit is out of it."""
+    if data is None:
+        return None
+    from surpyval.univariate._service_data import ServiceData, log_lik
+    from surpyval.univariate._service_rate import to_core
+
+    d = ServiceData(
+        data["x"], list(data["services"]), data.get("c"), data.get("n")
+    )
+    params = np.asarray(model.params, dtype=float)
+    positive = [lo == 0 for lo, _ in model._parameter_bounds()]
+    k = len(model.dist.parameter_names)
+    held = [q in model.fixed for q in model.parameter_names]
+    at = np.array(
+        [
+            np.log(v) if pos else v * d.ref if j >= k else v
+            for j, (v, pos) in enumerate(zip(params, positive))
+        ]
+    )[~np.array(held)]
+
+    def fun(u):
+        rest = iter(range(len(u)))
+        natural = []
+        for j, pos in enumerate(positive):
+            if held[j]:
+                natural.append(params[j])
+                continue
+            v = u[next(rest)]
+            natural.append(anp.exp(v) if pos else v / d.ref if j >= k else v)
+        core = to_core(model.rate_shape, natural[k:], d.ref)
+        return -log_lik(model.dist, d, natural[:k], model.rate_shape, core)
+
+    return [Search(fun, at, d.size)]
+
+
 def _search_excess_hazard(model, data):
     """The excess hazard likelihood, rate table and all, in the natural
     log-rates and the coefficients (each in its covariate's units)."""
@@ -1696,6 +1734,7 @@ def _search_gaps(model):
 
 SEARCHES: dict[str, Callable] = {
     "EquivalenceModel": _search_equivalence,
+    "ServiceAgeingModel": _search_service_ageing,
     "ExcessHazard": _search_excess_hazard,
     "JointModel": _search_joint,
     "Parametric": _search_parametric,

@@ -90,6 +90,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("wald", "bca"),
         "quantile_cb_at_usage": ("bca",),
     },
+    "ServiceAgeingModel": {
+        "cb": ("wald", "bca"),
+        "param_cb": ("wald", "bca"),
+        "cb_at_interval": ("wald", "bca"),
+        "quantile_cb_at_interval": ("wald", "bca"),
+        "interval_effect_cb": ("wald", "bca"),
+        "ageing_rate_cb": ("wald", "bca"),
+    },
     "LandmarkCox": {
         "cb": ("bootstrap",),
     },

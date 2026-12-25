@@ -352,6 +352,29 @@ def equivalence_data():
     return {"x": x, "x2": np.round(rate * x, 3), "c": c, "n": n}
 
 
+def service_data():
+    """40 items that age ``exp(0.25 s)`` times as fast a time ``s`` after a
+    service, each serviced at an interval of its own (1, 2, 4 or 7) or, the
+    last of every ten, never; every fifth still running at half its life,
+    and two rows counted twice. ``services`` is an object array of each
+    row's service times."""
+    m = N_EQUIVALENCE
+    gap = np.tile([1.0, 2.0, 4.0, 7.0, 1.0, 2.0, 4.0, 7.0, 2.0, 40.0], 4)
+    aged = quantiles(m, 14.0, 2.5)[scramble(m)]
+    # the age whose effective age that is: whole intervals, and the rest
+    each = np.expm1(0.25 * gap) / 0.25
+    done = np.floor(aged / each)
+    x = done * gap + np.log1p(0.25 * (aged - done * each)) / 0.25
+    c = (np.arange(m) % 5 == 4).astype(int)
+    x = np.round(np.where(c == 1, x / 2.0, x), 3)
+    services = np.empty(m, dtype=object)
+    for j in range(m):
+        services[j] = np.arange(gap[j], x[j], gap[j])
+    n = np.ones(m, int)
+    n[[3, 11]] = 2
+    return {"x": x, "services": services, "c": c, "n": n}
+
+
 def zi_reg_data():
     """60 rows for the zero-inflated regressions: the regression
     fixture's covariates and lives, where 1 unit in 10 with ``z0 = 0``

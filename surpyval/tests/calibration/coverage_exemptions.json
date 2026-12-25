@@ -2065,6 +2065,66 @@
    "cb_at_usage": "wald bca lr bootstrap",
    "quantile_cb_at_usage": "wald bca lr bootstrap"
   },
+  "WeibullServiceAgeing": {
+   "param_cb": "bca bootstrap",
+   "cb:sf": "wald bca lr bootstrap",
+   "cb:ff": "wald bca lr bootstrap",
+   "cb:Hf": "wald bca lr bootstrap",
+   "cb_at_interval": "bca bootstrap",
+   "quantile_cb_at_interval": "bca bootstrap",
+   "interval_effect_cb": "bca bootstrap",
+   "ageing_rate_cb": "bca bootstrap"
+  },
+  "WeibullServiceAgeing[power]": {
+   "param_cb": "wald bca lr bootstrap",
+   "cb:sf": "wald bca lr bootstrap",
+   "cb:ff": "wald bca lr bootstrap",
+   "cb:Hf": "wald bca lr bootstrap",
+   "cb_at_interval": "wald bca lr bootstrap",
+   "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "interval_effect_cb": "wald bca lr bootstrap",
+   "ageing_rate_cb": "wald bca lr bootstrap"
+  },
+  "LogNormalServiceAgeing": {
+   "param_cb": "wald bca lr bootstrap",
+   "cb:sf": "wald bca lr bootstrap",
+   "cb:ff": "wald bca lr bootstrap",
+   "cb:Hf": "wald bca lr bootstrap",
+   "cb_at_interval": "wald bca lr bootstrap",
+   "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "interval_effect_cb": "wald bca lr bootstrap",
+   "ageing_rate_cb": "wald bca lr bootstrap"
+  },
+  "LogLogisticServiceAgeing": {
+   "param_cb": "wald bca lr bootstrap",
+   "cb:sf": "wald bca lr bootstrap",
+   "cb:ff": "wald bca lr bootstrap",
+   "cb:Hf": "wald bca lr bootstrap",
+   "cb_at_interval": "wald bca lr bootstrap",
+   "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "interval_effect_cb": "wald bca lr bootstrap",
+   "ageing_rate_cb": "wald bca lr bootstrap"
+  },
+  "GammaServiceAgeing": {
+   "param_cb": "wald bca lr bootstrap",
+   "cb:sf": "wald bca lr bootstrap",
+   "cb:ff": "wald bca lr bootstrap",
+   "cb:Hf": "wald bca lr bootstrap",
+   "cb_at_interval": "wald bca lr bootstrap",
+   "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "interval_effect_cb": "wald bca lr bootstrap",
+   "ageing_rate_cb": "wald bca lr bootstrap"
+  },
+  "ExponentialServiceAgeing": {
+   "param_cb": "wald bca lr bootstrap",
+   "cb:sf": "wald bca lr bootstrap",
+   "cb:ff": "wald bca lr bootstrap",
+   "cb:Hf": "wald bca lr bootstrap",
+   "cb_at_interval": "wald bca lr bootstrap",
+   "quantile_cb_at_interval": "wald bca lr bootstrap",
+   "interval_effect_cb": "wald bca lr bootstrap",
+   "ageing_rate_cb": "wald bca lr bootstrap"
+  },
   "WeibullZeroInflated": {
    "cb:sf": "lr bootstrap bca",
    "cb:ff": "lr bootstrap bca",

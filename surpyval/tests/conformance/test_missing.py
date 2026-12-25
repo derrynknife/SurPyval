@@ -77,9 +77,9 @@ def _quantile_functions(case, model):
         # ``params`` has a row per component: the mixture's qf alone
         out["qf"] = model.qf
         return out
-    if type(model).__name__ == "EquivalenceModel":
-        # ``params`` ends with k, the clocks' exchange rate: the
-        # distribution's qf is at the others
+    if type(model).__name__ in ("EquivalenceModel", "ServiceAgeingModel"):
+        # ``params`` ends with k, the clocks' exchange rate, or the rate of
+        # ageing's: the distribution's qf is at the others
         out["dist.qf"] = lambda p: model.dist.qf(p, *model.dist_params)
         out["qf"] = model.qf
         return out

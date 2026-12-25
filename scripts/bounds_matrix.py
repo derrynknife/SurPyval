@@ -1284,6 +1284,7 @@ FAMILIES = (
 )
 FAMILY = {
     "EquivalenceModel": "parametric univariate",
+    "ServiceAgeingModel": "parametric univariate",
     "InstantlyOccurs": "parametric univariate",
     "MixtureModel": "parametric univariate",
     "NeverOccurs": "parametric univariate",

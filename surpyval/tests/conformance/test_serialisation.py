@@ -85,6 +85,7 @@ NOT_SAVED = {
         "jac": _SEARCH,
         "res": _SEARCH,
     },
+    "ServiceAgeingModel": {"data": _DATA},
     "SurvivalTree": {"data": _DATA, "Z": _DATA},
     "ZeroInflatedModel": {"data": _DATA, "res": _SEARCH},
 }

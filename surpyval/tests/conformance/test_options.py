@@ -615,6 +615,18 @@ def estimate(case, spec, fname=None, event=None):
         return _estimate(case, spec, fname, event)
 
 
+#: The method whose value a bound method of the same arguments is about,
+#: where its name doesn't say.
+_ESTIMATE_OF = {
+    "cb_at_usage": "sf_at_usage",
+    "quantile_cb_at_usage": "qf_at_usage",
+    "cb_at_interval": "sf_at_interval",
+    "quantile_cb_at_interval": "qf_at_interval",
+    "interval_effect_cb": "interval_effect",
+    "ageing_rate_cb": "ageing_rate",
+}
+
+
 def _estimate(case, spec, fname, event):
     model = shared_fit(case)
     if spec.kind == "function":
@@ -656,10 +668,8 @@ def _estimate(case, spec, fname, event):
                 out.append(model.rmst(*args)["rmst"])
         elif spec.method == "cs_cb":
             out.append(model.cs(*args))
-        elif spec.method == "cb_at_usage":
-            out.append(model.sf_at_usage(*args))
-        elif spec.method == "quantile_cb_at_usage":
-            out.append(model.qf_at_usage(*args))
+        elif spec.method in _ESTIMATE_OF:
+            out.append(getattr(model, _ESTIMATE_OF[spec.method])(*args))
         elif spec.method == "param_cb" and "Z" in spec.kwargs:
             # (the distribution's parameter at a covariate row)
             (name,) = args

@@ -163,3 +163,16 @@ clock (starts) read at the same moments, combined into one age
    :maxdepth: 1
 
    univariate/equivalence
+
+Service Intervals
+-----------------
+
+A life that ages faster the longer since its last service, where a service
+resets the rate of ageing and not the age. The data are univariate (``x``,
+``c``, ``n``, ``tl``), plus each item's service times. See
+:doc:`Service Intervals` for the guide.
+
+.. toctree::
+   :maxdepth: 1
+
+   univariate/service_ageing

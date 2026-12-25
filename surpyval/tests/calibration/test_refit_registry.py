@@ -1453,6 +1453,36 @@ for _base in reg.CURE_LATENCIES:
         _REG_REPS,
         params=lambda m: np.asarray(m.params, dtype=float),
     )
+
+
+def _service_draw(case, truth, n):
+    # The model's own random, at intervals between services drawn from
+    # 1, 2, 4 and 7, as the fixture's; censored by two further lives at the
+    # same interval, and serviced up to then.
+    def draw(rng):
+        gap = rng.choice([1.0, 2.0, 4.0, 7.0], n)
+        t = np.vstack([truth.random(n, gap, random_state=rng) for _ in "abc"])
+        out = _censor(*t)
+        out["services"] = [np.arange(g, x, g) for g, x in zip(gap, out["x"])]
+        return out
+
+    return draw
+
+
+for _base in reg.CURE_LATENCIES:
+    PLANS[_base + "ServiceAgeing"] = Plan(
+        _service_draw,
+        _REG_N,
+        _REG_REPS,
+        params=lambda m: np.asarray(m.params, dtype=float),
+    )
+PLANS["WeibullServiceAgeing[power]"] = Plan(
+    _service_draw,
+    _REG_N,
+    _REG_REPS,
+    # (p is held)
+    params=lambda m: np.asarray(m.params[:-1], dtype=float),
+)
 for _lm in reg.LIFE_MODELS + reg.DUAL_LIFE_MODELS + ("GeneralLogLinear",):
     PLANS[f"WeibullAL[{_lm}]"] = Plan(
         _regression(own_random=True),
