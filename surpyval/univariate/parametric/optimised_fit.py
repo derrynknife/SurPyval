@@ -36,7 +36,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from ._fit_inputs import FitInputsMixin, normalise_how
 from .fitters import bounds_convert
 from .fitters.closed_form import closed_form_results
-from .fitters.mle import better_offset_limit, mle, offset_limit_fits
+from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
@@ -871,70 +871,13 @@ turnbull_estimator, hr
             )
         )
 
-        if results is None:
-            results = self._fit_numerically(
-                model,
-                fitting_info,
-                surv_data,
-                tl,
-                tr,
-                how,
-                offset,
-                zi,
-                lfp,
-                fixed,
-                heuristic,
-                init,
-                rr,
-                on_d_is_0,
-                turnbull_estimator,
-            )
-            # Some likelihoods have more than one optimum, and the default
-            # start can lead to the worse one: a limited failure population
-            # (p and the failure distribution trade off), or a custom
-            # distribution whose default start is a grid choice. With a
-            # default start, the optimiser is also run from the
-            # alternatives each offers, and the best likelihood is kept.
-            #
-            # A start the user gave is followed by the default start
-            # (``[]``), so a poor ``init`` cannot hand back a worse model
-            # than no ``init`` would have: from a start far from the
-            # maximum the search can stall on a plateau where the
-            # likelihood only looks level (#427) -- a NegativeBinomial
-            # started at r = 4e6 stops in the Poisson limit, 1.2 below the
-            # maximum, at a point with a zero gradient. Where that is
-            # still not a verified maximum (see ``mle``), the default's
-            # alternatives are tried too.
-            user_init = init is not None and len(np.atleast_1d(init)) > 0
-            starts: list = []
-            from surpyval.utils.refits import warm_starts_on
-
-            # A warm start (``utils.refits.warm_starts``) that reached a
-            # verified maximum is not searched from the default too.
-            warm = warm_starts_on() and results.get("_verified", False)
-            # Nor is there anything to look for once an answer is proven
-            # to be the maximum (``fitters.concave``).
-            proven = results.get("_proven", False)
-            if how == "MLE" and user_init and not warm and not proven:
-                starts = [[]]
-            if how == "MLE" and not proven:
-                if not user_init or not results["_verified"]:
-                    starts += self._with_fixed(
-                        self._alternative_starts(
-                            surv_data, offset, zi, lfp, heuristic
-                        ),
-                        model,
-                        fixed,
-                    )
-
-            def from_start(start: Any) -> tuple[dict, dict]:
-                alt_model = Parametric(self, how, data, offset, lfp, zi)
-                alt_model.hr = hr
-                alt_model.surv_data = surv_data
-                alt_info: dict = {}
-                alt = self._fit_numerically(
-                    alt_model,
-                    alt_info,
+        # (what a family's proof keeps across the starts of this fit, and
+        # no longer: ``fitters.mle.one_fit``)
+        with one_fit():
+            if results is None:
+                results = self._fit_numerically(
+                    model,
+                    fitting_info,
                     surv_data,
                     tl,
                     tr,
@@ -944,30 +887,88 @@ turnbull_estimator, hr
                     lfp,
                     fixed,
                     heuristic,
-                    start,
+                    init,
                     rr,
                     on_d_is_0,
                     turnbull_estimator,
                 )
-                return alt, alt_info
+                # Some likelihoods have more than one optimum, and the default
+                # start can lead to the worse one: a limited failure population
+                # (p and the failure distribution trade off), or a custom
+                # distribution whose default start is a grid choice. With a
+                # default start, the optimiser is also run from the
+                # alternatives each offers, and the best likelihood is kept.
+                #
+                # A start the user gave is followed by the default start
+                # (``[]``), so a poor ``init`` cannot hand back a worse model
+                # than no ``init`` would have: from a start far from the
+                # maximum the search can stall on a plateau where the
+                # likelihood only looks level (#427) -- a NegativeBinomial
+                # started at r = 4e6 stops in the Poisson limit, 1.2 below the
+                # maximum, at a point with a zero gradient. Where that is
+                # still not a verified maximum (see ``mle``), the default's
+                # alternatives are tried too.
+                user_init = init is not None and len(np.atleast_1d(init)) > 0
+                starts: list = []
+                from surpyval.utils.refits import warm_starts_on
 
-            for start in starts:
-                results = self._better_fit(model, results, *from_start(start))
-            # (a member the family knows to be above the fit)
-            above = (
-                None
-                if how != "MLE" or proven
-                else self._start_above_fit(
-                    surv_data, results, (offset, zi, lfp, fixed)
+                # A warm start (``utils.refits.warm_starts``) that reached a
+                # verified maximum is not searched from the default too.
+                warm = warm_starts_on() and results.get("_verified", False)
+                # Nor is there anything to look for once an answer is proven
+                # to be the maximum (``fitters.concave``).
+                proven = results.get("_proven", False)
+                if how == "MLE" and user_init and not warm and not proven:
+                    starts = [[]]
+                if how == "MLE" and not proven:
+                    if not user_init or not results["_verified"]:
+                        starts += self._with_fixed(
+                            self._alternative_starts(
+                                surv_data, offset, zi, lfp, heuristic
+                            ),
+                            model,
+                            fixed,
+                        )
+
+                def from_start(start: Any) -> tuple[dict, dict]:
+                    alt_model = Parametric(self, how, data, offset, lfp, zi)
+                    alt_model.hr = hr
+                    alt_model.surv_data = surv_data
+                    alt_info: dict = {}
+                    alt = self._fit_numerically(
+                        alt_model,
+                        alt_info,
+                        surv_data,
+                        tl,
+                        tr,
+                        how,
+                        offset,
+                        zi,
+                        lfp,
+                        fixed,
+                        heuristic,
+                        start,
+                        rr,
+                        on_d_is_0,
+                        turnbull_estimator,
+                    )
+                    return alt, alt_info
+
+                for start in starts:
+                    results = self._better_fit(
+                        model, results, *from_start(start)
+                    )
+                results = self._from_above(
+                    model,
+                    results,
+                    (offset, zi, lfp, fixed),
+                    from_start if how == "MLE" and not proven else None,
                 )
-            )
-            if above is not None:
-                with ignoring_warnings():
-                    found = from_start(above)
-                results = self._better_fit(model, results, *found)
-            results = self._searched_again(model, results, fixed, from_start)
-        else:
-            model.fitting_info = fitting_info
+                results = self._searched_again(
+                    model, results, fixed, from_start
+                )
+            else:
+                model.fitting_info = fitting_info
 
         # Only the answer kept speaks: a start that failed and was beaten
         # by another says nothing. A maximum-likelihood answer that is not
@@ -1005,6 +1006,9 @@ turnbull_estimator, hr
         # None of what follows is asked of an answer proven to be the
         # maximum (``fitters.concave``): the likelihood has one, there.
         seeks = how == "MLE" and not results.pop("_proven", False)
+        if how == "MLE" and not seeks and maximum == "verified":
+            # (a proven maximum can still be all but level along a line)
+            self._warn_if_nearly_level(results)
         unproven = results.pop("_unproven", False)
         # A family whose likelihood can be highest in a limit of its
         # parameters says so instead (one warning per fit).
@@ -1196,6 +1200,26 @@ turnbull_estimator, hr
             make_robust(model)
 
         return model
+
+    def _from_above(
+        self,
+        model: Parametric,
+        results: dict,
+        options: tuple,
+        from_start: Callable[[Any], tuple[dict, dict]] | None,
+    ) -> dict:
+        """``results``, or those of a search from a member the family knows
+        to be more likely (``_start_above_fit``), where that ends higher;
+        none without ``from_start`` (not maximum likelihood, or an answer
+        proven to be the maximum)."""
+        if from_start is None:
+            return results
+        above = self._start_above_fit(model.surv_data, results, options)
+        if above is None:
+            return results
+        with ignoring_warnings():
+            found = from_start(above)
+        return self._better_fit(model, results, *found)
 
     def _searched_again(
         self,

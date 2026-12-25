@@ -283,3 +283,267 @@ def _as_params(
     #   = sign beta (log x - centre) / spread - c
     mu = np.log(least) + centre + sign * (np.log(k) + c) * spread / beta
     return float(mu), float(sigma), float(Q)
+
+
+def _d2h(k: npt.NDArray) -> npt.NDArray:
+    """h''(k) = 1/k - polygamma(1, k), below 0, with its digits for large k."""
+    from scipy.special import polygamma
+
+    big = k >= 20
+    kb = np.where(big, k, 20.0)
+    series = -(
+        1 / (2 * kb**2) + 1 / (6 * kb**3) - 1 / (30 * kb**5) + 1 / (42 * kb**7)
+    )
+    ks = np.where(big, 1.0, k)
+    return np.where(big, series, 1 / ks - polygamma(1, ks))
+
+
+def _tilted(y: npt.NDArray, w: npt.NDArray, beta: npt.NDArray) -> tuple:
+    """The mean and the variance of y under w e^{beta y}, for each beta:
+    D'(beta) and D''(beta)."""
+    t = np.multiply.outer(beta, y)
+    q = w * np.exp(t - t.max(1)[:, None])
+    q = q / q.sum(1)[:, None]
+    mean = (q * y).sum(1)
+    return mean, (q * (y - mean[:, None]) ** 2).sum(1)
+
+
+def _moments(y: npt.NDArray, w: npt.NDArray, beta: npt.NDArray) -> tuple:
+    """``D``, ``D'`` and ``D''`` at each beta, from one pass over the ages
+    where ``beta y`` stays below 1 (then ``D`` keeps its digits by the
+    series of :func:`_phi`), else as :func:`_D` and :func:`_tilted` do."""
+    t = np.multiply.outer(beta, y)
+    top = t.max(1)
+    small = top < 1
+    D = np.empty(len(beta))
+    mean = np.empty(len(beta))
+    var = np.empty(len(beta))
+    if small.any():
+        ts = t[small]
+        e = np.exp(ts)
+        D[small] = np.log1p((_phi(ts) * w).sum(1))
+        q = w * e
+        q = q / q.sum(1)[:, None]
+        mean[small] = (q * y).sum(1)
+        var[small] = (q * (y - mean[small][:, None]) ** 2).sum(1)
+    big = ~small
+    if big.any():
+        tb = t[big]
+        e = w * np.exp(tb - top[big][:, None])
+        total = e.sum(1)
+        D[big] = top[big] + np.log(total)
+        q = e / total[:, None]
+        mean[big] = (q * y).sum(1)
+        var[big] = (q * (y - mean[big][:, None]) ** 2).sum(1)
+    return D, mean, var
+
+
+class _Edges:
+    """What a cell needs of each of its ends (and of its middle, which
+    becomes an end when it is split), worked out once."""
+
+    def __init__(self, y: npt.NDArray, w: npt.NDArray, beta: npt.NDArray):
+        self.beta = beta
+        D, self.slope, self.var = _moments(y, w, beta)
+        self.D_low = D * (1 - _D_ROUND)
+        # H above, as _H_above, and its bracket's lower end, from one search
+        k1, k2 = _bracket(self.D_low)
+        self.k_low = k1
+        self.H_up = (
+            _h(k1)
+            - k1 * self.D_low
+            + np.maximum(_dh(k1) - self.D_low, 0) * (k2 - k1)
+        )
+        # A member at the same shape (any shape is one), all but the best
+        self.k = k1
+        self.member = np.log(beta) + _h(k1) - k1 * D
+
+    def take(self, i: npt.NDArray) -> dict:
+        return {name: getattr(self, name)[i] for name in vars(self)}
+
+
+def _fit_value(
+    logs: npt.NDArray,
+    w: npt.NDArray,
+    least: float,
+    spread: float,
+    params: tuple[float, float, float],
+) -> tuple[float, float]:
+    """The log-likelihood a unit of the member ``params`` = ``(mu, sigma,
+    Q)`` on the standardised log ages (whose spread is ``spread``; ``logs``
+    are ``log1p((x - least) / least)``, ``w`` the shares), and a bound on its
+    rounding.
+
+    Its standardised log ages ``(log x - mu) / sigma`` are ``(log(least) -
+    mu + logs) / sigma``. For ages close together for their size ``sigma``
+    is small (1e-9 at Unix times), and the rounding of ``log(least)``, 2 ulp,
+    is divided by it: 7e-6 there. It is the same in every row, a shift of
+    the fit along ``mu``, so it enters through the fit's slope in that
+    direction, which is about 0 at a fit, and through the curvature: the
+    bound is ``|slope| E + curvature E^2 / 2``, with each row's own
+    rounding beside it."""
+    mu, sigma, Q = (float(v) for v in params)
+    if not (np.isfinite(mu) and np.isfinite(Q) and 0 < sigma < np.inf):
+        return -np.inf, np.inf
+    eps = float(np.finfo(float).eps)
+    log_least = float(np.log(least))
+    a = log_least - mu
+    d = a + logs
+    u = d / sigma
+    common = (2 * eps * abs(log_least) + eps * abs(a)) / sigma
+    own = (2 * eps * np.abs(logs) + eps * np.abs(d)) / sigma + eps * np.abs(u)
+    shift = common + float(own.max())
+    with np.errstate(over="ignore", invalid="ignore"):
+        if Q == 0:
+            terms = 0.5 * u * u
+            slope = u
+            head = -0.5 * float(np.log(2 * np.pi))
+            curve = 1.0
+        else:
+            k = 1 / Q**2
+            t = Q * u
+            terms = k * _phi(t)
+            slope = np.expm1(t) / Q
+            head = float(np.log(abs(Q)) + _h(np.array([k]))[0])
+            curve = float(np.sum(w * np.exp(t))) * np.exp(abs(Q) * shift)
+        scale = float(np.log(spread / sigma))
+        value = scale + head - float(np.sum(w * terms))
+        error = (
+            abs(float(np.sum(w * slope))) * common
+            + float(np.sum(w * np.abs(slope) * own))
+            + 0.5 * curve * shift**2
+            # (the sums and the logs: a few eps of the sizes, per halving)
+            + 4
+            * eps
+            * (abs(scale) + abs(head) + float(np.sum(w * np.abs(terms))))
+            * np.log2(len(u) + 2)
+        )
+    if not (np.isfinite(value) and np.isfinite(error)):
+        return -np.inf, np.inf
+    return value, float(error)
+
+
+#: The most profile points times rows that :func:`gap` works through, a
+#: count and not seconds, so that the same data get the same label on every
+#: machine: under a second (about 4e-8 s a row and point). Next to the
+#: Normal the cells are of the first order (the README, section 2b, open
+#: point 1): on LogNormal ages a ceiling took 30 s at 100,000 rows and did
+#: not close. There, and with many rows, the proof stops early and the fit
+#: is "not proven", as without it.
+_WORK = 2e7
+
+
+def gap(
+    x: npt.ArrayLike,
+    n: npt.ArrayLike | None,
+    params: tuple[float, float, float],
+    within: float,
+    cells: int = 4096,
+    memo: dict | None = None,
+) -> float | None:
+    """How far below the highest likelihood over every parameter value the
+    GeneralizedGamma ``params`` = ``(mu, sigma, Q)`` is at most, on failures
+    at the ages ``x`` (``n`` of each): a number no more than ``within``, with
+    the fit above the limit ``B`` and so a maximum (the README, section 1);
+    or ``None`` where that isn't shown within ``cells`` profile points, and
+    ``_WORK`` points times rows. In ``memo`` (one fit's, ``fitters.mle``) it
+    keeps the highest target for these ages on which it ran out of work, and
+    does not try again for a fit no higher: with a lower target every cell
+    is harder to drop, so it would run out again. A higher fit, from another
+    start, is tried: the label does not depend on the order of the starts.
+
+    The ceiling of :func:`decide`, aimed at the fit plus ``within``, with a
+    second-order bound on each cell as well: on ``[b1, b2]``, the profile's
+    ``p'' = -1/beta^2 + D'^2 / |h''(k)| - k D''`` is at most
+    ``-1/b2^2 + max D'^2 / |h''(k1)| - k2 D''(b1) e^{-(b2 - b1) R}``. ``D'``
+    rises with beta, the best shape ``k`` falls, ``|h''|`` falls with ``k``,
+    and a tilt changes the variance by at most that factor. So the cells
+    next to the peak can be wide. Next to the Normal (beta near 0) the bound
+    of :func:`decide` is used, which is of the first order only.
+    """
+    x = np.asarray(x, dtype=float)
+    w = np.ones(len(x)) if n is None else np.asarray(n, dtype=float)
+    keep = w > 0
+    x, w = x[keep], w[keep]
+    # (by the ages and counts: the ceiling is of a fit with nothing held)
+    key = ("gap", x.tobytes(), w.tobytes())
+    cells = min(cells, int(_WORK / len(x)))
+    units = float(w.sum())
+    # Rounding a unit is about 1e-14 (the second reading): a tenth of the
+    # tolerance a unit has to stay well above it
+    margin = min(MARGIN, 0.1 * within / units)
+    if margin < 1e-13:
+        return None
+    least = float(x.min())
+    logs = np.log1p((x - least) / least)
+    w = w / units
+    y = logs - float(np.sum(w * logs))
+    spread = float(np.sqrt(np.sum(w * y * y)))
+    y = y / spread
+    # The fit a unit on the standardised log ages, at most its rounding high
+    fit, error = _fit_value(logs, w, least, spread, params)
+    fit -= error
+    target = fit + within / units
+    reach = float(np.ptp(y))
+    limit = float(-np.log(min(y.max(), -y.min())) - 1)
+    normal = float(-0.5 * np.log(2 * np.pi) - 0.5)
+    # (above the limit, the fit shows that there is a maximum)
+    if not (limit < fit - margin and normal < target - margin):
+        return None
+    if memo is not None and memo.get(key, -np.inf) >= target:
+        return None  # (it ran out of work on a fit as high)
+    # Next to beta = 0: the Normal's value plus beta R / 2
+    start = 2 * (target - margin - normal) / max(reach, 1e-300)
+    highest = max(limit, normal + start * reach / 2)
+    used = 0
+    for v in (y, -y):
+        up = float(v.max())
+        share = float(w[v == up].sum())
+        last = (np.log(1 / share) + _EULER + 1.7811 / share) / up
+        last = last * (1 + 1e-12) + 1e-9
+        if not start < last:
+            continue
+        ends = _Edges(v, w, np.geomspace(start, last, 17))
+        lo, hi = ends.take(np.arange(16)), ends.take(np.arange(1, 17))
+        while len(lo["beta"]):
+            used += len(lo["beta"])
+            if used > cells:
+                if memo is not None:
+                    memo[key] = max(memo.get(key, -np.inf), target)
+                return None
+            mid = _Edges(v, w, np.sqrt(lo["beta"] * hi["beta"]))
+            if np.any(mid.member > target + margin):
+                return None  # (a member above the fit: not the maximum)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                first = np.log(hi["beta"]) + lo["H_up"]
+                curve = (
+                    -1 / hi["beta"] ** 2
+                    + np.maximum(lo["slope"] ** 2, hi["slope"] ** 2)
+                    / -_d2h(lo["k_low"])
+                    - hi["k"]
+                    * lo["var"]
+                    * np.exp(-(hi["beta"] - lo["beta"]) * reach)
+                )
+                # p'(mid) = 1/mid - k D'(mid), to its rounding
+                p1 = 1 / mid.beta - mid.k * mid.slope
+                half = np.maximum(hi["beta"] - mid.beta, mid.beta - lo["beta"])
+                rise = (np.abs(p1) + 1e-12) * half
+                # the highest a parabola with that curvature can be
+                inside = np.where(
+                    curve < 0,
+                    np.minimum(p1**2 / (2 * -curve), rise),
+                    rise + 0.5 * curve * half**2,
+                )
+                second = np.log(mid.beta) + mid.H_up + inside
+            ceiling = np.minimum(first, second)
+            # (a cell whose ceiling is nan is kept: it proves nothing)
+            keep = ~(ceiling < target - margin)
+            highest = max(
+                highest, float(np.max(ceiling[~keep], initial=-np.inf))
+            )
+            middle = mid.take(np.flatnonzero(keep))
+            lo, hi = (
+                {key: np.r_[lo[key][keep], middle[key]] for key in lo},
+                {key: np.r_[middle[key], hi[key][keep]] for key in hi},
+            )
+    return max(0.0, (highest - fit) * units)

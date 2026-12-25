@@ -1,4 +1,6 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
@@ -45,6 +47,7 @@ from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
 )
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -1870,6 +1873,54 @@ def _prove(
 _PLAIN = (False, False, False, True)
 
 
+#: What a family's proof (``_ceiling_above_fit``) keeps across the starts of
+#: one fit, and no longer: a dict for the fit's duration (:func:`one_fit`),
+#: in its own thread and context, on no object (so never pickled).
+_ONE_FIT: ContextVar[dict | None] = ContextVar(
+    "surpyval_one_fit", default=None
+)
+
+
+@contextmanager
+def one_fit() -> Iterator[None]:
+    """The span of one fit, across its starts (``optimised_fit``): a family's
+    proof keeps there what it learnt of the data (where its ceiling ran out
+    of work), for the fit's other starts."""
+    token = _ONE_FIT.set({})
+    try:
+        yield
+    finally:
+        _ONE_FIT.reset(token)
+
+
+def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
+    """How far below the maximum the answer of ``search`` is at most, by
+    the family's own proof (``dist._ceiling_above_fit``: the
+    GeneralizedGamma's on failures at known ages), where it is no more than
+    ``PROVEN_WITHIN``; else ``None``. Only for a plain fit, with every
+    parameter free and the hazard ratio 1, and not in a bootstrap's or a
+    jackknife's refits (``estimates_only``), whose label nobody reads."""
+    info = model.fitting_info
+    x = np.asarray(search.res.x, dtype=float)
+    if (
+        estimates_only_active()
+        or model.offset
+        or model.lfp
+        or model.zi
+        or len(info["fixed_idx"])
+        or search.runaway
+        or getattr(model, "hr", 1.0) != 1.0
+        or not len(x)
+        or not np.all(np.isfinite(x))
+    ):
+        return None
+    params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
+    gap = model.dist._ceiling_above_fit(
+        model.surv_data, params, _ONE_FIT.get()
+    )
+    return gap if gap is not None and gap <= PROVEN_WITHIN else None
+
+
 def _over_an_entry(
     model: "Parametric",
     search: _Search,
@@ -1951,6 +2002,13 @@ def mle(model: "Parametric") -> Any:
             search, gap = _prove(model, fun, hess_at, known, search)
         proven = gap is not None
         search, on_an_end = _at_the_ends(model, fun, search)
+        if not proven and not on_an_end:
+            ceiling = _family_ceiling(model, search)
+            if ceiling is not None:
+                res = OptimizeResult(search.res)
+                res.success = True
+                search = search._replace(res=res, verified=True)
+                gap, proven = ceiling, True
         res = search.res
         warning, unverified_reason, use_initial = _unverified_outcome(search)
 

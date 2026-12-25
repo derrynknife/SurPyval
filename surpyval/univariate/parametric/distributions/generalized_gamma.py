@@ -442,6 +442,13 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         off. More digits would not help: there is no scale to give."""
         if warn_if_below_a_limit(self, surv_data, results):
             return True
+        self._warn_if_nearly_level(results)
+        return False
+
+    def _warn_if_nearly_level(self, results: dict) -> None:
+        """Warn where the standard error of Q is more than ``_MOST_OF_Q``
+        times Q (``_warn_if_below_a_limit``): of any maximum, a proven one
+        too."""
         cov = results.get("_covariance")
         if (
             estimates_only_active()
@@ -449,12 +456,12 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             or cov is None
             or not onp.all(onp.isfinite(results["params"]))
         ):
-            return False
+            return
         Q = float(results["params"][2])
         variance = float(onp.asarray(cov, dtype=float)[2, 2])
         most = self._MOST_OF_Q * max(1.0, abs(Q))
         if 0 < variance <= most * most:
-            return False
+            return
         size = (
             f"has a standard error of {onp.sqrt(variance):.2g}"
             if variance > 0
@@ -472,7 +479,6 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
-        return False
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
@@ -483,7 +489,7 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         # its maximum is closed form or a fast search.
         from surpyval.univariate.parametric import LogNormal
 
-        with onp.errstate(all="ignore"):
+        with onp.errstate(all="ignore"), ignoring_warnings():
             ln = LogNormal._fit_from_surpyval_data(data, how="MLE")
         mu, sigma = (float(v) for v in ln.params)
         if not (onp.isfinite(mu) and onp.isfinite(sigma) and sigma > 0):
@@ -506,7 +512,8 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import Weibull
 
         try:
-            with onp.errstate(all="ignore"):
+            # (its own warnings say nothing of the GeneralizedGamma's answer)
+            with onp.errstate(all="ignore"), ignoring_warnings():
                 wb = Weibull._fit_from_surpyval_data(data, how="MLE")
             alpha, beta = (float(v) for v in wb.params)
         except Exception:
@@ -528,24 +535,13 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         seven failures near 1.7e9 ended at -13.1236, against -12.9015 at
         the member (the second reading)."""
         offset, zi, lfp, fixed = options
-        if offset or zi or lfp or fixed or surv_data.weighted:
+        rows = None if offset or zi or lfp or fixed else self._ages(surv_data)
+        if rows is None:
             return None
         from surpyval.univariate.parametric._generalized_gamma_maximum import (
             decide,
         )
-        from surpyval.univariate.parametric._maximum_exists import (
-            failure_ranges,
-        )
 
-        rows = failure_ranges(self, surv_data)
-        if (
-            onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any()
-            or not len(rows.start)
-            or not onp.all(rows.start == rows.end)
-            or len(rows.start) != len(surv_data.x)
-            or onp.ptp(rows.start) == 0
-        ):
-            return None
         found = decide(rows.start, rows.weight)
         if found.exists is False or found.member is None:
             return None
@@ -558,6 +554,49 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         if not (value > fit + 1e-9 * max(1.0, abs(value))):
             return None
         return member
+
+    def _ages(self, surv_data: SurpyvalData) -> Any:
+        """The rows as ``Ranges`` where they are failures at known ages (at
+        two ages or more), unweighted and without windows; else ``None``:
+        what ``_generalized_gamma_maximum`` reads."""
+        from surpyval.univariate.parametric._maximum_exists import (
+            failure_ranges,
+        )
+
+        if (
+            surv_data.weighted
+            or onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any()
+        ):
+            return None
+        rows = failure_ranges(self, surv_data)
+        if (
+            not len(rows.start)
+            or not onp.all(rows.start == rows.end)
+            or len(rows.start) != len(surv_data.x)
+            or onp.ptp(rows.start) == 0
+        ):
+            return None
+        return rows
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """On failures at known ages, how far below the maximum the fit
+        ``params`` is at most, where it is shown to be within
+        ``PROVEN_WITHIN`` of it: the ceiling of the proof of whether there
+        is one (``_generalized_gamma_maximum.gap``)."""
+        rows = self._ages(surv_data)
+        if rows is None:
+            return None
+        from surpyval.univariate.parametric._generalized_gamma_maximum import (
+            gap,
+        )
+        from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
+        mu, sigma, Q = (float(v) for v in params)
+        return gap(
+            rows.start, rows.weight, (mu, sigma, Q), PROVEN_WITHIN, memo=memo
+        )
 
     @staticmethod
     def _w(x: Numeric, mu: Boxable, sigma: Boxable) -> tuple:
@@ -1037,6 +1076,11 @@ class _LogGamma_(GeneralizedGamma_):
         results: dict,
         options: tuple,
     ) -> npt.NDArray | None:
+        return None
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
         return None
 
     def _warn_if_below_a_limit(
