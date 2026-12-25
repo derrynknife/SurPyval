@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``0771f69c80c0``, ``16f3af39fff9``, ``bce1560e9c8e``, ``c05c5db4751d``.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``0771f69c80c0``, ``16f3af39fff9``, ``373a6f73ab75``, ``bce1560e9c8e``, ``c05c5db4751d``.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -103,10 +103,10 @@ Cells, one per case, bound function and target, and kind:
      - 18
      - 1729
      - 1506
-     - 145
+     - 165
      - 16
      - 118
-     - 5921
+     - 5941
    * - offered (reference recorded)
      - 23
      - 20
@@ -125,8 +125,8 @@ Cells, one per case, bound function and target, and kind:
      - 56
      - 0
      - 0
-     - 70
-     - 646
+     - 74
+     - 650
    * - refused (not built)
      - 3
      - 60
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 37
 
-Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 437 distinct alternatives checked); offered with no reference recorded: 777 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 265; not called: 1458 (case and method); for the maintainer's ruling: 6.
+Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 437 distinct alternatives checked); offered with no reference recorded: 796 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 273; not called: 1470 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -4111,6 +4111,81 @@ Bayesian
      - ●
      - ·
      - WeibullFrailty[bayes]
+   * - BayesianJelinskiMoranda
+     - cri
+     - ●
+     - ·
+     - JelinskiMoranda[bayes]
+   * - BayesianJelinskiMoranda
+     - current_rate_cb (undeclared)
+     - ·
+     - ○
+     - JelinskiMoranda[bayes]
+   * - BayesianJelinskiMoranda
+     - current_rate_cri
+     - ●
+     - ·
+     - JelinskiMoranda[bayes]
+   * - BayesianJelinskiMoranda
+     - function_cri (undeclared)
+     - ●
+     - ·
+     - JelinskiMoranda[bayes]
+   * - BayesianJelinskiMoranda
+     - param_cb (undeclared)
+     - ·
+     - ○
+     - JelinskiMoranda[bayes]
+   * - BayesianJelinskiMoranda
+     - param_cri
+     - ●
+     - ·
+     - JelinskiMoranda[bayes]
+   * - BayesianJelinskiMoranda
+     - quantile_cri
+     - ●
+     - ·
+     - JelinskiMoranda[bayes]
+   * - BayesianJelinskiMoranda
+     - remaining_faults_cri
+     - ●
+     - ·
+     - JelinskiMoranda[bayes]
+   * - BayesianLittlewoodVerrall
+     - cri
+     - ●
+     - ·
+     - LittlewoodVerrall[bayes]
+   * - BayesianLittlewoodVerrall
+     - current_rate_cb (undeclared)
+     - ·
+     - ○
+     - LittlewoodVerrall[bayes]
+   * - BayesianLittlewoodVerrall
+     - current_rate_cri
+     - ●
+     - ·
+     - LittlewoodVerrall[bayes]
+   * - BayesianLittlewoodVerrall
+     - function_cri (undeclared)
+     - ●
+     - ·
+     - LittlewoodVerrall[bayes]
+   * - BayesianLittlewoodVerrall
+     - param_cb (undeclared)
+     - ·
+     - ○
+     - LittlewoodVerrall[bayes]
+   * - BayesianLittlewoodVerrall
+     - param_cri
+     - ●
+     - ·
+     - LittlewoodVerrall[bayes]
+   * - BayesianLittlewoodVerrall
+     - quantile_cri
+     - ●
+     - ·
+     - LittlewoodVerrall[bayes]
    * - BayesianMixtureCure
      - cb (undeclared)
      - ·
@@ -4181,6 +4256,46 @@ Bayesian
      - ●
      - ·
      - ParametricMultiStateRegression[bayes]
+   * - BayesianPanelMultiState
+     - function_cri (undeclared)
+     - ●
+     - ·
+     - ParametricPanelMultiState[bayes]
+   * - BayesianPanelMultiState
+     - length_of_stay_cri
+     - ●
+     - ·
+     - ParametricPanelMultiState[bayes]
+   * - BayesianPanelMultiState
+     - occupancy_cri
+     - ●
+     - ·
+     - ParametricPanelMultiState[bayes]
+   * - BayesianPanelMultiState
+     - param_cri
+     - ●
+     - ·
+     - ParametricPanelMultiState[bayes]
+   * - BayesianPanelMultiStateRegression
+     - function_cri (undeclared)
+     - ●
+     - ·
+     - ParametricPanelMultiStateRegression[bayes]
+   * - BayesianPanelMultiStateRegression
+     - length_of_stay_cri
+     - ●
+     - ·
+     - ParametricPanelMultiStateRegression[bayes]
+   * - BayesianPanelMultiStateRegression
+     - occupancy_cri
+     - ●
+     - ·
+     - ParametricPanelMultiStateRegression[bayes]
+   * - BayesianPanelMultiStateRegression
+     - param_cri
+     - ●
+     - ·
+     - ParametricPanelMultiStateRegression[bayes]
    * - BayesianParametric
      - cb (undeclared)
      - ·
@@ -4679,9 +4794,13 @@ An offered kind with no entry in ``REFERENCE_TESTS`` or ``COVERAGE_STUDIES``: no
 - BayesianCompetingRisksRegression: cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianCox: cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianFrailty: cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
+- BayesianJelinskiMoranda: cri ``credible`` (1); current_rate_cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1); remaining_faults_cri ``credible`` (1).
+- BayesianLittlewoodVerrall: cri ``credible`` (1); current_rate_cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianMixtureCure: cri ``credible`` (2); cure_cri ``credible`` (2); function_cri ``credible`` (2); param_cri ``credible`` (2); quantile_cri ``credible`` (2).
 - BayesianMultiState: length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
 - BayesianMultiStateRegression: length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
+- BayesianPanelMultiState: function_cri ``credible`` (1); length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
+- BayesianPanelMultiStateRegression: function_cri ``credible`` (1); length_of_stay_cri ``credible`` (1); occupancy_cri ``credible`` (1); param_cri ``credible`` (1).
 - BayesianParametric: cri ``credible`` (2); mean_cri ``credible`` (2); param_cri ``credible`` (2); quantile_cri ``credible`` (2).
 - BayesianProportionalIntensity: cri ``credible`` (1); function_cri ``credible`` (1); mtbf_cri ``credible`` (1); param_cri ``credible`` (1).
 - BayesianRecurrence: cri ``credible`` (2); function_cri ``credible`` (2); mtbf_cri ``credible`` (2); param_cri ``credible`` (2).
@@ -5099,7 +5218,13 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - HPP[bayes]: ``param_cb`` (refused 1)
 - Hypoexponential: ``rmst`` (offered 1)
 - InverseGaussian: ``rmst`` (offered 1)
+- JelinskiMoranda[bayes]: ``current_rate_cb`` (refused 1)
+- JelinskiMoranda[bayes]: ``function_cri`` (offered 1)
+- JelinskiMoranda[bayes]: ``param_cb`` (refused 1)
 - LandmarkCox: ``beta_cb`` (offered 2, refused 4)
+- LittlewoodVerrall[bayes]: ``current_rate_cb`` (refused 1)
+- LittlewoodVerrall[bayes]: ``function_cri`` (offered 1)
+- LittlewoodVerrall[bayes]: ``param_cb`` (refused 1)
 - LogLogistic: ``rmst`` (offered 1)
 - LogLogisticDistributional: ``rmst`` (offered 1)
 - LogLogisticMixtureCure: ``rmst`` (offered 1)
@@ -5139,6 +5264,8 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - NormalDistributional: ``rmst`` (offered 1)
 - NormalPH: ``rmst`` (offered 1)
 - NormalPO: ``rmst`` (offered 1)
+- ParametricPanelMultiStateRegression[bayes]: ``function_cri`` (offered 1)
+- ParametricPanelMultiState[bayes]: ``function_cri`` (offered 1)
 - Poisson: ``rmst`` (refused 1)
 - Poisson: ``rmst_cb`` (refused 6)
 - ProportionalIntensityHPP[bayes]: ``cif_cb`` (refused 1)
@@ -5246,10 +5373,10 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``bound_check`` (117 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+113 more)): left out of the conformance sweep (NOT_SWEPT): a check of one of the model's bounds (param_cb, cb, quantile_cb, mean_cb, each swept) by a refit with it held there: alpha_ci and bound are passed on to that bound, not an interval of its own; checked in conformance/test_bound_check.py, univariate/parametric/test_bound_check.py and univariate/parametric/test_function_bound_check.py
 - ``cb_tvc`` (68 cases: CauseSpecificProportionalIntensity, ExponentialAFT, ExponentialAH, ExponentialDistributional (+64 more)): left out of the conformance sweep (NOT_SWEPT): needs a covariate path; checked against cb along a constant path, for every bound and on=, in conformance/test_tvc.py (#172)
 - ``coefficients`` (8 cases: CauseSpecificAndersenGill, CauseSpecificProportionalIntensity, FineGray, FineGray[cluster] (+4 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cause's coefficients with their Wald intervals (param_cb's, of each cause's own model); checked against them in recurrent/test_cause_specific_proportional_intensity.py
-- ``compare`` (19 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+15 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
+- ``compare`` (23 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+19 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
 - ``concordance`` (85 cases: AalenAdditive, AdditiveHazards, BuckleyJames, CoxAalen (+81 more)): left out of the conformance sweep (NOT_SWEPT): a validation metric of the model's risk scores on data, with its own standard error and interval, not a bound on a function of the model; checked against R's survival and lifelines in reference/test_concordance_references.py and in metrics/test_concordance_estimate.py
 - ``coverage_check`` (117 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+113 more)): left out of the conformance sweep (NOT_SWEPT): a simulation of the coverage of one of the model's bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and bound are passed on to that bound, not an interval of its own; checked in univariate/parametric/test_coverage_check.py and, for the parametric regressions, univariate/regression/test_coverage_check.py
-- ``diagnose`` (190 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+186 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
+- ``diagnose`` (194 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+190 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
 - ``forecast`` (9 cases: CauseSpecificNHPP, CauseSpecificNHPP[HPP], CauseSpecificProportionalIntensity, CoxLewis[frailty=gamma] (+5 more)): left out of the conformance sweep (NOT_SWEPT): a prediction interval of a count (surpyval.forecast), where alpha_ci is its level, not a confidence bound's; checked in recurrent/test_event_marks.py
 - ``frailties`` (17 cases: CoxFrailty, CoxFrailty[inverse_gaussian], CoxFrailty[positive_stable], CoxLewis[frailty=gamma] (+13 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cluster's predicted frailty with the interval of its distribution given the cluster's history (not a confidence bound on a function; checked against the gamma posterior and by quadrature in recurrent/test_shared_frailty.py)
 - ``get_plot_data`` (57 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+53 more)): left out of the conformance sweep (NOT_SWEPT): collects the bounds of a swept method for plot
@@ -5266,7 +5393,7 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``release_time_cb`` (4 cases: CrowAMSAA, Duane, HPP, MusaOkumoto): needs the argument 'test_cost', which is not made
 - ``repair_test`` (5 cases: ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+1 more)): left out of the conformance sweep (NOT_SWEPT): a hypothesis test: alpha_ci is the level its conclusion about the repair is drawn at, not an interval's
 - ``rmst_diff`` (65 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+61 more)): left out of the conformance sweep (NOT_SWEPT): a comparison of two covariate rows' restricted means (a difference and its test), not a bound on the model's own quantity
-- ``summary`` (184 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+180 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
+- ``summary`` (188 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+184 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
 - ``table`` (2 cases: LandmarkCox, RelativeSurvival): left out of the conformance sweep (NOT_SWEPT): the dynamic prediction table: cb's bounds (swept) at each landmark and covariate profile
 - ``time_to_intensity_cb`` (1 cases: HPP): needs the argument 'target', which is not made
 - ``time_to_reliability_cb`` (1 cases: HPP): needs the argument 'target', which is not made
@@ -5344,12 +5471,20 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - BayesianCox has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (CoxPH[bayes])
 - BayesianFrailty: 0 of 7 offered cells
   - BayesianFrailty has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (WeibullFrailty[bayes])
+- BayesianJelinskiMoranda: 0 of 7 offered cells
+  - BayesianJelinskiMoranda has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (JelinskiMoranda[bayes])
+- BayesianLittlewoodVerrall: 0 of 5 offered cells
+  - BayesianLittlewoodVerrall has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (LittlewoodVerrall[bayes])
 - BayesianMixtureCure: 0 of 16 offered cells
   - BayesianMixtureCure has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (WeibullMixtureCure[bayes], WeibullPromotionTimeCure[bayes])
 - BayesianMultiState: 0 of 3 offered cells
   - BayesianMultiState has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricMultiState[bayes])
 - BayesianMultiStateRegression: 0 of 3 offered cells
   - BayesianMultiStateRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricMultiStateRegression[bayes])
+- BayesianPanelMultiState: 0 of 4 offered cells
+  - BayesianPanelMultiState has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricPanelMultiState[bayes])
+- BayesianPanelMultiStateRegression: 0 of 4 offered cells
+  - BayesianPanelMultiStateRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ParametricPanelMultiStateRegression[bayes])
 - BayesianParametric: 0 of 14 offered cells
   - BayesianParametric has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (Exponential[bayes], Weibull[bayes])
 - BayesianProportionalIntensity: 0 of 6 offered cells
