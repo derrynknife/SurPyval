@@ -43,13 +43,13 @@ class MissingBound(ValueError, AttributeError):
     --------
     >>> import surpyval as sp
     >>> model = sp.CoxPH.fit([1, 2, 3, 4, 5], [[0], [1], [0], [1], [0]])
-    >>> hasattr(model, "param_cb")
+    >>> hasattr(model, "mean_cb")
     False
     >>> try:
-    ...     model.param_cb("coef_0")
+    ...     model.mean_cb(0)
     ... except ValueError as error:
     ...     print(error)  # doctest: +ELLIPSIS
-    SemiParametricRegressionModel.param_cb is not available: ...
+    SemiParametricRegressionModel.mean_cb is not available: ...
     """
 
 
@@ -86,10 +86,19 @@ def _not_built(what: str) -> str:
     return f"no bound on {what} is built for this model"
 
 
-def _quantile(args: str = "x", on: str = "sf") -> Entry:
-    """A quantile, by a model that bounds its survival function."""
+def _quantile(args: str = "x", on: str = "sf", why: str = "") -> Entry:
+    """A quantile, by a model that bounds its survival function; ``why`` it
+    has no bound, where that is known to be more than not built."""
     use = f"cb({args}, on={on!r}) over a range of x: {_CROSS}"
-    return _not_built("a quantile"), use
+    return why or _not_built("a quantile"), use
+
+
+#: Why some models that bound a survival function bound no quantile.
+_NO_QF = "it has no quantile function to bound"
+_CAN_RISE = (
+    "its curve's bounds can rise as well as fall, so the times at which they "
+    "hold 1 - p need not be an interval"
+)
 
 
 def _weibull(fitter: str, call: str, why: str) -> Entry:
@@ -131,6 +140,17 @@ def _recurrent(count: str, gap: str = "", *more: str) -> dict[str, Entry]:
     return out
 
 
+def _next_failure(sf: str, mean: str, quantile: str = "") -> dict[str, Entry]:
+    """The bounds of one life, by a model of the failures of one system,
+    whose life is that to its next failure."""
+    why = "its predictions are of the time to the next failure"
+    return {
+        "cb": (why, sf),
+        "mean_cb": (why, mean),
+        "quantile_cb": (why, quantile or f"{sf}, or {mean} for its mean"),
+    }
+
+
 def _states(stay: str) -> dict[str, Entry]:
     """The bounds of one life, by a multi-state model: ``stay`` bounds a
     time in a state."""
@@ -151,39 +171,17 @@ _COEFFICIENTS = (
 _NO_PARAMETERS = "the estimate is a step function, which has no parameters"
 _CERTAIN = "it is given, not estimated from data, so nothing is uncertain"
 _TREES = "no bound on the prediction of a tree or a forest is built"
-_FRAILTY_BAYES = "WeibullFrailty.fit_bayes(x, Z, groups=groups)"
+
 _BY_CAUSE = "models[event]"
-_TRANSITIONS = (
-    "its parameters are those of each transition's distribution",
-    "standard_errors() for the large-sample error of each of parameter_names",
-)
 
 
-def _frailty(own: str) -> dict[str, Entry]:
-    """The curves of a frailty regression, which bounds ``own`` alone."""
-    calls = {
-        "cb": ("the survival function", "cri(x, Z)"),
-        "quantile_cb": ("a quantile", "quantile_cri(p, Z)"),
-        "mean_cb": ("a mean life", "quantile_cri(0.5, Z)"),
-        "cs_cb": ("the conditional survival", "cri(x, Z)"),
-    }
-    return {
-        name: (
-            _not_built(what),
-            f"{own}, or the credible interval {_FRAILTY_BAYES}.{call}"
-            + (", of the median" if name == "mean_cb" else "")
-            + (", of the survival function" if name == "cs_cb" else ""),
-        )
-        for name, (what, call) in calls.items()
-    }
-
-
-_SHARED_FRAILTY = {
-    **_frailty("param_cb(name) for a parameter"),
-    "kendall_tau_cb": (
-        _not_built("Kendall's tau"),
-        "param_cb('theta'): tau depends on the frailty's theta alone, and "
-        "rises or falls with it throughout",
+#: The bounds a Cox model with random effects does not have.
+_COX_FRAILTY: dict[str, Entry] = {
+    "mean_cb": (_NO_MEAN, "quantile_cb(0.5, Z) for the median life"),
+    "cs_cb": (
+        _not_built("the conditional survival"),
+        "WeibullFrailty.fit(x, Z, groups=groups).cs_cb(x, given, Z), which "
+        "assumes a Weibull baseline",
     ),
 }
 _POINT_MASS: dict[str, Entry] = {
@@ -196,7 +194,7 @@ _FOREST: dict[str, Entry] = {
     "cb": (_TREES, "CoxPH.fit(x, Z).cb(x, Z), a model that has one"),
     "quantile_cb": (
         _TREES,
-        f"CoxPH.fit(x, Z).cb(x, Z) over a range of x: {_CROSS}",
+        "CoxPH.fit(x, Z).quantile_cb(p, Z), a model that has one",
     ),
     "mean_cb": (
         _TREES,
@@ -238,24 +236,15 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cs_cb(x, given) for the survival beyond an age",
         ),
     },
-    "MixtureModel": {
-        "mean_cb": (_PATH, "quantile_cb(0.5) for the median"),
-        "cs_cb": (
-            _not_built("the conditional survival"),
-            "cb(x) for the survival function",
-        ),
-    },
-    "RoystonParmarModel": {
-        "param_cb": _COEFFICIENTS,
-        "quantile_cb": _quantile(),
-        "mean_cb": (_PATH, "cb(x) for the survival function"),
-    },
     "EquivalenceModel": {
         "quantile_cb": (
             "the bound of a quantile is given at a rate of usage",
             "quantile_cb_at_usage(p, rate)",
         ),
-        "mean_cb": (_PATH, "quantile_cb_at_usage(0.5, rate) for a median"),
+        "mean_cb": (
+            "the bound of a mean is given at a rate of usage",
+            "mean_cb_at_usage(rate)",
+        ),
     },
     "ServiceAgeingModel": {
         "quantile_cb": (
@@ -271,15 +260,11 @@ MISSING: dict[str, dict[str, Entry]] = {
     },
     "RelativeSurvival": {
         "param_cb": (_NO_PARAMETERS, "cb(x) for the net survival"),
-        "quantile_cb": _quantile(),
+        "quantile_cb": (_CAN_RISE, "cb(x) for the net survival"),
         "mean_cb": (_NO_MEAN, "cb(x) for the net survival"),
     },
     # -- regressions ------------------------------------------------------
-    "SemiParametricRegressionModel": {
-        "param_cb": _COEFFICIENTS,
-        "quantile_cb": _quantile("x, Z"),
-        **_curves("WeibullPH", "mean_cb", "cs_cb"),
-    },
+    "SemiParametricRegressionModel": _curves("WeibullPH", "mean_cb", "cs_cb"),
     "IntervalCoxPHModel": {
         "quantile_cb": _quantile("x, Z"),
         **_curves("WeibullPH", "mean_cb", "cs_cb"),
@@ -292,31 +277,19 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cb(x, Z, event, on='cif')",
         ),
     },
-    "CoxAalenModel": {
-        "quantile_cb": _quantile("x, Z"),
-        **_curves("WeibullPH", "mean_cb", "cs_cb"),
-    },
+    "CoxAalenModel": _curves("WeibullPH", "mean_cb", "cs_cb"),
     "AalenAdditiveModel": {
         "param_cb": (
             "its coefficients are functions of time",
             "cumulative_coefficients_cb(x)",
         ),
-        "quantile_cb": _quantile("x, Z"),
+        "quantile_cb": _weibull("WeibullAH", "quantile_cb(p, Z)", _CAN_RISE),
         **_curves("WeibullAH", "mean_cb", "cs_cb"),
     },
-    "AdditiveHazardsModel": {
-        "param_cb": _COEFFICIENTS,
-        **_curves("WeibullAH", "cb", "quantile_cb", "mean_cb", "cs_cb"),
-    },
-    "ProportionalOddsModel": _curves(
-        "WeibullPO", "cb", "quantile_cb", "mean_cb", "cs_cb"
-    ),
-    "BuckleyJamesModel": _curves(
-        "WeibullAFT", "cb", "quantile_cb", "mean_cb", "cs_cb"
-    ),
-    "RankAFTModel": _curves(
-        "WeibullAFT", "cb", "quantile_cb", "mean_cb", "cs_cb"
-    ),
+    "AdditiveHazardsModel": _curves("WeibullAH", "mean_cb", "cs_cb"),
+    "ProportionalOddsModel": _curves("WeibullPO", "mean_cb", "cs_cb"),
+    "BuckleyJamesModel": _curves("WeibullAFT", "mean_cb", "cs_cb"),
+    "RankAFTModel": _curves("WeibullAFT", "mean_cb", "cs_cb"),
     "QuantileRegressionModel": {
         "mean_cb": (
             "it models quantiles, not a mean",
@@ -324,7 +297,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         ),
     },
     "DiscreteTimeRegressionModel": {
-        "quantile_cb": _quantile("x, Z"),
+        "quantile_cb": _quantile("x, Z", why=_NO_QF),
         "mean_cb": (
             "survival is modelled only over the periods observed, so the "
             "data do not determine a mean life",
@@ -353,23 +326,24 @@ MISSING: dict[str, dict[str, Entry]] = {
             "its coefficients depend on the landmark",
             "beta_cb(s) at a landmark s",
         ),
-        "quantile_cb": _quantile("x, Z, s"),
+        "quantile_cb": _quantile("x, Z, s", why=_NO_QF),
         "mean_cb": (_NO_MEAN, "cb(x, Z, s) for the survival function"),
     },
-    "FrailtyModel": _SHARED_FRAILTY,
-    "CoxFrailtyModel": _SHARED_FRAILTY,
-    "CoxMixedEffectsModel": _frailty(
-        "param_cb(name) for a coefficient and variance_cb() for the "
-        "variances"
-    ),
+    "FrailtyModel": {
+        "mean_cb": (
+            _not_built("a mean life"),
+            "quantile_cb(0.5, Z) for the median life",
+        ),
+    },
+    "CoxFrailtyModel": _COX_FRAILTY,
+    "CoxMixedEffectsModel": _COX_FRAILTY,
     "JointModel": {
-        "quantile_cb": _quantile("x, Z"),
-        "mean_cb": (_PATH, "cb(x, Z) for the survival function"),
+        "mean_cb": (_PATH, "quantile_cb(0.5, Z) for the median life"),
     },
     # -- competing risks --------------------------------------------------
     "CompetingRisks": {
         "param_cb": (_NO_PARAMETERS, "cb(x, event) for an incidence"),
-        "quantile_cb": _quantile("x"),
+        "quantile_cb": _quantile("x", why=_NO_QF),
         "mean_cb": (_NO_MEAN, "cb(x, on='sf') for the survival function"),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, event)"),
         "iif_cb": (
@@ -382,26 +356,14 @@ MISSING: dict[str, dict[str, Entry]] = {
             "its parameters are those of each cause's distribution",
             f"{_BY_CAUSE}.param_cb(name)",
         ),
-        "quantile_cb": _quantile("x"),
-        "mean_cb": (_PATH, "cb(x, on='sf') for the survival function"),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, event)"),
-        "iif_cb": (
-            _not_built("the rate of an incidence"),
-            "cb(x, event) for the incidence itself",
-        ),
     },
     "ParametricCompetingRisksRegression": {
         "param_cb": (
             "its parameters are those of each cause's regression",
             f"{_BY_CAUSE}.param_cb(name)",
         ),
-        "quantile_cb": _quantile("x, Z"),
-        "mean_cb": (_PATH, "cb(x, Z, on='sf') for the survival function"),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
-        "iif_cb": (
-            _not_built("the rate of an incidence"),
-            "cb(x, Z, event) for the incidence itself",
-        ),
     },
     "CompetingRisksFrailty": {
         "quantile_cb": _quantile("x, Z"),
@@ -413,18 +375,14 @@ MISSING: dict[str, dict[str, Entry]] = {
         ),
     },
     "CompetingRisksProportionalHazards": {
-        "param_cb": _COEFFICIENTS,
-        **{
-            name: (
-                "no bound on a curve is built for the causes together",
-                "FineGray.fit(x, Z, e, event=event).cb(x, Z) for one cause's "
-                "incidence",
-            )
-            for name in ("cb", "quantile_cb", "mean_cb", "cif_cb")
-        },
+        "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
+        "quantile_cb": (
+            _NO_QF,
+            f"cb(x, Z, on='sf') over a range of x: {_CROSS}",
+        ),
+        "mean_cb": (_NO_MEAN, "cb(x, Z, on='sf') for the survival function"),
     },
     "FineGrayModel": {
-        "param_cb": _COEFFICIENTS,
         "cif_cb": ("the bound of the incidence is cb", "cb(x, Z)"),
         **{
             name: (
@@ -445,11 +403,9 @@ MISSING: dict[str, dict[str, Entry]] = {
         **_states("cb(x, Z, state) for the chance of being in a state"),
     },
     "ParametricMultiState": {
-        "param_cb": _TRANSITIONS,
         **_states("length_of_stay_cb(x, state) for the time in a state"),
     },
     "ParametricMultiStateRegression": {
-        "param_cb": _TRANSITIONS,
         **_states("length_of_stay_cb(x, Z, state) for the time in a state"),
     },
     "DiscreteTimeMultiState": _states(
@@ -467,22 +423,13 @@ MISSING: dict[str, dict[str, Entry]] = {
     "SharedFrailtyModel": _recurrent("mcf_cb(x)"),
     "NestedFrailtyModel": _recurrent("mcf_cb(x)"),
     "RenewalModel": {
-        **{
-            name: (
-                "a renewal process has many events for each item, and no "
-                "bound on their expected number is built",
-                "param_cb(name) for its parameters",
-            )
-            for name in ("cb", "quantile_cb", "mean_cb", "mcf_cb")
-        },
-        "next_failure_sf_cb": (
-            _not_built("the next failure"),
+        name: (
+            "a renewal process has many events for each item, and no "
+            "bound on their expected number is built",
+            "next_failure_qf_cb(p) for the time to the next failure, or "
             "param_cb(name) for its parameters",
-        ),
-        "next_failure_qf_cb": (
-            _not_built("a quantile of the time to the next failure"),
-            "param_cb(name) for its parameters",
-        ),
+        )
+        for name in ("cb", "quantile_cb", "mean_cb", "mcf_cb")
     },
     "NonParametricCounting": {
         "param_cb": (_NO_PARAMETERS, "mcf_cb(x)"),
@@ -515,10 +462,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         ),
         **_recurrent("cif_cb(x, Z, event)"),
     },
-    "RecurrentCoxModel": {
-        "param_cb": _COEFFICIENTS,
-        **_recurrent("cif_cb(x, Z)"),
-    },
+    "RecurrentCoxModel": _recurrent("cif_cb(x, Z)"),
     "CauseSpecificAndersenGill": {
         "param_cb": _COEFFICIENTS,
         **_recurrent("cif_cb(x, Z, event)"),
@@ -559,33 +503,13 @@ MISSING: dict[str, dict[str, Entry]] = {
                 "its bounds are of the faults left and the rate now",
                 "remaining_faults_cb() or mtbf_cb()",
             )
-            for name in ("cb", "quantile_cb", "cif_cb", "iif_cb")
+            for name in ("cif_cb", "iif_cb")
         },
-        "mean_cb": (
-            "its mean is of the time to the next failure, by another name",
-            "mtbf_cb()",
-        ),
-        "next_failure_sf_cb": (
-            _not_built("the next failure's chance"),
-            "mtbf_cb() for the mean time to it",
-        ),
+        **_next_failure("next_failure_sf_cb(x)", "mtbf_cb()"),
     },
-    "LittlewoodVerrallModel": {
-        name: (
-            "only its parameters have bounds",
-            "param_cb(name)",
-        )
-        for name in (
-            "cb",
-            "quantile_cb",
-            "mean_cb",
-            "mtbf_cb",
-            "current_rate_cb",
-            "next_failure_sf_cb",
-            "next_failure_qf_cb",
-            "next_failure_mean_cb",
-        )
-    },
+    "LittlewoodVerrallModel": _next_failure(
+        "next_failure_sf_cb(x)", "mtbf_cb()", "next_failure_qf_cb(p)"
+    ),
     # -- degradation ------------------------------------------------------
     "DegradationModel": {
         "param_cb": (
@@ -593,20 +517,7 @@ MISSING: dict[str, dict[str, Entry]] = {
             "bounds of its parameters alone would be too narrow",
             "cb(x), which carries the error of both stages",
         ),
-        "quantile_cb": _quantile(),
-        "mean_cb": (_PATH, "cb(x) for the survival function"),
-    },
-    "DestructiveDegradationModel": {
-        "param_cb": (
-            _not_built("a parameter"),
-            "cb(x) for the survival function",
-        ),
-        "quantile_cb": _quantile(),
-        "mean_cb": (_PATH, "cb(x) for the survival function"),
-    },
-    "FirstPassageProcessModel": {
-        "quantile_cb": _quantile(),
-        "mean_cb": (_PATH, "cb(x) for the survival function"),
+        "mean_cb": (_PATH, "quantile_cb(0.5) for the median life"),
     },
     "InducedFailureDistribution": {
         name: (

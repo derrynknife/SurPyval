@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,576 of the 6,207 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,847 of the 6,815 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -20,30 +20,30 @@ Totals
      - The same as one
      - No study yet
    * - Wald
-     - 1820
-     - 534
-     - 68
-     - 1218
+     - 2001
+     - 577
+     - 72
+     - 1352
    * - Likelihood ratio
-     - 1610
-     - 267
+     - 1741
+     - 301
      - 22
-     - 1321
+     - 1418
    * - Exact
      - 60
      - 24
      - 12
      - 24
    * - Bootstrap
-     - 2023
-     - 117
-     - 4
-     - 1902
+     - 2256
+     - 150
+     - 9
+     - 2097
    * - BCa
-     - 1706
+     - 1888
      - 27
      - 0
-     - 1679
+     - 1861
    * - Credible
      - 143
      - 95
@@ -60,10 +60,10 @@ Totals
      - 0
      - 4
    * - **All**
-     - 7386
-     - 1068
-     - 111
-     - 6207
+     - 8113
+     - 1178
+     - 120
+     - 6815
 
 .. list-table::
    :header-rows: 1
@@ -74,60 +74,60 @@ Totals
      - The same as one
      - No study yet
    * - parametric univariate
-     - 2433
-     - 664
+     - 2465
+     - 671
      - 21
-     - 1748
+     - 1773
    * - regression
-     - 2734
-     - 119
-     - 36
-     - 2579
+     - 3007
+     - 140
+     - 38
+     - 2829
    * - non-parametric
-     - 113
+     - 116
      - 18
      - 17
-     - 78
+     - 81
    * - semi-parametric
-     - 102
-     - 17
-     - 14
-     - 71
+     - 194
+     - 38
+     - 21
+     - 135
    * - recurrent
-     - 993
-     - 63
+     - 1123
+     - 78
      - 0
-     - 930
+     - 1045
    * - multistate / competing risks
-     - 398
-     - 34
+     - 510
+     - 61
      - 6
-     - 358
+     - 443
    * - copulas / multivariate
      - 248
      - 40
      - 0
      - 208
    * - degradation
-     - 77
-     - 12
+     - 114
+     - 30
      - 14
-     - 51
+     - 70
    * - Bayesian
      - 139
      - 94
      - 3
      - 42
    * - other
-     - 149
-     - 7
+     - 197
+     - 8
      - 0
-     - 142
+     - 189
    * - **All**
-     - 7386
-     - 1068
-     - 111
-     - 6207
+     - 8113
+     - 1178
+     - 120
+     - 6815
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -164,6 +164,13 @@ Parametric univariate
      - 0 of 6
      - 0 of 6
    * -
+     - ``mean_cb_at_usage``
+     - 1 of 6
+     - 1 of 6
+     -
+     - 1 of 6
+     - 0 of 6
+   * -
      - ``param_cb``
      - 1 of 6
      - 1 of 6
@@ -181,6 +188,20 @@ Parametric univariate
      - ``cb``: Hf, df, ff, hf, sf
      - 0 of 1
      - 0 of 1
+     -
+     - 0 of 1
+     - 0 of 1
+   * -
+     - ``cs_cb``
+     - 1 of 1
+     - 1 of 1
+     -
+     - 0 of 1
+     - 0 of 1
+   * -
+     - ``mean_cb``
+     - 1 of 1
+     - 1 of 1
      -
      - 0 of 1
      - 0 of 1
@@ -397,10 +418,52 @@ Regression
      - 0 of 1
      - 0 of 1
    * - ``FrailtyModel`` (9)
+     - ``cb``: Hf, ff
+     - 1 of 9
+     -
+     - 0 of 9
+     - 0 of 9
+   * -
+     - ``cb``: df
+     - 0 of 9
+     -
+     - 0 of 9
+     - 0 of 9
+   * -
+     - ``cb``: hf
+     - 1 of 9
+     - 1 of 9
+     - 0 of 9
+     - 0 of 9
+   * -
+     - ``cb``: sf
+     - 1 of 9
+     - 1 of 9
+     - 1 of 9
+     - 0 of 9
+   * -
+     - ``cs_cb``
+     - 1 of 9
+     - 1 of 9
+     - 0 of 9
+     - 0 of 9
+   * -
+     - ``kendall_tau_cb``
+     - 1 of 9
+     - 1 of 9
+     - 0 of 9
+     - 0 of 9
+   * -
      - ``param_cb``
      - 2 of 9
      - 0 of 9
      - 0 of 9
+     - 0 of 9
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 9
+     - 1 of 9
+     - 1 of 9
      - 0 of 9
    * - ``ParametricRegressionModel`` (44)
      - ``cb``: Hf, ff
@@ -456,6 +519,24 @@ Regression
      - 0 of 1
      - 0 of 1
      - 0 of 1
+   * -
+     - ``mean_cb``
+     - 1 of 1
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+   * -
+     - ``param_cb``
+     - 1 of 1
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 1
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
 
 Non-parametric
 ~~~~~~~~~~~~~~
@@ -490,7 +571,7 @@ Non-parametric
    * -
      - ``cs_cb``
      - 0 of 3
-     -
+     - 0 of 3
      - 0 of 4
      -
    * -
@@ -542,15 +623,75 @@ Semi-parametric
      -
      - 0 of 1
      -
+   * - ``AdditiveHazardsModel`` (1)
+     - ``cb``: Hf, ff
+     - 1 of 1
+     -
+     - 0 of 1
+     - 0 of 1
+   * -
+     - ``cb``: sf
+     - 1 of 1
+     -
+     - 1 of 1
+     - 0 of 1
+   * -
+     - ``param_cb``
+     - 0 of 1
+     -
+     - 0 of 1
+     - 0 of 1
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 1
+     -
+     - 1 of 1
+     -
    * - ``BuckleyJamesModel`` (1)
+     - ``cb``: Hf
+     -
+     -
+     - 0 of 1
+     -
+   * -
+     - ``cb``: ff
+     -
+     -
+     - 1 of 1
+     -
+   * -
+     - ``cb``: sf
+     -
+     -
+     - 1 of 1
+     - 0 of 1
+   * -
      - ``param_cb``
      - 0 of 1
      -
      - 0 of 1
      -
+   * -
+     - ``quantile_cb``: qf
+     -
+     -
+     - 1 of 1
+     -
    * - ``CaseCohortModel`` (1)
      - ``cb``: Hf, ff, sf
      - 1 of 1
+     -
+     -
+     -
+   * -
+     - ``param_cb``
+     - 0 of 1
+     -
+     -
+     -
+   * -
+     - ``quantile_cb``: qf
+     - 0 of 1
      -
      -
      -
@@ -566,18 +707,66 @@ Semi-parametric
      -
      - 0 of 1
      -
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 1
+     -
+     - 1 of 1
+     -
    * - ``CoxFrailtyModel`` (3)
+     - ``cb``: Hf
+     -
+     -
+     - 0 of 3
+     - 0 of 3
+   * -
+     - ``cb``: ff, sf
+     -
+     -
+     - 1 of 3
+     - 0 of 3
+   * -
+     - ``kendall_tau_cb``
+     - 0 of 3
+     - 0 of 3
+     - 0 of 3
+     - 0 of 3
+   * -
      - ``param_cb``
      - 2 of 3
      - 0 of 3
      - 0 of 3
      - 0 of 3
+   * -
+     - ``quantile_cb``: qf
+     -
+     -
+     - 1 of 3
+     -
    * - ``CoxMixedEffectsModel`` (1)
+     - ``cb``: Hf
+     -
+     -
+     - 0 of 1
+     - 0 of 1
+   * -
+     - ``cb``: ff, sf
+     -
+     -
+     - 1 of 1
+     - 0 of 1
+   * -
      - ``param_cb``
      - 1 of 1
      - 0 of 1
      - 0 of 1
      - 0 of 1
+   * -
+     - ``quantile_cb``: qf
+     -
+     -
+     - 1 of 1
+     -
    * - ``CoxNPMLEModel`` (3)
      - ``cb``: Hf, ff, sf
      - 0 of 1
@@ -620,12 +809,48 @@ Semi-parametric
      -
      -
      -
+   * -
+     - ``param_cb``
+     - 0 of 1
+     -
+     -
+     -
+   * -
+     - ``quantile_cb``: qf
+     - 0 of 1
+     -
+     -
+     -
    * - ``ProportionalOddsModel`` (1)
+     - ``cb``: Hf
+     -
+     -
+     - 0 of 1
+     -
+   * -
+     - ``cb``: ff
+     -
+     -
+     - 1 of 1
+     -
+   * -
+     - ``cb``: sf
+     -
+     -
+     - 1 of 1
+     - 0 of 1
+   * -
      - ``param_cb``
      - 1 of 1
      - 0 of 1
      - 0 of 1
      - 0 of 1
+   * -
+     - ``quantile_cb``: qf
+     -
+     -
+     - 1 of 1
+     -
    * - ``QuantileRegressionModel`` (2)
      - ``cb``: Hf, ff, sf
      -
@@ -645,16 +870,52 @@ Semi-parametric
      - 0 of 2
      -
    * - ``RankAFTModel`` (2)
+     - ``cb``: Hf
+     -
+     -
+     - 0 of 2
+     -
+   * -
+     - ``cb``: ff
+     -
+     -
+     - 1 of 2
+     -
+   * -
+     - ``cb``: sf
+     -
+     -
+     - 1 of 2
+     - 0 of 2
+   * -
      - ``param_cb``
      - 2 of 2
      -
      - 0 of 2
+     -
+   * -
+     - ``quantile_cb``: qf
+     -
+     -
+     - 1 of 2
      -
    * - ``SemiParametricRegressionModel`` (2)
      - ``cb``: Hf, ff, sf
      - 2 of 2
      -
      - 0 of 2
+     -
+   * -
+     - ``param_cb``
+     - 1 of 2
+     - 1 of 2
+     - 1 of 2
+     - 0 of 2
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 2
+     -
+     - 1 of 2
      -
 
 Recurrent
@@ -881,6 +1142,13 @@ Recurrent
      - 0 of 1
      -
    * -
+     - ``next_failure_sf_cb``
+     - 0 of 1
+     - 0 of 1
+     -
+     - 0 of 1
+     -
+   * -
      - ``param_cb``
      - 0 of 1
      - 0 of 1
@@ -930,6 +1198,41 @@ Recurrent
      - 0 of 1
      - 0 of 1
    * - ``LittlewoodVerrallModel`` (1)
+     - ``current_rate_cb``
+     - 1 of 1
+     - 1 of 1
+     -
+     - 0 of 1
+     -
+   * -
+     - ``mtbf_cb``
+     - 1 of 1
+     - 1 of 1
+     -
+     - 0 of 1
+     -
+   * -
+     - ``next_failure_mean_cb``
+     - 0 of 1
+     - 0 of 1
+     -
+     - 0 of 1
+     -
+   * -
+     - ``next_failure_qf_cb``
+     - 1 of 1
+     - 1 of 1
+     -
+     - 0 of 1
+     -
+   * -
+     - ``next_failure_sf_cb``
+     - 1 of 1
+     - 1 of 1
+     -
+     - 1 of 1
+     -
+   * -
      - ``param_cb``
      - 0 of 1
      - 0 of 1
@@ -1118,7 +1421,28 @@ Recurrent
      -
      - 0 of 4
      -
+   * -
+     - ``param_cb``
+     - 1 of 4
+     -
+     -
+     - 1 of 4
+     - 0 of 4
    * - ``RenewalModel`` (5)
+     - ``next_failure_qf_cb``
+     - 1 of 5
+     - 1 of 5
+     -
+     - 0 of 10
+     - 0 of 5
+   * -
+     - ``next_failure_sf_cb``
+     - 1 of 5
+     - 1 of 5
+     -
+     - 0 of 10
+     - 0 of 5
+   * -
      - ``param_cb``
      - 0 of 5
      - 0 of 5
@@ -1126,6 +1450,20 @@ Recurrent
      - 0 of 10
      - 0 of 5
    * - ``RenewalRegressionModel`` (5)
+     - ``next_failure_qf_cb``
+     - 0 of 5
+     - 0 of 5
+     -
+     - 0 of 10
+     - 0 of 5
+   * -
+     - ``next_failure_sf_cb``
+     - 0 of 5
+     - 0 of 5
+     -
+     - 0 of 10
+     - 0 of 5
+   * -
      - ``param_cb``
      - 0 of 5
      - 0 of 5
@@ -1222,6 +1560,30 @@ Multistate / competing risks
      - 0 of 2
      - 0 of 2
      - 0 of 2
+   * - ``CompetingRisksProportionalHazards`` (2)
+     - ``cb``: Hf, ff
+     -
+     -
+     - 0 of 1
+     -
+   * -
+     - ``cb``: cif
+     - 0 of 1
+     -
+     - 1 of 2
+     -
+   * -
+     - ``cb``: sf
+     - 0 of 1
+     -
+     - 0 of 2
+     - 0 of 1
+   * -
+     - ``param_cb``
+     - 0 of 2
+     - 0 of 1
+     - 0 of 2
+     - 0 of 2
    * - ``DiscreteTimeCompetingRisksModel`` (2)
      - ``cb``: Hf, cif, ff, hf, sf
      - 0 of 2
@@ -1270,6 +1632,12 @@ Multistate / competing risks
      -
      - 0 of 4
      -
+   * -
+     - ``param_cb``
+     - 1 of 4
+     -
+     - 1 of 4
+     - 0 of 4
    * - ``MultiState`` (1)
      - ``cb``: occupancy
      - 1 of 1
@@ -1331,6 +1699,24 @@ Multistate / competing risks
      - 0 of 2
      - 0 of 2
    * -
+     - ``iif_cb``: iif
+     - 1 of 2
+     - 1 of 2
+     - 1 of 2
+     - 0 of 2
+   * -
+     - ``mean_cb``
+     - 1 of 2
+     - 1 of 2
+     - 1 of 2
+     - 0 of 2
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 2
+     - 1 of 2
+     - 1 of 2
+     - 0 of 2
+   * -
      - ``rmtl``
      - 1 of 2
      - 0 of 2
@@ -1340,6 +1726,24 @@ Multistate / competing risks
      - ``cb``: Hf, cif, ff, sf
      - 0 of 2
      - 0 of 2
+     - 0 of 2
+     - 0 of 2
+   * -
+     - ``iif_cb``: iif
+     - 1 of 2
+     - 1 of 2
+     - 0 of 2
+     - 0 of 2
+   * -
+     - ``mean_cb``
+     - 1 of 2
+     - 0 of 2
+     - 0 of 2
+     - 0 of 2
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 2
+     - 1 of 2
      - 0 of 2
      - 0 of 2
    * - ``ParametricMultiState`` (4)
@@ -1354,6 +1758,12 @@ Multistate / competing risks
      - 0 of 4
      - 0 of 4
      - 0 of 4
+   * -
+     - ``param_cb``
+     - 1 of 4
+     - 1 of 4
+     - 1 of 4
+     - 0 of 4
    * - ``ParametricMultiStateRegression`` (3)
      - ``cb``: occupancy
      - 1 of 3
@@ -1365,6 +1775,12 @@ Multistate / competing risks
      - 0 of 3
      - 0 of 3
      - 0 of 3
+     - 0 of 3
+   * -
+     - ``param_cb``
+     - 1 of 3
+     - 1 of 3
+     - 1 of 3
      - 0 of 3
    * - ``ParametricPanelMultiState`` (1)
      - ``cb``: occupancy
@@ -1378,6 +1794,12 @@ Multistate / competing risks
      - 0 of 1
      - 0 of 1
      - 0 of 1
+   * -
+     - ``param_cb``
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+     - 0 of 1
    * - ``ParametricPanelMultiStateRegression`` (1)
      - ``cb``: occupancy
      - 0 of 1
@@ -1388,6 +1810,12 @@ Multistate / competing risks
      - ``length_of_stay_cb``: length_of_stay
      - 0 of 1
      - 0 of 1
+     - 0 of 1
+     - 0 of 1
+   * -
+     - ``param_cb``
+     - 1 of 1
+     - 1 of 1
      - 0 of 1
      - 0 of 1
 
@@ -1516,6 +1944,13 @@ Degradation
      -
      -
      - 1 of 3
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 3
+     -
+     - 0 of 3
+     - 0 of 3
+     -
    * - ``DestructiveDegradationModel`` (1)
      - ``cb``: Hf
      - 1 of 1
@@ -1528,6 +1963,27 @@ Degradation
      - 1 of 1
      - 1 of 1
      - 0 of 1
+     - 0 of 1
+     -
+   * -
+     - ``mean_cb``
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+     - 0 of 1
+     -
+   * -
+     - ``param_cb``
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+     - 0 of 1
+     -
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 1
+     - 1 of 1
+     - 1 of 1
      - 0 of 1
      -
    * - ``GammaProcessModel`` (1)
@@ -1545,6 +2001,13 @@ Degradation
      - 0 of 1
      -
    * -
+     - ``mean_cb``
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+     - 0 of 1
+     -
+   * -
      - ``param_cb``
      - 1 of 1
      - 1 of 1
@@ -1558,6 +2021,13 @@ Degradation
      -
      -
      - 0 of 1
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 1
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+     -
    * - ``WienerProcessModel`` (1)
      - ``cb``: Hf
      - 1 of 1
@@ -1573,6 +2043,13 @@ Degradation
      - 0 of 1
      -
    * -
+     - ``mean_cb``
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+     - 0 of 1
+     -
+   * -
      - ``param_cb``
      - 1 of 1
      - 1 of 1
@@ -1586,6 +2063,13 @@ Degradation
      -
      -
      - 0 of 1
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 1
+     - 1 of 1
+     - 1 of 1
+     - 0 of 1
+     -
 
 Bayesian
 ~~~~~~~~
@@ -1842,6 +2326,14 @@ Other
      - 0 of 12
      -
      -
+   * -
+     - ``quantile_cb``: qf
+     - 1 of 12
+     - 0 of 12
+     - 0 of 12
+     - 0 of 12
+     -
+     -
 
 The studies
 -----------
@@ -1908,6 +2400,11 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_cox_aalen``
    - CoxAalen: ``param_cb``, ``cumulative_coefficients_cb`` (wald)
 
+``test_coverage_cox_coefficients``
+   - CoxPH: ``param_cb``, ``quantile_cb:qf`` (wald)
+   - CoxPH: ``param_cb`` (lr)
+   - CoxPH: ``param_cb``, ``quantile_cb:qf`` (bootstrap)
+
 ``test_coverage_cox_mixed_effects``
    - CoxMixedEffects: ``param_cb`` (wald); the coefficient
    - CoxMixedEffects: ``variance_cb`` (default)
@@ -1922,6 +2419,16 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_cured_share``
    - PromotionTime(Weibull): ``param_cb`` (wald); everyone followed past every life; with a short follow-up it falls short, a known failure
    - PromotionTime(Weibull): ``param_cb`` (lr)
+
+``test_coverage_curve_quantiles``
+   - CoxAalen: ``quantile_cb:qf`` (wald)
+   - DegradationAnalysis[linear]: ``quantile_cb:qf`` (wald)
+   - WeibullJointPH: ``quantile_cb:qf`` (wald)
+   - FineGray: ``param_cb`` (wald)
+   - AndersenGill: ``param_cb`` (wald)
+   - CoxAalen: ``quantile_cb:qf`` (bootstrap)
+   - FineGray: ``param_cb`` (bootstrap)
+   - AndersenGill: ``param_cb`` (bootstrap)
 
 ``test_coverage_dabrowska``
    - Dabrowska: ``cb:sf`` (wald)
@@ -1938,6 +2445,17 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_degradation_bayes``
    - DegradationAnalysis[bayes]: ``param_cri`` (credible)
    - DegradationAnalysis[bayes]: ``predict_rul`` (default); the interval of the failure time
+
+``test_coverage_degradation_life``
+   - WienerProcess: ``quantile_cb:qf``, ``mean_cb`` (wald)
+   - GammaProcess: ``quantile_cb:qf``, ``mean_cb`` (wald)
+   - WienerProcess: ``quantile_cb:qf``, ``mean_cb`` (lr)
+   - GammaProcess: ``quantile_cb:qf``, ``mean_cb`` (lr)
+   - DestructiveDegradation: ``quantile_cb:qf``, ``mean_cb``, ``param_cb`` (wald)
+   - DestructiveDegradation: ``quantile_cb:qf``, ``mean_cb``, ``param_cb`` (lr)
+   - WienerProcess: ``quantile_cb:qf`` (bootstrap)
+   - GammaProcess: ``quantile_cb:qf`` (bootstrap)
+   - DestructiveDegradation: ``quantile_cb:qf`` (bootstrap)
 
 ``test_coverage_degradation_processes``
    - WienerProcess: ``cb:sf``, ``param_cb`` (wald)
@@ -2002,6 +2520,18 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_fine_gray_entry``
    - FineGray[tl]: ``cb:cif`` (wald)
    - FineGray[tl]: ``cb:cif`` (bootstrap)
+
+``test_coverage_first_failure``
+   - ParametricCompetingRisks: ``quantile_cb:qf``, ``mean_cb``, ``iif_cb:iif`` (wald)
+   - ParametricCompetingRisks: ``quantile_cb:qf``, ``mean_cb``, ``iif_cb:iif`` (lr)
+   - ParametricCompetingRisks: ``quantile_cb:qf``, ``mean_cb``, ``iif_cb:iif`` (bootstrap)
+   - ParametricCompetingRisksRegression: ``quantile_cb:qf``, ``mean_cb``, ``iif_cb:iif`` (wald)
+   - ParametricCompetingRisksRegression: ``quantile_cb:qf``, ``iif_cb:iif`` (lr)
+
+``test_coverage_frailty_curves``
+   - WeibullFrailty: ``cb:sf``, ``cb:hf``, ``quantile_cb:qf``, ``cs_cb``, ``kendall_tau_cb`` (wald)
+   - WeibullFrailty: ``cb:sf``, ``cb:hf``, ``quantile_cb:qf``, ``cs_cb``, ``kendall_tau_cb`` (lr)
+   - WeibullFrailty: ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
 
 ``test_coverage_gamma_lognormal``
    - LogNormal: ``param_cb``, ``cb:sf``, ``quantile_cb:qf``, ``cb:ff``, ``cb:Hf``, ``cb:hf``, ``cb:df``, ``rmst_cb``, ``mrl_cb:mrl`` (bootstrap); complete data
@@ -2084,6 +2614,16 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
    - WeibullPO[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
    - ExponentialAH[bayes]: ``param_cri``, ``cri:sf``, ``cri:ff``, ``cri:Hf``, ``cri:df``, ``quantile_cri:qf`` (credible)
 
+``test_coverage_life_summaries``
+   - MixtureModel: ``mean_cb``, ``cs_cb`` (wald)
+   - MixtureModel: ``mean_cb``, ``cs_cb`` (lr)
+   - RoystonParmar: ``quantile_cb:qf``, ``mean_cb``, ``param_cb`` (wald)
+   - RoystonParmar: ``quantile_cb:qf``, ``mean_cb``, ``param_cb`` (lr)
+   - WeibullEquivalence: ``mean_cb_at_usage`` (wald)
+   - WeibullEquivalence: ``mean_cb_at_usage`` (lr)
+   - RoystonParmar: ``quantile_cb:qf``, ``mean_cb``, ``param_cb`` (bootstrap)
+   - WeibullEquivalence: ``mean_cb_at_usage`` (bootstrap)
+
 ``test_coverage_mcf_few_items``
    - NonParametricCounting: ``mcf_cb:mcf`` (wald); 3 to 30 items, and ages where few are still watched; the default (jackknife, t) and variance='robust'
 
@@ -2109,6 +2649,18 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_multistate_panel_misclassification``
    - PanelMultiState[misclassification]: ``param_cb``, ``cb:occupancy``, ``sojourn_cb`` (wald)
 
+``test_coverage_multistate_parameters``
+   - ParametricMultiState[reset]: ``param_cb`` (wald)
+   - ParametricMultiStateRegression[reset]: ``param_cb`` (wald)
+   - ParametricMultiState[reset]: ``param_cb`` (lr)
+   - ParametricMultiStateRegression[reset]: ``param_cb`` (lr)
+   - ParametricPanelMultiState: ``param_cb`` (wald)
+   - ParametricPanelMultiStateRegression: ``param_cb`` (wald)
+   - ParametricPanelMultiState: ``param_cb`` (lr)
+   - ParametricPanelMultiStateRegression: ``param_cb`` (lr)
+   - ParametricMultiState[reset]: ``param_cb`` (bootstrap)
+   - ParametricMultiStateRegression[reset]: ``param_cb`` (bootstrap)
+
 ``test_coverage_multistate_parametric``
    - ParametricMultiState: ``cb:occupancy`` (wald)
    - ParametricMultiStateRegression: ``cb:occupancy`` (wald)
@@ -2129,6 +2681,13 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_next_failure``
    - CrowAMSAA: ``next_failure_qf_cb``, ``next_failure_mean_cb`` (wald); the median time to the next failure, and the mean, of one system at the end of its test
    - CrowAMSAA: ``next_failure_qf_cb``, ``next_failure_mean_cb`` (lr); the median time to the next failure, and the mean, of one system at the end of its test
+
+``test_coverage_next_failure_bounds``
+   - LittlewoodVerrall: ``next_failure_sf_cb``, ``next_failure_qf_cb``, ``current_rate_cb``, ``mtbf_cb`` (lr)
+   - LittlewoodVerrall: ``next_failure_sf_cb``, ``next_failure_qf_cb``, ``current_rate_cb``, ``mtbf_cb`` (wald)
+   - LittlewoodVerrall: ``next_failure_sf_cb`` (parametric_bootstrap)
+   - GeneralizedRenewal: ``next_failure_sf_cb``, ``next_failure_qf_cb`` (lr)
+   - GeneralizedRenewal: ``next_failure_sf_cb``, ``next_failure_qf_cb`` (wald)
 
 ``test_coverage_nonparametric``
    - KaplanMeier: ``cb:sf`` (wald)
@@ -2324,6 +2883,16 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 ``test_coverage_relative_survival``
    - RelativeSurvival: ``cb:sf`` (wald)
    - ExcessHazard: ``param_cb`` (wald); the coefficient
+
+``test_coverage_resampled_curves``
+   - AdditiveHazards: ``cb:sf``, ``quantile_cb:qf`` (wald)
+   - ProportionalOdds: ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
+   - BuckleyJames: ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
+   - RankAFT: ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
+   - AdditiveHazards: ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
+   - CompetingRisksProportionalHazards[Cox]: ``cb:cif`` (bootstrap)
+   - CoxFrailty: ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
+   - CoxMixedEffects: ``cb:sf``, ``quantile_cb:qf`` (bootstrap)
 
 ``test_coverage_semimarkov``
    - ParametricMultiState[reset]: ``cb:occupancy``, ``length_of_stay_cb:length_of_stay`` (wald)

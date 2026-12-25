@@ -2492,6 +2492,7 @@ asking again with the updated record):
 .. jupyter-execute::
 
     print(model.cb([425, 545], rising, on="ff").round(3))
+    print(model.quantile_cb(0.1, rising).round(0))  # the age of 1 in 10
     rising_later = rising.extend(395).update_markers(395, 5.6)
     print(model.ff(545, rising_later).round(3))
 
@@ -3011,7 +3012,7 @@ fitter classes below; import everything from ``surpyval`` (or
 .. autoclass:: surpyval.univariate.joint.joint_aft.JointAFTFitter
 
 .. autoclass:: surpyval.univariate.joint.joint_model.JointModel
-   :members: sf, ff, cb, predict, summary, covariance, standard_errors, to_dict, from_dict
+   :members: sf, ff, cb, quantile_cb, predict, summary, covariance, standard_errors, to_dict, from_dict
 
 .. autoclass:: surpyval.univariate.joint.compare.LinkComparison
    :members: table, likelihood_ratio_tests, best_link, best_label

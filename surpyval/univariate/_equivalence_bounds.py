@@ -37,6 +37,13 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling, at_limit
+from surpyval._function_bounds import (
+    Source,
+    function_bounds,
+    life_scale,
+    over_refits,
+    past_a_mean,
+)
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
@@ -369,4 +376,50 @@ def boot_life_band(
         bound,
         n_boot,
         random_state,
+    )
+
+
+# -- the mean life --------------------------------------------------------
+
+
+def mean_life_band(
+    model: EquivalenceModel,
+    rate: npt.NDArray,
+    method: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+) -> npt.NDArray:
+    """``mean_cb_at_usage``: the mean combined life over ``1 + k rate``, by
+    each method (:mod:`surpyval._function_bounds`); an infinite mean is an
+    ordinary point of its scale but for the Wald bound's."""
+    dist = model.dist
+
+    def mean(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
+        return float(dist.mean(*phi[:-1])) / (1.0 + phi[-1] * rate[at])
+
+    def past(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
+        if phi[-1] == np.inf:  # (a mean of 0: a refit whose k ran off)
+            return np.zeros(at.size)
+        far = past_a_mean(lambda t: dist.Hf(t, *phi[:-1]))
+        return np.full(at.size, far)
+
+    return function_bounds(
+        Source(
+            np.asarray(model.params, dtype=float),
+            model.covariance,
+            lambda: region(model),
+            over_refits(lambda: refit_bounds(model), _params),
+        ),
+        mean,
+        rate.size,
+        life_scale(method, 0.0, float(np.ravel(model._base.qf(0.5))[0])),
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        [f"rate {r:g}" for r in rate],
+        past,
     )

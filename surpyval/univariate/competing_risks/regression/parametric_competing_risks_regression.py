@@ -166,6 +166,7 @@ from ..parametric._bounds import (
 )
 from ..parametric.parametric_competing_risks import check_some_cause
 from . import _interval_likelihood as joint
+from ._life_bounds import RegressionLifeBoundsMixin
 from .competing_risks_proportional_hazard import _entry_or_none
 from .fine_gray import _validated
 
@@ -313,7 +314,11 @@ def _cause_inits(init: Any, causes: list) -> dict:
 
 @names_its_missing_bounds
 class ParametricCompetingRisksRegression(
-    SummedCriteriaMixin, ParameterBoundsMixin, DiagnoseMixin, SerialisableMixin
+    RegressionLifeBoundsMixin,
+    SummedCriteriaMixin,
+    ParameterBoundsMixin,
+    DiagnoseMixin,
+    SerialisableMixin,
 ):
     """
     A parametric competing-risks regression: one parametric regression

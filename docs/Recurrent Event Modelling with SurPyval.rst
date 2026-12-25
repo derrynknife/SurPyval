@@ -2708,6 +2708,19 @@ with nothing simulated:
     print("in the next 10, parameters taken as known:", known.lower[-1], "to",
           known.upper[-1])
 
+Those chances take the fitted parameters as known. ``next_failure_sf_cb`` gives
+their confidence bounds, which carry what is not known of the lifetime and of
+the repairs, each item's virtual age being worked out again at every value of
+them. ``method="lr"`` (the likelihood ratio) is the one to use where the
+restoration parameter is estimated on the edge of its range, where it has no
+standard error and the default Wald bound is ``nan``, with a warning; the
+bootstraps of ``param_cb`` are there too:
+
+.. jupyter-execute::
+
+    print("90% bounds:")
+    print(ara.next_failure_sf_cb(5.0, alpha_ci=0.1, method="lr").round(3))
+
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time
 past which failures are not counted. The default takes a few seconds for tens

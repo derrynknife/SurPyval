@@ -429,6 +429,23 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | The hazard is kept from below 0 where a life was seen: at a failure, a last sighting and an inspection. Where its window opens or closes (0, `tl`, `tr`) only the cumulative hazard is. | maintainer | Nothing was seen there, and one statement should give one fit however it is written. | done |
 
+### Bounds that were missing (25 Dec 2026, #1602)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Every model of the list has the Wald, likelihood-ratio and bootstrap bounds that its theory allows; a kind left out is refused with the reason. | maintainer (#1602, item 7) | "Every bound". | done |
+| Bounds on a function of several parameters come from one place, `surpyval/_function_bounds.py`: the delta method on the scale the function lives on, the likelihood ratio by the public front door of the search, and the model's own refits. A mean or a quantile that is infinite at the estimates is searched on a scale that goes on past infinity (by how far the chance of ever failing falls short), so its lower bound is finite where the data allow one. | proposed; for the maintainer to confirm | One road, checked against a general optimiser; the frozen search is not touched. | done |
+| The quantile of a curve is bounded by inverting the curve's own bounds (Brookmeyer and Crowley 1982), or by the refits' own quantiles. A curve whose bounds can rise (Aalen, net survival) is not inverted: no `quantile_cb`. | proposed; for the maintainer to confirm | Where the bounds rise, more than one time meets the level. | done |
+| The quantile of a step curve has no BCa interval. | proposed; for the maintainer to confirm | The delete-one jackknife is inconsistent for it (Efron and Tibshirani 1993, section 11.6). | done |
+| `DestructiveDegradation`'s `param_cb("sigma")` refuses the bootstrap and BCa and defaults to Wald. | proposed; for the maintainer to confirm | At 90% the percentile bootstrap held the truth in 69, 77, 85 and 89% of samples of 20, 40, 80 and 200; Wald in 84 and 87% (20 and 40), the likelihood ratio in 86 and 88%. | done |
+| A bootstrap of whole degradation paths warns below 10 units, with the measured coverage. It is not refused. | the coordinating session asked for the warning; the threshold is proposed | 69 to 80% with 4 units and 79 to 83% with 8, for 90%. | done |
+| Curves of the semi-parametric regressions new to bounds are nan past the last observed time, with a warning. | proposed; for the maintainer to confirm | The curve is level there from want of data, and refits differ in where they end. | done |
+| The bound on a cause's incidence is `cb(x, Z, event, on="cif")`, not a new `cif_cb`, on `CompetingRisksProportionalHazards`. | proposed; for the maintainer to confirm | One method bounds each curve the model predicts; its `on=` names them. | done |
+| A resample with no move of a transition counts as a rate of 0 for an Exponential, and is left out, with a count in a warning, for any other parameter. | proposed; for the maintainer to confirm | A rate of 0 is that resample's estimate; a shape has none. | done |
+| Case-cohort and nested case-control Cox models have `param_cb` and `quantile_cb` by Wald alone. | proposed; for the maintainer to confirm | The units at risk are a sample, so the ratio is not held to the chi-squared law, and a resample of the cohort needs the units that were not sampled. | done |
+| BCa stays out of the Kaplan-Meier, Cox, Fine-Gray, Cox-Aalen and Aalen curves. | proposed; for the maintainer to confirm | The rule asks for Wald, the likelihood ratio and a bootstrap; these have the percentile bootstrap. | gap |
+| The bounds on the next failure of a repair model with covariates are of the fitted data's items alone; `age=` is refused. | the coordinating session; for the maintainer to confirm | Their covariates are known; a unit given by its age has none, and the bound methods take no `Z` yet. | gap |
+
 ### Bayesian fits from a model's likelihood region, and of degradation fleets (25 Dec 2026, #1785)
 
 | Decision | By | Reason | Status |

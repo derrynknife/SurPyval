@@ -623,6 +623,23 @@ parameters in rows of their own, above the coefficients, and takes
     assert np.allclose(model.summary()['se(coef)'], se)
     assert np.allclose(model.summary()['p'], model.p_values)
 
+``model.param_cb(name)`` gives the bounds on one coefficient, at any level and
+one-sided or two-sided. Its default is the Wald interval of the table, which
+is symmetric about the estimate. With few failures, or a strong effect, the
+likelihood is not: ``method='lr'`` gives the values that the partial
+likelihood-ratio test does not reject, the other coefficients refitted at each
+(Cox 1972; Venzon and Moolgavkar 1988). It is also the one to use when a
+coefficient runs off to infinity (a group with no failure, say): the Wald
+interval is then undefined, while this one has a finite end on one side and is
+infinite on the other. ``method='bootstrap'`` and ``method='bca'`` resample the
+units and refit. ``np.exp`` of the bounds are those on the hazard ratio:
+
+.. jupyter-execute::
+
+    name = model.parameter_names[0]
+    print('Wald            :', model.param_cb(name).round(3))
+    print('likelihood ratio:', model.param_cb(name, method='lr').round(3))
+
 The table tests each covariate on its own. ``likelihood_ratio_test()`` asks whether the covariates,
 taken together, explain anything: twice the gain in log-likelihood over the model with no
 covariates, compared with a chi-squared distribution with one degree of freedom per coefficient
@@ -734,6 +751,28 @@ With 11 failures among 34 tires and four coefficients, the bounds are wide;
 the log bound's upper end reaches 1, the log-log bound's stays below it.
 ``plot_partial_effects(..., plot_bounds=True)`` draws these bounds around
 each curve.
+
+``model.quantile_cb(p, Z)`` turns them into bounds on a quantile of the life,
+``p=0.5`` for the median: the times at which the curve's bounds hold
+``1 - p`` (Brookmeyer and Crowley 1982), as R's
+``quantile(survfit(fit, newdata))``. Where the data end before the curve's
+upper bound has come down that far, the interval has no upper end, and it is
+``nan``:
+
+.. jupyter-execute::
+
+    p_q = [0.05, 0.1, 0.5]
+    print('quantiles:', model.qf(p_q, Z_mean).round(2))
+    print('95% bounds:', model.quantile_cb(p_q, Z_mean).round(2).tolist())
+
+The other models with a step baseline have ``cb`` and ``quantile_cb`` too:
+``AdditiveHazards`` a Wald bound, from Lin and Ying's variance, and
+``ProportionalOdds``, ``BuckleyJames``, ``RankAFT``, ``CoxFrailty``,
+``CoxMixedEffects`` and ``CompetingRisksProportionalHazards`` the case
+bootstrap alone (``n_boot`` refits from the seed ``random_state``), whole
+groups drawn at a time where there are groups. A bound of a curve's end rests
+on the few units that failed first, or that run longest, by any method. Past
+the last observed time these models' bounds are ``nan``.
 
 Tied event times
 ~~~~~~~~~~~~~~~~
@@ -1594,6 +1633,17 @@ single covariate row and returns the curve at every time given:
     plt.ylabel('S(t)')
     plt.show()
 
+``cb`` and ``quantile_cb`` bound the curve and its quantiles by the same
+bootstrap, each refit's residual distribution with its coefficients:
+
+.. jupyter-execute::
+
+    how = dict(n_boot=200, random_state=1)
+    print('median life:', model.qf(0.5, [0.0]).round(1),
+          model.quantile_cb(0.5, [0.0], **how).round(1))
+    print('sf at 20   :', model.sf(20, [0.0]).round(3),
+          model.cb(20, [0.0], **how).round(3))
+
 ``BuckleyJames.fit_from_df`` accepts ``Z_cols`` or a ``formula``, exactly as the
 other families do.
 
@@ -1793,6 +1843,11 @@ argument of ``hf`` controls the smoothing (by default a normal-reference rule on
 the event times), and estimates near the ends of the observed range are
 attenuated. The additive model has no multiplier, so ``phi()`` is not defined
 for it.
+
+``cb`` bounds the predicted curve, ``quantile_cb`` its quantiles and
+``param_cb`` a coefficient, by Wald (from Lin and Ying's variance, which adds
+the baseline's uncertainty to the coefficients') or by the case bootstrap
+(``method="bootstrap"``).
 
 .. note::
 
@@ -2622,8 +2677,9 @@ The fitted model has the Cox model's interface: ``sf``, ``ff`` and ``Hf`` at
 covariate rows (``grid=True`` for a curve per row), ``hf`` and ``df`` as the
 jumps at the event times, ``summary()``, ``param_cb`` (Wald, or with
 ``method='lr'`` the profile-likelihood interval of the coefficient, the
-baseline profiled out), ``concordance`` and ``to_dict`` / ``from_dict``; ``fit_from_df`` takes ``Z_cols`` or a
-``formula``. Before the first event time the survival is 1, and after the
+baseline profiled out), ``cb`` and ``quantile_cb`` (the case bootstrap's
+bounds on the curve and its quantiles), ``concordance`` and ``to_dict`` /
+``from_dict``; ``fit_from_df`` takes ``Z_cols`` or a ``formula``. Before the first event time the survival is 1, and after the
 last observed time it holds its last value. A covariate that separates the
 events from the survivors (a level with no events) leaves the likelihood
 without a maximum, and the fit refuses the data (`When There Is No Best Fit`_).
@@ -2969,12 +3025,11 @@ likelihood-ratio bounds).
     assert np.isclose(_t['p'].iloc[-1],
                       m_b.robust_p_values(cluster=batch)[-1])
 
-The other families quantify uncertainty their own way: Cox through the
-information matrix (``p_values``, and ``jac`` as shown earlier) and the robust
-sandwich; Lin-Ying through its sandwich ``standard_errors()``; Buckley-James by
+The other families quantify uncertainty their own way: Cox by ``param_cb``
+(Wald, the partial likelihood ratio, or a bootstrap) and the robust sandwich; Lin-Ying through its sandwich ``standard_errors()``; Buckley-James by
 ``param_cb`` (a bootstrap); and the frailty model (below) through ``standard_errors()``
-and ``param_cb`` (Wald, or the profile-likelihood interval with
-``method='lr'``).
+and the bounds of the parametric regressions (``param_cb``, ``cb``,
+``quantile_cb``, ``cs_cb``).
 
 
 The life of one unit: ``at(Z)`` and ``with_params``
@@ -4796,6 +4851,25 @@ value you supply:
     plt.legend(); plt.xlabel('Time'); plt.ylabel('S(t)')
     plt.show()
 
+The predictions have confidence bounds, which carry what is not known of the
+baseline, the coefficients and ``theta`` together: ``cb(x, Z)`` on the curves
+(``on='sf'`` by default), ``quantile_cb(p, Z)`` on the quantiles,
+``cs_cb(x, given, Z)`` on the survival beyond an age, and ``kendall_tau_cb()``
+on the dependence between two units of a group. Each is a Wald bound by
+default, and takes ``method='lr'``, ``'bootstrap'`` (whole groups resampled)
+and ``'bca'``. They are of the population, or of a unit whose ``frailty=`` you
+give. There is none for a group already seen: its frailty is itself predicted
+from a few units, and a bound that took it as known would be too narrow:
+
+.. jupyter-execute::
+
+    print('B10 life, a new group :', model.qf(0.1, z).round(2))
+    print('95% bounds            :', model.quantile_cb(0.1, z).round(2))
+    print('by likelihood ratio   :',
+          model.quantile_cb(0.1, z, method='lr').round(2))
+    print("Kendall's tau         :", round(model.kendall_tau, 3),
+          model.kendall_tau_cb().round(3))
+
 The coefficient is a *within-group* effect: inside any one group a unit of
 :math:`z` multiplies the hazard by :math:`e^{\beta}`. Across the population the
 frail groups fail first, so the marginal hazard ratio starts at
@@ -5053,6 +5127,14 @@ chi-square one:
     woman = pd.DataFrame({'age': [45.0], 'female': [1.0]})
     print(cox_frailty.sf([30, 100], woman).round(3),
           cox_frailty.sf([30, 100], woman, group=21).round(3))
+
+``cb`` and ``quantile_cb`` bound the marginal curve and its quantiles by the
+cluster bootstrap. A patient's own curve has no bound: the frailty in it is
+itself predicted, from that patient's few times.
+
+.. jupyter-execute::
+
+    cox_frailty.cb([30, 100], woman, n_boot=50, random_state=1).round(3)
 
 .. jupyter-execute::
     :hide-code:

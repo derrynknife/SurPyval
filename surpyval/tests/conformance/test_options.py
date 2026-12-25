@@ -315,6 +315,14 @@ def _level(spec, alpha):
     return {spec.level: alpha}
 
 
+#: The parameters a kind of bound is refused on alone, where the model's
+#: others have it, and those kinds.
+_NOT_BY = {
+    # (a resample's estimate of a spread is too low: #1602)
+    ("DestructiveDegradationModel", "sigma"): ("bootstrap", "bca"),
+}
+
+
 def _parameters(model):
     """(names, estimates, supports) of the parameters ``param_cb`` takes."""
     if type(model).__name__ in (
@@ -389,6 +397,21 @@ def _parameters(model):
         values = np.r_[np.ravel(model.params), model.w]
         supports = list(model.dist.bounds) * model.m + [(0, 1)] * model.m
         return names, np.asarray(values, float), supports
+    if hasattr(model, "transitions"):
+        # a parametric multi-state model: each transition's parameters
+        names = list(model.parameter_names)
+        supports = [
+            b
+            for pair in model.transitions.transitions
+            for b in model.models[pair].parameter_bounds
+        ]
+        return names, np.asarray(model.params, float), supports
+    if not hasattr(model, "dist"):
+        # coefficients (a Fine-Gray or recurrent Cox fit's, a spline's, a
+        # destructive test's line), with a spread where the model has one
+        names = list(model.parameter_names)
+        supports = [(0 if n == "sigma" else None, None) for n in names]
+        return names, np.asarray(model.params, float), supports
     names = list(model.dist.parameter_names)
     values = list(model.params)
     supports = list(model.dist.bounds)
@@ -465,7 +488,12 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             args.append(event)
         return np.asarray(method(*args, **kw), float)
     if spec.kind == "param":
-        names = _parameters(model)[0]
+        names = [
+            n
+            for n in _parameters(model)[0]
+            if str(kw.get("method")).lower()
+            not in _NOT_BY.get((type(model).__name__, n), ())
+        ]
         if not names:
             # (the independence copula: nothing to bound)
             return np.empty((0, 2) if side == "two-sided" else (0,))
@@ -483,9 +511,11 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append((out["lower"], out["upper"]))
         elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
-        elif spec.method in _AT_AGES and args:
-            # (one unit's age a call: its row)
-            rows.append(np.asarray(out, float)[0])
+        elif spec.method in _AT_AGES:
+            # (one unit's age a call: its row. A software model's one
+            # campaign has no ages, and so no row to take)
+            out = np.asarray(out, float)
+            rows.append(out[0] if out.ndim > (side == "two-sided") else out)
         elif side != "two-sided" and np.size(out) == 1:
             # (one side of a param_cb that keeps its array shape, [value])
             rows.append(np.ravel(np.asarray(out, float))[0])
@@ -652,6 +682,7 @@ UNIT_RESULTS = UnitResults(
 )
 
 
+#: The bounds of a life at a rate of usage, with what each is of
 def estimate(case, spec, fname=None, event=None):
     """The estimate the method's bounds are about, one per row."""
     with _silenced():
@@ -663,6 +694,7 @@ def estimate(case, spec, fname=None, event=None):
 _ESTIMATE_OF = {
     "cb_at_usage": "sf_at_usage",
     "quantile_cb_at_usage": "qf_at_usage",
+    "mean_cb_at_usage": "mean_at_usage",
     "cb_at_interval": "sf_at_interval",
     "quantile_cb_at_interval": "qf_at_interval",
     "interval_effect_cb": "interval_effect",
@@ -730,9 +762,11 @@ def _estimate(case, spec, fname, event):
             "kendall_tau_cb",
             "spearman_rho_cb",
         ):
-            # (at the dependence's covariates, where it follows some)
+            # (at the dependence's covariates, where it follows some; a
+            # frailty model's Kendall's tau is a value, not a call)
             at = {k: v for k, v in spec.kwargs.items() if k == "Z_dependence"}
-            out.append(getattr(model, spec.method.removesuffix("_cb"))(**at))
+            value = getattr(model, spec.method.removesuffix("_cb"))
+            out.append(value(**at) if callable(value) else value)
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
         elif spec.method in _AT_AGES:
@@ -809,6 +843,9 @@ def value_range(case, spec, fname):
         lower, upper, _ = (COUNTING_RULES if counting else RULES)[fname]
     elif spec.method in ("kendall_tau_cb", "spearman_rho_cb"):
         lower, upper = -1.0, 1.0
+        if not callable(getattr(shared_fit(case), "kendall_tau", None)):
+            # (a shared frailty only ever makes a group's lives alike)
+            lower = 0.0
     elif spec.kind in ("rul", "summary"):
         lower, upper = 0.0, np.inf
     else:
@@ -3517,7 +3554,7 @@ def test_interval_closes_onto_the_estimate(case, spec):
         # the edge of a parameter's support has no Wald interval around
         # it (documented for a frailty's theta -> 0: [0, inf]).
         keep = np.isfinite(p) & (p >= lo - 1e-12) & (p <= hi + 1e-12)
-        if spec.kind == "param":
+        if spec.kind == "param" or spec.method == "kendall_tau_cb":
             keep &= (p - lo > 1e-8 * np.abs(p) + 1e-12) & (hi - p > 1e-8)
         rtol = max(spec.rtol, 1e-5)
         for k in (0, 1):

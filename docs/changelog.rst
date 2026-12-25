@@ -161,6 +161,50 @@ v0.36 (unreleased)
     proper prior.
 - ``surpyval.bayes.region.RegionTarget``: a Bayesian target made from the likelihood
   region a fitted model holds, with priors on the parameters reported.
+- **Confidence bounds that were missing (#1602).** By Wald, the likelihood ratio, the
+  bootstrap and BCa unless a line says otherwise. Each kind that a model does not have
+  is refused with the reason and what to use instead.
+
+  - ``CoxPH``: ``param_cb`` on a coefficient (its likelihood ratio is the partial
+    likelihood's; after Firth's fit, the penalised one) and ``quantile_cb``. A quantile
+    here, as on every step curve below, has no likelihood-ratio bound and no BCa interval.
+    Case-cohort and nested case-control fits have both by Wald alone.
+  - The parametric frailty regressions (``WeibullFrailty`` and the others): ``cb``,
+    ``quantile_cb``, ``cs_cb``, and ``kendall_tau_cb`` on the dependence in a group.
+  - ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression``:
+    ``quantile_cb`` and ``mean_cb`` on the time of the first failure from any cause, and
+    ``iif_cb`` on the rate at which one cause's failures come.
+  - The parametric multi-state models: ``param_cb`` on a transition's parameter.
+  - ``MixtureModel``: ``mean_cb`` and ``cs_cb``. ``RoystonParmar``: ``quantile_cb``,
+    ``mean_cb`` and ``param_cb``. ``WeibullEquivalence`` and the others:
+    ``at_usage(rate).mean_cb()``.
+  - ``WienerProcess`` and ``GammaProcess``: ``quantile_cb`` and ``mean_cb`` on the time to
+    the threshold. ``DestructiveDegradation``: these and ``param_cb``, whose ``sigma`` has
+    no bootstrap (it held the truth in 69 of 100 samples of 20, for a claimed 90).
+    ``DegradationAnalysis`` and the joint models: ``quantile_cb``, by the kinds that
+    their ``cb`` has.
+  - ``LittlewoodVerrall``: ``next_failure_sf_cb``, ``next_failure_qf_cb``,
+    ``next_failure_mean_cb``, ``current_rate_cb`` and ``mtbf_cb``.
+    ``JelinskiMoranda`` and the renewal models (``GeneralizedRenewal``,
+    ``GeneralizedOneRenewal``, ``ARA``, ``ARI``, and with covariates, the
+    ``ProportionalIntensity`` ones): ``next_failure_sf_cb`` and ``next_failure_qf_cb``.
+  - ``FineGray`` and the Cox models of recurrent events: ``param_cb``, by the robust
+    variance, or by resampling whole units.
+  - ``CoxAalen``: ``quantile_cb``, by Wald or the bootstrap.
+  - Regressions that had bounds on their coefficients alone now have ``cb`` on the curves
+    they predict and ``quantile_cb``: ``AdditiveHazards`` (Lin and Ying) by Wald and the
+    bootstrap, with ``param_cb``; ``ProportionalOdds``, ``BuckleyJames``, ``RankAFT``,
+    ``CoxFrailty`` and ``CoxMixedEffects`` by the bootstrap; and
+    ``CompetingRisksProportionalHazards``, with ``param_cb`` and, for a cause's incidence,
+    ``cb(x, Z, event, on="cif")``. ``CoxFrailty`` has ``kendall_tau_cb`` too.
+  - ``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington``: ``cs_cb(method="lr")``,
+    the empirical likelihood ratio.
+
+- **How well the new bounds hold**, simulated at 90%: in 85 to 95 of 100 samples, but for
+  four. On ``DestructiveDegradation``'s ``sigma`` with 20 specimens, the Wald bound held in
+  83 and the likelihood ratio in 85 (both come closer with more). By the bootstrap, the B10
+  life held in 84, for that model with 20 specimens and for ``WeibullFrailty`` with 30
+  groups of 4; the likelihood ratio held in 89 and 88 there.
 
 **Changed.**
 
@@ -1404,6 +1448,18 @@ v0.36 (unreleased)
   ``shared=``): use ``how="MLE"`` there.
 - The two-stage joint estimate's second stage no longer stops short of the peak where few
   items failed. A fit that warned so before can move slightly.
+- A bootstrap bound on a degradation process (``WienerProcess``, ``GammaProcess``) warns
+  with fewer than 10 units to resample: a 90% interval held the truth in 69 to 80 of 100
+  samples of 4 units, and in 79 to 83 of 8. The bounds do not change.
+- A BCa interval that is not offered says why: its jackknife is not built for that model,
+  or, for the quantile of a step curve, does not work there.
+- ``WienerProcess`` models' ``cb(method="lr")`` stopped with a ``ZeroDivisionError``
+  on some small samples (3 in 100 calls on random data of 2 to 5 units; 0.35 did so too).
+  The bounds that it did give do not change.
+- The Cox models of recurrent events (``AndersenGill``, ``PrenticeWilliamsPeterson``,
+  ``WeiLinWeissfeld``) lost every robust standard error, and with them the intervals and
+  p-values of ``summary()``, where one covariate column could not be estimated (constant,
+  or a combination of others). Only that column's are ``nan`` now, as documented.
 
 v0.35 (24 December 2026)
 ------------------------

@@ -516,6 +516,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_size_distributional_diagnostics.py"),
             _c("test_size_bayes_diagnostics.py"),
             _c("test_diagnose_aalen.py"),
+            _c("test_coverage_first_failure.py"),
             _c("test_coverage_competing_risks_interval.py"),
         ),
         job_timeout=50,
@@ -561,6 +562,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_cox_mixed_effects.py"),
             _c("test_coverage_interval_cox.py"),
+            _c("test_coverage_cox_coefficients.py"),
         ),
         workers="0",
     ),
@@ -589,6 +591,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_mixture_cure.py"),
             _c("test_coverage_equivalence.py"),
             _c("test_coverage_service_ageing.py"),
+            _c("test_coverage_life_summaries.py"),
         ),
         workers="0",
     ),
@@ -670,6 +673,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_change_point.py"),
             _c("test_coverage_growth_answers.py"),
             _c("test_coverage_nested_frailty.py"),
+            _c("test_coverage_next_failure_bounds.py"),
             _c("test_coverage_shared_frailty.py"),
             _c("test_infinite_count_size.py"),
         ),
@@ -687,6 +691,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_relative_survival.py"),
             _c("test_metric_bias.py"),
+            _c("test_coverage_frailty_curves.py"),
         ),
     ),
     # 13 minutes.
@@ -749,6 +754,25 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=10800,
         job_timeout=185,
     ),
+    # The bootstraps of the semi-parametric regressions' curves: about 65
+    # minutes on four cores, estimated from one replicate; not yet timed
+    # on a runner.
+    Group(
+        "resampled-curves",
+        (_c("test_coverage_resampled_curves.py"),),
+        workers="0",
+        test_timeout=7200,
+        job_timeout=150,
+    ),
+    # The bounds on a transition's parameters: about 45 minutes on four
+    # cores, estimated from one replicate; not yet timed on a runner.
+    Group(
+        "multistate-parameters",
+        (_c("test_coverage_multistate_parameters.py"),),
+        workers="0",
+        test_timeout=5400,
+        job_timeout=120,
+    ),
     Group(
         "new-pool-multistate",
         (
@@ -805,6 +829,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_everyday_curves.py"),
             _c("test_coverage_degradation_processes.py"),
+            _c("test_coverage_degradation_life.py"),
         ),
         workers="0",
         job_timeout=75,
@@ -900,6 +925,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_bias_bivariate_estimators.py"),
             _c("test_coverage_cox_aalen.py"),
             _c("test_coverage_cox_sampled.py"),
+            _c("test_coverage_curve_quantiles.py"),
             _c("test_coverage_dabrowska.py"),
             _c("test_coverage_discrete_growth.py"),
             _c("test_coverage_maturity_projection.py"),
