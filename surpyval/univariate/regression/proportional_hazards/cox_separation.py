@@ -73,7 +73,7 @@ from __future__ import annotations
 
 import contextlib
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from fractions import Fraction
 from typing import Any, NamedTuple, NoReturn
 
@@ -358,6 +358,7 @@ def _exact_combination(
     n: npt.NDArray,
     direction: npt.NDArray,
     tied_equal: bool,
+    rises: Callable[[npt.NDArray], bool] | None = None,
 ) -> npt.NDArray | None:
     """The run-off next to ``direction``, worked out and tried on every row
     in exact arithmetic; ``None`` where there is none that can be shown to
@@ -419,11 +420,10 @@ def _exact_combination(
             for row in exact
         ]
         rank = {t: k for k, t in enumerate(sorted(set(totals)))}
-        broken, strict = _holds(
-            np.array([rank[t] for t in totals]), rs, tied_equal
-        )
+        ranks = np.array([rank[t] for t in totals])
+        broken, strict = _holds(ranks, rs, tied_equal)
         if not broken:
-            if not strict:
+            if not strict or not (rises is None or rises(ranks)):
                 return None
             out = np.zeros(direction.size)
             out[use] = [float(p / u) for p, u in zip(parts, unit)]
@@ -442,6 +442,7 @@ def proven_runoff(
     tl: npt.ArrayLike,
     strata: npt.NDArray | None = None,
     tie_method: str = "breslow",
+    rises: Callable[[npt.NDArray], bool] | None = None,
 ) -> tuple[npt.NDArray, bool] | None:
     """:func:`runoff_direction` for a fit that *refuses* data on its
     answer: proven in exact arithmetic on the covariates ``Z`` as given
@@ -451,7 +452,10 @@ def proven_runoff(
     none is proven, which leaves the data to the fit.
 
     The columns that run off alone are the answer where there are some,
-    +-1 at each; else a combination, its largest part 1 in size.
+    +-1 at each; else a combination, its largest part 1 in size. ``rises``
+    is what else the values of ``d'z`` (in the order of the rows, to be
+    compared only) have to meet for the likelihood to rise along ``d``,
+    where a survivor below a death is not enough.
 
     Examples
     --------
@@ -476,8 +480,9 @@ def proven_runoff(
     alone = np.zeros(Z.shape[1])
     for i, column in enumerate(Z.T):
         for sign in (1.0, -1.0):
-            broken, strict = _holds(sign * column, rs, tied_equal)
-            if strict and not broken:
+            v = sign * column
+            broken, strict = _holds(v, rs, tied_equal)
+            if strict and not broken and (rises is None or rises(v)):
                 alone[i] = sign
     if np.any(alone):
         return alone, True
@@ -486,7 +491,7 @@ def proven_runoff(
     found = _programme(rs, Z, n, tied_equal, False)
     if found is None:
         return None
-    proven = _exact_combination(rs, Z, n, found[0], tied_equal)
+    proven = _exact_combination(rs, Z, n, found[0], tied_equal, rises)
     return None if proven is None else (proven, False)
 
 
@@ -506,6 +511,9 @@ class Runoff(NamedTuple):
     what: str = "the partial likelihood"
     event: str = "every failure"
     among: str = "the units at risk"
+    #: Whether a coefficient lengthens the lives (that of proportional odds
+    #: is on the odds of surviving): it then runs off the other way.
+    lengthens: bool = False
 
 
 def _named(columns: npt.NDArray, names: Sequence[str] | None) -> list[str]:
@@ -557,6 +565,8 @@ def runoff_message(
             these = [name for name, s in zip(them, signs) if s == sign]
             if not these:
                 continue
+            if runoff.lengthens:
+                to = "-infinity" if sign > 0 else "+infinity"
             many = len(these) > 1
             ways_off.append(
                 f"the coefficient{'s' * many} of {_listed(these)} "
@@ -568,7 +578,9 @@ def runoff_message(
         runs = (
             f"the coefficients of {_listed(them)} run off together, in the "
             "proportion "
-            + " : ".join(f"{float(s):.3g}" for s in signs)
+            + " : ".join(
+                f"{float(-s if runoff.lengthens else s):.3g}" for s in signs
+            )
             + " (none does alone)"
         )
         has = "the highest value of"
@@ -603,7 +615,8 @@ def refuse_if_separated(
     tie_method: str = "breslow",
     kept: npt.NDArray | None = None,
     names: Sequence[str] | None = None,
-    **said: str,
+    rises: Callable[[npt.NDArray], bool] | None = None,
+    **said: Any,
 ) -> None:
     """Refuse (:func:`refuse_runoff`) the ``rows``, ``(x, Z, c, n, tl,
     strata)``, where a run-off is proven (:func:`proven_runoff`), unless the
@@ -611,7 +624,7 @@ def refuse_if_separated(
     them: :func:`~surpyval.univariate.regression._no_maximum.\
 refusal_wanted`). ``kept`` are the columns of ``Z`` that are free to run
     off (all by default: not the aliased ones, nor any that a penalty holds
-    back), and ``said`` what of :class:`Runoff` is said differently."""
+    back), ``rises`` as for :func:`proven_runoff`, and ``said`` what of :class:`Runoff` is said differently."""
     from .._no_maximum import refusal_wanted
 
     if not refusal_wanted():
@@ -620,7 +633,7 @@ refusal_wanted`). ``kept`` are the columns of ``Z`` that are free to run
     Z = np.asarray(Z, dtype=float)
     Z = Z.reshape(len(Z), -1)
     free = np.arange(Z.shape[1]) if kept is None else kept
-    found = proven_runoff(x, Z[:, free], c, n, tl, strata, tie_method)
+    found = proven_runoff(x, Z[:, free], c, n, tl, strata, tie_method, rises)
     if found is not None:
         direction = np.zeros(Z.shape[1])
         direction[free] = found[0]

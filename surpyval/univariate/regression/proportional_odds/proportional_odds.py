@@ -128,6 +128,7 @@ from .._aliasing import (
     expand,
     warn_aliased,
 )
+from .._baseline_runoff import curve_rows
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import (
     LOG_MAX,
@@ -148,6 +149,12 @@ from ..life_at import (
     checked_params,
     draws_by_quantile,
     rebuilt,
+)
+from ..proportional_hazards.cox_separation import (
+    LEAVE_OUT,
+    PENALISE_IT,
+    refuse_if_separated,
+    unpenalised,
 )
 from ..regression_data import (
     LinearPredictorMixin,
@@ -1655,6 +1662,7 @@ class ProportionalOdds_(FitterRepr):
                 "of the others)",
             )
             lik = _POLikelihood(x, c, n, tl, Zc[:, kept])
+        _refuse_runoff((x, Z, c, n, tl), kept, PO_WAYS)
         gamma = np.zeros(kept.size)
         converged, n_iter = True, 0
         S = np.zeros((0, 0))
@@ -1813,6 +1821,10 @@ class ProportionalOdds_(FitterRepr):
         refuse_weights(w)
         x, c, n, tl, Z = _validate(x, Z, c, n, tl)
         p = Z.shape[1]
+        free = unpenalised(penalizer, p)
+        if free.size:
+            # The penalty does not hold these back
+            _refuse_runoff((x, Z, c, n, tl), free, PENALISE_IT)
         mean = covariate_center(Z, n)
         Zc = Z - mean
         inner_tol = min(tol, 1e-10) * 1e-2
@@ -1967,6 +1979,44 @@ def _placed_baseline(
     d = np.zeros(times.size)
     d[at] = lik.d
     return times, g0, d, model_center
+
+
+#: The ways out of data on which a covariate separates the failures.
+PO_WAYS = (
+    f"{LEAVE_OUT}; or keep it with ProportionalOdds.fit(..., penalizer=0.1), "
+    "whose penalty keeps the coefficient finite."
+)
+
+
+def _refuse_runoff(rows: tuple, kept: npt.NDArray, ways: str) -> None:
+    """Refuse the ``rows`` ``(x, Z, c, n, tl)`` where the coefficients of
+    the columns ``kept`` are proven to run off with the baseline
+    (:mod:`.._baseline_runoff`, with its proof), as units that failed at a
+    known time or were running at one. With late entry, only where the
+    failures are level and no unit that entered before a failure and was
+    running at it lies above them."""
+    x, Z, c, n, tl = rows
+    if not kept.size:
+        return
+    times = np.unique(x[c == 0])
+    step = np.searchsorted(times, x, side="right")
+    entered = np.searchsorted(times, tl, side="right")
+    said = (n > 0) & (step > entered)
+    if np.any(entered[said] > 0):
+        step = np.ones_like(step)
+    refuse_if_separated(
+        curve_rows(
+            np.where((c == 0) & said, step, 0),
+            np.where(said, step, 0),
+            Z,
+        ),
+        ways,
+        "kp",
+        kept,
+        what="the likelihood",
+        among="the units at risk",
+        lengthens=True,
+    )
 
 
 def _inverse_information(S: npt.NDArray) -> npt.NDArray:

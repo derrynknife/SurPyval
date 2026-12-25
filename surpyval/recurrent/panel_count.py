@@ -878,6 +878,37 @@ def _runoff_direction(panel: _Panel) -> npt.NDArray | None:
     return direction / np.abs(direction).max()
 
 
+def _refuse_runoff(panel: _Panel, kept: npt.NDArray, p: int, how: str) -> None:
+    """Refuse the ``panel`` where the coefficients are proven to run off
+    with the mean function (``univariate.regression._baseline_runoff``, with
+    its proof): a unit with a count above 0 by an inspection is held at its
+    mean there, one with none is not, and is compared from the first
+    inspection that found an event. ``kept`` are the columns, of ``p``, that
+    the panel's covariates are."""
+    from surpyval.univariate.regression._baseline_runoff import curve_rows
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        LEAVE_OUT,
+        refuse_if_separated,
+    )
+
+    assert panel.Z is not None
+    Z = np.zeros((panel.unit.size, p))
+    Z[:, kept] = panel.Z[panel.unit]
+    at = panel.hi + 1
+    refuse_if_separated(
+        curve_rows(np.where(panel.N > 0, at, 0), at, Z),
+        f"{LEAVE_OUT}. PanelCountMCF gives the mean count of each group "
+        "without a coefficient.",
+        "kp",
+        kept,
+        what=(
+            "the pseudo-likelihood" if how == "pseudo" else "the likelihood"
+        ),
+        event="every unit that had counted an event by some inspection",
+        among="the units inspected then or later",
+    )
+
+
 def _warn_runoff(direction: npt.NDArray, kept: npt.NDArray, how: str) -> None:
     """The one warning of a proportional means fit whose likelihood has no
     finite maximum along ``direction`` (over the ``kept`` columns)."""
@@ -1700,6 +1731,7 @@ class PanelCountRegression(SerialisableMixin):
                 init_arr = init_arr[kept]
         if init_arr is not None:
             init_arr = np.nan_to_num(init_arr)
+        _refuse_runoff(panel, kept, p, how)
         out = cls._from_panel(panel, how, init_arr)
         out.aliased = aliased
         out._kept = kept

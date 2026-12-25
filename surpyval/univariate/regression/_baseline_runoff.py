@@ -1,0 +1,166 @@
+r"""Data on which a model with a free baseline curve has no maximum, because
+the covariates and the curve run off together, told before the search and
+with a proof.
+
+The Cox partial likelihood has no baseline, and its run-off is a matter of
+the coefficients alone (``proportional_hazards.cox_separation``, whose exact
+arithmetic is used here). These models fit the coefficients ``beta`` and a
+baseline curve ``L(t)``, a step function that does not fall and is otherwise
+free: the cumulative hazard of ``IntervalCoxPH`` and of ``CoxPH``'s full
+likelihood, the odds of having failed of ``ProportionalOdds``, the mean
+count of ``PanelCountRegression``. Each reads a unit's record through
+``m(t) = L(t) exp(beta'z)``. Write ``v = d'z`` for a direction ``d`` of the
+coefficients.
+
+**One curve, every unit seen from the start** (:func:`curve_rows`). Move the
+coefficients to ``beta + s d`` and the curve to ``L(t) exp(s g(t))``, for a
+``g`` that does not fall: the curve does not fall either. A unit's ``m(t)``
+is multiplied by ``exp(s (g(t) + v))``. So
+
+- a unit still running at ``t`` is not less likely if ``g(t) + v <= 0``;
+- one that had failed by ``t`` is not if ``g(t) + v >= 0``; one that failed
+  between two ages says both, each at its own age, as its probability is a
+  difference that grows as the first ``m`` falls and the second rises;
+- one whose ``m(t)`` has to stay where it is (a failure at ``t`` under
+  proportional odds, whose density has its highest value at one ``m``; a
+  unit with a count above 0 by ``t``) says both at the one ``t``. Its jump
+  at ``t`` does not shrink, as ``g`` before ``t`` is no higher than at it;
+  nor, of the counts between inspections, does any with an event in it.
+
+Such a ``g`` exists exactly where no unit running at ``t`` has a ``v`` above
+that of one that had failed by ``t`` or before: the comparison of a Cox
+model, with the units that had failed as deaths and those running as at
+risk. If one such pair is apart the likelihood rises, from *any* parameters:
+at the ages compared the curve is above 0 (a unit had failed by then) and
+finite (one was running), or the likelihood is 0. An age before the first
+failure, or after the last unit running, is compared with nothing: the curve
+is best 0 at the first and infinite at the second, whatever the
+coefficients. So there is no maximum.
+
+**Late entry, or several causes** (:func:`atom_rows`). What a unit's record
+says is then of the curve's rises, not of its height: move the rise at each
+age ``u`` where the curve may rise (an *atom*) by ``exp(s h(u))``, for any
+``h``. A unit's hazard at ``u`` is multiplied by ``exp(s (h(u) + v))``. So
+
+- it is not less likely if ``h(u) + v <= 0`` at every ``u`` it was running
+  through since it entered;
+- and ``h(u) + v >= 0`` at every ``u`` of the interval it failed in. (The
+  chance to fail in an interval, or of this cause before any other in it,
+  rises with the hazard there: the time of a failure under the higher hazard
+  can be drawn to be never later.)
+- A failure of another cause asks ``h(u) + v <= 0`` in its interval too, of
+  this cause's hazard, which competes with it.
+
+The comparison is made at each atom. Of one cause's curve and coefficients
+alone, the other causes held, it proves as much of the model. The likelihood
+is only known to rise where the curve does: some unit's whole interval has
+to be of atoms at which a pair is apart, for the curve rises in it somewhere.
+
+**Late entry under proportional odds** is another matter: a unit's chance
+is that of its age given that it had entered, ``(1 + m(tl)) / (1 + m(x))``,
+which can fall as ``m(tl)`` does. With ``g`` one number, though, ``m(tl)``
+and ``m(x)`` shrink together and the chance rises. So of such data only that
+is asked: the failures all level, and no unit above them.
+
+Right-truncated rows are divided by a chance that moves too. Nothing is
+proven of them, nor of what only these conditions do not catch: those data
+are searched, and the fit warns where a coefficient has run off.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import numpy as np
+import numpy.typing as npt
+
+#: The most rows the comparison at each atom may need: beyond, the data are
+#: left to the search.
+_MOST_ROWS = 200_000
+
+
+def curve_rows(
+    failed_by: npt.NDArray, running_at: npt.NDArray, Z: npt.NDArray
+) -> tuple:
+    """The rows whose Cox comparison (each death with those at risk at it,
+    ``tie_method="kp"``: the deaths need not be level) is that of units with
+    the covariates ``Z``, the curve's steps numbered from 1: each unit had
+    failed by the step ``failed_by`` and was running at ``running_at``, 0
+    where that is not known. Equal steps hold the unit where it is.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.regression._baseline_runoff import curve_rows
+    >>> x, Z, c, n, tl, strata = curve_rows(
+    ...     np.array([1, 0]), np.array([0, 2]), np.array([[0.0], [1.0]])
+    ... )
+    >>> x, c, tl
+    (array([1., 2.]), array([0, 1]), array([0.5, 0. ]))
+    """
+    dead = np.flatnonzero(failed_by > 0)
+    runs = np.flatnonzero(running_at > 0)
+    # (a death enters just before its time: it is at risk at no other)
+    x = np.r_[failed_by[dead], running_at[runs]].astype(float)
+    return (
+        x,
+        Z[np.r_[dead, runs]],
+        np.r_[np.zeros(dead.size, int), np.ones(runs.size, int)],
+        np.ones(x.size),
+        np.r_[failed_by[dead] - 0.5, np.zeros(runs.size)],
+        None,
+    )
+
+
+def atom_rows(
+    fails: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
+    runs: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
+    Z: npt.NDArray,
+    allowed: npt.NDArray,
+    sure: npt.NDArray,
+) -> tuple[tuple, Callable[[npt.NDArray], bool]] | None:
+    """The rows of the comparison at each atom, for units that ``fails``
+    ``(unit, first, last)`` somewhere in the atoms ``first..last``, and that
+    ``runs`` ``(unit, first, last)`` through others (empty where ``last <
+    first``), the curve rising only where ``allowed`` (and surely in the
+    interval of each failure that is ``sure``: of the cause in hand); and the test, on the
+    values of ``d'z`` of those rows, of whether the curve is known to rise
+    where a pair is apart. ``None`` where nothing is to be compared, or too
+    much."""
+    m = allowed.size
+    unit, first, last = fails
+    length = last - first + 1
+    if length.sum() > _MOST_ROWS or not length.size:
+        return None
+    where = np.repeat(np.arange(unit.size), length)
+    atom = np.arange(where.size) - np.repeat(
+        np.cumsum(length) - length, length
+    )
+    atom = atom + first[where]
+    held = allowed[atom]
+    where, atom = where[held], atom[held]
+    r_unit, r_first, r_last = (part[runs[2] >= runs[1]] for part in runs)
+    k = where.size
+    rows = (
+        np.r_[atom, r_last].astype(float),
+        Z[np.r_[unit[where], r_unit]],
+        np.r_[np.zeros(k, int), np.ones(r_unit.size, int)],
+        np.ones(k + r_unit.size),
+        np.r_[atom, r_first] - 0.5,
+        None,
+    )
+
+    def rises(v: npt.NDArray) -> bool:
+        top = np.full(m, -np.inf)
+        np.maximum.at(top, atom, v[:k])
+        below = np.full(m, np.inf)
+        for value, a, b in zip(v[k:], r_first, r_last):
+            below[a : b + 1] = np.minimum(below[a : b + 1], value)
+        # (the last atom's rise is infinite, or the causes' shares of it)
+        apart = (below < top) & (np.arange(m) < m - 1)
+        every = np.ones(unit.size, dtype=bool)
+        np.logical_and.at(every, where, apart[atom])
+        some = np.bincount(where, minlength=unit.size) > 0
+        return bool(np.any(every & some & sure))
+
+    return rows, rises
