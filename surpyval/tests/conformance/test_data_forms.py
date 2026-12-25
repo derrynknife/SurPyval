@@ -186,6 +186,7 @@ OWN_RULE: dict[tuple[str, str], str] = {
     },
     ("CrowAMSAA[bayes]", "t"): _NARROW,
     ("CauseSpecificNHPP[bayes]", "tl"): _NARROW,
+    ("ARI[bayes]", "tl"): _NARROW,
     ("LandmarkCox", "i"): "a unit's rows out of order, of a SurpyvalData",
     ("LandmarkCox", "a"): "a unit whose only event did not end its life",
     ("ExactEventTime", "c=1"): "a check of 'not yet' after an 'already'",
@@ -211,11 +212,6 @@ NO_MODEL: dict[tuple[str, str], str] = {
 KNOWN: dict[tuple[str, str], str] = {
     ("GeneralizedF", "offset"): (
         "numpy's 'All-NaN slice' escapes the fit's covariance"
-    ),
-    ("GeneralizedRenewal[kijima ii]", "tl"): (
-        "the search runs off to q = 4e61, unverified, as the fit says; the "
-        "simulated mcf then loses each gap in the rounding of an age that "
-        "large, and numpy's overflow warnings escape it"
     ),
 }
 
