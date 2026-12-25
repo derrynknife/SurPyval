@@ -1213,7 +1213,7 @@ worth knowing what they are, because they explain the warnings you may see.
        :hide-code:
        :hide-output:
 
-       assert model.maximum == 'not proven'
+       assert model.maximum == 'verified'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
    Rows that prove that there is none are refused: one time explains them all;
