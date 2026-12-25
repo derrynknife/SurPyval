@@ -361,7 +361,8 @@ def _inner(
             with np.errstate(divide="ignore", invalid="ignore"):
                 em = np.log(lik.d / denom)
             step = np.where(denom > 0, em, grad / lik.d)
-            lam2 = float(np.max(np.abs(grad) / lik.d)) ** 2
+            # (no decrement: far out, the gradient is past squaring)
+            lam2 = np.inf
             newton = False
         else:
             newton = True

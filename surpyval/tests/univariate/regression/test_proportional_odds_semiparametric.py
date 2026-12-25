@@ -516,3 +516,20 @@ def test_issue_1628_hf_is_zero_after_a_last_censoring():
         m = sp.ProportionalOdds.fit(np.minimum(x, 12), Z, c=c)
     np.testing.assert_array_equal(m.hf([12.5, 100.0], [0.0]), 0.0)
     np.testing.assert_array_equal(m.df([12.5, 100.0], [0.0]), 0.0)
+
+
+def test_a_search_that_goes_far_out_ends_without_an_overflow():
+    """Five failures, three of them entered late: the likelihood rises along
+    both coefficients together, to -8.910236, which no test made beforehand
+    proves with late entry. Without a penalty (``penalizer=0``) the search
+    raised a bare OverflowError; it ends, and warns, as the plain fit does."""
+    x, tl = [3.0, 6.0, 2.0, 4.0, 6.0], [0, 0, 1, 0, 2]
+    Z = [[0, 0], [1, -1], [1, 1], [0, 0], [-1, 1]]
+    for kwargs in ({}, {"penalizer": 0.0}):
+        with pytest.warns(UserWarning, match="may have no maximum"):
+            model = sp.ProportionalOdds.fit(x, Z, tl=tl, **kwargs)
+        assert model.maximum == "unverified"
+        assert model.log_likelihood == pytest.approx(-8.910236, abs=1e-5)
+        assert np.all(model.beta < -5)
+    held = sp.ProportionalOdds.fit(x, Z, tl=tl, penalizer=0.1)
+    assert np.all(np.abs(held.beta) < 2)
