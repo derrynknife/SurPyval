@@ -210,6 +210,53 @@ SurPyval uses it only for an MCF built directly from ``(x, r, d)`` arrays
 (``NonParametricCounting.from_xrd``), which do not record which item had each
 event.
 
+Histories a Terminal Event Can End
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If a unit's history ends in an event after which no recurrence is possible --
+scrapping, death -- the estimate above treats that end as censoring, and is
+the mean for units on which it never acts. With :math:`D` the time of the
+terminal event, the mean number of events units actually have is
+
+.. math::
+
+    \mu(t) = E[N(\min(t, D))] = \int_0^t S(u-) \, dR(u)
+
+where :math:`S` is the survival function of :math:`D` and :math:`dR(u)` the
+rate of events at :math:`u` among units still without the terminal event.
+Ghosh and Lin (2000) estimate it (``TerminalMCF``) with the Kaplan-Meier
+estimate of :math:`S` and :math:`d\hat{R}(u) = dN(u) / Y(u)`, the events
+over the units at risk. Nothing is assumed about how the two kinds of event
+depend on each other; the *other* ends of observation must be independent of
+both. At a tied time the recurrent events come first, then the terminal
+events, then the ends of observation.
+
+The variance is the sum over the units of their squared influences on the
+estimate, :math:`\sum_i \hat{\psi}_i(t)^2`, with
+
+.. math::
+
+    \hat{\psi}_i(t) = \int_0^t \frac{\hat{S}(u-)}{Y(u)}
+    \left(dN_i(u) - Y_i(u) \, d\hat{R}(u)\right)
+    - \int_0^t \left[\int_0^{u-}
+    \frac{dD_i(v) - Y_i(v) \, dD(v) / Y(v)}{Y(v) - dD(v)}\right]
+    d\hat{\mu}(u),
+
+:math:`D_i` counting unit :math:`i`'s terminal event and :math:`D` all of
+them. The first term is the unit's recurrent events less those expected; the
+second its part in the estimate of :math:`S`. Three special cases show what
+the estimate is: with no terminal events it is the plain MCF with the
+Lawless-Nadeau variance; with no censoring it is the mean count per unit,
+with the variance of a mean; and where the "recurrent" event is one that
+itself ends the unit, it is the Aalen-Johansen cumulative incidence of that
+event.
+
+Reference: Ghosh, D. and Lin, D. Y. (2000), "Nonparametric analysis of
+recurrent events and death", Biometrics 56, 554-562.
+
+``mcf_diff`` compares two groups' curves, and ``GhoshLin`` is the regression
+on the same mean (:doc:`Recurrent Event Regression Analysis`).
+
 Parametric Recurrent Event Models
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -320,6 +367,22 @@ When :math:`\beta < 0` the cumulative intensity levels off at
 :math:`e^{\alpha} / (-\beta)`: the model predicts a *finite* expected number of
 events in total, and ``inv_cif`` returns ``inf`` for counts beyond that
 asymptote.
+
+Spline
+^^^^^^
+
+.. math::
+
+    \log \Lambda(t) = \gamma_0 + \gamma_1 u + \sum_j \gamma_{j+1} v_j(u),
+    \qquad u = \log t .
+
+The power law is a straight line for :math:`\log \Lambda` in :math:`\log t`.
+``SplineNHPP`` bends that line at a few knots, with the restricted cubic
+spline that Royston and Parmar use for the log cumulative hazard of a single
+lifetime. The rate can then fall and rise again. The curve is only a
+cumulative intensity where it rises, so a fit that falls anywhere is refused.
+When every system is watched from time 0 the log-likelihood is concave in the
+coefficients, so a peak of it is the maximum.
 
 Parametric recurrent event models can be estimated in similar ways to single event
 survival analysis. That is, we can use a simple mean square error estimation
@@ -1400,6 +1463,17 @@ and each likelihood above, with :math:`\Lambda` replaced by
 and asymptotically normal without the Poisson assumption; their standard
 errors and intervals come from the same bootstrap of units. The
 pseudo-likelihood is R ``spef``'s ``"MPL"`` method.
+
+**Counts by cause.** Where each count is split by cause, both likelihoods
+of all the counts are a sum of one term per cause, so each cause's mean
+function :math:`\Lambda_k(t) = E[N_k(t)]` (and, with covariates, its
+:math:`\beta_k`) is estimated from its own counts alone, and consistently
+whatever the dependence between the causes. The counts of one unit's
+causes are correlated, so the variance of the total is not the sum of the
+causes': its bounds resample units with all of their causes together. The
+sum of the causes' estimates is the estimate from the summed counts where
+all units are inspected at the same times, and not in general: isotonic
+regression is not linear.
 
 **Parametric models.** A parametric mean function (Crow-AMSAA, Cox-Lewis,
 ...) is fitted to panel counts by the grouped-count likelihood of the

@@ -9,7 +9,7 @@ import pytest
 
 import surpyval as sp
 from surpyval import BinomialRegression, DiscreteTimeRegression
-from surpyval.univariate.binomial_regression import fitted_state
+from surpyval.univariate.trials_maximum import binomial_shortfall, is_proven
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 mp = pytest.importorskip("mpmath")
@@ -100,12 +100,10 @@ def test_a_fit_stopped_short_is_not_proven(link):
     y, m, X = _sample(1, link, 20)
     model = BinomialRegression.fit(y, m, X[:, 1:], link=link)
     b = np.array(model._bs, dtype=float)
-    assert fitted_state(y, m, model._X, link, b) == (
-        "verified",
-        model.maximum_gap,
-    )
+    gap = binomial_shortfall(y, m, model._X, link, b)
+    assert gap == model.maximum_gap and is_proven(gap)
     b[0] += 0.01
-    assert fitted_state(y, m, model._X, link, b) == ("not proven", None)
+    assert not is_proven(binomial_shortfall(y, m, model._X, link, b))
 
 
 @pytest.mark.parametrize("link", ["logit", "cloglog"])

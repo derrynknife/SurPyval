@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``16f3af39fff9``, ``253f29ee5fa3`` with uncommitted changes, ``8e3fa80ffc53``, ``bce1560e9c8e``, ``c05c5db4751d``, ``dc4307403a49`` with uncommitted changes.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``16f3af39fff9``, ``253f29ee5fa3`` with uncommitted changes, ``8e3fa80ffc53``, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``dc4307403a49`` with uncommitted changes.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -88,25 +88,25 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 149
    * - offered (coverage study recorded)
-     - 484
-     - 249
+     - 489
+     - 254
      - 13
      - 109
      - 27
      - 91
      - 2
      - 7
-     - 982
+     - 992
    * - offered (no reference recorded)
-     - 1157
-     - 1171
+     - 1206
+     - 1220
      - 18
-     - 1766
-     - 1549
+     - 1820
+     - 1603
      - 54
      - 16
      - 116
-     - 5847
+     - 6053
    * - offered (reference recorded)
      - 25
      - 20
@@ -130,13 +130,13 @@ Cells, one per case, bound function and target, and kind:
    * - refused (not built)
      - 3
      - 60
-     - 1621
-     - 1581
+     - 1675
+     - 1635
      - 149
      - 0
      - 0
      - 0
-     - 3414
+     - 3522
    * - slow
      - 0
      - 22
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 37
 
-Gaps: 68 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 55 (by case, function, kind and alternative, of 454 distinct alternatives checked); offered with no reference recorded: 754 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 26 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 289; not called: 1484 (case and method); for the maintainer's ruling: 6.
+Gaps: 69 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 55 (by case, function, kind and alternative, of 466 distinct alternatives checked); offered with no reference recorded: 786 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 26 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 289; not called: 1492 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -184,7 +184,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence
+     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence (+1 more)
    * - EquivalenceModel
      - cb_at_usage
      - ●
@@ -196,7 +196,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence
+     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence[covariates]
    * - EquivalenceModel
      - cb_at_usage
      - ●c
@@ -220,7 +220,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence
+     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence[covariates]
    * - EquivalenceModel
      - param_cb
      - ●c
@@ -244,7 +244,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence
+     - ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence[covariates]
    * - EquivalenceModel
      - quantile_cb_at_usage
      - ●c
@@ -1769,6 +1769,138 @@ Parametric univariate
      - ·
      - ·
      - LogNormal[MPP], Weibull[MPP]
+   * - ServiceAgeingModel
+     - ageing_rate_cb
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - ExponentialServiceAgeing, GammaServiceAgeing, LogLogisticServiceAgeing, LogNormalServiceAgeing, WeibullServiceAgeing[power]
+   * - ServiceAgeingModel
+     - ageing_rate_cb
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullServiceAgeing
+   * - ServiceAgeingModel
+     - cb (sf, ff, Hf)
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - ExponentialServiceAgeing, GammaServiceAgeing, LogLogisticServiceAgeing, LogNormalServiceAgeing, WeibullServiceAgeing (+1 more)
+   * - ServiceAgeingModel
+     - cb_at_interval
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - ExponentialServiceAgeing, GammaServiceAgeing, LogLogisticServiceAgeing, LogNormalServiceAgeing, WeibullServiceAgeing[power]
+   * - ServiceAgeingModel
+     - cb_at_interval
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullServiceAgeing
+   * - ServiceAgeingModel
+     - interval_effect_cb
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - ExponentialServiceAgeing, GammaServiceAgeing, LogLogisticServiceAgeing, LogNormalServiceAgeing, WeibullServiceAgeing[power]
+   * - ServiceAgeingModel
+     - interval_effect_cb
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullServiceAgeing
+   * - ServiceAgeingModel
+     - param_cb
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - ExponentialServiceAgeing, GammaServiceAgeing, LogLogisticServiceAgeing, LogNormalServiceAgeing, WeibullServiceAgeing[power]
+   * - ServiceAgeingModel
+     - param_cb
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullServiceAgeing
+   * - ServiceAgeingModel
+     - quantile_cb_at_interval
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - ExponentialServiceAgeing, GammaServiceAgeing, LogLogisticServiceAgeing, LogNormalServiceAgeing, WeibullServiceAgeing[power]
+   * - ServiceAgeingModel
+     - quantile_cb_at_interval
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - WeibullServiceAgeing
 
 Regression
 ~~~~~~~~~~
@@ -4981,7 +5113,8 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **medium**: ParametricRegressionModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, param_cb, quantile_cb, rmst_cb: simulate from the fit and refit. Refused (not built). Cases: ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT, GammaAH (+36 more).
 - **medium**: DistributionalRegressionModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, param_cb, quantile_cb, rmst_cb, cure_probability_cb: simulate from the fit and refit. Refused (not built). Cases: ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated, GammaDistributional, GammaMixtureCure (+17 more).
 - **medium**: CopulaModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), kendall_tau_cb, param_cb, spearman_rho_cb: simulate from the fit and refit. Refused (not built). Cases: AMHCopula, ClaytonCopula, ClaytonCopula[margins=KaplanMeier], ClaytonCopula[rotation=180], FrankCopula, GaussianCopula (+9 more).
-- **medium**: EquivalenceModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb_at_usage, param_cb, quantile_cb_at_usage: simulate from the fit and refit. Refused (not built). Cases: ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence.
+- **medium**: ServiceAgeingModel, ``method='parametric_bootstrap'`` on ageing_rate_cb, cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb_at_interval, interval_effect_cb, param_cb, quantile_cb_at_interval: simulate from the fit and refit. Refused (not built). Cases: ExponentialServiceAgeing, GammaServiceAgeing, LogLogisticServiceAgeing, LogNormalServiceAgeing, WeibullServiceAgeing, WeibullServiceAgeing[power].
+- **medium**: EquivalenceModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb_at_usage, param_cb, quantile_cb_at_usage: simulate from the fit and refit. Refused (not built). Cases: ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence, WeibullEquivalence, WeibullEquivalence[covariates].
 - **medium**: SharedFrailtyModel, ``method='parametric_bootstrap'`` on cif_cb, iif_cb, mcf_cb, param_cb: simulate from the fit and refit. Refused (not built). Cases: CoxLewis[frailty=gamma], CrowAMSAA[frailty=gamma], CrowAMSAA[frailty=inverse_gaussian], Duane[frailty=lognormal], ProportionalIntensityNHPP[frailty=gamma], ProportionalIntensityNHPP[frailty=lognormal].
 - **medium**: DegradationModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), induced_cb: simulate from the fit and refit. Refused (not built). Cases: DegradationAnalysis[linear], DegradationAnalysis[power], DegradationAnalysis[spline].
 - **medium**: DiscreteTimeRegressionModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), param_cb: simulate from the fit and refit. Refused (not built). Cases: DiscreteTimeRegression, DiscreteTimeRegression[logit,constant].
@@ -5125,7 +5258,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - DestructiveDegradationModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1).
 - DiscreteTimeRegressionModel: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='hf') ``bca`` (2); cb(on='hf') ``bootstrap`` (2); cb(on='hf') ``lr`` (2); cb(on='hf') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (2); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2).
 - DistributionalRegressionModel: cb(on='Hf') ``bca`` (23); cb(on='Hf') ``bootstrap`` (23); cb(on='Hf') ``lr`` (23); cb(on='Hf') ``wald`` (23); cb(on='df') ``bca`` (23); cb(on='df') ``bootstrap`` (23); cb(on='df') ``lr`` (23); cb(on='df') ``wald`` (23); cb(on='ff') ``bca`` (23); cb(on='ff') ``bootstrap`` (23); cb(on='ff') ``lr`` (23); cb(on='ff') ``wald`` (23); cb(on='hf') ``bca`` (23); cb(on='hf') ``bootstrap`` (23); cb(on='hf') ``lr`` (23); cb(on='hf') ``wald`` (23); cb(on='sf') ``bca`` (23); cb(on='sf') ``bootstrap`` (23); cb(on='sf') ``lr`` (23); cb(on='sf') ``wald`` (19); cs_cb ``bca`` (23); cs_cb ``bootstrap`` (23); cs_cb ``lr`` (23); cs_cb ``wald`` (23); cure_probability_cb ``bca`` (10); cure_probability_cb ``bootstrap`` (10); cure_probability_cb ``lr`` (10); cure_probability_cb ``wald`` (10); mean_cb ``bca`` (23); mean_cb ``bootstrap`` (23); mean_cb ``lr`` (23); mean_cb ``wald`` (23); param_cb ``bca`` (23); param_cb ``bootstrap`` (22); param_cb ``lr`` (22); param_cb ``wald`` (18); quantile_cb ``bca`` (23); quantile_cb ``bootstrap`` (23); quantile_cb ``lr`` (23); quantile_cb ``wald`` (23); rmst ``default`` (23); rmst_cb ``bca`` (23); rmst_cb ``bootstrap`` (23); rmst_cb ``lr`` (23); rmst_cb ``wald`` (23).
-- EquivalenceModel: cb(on='Hf') ``bca`` (5); cb(on='Hf') ``bootstrap`` (5); cb(on='Hf') ``lr`` (5); cb(on='Hf') ``wald`` (5); cb(on='ff') ``bca`` (5); cb(on='ff') ``bootstrap`` (5); cb(on='ff') ``lr`` (5); cb(on='ff') ``wald`` (5); cb(on='sf') ``bca`` (5); cb(on='sf') ``bootstrap`` (5); cb(on='sf') ``lr`` (5); cb(on='sf') ``wald`` (5); cb_at_usage ``bca`` (5); cb_at_usage ``bootstrap`` (5); cb_at_usage ``lr`` (5); cb_at_usage ``wald`` (4); param_cb ``bca`` (5); param_cb ``bootstrap`` (5); param_cb ``lr`` (4); param_cb ``wald`` (4); quantile_cb_at_usage ``bca`` (5); quantile_cb_at_usage ``bootstrap`` (5); quantile_cb_at_usage ``lr`` (5); quantile_cb_at_usage ``wald`` (4).
+- EquivalenceModel: cb(on='Hf') ``bca`` (6); cb(on='Hf') ``bootstrap`` (6); cb(on='Hf') ``lr`` (6); cb(on='Hf') ``wald`` (6); cb(on='ff') ``bca`` (6); cb(on='ff') ``bootstrap`` (6); cb(on='ff') ``lr`` (6); cb(on='ff') ``wald`` (6); cb(on='sf') ``bca`` (6); cb(on='sf') ``bootstrap`` (6); cb(on='sf') ``lr`` (6); cb(on='sf') ``wald`` (6); cb_at_usage ``bca`` (6); cb_at_usage ``bootstrap`` (6); cb_at_usage ``lr`` (6); cb_at_usage ``wald`` (5); param_cb ``bca`` (6); param_cb ``bootstrap`` (6); param_cb ``lr`` (5); param_cb ``wald`` (5); quantile_cb_at_usage ``bca`` (6); quantile_cb_at_usage ``bootstrap`` (6); quantile_cb_at_usage ``lr`` (6); quantile_cb_at_usage ``wald`` (5).
 - ExcessHazard: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); param_cb ``lr`` (1).
 - FineGrayModel: cb(on='cif') ``bootstrap`` (2); cb(on='sf') ``bootstrap`` (4); cb(on='sf') ``wald`` (4).
 - FrailtyModel: param_cb ``bca`` (7); param_cb ``bootstrap`` (7); param_cb ``lr`` (7); param_cb ``wald`` (5).
@@ -5163,6 +5296,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - RenewalModel: param_cb ``bca`` (5); param_cb ``bootstrap`` (5); param_cb ``lr`` (5); param_cb ``parametric_bootstrap`` (5); param_cb ``wald`` (5).
 - RoystonParmarModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1).
 - SemiParametricRegressionModel: cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``wald`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bootstrap`` (2).
+- ServiceAgeingModel: ageing_rate_cb ``bca`` (6); ageing_rate_cb ``bootstrap`` (6); ageing_rate_cb ``lr`` (5); ageing_rate_cb ``wald`` (5); cb(on='Hf') ``bca`` (6); cb(on='Hf') ``bootstrap`` (6); cb(on='Hf') ``lr`` (6); cb(on='Hf') ``wald`` (6); cb(on='ff') ``bca`` (6); cb(on='ff') ``bootstrap`` (6); cb(on='ff') ``lr`` (6); cb(on='ff') ``wald`` (6); cb(on='sf') ``bca`` (6); cb(on='sf') ``bootstrap`` (6); cb(on='sf') ``lr`` (6); cb(on='sf') ``wald`` (6); cb_at_interval ``bca`` (6); cb_at_interval ``bootstrap`` (6); cb_at_interval ``lr`` (5); cb_at_interval ``wald`` (5); interval_effect_cb ``bca`` (6); interval_effect_cb ``bootstrap`` (6); interval_effect_cb ``lr`` (5); interval_effect_cb ``wald`` (5); param_cb ``bca`` (6); param_cb ``bootstrap`` (6); param_cb ``lr`` (5); param_cb ``wald`` (5); quantile_cb_at_interval ``bca`` (6); quantile_cb_at_interval ``bootstrap`` (6); quantile_cb_at_interval ``lr`` (5); quantile_cb_at_interval ``wald`` (5).
 - SharedFrailtyModel: cif_cb ``bca`` (6); cif_cb ``bootstrap`` (6); cif_cb ``lr`` (6); cif_cb ``wald`` (5); iif_cb ``bca`` (6); iif_cb ``bootstrap`` (6); iif_cb ``lr`` (6); iif_cb ``wald`` (6); mcf_cb ``bca`` (6); mcf_cb ``bootstrap`` (6); mcf_cb ``lr`` (6); mcf_cb ``wald`` (6); param_cb ``bca`` (6); param_cb ``bootstrap`` (6); param_cb ``lr`` (5); param_cb ``wald`` (4).
 - WienerProcessModel: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); param_cb ``bca`` (1); param_cb ``bootstrap`` (1); predict_rul ``default`` (1).
 
@@ -5695,7 +5829,7 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``bootstrap_cb`` (4 cases: FlemingHarrington, KaplanMeier, NelsonAalen, Turnbull): reading it raised AttributeError
 - ``bound_check`` (118 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+114 more)): left out of the conformance sweep (NOT_SWEPT): a check of one of the model's bounds (param_cb, cb, quantile_cb, mean_cb, each swept) by a refit with it held there: alpha_ci and bound are passed on to that bound, not an interval of its own; checked in conformance/test_bound_check.py, univariate/parametric/test_bound_check.py and univariate/parametric/test_function_bound_check.py
 - ``cb_tvc`` (68 cases: CauseSpecificProportionalIntensity, ExponentialAFT, ExponentialAH, ExponentialDistributional (+64 more)): left out of the conformance sweep (NOT_SWEPT): needs a covariate path; checked against cb along a constant path, for every bound and on=, in conformance/test_tvc.py (#172)
-- ``coefficients`` (8 cases: CauseSpecificAndersenGill, CauseSpecificProportionalIntensity, FineGray, FineGray[cluster] (+4 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cause's coefficients with their Wald intervals (param_cb's, of each cause's own model); checked against them in recurrent/test_cause_specific_proportional_intensity.py
+- ``coefficients`` (9 cases: CauseSpecificAndersenGill, CauseSpecificProportionalIntensity, FineGray, FineGray[cluster] (+5 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cause's coefficients with their Wald intervals (param_cb's, of each cause's own model); checked against them in recurrent/test_cause_specific_proportional_intensity.py
 - ``compare`` (19 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+15 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
 - ``concordance`` (87 cases: AalenAdditive, AdditiveHazards, BuckleyJames, CoxAalen (+83 more)): left out of the conformance sweep (NOT_SWEPT): a validation metric of the model's risk scores on data, with its own standard error and interval, not a bound on a function of the model; checked against R's survival and lifelines in reference/test_concordance_references.py and in metrics/test_concordance_estimate.py
 - ``coverage_check`` (118 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+114 more)): left out of the conformance sweep (NOT_SWEPT): a simulation of the coverage of one of the model's bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and bound are passed on to that bound, not an interval of its own; checked in univariate/parametric/test_coverage_check.py and, for the parametric regressions, univariate/regression/test_coverage_check.py
@@ -5713,7 +5847,7 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``plot_life_stress`` (65 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+61 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of the life at each stress, mean_cb and quantile_cb's (swept)
 - ``plot_parameter`` (23 cases: ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated (+19 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of param_cb(name, Z=...), a swept method
 - ``plot_partial_effects`` (75 cases: CompetingRisksProportionalHazards[Cox], CompetingRisksProportionalHazards[Fine-Gray], CoxPH, CoxPH[case-cohort] (+71 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of cb, a swept method (#876)
-- ``reading`` (5 cases: ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence (+1 more)): left out of the conformance sweep (NOT_SWEPT): a sentence quoting param_cb('k')'s interval (swept)
+- ``reading`` (12 cases: ExponentialEquivalence, ExponentialServiceAgeing, GammaEquivalence, GammaServiceAgeing (+8 more)): left out of the conformance sweep (NOT_SWEPT): a sentence quoting param_cb('k')'s interval (swept)
 - ``release_time_cb`` (4 cases: CrowAMSAA, Duane, HPP, MusaOkumoto): needs the argument 'test_cost', which is not made
 - ``repair_test`` (5 cases: ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+1 more)): left out of the conformance sweep (NOT_SWEPT): a hypothesis test: alpha_ci is the level its conclusion about the repair is drawn at, not an interval's
 - ``rmst_diff`` (65 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+61 more)): left out of the conformance sweep (NOT_SWEPT): a comparison of two covariate rows' restricted means (a difference and its test), not a bound on the model's own quantity
@@ -5849,8 +5983,8 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - DiscreteTimeRegressionModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (DiscreteTimeRegression, DiscreteTimeRegression[logit,constant])
 - DistributionalRegressionModel: 0 of 983 offered cells
   - DistributionalRegressionModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated (+19 more))
-- EquivalenceModel: 0 of 120 offered cells
-  - EquivalenceModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence (+1 more))
+- EquivalenceModel: 0 of 144 offered cells
+  - EquivalenceModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExponentialEquivalence, GammaEquivalence, LogLogisticEquivalence, LogNormalEquivalence (+2 more))
 - ExcessHazard: 0 of 16 offered cells
   - ExcessHazard has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExcessHazard)
 - FineGrayModel: 0 of 16 offered cells
@@ -5941,6 +6075,8 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - RoystonParmarModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (RoystonParmar)
 - SemiParametricRegressionModel: 0 of 12 offered cells
   - SemiParametricRegressionModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (CoxPH, CoxPH[strata])
+- ServiceAgeingModel: 0 of 192 offered cells
+  - ServiceAgeingModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExponentialServiceAgeing, GammaServiceAgeing, LogLogisticServiceAgeing, LogNormalServiceAgeing (+2 more))
 - SharedFrailtyModel: 0 of 96 offered cells
   - SharedFrailtyModel has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (CoxLewis[frailty=gamma], CrowAMSAA[frailty=gamma], CrowAMSAA[frailty=inverse_gaussian], Duane[frailty=lognormal] (+2 more))
 - WienerProcessModel: 0 of 17 offered cells

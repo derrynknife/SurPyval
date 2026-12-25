@@ -48,6 +48,7 @@ from surpyval.univariate.regression._penalised import PenalisedModelMixin
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.univariate.regression._summary import (
     coefficient_names,
@@ -965,6 +966,7 @@ class CompetingRisksProportionalHazards(
         return aalen_johansen_steps(increments)
 
     @classmethod
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         cls,

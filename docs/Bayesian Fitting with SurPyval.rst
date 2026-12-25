@@ -1358,6 +1358,7 @@ belief lies near each end?
     model.next_failure_sf(10.0)       # each pump: no failure in 10 weeks
     model.count(20.0)                 # failures in the next 20 weeks
     model.count([5.0, 10.0, 20.0])    # in the next 5, 10 and 20 weeks
+    model.mcf([20.0, 60.0])           # expected failures of a new pump
 
 The repair efficiency's maximum-likelihood estimate is 1, on the end of
 its range; the posterior's median is 0.97, its 95% credible interval
@@ -1372,10 +1373,25 @@ failure), with the uncertainty in the parameters averaged in;
 ``next_failure_cri`` its credible interval and ``next_failure_qf`` its
 quantiles. ``count`` is the predictive distribution of the number of
 failures over the three pumps in the next 20 weeks (mean 5.6, 90%
-between 4 and 8), simulated from 400 posterior draws with a fixed seed;
-its ``mean_se`` is the Monte Carlo error of the mean, from the spread of
-the draws' own means (the futures simulated under one draw share its
-parameters, so they are not independent).
+between 4 and 8), from 10,000 simulated futures with a fixed seed, each
+under a posterior draw of its own; its ``mean_se`` is the Monte Carlo error of
+the mean. (``draws=400`` simulates 25 futures under each of 400 draws, which is
+quicker. They share the draw's parameters, so they are not independent, and
+the error is larger.)
+
+``mcf`` is the expected number of failures of a new pump, averaged over the
+posterior. It is calculated, not simulated: at a few hundred parameter sets
+(:doc:`Recurrent Event Analysis` says how), a smooth surface is put through
+those, and the surface is averaged over the whole posterior. Parameter sets the
+surface has not seen check it, until the average is within about 0.1%.
+
+Where the posterior gives any weight to repairs under which infinitely many
+failures fit in a finite time (a Kijima II ``q`` above 1 with a wear-out life),
+the expected number is infinite, and ``mcf`` gives ``inf`` with a warning.
+``count`` is still the thing to use: its probabilities and limits are finite,
+``infinite`` is the chance of infinitely many failures, and ``finite_mean`` the
+mean without them. A prior that rules such repairs out
+(``priors={"q": sp.prior.uniform(0, 1)}``) makes the expected number finite.
 
 **Why the life's prior matters.** With an Exponential life (a Weibull
 ``beta`` of 1) the age a repair leaves makes no difference, so every
@@ -1834,9 +1850,12 @@ what to use.
    * - ``CoxFrailty``, ``CoxMixedEffects``
      - Refuse, naming ``WeibullFrailty.fit_bayes``.
    * - ``AndersenGill``, ``PrenticeWilliamsPeterson``,
-       ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``
+       ``WeiLinWeissfeld``, ``RecurrentCoxFrailty``, ``GhoshLin``,
+       ``CauseSpecificAndersenGill``
      - Refuse, naming ``ProportionalIntensityNHPP.fit_bayes`` and
        ``CauseSpecificNHPP.fit_bayes``.
+   * - ``CauseSpecificFrailty``
+     - Refuses, naming ``CauseSpecificNHPP.fit_bayes``, without the frailty.
    * - ``CompetingRisksProportionalHazards``, ``FineGray``
      - Refuse, naming ``ParametricCompetingRisksRegression.fit_bayes``.
    * - ``MultiStateProportionalHazards``
@@ -1847,10 +1866,23 @@ what to use.
      - Refuse (margins fitted first and held, a two-stage
        pseudo-likelihood), naming ``fit`` and each margin's own
        ``fit_bayes``.
+   * - ``CopulaRegression``
+     - Refuses (no Bayesian target is written for its joint likelihood),
+       naming ``fit`` and its bounds, and each margin's own ``fit_bayes``.
    * - The joint models (``WeibullJointPH``, ``WeibullJointAFT``,
        ``JointFrailty``)
      - Refuse (random effects integrated for every unit), naming
        ``fit``.
+   * - ``CompetingRisksFrailty``
+     - Refuses, naming ``WeibullFrailty.fit_bayes`` on the failures of any
+       cause and ``ParametricCompetingRisksRegression.fit_bayes`` without
+       the frailty.
+   * - ``DiscreteTimeCompetingRisks``
+     - Refuses, naming ``ParametricCompetingRisksRegression.fit_bayes`` on
+       the counts as times.
+   * - ``DiscreteTimeMultiState``
+     - Refuses, naming ``ParametricMultiStateRegression.fit_bayes`` on the
+       counts as times.
    * - ``DiscreteTimeRegression``
      - Refuses, naming ``WeibullPH.fit_bayes`` on the periods as
        interval-censored times.

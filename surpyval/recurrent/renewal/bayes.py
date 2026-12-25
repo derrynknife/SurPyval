@@ -45,11 +45,14 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.recurrent._counts import CountDistribution, read_duration
+from surpyval.recurrent.renewal import _posterior_counts
+from surpyval.recurrent.renewal._settling import NotResolved
+from surpyval.recurrent.simulation import SIMULATED_HISTORIES
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
-from surpyval.utils.validation import check_alpha_ci
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.validation import check_alpha_ci, check_option
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The families with ``fit_bayes``, by ``RenewalModel._family()``.
@@ -691,13 +694,14 @@ class SimulatedCount(CountDistribution):
 
     For an array of durations, each is its own period from now, not a
     running total, and all are read off the same simulated futures:
-    ``duration``, ``mean``, ``sd`` and ``mean_se`` have the shape of the
-    durations, ``unit_means``, ``pmf(k)``, ``cdf(k)`` and ``quantile(p)``
-    that shape followed by their own, and ``interval`` a last ``[lower,
-    upper]`` axis.
+    ``duration``, ``mean``, ``sd``, ``mean_se``, ``infinite`` and
+    ``finite_mean`` have the shape of the durations, ``unit_means``,
+    ``pmf(k)``, ``cdf(k)`` and ``quantile(p)`` that shape followed by their
+    own, and ``interval`` a last ``[lower, upper]`` axis.
 
     The probabilities are the shares of the simulated futures, so a count
-    larger than any simulated has probability 0.
+    larger than any simulated has probability 0. A future whose failures
+    pile up within the period has infinitely many.
 
     Attributes
     ----------
@@ -706,15 +710,22 @@ class SimulatedCount(CountDistribution):
     units : int
         How many units the count is over.
     mean : float
-        The expected number of failures.
+        The expected number of failures: ``inf`` where part of the
+        posterior allows infinitely many (however small their chance).
     unit_means : numpy.ndarray
         The expected number for each unit.
+    infinite : float
+        The probability of infinitely many failures.
+    finite_mean : float
+        The expected number of failures where it is finite: the mean of
+        the futures without infinitely many. It is :attr:`mean` where that
+        is finite, and ``nan`` where every future has infinitely many.
     replicates : int
         The simulated futures the distribution is made of.
     draws : int
         The posterior draws they were simulated under.
     mean_se : float
-        The Monte Carlo standard error of :attr:`mean`: the standard
+        The Monte Carlo standard error of :attr:`finite_mean`: the standard
         deviation of the draws' own mean counts over the square root of
         the number of draws. The futures simulated under one draw share
         its parameters, so they are not independent of each other, and
@@ -729,7 +740,7 @@ class SimulatedCount(CountDistribution):
         one = self._periods == ()
         # (for each period one row per posterior draw, one column per
         # future under it)
-        by_period = np.asarray(totals, dtype=int)
+        by_period = np.asarray(totals, dtype=float)
         if one:
             by_period = np.atleast_2d(by_period)[None]
         self.draws = int(by_period.shape[1])
@@ -742,29 +753,50 @@ class SimulatedCount(CountDistribution):
             )
         self.units = int(self.unit_means.shape[-1])
         found = [self._period(rows) for rows in by_period]
-        self.mean = self._shaped([f[0] for f in found])
+        self.finite_mean = self._shaped([f[0] for f in found])
+        endless = np.isinf(self.unit_means).any(axis=-1)
+        inf = np.where(endless, np.inf, self.finite_mean)
+        self.mean = float(inf) if one else inf
         self.sd = self._shaped([f[1] for f in found])
         self.mean_se = self._shaped([f[2] for f in found])
+        self.infinite = self._shaped([f[4] for f in found])
         self._tables = [f[3] for f in found]
 
     @staticmethod
-    def _period(
-        by_draw: npt.NDArray,
-    ) -> tuple[float, float, float, tuple[npt.NDArray, npt.NDArray]]:
-        """One period's mean, standard deviation, Monte Carlo error and
-        table of probabilities."""
-        draws = len(by_draw)
-        draw_means = by_draw.mean(axis=1)
+    def _period(by_draw: npt.NDArray) -> tuple:
+        """One period's mean without the infinite counts, standard
+        deviation, Monte Carlo error, table of probabilities and share of
+        infinite counts."""
+        finite = np.isfinite(by_draw)
+        some = finite.any(axis=1)
+        draws = int(some.sum())
+        nan = float("nan")
+        if not draws:
+            none = np.zeros(1)
+            return nan, np.inf, nan, (none, none), 1.0
+        whole = np.where(finite, by_draw, 0.0)[some].sum(axis=1)
+        each = finite[some].sum(axis=1)
+        mean = float(whole.sum() / each.sum())
+        # (of a ratio, as the draws can keep different numbers of futures)
+        off = (whole - mean * each) / each.mean()
         mean_se = (
-            float(np.std(draw_means, ddof=1) / np.sqrt(draws))
+            float(np.sqrt(np.sum(off**2) / (draws - 1) / draws))
             if draws > 1
-            else float("nan")
+            else nan
         )
-        totals = by_draw.reshape(-1)
+        totals = by_draw[finite].astype(int)
         sd = float(np.std(totals, ddof=1)) if totals.size > 1 else 0.0
-        pmf = np.bincount(totals) / totals.size
+        infinite = 1.0 - totals.size / by_draw.size
+        if infinite > 0:
+            sd = np.inf
+        pmf = np.bincount(totals) / by_draw.size
         table = pmf, np.minimum(np.cumsum(pmf), 1.0)
-        return float(np.mean(totals)), sd, mean_se, table
+        return mean, sd, mean_se, table, infinite
+
+    def _past(self, cdf: npt.NDArray) -> float:
+        # (1 but for rounding where no future ran away)
+        last = float(cdf[-1])
+        return 1.0 if last > 1.0 - 0.5 / self.replicates else last
 
     def __repr__(self) -> str:
         over = f" over {self.units} units" if self.units != 1 else ""
@@ -773,15 +805,28 @@ class SimulatedCount(CountDistribution):
             "posterior draws)"
         )
         interval = np.asarray(self.interval(0.1))
-        none = self.pmf(0)
+        none, infinite = self.pmf(0), np.asarray(self.infinite)
+        mean, rest = np.asarray(self.mean), np.asarray(self.finite_mean)
 
         def line(at: tuple) -> str:
             lo, hi = interval[at]
+            some = np.isinf(mean[at]) and infinite[at] < 1
             return (
                 f"next {np.asarray(self.duration)[at]:g}{over}: mean "
-                f"{np.asarray(self.mean)[at]:.4g} (Monte Carlo error "
-                f"{np.asarray(self.mean_se)[at]:.2g}), 90% predictive "
-                f"interval {lo:g} to {hi:g}, P(none) {float(none[at]):.3g}"
+                f"{mean[at]:.4g}"
+                + (f", or {rest[at]:.4g} if finite" if some else "")
+                + (
+                    f" (Monte Carlo error {np.asarray(self.mean_se)[at]:.2g})"
+                    if infinite[at] < 1
+                    else ""
+                )
+                + f", 90% predictive interval {lo:g} to {hi:g}, P(none) "
+                f"{float(none[at]):.3g}"
+                + (
+                    f", P(infinitely many) {float(infinite[at]):.3g}"
+                    if np.isinf(mean[at])
+                    else ""
+                )
             )
 
         if self._periods == ():
@@ -1009,14 +1054,19 @@ class BayesianRenewal(BayesianResult):
         failures, now = self._units(age)
         state = self._state_rows(self.posterior.points, failures, now)
         x = np.asarray(x, dtype=float).reshape(-1)
-        return self._sf_given(state, now, x[None, None, :])
+        stops = self._stops(state, now)
+        return self._sf_given(state, now, x[None, None, :], stops)
 
     def _sf_given(
-        self, state: npt.NDArray, now: npt.NDArray, x: npt.NDArray
+        self,
+        state: npt.NDArray,
+        now: npt.NDArray,
+        x: npt.NDArray,
+        stops: npt.NDArray | None,
     ) -> npt.NDArray:
         """The survival function of each unit's next failure at ``x``
         ahead (broadcast against ``(P, U, m)``), from its state at every
-        posterior point."""
+        posterior point, and :meth:`_stops`."""
         life = self.target.life
         points = self.posterior.points
         cols = [c[:, :, None] for c in _columns(points[:, 1:])]
@@ -1024,36 +1074,50 @@ class BayesianRenewal(BayesianResult):
             if self.target.family_name == "ARI":
                 t = now[None, :, None]
                 reduction = state[:, :, None]
-
-                def rate(at: npt.NDArray) -> npt.NDArray:
-                    return np.asarray(life.iif(at, *cols), dtype=float)
-
-                ahead = x
-                past = rate(t + x) < reduction
-                if past.any():
-                    from ._repair_counts import last_active
-
-                    # The intensity has a floor of 0, past which the unit
-                    # fails no more (as in RenewalModel.next_failure_sf).
-                    start, end, level = np.broadcast_arrays(
-                        t, t + x, reduction
-                    )
-                    active = last_active(rate, start, end, level)
-                    ahead = np.where(past, active - t, x)
+                assert stops is not None
+                ahead = np.minimum(x, stops[:, :, None] - t)
+                # (no reduction takes nothing off, even over all time)
+                taken = np.where(reduction > 0.0, reduction * ahead, 0.0)
                 drop = (
                     np.asarray(life.cif(t + ahead, *cols), dtype=float)
-                    - np.asarray(life.cif(t + 0.0 * x, *cols), dtype=float)
-                    - reduction * ahead
+                    - np.asarray(life.cif(t, *cols), dtype=float)
+                    - taken
                 )
                 out = np.exp(-drop)
             else:
                 v = state[:, :, None]
                 out = np.exp(
                     np.asarray(life.log_sf(v + x, *cols), dtype=float)
-                    - np.asarray(life.log_sf(v + 0.0 * x, *cols), dtype=float)
+                    - np.asarray(life.log_sf(v, *cols), dtype=float)
                 )
         out = np.where(x == 0, 1.0, out)
         return np.asarray(np.where(np.isnan(out), 0.0, out), dtype=float)
+
+    def _stops(
+        self, state: npt.NDArray, now: npt.NDArray
+    ) -> npt.NDArray | None:
+        """The time from which each unit's intensity is 0 if it does not
+        fail, ``(P, U)``: under ARI with a falling baseline, where that
+        reaches the reduction in force, past which the unit fails no more (as
+        in ``RenewalModel.next_failure_sf``). ``inf`` where it never does, and
+        ``None`` for the other families."""
+        if self.target.family_name != "ARI":
+            return None
+        from ._repair_counts import last_active
+
+        life = self.target.life
+        cols = _columns(self.posterior.points[:, 1:])
+
+        def rate(at: npt.NDArray) -> npt.NDArray:
+            return np.asarray(life.iif(at, *cols), dtype=float)
+
+        with np.errstate(all="ignore"):
+            ever = np.full(state.shape, np.inf)
+            past = rate(ever) < state
+            if not past.any():
+                return ever
+            start = np.broadcast_to(now[None, :], state.shape)
+            return np.where(past, last_active(rate, start, ever, state), ever)
 
     @staticmethod
     def _ahead(x: npt.ArrayLike) -> npt.NDArray:
@@ -1157,7 +1221,8 @@ class BayesianRenewal(BayesianResult):
         The time ahead of now by which each unit fails with predictive
         probability ``p``: the inverse of :meth:`next_failure_sf`
         (``next_failure_sf(next_failure_qf(p)) == 1 - p``), found by
-        bisection to a relative 1e-10.
+        bisection to a relative 1e-10. ``inf`` where the chance that the
+        unit ever fails again is below ``p`` (ARI with a falling baseline).
 
         Returns ``(units, len(p))``; ``(units,)`` for a scalar ``p``.
 
@@ -1181,10 +1246,12 @@ class BayesianRenewal(BayesianResult):
         U = len(failures)
         state = self._state_rows(self.posterior.points, failures, now)
         weights = self.posterior.weights
+        stops = self._stops(state, now)
 
         def sf(t: npt.NDArray) -> npt.NDArray:
             # each unit's predictive survival at its own time t[u]
-            rows = self._sf_given(state, now, t[None, :, None])[:, :, 0]
+            ahead = t[None, :, None]
+            rows = self._sf_given(state, now, ahead, stops)[:, :, 0]
             out: npt.NDArray = weights @ rows
             return out
 
@@ -1197,10 +1264,12 @@ class BayesianRenewal(BayesianResult):
                 out[:, k] = np.inf
                 continue
             target = 1.0 - level
+            # (a unit that may never fail again: ARI, a falling baseline)
+            never = sf(np.full(U, np.inf)) > target
             lo = np.zeros(U)
             hi = np.full(U, scale)
             for _ in range(200):
-                short = sf(hi) > target
+                short = (sf(hi) > target) & ~never
                 if not short.any():
                     break
                 hi = np.where(short, 2.0 * hi, hi)
@@ -1211,26 +1280,86 @@ class BayesianRenewal(BayesianResult):
                 hi = np.where(above, hi, mid)
                 if np.all(hi - lo <= 1e-10 * hi):
                     break
-            out[:, k] = 0.5 * (lo + hi)
+            out[:, k] = np.where(never, np.inf, 0.5 * (lo + hi))
         return out[:, 0] if p_arr.ndim == 0 else out
 
     # -- a new system --------------------
+    @staticmethod
+    def _simulated_sizes(draws: Any, items: Any) -> tuple[int, int]:
+        """The posterior draws and the futures under each: enough for
+        ``SIMULATED_HISTORIES`` in all where one or both are not given, and
+        a draw for each future if neither is."""
+        for label, v in (("draws", draws), ("items", items)):
+            if v is not None and (int(v) != v or int(v) < 1):
+                raise ValueError(
+                    f"{label} must be a whole number of at least 1; got {v!r}."
+                )
+        most = SIMULATED_HISTORIES
+        if draws is None:
+            draws = most if items is None else -(-most // int(items))
+        if items is None:
+            items = -(-most // int(draws))
+        return int(draws), int(items)
+
     @keeps_query_shape
     def mcf(
         self,
         x: npt.ArrayLike,
         *,
-        draws: int = 200,
-        items: int = 20,
-        random_state: Any = 0,
+        draws: int | None = None,
+        items: int | None = None,
+        random_state: Any = None,
+        method: str | None = None,
     ) -> npt.NDArray:
         """
         The predictive mean cumulative function of a new system: the
         expected number of failures by ``x`` from new, the uncertainty in
-        the parameters included, by simulation (``draws`` parameter sets
-        from the posterior, ``items`` systems simulated under each, every
-        failure repaired by the process's own rule), as
-        ``RenewalModel.mcf`` is at one set.
+        the parameters included (every failure repaired by the process's
+        own rule), as ``RenewalModel.mcf`` is at one set of parameters.
+
+        It is calculated: the expected number at a few hundred sets of
+        parameters, a smooth surface through those, and the average of the
+        surface over the posterior. The surface is checked at sets it has
+        not seen until the average is within about 0.1% (one standard
+        error). That takes some 10 seconds to a minute.
+
+        It can be infinite, and then ``inf`` is what is given, with a
+        warning that says how likely infinitely many failures are.
+        :meth:`count` has the probability of each number, the median and
+        limits there (``count(x, age=[0.0])`` for a new system).
+
+        Parameters
+        ----------
+        x : array like
+            The times from new.
+        draws, items : int, optional
+            Simulate instead: ``draws`` parameter sets from the posterior,
+            and ``items`` systems under each. Where one is not given it
+            makes up 10,000 systems in all.
+        random_state : int or numpy.random.Generator, optional
+            The seed of a simulation (0 if not given). Giving it asks for
+            one.
+        method : {"exact", "simulation"}, optional
+            ``"exact"`` calculates it and ``"simulation"`` simulates. If
+            not given, it is calculated unless ``draws``, ``items`` or
+            ``random_state`` is.
+
+        Returns
+        -------
+        numpy.ndarray
+            The expected number of failures by each ``x``.
+
+        Notes
+        -----
+        The expected number at one set of parameters is infinite where
+        infinitely many failures fit in a finite time (see
+        ``RenewalModel.mcf``): under Kijima II with ``q > 1`` and a hazard
+        that keeps rising, and where the repairs let the age reach a
+        lifetime's longest value. The average over the posterior is then
+        infinite however little of it that is (more than ``1e-9``), as it is
+        for most Kijima II fits whose prior allows ``q > 1``. A simulation
+        there cuts each history short once its gaps are tiny, and its
+        average depends on where.
 
         Examples
         --------
@@ -1239,42 +1368,151 @@ class BayesianRenewal(BayesianResult):
         >>> x = np.array([3, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60])
         >>> i = np.array([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2])
         >>> c = np.array([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-        >>> model = ARA.fit_bayes(x, i, c=c, m=2)
-        >>> curve = model.mcf([20.0, 60.0], draws=50, items=10)
+        >>> model = ARA.fit_bayes(x, i, c=c)
+        >>> model.mcf([20.0, 60.0]).round(2)
+        array([1.93, 4.45])
+        >>> curve = model.mcf([20.0, 60.0], draws=500, items=2)
         >>> bool(0 < curve[0] < curve[1])
         True
         """
-        from surpyval.utils.rng import as_generator
-
         x = np.asarray(x, dtype=float)
-        for label, v in (("draws", draws), ("items", items)):
-            if int(v) != v or int(v) < 1:
+        given = not (draws is None and items is None and random_state is None)
+        if method is not None:
+            check_option("method", method, ("exact", "simulation"))
+            if method == "exact" and given:
                 raise ValueError(
-                    f"{label} must be a whole number of at least 1; got {v!r}."
+                    "method='exact' simulates nothing, so it takes no draws, "
+                    "items or random_state: leave them out, or use "
+                    "method='simulation'."
                 )
-        finite = x[np.isfinite(x)]
+        draws, items = self._simulated_sizes(draws, items)
         out = np.full(x.shape, np.nan)
         out[np.isposinf(x)] = np.inf
-        if finite.size == 0:
+        out[x <= 0] = 0.0
+        ahead = np.isfinite(x) & (x > 0)
+        if not ahead.any():
             return out
-        until = float(max(finite.max(), 0.0))
-        rng = as_generator(random_state)
-        times = []
-        if until > 0:
-            thetas = self.posterior.draws(int(draws), random_state=rng)
-            with ignoring_warnings(), np.errstate(all="ignore"):
-                for theta in thetas:
-                    model = self.target.with_params(theta)
-                    _, _, ahead = model._simulate_from_states(
-                        model.states(age=[0.0]), until, int(items), rng
-                    )
-                    times.append(np.asarray(ahead, dtype=float))
-        events = np.sort(np.concatenate(times)) if times else np.zeros(0)
-        n = int(draws) * int(items)
-        at = np.isfinite(x)
-        out[at] = np.searchsorted(events, x[at], side="right") / n
-        out[at & (x < 0)] = 0.0
+        times, back = np.unique(x[ahead], return_inverse=True)
+        if method == "simulation" or (method is None and given):
+            seed = 0 if random_state is None else random_state
+            found = self._simulated_mcf(times, draws, items, seed)
+        else:
+            try:
+                found = self._calculated_mcf(times)
+            except NotResolved:
+                what = (
+                    "The expected count could not be calculated for this "
+                    "posterior: the times are too long, or the life or "
+                    "baseline of part of it changes too fast, or is discrete."
+                )
+                if method == "exact":
+                    raise ValueError(
+                        f"{what} Use method='simulation'."
+                    ) from None
+                warnings.warn(
+                    f"{what} It is simulated instead, with {draws} draws of "
+                    f"the parameters and {items} systems under each.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+                found = self._simulated_mcf(times, draws, items, 0)
+        out[ahead] = found[back]
         return out
+
+    def _calculated_mcf(self, times: npt.NDArray) -> npt.NDArray:
+        """The expected count of a new system by each of the ``times``
+        (rising), averaged over the posterior."""
+        target = self.target
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            endless, at = _posterior_counts.at_infinite(
+                target,
+                self.posterior,
+                lambda model: model.states(age=[0.0]),
+                times,
+            )
+        out = np.full(times.shape, np.inf)
+        few = times[~endless[0]]
+        if few.size:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                points = _posterior_counts.Points(
+                    target, self.posterior, float(few[-1])
+                )
+                found, error = _posterior_counts.average(
+                    points,
+                    lambda theta: _posterior_counts.count_at(
+                        target.with_params(theta), few
+                    ),
+                    few.size,
+                )
+            if error > 2.0 * _posterior_counts.TOL:
+                warnings.warn(
+                    "The calculation of the expected count stopped before "
+                    f"it settled: its standard error is about {error:.2g} of "
+                    "it. method='simulation' is a check.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+            out[~endless[0]] = np.maximum.accumulate(found)
+        if at is not None:
+            self._warn_infinite(times[endless[0]], at)
+        return out
+
+    def _warn_infinite(self, x: npt.NDArray, model: Any) -> None:
+        """Say that the expected count is infinite at the times ``x``,
+        because it is at the parameters of ``model``."""
+        with ignoring_warnings():
+            by = self.count(float(x[-1]), age=[0.0])
+        chance = (
+            f"By {x[-1]:.4g} infinitely many came in "
+            + (f"{by.infinite:.3g}" if by.infinite > 0 else "none")
+            + f" of {by.replicates} simulated futures"
+        )
+        if by.infinite < 1:
+            chance += (
+                f", and the expected number in the others is "
+                f"{by.finite_mean:.4g}"
+            )
+        q = float(model.restoration)
+        runaway = (model._is_g1() and q < 0) or (
+            getattr(model, "kijima_type", None) == "ii" and q > 1
+        )
+        without = (
+            "With a prior that has no such q, as priors={'q': "
+            "surpyval.prior.uniform(0, 1)} has none, it is finite."
+            if runaway
+            else "With priors that have no such parameters it is finite."
+        )
+        warnings.warn(
+            f"The expected number of failures is infinite at {x.size} of the "
+            "times asked for, as it is at some of the posterior's "
+            f"parameters: there, {model._why_infinite()}. {chance}. The "
+            "number of failures itself is what to read: "
+            "count(x, age=[0.0]) gives the probability of each number "
+            "(pmf), its median (quantile(0.5)) and limits (interval()), "
+            "the probability of infinitely many (infinite) and the "
+            f"expected number without them (finite_mean). {without}",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _simulated_mcf(
+        self, times: npt.NDArray, draws: int, items: int, random_state: Any
+    ) -> npt.NDArray:
+        """The same, averaged over simulated systems."""
+        from surpyval.utils.rng import as_generator
+
+        rng = as_generator(random_state)
+        found = []
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            for theta in self.posterior.draws(draws, random_state=rng):
+                model = self.target.with_params(theta)
+                _, _, ahead = model._simulate_from_states(
+                    model.states(age=[0.0]), float(times[-1]), items, rng
+                )
+                found.append(np.asarray(ahead, dtype=float))
+        events = np.sort(np.concatenate(found))
+        by = np.searchsorted(events, times, side="right")
+        return np.asarray(by / (draws * items), dtype=float)
 
     # -- failures in the next period --------------------
     def count(
@@ -1282,8 +1520,8 @@ class BayesianRenewal(BayesianResult):
         duration: npt.ArrayLike,
         age: npt.ArrayLike | None = None,
         *,
-        draws: int = 400,
-        items: int = 25,
+        draws: int | None = None,
+        items: int | None = None,
         random_state: Any = 0,
     ) -> SimulatedCount:
         """
@@ -1312,8 +1550,13 @@ class BayesianRenewal(BayesianResult):
             New units that have run this long without a failure, in
             place of the fitted items.
         draws, items : int, optional
-            The posterior draws and the futures simulated under each
-            (``draws * items`` replicates). Defaults 400 and 25.
+            The posterior draws and the futures simulated under each. If
+            neither is given there are 10,000 futures, each under a draw of
+            its own: for so many futures that is the least Monte Carlo
+            error, as those under one draw share its parameters. It takes
+            some 5 to 20 seconds, and minutes where hundreds of failures
+            are to come. Where one is given, the other makes up
+            10,000 futures in all (``draws=400`` is quicker).
         random_state : int or numpy.random.Generator, optional
             The seed (0 by default, so the answer is the same on every
             run).
@@ -1322,7 +1565,10 @@ class BayesianRenewal(BayesianResult):
         -------
         SimulatedCount
             ``mean``, ``unit_means``, ``pmf(k)``, ``cdf(k)``,
-            ``quantile(p)`` and ``interval(alpha_ci)``.
+            ``quantile(p)`` and ``interval(alpha_ci)``; and ``infinite``,
+            the probability of infinitely many failures, with
+            ``finite_mean``, the expected number without them, where the
+            posterior allows that (see :meth:`mcf`).
 
         Examples
         --------
@@ -1332,44 +1578,52 @@ class BayesianRenewal(BayesianResult):
         >>> i = np.array([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2])
         >>> c = np.array([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
         >>> model = ARA.fit_bayes(x, i, c=c, m=2)
-        >>> nxt = model.count(20.0, draws=50, items=10)
+        >>> nxt = model.count(20.0, draws=500, items=1)
         >>> nxt.units, bool(nxt.mean > 0)
         (2, True)
 
         The next 5, 10 and 20, each its own period:
 
-        >>> several = model.count([5.0, 10.0, 20.0], draws=50, items=10)
+        >>> several = model.count([5.0, 10.0, 20.0], draws=500, items=1)
         >>> several.mean.shape, several.unit_means.shape
         ((3,), (3, 2))
         """
+        from surpyval.forecasting import followed_futures, warn_cut_short
         from surpyval.utils.rng import as_generator
 
         periods = read_duration(duration)
-        for label, v in (("draws", draws), ("items", items)):
-            if int(v) != v or int(v) < 1:
-                raise ValueError(
-                    f"{label} must be a whole number of at least 1; got {v!r}."
-                )
+        draws, items = self._simulated_sizes(draws, items)
         rng = as_generator(random_state)
         failures, now = self._units(age)
         U = len(failures)
-        thetas = self.posterior.draws(int(draws), random_state=rng)
+        thetas = self.posterior.draws(draws, random_state=rng)
         each = np.ravel(periods)
-        until = float(each.max(initial=0.0))
-        totals = np.zeros((each.size, int(draws), int(items)), dtype=int)
+        totals = np.zeros((each.size, draws, items))
         per_unit = np.zeros((each.size, U))
+        short = np.zeros(2, dtype=bool)
         with ignoring_warnings(), np.errstate(all="ignore"):
             for d, theta in enumerate(thetas if each.size else ()):
                 model = self.target.with_params(theta)
-                states = model._state_of(None, failures, now)
-                unit, rep, ahead = model._simulate_from_states(
-                    states, until, int(items), rng
+                found, _, means, cut = followed_futures(
+                    model,
+                    model._state_of(None, failures, now),
+                    np.broadcast_to(each, (U, each.size)),
+                    items,
+                    rng,
                 )
-                for p, length in enumerate(each):
-                    by = ahead <= length
-                    totals[p, d] = np.bincount(rep[by], minlength=int(items))
-                    per_unit[p] += np.bincount(unit[by], minlength=U)
-        n = int(draws) * int(items)
+                totals[:, d] = found.T
+                per_unit += means.T * items
+                short |= cut
+            if each.size:
+                endless, _ = _posterior_counts.at_infinite(
+                    self.target,
+                    self.posterior,
+                    lambda model: model._state_of(None, failures, now),
+                    each,
+                )
+                per_unit[endless.T] = np.inf
+        warn_cut_short(short)
+        n = draws * items
         if np.ndim(periods) == 0:
             return SimulatedCount(totals[0], per_unit[0] / n, periods)
         return SimulatedCount(totals, per_unit / n, periods)

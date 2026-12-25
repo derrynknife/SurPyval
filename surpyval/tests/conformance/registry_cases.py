@@ -66,6 +66,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     X_REC,
     X_REG,
     X_UNI,
+    Z_COP,
     Z_CR,
     Z_JF,
     Z_MS,
@@ -77,15 +78,21 @@ from surpyval.tests.conformance.registry_fixtures import (
     campaign_data,
     copula3_censored_data,
     copula3_data,
+    copula_covariate_data,
     copula_data,
     cr_data,
     cure_data,
     destructive_data,
+    discrete_cr_data,
     discrete_reg_data,
+    equivalence_covariate_data,
+    entry_grouped_cr_data,
     equivalence_data,
     exact_event_data,
     frailty_recurrent_data,
+    frailty_recurrent_marked_data,
     genf_data,
+    grouped_cr_data,
     grouped_reg_data,
     growth_data,
     joint_causes_data,
@@ -96,10 +103,13 @@ from surpyval.tests.conformance.registry_fixtures import (
     lfp_count_data,
     lfp_data,
     mixture_data,
+    ms_count_data,
     ms_data,
     ms_interval_data,
     ms_truncated_data,
+    nested_recurrent_data,
     offset_data,
+    panel_causes_data,
     panel_count_data,
     panel_data,
     panel_misclassified_data,
@@ -112,6 +122,8 @@ from surpyval.tests.conformance.registry_fixtures import (
     relative_reg_data,
     scattered_campaign_data,
     scramble,
+    service_data,
+    terminal_mcf_data,
     uni_data,
     uni_exact_data,
     unit_interval_data,
@@ -1089,6 +1101,74 @@ def _competing_risks():
             intercept=True,
         )
     )
+
+    def pcrr_interval_data():
+        # The same units and covariate, every third failure found at an
+        # inspection, as in ParametricCompetingRisks[interval].
+        return {**cr_data(True), **pcr_interval_data()}
+
+    def pcrr_interval_from_df(d):
+        df = pd.DataFrame(
+            {
+                "lo": d["x"][:, 0],
+                "hi": d["x"][:, 1],
+                "c": d["c"],
+                "e": d["e"],
+                "n": d["n"],
+                "z0": d["Z"][:, 0],
+            }
+        )
+        return cr.ParametricCompetingRisksRegression.fit_from_df(
+            df,
+            None,
+            Z_cols=["z0"],
+            e_col="e",
+            c_col="c",
+            n_col="n",
+            xl_col="lo",
+            xr_col="hi",
+        )
+
+    out.append(
+        Case(
+            name="ParametricCompetingRisksRegression[interval]",
+            fitters=(),
+            model_class=(
+                "surpyval.univariate.competing_risks"
+                ".ParametricCompetingRisksRegression"
+            ),
+            interface=CAUSES_REGRESSION,
+            data=pcrr_interval_data,
+            fit=_fit(cr.ParametricCompetingRisksRegression),
+            functions=("sf", "ff", "Hf", "hf", "df"),
+            event_functions=("cif",),
+            events=("a", "b"),
+            x=X_CR,
+            Z=Z_CR,
+            rows=("x", "Z", "c", "e", "n"),
+            covariates="Z",
+            paths={"fit_from_df": pcrr_interval_from_df},
+            draw=lambda m, s: m.random(15, Z_CR[:2], random_state=s)[0]["x"],
+            explicit_seed=True,
+            coefficients=lambda m: np.array(
+                [
+                    np.asarray(m.models[k].params, dtype=float)[2:]
+                    for k in m.causes
+                ]
+            ),
+            intercept=True,
+            exclude={
+                "derivatives": "the checks rebuild each cause's own "
+                "likelihood, which the joint fit is not; the joint "
+                "likelihood, its gradient and curvature are checked "
+                "against numerical integration in "
+                "test_parametric_competing_risks_regression_interval",
+                "maximum": "the search there is a cause at a time; the "
+                "joint fit's own maximum is checked in "
+                "test_parametric_competing_risks_regression_interval",
+            },
+        )
+    )
     out.append(
         Case(
             name="FineGray",
@@ -1705,7 +1785,12 @@ def _panel_multistate():
 
     def options(d):
         keys = ("transitions", "censored", "exact_entry")
-        hidden = ("misclassification", "initial_probabilities")
+        hidden = (
+            "misclassification",
+            "initial_probabilities",
+            "misclassification_covariates",
+            "initial_covariates",
+        )
         return {k: d[k] for k in keys + hidden if k in d}
 
     def parametric_from_df(d):
@@ -1793,6 +1878,29 @@ def _panel_multistate():
             model_class="surpyval.multistate.PanelMultiStateRegression",
             interface=STATES_REGRESSION,
             data=functools.partial(panel_misclassified_data, True),
+            fit=_fit(ms.PanelMultiStateRegression),
+            functions=(),
+            event_functions=("occupancy",),
+            events=_MS_STATES,
+            x=X_PANEL,
+            Z=Z_MS[: X_PANEL.size],
+            rows=("x", "Z", "s", "i"),
+            times=("x",),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={"fit_from_df": reg_from_df},
+            coefficients=lambda m: m.betas,
+            intercept=True,
+            exclude=_PANEL_EXCLUDE,
+        ),
+        # The same, the covariate acting on the estimated misclassification
+        # and initial probabilities as well as on the intensities.
+        Case(
+            name="PanelMultiStateRegression[misclassification_covariates]",
+            fitters=("surpyval.multistate.PanelMultiStateRegression",),
+            model_class="surpyval.multistate.PanelMultiStateRegression",
+            interface=STATES_REGRESSION,
+            data=functools.partial(panel_misclassified_data, True, True),
             fit=_fit(ms.PanelMultiStateRegression),
             functions=(),
             event_functions=("occupancy",),
@@ -1896,6 +2004,19 @@ def _renewal_from_params_path(fitter, **fixed):
     return run
 
 
+def _renewal_regression_from_params_path(fitter, **fixed):
+    """The fit's parameters, coefficients and restoration given back to
+    ``from_params`` (with the fit's memory or Kijima type)."""
+
+    def run(d):
+        fitted = fitter.fit(**d, **fixed)
+        return fitter.from_params(
+            fitted.model.params, fitted.coeffs, fitted.restoration, **fixed
+        )
+
+    return run
+
+
 def _recurrent_tvc_path(fitter, marks=False):
     """The fixture's event rows as start-stop rows, each from the item's
     previous row (0 for its first) with the item's covariates, fitted by
@@ -1965,17 +2086,22 @@ _ON_A_CLOCK = {
     "ChangePoint": lambda: rc.ChangePoint(rc.GoelOkumoto, tau=20.0),
 }
 _GROWTH += tuple(_ON_A_CLOCK)
+#: The processes that are not an instance ready to fit, made to be fitted
+_MADE = {**_ON_A_CLOCK, "SplineNHPP": lambda: rc.SplineNHPP(knots=1)}
+_INTENSITIES: tuple[str, ...] = ("HPP", "CrowAMSAA", "Duane", "CoxLewis")
+_INTENSITIES += ("SplineNHPP", *_GROWTH)
 _LEVELS_OFF += tuple(_ON_A_CLOCK)
 
 
 def _recurrent():
     out = []
-    for name in ("HPP", "CrowAMSAA", "Duane", "CoxLewis", *_GROWTH):
-        fitter = _ON_A_CLOCK.get(name, lambda: getattr(rc, name))()
+    for name in _INTENSITIES:
+        fitter = _MADE.get(name, lambda: getattr(rc, name))()
         paths = {"fit(data)": _recurrent_data_path(fitter)}
-        paths["from_params"] = lambda d, f=fitter: f.from_params(
-            f.fit(**d).params
-        )
+        # (the fitted model's process: a spline's knots are the fit's)
+        paths["from_params"] = lambda d, f=fitter: (
+            lambda m: m.dist.from_params(m.params)
+        )(f.fit(**d))
         out.append(
             Case(
                 name=name,
@@ -2102,6 +2228,53 @@ def _recurrent():
                 explicit_seed=True,
             )
         )
+    # Imperfect repair with covariates.
+    for name, kw in (
+        ("ProportionalIntensityRenewal", {}),
+        ("ProportionalIntensityRenewal", {"kijima": "ii"}),
+        ("ProportionalIntensityARA", {"m": 1}),
+        ("ProportionalIntensityARI", {"m": 1}),
+        ("ProportionalIntensityG1Renewal", {}),
+    ):
+        fitter = getattr(rc, name)
+        label = name + ("[kijima ii]" if "kijima" in kw else "")
+        out.append(
+            Case(
+                name=label,
+                fitters=(
+                    (f"surpyval.recurrent.{name}",) if "[" not in label else ()
+                ),
+                model_class="surpyval.recurrent.RenewalRegressionModel",
+                interface=COUNTING_REGRESSION,
+                data=functools.partial(recurrent_data, True),
+                fit=_fit(fitter, **kw),
+                # The MCF is simulated; a fixed seed makes it a function.
+                functions=("mcf",),
+                call_kwargs={"items": 30, "random_state": 1},
+                x=X_REC,
+                Z=Z_REC,
+                rows=("x", "Z", "i", "c", "n"),
+                covariates="Z",
+                drops_missing_covariate=False,
+                coefficients=lambda m: m.coeffs,
+                # The baseline's scale absorbs a constant.
+                intercept=True,
+                paths={
+                    "from_params": _renewal_regression_from_params_path(
+                        fitter, **kw
+                    )
+                },
+                draw=lambda m, s: m.mcf(X_REC, [0.5], items=5, random_state=s),
+                exclude={
+                    "row_independence": "the MCF is simulated to the longest "
+                    "time asked for, so the draws of a time alone are others "
+                    "(as the plain renewal models'); "
+                    "recurrent/test_renewal_regression.py checks the pairing"
+                },
+                explicit_seed=True,
+                slow=REFIT_PROPERTIES,
+            )
+        )
     # The semi-parametric recurrent-event regressions: Cox fits of a
     # layout of each item's rows, with a robust covariance by item.
     recurrent_cox = (
@@ -2157,6 +2330,39 @@ def _recurrent():
                     ).x
                 ),
                 explicit_seed=name != "WeiLinWeissfeld",
+            )
+        )
+    # The Andersen-Gill model with a frailty, each item its own cluster
+    fitter = rc.RecurrentCoxFrailty
+    for label, family in (("", "gamma"), ("[lognormal]", "lognormal")):
+        out.append(
+            Case(
+                name=f"RecurrentCoxFrailty{label}",
+                fitters=(
+                    ()
+                    if label
+                    else ("surpyval.recurrent.RecurrentCoxFrailty",)
+                ),
+                model_class=(
+                    "surpyval.recurrent.regression.recurrent_cox_frailty"
+                    ".RecurrentCoxFrailtyModel"
+                ),
+                interface=COUNTING_REGRESSION,
+                data=functools.partial(frailty_recurrent_data, True),
+                fit=_fit(fitter, family=family),
+                functions=("cif",),
+                x=X_REC,
+                Z=Z_REC,
+                paths={
+                    "fit_tvc": _recurrent_cox_tvc_path(fitter, family=family)
+                },
+                rows=("x", "Z", "i", "c", "n"),
+                covariates="Z",
+                drops_missing_covariate=False,
+                coefficients=lambda m: m.beta,
+                # The unspecified baseline absorbs a constant.
+                intercept=True,
+                rtol=1e-6,
             )
         )
     renewals = (
@@ -2309,6 +2515,29 @@ def _recurrent():
             explicit_seed=True,
         )
     )
+    # One gamma frailty per item on every event type's intensity; the
+    # types' correlation, of two of them, is checked in its own tests.
+    out.append(
+        Case(
+            name="CauseSpecificFrailty",
+            fitters=("surpyval.recurrent.CauseSpecificFrailty",),
+            model_class="surpyval.recurrent.CauseSpecificFrailty",
+            interface=COUNTING_REGRESSION,
+            data=frailty_recurrent_marked_data,
+            fit=_fit(rc.CauseSpecificFrailty),
+            functions=("total_cif", "total_iif"),
+            event_functions=("cif", "iif"),
+            events=("a", "b"),
+            x=X_REC,
+            Z=Z_REC,
+            rows=("x", "Z", "i", "c", "n", "e"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            coefficients=lambda m: m.coeffs,
+            # Each type's Duane scale b absorbs a constant.
+            intercept=True,
+        )
+    )
     # The joint frailty model of recurrent and terminal events: the
     # recurrent part's cif / iif / mcf and the terminal event's survival
     # functions, at the query rows.
@@ -2359,6 +2588,73 @@ def _recurrent():
                 m.random(4, end=15.0, Z=[0.5], random_state=s)
             ),
             explicit_seed=True,
+        )
+    )
+    # The regression on the mean of the same data.
+    out.append(
+        Case(
+            name="GhoshLin",
+            fitters=("surpyval.recurrent.GhoshLin",),
+            model_class="surpyval.recurrent.regression.GhoshLinModel",
+            interface=COUNTING_REGRESSION,
+            data=joint_frailty_data,
+            fit=_fit(rc.GhoshLin),
+            functions=("mcf",),
+            x=X_JF,
+            Z=Z_JF,
+            paths={
+                "fit_from_df": lambda d: rc.GhoshLin.fit_from_df(
+                    pd.DataFrame(
+                        {
+                            "x": d["x"],
+                            "i": d["i"],
+                            "c": d["c"],
+                            "terminal": d["terminal"],
+                            "z": np.asarray(d["Z"])[:, 0],
+                        }
+                    ),
+                    "x",
+                    ["z"],
+                    "i",
+                    "c",
+                    "terminal",
+                ),
+                "fit(data)": lambda d: rc.GhoshLin.fit(**_joint_as_data(d)),
+                "fit_from_df(a_col)": lambda d: rc.GhoshLin.fit_from_df(
+                    _joint_as_frame(d), "x", ["z"], "i", "c", a_col="a"
+                ),
+            },
+            rows=("x", "Z", "i", "c", "terminal"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            coefficients=lambda m: m.beta,
+            # The unspecified baseline absorbs a constant.
+            intercept=True,
+            rtol=1e-6,
+        )
+    )
+    # The non-parametric mean of the same data, without its covariate.
+    out.append(
+        Case(
+            name="TerminalMCF",
+            fitters=("surpyval.recurrent.TerminalMCF",),
+            model_class="surpyval.recurrent.TerminalMCF",
+            interface=COUNTING,
+            data=terminal_mcf_data,
+            fit=_fit(rc.TerminalMCF),
+            functions=("mcf",),
+            x=X_JF,
+            paths={
+                "fit_from_df": lambda d: rc.TerminalMCF.fit_from_df(
+                    pd.DataFrame(d), "x", "i", "c", "terminal"
+                ),
+                "fit(data)": lambda d: rc.TerminalMCF.fit(**_joint_as_data(d)),
+                "fit_from_df(a_col)": lambda d: rc.TerminalMCF.fit_from_df(
+                    _joint_as_frame(d), "x", "i", "c", a_col="a"
+                ),
+            },
+            rows=("x", "i", "c", "terminal"),
+            rtol=1e-9,
         )
     )
     # The Poisson processes with a shared frailty (``frailty=``): each
@@ -2437,6 +2733,77 @@ def _recurrent():
                 intercept=True,
             )
         )
+    # A frailty for each item within its cluster's (``nested=True``)
+    nested = {"frailty": "gamma", "nested": True}
+    of_item = {k + 1: k // 3 for k in range(15)}
+    model = "surpyval.recurrent.NestedFrailtyModel"
+    out.append(
+        Case(
+            name="CrowAMSAA[frailty=gamma,nested]",
+            fitters=("surpyval.recurrent.CrowAMSAA",),
+            model_class=model,
+            interface=COUNTING,
+            data=nested_recurrent_data,
+            fit=_fit(rc.CrowAMSAA, **nested),
+            functions=("cif", "iif", "mcf"),
+            x=X_REC,
+            rows=("x", "i", "c", "n", "cluster"),
+            # (an item without a cluster is refused, not dropped)
+            paths={
+                "fit(data)": _recurrent_data_path(
+                    rc.CrowAMSAA, cluster=of_item, **nested
+                ),
+                "fit_from_df": lambda d: rc.CrowAMSAA.fit_from_df(
+                    pd.DataFrame({k: d[k] for k in ("x", "i", "c", "n")}),
+                    "x",
+                    "i",
+                    "c",
+                    "n",
+                    cluster=d["cluster"],
+                    **nested,
+                ),
+            },
+        )
+    )
+    out.append(
+        Case(
+            name="ProportionalIntensityNHPP[frailty=gamma,nested]",
+            fitters=("surpyval.recurrent.ProportionalIntensityNHPP",),
+            model_class=model,
+            interface=COUNTING_REGRESSION,
+            data=functools.partial(nested_recurrent_data, True),
+            fit=_fit(rc.ProportionalIntensityNHPP, **nested),
+            functions=("cif", "iif", "mcf"),
+            x=X_REC,
+            Z=Z_REC,
+            paths={
+                "fit_from_df": lambda d: (
+                    rc.ProportionalIntensityNHPP.fit_from_df(
+                        pd.DataFrame(
+                            {
+                                **{k: d[k] for k in ("x", "i", "c", "n")},
+                                "z": np.asarray(d["Z"])[:, 0],
+                            }
+                        ),
+                        "x",
+                        ["z"],
+                        "i",
+                        "c",
+                        "n",
+                        cluster=d["cluster"],
+                        **nested,
+                    )
+                ),
+            },
+            rows=("x", "Z", "i", "c", "n", "cluster"),
+            # (an item without a cluster is refused, not dropped)
+            covariates="Z",
+            drops_missing_covariate=False,
+            coefficients=lambda m: m.coeffs,
+            # The Duane scale b absorbs a constant.
+            intercept=True,
+        )
+    )
     # A count above one is refused on an observed recurrent event (the
     # xicn convention: several events at one instant are not a count).
     no_counts = {
@@ -2500,7 +2867,7 @@ def _joint_as_frame(d):
             "i": d["i"],
             "c": c,
             "a": a,
-            "z": np.asarray(d["Z"])[:, 0],
+            **({"z": np.asarray(d["Z"])[:, 0]} if "Z" in d else {}),
         }
     )
 
@@ -2707,6 +3074,63 @@ def _copulas():
     return out
 
 
+def _copula_covariates(d):
+    """The fixture's per-row covariates as ``CopulaRegression`` takes
+    them: the load on the first series, the group on the second."""
+    rest = {k: v for k, v in d.items() if k not in ("load", "group")}
+    load, group = (np.asarray(d[k], dtype=float) for k in ("load", "group"))
+    return rest, load[:, None], group[:, None]
+
+
+def _copula_regression_options(name):
+    """The family, margins and (whether) the dependence's covariates of a
+    ``CopulaRegression`` case."""
+    if name == "CopulaRegression":
+        return {"copula": mv.Clayton, "margins": [sp.WeibullPH] * 2}, False
+    return {
+        "copula": mv.Frank,
+        "margins": [sp.WeibullPH, sp.WeibullAFT],
+    }, True
+
+
+def _copula_regressions():
+    out = []
+    for name in ("CopulaRegression", "CopulaRegression[dependence]"):
+        options, follows = _copula_regression_options(name)
+
+        def fit(d, options=options, follows=follows):
+            rest, first, second = _copula_covariates(d)
+            if follows:
+                rest["Z_dependence"] = first
+            return mv.CopulaRegression.fit(
+                Z=[first, second], **options, **rest
+            )
+
+        call = {"Z": Z_COP}
+        if follows:
+            call["Z_dependence"] = [0.5]
+        out.append(
+            Case(
+                name=name,
+                fitters=("surpyval.multivariate.CopulaRegression",),
+                model_class="surpyval.multivariate.CopulaRegressionModel",
+                interface=BIVARIATE,
+                data=copula_covariate_data,
+                fit=fit,
+                functions=("sf", "cdf", "pdf"),
+                x=X_COP,
+                call_kwargs=call,
+                rows=("x", "n", "load", "group"),
+                draw=lambda m, s, call=call: m.random(
+                    15, **call, random_state=s
+                ),
+                explicit_seed=True,
+                starve=lambda d, fit=fit: fit(_comonotone(d)),
+            )
+        )
+    return out
+
+
 def _dabrowska():
     # Dabrowska's non-parametric joint survival of two lifetimes, on the
     # copula fixture with its second series' longest four lives censored
@@ -2776,11 +3200,58 @@ def _dabrowska():
     ]
 
 
-# Copulas of more than two series: (case name, family, structure)
+def _bivariate_turnbull_data():
+    # The copula fixture's pairs seen at inspections, 3 and 1 apart, in
+    # three groups of units a quarter of that out of step: left, interval
+    # and right censored (the inspections stop at 13 and 7)
+    d = copula_data()
+    gap = np.array([3.0, 1.0])
+    step = (np.arange(20) % 3)[:, None] * gap / 4
+    xl = np.floor((d["x"] + step) / gap) * gap - step
+    xr, xl = xl + gap, np.maximum(xl, 0.0)
+    c = np.full(xl.shape, 2)
+    c[xl == 0] = -1
+    c[d["x"] > np.array([13.0, 7.0])] = 1
+    out = {**d, "x": np.where(c == -1, xr, xl), "c": c, "xl": xl, "xr": xr}
+    # (a right-censored unit second: the checks that spoil row 1's time need
+    # one whose x is read, which an interval-censored row's is not)
+    order = np.r_[0, 19, 1:19]
+    return {key: value[order] for key, value in out.items()}
+
+
+def _bivariate_turnbull():
+    return [
+        Case(
+            name="BivariateTurnbull",
+            fitters=("surpyval.multivariate.BivariateTurnbull",),
+            model_class="surpyval.multivariate.BivariateTurnbullModel",
+            interface=BIVARIATE,
+            data=_bivariate_turnbull_data,
+            fit=lambda d: mv.BivariateTurnbull.fit(**d),
+            functions=("sf", "ff", "cdf"),
+            x=X_COP,
+            rows=("x", "c", "n", "xl", "xr"),
+            times=("x", "xl", "xr"),
+            rtol=1e-8,
+            starve=lambda d: mv.BivariateTurnbull.fit(**d, max_iter=1),
+        )
+    ]
+
+
+# Copulas of more than two series: (case name, family, structure; None for
+# the exchangeable Archimedean families, which have one)
 _COPULAS_ND = (
     ("GaussianCopula[D=3]", "Gaussian", "unstructured"),
     ("GaussianCopula[D=3,exchangeable]", "Gaussian", "exchangeable"),
     ("StudentTCopula[D=3]", "StudentT", "unstructured"),
+    ("ClaytonCopula[D=3]", "Clayton", None),
+    ("GumbelCopula[D=3]", "Gumbel", None),
+    ("FrankCopula[D=3]", "Frank", None),
+    ("JoeCopula[D=3]", "Joe", None),
+)
+
+_ONE_PARAMETER_ND = tuple(
+    name for name, _, structure in _COPULAS_ND if structure is None
 )
 
 
@@ -2788,7 +3259,7 @@ def _copulas_nd():
     out = []
     for case_name, name, structure in _COPULAS_ND:
         fitter = getattr(mv, name)
-        options = {"structure": structure}
+        options = {} if structure is None else {"structure": structure}
 
         def from_params(d, f=fitter, o=options):
             m = f.fit(**d, margins=[sp.Weibull] * 3, **o)
@@ -3363,6 +3834,44 @@ def _zero_inflated():
     return out
 
 
+def _service_bounds(how, extra):
+    """The bounds of a service-ageing model by ``how`` (Wald where
+    ``None``)."""
+    label = "" if how is None else f"[{how}]"
+    common = dict(rtol=extra.get("rtol", 1e-8))
+    if how is not None:
+        common.update(
+            kwargs={"method": how, **extra.get("kwargs", {})},
+            wald=False,
+            slow=True,
+        )
+    return (
+        Bound("param_cb", kind="param", label=f"param_cb{label}", **common),
+        Bound(
+            "cb",
+            on=_ON_SURVIVAL,
+            query=(4.0, 8.0),
+            label=f"cb{label}",
+            **common,
+        ),
+        *(
+            Bound(
+                name,
+                kind="summary",
+                query=query,
+                label=f"{name}{label}",
+                **common,
+            )
+            for name, query in (
+                ("cb_at_interval", ((4.0, 2.0), (8.0, 5.0))),
+                ("quantile_cb_at_interval", ((0.1, 2.0), (0.5, 5.0))),
+                ("interval_effect_cb", ((1.0, 4.0), (6.0, 4.0))),
+                ("ageing_rate_cb", ((1.0,), (5.0,))),
+            )
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Equivalent time scales (surpyval.Equivalence): one life on two clocks
 # ---------------------------------------------------------------------------
@@ -3401,6 +3910,61 @@ def _equivalence_clock(fitter):
         )
 
     return fit
+
+
+def _equivalence_covariates():
+    """The two-clock fit with covariates on the pace of both clocks."""
+    fitter = sp.WeibullEquivalence
+
+    def fit(d):
+        return fitter.fit(
+            d["x"],
+            d["x2"],
+            c=d.get("c"),
+            n=d.get("n"),
+            init=d.get("init"),
+            Z=d["Z"],
+        )
+
+    def fit_df(d):
+        Z = np.asarray(d["Z"], dtype=float)
+        df = pd.DataFrame(
+            {"hours": d["x"], "starts": d["x2"], "c": d["c"], "n": d["n"]}
+        )
+        names = [f"z{j}" for j in range(Z.shape[1])]
+        df[names] = Z
+        return fitter.fit_from_df(
+            df,
+            x_col="hours",
+            x2_col="starts",
+            c_col="c",
+            n_col="n",
+            Z_cols=names,
+        )
+
+    return Case(
+        name="WeibullEquivalence[covariates]",
+        fitters=("surpyval.WeibullEquivalence",),
+        model_class="surpyval.EquivalenceModel",
+        interface=UNIVARIATE,
+        data=equivalence_covariate_data,
+        fit=fit,
+        functions=UNI_FUNCTIONS + ("qf",),
+        x=X_UNI,
+        call_kwargs={"Z": [1.0, 0.25]},
+        paths={"fit_from_df": fit_df},
+        rows=("x", "x2", "c", "n", "Z"),
+        times=("x",),
+        covariates="Z",
+        drops_missing_covariate=False,
+        coefficients=lambda m: m.coefficients,
+        intercept=True,
+        draw=lambda m, s: m.random(
+            15, rate=0.2, random_state=s, Z=[1.0, 0.25]
+        ),
+        explicit_seed=True,
+        slow=REFIT_PROPERTIES,
+    )
 
 
 def _equivalence():
@@ -3443,6 +4007,122 @@ def _equivalence():
                 ),
             )
         )
+    out.append(_equivalence_covariates())
+    return out
+
+
+# ---------------------------------------------------------------------------
+# A life that ages with the time since a service (surpyval.ServiceAgeing)
+# ---------------------------------------------------------------------------
+FAST_SERVICE = ("WeibullServiceAgeing",)
+
+
+def _service_fit(fitter, **shape):
+    def fit(d):
+        return fitter.fit(
+            d["x"],
+            list(d["services"]),
+            c=d.get("c"),
+            n=d.get("n"),
+            init=d.get("init"),
+            **shape,
+        )
+
+    return fit
+
+
+def _service_df(fitter, **shape):
+    def fit(d):
+        df = pd.DataFrame(
+            {"age": d["x"], "at": list(d["services"]), "c": d["c"]}
+        )
+        df["n"] = d["n"]
+        return fitter.fit_from_df(
+            df, "age", "at", c_col="c", n_col="n", **shape
+        )
+
+    return fit
+
+
+def _service_log(d):
+    """The items as a log, a row per service and each item's end last."""
+    rows = [
+        (f"item {j}", t, c, n)
+        for j, (x, at, end, count) in enumerate(
+            zip(d["x"], d["services"], d["c"], d["n"])
+        )
+        for t, c, n in [*((s, 1, count) for s in at), (x, end, count)]
+    ]
+    return pd.DataFrame(rows, columns=["i", "x", "c", "n"])
+
+
+def _service_timeline(fitter, **shape):
+    def fit(d):
+        log = _service_log(d)
+        return fitter.fit_timeline(
+            log["i"], log["x"], log["c"], log["n"], **shape
+        )
+
+    return fit
+
+
+def _service_timeline_df(fitter, **shape):
+    def fit(d):
+        return fitter.fit_timeline_from_df(
+            _service_log(d), "i", "x", "c", "n", **shape
+        )
+
+    return fit
+
+
+def _service_ageing():
+    out = []
+    shapes = {
+        "": {},
+        "[power]": {"rate": "power", "fixed": {"p": 1.0}},
+    }
+    for base in CURE_LATENCIES:
+        for label, shape in shapes.items():
+            name = base + "ServiceAgeing"
+            if label and name not in FAST_SERVICE:
+                continue
+            fitter = getattr(sp, name)
+            out.append(
+                Case(
+                    name=name + label,
+                    fitters=(f"surpyval.{name}",)
+                    + (
+                        (
+                            "surpyval.ServiceAgeing",
+                            "surpyval.ServiceAgeingFitter",
+                        )
+                        if name in FAST_SERVICE
+                        else ()
+                    ),
+                    model_class="surpyval.ServiceAgeingModel",
+                    interface=UNIVARIATE,
+                    data=service_data,
+                    fit=_service_fit(fitter, **shape),
+                    functions=UNI_FUNCTIONS + ("qf",),
+                    x=X_UNI,
+                    paths={
+                        "fit_from_df": _service_df(fitter, **shape),
+                        "fit_timeline": _service_timeline(fitter, **shape),
+                        "fit_timeline_from_df": _service_timeline_df(
+                            fitter, **shape
+                        ),
+                    },
+                    rows=("x", "services", "c", "n"),
+                    times=("x", "services"),
+                    draw=lambda m, s: m.random(15, 3.0, random_state=s),
+                    explicit_seed=True,
+                    slow=(
+                        frozenset()
+                        if name in FAST_SERVICE and not label
+                        else REFIT_PROPERTIES
+                    ),
+                )
+            )
     return out
 
 
@@ -4584,6 +5264,17 @@ def _panel_count():
             df, "x", ["z"], "n", i_col="i"
         )
 
+    def cause_mcf_from_df(d):
+        return rc.CauseSpecificPanelCountMCF.fit_from_df(
+            pd.DataFrame(d), "x", "n", i_col="i", e_col="e"
+        )
+
+    def cause_reg_from_df(d):
+        df = pd.DataFrame({**d, "Z": d["Z"][:, 0]})
+        return rc.CauseSpecificPanelCountRegression.fit_from_df(
+            df, "x", ["Z"], "n", i_col="i", e_col="e"
+        )
+
     counts = (
         "n is the number of events found at an inspection, not a "
         "frequency: a row with n = 2 is not two rows"
@@ -4620,6 +5311,47 @@ def _panel_count():
             paths={"fit_from_df": reg_from_df},
             coefficients=lambda m: m.params,
             # The unspecified baseline absorbs a constant.
+            intercept=True,
+            rtol=1e-6,
+            exclude={"counts": counts},
+        ),
+        Case(
+            name="CauseSpecificPanelCountMCF",
+            fitters=("surpyval.recurrent.CauseSpecificPanelCountMCF",),
+            model_class="surpyval.recurrent.CauseSpecificPanelCountMCF",
+            interface=COUNTING_CAUSES,
+            data=panel_causes_data,
+            fit=_fit(rc.CauseSpecificPanelCountMCF),
+            functions=("total_mcf",),
+            event_functions=("mcf",),
+            events=("a", "b"),
+            x=X_REC,
+            rows=("x", "n", "i", "e"),
+            paths={"fit_from_df": cause_mcf_from_df},
+            rtol=1e-7,
+            exclude={"counts": counts},
+        ),
+        Case(
+            name="CauseSpecificPanelCountRegression",
+            fitters=("surpyval.recurrent.CauseSpecificPanelCountRegression",),
+            model_class="surpyval.recurrent.CauseSpecificPanelCountRegression",
+            interface=COUNTING_REGRESSION,
+            data=functools.partial(panel_causes_data, True),
+            fit=_fit(rc.CauseSpecificPanelCountRegression),
+            functions=("total_cif",),
+            event_functions=("cif",),
+            events=("a", "b"),
+            x=X_REC,
+            Z=Z_REC,
+            z_style="single",
+            rows=("x", "Z", "n", "i", "e"),
+            covariates="Z",
+            drops_missing_covariate=False,
+            paths={"fit_from_df": cause_reg_from_df},
+            coefficients=lambda m: np.array(
+                [m.models[k].params for k in m.event_types]
+            ),
+            # Each cause's unspecified baseline absorbs a constant.
             intercept=True,
             rtol=1e-6,
             exclude={"counts": counts},
@@ -4699,6 +5431,215 @@ def _relative():
     ]
 
 
+def _discrete_time_multistate():
+    """The discrete-time multi-state model: a constant baseline per
+    transition, a free one, and a log one on the reset clock with the
+    baseline-category logit."""
+    cls = ms.DiscreteTimeMultiState
+
+    def from_df(d, **own):
+        names = ("x", "e", "state", "tl", "n")
+        df = pd.DataFrame({name: d[name] for name in names})
+        df["z0"] = d["Z"][:, 0]
+        return cls.fit_from_df(
+            df,
+            "x",
+            "z0",
+            "e",
+            "state",
+            tl_col="tl",
+            n_col="n",
+            transitions=d["transitions"],
+            **own,
+        )
+
+    def from_data(d, **own):
+        data = sp.SurpyvalData(
+            d["x"], n=d["n"], tl=d["tl"], e=d["e"], s=d["state"], Z=d["Z"]
+        )
+        return cls.fit(data, transitions=d["transitions"], **own)
+
+    def starve(d, **own):
+        # Only units with the covariate at its highest, 1, move from the
+        # first state into the second: that move's coefficient runs to
+        # infinity, and the fit refuses.
+        a, b = d["transitions"][0]
+        gone = (d["Z"][:, 0] < 1) & (d["state"] == a) & (d["e"] == b)
+        return cls.fit(**{**d, "e": np.where(gone, None, d["e"])}, **own)
+
+    out = []
+    for name, own in (
+        ("DiscreteTimeMultiState", {"baseline": "constant"}),
+        ("DiscreteTimeMultiState[free]", {}),
+        (
+            "DiscreteTimeMultiState[logit,log,reset]",
+            {"link": "logit", "baseline": "log", "clock": "reset"},
+        ),
+    ):
+        out.append(
+            Case(
+                name=name,
+                fitters=("surpyval.multistate.DiscreteTimeMultiState",),
+                model_class="surpyval.multistate.DiscreteTimeMultiState",
+                interface=STATES_REGRESSION,
+                data=functools.partial(ms_count_data, name.endswith("[free]")),
+                fit=_fit(cls, **own),
+                functions=(),
+                event_functions=("occupancy",),
+                events=_MS_STATES,
+                x=X_MSR,
+                Z=Z_MS,
+                rows=("x", "Z", "e", "state", "tl", "n"),
+                times=("x", "tl"),
+                covariates="Z",
+                drops_missing_covariate=False,
+                paths={
+                    "fit_from_df": functools.partial(from_df, **own),
+                    "fit(data)": functools.partial(from_data, **own),
+                },
+                draw=lambda m, s: m.random(
+                    8, [[0.0], [1.0]], 6, 0, random_state=s
+                )["x"],
+                explicit_seed=True,
+                coefficients=lambda m: m.betas,
+                intercept=True,
+                continuous=False,
+                rtol=1e-6,
+                starve=functools.partial(starve, **own),
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            )
+        )
+    return out
+
+
+def _discrete_time_causes():
+    """The discrete-time competing-risks regression: grouped proportional
+    hazards with a free baseline per cause, and the baseline-category
+    logit with a constant one."""
+    fitter = sp.DiscreteTimeCompetingRisks
+
+    def from_df(d, formula=False, **kwargs):
+        df = pd.DataFrame(
+            {"x": d["x"], "e": d["e"], "n": d["n"], "z0": d["Z"][:, 0]}
+        )
+        covariates = {"formula": "z0"} if formula else {"Z_cols": ["z0"]}
+        return fitter.fit_from_df(
+            df, "x", "e", n_col="n", **covariates, **kwargs
+        )
+
+    def starve(d, **kwargs):
+        # Cause b has no failure at one covariate level: its coefficient
+        # runs to infinity, and the fit refuses.
+        gone = (d["Z"][:, 0] == 1.0) & (d["e"] == "b")
+        return fitter.fit(**{**d, "e": np.where(gone, None, d["e"])}, **kwargs)
+
+    out = []
+    for name, own in (
+        ("DiscreteTimeCompetingRisks", {}),
+        (
+            "DiscreteTimeCompetingRisks[logit,constant]",
+            {"link": "logit", "baseline": "constant"},
+        ),
+    ):
+        out.append(
+            Case(
+                name=name,
+                fitters=(
+                    () if own else ("surpyval.DiscreteTimeCompetingRisks",)
+                ),
+                model_class="surpyval.DiscreteTimeCompetingRisksModel",
+                interface=CAUSES_REGRESSION,
+                data=discrete_cr_data,
+                fit=_fit(fitter, **own),
+                functions=("sf", "ff", "Hf", "hf", "df"),
+                event_functions=("cif",),
+                events=("a", "b"),
+                x=X_DREG,
+                Z=Z_CR,
+                rows=("x", "Z", "e", "n"),
+                covariates="Z",
+                paths={
+                    "fit_from_df": functools.partial(from_df, **own),
+                    "formula": functools.partial(from_df, formula=True, **own),
+                },
+                draw=lambda m, s: m.random(15, Z_CR[:2], random_state=s)[0][
+                    "x"
+                ],
+                explicit_seed=True,
+                coefficients=lambda m: m.beta,
+                intercept=True,
+                continuous=False,
+                rtol=1e-6,
+                starve=functools.partial(starve, **own),
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            )
+        )
+    return out
+
+
+def _causes_frailty():
+    """The competing-risks regression with a frailty shared by a group's
+    units, on every cause; and with delayed entry, whose likelihood is
+    conditional on the groups' survival to it."""
+    fitter = sp.CompetingRisksFrailty
+
+    def from_df(d, formula=False):
+        df = pd.DataFrame({k: d[k] for k in ("x", "e", "n", "groups")})
+        df["z0"] = d["Z"][:, 0]
+        tl = {}
+        if "tl" in d:
+            df["tl"] = d["tl"]
+            tl = {"tl_col": "tl"}
+        covariates = {"formula": "z0"} if formula else {"Z_cols": ["z0"]}
+        return fitter.fit_from_df(
+            df, "x", "e", "groups", n_col="n", **covariates, **tl
+        )
+
+    plain = Case(
+        name="CompetingRisksFrailty",
+        fitters=("surpyval.CompetingRisksFrailty",),
+        model_class="surpyval.CompetingRisksFrailty",
+        interface=CAUSES_REGRESSION,
+        data=grouped_cr_data,
+        fit=_fit(fitter),
+        # (qf(p, Z) is checked in the model's own tests, as
+        # ParametricCompetingRisksRegression's)
+        functions=("sf", "ff", "Hf", "hf", "df"),
+        event_functions=("cif",),
+        events=("a", "b"),
+        x=X_CR,
+        Z=Z_CR,
+        rows=("x", "Z", "e", "n", "groups"),
+        labels=("groups",),
+        covariates="Z",
+        paths={
+            "fit_from_df": from_df,
+            "formula": functools.partial(from_df, formula=True),
+        },
+        draw=None,
+        coefficients=lambda m: m.beta,
+        intercept=True,
+    )
+    return [
+        plain,
+        replace(
+            plain,
+            name="CompetingRisksFrailty[entry]",
+            fitters=(),
+            data=entry_grouped_cr_data,
+            rows=(*plain.rows, "tl"),
+            times=("x", "tl"),
+            paths={"fit_from_df": from_df},
+        ),
+    ]
+
+
 def _discrete_time():
     """The discrete-time hazard regression: lives in whole counts with
     covariates, a regression of times (DECISIONS.md, 30 Nov 2026), so in
@@ -4772,6 +5713,30 @@ def _discrete_time():
     ]
 
 
+def _discrete_baselines():
+    """The regressions on a discrete baseline (#2236): a failure's
+    probability in place of its density. The rest of the families refuse
+    one (tests/univariate/regression/test_discrete_baseline.py)."""
+    return [
+        replace(
+            regression(
+                f"{kind}[DiscreteWeibull]",
+                getattr(sp, kind)(sp.DiscreteWeibull),
+                data=discrete_reg_data,
+                x=X_DREG,
+                fitters=(),
+                slow=slow,
+                exclude={
+                    "units": "the counts are whole numbers; rescaling "
+                    "leaves the lattice (as the discrete distributions)",
+                },
+            ),
+            continuous=False,
+        )
+        for kind, slow in (("PH", frozenset()), ("PO", REFIT_PROPERTIES))
+    ]
+
+
 CASES: list[Case] = (
     _univariate()
     + _regression_family()
@@ -4784,8 +5749,10 @@ CASES: list[Case] = (
     + _recurrent()
     + _degradation()
     + _copulas()
+    + _copula_regressions()
     + _copulas_nd()
     + _dabrowska()
+    + _bivariate_turnbull()
     + _vines()
     + _joint()
     + _joint_markers()
@@ -4794,6 +5761,7 @@ CASES: list[Case] = (
     + _mixture_cure()
     + _promotion_time_cure()
     + _equivalence()
+    + _service_ageing()
     + _zero_inflated()
     + _landmark()
     + _panel_multistate()
@@ -4806,6 +5774,10 @@ CASES: list[Case] = (
     + _panel_count()
     + _relative()
     + _discrete_time()
+    + _discrete_baselines()
+    + _discrete_time_causes()
+    + _causes_frailty()
+    + _discrete_time_multistate()
 )
 
 # Fits whose optimum moves by more than 1e-4 (relative) when the data are
@@ -4908,6 +5880,25 @@ def _copula_df(fitter, **fixed):
     return run
 
 
+def _copula_regression_df(name):
+    options, follows = _copula_regression_options(name)
+
+    def run(d):
+        df, rest = _frame(d, ("x", "n", "load", "group"))
+        if follows:
+            rest["Z_dependence_cols"] = "load"
+        return mv.CopulaRegression.fit_from_df(
+            df,
+            x_cols=_column_names(df, "x"),
+            n_col="n",
+            Z_cols=[["load"], ["group"]],
+            **options,
+            **rest,
+        )
+
+    return run
+
+
 def _df_paths():
     """Case name -> its fit_from_df path, for the cases that had none."""
     paths = {
@@ -4947,14 +5938,29 @@ def _df_paths():
         paths[f"FineGray[{label}]"] = _col_df(
             cr.FineGray, ("x", "e", "n", label), event="a"
         )
-    for name in ("HPP", "CrowAMSAA", "Duane", "CoxLewis", *_GROWTH):
+    for name in _INTENSITIES:
         paths[name] = _col_df(
-            _ON_A_CLOCK.get(name, lambda name=name: getattr(rc, name))()
+            _MADE.get(name, lambda name=name: getattr(rc, name))()
         )
     paths["NonParametricCounting"] = _col_df(rc.NonParametricCounting)
     for name in ("ProportionalIntensityHPP", "ProportionalIntensityNHPP"):
         paths[name] = _col_df(getattr(rc, name))
     paths["GeneralizedRenewal"] = _col_df(rc.GeneralizedRenewal)
+    paths["ProportionalIntensityRenewal"] = _col_df(
+        rc.ProportionalIntensityRenewal
+    )
+    paths["ProportionalIntensityRenewal[kijima ii]"] = _col_df(
+        rc.ProportionalIntensityRenewal, kijima="ii"
+    )
+    paths["ProportionalIntensityARA"] = _col_df(
+        rc.ProportionalIntensityARA, m=1
+    )
+    paths["ProportionalIntensityARI"] = _col_df(
+        rc.ProportionalIntensityARI, m=1
+    )
+    paths["ProportionalIntensityG1Renewal"] = _col_df(
+        rc.ProportionalIntensityG1Renewal
+    )
     paths["GeneralizedRenewal[kijima ii]"] = _col_df(
         rc.GeneralizedRenewal, kijima="ii"
     )
@@ -4992,12 +5998,19 @@ def _df_paths():
             {"time_scale": "gap"},
         ),
         ("WeiLinWeissfeld", "WeiLinWeissfeld", {}),
+        ("RecurrentCoxFrailty", "RecurrentCoxFrailty", {}),
+        (
+            "RecurrentCoxFrailty[lognormal]",
+            "RecurrentCoxFrailty",
+            {"family": "lognormal"},
+        ),
     ):
         paths[label] = _col_df(getattr(rc, name), ("x", "i", "c", "n"), **kw)
     paths["CauseSpecificProportionalIntensity"] = _col_df(
         rc.CauseSpecificProportionalIntensity
     )
     paths["CauseSpecificAndersenGill"] = _col_df(rc.CauseSpecificAndersenGill)
+    paths["CauseSpecificFrailty"] = _col_df(rc.CauseSpecificFrailty)
     paths["DestructiveDegradation"] = lambda d: (
         dg.DestructiveDegradation.fit_from_df(
             pd.DataFrame(d), x_col="x", y_col="y", threshold=20.0
@@ -5008,9 +6021,12 @@ def _df_paths():
             getattr(mv, name), margins=[sp.Weibull, sp.Weibull]
         )
     for case_name, name, structure in _COPULAS_ND:
+        options = {} if structure is None else {"structure": structure}
         paths[case_name] = _copula_df(
-            getattr(mv, name), margins=[sp.Weibull] * 3, structure=structure
+            getattr(mv, name), margins=[sp.Weibull] * 3, **options
         )
+    for name in ("CopulaRegression", "CopulaRegression[dependence]"):
+        paths[name] = _copula_regression_df(name)
     paths["VineCopula[D=3]"] = _copula_df(
         mv.Vine, margins=[sp.Weibull] * 3, **_VINE
     )
@@ -5048,6 +6064,14 @@ def _df_paths():
             estimator=e,
             common_censoring=e == "lin-ying",
         )
+    paths["BivariateTurnbull"] = lambda d: mv.BivariateTurnbull.fit_from_df(
+        _frame(d, ("x", "c", "n", "xl", "xr"))[0],
+        x_cols=["x0", "x1"],
+        c_cols=["c0", "c1"],
+        n_col="n",
+        xl_cols=["xl0", "xl1"],
+        xr_cols=["xr0", "xr1"],
+    )
     paths.update(_bayes_cr_ms_df_paths())
     # (its fixture has no counts: the rows alone)
     paths["ClaytonCopula[margins=KaplanMeier]"] = lambda d: (
@@ -6109,6 +7133,27 @@ def _panel_count_bounds(regression):
     )
 
 
+def _panel_causes_bounds(function):
+    # The same bootstrap, of each cause's mean and of the total's, whose
+    # refits read one draw of the units.
+    return tuple(
+        Bound(
+            f"{name}_cb",
+            point=name,
+            kwargs={"interp": interp, **_BOOT},
+            wald=False,
+            nan_ok=True,
+            per_cause=per_cause,
+            label=f"{name}_cb[{interp}]",
+        )
+        for name, per_cause in (
+            (function, True),
+            (f"total_{function}", False),
+        )
+        for interp in ("step", "linear")
+    )
+
+
 _LENGTH_OF_STAY = Bound(
     "length_of_stay_cb",
     point="length_of_stay",
@@ -6361,6 +7406,31 @@ def _copula_bounds(case):
     )
 
 
+def _copula_regression_bounds(case):
+    """The joint sf and ff and each parameter, by every method, and
+    Kendall's tau (carried through from the parameter's)."""
+    at = {k: v for k, v in case.call_kwargs.items() if k == "Z_dependence"}
+    out = [
+        Bound("kendall_tau_cb", kind="summary", query=((),), kwargs=at),
+        Bound("cb", on=("sf",)),
+        Bound("cb", on=("ff",), label="cb[ff]"),
+        _PARAM_CB,
+    ]
+    for how in ("lr", "bootstrap", "bca"):
+        options: dict[str, Any] = {
+            "kwargs": {"method": how, **({} if how == "lr" else _BOOT)},
+            "wald": False,
+            "slow": True,
+        }
+        out += [
+            Bound("cb", on=("sf",), label=f"cb[{how}]", **options),
+            Bound(
+                "param_cb", kind="param", label=f"param_cb[{how}]", **options
+            ),
+        ]
+    return tuple(out)
+
+
 # The case bootstrap of a non-parametric joint survival, on the joint sf
 # and CDF and on Kendall's tau from the estimate
 _BIVARIATE_NP_BOOT = (
@@ -6470,6 +7540,14 @@ def _whole_line_ah_mean(case):
     )
 
 
+#: The Prentice-Cai and Lin-Ying estimates: the bootstrap (their default) and
+#: the Wald bound from their influence functions.
+_BIVARIATE_NP_WALD_BOOT = (
+    Bound("cb", on=("sf",), kwargs={"method": "wald"}),
+    Bound("cb", on=("ff",), kwargs={"method": "wald"}, label="cb[ff]"),
+) + _BIVARIATE_NP_BOOT
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
@@ -6520,21 +7598,11 @@ def _bounds(case):
             Bound("cb", on=("ff",), label="cb[ff]"),
         )
         + _BIVARIATE_NP_BOOT,
-        # The Prentice-Cai and Lin-Ying estimates: the bootstrap (their
-        # default) and the Wald bound from their influence functions
-        **{
-            name: (
-                Bound("cb", on=("sf",), kwargs={"method": "wald"}),
-                Bound(
-                    "cb",
-                    on=("ff",),
-                    kwargs={"method": "wald"},
-                    label="cb[ff]",
-                ),
-            )
-            + _BIVARIATE_NP_BOOT
-            for name in ("Dabrowska[prentice-cai]", "Dabrowska[lin-ying]")
-        },
+        # The case bootstrap alone (no standard error, and no critical
+        # value for a likelihood ratio)
+        "BivariateTurnbullModel": _BIVARIATE_NP_BOOT[:2],
+        "Dabrowska[prentice-cai]": _BIVARIATE_NP_WALD_BOOT,
+        "Dabrowska[lin-ying]": _BIVARIATE_NP_WALD_BOOT,
         "BayesianRegression": _BAYES_REGRESSION_BOUNDS,
         "BayesianCox": _BAYES_COX_BOUNDS,
         "BayesianMixtureCure": _BAYES_REGRESSION_BOUNDS,
@@ -6553,6 +7621,8 @@ def _bounds(case):
         "LittlewoodVerrallModel": _LITTLEWOOD_VERRALL_BOUNDS,
         "PanelCountMCF": _panel_count_bounds(False),
         "PanelCountRegression": _panel_count_bounds(True),
+        "CauseSpecificPanelCountMCF": _panel_causes_bounds("mcf"),
+        "CauseSpecificPanelCountRegression": _panel_causes_bounds("cif"),
         "QuantileRegressionModel": _QUANTILE_REGRESSION_BOUNDS,
         # The Greenwood-type, Aalen-type (mstate) and jackknife (survfit)
         # variances; the Cox model's include its coefficients'.
@@ -6791,6 +7861,31 @@ def _bounds(case):
                 slow=True,
             ),
         ),
+        # As the shared frailty's
+        "NestedFrailtyModel": (
+            Bound("cif_cb", point="cif"),
+            Bound("iif_cb", point="iif"),
+            Bound("mcf_cb", point="mcf"),
+            # The likelihood ratio (#1634)
+            Bound(
+                "cif_cb",
+                point="cif",
+                label="cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
+            _PARAM_CB,
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "lr"},
+                label="param_cb[lr]",
+                wald=False,
+                nan_ok=True,
+                rtol=1e-3,
+                slow=True,
+            ),
+        ),
         "JointFrailtyModel": (
             Bound("cif_cb", point="cif"),
             Bound("iif_cb", point="iif"),
@@ -6901,6 +7996,19 @@ def _bounds(case):
                 )
             ),
         ),
+        # Every method on every parameter, the survival at an effective age
+        # and at an age under a planned interval, the life there, the
+        # ratio of two lives and the rate of ageing (BCa is declared in
+        # registry_bound_methods).
+        "ServiceAgeingModel": tuple(
+            bound
+            for how, extra in (
+                (None, {}),
+                ("lr", {"rtol": 1e-3}),
+                ("bootstrap", {"kwargs": _BOOT}),
+            )
+            for bound in _service_bounds(how, extra)
+        ),
         # Wald from the profile likelihood's curvature, the profile
         # likelihood-ratio interval and the case bootstrap; the curves by
         # the case bootstrap alone (cb refuses Wald and LR, #1825).
@@ -7010,6 +8118,44 @@ def _bounds(case):
                 for bound_type in ("log", "log-log", "plain")
             ),
         ),
+        # The delta method on the mean, and on the parameters with the
+        # profile-likelihood interval
+        "RecurrentCoxFrailtyModel": (
+            Bound("cif_cb", point="cif"),
+            _PARAM_CB,
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "lr"},
+                label="param_cb[lr]",
+                wald=False,
+                nan_ok=True,
+                rtol=1e-3,
+                slow=True,
+            ),
+        ),
+        # The sandwich (Wald) bounds on the coefficients and the mean, and
+        # the bootstrap over the units
+        "GhoshLinModel": (
+            Bound("mcf_cb", point="mcf"),
+            _PARAM_CB,
+            Bound(
+                "mcf_cb",
+                point="mcf",
+                kwargs={**_BOOT, "method": "bootstrap"},
+                label="mcf_cb[bootstrap]",
+                wald=False,
+                nan_ok=True,
+                slow=True,
+            ),
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={**_BOOT, "method": "bootstrap"},
+                label="param_cb[bootstrap]",
+                wald=False,
+            ),
+        ),
         # The robust (items as clusters) bounds on the scaled cumulative
         # baseline, on its log scale and plain.
         "RecurrentCoxModel": tuple(
@@ -7083,6 +8229,47 @@ def _bounds(case):
                 **_LR_ONLY,
             ),
         ),
+        # The delta method on each function and parameter, and the
+        # likelihood ratio over every type's parameters and theta.
+        "CauseSpecificFrailty": (
+            # (of the numbers of events of two types by an age)
+            *(
+                Bound(
+                    "correlation_cb",
+                    kind="summary",
+                    query=((25.0, [0.5], "a", "b"), (55.0, [1.0], "a", "b")),
+                    kwargs={"method": how},
+                    wald=how == "wald",
+                    rtol=1e-8 if how == "wald" else 1e-3,
+                    slow=how != "wald",
+                    label=f"correlation_cb[{how}]",
+                )
+                for how in ("wald", "lr")
+            ),
+            Bound("cif_cb", point="cif", per_cause=True),
+            Bound("iif_cb", point="iif", per_cause=True),
+            Bound("total_cif_cb", point="total_cif"),
+            Bound("total_iif_cb", point="total_iif"),
+            Bound(
+                "total_cif_cb",
+                point="total_cif",
+                query=(10.0, 50.0),
+                label="total_cif_cb[lr]",
+                rtol=1e-6,
+                **_LR_ONLY,
+            ),
+            _PARAM_CB,
+            Bound(
+                "param_cb",
+                kind="param",
+                kwargs={"method": "lr"},
+                label="param_cb[lr]",
+                wald=False,
+                nan_ok=True,
+                rtol=1e-3,
+                slow=True,
+            ),
+        ),
         # Each cause's robust bounds (its AndersenGill model's), and the
         # total's from the items' summed influences, on both scales.
         "CauseSpecificAndersenGill": tuple(
@@ -7121,8 +8308,13 @@ def _bounds(case):
                 for method in ("exact", "wald", "lr", "jeffreys")
             )
         return _parametric_bounds(case)
-    if cls == "NonParametric":
-        return _nonparametric_bounds(case)
+    of_class = {
+        "NonParametric": _nonparametric_bounds,
+        "CopulaModel": _copula_bounds,
+        "CopulaRegressionModel": _copula_regression_bounds,
+    }.get(cls)
+    if of_class is not None:
+        return of_class(case)
     if cls == "CompetingRisks":
         return _competing_risks_bounds()
     if cls in (
@@ -7403,16 +8595,23 @@ def _bounds(case):
             _PARAM_CB,
             *lr,
         )
-    if cls == "RenewalModel":
+    if cls in ("RenewalModel", "RenewalRegressionModel"):
         # The delta method and the profile likelihood on every parameter
         # (#1634). A restoration parameter fitted on the edge of its range
         # (the fixtures' q of 0, rho of 1; all but the G1's) has no Wald
         # bound: nan, with a warning naming method='lr'.
         return (
-            replace(_PARAM_CB, nan_ok=case.name != "GeneralizedOneRenewal"),
+            replace(
+                _PARAM_CB,
+                nan_ok=case.name
+                not in (
+                    "GeneralizedOneRenewal",
+                    "ProportionalIntensityG1Renewal",
+                ),
+            ),
             Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
         )
-    if cls == "NonParametricCounting":
+    if cls in ("NonParametricCounting", "TerminalMCF"):
         return _mcf_bounds()
     if cls == "CauseSpecificMCF":
         return _mcf_bounds(per_cause=True)
@@ -7553,8 +8752,6 @@ def _bounds(case):
                 rtol=1e-6,
             ),
         )
-    if cls == "CopulaModel":
-        return _copula_bounds(case)
     return ()
 
 
@@ -7569,7 +8766,9 @@ _INTERP = {
     "Turnbull": _NP_INTERP,
     "NonParametricCounting": ("step", "linear"),
     "CauseSpecificMCF": ("step", "linear"),
+    "TerminalMCF": ("step", "linear"),
     "PanelCountMCF": ("step", "linear"),
+    "CauseSpecificPanelCountMCF": ("step", "linear"),
     # Its baselines are steps: interp= takes "step" only (#416).
     "CompetingRisksProportionalHazards[Cox]": ("step",),
 }
@@ -7705,6 +8904,10 @@ def _estimators(case):
         return {"how": ("IFM",)}, {}, None
     if case.model_class == "surpyval.multivariate.CopulaModel":
         return {"how": ("IFM", "MLE")}, {}, _copula_sample
+    if case.model_class.endswith(".CopulaRegressionModel"):
+        # (the two are compared on simulated data in
+        # multivariate/test_copula_regression.py)
+        return {"how": ("MLE", "IFM")}, {}, None
     if name == "DegradationAnalysis[linear]":
         est = {
             "how": ("MLE", "MPS", "MSE", "MPP"),
@@ -7756,6 +8959,99 @@ _DISCRETE_TIME_BOUNDS = tuple(
 )
 _OWN_BOUNDS["DiscreteTimeRegression"] = _DISCRETE_TIME_BOUNDS
 _OWN_BOUNDS["DiscreteTimeRegression[logit,constant]"] = _DISCRETE_TIME_BOUNDS
+# With several causes: each cause's incidence as well, and the bounds of all
+# causes together.
+# (each likelihood-ratio search is over every cause's parameters: at two
+# counts)
+_DISCRETE_TIME_CAUSES_BOUNDS = tuple(
+    replace(b, query=(2.0, 5.0)) if b.label == "cb[lr]" else b
+    for b in _DISCRETE_TIME_BOUNDS
+)
+_DISCRETE_TIME_CAUSES_BOUNDS = (
+    tuple(
+        replace(
+            b, on=("cif",), per_cause=True, label=b.label.replace("cb", "cif")
+        )
+        for b in _DISCRETE_TIME_CAUSES_BOUNDS
+        if b.method == "cb"
+    )
+    + _DISCRETE_TIME_CAUSES_BOUNDS
+)
+_OWN_BOUNDS["DiscreteTimeCompetingRisks"] = _DISCRETE_TIME_CAUSES_BOUNDS
+# The discrete-time multi-state model: the delta method, the likelihood
+# ratio and the case bootstrap on what follows from the matrices and on
+# each parameter (each likelihood-ratio search is over every transition's
+# parameters: at two counts, and in the slow run; the model's own tests
+# check these bounds in every run).
+_DISCRETE_TIME_STATES_BOUNDS = _multistate_bounds((None,)) + tuple(
+    Bound(
+        method,
+        point=point,
+        per_cause=True,
+        kwargs={"method": how, **(_BOOT if how == "bootstrap" else {})},
+        wald=how == "wald",
+        # (the counts spent in a state are not a probability)
+        in_range=method != "length_of_stay_cb",
+        rtol=1e-6 if how == "lr" else 1e-8,
+        label=f"{method}[{how}]",
+        query=(2.0, 3.0) if how == "lr" else (),
+        slow=how == "lr",
+    )
+    for method, point in (
+        ("cb", "occupancy"),
+        ("length_of_stay_cb", "length_of_stay"),
+        ("probability_of_reaching_cb", "probability_of_reaching"),
+    )
+    for how in ("wald", "lr", "bootstrap")
+    if (method, how) != ("cb", "wald")
+)
+_DISCRETE_TIME_STATES_BOUNDS += tuple(
+    b for b in _DISCRETE_TIME_BOUNDS if b.method == "param_cb"
+)
+_OWN_BOUNDS["DiscreteTimeMultiState"] = _DISCRETE_TIME_STATES_BOUNDS
+# (a free baseline has no bounds where a unit can be in a state on a count
+# with no unit at risk of leaving it, documented)
+_OWN_BOUNDS["DiscreteTimeMultiState[free]"] = tuple(
+    replace(b, nan_ok=b.kind != "param") for b in _DISCRETE_TIME_STATES_BOUNDS
+)
+_OWN_BOUNDS["DiscreteTimeMultiState[logit,log,reset]"] = (
+    _DISCRETE_TIME_STATES_BOUNDS
+)
+_OWN_BOUNDS["DiscreteTimeCompetingRisks[logit,constant]"] = (
+    _DISCRETE_TIME_CAUSES_BOUNDS
+)
+
+
+# The competing-risks shared frailty: each cause's incidence and the
+# all-cause functions, by the delta method, the profile likelihood ratio
+# (which integrates the incidence at every step, some 10 s a point: two
+# times, and not again with delayed entry) and the cluster bootstrap, and each
+# parameter.
+_CAUSES_FRAILTY_BOUNDS = tuple(
+    Bound(
+        method,
+        kind="param" if method == "param_cb" else "function",
+        on=on,
+        per_cause=on == ("cif",),
+        kwargs={"method": how, **(_BOOT if how == "bootstrap" else {})},
+        wald=how == "wald",
+        nan_ok=method == "param_cb",
+        rtol=1e-8 if how != "lr" else 1e-3,
+        slow=how != "wald",
+        label=f"{label}[{how}]",
+        query=(2.0, 10.0) if method == "cb" and how == "lr" else (),
+    )
+    for method, on, label in (
+        ("cb", ("cif",), "cif"),
+        ("cb", ("sf", "ff", "Hf"), "cb"),
+        ("param_cb", (), "param_cb"),
+    )
+    for how in ("wald", "lr", "bootstrap")
+)
+_OWN_BOUNDS["CompetingRisksFrailty"] = _CAUSES_FRAILTY_BOUNDS
+_OWN_BOUNDS["CompetingRisksFrailty[entry]"] = tuple(
+    b for b in _CAUSES_FRAILTY_BOUNDS if b.label != "cif[lr]"
+)
 
 
 def _induced_bounds(case):
@@ -7907,11 +9203,27 @@ def _no_event_level(d):
     return out
 
 
+def _no_recurrent_level(d):
+    """The units of the upper level of the covariate without their
+    recurrent events, their ends kept."""
+    Z = np.asarray(d["Z"], dtype=float)[:, 0]
+    keep = (Z < Z.max()) | (np.asarray(d["c"]) == 1)
+    return {k: np.asarray(v)[keep] for k, v in d.items()}
+
+
 def _comonotone(d):
     """The second coordinate half the first: dependence at its limit."""
     x = np.array(d["x"], dtype=float)
     x[:, 1] = x[:, 0] / 2
     return {**d, "x": x}
+
+
+def _all_comonotone(d):
+    """Every coordinate a multiple of the first: one parameter for every
+    pair of series is at its limit only when every pair is (one
+    concordant pair among discordant ones has a finite maximum)."""
+    x = np.array(d["x"], dtype=float)
+    return {**d, "x": x[:, :1] / np.arange(1.0, x.shape[1] + 1)}
 
 
 def _noise_free(y):
@@ -7928,6 +9240,14 @@ def _separated_panel(d):
         "n": np.where(events, d["n"], 0.0),
         "Z": events[:, None].astype(float),
     }
+
+
+#: The parameter a fit is started a million times too large in, by model
+#: class: a clock's exchange rate, a life's scale.
+_RUN_OFF = {
+    "EquivalenceModel": lambda m: len(m.dist.parameter_names),
+    "ServiceAgeingModel": lambda m: 0,
+}
 
 
 def _starve(case):
@@ -7953,9 +9273,6 @@ def _starve(case):
         "ParametricRegressionModel",
         "DistributionalRegressionModel",
         "FrailtyModel",
-    ):
-        return lambda d: fit(_no_event_level(d))
-    if cls in (
         "SemiParametricRegressionModel",
         "CaseCohortModel",
         "NestedCaseControlModel",
@@ -7967,16 +9284,16 @@ def _starve(case):
         "CoxFrailtyModel",
         "CoxMixedEffectsModel",
         "RecurrentCoxModel",
+        "RecurrentCoxFrailtyModel",
+        "CauseSpecificFrailty",
         # (each failure mode's Andersen-Gill fit)
         "CauseSpecificAndersenGill",
         "MultiStateProportionalHazards",
         # (each transition's regression: a group with no events)
         "ParametricMultiStateRegression",
-    ):
-        return lambda d: fit(_no_event_level(d))
-    if cls in (
         "CompetingRisksProportionalHazards",
         "ParametricCompetingRisksRegression",
+        "CompetingRisksFrailty",
     ):
         return lambda d: fit(_no_event_level(d))
     if name == "Logistic":
@@ -8003,7 +9320,7 @@ def _starve(case):
         )
     if cls == "JointFrailtyModel":
         return _far_start(case, lambda m: _scaled_start(m.params))
-    if cls == "SharedFrailtyModel":
+    if cls in ("SharedFrailtyModel", "NestedFrailtyModel"):
         return _far_start(case, lambda m: _scaled_start(m.params))
     if cls == "CauseSpecificNHPP":
         return _far_start(case, lambda m: _scaled_start(m.models["a"].params))
@@ -8015,12 +9332,12 @@ def _starve(case):
                 np.r_[m.models["a"].params, m.models["a"].coeffs]
             ),
         )
-    if cls == "RenewalModel":
-        # [restoration, *distribution parameters]: the scale moved.
-        return _far_start(
-            case,
-            lambda m: _scaled_start(np.r_[m.restoration, m.model.params], 1),
-        )
+    if cls in ("RenewalModel", "RenewalRegressionModel"):
+        # [restoration, *distribution parameters, *coefficients]: the
+        # scale moved.
+        return _far_start(case, lambda m: _scaled_start(m.params, 1))
+    if name in _ONE_PARAMETER_ND:
+        return lambda d: fit(_all_comonotone(d))
     if cls == "CopulaModel" and name != "IndependenceCopula":
         return lambda d: fit(_comonotone(d))
     if cls == "DegradationModel":
@@ -8031,15 +9348,17 @@ def _starve(case):
         return lambda d: fit(_noise_free(lambda x: np.exp(4.0 - 0.02 * x))(d))
     if cls == "JointModel":
         return lambda d: fit(_no_event_level(d))
-    if cls == "PanelCountRegression":
+    if cls == "GhoshLinModel":
+        return lambda d: fit(_no_recurrent_level(d))
+    if cls in ("PanelCountRegression", "CauseSpecificPanelCountRegression"):
         return lambda d: fit(_separated_panel(d))
     if cls == "ExcessHazard":
         # A group with no events: its excess hazard runs to 0.
         return lambda d: fit(_no_event_level(d))
-    if cls == "EquivalenceModel":
-        # k a million times its estimate
+    if cls in _RUN_OFF:
+        # that parameter a million times its estimate
         return _far_start(
-            case, lambda m: _scaled_start(m.params, len(m.params) - 1)
+            case, lambda m: _scaled_start(m.params, _RUN_OFF[cls](m))
         )
     return None
 
@@ -8068,6 +9387,7 @@ _NO_STARVE: dict[str, str] = {
     "CompetingRisks[Kaplan-Meier]": _EXACT,
     "CompetingRisks[tl]": _EXACT,
     "NonParametricCounting": _EXACT,
+    "TerminalMCF": _EXACT,
     "RelativeSurvival": _EXACT + " (observed less expected hazard)",
     "CauseSpecificMCF": _EXACT,
     "IndependenceCopula": "no dependence parameter: the margins are "
@@ -8082,6 +9402,9 @@ _NO_STARVE: dict[str, str] = {
     "nothing to run off: the likelihood estimate maximises a concave "
     "function of the mean function's increments (the pseudo-likelihood "
     "one is a closed-form isotonic regression)",
+    "CauseSpecificPanelCountMCF": "PanelCountMCF's fit of each cause, "
+    "which has no public iteration limit or starting point and nothing to "
+    "run off",
     "RoystonParmar": "no public iteration limit or starting point, and no "
     "data found whose fit fails (its Nelder-Mead result is not checked "
     "for convergence, only for a finite likelihood)",

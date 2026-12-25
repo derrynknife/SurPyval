@@ -101,9 +101,9 @@ def climb(
 
     A step is halved until the function rises by a tenth of what its slope
     promises, to within its rounding. Once a whole step promises less than
-    that rounding (and it is below 1e-9) whole steps are taken, which square
-    the error left, until one is no shorter than the last: the slope has its
-    own rounding.
+    1e-9, whole steps are taken, which square the error left, until one
+    promises no less than the last: the slope has its own rounding. (The
+    function's can be more than its size says, where large terms cancel.)
 
     Examples
     --------
@@ -136,7 +136,7 @@ def climb(
                 b = b + step
                 return b, value(b), True
             hidden = 64.0 * np.finfo(float).eps * max(1.0, abs(now))
-            if rise < min(hidden, 1e-9):
+            if rise < 1e-9:
                 if rise >= last:
                     return b, now, True
                 b, last = b + step, rise

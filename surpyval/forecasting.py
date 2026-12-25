@@ -36,7 +36,8 @@ from __future__ import annotations
 import inspect
 import warnings
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from copy import copy
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -367,13 +368,16 @@ def forecast(
       futures at the drawn parameters: ``infinite`` can be above 0 where
       ``expected``, at the estimate, is finite.
     - a Poisson process with a shared frailty (a ``SharedFrailtyModel``,
-      from ``fit(..., frailty=...)``): the units of a cluster share an
-      unobserved factor on their intensity, so their counts are not
-      Poisson. A fitted cluster's frailty is that given its history
-      (with a gamma frailty its count ahead is negative binomial), a
-      new unit's is the frailty distribution itself; the fleet's count
+      from ``fit(..., frailty=...)``, or a ``CauseSpecificFrailty``, whose
+      items are the clusters, for events of every type): the units of a
+      cluster share an unobserved factor on their intensity, so their
+      counts are not Poisson. A fitted cluster's frailty is that given its
+      history (with a gamma frailty its count ahead is negative binomial),
+      a new unit's is the frailty distribution itself; the fleet's count
       is the sum over the clusters, and its interval is that of its
-      exact distribution, wider than the Poisson one.
+      exact distribution, wider than the Poisson one. With nested
+      frailties (``nested=True``) the units differ within their cluster
+      too, and the count is mixed over both frailties.
 
     ``probability`` is then the chance of at least one failure, and
     ``per_unit`` and ``unit_expected`` the expected number.
@@ -426,7 +430,7 @@ def forecast(
         it ignores ``random_state`` (it is accepted so that one call serves
         a loop over model types; #666).
     cluster : array_like, optional
-        For a shared-frailty model only, with ``age``: the cluster of
+        For a shared- or nested-frailty model, with ``age``: the cluster of
         each unit, whose units share a frailty. A label of a fitted
         cluster stands for that cluster, with its history; any other is
         a new cluster. By default each unit is a new cluster of its own.
@@ -464,9 +468,10 @@ def forecast(
         together through the shared parameters); and ``pmf`` is the
         mixture's distribution of the count in ``(0, horizon[-1]]``.
         For a shared gamma frailty (``SharedFrailtyModel`` with
-        ``frailty="gamma"``) each cluster's count at known parameters is
-        negative binomial as without ``uncertainty`` (a fitted cluster's
-        frailty given its history, a new one's the frailty distribution),
+        ``frailty="gamma"``, ``CauseSpecificFrailty``) each cluster's
+        count at known parameters is negative binomial as without
+        ``uncertainty`` (a fitted cluster's frailty given its history, a
+        new one's the frailty distribution),
         and the fit's uncertainty scales every cluster's expected count
         ahead by a common :math:`W`, :math:`\log W \sim N(0, s^2)`, ``s``
         the delta-method standard error of the log of the expected total
@@ -475,11 +480,13 @@ def forecast(
         binomials, each worked out exactly. A fitted cluster with no event
         has its own posterior too (it was watched, and nothing happened);
         only a unit outside the fitted clusters has the frailty
-        distribution itself. Where :math:`\hat\theta` is 0, its edge, the
-        delta method does not hold for it: the range is then the Poisson
-        process's own, with the baseline's uncertainty, and a warning says
-        so; where :math:`\theta` has no standard error it is taken as
-        known, with a warning that the range is narrower for it. For a
+        distribution itself. Nested frailties (``nested=True``) are treated
+        alike, with both variances in ``s``. Where :math:`\hat\theta` is
+        0, its edge, the delta method does not hold for it: the range is
+        then the Poisson process's own, with the baseline's uncertainty,
+        and a warning says so; where :math:`\theta` has no standard error
+        it is taken as known, with a warning that the range is narrower for
+        it. For a
         renewal model (``GeneralizedRenewal``, ``GeneralizedOneRenewal``,
         ``ARA``, ``ARI``) the ranges are then read off simulated futures
         (as they are without the fit's uncertainty where they cannot be
@@ -673,17 +680,7 @@ def forecast(
     (array([15.833]), array([9.]), array([24.]))
     """
     check_alpha_ci(alpha_ci)
-    if horizon is None:
-        raise ValueError(
-            "horizon is required: the time ahead to forecast over, or "
-            "several increasing times ahead"
-        )
-    h = _finite(horizon, "horizon").reshape(-1)
-    if h.size == 0 or np.any(h <= 0) or np.any(np.diff(h) <= 0):
-        raise ValueError(
-            "horizon must be positive times ahead, increasing; got "
-            "{}".format(h.tolist())
-        )
+    h = _horizons(horizon)
     kind = _recurrent_kind(model)
     if draws is not None and kind != "renewal":
         raise ValueError(
@@ -708,10 +705,11 @@ def forecast(
             "model's forecast; this model's forecast is exact, so there is "
             "nothing to simulate"
         )
-    if kind != "frailty" and cluster is not None:
+    if kind not in ("frailty", "nested") and cluster is not None:
         raise ValueError(
             "cluster names the units that share a frailty, for a "
-            "shared-frailty model's forecast (a fit with frailty=...); "
+            "shared- or nested-frailty model's forecast (a fit with "
+            "frailty=...); "
             "this model has no frailty"
         )
     if kind is not None:
@@ -728,6 +726,19 @@ def forecast(
                 random_state,
                 uncertainty,
                 draws,
+            )
+        elif kind == "nested":
+            if n is not None:
+                raise ValueError(_NO_N.format("a nested-frailty"))
+            result = nested_forecast(
+                model,
+                age,
+                h,
+                Z,
+                limit,
+                alpha_ci,
+                cluster,
+                uncertainty=uncertainty,
             )
         elif kind == "frailty":
             result = _frailty_forecast(
@@ -809,6 +820,22 @@ def _finite(values: Any, name: str) -> npt.NDArray:
     return arr
 
 
+def _horizons(horizon: Any) -> npt.NDArray:
+    """The horizons as positive, increasing times ahead."""
+    if horizon is None:
+        raise ValueError(
+            "horizon is required: the time ahead to forecast over, or "
+            "several increasing times ahead"
+        )
+    h = _finite(horizon, "horizon").reshape(-1)
+    if h.size == 0 or np.any(h <= 0) or np.any(np.diff(h) <= 0):
+        raise ValueError(
+            "horizon must be positive times ahead, increasing; got "
+            "{}".format(h.tolist())
+        )
+    return h
+
+
 def _ages(age: Any) -> npt.NDArray:
     """The ages as a 1-D array: finite and at least 0, for every model
     type (the renewal models refused a negative age; the others read it
@@ -849,13 +876,17 @@ def _counts(n: Any, k: int) -> npt.NDArray:
 def _recurrent_kind(model: Any) -> str | None:
     """``"renewal"`` for a renewal model, ``"intensity"`` for a Poisson
     process (plain or proportional intensity), ``"frailty"`` for one with
-    a shared frailty, else ``None``."""
+    a shared frailty, ``"nested"`` for one with nested frailties, else
+    ``None``."""
     from surpyval.recurrent.competing_risks.parametric import (
         CauseSpecificNHPP,
     )
     from surpyval.recurrent.competing_risks.regression import (
+        CauseSpecificFrailty,
         CauseSpecificProportionalIntensity,
+        cause_specific_frailty,
     )
+    from surpyval.recurrent.nested_frailty import NestedFrailtyModel
     from surpyval.recurrent.parametric.parametric_recurrence import (
         ParametricRecurrenceModel,
     )
@@ -865,7 +896,16 @@ def _recurrent_kind(model: Any) -> str | None:
     from surpyval.recurrent.renewal.renewal_model import RenewalModel
     from surpyval.recurrent.shared_frailty import SharedFrailtyModel
 
-    if isinstance(model, SharedFrailtyModel):
+    if isinstance(model, NestedFrailtyModel):
+        return "nested"
+    if isinstance(
+        model,
+        (
+            SharedFrailtyModel,
+            CauseSpecificFrailty,
+            cause_specific_frailty.FrailtyEvents,
+        ),
+    ):
         return "frailty"
     if isinstance(model, CauseSpecificProportionalIntensity):
         # Several event types with covariates: not forecast yet. The
@@ -902,6 +942,15 @@ def _poisson_summary(
     return tuple(np.where(mean > 0, e, 0.0) for e in ends)  # type: ignore
 
 
+def _warn_beyond(model: Any, latest: np.ndarray) -> None:
+    """What a forecast to the ages ``latest`` rests on, where the model's
+    process has something to say of it (``SplineNHPP``). (The total over
+    causes has no one process, and the constant rate nothing to say.)"""
+    warn = getattr(getattr(model, "dist", None), "_warn_beyond", None)
+    if warn is not None:
+        warn(latest)
+
+
 def _warn_known(reason: str) -> None:
     """The one warning of a forecast whose range takes the parameters as
     known though the fit's uncertainty was asked for (by default)."""
@@ -927,6 +976,9 @@ def _no_covariance(error: Exception) -> str:
 def _fit_available(model: Any, kind: str) -> str | None:
     """Why the forecast of ``model`` (a repairable fleet's, of ``kind``)
     cannot carry the fit's uncertainty, or ``None`` where it can."""
+    if kind == "frailty" and callable(getattr(model, "_superposed", None)):
+        # A frailty shared by several event types: events of every type
+        model = model._superposed()
     if kind == "frailty" and model.family != "gamma":
         return (
             f"Its frailty is {model.family!r}, and the fit's uncertainty is "
@@ -934,7 +986,7 @@ def _fit_available(model: Any, kind: str) -> str | None:
             "negative binomial in closed form: refit with frailty='gamma' "
             "for a range with it."
         )
-    if kind == "frailty" and getattr(model, "_lik", None) is None:
+    if kind in ("frailty", "nested") and getattr(model, "_lik", None) is None:
         return (
             "The model was restored without its data, from which each "
             "fitted cluster's exposure at other parameters is worked out: "
@@ -1058,6 +1110,7 @@ def _intensity_forecast(
         Z_arr = np.asarray(Z, dtype=float)
         Z_arr = Z_arr.reshape(1, -1) if Z_arr.ndim < 2 else Z_arr
         args = (np.broadcast_to(Z_arr, (k, Z_arr.shape[1])),)
+    _warn_beyond(model, np.minimum(age_arr + h[-1], end_limit))
     start = np.asarray(model.cif(age_arr, *args), dtype=float)
     mean = np.empty((k, h.size))
     for j, hj in enumerate(h):
@@ -1368,6 +1421,13 @@ def _mixed_poisson_pmf(log_mu: float, se: float) -> npt.NDArray:
     return np.diff(cdf, prepend=0.0)
 
 
+#: Why a frailty forecast takes no counts of units.
+_NO_N = (
+    "n is not taken for {} model: units that share a frailty are named by "
+    "cluster, and each other unit has its own, so give one age per unit"
+)
+
+
 def _convolved(a: npt.NDArray, b: npt.NDArray) -> npt.NDArray:
     """The distribution of the sum of two counts with probabilities ``a``
     and ``b`` on ``0 .. len - 1``, on the same range (exact there: a sum
@@ -1438,40 +1498,19 @@ def _frailty_count_summary(
     return mean, variance, min(ends[0], size), min(ends[1], size)
 
 
-def _frailty_forecast(
+def _frailty_units(
     model: Any,
     age: Any,
     h: npt.NDArray,
     Z: Any,
-    n: Any,
     limit: Any,
-    alpha_ci: float,
     cluster: Any,
-    uncertainty: str | None = None,
-) -> Forecast:
-    """:func:`forecast` for a Poisson process with a shared frailty:
-    every failure counted, the clusters' counts mixed over what is known
-    of their frailties."""
-    from surpyval.recurrent.shared_frailty import (
-        frailty_moments,
-        mixed_poisson_log_moment,
-    )
-
-    if n is not None:
-        raise ValueError(
-            "n is not taken for a shared-frailty model: units that share "
-            "a frailty are named by cluster, and each other unit has its "
-            "own, so give one age per unit"
-        )
-    fitted = {}
-    if model.cluster_ids is not None:
-        fitted = {
-            label: (float(e), float(a))
-            for label, e, a in zip(
-                model.cluster_ids, model.cluster_events, model.cluster_exposure
-            )
-        }
-    units = None
+) -> tuple:
+    """What a forecast with a frailty reads of its units: their ids (``None``
+    for new ones), each one's cluster, the fitted item each is (``None`` for
+    new ones), their cumulative intensities at frailty 1 to each horizon
+    and over each period, and their ages, limits and covariates."""
+    units = items = None
     if age is None:
         data = event_data(model)
         if data is None or getattr(data, "window_map", None) is not None:
@@ -1490,6 +1529,7 @@ def _frailty_forecast(
         age_arr = np.asarray(age_arr, dtype=float)
         units = np.asarray(data.ids)
         labels = [model._item_cluster[item] for item in plain_ids(data.ids)]
+        items = plain_ids(data.ids)
         if model.regression:
             Z = np.asarray(data.Z, dtype=float)[first]
     else:
@@ -1528,6 +1568,46 @@ def _frailty_forecast(
         end = np.asarray(model.cif(age_arr + span, **kwargs), dtype=float)
         at_one[:, j] = np.where(span > 0, end - start, 0.0)
     period_one = np.diff(np.column_stack([np.zeros(k), at_one]), axis=1)
+    rows = (age_arr, end_limit, kwargs.get("Z"))
+    return units, labels, items, at_one, period_one, rows
+
+
+def _frailty_forecast(
+    model: Any,
+    age: Any,
+    h: npt.NDArray,
+    Z: Any,
+    n: Any,
+    limit: Any,
+    alpha_ci: float,
+    cluster: Any,
+    uncertainty: str | None = None,
+) -> Forecast:
+    """:func:`forecast` for a Poisson process with a shared frailty:
+    every failure counted, the clusters' counts mixed over what is known
+    of their frailties."""
+    from surpyval.recurrent.shared_frailty import (
+        frailty_moments,
+        mixed_poisson_log_moment,
+    )
+
+    if callable(getattr(model, "_superposed", None)):
+        # A frailty shared by several event types: events of every type
+        model = model._superposed()
+    if n is not None:
+        raise ValueError(_NO_N.format("a shared-frailty"))
+    fitted = {}
+    if model.cluster_ids is not None:
+        fitted = {
+            label: (float(e), float(a))
+            for label, e, a in zip(
+                model.cluster_ids, model.cluster_events, model.cluster_exposure
+            )
+        }
+    units, labels, _, at_one, period_one, (age_arr, end_limit, rows) = (
+        _frailty_units(model, age, h, Z, limit, cluster)
+    )
+    k = len(labels)
     # The clusters: what is known of each one's frailty
     names = list(dict.fromkeys(labels))
     position = {label: g for g, label in enumerate(names)}
@@ -1567,7 +1647,7 @@ def _frailty_forecast(
                 events,
                 age_arr,
                 spans,
-                kwargs.get("Z"),
+                rows,
                 level,
             )
         except _NoFitRange as error:
@@ -1608,6 +1688,83 @@ def _frailty_forecast(
     )
 
 
+def _ahead_at(
+    model: Any,
+    params: npt.NDArray,
+    age: npt.NDArray,
+    spans: npt.NDArray,
+    Zr: npt.NDArray,
+) -> npt.NDArray:
+    """Each unit's cumulative intensity ahead at frailty 1, at the
+    parameters ``params``: to each horizon, then in each period."""
+    ones = np.ones(age.size)
+    with np.errstate(all="ignore"):
+        start = model._f("cif", params, age, Zr, ones)
+        to = np.column_stack(
+            [
+                model._f("cif", params, age + spans[:, j], Zr, ones)
+                for j in range(spans.shape[1])
+            ]
+        )
+    per_unit = np.where(spans > 0, to - start[:, None], 0.0)
+    return np.column_stack([per_unit, np.diff(per_unit, axis=1, prepend=0.0)])
+
+
+def _frailty_covariance(
+    model: Any, estimate: npt.NDArray, thetas: dict[str, int], at_zero: str
+) -> npt.NDArray:
+    """The covariance of a frailty model's parameters for its forecast's
+    range: 0 for one taken as known, which is one held on its edge, a
+    coefficient aliased away, or a frailty variance (``thetas``, where each
+    is among the parameters) that is 0 or has no standard error, with a
+    warning. ``at_zero`` says what the fit is with a variance at 0."""
+    try:
+        cov = np.array(model.covariance(), dtype=float)
+    except ValueError as error:
+        raise _NoFitRange(_no_covariance(error)) from None
+    held = np.array(getattr(model, "_held", np.zeros(cov.shape[0], bool)))
+    for name, k in thetas.items():
+        said = None
+        if estimate[k] < 1e-12 or held[k]:
+            said = (
+                f"The frailty variance {name} is estimated at 0, its edge, "
+                f"where the delta method does not hold for it: {at_zero}"
+            )
+        elif not np.isfinite(cov[k, k]):
+            said = (
+                f"The frailty variance {name} has no standard error (its "
+                "entry of model.covariance() is not a number), so the range "
+                f"takes {name} as known: it carries the baseline's "
+                f"uncertainty but not {name}'s, and is narrower for it."
+            )
+        if said is not None:
+            held[k] = True
+            warnings.warn(said, UserWarning, stacklevel=caller_stacklevel())
+    return np.where(held[:, None] | held[None, :], 0.0, cov)
+
+
+def _log_mean_se(
+    log_mu: Callable[[npt.NDArray], npt.NDArray],
+    estimate: npt.NDArray,
+    cov: npt.NDArray,
+) -> npt.NDArray:
+    """The delta-method standard errors of the logs of the expected
+    counts, refused (:class:`_NoFitRange`) where one is not finite."""
+    from surpyval.utils.linalg import delta_method_se
+
+    with np.errstate(all="ignore"):
+        se = delta_method_se(log_mu, estimate, cov, True)
+    centre = log_mu(estimate)
+    bad = np.isfinite(centre) & ~(np.isfinite(se) & (se >= 0))
+    if bad.any():
+        raise _NoFitRange(
+            "The fit's covariance gives no standard error for {} of the "
+            "expected counts (it is not finite: see model.covariance())."
+            "".format(int(bad.sum()))
+        )
+    return se
+
+
 def _frailty_fit_mixed(
     model: Any,
     names: list,
@@ -1634,31 +1791,17 @@ def _frailty_fit_mixed(
     baseline's and the coefficients' parameters, :math:`\\theta`, and each
     fitted cluster's exposure; the count's distribution is the mixture
     over :math:`W`, on the grid of :func:`_mixed_poisson_summary`."""
-    from surpyval.utils.linalg import delta_method_se
-
     k = model._k
     fitted = {label: g for g, label in enumerate(model.cluster_ids or [])}
     seen = np.array([label in fitted for label in names])
     where = np.array([fitted.get(label, 0) for label in names], dtype=int)
     n_clusters, m = len(names), spans.shape[1]
     Zr = model._rows(Z, age.size)
-    ones = np.ones(age.size)
 
     def pieces(params: npt.NDArray) -> tuple:
         """Each cluster's count ahead to each horizon and in each period
         at frailty 1, and its frailty's posterior shape and rate."""
-        with np.errstate(all="ignore"):
-            start = model._f("cif", params, age, Zr, ones)
-            to = np.column_stack(
-                [
-                    model._f("cif", params, age + spans[:, j], Zr, ones)
-                    for j in range(m)
-                ]
-            )
-        per_unit = np.where(spans > 0, to - start[:, None], 0.0)
-        per_unit = np.column_stack(
-            [per_unit, np.diff(per_unit, axis=1, prepend=0.0)]
-        )
+        per_unit = _ahead_at(model, params, age, spans, Zr)
         ahead = np.vstack(
             [
                 np.bincount(of_unit, per_unit[:, q], minlength=n_clusters)
@@ -1681,47 +1824,16 @@ def _frailty_fit_mixed(
             return np.log(post @ ahead)
 
     estimate = np.nan_to_num(np.asarray(model._mle, dtype=float), nan=0.0)
-    try:
-        cov = np.array(model.covariance(), dtype=float)
-    except ValueError as error:
-        raise _NoFitRange(_no_covariance(error)) from None
-    held = np.array(getattr(model, "_held", np.zeros(cov.shape[0], bool)))
-    if estimate[k] < 1e-12 or held[k]:
-        # theta on its edge: no frailty, and no delta method for it there
-        held[k] = True
-        warnings.warn(
-            "The frailty variance theta is estimated at 0, its edge, where "
-            "the delta method does not hold for it: the fit is that of the "
-            "Poisson process without frailty, and so is the range, with "
-            "the uncertainty of the baseline's parameters (as "
-            "surpyval.forecast(model fitted without frailty, "
-            "uncertainty='fit') gives it).",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
-    elif not np.isfinite(cov[k, k]):
-        held[k] = True
-        warnings.warn(
-            "The frailty variance theta has no standard error (its entry "
-            "of model.covariance() is not a number), so the range takes "
-            "theta as known: it carries the baseline's uncertainty but "
-            "not theta's, and is narrower for it.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
-    # (a parameter held on its edge, or a coefficient aliased away, is
-    # taken as known)
-    cov = np.where(held[:, None] | held[None, :], 0.0, cov)
-    with np.errstate(all="ignore"):
-        se = delta_method_se(log_mu, estimate, cov, True)
-    centre = log_mu(estimate)
-    bad = np.isfinite(centre) & ~(np.isfinite(se) & (se >= 0))
-    if bad.any():
-        raise _NoFitRange(
-            "The fit's covariance gives no standard error for {} of the "
-            "expected counts (it is not finite: see model.covariance())."
-            "".format(int(bad.sum()))
-        )
+    cov = _frailty_covariance(
+        model,
+        estimate,
+        {"theta": k},
+        "the fit is that of the Poisson process without frailty, and so is "
+        "the range, with the uncertainty of the baseline's parameters (as "
+        "surpyval.forecast(model fitted without frailty, "
+        "uncertainty='fit') gives it).",
+    )
+    se = _log_mean_se(log_mu, estimate, cov)
     ahead, n_g, a_g, theta = pieces(estimate)
     return [
         _mixed_negative_binomial_summary(
@@ -1729,6 +1841,20 @@ def _frailty_fit_mixed(
         )
         for q in range(2 * m)
     ]
+
+
+def _too_much_work(work: float, se: float, spread: float) -> _NoFitRange:
+    """Why a frailty mixture past :data:`_MIXTURE_WORK` is refused:
+    ``spread`` is the count's standard deviation over its mean at known
+    parameters."""
+    return _NoFitRange(
+        "The fit's uncertainty would need about {:.1e} operations for this "
+        "forecast: the standard error of the log of its expected count is "
+        "{:.2f}, so the count's range spans a factor of about {:.0f} while "
+        "its own spread at known parameters is {:.0%} of its mean. Forecast "
+        "a shorter horizon for a range with it (the error grows with the "
+        "horizon).".format(work, se, np.exp(2 * 1.645 * se), spread)
+    )
 
 
 def _mixed_negative_binomial_summary(
@@ -1773,16 +1899,7 @@ def _mixed_negative_binomial_summary(
     w = norm.pdf(z)
     work = float(z.size) * m.size * size
     if work > _MIXTURE_WORK:
-        raise _NoFitRange(
-            "The fit's uncertainty would need about {:.1e} operations for "
-            "this forecast: the standard error of the log of its expected "
-            "count is {:.2f}, so the count's range spans a factor of about "
-            "{:.0f} while its own spread at known parameters is {:.0%} of "
-            "its mean. Forecast a shorter horizon for a range with it (the "
-            "error grows with the horizon).".format(
-                work, se, np.exp(2 * 1.645 * se), np.sqrt(var1) / mean1
-            )
-        )
+        raise _too_much_work(work, se, np.sqrt(var1) / mean1)
     w /= w.sum()
     unit = 1.0 - np.exp(-2j * np.pi * np.arange(size) / size)
     cf = np.zeros(size, dtype=complex)
@@ -1810,6 +1927,471 @@ def _mixed_negative_binomial_summary(
     return variance, ends[0], ends[1], out
 
 
+def _power_of_two(size: float) -> int:
+    """The least power of two at least ``size``, and at least 64."""
+    return int(2 ** np.ceil(np.log2(max(size, 64.0))))
+
+
+def _nested_moments(
+    p: npt.NDArray, shape: npt.NDArray, scale: npt.NDArray
+) -> tuple[float, float]:
+    """The mean and the variance of the count of one cluster's units: ``p``
+    the probabilities of the values of its frailty, and the units' ``(shape,
+    scale)`` given it (a row per unit, a column per value), the count of one
+    being Poisson with a gamma mean of that shape and scale (or, with an
+    infinite shape, Poisson with the mean ``scale``)."""
+    gamma = np.isfinite(shape)
+    each = np.where(gamma, np.where(gamma, shape, 0.0) * scale, scale)
+    given = each.sum(axis=0)
+    spread = np.where(gamma, each * scale, 0.0).sum(axis=0)
+    mean = float(p @ given)
+    return mean, float(p @ (given + spread + (given - mean) ** 2))
+
+
+def _chebyshev(n: int, low: float, high: float) -> npt.NDArray:
+    """``n`` Chebyshev points of ``low`` to ``high``."""
+    turn = np.cos(np.pi * (np.arange(n) + 0.5) / n)
+    return 0.5 * (low + high) + 0.5 * (high - low) * turn
+
+
+def _smooth_table(
+    f: Callable[[npt.NDArray], npt.NDArray],
+    sizes: tuple[float, float],
+    turns: tuple[float, float],
+) -> Callable[[npt.NDArray, npt.NDArray], npt.NDArray]:
+    """``f(c)`` of a complex ``c``, analytic but for ``c`` negative, read off
+    a polynomial in the log of the size of ``c`` and its angle, both within
+    the ranges given: a function of the two. It takes about a thousand
+    values of ``f``, however many are then read.
+
+    The nearest singularity is at an angle of pi, so the terms of each
+    Chebyshev series fall geometrically, at a rate its range sets, and as
+    many are taken as bring them below 1e-12 of the first."""
+    from numpy.polynomial import chebyshev
+
+    ends = (sizes, turns)
+    middle = [0.5 * (low + high) for low, high in ends]
+    half = [max(0.5 * (high - low), 1e-3) for low, high in ends]
+    # (how far the singularity is, in half ranges: beside one, past the end
+    # of the other)
+    past = (np.pi - middle[1]) / half[1]
+    rates = np.arcsinh((np.pi - turns[1]) / half[0]), np.arccosh(past)
+    n = [int(np.ceil(28.0 / rate)) + 4 for rate in rates]
+    at = [_chebyshev(k, m - h, m + h) for k, m, h in zip(n, middle, half)]
+    c = np.exp(np.add.outer(at[0], 1j * at[1]))
+    values = f(c.reshape(-1)).reshape(n)
+    # (the values as coefficients, by the discrete orthogonality)
+    for axis in (0, 1):
+        k = n[axis]
+        basis = chebyshev.chebvander(_chebyshev(k, -1.0, 1.0), k - 1) / k
+        basis[:, 1:] *= 2.0
+        values = np.moveaxis(np.tensordot(basis.T, values, (1, axis)), 0, axis)
+
+    def read(size: npt.NDArray, turn: npt.NDArray) -> npt.NDArray:
+        both = [
+            chebyshev.chebvander((v - m) / h, k - 1)
+            for v, m, h, k in zip((size, turn), middle, half, n)
+        ]
+        return np.sum((both[0] @ values) * both[1], axis=1)
+
+    return read
+
+
+def _nested_count(
+    model: Any,
+    rows: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
+    ahead: npt.NDArray,
+    mean: float,
+    variance: float,
+    level: tuple[float, float],
+    se: float = 0.0,
+) -> tuple[float, float, float, npt.NDArray]:
+    """The variance, equal-tailed interval and distribution of the count of
+    items whose cumulative intensities ahead are ``ahead``, of ``mean`` and
+    ``variance`` at known parameters; ``rows`` are their events so far, their
+    cumulative intensities until now and their clusters, coded from 0 (an item
+    not forecast has its history there and 0 ahead).
+
+    With ``se`` every intensity ahead is multiplied by a common :math:`W`,
+    :math:`\\log W \\sim N(0,` ``se`` :math:`^2)`, for the fit's uncertainty.
+
+    The distribution comes from its generating function on the unit circle,
+    a product over the clusters: exact but for rounding once the circle has
+    more points than the count can reach."""
+    from scipy.interpolate import make_interp_spline
+
+    from surpyval.recurrent.nested_frailty import log_complex_moments
+
+    if not (np.isfinite(mean) and np.isfinite(variance)):
+        return variance, np.nan, np.nan, np.full(1, np.nan)
+    if mean == 0:
+        return 0.0, 0.0, 0.0, np.ones(1)
+    n, A, group = rows
+    thetas = model.theta_cluster, model.theta_item
+    clusters = int(group.max()) + 1
+
+    def log_moment(c: npt.NDArray) -> npt.NDArray:
+        at = np.arange(c.size)
+        each = log_complex_moments(
+            np.tile(n, c.size),
+            (A + np.outer(c, ahead)).reshape(-1),
+            (group + clusters * at[:, None]).reshape(-1),
+            clusters * c.size,
+            *thetas,
+        )
+        return each.reshape(c.size, clusters).sum(axis=1)
+
+    base = log_moment(np.zeros(1, dtype=complex))[0]
+    block = max(1, 4096 // n.size)
+
+    def direct(c: npt.NDArray) -> npt.NDArray:
+        """The log of the generating function where ``1 - z`` is ``c``."""
+        out = np.empty(c.size, dtype=complex)
+        for start in range(0, c.size, block):
+            out[start : start + block] = log_moment(c[start : start + block])
+        return out - base
+
+    # The function with ``c`` real bounds its size at any ``c`` of that real
+    # part: from ``gone`` on it is below e^-36
+    gone = 1.0
+    while gone < 1e300 and direct(np.array([gone + 0j]))[0].real > -36.0:
+        gone *= 2.0
+    low = 0.0
+    for _ in range(12):
+        half = 0.5 * (low + gone)
+        if direct(np.array([half + 0j]))[0].real > -36.0:
+            low = half
+        else:
+            gone = half
+    table: Any = None
+
+    def log_g(angle: npt.NDArray, by: float) -> npt.NDArray:
+        """The log of the generating function at ``e^{-i angle}``, with
+        every intensity ahead times ``by``, for increasing angles, on one
+        branch; ``-inf`` where the function is below ``e^-36``."""
+        out = np.full(angle.size, -np.inf, dtype=complex)
+        half = 0.5 * angle
+        # (1 - e^{-i angle}: its size, and its real part, half the square)
+        size = 2.0 * np.sin(half)
+        seen = 0.5 * by * size**2 < gone
+        size, half = size[seen], half[seen]
+        if table is None:
+            out[seen] = direct(by * size * np.exp(1j * (0.5 * np.pi - half)))
+        else:
+            out[seen] = table(np.log(by * size), 0.5 * np.pi - half)
+        return out
+
+    def counts(size: int, by: float) -> npt.NDArray:
+        """The distribution on ``0 .. size - 1`` with every intensity ahead
+        times ``by``, from the generating function at half the points of a
+        circle of ``size`` (the other half is its mirror image). Its log is
+        smooth in the log of the angle, so on a large circle it is
+        interpolated."""
+        angle = 2.0 * np.pi * np.arange(1, size // 2 + 1) / size
+        if size <= 2048:
+            log = log_g(angle, by)
+        else:
+            top = np.log(np.pi)
+            knots = np.linspace(
+                np.log(angle[0]),
+                top,
+                2 + int(64 * (top - np.log(angle[0]))),
+            )
+            values = log_g(np.exp(knots), by)
+            seen = np.isfinite(values.real)
+            s, values = knots[seen], values[seen]
+            inside = angle <= np.exp(s[-1]) * (1 + 1e-12)
+            log = np.full(angle.size, -np.inf, dtype=complex)
+            log[inside] = make_interp_spline(s, values, k=5)(
+                np.log(angle[inside])
+            )
+        out = np.ones(size // 2 + 1, dtype=complex)
+        out[1:] = np.exp(np.where(np.isfinite(log.real), log, -800.0))
+        return np.clip(np.fft.irfft(out, size), 0.0, None)
+
+    def reach(by: float) -> float:
+        """How far the count goes at ``W = by``, by its mean and spread:
+        given ``W`` its variance is ``W mean + W^2 (variance - mean)``."""
+        here = by * mean
+        spread = here + by**2 * (variance - mean)
+        return here + 12.0 * float(np.sqrt(spread)) + 30
+
+    def ends(pmf: npt.NDArray) -> list:
+        cdf = np.cumsum(pmf)
+        return [
+            float(np.searchsorted(cdf, q - 1e-9, side="left")) for q in level
+        ]
+
+    size, before = _power_of_two(reach(1.0)), None
+    while True:
+        pmf = counts(size, 1.0)
+        found = ends(pmf)
+        # A circle too small folds the upper tail back onto small counts
+        if found == before or size > 2**24:
+            break
+        before = found
+        size *= 2
+    if se > 0:
+        # Mixed over W, each value on a circle of its own (as much larger
+        # than its reach as the one at W = 1 had to be)
+        spread = np.sqrt(variance) / mean
+        step = min(_MIXTURE_STEP, 0.5 * spread / se)
+        w = np.arange(-_GRID_END, _GRID_END + 0.5 * step, step)
+        weights = np.exp(-0.5 * w**2)
+        weights /= weights.sum()
+        scales = np.exp(se * w)
+        room = size / reach(1.0)
+        sizes = [_power_of_two(room * reach(by)) for by in scales]
+        # (about ten operations, of 10 ns, to a point of a circle)
+        if 10.0 * sum(sizes) > _MIXTURE_WORK:
+            raise _too_much_work(10.0 * sum(sizes), se, spread)
+        # (every value of W reads the same function: tabulated once)
+        far = np.sqrt(np.minimum(4.0, 2.0 * gone / scales))
+        near = scales * 2.0 * np.sin(np.pi / np.array(sizes))
+        table = _smooth_table(
+            direct,
+            (float(np.log(near.min())), float(np.log((scales * far).max()))),
+            (float(np.arccos(0.5 * far.max())), 0.5 * np.pi),
+        )
+        pmf = np.zeros(max(sizes))
+        for weight, by, own in zip(weights, scales, sizes):
+            pmf[:own] += weight * counts(own, by)
+        found = ends(pmf)
+        s2 = se**2
+        variance = (
+            mean * np.exp(s2 / 2)
+            + (variance - mean) * np.exp(2 * s2)
+            + mean**2 * np.exp(s2) * np.expm1(s2)
+        )
+    # (to where what is left is that the interval's ends allow for)
+    pmf = pmf / pmf.sum()
+    last = np.flatnonzero(np.cumsum(pmf) < 1.0 - 1e-9)
+    pmf = pmf[: int(last[-1]) + 2 if last.size else 1]
+    return variance, found[0], found[1], pmf
+
+
+def _nested_parts(
+    model: Any, names: list, of_unit: npt.NDArray, items: list | None
+) -> list:
+    """What is known of the units of each cluster ``names``, given its
+    fitted items' histories: the units' places, the probabilities of the
+    values of the cluster's frailty, and the gamma ``(shape, scale)`` (a row
+    per unit, a column per value) of what multiplies each unit's cumulative
+    intensity ahead (an infinite shape: ``scale`` for sure)."""
+    n_all = np.asarray(model.item_events, dtype=float)
+    A_all = np.asarray(model.item_exposure, dtype=float)
+    group = np.asarray(model._of_cluster, dtype=int)
+    fitted = {label: g for g, label in enumerate(model.cluster_ids or [])}
+    v, p = model._known(n_all, A_all, group, len(fitted))
+    v_new, p_new = model._known(
+        np.zeros(1), np.zeros(1), np.zeros(1, dtype=int), 1
+    )
+    place = {item: j for j, item in enumerate(model.item_ids or [])}
+    parts = []
+    for g, label in enumerate(names):
+        at = fitted.get(label)
+        v_g, p_g = (v_new[0], p_new[0]) if at is None else (v[at], p[at])
+        keep = p_g > 1e-16 * p_g.max()
+        v_g, p_g = v_g[keep], p_g[keep] / p_g[keep].sum()
+        rows = np.flatnonzero(of_unit == g)
+        n_g, A_g = np.zeros(rows.size), np.zeros(rows.size)
+        if items is not None:
+            mine = [place[items[j]] for j in rows]
+            n_g, A_g = n_all[mine], A_all[mine]
+        # The mean of a unit's count ahead is its cumulative intensity
+        # times a gamma variable of this shape and scale
+        if model.theta_item > 0:
+            shape, rate = model._own(n_g[:, None], v_g * A_g[:, None])
+            shape = np.broadcast_to(shape, rate.shape)
+            scale = v_g / rate
+        else:
+            scale = np.broadcast_to(v_g, (rows.size, v_g.size))
+            shape = np.full(scale.shape, np.inf)
+        parts.append((rows, p_g, shape, scale))
+    return parts
+
+
+def _nested_log_mean_se(
+    model: Any,
+    names: list,
+    of_unit: npt.NDArray,
+    items: list | None,
+    h: npt.NDArray,
+    seen: tuple,
+) -> npt.NDArray:
+    """The delta-method standard error of the log of the expected count to
+    each horizon, then in each period, of a nested-frailty model: through
+    the baseline and the coefficients, both variances, and the exposures
+    that say what is known of the fitted items' frailties."""
+    age, end_limit, Z = seen
+    spans = np.minimum(age[:, None] + h, end_limit[:, None]) - age[:, None]
+    spans = np.clip(spans, 0, None)
+    Zr, k = model._rows(Z, age.size), model._k
+    moved = copy(model)
+
+    def log_mu(params: npt.NDArray) -> npt.NDArray:
+        # (a variance taken as 0 is not moved below it)
+        params = params.copy()
+        params[k : k + 2] = np.maximum(params[k : k + 2], 0.0)
+        ahead = _ahead_at(model, params, age, spans, Zr)
+        moved.params = params
+        moved.item_exposure = model._lik.exposure(params)
+        total = np.zeros(ahead.shape[1])
+        for rows, p, shape, scale in _nested_parts(
+            moved, names, of_unit, items
+        ):
+            mean = scale if np.isinf(shape).any() else shape * scale
+            total += (mean @ p) @ ahead[rows]
+        with np.errstate(divide="ignore"):
+            return np.log(total)
+
+    estimate = np.nan_to_num(np.asarray(model._mle, dtype=float), nan=0.0)
+    cov = _frailty_covariance(
+        model,
+        estimate,
+        {"theta_cluster": k, "theta_item": k + 1},
+        "the range takes it as 0, and carries the uncertainty of the other "
+        "parameters.",
+    )
+    return _log_mean_se(log_mu, estimate, cov)
+
+
+def nested_forecast(
+    model: Any,
+    age: Any,
+    horizon: Any,
+    Z: Any,
+    limit: Any,
+    alpha_ci: float,
+    cluster: Any,
+    chosen: Any = None,
+    uncertainty: str | None = None,
+) -> Forecast:
+    """:func:`forecast` for a Poisson process with a frailty of each unit
+    within its cluster's: every failure counted, the counts mixed over what
+    is known of both. ``chosen`` picks fitted items (their ids), without
+    ``age``."""
+    h = _horizons(horizon)
+    uncertainty, known_why = _resolve_uncertainty(model, "nested", uncertainty)
+    if chosen is not None and age is not None:
+        raise ValueError(
+            "units picks fitted items to forecast, so it goes without age; "
+            "with age the units are new ones: leave out units"
+        )
+    units, labels, items, at_one, period_one, seen = _frailty_units(
+        model, age, h, Z, limit, cluster
+    )
+    if chosen is not None:
+        wanted = [chosen] if np.ndim(chosen) == 0 else plain_ids(chosen)
+        place = {item: j for j, item in enumerate(items)}
+        unknown = [item for item in wanted if item not in place]
+        if unknown or not wanted:
+            raise ValueError(
+                f"units must name fitted items; {unknown[:5]} are not among "
+                f"the {len(place)} (item_ids lists them)"
+            )
+        picked = [place[item] for item in dict.fromkeys(wanted)]
+        units = np.asarray(units)[picked]
+        labels = [labels[j] for j in picked]
+        items = [items[j] for j in picked]
+        at_one, period_one = at_one[picked], period_one[picked]
+        seen = tuple(None if v is None else v[picked] for v in seen)
+    names = list(dict.fromkeys(labels))
+    of_unit = np.array([names.index(label) for label in labels], dtype=int)
+
+    parts = _nested_parts(model, names, of_unit, items)
+    level = (alpha_ci / 2, 1 - alpha_ci / 2)
+
+    ses = np.zeros(2 * h.size)
+    if uncertainty == "fit":
+        try:
+            ses = _nested_log_mean_se(model, names, of_unit, items, h, seen)
+        except _NoFitRange as error:
+            _warn_known(str(error))
+            uncertainty = None
+
+    # The histories of the clusters' items, then the units: an item that is
+    # forecast is its own row, a new one a row without a history
+    known = {label: g for g, label in enumerate(model.cluster_ids or [])}
+    group = np.asarray(model._of_cluster, dtype=int)
+    position = {known[k]: g for g, k in enumerate(names) if k in known}
+    old = np.flatnonzero(np.isin(group, list(position)))
+    of_old = np.array([position[g] for g in group[old].tolist()], dtype=int)
+    if items is None:
+        extra = len(labels)
+        at_row = old.size + np.arange(extra)
+        of_new = of_unit
+    else:
+        extra = 0
+        row_of = {model.item_ids[j]: at for at, j in enumerate(old.tolist())}
+        at_row = np.array([row_of[item] for item in items], dtype=int)
+        of_new = np.zeros(0, dtype=int)
+    rows_all = (
+        np.r_[np.asarray(model.item_events)[old], np.zeros(extra)],
+        np.r_[np.asarray(model.item_exposure)[old], np.zeros(extra)],
+        np.r_[of_old, of_new],
+    )
+
+    def summaries(per_unit: npt.NDArray, ses: npt.NDArray, first: int) -> list:
+        out = []
+        for j in range(first, h.size):
+            each = [
+                _nested_moments(p_g, shape, scale * per_unit[rows, j][:, None])
+                for rows, p_g, shape, scale in parts
+            ]
+            mean, variance = (float(sum(m)) for m in zip(*each))
+            ahead = np.zeros(old.size + extra)
+            ahead[at_row] = per_unit[:, j]
+            count = _nested_count(
+                model, rows_all, ahead, mean, variance, level, float(ses[j])
+            )
+            out.append((mean, *count))
+        return out
+
+    expected = np.empty(at_one.shape)
+    none = np.empty(at_one.shape)
+    for rows, p_g, shape, scale in parts:
+        m = at_one[rows][:, :, None] * scale[:, None, :]
+        if model.theta_item > 0:
+            expected[rows] = (m * shape[:, None, :]) @ p_g
+            none[rows] = np.exp(-shape[:, None, :] * np.log1p(m)) @ p_g
+        else:
+            expected[rows] = m @ p_g
+            none[rows] = np.exp(-m) @ p_g
+
+    def both(ses: npt.NDArray) -> tuple[list, list]:
+        # (the first period is that to the first horizon)
+        cum = summaries(at_one, ses[: h.size], 0)
+        return cum, cum[:1] + summaries(period_one, ses[h.size :], 1)
+
+    try:
+        cum, per = both(ses)
+    except _NoFitRange as error:
+        _warn_known(str(error))
+        uncertainty = None
+        cum, per = both(np.zeros(2 * h.size))
+    total = cum[-1][4]
+    if known_why is not None:
+        _warn_known(known_why)
+    return Forecast(
+        horizon=h,
+        probability=1.0 - none,
+        n=np.ones(len(labels)),
+        expected=np.array([c[0] for c in cum]),
+        variance=np.array([c[1] for c in cum]),
+        lower=np.array([c[2] for c in cum]),
+        upper=np.array([c[3] for c in cum]),
+        period_expected=np.array([c[0] for c in per]),
+        period_lower=np.array([c[2] for c in per]),
+        period_upper=np.array([c[3] for c in per]),
+        alpha_ci=float(alpha_ci),
+        per_unit=expected,
+        units=units,
+        uncertainty=uncertainty,
+        _pmf_of=(lambda: total) if uncertainty == "fit" else None,
+    )
+
+
 def _renewal_forecast(
     model: Any,
     age: Any,
@@ -1827,7 +2409,8 @@ def _renewal_forecast(
     calculated from each unit's current state, and the rest from each unit
     simulated forward from it (with ``uncertainty="fit"``, at parameters
     drawn from the fit's normal approximation)."""
-    if Z is not None:
+    regression = hasattr(model, "coeffs")
+    if Z is not None and not regression:
         raise ValueError(
             "A renewal model takes no covariates, so Z cannot be used"
         )
@@ -1842,7 +2425,9 @@ def _renewal_forecast(
     items = SIMULATED_HISTORIES if items is None else int(items)
     if items < 2:
         raise ValueError(f"items must be at least 2; got {items}")
-    states = model._states(None if age is None else _ages(age))
+    states = model._states(
+        None if age is None else _ages(age), **({"Z": Z} if regression else {})
+    )
     k = states.now.size
     end_limit = _limits(limit, k)
     span = np.clip(
@@ -1862,7 +2447,13 @@ def _renewal_forecast(
         rng = as_generator(random_state)
         try:
             totals, period, drawn_away = _simulated_counts_with_fit(
-                model, states, span, items, draws, rng
+                model,
+                states,
+                span,
+                items,
+                draws,
+                rng,
+                model._items_covariates() if regression and age is None else Z,
             )
         except _NoFitRange as error:
             _warn_known(str(error))
@@ -2115,13 +2706,15 @@ def _simulated_counts_with_fit(
     items: int,
     draws: int | None,
     rng: np.random.Generator,
+    Z: Any = None,
 ) -> tuple[npt.NDArray, npt.NDArray, int]:
     """:func:`_simulated_counts` with the fit's uncertainty: the futures
     shared among ``draws`` parameter draws (:func:`_renewal_parameter_draws`),
-    each draw's units in their states under its own parameters. The totals,
-    those of each period, and the number of draws under which a unit's
-    failures piled up within a horizon."""
-    n_h = span.shape[1]
+    each draw's units in their states under its own parameters (and, with the
+    units' covariates ``Z``, under its own coefficients). The totals, those of
+    each period, and the number of draws under which a unit's failures piled
+    up within a horizon."""
+    k, n_h = span.shape
     groups = min(_RENEWAL_DRAWS, items) if draws is None else int(draws)
     if groups < 1 or groups > items:
         raise ValueError(
@@ -2139,14 +2732,16 @@ def _simulated_counts_with_fit(
     for g, theta in enumerate(thetas):
         drawn = model.with_params(theta)
         own = drawn._state_of(states.units, states.failures, states.now)
+        if Z is not None:
+            own = replace(own, intensity_ratio=drawn._ratios(Z, k))
         rows = slice(start[g], start[g + 1])
         with ignoring_warnings():
-            totals[rows], period[rows], _, cut = _followed(
+            totals[rows], period[rows], _, cut = followed_futures(
                 drawn, own, span, int(sizes[g]), rng
             )
         away += int(np.isposinf(totals[rows]).any())
         short |= cut
-    _warn_cut_short(short)
+    warn_cut_short(short)
     return totals, period, away
 
 
@@ -2157,18 +2752,19 @@ def _simulated_counts(
     items: int,
     random_state: Any,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
-    """The first three of :func:`_followed`, with a warning where futures
+    """The first three of :func:`followed_futures`, with a warning where
+    futures
     were cut short."""
-    *found, short = _followed(
+    *found, short = followed_futures(
         model, states, span, items, as_generator(random_state)
     )
-    _warn_cut_short(short)
+    warn_cut_short(short)
     totals, period, averages = found
     return totals, period, averages
 
 
-def _warn_cut_short(short: npt.NDArray) -> None:
-    """The warnings for the last of :func:`_followed`."""
+def warn_cut_short(short: npt.NDArray) -> None:
+    """The warnings for the last of :func:`followed_futures`."""
     from surpyval.recurrent.simulation import (
         MAX_EVENTS_WARNING,
         STALLED_WARNING,
@@ -2181,7 +2777,7 @@ def _warn_cut_short(short: npt.NDArray) -> None:
             warnings.warn(text, stacklevel=caller_stacklevel())
 
 
-def _followed(
+def followed_futures(
     model: Any,
     states: Any,
     span: npt.NDArray,

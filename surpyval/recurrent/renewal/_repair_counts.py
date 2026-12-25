@@ -989,11 +989,14 @@ def last_active(
     """The last time in each ``(start, end)`` at which ``rate`` is at
     ``level`` or above, for one that has fallen below it by ``end``
     (``start`` if it is below from there on), after ``halvings`` halvings
-    of the interval. The area up to it changes with the square of its
-    error, so 30 are enough for that."""
-    lo, hi = start, end
+    of the interval (of its logarithm while its ends are far apart: an
+    ``end`` can be ``inf``). The area up to it changes with the square of
+    its error, so 30 are enough for that."""
+    lo, hi = start, np.minimum(end, 1e300)
     for _ in range(halvings):
-        middle = 0.5 * (lo + hi)
+        # (the square root of each, as their product can overflow)
+        middle = np.sqrt(np.maximum(lo, 1e-300)) * np.sqrt(hi)
+        middle = np.where(hi > 4.0 * lo, middle, 0.5 * (lo + hi))
         above = rate(middle) >= level
         lo, hi = np.where(above, middle, lo), np.where(above, hi, middle)
     return lo

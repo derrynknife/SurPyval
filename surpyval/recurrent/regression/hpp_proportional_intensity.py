@@ -33,7 +33,10 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
 )
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.dataframe import RecurrentRegressionDataFrameMixin
+from surpyval.utils.dataframe import (
+    RecurrentRegressionBayesDataFrameMixin,
+    RecurrentRegressionDataFrameMixin,
+)
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
     accepts_event_history_data,
@@ -80,6 +83,7 @@ def _in_rate_space(neg_ll: Callable, p: np.ndarray) -> Any:
 @singleton_fitter
 class ProportionalIntensityHPP(
     FitterRepr,
+    RecurrentRegressionBayesDataFrameMixin,
     RecurrentRegressionDataFrameMixin,
     ProportionalIntensityTVCFitMixin,
 ):

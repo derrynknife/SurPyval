@@ -184,8 +184,8 @@ was scrapped at its fourth failure, at 650 hours:
     pump_model = CrowAMSAA.fit(pumps)
     print(pump_model)
 
-Apart from the joint frailty model, none of the recurrent models models a
-terminal event, so a unit that ended for good (``a = 1``) is fitted as an
+Apart from ``JointFrailty``, ``TerminalMCF`` and ``GhoshLin``, none of the
+recurrent models models a terminal event, so a unit that ended for good (``a = 1``) is fitted as an
 event followed by the end of its observation: what the arrays give for a unit with no ``c = 1`` row. The
 model's ``notes`` say so, and say where ``a`` was read rather than given
 (an event on a unit's last row with no ``a`` is read as ``a = 1``). A unit
@@ -198,13 +198,15 @@ table and adds the same notes. Data without ``i``, in more than one state
 to use.
 
 The joint frailty model (``JointFrailty``, see :doc:`counting/joint_frailty`)
-does model the terminal event, so ``JointFrailty.fit(data)`` reads the event
+does model the terminal event, as do ``TerminalMCF`` (see
+:doc:`counting/terminal_mcf`) and ``GhoshLin`` (:doc:`counting/ghosh_lin`),
+so their ``fit(data)`` read the event
 with ``a = 1`` as the unit's terminal event and a ``c = 1`` row as the end of
 its record without one; where ``a`` was read rather than given, its notes say
 that the last event was taken as the terminal event, and to give ``a = 0`` on
 a last event that was an ordinary one. The panel-count models
-(``PanelCountMCF``, ``PanelCountRegression``) take counts found at
-inspections, which have no rows in a ``SurpyvalData``: they take arrays (or
+(``PanelCountMCF``, ``PanelCountRegression`` and their ``CauseSpecific``
+forms) take counts found at inspections, which have no rows in a ``SurpyvalData``: they take arrays (or
 ``fit_from_df``) and refuse a ``SurpyvalData`` in words.
 
 .. jupyter-execute::
@@ -393,11 +395,18 @@ bounds, returned as ``[lower, upper]`` columns (the array is a
 ``ConfidenceBounds``, which also names them: ``bounds.lower`` and
 ``bounds.upper``, and prints them labelled) and computed on the log scale
 so they cannot go negative (``bound_type="plain"`` gives the symmetric
-estimate :math:`\pm` *z* standard errors instead); ``bound="lower"`` or
+estimate :math:`\pm` *t* standard errors instead); ``bound="lower"`` or
 ``"upper"`` gives a one-sided bound and ``alpha_ci`` sets the level
-(the default 0.05 gives 95% bounds). The
-variance behind them is the Lawless-Nadeau robust variance, which allows for
-items differing in their rates (see :doc:`Recurrent Event Analysis`).
+(the default 0.05 gives 95% bounds). The variance behind them is the
+jackknife one, each item left out in turn, which allows for items differing
+in their rates (see :doc:`Recurrent Event Analysis`), with Student's t on
+the items less one. That holds its level with few items far better than the
+Lawless-Nadeau robust variance with the normal quantile, which R's
+``reda::mcf`` and SurPyval before 0.36 give and ``variance="robust"`` asks
+for: with 5 items a 95% interval of the robust kind held 66% to 92% of the
+time in simulations, the default 89% to 98%. Where only about a tenth of
+the items are still watched, the default held 87% to 94% with 5 to 10
+items; the bounds are pointwise (``mcf_cb``'s notes give the numbers).
 ``mcf_cb(..., method="bootstrap", n_boot=..., random_state=...)`` gives the case bootstrap's
 percentile bounds instead: the items are drawn with replacement, each with all its events, and the
 MCF refitted to each resample (Cook and Lawless, 2007, section 3.7). ``mcf`` and ``mcf_cb`` also accept
@@ -457,6 +466,68 @@ non-parametric risk-set construction; SurPyval raises an error for these
 rather than return a wrong MCF. For such data use a parametric intensity
 model.
 
+Histories that end in a terminal event
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A machine is repaired until it is scrapped; a patient is readmitted until
+death. ``NonParametricCounting`` reads the end of every record as the end of
+watching, so it estimates how many events a unit *would* have if it could
+not be scrapped. To know how many events units *do* have, scrapped ones
+included, with no more after scrapping, use ``TerminalMCF``. It takes one
+more column, ``terminal``: 1 on the closing row (``c = 1``) of a unit the
+terminal event ended, 0 where watching simply stopped.
+
+Two hundred simulated machines, watched for up to 15 years, in which those
+that fail often are also scrapped sooner:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import JointFrailty, NonParametricCounting, TerminalMCF
+
+    truth = JointFrailty.from_params(
+        recurrent=(10.0, 1.2), terminal=(20.0, 1.5), theta=0.5, alpha=1.0
+    )
+    machines = truth.random(200, end=15.0, random_state=1)
+    actual = TerminalMCF.fit(**machines)
+    unscrapped = NonParametricCounting.fit(
+        machines["x"], i=machines["i"], c=machines["c"]
+    )
+    print("repairs per machine by 15        :", actual.mcf(15).round(2))
+    print("95% bounds                       :", actual.mcf_cb(15).round(2))
+    print("the model they were drawn from   :", truth.mcf(15).round(2))
+    print("treating scrapping as censoring  :", unscrapped.mcf(15).round(2))
+    print("machines not yet scrapped at 15  :", actual.terminal_survival.sf(15).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _b = actual.mcf_cb(15)
+    assert _b.lower < truth.mcf(15) < _b.upper < unscrapped.mcf(15)
+
+Which to use:
+
+- **``TerminalMCF``** for what happens to units as they are: the repairs a
+  fleet will need, the admissions a group of patients will have. A low
+  curve can mean few events or early terminal events, so read it with
+  ``terminal_survival``, the Kaplan-Meier estimate of the terminal event.
+- **``NonParametricCounting``** where records end for reasons unrelated to
+  the unit (the end of the study, units sold), or where the question is the
+  rate of events of a unit kept in service and scrapping is independent of
+  it.
+- **``JointFrailty``** (:doc:`counting/joint_frailty`) to say *how* the
+  terminal event depends on the recurrences, to include covariates or to
+  look past the data, given a Weibull form for both. It takes the same
+  arrays.
+
+- **``GhoshLin``** (:doc:`counting/ghosh_lin`) for the effect of covariates
+  on the curve ``TerminalMCF`` estimates, with no form given to it: a worked
+  example is on :doc:`Recurrent Event Regression Modelling with SurPyval`.
+
+``mcf_cb``, ``set_support``, ``plot``, delayed entry ``tl`` and saving work as
+for ``NonParametricCounting``. ``mcf_diff`` compares two groups' curves, as
+in the next section.
+
 Comparing two groups' MCFs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -476,7 +547,6 @@ pass both to :func:`~surpyval.recurrent.mcf_diff`. It gives two answers:
 whether the same systems changed at an intervention.)
 
 .. jupyter-execute::
-    :stderr:
 
     from surpyval.recurrent import NonParametricCounting, mcf_diff
 
@@ -505,12 +575,16 @@ whether the same systems changed at an intervention.)
     assert result.tests["constant"]["reference"] == "t"
 
 Here site A has had two-thirds of a failure more per pump than site B by
-month 10, but with three pumps per site the interval runs from below zero
+month 10, but with three pumps per site the interval runs from -1.38 to 2.72
 and neither test finds a clear difference (p-values 0.39 and 0.38). Three
 pumps a site can be split into two groups of three in only 20 ways, too few
 for a permutation p-value below 0.1, so the tests are referred to Student's
-t, and a warning says so. The other warning says that three items are too
-few for the interval: it is too narrow. ``result.plot()`` draws the
+t, which holds its level too, and the printout says so. The interval is
+wide for the same reason: its standard error is the jackknife one (each
+pump left out in turn), and its t has about 3 degrees of freedom. The
+interval of R's ``reda::mcfDiff``, ``result.diff_cb(10,
+variance="robust")``, runs from -0.40 to 1.73: with three pumps a site it
+is too narrow, and says so in a warning. ``result.plot()`` draws the
 difference with its interval and a line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
@@ -518,8 +592,18 @@ returns NaN.
 The formulas. With :math:`\hat M_a` and :math:`\hat M_b` the groups'
 Nelson-Aalen MCFs, the difference :math:`\hat M_a(t) - \hat M_b(t)` has
 variance :math:`\hat V_a(t) + \hat V_b(t)`, the sum of the groups'
-Lawless-Nadeau robust variances (the groups are independent), and the
-interval is the difference :math:`\pm z` standard errors. The tests are
+jackknife variances (each item of a group left out in turn; the groups are
+independent), and the interval is the difference plus or minus Student's
+t, on Satterthwaite's degrees of freedom :math:`(\hat V_a + \hat V_b)^2 /
+(\hat V_a^2 / (n_a - 1) + \hat V_b^2 / (n_b - 1))`, standard errors. With
+``variance="robust"`` it is the Lawless-Nadeau robust variances and
+:math:`\pm z` standard errors, which are too narrow with few items. The
+interval is pointwise, one time at a time: scanned over the follow-up for
+a time where it leaves out 0, it finds one by chance in many data sets
+with no difference (from 4% with 3 items a group to half with 30, the
+more times, the more often). Whether the groups differ at all is the
+test's answer, which weighs the whole follow-up at once; there is no
+simultaneous band. The tests are
 the pseudo-score tests of Cook, Lawless and Nadeau (1996). With
 :math:`r_a(t), r_b(t)` the items under observation and
 :math:`d\hat M(t) = d(t) / r(t)` each MCF's step at :math:`t`,
@@ -569,6 +653,38 @@ the difference is known exactly: the bounds and the p-value are NaN, and
 events at the same rate. The bounds of one group's own MCF, ``mcf_cb``, are
 NaN for the same reason at a time by which every item had had the same
 number of events, as they are for a single item.
+
+Where a terminal event ends some histories, pass two ``TerminalMCF`` fits.
+The null hypothesis is then that units of the two groups have the same mean
+number of events by every time of the common follow-up, those that the
+terminal event has ended included:
+
+.. jupyter-execute::
+
+    harsh = JointFrailty.from_params(
+        recurrent=(10.0, 1.2), terminal=(12.0, 1.5), theta=0.5, alpha=1.0
+    ).random(200, end=15.0, random_state=2)
+    result = mcf_diff(actual, TerminalMCF.fit(**harsh))
+    print(result)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert result.p_value < 0.05
+
+Both groups were simulated with the same rate of repairs in service; in the
+second machines are scrapped sooner, and so are repaired fewer times. The
+groups can differ in the mean because their rates differ, because their
+terminal events do, or both, and the test does not say which: compare the
+groups' ``terminal_survival`` too. It also cannot see a difference in the
+rates that a difference in the terminal events hides in the mean. The
+weight is the same :math:`w` with :math:`r(t) = Y(t) / \hat S(t-)`, the
+units at risk over the chance of being without the terminal event, which is
+the number of units still followed whether or not it has happened to them;
+the variance adds each unit's influence through :math:`\hat S`, and there is
+no Poisson variance. For more than two groups, or groups and other
+covariates, use ``GhoshLin``.
 
 Trend tests before fitting
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -834,6 +950,77 @@ check any long-range forecast against more than one plausible model.
 
     assert abs(ca.cif(50.0) - cl.cif(50.0)) < 0.5
     assert cl.cif(100.0) > 1.5 * ca.cif(100.0)
+
+A rate that falls and rises again
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each of these models can only rise or only fall. A machine often has early
+faults that thin out, a quiet middle life, and then wear. ``SplineNHPP`` lets
+the data give the shape: the log of the cumulative intensity is a restricted
+cubic spline in the log of time, with as many knots as you ask for between the
+first and the last failure. Six machines, each watched for 1,000 hours:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import SplineNHPP
+
+    x_b = [5, 21, 402, 811, 958, 1000, 12, 95, 733, 902, 1000,
+           2, 48, 640, 871, 989, 1000, 31, 150, 780, 940, 1000,
+           9, 60, 550, 850, 1000, 17, 270, 700, 925, 975, 1000]
+    i_b = [1] * 6 + [2] * 5 + [3] * 6 + [4] * 5 + [5] * 5 + [6] * 6
+    c_b = [int(t == 1000) for t in x_b]
+
+    spline = SplineNHPP(knots=2).fit(x_b, i_b, c_b)
+    power = CrowAMSAA.fit(x_b, i_b, c_b)
+    t = [10, 50, 200, 500, 900]
+    print("failures per 1,000 hours at", t)
+    print("  spline    :", (1000 * spline.iif(t)).round(1))
+    print("  power law :", (1000 * power.iif(t)).round(1))
+
+The spline's rate falls from about 37 to about 1 failure per 1,000 hours and
+rises again to about 5. The power law sees only the average of the two.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _r = 1000 * spline.iif([10, 200, 900])
+    assert _r.round(0).tolist() == [37.0, 1.0, 5.0], _r
+    _p = power.iif(t)
+    assert np.all(np.diff(_p) < 0) or np.all(np.diff(_p) > 0)
+
+With no interior knots ``SplineNHPP`` *is* the power law. How many to use is
+your choice; ``compare`` fits a few numbers and lists their AIC:
+
+.. jupyter-execute::
+
+    print(SplineNHPP.compare(x_b, i_b, c_b, knots=(0, 1, 2, 3)).round(1))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _table = SplineNHPP.compare(x_b, i_b, c_b, knots=(0, 1, 2, 3))
+    assert _table["aic"][2] < _table["aic"][0] - 10
+    assert abs(_table["aic"][3] - _table["aic"][2]) < 2
+
+Two knots do much better than none, and a third adds little. Three
+cautions:
+
+- The bounds are given the knots, their number and their places. After
+  choosing the number from the same data they are somewhat too narrow.
+- Too many knots for the data can give a curve that falls in a gap between
+  failures, which a cumulative intensity cannot do. The fit then refuses and
+  asks for fewer.
+- Beyond the last failure the curve goes on as a power law, at the slope that
+  the last few failures happened to have. ``forecast`` and
+  ``expected_events`` warn when they go there; compare such a forecast with a
+  simpler model's.
+
+``SplineNHPP`` takes late entry, counts between inspections and ``frailty=``
+as the others do, and is a ``baseline=`` of ``ProportionalIntensityNHPP``. It
+has no ``fit_bayes``, no least squares and no ``time_to_intensity`` (a rate
+that falls and rises can pass a target twice), and says so when asked.
 
 Delayed entry and right truncation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1105,8 +1292,103 @@ from the same bootstrap (``standard_errors``, ``param_cb``, ``mcf_cb``).
 
     assert abs(clinic_model.params[0] - np.log(0.5)) < 0.35
 
-Least squares
-~~~~~~~~~~~~~
+**Counts split by failure mode.** Where each count says how many events
+were of each cause, ``CauseSpecificPanelCountMCF`` estimates every cause's
+mean cumulative function, and ``CauseSpecificPanelCountRegression`` fits
+the proportional means model to every cause, with its own baseline and
+coefficients. The data have one row per inspection *and cause*, with the
+cause in ``e``. Here 60 simulated pumps are inspected at their own times
+for seal and motor failures; one factor a pump makes its failures of both
+kinds more or less frequent, and harsh service (every other pump) triples
+the seal failures and does nothing to the motors:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import (
+        CauseSpecificPanelCountMCF, CauseSpecificPanelCountRegression
+    )
+
+    mode_rng = np.random.default_rng(5)
+    mode_rows = []
+    for pump in range(60):
+        harsh = pump % 2
+        factor = mode_rng.gamma(2.0, 0.5)
+        visits = np.sort(mode_rng.choice(np.arange(1, 25), 4, replace=False))
+        gaps = np.diff(np.r_[0, visits])
+        seal = mode_rng.poisson(factor * 0.05 * 3**harsh * gaps)
+        motor = mode_rng.poisson(factor * 0.06 * gaps)
+        for month, s, m in zip(visits, seal, motor):
+            mode_rows.append((pump, month, harsh, s, m))
+    checks = pd.DataFrame(
+        mode_rows, columns=["pump", "month", "harsh", "seal", "motor"]
+    )
+    # One row per inspection and cause
+    checks = checks.melt(
+        ["pump", "month", "harsh"], var_name="mode", value_name="found"
+    )
+    modes_mcf = CauseSpecificPanelCountMCF.fit_from_df(
+        checks, "month", "found", i_col="pump", e_col="mode"
+    )
+    print(modes_mcf)
+    print("seal, motor and total by month 20:",
+          modes_mcf.mcf(20, "seal").round(2),
+          modes_mcf.mcf(20, "motor").round(2),
+          modes_mcf.total_mcf(20).round(2))
+    print("95% bounds on the total:",
+          modes_mcf.total_mcf_cb(20, n_boot=300, random_state=1).round(2))
+
+    modes_reg = CauseSpecificPanelCountRegression.fit_from_df(
+        checks, "month", "harsh", "found", i_col="pump", e_col="mode"
+    )
+    table = modes_reg.coefficients(n_boot=300, random_state=1)
+    table.filter(like="exp(coef)").round(2)
+
+What to know about these two models:
+
+- **An inspection with no row for a cause is refused.** The count is most
+  likely 0, but it could be a row that was forgotten, which would lower
+  that cause's mean without a word. Give every inspection a row for every
+  cause (``n = 0`` where none was found), or, for an inspection that found
+  nothing at all, one row with ``n = 0`` and no cause. If the log lists
+  only what was found and every cause was looked for each time, say so
+  with ``unlisted="zero"``. A cause that was *not* looked for at an
+  inspection has an unknown count, not 0: fit ``PanelCountMCF`` to that
+  cause's own inspections.
+- **Events of unknown cause are refused.** Give them a label of their own,
+  such as ``"unknown"``: the total then counts them, and each named
+  cause's mean is of the events known to be its own.
+- **Each cause's estimate is the single-cause fit of its own counts**
+  (``models[cause]``), whether or not the causes are independent.
+- **The causes of one unit are correlated**, so the bounds on the total
+  (``total_mcf_cb``, ``total_cif_cb``) resample whole units with all their
+  causes, and a comparison of two causes should too: ``bootstrap`` returns
+  every cause's refit to each resample.
+- **The total is the sum of the causes' estimates.** Where all units are
+  inspected at the same times it is ``PanelCountMCF`` of the counts added
+  over the causes; otherwise the two can differ a little, as each fit makes
+  its own estimate non-decreasing.
+
+The ratio of the harsh effect on seals to that on motors, from the joint
+refits:
+
+.. jupyter-execute::
+
+    betas, _ = modes_reg.bootstrap(300, random_state=1)
+    motor, seal = 0, 1  # the order of modes_reg.event_types
+    ratio = np.exp(betas[:, seal, 0] - betas[:, motor, 0])
+    print(np.nanquantile(ratio, [0.025, 0.975]).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert modes_reg.event_types == ["motor", "seal"]
+    assert abs(modes_reg.models["seal"].params[0] - np.log(3)) < 0.6
+    assert abs(modes_reg.models["motor"].params[0]) < 0.6
+    assert np.nanquantile(ratio, 0.025) > 1
+
+Least squares, and models from parameters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The NHPP models (``CrowAMSAA``, ``Duane``, ``CoxLewis``) are fitted by maximum
 likelihood by default, with the search started from a least-squares fit
@@ -1423,6 +1705,54 @@ interval of a gamma frailty carries the fitted parameters' uncertainty, as the
 Poisson one does (``uncertainty=None`` takes them as exact); a log-normal
 frailty's takes them as exact, with a warning that says so. See
 :doc:`counting/shared_frailty`.
+
+Where the units differ *and* so do the sites they stand on, one frailty is
+not enough: one per unit ignores that neighbours are alike, and one per site
+that they are not the same. ``nested=True`` gives each unit its own frailty
+within its site's. Here are fifteen pumps on five sites:
+
+.. jupyter-execute::
+
+    counts = np.array([1, 4, 0, 3, 9, 2, 12, 5, 21, 4, 1, 7, 26, 9, 15])
+    x_n = np.concatenate(
+        [np.r_[60 * (np.arange(n) + 0.5) / max(n, 1), 60] for n in counts]
+    )
+    i_n = np.repeat(np.arange(1, 16), counts + 1)
+    c_n = (x_n == 60).astype(int)
+    site = {pump: "ABCDE"[(pump - 1) // 3] for pump in range(1, 16)}
+
+    nested = CrowAMSAA.fit(
+        x_n, i_n, c_n, frailty="gamma", cluster=site, nested=True
+    )
+    print(nested)
+    print(nested.frailty_test().round(4).to_string())
+
+``theta_cluster`` is the variance between sites and ``theta_item`` that
+between the pumps of a site. ``frailty_test()`` tests each with the other
+estimated, and both together. ``frailties()`` predicts each pump's factor from
+its own history and its neighbours', and ``frailties(of="cluster")`` each
+site's. A pump with no failure yet is expected to fail more on a bad site than
+on a good one, and the forecast says so; ``units=`` picks the pumps to
+forecast, one site's for example:
+
+.. jupyter-execute::
+
+    print(nested.frailties(of="cluster").round(2))
+    print(nested.forecast(horizon=30, units=[1, 2, 3]))
+    for place in ("A", "E"):
+        ahead = nested.forecast(horizon=60, age=[0.0], cluster=[place])
+        print("a new pump on site", place, ":", ahead.expected.round(1),
+              "failures in 60 hours,", ahead.lower, "to", ahead.upper)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert nested.maximum == "not proven"
+    assert min(nested.theta_cluster, nested.theta_item) > 0.1
+
+The bounds are the shared frailty's; the bootstrap resamples whole sites with
+their pumps. See :doc:`counting/nested_frailty`.
 
 Inference and model checking
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2579,6 +2909,9 @@ an event row whose mark is missing counts towards no cause:
 
     assert np.allclose(model.mcf(4.5, "A") + model.mcf(4.5, "B"),
                        NonParametricCounting.fit(x, i, c).mcf(4.5))
+
+(When the event times are not known, only counts at inspections, use
+``CauseSpecificPanelCountMCF``: see `Counts at inspections (panel counts)`_.)
 
 (When the items also differ in covariates -- an environment, a duty, an
 overhaul state -- and a covariate may drive one failure mode and not
