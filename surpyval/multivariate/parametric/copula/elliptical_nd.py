@@ -39,6 +39,7 @@ from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 from ._rectangle import MAX_AXES, rectangle
+from ._scores import _log_diff_ndtr
 from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
 from .elliptical import (
     _FAR_T,
@@ -615,7 +616,7 @@ class EllipticalCopulaND(Copula):
             signs, logs, S / onp.outer(sd, sd), nu + len(O)
         )
 
-    def _rows_loglik(self, params: Any, dims: list) -> Any:
+    def _rows_loglik(self, params: Any, dims: list, known: Any = None) -> Any:
         R, nu = self._split(params)
         codes = onp.column_stack([d["c"] for d in dims])
         U = onp.column_stack([d["u"] for d in dims])
@@ -679,8 +680,18 @@ class EllipticalCopulaND(Copula):
                     far = far | (away > _FAR_AWAY)
                     # (worked out in logs below)
                     lo[far], hi[far] = -onp.inf, onp.inf
-                mass = rectangle(lo, hi, corr, df)
-                mass = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+                chance = rectangle(lo, hi, corr, df)
+                mass = onp.log(onp.clip(chance, _LOG_FLOOR, None))
+                lost = ~(chance > _LOG_FLOOR) & ~far
+                if lost.any() and nu is None and C.size == 1:
+                    # (one censored series given the others: in logs)
+                    logs = _log_diff_ndtr(lo[lost, 0], hi[lost, 0])
+                    mass[lost] = onp.where(
+                        onp.isfinite(logs), logs, mass[lost]
+                    )
+                    lost[lost] = ~onp.isfinite(logs)
+                if known is not None:
+                    known[rows[lost]] = False
                 if far.any():
                     mass[far] = self._far_log_mass(
                         U[onp.ix_(rows[far], O)],
@@ -704,7 +715,7 @@ class EllipticalCopulaND(Copula):
                     )
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
-            ll = ll - self._truncation_logmass(R, nu, dims)
+            ll = ll - self._truncation_logmass(R, nu, dims, known)
         return ll
 
     def _thin_intervals_loglik(
@@ -751,7 +762,9 @@ class EllipticalCopulaND(Copula):
             )
         return self._rows_loglik(params, taken)
 
-    def _truncation_logmass(self, R: Any, nu: float | None, dims: list) -> Any:
+    def _truncation_logmass(
+        self, R: Any, nu: float | None, dims: list, known: Any = None
+    ) -> Any:
         """Each row's log copula mass over its truncation window: the
         probability that the series truncated in the row lie in their
         windows (the others are free, so their coordinates integrate
@@ -782,6 +795,8 @@ class EllipticalCopulaND(Copula):
                 )
             mass = rectangle(lo, hi, R[onp.ix_(T, T)], nu)
             out[rows] = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+            if known is not None:
+                known[rows[~(mass > _LOG_FLOOR)]] = False
         return out
 
     def neg_ll(self, params: Any, dims: list, weights: npt.NDArray) -> float:

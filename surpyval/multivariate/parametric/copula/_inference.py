@@ -639,7 +639,14 @@ def pseudo_likelihood_covariance(
     ) -> npt.NDArray:
         with onp.errstate(all="ignore"):
             density = onp.asarray(copula.pdf(uu, vv, *vector), dtype=float)
-            return onp.log(onp.clip(density, _LOG_FLOOR, None))
+            out = onp.log(onp.clip(density, _LOG_FLOOR, None))
+            lost = ~(density > _LOG_FLOOR)
+            if lost.any():
+                ends = [(w[lost],) * 3 for w in (uu, vv)]
+                logs = copula._log_factor(0, 0, *ends, vector)
+                if logs is not None:
+                    out[lost] = onp.where(onp.isfinite(logs), logs, out[lost])
+            return out
 
     weights = onp.ones(n_rows)
     f = _neg_ll_in(log_density, layout.values, free, weights)

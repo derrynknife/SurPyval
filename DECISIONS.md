@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-25
 
+### Copula rows too unlikely for a float (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A copula row's likelihood is taken in logs where a float cannot hold it; the floor of 1e-300 stays only where there is no such form (the Student-t with both series censored, two or more censored series of three, some truncation windows, a user's own family). | proposed; for the maintainer to confirm | The floor gave wrong estimates. | done |
+| A fit that rests on a row still at the floor is "unverified", with the reason. | proposed; for the maintainer to confirm | A floor has no slope and is no likelihood; the regressions do the same. | done |
+| Interval rows below 1e-4 are taken from the smaller quadrants. | proposed; for the maintainer to confirm | A difference of probabilities is off by up to 1e-16. | done |
+
 ### A regression's start, and failures at one age (25 Dec 2026)
 
 | Decision | By | Reason | Status |
