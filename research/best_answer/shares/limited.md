@@ -4,7 +4,7 @@ Working notes. Only a share `p` of the units can ever fail: `F(x) = p F0(x)`,
 `p` in `(0, 1]`; `p = 1` is the plain family, and a member. No windows here (late
 entry: section 7). With zeros as well, `zeros.md` section 4 leaves this problem.
 
-*Read by a second reader (sections 1 to 5, at fb555389, and the code at 7f1154d2): they hold, with the tie in section 2 put right since. Section 6 is not read.*
+*Read by a second reader (sections 1 to 5, at fb555389, and the code at 7f1154d2): they hold, with the tie in section 2 put right since. Section 6 read after that: its numbers hold (the table's Weibull rows at 30%, 50% and 90%, and four cells of the second table worked out again), and the sentence on `p = 1` is put right.*
 
 ## 1. Setting
 
@@ -341,8 +341,10 @@ infinite, `L` changes by about `r l^2/96`: with 30 failures and `l = 0.36` (30% 
 | 90% | Weibull | 342 | 51 | 35 | 31 |
 | 95% | Weibull | 133 | 28 | 21 | 19 |
 
-*Is the maximum at `p = 1`?* It is where the best `l` of the ages below `T`, taken alone, is below
-`-log(1 - r/N)`: (4) with one `T`. As the error of `l` is that large, `p = 1` comes up often though the truth is well below 1, and a `p`
+*Is the maximum at `p = 1`?* Take the ages below `T` alone. If their best `l` is above `-log(1 - r/N)`, the best `p` is below 1. If it is below, the best `p` is
+usually 1, but not always: the likelihood of those ages can have two peaks in `l`, and the lower one can lie above the threshold. (The second reader's example: `T` = 100, 1 failure at 12.5, 25 at 88.8, 10
+running at 100. Alone, `l` to 0 is best. With `p = 1` the best is -119.676; at `p` = 0.739 it is -119.449, which is what the package finds and proves. About 1 in 1,000 random samples has two such peaks.) For the families of
+claim C there is one peak, and (4) decides. As the error of `l` is that large, `p = 1` comes up often though the truth is well below 1, and a `p`
 well below 1 comes up where the truth is 1. `how_often_one.py`, 200 samples a cell, Weibull of shape 2, every one of the 2,400 fits proven:
 
 | Susceptible failed by `T` | True `p` | Best `p` is 1, with about 30 failures | with about 100 | Middle 80% of the best `p`: 30 | 100 |
@@ -370,4 +372,4 @@ and on such data it says next to nothing. A bound on `p` says so; the estimate d
 - *More than about 3,000 different ages*, for the families without claim C: the triangles cost too much, and the package does not try.
 - *A warning that is wrong*: Gumbel, ages 2.87, 3.79, 3.74, 2.07, 2.78, 4.4, `c` = 0, 0, 1, 1, -1, 1, `n` = 2, 4, 2985, 80914, 3, 56: "no finite maximum", though claim A gives one. The search stops where Newton's
   method has no start.
-- *How many peaks a Weibull with a share can have.* Not needed here.
+- *How many peaks a Weibull with a share can have*: at least two, even with one `T` (section 6). Whether more is open, and not needed here.
