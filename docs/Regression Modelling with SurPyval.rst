@@ -2723,18 +2723,17 @@ likelihood region, which is where its profile deviance reaches the
 where the Wald bound is least reliable: far outside the covariates of the
 data, as at an accelerated life test's use condition (`Accelerated Life
 (AL)`_ below). An additive hazards model has them only on an Exponential
-baseline (``ExponentialAH``), a known gap: that is the baseline where they
-were checked against an independent search of the region. On every other
-one compared the search could stop
+baseline (``ExponentialAH``) and a Rayleigh (``AH(Rayleigh)``), a known gap:
+those are the baselines where they were checked against an independent search
+of the region. On every other one compared the search could stop
 short of the region's extreme with no warning (95% bounds were found 7.8%
 short on ``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
-``LogisticAH``, 17% on
-``LogNormalAH`` and 53% on ``AH(Rayleigh)`` fitted with ``center=True``,
+``LogisticAH`` and 17% on ``LogNormalAH``,
 and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
 Every ``method='lr'`` on another baseline, one of your own included, or on
-a competing-risks or multi-state model built on one, raises a
-``ValueError`` naming the bootstrap (``method='bootstrap'`` or ``'bca'``)
-instead.
+a competing-risks or multi-state model built on any but an Exponential,
+raises a ``ValueError`` naming the bootstrap (``method='bootstrap'`` or
+``'bca'``) instead.
 
 .. jupyter-execute::
 

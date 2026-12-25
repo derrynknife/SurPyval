@@ -37,7 +37,9 @@ refusal names the argument, its baseline's reason and the bounds to use
 instead, which are checked to run on the same fit. The models built on
 such fits (a competing-risks regression's causes, a multi-state model's
 transitions, panel included) refuse it with the same reason.
-ExponentialAH alone keeps its bounds.
+ExponentialAH keeps its bounds, and ``AH(Rayleigh)`` has its own back, each
+found in its convex region (``test_rayleigh_ah_linear_region.py``); a model
+built on it refuses as before.
 """
 
 import re
@@ -99,6 +101,10 @@ REFUSED = {
         "a 95% lower bound on the hazard was found 21% above its value",
     ),
 }
+#: Those that refuse their own bounds. (A Rayleigh's are found in its convex
+#: region; the search it had, which a model built on it still has, could stop
+#: short.)
+OWN = sorted(set(REFUSED) - {"RayleighAH"})
 #: A whole-line baseline's mean has no likelihood-ratio bound at all: its
 #: own refusal, which names the Wald bound, comes first.
 WHOLE_LINE = {"NormalAH", "LogisticAH", "GumbelLEVAH", "GumbelAH"}
@@ -124,7 +130,7 @@ def _quiet(f):
         return f()
 
 
-@pytest.fixture(scope="module", params=sorted(REFUSED))
+@pytest.fixture(scope="module", params=OWN)
 def fitted(request):
     return request.param, _fresh(request.param)
 
@@ -162,7 +168,7 @@ def _check_refusal(message, owner, name, given="lr"):
     assert REFUSED[owner][1] in message, message
     assert "with no warning" in message
     assert "only where they were checked against an independent" in message
-    assert "on the Exponential baseline" in message
+    assert "on the Exponential and Rayleigh baselines" in message
     assert "inside the region" in message
     # what to use instead: the bootstrap, not Wald
     use = message.split("Use ", 1)[1]
@@ -209,7 +215,7 @@ def test_a_whole_line_mean_keeps_its_own_refusal():
         assert "inside the region" not in message
 
 
-@pytest.mark.parametrize("owner", sorted(REFUSED))
+@pytest.mark.parametrize("owner", OWN)
 def test_the_baseline_given_to_AH_is_refused_too(owner):
     data = _fresh(owner).data
     dist = getattr(sp, REFUSED[owner][0])
@@ -219,7 +225,7 @@ def test_the_baseline_given_to_AH_is_refused_too(owner):
     assert REFUSED[owner][1] in str(refusal.value)
 
 
-@pytest.mark.parametrize("owner", sorted(REFUSED))
+@pytest.mark.parametrize("owner", OWN)
 def test_a_fit_to_time_varying_covariates_names_only_what_runs(owner):
     # Such a fit has no bootstrap either: the likelihood-ratio refusal,
     # and the bootstrap's, name the Wald bound alone, with its caveat.
@@ -267,7 +273,7 @@ def test_a_restored_model_refuses_for_its_data(fitted):
         assert "bootstrap" not in message, message
 
 
-@pytest.mark.parametrize("owner", sorted(REFUSED))
+@pytest.mark.parametrize("owner", OWN)
 def test_a_weighted_fit_keeps_the_weights_refusal(owner):
     # The weights refusal is the more fundamental one, and names the
     # Wald bound on the robust covariance, which runs: given as before.
@@ -353,7 +359,11 @@ def test_a_competing_risks_regression_refuses(owner):
     # The net function of cause 'a' is its own WeibullPH model's: offered.
     lo, hi = np.ravel(model.cb(4.0, [[0.5]], "a", on="sf", method="lr"))
     assert 0 < lo < hi < 1
-    # That of cause 'b' is its own model's, which refuses for itself.
+    # That of cause 'b' is its own model's, which refuses for itself, or not.
+    if owner not in OWN:
+        lo, hi = np.ravel(model.cb(4.0, [[0.5]], "b", on="sf", method="lr"))
+        assert 0 < lo < hi <= 1
+        return
     with pytest.raises(ValueError, match=f"cause 'b': .*{owner}.cb has no"):
         model.cb(4.0, [[0.5]], "b", on="sf", method="lr")
 
@@ -681,7 +691,7 @@ def test_the_bound_was_short_of_the_region(owner):
 CHECKED = {"Exponential"}
 
 
-def _refuses_unless_checked(dist):
+def _refuses_unless_checked(dist, name):
     """Whether an additive hazards model on ``dist`` refuses the
     likelihood-ratio bounds, read without fitting it."""
     from types import SimpleNamespace
@@ -691,9 +701,9 @@ def _refuses_unless_checked(dist):
     )
 
     model = SimpleNamespace(
-        distribution=dist, is_tvc=False, _is_additive=lambda: True
+        distribution=dist, is_tvc=False, _is_additive=lambda: True, data=None
     )
-    return ParametricRegressionModel._lr_gap(model)
+    return ParametricRegressionModel._lr_gap(model, name)
 
 
 def test_every_baseline_is_on_the_list_or_refuses():
@@ -706,12 +716,21 @@ def test_every_baseline_is_on_the_list_or_refuses():
         dist = getattr(sp, name)
         if not isinstance(dist, ParametricFitter):
             continue
-        gap = _refuses_unless_checked(dist)
         family = type(dist).__name__.rstrip("_")
-        assert (gap is None) == (family in CHECKED), name
         seen.add(family)
+        # A model built on such a fit, and the fit's own bounds
+        gap = _refuses_unless_checked(dist, None)
+        assert (gap is None) == (family in CHECKED), name
         if gap is not None:
+            assert " A model built on an additive hazards model " in gap[0]
             assert gap[0].endswith("region: on the Exponential baseline")
+        gap = _refuses_unless_checked(dist, "cb")
+        assert (gap is None) == (family in CHECKED | {"Rayleigh"}), name
+        if gap is not None:
+            assert " An additive hazards model " in gap[0]
+            assert gap[0].endswith(
+                "region: on the Exponential and Rayleigh baselines"
+            )
     assert CHECKED < seen and len(seen) > 25
 
 
@@ -731,7 +750,7 @@ def test_a_users_own_baseline_refuses_and_its_alternatives_run():
         model.cb(3.0, ROW, method="lr")
     message = str(refusal.value)
     assert "they have not been checked on this baseline" in message
-    assert "on the Exponential baseline" in message
+    assert "on the Exponential and Rayleigh baselines" in message
     assert "inside the region" not in message
     for method in ("bootstrap", "bca"):
         assert f"method='{method}'" in message.split("Use ", 1)[1]

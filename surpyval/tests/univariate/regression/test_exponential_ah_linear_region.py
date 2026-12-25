@@ -106,6 +106,16 @@ def test_the_rate_and_the_coefficient(groups, alpha_ci):
     np.testing.assert_allclose(got, [-rate[1], most], rtol=1e-6)
 
 
+def test_a_rate_that_can_be_0_ends_at_0():
+    # The group with a column of its own needs no baseline: 0, not -0.0
+    x = np.array([1.2, 0.7, 2.9, 1.8, 0.4, 3.1, 2.5, 3.5, 2.0])
+    Z = np.r_[np.ones(6), np.zeros(3)][:, None]
+    c = np.r_[np.zeros(6, int), np.ones(3, int)]
+    model = quietly(sp.ExponentialAH.fit, x, Z, c=c)
+    lower = _silent(model.param_cb, "failure_rate")[0]
+    assert lower == 0 and not np.signbit(lower)
+
+
 def test_a_life_with_no_end(groups):
     # The region holds a hazard of 0 there: no upper bound on a time
     model, _, _, T = groups
