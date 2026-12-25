@@ -5547,8 +5547,11 @@ expected number of noise covariates in it is at most ``pfer``: give two of
 ``q``, ``cutoff`` and ``pfer`` and the third follows. The halves are drawn
 as complementary pairs, a half and the other half, with Shah and
 Samworth's (2013) bound under unimodality by default (50 pairs, as R's
-``stabs``); ``sampling="halves"`` and ``assumption="none"`` give
-Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
+``stabs``). ``assumption="r-concave"`` gives their bound under a stronger
+assumption on how a noise covariate's selection frequency is spread; it is
+often several times tighter, so more covariates per half (``q``) or a lower
+cutoff keep within the same ``pfer``. ``sampling="halves"`` and
+``assumption="none"`` give Meinshausen and Bühlmann's original. ``random_state`` seeds the halves.
 
 .. jupyter-execute::
 

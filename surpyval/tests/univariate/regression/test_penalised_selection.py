@@ -36,6 +36,7 @@ from surpyval import (
     sure_screening,
 )
 from surpyval.datasets import load_rossi_static
+from surpyval.univariate.regression._r_concave import largest_tail
 from surpyval.univariate.regression.screening import default_d
 from surpyval.univariate.regression.stability_selection import (
     pfer_bound,
@@ -236,6 +237,105 @@ def test_the_third_parameter_follows_from_two_as_stabs():
         stabsel_parameters(10, 6, None, 2.0, "unimodal", 50)
 
 
+def _tail_by_search(theta, t, B, r, rng):
+    """The largest ``P(X >= t / B)`` over r-concave mass functions with
+    mean at most ``theta``, by a search over every convex ``f^r`` (a sum of
+    a constant, a slope either way and a hinge at each point, all with
+    weights of at least 0), from several starts."""
+    from scipy.optimize import minimize
+
+    mean, best = theta * B, 0.0
+    for h in range(t, B + 1):
+        i = np.arange(h + 1.0)
+        parts = [np.ones(h + 1), i, h - i]
+        parts += [np.maximum(i - k, 0) for k in range(1, h)]
+        parts = np.array(parts)
+
+        def mass(w, parts=parts):
+            # (scaled to 1 at its mode, so that no power overflows)
+            g = np.exp(w) @ parts
+            f = (g / g.min()) ** (1 / r)
+            return f / f.sum()
+
+        def miss(w, i=i, mass=mass):
+            f = mass(w)
+            return -f[t:].sum() + 50 * max(0.0, i @ f - mean)
+
+        for _ in range(4):
+            w = rng.normal(-1, 3, len(parts))
+            for _ in range(2):
+                w = minimize(
+                    miss,
+                    w,
+                    method="Nelder-Mead",
+                    options={"maxiter": 6000, "xatol": 1e-9, "fatol": 1e-12},
+                ).x
+            f = mass(w)
+            if i @ f <= mean * (1 + 1e-9):
+                best = max(best, float(f[t:].sum()))
+    return best
+
+
+@pytest.mark.parametrize(
+    "B, t, theta, r",
+    [
+        (3, 2, 0.2, -0.5),
+        (4, 3, 0.1, -0.5),
+        (4, 3, 0.3, -0.25),
+        (5, 4, 0.05, -0.5),
+        (4, 2, 0.25, -0.5),
+    ],
+)
+def test_the_r_concave_tail_is_the_largest(B, t, theta, r):
+    """No r-concave distribution found by a free search has a larger tail
+    than ``largest_tail``, and the search gets there."""
+    ours = largest_tail(theta, t, B, r)
+    free = _tail_by_search(theta, t, B, r, np.random.default_rng(1))
+    assert free <= ours * (1 + 1e-6)
+    assert free == pytest.approx(ours, rel=1e-3)
+
+
+def test_r_concave_bound_is_between_no_noise_and_unimodal():
+    p, B = 200, 50
+    for q in (5, 10, 25):
+        bounds = [
+            pfer_bound(q, p, k / 100, "r-concave", B) for k in range(52, 101)
+        ]
+        assert np.all(np.diff(bounds) <= 0)  # a higher cutoff, fewer
+        for cutoff in (0.6, 0.75, 0.9, 1.0):
+            assert (
+                0
+                < pfer_bound(q, p, cutoff, "r-concave", B)
+                < pfer_bound(q, p, cutoff, "unimodal", B)
+            )
+    # Nothing is bounded where a subsample can take half the covariates
+    assert pfer_bound(p, p, 0.9, "r-concave", B) == p
+
+
+def test_r_concave_third_parameter():
+    p, B = 200, 50
+    q, c, bound = stabsel_parameters(p, None, 0.75, 1.0, "r-concave", B)
+    assert bound == pfer_bound(q, p, 0.75, "r-concave", B) <= 1
+    assert pfer_bound(q + 1, p, 0.75, "r-concave", B) > 1
+    q, c, bound = stabsel_parameters(p, 10, None, 0.2, "r-concave", B)
+    assert bound == pfer_bound(10, p, c, "r-concave", B) <= 0.2
+    assert pfer_bound(10, p, c - 0.01, "r-concave", B) > 0.2
+    with pytest.raises(ValueError, match="No cutoff keeps"):
+        stabsel_parameters(p, 150, None, 0.5, "r-concave", B)
+    with pytest.raises(ValueError, match="No q of at least 1"):
+        stabsel_parameters(3, None, 0.51, 1e-3, "r-concave", B)
+
+
+def test_r_concave_changes_the_bound_and_not_the_selection():
+    x, Z = _simulated()
+    kw = {"q": 2, "cutoff": 0.8, "n_subsamples": 6, "random_state": 1}
+    plain = stability_selection(CoxPH.fit, x, Z, **kw)
+    other = stability_selection(CoxPH.fit, x, Z, assumption="r-concave", **kw)
+    np.testing.assert_array_equal(plain.frequencies, other.frequencies)
+    assert other.pfer == pfer_bound(2, 10, 0.8, "r-concave", 3)
+    assert "r-concave" in repr(other)
+
+
 # -- stability selection: the subsamples and the selections -----------------
 
 
@@ -386,7 +486,17 @@ def test_stability_selection_refusals():
         stability_selection(CoxPH.fit, x, Z, q=2, cutoff=0.8, sampling="x")
     with pytest.raises(ValueError, match="assumption"):
         stability_selection(
-            CoxPH.fit, x, Z, q=2, cutoff=0.8, assumption="r-concave"
+            CoxPH.fit, x, Z, q=2, cutoff=0.8, assumption="log-concave"
+        )
+    with pytest.raises(ValueError, match="r-concave bound holds for compl"):
+        stability_selection(
+            CoxPH.fit,
+            x,
+            Z,
+            q=2,
+            cutoff=0.8,
+            sampling="halves",
+            assumption="r-concave",
         )
     with pytest.raises(ValueError, match="l1_ratio"):
         stability_selection(CoxPH.fit, x, Z, q=2, cutoff=0.8, l1_ratio=0)
