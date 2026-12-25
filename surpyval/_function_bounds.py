@@ -36,6 +36,7 @@ from scipy.special import ndtri
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.utils.linalg import bound_signs, delta_method_se
+from surpyval.utils.validation import warn_outside_unit_interval
 from surpyval.utils.warnings import caller_stacklevel
 
 
@@ -85,7 +86,8 @@ def time_scale(method: str, typical: float) -> Scale:
         return Scale(np.log, np.exp, certain=False)
 
     def back(u: npt.NDArray) -> npt.NDArray:
-        u = np.clip(u, 0.0, 1.0)
+        # (a search ends within some 1e-12 of an end of the scale)
+        u = np.where(u < 1e-12, 0.0, np.minimum(u, 1.0))
         return typical * (1.0 - u) / u
 
     return Scale(
@@ -94,6 +96,75 @@ def time_scale(method: str, typical: float) -> Scale:
         falls=True,
         certain=False,
     )
+
+
+def past_the_ends(
+    energy: npt.NDArray, at_zero: npt.ArrayLike, at_infinity: npt.ArrayLike
+) -> npt.NDArray:
+    """How far past infinity, or 0, the time is at which a cumulative hazard
+    should reach ``energy``, where it only ever reaches ``at_infinity``, or
+    is past it at the start already, at ``at_zero`` (``past`` of
+    :func:`function_bounds`)."""
+    most = np.nan_to_num(np.asarray(at_infinity, dtype=float), nan=np.inf)
+    first = np.nan_to_num(np.asarray(at_zero, dtype=float), nan=0.0)
+    return np.where(most < energy, 1 - most / energy, 1 - energy / first)
+
+
+def past_a_mean(Hf: Callable[[npt.NDArray], npt.NDArray]) -> float:
+    """How far past infinity a mean is: a survival that falls as a power of
+    the time has one only where the power is above 1."""
+    late = Hf(np.array([1e60, 1e90]))
+    return float(1 - (late[1] - late[0]) / np.log(1e30))
+
+
+def life_scale(method: str, start: float, typical: float) -> Scale:
+    """The scale of a time to failure from ``start`` on, some ``typical``
+    size of it: :func:`time_scale`, or the time itself where it can be
+    negative."""
+    if start < 0:
+        return PLAIN._replace(certain=False)
+    if not (np.isfinite(typical) and typical > 0):
+        typical = 1.0
+    return time_scale(method, typical)
+
+
+def mean_life(
+    sf: Callable[[npt.NDArray], npt.NDArray],
+    Hf: Callable[[npt.NDArray], npt.NDArray],
+    start: float,
+    middle: Callable[[], float],
+) -> float:
+    """The mean of a life with the survival ``sf`` and cumulative hazard
+    ``Hf``, both of an array of times, from ``start`` on: the area under
+    ``sf``, asked for many times at once (30 times faster than one at a
+    time, for the thousands of means of a likelihood-ratio search).
+    ``middle()`` is its median, asked for where ``start`` is below 0: the
+    area under ``1 - sf`` before it counts against the mean."""
+    from surpyval.univariate.regression.tvc_path import integrate_life
+
+    if start >= 0:
+        return start + integrate_life(sf, start, Hf)
+    median = middle()
+    if not np.isfinite(median):
+        return median
+
+    def gone(back: npt.NDArray) -> npt.NDArray:
+        return -np.expm1(-Hf(median - back))
+
+    return (
+        median
+        + integrate_life(sf, median, Hf)
+        - integrate_life(gone, 0.0, lambda back: -np.log(gone(back)))
+    )
+
+
+def within_one(p: npt.ArrayLike) -> npt.NDArray:
+    """The probabilities ``p``, ``nan`` where they are not strictly between
+    0 and 1: outside with a warning, and at 0 and 1, which are the ends of
+    the support and are not bounded."""
+    u = np.asarray(p, dtype=float).reshape(-1)
+    u = np.where(warn_outside_unit_interval(u), np.nan, u)
+    return np.where((u > 0) & (u < 1), u, np.nan)
 
 
 class Source(NamedTuple):

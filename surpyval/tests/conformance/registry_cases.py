@@ -6012,6 +6012,37 @@ _LIFE_AND_PARAMETER_BOUNDS = _LIFE_BOUNDS + (
 )
 
 
+def _first_failure_bounds(Z):
+    """A parametric competing-risks model's bounds on the time to the first
+    failure and on each cause's rate, by the delta method at every point and
+    by the likelihood ratio at one (at the first of the rows ``Z``, for a
+    regression): the bootstraps are in registry_bound_methods."""
+    mean = ((),) if Z is None else ((np.asarray(Z, float)[0],),)
+    lr = {"kwargs": {"method": "lr"}, "wald": False, "slow": True}
+    return tuple(
+        Bound(
+            method,
+            query=query,
+            label=f"{method}[lr]" if how else method,
+            # (minutes, for a regression's: the model without covariates
+            # sweeps the same search in every run)
+            nightly=bool(how) and Z is not None and method == "quantile_cb",
+            **options,
+            **how,
+        )
+        for how in ({}, lr)
+        for method, query, options in (
+            ("quantile_cb", (0.1,) if how else (), {"point": "qf"}),
+            ("mean_cb", mean, {"kind": "summary", "rtol": 1e-3}),
+            (
+                "iif_cb",
+                (5.0, 10.0) if how else (),
+                {"point": "iif", "per_cause": True},
+            ),
+        )
+    )
+
+
 def _frailty_curve_bounds(case):
     """A shared-frailty model's bounds on its curves, quantiles and
     within-group dependence: the Wald ones, and the likelihood ratio at
@@ -7243,6 +7274,9 @@ def _bounds(case):
         # (#1633); BCa is declared in registry_bound_methods.
         lr = dict(kwargs={"method": "lr"}, wald=False, rtol=1e-3, slow=True)
         boot = dict(
+            *_first_failure_bounds(
+                case.Z if cls == "ParametricCompetingRisksRegression" else None
+            ),
             kwargs={"method": "bootstrap", **_BOOT}, wald=False, slow=True
         )
         return (

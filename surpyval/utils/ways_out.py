@@ -369,26 +369,14 @@ MISSING: dict[str, dict[str, Entry]] = {
             "its parameters are those of each cause's distribution",
             f"{_BY_CAUSE}.param_cb(name)",
         ),
-        "quantile_cb": _quantile("x"),
-        "mean_cb": (_PATH, "cb(x, on='sf') for the survival function"),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, event)"),
-        "iif_cb": (
-            _not_built("the rate of an incidence"),
-            "cb(x, event) for the incidence itself",
-        ),
     },
     "ParametricCompetingRisksRegression": {
         "param_cb": (
             "its parameters are those of each cause's regression",
             f"{_BY_CAUSE}.param_cb(name)",
         ),
-        "quantile_cb": _quantile("x, Z"),
-        "mean_cb": (_PATH, "cb(x, Z, on='sf') for the survival function"),
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
-        "iif_cb": (
-            _not_built("the rate of an incidence"),
-            "cb(x, Z, event) for the incidence itself",
-        ),
     },
     "CompetingRisksProportionalHazards": {
         "param_cb": _COEFFICIENTS,

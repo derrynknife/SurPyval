@@ -504,6 +504,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_size_distributional_diagnostics.py"),
             _c("test_size_bayes_diagnostics.py"),
             _c("test_diagnose_aalen.py"),
+            _c("test_coverage_first_failure.py"),
             _c("test_coverage_competing_risks_interval.py"),
         ),
         job_timeout=50,

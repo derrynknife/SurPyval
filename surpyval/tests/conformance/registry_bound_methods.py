@@ -140,11 +140,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "sojourn_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricCompetingRisks": {
-        "cb": ("lr", "bootstrap", "bca"),
-        "rmtl": ("lr", "bootstrap", "bca"),
+        method: ("lr", "bootstrap", "bca")
+        for method in ("cb", "rmtl", "quantile_cb", "mean_cb", "iif_cb")
     },
     "ParametricCompetingRisksRegression": {
-        "cb": ("lr", "bootstrap", "bca"),
+        method: ("lr", "bootstrap", "bca")
+        for method in ("cb", "quantile_cb", "mean_cb", "iif_cb")
     },
     "ParametricMultiState": {
         "cb": ("lr", "bootstrap", "bca"),
