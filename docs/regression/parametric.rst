@@ -186,19 +186,22 @@ Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
 Gompertz, ``{'beta': value}`` on a LogLogistic), or fit a proportional hazards model, whose covariates cannot
 account for a failure where the baseline's hazard is 0.
 
-Likelihood-ratio bounds are offered on an Exponential baseline alone
-(``ExponentialAH``), where they were checked against an independent search
-of the likelihood-ratio region. There the hazard is linear in the parameters,
+Likelihood-ratio bounds are offered on an Exponential baseline
+(``ExponentialAH``) and on a Rayleigh (``AH(Rayleigh)``), where they were
+checked against an independent search of the likelihood-ratio region. There the
+hazard is linear in the coefficients and the rate, or :math:`1 / \sigma^2`,
 so the region has no second piece and each of its extremes can be found
-exactly, on a fit at the edge of its support too (unless a unit could only be
-seen if it failed before some time, ``tr``). On every other baseline, one of your own
-included, they are a known gap: the search can stop short of the region's
-extreme with no warning. A 95% bound was found 7.8% short on
+exactly, on a fit at the edge of its support too. That needs every unit to be
+one that could have been seen however late it failed: where some could only be
+seen if they failed before some time (``tr``), the Exponential's bounds are
+searched for from the estimate, and a Rayleigh's are refused. So are those of
+a competing-risks or multi-state model with a Rayleigh cause or transition. On
+every other baseline, one of your own included, they are a known gap: the
+search can stop short of the region's extreme with no warning. A 95% bound was found 7.8% short on
 ``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
 ``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
-BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 53% on
-``AH(Rayleigh)`` fitted with ``center=True``; a 99% bound 11 to 19% short
-on ``GammaAH`` and 4.5% on ``GumbelAH``. So
+BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic; a 99% bound 11
+to 19% short on ``GammaAH`` and 4.5% on ``GumbelAH``. So
 ``method='lr'`` on any of their bounds raises a ``ValueError`` (and on a
 competing-risks or multi-state model with such a cause or transition). Use
 ``method='bootstrap'`` or ``method='bca'``.

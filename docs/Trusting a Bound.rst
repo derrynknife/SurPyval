@@ -520,7 +520,7 @@ it can matter, unless its entry says otherwise:
 **Refused,** because the bound was found wrong, or could not be checked against
 an independent answer: see the entries marked refused in :doc:`Bounds Matrix`.
 The widest case is the likelihood-ratio bounds of additive hazards regressions,
-which are offered on the ``Exponential`` baseline only.
+which are offered on the ``Exponential`` and ``Rayleigh`` baselines only.
 
 If you meet a bound that looks wrong and is not on this list, please
 `report it <https://github.com/derrynknife/SurPyval/issues>`_ with the data and
