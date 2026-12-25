@@ -546,7 +546,11 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
         result = minimize(
             value_and_grad(objective), v0, jac=True, method="BFGS"
         )
-    finite = bool(np.all(np.isfinite(result.x)))
+        # (a scale or shape past the largest float is no start either)
+        finite = bool(
+            np.all(np.isfinite(result.x))
+            and np.all(np.isfinite(np.exp(result.x[:2])))
+        )
     v = result.x if finite else v0
     out = dict(trial)
     out["alpha"], out["beta"] = float(np.exp(v[0])), float(np.exp(v[1]))
