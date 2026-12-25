@@ -863,6 +863,9 @@ v0.36 (unreleased)
   still be alive at a censored time**: the likelihood kept 1 to 3 digits there and was up
   to 0.1 too high, so a worse point could be taken for the fit, and likelihood-ratio bounds
   were off by up to 0.2 in deviance. It now keeps its digits. Other fits do not change.
+- **Joint models with failure modes:** the chance of failing by each mode was wrong where a
+  mode's shape is large. With shapes of 50 and 1.5 a mode was given 0.14 for 0.33. The
+  chance of failing at all was right.
 
 v0.35 (24 December 2026)
 ------------------------
