@@ -230,7 +230,8 @@ def test_a_scaled_age_out_of_a_doubles_range(name, given, log_phis):
     fitter = sp.AFT(getattr(sp, name))
     low, high = np.array([10.0]), np.array([12.0])
     Z = np.array([[1.0]])
-    by_logs = name not in ("Gamma", "ExpoWeibull")
+    # (past 1e300 a scale is as good as past the largest double)
+    by_logs = name not in ("Gamma", "ExpoWeibull") and given[0] < 1e300
     for log_phi in log_phis:
         args = (low, high, Z, *given, log_phi)
         got = model_log_window(fitter, *args)[0]
