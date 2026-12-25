@@ -20,6 +20,7 @@ from surpyval.univariate.regression.proportional_hazards.cox_firth import (
 from surpyval.univariate.regression.semi_parametric_regression_model import (
     SemiParametricRegressionModel,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 from ...reference._data import fixture
 
@@ -36,14 +37,9 @@ def _lung():
 
 def test_ordinary_fit_names_fit_firth_on_separation():
     x, Z, c = _separation()
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
+    message = r"^No finite maximum.*CoxPH.fit\(..., firth=True\)"
+    with pytest.raises(NoFiniteMaximumError, match=message):
         sp.CoxPH.fit(x, Z, c=c, tie_method="breslow")
-    messages = [str(w.message) for w in caught]
-    assert any(
-        m.startswith("No finite maximum") and "CoxPH.fit(..., firth=True)" in m
-        for m in messages
-    ), messages
 
 
 def test_firth_is_finite_under_separation_without_warning():

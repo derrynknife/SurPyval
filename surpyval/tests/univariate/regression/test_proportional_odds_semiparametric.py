@@ -23,6 +23,7 @@ from surpyval.univariate.regression.proportional_odds.proportional_odds import (
     _POLikelihood,
     _profile_fit,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _po_data(n=120, seed=1, beta=(1.0, -0.5), truncate=False):
@@ -286,11 +287,14 @@ def test_no_events_is_refused():
         sp.ProportionalOdds.fit([1.0, 2.0, 3.0], [0.0, 1.0, 0.0], c=[1, 1, 1])
 
 
-def test_no_finite_maximum_warns_once_at_the_caller():
+def test_no_finite_maximum_is_refused_and_warns_once_if_fitted():
     # A level with no events: its survival odds run off to infinity.
     x, c, _, _, Z = _po_data(n=60, seed=8)
     Z[:, 0] = c
-    with warnings.catch_warnings(record=True) as caught:
+    message = r"coefficient of column 0 of Z runs off to \+infinity"
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        sp.ProportionalOdds.fit(x, Z, c=c)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         model = sp.ProportionalOdds.fit(x, Z, c=c)
     messages = [str(w.message) for w in caught]

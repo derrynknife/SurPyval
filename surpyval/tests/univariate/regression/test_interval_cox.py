@@ -13,6 +13,7 @@ from numpy.testing import assert_allclose
 import surpyval as sp
 from surpyval import IntervalCoxPH
 from surpyval.univariate.regression import IntervalCoxPHModel
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _simulated(seed=1, N=120, exact_share=0.2, tl=False):
@@ -219,7 +220,9 @@ def test_a_separating_covariate_has_no_finite_maximum():
     x, c, Z = _simulated(12, N=60)
     late = Z[:, 0] == 1.0
     x = np.where(late[:, None], x + 100.0, x)
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="column 0 of Z runs off"):
+        IntervalCoxPH.fit(x, Z, c=c)
+    with pytest.warns(UserWarning, match="No finite maximum"), fit_anyway():
         model = IntervalCoxPH.fit(x, Z, c=c)
     assert model.maximum == "no finite maximum"
 
@@ -394,7 +397,9 @@ def test_1825_cb_refusals():
     # at, one inspection): the limit is only conjectured (Banerjee 2007,
     # section 4)
     alive = c == 1
-    with warnings.catch_warnings():
+    # (one unit alone was seen alive, with the lowest first covariate of
+    # those that had failed by then: a coefficient runs off)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         current = IntervalCoxPH.fit(
             np.where(alive, x[:, 0], x[:, 1]), Z, c=np.where(alive, 1, -1)
