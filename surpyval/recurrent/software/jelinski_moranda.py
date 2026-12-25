@@ -913,6 +913,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> model.next_failure_mean_cb(bound="lower").round(2)
         np.float64(6.78)
         """
+        check_alpha_ci(alpha_ci)
         # (mtbf_cb, called from here, leaves the warning to its caller,
         # which refuses a wrong method or side first)
         self._check_method(method, "next_failure_mean_cb")
@@ -961,6 +962,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         >>> round(answer["mean"], 2), round(answer["mean_bound"], 2)
         (22.06, 8.29)
         """
+        check_alpha_ci(alpha_ci)
         self._check_method(method, "next_failure")
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)

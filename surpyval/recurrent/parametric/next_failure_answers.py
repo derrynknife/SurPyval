@@ -953,6 +953,7 @@ class NextFailureAnswersMixin:
         ...     unit["quantile_bounds"][0.5], 3)
         (0.517, 0.286)
         """
+        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         # (the bounds, called from here, leave the warning to their caller)
         warn_past_tested(alpha_ci, method)
