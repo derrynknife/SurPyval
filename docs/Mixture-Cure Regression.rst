@@ -556,6 +556,9 @@ Known limits
 - Next to the edge of the rule above, within rounding, whether there is a best
   fit cannot be told: the fit goes through, with a cured share near 0, and
   ``model.maximum`` is ``"not proven"``.
+- A promotion-time cure with a LogNormal latency just past that edge has its
+  best fit at a ``theta`` too large for the computer to hold. The fit then
+  warns "No finite maximum", as if there were none.
 
 What is not built
 -----------------
