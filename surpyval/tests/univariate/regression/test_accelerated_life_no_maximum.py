@@ -301,6 +301,25 @@ def test_one_age_at_every_stress():
     _verified(fitter, [5, 5, 5, 5], Z=stress)
 
 
+def test_a_normal_law_around_a_power_of_the_stress():
+    # Its life is above 0, and the law tightens where it is every unit's own
+    # age: 8, 4 and 2 at stresses of 1, 2 and 4
+    fitter = AcceleratedLife(sp.Normal, life_models.Power)
+    stress = np.array([[1.0], [2.0], [4.0], [4.0]])
+
+    def answer(x, c):
+        data = SurpyvalData(np.array(x), np.array(c), group_and_sort=False)
+        data.add_covariates(stress)
+        return refuse_no_maximum_life(fitter, data, dict(fitter.fixed))
+
+    exact = [[8.0, 8.0], [4.0, 4.0], [2.0, 2.0]]
+    with pytest.raises(NoFiniteMaximumError, match="one law reproduce"):
+        answer([*exact, [1.0, 1.0]], [0, 0, 0, 1])
+    # not known to have been running at an age above 0: the logs say
+    # nothing of it, and the fit decides
+    assert answer([*exact, [-1.0, 3.0]], [0, 0, 0, 2]) == Answer()
+
+
 def test_a_life_model_of_ones_own_is_left_to_the_fit():
     class Mine(type(life_models.Power)):
         """A power law with a floor: no sum of terms."""

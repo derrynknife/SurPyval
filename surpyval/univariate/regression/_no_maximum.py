@@ -324,7 +324,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
     spread = searched and link is not None
     if searched and link is None and name in _GATHER:
         # The law gathers where the life model takes every unit's own age
-        ages = np.where(rows.has_high, rows.high, rows.low)
+        ages = np.where(rows.has_low, rows.low, rows.high)
         spread = bool(rows.exact.any() and np.all(ages > 0))
     model = Model(
         constant,
