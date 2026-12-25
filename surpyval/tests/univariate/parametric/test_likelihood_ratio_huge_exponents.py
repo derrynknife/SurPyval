@@ -173,3 +173,34 @@ def test_the_likelihood_of_every_kind_of_row_returns(mp, name, params):
     )
     neg_ll = precision.parametric_neg_ll(getattr(sp, name), data)
     assert neg_ll([mp.mpf(v) for v in params]) > mp.mpf(10) ** 6
+
+
+@pytest.mark.parametrize("v", [2000, 10**6, 10**13, -2000, -(10**13)])
+def test_the_generalized_f_density_below_the_limit_is_the_formula(v):
+    """``exp(v)`` is past ``2 ** MP_MOST_BITS`` here and ``v`` is not: it
+    is inside ``log1p``, where the density is of an ordinary size and must
+    not be taken as 0."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    mu, sigma, Q, P = 0.0, 1.0, 0.0, 2.0
+    with mpmath.workdps(50):
+        delta, s1, s2, z = sp.GeneralizedF._mp_parts(
+            mpmath.mpf(1), mu, sigma, Q, P
+        )
+        x = mpmath.exp((v - mpmath.log(s1) + mpmath.log(s2)) / delta)
+        # the reference in more digits: its large terms cancel
+        with mpmath.extradps(60):
+            _, _, _, z = sp.GeneralizedF._mp_parts(x, mu, sigma, Q, P)
+            u = z + mpmath.log(s1) - mpmath.log(s2)
+            want = (
+                mpmath.log(delta)
+                - mpmath.log(x)
+                + s1 * u
+                - (s1 + s2) * mpmath.log1p(mpmath.exp(u))
+                - mpmath.loggamma(s1)
+                - mpmath.loggamma(s2)
+                + mpmath.loggamma(s1 + s2)
+            )
+        got = sp.GeneralizedF._mp_log_df(x, mu, sigma, Q, P)
+        assert mpmath.isfinite(got)
+        assert abs(got - want) <= abs(want) * mpmath.mpf(10) ** -40
