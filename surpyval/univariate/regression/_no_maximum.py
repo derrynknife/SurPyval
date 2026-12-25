@@ -37,6 +37,7 @@ from surpyval.utils.no_maximum_proof import (
     prove,
     rows_of,
 )
+from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -57,7 +58,7 @@ _LINEAR = {
     (PROPORTIONAL_ODDS, "Logistic"): "logit",
     (PROPORTIONAL_ODDS, "LogLogistic"): "logit",
 }
-_ON_THE_AGE = ("Gumbel", "Logistic")
+_ON_THE_AGE = ("Gumbel", "Logistic", "Normal")
 
 #: The baselines that can gather around any one age, with a share of the
 #: units on each side of it that does not go to 0 as they do: the parameter
@@ -116,8 +117,8 @@ class Answer(NamedTuple):
     #: (``one_look_start``).
     looked_at_once: bool = False
     #: A negative log-likelihood that the fit has to be below: that of a law
-    #: spread out for ever, where the likelihood neither rises nor falls
-    #: from it to the digits there are.
+    #: that none of the family is, where the data do not settle whether one
+    #: of the family is better.
     to_beat: float | None = None
 
 
@@ -148,13 +149,12 @@ def read_rows(data: Any, Z: npt.NDArray, support: Any, **exact: Any) -> Rows:
     )
 
 
-def truncated_answer(
-    rows: Rows, model: Model, family: tuple[str, str]
-) -> bool | None:
-    """What a test made for units seen through windows says of the data:
-    ``True``, there is a maximum (nothing is then refused), ``False``,
-    there is none, or ``None``, it does not tell. There is none yet."""
-    return None
+def truncated_answer(rows: Rows, model: Model) -> Proof | None:
+    """What the tests made for units seen through windows prove of the data
+    (:func:`~surpyval.utils.windowed_maximum_proof.windowed_proof`), or
+    ``None`` where they say no more than
+    :func:`~surpyval.utils.no_maximum_proof.prove`."""
+    return windowed_proof(model, rows) if rows.windows else None
 
 
 def _model_of(
@@ -256,12 +256,6 @@ def refuse_no_maximum(
     if not rows.exact.size:
         return Answer()
     model = _model_of(kind, name, fitter, fixed, rows)
-    if rows.windows:
-        answer = truncated_answer(rows, model, (kind, name))
-        if answer is not None:
-            if not answer:
-                raise NoFiniteMaximumError(_message([], name, rows, "law"))
-            return Answer()
     if (
         name in _GATHER
         and not any(key in fixed for key in fitter.param_map)
@@ -276,7 +270,7 @@ def refuse_no_maximum(
         # A longer life takes an age below 0 further down: no one direction
         # of ``z`` is right for every unit
         return Answer()
-    proof = prove(rows, model)
+    proof = truncated_answer(rows, model) or prove(rows, model)
     _refuse(proof, [names[j] for j in free], name, rows)
     once = not (rows.windows or np.any(rows.has_low & rows.has_high))
     return Answer(
@@ -357,7 +351,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
         concave=searched and (link is not None or name == "Exponential"),
         link=link,
     )
-    proof = prove(rows, model)
+    proof = truncated_answer(rows, model) or prove(rows, model)
     _refuse(proof, [form.terms[j][0] for j in free], name, rows, LIFE)
     return Answer(proof.exists, to_beat=proof.to_beat)
 
@@ -559,13 +553,62 @@ def _message(
             "without end. Give units watched from the start, or fix the "
             "law's shape or scale (fixed={...})."
         )
-    if why == "level":
+    if why == "entered":
         return (
-            f"{start}the age and {words.them} cannot be told apart (as "
-            "where the units of each group were all looked at at one age), "
-            f"so {name} laws of any spread have the same likelihood. Look at "
-            f"some units of a group at another age, {words.fewer}or fix the "
-            "law's shape or scale (fixed={...})."
+            f"{start}every unit found failed was watched from the start and "
+            "every unit still running entered late, so nothing tells how "
+            f"many last, and the likelihood keeps increasing as the {name} "
+            "law spreads out and most units fail before any entered. Give "
+            "units watched from the start that were still running at some "
+            "age (c=1), or failures among those that entered late, or fix "
+            "the law's shape or scale (fixed={...})."
+        )
+    if why == "window":
+        law = "an exponential of the age"
+        if name not in _ON_THE_AGE:
+            law = "a power of the age"
+        return (
+            f"{start}inside the windows that the units were seen through (tl "
+            f"and tr) the failures are spread at least as widely as under "
+            f"{law}, once {words.them} are allowed for, so the "
+            f"likelihood keeps increasing as the {name} law spreads out and "
+            "moves away without end. Give units seen through wider windows, "
+            "or fix the law's shape or scale (fixed={...})."
+        )
+    if why == "end":
+        return (
+            f"{start}the failures lie where their windows (tl and tr) come "
+            f"nearest to one age, once {words.them} are allowed for, some at "
+            "the very end of a window, so the likelihood keeps increasing as "
+            f"the {name} law moves past them. Give failures inside their "
+            "windows, or fix the law's shape or scale (fixed={...})."
+        )
+    if why == "touch":
+        return (
+            f"{start}the ranges in which the units failed only touch at one "
+            f"age, so the likelihood keeps increasing as the {name} law "
+            "tightens about it without end. Give failures known more closely, "
+            "at different ages, or fix the law's shape or scale "
+            "(fixed={...})."
+        )
+    if why == "level":
+        # there is a highest likelihood, and laws of every spread reach it
+        same = (
+            f"the age and {words.them} cannot be told apart (as where the "
+            "units of each group were all looked at at one age)"
+        )
+        fewer = words.fewer
+        if rows.windows:
+            same = (
+                "the units of each group were all watched over one and the "
+                "same stretch, and all that is known is which of them failed "
+                "in it"
+            )
+            fewer = ""
+        return (
+            f"No single best fit: {same}, so {name} laws of any spread fit "
+            "equally well. Look at units of a group at more than one age, "
+            f"{fewer}or fix the law's shape or scale (fixed={{...}})."
         )
     if np.any(rows.exact):
         what = f"{words.them} and one law reproduce every failure age exactly"
