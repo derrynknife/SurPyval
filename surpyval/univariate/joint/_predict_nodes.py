@@ -48,7 +48,7 @@ more than :data:`SPLIT_FROM` the interval is split, as it is split at a lag
 (``PathFunction.cuts``): evenly where it rises, into pieces of at most
 :data:`RISE`, and by halves towards the first age where it falls. For a
 large shape, whose hazard is all at the end of an item's life, it is split
-towards both ends (:data:`SHAPES`).
+towards both ends (:data:`~._likelihood.SHAPES`).
 
 The ages of one call share these decisions (the pieces of the age integral
 are those of the steepest of them, and the lines' points those that the
@@ -96,6 +96,7 @@ from ._likelihood import (
     modes,
     numeric_theta,
     predictor,
+    split_for,
 )
 
 #: The slope from which the steep rule is used, by the number of varying
@@ -161,10 +162,6 @@ SPLIT_FROM = 12.0
 RISE = 8.0
 #: The most pieces.
 PIECES = 32
-#: The shape of a Weibull hazard up to which 15 points are within 1e-7, and
-#: how finely the integral is split up to each larger one
-#: (``PathFunction.finer``), within as much.
-SHAPES = ((12.0, 0), (34.0, 1), (200.0, 2), (2000.0, 3), (np.inf, 4))
 #: The cumulative hazard up to which the chance of failing by a mode is
 #: integrated over age by one rule of 15 points (within 5e-6), and the most
 #: times an interval is halved for it.
@@ -222,8 +219,7 @@ def placed(
     theta = numeric_theta(theta)
     later = t if steep_at is None else steep_at
     if model.layout.survival == "PH":
-        shape = float(np.max(theta["beta"]))
-        model = model.split(next(k for most, k in SHAPES if shape <= most))
+        model = model.split(split_for(theta))
 
     mode, root = continued_modes(
         theta, model.layout, model.path, arrays, t, model.centre

@@ -356,6 +356,54 @@ def test_a_hazard_that_every_point_misses_is_not_agreed_on(shape):
     assert placed.error < (0.02 if shape > 50000 else 1e-7)
 
 
+@pytest.mark.parametrize(
+    "shape, effect", [(742.9, -8191.6), (300.0, -9000.0), (3000.0, -9000.0)]
+)
+def test_a_peak_that_every_point_misses_is_not_agreed_on(
+    shape, effect, monkeypatch
+):
+    # The hazard s^(shape - 1) exp(effect s) over (0, 1], a peak inside the
+    # life a hundredth of it wide, scaled to a cumulative hazard of 5. By 15
+    # and by 30 points it was nothing
+    data = few_items(0)
+    model = sp.WeibullJointPH.fit(**data)
+    lik, arrays, u = likelihood_parts(model, **data)
+    n = len(arrays.T)
+    arrays = replace(arrays, T=np.ones(n), d=np.zeros(n), U=np.full(n, np.inf))
+    # paths that are the age itself, or as good as
+    theta = dict(
+        lik.layout.unpack(u),
+        mu=np.array([0.0, 1.0]),
+        Delta=np.zeros((2, lik.layout.p)),
+        L=1e-12 * np.eye(2),
+        sigma=100.0,
+        beta=shape,
+        gamma=np.zeros(lik.layout.p),
+        zeta=np.array([effect]),
+    )
+    peak, width = -(shape - 1) / effect, np.sqrt(shape) / -effect
+    s = np.linspace(-12, 12, 4001) * width + peak
+    s = s[(s > 0) & (s <= 1)]
+    log_h = (shape - 1) * np.log(s) + effect * (s - lik.centre)
+    log_H = np.log(shape) + logsumexp(log_h) + np.log(s[1] - s[0])
+    theta["log_alpha"] = (log_H - np.log(5.0)) / shape
+
+    def seen():
+        at, _, placed = lk.settled_nodes(theta, lik, arrays, (None, None))
+        params = lk._path_params(theta, lik.layout, arrays.Z, placed[0][0])
+        H = lk.log_cumhaz(theta, at.path, params, arrays, arrays.T, lik.centre)
+        return np.exp(np.asarray(H)), placed
+
+    H, placed = seen()
+    np.testing.assert_allclose(H, 5.0, rtol=1e-5)
+    assert placed.error <= lk.AGE_TOL and not placed.lost
+    # with neither the hazards compared nor the split the shape needs
+    monkeypatch.setattr(lk, "_missed", lambda coarse, fine: False)
+    monkeypatch.setattr(lk, "split_for", lambda theta: 0)
+    H, placed = seen()
+    assert np.all(H < 1.0) and placed.error <= lk.AGE_TOL
+
+
 @pytest.mark.parametrize("k, was", [(0, 110.79), (3, 259.88)])
 def test_failures_close_to_one_law_end_at_a_likelihood_that_is_true(k, was):
     # Failures within a thousandth of one Weibull law: the fits ended at

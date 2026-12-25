@@ -17,7 +17,6 @@ import surpyval as sp
 from surpyval.degradation.path_models import SplinePath
 from surpyval.tests.univariate.joint._few_items import late_items
 from surpyval.univariate.joint import _likelihood as lk
-from surpyval.univariate.joint._predict_nodes import SHAPES
 from surpyval.univariate.joint.joint_ph import likelihood_parts
 from surpyval.utils.no_maximum import PASSED_CHECKS
 
@@ -32,7 +31,7 @@ KINDS = {
 def _table():
     """The splits that predictions take, with the shapes they are for."""
     least = 0.3
-    for most, finer in SHAPES:
+    for most, finer in lk.SHAPES:
         most = 20000.0 if np.isinf(most) else most
         yield (least, most), finer
         least = most

@@ -734,6 +734,19 @@ def _edges(finer: int) -> tuple:
     return tuple(sorted({*halves, *(1.0 - halves), *even, *before}))
 
 
+#: The shape of a Weibull hazard up to which 15 points are within 1e-7, and
+#: how finely the integral is split up to each larger one
+#: (``PathFunction.finer``), within as much.
+SHAPES = ((12.0, 0), (34.0, 1), (200.0, 2), (2000.0, 3), (np.inf, 4))
+
+
+def split_for(theta: dict) -> int:
+    """The split (:data:`SPLITS`) that the largest shape in ``theta`` takes
+    by itself, whatever the marker does."""
+    shape = float(np.max(np.asarray(theta["beta"], dtype=float)))
+    return next(finer for most, finer in SHAPES if not shape > most)
+
+
 def closer_splits(finer: int) -> range:
     """The splits that one as fine as ``finer`` is to agree with: the next;
     and for one that is split at all, which few likelihoods need, the one
@@ -3248,16 +3261,21 @@ def settled_nodes(
     a hazard is too high a likelihood, and a search was drawn there: fits
     ended at a log-likelihood of 5,000 and more where it is 20. The split is
     the least of :data:`SPLITS` whose log-likelihood the next one's
-    (:func:`closer_splits`) agrees with to :data:`AGE_TOL`. It is looked for
-    from the coarsest at every ``theta``, so that the likelihood is a
-    function of ``theta`` alone. Where splitting gains little it stops
-    (:data:`SLOW`), at an error that :class:`Placed` gives. A negative
-    log-likelihood above ``beyond`` by one split and the next is as good as
-    any other: it is split no more."""
+    (:func:`closer_splits`) agrees with to :data:`AGE_TOL`, by the
+    log-likelihood and by the hazards in it (:func:`_missed`). It is looked
+    for from the coarsest that the shape allows (:data:`SHAPES`) at every
+    ``theta``, so that the likelihood is a function of ``theta`` alone. Where
+    splitting gains little it stops (:data:`SLOW`), at an error that
+    :class:`Placed` gives. A negative log-likelihood above ``beyond`` by one
+    split and the next is as good as any other: it is split no more."""
     before = unsettled_searches()
     errors: list[float] = []
-    # (nodes for a steep hazard are many: they start from the last placement's)
-    for finer in FINER[model.path.finer if model.steep else 0 :]:
+    # (no hazard of a shape this large is seen by a coarser split. Nodes for a
+    # steep hazard are many: they start from the last placement's)
+    coarsest = split_for(theta) if model.layout.survival == "PH" else 0
+    if model.steep:
+        coarsest = max(coarsest, model.path.finer)
+    for finer in FINER[coarsest:]:
         at = model.split(finer)
         # (it is the last split's modes that count)
         _UNSETTLED.count = before
