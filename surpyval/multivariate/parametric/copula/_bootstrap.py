@@ -35,7 +35,6 @@ import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
 from surpyval.utils.no_maximum import (
-    estimates_only,
     fit_anyway,
     warn_bootstrap_refits,
 )
@@ -160,8 +159,8 @@ def resampling(model: Any) -> Resampling:
             xr=data.xr[keep],
         )
         # A resample whose likelihood runs off is counted from the refit's
-        # ``maximum`` (``refits``), and no proof is wanted of the others
-        with fit_anyway(), estimates_only():
+        # ``maximum`` (``refits``)
+        with fit_anyway():
             fit = model.copula.fit(
                 sample, margins=specs, how=model.method, init=init
             )

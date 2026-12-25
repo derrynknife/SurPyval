@@ -52,7 +52,6 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     combined_gap,
     combined_maximum,
-    estimates_only_active,
     fitted_anyway,
     no_maximum_refusal,
     reached,
@@ -1053,9 +1052,8 @@ class Copula:
         if how == "IFM":
             self._refuse_if_it_runs_off(margin_models, data)
             theta, verified = self._search_theta(margin_models, data, init)
-            if not estimates_only_active():
-                theta, gap = self._proven(margin_models, data, theta)
-                verified = verified or gap is not None
+            theta, gap = self._proven(margin_models, data, theta)
+            verified = verified or gap is not None
             # A margin passed already fitted is used as it is, so only the
             # margins fitted here count as estimated parameters.
             # A non-parametric margin has no parameter vector: the

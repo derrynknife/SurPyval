@@ -1,0 +1,256 @@
+"""A copula fit's ``maximum == "verified"``: the copula's parameter is
+proven to be the likeliest for the margins held, and data proven to have no
+such maximum are refused (``copula._proof``, ``copula._curvature``)."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as surv
+from surpyval.multivariate import (
+    AMH,
+    Clayton,
+    Frank,
+    Gaussian,
+    Gumbel,
+    Independence,
+    Joe,
+    StudentT,
+    Vine,
+)
+from surpyval.multivariate.parametric.copula import _proof
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+
+W = surv.Weibull
+MARGINS = [W.from_params([10 * (d + 1), 2]) for d in range(3)]
+FAMILIES = [
+    (Clayton, 2.0, 0),
+    (Clayton, 1.0, 90),
+    (Gumbel, 1.8, 0),
+    (Gumbel, 1.8, 270),
+    (Joe, 1.8, 180),
+    (Frank, 4.0, 0),
+    (Frank, -4.0, 0),
+    (AMH, 0.6, 0),
+    (Gaussian, 0.5, 0),
+]
+IDS = [f"{f.name}{r}{'-' * (p < 0)}" for f, p, r in FAMILIES]
+
+
+class Uniform:
+    """A margin that leaves the values as they are."""
+
+    def ff(self, x):
+        return np.asarray(x, dtype=float)
+
+    def df(self, x):
+        return np.ones_like(np.asarray(x, dtype=float))
+
+
+def dims_of(model):
+    return model.copula._prepared(model.margins, model.data)
+
+
+def sample(family, theta, rotation, rows, censored):
+    x = np.asarray(
+        family.from_params([theta], MARGINS[:2], rotation=rotation).random(
+            rows, random_state=3
+        )
+    )
+    if not censored:
+        return x, None
+    stop = np.random.default_rng(4).uniform(4, 35, x.shape)
+    return np.minimum(x, stop), (x > stop).astype(int)
+
+
+@pytest.mark.parametrize("censored", [False, True])
+@pytest.mark.parametrize("family, theta, rotation", FAMILIES, ids=IDS)
+def test_an_ordinary_fit_is_proven(family, theta, rotation, censored):
+    x, c = sample(family, theta, rotation, 80, censored)
+    model = family.fit(x, c=c, margins=[W, W], rotation=rotation)
+    assert model.maximum == "verified"
+    assert 0 <= model.maximum_gap < 3 * PROVEN_WITHIN
+    # No other parameter is likelier, on a grid of its own
+    dims = dims_of(model)
+    best = -model.copula.neg_ll(model.params, dims, model.data.n)
+    low, high = model.copula.bounds[0]
+    if high is not None:
+        grid = np.tanh(np.linspace(-5, 5, 201))
+    else:
+        grid = np.geomspace(1e-4, 60, 200)
+        grid = np.r_[-grid, grid] if low is None else low + grid
+    with np.errstate(all="ignore"):
+        others = [-model.copula.neg_ll([t], dims, model.data.n) for t in grid]
+    assert np.nanmax(others) <= best + PROVEN_WITHIN
+    # ... and the label is kept by a saved model
+    again = type(model).from_dict(model.to_dict())
+    assert (again.maximum, again.maximum_gap) == (
+        "verified",
+        model.maximum_gap,
+    )
+
+
+def test_many_rows_are_put_in_boxes():
+    x, c = sample(Gumbel, 1.8, 0, 1500, True)
+    model = Gumbel.fit(x, c=c, margins=[W, W])
+    assert _proof.Problem(Gumbel, dims_of(model), model.data.n).boxed
+    assert model.maximum == "verified"
+
+
+def test_the_higher_of_two_peaks_is_found():
+    """One pair against the dependence of five: peaks at theta = 1 and at
+    1.47, 0.029 higher."""
+    u = np.array([[0.912, 0.11]] + [[0.64, 0.728]])
+    margins = [Uniform(), Uniform()]
+    for init in (1.0001, 3.0):
+        model = Gumbel.fit(u, n=[1, 5], margins=margins, init=[init])
+        assert model.maximum == "verified"
+        assert model.params[0] == pytest.approx(1.466, abs=0.02)
+        assert -model.neg_ll() == pytest.approx(0.0293, abs=1e-4)
+
+
+@pytest.mark.parametrize("family", [Clayton, Gumbel, Joe])
+def test_a_best_fit_at_independence_is_proven(family):
+    x, _ = sample(Frank, -6.0, 0, 60, False)
+    with pytest.warns(UserWarning, match="independence copula"):
+        model = family.fit(x, margins=[W, W])
+    assert model.maximum == "verified"
+    assert model.params[0] == pytest.approx(
+        float(family is not Clayton), abs=1e-6
+    )
+
+
+def test_an_edge_of_the_amh_is_proven():
+    x, _ = sample(Clayton, 6.0, 0, 60, False)
+    model = AMH.fit(x, margins=[W, W])
+    assert model.params[0] == 1.0 and model.maximum == "verified"
+
+
+UP = [Clayton, Gumbel, Joe, Frank, Gaussian, StudentT]
+
+
+@pytest.mark.parametrize("family", UP)
+def test_one_probability_for_both_series_is_refused(family):
+    x = np.array([[1, 10], [2, 30], [3, 31], [5, 70.0]])
+    km = [surv.KaplanMeier, surv.KaplanMeier]
+    with pytest.raises(NoFiniteMaximumError, match="grows without bound"):
+        family.fit(x, margins=km)
+    # The other way round, for a family that reaches it
+    u = np.array([0.25, 0.5, 0.625])  # (1 - u is exact)
+    pairs = np.column_stack([u, 1 - u])
+    if -1 in family.dependence_limits:
+        with pytest.raises(NoFiniteMaximumError, match="add up to 1"):
+            family.fit(pairs, margins=[Uniform(), Uniform()])
+
+
+@pytest.mark.parametrize("family", UP)
+def test_rows_censored_in_both_series_alone_are_refused(family):
+    x = np.array([[5, 12], [9, 4], [3, 6.0]])
+    c = np.ones((3, 2))
+    with pytest.raises(NoFiniteMaximumError, match="same order"):
+        family.fit(x, c=c, margins=MARGINS[:2])
+    # (a caller that makes many fits still gets one)
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert np.isfinite(family.fit(x, c=c, margins=MARGINS[:2]).params[0])
+
+
+def test_a_rotation_is_refused_on_its_own_side():
+    u = np.array([0.25, 0.5, 0.625])
+    pairs = np.column_stack([u, 1 - u])
+    dims = [
+        Clayton._prepare_dim(
+            Uniform(),
+            pairs[:, d],
+            np.zeros(3),
+            u,
+            u,
+            0 * u - np.inf,
+            u + np.inf,
+        )
+        for d in (0, 1)
+    ]
+    n = np.ones(3)
+    assert _proof.runs_off(Clayton, dims, n) is None
+    assert _proof.runs_off(Clayton.rotated(180), dims, n) is None
+    assert _proof.runs_off(Clayton.rotated(270), dims, n) == "unbounded-"
+
+
+def test_one_pair_apart_is_not_refused():
+    u = np.array([[0.2, 0.2], [0.5, 0.5], [0.7, 0.7000001]])
+    margins = [Uniform(), Uniform()]
+    dims = [
+        Clayton._prepare_dim(
+            margins[d],
+            u[:, d],
+            np.zeros(3),
+            u[:, d],
+            u[:, d],
+            np.full(3, -np.inf),
+            np.full(3, np.inf),
+        )
+        for d in (0, 1)
+    ]
+    assert _proof.runs_off(Clayton, dims, np.ones(3)) is None
+
+
+def test_the_independence_copula_has_no_stage_of_its_own():
+    x, _ = sample(Frank, 2.0, 0, 40, False)
+    fitted = Independence.fit(x, margins=[W, W])
+    assert fitted.maximum == "verified"
+    known = Independence.fit(x, margins=MARGINS[:2])
+    assert known.maximum == "not applicable" and known.maximum_gap is None
+
+
+def test_an_unproven_margin_leaves_the_fit_unproven():
+    x, _ = sample(Clayton, 2.0, 0, 40, False)
+    given = W.fit(x[:, 1])
+    assert Clayton.fit(x, margins=[W, given]).maximum == "verified"
+    joint = Clayton.fit(x, margins=[W, W], how="MLE")
+    assert joint.maximum == "not proven" and joint.maximum_gap is None
+
+
+@pytest.mark.parametrize("structure", ["unstructured", "exchangeable"])
+def test_a_gaussian_of_three_series_is_proven(structure):
+    truth = Gaussian.from_params([0.5, 0.2, 0.4], MARGINS)
+    x = np.asarray(truth.random(150, random_state=0))
+    model = Gaussian.fit(x, margins=[W] * 3, structure=structure)
+    assert model.maximum == "verified" and model.maximum_gap < 1e-6
+
+
+def test_a_correlation_far_from_the_scores_is_not_proven():
+    """Scores spread far less than a normal's: the likelihood has several
+    peaks, and the test on the fit says that it cannot tell."""
+    z = 0.3 * np.random.default_rng(0).normal(size=(50, 3))
+    R, short = _proof.prove_correlation(z, np.ones(50), np.eye(3), False)
+    assert short is None and np.array_equal(R, np.eye(3))
+
+
+def test_a_vine_is_proven_where_its_likelihood_is_a_sum():
+    truth = Gaussian.from_params([0.5, 0.2, 0.4], MARGINS)
+    x = np.asarray(truth.random(150, random_state=0))
+    fit = {"margins": [W] * 3, "order": [0, 1, 2]}
+    one = Vine.fit(x, families=[[Clayton, Gaussian], [Independence]], **fit)
+    assert one.maximum == "verified"
+    two = Vine.fit(x, families=[[Clayton, Gaussian], [Frank]], **fit)
+    assert two.maximum == "not proven" and two.maximum_gap is None
+
+
+def test_a_likelihood_at_its_floor_proves_nothing():
+    """Far out every row is at the package's floor (1e-300), where its
+    log-likelihood is flat and not the likelihood's: a search that stopped
+    there was called proven, 14,463 below the peak."""
+    u = np.array([[0.907, 0.774], [0.123, 0.139], [0.158, 0.507]])
+    family = Joe.rotated(180)
+    margins = [Uniform(), Uniform()]
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = family.fit(u, margins=margins)
+    dims = dims_of(model)
+    far = _proof.Problem(family, dims, model.data.n).value(9999.0)
+    assert far == (-np.inf, np.inf)
+    found = _proof.prove(family, dims, model.data.n, 9999.0)
+    assert found.theta == pytest.approx(2.63, abs=0.05)
+    assert found.short_by < PROVEN_WITHIN

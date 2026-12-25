@@ -41,6 +41,7 @@ from surpyval.multivariate.parametric.copula._curvature import (
     Cells,
     Points,
 )
+from surpyval.multivariate.parametric.copula.copula import _LOG_FLOOR
 from surpyval.utils import maximum_proof
 from surpyval.utils.intervals import widened
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -48,6 +49,10 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 #: How far a row's log-likelihood may be off by rounding, as a share of
 #: one more than its size.
 _ROUNDING = 1e-13
+
+#: A row's log-likelihood at or below this is the package's floor, not its
+#: value.
+_FLOOR = float(np.log(_LOG_FLOOR)) + 1.0
 
 #: Rows of a kind beyond this many are put in about this many boxes, or
 #: about a fifteenth of the rows if that is more.
@@ -281,6 +286,10 @@ class Problem:
         rounding can have changed it by."""
         self.calls += 1
         rows = self.family._rows_loglik([self.parameter(t)], self.dims)
+        if not (np.min(rows, initial=0.0) > _FLOOR):
+            # The package keeps a likelihood at ``_LOG_FLOOR`` or above: the
+            # value is no longer that of ``L``
+            return -np.inf, np.inf
         return (
             float(self.weights @ rows),
             _ROUNDING * float(self.weights @ (1.0 + np.abs(rows))),
@@ -635,6 +644,8 @@ def _climb(
             h = 0.02 * (new - last)
             (a, e0), (b, e1) = value(new - h), value(new)
             values += 2
+            if not np.isfinite(a + b):
+                raise _Stopped
             if b - e1 > level:
                 raise _Higher(new)
             highest = max(highest, level)
@@ -745,6 +756,19 @@ def prove(
         if base.name == "Frank"
         else None
     )
+    with np.errstate(all="ignore"):
+        if not np.isfinite(problem.value(t)[0]):
+            # The search stopped where every likelihood is at its floor
+            starts = np.minimum(np.geomspace(0.1, 50.0, 12), problem.high)
+            starts = (
+                np.tanh(np.linspace(-3.0, 3.0, 13)) * 3.0
+                if problem.gaussian
+                else problem.low + starts
+            )
+            t = float(max(starts, key=lambda s: problem.value(float(s))[0]))
+            if not np.isfinite(problem.value(t)[0]):
+                return Proof(theta, None, problem.calls)
+            t = _uphill(problem, t)
     for _ in range(4):
         try:
             with np.errstate(all="ignore"):
@@ -856,6 +880,8 @@ def _prove_at(
     if points[2] == high and t >= high - h:
         at = 2
     best, error = f[at]
+    if not np.isfinite(f[0][0] + f[1][0] + f[2][0]):
+        raise _Stopped
     level = best + 0.5 * within
     if not 4 * error < 0.1 * within:
         raise _Stopped
