@@ -52,6 +52,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -2251,6 +2252,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2424,6 +2426,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,
@@ -3386,6 +3389,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3505,6 +3509,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def length_of_stay_cb(
         self,
         x: npt.ArrayLike,

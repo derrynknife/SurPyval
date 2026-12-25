@@ -48,6 +48,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -879,6 +880,17 @@ class CopulaModel(
                 )
             )
 
+    def _wald_that_stays(self, name: str, given: dict) -> bool:
+        """Which Wald bounds of a fit with no finite maximum are right all
+        the same (``utils.wald_maximum``): those of a copula that ended at a
+        law of its own, the Gaussian copula (a t copula's ``nu`` run off) or
+        independence, whose covariance is taken with that parameter held and
+        which gives no bound of it, in its own words."""
+        apart = self.copula._at_independence(self.params)
+        gone = self.copula._run_off(self.params)
+        return bool(apart.all() or (gone.any() and not gone.all()))
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1044,6 +1056,7 @@ class CopulaModel(
         )
 
     @keeps_query_shape(point_ndim=1)
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -1219,8 +1232,7 @@ class CopulaModel(
                 "the dependence is negative, fit a copula that has it (Frank "
                 "or Gaussian).",
                 UserWarning,
-                # cb -> the query-shape wrapper -> the caller
-                stacklevel=3,
+                stacklevel=caller_stacklevel(),
             )
         entries = onp.flatnonzero(varies)
         var = onp.zeros(x.shape[0])
@@ -1334,6 +1346,7 @@ class CopulaModel(
             return value, s1 + s2 - survival
 
     # -- bounds on the dependence measures ---------------------------------
+    @wald_needs_a_maximum
     def kendall_tau_cb(
         self,
         alpha_ci: float = 0.05,
@@ -1401,6 +1414,7 @@ class CopulaModel(
             "kendall_tau", alpha_ci, bound, method, n_boot, random_state
         )
 
+    @wald_needs_a_maximum
     def spearman_rho_cb(
         self,
         alpha_ci: float = 0.05,

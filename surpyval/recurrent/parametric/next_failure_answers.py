@@ -35,6 +35,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 
 #: Below this the scaled upper incomplete gamma is worked out from
@@ -577,6 +578,7 @@ class NextFailureAnswersMixin:
             # (exp(-s / time) of 1 is a time of inf)
             return np.where(cb >= 1.0, np.inf, -s / np.log(cb))
 
+    @wald_needs_a_maximum
     def next_failure_qf_cb(
         self,
         p: ArrayLike,
@@ -698,6 +700,7 @@ class NextFailureAnswersMixin:
         out = out.reshape((now.size, flat.size) + width)
         return out[:, 0] if values.ndim == 0 else out
 
+    @wald_needs_a_maximum
     def next_failure_mean_cb(
         self,
         age: ArrayLike | None = None,

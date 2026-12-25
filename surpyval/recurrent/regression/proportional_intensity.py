@@ -55,6 +55,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
@@ -602,6 +603,7 @@ class ProportionalIntensityModel(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -675,6 +677,7 @@ class ProportionalIntensityModel(
         return self._delta_cb("cif", x, Z, alpha_ci, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -864,6 +867,12 @@ class ProportionalIntensityModel(
             method == "bca",
         )
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has the data for it."""
+        return "method='lr'" if hasattr(self, "_neg_ll") else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

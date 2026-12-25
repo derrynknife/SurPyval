@@ -42,6 +42,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -2632,6 +2633,12 @@ class RenewalModel(
             warn_no_covariance()
         return out
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has the data for it."""
+        return "method='lr'" if hasattr(self, "_neg_ll") else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

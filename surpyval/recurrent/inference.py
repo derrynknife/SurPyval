@@ -19,6 +19,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
 
@@ -321,6 +322,7 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
     ) -> np.ndarray:
         raise NotImplementedError  # (only where _param_cb_methods has it)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

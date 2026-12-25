@@ -13,6 +13,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 from .copula_model import _U_CLIP, CopulaModel
 
@@ -247,6 +248,7 @@ class MultivariateCopulaModel(CopulaModel):
         return X.reshape(shape + (self.n_axes,))
 
     # -- bounds -----------------------------------------------------------
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

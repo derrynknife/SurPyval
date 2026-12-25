@@ -83,6 +83,10 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -935,6 +939,17 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
     def _has_likelihood(self, cause: Any) -> bool:
         return hasattr(self.models[cause], "_neg_ll")
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): those of one cause whose
+        own fit has one, as each cause is fitted alone."""
+        event = given.get("event")
+        parts = self.event_types if event is None else [event]
+        return stays_in_every_part(
+            [self.models[k] for k in parts if k in self.models], name, given
+        )
+
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -1035,6 +1050,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             fname, np.asarray(x, dtype=float), (event,), alpha_ci, bound
         )
 
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -1361,6 +1377,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         self._check_cause(event)
         return self.models[event].mtbf(x)
 
+    @wald_needs_a_maximum
     def mtbf_cb(
         self,
         x: ArrayLike,
@@ -1429,6 +1446,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cif_cb(
         self,
         x: ArrayLike,
@@ -1510,6 +1528,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_iif_cb(
         self,
         x: ArrayLike,
@@ -1580,6 +1599,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_mtbf_cb(
         self,
         x: ArrayLike,

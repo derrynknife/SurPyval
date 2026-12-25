@@ -76,6 +76,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.wald_maximum import wald_by_name_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1393,6 +1394,7 @@ class PanelCountMCF(SerialisableMixin):
         return draws
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def mcf_cb(
         self,
         x: npt.ArrayLike,
@@ -1894,6 +1896,7 @@ class PanelCountRegression(SerialisableMixin):
                 out[k] = float(np.std(col, ddof=1))
         return out
 
+    @wald_by_name_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2000,6 +2003,7 @@ class PanelCountRegression(SerialisableMixin):
         return np.asarray(percentile_bounds(col, alpha_ci, bound))
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def mcf_cb(
         self,
         x: npt.ArrayLike,

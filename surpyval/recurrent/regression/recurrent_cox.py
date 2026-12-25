@@ -76,6 +76,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 ANDERSEN_GILL = "Andersen-Gill"
@@ -809,6 +810,7 @@ class RecurrentCoxModel(SerialisableMixin):
         return np.exp(-self.cif(x, Z, stratum))
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: npt.ArrayLike,

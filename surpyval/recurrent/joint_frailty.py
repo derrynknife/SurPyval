@@ -101,6 +101,7 @@ from surpyval.utils.validation import (
     not_a_caller,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -3272,6 +3273,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -3350,6 +3352,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -3398,6 +3401,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def mcf_cb(
         self,
         x: ArrayLike,
@@ -3446,6 +3450,7 @@ class JointFrailtyModel(
 
     @keeps_query_shape
     @_summarising_not_found
+    @wald_needs_a_maximum
     def sf_cb(
         self,
         x: ArrayLike,
@@ -3547,6 +3552,7 @@ class JointFrailtyModel(
             check_refits(n_boot, random_state)
 
     @_summarising_not_found
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

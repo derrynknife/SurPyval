@@ -99,6 +99,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1719,6 +1720,7 @@ class FirstPassageProcessModel(
         )
         return check_bound_method(self, name, method, offered, **reasons)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1824,6 +1826,7 @@ class FirstPassageProcessModel(
             name=name,
         )
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

@@ -21,6 +21,7 @@ from surpyval.utils.linalg import (
     log_transformed_cb,
 )
 from surpyval.utils.validation import BOUNDS, check_option, warn_past_tested
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 # The bound on a falling function of f that a bound on f gives.
 _OPPOSITE = {"two-sided": "two-sided", "lower": "upper", "upper": "lower"}
@@ -175,6 +176,7 @@ class GrowthAnswersMixin:
         x = np.asarray(x, dtype=float)
         return self._total() - np.asarray(self.cif(x), dtype=float)
 
+    @wald_needs_a_maximum
     def remaining_faults_cb(
         self,
         x: ArrayLike,
@@ -303,6 +305,7 @@ class GrowthAnswersMixin:
             )
         return lo, hi
 
+    @wald_needs_a_maximum
     def expected_events_cb(
         self,
         start: ArrayLike,
@@ -521,6 +524,7 @@ class GrowthAnswersMixin:
             )
         return cb if bound == "two-sided" else cb[:, 0]
 
+    @wald_needs_a_maximum
     def next_failure_sf_cb(
         self,
         x: ArrayLike,
@@ -714,6 +718,7 @@ class GrowthAnswersMixin:
         level = self._positive(target, "target")
         return self._reach(self.iif, level, "an intensity", level)
 
+    @wald_needs_a_maximum
     def time_to_intensity_cb(
         self,
         target: float,
@@ -1002,6 +1007,7 @@ class GrowthAnswersMixin:
         mission = self._positive(x, "x (the mission's length)")
         return -float(np.log(reliability)), mission
 
+    @wald_needs_a_maximum
     def time_to_reliability_cb(
         self,
         target: float,

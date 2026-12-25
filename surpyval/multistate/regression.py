@@ -33,6 +33,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 _VARIANCES = ("aalen", "greenwood")
@@ -1232,6 +1233,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         return self._by_row(x, Z, s, value)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

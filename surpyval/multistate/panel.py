@@ -69,6 +69,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1668,6 +1669,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         return reason, advice
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2833,6 +2835,7 @@ class PanelMultiState(_PanelMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -2944,6 +2947,7 @@ class PanelMultiState(_PanelMultiStateBase):
         rows = np.zeros((1, len(self.covariate_names)))
         return float(np.exp(self._sojourn(state, rows)[0]))
 
+    @wald_needs_a_maximum
     def sojourn_cb(
         self,
         state: Any,
@@ -3355,6 +3359,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -3407,6 +3412,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
             return np.nan
         return float(np.exp(self._sojourn(state, z)[0]))
 
+    @wald_needs_a_maximum
     def sojourn_cb(
         self,
         state: Any,
