@@ -51,6 +51,7 @@ from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
+from surpyval.utils.no_maximum import state_of_checks
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import (
     caller_stacklevel,
@@ -1693,7 +1694,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         at_edge = value in (coord.lo, coord.hi) or not onp.isfinite(value)
         if onp.isnan(value) or (at_edge and not twice):
             return
-        if self.model.maximum == "local maximum":
+        if state_of_checks(self.model) == "local maximum":
             return  # ``_warn_may_be_short`` warns of every bound of the fit
         warned = (
             key in self.__dict__.get("_lr_above", {})

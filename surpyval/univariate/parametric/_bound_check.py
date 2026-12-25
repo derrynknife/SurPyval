@@ -37,7 +37,11 @@ from scipy.optimize import minimize_scalar
 from scipy.special import erfc, ndtri
 
 from surpyval import plotting
-from surpyval.utils.no_maximum import AT_A_MAXIMUM, PASSED_CHECKS
+from surpyval.utils.no_maximum import (
+    AT_A_MAXIMUM,
+    PASSED_CHECKS,
+    state_of_checks,
+)
 from surpyval.utils.validation import (
     BOUNDS,
     canonical_bound_method,
@@ -876,7 +880,7 @@ def _best_of(fits: list, best: _Held | None = None) -> _Held:
             try:
                 found = fit()
                 out = _Held(
-                    float(found.neg_ll()), str(found.maximum), model=found
+                    float(found.neg_ll()), state_of_checks(found), model=found
                 )
             except (ValueError, ArithmeticError, np.linalg.LinAlgError) as e:
                 if not best.message:
@@ -1712,7 +1716,7 @@ def _measured_from(
     """The ``neg_ll`` a drop is measured from, and what the model's fit is
     at (``Parametric.maximum``). A function's refits say more of a fit that
     is at no verified maximum: whether one from it finds a better."""
-    base, reached = float(model.neg_ll()), model.maximum
+    base, reached = float(model.neg_ll()), state_of_checks(model)
     if reached == "local maximum" and not _is_regression(model):
         reached = "no finite maximum"  # (a limit of the family is higher)
     if reached == "no finite maximum":

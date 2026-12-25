@@ -719,6 +719,12 @@ _MAXIMUM_NOTES = {
         "local -- a simpler model that the family tends to fits these data "
         "better (see the warning raised by fit)"
     ),
+    "no highest point": (
+        "local. With an offset the likelihood has no"
+        "\n                      highest point. These are the sensible "
+        "estimates,"
+        "\n                      and nothing is wrong with your data."
+    ),
     "unverified": (
         "unverified -- not shown to be a maximum of the likelihood; "
         "check the fit (see the warning raised by fit)"
@@ -728,6 +734,13 @@ _MAXIMUM_NOTES = {
         "the values are where the search stopped"
     ),
 }
+
+#: Added where maximum product of spacings, whose objective has a highest
+#: point with an offset, can be fitted instead (Cheng & Amin 1983).
+_MPS_HAS_ONE = (
+    ' how="MPS"'
+    "\n                      has a highest point, where the data allow it."
+)
 
 # A fitted limited-failure proportion this close to 1 is at its bound: the
 # printout says so, and what to do (principle 22).
@@ -841,8 +854,10 @@ class Parametric(
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
           than an ExpoWeibull, or than a BirnbaumSaunders on truncated
-          data, and the fit warned so (an additive hazards regression
-          reports it where the likelihood is unbounded);
+          data, and the fit warned so; or the likelihood has no highest
+          point, as with an offset on most families, for a mixture and
+          for some additive hazards regressions, where the peak found is
+          the usual estimate and the printout says so;
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           end at a point that passes those checks; the parameters are the
           best point it found, and the fit warned so;
@@ -858,8 +873,9 @@ class Parametric(
           dictionary saved before the attribute existed.
 
         :func:`~surpyval.fit_best.fit_best` ranks a candidate by its criterion
-        only when this is ``"verified"`` or ``"not proven"``, unless
-        nothing else fitted.
+        only when this is ``"verified"`` or ``"not proven"``, or is
+        ``"local maximum"`` for want of a highest point, unless nothing
+        else fitted.
     maximum_gap : float or None
         The most that the log-likelihood of any other parameter values can
         be above the fit's, where that is proven: at most 1e-6, which puts
@@ -917,6 +933,9 @@ class Parametric(
     # The most the log-likelihood can be below its maximum, where that is
     # proven (documented under Attributes above)
     maximum_gap: "float | None" = None
+    #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
+    #: no upper limit, whatever the data (``fitters.no_ceiling``)
+    _no_highest_point: bool = False
     gamma: float
     #: The limited-failure proportion, the proportion that ever fails
     #: (1 without ``lfp=True``). It was ``p`` before v0.23 (#608).
@@ -1168,6 +1187,7 @@ class Parametric(
         # for any other.
         out.maximum = restored_maximum(model_dict, out.maximum)
         out.maximum_gap = restored_gap(model_dict)
+        out._no_highest_point = bool(model_dict.get("no_highest_point"))
         # Whether the fit had no maximum, so that the bounds of a model
         # restored without its data refuse (#1862); a dict written before
         # "no_maximum" existed says so only through "maximum"
@@ -1313,6 +1333,9 @@ class Parametric(
         # the same model, so it needs no newer schema.
         out["maximum"] = self.maximum
         out.update(gap_entry(self.maximum_gap))
+        out.update(
+            {"no_highest_point": True} if self._no_highest_point else {}
+        )
         # The plotting options of a probability-plotting fit, which its
         # pivotal bounds refit simulated samples with (with the data).
         info = getattr(self, "fitting_info", None) or {}
@@ -2421,8 +2444,12 @@ class Parametric(
                 f"\nFitted by           : {self.method}"
             )
             maximum = getattr(self, "maximum", None)
+            if self._no_highest_point:
+                maximum = "no highest point"
             if maximum in _MAXIMUM_NOTES:
                 out += f"\nMaximum             : {_MAXIMUM_NOTES[maximum]}"
+            if self._no_highest_point and not (self.lfp or self.zi):
+                out += _MPS_HAS_ONE
             data_line = self._data_repr()
             if data_line:
                 out += f"\nData                : {data_line}"

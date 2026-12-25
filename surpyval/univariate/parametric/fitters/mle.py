@@ -1023,14 +1023,17 @@ def _space(model: "Parametric") -> tuple:
     return natural, model.bounds, free, edge, corner
 
 
-def offset_limit_fit(model: "Parametric") -> Callable[[], "Parametric | None"]:
+def offset_limit_fit(
+    model: "Parametric", any_state: bool = False
+) -> Callable[[], "Parametric | None"]:
     """The family the model's distribution tends to as an offset runs to
     -inf (``_offset_limit_family``: the Normal for a LogNormal or a
     Gamma), fitted to the model's data by maximum likelihood when first
     asked for; ``None`` for a fit without an offset (or with a limited
     failure population or zero inflation, which the limit has not), for a
-    family with no such limit, and where the limit's own fit is not a
-    verified maximum. The likelihood-ratio searches take the limit's own
+    family with no such limit, and where the limit's own fit did not pass
+    the checks of a maximum (unless ``any_state``). The likelihood-ratio
+    searches take the limit's own
     bounds as candidates (``LikelihoodRatioSearches._lr_widen``)."""
     kept: list = []
 
@@ -1054,7 +1057,7 @@ def offset_limit_fit(model: "Parametric") -> Callable[[], "Parametric | None"]:
                     limit = family._fit_from_surpyval_data(model.surv_data)
                 except (ValueError, ArithmeticError):
                     return None
-            if limit.maximum in PASSED_CHECKS:
+            if any_state or limit.maximum in PASSED_CHECKS:
                 kept[0] = limit
         return kept[0]
 
@@ -1085,6 +1088,22 @@ def offset_limit_fits(model: "Parametric", neg_ll: float) -> bool:
     if limit is None:
         return False
     return bool(limit <= neg_ll + _LIMIT_RTOL * max(abs(limit), 1.0))
+
+
+def better_offset_limit(
+    model: "Parametric", neg_ll: float
+) -> "Parametric | None":
+    """The fit of the family that the model's distribution tends to as its
+    offset runs to -inf, where that has a higher likelihood than the
+    model's own fit, whose negative log-likelihood is ``neg_ll``: the
+    peak found is then not the highest the family comes to. ``None`` where
+    it has not, or there is none. (Every member of the limit is come as
+    near to as one likes, so it counts wherever its search stopped.)"""
+    limit = offset_limit_fit(model, any_state=True)()
+    if limit is None or not np.isfinite(limit._neg_ll):
+        return None
+    slack = _LIMIT_RTOL * max(abs(neg_ll), 1.0)
+    return limit if limit._neg_ll < neg_ll - slack else None
 
 
 def _at_corner(res: Any, judge: _Judge) -> bool:

@@ -944,6 +944,12 @@ worth knowing what they are, because they explain the warnings you may see.
    GeneralizedF below the asymmetric Laplace, whose ``sigma`` and ``P`` mean
    nothing there, warns "No finite maximum".
 
+   A fit with an offset is compared in the same way with the law its family
+   tends to as the offset runs to minus infinity (the Gumbel for a Weibull,
+   the Normal for a LogNormal or a Gamma, the Logistic for a LogLogistic):
+   on lives past the start of a window it can stop at a lower peak beside
+   the first failure. It then warns of "A local maximum" too.
+
    Truncated data are held to more. Inside its window a unit shows only a
    part of a distribution, so members far from the data can all look alike
    there. For a location and a scale, on the time (Normal, Logistic, Gumbel,
@@ -1107,8 +1113,10 @@ worth knowing what they are, because they explain the warnings you may see.
    and what it reached in ``model.maximum``: ``'verified'`` (proven, or
    exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
    no proof that no other parameter values fit better),
-   ``'local maximum'`` (the fit warned that a limit of the family fits
-   better), ``'unverified'`` (it warned that it is not verifiably a maximum)
+   ``'local maximum'`` (the likelihood is higher elsewhere: the fit warned
+   that a limit of the family fits better, or, with an offset or a mixture,
+   the likelihood has no highest point), ``'unverified'`` (it warned that it
+   is not verifiably a maximum)
    or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
    by another method, or a model built with ``from_params``, has
    ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
@@ -1244,10 +1252,22 @@ shape and scale, so the likelihood is flat along a ridge, and for shapes that
 make the density infinite at the origin (a Weibull with :math:`\beta < 1`)
 the likelihood grows without bound as :math:`\gamma` approaches the smallest
 observation -- the MLE is then not even defined. This is where MPS, below,
-earns its place. For the same reason a fitted :math:`\gamma` carries no
-standard error: the regularity conditions behind the Wald approximation fail
-for a threshold, so SurPyval holds :math:`\gamma` at its estimate when it
-computes confidence bounds for the other parameters.
+earns its place.
+
+That is so on *any* data whose first failure has an exact age (and no unit was
+found failed by then), since the fit may choose such a shape: for the Weibull,
+Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma
+and GeneralizedF the likelihood with an offset has no highest point at all.
+What the fit reports is the peak away from that spike, where there is one. It
+is the usual estimate, but it is a *local* maximum, and ``model.maximum`` says
+so (``'local maximum'``). So does the printout. Nothing warns, and nothing is
+wrong with the data. (The offset of an Exponential, a Rayleigh or a Gompertz
+does no such thing.)
+
+A fitted :math:`\gamma` carries no standard error either: the regularity
+conditions behind the Wald approximation fail for a threshold, so SurPyval
+holds :math:`\gamma` at its estimate when it computes confidence bounds for the
+other parameters.
 
 Limited failure populations
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^

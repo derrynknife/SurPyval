@@ -262,7 +262,7 @@ def test_589_squarem_changes_nothing_where_the_short_run_verifies():
     x, c = _censored_mixture()
     plain = sp.MixtureModel.fit(x, c=c, dist=sp.Weibull, m=2)
     fast = sp.MixtureModel.fit(x, c=c, dist=sp.Weibull, m=2, em="squarem")
-    assert plain.maximum == fast.maximum == "not proven"
+    assert plain.maximum == fast.maximum == "local maximum"
     np.testing.assert_array_equal(fast.params, plain.params)
     np.testing.assert_array_equal(fast.w, plain.w)
 

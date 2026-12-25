@@ -28,6 +28,9 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
+from surpyval.univariate.parametric.fitters.no_ceiling import (
+    mixture_has_no_ceiling,
+)
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.linalg import (
@@ -79,6 +82,14 @@ if TYPE_CHECKING:
 # ``MixtureModel._component_log_likelihood``).
 LOG_FLOOR = -1e4
 
+
+#: The printout's line for a fit whose likelihood has no upper limit,
+#: whatever the data (``fitters.no_ceiling``).
+_NO_HIGHEST_POINT = (
+    "\nMaximum             : local. A mixture's likelihood has no highest"
+    "\n                      point. These are the sensible estimates, and"
+    "\n                      nothing is wrong with your data."
+)
 
 #: The values of ``MixtureModel.fit``'s ``em`` option.
 EM_METHODS = ("plain", "squarem")
@@ -282,11 +293,17 @@ class MixtureModel(
         self._neg_ll: Any = None
         #: What the fit reached, one of ``MAXIMUM_STATES``
         #: (``surpyval.utils.no_maximum``), as its warnings say:
-        #: ``"not proven"`` (a zero gradient and a positive-definite Hessian),
+        #: ``"local maximum"`` (a zero gradient and a positive-definite
+        #: Hessian, but a component can shrink onto a failure whose time is
+        #: known, where the likelihood grows without end), ``"not proven"``
+        #: (the same, on data and of a family where none can),
         #: ``"unverified"`` or ``"no finite maximum"`` (a component collapsed
         #: onto a point mass); ``"unknown"`` before a fit, or for a model
         #: restored from a dict saved without it.
         self.maximum: str = "unknown"
+        #: Whether that is ``"local maximum"`` because the likelihood has no
+        #: upper limit, whatever the data (``fitters.no_ceiling``)
+        self._no_highest_point: bool = False
 
     # -- model comparison (#572) --------------------------------------------
 
@@ -366,6 +383,7 @@ class MixtureModel(
             "params": np.asarray(self.params, dtype=float).tolist(),
             "w": np.asarray(self.w, dtype=float).tolist(),
             **maximum_entry(self.maximum),
+            **({"no_highest_point": True} if self._no_highest_point else {}),
         }
         # What the information criteria need, as ``Parametric`` stores it
         if self._neg_ll is not None:
@@ -407,6 +425,7 @@ class MixtureModel(
         out.params = np.array(model_dict["params"], dtype=float)
         out.w = np.array(model_dict["w"], dtype=float)
         out.maximum = restored_maximum(model_dict)
+        out._no_highest_point = bool(model_dict.get("no_highest_point"))
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out._ic_n = cls._restored_ic_n(model_dict)
@@ -749,6 +768,7 @@ class MixtureModel(
                 f"\nDistribution        : {self.dist.name}"
                 f"\nSub-Distributions   : {self.m}"
                 f"\nFitted by           : {fitted_by}"
+                f"{_NO_HIGHEST_POINT if self._no_highest_point else ''}"
                 f"{self._data_repr()}"
                 f"\nWeights             : \n\t{weight_string}"
                 f"\nParameters          :\n{param_string}"
@@ -1553,6 +1573,9 @@ class MixtureModel(
         Distribution        : Weibull
         Sub-Distributions   : 2
         Fitted by           : EM
+        Maximum             : local. A mixture's likelihood has no highest
+                              point. These are the sensible estimates, and
+                              nothing is wrong with your data.
         Data                : 17 units: 17 events at 15 unique times
         Weights             :
                 0.6184891886499861,
@@ -1575,6 +1598,7 @@ class MixtureModel(
         self._em_method = em
         # A refit in place: the criteria are recomputed from the new fit
         self._ic_n = None
+        self._no_highest_point = False
         for name in (
             "_aic",
             "_aic_c",
@@ -1615,7 +1639,12 @@ class MixtureModel(
             self.maximum = "unverified"
             warn_unverified("The mixture fit", unverified, "check the fit")
         else:
-            self.maximum = reached(True)
+            self._no_highest_point = mixture_has_no_ceiling(
+                self.dist, data, self.m
+            )
+            self.maximum = (
+                "local maximum" if self._no_highest_point else reached(True)
+            )
         self._warn_if_unexplained_rows()
         return self
 
