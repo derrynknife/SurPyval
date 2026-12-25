@@ -222,13 +222,16 @@ class Limit(NamedTuple):
     the share of the failures before the one age, or before the flat law's
     windows, and the power law's ``h``, on the scale of :func:`_scaled`.
     ``rounding`` is what the log-likelihoods can be off by: each unit's, in
-    its last digits, times the units."""
+    its last digits, times the units. ``passed`` says that the rows prove
+    some member more likely than the limit (:func:`failures_came`), if by
+    too little to see: there is a maximum then, whatever a fit makes of it."""
 
     log_likelihood: float
     kind: str = ""
     side: int = 0
     at: float = 0.0
     rounding: float = 0.0
+    passed: bool = False
 
     def beaten_by(self, value: float) -> bool:
         """Whether a member of log-likelihood ``value`` is more likely than
@@ -753,13 +756,15 @@ def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
 
 
 def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
-    """The ``params`` of the member at ``place`` and ``spread``."""
+    """The ``params`` of the member at ``place`` and ``spread``; a scale too
+    small for a float is nan."""
     with np.errstate(all="ignore"):
         if type(dist).__name__ == "DiscreteWeibull_":
             shape = 1.0 / spread
             return np.array([np.exp(-np.exp(-place * shape)), shape])
         if _law_behind(dist) in ("Weibull_", "LogLogistic_"):
-            return np.array([np.exp(place), 1.0 / spread])
+            scale = np.exp(place)
+            return np.array([scale if scale > 0 else np.nan, 1.0 / spread])
     return np.array([place, spread])
 
 
@@ -984,19 +989,22 @@ def own_end_proves_none(
 
 
 #: The families whose hazard, on their scale, rises, is strictly convex and
-#: has a concave log, which :func:`failures_came_early` is proven for.
+#: has a concave log, which :func:`failures_came` is proven for.
 _HAZARD_RISES = ("Normal_", "LogNormal_", "Gumbel_", "Weibull_")
 
-#: How much earlier than the middle of the time watched the failures' mean
-#: must be, as a share of the ages' spread, for the data to say so: more than
-#: the sums can be off by.
-_EARLIER = 1e-9
+#: How far from the middle of the time watched the failures' mean must be, as
+#: a share of the ages' spread, for the data to say on which side it is: more
+#: than the sums can be off by.
+_APART = 1e-9
 
 
-def failures_came_early(rows: Rows, logs: bool) -> bool:
-    r"""Whether exact failures and running units that all entered late leave
-    the likelihood of a family of ``_HAZARD_RISES``, on the logs of the ages
-    with ``logs``, with no maximum because the failures came early.
+def failures_came(rows: Rows, logs: bool) -> str:
+    r"""``"early"`` where exact failures and running units that all entered
+    late leave the likelihood of a family of ``_HAZARD_RISES``, on the logs
+    of the ages with ``logs``, with no maximum because the failures came
+    early; ``"late"`` where they came late, and it has one unless one age
+    explains every row (:func:`settled`); ``""`` for other rows, and for a
+    tie.
 
     With ``y`` the age (its log), ``n(v)`` units watched at ``v`` and ``a(v)``
     the hazard in ``y``, the log-likelihood is
@@ -1014,8 +1022,15 @@ def failures_came_early(rows: Rows, logs: bool) -> bool:
     is then below ``d log A - T A``, and that is at most ``d log(d / T) - d``:
     what the law with a constant hazard in ``y`` has, which none of the family
     is and all tend to as they spread out. (A known hazard ratio multiplies
-    ``a``, and changes nothing here.) Where the mean is later there is a
-    maximum.
+    ``a``, and changes nothing here.)
+
+    Where the mean is later there is a maximum. Of the limits of the family
+    these rows leave only that law, if one age does not explain them all. And
+    near it some members are more likely. Far out ``log a`` is ``log(d / T) +
+    e (y - m)`` for a small ``e > 0``, and terms that are smaller still, so
+    the log-likelihood is the law's plus ``e`` times ``d`` times what the
+    mean is above ``m`` by: more than the law's, if by less than a fit's
+    tolerance where the two means are close.
 
     A tie is left alone, within what the ages and the sums can be off by: the
     ages are taken from the first of them, and divided by their spread."""
@@ -1026,7 +1041,7 @@ def failures_came_early(rows: Rows, logs: bool) -> bool:
         and np.isfinite(rows.tl).all()
         and np.isinf(rows.tr).all()
     ):
-        return False
+        return ""
     y, entry, seen = rows.start, rows.tl, rows.start - rows.tl
     first, size = float(np.min(entry)), float(np.max(np.abs([y, entry])))
     y, entry = y - first, entry - first
@@ -1041,7 +1056,9 @@ def failures_came_early(rows: Rows, logs: bool) -> bool:
     mean = np.average(y[rows.exact], weights=rows.n[rows.exact])
     # what the last digits of the ages as given can move either mean by
     digits = 8.0 * np.finfo(float).eps * size
-    return bool(middle - mean > _EARLIER * wide + digits)
+    if abs(mean - middle) > _APART * wide + digits:
+        return "late" if mean > middle else "early"
+    return ""
 
 
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
@@ -1054,7 +1071,7 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     once, at one age, are read: :func:`_why_level`.)
 
     Every reason but the last holds row by row, by comparisons of the ages
-    alone; that one, :func:`failures_came_early`, compares two means of them.
+    alone; that one, :func:`failures_came`, compares two means of them.
     All hold with a known hazard ratio ``hr`` too: it only raises the survival
     function of every law to a power."""
     rows = truncated_rows(dist, data)
@@ -1113,7 +1130,7 @@ def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
     """What the refusal of ``rows`` says, where a law that no member reaches
     explains them as well as any could; ``None`` elsewhere."""
     spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
-    if behind in _HAZARD_RISES and failures_came_early(rows, logs):
+    if behind in _HAZARD_RISES and failures_came(rows, logs) == "early":
         rate = "a rate that falls as one over the age"
         return no_maximum_refusal(
             dist.name,
@@ -1244,9 +1261,13 @@ def best_limit(dist: Any, data: Any) -> Limit | None:
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
         return None
-    if settled(rows):
+    known, logs = settled(rows), _FAMILIES[behind][1]
+    if known:
         return Limit(-np.inf)
-    return number_to_beat(rows, _FAMILIES[behind][1])
+    limit = number_to_beat(rows, logs)
+    if known is None and behind in _HAZARD_RISES:
+        limit = limit._replace(passed=failures_came(rows, logs) == "late")
+    return limit
 
 
 def limit_to_beat(
@@ -1259,7 +1280,7 @@ def limit_to_beat(
 ) -> LimitLaw | None:
     """:func:`best_limit` as ``_maximum_exists.limit_to_beat`` gives it for
     data without windows: the law that a fit of truncated data has to beat to
-    be a maximum. ``None`` where the rows settle that there is one, and for a
+    be a maximum. ``None`` where the rows prove that there is one, and for a
     fit with an option, a distribution of no location-scale family and data
     without windows, where this module knows no such law.
 
@@ -1268,7 +1289,7 @@ def limit_to_beat(
     if offset or lfp or zi or fixed:
         return None
     limit = best_limit(dist, surv_data)
-    if limit is None or limit.log_likelihood == -np.inf:
+    if limit is None or limit.passed or limit.log_likelihood == -np.inf:
         return None
     if _FAMILIES[_law_behind(dist)][1]:
         flat, power = "log age", "as a power of the age"
@@ -1290,6 +1311,30 @@ def limit_to_beat(
         "their windows: it needs more failures at known times, or units "
         "seen through wider windows",
     )
+
+
+def far_out(dist: Any, data: Any) -> dict[str, str]:
+    """What an unverified fit of ``dist`` to truncated ``data`` is told of
+    the maximum (``known`` and ``advice`` of ``warn_unverified``), where the
+    rows prove that there is one but a law that no member reaches is all but
+    as likely (``Limit.passed``); nothing elsewhere."""
+    limit = best_limit(dist, data)
+    if limit is None or not limit.passed:
+        return {}
+    behind = _law_behind(dist)
+    spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
+    rate = "a rate that falls as one over the age"
+    advice = late_entry_advice(
+        "watched from the start (without a tl)",
+        f"fix {spread} with `fixed={{'{spread}': ...}}`",
+    )
+    return {
+        "known": "Every unit entered late, and the failures came later than "
+        f"at {rate if logs else 'a constant rate'}, so there is a maximum, "
+        "but it can be far from the data, where the likelihood is nearly "
+        "level",
+        "advice": advice[0].lower() + advice[1:],
+    }
 
 
 def limits_bound(dist: Any, data: Any) -> bool:

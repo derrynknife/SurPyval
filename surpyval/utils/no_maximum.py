@@ -566,6 +566,7 @@ def warn_unverified(
     what: str,
     reason: "str | None" = None,
     advice: str = "check the fit, or try another `init`",
+    known: "str | None" = None,
 ) -> None:
     """Warn that a fit's search did not reach a verified maximum.
 
@@ -589,6 +590,9 @@ def warn_unverified(
     advice : str, optional
         What to do instead. Default ``"check the fit, or try another
         `init`"``.
+    known : str, optional
+        What the data prove of the maximum, where they do: said in place of
+        what may have gone wrong.
 
     Examples
     --------
@@ -608,13 +612,15 @@ def warn_unverified(
     if _QUIET.get():
         return
     stalled = f"stalled ({reason})" if reason else "stalled"
+    because = known or (
+        "The likelihood may have no maximum -- a parameter running off to a "
+        f"limit of its range -- or the search may have {stalled}"
+    )
     warnings.warn(
         "{} did not reach a verified maximum of the likelihood (a point "
         "where the gradient is zero and the log-likelihood curves down in "
         "every direction); the parameters returned are the best point it "
-        "found. The likelihood may have no maximum -- a parameter running "
-        "off to a limit of its range -- or the search may have {}: "
-        "{}.".format(what, stalled, advice),
+        "found. {}: {}.".format(what, because, advice),
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

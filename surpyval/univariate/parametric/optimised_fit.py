@@ -36,6 +36,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
 from .fitters import bounds_convert
+from .fitters._truncated_maximum import far_out
 from .fitters.closed_form import closed_form_results
 from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
 from .fitters.mom import mom
@@ -1127,7 +1128,9 @@ turnbull_estimator, hr
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
         if unverified:
-            warn_unverified("The maximum-likelihood search", reason)
+            plain = seeks and not (offset or zi or lfp or fixed)
+            known = far_out(self, surv_data) if plain else {}
+            warn_unverified("The maximum-likelihood search", reason, **known)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
         # (nothing is proven of an answer that is not the maximum)

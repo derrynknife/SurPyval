@@ -540,7 +540,9 @@ def test_units_that_all_entered_late_and_failed_early(name):
         failed, watched = np.where(c == 0, n, 0), n * (y - entry)
         middle = np.sum(n * (y**2 - entry**2)) / (2 * np.sum(watched))
         later = failed @ y / np.sum(failed) - middle
-        assert tm.failures_came_early(rows, logs) == (later < 0)
+        # (no sample is a tie)
+        came = tm.failures_came(rows, logs)
+        assert came == ("early" if later < 0 else "late")
         d = np.sum(failed)
         constant = d * np.log(d / np.sum(watched)) - d
         if tm.settled(rows) is False:  # (one age explains every row)
@@ -584,10 +586,107 @@ def test_early_failures_are_refused_and_a_tie_is_left_to_the_checks(name):
     assert tm.windows_prove_none(dist, data, 2.5).limit is not None
     # a weight counts as so many units: three more running units, seen late
     rows = tm.truncated_rows(dist, sp.SurpyvalData(x, fit["c"], tl=tl))
-    assert not tm.failures_came_early(rows, logs)
-    assert tm.failures_came_early(rows._replace(n=np.array([1, 1, 4])), logs)
+    assert tm.failures_came(rows, logs) == ""
+    more = rows._replace(n=np.array([1, 1, 4]))
+    assert tm.failures_came(more, logs) == "early"
     # the scale held: there is a maximum
     dist.fit(early, **fit, fixed={spread: 1.0})
+
+
+def above_the_constant_hazard(name, x, tl, c, n):
+    """How much more likely the best of some members of ``name`` is than the
+    law with a constant hazard, in 60 digits."""
+    logs = tm._FAMILIES[name + "_"][1]
+    with mp.workdps(60):
+        y, entry = ([mp.mpf(float(v)) for v in w] for w in (x, tl))
+        if logs:
+            y, entry = ([mp.log(v) for v in w] for w in (y, entry))
+        n, units = [mp.mpf(int(k)) for k in n], range(len(y))
+        failed = [i for i in units if c[i] == 0]
+        d = mp.fsum(n[i] for i in failed)
+        seen = mp.fsum(n[i] * (y[i] - entry[i]) for i in units)
+        h, mid = d / seen, (max(y) + min(entry)) / 2
+
+        def member(e):
+            """The one whose log hazard rises by about ``e`` a unit of y."""
+            if name in ("Gumbel", "Weibull"):
+                lasted = [
+                    mp.exp(e * (a - mid)) - mp.exp(e * (b - mid))
+                    for a, b in zip(y, entry)
+                ]
+                # (with the best scale for the shape, which has a formula)
+                a = d * e / mp.fsum(k * v for k, v in zip(n, lasted))
+                rise = mp.fsum(n[i] * e * (y[i] - mid) for i in failed)
+                return d * (mp.log(a) - 1) + rise
+            sigma = mp.sqrt(h / e) / h
+            z = h * sigma
+
+            def at(z):
+                past = [z + (v - mid) / sigma for v in y]
+                met = [z + (v - mid) / sigma for v in entry]
+                total = mp.fsum(
+                    k
+                    * (
+                        (mp.log(mp.npdf(a) / sigma) if i in failed else 0)
+                        + (0 if i in failed else mp.log(mp.ncdf(-a)))
+                        - mp.log(mp.ncdf(-b))
+                    )
+                    for i, k, a, b in zip(units, n, past, met)
+                )
+                return total
+
+            # (the best level for the scale, by a parabola twice)
+            for step in (mp.mpf("1e-2"), mp.mpf("1e-6")):
+                low, here, high = at(z - step), at(z), at(z + step)
+                z += step * (low - high) / (2 * (low - 2 * here + high))
+            return at(z)
+
+        best = max(member(mp.mpf(10) ** (-k / mp.mpf(2))) for k in range(24))
+        return float(best - d * (mp.log(h) - 1))
+
+
+#: Rows as in ``TIED`` with the failures' mean later than the middle of the
+#: time watched, by this share of the second age.
+LATER = [1e-3, 1e-5]
+
+
+@pytest.mark.parametrize("later", LATER)
+@pytest.mark.parametrize("name", TIED)
+def test_failures_that_came_later_leave_a_maximum(name, later):
+    """However little later than the middle of the time watched: a member of
+    the family is more likely than the law with a constant hazard (in 60
+    digits), so a fit does not say that there is no maximum, though it
+    cannot see the difference."""
+    dist, (x, tl) = getattr(sp, name), TIED[name]
+    x, c, n = [x[0], x[1] * (1 + later), x[2]], [0, 0, 1], [1, 1, 1]
+    above = above_the_constant_hazard(name, x, tl, c, n)
+    assert 0 < above < 1e-4
+    tied = above_the_constant_hazard(name, TIED[name][0], tl, c, n)
+    assert tied <= 0
+    data = sp.SurpyvalData(x, c, tl=tl)
+    limit = tm.best_limit(dist, data)
+    assert limit.passed and (limit.kind, limit.side) == ("power", 1)
+    assert tm.limit_to_beat(dist, data) is None
+    for hr in (1.0, 2.5):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fit = dist.fit(x, c, tl=tl, hr=hr)
+        assert fit.maximum in ("verified", "not proven", "unverified")
+        said = [str(w.message) for w in caught]
+        assert not any("No finite maximum" in m for m in said)
+        assert len(said) == (fit.maximum == "unverified")
+        assert all(
+            "so there is a maximum, but it can be far from the data" in m
+            and "may have no maximum" not in m
+            and f"fix {dist.parameter_names[1]} with" in m
+            for m in said
+        )
+        # and no parameter is said to have run off
+        assert not fit._runaway
+        if name == "Gumbel" and hr == 1:
+            # (its proof is tried from far out too, however level it is)
+            law = tm.number_to_beat(tm.truncated_rows(dist, data), False)
+            assert -fit.neg_ll() > law.log_likelihood - 1e-7
 
 
 @pytest.mark.parametrize("name", TIED)
@@ -599,7 +698,7 @@ def test_no_origin_or_unit_makes_a_fit_refused(name):
 
     def early(x, c, n, tl):
         rows = tm.truncated_rows(dist, sp.SurpyvalData(x, c, n=n, tl=tl))
-        return tm.failures_came_early(rows, logs)
+        return tm.failures_came(rows, logs) == "early"
 
     if logs:
         moves = [(k, 0.0) for k in (1e-200, 1e-9, 1 / 3, 86400.0, 1e200)]
@@ -641,9 +740,8 @@ def test_early_failures_prove_nothing_of_other_rows():
 
     def early(x=x, c=c, tl=tl, tr=None):
         data = sp.SurpyvalData(x, c, tl=tl, tr=tr)
-        return tm.failures_came_early(
-            tm.truncated_rows(sp.Normal, data), False
-        )
+        rows = tm.truncated_rows(sp.Normal, data)
+        return tm.failures_came(rows, False) == "early"
 
     assert early()
     assert not early(tl=[2, 3, 5, 4, -INF])
