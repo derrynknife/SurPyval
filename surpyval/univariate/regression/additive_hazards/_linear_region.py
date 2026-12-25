@@ -423,7 +423,7 @@ class LinearRegion:
         )
         if idx or np.isnan(end):
             return end + 0.0
-        return float(self.baseline.parameter(max(end, 0.0)))
+        return float(self.baseline.parameter(max(end, 0.0) + 0.0))
 
     def time(
         self,
