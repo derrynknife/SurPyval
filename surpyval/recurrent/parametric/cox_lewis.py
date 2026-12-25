@@ -1,4 +1,5 @@
 import math
+from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
@@ -89,7 +90,7 @@ class CoxLewis(NHPPFitter):
             x = onp.asarray(x, dtype=float)
         traced = any(map(isbox, (x, alpha, beta)))
         # (as an autograd primitive where it is traced, #760)
-        over = _expm1_over if traced else _expm1_over_value
+        over: Callable = _expm1_over if traced else _expm1_over_value
         late = onp.asarray(getval(beta) * getval(x) > _LATE)
         if not late.any():
             return np.exp(alpha) * over(beta, x)
