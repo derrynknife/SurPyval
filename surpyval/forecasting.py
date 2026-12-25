@@ -415,8 +415,24 @@ def forecast(
         ``ARA``, ``ARI``), whose ranges are read off simulated futures,
         the futures are simulated in ``draws`` groups, each at its own
         parameters drawn from the fit's normal approximation on the scale
-        each parameter's range allows (:data:`RENEWAL_DRAW_SCALES`: the log
-        of a positive parameter or of ``q + 1``, the logit of ``rho``),
+        each parameter's range (``parameter_bounds``) allows, the
+        covariance mapped there by the delta method
+        (:data:`RENEWAL_DRAW_SCALES`):
+
+        ================  ==========================  =====================
+        range             scale                       parameters
+        ================  ==========================  =====================
+        ``(low, None)``   ``log(x - low)``            ``q`` (low 0 for the
+                                                      generalized renewal
+                                                      process, -1 for G1);
+                                                      a positive lifetime
+                                                      or baseline parameter
+        ``(None, high)``  ``log(high - x)``           one bounded above
+        ``(low, high)``   ``logit((x - low) /         ``rho`` (ARA, ARI)
+                          (high - low))``
+        ``(None, None)``  ``x``                       a location
+        ================  ==========================  =====================
+
         ``items / draws`` futures a group; the expected numbers stay those
         at the estimate. A restoration parameter held on the edge of its
         range (no standard error) stays there, with a warning. Drawn
