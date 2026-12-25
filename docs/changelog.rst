@@ -1042,6 +1042,28 @@ v0.36 (unreleased)
   Self-Prentice's estimate, does not exist: the standard errors are ``nan``, and a warning
   names ``barlow`` and ``lin-ying``.
 - ``maximum_gap`` is never smaller than the rounding of the log-likelihood.
+- **Cure and zero-inflated regressions are proven, or refused.** ``model.maximum`` can be
+  ``"verified"`` for the promotion-time cure, mixture cure and zero-inflated regressions,
+  with a ``model.maximum_gap``; "Proof of the maximum" in Parametric Estimation lists the
+  data that this covers. Data proven to have no best fit are refused
+  (``NoFiniteMaximumError``) where they gave a warning: a follow-up too short to show units
+  that never fail (the message names the group, the plain model to fit, and what a cured
+  share needs), a cure regression in which every unit failed, covariates that reproduce
+  every failure age, and a zero-inflated regression whose working units have no best life
+  of their own. ``fit_anyway()`` returns the fit as before.
+- A mixture cure regression with a numeric covariate searches from two more starts per
+  covariate, so an estimate can move, to a higher maximum. It says ``"local maximum"``, with
+  a warning, where the likelihood is higher still as the coefficients of the cured share
+  run off.
+- Cure regressions no longer refuse data in which a unit that entered late was found
+  failed, as if one failure age explained them.
+- Cure and zero-inflated regressions of units each looked at once, at few ages: a fit that
+  reaches the shares that failed is ``"verified"`` where it has as many parameters as there
+  are looks, and refused with "No single best fit" where it has more. Regressions of groups
+  looked at at several ages are refused so too, where they have parameters to spare.
+- ``AFT(LogLogistic)``, ``GammaAFT`` on failures at known ages, and ``Distributional``
+  regressions with covariates on the life alone say ``"verified"`` where the fit is proven to
+  be the highest point of the likelihood.
 
 v0.35 (24 December 2026)
 ------------------------
