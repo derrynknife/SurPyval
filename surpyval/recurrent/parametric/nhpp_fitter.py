@@ -141,6 +141,9 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
     fitter_kind = "non-homogeneous Poisson process fitter"
     #: Natural-space parameter bounds, set by each concrete intensity model.
     bounds: tuple
+    #: Whether the intensity can fall and then rise again, as it can on a
+    #: clock (``ARI`` takes no such baseline).
+    can_rise_again: bool = False
 
     def create_negll_func(self, data: EventHistoryData) -> Callable:
         s = data.split_for_nhpp_likelihood()
