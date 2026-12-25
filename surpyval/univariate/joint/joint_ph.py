@@ -3472,8 +3472,8 @@ def _followed_up(
     parameters (:func:`_towards_an_end`).
 
     Where the lifetimes are nearly on one law it is left as it is: it is from
-    that regression already, and the ends took minutes, to find nothing above
-    its peak."""
+    that regression already. The ends took up to minutes a fit, for 0.4 more
+    in the log-likelihood at most, and no other label."""
     # a spread at 0, or a correlation at +-1, held on its edge
     fit_model, answer, kept, path_u = _on_an_edge(model, arrays, answer, kept)
     if answer[3] not in PASSED_CHECKS:
