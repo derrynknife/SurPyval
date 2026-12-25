@@ -1,7 +1,10 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
 
 
 class DualExponential_(LifeModel):
@@ -109,6 +112,9 @@ class DualExponential_(LifeModel):
     ) -> "tuple[ndarray, tuple[str, ...], bool] | None":
         # log L = log c + a / s1 + b / s2
         return 1.0 / np.atleast_2d(Z), ("a", "b"), True
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("c", (("a", "inverse"), ("b", "inverse")))
 
 
 DualExponential = DualExponential_()

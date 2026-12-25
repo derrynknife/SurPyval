@@ -380,6 +380,25 @@ def test_one_law_through_every_failure():
     assert fixed.maximum == "verified"
 
 
+def test_one_age_and_a_shape_that_is_given():
+    # Every failure at 5: a Weibull can gather there, and one whose shape is
+    # 2 cannot. Its rate is each group's failures over its sum of squares
+    x, c = [5, 5, 5, 5, 5], [0, 0, 1, 0, 1]
+    Z = [[0.0], [0.0], [1.0], [1.0], [1.0]]
+    with pytest.raises(NoFiniteMaximumError, match="one age explains"):
+        sp.WeibullPH.fit(x, Z, c=c)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.WeibullPH.fit(x, Z, c=c, fixed={"beta": 2.0})
+    assert model.maximum == "verified"
+    rates = np.array([2 / 50, 1 / 75])
+    np.testing.assert_allclose(
+        model.params,
+        [rates[0] ** -0.5, 2.0, np.log(rates[1] / rates[0])],
+        rtol=1e-5,
+    )
+
+
 def test_no_failure_at_all():
     Z = [[0.0], [1.0], [1.0]]
     for name in ("WeibullPH", "ExponentialPH", "GammaPO", "NormalAFT"):

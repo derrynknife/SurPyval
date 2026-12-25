@@ -104,6 +104,9 @@ class Rows(NamedTuple):
     #: ``Z`` as fractions, where the numbers of ``Z`` are not decimals as
     #: they were written (one over a stress, say).
     exact_Z: npt.NDArray | None = None
+    #: Which columns of ``Z`` are the logs of those of ``exact_Z``; ``None``
+    #: for none.
+    logs: tuple[bool, ...] | None = None
     #: What multiplies each unit's age in ``y = log(times age)``, as
     #: fractions; ``None`` for 1.
     times: npt.NDArray | None = None
@@ -134,6 +137,7 @@ def rows_of(
     closes: npt.ArrayLike | None = None,
     start: float = 0.0,
     exact_Z: npt.NDArray | None = None,
+    logs: tuple[bool, ...] | None = None,
     times: npt.NDArray | None = None,
 ) -> Rows:
     """The :class:`Rows` of units that failed between the ages ``low`` and
@@ -179,6 +183,7 @@ def rows_of(
         known,
         float(start),
         exact_Z,
+        logs,
         times,
     ).kept((count > 0) & (has_low | has_high))
 
@@ -496,29 +501,41 @@ def _exact_direction(
         raw[0] -= float(raw @ programme.shift)
     law = programme.law
     tight = law is not None and d[law] > _STILL
-    size = float(raw[law] if tight else np.max(np.abs(raw)))
-    raw = raw / size
     coefs = raw[first + (law is not None) :]
+    in_log = np.array(rows.logs or (False,) * coefs.size, dtype=bool)
+    in_log &= np.abs(coefs) > 1e-9 * np.max(np.abs(raw))
+    size = float(np.max(np.abs(coefs[in_log] if in_log.any() else raw)))
+    size = float(raw[law]) if tight else size
+    raw, coefs = raw / size, coefs / size
     # only the numbers that move: the constant, and these coefficients
-    use = np.flatnonzero(np.abs(coefs) > 1e-9 * np.max(np.abs(raw)))
+    use = np.flatnonzero(
+        (np.abs(coefs) > 1e-9 * np.max(np.abs(raw))) & ~in_log
+    )
     moving = np.r_[raw[:first], coefs[use]]
     guess = [_exactly(v).limit_denominator(10**9) for v in moving]
+    # The coefficient of a log has to be a fraction for its sums with the
+    # other logs to be known exactly: one with few digits is tried
+    turns = {
+        j: _exactly(coefs[j]).limit_denominator(1000)
+        for j in np.flatnonzero(in_log).tolist()
+    }
+    both = [*use.tolist(), *turns]
 
     def read(at: npt.NDArray, x: npt.NDArray) -> list:
-        """Each distinct row's columns, its ``y`` where the law tightens,
-        and how far it seems to move."""
+        """Each distinct row's columns, what moves it beside them (its
+        ``y`` where the law tightens, and the logs), and how far it seems
+        to move."""
         seen: dict = {}
         ages = x[at] if tight else np.zeros(int(at.sum()))
-        if rows.exact_Z is None:
-            every = rows.Z[at][:, use]
-        else:
-            every = rows.exact_Z[at][:, use]
+        every = rows.Z if rows.exact_Z is None else rows.exact_Z
+        every = every[at][:, both]
         by = rows.times[at] if tight and rows.times is not None else None
         for i, (age, z) in enumerate(zip(ages.tolist(), every.tolist())):
             key = (age, *z, None if by is None else by[i])
             if key in seen:
                 continue
-            columns = [Fraction(1)] * first + [_exactly(v) for v in z]
+            columns = [Fraction(1)] * first
+            columns += [_exactly(v) for v in z[: use.size]]
             y: Number = {}
             if tight and model.log:
                 age = _exactly(age) * (1 if by is None else by[i])
@@ -526,8 +543,11 @@ def _exact_direction(
             elif tight and age:
                 y = {None: _exactly(age)}
             seems = float(np.dot([float(v) for v in columns], moving))
-            if tight:
-                seems += math.log(age) if model.log else age
+            seems += _float(y)
+            for value, (j, turn) in zip(z[use.size :], turns.items()):
+                seems += coefs[j] * math.log(value)
+                if value != 1:
+                    _plus(y, {_exactly(value): Fraction(1)}, turn)
             seen[key] = columns, y, abs(seems * size)
         return list(seen.values())
 
@@ -565,6 +585,8 @@ def _exact_direction(
     numbers = [_float(number) for number in v]
     along[:first], along[1] = numbers[:first], float(tight)
     along[2 + use] = numbers[first:]
+    for j, turn in turns.items():
+        along[2 + j] = float(turn)
     return along
 
 

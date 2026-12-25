@@ -13,6 +13,7 @@ the data do not refuse.
 
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -117,9 +118,10 @@ class Answer(NamedTuple):
 # -- the refusal --------------------------------------------------------------
 
 
-def read_rows(data: Any, Z: npt.NDArray, support: Any) -> Rows:
+def read_rows(data: Any, Z: npt.NDArray, support: Any, **exact: Any) -> Rows:
     """The :class:`~surpyval.utils.no_maximum_proof.Rows` of ``data`` with
-    the covariates ``Z``."""
+    the covariates ``Z`` (and what ``rows_of`` takes of their ``exact``
+    values)."""
     size = len(data.c)
     low, high = np.full(size, -np.inf), np.full(size, np.inf)
     low[data.mask_o] = high[data.mask_o] = data.x_o
@@ -136,6 +138,7 @@ def read_rows(data: Any, Z: npt.NDArray, support: Any) -> Rows:
         opens=t[:, 0],
         closes=t[:, 1],
         start=-np.inf if np.isnan(start) else start,
+        **exact,
     )
 
 
@@ -259,18 +262,141 @@ def refuse_no_maximum(
     )
 
 
-def _refuse(proof: Proof, names: list[str], name: str, rows: Rows) -> None:
+#: The laws an accelerated life model's ``z`` is linear in every number
+#: fitted for, with the link of the units looked at once: of a life model
+#: whose log life is a sum of its terms, and of one whose life is.
+_LIFE_LINKS = {
+    True: {"Weibull": "cloglog", "LogNormal": "probit"},
+    False: {"Normal": "probit", "Logistic": "logit", "Gumbel": "cloglog"},
+}
+
+
+#: Where the life models whose form is known are: one derived from them
+#: elsewhere may have a life of its own.
+_LIFE_MODELS = "surpyval.univariate.regression.accelerated_life."
+
+
+def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
+    """:func:`refuse_no_maximum` for an accelerated life model ``fitter``,
+    of a distribution and a life model whose log life, or life, is a sum of
+    terms (``LifeModel._linear_form``): those are the covariates.
+
+    Of a life model with another form nothing is proven, nor of a life that
+    is itself a sum and has to stay above 0: a direction can end there."""
+    life = fitter.life_model
+    form = life._linear_form()
+    name = canonical_name(fitter.dist) or ""
+    link = None if form is None else _LIFE_LINKS[form.of_log].get(name)
+    if (
+        form is None
+        or not type(life).__module__.startswith(_LIFE_MODELS)
+        or (link is None and not form.of_log)
+    ):
+        return Answer()
+    stress = np.asarray(data.Z, dtype=float)
+    held = {key for key in fixed if key != fitter.life_parameter}
+    free = [j for j, (key, _) in enumerate(form.terms) if key not in held]
+    constant = form.constant not in held
+    exact = np.empty((len(stress), len(free)), dtype=object)
+    Z, logs = np.empty(exact.shape), []
+    for k, j in enumerate(free):
+        how, column = form.terms[j][1], stress[:, j]
+        # (of two stresses, any two numbers do for a constant and a slope)
+        logs.append(how == "log" and (np.unique(column).size > 2))
+        numbers = [Fraction(repr(s)) for s in column.tolist()]
+        if how == "inverse":
+            numbers = [1 / s for s in numbers]
+        exact[:, k] = numbers
+        Z[:, k] = np.log(column) if logs[-1] else exact[:, k].astype(float)
+    times = None
+    if form.power:
+        times = np.empty(len(stress), dtype=object)
+        times[:] = [
+            Fraction(repr(s)) ** -form.power for s in stress[:, 0].tolist()
+        ]
+    rows = read_rows(
+        data, Z, fitter.dist.support, exact_Z=exact, logs=logs, times=times
+    )
+    if not rows.exact.size:
+        return Answer()
+    given = any(fixed[key] != 0 for key in held)
+    searched = constant and not held & set(fitter.param_map) and not given
+    spread = searched and link is not None
+    if searched and link is None and name in _GATHER:
+        # The law gathers where the life model takes every unit's own age
+        ages = np.where(rows.has_low, rows.low, rows.high)
+        spread = bool(rows.exact.any() and np.all(ages > 0))
+    model = Model(
+        constant,
+        spread,
+        form.of_log,
+        concave=searched and (link is not None or name == "Exponential"),
+        link=link,
+    )
+    proof = prove(rows, model)
+    _refuse(proof, [form.terms[j][0] for j in free], name, rows, LIFE)
+    return Answer(proof.exists, to_beat=proof.to_beat)
+
+
+class Words(NamedTuple):
+    """How a kind of model is spoken of when its data are refused."""
+
+    #: What runs off, one and several.
+    one: str = "coefficient of"
+    several: str = "coefficients of"
+    #: Why, and what to do.
+    because: str = (
+        "a covariate separates the failures from the units still running, "
+        "as a group in which nothing failed does"
+    )
+    instead: str = (
+        "Merge the group with another, leave the covariate out, or fit "
+        "with a penalty (penalizer=0.1, say), which keeps the coefficients "
+        "finite."
+    )
+    #: What tells the units apart, and what to do with too much of it.
+    them: str = "the covariates"
+    fewer: str = "leave covariates out, "
+
+
+COVARIATES = Words()
+#: A regression whose fit takes no penalty.
+NO_PENALTY = Words(
+    instead="Merge the group with another, or leave the covariate out."
+)
+LIFE = Words(
+    "life-model parameter",
+    "life-model parameters",
+    "the stress separates the failures from the units still running, as "
+    "where the units of one stress alone failed",
+    "Test until units fail at another stress, or give the parameter a "
+    "value (fixed={...}).",
+    "the stresses",
+    "",
+)
+
+
+def _refuse(
+    proof: Proof,
+    names: list[str],
+    name: str,
+    rows: Rows,
+    words: Words = COVARIATES,
+) -> None:
     """Refuse data that ``proof`` says have no maximum, the coefficients of
     the columns being ``names`` and the baseline ``name``."""
     if not proof.why:
         return
     runs = []
     if proof.moved is not None and proof.why == "covariates":
-        runs = [names[j] for j in np.flatnonzero(proof.moved)]
-    raise NoFiniteMaximumError(_message(runs, name, rows, proof.why))
+        # (a column with no name is not a covariate's)
+        runs = [names[j] for j in np.flatnonzero(proof.moved) if names[j]]
+    raise NoFiniteMaximumError(_message(runs, name, rows, proof.why, words))
 
 
-def refuse_separated(rows: Rows, constant: bool, names: list[str]) -> None:
+def refuse_separated(
+    rows: Rows, constant: bool, names: list[str], words: Words = COVARIATES
+) -> None:
     """Refuse data in which the covariates of one of a model's parameters
     separate the units (:class:`NoFiniteMaximumError`), for a model whose
     units all live longer, or all shorter, as that parameter's linear
@@ -282,7 +408,8 @@ def refuse_separated(rows: Rows, constant: bool, names: list[str]) -> None:
     not known to hold for units seen through windows, and nothing is said of
     them."""
     if not rows.windows:
-        _refuse(prove(rows, Model(constant, spread=False)), names, "", rows)
+        proof = prove(rows, Model(constant, spread=False))
+        _refuse(proof, names, "", rows, words)
 
 
 def refuse_separated_share(
@@ -301,7 +428,13 @@ def refuse_separated_share(
     refuse_separated(rows_of(low, high, Z), True, names)
 
 
-def _message(runs: list[str], name: str, rows: Rows, why: str) -> str:
+def _message(
+    runs: list[str],
+    name: str,
+    rows: Rows,
+    why: str,
+    words: Words = COVARIATES,
+) -> str:
     """What is said of data with no maximum: why there is none and what to
     do."""
     start = "No finite maximum: "
@@ -323,18 +456,15 @@ def _message(runs: list[str], name: str, rows: Rows, why: str) -> str:
         one = len(runs) == 1
         listed = ", ".join(repr(run) for run in runs)
         return (
-            f"{start}the likelihood keeps increasing as the coefficient"
-            f"{'' if one else 's'} of {listed} grow{'s' if one else ''} "
-            "without bound, so there is no best estimate (a covariate "
-            "separates the failures from the units still running, as a group "
-            "in which nothing failed does). Merge the group with another, "
-            "leave the covariate out, or fit with a penalty "
-            "(penalizer=0.1, say), which keeps the coefficients finite."
+            f"{start}the likelihood keeps increasing as the "
+            f"{words.one if one else words.several} {listed} "
+            f"grow{'s' if one else ''} without bound, so there is no best "
+            f"estimate ({words.because}). {words.instead}"
         )
     if why == "flat":
         return (
             f"{start}each unit was looked at once, and those found failed "
-            "were no older than those still running once the covariates are "
+            f"were no older than those still running once {words.them} are "
             f"allowed for, so the likelihood keeps increasing as the {name} "
             "law spreads out until the age does not matter. Fit the share "
             "that failed with BinomialRegression, or fix the law's shape or "
@@ -346,33 +476,33 @@ def _message(runs: list[str], name: str, rows: Rows, why: str) -> str:
             rate = "a rate that falls as one over the age"
         return (
             f"{start}every unit entered late, and the failures came no later "
-            f"than at {rate} once the covariates are allowed for, so the "
+            f"than at {rate} once {words.them} are allowed for, so the "
             f"likelihood keeps increasing as the {name} law spreads out "
             "without end. Give units watched from the start, or fix the "
             "law's shape or scale (fixed={...})."
         )
     if why == "level":
         return (
-            f"{start}the age and the covariates cannot be told apart (as "
+            f"{start}the age and {words.them} cannot be told apart (as "
             "where the units of each group were all looked at at one age), "
             f"so {name} laws of any spread have the same likelihood. Look at "
-            "some units of a group at another age, leave a covariate out, or "
-            "fix the law's shape or scale (fixed={...})."
+            f"some units of a group at another age, {words.fewer}or fix the "
+            "law's shape or scale (fixed={...})."
         )
     if why == "one age":
         what = "one age explains every row"
     elif np.any(rows.exact):
-        what = "the covariates and one law reproduce every failure age exactly"
+        what = f"{words.them} and one law reproduce every failure age exactly"
     else:
         what = (
-            "the ages and the covariates together separate the units found "
+            f"the ages and {words.them} together separate the units found "
             "failed from those still running"
         )
     return (
         f"{start}{what}, so the likelihood keeps increasing as the {name} "
-        "law tightens without end. Give more failures at "
-        "different ages, leave covariates out, or fix the law's shape or "
-        "scale (fixed={...})."
+        "law tightens without end. Give more failures at different ages, "
+        f"{words.fewer}or fix the law's shape or scale "
+        "(fixed={...})."
     )
 
 
@@ -422,22 +552,25 @@ def one_look_start(
     return out if np.all(np.isfinite(out)) and out[0] != 0 else None
 
 
-def baseline_start(dist: Any, data: Any, refuse: bool) -> Any:
+def baseline_start(
+    dist: Any, data: Any, refuse: bool, gathers: bool = True
+) -> Any:
     """The fit of the baseline ``dist`` to ``data`` without the covariates,
     to start a regression's search from. Where the baseline alone has no
     maximum though the regression can have one, a guess: the fit to every
     row's age taken as that of a failure, and to a fifth earlier and later,
-    so that they differ. Data that one age explains, which no regression has
-    a maximum on, are refused as the baseline refuses them; and so are any
-    that it refuses where a refusal of the regression's is not wanted
-    (``refuse``, :func:`refusal_wanted`)."""
+    so that they differ. Data that one age explains are refused as the
+    baseline refuses them: no regression has a maximum on them if its law
+    can gather at that age as the baseline can (``gathers``: not where one
+    of its parameters is held). And so are any that it refuses where a
+    refusal of the regression's is not wanted (``refuse``,
+    :func:`refusal_wanted`)."""
     fit = dist._fit_from_surpyval_data
     try:
         found = fit(data)
     except NoFiniteMaximumError:
-        if not refuse or one_age(
-            read_rows(data, np.zeros((len(data.c), 0)), dist.support)
-        ):
+        rows = read_rows(data, np.zeros((len(data.c), 0)), dist.support)
+        if not refuse or (gathers and one_age(rows)):
             raise
         found = None
     if found is not None and (

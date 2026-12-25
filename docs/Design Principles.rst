@@ -224,9 +224,12 @@ Estimation
     have none before they search: a direction of the parameters that lowers
     no unit's likelihood and raises one, checked on every row in exact
     arithmetic (``univariate/regression/test_refused_no_maximum.py``
-    compares it with every direction there can be on small samples); the
-    frailty, distributional, cure and zero-inflated ones refuse covariates
-    that separate the units, by the same check. The growth and
+    compares it with every direction there can be on small samples), and
+    so do the accelerated life models whose log life (or life) is a sum of
+    terms (``univariate/regression/test_accelerated_life_no_maximum.py``);
+    the frailty, distributional, cure, zero-inflated, excess hazard, joint
+    and time-varying accelerated failure time ones refuse covariates that
+    separate the units, by the same check. The growth and
     repairable-system models refuse data on which the fitting method asked
     for is proven to have no best fit, before the search, each method by a
     test of its own (``recurrent/test_no_best_fit.py``: every small event
