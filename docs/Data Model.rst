@@ -178,10 +178,8 @@ Passing only ``x``, or only ``xl`` and ``xr``, works as it always has. In
 with ``c = 2``. Every ``fit`` and ``fit_bayes`` of rows with a time takes
 either spelling: ``WeibullPH.fit(Z=Z, xl=lower, xr=upper)`` is
 ``WeibullPH.fit(x=pairs, Z=Z)``, ``pairs`` having the columns ``lower`` and
-``upper``. A model that takes no interval refuses both alike. A
-``fit_from_df`` reads ``xl_col`` and ``xr_col`` where it has the arguments
-(the distributions, Turnbull, the parametric and Cox regressions, competing
-risks).
+``upper``, and ``fit_from_df`` reads them from the columns ``xl_col`` and
+``xr_col``. A model that takes no interval refuses both alike.
 
 .. jupyter-execute::
 

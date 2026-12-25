@@ -1257,7 +1257,11 @@ def takes_ranges(method: F) -> F:
     that side). A fit that takes no interval refuses one as it refuses the
     pair. With ``x`` too, each row is a time in ``x`` or a range (the other
     blank), as :func:`~surpyval.utils.data_formats.exact_or_range` reads
-    them. Any other method is returned as it is."""
+    them. A ``fit_from_df`` or ``fit_bayes_from_df`` is given ``xl_col``
+    and ``xr_col`` in the same way. Any other method is returned as it
+    is."""
+    if method.__name__ in ("fit_from_df", "fit_bayes_from_df"):
+        return _takes_range_columns(method)
     if method.__name__ not in ("fit", "fit_bayes", "_fit_penalised"):
         return method
     signature = inspect.signature(method)
@@ -1284,17 +1288,69 @@ def takes_ranges(method: F) -> F:
             given["c"] = c
         return method(*bound.args, **bound.kwargs)
 
-    params = list(names.values())
+    _with_keywords(wrapper, signature, "xl", "xr")
+    setattr(wrapper, "_ranges_are_pairs", True)
+    return wrapper  # type: ignore[return-value]
+
+
+def _takes_range_columns(method: F) -> F:
+    """:func:`takes_ranges` for a ``fit_from_df``: the columns ``xl_col``
+    and ``xr_col`` are read as the pair ``x_col=[xl_col, xr_col]``."""
+    signature = inspect.signature(method)
+    names = signature.parameters
+    if (
+        "x_col" not in names
+        or not {"c_col", "state_col"} & set(names)
+        or {"xl_col", "xr_col"} & set(names)
+        or {f"{name}_col" for name in _NO_RANGE} & set(names)
+    ):
+        return method
+
+    @functools.wraps(method)
+    def wrapper(
+        *args: Any, xl_col: Any = None, xr_col: Any = None, **kw: Any
+    ) -> Any:
+        if xl_col is None and xr_col is None:
+            return method(*args, **kw)
+        from surpyval.utils.dataframe import (
+            check_columns,
+            exact_or_range_frame,
+            require_frame,
+        )
+
+        bound = signature.bind_partial(*args, **kw)
+        given = bound.arguments
+        given["df"] = df = require_frame(given.get("df"))
+        check_columns(df, xl_col=xl_col, xr_col=xr_col)
+        if given.get("x_col") is not None:
+            given["df"], _, xl_col, xr_col = exact_or_range_frame(
+                df, given["x_col"], xl_col, xr_col, given.get("c_col")
+            )
+        elif xl_col is None or xr_col is None:
+            raise ValueError(
+                "xl_col and xr_col are the two ends of a range: name the "
+                "columns of both."
+            )
+        given["x_col"] = [xl_col, xr_col]
+        return method(*bound.args, **bound.kwargs)
+
+    _with_keywords(wrapper, signature, "xl_col", "xr_col")
+    return wrapper  # type: ignore[return-value]
+
+
+def _with_keywords(
+    wrapper: Callable[..., Any], signature: inspect.Signature, *names: str
+) -> None:
+    """Show ``names``, optional keywords, in the signature of ``wrapper``."""
+    params = list(signature.parameters.values())
     at = len(params)
     if params[-1].kind is inspect.Parameter.VAR_KEYWORD:
         at -= 1
     params[at:at] = [
         inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=None)
-        for name in ("xl", "xr")
+        for name in names
     ]
     setattr(wrapper, "__signature__", signature.replace(parameters=params))
-    setattr(wrapper, "_ranges_are_pairs", True)
-    return wrapper  # type: ignore[return-value]
 
 
 def refuse_other_letters(

@@ -74,7 +74,7 @@ from surpyval.utils.ways_out import WHO_TAKES, who_takes
 #: Cases with fits of seconds: in the full run only.
 SLOW = re.compile(
     r"\[bayes\]|, bayes\]|Joint|Beta4|GeneralizedF|GeneralizedGamma"
-    r"|Hypoexponential|BetaGeometric|RandomSurvivalForest|D=3"
+    r"|Hypoexponential|BetaGeometric|RandomSurvivalForest|D=3|lfp-counts"
 )
 
 #: Cases with no ``fit`` to give the data to.
@@ -876,11 +876,6 @@ def _fixed(case):
     return dict(next(c.cell_contents for n, c in cells if n == "fixed"))
 
 
-#: What a ``fit_from_df`` with no ``xl_col`` says where its fit takes
-#: intervals.
-_ARRAYS = "By fit, from arrays: "
-
-
 def _route_cases():
     return [
         pytest.param(case, id=case.name)
@@ -903,8 +898,7 @@ def test_the_ways_in_agree(case):
         base = _try(functools.partial(routes[way], case), case.data())
         if isinstance(base, Exception):
             assert re.search(
-                f"SurpyvalData|Data with states|count of 0|{_ARRAYS}",
-                str(base),
+                "SurpyvalData|Data with states|count of 0", str(base)
             ), base
             del routes[way]
     for form in forms:
@@ -923,8 +917,6 @@ def test_the_ways_in_agree(case):
                 if (case.name, form) not in {**OWN_RULE, **NO_MODEL}:
                     _check_refusal(case, form, got)
                 continue
-            if way == "frame" and re.search(_ARRAYS, str(got)):
-                continue  # (its fit reads pairs, which a column is not)
             assert not isinstance(got, Exception), f"{said}: {got!r}"
             assert _distance(_numbers(case, got), arrays) < 1e-4, said
 

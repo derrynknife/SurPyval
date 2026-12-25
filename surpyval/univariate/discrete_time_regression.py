@@ -2094,25 +2094,21 @@ class DiscreteTimeRegression_:
         from surpyval.univariate.regression.regression_data import (
             FrameDesign,
         )
-        from surpyval.utils.dataframe import require_frame
+        from surpyval.utils.dataframe import check_columns, require_frame
 
         if w_col is not None:
             from surpyval.utils.weights import refuse_unsupported_weights
 
             raise refuse_unsupported_weights(self, "fit", "w_col")
         df = require_frame(df)
-        for name, col in (
-            ("x_col", x_col),
-            ("c_col", c_col),
-            ("n_col", n_col),
-            ("tl_col", tl_col),
-            ("tr_col", tr_col),
-        ):
-            if col is not None and col not in df.columns:
-                raise ValueError(
-                    f"{name} names the column {col!r}, which df does not "
-                    f"have; its columns are {list(df.columns)}."
-                )
+        check_columns(
+            df,
+            x_col=x_col,
+            c_col=c_col,
+            n_col=n_col,
+            tl_col=tl_col,
+            tr_col=tr_col,
+        )
         if Z_cols is None and formula is None:
             frame = None
             rows = df

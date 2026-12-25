@@ -100,8 +100,12 @@ def frame_column(
 
     A name that is not a column raises a ``ValueError`` naming the
     argument and the columns there are; ``time=True`` also refuses
-    durations and dates (#480).
+    durations and dates (#480). Two names in a list are the ends of a
+    range, read as a two-column array.
     """
+    if isinstance(name, list) and len(name) == 2:
+        ends = [frame_column(df, k, arg, time) for k in name]
+        return np.column_stack(ends)
     if name not in df.columns:
         raise ValueError(
             f"{arg}={name!r} is not a column of the DataFrame; its columns "
