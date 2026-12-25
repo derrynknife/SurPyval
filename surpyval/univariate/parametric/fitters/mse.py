@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -13,7 +14,13 @@ from surpyval.univariate.nonparametric.fleming_harrington import (
 )
 from surpyval.univariate.nonparametric.turnbull import turnbull
 from surpyval.utils import xcnt_to_xrd
+from surpyval.utils.no_maximum import (
+    maximum_warnings_quiet,
+    quiet_maximum_warnings,
+)
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from .._edge_laws import least_squares_limit
 from . import fallback_minimize, search_floor
 
 
@@ -33,6 +40,45 @@ def mse_fun(
     return np.sum((dist.ff(x, *params) - F) ** 2)
 
 
+def _likelihood_start(model: "Parametric") -> "npt.NDArray | None":
+    """The maximum-likelihood fit to the same data, as a start for the
+    least-squares search; ``None`` where there is none."""
+    try:
+        with ignoring_warnings(), quiet_maximum_warnings():
+            fit = model.dist._fit_from_surpyval_data(
+                model.surv_data, how="MLE"
+            )
+    except (ValueError, ArithmeticError):
+        return None
+    start = model.fitting_info["transform"](np.asarray(fit.params))
+    return start if np.all(np.isfinite(start)) else None
+
+
+def _warn_of_limit(
+    model: Any, params: Any, limit: tuple[float, str], reached: float
+) -> None:
+    """Say that a limit of the family fits the points at least as well as
+    the member the search reached."""
+    if maximum_warnings_quiet():
+        return
+    squares, what = limit
+    name = model.dist.name
+    values = ", ".join(
+        f"{parameter} = {float(value):.4g}"
+        for parameter, value in zip(model.dist.parameter_names, params)
+    )
+    warnings.warn(
+        f"No best least-squares fit was found: the {name}'s sum of squares "
+        f"({reached:.6g}) is not below that of the limit in which {what} "
+        f"({squares:.6g}), which no {name} reaches. The reported {values} "
+        f"are where the search stopped; use how='MLE', which says whether "
+        f"these data have a best {name}, or provide more distinct failure "
+        f"times.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def mse(model: "Parametric") -> Any:
     """
     MSE: Mean Square Error
@@ -42,6 +88,14 @@ def mse(model: "Parametric") -> Any:
     This is slightly different in that it fits it to untransformed data on
     the x and y axis. The MPP method fits the curve to the transformed data.
     This is simply fitting a the CDF sigmoid to the nonparametric estimate.
+
+    The sum of squares can be lowest in a limit that no member reaches. A
+    Weibull fitted to failures at 2, 2 and 4 and a unit withdrawn at 1
+    stopped at 0.0369, where one ever more concentrated at 2 tends to
+    0.0256. So the fit is compared with its family's limits
+    (``_edge_laws.least_squares_limit``), on the same points: where it is
+    not below them, the search is made once more from the
+    maximum-likelihood fit, and it warns where that is not either.
     """
     dist = model.dist
     x, c, n, t = (
@@ -77,9 +131,28 @@ def mse(model: "Parametric") -> Any:
         mse_fun, init, args, jac, hess, floor=search_floor(model)
     )
 
+    # (a fixed parameter keeps a family from its limits)
+    limit = None
+    if not len(model.fitting_info["fixed_idx"]):
+        limit = least_squares_limit(dist, np.asarray(x), np.asarray(F))
+
+    def beats_limit(res: Any) -> bool:
+        return limit is None or res.fun < limit[0] * (1 - 1e-9)
+
+    if not beats_limit(res) and not offset:
+        start = _likelihood_start(model)
+        if start is not None:
+            again = fallback_minimize(
+                mse_fun, start, args, jac, hess, floor=search_floor(model)
+            )
+            if again.fun < res.fun:
+                res = again
+
     results = {}
     results["res"] = res
     params = inv_trans(const(res.x))
+    if limit is not None and not beats_limit(res):
+        _warn_of_limit(model, params[int(offset) :], limit, float(res.fun))
 
     if offset:
         results["gamma"] = params[0]

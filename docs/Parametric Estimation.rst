@@ -568,6 +568,13 @@ bounds. The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method
 fails.
 
+The sum of squares can be lowest in a limit that no member of the family
+reaches: a Weibull ever more concentrated at one age, say, on a few failures
+after a withdrawal. SurPyval works out those limits on the same points. A fit
+that is not below them is searched once more from the maximum likelihood fit,
+and where that is not below them either it warns "No best least-squares fit was
+found" and names the limit.
+
 Maximum Likelihood Estimation (MLE)
 -----------------------------------
 
