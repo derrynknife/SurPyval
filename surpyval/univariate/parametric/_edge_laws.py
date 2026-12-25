@@ -31,12 +31,16 @@ likelihood rises from there, for rows read as ranges of failure times
   the rest never. It matters where no unit is known to have failed after
   1, and the likelihood rises from it where the units found failed have a
   higher mean ``1 + 1/2 + ... + 1/(k - 1)`` than those still running.
+
+The same laws, and the two that most families tend to (all of the mass at
+one age, and the same chance of failure at every age), are limits of a
+least-squares fit too (:func:`least_squares_limit`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -397,3 +401,123 @@ def rises_from_one_or_never(rows: Ranges) -> bool:
     failed = np.average(h(r.left), weights=r.n_left)
     running = np.average(h(r.right), weights=r.n_right)
     return bool(failed - running > 1e-12 * max(failed, running, 1.0))
+
+
+# -- least squares -----------------------------------------------------------
+
+#: The families that can gather at any one age, and those that can flatten
+#: towards the same chance of failure at every age, by the fitter's class
+_GATHER = frozenset(
+    {
+        "Weibull_",
+        "LogNormal_",
+        "LogLogistic_",
+        "Normal_",
+        "Logistic_",
+        "Gumbel_",
+        "GumbelLEV_",
+        "Gamma_",
+        "Beta_",
+        "Gompertz_",
+        "DiscreteWeibull_",
+        "ExpoWeibull_",
+        "GeneralizedGamma_",
+        "GeneralizedF_",
+        "BirnbaumSaunders_",
+        "InverseGaussian_",
+    }
+)
+_FLATTEN = (_GATHER - {"BirnbaumSaunders_", "InverseGaussian_"}) | {
+    "NegativeBinomial_",
+    "BetaGeometric_",
+}
+
+#: The chance of failure by ``x`` under each family's other simpler laws,
+#: with their one number ``s`` as its log
+_ONE_NUMBER: dict[str, list[tuple[str, Callable[..., npt.NDArray]]]] = {
+    "BirnbaumSaunders_": [
+        (
+            "half of the units never fail",
+            lambda x, s: special.ndtr(-np.exp(s) / np.sqrt(x)),
+        ),
+        (
+            "half of the units fail at once",
+            lambda x, s: special.ndtr(np.exp(s) * np.sqrt(x)),
+        ),
+    ],
+    "InverseGaussian_": [
+        (
+            "the mean is infinite",
+            lambda x, s: 2 * special.ndtr(-np.exp(s) / np.sqrt(x)),
+        )
+    ],
+    "NegativeBinomial_": [
+        (
+            "it is a Poisson of x - 1",
+            lambda x, s: special.pdtr(x - 1, np.exp(s)),
+        )
+    ],
+    "BetaGeometric_": [
+        ("it is a Geometric", lambda x, s: -np.expm1(-np.exp(s) * x))
+    ],
+}
+
+
+def least_squares_limit(
+    dist: Any, x: npt.NDArray, ff: npt.NDArray
+) -> tuple[float, str] | None:
+    """The least sum of squares, over the points ``(x, ff)``, of the laws
+    that ``dist`` tends to and does not reach, and which law it is (to
+    follow "where"); ``None`` for a family with no such law listed.
+
+    A law gathered at an age has a chance of failure of 0 before it, 1
+    after it and any one value at it. Points outside the support, where
+    every member has the same chance, count the same for each law."""
+    base = getattr(dist, "dist", dist)
+    name = type(base).__name__
+    low, high = base.support
+    before, after = x <= low, x >= high
+    outside = np.sum(ff[before] ** 2) + np.sum((1 - ff[after]) ** 2)
+    inside = ~(before | after)
+    x, ff = x[inside], ff[inside]
+    if x.size == 0:
+        return None
+    found: list[tuple[float, str]] = []
+    if name in _GATHER:
+        for at in np.unique(x):
+            here = ff[x == at]
+            squares = (
+                np.sum(ff[x < at] ** 2)
+                + np.sum((here - np.mean(here)) ** 2)
+                + np.sum((1 - ff[x > at]) ** 2)
+            )
+            found.append((float(squares), f"all of its mass is at {at:g}"))
+    if name in _FLATTEN:
+        share = float(np.mean(ff))
+        found.append(
+            (
+                float(np.sum((ff - share) ** 2)),
+                f"the chance of failure is the same, {share:.3g}, at every "
+                "age",
+            )
+        )
+    for what, law in _ONE_NUMBER.get(name, []):
+        middle = float(np.mean(np.log(x)))
+        grid = np.linspace(-20.0 - abs(middle), 20.0 + abs(middle), 400)
+
+        def squares_at(s: float, law: Any = law) -> float:
+            return float(np.sum((law(x, s) - ff) ** 2))
+
+        with np.errstate(all="ignore"):
+            k = int(np.argmin([squares_at(s) for s in grid]))
+            best = optimize.minimize_scalar(
+                squares_at,
+                bounds=(grid[max(k - 1, 0)], grid[min(k + 1, 399)]),
+                method="bounded",
+                options=dict(xatol=1e-10),
+            )
+        found.append((float(min(best.fun, squares_at(grid[k]))), what))
+    if not found:
+        return None
+    squares, what = min(found)
+    return float(squares + outside), what
