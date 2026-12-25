@@ -156,9 +156,11 @@ def test_a_generalized_f_is_compared_with_it_too():
             warnings.simplefilter("always")
             assert dist._warn_if_below_a_limit(data, found) is below
         assert len(caught) == int(below)
-    # Without an offset there is nothing to compare
-    found = {"gamma": 0.0, "_neg_ll": 1e9}
-    assert not dist._warn_if_below_a_limit(data, found)
+    # Without an offset it is not one of the limits
+    found = {"gamma": 0.0, "_neg_ll": law.neg_ll() + 0.01}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert not dist._warn_if_below_a_limit(data, found)
 
 
 def test_mps_says_how_to_fit_the_law():

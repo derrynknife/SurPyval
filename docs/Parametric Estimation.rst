@@ -925,18 +925,20 @@ worth knowing what they are, because they explain the warnings you may see.
    lives are uniform between 0 and :math:`t_r`.
 
    A search can also stop, verified, at a peak that is not the highest,
-   with a limit of the family above it. Two families are known to do so,
+   with a limit of the family above it. Three families are known to do so,
    and their fits are compared with that limit: an ExpoWeibull with the
    power law it tends to as :math:`\beta` grows and :math:`\mu` falls to 0
-   (:doc:`univariate/expo_weibull`), a GeneralizedF with an asymmetric
-   Laplace of the log time (:doc:`univariate/generalized_f`). With an
-   offset, a GeneralizedGamma and a GeneralizedF are compared with the
-   log-gamma law above. Where the limit is the more likely, the fit warns and
-   names it, and the estimates are those of the peak. The warning of the
-   ExpoWeibull, and of an offset fit below the log-gamma law, is "A local
-   maximum", and ``maximum`` is ``'local maximum'``; the GeneralizedF without
-   an offset, whose ``sigma`` and
-   ``P`` mean nothing there, warns "No finite maximum".
+   (:doc:`univariate/expo_weibull`), a GeneralizedGamma with the Pareto law
+   and the power law it tends to as :math:`Q` runs off
+   (:doc:`univariate/generalized_gamma`), a GeneralizedF with those and with
+   an asymmetric Laplace of the log time (:doc:`univariate/generalized_f`).
+   With an offset, a GeneralizedGamma and a GeneralizedF are compared with
+   the log-gamma law above, and with an exponential law of the times
+   themselves cut off at one end. Where the limit is the more likely, the fit
+   warns and names it, and the estimates are those of the peak. The warning is
+   "A local maximum", and ``maximum`` is ``'local maximum'``; only a
+   GeneralizedF below the asymmetric Laplace, whose ``sigma`` and ``P`` mean
+   nothing there, warns "No finite maximum".
 
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is

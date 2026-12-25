@@ -108,6 +108,30 @@ censored, and left truncated) agree in log-likelihood to 1e-6 and in the
 estimates to a hundredth of a standard error
 (``surpyval/tests/reference/test_generalized_gamma.py``).
 
+Limits that no member reaches
+-----------------------------
+
+As ``Q`` falls to :math:`-\infty` with :math:`\sigma |Q| = 1/A` held, the
+time tends to a Pareto law from an age :math:`c` on, :math:`S(x) =
+(c/x)^A`; as ``Q`` grows, to its mirror image, a power law up to :math:`c`,
+:math:`F(x) = (x/c)^A`. No member is either, but members come as near them
+as any, in likelihood too. Without truncation the best of the two is quick
+to work out: from exact and right censored times, the Pareto law's is
+:math:`c` the first failure and :math:`A = d / \sum \ln(x_i / c)` over the
+units that lived past :math:`c`, :math:`d` failures in all.
+
+On small samples such a law is often more likely than the peak a search
+finds: on 200 random samples of 5 to 40 units from ordinary distributions, a
+quarter of the 167 fits with a verified peak were below one, by up to 2.0 in
+log-likelihood. The fit then warns "A local maximum", naming the law, its
+``c`` and its ``A``, and ``maximum`` is ``'local maximum'``. The estimates
+are those of the peak, and so are the standard errors and the Wald bounds; a
+likelihood-ratio bound can leave out values that the limit allows. Data like
+that look bounded at one end, by a first age before which nothing fails (an
+offset fit, ``offset=True``, can say so) or by a last one, or are too few for
+three parameters. Rows with truncation, and fits with ``zi`` or ``lfp``, are
+not compared.
+
 Moments
 -------
 

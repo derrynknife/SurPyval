@@ -16,7 +16,12 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.autograd_gamma_compat import betaincln as abetaincln
 from surpyval.utils.autograd_gamma_compat import betaln_accurate
-from surpyval.utils.no_maximum import estimates_only_active, warn_no_maximum
+from surpyval.utils.no_maximum import (
+    estimates_only,
+    estimates_only_active,
+    quiet_maximum_warnings,
+    warn_no_maximum,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -29,7 +34,7 @@ from ._stable import (
     power_at_zero,
     softplus,
 )
-from .generalized_gamma import _LogGamma, warn_if_below_log_gamma
+from .generalized_gamma import _LogGamma, warn_if_below_a_limit
 
 #: Past this |v| = |z + ln(s1 / s2)| the beta variable (or its complement)
 #: is below e^-700, where it underflows; the tails are then the first
@@ -150,9 +155,11 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
-        """Warn when an offset fit is a local maximum, and the likelihood
-        is higher as the offset runs to -inf (``_offset_limit_family``)."""
-        return warn_if_below_log_gamma(self, surv_data, results)
+        """Warn when the fit is a local maximum, and the likelihood is
+        higher in a limit that the family shares with the GeneralizedGamma
+        (as P falls to 0): a law cut off at one end, or with an offset, the
+        log-gamma law."""
+        return warn_if_below_a_limit(self, surv_data, results)
 
     def _check_method(
         self,
@@ -707,7 +714,12 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         # member of the family nearest to it.
         from surpyval.univariate.parametric import GeneralizedGamma
 
-        with onp.errstate(all="ignore"):
+        # (what that fit has to say of its own maximum is not of this one)
+        with (
+            quiet_maximum_warnings(),
+            estimates_only(),
+            onp.errstate(all="ignore"),
+        ):
             gg = GeneralizedGamma._fit_from_surpyval_data(data, how="MLE")
         mu, sigma, Q = (float(v) for v in gg.params)
         if not (onp.isfinite(mu) and sigma > 0 and onp.isfinite(Q)):
