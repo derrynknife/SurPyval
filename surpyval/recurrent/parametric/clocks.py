@@ -1226,7 +1226,7 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
 
 
 def change_point_test(
-    model: Any, n_boot: int = 99, random_state: Any = None
+    model: Any, n_boot: int = 999, random_state: Any = None
 ) -> dict:
     """
     A test of "no change" against a change at an unknown time.
@@ -1250,8 +1250,8 @@ def change_point_test(
     model : ParametricRecurrenceModel
         A fit of ``ChangePoint(base).fit(x)`` (``tau`` estimated).
     n_boot : int, optional
-        The simulated data sets. Default 99, so the p-value is a
-        multiple of 0.01. Each takes as long as the fit did.
+        The simulated data sets. Default 999, so the p-value is a
+        multiple of 0.001. Each takes as long as the fit did.
     random_state : int or numpy.random.Generator, optional
         The seed, for a reproducible p-value.
 

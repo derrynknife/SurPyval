@@ -1193,8 +1193,7 @@ class RenewalModel(
     ``standard_errors``) via the shared mixins.
 
     These processes have no closed-form intensity. The mean cumulative
-    function is calculated numerically, or simulated where it cannot be
-    (``ARA`` and ``ARI`` with a finite memory of 2 or more) or is infinite.
+    function is calculated numerically, or simulated where it is infinite.
 
     Parameters
     ----------
@@ -1712,7 +1711,7 @@ class RenewalModel(
         )
 
     def cramer_von_mises(
-        self, n_boot: int = 200, random_state: "int | None" = None
+        self, n_boot: int = 1000, random_state: "int | None" = None
     ) -> Any:
         """
         Cramer-von Mises goodness-of-fit test of the fitted imperfect-repair
@@ -1738,7 +1737,7 @@ class RenewalModel(
         ----------
 
         n_boot: int, optional
-            Number of bootstrap replicates for the p-value. Default is 200.
+            Number of bootstrap replicates for the p-value. Default is 1000.
         random_state: int or numpy.random.Generator, optional
             Seed for a reproducible p-value.
 

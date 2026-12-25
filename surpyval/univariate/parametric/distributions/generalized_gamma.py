@@ -392,6 +392,16 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         to c U^(sigma Q): for Q -> inf the power law F = (x/c)^(1/(sigma
         Q)) up to c, which ends at the largest observation, and for Q ->
         -inf its mirror, a support that starts at c."""
+        if offset:
+            # (whether or not Q, which that law has too, is told to run off
+            # with gamma: on some processors it is)
+            return (
+                "the data do not support an offset: as gamma runs to -inf "
+                f"the {self.name} approaches a log-gamma distribution of the "
+                "times themselves, which fits these data at least as well as "
+                f"any {self.name} the search reached: "
+                f"{_LogGamma.offset_advice}"
+            )
         if "Q" in runaway and values["Q"] > 0:
             return (
                 "as Q grows the GeneralizedGamma approaches a power law "
@@ -404,15 +414,12 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             return (
                 "as Q falls the GeneralizedGamma approaches a distribution "
                 "whose support starts at the smallest observation: the data "
-                "look bounded below; compare an offset fit (offset=True)"
-            )
-        if offset:
-            return (
-                "the data do not support an offset: as gamma runs to -inf "
-                f"the {self.name} approaches a log-gamma distribution of the "
-                "times themselves, which fits these data at least as well as "
-                f"any {self.name} the search reached: "
-                f"{_LogGamma.offset_advice}"
+                "look bounded below"
+                + (
+                    ""  # (the fit has an offset already)
+                    if values.get("gamma")
+                    else "; compare an offset fit (offset=True)"
+                )
             )
         return super()._runaway_advice(runaway, values, offset)
 

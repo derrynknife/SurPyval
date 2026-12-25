@@ -9,7 +9,6 @@ the quantile held and the rest fitted from many starts, and by closed forms.
 
 import warnings
 
-import mpmath
 import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize_scalar
@@ -24,6 +23,8 @@ from surpyval.univariate.regression._linear_region import (
     _Slope,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
+
+mpmath = pytest.importorskip("mpmath")
 
 
 def _narrow_windows(seed, low=0.3):

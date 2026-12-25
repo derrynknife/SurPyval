@@ -59,7 +59,7 @@ log, logit or own scale, and the mean's log above the support's start
 or own scale on the whole line.
 
 *Levels and replicates.* 95% for every bound (the bootstrap's at 90% as
-well, from the same refits, ``n_boot = 200``, the default). The
+well, from the same refits, ``n_boot = 200``, the default until v0.36). The
 tolerance is three Monte Carlo standard errors and the slack of 0.01
 (``_montecarlo``).
 

@@ -597,7 +597,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         name: str | None = None,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         *,
         tau: float,
@@ -626,7 +626,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         bound : ('two-sided', 'lower', 'upper'), optional
             Two-sided bounds put ``[lower, upper]`` on a last axis.
         n_boot : int, optional
-            The number of resamples. Default 200.
+            The number of resamples. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling. ``None`` (the default) draws from
             numpy's global generator, so ``np.random.seed`` reproduces it.
@@ -741,7 +741,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         Z: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         method: str = "bootstrap",
     ) -> npt.NDArray:
@@ -770,7 +770,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         bound : ('two-sided', 'lower', 'upper'), optional
             Two-sided bounds put ``[lower, upper]`` on a last axis.
         n_boot : int, optional
-            The number of resamples. Default 200.
+            The number of resamples. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling.
         method : ('bootstrap',), str, optional
@@ -848,7 +848,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         method: str = "bootstrap",
     ) -> npt.NDArray:
@@ -877,7 +877,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         bound : ('two-sided', 'lower', 'upper'), optional
             Two-sided bounds put ``[lower, upper]`` on a last axis.
         n_boot : int, optional
-            The number of resamples. Default 200.
+            The number of resamples. Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling.
         method : ('bootstrap',), str, optional

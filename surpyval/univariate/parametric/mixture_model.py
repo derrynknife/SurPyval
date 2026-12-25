@@ -2693,7 +2693,7 @@ class MixtureModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -2736,7 +2736,7 @@ class MixtureModel(
             ``"bootstrap"`` or ``"bca"``.
         n_boot : int, optional
             The number of bootstrap refits (``"bootstrap"`` and
-            ``"bca"``). Defaults to 200.
+            ``"bca"``). Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 
@@ -2919,7 +2919,7 @@ class MixtureModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -2962,7 +2962,7 @@ class MixtureModel(
         method : ('wald', 'lr', 'bootstrap', 'bca'), optional
             Defaults to ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Defaults to 200.
+            The number of bootstrap refits. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 
@@ -3073,7 +3073,7 @@ class MixtureModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -3106,7 +3106,7 @@ class MixtureModel(
         method : ('wald', 'lr', 'bootstrap', 'bca'), optional
             Defaults to ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Defaults to 200.
+            The number of bootstrap refits. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
 

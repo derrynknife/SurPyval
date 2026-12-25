@@ -721,7 +721,7 @@ class Binomial_(DiscreteParametricFitter):
         alpha_ci: float,
         bound: str,
         method: str | None,
-        n_boot: Any = 200,
+        n_boot: Any = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """``model.param_cb`` (#580): bounds on ``p`` from the events in

@@ -10,7 +10,6 @@ import itertools
 import warnings
 from fractions import Fraction
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import minimize, minimize_scalar
@@ -24,6 +23,8 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     quiet_maximum_warnings,
 )
+
+mp = pytest.importorskip("mpmath")
 
 INF = np.inf
 SEVEN = [
