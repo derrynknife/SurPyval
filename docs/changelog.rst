@@ -812,6 +812,11 @@ v0.36 (unreleased)
   hundreds of times ``alpha`` and later could be up to 4.5% out with no warning, as the
   place where such paths fail was looked for wrongly. The warning that a prediction may be
   more than 0.1% out now also comes where the answer still moves with the closest grid.
+- **A mixture is fitted the same in any unit of time.** With times in millionths, an
+  ordinary mixture of two ``Normal``, ``Gumbel`` or ``Logistic`` components said
+  ``"unverified"``, and some fits ended up to 23 below the best log-likelihood: the last
+  search measured a location in steps of 1, whatever its component's scale. Fit again if
+  your times are far from ordinary numbers.
 
 v0.35 (24 December 2026)
 ------------------------
