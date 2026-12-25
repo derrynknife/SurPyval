@@ -480,24 +480,28 @@ def changed_data():
     )
 
 
-def test_an_estimated_time_of_change_is_not_proven():
-    """The rates are exact at the time chosen, which is not proven to be
-    the best: between two failures the likelihood is highest at one of
-    them, here the later one, where the search stops just short of it."""
+def test_an_estimated_time_of_change_is_proven_for_constant_rates():
+    """Between two failures the likelihood of two constant rates is highest
+    at one of them, here the later one, and only just before it, as a
+    failure at the change counts before it. No other time is better."""
     times = np.array([10.0, 20, 31, 40, 50, 53, 55, 58, 60, 62])
     end = 70.0
     x, c = np.append(times, end), [0] * times.size + [1]
     model = ChangePoint(HPP).fit(x, c=c)
-    assert (model.maximum, model.maximum_gap) == ("not proven", None)
+    assert (model.maximum, model.maximum_gap) == ("verified", 0.0)
     tau = model.change_point["tau"]
-    assert 49.0 < tau < 50.0
+    assert tau == np.nextafter(50.0, 0.0)
 
-    def at(time, before=4, after=6):
+    def at(time):
+        before = int(np.sum(times <= time))
+        after = times.size - before
         rates = before / time, after / (end - time)
         return before * np.log(rates[0]) + after * np.log(rates[1]) - 10.0
 
     assert at(tau) == pytest.approx(-model.neg_ll(), rel=1e-9)
-    assert at(50.0) > at(tau) + 1e-4
+    # (3 failures at least on each side)
+    others = np.linspace(times[2], np.nextafter(times[7], 0.0), 5000)
+    assert max(at(time) for time in others) <= at(tau)
     given = ChangePoint(HPP, tau=tau).fit(x, c=c)
     np.testing.assert_allclose(given.params, model.params, rtol=1e-12)
     assert (given.maximum, given.maximum_gap) == ("verified", 0.0)
