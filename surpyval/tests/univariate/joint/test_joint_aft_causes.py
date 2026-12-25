@@ -13,6 +13,7 @@ fleet simulated from the model gives its parameters back.
 import functools
 import json
 import pickle
+import warnings
 
 import numpy as np
 import pytest
@@ -38,6 +39,7 @@ from surpyval.tests.univariate.joint.test_joint_causes import (
 from surpyval.tests.univariate.joint.test_joint_marker_causes import (
     _data as _marker_data,
 )
+from surpyval.univariate.joint._aft_causes import _running
 from surpyval.univariate.joint.joint_ph import search_space
 
 ITEM = dict(markers={0: 3.0, 60: 3.4, 120: 3.9, 180: 4.3}, given=200)
@@ -432,3 +434,57 @@ def test_several_markers():
     # the bearing follows the vibration, the seal the temperature
     assert got["bearing: vibration.marker_effect"] > 0
     assert got["seal: temperature.marker_effect"] > 0
+
+
+def test_a_mode_whose_shape_runs_to_0_is_named():
+    # Mode "a" fails an item when its marker reaches a level, whatever its
+    # age: the limit of a shape of 0. The fit said that it was unverified,
+    # and not which mode it was
+    rng = np.random.default_rng(1)
+    n = 40
+    level = rng.normal(1.0, 0.3, n)
+    rate = np.maximum(rng.normal(0.6, 0.15, n), 0.1)
+    reached = 3.0 + 0.15 * np.log(rng.exponential(size=n))
+    a = np.maximum((reached - level) / rate, 0.05)
+    b = 4.0 * rng.weibull(2, n)
+    x = np.minimum(np.minimum(a, b), 5.0)
+    e = [
+        "a" if t == u else "b" if t == v else None for t, u, v in zip(x, a, b)
+    ]
+    markers = [
+        {
+            round(float(s), 3): float(
+                level[i] + rate[i] * s + rng.normal(0, 0.1)
+            )
+            for s in np.arange(0, x[i], 0.4)
+        }
+        for i in range(n)
+    ]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = WeibullJointAFT.fit(
+            x=x, c=[int(k is None) for k in e], e=e, markers=markers
+        )
+    assert model.maximum == "unverified"
+    beta = dict(zip(model.parameter_names, model.params))
+    assert beta["a: beta"] < 0.05 < beta["b: beta"]
+    said = [str(w.message) for w in caught]
+    assert len(said) == 2, said
+    assert "shape beta next to 0 for failure mode(s) 'a' (" in said[1]
+    assert "'b'" not in said[1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        alone = WeibullJointAFT.fit(
+            x=x, c=[int(k != "a") for k in e], markers=markers
+        )
+    assert alone.maximum == "no finite maximum"
+
+
+def test_the_running_sum_of_the_ages_used_up_loses_none():
+    # The age used up to each age of an interval is one: the earliest are
+    # nothing beside the later ones, but not in logs
+    parts = np.log(np.random.default_rng(0).exponential(size=(2, 37, 3)))
+    parts[:, :4] -= 2000.0
+    np.testing.assert_allclose(
+        _running(parts), np.logaddexp.accumulate(parts, axis=1), 1e-13
+    )

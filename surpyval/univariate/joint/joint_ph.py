@@ -79,7 +79,7 @@ from ._markers import (
     survival_stage,
     survival_start,
 )
-from ._no_shape import Straight, limit_of
+from ._no_shape import Straight, limit_of, warn_small_shapes
 from .compare import LinkComparison, compare_links
 from .joint_model import (
     HOWS,
@@ -2450,6 +2450,10 @@ def _fit(
         (u, value, cov_u, maximum), kept_warnings = _towards_no_shape(
             fit_model, arrays, (u, value, cov_u, maximum), kept_warnings
         )
+        if maximum == "unverified" and cause_names is not None:
+            with collecting_warnings() as shape_warnings:
+                warn_small_shapes(fit_model.layout, u, cause_names)
+            kept_warnings += list(shape_warnings)
         if maximum in PASSED_CHECKS:
             # an edge of the spreads that is not held is not certified
             with collecting_warnings() as edge_warnings:
@@ -2474,7 +2478,8 @@ def _fit(
     covariance = None
     if cov_u is not None:
         J = jacobian(lambda v: reported_params(at.unpack(v), at, refs))(u)
-        covariance = J @ cov_u @ J.T
+        with np.errstate(all="ignore"):  # a scale that has run off
+            covariance = J @ cov_u @ J.T
         covariance = 0.5 * (covariance + covariance.T)
         if how == "two-stage":
             # stage one's moment estimates have no standard errors

@@ -2098,7 +2098,9 @@ Five things to know:
   gives both, and the parameters are those at a small shape (about
   0.005), with no standard errors. This is strong evidence that there is
   no best fit, and not a proof. With failure modes the limit is not worked
-  out: look at each mode's ``beta``, and distrust one near 0.
+  out: a fit that ends short of a maximum (``"unverified"``) with a mode's
+  ``beta`` below 0.05 names the mode in a warning, and the fit of that mode
+  by itself, the other modes' failures as items still running, works it out.
 - **Which model.** By what the reading is: a symptom of the present
   damage (proportional hazards), or a stress that uses up life
   (accelerated); and by ``aic()`` where the readings move enough for
