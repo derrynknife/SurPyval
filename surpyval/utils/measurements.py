@@ -24,6 +24,13 @@ from surpyval.utils.ids import plain_ids
 # the old name and the two new ones, one meaning.
 MEASUREMENT_PARTS = ("markers", "m", "measurements")
 
+#: What to do with a reading that is not a number, for the refusals of one.
+LEFT_OUT = (
+    "leave out a reading that was not taken, but not one below a limit of "
+    "detection: a fit without those, or with the limit in their place, is "
+    "biased (see 'Readings below a limit' in the chapter on joint models)"
+)
+
 
 def _plural(k: int, word: str) -> str:
     return f"{k} {word}" + ("" if k == 1 else "s")
@@ -66,7 +73,7 @@ def _value(unit: Any, name: Any, x: float, value: Any) -> float:
     ):
         raise ValueError(
             f"{_where(unit, name)}: the reading at {x:g} must be one finite "
-            f"number; got {value!r} (leave a reading not taken out)."
+            f"number; got {value!r}; {LEFT_OUT}."
         )
     return number
 
@@ -373,7 +380,7 @@ class Measurements:
                     + _rows(blank)
                     + ": a reading needs its unit, time, value"
                     + (" and measurement" if m_name_col is not None else "")
-                    + "; leave a reading not taken out of the frame."
+                    + f"; {LEFT_OUT}."
                 )
         store: dict = {}
         seen: dict = {}
