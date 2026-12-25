@@ -88,7 +88,7 @@ Some details differ between families:
   a formula is saved with its levels and fitted transform statistics
   (``C(...)``, ``scale()``, ``poly()``, splines); a formula whose state
   cannot be stored as JSON raises at ``to_dict`` instead.
-- A model of a ``Discretize(...)`` distribution is read back like any
+- A model of a ``Discretize(...)`` or ``PromotionTime(...)`` distribution is read back like any
   other. A model of a ``CustomDistribution`` stores the distribution's
   name only (its cumulative hazard is a Python function):
   ``from_dict`` reads it back in a session that has constructed the same

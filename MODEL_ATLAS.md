@@ -90,6 +90,7 @@ Worked classifications:
 | IntervalCoxPH (Cox PH for interval-censored data: NPMLE baseline on the Turnbull intervals, fitted jointly with the coefficients) | univariate | single_event | single | terminal | with | continuous | semiparametric |
 | MixtureCure (a fraction that never fails; covariates on that fraction and on the life of the rest) | univariate | single_event | single | terminal | with | continuous | parametric |
 | PromotionTimeCure (non-mixture cure: a bounded cumulative hazard, its cured fraction `exp(-theta)`; covariates on `theta` and on the life) | univariate | single_event | single | terminal | with | continuous | parametric |
+| PromotionTime(F0) (the one-sample promotion-time distribution `exp(-theta F0(t))`; with an Exponential F0 it is a Gompertz) | univariate | single_event | single | terminal | none | continuous | parametric |
 | Equivalence (one life on two clocks, `x1 + k x2`, `k` estimated) | univariate | single_event | single | terminal | none | continuous | parametric |
 | RelativeSurvival (net survival beyond a rate table's population hazards: Pohar Perme, Ederer II) | univariate | single_event | single (the cause not recorded) | terminal | none | continuous | nonparametric |
 | ExcessHazard (population hazard plus `lambda_0(t) exp(beta'Z)`, piecewise-constant baseline) | univariate | single_event | single (the cause not recorded) | terminal | with | continuous | parametric |
