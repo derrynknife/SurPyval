@@ -6,7 +6,6 @@ the same (the proof is in ``additive_hazards._ridge``).
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import linprog
@@ -17,6 +16,8 @@ from surpyval.univariate.regression.additive_hazards._ridge import (
     find_ridge,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
+
+mp = pytest.importorskip("mpmath")
 
 FITTERS = {
     "Weibull": sp.WeibullAH,

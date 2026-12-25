@@ -8,12 +8,13 @@ The right values are the formulas at 60 digits: with the odds of failure
 """
 
 import autograd
-import mpmath
 import numpy as np
 import pytest
 from scipy.optimize import approx_fprime
 
 import surpyval as sp
+
+mpmath = pytest.importorskip("mpmath")
 
 mp = mpmath.mp.clone()
 mp.dps = 60

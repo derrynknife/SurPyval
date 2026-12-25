@@ -11,7 +11,6 @@ import itertools
 import warnings
 from fractions import Fraction
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -19,6 +18,8 @@ import surpyval as sp
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+mp = pytest.importorskip("mpmath")
 
 INF = np.inf
 AGES = [1.0, 2.0, 3.5]

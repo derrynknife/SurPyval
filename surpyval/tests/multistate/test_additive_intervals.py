@@ -11,7 +11,6 @@ with a log-likelihood of -1e300 and five to seven warnings.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -25,6 +24,8 @@ from surpyval.multistate._data import check_spells
 from surpyval.multistate._interval import IntervalLikelihood
 from surpyval.multistate.parametric import _lows
 from surpyval.tests._helpers import quietly
+
+mp = pytest.importorskip("mpmath")
 
 
 def _weibull_ah(alpha, beta, gamma):

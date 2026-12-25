@@ -26,6 +26,7 @@ its own words.
 
 import contextlib
 import contextvars
+import math
 import warnings
 from collections.abc import Iterable, Iterator
 from typing import Any
@@ -556,10 +557,17 @@ class NoFiniteMaximumError(ValueError):
     runoff: Any = None
 
 
+#: Whether the fit under way is of one part of a model (:func:`refused_in`)
+_IN_A_PART: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_fit_of_a_part", default=False
+)
+
+
 @contextlib.contextmanager
 def refused_in(part: str) -> Iterator[None]:
     """Say which ``part`` of a model fitted in parts ("cause 'b'") has no
-    maximum, in the refusal of that part's fit.
+    maximum, in the refusal of that part's fit, whose advice is then for the
+    model (:func:`late_entry_advice`).
 
     Examples
     --------
@@ -574,12 +582,29 @@ def refused_in(part: str) -> Iterator[None]:
     ...     print(error)
     In the fit of cause 'b': no unit failed
     """
+    token = _IN_A_PART.set(True)
     try:
         yield
     except NoFiniteMaximumError as error:
         again = NoFiniteMaximumError(f"In the fit of {part}: {error}")
         again.runoff = error.runoff
         raise again from None
+    finally:
+        _IN_A_PART.reset(token)
+
+
+def late_entry_advice(watched: str, fix: str) -> str:
+    """What to do where units that all entered late leave no maximum:
+    ``watched`` from the start, ``fix`` a parameter, or fit another
+    distribution. Only the last in a part of a model (:func:`refused_in`): a
+    unit enters a second state late whatever is done, and a multi-state or
+    competing risks fit takes no fixed parameters."""
+    if _IN_A_PART.get():
+        return "Fit another distribution, such as an Exponential"
+    return (
+        f"Give units {watched}, {fix}, or fit another distribution, such as "
+        "an Exponential"
+    )
 
 
 def no_maximum_refusal(
@@ -635,14 +660,28 @@ def touching_refusal(
     )
 
 
-def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
+def one_age_refusal(
+    name: str,
+    at: float,
+    share: float,
+    spread: str,
+    window: tuple[float, float] = (-math.inf, math.inf),
+) -> str:
     """The refusal of units all inspected at the one age ``at``, a
-    ``share`` of them found failed."""
+    ``share`` of them found failed, and all seen through the one truncation
+    ``window``."""
+    entered, last = window
+    seen = ""
+    if last < math.inf:
+        since = "by" if entered == -math.inf else f"between {entered:g} and"
+        seen = f", for a unit that fails {since} {last:g},"
+    elif entered > -math.inf:
+        seen = f", for a unit still running at {entered:g},"
     return no_maximum_refusal(
         name,
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
-        f"{share:.3g} by {at:g} fits equally well",
+        f"{share:.3g} by {at:g}{seen} fits equally well",
         "Provide observations at a second age, or fix "
         f"{spread} with `fixed={{'{spread}': ...}}`",
         # (the highest value is reached, by a whole curve of parameters)

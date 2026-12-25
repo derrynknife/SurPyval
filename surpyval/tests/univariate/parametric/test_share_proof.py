@@ -4,7 +4,6 @@ likelihood written here from the formulas."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy import special
@@ -18,6 +17,8 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     quiet_maximum_warnings,
 )
+
+mp = pytest.importorskip("mpmath")
 
 LAWS = ("normal", "logistic", "smallest", "largest")
 MIRROR = {"smallest": "largest", "largest": "smallest"}
