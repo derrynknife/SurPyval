@@ -796,9 +796,10 @@ def prior_conflicts(model: Any, bound: BoundPriors) -> list[str]:
         if not iv[0] <= estimates[i] <= iv[1]:
             iv90 = prior_interval_text(bound, name, t, 0.1)
             assert iv90 is not None
-            # (an estimate at the edge of the range: the prior's end nearest
-            # it is what the data may or may not allow)
-            if target.at_edge(name, float(iv[0])):
+            # (the prior's end nearest the estimate, where the family's
+            # likelihood says whether the data allow it)
+            near = iv[0] if estimates[i] < iv[0] else iv[1]
+            if target.data_allow(name, float(near)):
                 continue
             limits = list(getattr(target, "bounds", None) or [])
             if i < len(limits) and _at_an_end_the_prior_reaches(

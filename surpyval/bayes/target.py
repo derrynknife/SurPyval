@@ -347,12 +347,12 @@ class Target:
             "priors, or fix some."
         )
 
-    def at_edge(self, name: str, value: float) -> bool | None:
-        """Where the maximum-likelihood estimate of ``name`` is on the
-        edge of its range (a rate of 0), whether the data also allow
-        ``value``, the end of its prior's interval nearest to it, so that
-        prior and data do not disagree; ``None`` where the estimate is
-        inside its range."""
+    def data_allow(self, name: str, value: float) -> bool | None:
+        """Whether the data allow ``value`` of the parameter ``name``, the
+        end of its prior's central 99% interval nearest to its
+        maximum-likelihood estimate, where that lies outside: prior and
+        data then do not disagree. ``None`` (the default) for a family
+        that does not ask its likelihood: the estimate alone decides."""
         return None
 
     def conjugate(self, bound: Any) -> Any | None:

@@ -2011,7 +2011,10 @@ Beside its intervals, each result gives:
   prior**: a parameter whose maximum-likelihood estimate (what the data
   say alone) lies outside the central 99% of the prior given for it
   (``diagnostics["prior_conflict"]``). Neither is taken as right; the
-  note says to look;
+  note says to look. For the panel multi-state and Littlewood-Verrall
+  models the data must also rule out the end of that range nearest the
+  estimate (at 99%, by the likelihood ratio): a rate estimated at 0, or
+  a coefficient that ran off, may say nothing against the prior;
 - ``function_cri(fn)`` and ``probability(condition)``: the credible
   interval of any function of the fitted model, and the posterior
   probability that a requirement is met;

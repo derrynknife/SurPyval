@@ -304,18 +304,15 @@ class RegionTarget(Target):
     def estimates(self) -> npt.NDArray:
         return self._estimates.copy()
 
-    def at_edge(self, name: str, value: float) -> bool | None:
-        """With the estimate of ``name`` on the edge of its range (a rate
-        of 0), whether its ``value`` is inside the 99% likelihood-ratio
-        region, the other parameters at their estimates."""
+    def data_allow(self, name: str, value: float) -> bool | None:
+        """Whether ``value`` of ``name`` is inside the 99%
+        likelihood-ratio region, the other parameters at their estimates.
+        (An estimate on the edge of its range, a rate of 0, or run off
+        towards infinity is far from any prior, and may say nothing
+        against it.)"""
         from scipy.stats import chi2
 
         i = self.names.index(name)
-        if not any(
-            end is not None and self._estimates[i] == end
-            for end in self.bounds[i]
-        ):
-            return None
         moved = self.estimates()
         moved[i] = value
         with ignoring_warnings(), np.errstate(all="ignore"):

@@ -3,7 +3,7 @@
 
 import numpy as np
 import pytest
-from scipy import integrate
+from scipy import integrate, stats
 
 import surpyval as sp
 from surpyval.multistate import (
@@ -184,6 +184,56 @@ def test_the_regression_and_its_default_priors():
     assert np.isnan(model.occupancy(1.0, [np.nan], "worn"))
 
 
+def test_the_regression_against_a_long_run():
+    # the likelihood written out (constant rates, gaps of 1, a covariate
+    # of 0 or 1), and 200,000 draws of a wide Student t weighted by the
+    # posterior: an independent reference (its effective size is checked)
+    data = chain(80, 5, z=True)
+    model = ParametricPanelMultiStateRegression.fit_bayes(
+        **data, model=sp.ExponentialPH
+    )
+    s, i = np.array(data["s"]), np.array(data["i"])
+    z = data["Z"][:, 0]
+    same = i[1:] == i[:-1]
+    counts = {}
+    for key in zip(z[:-1][same], s[:-1][same], s[1:][same]):
+        counts[key] = counts.get(key, 0) + 1
+    centre = np.array([np.log(0.15), 0.0, np.log(0.35), 0.0])
+    spread = np.array([0.35, 0.5, 0.4, 0.6])
+    draws = stats.t(4).rvs((200_000, 4), random_state=1785)
+    phi = centre + spread * draws
+    lp = -np.sum(stats.t(4).logpdf(draws), axis=1)
+    # the default priors: Normal(0, 2.5 / sd) over the gaps' covariates
+    sd = np.std(z[:-1][same])
+    for k in (1, 3):
+        lp += stats.norm.logpdf(phi[:, k], 0.0, 2.5 / sd)
+    for level in (0.0, 1.0):
+        q = np.exp(phi[:, 0] + level * phi[:, 1])
+        r = np.exp(phi[:, 2] + level * phi[:, 3])
+        move = q * (np.exp(-q) - np.exp(-r)) / (r - q)
+        P = {
+            ("ok", "ok"): np.exp(-q),
+            ("ok", "worn"): move,
+            ("ok", "failed"): 1 - np.exp(-q) - move,
+            ("worn", "worn"): np.exp(-r),
+            ("worn", "failed"): -np.expm1(-r),
+        }
+        for pair, value in P.items():
+            lp += counts.get((level, *pair), 0) * np.log(value)
+    w = np.exp(lp - lp.max())
+    w /= w.sum()
+    assert 1 / np.sum(w**2) > 5_000
+    for k, name in enumerate(model.parameter_names):
+        order = np.argsort(phi[:, k])
+        exact = np.interp(
+            [0.025, 0.5, 0.975], np.cumsum(w[order]), phi[order, k]
+        )
+        got = model.posterior.quantile(name, [0.025, 0.5, 0.975])
+        got = np.log(got) if k in (0, 2) else got
+        # within 4% of the 95% interval's width (2,048 reweighted draws)
+        assert np.all(np.abs(got - exact) < 0.04 * (exact[2] - exact[0])), name
+
+
 def test_the_draws_grid_is_accurate_away_from_the_centre():
     # every draw is solved on the grid of the posterior medians: against
     # each draw's own grid, at the fitted models' accuracy
@@ -198,6 +248,23 @@ def test_the_draws_grid_is_accurate_away_from_the_centre():
             assert np.allclose(
                 values[d, :, b], own.occupancy(x, state), atol=1e-6
             )
+
+
+def test_a_coefficient_run_off_does_not_disagree_with_its_prior():
+    # no unit with z = 1 was seen to fail, so the coefficient's estimate
+    # runs off; the visits allow a hazard ratio near 1 as well
+    model = ParametricPanelMultiStateRegression.fit_bayes(
+        x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3, 0, 2, 4],
+        Z=[0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1],
+        s=["ok", "ok", "worn", "failed", "ok", "worn", "worn", "ok"]
+        + ["worn", "failed", "ok", "ok", "worn", "ok", "ok", "worn"],
+        i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5],
+        transitions=CHAIN,
+        model=sp.ExponentialPH,
+        priors={"failure_rate": between(0.05, 2), "z0": between(-2, 2)},
+    )
+    assert model.mle.params[3] < -10
+    assert not model.diagnostics["prior_conflict"]
 
 
 # -- criteria, saving, the results' shape ------------------------------------
