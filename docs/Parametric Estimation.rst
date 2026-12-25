@@ -1180,6 +1180,15 @@ worth knowing what they are, because they explain the warnings you may see.
      every row is left or right censored the chance of failure must rise
      with age about it.
 
+   A unit whose time is kept in several rows (start-stop rows: ``x`` the stop
+   and ``tl`` the start) is truncated in name only: the chance of lasting to a
+   start cancels that of the row still running there. Where every start above
+   0 meets such a row, and there is no ``tr``, an MLE fit is judged as that of
+   the untruncated data it is, by the tests above. The model keeps the rows as
+   given. (Weighted rows are not joined; nor are those of a Normal, Logistic,
+   Gumbel or GumbelLEV with a start at 0, which is late for them: leave the
+   first ``tl`` of each unit at ``-np.inf``.)
+
    With truncation, an MLE fit of the first seven families above (Weibull to
    GumbelLEV) and the DiscreteWeibull, and of a ``Discretize`` of them, reads
    the rows and their windows. There is a maximum where four things hold: some
