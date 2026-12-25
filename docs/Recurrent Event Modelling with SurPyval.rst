@@ -540,6 +540,7 @@ pass both to :func:`~surpyval.recurrent.mcf_diff`. It gives two answers:
 whether the same systems changed at an intervention.)
 
 .. jupyter-execute::
+    :stderr:
 
     from surpyval.recurrent import NonParametricCounting, mcf_diff
 
@@ -570,8 +571,8 @@ Here site A has had two-thirds of a failure more per pump than site B by
 month 10, but with three pumps per site the interval runs from below zero
 and neither test finds a clear difference (p-values 0.22 and 0.19). The
 warnings say that three items are too few for either answer: the interval is
-too narrow and the p-values too small. ``result.plot()`` draws the difference with its interval and a
-line at zero. The difference stops at the end of the shorter follow-up
+too narrow and the p-values too small. ``result.plot()`` draws the difference
+with its interval and a line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.
 
