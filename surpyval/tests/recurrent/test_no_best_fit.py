@@ -293,12 +293,34 @@ def test_a_likelihood_with_no_maximum_is_refused_and_no_other(fitter):
     assert min(counts.values()) > 10
 
 
+def musa_okumoto_has_a_maximum(history):
+    """Whether the likelihood is proven to have a maximum: it rises from
+    each of the limits, a constant rate (the failures' mean time is before
+    its) and, where every system starts late, the rate c / t (their mean of
+    1 / t is below its)."""
+    if not has_maximum(MusaOkumoto, history):
+        return False
+    if min(entry for entry, _, _ in history) == 0:
+        return True
+    events = events_of(history)
+    mean = sum(1 / Fraction(t) for t in events) / len(events)
+    top = sum(1 / Fraction(a) - 1 / Fraction(b) for a, b, _ in history)
+    with localcontext() as context:
+        context.prec = 60
+        logs = sum(Decimal(b).ln() - Decimal(a).ln() for a, b, _ in history)
+        ratio = mean / top
+        return ratio.numerator * logs < ratio.denominator
+
+
 def test_musa_okumoto_is_refused_only_where_no_curve_beats_its_limits():
-    refused = fits = passes = 0
+    refused = fits = passes = proven = 0
     for history in SMALL:
         gain = greatest_log_likelihood(MusaOkumoto, history)
         gain -= limit_log_likelihood(history)
         model = fitted(MusaOkumoto, history)
+        if musa_okumoto_has_a_maximum(history):
+            proven += 1
+            assert gain > 0 and not isinstance(model, Exception), history
         # (between the two the grid does not tell)
         if gain < 1e-9:
             refused += 1
@@ -312,7 +334,7 @@ def test_musa_okumoto_is_refused_only_where_no_curve_beats_its_limits():
             # Failures that are early on average prove a maximum; late
             # ones do not prove that there is none
             passes += not has_maximum(MusaOkumoto, history)
-    assert refused > 10 and fits > 10
+    assert min(refused, fits, proven) > 10
 
 
 def test_musa_okumoto_with_late_failures_that_has_a_maximum():
@@ -342,12 +364,15 @@ def has_maximum_of_mean_time(history):
     [
         [(5, 10, (5.1, 5.2, 5.5))],
         [(2, 6, (3, 3))],
+        [(1, 3, (1.5,))],
     ],
 )
 def test_musa_okumoto_runs_off_to_one_over_t_from_a_late_start(history):
     # The likelihood rises all the way as lambda0 grows, to that of a rate
-    # c / t, which was called a verified maximum at 1.4e15 and 1.1e277
+    # c / t, which was called a verified maximum at 1.4e15, 1.1e277 and
+    # 1.6e215
     assert has_maximum_of_mean_time(history)
+    assert not musa_okumoto_has_a_maximum(history)
     entry, end, events = history[0]
     n = len(events)
     b = np.geomspace(1e-2, 1e8, 60)[:, None]
@@ -355,6 +380,7 @@ def test_musa_okumoto_runs_off_to_one_over_t_from_a_late_start(history):
     rate = np.log(b) - np.log1p(b * np.array(events))
     profile = rate.sum(axis=1) + n * np.log(n / rise[:, 0]) - n
     assert np.all(np.diff(profile) > 0)
+    assert profile[-1] < limit_log_likelihood(history)
     with pytest.raises(NoFiniteMaximumError) as error:
         MusaOkumoto.fit(**arrays(history))
     assert "a rate falling as 1 / t" in str(error.value)
@@ -504,8 +530,41 @@ def test_each_method_has_its_own_test():
     message = str(error.value)
     assert not isinstance(error.value, NoFiniteMaximumError)
     assert "Goel-Okumoto model has no least squares fit" in message
-    assert "is the same, 1, at every time in the data" in message
+    assert "is the same, 1, at every time in the data after 0" in message
     assert "how='MLE'" in message
+
+
+def test_least_squares_with_an_event_at_time_0():
+    # Every curve is 0 there, so that time has no say. Events at 0 and 5,
+    # watched to 10: the MCF is 1, 2, 2, level after 0, and the squared
+    # error only tends to the 1 of time 0
+    with pytest.raises(ValueError, match="is the same, 2, .* data after 0"):
+        CoxLewis.fit([0, 5, 10], c=[0, 0, 1], how="MSE")
+    q, y = np.array([0.0, 5.0, 10.0]), np.array([1.0, 2.0, 2.0])
+    errors = [np.sum((2 * -np.expm1(-b * q) - y) ** 2) for b in (0.5, 1, 2, 3)]
+    assert np.all(np.diff(errors) < 0) and 1 < errors[-1] < 1 + 1e-5
+    # With one more event after it there is a closest curve
+    model = CoxLewis.fit([0, 5, 7, 10], c=[0, 0, 0, 1], how="MSE")
+    q, y = np.array([0.0, 5, 7, 10]), np.array([1.0, 2, 3, 3])
+    f = unit_curve(CoxLewis, q, shapes(CoxLewis, 10)[:, None])
+    scale = f @ y / np.sum(f * f, axis=1)
+    best = np.min(np.sum((scale[:, None] * f - y) ** 2, axis=1))
+    assert np.sum((model.cif(q) - y) ** 2) < best + 1e-6
+
+
+@pytest.mark.parametrize("fitter", [GoelOkumoto, MusaOkumoto])
+def test_a_slope_of_exactly_0_is_no_proof_of_a_closest_curve(fitter):
+    # The MCF is 1, 1, 3, 3 at 1, 2, 3, 4: the squared error neither rises
+    # nor falls as the straight line starts to bend, and doubles make that
+    # -6e-15. The fit decides, and no curve is closer than the line
+    history = [(0, 4, (1, 3, 3)), (1, 2, ())]
+    q, y = mcf(history)
+    assert (q, y) == ([1, 2, 3, 4], [1, 1, 3, 3])
+    assert best_curve(fitter, history) is None
+    line = limit_least_squares(fitter, history)
+    assert least_squares(fitter, history) > line - 1e-9
+    with pytest.raises(ValueError, match="by least squares no .* closer"):
+        fitter.fit(**arrays(history), how="MSE")
 
 
 def test_least_squares_messages():
