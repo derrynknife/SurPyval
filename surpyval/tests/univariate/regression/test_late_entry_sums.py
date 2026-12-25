@@ -19,9 +19,7 @@ from surpyval import CoxPH, FineGray
 from surpyval.univariate.regression.proportional_hazards._weighted_cox import (
     WeightedCox,
 )
-from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
-    WindowSums,
-)
+from surpyval.utils.window_sums import WindowSums
 
 mp = pytest.importorskip("mpmath")
 
@@ -108,7 +106,7 @@ def test_a_fit_reaches_its_maximum_whatever_the_risks_still_to_enter(seed):
     )
     short = _shortfall(weighted.beta[0], x, z, tl, died, w)
     assert weighted.maximum == "verified"
-    assert short <= weighted.maximum_gap + 1e-15
+    assert short <= weighted.maximum_gap
     fine_gray = _quietly(
         lambda: FineGray.fit(
             x, z[:, None], np.full(x.size, "a"), event="a", tl=tl
@@ -120,10 +118,12 @@ def test_a_fit_reaches_its_maximum_whatever_the_risks_still_to_enter(seed):
     np.testing.assert_allclose(fine_gray.beta, plain.beta, rtol=1e-7)
 
 
-@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize("seed", range(12))
 def test_a_case_cohort_fit_reaches_its_maximum(seed):
     """Prentice's risk sets: the subcohort under observation, and the case
-    itself, which enters just before its event."""
+    itself, which enters just before its event. (With seed 5 a step of the
+    search went to where no information is left, and the fit was refused
+    for "a covariate column is constant".)"""
     x, z, tl, _ = _three_groups(seed)
     sub = np.zeros(x.size, bool)
     for group in range(3):
@@ -138,6 +138,7 @@ def test_a_case_cohort_fit_reaches_its_maximum(seed):
             x, z[:, None], sub, 60, tl=tl, method="prentice"
         )
     )
+    assert fit.maximum == "verified"
     assert _shortfall(fit.beta[0], *data) < 1e-12
 
 

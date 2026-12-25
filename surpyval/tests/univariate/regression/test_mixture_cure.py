@@ -19,6 +19,7 @@ from scipy.special import expit
 
 import surpyval as sp
 from surpyval.univariate.regression import MixtureCureFitter
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _simulate(seed, n, plateau=(300.0, 500.0)):
@@ -74,7 +75,7 @@ def test_closed_form_rate_to_1e_6():
 def test_closed_form_with_a_long_plateau():
     model = _plateau_fit()
     assert model.parameter_names == ["failure_rate", "lfp_p", "lfp_p_coef_0"]
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     rate = Fraction(5, 11)
     pi0, pi1 = Fraction(3, 5), Fraction(2, 3)
     assert_allclose(model.params[0], float(rate), rtol=1e-5)
@@ -474,7 +475,12 @@ def test_no_cured_fraction_in_the_data_says_so():
     rng = np.random.default_rng(28)
     z = rng.binomial(1, 0.5, 200)
     x = 50.0 * np.exp(-0.5 * z) * rng.weibull(1.5, 200)
-    with pytest.warns(UserWarning, match="no sign of units that never fail"):
+    with pytest.raises(NoFiniteMaximumError, match="every unit failed"):
+        sp.WeibullMixtureCure.fit(x, z, covariates={"alpha": [0]})
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="no sign of units that never fail"),
+    ):
         model = sp.WeibullMixtureCure.fit(x, z, covariates={"alpha": [0]})
     assert model.maximum == "no finite maximum"
     assert model.params[2] > 0.999
@@ -553,8 +559,8 @@ def test_rossi_cure_at_its_limit_warns_and_refuses_wald_bounds(family):
     # Rossi's follow-up stops at 52 weeks with the survival still falling,
     # so no share that never fails can be told: every family's lfp_p at
     # Z = 0 runs to 1. The fit warns so; its covariance is not positive
-    # definite (smallest eigenvalue -0.23 for the Weibull, -216 for the
-    # Exponential) and says so; the Wald bounds, which came out nan (the
+    # definite (smallest eigenvalue 0 to rounding for the Weibull, -216 for
+    # the Exponential) and says so; the Wald bounds, which came out nan (the
     # Weibull and log-logistic) or out of order (a log-normal B10 lower
     # bound of 21 above a B50 one of 0.3), are refused, naming the
     # likelihood-ratio and bootstrap bounds, which still answer.
@@ -579,7 +585,9 @@ def test_rossi_cure_at_its_limit_warns_and_refuses_wald_bounds(family):
     if family in ("Weibull", "Exponential"):
         with pytest.warns(UserWarning, match="not positive definite"):
             cov = model.covariance()
-        assert np.linalg.eigvalsh(cov).min() < 0
+        # (to rounding: the Weibull's smallest is 6e-19 beside 4e3)
+        values = np.linalg.eigvalsh(cov)
+        assert values.min() <= 1e-12 * values.max()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lr = model.cb([20.0, 52.0], row, method="lr")
@@ -607,7 +615,7 @@ def test_a_well_posed_cure_fit_keeps_its_wald_bounds():
         cov = model.covariance()
         band = model.cb([50.0], [1])
         share = model.param_cb("lfp_p")
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert np.linalg.eigvalsh(cov).min() > 0
     assert band[0, 0] < float(model.sf(50.0, [1])) < band[0, 1]
     assert share[0] < model.params[2] < share[1]

@@ -359,8 +359,26 @@ class MultiStateProportionalHazards(SerialisableMixin):
             covariate_columns,
             warn_aliased,
         )
+        from surpyval.univariate.regression.proportional_hazards import (
+            cox_separation,
+        )
 
-        with covariate_columns(None), collect_aliased() as found:
+        ways = (
+            f"{cox_separation.LEAVE_OUT}; or give it one effect on several "
+            "transitions (shared=), where it does not separate the moves of "
+            "them all; or fit that transition alone with CoxPH.fit(..., "
+            "firth=True), the other moves as right censored."
+        )
+        with (
+            covariate_columns(None),
+            collect_aliased() as found,
+            cox_separation.refused_as(
+                ways,
+                out.parameter_names,
+                event="every move",
+                among="the units at risk of it",
+            ),
+        ):
             out.cox = CoxPH.fit(
                 stacked["x"],
                 stacked["U"],
@@ -1226,7 +1244,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         bound_type: str = "log-log",
         variance: str = "aalen",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1255,7 +1273,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
             (``'lr'``) is refused: the baselines have no likelihood to
             profile.
         n_boot : int, optional
-            The number of bootstrap refits. Defaults to 200.
+            The number of bootstrap refits. Defaults to 1000.
         random_state : int, numpy Generator or None, optional
             The seed of the resampling. ``None`` draws from numpy's
             global generator.

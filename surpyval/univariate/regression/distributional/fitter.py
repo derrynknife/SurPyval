@@ -29,7 +29,8 @@ parameter's intercept.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import copy
+from collections.abc import Collection, Mapping
 from typing import Any, cast
 
 import autograd.numpy as np
@@ -37,9 +38,14 @@ import numpy as onp
 import numpy.typing as npt
 from autograd import jacobian
 
+from surpyval.univariate.parametric.fitters.concave import (
+    flat_of,
+    prove_in,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
+    unboxed,
 )
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
@@ -48,7 +54,13 @@ from surpyval.univariate.regression._penalty_argument import (
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.linalg import fixed_order_dot
-from surpyval.utils.no_maximum import PASSED_CHECKS, reached
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    estimates_only_active,
+    reached,
+)
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import ignoring_warnings
@@ -65,6 +77,7 @@ from .._covariate_link import CovariateLink
 from .._fit_skeleton import (
     LOG_MAX,
     MirroredDistributionAttrs,
+    SearchVerdict,
     canonical_order,
     centred_copy,
     check_baseline_support,
@@ -79,7 +92,9 @@ from .._fit_skeleton import (
     optimise_ph,
     require_finite_fit,
     say_verdict,
+    search_derivatives,
     uniform_draws,
+    unless_level,
     verdict_limits,
 )
 from .._likelihood import (
@@ -87,6 +102,7 @@ from .._likelihood import (
     log_window_error,
     regression_neg_ll,
     support_start,
+    tail_is_known,
 )
 from .._log_age import in_range
 from .._no_maximum import (
@@ -94,11 +110,15 @@ from .._no_maximum import (
     DISTRIBUTION,
     PENALISED,
     PENALISED_DISTRIBUTION,
+    SHARED_OUT,
+    UNPENALISED,
+    Words,
     baseline_start,
     read_rows,
     refusal_wanted,
     refuse_separated,
     refuse_separated_share,
+    shares_reached,
 )
 from .._robust import note_source_rows
 from ..kinds import DISTRIBUTIONAL
@@ -107,7 +127,7 @@ from ..regression_data import (
     design_matrix_from_df,
     truncation_window,
 )
-from . import _links
+from . import _concave, _links, _one_shape
 
 #: The distributions a distributional regression takes: continuous, with
 #: a support that does not depend on the parameters, and every parameter
@@ -237,7 +257,11 @@ class DistributionalFitter(
     _check_distribution = staticmethod(_check_distribution)
 
     def _refuse_no_maximum(
-        self, data: SurpyvalData, held: dict, names: list[str]
+        self,
+        data: SurpyvalData,
+        held: Collection[str],
+        names: list[str],
+        words: Words = COVARIATES,
     ) -> None:
         """Refuse data proven to have no maximum before the search
         (``regression/_no_maximum.py``): the covariates of a parameter that
@@ -259,16 +283,33 @@ class DistributionalFitter(
             Zf = Z[:, cols[free]]
             called = [called[j] for j in free]
             rows = read_rows(data, Zf, dist.support)
-            if rows.windows:
-                return
             more = self._likelier(name, data)
+            if more is None and rows.windows and name not in self._shortens:
+                # (not known to hold)
+                continue
             if more is None:
                 # (a failure at 0 says nothing of the units that work)
                 rows = rows.kept(~rows.exact | (rows.low > dist.support[0]))
                 if name in effect or name in self._shortens:
-                    refuse_separated(rows, name not in held, called)
+                    refuse_separated(
+                        rows,
+                        name not in held,
+                        called,
+                        words,
+                        windows=rows.windows,
+                    )
             elif name not in held:
-                refuse_separated_share(more[counted], Zf[counted], called)
+                rows_more, says = more
+                says = says & counted
+                refuse_separated_share(
+                    rows_more[says], Zf[says], called, words
+                )
+
+    def _concave(self, data: SurpyvalData, held: dict) -> Any:
+        """The coordinates of the parameters not ``held`` in which the
+        log-likelihood of ``data`` is concave (:class:`._concave.Concave`),
+        or ``None`` where none are known."""
+        return _concave.life_alone(self, data, held)
 
     def _start(
         self,
@@ -291,12 +332,45 @@ class DistributionalFitter(
     #: shorter (longer) while a failure at a known age can fall.
     _shortens: tuple[str, ...] = ()
 
-    def _likelier(self, name: str, data: SurpyvalData) -> npt.NDArray | None:
+    def _likelier(
+        self, name: str, data: SurpyvalData
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
         """Which rows are the likelier the larger the share of the units
-        ``name`` is, whatever the other parameters, the likelihood of the
-        others falling with it; ``None`` where ``name`` is no such
-        share."""
+        ``name`` is, whatever the other parameters, and which rows it changes
+        at all, the likelihood of the others of them falling with it;
+        ``None`` where ``name`` is no such share."""
         return None
+
+    def _other_starts(
+        self, data: SurpyvalData, held: dict, space: Any, x: npt.NDArray
+    ) -> list[npt.NDArray]:
+        """Other starts of the search, given its answer ``x``, for a fit whose
+        log-likelihood is known to have several peaks."""
+        return []
+
+    def _say_higher(self, rise: float) -> None:
+        """The warning of a fit at a peak that the likelihood is ``rise``
+        above elsewhere."""
+
+    def _shapes(self, data: SurpyvalData, held: dict) -> Any:
+        """The fit as a function of its latency's shape
+        (:class:`._one_shape.Shapes`), or ``None`` where that says nothing of
+        the maximum."""
+        return None
+
+    def _refuse_after_search(
+        self,
+        data: SurpyvalData,
+        held: dict,
+        params: npt.NDArray,
+        Z: npt.NDArray,
+    ) -> bool:
+        """Refuse data proven to have no maximum by a proof that starts from
+        the free ``params`` at which the search ended. ``Z`` are the
+        covariates as given (those of ``data`` are measured from their
+        means). Where nothing is refused, whether the proof found a tie:
+        whether there is a maximum is then a matter of rounding."""
+        return False
 
     def _say_verdict(self, verdict: Any, values: dict) -> None:
         """The one warning of a search that did not end at a verified
@@ -832,6 +906,26 @@ class DistributionalFitter(
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
                 )
+            verdict, higher = _settle(
+                bound,
+                fun,
+                verdict,
+                (data, data_c, Z_data),
+                held,
+                space,
+                refuse,
+                default_init if user_init else None,
+                lambda res, at: judge_search(
+                    fun,
+                    res,
+                    coef_free,
+                    at,
+                    n_obs,
+                    floor=floor,
+                    one_sided=(),
+                    baseline=baseline,
+                ),
+            )
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
             verdict = verdict._replace(
@@ -877,7 +971,10 @@ class DistributionalFitter(
         self._say_verdict(
             verdict, dict(zip(self.parameter_names, model.params))
         )
+        if higher is not None:
+            bound._say_higher(higher)
         model.maximum = verdict.maximum
+        model.maximum_gap = verdict.gap
         # What ran off, at its limit, for a bootstrap (#1684)
         # A covariate coefficient's linear predictor acts on its own
         # parameter: that baseline parameter is the one the origin moves
@@ -1040,6 +1137,9 @@ class DistributionalFitter(
         pen = _coefficient_penalizer(
             penalizer, positions, self.parameter_names, p
         )
+        if refusal_wanted():
+            held = {coef for coef, size in zip(coef_names, pen) if size != 0}
+            bound._refuse_no_maximum(data, held, coef_names, UNPENALISED)
         # One column per coefficient (its covariate), so each coefficient
         # is standardised by its own column's spread.
         Z_coef = Z_data[:, column_of]
@@ -1733,6 +1833,244 @@ _STEPS = (1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
 _MIN_STEPS = 4
 
 
+def _other_peaks(
+    fun: Any, verdict: Any, starts: list, judge: Any
+) -> "tuple[Any, float | None]":
+    """The verdict of the highest answer that a search from ``starts`` or
+    ``verdict``'s own reached, and how much higher the likelihood is than at
+    it where that is known. Of two answers at a maximum the higher; an answer
+    at a maximum is kept where the likelihood is higher at one that is none:
+    it is then a ``"local maximum"``."""
+    from autograd import value_and_grad
+    from scipy.optimize import minimize
+
+    best = float(verdict.res.fun)
+    top, at = best, None
+    slope = value_and_grad(fun)
+    for start in starts:
+        with ignoring_warnings():
+            res = minimize(
+                slope, start, jac=True, method="BFGS", options={"gtol": 1e-4}
+            )
+        if np.isfinite(res.fun) and float(res.fun) < top - 1e-6:
+            top, at = float(res.fun), res.x
+    if at is None:
+        return verdict, None
+    res = optimise_ph(fun, at, quiet=True)
+    if not float(res.fun) <= top:
+        # (the search from there is only to end it well)
+        res.x, res.fun = at, top
+    other = judge(res, at)
+    rise = best - float(other.res.fun)
+    if other.maximum in PASSED_CHECKS:
+        return other, None
+    if verdict.maximum not in PASSED_CHECKS:
+        # (that the likelihood has none says more than that a search failed)
+        said = "no finite maximum"
+        keep = verdict.maximum == said and other.maximum != said
+        return (verdict if keep else other), None
+    if not rise > 1e-4:
+        return verdict, None
+    return verdict._replace(maximum="local maximum"), rise
+
+
+def _prove_shapes(
+    shapes: Any, fun: Any, verdict: Any, space: _SearchSpace
+) -> Any:
+    """:func:`_prove` where the log-likelihood is concave at each shape of the
+    latency (``._one_shape``). A fit that is not at the highest peak is
+    searched again from the best parameters of a shape found to be likelier."""
+    free = np.array(space.free, dtype=int)
+    for _ in range(3):
+        res = verdict.res
+        with np.errstate(all="ignore"):
+            at = np.asarray(space.to_natural(res.x), dtype=float)
+            found = _one_shape.prove(
+                shapes.problem, float(at[1]), -float(res.fun)
+            )
+            if found.gap is not None:
+                derivatives = verdict.derivatives
+                if derivatives is None or verdict.maximum not in PASSED_CHECKS:
+                    derivatives = search_derivatives(fun, res.x)
+                return SearchVerdict(
+                    res, "verified", derivatives, [], (), found.gap
+                )
+            if found.better is None:
+                return verdict
+            start = shapes.params_at(found.better)
+            if start is None:
+                return verdict
+            full = np.array(space.values)
+            full[free] = start
+            again = optimise_ph(fun, space.to_search(full), quiet=True)
+            if not float(again.fun) < float(res.fun):
+                return verdict
+            derivatives = search_derivatives(fun, again.x)
+            verdict = SearchVerdict(again, reached(True), derivatives, [])
+    return verdict
+
+
+def _prove(
+    bound: DistributionalFitter,
+    fun: Any,
+    verdict: Any,
+    data: SurpyvalData,
+    held: dict,
+    space: _SearchSpace,
+) -> Any:
+    """``verdict``, with its answer proven to be the maximum over every
+    parameter value there is, where the log-likelihood of ``data`` is known to
+    be concave (``._concave``) and the proof succeeds; as it is, otherwise. An
+    answer more than 1e-6 short of the maximum is taken there. The fits of a
+    bootstrap, whose estimates alone are used, are left as they are."""
+    if estimates_only_active():
+        return verdict
+    x = np.asarray(verdict.res.x, dtype=float)
+    if not np.all(np.isfinite(x)):
+        return verdict
+    shapes = bound._shapes(data, held)
+    if shapes is not None:
+        return _prove_shapes(shapes, fun, verdict, space)
+    where = bound._concave(data, held)
+    if where is None:
+        return verdict
+    free = np.array(space.free, dtype=int)
+
+    def natural(v: Any) -> Any:
+        return space.to_natural(v)[free]
+
+    def neg_ll(p: Any) -> Any:
+        full = [
+            (
+                p[space.positions_free[i]]
+                if i in space.positions_free
+                else space.values[i]
+            )
+            for i in range(space.n)
+        ]
+        value = bound.neg_ll(data, *full)
+        at = [float(unboxed(v)) for v in full]
+        # (a row at the floor of its probability gives no slope to go by)
+        known = tail_is_known(bound, data, PROVEN_WITHIN, *at)
+        return value if known else value * np.nan
+
+    covariance = None
+    with np.errstate(all="ignore"):
+        if verdict.derivatives is not None:
+            try:
+                J = np.atleast_2d(jacobian(natural)(x))
+                inverse = np.linalg.inv(verdict.derivatives[0])
+                covariance = J @ inverse @ J.T
+            except np.linalg.LinAlgError:
+                pass
+        proven = prove_in(
+            neg_ll,
+            (where.to, where.back, where.inside),
+            flat_of(free.size, []),
+            np.asarray(natural(x), dtype=float),
+            covariance,
+        )
+    if proven is None or not proven[0].holds:
+        return verdict
+    proof, values = proven
+    res, derivatives = verdict.res, verdict.derivatives
+    if proof.moved:
+        full = np.array(space.values)
+        full[free] = values
+        x = space.to_search(full)
+        res = copy.copy(res)
+        with np.errstate(all="ignore"):
+            res.x, res.fun, res.success = x, float(fun(x)), True
+            derivatives = search_derivatives(fun, x)
+    return SearchVerdict(res, "verified", derivatives, [], (), proof.short_by)
+
+
+def _settle(
+    bound: DistributionalFitter,
+    fun: Any,
+    verdict: Any,
+    rows: tuple[SurpyvalData, SurpyvalData, npt.NDArray],
+    held: dict,
+    space: _SearchSpace,
+    refuse: bool,
+    usual_start: Any,
+    judge: Any,
+) -> "tuple[Any, float | None]":
+    """What is made of the search's ``verdict``, and how much higher the
+    likelihood is elsewhere where that is known (:func:`_other_peaks`).
+    ``rows`` are the data as given, with the covariates measured from their
+    means, and the covariates as given; ``usual_start`` gives the start that
+    was not used for the user's own.
+
+    First whether the fit is one of many with the highest likelihood there is
+    (``unless_level``): there is then no single one to prove. If not, the
+    proof, else other starts, and what the data rule out. A search from
+    another start can end on a level too, so that is asked again of an answer
+    that is a new one."""
+    data, centred, Z = rows
+    words = SHARED_OUT if hasattr(bound.dist, "latency") else DISTRIBUTION
+
+    def level(verdict: Any) -> Any:
+        return unless_level(fun, verdict, data, bound.dist, words)
+
+    asked = level(verdict)
+    if asked is not verdict:
+        return asked, None
+    if verdict.derivatives is not None and not estimates_only_active():
+        short = shares_reached(data, bound.dist, fun, verdict.res.x)
+        if short is not None:
+            # As likely as any law can make them: nothing runs off
+            return (
+                SearchVerdict(
+                    verdict.res, "verified", verdict.derivatives, [], (), short
+                ),
+                None,
+            )
+    verdict, higher = _prove(bound, fun, verdict, centred, held, space), None
+    if verdict.gap is None:
+        before = verdict.res
+        starts = bound._other_starts(centred, held, space, before.x)
+        if starts and usual_start is not None:
+            # (a start given is not trusted alone)
+            starts.append(usual_start())
+        verdict, higher = _other_peaks(fun, verdict, starts, judge)
+        if verdict.res is not before:
+            asked = level(verdict)
+            if asked is not verdict:
+                return asked, None
+    return (
+        _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse),
+        higher,
+    )
+
+
+def _refuse_or_tie(
+    bound: DistributionalFitter,
+    verdict: Any,
+    data: SurpyvalData,
+    held: dict,
+    space: _SearchSpace,
+    Z: npt.NDArray,
+    refuse: bool,
+) -> Any:
+    """``verdict``, once data proven to have no maximum are refused (if
+    ``refuse``). Where the proof finds a tie, a rise that the search saw is
+    within its rounding, and does not say that there is no maximum."""
+    if verdict.gap is not None or (estimates_only_active() and not refuse):
+        return verdict
+    at = np.asarray(space.to_natural(verdict.res.x), dtype=float)
+    free = np.array(space.free, dtype=int)
+    try:
+        tie = bound._refuse_after_search(data, held, at[free], Z)
+    except NoFiniteMaximumError:
+        if refuse:
+            raise
+        return verdict
+    if not (tie and verdict.no_maximum):
+        return verdict
+    return SearchVerdict(verdict.res, reached(True), verdict.derivatives, [])
+
+
 def _profile_walk(
     fun: Any, x: npt.NDArray, e: npt.NDArray, size: npt.NDArray
 ) -> list[float]:
@@ -1786,8 +2124,6 @@ def _joint_run_off(
     and is higher at the end, every parameter with a share of the
     direction is named as running off. (At a maximum the profile falls
     away on both sides, however flat.)"""
-    from .._fit_skeleton import SearchVerdict
-
     if verdict.derivatives is None:
         return verdict
     H, _ = verdict.derivatives

@@ -415,6 +415,7 @@ class LandmarkCox(SerialisableMixin):
         from surpyval import CoxPH
         from surpyval.univariate.regression.proportional_hazards import (
             cox_ph,
+            cox_separation,
         )
 
         strata_set_internally = cox_ph.strata_set_internally
@@ -522,9 +523,18 @@ class LandmarkCox(SerialisableMixin):
             tie_method=tie_method,
             strata=strata,
         )
+        refused_as = cox_separation.refused_as(
+            f"{cox_separation.LEAVE_OUT}. To compare groups without a "
+            "coefficient, use landmark_kaplan_meier on each.",
+            model.parameter_names,
+            event="every failure within the window",
+            among="the units at risk"
+            + ("" if strata is None else " from the same landmark"),
+        )
         with (
             ignoring_warnings(message=".*cannot be estimated"),
             strata_set_internally(),
+            refused_as,
         ):
             # Aliased columns are said in the covariates' terms below; a
             # landmark without events was said above, in its terms
@@ -770,7 +780,7 @@ class LandmarkCox(SerialisableMixin):
         (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2; van
         Houwelingen 2007, section 3, for the landmark data), the units
         (each with every landmark row it has) drawn and the landmark model
-        refitted as for :meth:`cb`'s (``n_boot`` resamples, 200 if left
+        refitted as for :meth:`cb`'s (``n_boot`` resamples, 1000 if left
         out, seeded by ``random_state``): the bounds are the ``alpha_ci /
         2`` and ``1 - alpha_ci / 2`` levels of the refits' ``b(s)``, each
         the ``(n_boot + 1) p``-th smallest. A refit that could not
@@ -794,7 +804,7 @@ class LandmarkCox(SerialisableMixin):
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -875,7 +885,7 @@ class LandmarkCox(SerialisableMixin):
             warn_unestimated,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         uses = L != 0
         # (a coefficient the model itself does not estimate it takes as
         # 0, as each refit's does: not missing)
@@ -1267,7 +1277,7 @@ class LandmarkCox(SerialisableMixin):
         Hinkley 1997, section 3.5; van Houwelingen 2007, section 3, for
         the landmark data, whose units appear at several landmarks): the
         units (each with every landmark row it has; a unit of count ``n``
-        is ``n`` units) are drawn with replacement ``n_boot`` times (200
+        is ``n`` units) are drawn with replacement ``n_boot`` times (1000
         if left out, seeded by ``random_state``), the landmark model is
         refitted to each resample's stacked rows as ``fit`` fits them (the
         same landmarks, window, design, baseline and ties), and the bounds
@@ -1411,7 +1421,7 @@ class LandmarkCox(SerialisableMixin):
             on_scale,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         Zr = self._rows(Z, tc.size)
         X = self._design(Zr, np.full(Zr.shape[0], s))
         # Past the model's last time the curve holds its value there.

@@ -25,13 +25,16 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.warnings import caller_stacklevel
-
-from .cox_likelihood import WindowSums
+from surpyval.utils.window_sums import WindowSums
 
 #: The widest spread of the linear predictor over the rows at which the
 #: risks, taken over the largest, are all normal numbers with some to
 #: spare.
 _SPREAD = 600.0
+
+#: The most that a step of :func:`newton` moves the linear predictors of two
+#: rows apart: a hazard ratio of e^50.
+_REACH = 50.0
 
 
 class WeightedCox:
@@ -321,7 +324,11 @@ def newton(
 ) -> tuple[npt.NDArray, bool, int]:
     """Newton-Raphson with step halving on the weighted partial likelihood,
     from 0, stopping when a step is at most ``tol`` standard errors long
-    (as the unweighted fit): ``(beta, converged, iterations)``."""
+    (as the unweighted fit): ``(beta, converged, iterations)``. No step
+    moves the rows' linear predictors apart by more than ``_REACH``: far out
+    the likelihood is a straight line, and a step made there from what is
+    left of its information went to where there is none. Where that is only
+    rounding, and the step would go down, it is up the slope."""
     beta = np.zeros(p)
     ll, score, info = lik.derivatives(beta)
     for it in range(1, max_iter + 1):
@@ -330,6 +337,12 @@ def newton(
         except np.linalg.LinAlgError:
             return beta, False, it
         length = float(np.sqrt(abs(step @ info @ step)))
+        with np.errstate(invalid="ignore", over="ignore"):
+            if step @ score < 0:
+                step, length = score * _REACH, np.inf
+            reach = float(np.ptp(lik.Z @ step))
+        if reach > _REACH:
+            step = step * (_REACH / reach)
         trial = beta + step
         for _ in range(30):
             ll_t, score_t, info_t = lik.derivatives(trial)
@@ -433,7 +446,9 @@ def fit_weighted_cox(
     )
     from .cox_separation import (
         FAR,
+        LEAVE_OUT,
         information_collapsed,
+        refuse_if_separated,
         runoff_direction,
     )
 
@@ -494,10 +509,18 @@ def fit_weighted_cox(
         info_kept = info_at_start[np.ix_(kept, kept)]
         if (
             not converged
+            or gap is None
             or far
             or information_collapsed(info, info_kept)
             or _diverged_columns(info, info_kept).size
         ):
+            refuse_if_separated(
+                (x, Z, c, n, tl, None),
+                f"{LEAVE_OUT}; or keep it with a penalty, penalizer=0.1, "
+                "which takes the weights too.",
+                tie_method,
+                kept,
+            )
             found = runoff_direction(x, Z[:, kept], c, n, tl, None, tie_method)
             if found is not None:
                 direction, alone = found

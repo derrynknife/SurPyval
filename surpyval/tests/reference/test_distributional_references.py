@@ -730,8 +730,9 @@ def test_pet_film_matches_the_published_fits():
     np.testing.assert_array_equal(_printed(ours_se), PET_MODEL_B[1])
     np.testing.assert_array_equal(_printed(-b.neg_ll()), PET_LOGLIK["B"])
 
+    # (covariates on the life alone: the likelihood is concave)
     a = _pet([])
-    assert a.maximum == "not proven"
+    assert a.maximum == "verified"
     p, se = np.asarray(a.params, dtype=float), a.standard_errors()
     s = a.coefficient_signs["alpha"]  # the paper's sign is the link's
     np.testing.assert_array_equal(

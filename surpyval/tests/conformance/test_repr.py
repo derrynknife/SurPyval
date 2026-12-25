@@ -54,6 +54,10 @@ FACTORIES = {
         lambda: sp.Discretize(sp.Weibull),
         "Discretize(Weibull)",
     ),
+    "surpyval.PromotionTime": (
+        lambda: sp.PromotionTime(sp.Weibull),
+        "PromotionTime(Weibull)",
+    ),
 }
 
 #: The repr Python gives an object that has none of its own.

@@ -641,11 +641,12 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=9000,
         job_timeout=155,
     ),
-    # 11 minutes, 1, and 5 on four loaded cores.
+    # 2 minutes, 2, 1, and 5 on four loaded cores.
     Group(
         "growth-frailty",
         (
             _c("test_change_point_size.py"),
+            _c("test_coverage_change_point.py"),
             _c("test_coverage_growth_answers.py"),
             _c("test_coverage_shared_frailty.py"),
             _c("test_infinite_count_size.py"),
@@ -663,6 +664,7 @@ _NAMED: tuple[Group, ...] = (
         "new-pool-families",
         (
             _c("test_coverage_generalized_gamma.py"),
+            _c("test_coverage_cured_share.py"),
             _c("test_coverage_promotion_time_cure.py"),
             _c("test_coverage_laplace_frailty.py"),
         ),
@@ -850,6 +852,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_bias_bivariate_estimators.py"),
             _c("test_coverage_cox_aalen.py"),
+            _c("test_coverage_cox_sampled.py"),
             _c("test_coverage_dabrowska.py"),
             _c("test_coverage_discrete_growth.py"),
             _c("test_coverage_maturity_projection.py"),

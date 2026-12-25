@@ -28,6 +28,7 @@ from surpyval.multivariate import (
 )
 from surpyval.multivariate.parametric.copula._perfect import in_one_order
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
+from surpyval.utils.no_maximum import fit_anyway
 
 mp = pytest.importorskip("mpmath")
 
@@ -38,7 +39,8 @@ W = sp.Weibull
 def fitted(family, u, c=None, margins=None, **kwargs):
     """The fit to rows of probabilities ``u``, and what it warned of."""
     margins = [UNIT] * u.shape[1] if margins is None else margins
-    with warnings.catch_warnings(record=True) as caught:
+    # (data proven to have no maximum are refused otherwise)
+    with fit_anyway(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = family.fit(-np.log1p(-u), c=c, margins=margins, **kwargs)
     return model, [str(w.message) for w in caught]
@@ -171,7 +173,10 @@ def test_four_rows_in_one_order(family, param):
 def test_ranks_in_one_order_have_no_maximum(family):
     x = np.array([1.0, 2.0, 4.0, 5.0, 9.0, 11.0])
     data = np.column_stack([x, x**2 + 1])
-    with pytest.warns(UserWarning, match="No finite maximum.*concordant"):
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="No finite maximum.*concordant"),
+    ):
         model = family.fit(data, margins=[sp.KaplanMeier, sp.KaplanMeier])
     assert model.maximum == "no finite maximum"
 
@@ -182,7 +187,10 @@ def test_ranks_in_one_order_have_no_maximum(family):
 def test_ranks_in_opposite_orders_have_no_maximum(family):
     x = np.array([1.0, 2.0, 4.0, 5.0, 9.0, 11.0])
     data = np.column_stack([x, 20 - x])
-    with pytest.warns(UserWarning, match="No finite maximum.*discordant"):
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="No finite maximum.*discordant"),
+    ):
         model = family.fit(data, margins=[sp.KaplanMeier, sp.KaplanMeier])
     assert model.maximum == "no finite maximum"
 
@@ -323,3 +331,68 @@ def test_five_rows_of_three_series_two_in_one_order(family):
     if family is Gaussian:
         assert model.maximum not in ("no finite maximum", "unverified")
         assert said == []
+
+
+# -- what the reading of the rule found ---------------------------------------
+@pytest.mark.parametrize("how", ["IFM", "MLE"])
+@pytest.mark.parametrize(
+    "family", [Clayton, Gumbel, Frank], ids=["Clayton", "Gumbel", "Frank"]
+)
+def test_rare_failures_among_many_units_have_a_maximum(family, how):
+    """Every probability is below 1e-6 there, and so is every difference: the
+    Clayton's log-likelihood is 56.88 at 5.15, 54.88 at 10.3 and -499.5 at
+    515."""
+    x = np.array([[100, 170], [220, 260], [300, 480], [410, 430], [500, 500]])
+    c = np.array([[0, 0]] * 4 + [[1, 1]])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = family.fit(
+            x.astype(float),
+            c=c,
+            n=[1, 1, 1, 1, 10**7],
+            margins=[W, W],
+            how=how,
+        )
+    assert model.maximum != "no finite maximum"
+    assert not any("No finite maximum" in str(w.message) for w in caught)
+
+
+@pytest.mark.parametrize("units", [0, 1000, 10**7])
+@pytest.mark.parametrize("power", [1.0, 0.5, 1.7])
+def test_a_function_of_the_other_is_still_caught(power, units):
+    x = W.random(12, 10, 2, random_state=1)
+    data = np.column_stack([x, 2 * x**power])
+    c, n = np.zeros((12, 2), int), np.ones(12, int)
+    if units:
+        top = 1.01 * x.max()
+        data = np.vstack([data, [top, 2 * top**power]])
+        c, n = np.vstack([c, [1, 1]]), np.append(n, units)
+    # (data proven to have no maximum may be refused)
+    with fit_anyway(), warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = Clayton.fit(data, c=c, n=n, margins=[W, W])
+    assert model.maximum == "no finite maximum", [
+        str(w.message)[:80] for w in caught
+    ]
+
+
+def test_rows_that_touch_the_line_at_a_corner_are_outweighed():
+    """Two rows on the line and one whose rectangle meets it at a corner: the
+    log-likelihood is -2.07 at theta = 20, -0.98 at 60 and 0.11 at 180, and
+    grows on. With two that touch it does not."""
+    exact, inside = [[0.75, 0.75], [0.65, 0.65]], [0.05, 0.1]
+    upper = [[0.75, 0.75], [0.65, 0.65], [0.1, 0.55], [0.05, 0.8]]
+    lower = [*exact, [0.1, 0.1], inside]
+
+    def fit(n):
+        low, high = (-np.log1p(-np.array(a)) for a in (lower, upper))
+        c = np.array([[0, 0], [0, 0], [-1, 2], [1, 2]])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model = Clayton.fit(
+                low, c=c, n=n, xl=low, xr=high, margins=[UNIT, UNIT]
+            )
+        return model.maximum, [str(w.message) for w in caught]
+
+    assert fit([1, 1, 1, 1])[0] == "no finite maximum"
+    assert fit([1, 1, 3, 1])[0] != "no finite maximum"

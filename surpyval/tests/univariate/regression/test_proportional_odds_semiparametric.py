@@ -23,6 +23,7 @@ from surpyval.univariate.regression.proportional_odds.proportional_odds import (
     _POLikelihood,
     _profile_fit,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _po_data(n=120, seed=1, beta=(1.0, -0.5), truncate=False):
@@ -286,11 +287,14 @@ def test_no_events_is_refused():
         sp.ProportionalOdds.fit([1.0, 2.0, 3.0], [0.0, 1.0, 0.0], c=[1, 1, 1])
 
 
-def test_no_finite_maximum_warns_once_at_the_caller():
+def test_no_finite_maximum_is_refused_and_warns_once_if_fitted():
     # A level with no events: its survival odds run off to infinity.
     x, c, _, _, Z = _po_data(n=60, seed=8)
     Z[:, 0] = c
-    with warnings.catch_warnings(record=True) as caught:
+    message = r"coefficient of column 0 of Z runs off to \+infinity"
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        sp.ProportionalOdds.fit(x, Z, c=c)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         model = sp.ProportionalOdds.fit(x, Z, c=c)
     messages = [str(w.message) for w in caught]
@@ -512,3 +516,31 @@ def test_issue_1628_hf_is_zero_after_a_last_censoring():
         m = sp.ProportionalOdds.fit(np.minimum(x, 12), Z, c=c)
     np.testing.assert_array_equal(m.hf([12.5, 100.0], [0.0]), 0.0)
     np.testing.assert_array_equal(m.df([12.5, 100.0], [0.0]), 0.0)
+
+
+def test_a_search_that_goes_far_out_ends_without_an_overflow():
+    """Five failures, three of them entered late: the likelihood rises along
+    both coefficients together, to -8.910236, which no test made beforehand
+    proves with late entry. Without a penalty (``penalizer=0``) the search
+    raised a bare OverflowError; it ends, and warns, as the plain fit does."""
+    x, tl = [3.0, 6.0, 2.0, 4.0, 6.0], [0, 0, 1, 0, 2]
+    Z = [[0, 0], [1, -1], [1, 1], [0, 0], [-1, 1]]
+    for kwargs in ({}, {"penalizer": 0.0}):
+        with pytest.warns(UserWarning, match="may have no maximum"):
+            model = sp.ProportionalOdds.fit(x, Z, tl=tl, **kwargs)
+        assert model.maximum == "unverified"
+        assert model.log_likelihood == pytest.approx(-8.910236, abs=1e-5)
+        assert np.all(model.beta < -5)
+    held = sp.ProportionalOdds.fit(x, Z, tl=tl, penalizer=0.1)
+    assert np.all(np.abs(held.beta) < 2)
+
+
+def test_a_covariate_that_no_failure_is_compared_on_is_aliased():
+    """One failure, the only row with an age of failure in its window: the
+    likelihood does not depend on the covariate. It raised numpy's "need at
+    least one array to concatenate"."""
+    x, tl, c = [3.0, 4.0, 1.0, 2.0, 3.0], [1, 2, 0, 0, 0], [1, 0, 1, 1, 1]
+    with pytest.warns(UserWarning, match="column.* 0 of Z"):
+        model = sp.ProportionalOdds.fit(x, [0, 0, 0, 1, 0], c=c, tl=tl)
+    assert np.isnan(model.beta).all()
+    assert np.isfinite(model.sf([4.0], [0.0])).all()

@@ -464,7 +464,7 @@ class BandsMixin:
             bound_type: str = "log-log",
             dist: str = "z",
             method: str = "wald",
-            n_boot: int = 200,
+            n_boot: int = 1000,
             random_state: Any = None,
         ) -> npt.NDArray: ...
 
