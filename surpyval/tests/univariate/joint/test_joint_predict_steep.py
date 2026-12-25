@@ -240,6 +240,72 @@ def test_a_curved_edge_with_three_varying_parameters(effect):
     )
 
 
+def _curving(b, sd_b, c, sd_c, beta=1.5):
+    """A model whose items' markers curve: ``b`` and its spread a scale of
+    1,000, ``c`` and its a scale squared."""
+    model = _model_at("diagonal", {})
+    values = dict(zip(model.parameter_names, model.params))
+    values.update(a=model.marker_reference, sd_a=0.5, marker_effect=1.0)
+    values.update(b=b * 1e-3, sd_b=sd_b * 1e-3, c=c * 1e-6, sd_c=sd_c * 1e-6)
+    values.update(alpha=1000.0, beta=beta)
+    return model.with_params([values[n] for n in model.parameter_names])
+
+
+def _curved_survival(until, b, sd_b, c, sd_c, beta=1.5, points=6):
+    """The survival of an item of :func:`_curving` to ``until`` scales: by
+    Gauss and Legendre's points in ``z_b`` and ``z_c``, closer towards ``b =
+    0`` and ``c = 0``, and the trapezoid in the level and the ages' logs."""
+    x, w = np.polynomial.legendre.leggauss(points)
+
+    def nodes(centre, least):
+        near = 2.0 ** np.arange(least, 4)
+        ends = centre + np.concatenate([-near[::-1], [0.0], near])
+        half = np.diff(ends)[:, None] / 2
+        z = ends[:-1, None] + half * (x + 1)
+        weight = half * w * np.exp(-(z**2) / 2) / np.sqrt(2 * np.pi)
+        return z.ravel(), weight.ravel()
+
+    z_b, w_b = nodes(-b / sd_b, -12)
+    z_c, w_c = nodes(-c / sd_c, -20)
+    y, step = np.linspace(-8.0, 8.0, 61, retstep=True)
+    level = np.exp(-(y**2) / 2) * step / np.sqrt(2 * np.pi)
+    log_t, gap = np.linspace(np.log(1e-5), np.log(until), 500, retstep=True)
+    t, gap = np.exp(log_t), np.full(500, gap)
+    gap[-1] /= 2
+    rise = (b + sd_b * z_b)[None, :, None] * t
+    rise = rise + (c + sd_c * z_c)[:, None, None] * t**2
+    log_h = np.log(beta * gap) + beta * log_t + rise
+    H = np.exp(np.minimum(log_h, 500.0)).sum(axis=2)
+    survives = np.exp(-H[..., None] * np.exp(0.5 * y)) @ level
+    return w_c @ survives @ w_b
+
+
+@pytest.mark.parametrize(
+    "path", [(0.5, 0.5, 10.0, 10.0), (0.0, 0.5, 3.0, 3.0), (0.5, 0.5, 0.0, 10)]
+)
+def test_the_cut_is_found_below_any_hazard(path):
+    # At a thousand scales the log hazard of a path that curves up is in the
+    # millions. It was cut short at 1e6, where Newton's search for the cut
+    # found no slope and stepped past it: the survival was 0.2%, 0.1% and
+    # 0.03% out, with no warning
+    expected = _curved_survival(1e3, *path)
+    survives = no_warnings(_curving(*path).sf, 1e6)
+    np.testing.assert_allclose(survives, expected, rtol=1e-4)
+
+
+def test_an_average_that_still_moves_says_so(monkeypatch):
+    # With 15 points across the slope each way it is 1.1% out, and with 13
+    # it is as far out, which was taken for having settled
+    path = (1.0, 2.0, 0.25, 0.5, 1.0)
+    model = _curving(*path)
+    with pytest.warns(UserWarning, match="more than 0.1% out") as caught:
+        survives = float(model.sf(1e6))
+    assert len(caught) == 1
+    assert 0.005 < abs(survives / _curved_survival(1e3, *path) - 1) < 0.02
+    monkeypatch.setattr(_predict_nodes, "STILL_MOVES", {})
+    assert no_warnings(model.sf, 1e6) == survives
+
+
 def test_an_integral_that_does_not_settle_says_so(monkeypatch):
     # (no case is known that does not: so a tolerance none can meet)
     monkeypatch.setattr(_predict_nodes, "SETTLED", 1e-30)
