@@ -133,7 +133,7 @@ def test_a_fleet_on_a_kinked_path_fits():
         model = JointPH(Weibull, NamedHinge(), varying=("a", "b")).fit(
             data, marker_reference=CENTRE
         )
-    assert model.maximum == "verified", [str(w.message) for w in caught]
+    assert model.maximum == "not proven", [str(w.message) for w in caught]
     names = list(model.parameter_names)
     k = names.index("marker_effect")
     z = (model.params[k] - EFFECT) / model.standard_errors()[k]

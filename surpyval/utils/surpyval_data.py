@@ -4159,6 +4159,34 @@ def refuse_multi_state(data: Any, what: str) -> None:
         )
 
 
+def refuse_unused_parts(
+    data: Any, what: str, takes_covariates: bool = False
+) -> None:
+    """Refuse, in ``what``, data holding a part that a function of the
+    lifetimes alone would leave out without a word, as ``Weibull.fit``
+    refuses it: covariates (unless ``takes_covariates``), event types,
+    time-varying covariates, marker readings, stays in several states, and
+    units with several rows. Weights have a refusal of their own
+    (``utils.weights.refuse_weighted_data``)."""
+    lost = []
+    if data.Z is not None and not takes_covariates:
+        lost.append("covariates")
+    if data.e is not None:
+        lost.append("event types")
+    if data.time_varying_covariates is not None:
+        lost.append("time-varying covariates")
+    if len(_distinct_states(data)) > 1:
+        lost.append("states")
+    several = several_rows_clause(data)
+    if several is not None:
+        lost.append(several)
+    if lost:
+        said = lost_message(lost, False).replace("This fit", what, 1)
+        raise ValueError(said)
+    if data.m is not None:
+        raise ValueError(_NO_MARKERS.replace("This fit", what, 1))
+
+
 # What to use for data in more than one state.
 _STATES_INSTEAD = (
     "The multi-state models (surpyval.multistate.MultiState, "

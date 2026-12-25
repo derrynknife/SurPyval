@@ -255,6 +255,36 @@ def test_runoff_direction_finds_a_combination():
     np.testing.assert_allclose(d / d[1], [-1.0, 1.0], atol=1e-6)
 
 
+@pytest.mark.parametrize("how", ["pseudo", "MLE"])
+@pytest.mark.parametrize("hair", [1e-8, 1e-9, 0.0, -1e-9])
+def test_units_that_overlap_by_a_hair_have_a_maximum(hair, how):
+    """A unit without events lies past those with events by ``hair``, or
+    does not (then nothing holds the coefficient). At 1e-8 and below the
+    first was said to have no maximum too."""
+    z = np.array([1.0, 1.0, 0.0, 0.0, 1.0 + hair])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        PanelCountRegression.fit(
+            [5.0] * 5, z, [2, 1, 0, 0, 0], i=range(5), how=how
+        )
+    assert len(_no_maximum(caught)) == (hair <= 0)
+    assert not [w for w in caught if w.category is RuntimeWarning]
+
+
+@pytest.mark.parametrize("hair", [0.0, 1e-9])
+def test_a_runoff_direction_that_is_no_round_number(hair):
+    # Units with events have z0 + z1 / 3 = 1, the others less, but one that
+    # is past them by a hair
+    z = np.array([[1, 0], [0, 3], [2, -3], [0, 0], [0.5, 1], [-1, 6 + hair]])
+    n = np.array([1.0, 2, 1, 0, 0, 0])
+    panel = pc._panel_data(np.full(6, 4.0), np.arange(6), n, z)
+    d = pc._runoff_direction(panel)
+    if hair:
+        assert d is None
+    else:
+        np.testing.assert_allclose(d, [1.0, 1 / 3], rtol=1e-12)
+
+
 def test_a_large_finite_estimate_is_not_a_runoff():
     # The two units with events have nearly equal covariates and the
     # later of them the lower: the mean function cannot fall, so the

@@ -60,6 +60,7 @@ from surpyval.univariate.trials_maximum import (
     warn_state,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -67,6 +68,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -180,6 +182,7 @@ def score_and_information(
     return X.T @ s, X.T @ (W[:, None] * X)
 
 
+@np.errstate(all="ignore")
 def fit_glm(
     y: npt.NDArray,
     m: npt.NDArray,
@@ -299,36 +302,6 @@ def fit_proven(
     return b, converged, False
 
 
-def _separated(y: npt.NDArray, m: npt.NDArray, X: npt.NDArray) -> bool:
-    """Whether the likelihood has no finite maximum: some direction
-    ``d`` of the coefficients moves no row with failures and successes
-    (``x'd = 0``), no row of all successes up (``x'd <= 0``) and no row
-    of all failures down (``x'd >= 0``), and moves at least one of them
-    (Albert and Anderson 1984's separation, for grouped rows). A linear
-    programme finds it; ``X`` is to be standardised, so its tolerance
-    is in the columns' own spread."""
-    from scipy.optimize import linprog
-
-    none = y == 0
-    every = y == m
-    both = ~none & ~every
-    if not (none.any() or every.any()):
-        return False
-    k = X.shape[1]
-    c = X[none].sum(axis=0) - X[every].sum(axis=0)
-    A_ub = np.vstack([X[none], -X[every]])
-    res = linprog(
-        c,
-        A_ub=A_ub,
-        b_ub=np.zeros(A_ub.shape[0]),
-        A_eq=X[both] if both.any() else None,
-        b_eq=np.zeros(int(both.sum())) if both.any() else None,
-        bounds=[(-1.0, 1.0)] * k,
-        method="highs",
-    )
-    return bool(res.status == 0 and -res.fun > 1e-6)
-
-
 # ---------------------------------------------------------------------------
 # Inputs
 # ---------------------------------------------------------------------------
@@ -431,6 +404,7 @@ def wald_summary(model: Any, alpha_ci: float) -> pd.DataFrame:
     )
 
 
+@names_its_missing_bounds
 class BinomialRegressionModel(SerialisableMixin):
     r"""A fitted binomial regression: from
     :meth:`BinomialRegression.fit` or ``fit_from_df``.
@@ -1004,16 +978,21 @@ class BinomialRegressionModel(SerialisableMixin):
 
         _check_n_boot(n_boot)
         rng = as_generator(random_state)
-        m, X = self.demands, self._X
+        m, X, Zk = self.demands, self._X, self.Z[:, self._kept]
+        together = np.zeros(m.size)
         p = -np.expm1(link_pieces(self.link, X @ self._bs)[1])
         out = np.empty((int(n_boot), X.shape[1]))
         open_ = 0
         for r in range(int(n_boot)):
             ys = rng.binomial(m.astype(np.int64), p).astype(float)
-            if _separated(ys, m, X):
-                open_ += 1
             b, _, _ = fit_glm(ys, m, X, self.link, start=self._bs)
             out[r] = b
+            open_ += (
+                not ys.any()
+                or np.array_equal(ys, m)
+                or not is_proven(binomial_shortfall(ys, m, X, self.link, b))
+                and separated_columns(ys, m, Zk, together) is not None
+            )
         if open_:
             warnings.warn(
                 f"{open_} of {n_boot} bootstrap refits had no finite "
@@ -1184,6 +1163,11 @@ def _pick(pair: tuple, bound: str) -> Any:
 # ---------------------------------------------------------------------------
 
 
+@refuses_fit_bayes(
+    "BinomialRegression",
+    NO_TARGET,
+    "Use fit and its bounds.",
+)
 class BinomialRegression_:
     r"""Binomial regression of failures on demand: each row's failures
     out of its demands, with covariates on the probability that a demand
@@ -1397,7 +1381,9 @@ def _fit(
         raise ValueError(
             "The binomial regression did not converge in "
             f"{_MAX_ITER} Fisher scoring steps. Check the covariates for "
-            "values far from the rest, or rescale them."
+            "values far from the rest, or rescale them; or for one that "
+            "all but separates the rows with no failures from the others, "
+            "which is to be rounded, or its levels merged."
         )
     params = np.full(k + 1, np.nan)
     params[0] = bs[0] - float(np.sum(bs[1:] * mean / sd))

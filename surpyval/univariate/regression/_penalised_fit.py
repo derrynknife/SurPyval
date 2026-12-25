@@ -18,12 +18,12 @@ from scipy.optimize import OptimizeResult
 from surpyval.univariate.parametric.fitters import bounds_convert
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalised_entry
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
 from ._covariate_link import CovariateLink
-from ._no_maximum import baseline_start, refusal_wanted
+from ._no_maximum import PENALISED, baseline_start, refusal_wanted
 from ._penalised import PenalisedObjective, penalised_fit
 from .parametric_regression_model import ParametricRegressionModel
 
@@ -102,7 +102,7 @@ def fit_parametric_penalised(
 
         with np.errstate(all="ignore"), few_effective_said_later():
             baseline = baseline_start(
-                fitter.dist, data, refusal_wanted()
+                fitter.dist, data, refusal_wanted(), words=PENALISED
             ).params
         init = np.array([*baseline, *np.zeros(p)], dtype=float)
         init_t = np.asarray(transform(init), dtype=float)
@@ -157,7 +157,7 @@ def fit_parametric_penalised(
         neg_ll=neg_ll,
     )
     model.penalty = fit.penalty
-    model.maximum = "verified" if res.verified else "unverified"
+    model.maximum = reached(res.verified)
     if not res.verified:
         warn_unverified("The penalised fit")
     return model
@@ -250,7 +250,7 @@ class PenalisedFitMixin:
         exactly (each coefficient the difference of two non-negative
         parts, by L-BFGS-B, then Newton steps on those not at 0 with the
         optimality conditions of those at 0 checked), not smoothed.
-        ``model.maximum`` is ``"verified"`` when those conditions hold.
+        ``model.maximum`` is ``"not proven"`` when those conditions hold.
 
         Every kind of censoring and truncation of :meth:`fit` is taken:
         left, right and interval censoring, and truncation on the left,

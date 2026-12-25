@@ -25,10 +25,12 @@ from autograd import grad as ag_grad
 from autograd import hessian as ag_hessian
 
 from surpyval.utils.covariates import coefficient_names
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
+from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._aliasing import fit_columns
 from .._fit_skeleton import check_baseline_support
+from .._no_maximum import FRAILTY, baseline_start, refusal_wanted
 from .._penalised import PenalisedObjective, Penalty, penalised_fit
 from .frailty_fitter import _AUTOGRAD, GroupedRows, _make_transforms
 from .frailty_model import FrailtyModel
@@ -58,9 +60,9 @@ def fit_frailty_penalised(
     k = fitter.k_dist
     p = Zm.shape[1]
     to_unc, to_nat = _make_transforms(fitter.dist, k)
-    base = np.asarray(
-        fitter.dist.fit(x=rows.x, c=c, n=w, tl=rows.tl).params, dtype=float
-    )
+    alone = SurpyvalData(rows.x, c, w, rows.truncation(), group_and_sort=True)
+    found = baseline_start(fitter.dist, alone, refusal_wanted(), words=FRAILTY)
+    base = np.asarray(found.params, dtype=float)
     start = to_unc(np.concatenate([base, np.zeros(p), [0.5]]), p)
     index = np.arange(k, k + p)
 
@@ -169,7 +171,7 @@ def fit_frailty_penalised(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._neg_ll = neg_ll_value
-    model.maximum = "verified" if verified else "unverified"
+    model.maximum = reached(verified)
     model.penalty = penalty
     model._fit_data = data
     model.entry_selects = rows.entry_selects

@@ -27,6 +27,7 @@ from surpyval.multistate.parametric import (
 )
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.units import takes_unit
 
 #: The accuracy of each row of the transition probabilities on the
@@ -385,12 +386,12 @@ class _PanelFit:
         whose ``cb`` bounds the state occupation probabilities), or, where
         each move's time is known, the spell model's ``fit_bayes``.
         """
-        raise NotImplementedError(cls._no_bayes("fit_bayes"))
+        raise NotAvailable(cls._no_bayes("fit_bayes"))
 
     @classmethod
     def fit_bayes_from_df(cls, *args: Any, **kwargs: Any) -> Any:
         """Refuses, as :meth:`fit_bayes` does."""
-        raise NotImplementedError(cls._no_bayes("fit_bayes_from_df"))
+        raise NotAvailable(cls._no_bayes("fit_bayes_from_df"))
 
     @classmethod
     def _no_bayes(cls, method: str) -> str:

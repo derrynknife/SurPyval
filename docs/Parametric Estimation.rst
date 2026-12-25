@@ -562,7 +562,7 @@ the discrete distributions.
 
 Like MPP, MSE handles censoring through the non-parametric estimate, so right,
 left and interval censoring are all accepted. It does not yet support
-truncation (SurPyval raises ``NotImplementedError``), and like MPP it carries
+truncation (SurPyval raises a ``ValueError``), and like MPP it carries
 no likelihood-based measure of uncertainty, so an MSE fit has no confidence
 bounds. The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method
@@ -1319,22 +1319,34 @@ as for ten.
      - Any censoring; or failures and right censored rows with left truncation
    * - ``LogNormalAFT``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - Any censoring
-   * - ``DiscreteTimeRegression``, ``DiscreteTimeCompetingRisks``,
-       ``DiscreteTimeMultiState``
+   * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
      - Any that they take
-   * - ``CoxPH``, with any ties, strata, late entry and weights
-     - Any that it takes
+   * - ``CoxPH``, with any ties, strata, late entry and weights, and the
+       models that are Cox fits underneath (``AndersenGill``,
+       ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,
+       ``MultiStateProportionalHazards``)
+     - Any that they take
+   * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
+     - Any that they take
+   * - ``HPP``, a constant rate of recurrent events
+     - Any but right truncated
 
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
 is a linear equation in the coordinates (always, for the seven families with
 which the table begins). An exact formula, such as the Normal's on complete
-data, is its own proof, and its ``maximum_gap`` is 0.
+data, is its own proof, and its ``maximum_gap`` is 0. So are, among the other
+models, a ``CrowAMSAA`` fit to exact failures seen from age 0, a constant rate
+that changes at a given time, ``JelinskiMoranda``'s best whole number of faults,
+and a ``WienerProcess`` without stresses. A model fitted a cause (or a
+transition) at a time is proven where each of those fits is, and its
+``maximum_gap`` is the sum of theirs.
 
 For everything else the log-likelihood is not concave, or not known to be: with
 an offset, a limited share, zeros or a known hazard ratio, for mixtures and
 frailty, for the Gamma and Beta with censoring, the ExpoWeibull, the
-GeneralizedGamma and the GeneralizedF, for most other truncated data and for
-the other regressions. Some of these do have two peaks. There the fit is only
+GeneralizedGamma and the GeneralizedF, for most other truncated data, for
+the other regressions, and for the recurrent event, degradation, joint and
+copula models whose fit is a search. Some of these do have two peaks. There the fit is only
 checked where the search stopped: ``maximum`` is ``'not proven'``, and
 ``maximum_gap`` is ``None``. That is no fault of the fit, and nothing else about
 the model changes with it: the same bounds and tests are offered, and
@@ -1918,7 +1930,11 @@ information criteria are still available). The objective is minimised with
 BFGS with the automatic gradient, on the rescaled search described in
 :ref:`numerical-mle`, escalating to Newton-CG and then to the
 derivative-free Nelder-Mead if needed; if that too fails,
-SurPyval warns ("MPS FAILED: Try alternate estimation method"). The product
+SurPyval warns ("MPS FAILED: Try alternate estimation method"). A start under
+which some spacing is 0 to the last digit, as where the oldest unit failed at
+several times the age of the one before, gives a search nothing to follow. The
+search then starts from the best of a grid of the family's members over the data
+(a custom distribution's from its maximum likelihood fit). The product
 of spacings of an offset fit can have no finite maximum as the likelihood can:
 on data skewed more to the left than any member of the family, the offset
 runs down towards :math:`-\infty` and the family approaches its limit (the

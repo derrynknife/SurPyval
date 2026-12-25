@@ -204,8 +204,10 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
     ``repair_test()``, the likelihood-ratio tests of the fit against
     perfect repair (``rho = 1``) and minimal repair (``rho = 0``).
 
-    Like the other renewal models there is no closed-form intensity, so the
-    cumulative intensity is obtained by simulation (see ``mcf`` and ``plot``).
+    Like the other renewal models there is no closed-form intensity. The
+    expected number of events (``mcf`` and ``plot``) is calculated
+    numerically for ``m = 1`` and ``m = inf``, and simulated for the other
+    memories.
 
     Examples
     --------

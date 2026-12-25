@@ -63,6 +63,7 @@ from surpyval.multivariate.nonparametric.lin_ying import (
 )
 from surpyval.serialisation import SerialisableMixin
 from surpyval.utils.dataframe import fit_from_columns, float_columns
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     NO_LIKELIHOOD,
@@ -70,6 +71,7 @@ from surpyval.utils.validation import (
     check_bound_method,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = ["Dabrowska", "BivariateNonParametric"]
 
@@ -388,6 +390,7 @@ def _evaluate(
     return S, S1, S2
 
 
+@names_its_missing_bounds
 class BivariateNonParametric(SerialisableMixin):
     r"""
     A non-parametric estimate of the joint survival of two lifetimes,
@@ -1169,6 +1172,12 @@ def _check_on(on: str) -> str:
     return aliases[on]
 
 
+@refuses_fit_bayes(
+    "Dabrowska",
+    STEP_FUNCTION,
+    "Use fit and its bounds; each life alone has a Bayesian fit "
+    "(Weibull.fit_bayes, say).",
+)
 class Dabrowska:
     r"""
     Dabrowska's (1988) non-parametric estimator of the joint survival of

@@ -317,6 +317,12 @@ def settled_marker_start(
 _STAGE_TWO_GTOL = 1e-3
 
 
+#: A search that takes the Weibull's ``log alpha`` or ``log beta`` as far as
+#: this from 0 has run off: neither they nor ``beta / alpha`` stay in a
+#: double's range.
+_LARGEST_LOG = 300.0
+
+
 def survival_start(model: Model, arrays: JointArrays, theta: dict) -> dict:
     """``theta`` (the marker part filled in) with the survival part --
     the Weibull ``alpha`` and ``beta``, ``gamma`` and the marker's effect
@@ -420,8 +426,8 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     in: ``(theta, objective, v, scales, finite)``: the search's objective
     (the negative log-likelihood a unit of weight) and its answer ``v``
     (``log alpha``, ``log beta``, the hazard's coefficients, then the
-    effects divided by ``scales``), and whether that answer was finite
-    (else ``v`` is the search's start)."""
+    effects divided by ``scales``), and whether that answer was finite and
+    in range (else ``v`` is the search's start)."""
     from surpyval import Weibull
 
     layout = model.layout
@@ -546,7 +552,12 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
         result = minimize(
             value_and_grad(objective), v0, jac=True, method="BFGS"
         )
-    finite = bool(np.all(np.isfinite(result.x)))
+    # (a marker that explains the lifetimes by itself can take the shape
+    # towards 0 and alpha with it, past the smallest number there is)
+    finite = bool(
+        np.all(np.isfinite(result.x))
+        and np.all(np.abs(result.x[:2]) < _LARGEST_LOG)
+    )
     v = result.x if finite else v0
     out = dict(trial)
     out["alpha"], out["beta"] = float(np.exp(v[0])), float(np.exp(v[1]))

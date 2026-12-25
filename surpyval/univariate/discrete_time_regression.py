@@ -65,7 +65,6 @@ from surpyval.univariate.binomial_regression import (
     _log_likelihood,
     _pick,
     _profile,
-    _separated,
     fit_proven,
     link_pieces,
     score_and_information,
@@ -91,7 +90,7 @@ from surpyval.univariate.trials_maximum import (
     warn_state,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.validation import (
@@ -100,6 +99,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -369,7 +369,7 @@ class _Curve:
         self.link = link
         self.bs = np.asarray(bs, dtype=float)
         #: What a bootstrap refit reached: it may have no finite maximum.
-        self.maximum = "verified"
+        self.maximum = reached(True)
         #: Whether its hazards are at the limit itself, 0 or 1 at every
         #: count, and not near it: no unit failed, or a free baseline has
         #: no count left to estimate.
@@ -706,10 +706,9 @@ def _solve(
     bs, converged, proven = fit_proven(design.y, design.m, design.X, link)
     if proven:
         return design, bs, True
-    if not strict:
-        open_ = _separated(design.y, design.m, design.X)
-        return design, bs, converged and not open_
     moved = design.run_off()
+    if not strict:
+        return design, bs, converged and moved is None
     if moved is not None:
         raise NoFiniteMaximumError(_separated_by(moved, names))
     if not converged:
@@ -1078,6 +1077,7 @@ class CountModelMixin(SerialisableMixin):
 # ---------------------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class DiscreteTimeRegressionModel(CountModelMixin):
     r"""A fitted discrete-time hazard regression: from
     :meth:`DiscreteTimeRegression.fit` or ``fit_from_df``.
@@ -1915,7 +1915,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
             # (a covariate level, or the whole resample, left with no
             # failures: the hazards at those limits, so a bound may be 0
             # or 1)
-            curve.maximum = "verified" if ok else "no finite maximum"
+            curve.maximum = reached(True) if ok else "no finite maximum"
             return curve
 
         return Resampling(self._life_n, refit, multinomial=True)

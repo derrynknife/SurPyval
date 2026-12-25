@@ -397,6 +397,34 @@ def _chance(dist: Any, params: _Array, offset: int, x: _Array) -> _Array:
     return np.asarray(out, dtype=float)
 
 
+def laws_over(
+    model: Any, x: npt.NDArray, ff: npt.NDArray, params: npt.ArrayLike
+) -> _Array:
+    """The parameters (an offset first) of the laws of the model's family to
+    start a search from over the points ``(x, ff)``, a row each, with those
+    that are fixed at their values in ``params``. No rows for a distribution
+    whose laws are not known here."""
+    dist, offset = model.dist, int(model.offset)
+    law = _LAWS.get(type(getattr(dist, "dist", dist)).__name__)
+    at = np.asarray(params, dtype=float)
+    if law is None:
+        return np.empty((0, at.size))
+    held = {int(k): float(at[k]) for k in model.fitting_info["fixed_idx"]}
+    coordinates = _Coordinates(model.bounds, held)
+    with np.errstate(all="ignore"):
+        rows = _candidates(
+            law,
+            dist,
+            np.asarray(x, dtype=float),
+            np.asarray(ff, dtype=float),
+            coordinates,
+            offset,
+        )
+        # (those inside the bounds)
+        inside = np.all(np.isfinite(coordinates.of(rows)), axis=1)
+    return np.unique(rows[inside], axis=0)
+
+
 def deeper_start(
     model: Any,
     x: npt.NDArray,

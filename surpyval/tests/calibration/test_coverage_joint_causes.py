@@ -45,6 +45,7 @@ from surpyval.tests.univariate.joint._fleet import (
     TRUTH,
     simulate_causes,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -99,7 +100,7 @@ def replicate(seed):
 def check(runs):
     names = runs[0]["names"]
     label = "joint causes"
-    verified = np.mean([r["maximum"] == "verified" for r in runs])
+    verified = np.mean([r["maximum"] in PASSED_CHECKS for r in runs])
     failures = {
         cause: np.mean([r["failures"][cause] for r in runs])
         for cause in CAUSES

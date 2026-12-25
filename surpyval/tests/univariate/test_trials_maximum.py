@@ -10,7 +10,7 @@ import pytest
 from surpyval import DiscreteTimeCompetingRisks, DiscreteTimeRegression
 from surpyval.univariate import trial_newton as tn
 from surpyval.univariate import trials_maximum as tm
-from surpyval.univariate.binomial_regression import _separated, fit_glm
+from surpyval.univariate.binomial_regression import fit_glm
 from surpyval.univariate.competing_risks.regression._discrete_time_engine import (  # noqa: E501
     Design,
 )
@@ -41,6 +41,36 @@ def _random_design(rng, causes, baseline):
     return (
         d if d.y.size and np.linalg.matrix_rank(d.X) == d.X.shape[1] else None
     )
+
+
+def _separated(y, m, X):
+    """Whether the likelihood has no finite maximum: some direction
+    ``d`` of the coefficients moves no row with failures and successes
+    (``x'd = 0``), no row of all successes up (``x'd <= 0``) and no row
+    of all failures down (``x'd >= 0``), and moves at least one of them
+    (Albert and Anderson 1984's separation, for grouped rows). A linear
+    programme finds it; ``X`` is to be standardised, so its tolerance
+    is in the columns' own spread."""
+    from scipy.optimize import linprog
+
+    none = y == 0
+    every = y == m
+    both = ~none & ~every
+    if not (none.any() or every.any()):
+        return False
+    k = X.shape[1]
+    c = X[none].sum(axis=0) - X[every].sum(axis=0)
+    A_ub = np.vstack([X[none], -X[every]])
+    res = linprog(
+        c,
+        A_ub=A_ub,
+        b_ub=np.zeros(A_ub.shape[0]),
+        A_eq=X[both] if both.any() else None,
+        b_eq=np.zeros(int(both.sum())) if both.any() else None,
+        bounds=[(-1.0, 1.0)] * k,
+        method="highs",
+    )
+    return bool(res.status == 0 and -res.fun > 1e-6)
 
 
 @pytest.mark.parametrize("baseline", BASELINES)
