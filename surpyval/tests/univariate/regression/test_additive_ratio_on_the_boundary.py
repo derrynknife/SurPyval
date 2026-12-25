@@ -159,7 +159,7 @@ def test_a_model_of_several_causes_names_the_cause():
     )
     assert held_point(model.models[1]) is None
     assert held_point(model.models[2]) is not None
-    (said,) = _said(model._lr_region)
+    (said,) = _said(lambda: model.cb(6.0, Z1, event=1, method="lr"))
     assert "held by the observation of cause 2 at x = " in said
     assert "There is no Wald bound" in said
 

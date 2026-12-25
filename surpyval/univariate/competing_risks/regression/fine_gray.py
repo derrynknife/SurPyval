@@ -75,6 +75,7 @@ import numpy.typing as npt
 from autograd import grad, hessian
 from autograd import numpy as anp
 from autograd import value_and_grad
+from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from scipy.optimize import OptimizeResult, minimize
 from scipy.stats import norm
@@ -125,6 +126,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_table,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
+    WindowSums,
     newton_raphson,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
@@ -287,7 +289,7 @@ def _log_risk_set_sums(
     underflow (:func:`_weighted_neg_ll`). With delayed entry a risk set
     is not a suffix of the rows, and each is summed over its own rows
     (:func:`_log_entry_risk_set_sums`)."""
-    if sets.entry_order is not None:
+    if sets.windows is not None:
         return _log_entry_risk_set_sums(eta, n_sorted, sets)
     with np.errstate(divide="ignore"):
         log_n = np.log(n_sorted)
@@ -577,122 +579,27 @@ def _fit_cause(
     mean = (n @ Z) / n.sum()
     Z = Z - mean
     n_event = n[is_event]
-    # The rows of every stratum with events, each in time order, which the
-    # risk-set sums run over; and per stratum the rows, their counts and
-    # the events' sum of n * Z, the linear term of the log-likelihood.
-    rows = np.concatenate([part.rows for part in fitted])
-    Z_sorted = Z[rows]
-    nZ_events = [(n * is_event)[part.rows] @ Z[part.rows] for part in fitted]
-    # The optimiser minimises the negative log-likelihood less its value at
-    # beta = 0, sum d log(denom0): near the maximum its steps change the
-    # likelihood (5e4 at 1e4 rows) by less than its last digit. BFGS
-    # stopped there on "precision loss" in 10 of 450 fits at 3e3 rows
-    # before #517, and in 17 with plain cumulative sums; with this and the
-    # blocked sums of _cumsum, in 1.
-    denom0s = [_risk_set_sums(n[part.rows], part.sets) for part in fitted]
-    offset = float(
-        sum(
-            part.sets.d @ np.log(denom0)
-            for part, denom0 in zip(fitted, denom0s)
-        )
-    )
-
-    def partial_neg_ll(cols: npt.NDArray) -> tuple:
-        # The objective on the columns cols (_partial_likelihood)
-        return _partial_likelihood(n, fitted, denom0s, Z, nZ_events, cols)
-
-    # Coefficients the weighted partial likelihood does not depend on are
-    # aliased, as CoxPH's are (#476): fitted on the other columns, and
-    # reported as nan. (Within strata, a column constant in every stratum
-    # carries no information, and is aliased too.)
-    p = Z.shape[1]
-    every = np.arange(p)
-    neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(every)
-    aliased = aliased_columns(
-        sum(
-            _information_at_zero(Z[part.rows], n[part.rows], part.sets)
-            for part in fitted
+    found = _search_coefficients(
+        n,
+        fitted,
+        Z,
+        Z_raw,
+        [(n * is_event)[part.rows] @ Z[part.rows] for part in fitted],
+        float(n_event.sum()),
+        lambda cols: (
+            x,
+            Z[:, cols],
+            is_event,
+            is_competing,
+            counts,
+            strata,
+            tl,
         ),
-        Z.shape[0],
-        constant_columns(Z_raw),
-        float(n_event.sum()) * (n @ Z**2) / n.sum(),
+        strata is not None,
     )
-    kept = np.setdiff1d(every, aliased)
-    if aliased.size:
-        warn_aliased(
-            aliased,
-            "the partial likelihood does not depend on them (a constant "
-            "column"
-            + ("" if strata is None else ", or one constant within strata")
-            + ", or a linear combination of the others within the "
-            "risk sets, as the columns of every level of a factor are)",
-        )
-        neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(kept)
-
-    beta0 = np.zeros(kept.size)
-    if kept.size:
-        # Newton-Raphson with step-halving, as cmprsk::crr and CoxPH: its
-        # steps are those of the covariates' own units, whatever they are,
-        # where BFGS's first step is 1 in each coefficient, which on a
-        # covariate of order 1e4 moved the linear predictor by 1e4 (#606).
-        # It gives up where the likelihood has no finite maximum, and BFGS
-        # takes over, as before.
-        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            score0, information0 = newton_derivatives(beta0)
-            res = newton_raphson(
-                lambda b: value_and_gradient(b)[0],
-                newton_derivatives,
-                beta0,
-                _NEWTON_TOL,
-                score0,
-                information0,
-            )
-        converged = res is not None and newton_converged(res)
-        if res is None:
-            res = minimize(value_and_gradient, beta0, jac=True, method="BFGS")
-        # The answer must be a verified maximum, polished if it is not
-        # (BFGS's absolute tolerance on the gradient is not scale free),
-        # each coefficient in its own covariate's units (#577).
-        floor = coefficient_floor(
-            kept.size, [(k, k) for k in range(kept.size)], Z_sorted[:, kept]
-        )
-        verdict = judge_search(
-            neg_ll,
-            res,
-            [(k, int(kept[k])) for k in range(kept.size)],
-            beta0,
-            float(n_event.sum()),
-            floor=floor,
-        )
-        res, derivatives = verdict.res, verdict.derivatives
-        # A covariate, or a combination of them, that separates the events
-        # of interest from the rest of their risk sets (a level with none
-        # of them) drives the coefficients to infinity; BFGS stops where
-        # the rise is below its tolerance and reports success (-12.9 on
-        # such data). Where the search gives cause, the data decide, as
-        # for CoxPH (#746).
-        runoff = _runoff_of_cause(
-            res,
-            verdict.maximum,
-            converged,
-            information0,
-            derivatives,
-            newton_derivatives,
-            Z_sorted[:, kept],
-            float(n_event.sum()),
-            floor,
-            (x, Z[:, kept], is_event, is_competing, counts, strata, tl),
-        )
-        off = runoff[0]
-        runaway = [int(kept[k]) for k in off]
-        maximum, proportion = runoff[1], runoff[2]
-    else:
-        # Every coefficient aliased: nothing to fit.
-        res = OptimizeResult(
-            x=beta0, fun=float(neg_ll(beta0)), success=True, nit=0
-        )
-        derivatives, runaway, maximum = None, [], reached(True)
-        off, proportion = np.zeros(0, dtype=int), None
+    res, kept, aliased, derivatives, runaway, off = found[:6]
+    proportion, maximum, neg_ll, offset = found[6:]
+    p = Z.shape[1]
     # The negative log-likelihood itself.
     res.fun = float(res.fun) + offset
     beta = res.x
@@ -814,6 +721,175 @@ def _fit_cause(
     if cluster is not None:
         out["n_clusters"] = int(cluster.max()) + 1
     return out
+
+
+class _Search(NamedTuple):
+    """What :func:`_search_coefficients` finds."""
+
+    res: Any
+    #: The columns fitted, and those the likelihood does not depend on.
+    kept: npt.NDArray
+    aliased: npt.NDArray
+    #: The verdict's derivatives (``None`` with nothing to fit).
+    derivatives: Any
+    #: The coefficients running off: their columns, their positions among
+    #: ``kept`` and their proportion.
+    runaway: list
+    off: npt.NDArray
+    proportion: "npt.NDArray | None"
+    maximum: str
+    #: The objective, and its value at 0 (which it is taken less of).
+    neg_ll: Any
+    offset: float
+
+
+def _search_coefficients(
+    n: npt.NDArray,
+    fitted: list,
+    Z: npt.NDArray,
+    Z_raw: npt.NDArray,
+    nZ_events: list,
+    n_events: float,
+    runoff_rows: Callable[[npt.NDArray], tuple],
+    stratified: bool = False,
+) -> _Search:
+    """The maximum of the weighted partial likelihood of the risk sets
+    ``fitted`` (each stratum's with events) over the coefficients of the
+    centred covariates ``Z`` (``Z_raw`` as given; a row per row, of count
+    ``n``), with ``nZ_events`` each stratum's events' sum of ``n Z``,
+    ``n_events`` the events, and ``runoff_rows(columns)`` the data
+    :func:`_runoff_of_cause` reads for those columns.
+
+    The fit of one cause (:func:`_fit_cause`) and the proportional means
+    model of events that repeat (``repeated_events``) differ in what
+    their events are, and share this search."""
+    # The rows of every stratum with events, each in time order, which the
+    # risk-set sums run over; and per stratum the rows, their counts and
+    # the events' sum of n * Z, the linear term of the log-likelihood.
+    rows = np.concatenate([part.rows for part in fitted])
+    Z_sorted = Z[rows]
+    # The optimiser minimises the negative log-likelihood less its value at
+    # beta = 0, sum d log(denom0): near the maximum its steps change the
+    # likelihood (5e4 at 1e4 rows) by less than its last digit. BFGS
+    # stopped there on "precision loss" in 10 of 450 fits at 3e3 rows
+    # before #517, and in 17 with plain cumulative sums; with this and the
+    # blocked sums of _cumsum, in 1.
+    denom0s = [_risk_set_sums(n[part.rows], part.sets) for part in fitted]
+    offset = float(
+        sum(
+            part.sets.d @ np.log(denom0)
+            for part, denom0 in zip(fitted, denom0s)
+        )
+    )
+
+    def partial_neg_ll(cols: npt.NDArray) -> tuple:
+        # The objective on the columns cols (_partial_likelihood)
+        return _partial_likelihood(n, fitted, denom0s, Z, nZ_events, cols)
+
+    # Coefficients the weighted partial likelihood does not depend on are
+    # aliased, as CoxPH's are (#476): fitted on the other columns, and
+    # reported as nan. (Within strata, a column constant in every stratum
+    # carries no information, and is aliased too.)
+    p = Z.shape[1]
+    every = np.arange(p)
+    neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(every)
+    aliased = aliased_columns(
+        sum(
+            _information_at_zero(Z[part.rows], n[part.rows], part.sets)
+            for part in fitted
+        ),
+        Z.shape[0],
+        constant_columns(Z_raw),
+        n_events * (n @ Z**2) / n.sum(),
+    )
+    kept = np.setdiff1d(every, aliased)
+    if aliased.size:
+        warn_aliased(
+            aliased,
+            "the partial likelihood does not depend on them (a constant "
+            "column"
+            + ("" if not stratified else ", or one constant within strata")
+            + ", or a linear combination of the others within the "
+            "risk sets, as the columns of every level of a factor are)",
+        )
+        neg_ll, value_and_gradient, newton_derivatives = partial_neg_ll(kept)
+
+    beta0 = np.zeros(kept.size)
+    if kept.size:
+        # Newton-Raphson with step-halving, as cmprsk::crr and CoxPH: its
+        # steps are those of the covariates' own units, whatever they are,
+        # where BFGS's first step is 1 in each coefficient, which on a
+        # covariate of order 1e4 moved the linear predictor by 1e4 (#606).
+        # It gives up where the likelihood has no finite maximum, and BFGS
+        # takes over, as before.
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            score0, information0 = newton_derivatives(beta0)
+            res = newton_raphson(
+                lambda b: value_and_gradient(b)[0],
+                newton_derivatives,
+                beta0,
+                _NEWTON_TOL,
+                score0,
+                information0,
+            )
+        converged = res is not None and newton_converged(res)
+        if res is None:
+            res = minimize(value_and_gradient, beta0, jac=True, method="BFGS")
+        # The answer must be a verified maximum, polished if it is not
+        # (BFGS's absolute tolerance on the gradient is not scale free),
+        # each coefficient in its own covariate's units (#577).
+        floor = coefficient_floor(
+            kept.size, [(k, k) for k in range(kept.size)], Z_sorted[:, kept]
+        )
+        verdict = judge_search(
+            neg_ll,
+            res,
+            [(k, int(kept[k])) for k in range(kept.size)],
+            beta0,
+            n_events,
+            floor=floor,
+        )
+        res, derivatives = verdict.res, verdict.derivatives
+        # A covariate, or a combination of them, that separates the events
+        # of interest from the rest of their risk sets (a level with none
+        # of them) drives the coefficients to infinity; BFGS stops where
+        # the rise is below its tolerance and reports success (-12.9 on
+        # such data). Where the search gives cause, the data decide, as
+        # for CoxPH (#746).
+        runoff = _runoff_of_cause(
+            res,
+            verdict.maximum,
+            converged,
+            information0,
+            derivatives,
+            newton_derivatives,
+            Z_sorted[:, kept],
+            n_events,
+            floor,
+            runoff_rows(kept),
+        )
+        off = runoff[0]
+        runaway = [int(kept[k]) for k in off]
+        maximum, proportion = runoff[1], runoff[2]
+    else:
+        # Every coefficient aliased: nothing to fit.
+        res = OptimizeResult(
+            x=beta0, fun=float(neg_ll(beta0)), success=True, nit=0
+        )
+        derivatives, runaway, maximum = None, [], reached(True)
+        off, proportion = np.zeros(0, dtype=int), None
+    return _Search(
+        res,
+        kept,
+        aliased,
+        derivatives,
+        runaway,
+        off,
+        proportion,
+        maximum,
+        neg_ll,
+        offset,
+    )
 
 
 def _strata_parts(
@@ -1721,13 +1797,11 @@ class _RiskSets(NamedTuple):
     competing_over_G: npt.NDArray
     #: With delayed entry (``None`` without): each row's entry time, in
     #: time order; the number of event times at or before it (the row is
-    #: at risk from the event time of that index on); the permutation that
-    #: sorts the rows, in time order, by entry time; and the first row, in
-    #: entry order, with ``tl >= t`` for each event time.
+    #: at risk from the event time of that index on); and the sums over
+    #: the rows under observation at each event time.
     entry: npt.NDArray | None = None
     entry_events: npt.NDArray | None = None
-    entry_order: npt.NDArray | None = None
-    entry_start: npt.NDArray | None = None
+    windows: WindowSums | None = None
 
 
 def _risk_sets(
@@ -1772,10 +1846,13 @@ def _risk_set_sums(v: Any, sets: _RiskSets) -> Any:
     such rows (shape ``(k, N)``, giving ``(k, event times)``); the sums
     are in O(N), the suffix sum of ``v`` over ``x_i >= t`` plus ``G(t-)``
     times the prefix sum of ``v_i / G(x_i-)`` over the competing failures
-    before ``t``. Differentiable by autograd.
+    before ``t``. Differentiable by autograd. With delayed entry the rows
+    under observation are summed on their own
+    (:class:`~surpyval.univariate.regression.proportional_hazards.cox_likelihood.WindowSums`,
+    ``O(N log N)``), never as the rows that have not left less those still
+    to enter: where those have by far the larger risks, that difference is
+    rounding.
     """
-    # suffix[k] = sum of v over the rows k, k + 1, ... in time order
-    suffix = _cumsum(v[..., ::-1])[..., ::-1]
     # prefix[k] = sum over the competing rows before row k of v / G(x-)
     prefix = anp.concatenate(
         [
@@ -1784,19 +1861,37 @@ def _risk_set_sums(v: Any, sets: _RiskSets) -> Any:
         ],
         axis=-1,
     )
-    out = suffix[..., sets.start] + sets.G_t * prefix[..., sets.start]
-    if sets.entry_order is None:
-        return out
-    # Less the rows that have not entered by t (their times are later, so
-    # the suffix counted them): a suffix sum in entry order.
-    late = anp.concatenate(
-        [
-            _cumsum(v[..., sets.entry_order][..., ::-1])[..., ::-1],
-            anp.zeros(anp.shape(v)[:-1] + (1,)),
-        ],
-        axis=-1,
-    )
-    return out - late[..., sets.entry_start]
+    carried = sets.G_t * prefix[..., sets.start]
+    if sets.windows is not None:
+        return _observed_sums(v, sets.windows) + carried
+    # suffix[k] = sum of v over the rows k, k + 1, ... in time order
+    suffix = _cumsum(v[..., ::-1])[..., ::-1]
+    return suffix[..., sets.start] + carried
+
+
+@primitive
+def _observed_sums(v: Any, windows: WindowSums) -> Any:
+    """``windows.by_time`` along the last axis of ``v``."""
+    return np.moveaxis(windows.by_time(np.moveaxis(v, -1, 0)), 0, -1)
+
+
+@primitive
+def _observed_weights(q: Any, windows: WindowSums) -> Any:
+    """``windows.by_row`` along the last axis of ``q``: the transpose of
+    :func:`_observed_sums`, and so its derivative."""
+    return np.moveaxis(windows.by_row(np.moveaxis(q, -1, 0)), 0, -1)
+
+
+defvjp(
+    _observed_sums,
+    lambda ans, v, windows: lambda g: _observed_weights(g, windows),
+    argnums=(0,),
+)
+defvjp(
+    _observed_weights,
+    lambda ans, q, windows: lambda g: _observed_sums(g, windows),
+    argnums=(0,),
+)
 
 
 def _entry_risk_sets(
@@ -1863,7 +1958,7 @@ def _entry_risk_sets(
 
     competing_over_G = np.where(weighted, 1.0 / weight(x), 0.0)[order]
     entry = tl[order]
-    entry_order = np.argsort(entry, kind="mergesort")
+    entry_events = np.searchsorted(times, entry, side="right")
     return _RiskSets(
         order,
         times,
@@ -1872,9 +1967,12 @@ def _entry_risk_sets(
         weight(times),
         competing_over_G,
         entry,
-        np.searchsorted(times, entry, side="right"),
-        entry_order,
-        np.searchsorted(entry[entry_order], times, side="left"),
+        entry_events,
+        WindowSums(
+            entry_events,
+            np.searchsorted(times, x[order], side="right"),
+            times.size,
+        ),
     )
 
 
@@ -1904,15 +2002,11 @@ def _risk_set_weights(q: npt.NDArray, sets: _RiskSets) -> npt.NDArray:
     delayed entry it is not in those at or before its entry.
     """
     rows = sets.order.size
-    at_or_before = _cumsum(np.bincount(sets.start, q, minlength=rows))
     later = np.bincount(sets.start, q * sets.G_t, minlength=rows + 1)
-    after = _cumsum(later[::-1])[::-1][1:]
-    out = at_or_before + sets.competing_over_G * after
-    if sets.entry_events is None:
-        return out
-    # Less the event times at or before the row's entry.
-    entered = np.concatenate([[0.0], _cumsum(q)])
-    return out - entered[sets.entry_events]
+    carried = sets.competing_over_G * _cumsum(later[::-1])[::-1][1:]
+    if sets.windows is not None:
+        return sets.windows.by_row(q) + carried
+    return _cumsum(np.bincount(sets.start, q, minlength=rows)) + carried
 
 
 def _cumsum(v: Any) -> Any:

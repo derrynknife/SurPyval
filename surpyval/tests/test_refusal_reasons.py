@@ -15,7 +15,7 @@ import pytest
 import surpyval as sp
 from surpyval.datasets import load_mgus2
 from surpyval.multistate import MultiStateProportionalHazards, TransitionMatrix
-from surpyval.recurrent import PanelCountMCF, PanelCountRegression
+from surpyval.recurrent import GhoshLin, PanelCountMCF, PanelCountRegression
 
 
 @lru_cache(maxsize=None)
@@ -80,6 +80,16 @@ def panel_mcf():
 def panel_regression():
     Z = [0, 0, 0, 1, 1, 1, 1, 1, 0, 0]
     return PanelCountRegression.fit(_PANEL["x"], Z, _PANEL["n"], i=_PANEL["i"])
+
+
+def ghosh_lin():
+    return GhoshLin.fit(
+        [2, 5, 6, 3, 8, 4, 5, 3, 6, 9],
+        [0, 0, 0, 0, 0, 1, 1, 1, 1, 1],
+        i=[1, 1, 1, 2, 2, 4, 4, 5, 5, 6],
+        c=[0, 0, 1, 0, 1, 0, 1, 0, 1, 1],
+        terminal={1: 1, 2: 0, 4: 1, 5: 1, 6: 0},
+    )
 
 
 def msph_reset():
@@ -168,6 +178,20 @@ CASES = {
         ("no likelihood-ratio limit", "Wellner and Zhang 2000, 2007"),
         {"method": "lr"},
         {"method": "bootstrap", **B},
+    ),
+    "GhoshLin param_cb lr": (
+        ghosh_lin,
+        lambda m, k: m.param_cb(m.parameter_names[0], **k),
+        ("estimating equation", "no likelihood", "method='bootstrap'"),
+        {"method": "lr"},
+        {"method": "wald"},
+    ),
+    "GhoshLin mcf_cb lr": (
+        ghosh_lin,
+        lambda m, k: m.mcf_cb([5], [1], **k),
+        ("estimating equation", "no likelihood", "method='bootstrap'"),
+        {"method": "lr"},
+        {"method": "wald"},
     ),
     "MSPH reset cb wald": (
         msph_reset,

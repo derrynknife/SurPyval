@@ -1268,6 +1268,35 @@ class FitInputsMixin:
         ``_parameter_initialiser`` by default."""
         return self._parameter_initialiser(data)
 
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        """A start for the distribution's own parameters that the family
+        knows to be more likely than the maximum-likelihood fit
+        ``results`` (``_neg_ll``), searched from once more; ``None`` by
+        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
+        return None
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood over every parameter value
+        the fit ``params`` (the distribution's own, with no offset, share
+        or fixed parameter) is at most, by a proof of the family's own,
+        where it is no more than ``PROVEN_WITHIN``; ``None`` where there is
+        none (the default) or it does not show that. The answer is then
+        proven to be the maximum (``fitters.mle``). ``memo`` is a dict for
+        the rest of this fit (``fitters.mle.one_fit``; ``None`` outside one),
+        for what the proof learnt of the data, keyed by them."""
+        return None
+
+    def _warn_if_nearly_level(self, results: dict) -> None:
+        """Warn of a maximum, a proven one too, that the data hardly
+        determine; nothing by default."""
+
     def _alternative_base_starts(
         self, data: SurpyvalData, offset: bool
     ) -> list[npt.NDArray]:

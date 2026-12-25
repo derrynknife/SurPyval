@@ -126,7 +126,7 @@ def _small_panel(seed):
 def test_likelihood_mcf_agrees_with_a_general_optimiser(seed):
     x, n, i = _small_panel(seed)
     model = PanelCountMCF.fit(x, n, i=i)
-    panel = pc._panel_data(x, i, n)
+    panel = pc.panel_data(x, i, n)
     parts = pc._likelihood_parts(panel)
     ones = np.ones(panel.n_units)
 
@@ -149,7 +149,7 @@ def test_likelihood_mcf_agrees_with_a_general_optimiser(seed):
 
 def test_likelihood_mcf_does_not_depend_on_the_start():
     x, n, i = _small_panel(7)
-    panel = pc._panel_data(x, i, n)
+    panel = pc.panel_data(x, i, n)
     ones = np.ones(panel.n_units)
     a, ok_a = pc._full_mean(panel, ones)
     rng = np.random.default_rng(0)
@@ -246,9 +246,9 @@ def test_runoff_direction_finds_a_combination():
     unit = np.repeat(np.arange(6), 2)
     x = np.tile([2.0, 5.0], 6)
     n = np.where(np.repeat(z[:, 1] - z[:, 0] == 1, 2), 1.0, 0.0)
-    panel = pc._panel_data(x, unit, n, z[unit])
+    panel = pc.panel_data(x, unit, n, z[unit])
     for k in range(2):
-        alone = pc._panel_data(x, unit, n, z[unit][:, [k]])
+        alone = pc.panel_data(x, unit, n, z[unit][:, [k]])
         assert pc._runoff_direction(alone) is None
     d = pc._runoff_direction(panel)
     assert d is not None

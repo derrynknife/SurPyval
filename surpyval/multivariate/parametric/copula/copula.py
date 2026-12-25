@@ -226,6 +226,9 @@ class Copula:
     #: How many axes of a ``MultivariateSurpyvalData`` the family takes:
     #: exactly two series. Data with any other number is refused.
     n_axes: int = 2
+    #: Why a family of two series does not take more, and what to use
+    #: instead, for the refusal of more (:meth:`_check_series`).
+    _two_series_only: str | None = None
     # Parameter bounds in the same ``(low, high)`` form the univariate
     # fitters use, so ``bounds_convert`` can map them to unbounded space.
     bounds: tuple = ((0, None),)
@@ -279,6 +282,15 @@ class Copula:
             raise ValueError(
                 f"{self.name} copula {what}: {name} = {v:g} is outside the "
                 f"family's range, {name} in {lo}, {hi}."
+            )
+
+    def _check_series(self, series: int) -> None:
+        """Refuse more than two series for a family that says why it takes
+        only two."""
+        if self._two_series_only is not None and series > 2:
+            raise ValueError(
+                f"{self!r} takes two series, got {series}: "
+                f"{self._two_series_only}."
             )
 
     def _at_independence(self, params: Any) -> npt.NDArray:
@@ -1191,6 +1203,7 @@ class Copula:
             data = x
         else:
             data = MultivariateSurpyvalData(x, c=c, n=n, t=t, xl=xl, xr=xr)
+        self._check_series(data.D)
         check_axes(
             f"A {self.name} copula",
             data,
@@ -1506,6 +1519,8 @@ class Copula:
 
         if rotation:
             return self.rotated(rotation).from_params(params, margins)
+        if isinstance(margins, (list, tuple)):
+            self._check_series(len(margins))
         params = self._check_params(params)
         margins = _check_margins(margins, 2, fitted_only=True)
         return CopulaModel(self, params, margins, data=None, how="given")
@@ -2034,6 +2049,12 @@ class RotatedCopula(Copula):
     differences above (#619). The
     parameters, their names and bounds are the family's.
     """
+
+    _two_series_only = (
+        "a rotation is of two series only. Use the family as it is "
+        "(rotation=0) for up to ten series, choosing it by its tail, or "
+        "join rotated pairs in a Vine"
+    )
 
     def __init__(self, base: Copula, rotation: int) -> None:
         self.base = base

@@ -79,6 +79,7 @@ from ._aliasing import (
     warn_aliased,
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
+from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
 from ._likelihood import tail_is_known
 from ._no_maximum import (
@@ -219,6 +220,7 @@ class BaselineInversionMixin:
         per draw took 2.4 s for 2000 draws), to ``rtol=1e-12``. A draw
         whose time is beyond the largest float (the bracket doubles to
         ``inf``) is ``inf``, as ``qf`` gives; the search raised there.
+        On a discrete baseline each is the first count to reach ``h``.
         """
         h = np.asarray(h, dtype=float)
         with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
@@ -228,9 +230,12 @@ class BaselineInversionMixin:
         lost = np.flatnonzero(~np.isfinite(out) & np.isfinite(h))
         if lost.size:
             out = out.copy()
-            out[lost] = self._solve_log_cumulative_hazard(
+            solved = self._solve_log_cumulative_hazard(
                 onp.log(h[lost]), dist_params
             )
+            if is_discrete(self.dist):
+                solved = onp.ceil(solved)
+            out[lost] = solved
         return out
 
     def _solve_log_cumulative_hazard(
@@ -1056,7 +1061,12 @@ def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
     below the support's lower end: a Weibull, Gamma or Exponential AFT
     took a negative censored time, and its likelihood's derivatives were
     nan there. A baseline on the whole line (Normal, Gumbel, Logistic)
-    refuses nothing."""
+    refuses nothing.
+
+    A discrete baseline takes whole counts only (#2236), as the discrete
+    distributions do."""
+    if is_discrete(fitter.dist):
+        fitter.dist._check_offset_and_grid(data, False)
     check = getattr(fitter.dist, "_check_inside_support", None)
     if check is not None:
         check(data, every_row=True)
@@ -1336,6 +1346,12 @@ def check_fixed_and_init(
             )
 
 
+#: A negative log-likelihood above this has too few digits left for a search
+#: to see which way it falls (a unit's share of it changes in the sixth
+#: decimal place and later ones)
+_NO_WAY_DOWN = 1e10
+
+
 def finite_start(
     fun: Callable,
     init_t: npt.ArrayLike,
@@ -1351,22 +1367,30 @@ def finite_start(
     fitted parameter vector from another family, say, with the
     coefficients of the opposite sign) falls back to the default start,
     with a warning; if that is non-finite too the fit cannot begin, and
-    says so instead of returning a model that was never fitted.
+    says so instead of returning a model that was never fitted. A start where
+    it is finite but past ``_NO_WAY_DOWN`` falls back the same way, if the
+    likelihood of the default start is higher.
     """
     start: npt.NDArray = np.asarray(init_t)
     with np.errstate(all="ignore"):
-        if np.isfinite(fun(start)):
+        here = float(fun(start))
+        finite = np.isfinite(here)
+        if finite and (default_init_t is None or here < _NO_WAY_DOWN):
             return start
         if default_init_t is not None:
             alt = default_init_t()
-            if np.isfinite(fun(alt)):
+            there = fun(alt)
+            if np.isfinite(there) and not (finite and here <= there):
+                is_what = f"{-here:.3g}" if finite else "not finite"
                 warnings.warn(
-                    "The log-likelihood is not finite at the supplied "
+                    f"The log-likelihood is {is_what} at the supplied "
                     "`init`, so the fit cannot start there; starting from "
                     "the default initial values instead.",
                     stacklevel=caller_stacklevel(),
                 )
                 return alt
+            if finite:
+                return start
     raise ValueError(
         "The log-likelihood is not finite at the initial parameter values, "
         "so the fit cannot start. Supply an `init` at which the model gives "

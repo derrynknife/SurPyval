@@ -49,7 +49,8 @@ Some details differ between families:
   ``ParametricCompetingRisks``, ``ParametricCompetingRisksRegression``,
   ``ParametricRecurrenceModel``, ``ProportionalIntensityModel``,
   ``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``,
-  ``RenewalModel``, ``JelinskiMorandaModel``, ``LittlewoodVerrallModel``,
+  ``RenewalModel``, ``RenewalRegressionModel``,
+  ``JelinskiMorandaModel``, ``LittlewoodVerrallModel``,
   ``JointModel``, ``WienerProcessModel``, ``GammaProcessModel`` and
   ``InducedFailureDistribution``. Even these can give single values away:
   the number of units, or the first failure (an offset fit's
@@ -187,6 +188,23 @@ The later versions, each refused by the SurPyval releases before it:
      - A Bayesian Cox fit with Efron's ties on data with tied failures
        (its ``"target"``'s ``"efron_steps": true``): a reader without
        them would take Breslow's ties.
+
+       A panel multi-state model with covariates on its misclassification
+       or initial probabilities (``"misclassification_covariates"``,
+       ``"initial_covariates"``): a reader without it would take the
+       coefficients for initial probabilities.
+
+       A parametric regression on a discrete baseline
+       (``"counts_likelihood": true``), fitted by the probability of each
+       count. One without the entry was saved by 0.34 or before, whose
+       estimates on a discrete baseline are wrong, and is refused.
+
+       A ``DiscreteTimeRegression`` fitted by ``fit_tvc``
+       (``"tvc_subject_ids"``), a ``ParametricCompetingRisksRegression``
+       fitted to left- or interval-censored rows (``"joint"``), a shared
+       frailty model fitted with delayed entry (``"entry_selects"``) and a
+       regression fitted with a group penalty (``"penalty"`` with
+       ``"groups"``): a reader without them would drop the entry.
      - 0.36
 
 .. _saved-model-dictionary:
@@ -225,12 +243,13 @@ Keys in every dictionary
    * - ``model`` or ``parameterization``
      - Which class wrote it, so that :func:`~surpyval.serialisation.from_dict`
        can choose the reader. Most classes write ``"model"``, set to the
-       class name. Five write ``"parameterization"`` instead:
+       class name. Six write ``"parameterization"`` instead:
        ``"parametric"`` (``Parametric``), ``"non-parametric"``
        (``NonParametric``, whose ``"model"`` holds the estimator,
        ``"Kaplan-Meier"`` for example), ``"parametric-regression"``
        (``ParametricRegressionModel``), ``"copula"``
-       (``CopulaModel``) and ``"bivariate-non-parametric"``
+       (``CopulaModel``), ``"copula-regression"``
+       (``CopulaRegressionModel``) and ``"bivariate-non-parametric"``
        (``BivariateNonParametric``). A few classes write both; ``"model"`` then
        decides.
 
@@ -278,9 +297,9 @@ Keys any model writes when they apply
        earlier wrote ``"verified"`` for every fit that passed the checks
        made at it. They ignore the key.
    * - ``no_highest_point``
-     - A fit with an offset, or a mixture, whose ``maximum`` is
-       ``"local maximum"`` because its likelihood has no highest point:
-       ``true``. Without it a ``"local maximum"`` is read as a fit that a
+     - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
+       estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because
+       its likelihood has no highest point: ``true``. Without it a ``"local maximum"`` is read as a fit that a
        simpler model fits better than, and its likelihood-ratio bounds warn
        so. SurPyval 0.35 ignores the key and reads every such file that way;
        the estimates and bounds are the same.
@@ -313,9 +332,10 @@ it:
    * - ``maximum``
      - Whether the fit reached a maximum of the likelihood: ``"verified"``
        (proven), ``"not proven"`` (it passed the checks made at the fit),
-       ``"local maximum"`` (an additive hazards fit, a fit with an offset or
-       a mixture whose likelihood has no highest point, or an
-       ``ExpoWeibull`` that a limit of its family fits better than),
+       ``"local maximum"`` (an additive hazards fit, a fit with an offset,
+       a mixture or a change point at an estimated time whose likelihood has
+       no highest point, or an ``ExpoWeibull`` that a limit of its family
+       fits better than),
        ``"unverified"``, ``"no finite maximum"`` or
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
        that says ``"local maximum"``, and 0.35 and earlier one that says
@@ -362,7 +382,7 @@ with its own ``schema``.
    * - ``ParametricRegressionModel``
      - ``"parameterization": "parametric-regression"``
      - ``kind``, ``distribution``, ``phi_param_map``, ``params``, ``k``, ``k_dist``, ``fixed``, ``gamma``, ``p``, ``f0``, ``covariance``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``
-     - ``reg_model_name``, ``inference_centring``, ``life_model_name``
+     - ``reg_model_name``, ``inference_centring``, ``life_model_name``, ``counts_likelihood``
    * - ``DistributionalRegressionModel``
      - ``"model": "DistributionalRegressionModel"``
      - ``kind``, ``distribution``, ``links``, ``coefficient_signs``, ``covariate_positions``, ``width``, ``phi_param_map``, ``params``, ``aliased_coefficients``, ``k``, ``k_dist``, ``fixed``, ``covariance``, ``inference_centring``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``
@@ -386,7 +406,7 @@ with its own ``schema``.
    * - ``FrailtyModel``
      - ``"model": "FrailtyModel"``
      - ``kind``, ``family``, ``distribution``, ``dist_params``, ``beta``, ``theta``, ``k_dist``, ``param_names``, ``group_labels``, ``frailties``, ``n_obs``, ``n_events``, ``n_groups``, ``n_events_weighted``, ``n_obs_weighted``, ``_neg_ll``, ``maximum``, ``covariance``
-     - --
+     - ``entry_selects`` (with delayed entry, schema 8)
    * - ``CoxFrailtyModel``
      - ``"model": "CoxFrailtyModel"``
      - ``kind``, ``family``, ``tie_method``, ``beta``, ``theta``, ``center``, ``x``, ``h0``, ``H0``, ``parameter_names``, ``group_labels``, ``frailties``, ``n_obs``, ``n_events``, ``n_groups``, ``_neg_ll``, ``log_likelihood_no_frailty``, ``k``, ``n_events_weighted``, ``n_obs_weighted``, ``data_summary``, ``maximum``, ``covariance``
@@ -454,7 +474,7 @@ with its own ``schema``.
    * - ``ParametricCompetingRisksRegression``
      - ``"model": "ParametricCompetingRisksRegression"``
      - ``causes``, ``models``
-     - --
+     - ``joint``
    * - ``ParametricMultiState``
      - ``"model": "ParametricMultiState"``
      - ``transitions``, ``x``, ``tl``, ``state``, ``e``, ``n``, ``i``, ``clock``, ``models``
@@ -470,7 +490,7 @@ with its own ``schema``.
    * - ``PanelMultiStateRegression``
      - ``"model": "PanelMultiStateRegression"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states), ``information_finite`` (a fit with no covariance)
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states), ``misclassification_covariates``, ``initial_covariates`` (covariates on their probabilities), ``intensity_covariates`` (the columns that act on the intensities, where not all do), ``information_finite`` (a fit with no covariance)
    * - ``ParametricPanelMultiState``
      - ``"model": "ParametricPanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``censored``, ``censored_codes``, ``exact_entry``, ``clock``, ``models``, ``joint``, ``max_moves``, ``truncation_tol``, ``truncation_error``, ``omitted``
@@ -507,10 +527,22 @@ with its own ``schema``.
      - ``"model": "CauseSpecificProportionalIntensity"``
      - ``baseline``, ``event_types``, ``models``, ``covariances``
      - ``feature_names``
+   * - ``CauseSpecificFrailty``
+     - ``"model": "CauseSpecificFrailty"``
+     - ``event_types``, ``baselines``, ``params``, ``held``, ``n_covariates``, ``covariance``, ``item_ids``, ``item_events``, ``item_exposure``, ``maximum``
+     - ``feature_names``
    * - ``CauseSpecificAndersenGill``
      - ``"model": "CauseSpecificAndersenGill"``
      - ``event_types``, ``models``, ``joint_covariance``
      - --
+   * - ``CauseSpecificPanelCountMCF``
+     - ``"model": "CauseSpecificPanelCountMCF"``
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause)
+     - --
+   * - ``CauseSpecificPanelCountRegression``
+     - ``"model": "CauseSpecificPanelCountRegression"``
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``Z``, ``params``
+     - ``feature_names``
    * - ``DiscreteGrowthModel``
      - ``"model": "DiscreteGrowthModel"``
      - ``growth_model``, ``params``, ``method``, ``data``, ``cov``
@@ -522,10 +554,26 @@ with its own ``schema``.
    * - ``DiscreteTimeRegressionModel``
      - ``"model": "DiscreteTimeRegressionModel"``
      - ``link``, ``baseline``, ``params``, ``parameter_names``, ``x``, ``c``, ``n``, ``tl``, ``Z``, ``columns``
-     - ``feature_names``
+     - ``feature_names``, ``tvc_subject_ids`` (the unit of each row of a ``fit_tvc``, schema 8)
+   * - ``CompetingRisksFrailty``
+     - ``"model": "CompetingRisksFrailty"``
+     - ``causes``, ``distributions``, ``params``, ``parameter_names``, ``n_covariates``, ``group_labels``, ``frailties``, ``n_groups``, ``n_obs``, ``n_events``, ``k``, ``maximum``
+     - ``_neg_ll``, ``ic_n``, ``covariance``, ``entry_selects``, ``feature_names``, ``formula``
+   * - ``DiscreteTimeCompetingRisksModel``
+     - ``"model": "DiscreteTimeCompetingRisksModel"``
+     - ``link``, ``baseline``, ``causes``, ``params``, ``parameter_names``, ``x``, ``cause`` (its number in ``causes``, -1 for a censored row), ``n``, ``tl``, ``Z``, ``columns``
+     - ``feature_names``, ``tvc_subject_ids`` (the unit of each row of a ``fit_tvc``, schema 8)
+   * - ``DiscreteTimeMultiState``
+     - ``"model": "DiscreteTimeMultiState"``
+     - ``transitions``, ``link``, ``baseline``, ``clock``, ``params``, ``parameter_names``, ``covariate_names``, ``x``, ``tl``, ``state``, ``e`` (their numbers in the states, -1 for a censored row), ``n``, ``Z``
+     - ``i`` (the unit of each row), ``carry_on``
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``
+     - ``support``
+   * - ``TerminalMCF``
+     - ``"model": "TerminalMCF"``
+     - ``x``, ``mcf_hat``, ``var``, ``origin``, ``terminal_survival``
      - ``support``
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``
@@ -555,6 +603,10 @@ with its own ``schema``.
      - ``"model": "SharedFrailtyModel"``
      - ``baseline``, ``family``, ``how``, ``params``, ``n_covariates``, ``regression``, ``held``, ``covariance``, ``cluster_ids``, ``cluster_events``, ``cluster_exposure``, ``maximum``
      - ``feature_names``
+   * - ``GhoshLinModel``
+     - ``"model": "GhoshLinModel"``
+     - ``beta``, ``center``, ``x``, ``mcf0``, ``covariance``, ``maximum``, ``n_units``, ``n_events``, ``n_terminal``, ``origin``, ``last``
+     - ``feature_names``
    * - ``JointFrailtyModel``
      - ``"model": "JointFrailtyModel"``
      - ``family``, ``time_scale``, ``params``, ``n_covariates``, ``held``, ``covariance``, ``frailty_ids``, ``frailty_values``, ``maximum``
@@ -562,6 +614,10 @@ with its own ``schema``.
    * - ``ProportionalIntensityModel``
      - ``"model": "ProportionalIntensityModel"``
      - ``kind``, ``dist``, ``param_names``, ``params``, ``coeffs``, ``covariance``, ``maximum``
+     - ``feature_names``
+   * - ``RecurrentCoxFrailtyModel``
+     - ``"model": "RecurrentCoxFrailtyModel"``
+     - ``family``, ``tie_method``, ``beta``, ``theta``, ``theta_given``, ``center``, ``x``, ``h0``, ``covariance``, ``_neg_ll``, ``log_likelihood_no_frailty``, ``maximum``, ``n_items``, ``n_events``, ``cluster_ids``, ``cluster_events``, ``cluster_exposure``
      - ``feature_names``
    * - ``RecurrentCoxModel``
      - ``"model": "RecurrentCoxModel"``
@@ -571,6 +627,10 @@ with its own ``schema``.
      - ``"model": "RenewalModel"``
      - ``family``, ``dist``, ``params``, ``restoration``, ``how``, ``covariance``, ``maximum``, ``kijima_type``
      - ``m``
+   * - ``RenewalRegressionModel``
+     - ``"model": "RenewalRegressionModel"``
+     - ``family``, ``dist``, ``params``, ``restoration``, ``coeffs``, ``feature_names``, ``how``, ``covariance``, ``maximum``, ``m``
+     - ``kijima_type``
    * - ``JelinskiMorandaModel``
      - ``"model": "JelinskiMorandaModel"``
      - ``params``, ``n``, ``how``, ``maximum``
@@ -603,9 +663,17 @@ with its own ``schema``.
      - ``"parameterization": "copula"``
      - ``copula``, ``params``, ``how``, ``margins``, ``maximum``
      - ``rotation``, ``_neg_ll``, ``ic_n``, ``k``, ``covariance``
+   * - ``CopulaRegressionModel``
+     - ``"parameterization": "copula-regression"``
+     - ``copula``, ``dependence``, ``how``, ``margins``, ``maximum``
+     - ``rotation``, ``dependence_names``, ``_neg_ll``, ``ic_n``, ``k``, ``covariance``
    * - ``BivariateNonParametric``
      - ``"parameterization": "bivariate-non-parametric"``
      - ``estimator``, ``x``, ``c``, ``n``
+     - ``names``
+   * - ``BivariateTurnbullModel``
+     - ``"parameterization": "bivariate-turnbull"``
+     - ``lower``, ``upper``, ``n``, ``rectangles``, ``mass``, ``max_iter``, ``maximum``
      - ``names``
    * - ``SurvivalTree``
      - ``"model": "SurvivalTree"``

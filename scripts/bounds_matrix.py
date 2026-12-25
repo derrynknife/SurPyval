@@ -1282,6 +1282,9 @@ FAMILY = {
     "MixtureModel": "parametric univariate",
     "NeverOccurs": "parametric univariate",
     "Parametric": "parametric univariate",
+    "CompetingRisksFrailty": "multistate / competing risks",
+    "DiscreteTimeCompetingRisksModel": "multistate / competing risks",
+    "DiscreteTimeMultiState": "multistate / competing risks",
     "DiscreteTimeRegressionModel": "regression",
     "DistributionalRegressionModel": "regression",
     "ExcessHazard": "regression",
@@ -1304,10 +1307,14 @@ FAMILY = {
     "RankAFTModel": "semi-parametric",
     "SemiParametricRegressionModel": "semi-parametric",
     "CauseSpecificAndersenGill": "recurrent",
+    "CauseSpecificFrailty": "recurrent",
     "CauseSpecificMCF": "recurrent",
+    "CauseSpecificPanelCountMCF": "recurrent",
+    "CauseSpecificPanelCountRegression": "recurrent",
     "CauseSpecificNHPP": "recurrent",
     "CauseSpecificProportionalIntensity": "recurrent",
     "JelinskiMorandaModel": "recurrent",
+    "GhoshLinModel": "recurrent",
     "JointFrailtyModel": "recurrent",
     "LittlewoodVerrallModel": "recurrent",
     "NonParametricCounting": "recurrent",
@@ -1315,9 +1322,12 @@ FAMILY = {
     "PanelCountRegression": "recurrent",
     "ParametricRecurrenceModel": "recurrent",
     "ProportionalIntensityModel": "recurrent",
+    "RecurrentCoxFrailtyModel": "recurrent",
     "RecurrentCoxModel": "recurrent",
     "RenewalModel": "recurrent",
+    "RenewalRegressionModel": "recurrent",
     "SharedFrailtyModel": "recurrent",
+    "TerminalMCF": "recurrent",
     "CompetingRisks": "multistate / competing risks",
     "CompetingRisksProportionalHazards": "multistate / competing risks",
     "FineGrayModel": "multistate / competing risks",
@@ -1332,7 +1342,9 @@ FAMILY = {
     "ParametricPanelMultiState": "multistate / competing risks",
     "ParametricPanelMultiStateRegression": "multistate / competing risks",
     "BivariateNonParametric": "copulas / multivariate",
+    "BivariateTurnbullModel": "copulas / multivariate",
     "CopulaModel": "copulas / multivariate",
+    "CopulaRegressionModel": "copulas / multivariate",
     "DegradationModel": "degradation",
     "DestructiveDegradationModel": "degradation",
     "GammaProcessModel": "degradation",
@@ -1378,12 +1390,18 @@ NOT_PARAMETRIC = {
     "CompetingRisks": "non-parametric",
     "MultiState": "non-parametric",
     "CauseSpecificMCF": "non-parametric",
+    "CauseSpecificPanelCountMCF": "non-parametric",
     "NonParametricCounting": "non-parametric",
+    "TerminalMCF": "non-parametric",
     "PanelCountMCF": "non-parametric",
     "BivariateNonParametric": "non-parametric",
+    "BivariateTurnbullModel": "non-parametric",
     "RelativeSurvival": "non-parametric",
     "CauseSpecificAndersenGill": "semi-parametric",
+    "RecurrentCoxFrailtyModel": "semi-parametric",
+    "CauseSpecificPanelCountRegression": "semi-parametric",
     "RecurrentCoxModel": "semi-parametric",
+    "GhoshLinModel": "semi-parametric",
     "PanelCountRegression": "semi-parametric",
     "FineGrayModel": "semi-parametric",
     "MultiStateProportionalHazards": "semi-parametric",
@@ -1645,6 +1663,15 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         _RESTORATION_DOC,
         _WALD_PD.format(name="q"),
     ),
+    **{
+        (name, "param_cb", "wald"): (_RESTORATION_DOC, _WALD_PD.format(name=q))
+        for name, q in (
+            ("ProportionalIntensityRenewal", "q"),
+            ("ProportionalIntensityRenewal[kijima ii]", "q"),
+            ("ProportionalIntensityARA", "rho"),
+            ("ProportionalIntensityARI", "rho"),
+        )
+    },
     ("Weibull[offset]", "*", "lr"): _OFFSET_LR,
     ("Gamma[offset]", "*", "lr"): _OFFSET_LR,
 }
@@ -2360,6 +2387,19 @@ _cov(
     "test_coverage_panel_count.py::test_regression_bootstrap_coverage",
 )
 _cov(
+    "CauseSpecificPanelCountMCF",
+    (("total_mcf_cb", "*"),),
+    "bootstrap",
+    "test_coverage_panel_count_causes.py::test_total_mcf_bootstrap_coverage",
+)
+_cov(
+    "CauseSpecificPanelCountRegression",
+    (("total_cif_cb", "*"),),
+    "bootstrap",
+    "test_coverage_panel_count_causes.py::"
+    "test_regression_total_and_contrast_bootstrap_coverage",
+)
+_cov(
     "Dabrowska",
     (_SF,),
     "wald",
@@ -2407,10 +2447,21 @@ _cov(
         "GaussianCopula[D=3]",
         "GaussianCopula[D=3,exchangeable]",
         "StudentTCopula[D=3]",
+        "ClaytonCopula[D=3]",
+        "GumbelCopula[D=3]",
+        "FrankCopula[D=3]",
+        "JoeCopula[D=3]",
     ),
     (_PARAM, _SF),
     "wald",
     "test_coverage_copula_nd.py::test_copula_of_three_series_bound_coverage",
+)
+_cov(
+    ("CopulaRegression", "CopulaRegression[dependence]"),
+    (_PARAM, _SF),
+    "wald",
+    "test_coverage_copula_regression.py::"
+    "test_copula_regression_bound_coverage",
 )
 _cov(
     "VineCopula[D=3,censored]",

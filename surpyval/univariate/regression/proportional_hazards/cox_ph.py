@@ -1425,7 +1425,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
 
         return fit_nested_case_control(self, Z, case, sets, tie_method, tol)
 
-    @penalty_argument("_fit_penalised", firth="_fit_firth")
+    @penalty_argument("_fit_penalised", firth="_fit_firth", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data
@@ -2027,6 +2027,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         w: npt.ArrayLike | float | None = None,
         tr: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         Fit the Cox model with a ridge, lasso or elastic-net penalty on the
@@ -2121,6 +2122,10 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             (``WeibullPH.fit_penalised`` and the other PH, AFT and PO
             families) take it. A ``t`` with no upper bounds gives the left
             truncation ``tl``.
+        penalty_groups : array_like or dict, optional
+            Groups of columns that enter or leave together: see
+            ``penalty_groups`` of :meth:`fit`, and
+            :mod:`~surpyval.univariate.regression._group_penalty`.
 
         Returns
         -------
@@ -2161,6 +2166,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             w,
             tr,
             t,
+            penalty_groups=penalty_groups,
         )
 
     fit_firth = penalised_entry(
@@ -2543,7 +2549,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             time_interaction=time_interaction,
         )
 
-    @penalty_argument("_fit_tvc_penalised")
+    @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,
         i: npt.ArrayLike,
@@ -2722,7 +2728,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             center=center,
         )
 
-    @penalty_argument("_fit_tvc_timeline_penalised")
+    @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
     def fit_tvc_timeline(
         self,
         i: npt.ArrayLike,
@@ -2812,6 +2818,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         center: bool = False,
         strata: npt.ArrayLike | None = None,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         Fit a Cox model with time-varying covariates in start-stop format
@@ -2838,7 +2845,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ----------
         i, xl, xr, c, Z, n, strata : array_like
             As for :meth:`fit_tvc`.
-        penalizer, l1_ratio, standardise, tol
+        penalizer, l1_ratio, standardise, tol, penalty_groups
             As for :meth:`fit_penalised`.
         w : array_like, optional
             Sampling weights, one per row (or one for every row), as for
@@ -2892,6 +2899,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                 strata=strata_arr,
                 w=w_rows,
                 units=_subject_covariates(x, tl, Z_arr, n_arr, ident, w_rows),
+                penalty_groups=penalty_groups,
             )
         return _as_tvc(model, ident, row_order)
 
@@ -2915,6 +2923,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         tol: float = 1e-10,
         center: bool = False,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         :meth:`fit_tvc_timeline` with a ridge, lasso or elastic-net
@@ -2926,7 +2935,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ----------
         i, x, Z, c, n : array_like
             As for :meth:`fit_tvc_timeline`.
-        penalizer, l1_ratio, standardise, tie_method, tol, center
+        penalizer, l1_ratio, standardise, penalty_groups, tie_method, tol, \
+center
             As for :meth:`fit_tvc_penalised`.
         w : None
             Refused, as :meth:`fit_tvc_timeline` takes no weights: give
@@ -2954,6 +2964,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             tie_method=tie_method,
             tol=tol,
             center=center,
+            penalty_groups=penalty_groups,
         )
 
     def fit_tvc_timeline_from_df(

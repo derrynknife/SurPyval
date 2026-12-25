@@ -142,6 +142,18 @@ failures from a Weibull or a LogNormal, about 60 to 70 in 100 have no
 maximum, of 30 failures 3 to 16 in 100. Near a tie, where it can't tell, the
 fit is made as before. ``fixed={'Q': ...}`` always has a maximum on such data.
 
+Where there is a maximum, the same ceiling over every parameter value proves
+the fit to be within ``1e-6`` of it, and ``maximum`` is ``'verified'``, with
+``maximum_gap`` the bound. Next to the LogNormal (``|Q|`` below 0.1) the shapes
+are bounded in ``Q`` itself, where the likelihood is smooth through the
+LogNormal, and the rest as elsewhere. Fits from Weibull, LogNormal and Normal
+ages are proven at every size tried up to 100,000 distinct ages, the proof
+taking under a second. The proof's work is limited (steps of the proof, not
+seconds, so the same data always get the same label), and a fit whose proof
+runs out is ``'not proven'`` as before: so are fits to 300,000 distinct ages
+and more, while ages rounded into groups were proven up to 900,000 rows.
+Bootstrap and jackknife refits are not proven.
+
 With other rows the peak a search finds is compared with the laws after the
 fit: on 200 random samples of 5 to 40 units from ordinary distributions, a
 quarter of the 167 fits with a verified peak were below one, by up to 2.0 in

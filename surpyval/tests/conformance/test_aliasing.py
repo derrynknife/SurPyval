@@ -113,6 +113,10 @@ PARAM_CB_NOT_COVERED = {
         "an aliased coefficient is not a parameter; its bound is refused, "
         "saying the column was aliased"
     ),
+    "PanelMultiStateRegression[misclassification_covariates]": (
+        "an aliased coefficient is not a parameter; its bound is refused, "
+        "saying the column was aliased"
+    ),
 }
 
 

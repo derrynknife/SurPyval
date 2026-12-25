@@ -32,8 +32,7 @@ from .._aliasing import fit_columns
 from .._fit_skeleton import check_baseline_support
 from .._no_maximum import FRAILTY, baseline_start, refusal_wanted
 from .._penalised import PenalisedObjective, Penalty, penalised_fit
-from .families import lognormal_posterior_mean
-from .frailty_fitter import _AUTOGRAD, _make_transforms, grouped_data
+from .frailty_fitter import _AUTOGRAD, GroupedRows, _make_transforms
 from .frailty_model import FrailtyModel
 
 #: Below this the search is taken to head for ``theta = 0``, and the fit
@@ -47,33 +46,30 @@ _STEP_OFF_ZERO = 1e-6
 
 def fit_frailty_penalised(
     fitter: Any,
-    x: Any,
-    Z: Any,
-    c: Any,
-    n: Any,
-    groups: Any,
+    rows: GroupedRows,
     penalizer: Any,
     l1_ratio: Any,
     standardise: Any,
     tol: float,
 ) -> FrailtyModel:
     """:meth:`FrailtyFitter.fit_penalised`."""
-    x, Zm, c, w, labels, inv = grouped_data(x, Z, c, n, groups)
+    Zm, c, w, labels = rows.Z, rows.c, rows.w, rows.labels
     assert Zm is not None
-    check_baseline_support(
-        fitter, SurpyvalData(x, c, w, None, group_and_sort=False)
-    )
+    check_baseline_support(fitter, rows.surpyval_data())
+    data = rows.fit_data(Zm, fitter.dist.support, fitter.family)
     k = fitter.k_dist
     p = Zm.shape[1]
     to_unc, to_nat = _make_transforms(fitter.dist, k)
-    alone = SurpyvalData(x, c, w, None, group_and_sort=True)
+    alone = SurpyvalData(
+        rows.x, c, w, rows.truncation(), group_and_sort=True
+    )
     found = baseline_start(fitter.dist, alone, refusal_wanted(), words=FRAILTY)
     base = np.asarray(found.params, dtype=float)
     start = to_unc(np.concatenate([base, np.zeros(p), [0.5]]), p)
     index = np.arange(k, k + p)
 
     def neg_ll(Zs: npt.NDArray, nat: Any) -> Any:
-        return fitter._neg_ll_natural(nat, x, c, w, Zs, inv, p, _AUTOGRAD)
+        return fitter._neg_ll_of(nat, {**data, "Z": Zs}, p, _AUTOGRAD)
 
     def builder(fun: Any, first: npt.NDArray) -> Any:
         # penalised_fit's builder of the objective fun, started at first
@@ -151,17 +147,10 @@ def fit_frailty_penalised(
     dist_params = nat[:k]
     beta = nat[k : k + p] / scale
     params = np.concatenate([dist_params, beta, [theta]])
-    neg_ll_value = float(fitter._neg_ll_natural(params, x, c, w, Zm, inv, p))
+    neg_ll_value = float(fitter._neg_ll_of(params, data, p))
 
     n_groups = labels.shape[0]
-    H0 = fitter.dist.Hf(x, *dist_params)
-    eta = np.exp(Zm @ beta)
-    D = np.bincount(inv, weights=w * (c == 0), minlength=n_groups)
-    H = np.bincount(inv, weights=w * eta * H0, minlength=n_groups)
-    if fitter.family == "lognormal":
-        post = lognormal_posterior_mean(D, H, theta)
-    else:
-        post = (1.0 + D * theta) / (1.0 + H * theta)
+    post = fitter._posterior_frailties(params, data, p)
 
     coefs = coefficient_names(
         p, fit_columns(), [*fitter.dist.parameter_names, "theta"]
@@ -178,13 +167,14 @@ def fit_frailty_penalised(
     model._covariance = None
     model.parameter_names = [*fitter.dist.parameter_names, *coefs, "theta"]
     model.k = len(model.parameter_names)
-    model.n_obs = x.shape[0]
-    model.n_events = int((c == 0).sum())
-    model.n_events_weighted = float(w[c == 0].sum())
+    model.n_obs = c.shape[0]
+    model.n_events = int((c != 1).sum())
+    model.n_events_weighted = float(w[c != 1].sum())
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._neg_ll = neg_ll_value
     model.maximum = reached(verified)
     model.penalty = penalty
-    model._fit_data = {"x": x, "c": c, "w": w, "Z": Zm, "inv": inv}
+    model._fit_data = data
+    model.entry_selects = rows.entry_selects
     return model

@@ -53,6 +53,27 @@ _DOC = """
             are given beside ``penalizer`` by name.
 """
 
+_GROUPS_DOC = """
+        penalty_groups : array_like or dict, optional
+            Groups of columns that enter the model or leave it together (the
+            group lasso), such as the dummy columns of one categorical
+            covariate: one label per column of ``Z`` (``None`` for a column
+            on its own), or a dict of each group's name to its columns, by
+            position or, with a DataFrame ``Z``, by name (columns left out
+            are on their own). The lasso's part of the penalty is then
+            :math:`\\lambda a \\sum_g \\sqrt{{p_g}} \\lVert\\gamma_g\\rVert`,
+            with :math:`p_g` the columns of the group and
+            :math:`\\lVert\\gamma_g\\rVert` the length of its coefficients.
+            With ``standardise=True`` that length is the standard deviation
+            of what the group adds to the linear predictor
+            (:math:`\\operatorname{{sd}}(Z_g \\beta_g)`: the group is
+            orthonormalised, not only each column scaled), so the fit does
+            not depend on the reference level where the unpenalised one does
+            not; with ``False`` it is that of
+            the coefficients as they are. A group of one column is the
+            lasso. Needs ``penalizer`` and ``l1_ratio`` above 0.
+"""
+
 _FIRTH_DOC = """
         firth : bool, optional
             ``True`` fits with Firth's penalty (until v0.30 ``fit_firth``):
@@ -91,6 +112,7 @@ def penalty_argument(
     twin: str,
     firth: str | None = None,
     old_twin: str | None = None,
+    groups: bool = False,
 ) -> Callable[[F], F]:
     """
     Decorate a ``fit`` (or ``fit_tvc``, ``fit_tvc_timeline``) so that it
@@ -106,6 +128,9 @@ def penalty_argument(
     old_twin : str, optional
         The twin's old public name, for the documentation; ``twin``
         without its underscore by default.
+    groups : bool, optional
+        Whether the twin takes ``penalty_groups``; where it does not, giving
+        one is refused by name.
 
     Notes
     -----
@@ -135,8 +160,12 @@ def penalty_argument(
             owner = args[0] if bound_method else None
             penalty = {k: kwargs.pop(k, v) for k, v in _PENALTY.items()}
             use_firth = bool(kwargs.pop("firth", False)) if firth else False
+            penalty_groups = kwargs.pop("penalty_groups", None)
             penalised = penalty["penalizer"] is not None
             where = f"{_owner_name(owner)}.{fit.__name__}"
+            if penalty_groups is not None:
+                _check_groups_taken(where, groups, penalised)
+                penalty["penalty_groups"] = penalty_groups
             if not penalised:
                 for k in ("l1_ratio", "standardise"):
                     if _given(penalty[k], _PENALTY[k]):
@@ -206,16 +235,41 @@ def penalty_argument(
             for k, v in _PENALTY.items()
             if k not in signature.parameters
         ]
+        if groups:
+            added.append(
+                inspect.Parameter("penalty_groups", keyword, default=None)
+            )
         if firth:
             added.append(inspect.Parameter("firth", keyword, default=False))
         # keyword-only parameters come after the positional ones
         new_signature = signature.replace(parameters=kept + added + tail)
         wrapper.__signature__ = new_signature  # type: ignore[attr-defined]
-        doc = _DOC.format(twin=old_name) + (_FIRTH_DOC if firth else "")
+        doc = _DOC.format(twin=old_name)
+        doc += _GROUPS_DOC.format() if groups else ""
+        doc += _FIRTH_DOC if firth else ""
         wrapper.__doc__ = _with_parameters(fit.__doc__, doc)
         return wrapper  # type: ignore[return-value]
 
     return decorate
+
+
+def _check_groups_taken(where: str, taken: bool, penalised: bool) -> None:
+    """Refuse ``penalty_groups`` where the fit does not take it, or without
+    a ``penalizer``."""
+    from ._group_penalty import CARRIED_BY
+
+    if not taken:
+        raise ValueError(
+            f"{where} does not take penalty_groups: the group penalty is not "
+            f"built for this model. {CARRIED_BY}. Here, leave penalty_groups "
+            "out: penalizer and l1_ratio penalise each column on its own."
+        )
+    if not penalised:
+        raise ValueError(
+            f"{where}: penalty_groups sets the penalty, which needs a "
+            "penalizer: give penalizer=... (0.1, say) and l1_ratio=1, or "
+            "leave penalty_groups out."
+        )
 
 
 def _owner_name(owner: Any) -> str:

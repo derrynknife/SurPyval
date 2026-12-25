@@ -323,6 +323,12 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
 
         # The ages a rho leaves, for the fallback starts (``_aged_starts``)
         negll_func.virtual_ages = virtual_ages_at  # type: ignore
+        # What the likelihood with covariates is built from
+        # (``renewal_regression``)
+        negll_func.ages_and_slopes = (  # type: ignore
+            virtual_ages_at.ages_and_slopes
+        )
+        negll_func.log_likelihood = log_likelihood  # type: ignore
         terms = lifetime_derivatives(dist)
         if terms is not None:
 

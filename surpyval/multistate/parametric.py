@@ -193,6 +193,9 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
+    from surpyval.univariate.regression._count_life import (
+        refuse_on_counts,
+    )
     from surpyval.univariate.regression.regression_data import (
         DataFrameRegressionMixin,
     )
@@ -231,6 +234,13 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
             raise ValueError(
                 f"'{arg}' must be {what} (for every transition, or one per "
                 f"transition in a dict); got {fitter!r} for {pair!r}."
+            )
+        if regression:
+            refuse_on_counts(
+                getattr(fitter, "dist", None),
+                f"Multi-state regression (transition {pair!r})",
+                "its state probabilities integrate a continuous hazard. "
+                "Use a continuous baseline, such as WeibullPH.",
             )
     return out
 
@@ -757,12 +767,15 @@ class _ParametricMultiStateBase(SerialisableMixin):
         ``method="lr"``, ``"bootstrap"`` or ``"bca"`` (:mod:`._bounds`)."""
         from surpyval.multistate import _bounds
 
+        x_arr = np.ravel(np.asarray(x, dtype=float))
         if method == "lr":
+            if _bounds.stuck_on_the_boundary(self):
+                width = (2,) if bound == "two-sided" else ()
+                return np.full((x_arr.size, *width), np.nan)
             # (a model without its likelihood refuses before any time)
             region = _bounds.likelihood_region(self)
         else:
             _bounds.check_rows(self, method)
-        x_arr = np.ravel(np.asarray(x, dtype=float))
         start = self._start(s)
         args = () if Z is None else (Z,)
         name = "occupancy" if what == "P" else "length_of_stay"

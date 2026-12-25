@@ -40,7 +40,7 @@ UNIT = np.random.default_rng([13, 2]).beta(2.0, 3.0, 60)
         # Families with no proof on these data
         (sp.Gamma, LIVES, CENSORED, {}),
         (sp.Beta, UNIT, CENSORED, {}),
-        (sp.GeneralizedGamma, LIVES, None, {}),
+        (sp.GeneralizedGamma, LIVES, CENSORED, {}),
         # ... with a third parameter, whatever the family
         (sp.Weibull, LIVES, CENSORED, {"lfp": True}),
         (sp.LogNormal, np.r_[LIVES, 0, 0, 0], None, {"zi": True}),
@@ -81,6 +81,7 @@ def test_a_regression_with_no_proof_is_not_proven(fit):
     [
         (sp.Weibull, LIVES, CENSORED, {}),
         (sp.Gamma, LIVES, None, {}),
+        (sp.GeneralizedGamma, LIVES, None, {}),
         (sp.Exponential, LIVES, CENSORED, {"tl": 0.5}),
         # An exact formula is the maximum itself
         (sp.Normal, LIVES, None, {}),
