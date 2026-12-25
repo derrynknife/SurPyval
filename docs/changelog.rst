@@ -1485,6 +1485,16 @@ v0.36 (unreleased)
   to do.
 - ``CoxPH``: Schoenfeld residuals and the test of proportional hazards are right where units
   that enter late have hazard ratios of e^16 and more.
+- **Competing-risks causes that fail at the same instant lose no failures (#1781).** In
+  ``ParametricCompetingRisks``, two causes with an ``f0``, two causes on counts, or two
+  ``ExactEventTime`` at one time now have their discrete hazards added there: a cause's own
+  fit counts a unit that another cause failed at that age as at risk and not failed. The
+  incidences now add to ``ff``. With ``f0`` of 0.2 and 0.3, ``ff(0)`` is 0.5; it was 0.44,
+  with incidences that added to 0.38. ``Geometric(0.3)`` with ``Geometric(0.2)`` has a mean
+  of 2; it was 2.27. Where the hazards add to more than 1, every unit left fails there,
+  split in proportion to them, with a warning if more than 1% of units get that far. Causes
+  whose ``f0`` add to more than 1 are refused. Models whose causes share no instant are
+  unchanged.
 
 v0.35 (24 December 2026)
 ------------------------
