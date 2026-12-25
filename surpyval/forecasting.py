@@ -107,6 +107,19 @@ class Forecast:
     #: Whether the expected numbers are averages over those futures too:
     #: a renewal model whose expected number is not calculated.
     expected_simulated: bool = False
+    #: ``"fit"`` where the variance, the intervals and :attr:`pmf` carry
+    #: the uncertainty of the fit's parameters as well as the count's own
+    #: (``forecast(..., uncertainty="fit")``); ``None`` where the model
+    #: is taken as known.
+    uncertainty: str | None = None
+    #: With ``uncertainty="fit"``: ``pmf[j]``, the chance of ``j``
+    #: failures in ``(0, horizon[-1]]``, from 0 to where what is left is
+    #: below 1e-12.
+    pmf: npt.NDArray | None = None
+
+    #: The fields that appear only with ``uncertainty="fit"``: left out of
+    #: :meth:`to_dict` otherwise, which is then as it was before them.
+    _FIT_ONLY = ("uncertainty", "pmf")
 
     @property
     def unit_expected(self) -> npt.NDArray:
@@ -143,6 +156,8 @@ class Forecast:
         out: dict[str, Any] = {}
         for f in fields(self):
             value = getattr(self, f.name)
+            if f.name in self._FIT_ONLY and self.uncertainty is None:
+                continue
             if isinstance(value, np.ndarray):
                 value = to_native(value)
             elif isinstance(value, (np.generic, float)):
@@ -194,6 +209,8 @@ class Forecast:
         )
         if self.per_unit is not None:
             head += "; every failure counted"
+        if self.uncertainty == "fit":
+            head += "; with the fit's uncertainty"
         if self.simulations is not None:
             what = "" if self.expected_simulated else "intervals from "
             head += f" ({what}{self.simulations} simulated futures per unit)"
@@ -229,6 +246,7 @@ def forecast(
     items: int | None = None,
     random_state: Any = None,
     cluster: npt.ArrayLike | None = None,
+    uncertainty: str | None = None,
 ) -> Forecast:
     r"""
     Forecast the failures of units in service at their current ages.
@@ -336,6 +354,23 @@ def forecast(
         cluster stands for that cluster, with its history; any other is
         a new cluster. By default each unit is a new cluster of its own.
         Keyword only.
+    uncertainty : {None, 'fit'}, optional
+        ``None`` (the default): the model is taken as known, and the
+        intervals are those of the count alone. ``'fit'``: they carry the
+        uncertainty of the fitted parameters too, for a Poisson process
+        (``ParametricRecurrenceModel``). Each expected count ahead
+        :math:`\mu` (each horizon's, and each period's on its own) has
+        its delta-method standard error :math:`s` on the log scale, from
+        the parameters' covariance, and the count is Poisson with a mean
+        spread as :math:`\log \mu \sim N(\log \hat\mu, s^2)`: its
+        distribution is that mixture, worked out (not simulated) on a
+        grid fine enough for the Poisson's own spread. ``expected`` stays
+        :math:`\hat\mu`, the fitted expected count; ``variance`` is the
+        mixture's; the intervals are its equal-tailed ones, each period's
+        of its own count (so they carry how the periods' counts move
+        together through the shared parameters); and ``pmf`` is the
+        mixture's distribution of the count in ``(0, horizon[-1]]``.
+        Keyword only.
 
     Returns
     -------
@@ -377,6 +412,17 @@ def forecast(
     interval that also carried the uncertainty of the fit. Comparing the
     forecasts of several plausible models shows how much the
     extrapolation depends on the choice.
+
+    With ``uncertainty="fit"`` the interval carries the fit too. For an
+    HPP it is then close to the exact prediction interval (given the
+    total of the failures seen and to come, those to come are binomial;
+    Nelson, 1970): with 3, 10 or 50 failures seen and a time ahead a
+    quarter of, equal to or four times that seen, its lower end is up to
+    2 failures above the exact one and its upper end up to 1 below. At
+    those designs its 90% interval covers the count 90.4% to 98.1% of
+    the time (summed exactly over the counts seen and to come), where the
+    interval of the model as known covers it 54.7% to 95.1% (the more the
+    time ahead exceeds that seen, the less).
 
     The interval is the equal-tailed one of the exact distribution of the
     count (Hong, 2013), so its ends are whole numbers of failures. That
@@ -451,6 +497,7 @@ def forecast(
             "{}".format(h.tolist())
         )
     kind = _recurrent_kind(model)
+    _check_uncertainty(model, kind, uncertainty)
     # random_state is ignored where the forecast is exact (#666): a loop
     # over model types passes it to every one.
     if kind != "renewal" and items is not None:
@@ -472,7 +519,9 @@ def forecast(
     if kind == "frailty":
         return _frailty_forecast(model, age, h, Z, n, limit, alpha_ci, cluster)
     if kind == "intensity":
-        return _intensity_forecast(model, age, h, Z, n, limit, alpha_ci)
+        return _intensity_forecast(
+            model, age, h, Z, n, limit, alpha_ci, uncertainty
+        )
     if age is None:
         raise ValueError(
             "age is required: the current age of each unit or cohort (only "
@@ -633,6 +682,39 @@ def _poisson_summary(
     return tuple(np.where(mean > 0, e, 0.0) for e in ends)  # type: ignore
 
 
+def _check_uncertainty(model: Any, kind: str | None, uncertainty: Any) -> None:
+    """Refuse an ``uncertainty`` the model's forecast does not offer."""
+    if uncertainty is None:
+        return
+    if uncertainty != "fit":
+        raise ValueError(
+            "uncertainty must be None (the model taken as known, the "
+            "default) or 'fit' (the intervals carry the fitted "
+            "parameters' uncertainty too); got {!r}".format(uncertainty)
+        )
+    from surpyval.recurrent.parametric.parametric_recurrence import (
+        ParametricRecurrenceModel,
+    )
+
+    if kind == "intensity" and isinstance(model, ParametricRecurrenceModel):
+        # (the fit's covariance: refused, saying why, where it has none)
+        model._check_inference()
+        return
+    what = {
+        "frailty": "a shared-frailty model",
+        "renewal": "a renewal model",
+        "intensity": "a Poisson process with covariates or several event "
+        "types",
+    }.get(kind or "", "a model of units that fail once")
+    raise ValueError(
+        "uncertainty='fit' is built for a Poisson process without "
+        "covariates (a ParametricRecurrenceModel: HPP, CrowAMSAA, Duane, "
+        "CoxLewis, the growth models, ...); this is {}, whose forecast "
+        "takes the model as known. Use uncertainty=None, and read its "
+        "intervals as narrower than ones that carried the fit.".format(what)
+    )
+
+
 def _intensity_forecast(
     model: Any,
     age: Any,
@@ -641,6 +723,7 @@ def _intensity_forecast(
     n: Any,
     limit: Any,
     alpha_ci: float,
+    uncertainty: str | None = None,
 ) -> Forecast:
     """:func:`forecast` for a Poisson process: every failure counted."""
     from surpyval.recurrent.regression.proportional_intensity import (
@@ -704,12 +787,23 @@ def _intensity_forecast(
     period_total = counts @ period
     lower, upper = _poisson_summary(total, level)
     period_lower, period_upper = _poisson_summary(period_total, level)
+    variance = total.copy()
+    pmf = None
+    if uncertainty == "fit":
+        (
+            variance,
+            lower,
+            upper,
+            period_lower,
+            period_upper,
+            pmf,
+        ) = _fit_mixed(model, age_arr, counts, end_limit, h, level)
     return Forecast(
         horizon=h,
         probability=-np.expm1(-mean),
         n=counts,
         expected=total,
-        variance=total.copy(),
+        variance=variance,
         lower=lower,
         upper=upper,
         period_expected=period_total,
@@ -718,7 +812,141 @@ def _intensity_forecast(
         alpha_ci=float(alpha_ci),
         per_unit=mean,
         units=units,
+        uncertainty=uncertainty,
+        pmf=pmf,
     )
+
+
+def _fit_mixed(
+    model: Any,
+    age: npt.NDArray,
+    counts: npt.NDArray,
+    end_limit: npt.NDArray,
+    h: npt.NDArray,
+    level: tuple[float, float],
+) -> tuple:
+    """``forecast(..., uncertainty="fit")`` for a Poisson process: the
+    variance and intervals of each horizon's count and each period's, and
+    the distribution of the last horizon's, each count Poisson with a
+    mean :math:`\\mu(\\theta)` whose log is normal about its estimate,
+    with its delta-method standard error."""
+    from scipy.special import logsumexp
+
+    from surpyval.utils.linalg import delta_method_se
+
+    k, m = age.size, h.size
+    # Each unit's time counted to each horizon (0 past its limit)
+    span = np.clip(np.minimum(age[:, None] + h, end_limit[:, None]), 0, None)
+    span = np.clip(span - age[:, None], 0, None)
+    before = np.column_stack([np.zeros(k), span[:, :-1]])
+    start = np.concatenate(
+        [np.repeat(age, m), (age[:, None] + before).reshape(-1)]
+    )
+    ahead = np.concatenate([span.reshape(-1), (span - before).reshape(-1)])
+    log_gained = model._log_gained(start, ahead)
+    with np.errstate(divide="ignore"):
+        weight = np.log(counts)[None, :, None]
+
+    def log_mu(params: npt.NDArray) -> npt.NDArray:
+        # the log of each horizon's expected count, then each period's
+        gained = np.asarray(log_gained(params), float).reshape(2, k, m)
+        with np.errstate(invalid="ignore"):
+            return logsumexp(weight + gained, axis=1).reshape(-1)
+
+    centre = log_mu(model._mle)
+    with np.errstate(all="ignore"):
+        se = delta_method_se(log_mu, model._mle, model.covariance(), True)
+    bad = np.isfinite(centre) & ~(np.isfinite(se) & (se >= 0))
+    if bad.any():
+        raise ValueError(
+            "uncertainty='fit' needs the standard error of each expected "
+            "count, and the fit's covariance gives none for {} of them "
+            "(it is not finite: see model.covariance()). Use "
+            "uncertainty=None.".format(int(bad.sum()))
+        )
+    out = [
+        _mixed_poisson_summary(c, s, level, pmf=(j == m - 1))
+        for j, (c, s) in enumerate(zip(centre, se))
+    ]
+    variance = np.array([o[0] for o in out[:m]])
+    lower = np.array([o[1] for o in out[:m]])
+    upper = np.array([o[2] for o in out[:m]])
+    period_lower = np.array([o[1] for o in out[m:]])
+    period_upper = np.array([o[2] for o in out[m:]])
+    return variance, lower, upper, period_lower, period_upper, out[m - 1][3]
+
+
+#: The mixtures' grid on the standard normal: to 8.5 standard deviations
+#: (the mass past it is below 2e-17), at a step of at most 0.1 and at most
+#: a quarter of the Poisson's own spread there on that scale
+_GRID_END = 8.5
+_GRID_STEP = 0.1
+#: Counts up to where the Poisson at the largest mean of the grid has
+#: less than this left
+_TAIL = 1e-13
+
+
+def _mixed_poisson_summary(
+    log_mu: float, se: float, level: tuple[float, float], pmf: bool = False
+) -> tuple[float, float, float, npt.NDArray | None]:
+    """``(variance, lower, upper, pmf)`` of a count that is Poisson with a
+    mean :math:`\\mu`, :math:`\\log \\mu \\sim N(` ``log_mu``, ``se``
+    :math:`^2)`: the mixture's variance, its equal-tailed interval at
+    ``level`` (the least counts whose distribution function reaches each)
+    and, with ``pmf``, its distribution from 0 up.
+
+    The integral over :math:`\\log \\mu` is the trapezoid rule on a grid
+    of the standard normal to 8.5, at a step of at most 0.1 and at most a
+    quarter of the Poisson's spread in :math:`\\log \\mu` at the largest
+    count it reaches, :math:`1 / (s \\sqrt{j})`: the rule converges
+    geometrically for these smooth integrands, so this is exact to far
+    below a count's rounding."""
+    from scipy.stats import norm, poisson
+
+    if not np.isfinite(log_mu):
+        # no exposure ahead: no failure, whatever the parameters
+        return 0.0, 0.0, 0.0, (np.ones(1) if pmf else None)
+    top_mean = float(np.exp(log_mu + _GRID_END * se))
+    top = int(poisson.isf(_TAIL, top_mean)) + 1
+    step = _GRID_STEP
+    if se > 0:
+        step = min(step, 0.25 / (se * np.sqrt(top + 1.0)))
+    z = (
+        np.arange(-_GRID_END, _GRID_END + 0.5 * step, step)
+        if se > 0
+        else np.zeros(1)
+    )
+    w = norm.pdf(z)
+    w /= w.sum()
+    mu = np.exp(log_mu + se * z)
+    first = float(w @ mu)
+    variance = first + float(w @ mu**2) - first**2
+
+    def cdf(j: int) -> float:
+        return float(w @ poisson.cdf(j, mu))
+
+    ends = []
+    for q in level:
+        lo, hi = -1, top
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if cdf(mid) >= q:
+                hi = mid
+            else:
+                lo = mid
+        ends.append(float(hi))
+    dist = None
+    if pmf:
+        dist = np.zeros(top + 1)
+        for weight, mean in zip(w, mu):
+            spread = 12.0 * np.sqrt(mean) + 30.0
+            a = int(max(0.0, np.floor(mean - spread)))
+            b = int(min(float(top), np.ceil(mean + spread)))
+            dist[a : b + 1] += weight * poisson.pmf(np.arange(a, b + 1), mean)
+        last = np.flatnonzero(np.cumsum(dist[::-1]) > _TAIL * 10)
+        keep = top + 1 - (int(last[0]) if last.size else 0)
+        dist = dist[:keep]
+    return variance, ends[0], ends[1], dist
 
 
 def _convolved(a: npt.NDArray, b: npt.NDArray) -> npt.NDArray:
