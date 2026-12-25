@@ -82,6 +82,20 @@ units of low hazard.
 
 prints every cell and the verdict, and writes them to
 ``scripts/studies/additive_band_scale_3.txt`` when it runs all 2,000 samples.
+
+Result
+------
+(Run once, on 25 Dec 2026; a minute on four cores.) 132 of the 216 ages are
+judged. The bands of ``"mixed"`` and log-log are empty in 8.6% of the
+predictions above 0.9, those of ``"joined"`` in 0.01% and those of ``"held"``
+in less, so ``"mixed"`` fails the fourth part and the others pass all four.
+Ages below 0.93 over the three sides: held 8, joined 7, mixed 5, log-log 44,
+log 124; lowest coverage 0.916 for the three candidates, 0.783 and 0.865; width
+over log-log's 1.16, 1.17 and 1.17. The lower end of the low unit's median life
+is 0.48 of the truth in the middle sample by ``"held"``, and 0.03 by
+``"mixed"``. The rule's answer is ``"held"``, by the share of empty bands: it
+is what ``bound_type="mixed"`` is in the package, where the ``"mixed"`` of the
+table has never been.
 """
 
 import sys

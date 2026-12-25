@@ -314,8 +314,8 @@ class LinYingBoundsMixin(CurveHooks):
         carries the uncertainty of the baseline and of the coefficients, on
         the scale ``bound_type``. Where the estimate is held at an earlier
         maximum (see :meth:`Hf`), the bounds are the maximum's; where it has
-        not risen above 0, its logarithm has no bound, and that of ``Hf`` is
-        from 0 to ``z`` standard errors.
+        not risen above 0, those of ``Hf`` are from 0 to ``e z`` standard
+        errors (``z`` of them by ``"log-log"`` and ``"log"``).
         ``"bootstrap"`` and ``"bca"`` are the percentile and BCa intervals of
         the refits' curves, the units drawn with replacement; a refit has no
         value past its own last observed time, and is left out there. There
@@ -340,9 +340,9 @@ class LinYingBoundsMixin(CurveHooks):
         bound_type : {'mixed', 'log-log', 'log', 'plain'}, optional
             The scale of the Wald bound. ``'log-log'`` bounds ``log H``,
             ``'log'`` bounds ``H`` and ``'plain'`` the survival; ``'mixed'``
-            (the default) takes the survival's lower end from ``'log-log'``
-            and its upper end from ``'log'``, the outer of the two at each
-            end.
+            (the default) takes the survival's upper end from ``'log'`` and
+            its lower end from ``'log-log'``, held where the estimate is below
+            ``z`` standard errors, as log-log's own then falls to 0.
         method : {'wald', 'bootstrap', 'bca'}, optional
             As above.
         n_boot, random_state : optional

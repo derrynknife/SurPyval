@@ -1848,10 +1848,11 @@ for it.
 ``param_cb`` a coefficient, by Wald (from Lin and Ying's variance, which adds
 the baseline's uncertainty to the coefficients') or by the case bootstrap
 (``method="bootstrap"``). The Wald bounds of the curve are not on Cox's
-log-log scale by default: a unit of low hazard, at the edge of a covariate, was
-held by it in 85% of samples in place of 95%. ``bound_type="mixed"``, the
-default of the three additive models, takes the lower end of the survival from
-``"log-log"`` and the upper end from ``"log"``;
+log-log scale by default: at a unit of low hazard, at the edge of a covariate,
+a 95% band on it held the truth in 85% of samples, and can be 0 to 1 at an
+estimate of 0.98. ``bound_type="mixed"``, the default of the three additive
+models, takes the upper end of the survival from ``"log"`` and the lower end
+from ``"log-log"``, held where that would fall to 0;
 :doc:`regression/additive_band_scale` has what was measured, and what it
 costs in width.
 

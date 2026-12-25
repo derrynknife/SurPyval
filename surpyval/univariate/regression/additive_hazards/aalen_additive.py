@@ -973,8 +973,9 @@ class AalenAdditiveModel(
         ``w``); the bound is a Wald bound about the predicted ``Hf`` on the
         scale ``bound_type``, inside ``[0, 1]`` for ``sf`` and ``ff``, which
         are taken from it. Before the first event both bounds are 0. Where
-        the estimate has not risen above 0 since, its logarithm has no bound,
-        and that of ``Hf`` is from 0 to ``z`` standard errors.
+        the estimate has not risen above 0 since, those of ``Hf`` are from 0
+        to ``e z`` standard errors (``z`` of them by ``"log-log"`` and
+        ``"log"``).
 
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         instead (Efron 1981; Efron and Tibshirani 1993, ch. 13; for this
@@ -1022,9 +1023,10 @@ class AalenAdditiveModel(
         bound_type : {'mixed', 'log-log', 'log', 'plain'}, optional
             The scale of the Wald bound. ``'log-log'`` bounds ``log H``,
             ``'log'`` bounds ``H`` and ``'plain'`` the survival; ``'mixed'``
-            (the default) takes the survival's lower end from ``'log-log'``
-            and its upper end from ``'log'``, the outer of the two at each
-            end. It does not apply to the bootstrap.
+            (the default) takes the survival's upper end from ``'log'`` and
+            its lower end from ``'log-log'``, held where the estimate is below
+            ``z`` standard errors, as log-log's own then falls to 0.
+            It does not apply to the bootstrap.
 
         Returns
         -------

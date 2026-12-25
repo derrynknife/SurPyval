@@ -55,6 +55,16 @@ them and are no candidates.
 
 prints every cell and the verdict, and writes them to
 ``scripts/studies/additive_band_scale_2.txt`` when it runs all 2,000 samples.
+
+Result
+------
+(Run once, on 25 Dec 2026; a minute on four cores.) 110 of the 180 ages are
+judged. Lowest coverage: mixed 0.925, log-log 0.775, log 0.867; ages below 0.93
+over the three sides: 1, 40 and 97; mixed is 1.18 times as wide as log-log. The
+rule's answer is ``"mixed"``. As ``1 - u <= exp(-u)`` and ``1 + u <= exp(u)``,
+its band holds those of log and log-log, so the rule's first two parts could
+not fail: what was judged is the width. And none of this shows that where the
+estimate is just above 0 its lower end is 0: ``additive_band_scale_3.py``.
 """
 
 import sys

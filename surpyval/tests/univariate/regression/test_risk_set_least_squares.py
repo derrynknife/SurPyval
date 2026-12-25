@@ -425,19 +425,19 @@ def test_no_band_is_a_point_where_the_estimate_is_not_above_0(fit):
         se = model._H_se(t, rows)
     assert np.all(se > 0.01)
     for level, bound in ((0.025, "two-sided"), (0.05, "lower")):
-        low = np.exp(-norm.isf(level) * se)
-        got = model.cb(at, [[0.0]], bound=bound)
-        assert_allclose(got if bound == "lower" else got[:, 0], low)
-        if bound == "two-sided":
-            assert_allclose(got[:, 1], 1.0)
+        for scale, times in (("mixed", np.e), ("log-log", 1.0)):
+            low = np.exp(-times * norm.isf(level) * se)
+            got = model.cb(at, [[0.0]], bound=bound, bound_type=scale)
+            assert_allclose(got if bound == "lower" else got[:, 0], low)
+            if bound == "two-sided":
+                assert_allclose(got[:, 1], 1.0)
     assert_allclose(model.cb(at, [[0.0]], bound="upper"), 1.0)
     # before the first event nothing has happened, for sure
     if fit is not AdditiveHazards:
         assert_allclose(model.cb(1.5, [[0.0]]), [1.0, 1.0])
-    if fit is not AalenAdditive:
-        for scale in ("log", "plain"):
-            band = model.cb(at, [[0.0]], bound_type=scale)
-            assert np.all(band[:, 0] < 0.999) and np.all(band[:, 1] == 1)
+    for scale in ("log", "plain"):
+        band = model.cb(at, [[0.0]], bound_type=scale)
+        assert np.all(band[:, 0] < 0.999) and np.all(band[:, 1] == 1)
 
 
 @pytest.mark.filterwarnings("ignore:.*stopped at")
@@ -458,31 +458,84 @@ def test_the_scale_of_a_band_is_the_same_option_everywhere(on):
                 assert_allclose(got, cox.cb(at, row, **kw), rtol=1e-9)
             bands[scale, bound] = got
     assert not np.allclose(bands["log", "lower"], bands["log-log", "lower"])
-    # "mixed", the default, is the outer of log-log and log at each end
-    for bound, outer in (("lower", np.minimum), ("upper", np.maximum)):
-        want = outer(bands["log", bound], bands["log-log", bound])
-        assert_allclose(bands["mixed", bound], want, rtol=1e-12)
+    # "mixed", the default, has log's upper end of the survival; its lower one
+    # is between those of log-log and log, and log-log's at the later times
+    top, end = ("upper", "lower") if on == "sf" else ("lower", "upper")
+    assert_allclose(bands["mixed", top], bands["log", top], rtol=1e-12)
+    ends = [np.abs(bands[s, end]) for s in ("log-log", "mixed", "log")]
+    order = np.diff(ends, axis=0) * (1 if on == "sf" else -1)
+    assert np.all(order >= -1e-12)
+    assert_allclose(ends[1][-1], ends[0][-1], rtol=1e-12)
+    for bound in ("two-sided", "lower", "upper"):
         got = aalen.cb(at, Z[4], on=on, bound=bound)
         assert np.array_equal(got, bands["mixed", bound])
     with pytest.raises(ValueError, match="bound_type"):
         aalen.cb(at, Z[0], bound_type="logit")
 
 
-@pytest.mark.parametrize("scale", ["mixed", "log-log"])
-def test_a_hair_above_0_is_0(scale):
+@pytest.mark.parametrize(
+    "scale, at_0", [("mixed", 0.2 * np.e), ("log-log", 0.2)]
+)
+def test_a_hair_above_0_is_0(scale, at_0):
     """The last digit of an estimate that is 0 does not open its band."""
     se = np.array([0.1, 0.1, 0.1, 0.0])
     H = np.array([0.0, 9e-18, 1e-13, 9e-18])
     lo, hi = survival_bounds(H, se, 2.0, scale)
     assert_allclose(lo, [0, 0, 0, 9e-18])
-    assert_allclose(hi, [0.2, 0.2, 0.2, 9e-18])
+    assert_allclose(hi, [at_0, at_0, at_0, 9e-18])
+
+
+def test_less_hazard_never_raises_the_upper_end_of_the_default():
+    """``H exp(z se / H)`` grows without limit as ``H`` falls to 0. The
+    default keeps its least value there, and is never inside log's bounds."""
+    H, z = np.r_[0.0, np.geomspace(1e-9, 9, 400)], norm.isf(0.025)
+    se = np.full(H.size, 0.5)
+    lo, hi = survival_bounds(H, se, z, "mixed")
+    by_log_log = survival_bounds(H, se, z, "log-log")[1]
+    log = survival_bounds(H, se, z, "log")
+    assert np.all(np.diff(hi) >= 0) and hi[0] == np.e * z * 0.5
+    assert np.array_equal(lo, log[0]) and np.all(hi >= log[1])
+    far = H > z * 0.5
+    assert np.array_equal(hi[far], by_log_log[far])
+    assert_allclose(hi[~far], by_log_log[1:].min(), rtol=1e-3)
+    assert np.isnan(
+        survival_bounds(np.array([np.nan]), se[:1], z, "mixed")
+    ).all()
+
+
+def test_a_band_just_above_0_says_something():
+    """Twenty units, and one time after an estimate of 0 the band was [0, 1]:
+    the estimate was 0.015 with a standard error of 0.022 from there on."""
+    Z = [2, 1, 1, 0, 0, 0, 0, 0, 0, 2, 1, 2, 1, 1, 2, 2, 1, 1, 1, 2]
+    model = AalenAdditive.fit(np.arange(1.0, 21), Z)
+    assert_allclose(model.sf([1, 2], [0]), [1, 0.985], atol=1e-3)
+    assert model.cb(2, [0], bound_type="log-log")[0] < 1e-9
+    for t in (1, 2):
+        low, high = model.cb(t, [0])
+        assert 0.4 < low < model.cb(t, [0], bound_type="log")[0] and high == 1
+
+
+def test_the_median_s_lower_end_is_not_the_first_failure():
+    """The lower end of a median life is read from the same band. This one
+    was 0.06, for a median of 13.9."""
+    rng = np.random.default_rng(1041)
+    Z = np.c_[rng.integers(0, 3, 100), rng.normal(size=100)]
+    rate = np.exp(0.7 * Z[:, 1]) * (0.05 + 0.45 * Z[:, 0])
+    x = (rng.exponential(1, 100) / rate).round(2) + 0.01
+    model = CoxAalen.fit(x, Z, additive=[0])
+    old, new = (
+        model.quantile_cb(0.5, [0, 0], bound_type=scale)[0]
+        for scale in ("log-log", "mixed")
+    )
+    assert old < 0.1 and 1 < new < 13.9
+    assert new == model.quantile_cb(0.5, [0, 0])[0]
 
 
 def test_the_default_band_holds_a_unit_of_low_hazard():
     """A unit at the edge of a covariate, of hazard 0.05 where the others go
     up to 1. On other seeds its 95% band held the truth in 0.84 of samples by
-    log-log, 0.90 by log and 0.97 by the two together, the default
-    (``scripts/studies/additive_band_scale_2.txt``)."""
+    log-log, 0.90 by log and 0.94 by the default
+    (``scripts/studies/additive_band_scale_3.txt``)."""
     t, held = np.array([0.814]), dict.fromkeys(("mixed", "log-log"), 0)
     truth = np.exp(-0.05 * t)
     for r in range(300):
@@ -496,7 +549,7 @@ def test_the_default_band_holds_a_unit_of_low_hazard():
         for scale in held:
             low, high = model.cb(t, [0.0], bound_type=scale)[0]
             held[scale] += int(low <= truth[0] <= high)
-    assert held["mixed"] >= 0.93 * 300 > held["log-log"]
+    assert held["mixed"] >= 0.9 * 300 > held["log-log"]
 
 
 @pytest.mark.filterwarnings("ignore:.*stopped at")

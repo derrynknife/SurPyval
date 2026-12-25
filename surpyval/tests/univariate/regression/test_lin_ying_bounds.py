@@ -66,11 +66,13 @@ def test_the_wald_bounds_by_definition():
         log_log,
         rtol=1e-9,
     )
-    # the default: the upper end of log-log, the lower one of H itself
+    # the default: the lower end of H itself, and the upper one of log-log,
+    # held where H is below z standard errors
     low = np.maximum(H - z * se, 0)
+    high = np.where(H < z * se, np.e * z * se, log_log[:, 1])
     np.testing.assert_allclose(
         model.cb(t, z0, on="Hf", alpha_ci=0.1),
-        np.c_[low, log_log[:, 1]],
+        np.c_[low, high],
         rtol=1e-9,
         atol=1e-12,
     )
@@ -106,11 +108,15 @@ def test_a_curve_held_at_its_maximum():
     np.testing.assert_allclose(model.cb(t, z0), model.cb(top, z0))
     still = grid[H == 0]
     assert still.size
-    # (no bound on its logarithm there: from 0 to z standard errors)
+    # (no bound on its logarithm there: from 0 to z standard errors, and to e
+    # times as many by default)
     se = model._hazard_with_se(still[-1:], z0[None, :])[1][0]
-    low = np.exp(-norm.isf(0.025) * se)
-    assert 0 < low < 1
-    np.testing.assert_allclose(model.cb(still[-1], z0), [low, 1.0])
+    far = norm.isf(0.025) * se
+    assert 0 < np.exp(-np.e * far) < 1
+    for scale, end in (({}, np.e * far), ({"bound_type": "log-log"}, far)):
+        np.testing.assert_allclose(
+            model.cb(still[-1], z0, **scale), [np.exp(-end), 1.0]
+        )
 
 
 def test_the_quantiles_invert_the_curve_s_bounds():

@@ -1481,12 +1481,13 @@ class CoxAalenModel(
         of the cumulative hazard (see the module docstring), on the scale
         ``bound_type``: ``"log-log"`` bounds ``log H``, ``"log"`` bounds
         ``log S`` and ``"plain"`` bounds ``S``, as for ``CoxPH.cb``;
-        ``"mixed"`` (the default) takes the survival's lower end from
-        ``"log-log"`` and its upper end from ``"log"``, the outer of the two
-        at each end. With the additive part the baseline alone the first
-        three are ``CoxPH``'s bounds (Breslow ties). Where the estimated hazard has not
-        risen above 0 ``log H`` has no bound, and that of ``H`` is from 0 to
-        ``z`` standard errors.
+        ``"mixed"`` (the default) takes the survival's upper end from
+        ``"log"`` and its lower end from ``"log-log"``, held where the
+        estimate is below ``z`` standard errors, as log-log's own then falls
+        to 0. With the additive part the baseline alone the first three are
+        ``CoxPH``'s bounds (Breslow ties). Where the estimated hazard has not
+        risen above 0 the bounds of ``H`` are from 0 to ``e z`` standard
+        errors (``z`` of them by ``"log-log"`` and ``"log"``).
 
         ``method='bootstrap'``: the case bootstrap's percentile interval,
         the units refitted as for :meth:`param_cb` (``n_boot`` resamples,

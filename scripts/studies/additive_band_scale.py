@@ -68,6 +68,11 @@ only, the unit of hazard 0.05 at the edge of the continuous covariate (12
 ages: 0.850 two-sided, 0.810 for the upper bound of the survival). At the
 other 77 ages it covers 0.954, and 0.958 for the lower bound, where log covers
 0.937 and 0.915.
+
+The rule's answer was set aside, these results seen, for that reason: a
+reliability is read from the lower bound, and ``"log"`` took it below 0.93 at
+60 of the 77. ``additive_band_scale_2.py`` and ``additive_band_scale_3.py`` are
+what followed.
 """
 
 import sys
