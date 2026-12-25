@@ -983,7 +983,7 @@ class _SplineNegLL:
             ll = ll + anp.sum(n_i * _log_between(B_il @ g, B_ir @ g, scale))
         if x_tl.size:  # truncation: divide by P(entry <= T <= exit)
             for low, high, n in _window_kinds(x_tl, x_tr, n_t):
-                ends = [
+                ends: list[Any] = [
                     None if x is None else rcs_basis(np.log(x), knots) @ g
                     for x in (low, high)
                 ]

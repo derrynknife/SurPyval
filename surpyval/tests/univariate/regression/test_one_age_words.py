@@ -128,7 +128,12 @@ _LAWS = {
 }
 
 
-@pytest.mark.parametrize("name", _GATHER)
+#: The laws that are distributions. The spline is a regression of its own, and
+#: has its own test (below).
+_DISTRIBUTIONS = [name for name in _GATHER if name != "RoystonParmar"]
+
+
+@pytest.mark.parametrize("name", _DISTRIBUTIONS)
 def test_the_parameter_named_is_the_one_that_runs_off(name):
     # The law with its median at 6 and the parameter further and further on:
     # half the units are then still running at 6, and the density there has
@@ -160,7 +165,7 @@ def test_the_parameter_named_is_the_one_that_runs_off(name):
     assert param in hold
 
 
-@pytest.mark.parametrize("name", _GATHER)
+@pytest.mark.parametrize("name", _DISTRIBUTIONS)
 def test_what_the_message_says_to_do_works(name):
     dist = getattr(sp, name)
     param, _, hold = _GATHER[name]
@@ -176,6 +181,23 @@ def test_what_the_message_says_to_do_works(name):
         assert f"(fixed={{{listed}}})" in str(info.value)
         assert f"baseline's {param} " in str(info.value)
         assert model.maximum in PASSED_CHECKS
+
+
+@pytest.mark.parametrize("scale", ["hazard", "odds"])
+def test_the_spline_says_it_too_and_what_it_says_to_do_works(scale):
+    # Its knots need failures at two ages, so these are ranges that share
+    # the ages from 6 to 6.5
+    x = [[3, 3], [5, 7], [4, 9], [2, 2], [5.5, 6.5], [6, 6], [2.5, 2.5]]
+    c = [1, 2, 2, 1, 2, 1, 1]
+    fitter = sp.RoystonParmarRegression(1, scale)
+    with pytest.raises(NoFiniteMaximumError) as info:
+        fitter.fit(x, Z=Z[:7], c=c)
+    message = str(info.value)
+    assert "at one age, between 6 and 6.5" in message
+    assert "baseline's gamma_1 grows without bound" in message
+    assert "(fixed={'gamma_1': ...})" in message
+    model = fitter.fit(x, Z=Z[:7], c=c, fixed={"gamma_1": 2.0})
+    assert model.maximum in PASSED_CHECKS
 
 
 def test_a_distributional_shape_with_covariates_of_its_own():

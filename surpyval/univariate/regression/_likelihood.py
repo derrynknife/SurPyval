@@ -247,7 +247,7 @@ def _log_lower_window(
 
 #: A model's functions far down the lower tail, and the distribution's own
 #: that each is from.
-_OWN = {"log_ff_far": "log_ff", "log_df_far": "log_df"}
+OWN_FORMS = {"log_ff_far": "log_ff", "log_df_far": "log_df"}
 
 
 def has_own(dist: Any, name: str) -> bool:
@@ -400,7 +400,7 @@ def _at_rows(
     """``model``'s functions by name, each at the rows of ``Z`` asked."""
 
     def named(name: str) -> AtRows:
-        if name in _OWN and not has_own(model.dist, _OWN[name]):
+        if name in OWN_FORMS and not has_own(model.dist, OWN_FORMS[name]):
             raise AttributeError(name)
         fn = getattr(model, name)
         return lambda x, rows: fn(x, Z[rows], *params)

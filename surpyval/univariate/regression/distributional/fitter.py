@@ -85,7 +85,7 @@ from .._fit_skeleton import (
     verdict_limits,
 )
 from .._likelihood import (
-    _OWN,
+    OWN_FORMS,
     has_own,
     log_window,
     log_window_error,
@@ -605,10 +605,10 @@ class DistributionalFitter(
         given = at[: len(dist.parameter_names)]
 
         def named(name: str) -> Any:
-            if name in _OWN:
-                if not has_own(dist, _OWN[name]):
+            if name in OWN_FORMS:
+                if not has_own(dist, OWN_FORMS[name]):
                     raise AttributeError(name)
-                name = _OWN[name]
+                name = OWN_FORMS[name]
             fn = getattr(dist, name)
             return lambda x, rows: fn(x, *[p[rows] for p in given])
 
