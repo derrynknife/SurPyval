@@ -474,7 +474,7 @@ about 1 inside the window and the fitted line ignores the truncation. The
 :doc:`Parametric SurPyval Modelling` notes show this and how MLE avoids it.
 
 How many points a line needs
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A line through one point can have any slope, so failures at a single time say
 nothing about the shape (or spread) of a two-parameter distribution. SurPyval
