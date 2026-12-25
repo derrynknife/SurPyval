@@ -123,12 +123,14 @@ def _second_piece(where: str, short: str) -> str:
 LR_CHECKED_ADDITIVE = ("Exponential",)
 
 #: Those whose own bounds are offered, but not those of a model built on
-#: them (competing risks, multi-state), whose searches can still stop short:
-#: with a Rayleigh baseline the hazard is linear in ``1 / sigma^2`` and the
+#: them (competing risks, multi-state), whose searches can still stop short.
+#: With a Rayleigh baseline the hazard is linear in ``1 / sigma^2`` and the
 #: coefficients, so its region is convex and each bound is found in it
 #: directly (``additive_hazards/_linear_region``), where the likelihood is
-#: concave.
-LR_LINEAR_ADDITIVE = ("Rayleigh",)
+#: concave; with a Weibull or a Gompertz it is so at each shape, and the
+#: bounds are of the piece of the region that holds the estimate
+#: (``additive_hazards/_shape_region``).
+LR_LINEAR_ADDITIVE = ("Rayleigh", "Weibull", "Gompertz")
 
 #: Why such a baseline's bounds are refused where the likelihood is not
 #: concave.
@@ -987,14 +989,18 @@ class ParametricRegressionModel(
             if not np.any(np.isfinite(tr)):
                 return None
             found = _NOT_CONCAVE
+        first, last = ", ".join(having[:-1]), having[-1]
         why = (
             "{}. {} additive hazards model has these bounds only where they "
             "were checked against an independent search of the region: on "
-            "the {} baseline{}".format(
+            "the {}".format(
                 found,
                 what,
-                " and ".join(having),
-                "s" if len(having) > 1 else "",
+                (
+                    f"{first} and {last} baselines"
+                    if first
+                    else f"{last} baseline"
+                ),
             )
         )
         if getattr(self, "weighted", False):

@@ -37,9 +37,10 @@ refusal names the argument, its baseline's reason and the bounds to use
 instead, which are checked to run on the same fit. The models built on
 such fits (a competing-risks regression's causes, a multi-state model's
 transitions, panel included) refuse it with the same reason.
-ExponentialAH keeps its bounds, and ``AH(Rayleigh)`` has its own back, each
-found in its convex region (``test_rayleigh_ah_linear_region.py``); a model
-built on it refuses as before.
+ExponentialAH keeps its bounds, and ``AH(Rayleigh)``, ``AH(Gompertz)`` and
+WeibullAH have their own back, each found in the region itself
+(``test_rayleigh_ah_linear_region.py``, ``test_shape_ah_region.py``); a model
+built on one refuses as before.
 """
 
 import re
@@ -102,9 +103,11 @@ REFUSED = {
     ),
 }
 #: Those that refuse their own bounds. (A Rayleigh's are found in its convex
-#: region; the search it had, which a model built on it still has, could stop
-#: short.)
-OWN = sorted(set(REFUSED) - {"RayleighAH"})
+#: region, and a Gompertz's in the slices of its; the search they had, which
+#: a model built on one still has, could stop short.)
+OWN = sorted(set(REFUSED) - {"RayleighAH", "GompertzAH"})
+#: What such a refusal ends with.
+HAVING = "region: on the Exponential, Rayleigh, Weibull and Gompertz baselines"
 #: A whole-line baseline's mean has no likelihood-ratio bound at all: its
 #: own refusal, which names the Wald bound, comes first.
 WHOLE_LINE = {"NormalAH", "LogisticAH", "GumbelLEVAH", "GumbelAH"}
@@ -168,7 +171,7 @@ def _check_refusal(message, owner, name, given="lr"):
     assert REFUSED[owner][1] in message, message
     assert "with no warning" in message
     assert "only where they were checked against an independent" in message
-    assert "on the Exponential and Rayleigh baselines" in message
+    assert HAVING in message
     assert "inside the region" in message
     # what to use instead: the bootstrap, not Wald
     use = message.split("Use ", 1)[1]
@@ -689,6 +692,8 @@ def test_the_bound_was_short_of_the_region(owner):
 # -- every other baseline ----------------------------------------------------
 
 CHECKED = {"Exponential"}
+#: Those whose own bounds are found in the region itself.
+LINEAR = {"Rayleigh", "Weibull", "Gompertz"}
 
 
 def _refuses_unless_checked(dist, name):
@@ -725,12 +730,10 @@ def test_every_baseline_is_on_the_list_or_refuses():
             assert " A model built on an additive hazards model " in gap[0]
             assert gap[0].endswith("region: on the Exponential baseline")
         gap = _refuses_unless_checked(dist, "cb")
-        assert (gap is None) == (family in CHECKED | {"Rayleigh"}), name
+        assert (gap is None) == (family in CHECKED | LINEAR), name
         if gap is not None:
             assert " An additive hazards model " in gap[0]
-            assert gap[0].endswith(
-                "region: on the Exponential and Rayleigh baselines"
-            )
+            assert gap[0].endswith(HAVING)
     assert CHECKED < seen and len(seen) > 25
 
 
@@ -750,7 +753,7 @@ def test_a_users_own_baseline_refuses_and_its_alternatives_run():
         model.cb(3.0, ROW, method="lr")
     message = str(refusal.value)
     assert "they have not been checked on this baseline" in message
-    assert "on the Exponential and Rayleigh baselines" in message
+    assert HAVING in message
     assert "inside the region" not in message
     for method in ("bootstrap", "bca"):
         assert f"method='{method}'" in message.split("Use ", 1)[1]

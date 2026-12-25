@@ -2922,7 +2922,7 @@ class TVCEvaluationMixin:
         )
         if lr:
             return cb_tvc_lr(
-                search, xq, H_of, H_of(params), on, alpha_ci, bound
+                search, xq, H_of, H_of(params), on, alpha_ci, bound, g
             )
         if method in ("bootstrap", "bca"):
             on = {"R": "sf", "F": "ff"}.get(on, on)
