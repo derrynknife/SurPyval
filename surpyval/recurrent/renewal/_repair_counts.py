@@ -894,6 +894,20 @@ def _baseline_functions(model: Any) -> tuple[Callable, Callable]:
     return evaluate(dist.cif), evaluate(dist.iif)
 
 
+def last_active(
+    rate: Callable, start: np.ndarray, end: np.ndarray, level: np.ndarray
+) -> np.ndarray:
+    """The last time in each ``(start, end)`` at which ``rate`` is at
+    ``level`` or above, for one that has fallen below it by ``end``
+    (``start`` if it is below from there on)."""
+    lo, hi = start, end
+    for _ in range(60):
+        middle = 0.5 * (lo + hi)
+        above = rate(middle) >= level
+        lo, hi = np.where(above, middle, lo), np.where(above, hi, middle)
+    return lo
+
+
 def reduced_exposure(
     cif: Callable,
     rate: Callable,
@@ -911,18 +925,39 @@ def reduced_exposure(
     stop = end
     below = np.flatnonzero(rate(end).ravel() < reduction.ravel())
     if below.size:
-        # The last time the intensity is still at or above the reduction.
-        level = reduction.ravel()[below]
-        lo, hi = start.ravel()[below], end.ravel()[below]
-        for _ in range(60):
-            middle = 0.5 * (lo + hi)
-            above = rate(middle) >= level
-            lo, hi = np.where(above, middle, lo), np.where(above, hi, middle)
         flat = np.array(end, dtype=float).ravel()
-        flat[below] = lo
+        flat[below] = last_active(
+            rate,
+            start.ravel()[below],
+            end.ravel()[below],
+            reduction.ravel()[below],
+        )
         stop = flat.reshape(end.shape)
     grown = cif(stop) - cif(start) - reduction * (stop - start)
     return np.maximum(grown, 0.0)
+
+
+def can_stop(model: Any, events: int) -> bool:
+    """Whether a system under an ARI model can stop failing for good before
+    its ``events + 1``-th failure: its baseline's total is finite, or the
+    baseline falls below what a repair can have taken off by then."""
+    cif, rate = _baseline_functions(model)
+    if np.isfinite(cif(np.array([np.inf]))[0]):
+        return True
+    rho = float(model.rho)
+    if events < 1 or rho == 0.0:
+        return False
+    times = 2.0 ** np.arange(-1000.0, 1000.0)
+    value = rate(times)
+    value = value[np.isfinite(value)]
+    # After n failures at about the same time the last m of them have
+    # taken off this share of the intensity then.
+    share = 1.0 - (1.0 - rho) ** min(model.m, events)
+    highest = share * np.maximum.accumulate(value)
+    if rho == 1.0:
+        # (all of it: a baseline that never rises again leaves nothing)
+        return bool(np.any(value[1:] <= highest[:-1]))
+    return bool(np.any(value < highest * (1.0 - 1e-9)))
 
 
 def _explodes(hazard: Callable, end: float) -> bool:
@@ -1325,21 +1360,15 @@ def corrected_simulation(
     sequences (for their warnings).
 
     The systems are those a plain simulation to ``max(x)`` draws for the
-    same seed, with two exceptions: a gap below 1e-8 does not end a
-    system's sequence, and an ARI model with a falling baseline does not
-    lose the failures its plain simulation can (``reach_peak`` of
-    :func:`~surpyval.recurrent.renewal.ari.ari_gaps`).
+    same seed, except that a gap below 1e-8 does not end a system's
+    sequence.
     """
     from surpyval.recurrent.simulation import simulate_sequences
     from surpyval.utils.rng import as_generator
 
     at, back = np.unique(np.asarray(x, dtype=float), return_inverse=True)
-    if model._family() == "ARI":
-        step = model._sampler_factory(model, items, reach_peak=True)
-    else:
-        step = model._new_batch_sampler(items)
     run = simulate_sequences(
-        step,
+        model._new_batch_sampler(items),
         items,
         as_generator(random_state),
         close=np.full(items, float(at[-1])),

@@ -1,6 +1,7 @@
 """The solvers behind the calculated expected count of the imperfect-repair
 models (``recurrent/renewal/_repair_counts.py``)."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -11,6 +12,7 @@ import surpyval as sp
 from surpyval.recurrent import (
     ARA,
     ARI,
+    HPP,
     CoxLewis,
     CrowAMSAA,
     Duane,
@@ -18,6 +20,7 @@ from surpyval.recurrent import (
 )
 from surpyval.recurrent.renewal import _repair_counts as rc
 from surpyval.recurrent.renewal.ari import ari_gaps
+from surpyval.recurrent.renewal.bayes import BayesianRenewal
 
 X = np.array([0.5, 2.0, 5.0, 10.0, 20.0, 40.0])
 #: (the fitters are instances, which mypy reads as their classes)
@@ -394,10 +397,10 @@ def test_the_correction_before_any_failure():
     np.testing.assert_allclose(value, 0.05**3)
 
 
-# -- the ARI draws the correction rests on -----------------------------------
+# -- the ARI draws and predictions under a falling baseline ------------------
 
 
-def test_reach_peak_finds_every_failure_of_a_falling_baseline():
+def test_every_failure_of_a_falling_baseline_is_drawn():
     """A power law of exponent 1/2 has its peak and its roots in closed
     form: sqrt(t0 + x) - sqrt(t0) - R x = e."""
     rng = np.random.default_rng(5)
@@ -410,25 +413,168 @@ def test_reach_peak_finds_every_failure_of_a_falling_baseline():
     comes = e < peak
     with np.errstate(invalid="ignore"):
         u = (1 - 2 * np.sqrt(R * (peak - e))) / (2 * R)
-    args = (CrowAMSAA, np.array([1.0, 0.5]), t0, R, e)
-    gaps = ari_gaps(*args, reach_peak=True)
-    np.testing.assert_allclose(gaps[comes], (u**2 - t0)[comes], rtol=1e-3)
-    assert np.all(gaps[~comes] > 1e15)
-    # the plain draws lose some of them, and are the same otherwise
-    plain = ari_gaps(*args)
-    lost = comes & (plain > 1e15)
-    assert lost.any()
-    np.testing.assert_array_equal(plain[~lost], gaps[~lost])
+    for polish in (False, True):
+        gaps = ari_gaps(CrowAMSAA, np.array([1.0, 0.5]), t0, R, e, polish)
+        np.testing.assert_allclose(gaps[comes], (u**2 - t0)[comes], rtol=1e-3)
+        assert np.all(np.isinf(gaps[~comes]))
 
 
-def test_reach_peak_leaves_a_rising_baseline_alone():
-    model = ARI_.from_params([10.0, 1.8], 0.6, m=2)
-    rng = np.random.default_rng(3)
-    draws = [
-        model._sampler_factory(model, 50, reach_peak=peak)
-        for peak in (False, True)
+def test_a_failure_that_never_comes_is_never():
+    one = np.ones(1)
+    # a constant intensity all taken off, and a finite total nearly used up
+    hpp = ari_gaps(HPP, np.array([0.5]), 3 * one, 0.5 * one, 0.1 * one)
+    levels_off = ari_gaps(
+        CoxLewis, np.array([0.0, -1.0]), 5 * one, 0 * one, 0.1 * one
+    )
+    assert np.isinf(hpp[0]) and np.isinf(levels_off[0])
+    # but one that comes very late does: (x / 1e9)^0.1 = 30
+    late = ari_gaps(
+        CrowAMSAA, np.array([1e9, 0.1]), 0 * one, 0 * one, 30 * one
+    )
+    np.testing.assert_allclose(late, 1e9 * 30.0**10)
+
+
+FALLING = {
+    "CrowAMSAA": lambda u: ([1.0 * u, 0.6], CrowAMSAA),
+    "CoxLewis": lambda u: ([np.log(2.0 / u), -0.1 / u], CoxLewis),
+    "Duane": lambda u: ([0.5, 1.2 / u**0.5], Duane),
+}
+
+
+def falling(name, unit, m, rho=0.6):
+    params, baseline = FALLING[name](unit)
+    return ARI_.from_params(params, rho, m=m, baseline=baseline)
+
+
+@pytest.mark.filterwarnings("ignore:Some sequences produced a near-zero")
+@pytest.mark.parametrize("name", FALLING)
+@pytest.mark.parametrize("m", [1, 2, np.inf])
+def test_the_simulation_of_a_falling_baseline_has_no_unit(name, m):
+    """The same seed draws the same systems whatever the unit."""
+    x = np.array([1.0, 10.0, 40.0])
+    counts = [
+        falling(name, u, m).mcf(x * u, items=2000, random_state=4)
+        for u in (1.0, 0.05, 1e3)
     ]
-    for _ in range(10):
-        u = rng.random(50)
-        a, b = (step(np.arange(50), u) for step in draws)
-        np.testing.assert_array_equal(a, b)
+    # (a gap below 1e-8 of the unit ends a sequence: a few of 2000)
+    np.testing.assert_allclose(counts[1], counts[0], rtol=3e-3)
+    np.testing.assert_allclose(counts[2], counts[0], rtol=3e-3)
+
+
+@pytest.mark.filterwarnings("ignore:Some sequences produced a near-zero")
+@pytest.mark.parametrize("name", FALLING)
+@pytest.mark.parametrize("m", [1, np.inf])
+def test_the_plain_simulation_of_a_falling_baseline_agrees(name, m):
+    """With the calculated count, to 4 standard errors, in a unit in
+    which the old draws lost most of the later failures."""
+    unit, items = 0.05, 20_000
+    x = np.array([1.0, 10.0, 40.0]) * unit
+    model = falling(name, unit, m)
+    data = model.time_terminated_simulation_data(
+        x[-1], items=items, random_state=11
+    )
+    event = data.c == 0
+    unit_of = data.i[event].astype(int) - 1
+    each = np.stack(
+        [np.bincount(unit_of[data.x[event] <= t], minlength=items) for t in x]
+    )
+    error = each.std(axis=1) / np.sqrt(items)
+    assert np.all(np.abs(each.mean(axis=1) - count(model, x)) <= 4 * error)
+
+
+def test_a_square_root_baseline_against_another_simulation():
+    # 400,000 paths of a simulation written apart from the package
+    model = ARI_.from_params([1.0, 0.5], 0.6)
+    np.testing.assert_allclose(
+        count(model, [1.0, 10.0, 100.0]), [0.6598, 1.0636, 1.1627], atol=5e-3
+    )
+
+
+@pytest.mark.parametrize("m", [1, 2, np.inf])
+def test_the_next_failure_of_a_unit_that_can_go_dormant(m):
+    """The predictions from a unit's state agree with each other, and stop
+    where the intensity reaches 0: they gave chances above 1."""
+    model = falling("CrowAMSAA", 1.0, m)
+    states = model.advance(model.states(age=[0.0, 0.0]), np.array([0.1, 2.0]))
+    x = np.r_[0.0, np.geomspace(1e-3, 1e4, 60)]
+    sf = model.next_failure_sf(x, states=states)
+    hf = model.next_failure_hf(x, states=states)
+    assert np.all((sf > 0) & (sf <= 1)) and np.all(np.diff(sf) <= 1e-15)
+    assert np.all(hf >= 0) and np.all(hf[:, -1] == 0)
+    never = sf[:, -1]
+    assert np.all((never > 0.5) & (never < 1))
+    for k in range(2):
+        p = (1 - never[k]) * np.array([0.1, 0.5, 0.9, 1.01])
+        gap = model.next_failure_qf(p, states=states)[k]
+        assert np.all(np.isfinite(gap[:3])) and np.isinf(gap[3])
+        np.testing.assert_allclose(
+            model.next_failure_sf(gap[:3], states=states)[k], 1 - p[:3]
+        )
+    draws = model.next_failure_random(4000, states=states, random_state=2)
+    share = np.isinf(draws).mean(axis=1)
+    assert np.all(
+        np.abs(share - never) <= 4 * np.sqrt(never * (1 - never) / 4000)
+    )
+
+
+def test_the_bayesian_next_failure_of_a_unit_that_can_go_dormant():
+    """At each posterior point it is RenewalModel's. The points are given:
+    ``fit_bayes`` cannot be relied on to finish on such data."""
+    points = np.array([[0.6, 1.0, 0.6], [0.3, 1.5, 0.5], [0.9, 10.0, 1.8]])
+    model: Any = SimpleNamespace(
+        target=SimpleNamespace(family_name="ARI", option=1, life=CrowAMSAA),
+        posterior=SimpleNamespace(points=points),
+    )
+    failures = [np.array([0.1]), np.array([0.5, 2.0])]
+    now = np.array([0.1, 2.5])
+    x = np.r_[0.0, np.geomspace(1e-3, 1e3, 12)]
+    state = BayesianRenewal._state_rows(model, points, failures, now)
+    got = BayesianRenewal._sf_given(model, state, now, x[None, None, :])
+    for k, (rho, *params) in enumerate(points):
+        plain = ARI_.from_params(params, rho)
+        for u, times in enumerate(failures):
+            states = plain.states(age=[0.0])
+            for gap in np.diff(times, prepend=0.0):
+                states = plain.advance(states, np.array([gap]))
+            states = plain.advance(
+                states, np.array([now[u] - times[-1]]), failed=False
+            )
+            np.testing.assert_allclose(
+                got[k, u], plain.next_failure_sf(x, states=states)[0]
+            )
+    assert np.all((got >= 0) & (got <= 1))
+
+
+def test_a_number_of_failures_that_may_never_come_is_refused():
+    def simulate(model, events):
+        return model.count_terminated_simulation_data(
+            events, items=5, random_state=1
+        )
+
+    for name in FALLING:
+        for m in (1, 2, np.inf):
+            with pytest.raises(ValueError, match="time_terminated_simul"):
+                simulate(falling(name, 1.0, m), 3)
+            with pytest.raises(ValueError, match="time_terminated_simul"):
+                falling(name, 1.0, m).count_terminated_simulation(3, 5)
+    # all the intensity taken off a constant baseline
+    with pytest.raises(ValueError, match="stop failing for good"):
+        simulate(ARI_.from_params([0.5], 1.0, baseline=HPP), 1)
+    # What always comes still does: a first failure, minimal repair, a
+    # rising baseline, and a constant one of which some is left
+    for model, events in (
+        (falling("CrowAMSAA", 1.0, 1), 0),
+        (falling("CrowAMSAA", 1.0, 1, rho=0.0), 3),
+        (ARI_.from_params([10.0, 1.8], 1.0), 3),
+        (ARI_.from_params([-2.0, 0.05], 0.5, m=np.inf, baseline=CoxLewis), 3),
+        (ARI_.from_params([0.5], 0.5, m=np.inf, baseline=HPP), 3),
+    ):
+        x = simulate(model, events).x
+        assert x.size == 5 * (events + 1) and np.all(np.isfinite(x))
+
+
+def test_a_lifetime_that_never_ends_cannot_reach_a_number_of_failures():
+    model = GRP([-0.2, 0.1], 0.5, dist=sp.Gompertz)
+    with pytest.raises(ValueError, match="next event never comes"):
+        with np.errstate(all="ignore"):
+            model.count_terminated_simulation_data(3, 20, random_state=1)

@@ -128,6 +128,14 @@ def simulate_sequences(
         running[active] = t
         n_events[active] += 1
         is_timed = timed[active]
+        over = ~is_timed & ~np.isfinite(t)
+        if over.any():
+            raise ValueError(
+                f"{int(over.sum())} of the {items} sequences simulated to a "
+                "number of events stopped short of it: their next event "
+                "never comes under this model. Observe the sequences to a "
+                "fixed time instead (time_terminated_simulation, or _data)."
+            )
         past = is_timed & (t > close_arr[active])
         stall = is_timed & ~past & (gap < tol)
         maxed = is_timed & ~past & ~stall & (n_events[active] >= max_events)
@@ -251,8 +259,8 @@ class RecurrenceSimulationMixin:
         Refuse count termination for an intensity whose expected number
         of events over all time, ``cif(inf)``, is finite (a Cox-Lewis with
         ``beta < 0``): a sequence then has fewer than ``events + 1``
-        events with positive probability, and is observed forever. The
-        renewal models (no ``cif``) always reach the count.
+        events with positive probability, and is observed forever. (The
+        renewal models, which have no ``cif``, check their own.)
         """
         if not hasattr(self, "cif"):
             return
@@ -358,8 +366,9 @@ class RecurrenceSimulationMixin:
 
         ValueError
             If the model's expected number of events over all time,
-            ``cif(inf)``, is finite (a Cox-Lewis with ``beta < 0``): a
-            sequence may then never reach its ``events + 1``-th event.
+            ``cif(inf)``, is finite (a Cox-Lewis with ``beta < 0``), or it
+            is an ``ARI`` whose baseline falls: a sequence may then never
+            reach its ``events + 1``-th event.
 
         Notes
         -----
@@ -460,8 +469,9 @@ class RecurrenceSimulationMixin:
 
         ValueError
             If the model's expected number of events over all time,
-            ``cif(inf)``, is finite (a Cox-Lewis with ``beta < 0``): a
-            sequence may then never reach its ``events + 1``-th event. Use
+            ``cif(inf)``, is finite (a Cox-Lewis with ``beta < 0``), or it
+            is an ``ARI`` whose baseline falls: a sequence may then never
+            reach its ``events + 1``-th event. Use
             :meth:`time_terminated_simulation` for such a model.
         """
         xicn = self._simulate_count_xicn(events, items, random_state)

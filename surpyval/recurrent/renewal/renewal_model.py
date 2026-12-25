@@ -2077,13 +2077,24 @@ class RenewalModel(
         accumulates over ``(now, now + x]`` if it does not fail."""
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             if self._family() == "ARI":
-                now = states.now[:, None]
-                cif = self.model.cif
-                return (
-                    np.asarray(cif(now + x), dtype=float)
-                    - np.asarray(cif(now + 0.0 * x), dtype=float)
-                    - states.reduction[:, None] * x
+                from ._repair_counts import (
+                    _baseline_functions,
+                    reduced_exposure,
                 )
+
+                now = states.now[:, None]
+                cif, rate = _baseline_functions(self)
+                reduction = states.reduction[:, None]
+                grown = np.asarray(cif(now + x) - cif(now + 0.0 * x))
+                grown = grown - reduction * x
+                past = rate(now + x) < reduction
+                if past.any():
+                    # A falling baseline: no intensity past its floor of 0
+                    floored = reduced_exposure(
+                        cif, rate, now, now + x, reduction
+                    )
+                    grown = np.where(past, floored, grown)
+                return grown
             hazard, _, _ = _lifetime_functions(self.model)
             age = states.age[:, None]
             scaled = x / states.scale[:, None]
@@ -2118,7 +2129,9 @@ class RenewalModel(
         lifetime from the time since the last failure, on the time scale
         :math:`(1 + q)^j` of the unit's next gap; for ARI,
         :math:`\\exp(-[\\Lambda_0(t + x) - \\Lambda_0(t) - R\\, x])` with
-        the intensity reduction :math:`R` in force.
+        the intensity reduction :math:`R` in force (an intensity that a
+        falling baseline would take below 0 is 0 from there on: the unit
+        fails no more, and the function levels off above 0).
 
         Parameters
         ----------
@@ -2194,6 +2207,7 @@ class RenewalModel(
                     )
                     - states.reduction[:, None]
                 )
+                out = np.where(out < 0.0, 0.0, out)
             else:
                 scale = states.scale[:, None]
                 out = (
@@ -2225,7 +2239,9 @@ class RenewalModel(
         -\\log(1 - p)`; for G1 the same for the base lifetime on the time
         scale :math:`(1 + q)^j` of the unit's next gap; for ARI the
         :math:`x` with :math:`\\Lambda_0(t + x) - \\Lambda_0(t) - R\\, x =
-        -\\log(1 - p)`. Working on the cumulative hazard keeps the upper
+        -\\log(1 - p)`, or ``inf`` where the chance that the unit ever fails
+        again is below ``p`` (a falling baseline). Working on the
+        cumulative hazard keeps the upper
         tail exact (a ``p`` near 1, a unit far into its life); a time is
         found to about the double's rounding of the unit's age, so a tiny
         gap after a long life carries that absolute error.

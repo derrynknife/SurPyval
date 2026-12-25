@@ -728,7 +728,9 @@ above a count of 1). With a finite memory :math:`m \ge 2` the state is the last
 :math:`m` failure times, and the count is simulated.
 
 Where a falling ARI baseline drops below the reduction in force, the intensity
-is taken as 0: the system does not fail again.
+is taken as 0: the system does not fail again. The simulations and the
+predictions of a unit's next failure do the same, so its chance of never
+failing again is above 0, and a simulation to a number of failures is refused.
 
 **Less noise from a simulation.** Let a simulated system have :math:`N`
 failures by :math:`x` and have been exposed to a cumulative intensity

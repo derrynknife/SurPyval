@@ -297,6 +297,21 @@ class EventCountsMixin(RecurrenceSimulationMixin):
             )
         return _g1_counts.Lifetime(self.model)
 
+    def _check_count_reachable(self, events: int) -> None:
+        """Refuse simulating an ARI model to a number of events that a
+        system may never reach."""
+        if self._family() == "ARI" and _repair_counts.can_stop(self, events):
+            raise ValueError(
+                "count-terminated simulation needs every sequence to reach "
+                f"its {events + 1} events, but under this {self.kind} model "
+                "one can stop failing for good: its baseline intensity "
+                "does not keep rising, and once it is no more than the "
+                "repairs have taken off nothing is left. Use "
+                "time_terminated_simulation "
+                "(or _data) to observe the sequences to a fixed time "
+                "instead."
+            )
+
     def _is_g1(self) -> bool:
         return self._family() == "GeneralizedOneRenewal"
 
@@ -540,10 +555,6 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         variance was 2 to more than 1000 times smaller in the models
         tried, least where the count is large and the repairs near
         perfect.
-
-        A simulation of ``ARI`` with a falling baseline intensity
-        (``method="simulation"``) can miss failures, by a number that
-        depends on the unit of time; the other two methods do not.
 
         Examples
         --------

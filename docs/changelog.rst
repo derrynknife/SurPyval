@@ -48,10 +48,24 @@ v0.36 (unreleased)
   it gave. Where the expected count is infinite the default is still the
   simulation, and ``method="exact"`` refuses and says why: Kijima II with
   ``q > 1`` and a hazard that keeps rising, and a lifetime with a longest value
-  that the repairs let the age reach. For ``ARI`` with a falling baseline the
-  calculated count can differ from the simulation by more than its error: the
-  simulation can miss failures there, by a number that depends on the unit of
-  time (1.0 failures or 6.3 for one process, by the unit).
+  that the repairs let the age reach.
+
+**Fixed.**
+
+- **Simulating an ARI model with a falling baseline missed failures**, by a
+  number that depended on the unit of time (6.3 failures for one process, or
+  1.0 in another unit). **Seeded results of such models change**: ``mcf``,
+  ``time_terminated_simulation`` and its ``_data`` version, ``forecast``,
+  ``next_failure_qf``, ``next_failure_random``, and the counts and ``mcf`` of
+  ``ARI.fit_bayes``. Those of a rising or constant baseline, and of every other
+  model, do not.
+- For the same models ``next_failure_sf`` could be above 1 and
+  ``next_failure_hf`` below 0. The intensity now stops at 0, after which the
+  unit fails no more: ``next_failure_sf`` levels off, and a failure that never
+  comes is ``inf`` in ``next_failure_qf`` and ``next_failure_random``.
+- ``count_terminated_simulation`` (and ``_data``) of an ARI model under which a
+  system can stop failing for good is refused, and points to
+  ``time_terminated_simulation``. It gave failures at a time of about 1e18.
 
 v0.35 (24 December 2026)
 ------------------------
