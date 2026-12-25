@@ -584,7 +584,7 @@ with its own ``schema``.
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``
-     - ``support``
+     - ``support``, ``var_jackknife`` and ``n_items`` (the default interval's, since 0.36)
    * - ``TerminalMCF``
      - ``"model": "TerminalMCF"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``, ``terminal_survival``
