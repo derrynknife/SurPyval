@@ -817,6 +817,12 @@ v0.36 (unreleased)
   ``"unverified"``, and some fits ended up to 23 below the best log-likelihood: the last
   search measured a location in steps of 1, whatever its component's scale. Fit again if
   your times are far from ordinary numbers.
+- **A spline fit whose survival would rise with time is refused.** ``RoystonParmar.fit``
+  and ``RoystonParmarRegression.fit`` could return one, called ``"verified"``, where the
+  data have few failures for the number of knots: the likelihood holds the spline's slope
+  above 0 at the failures only. The refusal says at which time the curve would go wrong,
+  and to use a smaller ``df`` or other ``knots``. At the default ``df`` it met 1 in 100
+  random samples of 15 failures at most, and none of 30 or more. Other fits do not change.
 
 v0.35 (24 December 2026)
 ------------------------
