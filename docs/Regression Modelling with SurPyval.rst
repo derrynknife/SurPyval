@@ -287,13 +287,12 @@ categorical -- gives ``nan`` for that row, in its place.
 
 A covariate that separates the events from the survivors -- a level of a
 factor with no events, say -- has no finite estimate: the likelihood keeps
-increasing as its coefficient grows. The parametric regressions refuse such data
-and name the coefficient (`When There Is No Best Fit`_). The others say so with
-one warning naming the coefficient (``CoxPH`` and ``FineGray`` as a "monotone
-partial likelihood", the additive hazards fits as "no finite maximum") and return
-the model where the search stopped, whose value for that coefficient, its
-standard error and its bounds mean nothing. Remove or coarsen the covariate
-(merge the level with another), or fit a penalised model.
+increasing as its coefficient grows. The regressions refuse such data and name
+the covariate (`When There Is No Best Fit`_). Where only the search shows it (the
+additive hazards fits, say) the fit warns "No finite maximum" and returns the
+model where the search stopped, whose value for that coefficient, its standard
+error and its bounds mean nothing. Remove or coarsen the covariate (merge the
+level with another), or fit a penalised model.
 
 A covariate's units do not change the fit: multiplying a column by a
 constant divides its coefficient by it and leaves the maximised likelihood
@@ -2563,7 +2562,7 @@ baseline profiled out), ``concordance`` and ``to_dict`` / ``from_dict``; ``fit_f
 ``formula``. Before the first event time the survival is 1, and after the
 last observed time it holds its last value. A covariate that separates the
 events from the survivors (a level with no events) leaves the likelihood
-without a maximum, and the fit warns "No finite maximum".
+without a maximum, and the fit refuses the data (`When There Is No Best Fit`_).
 
 
 When There Is No Best Fit
@@ -2639,6 +2638,14 @@ unit's likelihood, and raises one. No fit can then be the best, because moving o
 from it is better. The error is a ``NoFiniteMaximumError``, a kind of
 ``ValueError``.
 
+It also refuses what the baseline alone would be refused for in
+truncated data: a failure at the very end of its own window (``x``
+equal to its ``tr``), under a ``GeneralizedGamma``, ``GeneralizedF``,
+``ExpoWeibull`` or ``Uniform`` baseline, where the data prove that
+the likelihood has no upper limit. With every coefficient at 0 the
+regression is that baseline. Give such a failure as an interval that
+ends there.
+
 Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
 stress, so they are refused, and the error names the life model's parameter.
@@ -2649,6 +2656,12 @@ it ended on that boundary. A group in which every unit was found failed, and non
 is known to have been running at any age, has none, as any higher hazard explains
 it better, and is refused.
 
+Sometimes there is a highest likelihood, but laws of every spread reach it. That
+is so where all you know of each group is the share that failed by one age, or in
+one stretch of ages (``tl`` to the inspection). The refusal then says "No single
+best fit". Look at units of a group at more than one age, or give the law's shape
+or spread (``fixed={"beta": 2}``): with it held the fit goes through.
+
 The frailty, distributional, cure and zero-inflated regressions refuse a group
 that separates in the same way, where no unit's window is truncated. So do the
 joint models, the excess hazard model and the accelerated failure time fits with
@@ -2656,6 +2669,65 @@ time-varying covariates. Where the check can't tell, the fit runs and warns "No
 finite maximum" if its search runs off. A
 bootstrap doesn't stop at a resample with no maximum: it keeps that resample's
 coefficient at its limit, and says how many there were.
+
+The Cox model refuses them too. It has no baseline to fit, so what counts is
+only who failed among the units at risk: if every failure had the highest (or
+the lowest) value of a covariate among the units then at risk, a larger
+coefficient always fits better.
+
+.. jupyter-execute::
+
+    import numpy as np
+    import pandas as pd
+    from surpyval import CoxPH
+
+    # Nothing failed on the coated units
+    trial = pd.DataFrame({
+        "hours":  [120, 180, 210, 260, 300, 340, 400, 400, 400, 400],
+        "failed": [1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
+        "load":   [1.2, 0.7, 1.1, 0.4, 0.9, 0.8, 1.0, 0.6, 1.3, 0.5],
+        "coated": [0, 0, 0, 0, 0, 0, 1, 1, 1, 1],
+    })
+    trial["running"] = 1 - trial["failed"]
+    try:
+        CoxPH.fit_from_df(trial, "hours", ["load", "coated"], c_col="running")
+    except ValueError as err:
+        print(err)
+
+Each way out that the message names works on the data it refused. Firth's fit
+keeps the coefficient finite, and tests it:
+
+.. jupyter-execute::
+
+    kept = CoxPH.fit(trial["hours"], trial[["load", "coated"]],
+                     c=trial["running"], firth=True)
+    kept.summary()
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.all(np.isfinite(kept.params)) and kept.params[1] < 0
+
+The same goes for the fits built on the Cox model: stratified, weighted,
+time-varying and competing-risks fits, ``FineGray``, ``CoxFrailty``,
+``CoxMixedEffects``, ``LandmarkCox``, the recurrent-event models
+(``AndersenGill`` and its relatives), multi-state and case-cohort fits. And it
+goes for those that fit a free baseline with the coefficients
+(``IntervalCoxPH``, ``CoxPH`` with interval-censored rows,
+``ProportionalOdds``, ``PanelCountRegression``), where a unit known to have
+failed by an age is compared with those known to be running then.
+
+- The refusal is a proof, worked out exactly from the covariates as you typed
+  them. A covariate that falls short of separating the events by a hair is
+  fitted, and the fit warns if its coefficient has run off.
+- Two groups that were only ever inspected at different ages leave a free
+  baseline to explain any difference between them. Then every coefficient from
+  some point on fits equally well, and the refusal says "No single best fit".
+- A penalised fit is refused only if the penalty leaves that covariate alone
+  (a ``penalizer`` of 0).
+- With right truncation, or late entry in ``ProportionalOdds``, some such data
+  can't be told beforehand. Those fits warn "No finite maximum".
 
 
 Confidence Bounds
@@ -5543,8 +5615,8 @@ Firth's penalty: Cox regression when a covariate separates the events
 Sometimes every event happens in one group: all the deaths are among the
 treated patients, or every failure is on the units from one supplier.
 Then the partial likelihood keeps rising as that group's hazard ratio
-grows, the ordinary Cox estimate is infinite, and ``CoxPH.fit`` warns "No
-finite maximum" (it names the coefficients and suggests ``fit(..., firth=True)``).
+grows, the ordinary Cox estimate is infinite, and ``CoxPH.fit`` refuses the
+data (it names the covariates and suggests ``fit(..., firth=True)``).
 This is called *monotone likelihood*, or separation, and it is common in
 small studies with a rare event.
 
@@ -5612,7 +5684,10 @@ likelihood, which is not a likelihood to compare models by, and at the
 penalised estimate the ordinary likelihood is not at its maximum, so a
 criterion from either would mislead. To compare models by AIC or BIC,
 refit them with ``CoxPH.fit``; to ask whether the covariates matter, use
-the penalised ``likelihood_ratio_test()``, as R's ``coxphf`` does.
+the penalised ``likelihood_ratio_test()``, as R's ``coxphf`` does. Under
+separation that is the likelihood-ratio test to use: the ordinary fit it
+would need is refused, though the test of an infinite estimate is
+meaningful. ``p_values`` has the same test of each covariate alone.
 
 
 Model Selection

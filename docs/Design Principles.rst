@@ -242,6 +242,11 @@ Estimation
     compares it with every direction there can be on small samples), and
     so do the accelerated life models whose log life (or life) is a sum of
     terms (``univariate/regression/test_accelerated_life_no_maximum.py``);
+    those fitted to units seen through windows under a Weibull, Gumbel,
+    LogNormal or Normal law also where the law can spread out without end
+    and it is proven that no law of the family is better
+    (``univariate/regression/test_windowed_maximum.py``, against a direct
+    search);
     the frailty, distributional, cure, zero-inflated, excess hazard, joint
     and time-varying accelerated failure time ones refuse covariates that
     separate the units, by the same check. The growth and
@@ -280,8 +285,8 @@ Estimation
     reason. A fit accepts an optimiser's answer only when it is a
     verified maximum (zero gradient, positive-definite Hessian), and a fit
     given ``init`` is also started from the default start. A likelihood
-    with no finite maximum is refused or warns so (#392), whatever the
-    model. And by
+    with no finite maximum is refused where that is proven from the data,
+    and otherwise warns so (#392), whatever the model. And by
     ``conformance/test_maximum.py``: every maximum-likelihood fit in the
     registry -- the univariate distributions, mixtures, the parametric and
     semi-parametric regressions, frailty, competing-risks, recurrence and
@@ -289,9 +294,10 @@ Estimation
     records what it reached as its model's ``maximum``
     (``"verified"``, ``"not proven"``, ``"unverified"`` or ``"no finite
     maximum"``, or
-    ``"local maximum"`` for an additive hazards fit, an offset fit or a
-    mixture on a likelihood with no highest point and for an
-    ``ExpoWeibull`` that a limit of its family fits better than), warns
+    ``"local maximum"`` for an additive hazards fit, an offset fit, a
+    mixture or a change point at an estimated time on a likelihood with no
+    highest point and for an ``ExpoWeibull`` that a limit of its family
+    fits better than), warns
     exactly when it did not reach a maximum, its fixture's fit, its
     starved fit and its time-varying-covariate fit alike; and a fit that
     says it is at a maximum passes an independent check at the reported parameters (the
@@ -321,22 +327,31 @@ Estimation
     fit's. There is one where the log-likelihood is concave: for most of
     the two-parameter families, for seven parametric regressions, for
     most accelerated life models, for the Royston-Parmar splines and
-    ``ExponentialAH``, for ``CoxPH`` and for ``BinomialRegression`` and
-    ``DiscreteTimeRegression``, on the data listed under "Proof of the maximum" in
-    :doc:`Parametric Estimation`. The most the fit can be short by is kept
-    as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
-    formula's answer). There a fit without a proof is ``"unverified"``
-    whatever its gradient, and one with a proof is never ``"no finite
-    maximum"``. *Checked* by
+    ``ExponentialAH``, for ``CoxPH``, for ``BinomialRegression`` and
+    ``DiscreteTimeRegression`` and for the ``CrowAMSAA``, ``Duane``,
+    ``CoxLewis`` and constant intensities, on the data listed under "Proof
+    of the maximum" in :doc:`Parametric Estimation`. A fit with zeros or a
+    limited share has a proof of its own there, though its log-likelihood is
+    not concave (``fitters/share_proof.py``), and one without it is ``"not
+    proven"``.
+    The most the fit can be short by is kept as ``model.maximum_gap``
+    (``None`` where there is no proof, 0 for a formula's answer). Where the
+    log-likelihood is concave, a distribution, a life regression or a
+    ``CoxPH`` without a proof is ``"unverified"`` whatever its gradient
+    (the others are ``"not proven"``), and a fit with one is never ``"no
+    finite maximum"``. *Checked* by
     ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
     a maximum exists, on random small samples of the seven main families;
     no independent search above a ceiling; three answers enclosed in
     interval arithmetic; every listed likelihood concave in its
-    coordinates), and for the regressions by
+    coordinates), by ``univariate/parametric/test_share_proof.py`` for
+    zeros and a limited share (no independent search, and no random member,
+    above a ceiling), for the regressions by
     ``univariate/regression/test_proven_maximum_regression.py``,
     ``univariate/regression/test_proven_accelerated_life.py``,
     ``univariate/regression/test_proven_spline_and_rate.py`` and
-    ``univariate/test_proven_glm.py``; and
+    ``univariate/test_proven_glm.py``, and for the intensities by
+    ``utils/test_intensity_proof.py``; and
     ``conformance/test_maximum.py`` checks of every registered model that
     it says ``"verified"`` exactly where it has a ``maximum_gap``. Every
     other fit that passes the checks is ``"not proven"`` by default: a

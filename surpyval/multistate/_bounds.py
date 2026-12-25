@@ -237,6 +237,22 @@ def at_models(model: Any, fitted: Any) -> Any:
     return out
 
 
+def stuck_on_the_boundary(model: Any) -> bool:
+    """Whether a transition is an additive hazards fit on the boundary of its
+    support, from which the search of :func:`likelihood_region` does not get
+    away, with a warning (``warn_no_search_from_the_boundary``). A joint
+    fit's transitions do not hold its data, so it is not judged."""
+    from surpyval.univariate.regression.additive_hazards._boundary import (
+        warn_no_search_from_the_boundary,
+    )
+
+    if getattr(model, "_joint", None) is not None:
+        return False
+    names = model.transitions.transition_names()
+    named = [(f"of {name}", m) for name, m in zip(names, model._models())]
+    return warn_no_search_from_the_boundary(named, "transition")
+
+
 def likelihood_region(model: Any) -> Any:
     """The model's likelihood over every transition's parameters, in the
     order of ``covariance_names``, as a ``LikelihoodRegion``: the joint
@@ -325,14 +341,6 @@ def likelihood_region(model: Any) -> Any:
             )
         )
         starts.append(np.asarray(search.params, dtype=float))
-    from surpyval.univariate.regression.additive_hazards._boundary import (
-        warn_ratio_on_the_boundary,
-    )
-
-    labels = model.transitions.transition_names()
-    warn_ratio_on_the_boundary(
-        (f"of {name}", m) for name, m in zip(labels, models)
-    )
     return joint_region(names, np.concatenate(starts), parts, cov)
 
 

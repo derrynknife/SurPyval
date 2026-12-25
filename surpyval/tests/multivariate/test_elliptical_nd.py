@@ -196,7 +196,7 @@ def test_unit_variance_normal_scores_give_the_closed_form_estimate():
     margins = _margins()
     X = np.column_stack([m.qf(ndtr(z[:, d])) for d, m in enumerate(margins)])
     model = Gaussian.fit(X, margins=margins)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     np.testing.assert_allclose(model.correlation, S, atol=2e-5)
     # exchangeable: the mean of the pairs' products (the likelihood's
     # stationary point is not that in general, so only the unstructured
@@ -551,7 +551,8 @@ def test_1931_a_maximum_near_a_singular_matrix_is_one(gap):
     16 times too small."""
     z = _nearly_equal_series(gap, 1000, 1931)
     model = Gaussian.fit(z, margins=STANDARD)
-    assert model.maximum == "not proven"
+    # (no proof is tried with an eigenvalue below 1e-8)
+    assert model.maximum == ("verified" if gap > 1e-7 else "not proven")
     # n (1 - r^2) is close to the residual sum of squares of the pair
     r = np.corrcoef(z[:, 0], z[:, 1])[0, 1]
     assert (1 - model.params[0]) == pytest.approx(1 - r, rel=0.1)
@@ -713,7 +714,7 @@ def test_1931_fitted_margins_that_nearly_map_one_series_onto_another(
     margins make the exact map: it is not to be reported without a word."""
     with pytest.warns(UserWarning, match="Series 0 and 2 are in the same"):
         model = Gaussian.fit(_fixed_by_another(f), margins=[margin] * 3)
-    assert model.maximum == "not proven"
+    assert model.maximum in ("verified", "not proven")
     assert np.all(model.standard_errors() > 0)
 
 

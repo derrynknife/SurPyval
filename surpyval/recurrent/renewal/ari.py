@@ -103,9 +103,11 @@ def _brackets(
         hi[growing] *= 2.0
     with np.errstate(all="ignore"):
         # An intensity that is all removed, and stays so (a constant
-        # baseline, rho = 1): what g finds is its own rounding.
+        # baseline, rho = 1): what g finds is its own rounding. (Not a new
+        # unit, with nothing removed, whose baseline starts and ends at 0.)
+        now = rate(np.zeros(n), np.arange(n))
         flat = np.flatnonzero(
-            rate(np.zeros(n), np.arange(n)) <= reduction * (1.0 + 1e-12)
+            (reduction > 0) & (now <= reduction * (1.0 + 1e-12))
         )
         if flat.size:
             later = rate(np.full(flat.size, 2.0**60), flat)

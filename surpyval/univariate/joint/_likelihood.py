@@ -1769,6 +1769,87 @@ def log_event_of(
     return out
 
 
+def _failing_ages(
+    thetas: list,
+    path: PathFunction,
+    params: Any,
+    arrays: JointArrays,
+    a: npt.NDArray,
+    b: npt.NDArray,
+    centre: float,
+) -> tuple[npt.NDArray, npt.NDArray, Any]:
+    """The ages ``(N, A)`` that a failure in ``(a, b]`` is integrated over,
+    by the cumulative hazard's rule over the interval, their log weights, and
+    the hazard of every cause together from ``a`` to each of them at the
+    nodes, ``(N, K, A)``, by the same rule."""
+    if path.cuts:
+        s, logw = lag_rule(a, b, path.cuts)
+    else:
+        s = a[:, None] + (b - a)[:, None] * GL_U[None, :]
+        logw = np.log(b - a)[:, None] + (GL_LOGW + 3 * np.log(GL_NODES))
+    n, A = s.shape
+    # every age of every row's rule as a row of its own
+    again = np.repeat(np.arange(n), A)
+    inner = arrays.take(again)
+    inner_params = params[again]
+    start = np.repeat(a, A)
+    ends = s.ravel()
+    # a piece of no width (a cut at an end) has no age above the start
+    live = ends > start
+    ends_safe = np.where(live, ends, start + 1.0)
+    H_to = sum(
+        anp.exp(
+            log_cumhaz_between(
+                th, path, inner_params, inner, start, ends_safe, centre
+            )
+        )
+        for th in thetas
+    )
+    # (n A, K) -> (n, K, A)
+    H_to = anp.transpose(anp.reshape(H_to, (n, A, params.shape[1])), (0, 2, 1))
+    with np.errstate(divide="ignore"):
+        logw = np.where(live.reshape(n, A), logw, -np.inf)
+    return s, logw, H_to
+
+
+def log_each_cause_fails_between(
+    thetas: list,
+    path: PathFunction,
+    params: Any,
+    arrays: JointArrays,
+    lo: npt.NDArray,
+    hi: npt.NDArray,
+    centre: float,
+) -> Any:
+    """:func:`log_cause_fails_between` for every cause at once, whatever the
+    items' own, ``(n_causes, N, K)``: the cumulative hazards, nearly all the
+    work, are the same for each. ``-inf`` for a row whose ``hi`` is not
+    above its ``lo``."""
+    rows = np.flatnonzero(hi > lo)
+    if not rows.size:
+        return np.full((len(thetas), *params.shape[:2]), -np.inf)
+    sub, sub_params = arrays.take(rows), params[rows]
+    s, logw, H_to = _failing_ages(
+        thetas, path, sub_params, sub, lo[rows], hi[rows], centre
+    )
+    found = anp.stack(
+        [
+            logsumexp(
+                logw[:, None, :]
+                + log_hazard(th, path, sub_params, sub, s, centre)
+                - H_to,
+                axis=-1,
+            )
+            for th in thetas
+        ]
+    )
+    if rows.size == len(lo):
+        return found
+    place = np.zeros(len(lo), dtype=int)
+    place[rows] = np.arange(rows.size)
+    return anp.where((hi > lo)[None, :, None], found[:, place], -np.inf)
+
+
 def log_cause_fails_between(
     thetas: list,
     path: PathFunction,
@@ -1807,42 +1888,17 @@ def log_cause_fails_between(
         return out
     sub = arrays.take(known)
     sub_params = params[known]
-    a, b = lo_s[known], hi_s[known]
-    if path.cuts:
-        s, logw = lag_rule(a, b, path.cuts)
-    else:
-        s = a[:, None] + (b - a)[:, None] * GL_U[None, :]
-        logw = np.log(b - a)[:, None] + (GL_LOGW + 3 * np.log(GL_NODES))
-    n, A = s.shape
-    # every age of every row's rule as a row of its own
-    again = np.repeat(np.arange(n), A)
-    inner = sub.take(again)
-    inner_params = sub_params[again]
-    start = np.repeat(a, A)
-    ends = s.ravel()
-    # a piece of no width (a cut at an end) has no age above the start
-    live = ends > start
-    ends_safe = np.where(live, ends, start + 1.0)
-    H_to = sum(
-        anp.exp(
-            log_cumhaz_between(
-                th, path, inner_params, inner, start, ends_safe, centre
-            )
-        )
-        for th in thetas
+    s, logw, H_to = _failing_ages(
+        thetas, path, sub_params, sub, lo_s[known], hi_s[known], centre
     )
-    # (n A, K) -> (n, K, A)
-    H_to = anp.transpose(anp.reshape(H_to, (n, A, params.shape[1])), (0, 2, 1))
     log_h: Any = 0.0
     for k, th in enumerate(thetas):
         own = (sub.e == k).astype(float)[:, None, None]
         log_h = log_h + own * log_hazard(th, path, sub_params, sub, s, centre)
-    with np.errstate(divide="ignore"):
-        logw = np.where(live.reshape(n, A), logw, -np.inf)
     found = logsumexp(logw[:, None, :] + log_h - H_to, axis=-1)
     # back among the items (by index: a chance of 0 has a log of -inf)
     place_ = np.zeros(len(arrays.w), dtype=int)
-    place_[known] = np.arange(n)
+    place_[known] = np.arange(known.size)
     is_known = np.zeros(len(arrays.w), dtype=bool)
     is_known[known] = True
     return anp.where(is_known[:, None], found[place_], out)

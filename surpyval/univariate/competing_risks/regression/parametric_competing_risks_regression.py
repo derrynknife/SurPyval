@@ -1025,6 +1025,9 @@ class ParametricCompetingRisksRegression(
         ``method="wald"``. It is much slower where a cause's quantile has
         no formula (a baseline such as the ``ExpoWeibull``, whose
         incidence takes a tenth of a second to a few seconds a step).
+        Where every cause is additive on an Exponential baseline
+        (``ExponentialAH``) the region is convex and the bound is found on
+        its edge exactly, with a cause that never failed in a group too.
 
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
@@ -1130,15 +1133,30 @@ class ParametricCompetingRisksRegression(
             # refuses it as a documented gap; a net function above is its
             # cause's own model's, which refuses for itself)
             method = self._bound_method("cb", method)
+        stuck = False
         if method == "lr":
+            from ._constant_hazards import (
+                constant_hazards,
+                stuck_on_the_boundary,
+            )
+
+            constant = constant_hazards(self)
+            stuck = constant is None and stuck_on_the_boundary(self)
             # (a model without its likelihood refuses before any time)
-            region = self._lr_region()
+            region = None if constant or stuck else self._lr_region()
         elif method in ("bootstrap", "bca"):
             check_rows(self, method)
         flat, restore = flatten_query(x)
         t, rows = self._pairs(flat, Z)
         if method != "wald" and t.size == 0:
             return restore(np.empty((0, 2) if bound == "two-sided" else (0,)))
+        if stuck:
+            width = (2,) if bound == "two-sided" else ()
+            return restore(np.full((t.size, *width), np.nan))
+        if method == "lr" and constant is not None:
+            return restore(
+                constant.bounds(t, rows, event, on, alpha_ci, bound)
+            )
         if method == "lr":
             return restore(
                 self._cb_lr(t, rows, event, on, alpha_ci, bound, region)
@@ -1236,13 +1254,6 @@ class ParametricCompetingRisksRegression(
                     sorted(search._held_idx),
                 )
             )
-        from surpyval.univariate.regression.additive_hazards._boundary import (
-            warn_ratio_on_the_boundary,
-        )
-
-        warn_ratio_on_the_boundary(
-            (f"of cause {k!r}", self.models[k]) for k in self.causes
-        )
         try:
             cov = self.covariance()
         except ValueError:

@@ -1334,6 +1334,12 @@ def check_fixed_and_init(
             )
 
 
+#: A negative log-likelihood above this has too few digits left for a search
+#: to see which way it falls (a unit's share of it changes in the sixth
+#: decimal place and later ones)
+_NO_WAY_DOWN = 1e10
+
+
 def finite_start(
     fun: Callable,
     init_t: npt.ArrayLike,
@@ -1349,22 +1355,30 @@ def finite_start(
     fitted parameter vector from another family, say, with the
     coefficients of the opposite sign) falls back to the default start,
     with a warning; if that is non-finite too the fit cannot begin, and
-    says so instead of returning a model that was never fitted.
+    says so instead of returning a model that was never fitted. A start where
+    it is finite but past ``_NO_WAY_DOWN`` falls back the same way, if the
+    likelihood of the default start is higher.
     """
     start: npt.NDArray = np.asarray(init_t)
     with np.errstate(all="ignore"):
-        if np.isfinite(fun(start)):
+        here = float(fun(start))
+        finite = np.isfinite(here)
+        if finite and (default_init_t is None or here < _NO_WAY_DOWN):
             return start
         if default_init_t is not None:
             alt = default_init_t()
-            if np.isfinite(fun(alt)):
+            there = fun(alt)
+            if np.isfinite(there) and not (finite and here <= there):
+                is_what = f"{-here:.3g}" if finite else "not finite"
                 warnings.warn(
-                    "The log-likelihood is not finite at the supplied "
+                    f"The log-likelihood is {is_what} at the supplied "
                     "`init`, so the fit cannot start there; starting from "
                     "the default initial values instead.",
                     stacklevel=caller_stacklevel(),
                 )
                 return alt
+            if finite:
+                return start
     raise ValueError(
         "The log-likelihood is not finite at the initial parameter values, "
         "so the fit cannot start. Supply an `init` at which the model gives "
@@ -2451,10 +2465,10 @@ def with_the_answer(
     the data (``data._answer``, an
     :class:`~surpyval.univariate.regression._no_maximum.Answer`): where
     there is a maximum, a search that ran off is "unverified", not "no
-    finite maximum"; and where a law spread out for ever is level with its
-    neighbours, a fit no higher than it is not a maximum: the likelihood is
-    concave, so that law is its highest point, and none of the family is
-    it."""
+    finite maximum"; and where the laws can run to one that none of the
+    family is, and the data do not settle whether one of the family is
+    better (``answer.to_beat``), a fit no higher than that limit is not a
+    maximum."""
     answer = getattr(data, "_answer", None)
     if answer is None:
         return verdict

@@ -8,7 +8,10 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.univariate.parametric._generalized_gamma_maximum import decide
+from surpyval.univariate.parametric._generalized_gamma_maximum import (
+    _D,
+    decide,
+)
 from surpyval.univariate.parametric.distributions._cut_off_laws import (
     best_cut_off_law,
 )
@@ -132,6 +135,32 @@ def test_a_row_of_weight_0_is_left_out(law, where):
             assert with_it == decide(x, weight)
 
 
+@pytest.mark.parametrize("units", [10**4, 10**5, 10**6])
+def test_D_keeps_its_digits_with_an_age_far_out(units):
+    """One age far out (sqrt(units) sd) and the rest together: at beta =
+    1 / max y the largest tilt is 1 and D about 1 / (2 max y^2). As top +
+    log(...) it lost top / D of its digits, 2e-11 at 1e5 units (the second
+    reading); _D_ROUND is 1e-13. Exactly: two values, in 60 digits."""
+    mp = pytest.importorskip("mpmath")
+    w = np.array([units - 1.0, 1.0]) / units
+    y = np.array([0.0, 1.0])
+    y = y - np.sum(w * y)
+    y = y / np.sqrt(np.sum(w * y * y))
+    with mp.workdps(60):
+        W = mp.fsum(mp.mpf(a) for a in w)
+        mean = mp.fsum(mp.mpf(a) * mp.mpf(b) for a, b in zip(w, y)) / W
+        for beta in (0.5 / y.max(), 1 / y.max(), 3 / y.max()):
+            exact = mp.log(
+                mp.fsum(
+                    mp.mpf(a) * mp.exp(mp.mpf(beta) * (mp.mpf(b) - mean))
+                    for a, b in zip(w, y)
+                )
+                / W
+            )
+            got = _D(y, w, np.array([beta]))[0]
+            assert abs((got - exact) / exact) < 1e-14
+
+
 def refused_sample():
     for seed in range(50):
         x = drawn("Weibull", 10, seed)
@@ -204,6 +233,30 @@ def test_ages_close_together_for_their_size():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         sp.GeneralizedGamma.fit(x)
+
+
+@pytest.mark.parametrize("law", ["Weibull", "LogNormal", "Normal"])
+def test_the_fit_is_never_below_the_member_the_proof_found(law):
+    """On ages close together for their size the searches from the
+    LogNormal and the Weibull stopped below the member that ``decide``
+    names: 8 of 56 near 1.7e9 (the second reading), 16 of 16 of ours with a
+    member. It is searched from too (``_start_above_fit``)."""
+    seen = 0
+    for seed in range(12):
+        z = drawn(law, 10, seed)
+        x = 1.7e9 * (1 + 1e-7 * (z - z.mean()) / z.std())
+        answer = decide(x)
+        if not answer.exists or answer.member is None:
+            continue
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.GeneralizedGamma.fit(x)
+        member = log_likelihood(x, answer.member)
+        assert model.log_likelihood >= member - 1e-9 * abs(member)
+        seen += 1
+        if seen == 2:
+            break
+    assert seen  # (at least one of the 12 has a member)
 
 
 def squeezed(logs, width):

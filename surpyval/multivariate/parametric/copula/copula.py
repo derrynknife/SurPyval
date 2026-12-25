@@ -28,6 +28,7 @@ from __future__ import annotations
 import functools
 import warnings
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import autograd.numpy as np
@@ -48,7 +49,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    combined_gap,
     combined_maximum,
+    fitted_anyway,
+    no_maximum_refusal,
     reached,
     warn_no_maximum,
     warn_unverified,
@@ -67,9 +72,42 @@ _U_CLIP = 1e-10
 _LOG_FLOOR = 1e-300
 
 
+#: The likelihood of a row with an interval is a difference of
+#: probabilities, off by about 1e-16 times the parameter. Below the first of
+#: these it is taken from the smaller of them, in logs
+#: (``Copula._log_factor``, which costs more), or is not known where that has
+#: lost its digits too; where the family has no such form it is not known
+#: below the second.
+_SMALL_DIFFERENCE, _LOST_DIFFERENCE = 1e-6, 1e-12
+
+#: Why a fit whose row stands at that floor is not verified.
+_BELOW_FLOATS = (
+    "at it a row, or a truncation window, has a probability too small for "
+    "floating point, so the likelihood there is not known. Another answer is "
+    "likely to fit better: check that the row is right, or pass an `init` "
+    "with weaker dependence"
+)
+
 #: A parameter this near a closed bound of its family is on it, where the
 #: likelihood does not tell the two apart (``Copula._onto_closed_bounds``)
 _ON_BOUND = 1e-8
+
+
+def _log_density_of(margin: Any, x: Any) -> npt.NDArray:
+    """The log of a margin's density at ``x``: where the density is too small
+    for a float, the log hazard less the cumulative hazard, which are not;
+    and ``_LOG_FLOOR``'s where that is not known either."""
+    with onp.errstate(all="ignore"):
+        density = onp.asarray(margin.df(x), dtype=float)
+        out = onp.log(onp.clip(density, _LOG_FLOOR, None))
+        lost = density <= _LOG_FLOOR
+        if onp.any(lost) and hasattr(margin, "Hf") and hasattr(margin, "hf"):
+            at = onp.asarray(x, dtype=float)[lost]
+            logs = onp.log(onp.asarray(margin.hf(at), dtype=float))
+            logs = logs - onp.asarray(margin.Hf(at), dtype=float)
+            deep = onp.isfinite(logs) & (logs < onp.log(_LOG_FLOOR))
+            out[lost] = onp.where(deep, logs, out[lost])
+    return out
 
 
 def _describe(margin: Any) -> str:
@@ -548,12 +586,21 @@ class Copula:
         return None
 
     def _log_factor(
-        self, a: int, b: int, u0: Any, u1: Any, params: Any
+        self, a: int, b: int, ends0: tuple, ends1: tuple, params: Any
     ) -> Any:
         """The log of the copula factor of rows with censoring codes ``a``,
-        ``b`` whose factor itself is past the range of a float, for a
-        family that has it in logs; ``None`` keeps ``_LOG_FLOOR``."""
-        return None
+        ``b`` whose factor itself is past the range of a float, from a form
+        in logs (``_scores.log_factor``): a row the copula all but rules
+        out has a log-likelihood of -1e4 and less, and a floor under it
+        made it cheap, and the fit follow the other rows. So did the
+        rounding of a difference, for a row with an interval, which is
+        taken here below ``_SMALL_DIFFERENCE``. ``ends0`` and
+        ``ends1`` are each slot's ``(u, ulo, uhi)``. ``nan`` or ``None``
+        where there is no such form, and the row keeps ``_LOG_FLOOR``
+        (:meth:`_tail_is_known`)."""
+        from surpyval.multivariate.parametric.copula._scores import log_factor
+
+        return log_factor(self, a, b, ends0, ends1, params)
 
     def _operator_likelihood(
         self, a: int, b: int, d0: Any, d1: Any, mask: Any, params: Any
@@ -570,8 +617,12 @@ class Copula:
                 )
         return L
 
-    def _pair_loglik(self, params: Any, d0: Any, d1: Any) -> Any:
-        """Per-row log-likelihood for two prepared dimensions ``d0, d1``."""
+    def _pair_loglik(
+        self, params: Any, d0: Any, d1: Any, known: Any = None
+    ) -> Any:
+        """Per-row log-likelihood for two prepared dimensions ``d0, d1``.
+        ``known``, a boolean array where given, is set to ``False`` for the
+        rows that stand at the floor."""
         c0, c1 = d0["c"], d1["c"]
         N = len(c0)
         ll = onp.zeros(N)
@@ -587,13 +638,29 @@ class Copula:
                 if L is None:
                     L = self._operator_likelihood(a, b, d0, d1, mask, params)
                 logL = onp.log(onp.clip(L, _LOG_FLOOR, None))
-                lost = ~((L > _LOG_FLOOR) & (L < onp.inf))
+                least = _SMALL_DIFFERENCE if 2 in (a, b) else _LOG_FLOOR
+                lost = ~((L > least) & (L < onp.inf))
                 if lost.any():
-                    logs = self._log_factor(
-                        a, b, d0["u"][mask][lost], d1["u"][mask][lost], params
-                    )
+                    ends = [
+                        tuple(d[k][mask][lost] for k in ("u", "ulo", "uhi"))
+                        for d in (d0, d1)
+                    ]
+                    logs = self._log_factor(a, b, ends[0], ends[1], params)
+                    found = onp.zeros(int(lost.sum()), dtype=bool)
                     if logs is not None:
-                        logL[lost] = logs
+                        found = onp.isfinite(logs)
+                        logL[lost] = onp.where(found, logs, logL[lost])
+                    if known is not None:
+                        least = 0.0
+                        if 2 in (a, b):
+                            least = (
+                                _LOST_DIFFERENCE
+                                if logs is None
+                                else _SMALL_DIFFERENCE
+                            )
+                        L = onp.broadcast_to(L, mask[mask].shape)[lost]
+                        gone = ~(found | (L > max(least, _LOG_FLOOR)))
+                        known[onp.flatnonzero(mask)[lost][gone]] = False
                 if a == 0:
                     logL = logL + d0["logf"][mask]
                 if b == 0:
@@ -601,7 +668,7 @@ class Copula:
                 ll[mask] = logL
 
         if d0["has_trunc"] or d1["has_trunc"]:
-            ll = ll - self._trunc_logmass(params, d0, d1)
+            ll = ll - self._trunc_logmass(params, d0, d1, known)
         return ll
 
     def _boundary_cdf(self, u: Any, v: Any, params: Any) -> Any:
@@ -628,12 +695,15 @@ class Copula:
             )
         return out
 
-    def _trunc_logmass(self, params: Any, d0: Any, d1: Any) -> Any:
+    def _trunc_logmass(
+        self, params: Any, d0: Any, d1: Any, known: Any = None
+    ) -> Any:
         """Log copula mass over the per-row truncation rectangle.
 
         A row truncated on the left only, in both series, has the upper
         quadrant at its truncation points as its rectangle, which is
-        evaluated directly (:meth:`_survival`, #619)."""
+        evaluated directly (:meth:`_survival`, #619). ``known`` as for
+        :meth:`_pair_loglik`."""
         ul0, ur0 = d0["ul"], d0["ur"]
         ul1, ur1 = d1["ul"], d1["ur"]
         upper = (ur0 >= 1.0) & (ur1 >= 1.0)
@@ -647,7 +717,85 @@ class Copula:
             - self._boundary_cdf(ur0, ul1, params)
             + self._boundary_cdf(ul0, ul1, params)
         )
-        return onp.log(onp.clip(mass, _LOG_FLOOR, None))
+        out = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+        lost = ~(mass > _LOG_FLOOR)
+        if lost.any():
+            found = onp.zeros(mass.shape, dtype=bool)
+            above = lost & upper & (d0["ul"] > 0.0) & (d1["ul"] > 0.0)
+            above &= (d0["ul"] < 1.0) & (d1["ul"] < 1.0)
+            if above.any():
+                ends = [(d["ul"][above],) * 3 for d in (d0, d1)]
+                logs = self._log_factor(1, 1, ends[0], ends[1], params)
+                if logs is not None:
+                    found[above] = onp.isfinite(logs)
+                    out[above] = onp.where(found[above], logs, out[above])
+            lost &= ~found
+        taken = self._closed_windows(out, params, d0, d1, known)
+        if known is not None:
+            known[lost & ~taken] = False
+        return out
+
+    def _closed_windows(
+        self, out: Any, params: Any, d0: Any, d1: Any, known: Any
+    ) -> npt.NDArray:
+        """Put into ``out`` the log mass of the windows closed on the right
+        in either series (and not open on both sides in the other): the
+        four-term difference of the CDF is rounding where the mass is
+        small, so each that is small is taken as the row of its codes is, an
+        interval in a series closed on both sides. Returns which were."""
+        taken = onp.zeros(out.shape, dtype=bool)
+        codes = []
+        for d in (d0, d1):
+            low, high = d["ul"], d["ur"]
+            starts, stops = low > 0.0, high < 1.0
+            code = onp.where(stops, onp.where(starts, 2, -1), 1)
+            code = onp.where(starts | stops, code, 0)
+            codes.append(onp.where((low < 1.0) & (high > low), code, 0))
+        for a in (-1, 1, 2):
+            for b in (-1, 1, 2):
+                if a == b == 1:
+                    continue
+                mask = (codes[0] == a) & (codes[1] == b)
+                mask &= ~(out > onp.log(_SMALL_DIFFERENCE))
+                if not mask.any():
+                    continue
+                taken |= mask
+                ends = [
+                    (d["ul" if c == 1 else "ur"][mask], d["ul"][mask])
+                    + (d["ur"][mask],)
+                    for c, d in ((a, d0), (b, d1))
+                ]
+                if 2 in (a, b):
+                    logs = self._log_factor(a, b, ends[0], ends[1], params)
+                    if logs is None:
+                        mass = onp.exp(out[mask])
+                        if known is not None:
+                            known[mask] &= mass > _LOST_DIFFERENCE
+                        continue
+                else:
+                    mass = onp.asarray(
+                        self._quadrant(
+                            ends[0][0], ends[1][0], a == 1, b == 1, params
+                        )
+                    )
+                    logs = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+                    lost = ~(mass > _LOG_FLOOR)
+                    if lost.any():
+                        small = self._log_factor(
+                            a,
+                            b,
+                            tuple(e[lost] for e in ends[0]),
+                            tuple(e[lost] for e in ends[1]),
+                            params,
+                        )
+                        logs[lost] = onp.nan if small is None else small
+                found = onp.isfinite(logs)
+                out[mask] = onp.where(found, logs, out[mask])
+                if known is not None:
+                    known[mask] &= found | (
+                        out[mask] > onp.log(_SMALL_DIFFERENCE)
+                    )
+        return taken
 
     def _boundary_survival(self, u: Any, v: Any, params: Any) -> Any:
         """:math:`P(U > u, V > v)` with the boundary values every copula
@@ -707,10 +855,7 @@ class Copula:
         if semiparametric:
             logf = onp.zeros(onp.shape(u))
         else:
-            with onp.errstate(divide="ignore"):
-                logf = onp.log(
-                    onp.clip(onp.asarray(margin.df(x)), _LOG_FLOOR, None)
-                )
+            logf = _log_density_of(margin, x)
         has_trunc = bool(onp.isfinite(tl).any() or onp.isfinite(tr).any())
         ul = scale * _ff_where_finite(margin, tl, 0.0)
         ur = onp.where(
@@ -734,6 +879,19 @@ class Copula:
         ll = self._rows_loglik(params, dims)
         return -float(onp.sum(weights * ll))
 
+    def _tail_is_known(self, params: Any, dims: list, weights: Any) -> bool:
+        """Whether the likelihood of every counted row is known at
+        ``params``: not a floor, put under a probability too small for a
+        float where the family has no form of it in logs. A floor has no
+        slope and is no likelihood, and says nothing of a maximum."""
+        known = onp.ones(len(dims[0]["c"]), dtype=bool)
+        with onp.errstate(all="ignore"):
+            self._rows_loglik(params, dims, known)
+        for d in dims:
+            # (a density below the floor was taken in logs)
+            known &= (d["c"] != 0) | (d["logf"] != onp.log(_LOG_FLOOR))
+        return bool(onp.all(known | ~(onp.asarray(weights) > 0)))
+
     #: Nelder-Mead's options in the copula's own search (``_search_theta``);
     #: scipy's defaults for the bivariate families.
     _search_options: dict | None = None
@@ -747,10 +905,11 @@ class Copula:
         none."""
         return False
 
-    def _rows_loglik(self, params: Any, dims: list) -> Any:
+    def _rows_loglik(self, params: Any, dims: list, known: Any = None) -> Any:
         """Each row's log-likelihood for the prepared dimensions ``dims``
-        (a copula of more than two series has its own)."""
-        return self._pair_loglik(params, dims[0], dims[1])
+        (a copula of more than two series has its own); ``known`` as for
+        :meth:`_pair_loglik`."""
+        return self._pair_loglik(params, dims[0], dims[1], known)
 
     def _model_cls(self) -> Any:
         """The class of the model a fit of this family returns."""
@@ -927,7 +1086,20 @@ class Copula:
             fitted ``margins``, with the joint ``sf``/``cdf``/``pdf``,
             sampling, dependence measures and the likelihood-based
             ``log_likelihood``/``neg_ll``/``aic``/``bic``. Its
-            ``maximum`` is ``"not proven"`` when the search's answer passes
+            ``maximum`` is ``"verified"`` where each stage of
+            ``how="IFM"`` is proven to be at its own maximum: each margin
+            fitted here, and the copula's parameter *with those margins*,
+            which no other value beats by more than 1e-6 in the
+            log-likelihood (``maximum_gap`` adds up the stages' own).
+            It is not a statement about margins and copula together,
+            which ``how="MLE"`` can fit better. The copula stage is proven
+            for the Clayton, Gumbel, Joe, Frank and AMH copulas, their
+            rotations and the Gaussian, on most data. A proof that would
+            take more work than about that of the fit is given up, which
+            leaves some fits, mostly with thousands of censored rows,
+            ``"not proven"``.
+            ``maximum`` is ``"not proven"`` when the search's answer only
+            passes
             the package's check of a maximum (principle 13): the
             gradient of the negative log-likelihood in the check's scale
             (each parameter as the log of its distance from a one-sided
@@ -938,6 +1110,16 @@ class Copula:
             1e-8 / (2h)`` of the maximum, ``h`` the curvature per row in
             those scaled units, not every digit of the parameters on it
             (#1702).
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            With ``how="IFM"``, where the likelihood is proven to have no
+            maximum with these margins: every row observed in both series
+            has exactly the same probability in each (or, for negative
+            dependence, probabilities that add up to 1), or no row is
+            observed in both and each is likeliest under perfect
+            dependence.
 
         Warns
         -----
@@ -951,7 +1133,7 @@ class Copula:
             the independence copula (a Clayton, Gumbel or Joe copula on
             negatively dependent data): the family cannot model the data's
             dependence. The estimate is the constrained maximum
-            (``maximum`` is "not proven", as for any answer that passes),
+            (``maximum`` is "verified" where that is proven),
             with no standard error or Wald bound.
 
         Examples
@@ -1022,8 +1204,18 @@ class Copula:
             init = self._check_init(init)
 
         margin_models = self._fit_margins(margins, data)
+        gap: float | None = None
         if how == "IFM":
+            self._refuse_if_it_runs_off(margin_models, data)
             theta, verified = self._search_theta(margin_models, data, init)
+            searched = theta
+            theta, gap = self._proven(margin_models, data, theta)
+            if gap is not None:
+                verified = True
+            elif not onp.array_equal(searched, theta):
+                # A likelier answer than the search's, not proven: it has to
+                # pass the checks itself
+                verified = self._passes_checks(margin_models, data, theta)
             # A margin passed already fitted is used as it is, so only the
             # margins fitted here count as estimated parameters.
             # A non-parametric margin has no parameter vector: the
@@ -1045,6 +1237,16 @@ class Copula:
                 _JointMargin.n_free_of(m) for m in margin_models
             )
 
+        dims = [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+        known = bool(
+            not onp.all(onp.isfinite(theta))
+            or self._tail_is_known(theta, dims, data.n)
+        )
+        verified = verified and known
+
         # One warning per fit: perfect dependence explains any runaway,
         # and a likelihood with no maximum why the search was not
         # verified.
@@ -1055,29 +1257,39 @@ class Copula:
             maximum = "no finite maximum"
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif verified:
-            maximum = reached(True)
+            maximum = reached(True, proven=gap is not None)
             self._warn_if_at_independence(data, theta)
             self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif self._warn_if_unverified_dependence(data, theta):
             maximum = "no finite maximum"
         else:
             maximum = "unverified"
-            warn_unverified(f"The {self.name} copula fit")
+            warn_unverified(
+                f"The {self.name} copula fit",
+                None if known else _BELOW_FLOATS,
+            )
         if how == "IFM":
             # The two-stage estimate is a maximum where each stage is: the
             # margins fitted here say what theirs reached (and warned).
-            maximum = combined_maximum(
-                [maximum]
-                + [
-                    getattr(m, "maximum", "not applicable")
-                    for m, given in zip(margin_models, margins)
-                    if hasattr(given, "fit")
-                ]
-            )
+            # With no parameter of its own the copula has no stage.
+            stages = [
+                SimpleNamespace(
+                    maximum=getattr(m, "maximum", "not applicable"),
+                    maximum_gap=getattr(m, "maximum_gap", None),
+                )
+                for m, given in zip(margin_models, margins)
+                if hasattr(given, "fit")
+            ]
+            if self.parameter_names:
+                stages.append(
+                    SimpleNamespace(maximum=maximum, maximum_gap=gap)
+                )
+            maximum = combined_maximum(m.maximum for m in stages)
+            gap = combined_gap(stages) if maximum == "verified" else None
         model = self._model_cls()(
             self, theta, margin_models, data=data, how=how, k=k
         )
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         # The margins this fit estimated (#540): under IFM a margin passed
         # already fitted is known, with no variance.
         model._margins_estimated = tuple(
@@ -1086,6 +1298,88 @@ class Copula:
         # The margins as given, which a bootstrap refits with.
         model._margin_specs = tuple(margins)
         return model
+
+    def _prepared(self, margin_models: list, data: Any) -> list:
+        """Each dimension's data in the unit square (``_prepare_dim``)."""
+        return [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """``(theta, gap)``: the copula's parameters and, where it is proven
+        that with these margins none are likelier by more than 1e-6, the
+        most that any can be; otherwise ``None`` (``_proof.prove``). The
+        parameters can move a little, to the top of their peak, or to a
+        higher peak than the one the search found."""
+        from surpyval.multivariate.parametric.copula import _proof
+
+        if not _proof.covers(self) or theta.size != 1:
+            return theta, None
+        dims = self._prepared(margin_models, data)
+        found = _proof.prove(self, dims, data.n, float(theta[0]))
+        if found is None:
+            return theta, None
+        return onp.array([found.theta]), found.short_by
+
+    def _passes_checks(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Whether ``theta`` is a verified maximum for these margins, by the
+        check of every fit (``verified_maximum``)."""
+        dims = self._prepared(margin_models, data)
+
+        def natural(params: npt.NDArray) -> float:
+            return float(self.neg_ll(params, dims, data.n))
+
+        n_obs = float(onp.sum(data.n))
+        return bool(verified_maximum(natural, theta, self.bounds, n_obs))
+
+    def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
+        """Refuse data on which, with these margins, the likelihood is
+        proven to have no maximum (``_proof.runs_off``)."""
+        from surpyval.multivariate.parametric.copula import _proof
+
+        if fitted_anyway() or data.D != 2 or not _proof.may_run_off(self):
+            return
+        way = _proof.runs_off(
+            self, self._prepared(margin_models, data), data.n
+        )
+        if way is None:
+            return
+        up = way.endswith("+")
+        order = "the same order" if up else "opposite orders"
+        limit = self.dependence_limits[1 if up else -1]
+        if way.startswith("unbounded"):
+            why = (
+                f"in the rows observed in both, the two series are in exactly "
+                f"{order}, and the margins give the "
+                + (
+                    "two values the same probability"
+                    if up
+                    else "two values probabilities that add up to 1"
+                )
+                + " in each, so the "
+                f"likelihood grows without bound as {limit}"
+            )
+        else:
+            why = (
+                "no row is observed in both series, and every row is "
+                f"likeliest where the two are in exactly {order}, which no "
+                f"{self.name} copula has: the likelihood keeps rising as "
+                f"{limit}"
+            )
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                f"{self.name} copula",
+                why,
+                "Model one series as a function of the other if it is one; "
+                "otherwise provide rows, observed in both series, that are "
+                "not in that order",
+            )
+        )
 
     def _warn_if_no_maximum(
         self, margin_models: list, data: Any, theta: npt.NDArray
