@@ -64,7 +64,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.weights import few_effective_said_later
+from surpyval.utils.weights import as_weighted, few_effective_said_later
 
 from .._aliasing import (
     aliased_columns,
@@ -132,6 +132,7 @@ from ..regression_data import (
     truncation_window,
 )
 from . import _concave, _links, _one_shape
+from ._few_looks import fit_at_the_shares
 
 #: The distributions a distributional regression takes: continuous, with
 #: a support that does not depend on the parameters, and every parameter
@@ -981,9 +982,9 @@ class DistributionalFitter(
             verdict, dict(zip(self.parameter_names, model.params))
         )
         if higher is not None:
-            bound._say_higher(higher)
+            bound._say_higher(as_weighted(higher, data.n, data.w))
         model.maximum = verdict.maximum
-        model.maximum_gap = verdict.gap
+        model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
         # What ran off, at its limit, for a bootstrap (#1684)
         # A covariate coefficient's linear predictor acts on its own
         # parameter: that baseline parameter is the one the origin moves
@@ -2014,29 +2015,28 @@ def _settle(
     was not used for the user's own.
 
     First whether the fit is one of many with the highest likelihood there is
-    (``unless_level``): there is then no single one to prove. If not, the
-    proof, else other starts, and what the data rule out. A search from
-    another start can end on a level too, so that is asked again of an answer
-    that is a new one."""
+    (``unless_level``): there is then no single one to prove. Of units each
+    looked at once, a search that ran off can have missed a fit that reaches
+    it (``._few_looks``). If not, the proof, else other starts, and what the
+    data rule out. A search from another start can end on a level too, so
+    that is asked again of an answer that is a new one."""
     data, centred, Z = rows
     words = SHARED_OUT if hasattr(bound.dist, "latency") else DISTRIBUTION
 
     def level(verdict: Any) -> Any:
         return unless_level(fun, verdict, data, bound.dist, words)
 
-    asked = level(verdict)
-    if asked is not verdict:
-        return asked, None
-    if verdict.derivatives is not None and not estimates_only_active():
-        short = shares_reached(data, bound.dist, fun, verdict.res.x)
-        if short is not None:
-            # As likely as any law can make them: nothing runs off
-            return (
-                SearchVerdict(
-                    verdict.res, "verified", verdict.derivatives, [], (), short
-                ),
-                None,
-            )
+    found = _of_few_looks(bound, fun, verdict, data, level)
+    if found is None and not estimates_only_active():
+        x = fit_at_the_shares(bound, centred, space)
+        if x is not None:
+            res = optimise_ph(fun, x, quiet=True)
+            derivatives = search_derivatives(fun, res.x)
+            other = SearchVerdict(res, reached(True), derivatives, [])
+            # (reached, though more is not known of it)
+            found = _of_few_looks(bound, fun, other, data, level) or other
+    if found is not None:
+        return found, None
     verdict, higher = _prove(bound, fun, verdict, centred, held, space), None
     if verdict.gap is None:
         before = verdict.res
@@ -2052,6 +2052,30 @@ def _settle(
     return (
         _refuse_or_tie(bound, verdict, centred, held, space, Z, refuse),
         higher,
+    )
+
+
+def _of_few_looks(
+    bound: DistributionalFitter,
+    fun: Any,
+    verdict: Any,
+    data: SurpyvalData,
+    level: Any,
+) -> Any:
+    """``verdict`` of units each looked at once, where its fit gives every
+    look the share that had failed: one of many such fits (``level``), or as
+    likely as any law can make them, with nothing that runs off. ``None``
+    where neither is known."""
+    asked = level(verdict)
+    if asked is not verdict:
+        return asked
+    if verdict.derivatives is None or estimates_only_active():
+        return None
+    short = shares_reached(data, bound.dist, fun, verdict.res.x)
+    if short is None:
+        return None
+    return SearchVerdict(
+        verdict.res, "verified", verdict.derivatives, [], (), short
     )
 
 

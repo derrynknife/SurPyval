@@ -35,6 +35,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils import (
     check_covariate_rows,
@@ -391,12 +392,16 @@ def prove_partial_maximum(
     Z: npt.NDArray,
     ties: "tuple[str, float]",
     n_events: float,
+    weight: float = 1.0,
 ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray, float | None]":
     """``(beta, score, information, gap)``: the coefficients that maximise
     a partial likelihood, and the most that it can be below its maximum
     over every value of them, in log-likelihood, where that is proven to
     be within ``PROVEN_WITHIN``; ``gap`` is ``None``, and the rest as
-    given, where it is not (no finite maximum, above all).
+    given, where it is not (no finite maximum, above all). For sampling
+    weights ``weight`` is their mean: it is within ``PROVEN_WITHIN`` with
+    the weights at a mean of 1, whatever their size, and ``gap`` is of the
+    likelihood given.
 
     ``jac(beta)`` gives the score and information of the negative log
     partial likelihood, ``at`` is ``(beta, score, information)`` where the
@@ -422,13 +427,16 @@ def prove_partial_maximum(
     def shortfall(
         beta: npt.NDArray, score: npt.NDArray, info: npt.NDArray
     ) -> "float | None":
+        score, info = score / weight, info / weight
         if not planes:
-            return log_sum_exp_shortfall(score, info, wide * Z, n_events)
+            return log_sum_exp_shortfall(
+                score, info, wide * Z, n_events / weight
+            )
         S = inverse_root(info)
         if S is None:
             return None
         return ceiling(
-            lambda b: -np.atleast_1d(jac(b)[0]),
+            lambda b: -np.atleast_1d(jac(b)[0]) / weight,
             beta,
             S,
             lambda _: True,
@@ -439,7 +447,7 @@ def prove_partial_maximum(
         for _ in range(_PROOF_STEPS + 1):
             gap = shortfall(beta, score, info)
             if gap is not None and gap <= PROVEN_WITHIN:
-                return beta, score, info, gap
+                return beta, score, info, gap * weight
             try:
                 beta = beta - np.linalg.solve(info, score)
             except np.linalg.LinAlgError:
@@ -2082,6 +2090,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         w: npt.ArrayLike | float | None = None,
         tr: npt.ArrayLike | None = None,
         t: npt.ArrayLike | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         Fit the Cox model with a ridge, lasso or elastic-net penalty on the
@@ -2176,6 +2185,10 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             (``WeibullPH.fit_penalised`` and the other PH, AFT and PO
             families) take it. A ``t`` with no upper bounds gives the left
             truncation ``tl``.
+        penalty_groups : array_like or dict, optional
+            Groups of columns that enter or leave together: see
+            ``penalty_groups`` of :meth:`fit`, and
+            :mod:`~surpyval.univariate.regression._group_penalty`.
 
         Returns
         -------
@@ -2216,6 +2229,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             w,
             tr,
             t,
+            penalty_groups=penalty_groups,
         )
 
     fit_firth = penalised_entry(
@@ -2350,6 +2364,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             self, x, Z, c, n, tl, strata, alpha_ci, profile, center, tol
         )
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
@@ -2731,6 +2746,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             )
         return _as_tvc(model, ident, row_order)
 
+    @penalty_from_df
     def fit_tvc_from_df(
         self,
         df: pd.DataFrame,
@@ -2757,6 +2773,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         (e.g. ``"yes"`` / ``"no"``) columns. ``strata_col`` names the
         column of each row's stratum, for a stratified fit, and ``w_col``
         that of each row's weight (``w`` of :meth:`fit_tvc`).
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
@@ -2867,6 +2885,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         center: bool = False,
         strata: npt.ArrayLike | None = None,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         Fit a Cox model with time-varying covariates in start-stop format
@@ -2893,7 +2912,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ----------
         i, xl, xr, c, Z, n, strata : array_like
             As for :meth:`fit_tvc`.
-        penalizer, l1_ratio, standardise, tol
+        penalizer, l1_ratio, standardise, tol, penalty_groups
             As for :meth:`fit_penalised`.
         w : array_like, optional
             Sampling weights, one per row (or one for every row), as for
@@ -2947,6 +2966,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                 strata=strata_arr,
                 w=w_rows,
                 units=_subject_covariates(x, tl, Z_arr, n_arr, ident, w_rows),
+                penalty_groups=penalty_groups,
             )
         return _as_tvc(model, ident, row_order)
 
@@ -2970,6 +2990,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         tol: float = 1e-10,
         center: bool = False,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> SemiParametricRegressionModel:
         """
         :meth:`fit_tvc_timeline` with a ridge, lasso or elastic-net
@@ -2981,7 +3002,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ----------
         i, x, Z, c, n : array_like
             As for :meth:`fit_tvc_timeline`.
-        penalizer, l1_ratio, standardise, tie_method, tol, center
+        penalizer, l1_ratio, standardise, penalty_groups, tie_method, tol, \
+center
             As for :meth:`fit_tvc_penalised`.
         w : None
             Refused, as :meth:`fit_tvc_timeline` takes no weights: give
@@ -3009,8 +3031,10 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             tie_method=tie_method,
             tol=tol,
             center=center,
+            penalty_groups=penalty_groups,
         )
 
+    @penalty_from_df
     def fit_tvc_timeline_from_df(
         self,
         df: pd.DataFrame,
@@ -3032,6 +3056,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         ``tie_method`` and ``center`` are as for :meth:`fit`. Instead of
         ``Z_cols`` (pass ``None``), ``formula`` gives the covariates as a
         ``formulaic`` formula, as in :meth:`fit_from_df`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 

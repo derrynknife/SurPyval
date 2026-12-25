@@ -26,8 +26,8 @@ from surpyval.recurrent.nonparametric.mcf import (
     _MCF_RANGE,
     NonParametricCounting,
     _lawless_nadeau_var,
-    _n_items,
     _observation_origin,
+    count_items,
 )
 from surpyval.serialisation import (
     Codec,
@@ -89,7 +89,7 @@ def _cause_model(data: Any, cause: Any) -> Any:
     model.var_jackknife = _lawless_nadeau_var(
         data, x, r, d, counted=label_mask(data.e, cause), jackknife=True
     )
-    model.n_items = _n_items(data)
+    model.n_items = count_items(data)
     model.origin = _observation_origin(data)
     # Its bootstrap resamples the items of the whole data, and refits
     # this cause's curve to each resample.
@@ -117,6 +117,59 @@ def _native_list(labels: Any) -> list:
 
 def _labels(labels: list) -> list:
     return [label_from_native(v) for v in labels]
+
+
+def plotting_axes(ax: Any) -> Any:
+    """``ax``, or the current axes where it is ``None``."""
+    if ax is None:
+        import matplotlib.pyplot as plt
+
+        ax = plt.gcf().gca()
+    return ax
+
+
+def plot_cause(
+    ax: Any, x: np.ndarray, mcf: np.ndarray, cb: Any, cause: Any
+) -> None:
+    """One cause's MCF as a step line on ``ax``, with its two-sided bounds
+    ``cb`` (or ``None``) in its colour."""
+    (line,) = ax.step(
+        x,
+        mcf,
+        where="post",
+        label=str(cause),
+        color=plotting.next_color(ax),
+        linewidth=plotting.LINE_WIDTH if plotting.theme_enabled() else None,
+    )
+    if cb is None:
+        return
+    if plotting.theme_enabled():
+        ax.fill_between(
+            x,
+            cb[:, 0],
+            cb[:, 1],
+            step="post",
+            color=line.get_color(),
+            alpha=plotting.BAND_ALPHA,
+            linewidth=0,
+        )
+    else:
+        ax.step(
+            x,
+            cb,
+            where="post",
+            color=line.get_color(),
+            linestyle="--",
+            linewidth=0.8,
+        )
+
+
+def finish_cause_plot(ax: Any, model: Any) -> Any:
+    """The legend and labels of a plot of ``model``'s causes' MCFs."""
+    plotting.style_axes(ax)
+    plotting.style_legend(ax, title="Cause")
+    label_axes(ax, getattr(model, "unit", None), "Mean cumulative function")
+    return ax
 
 
 @refuses_fit_bayes(
@@ -334,47 +387,12 @@ class CauseSpecificMCF(SerialisableMixin):
         only.
         """
         check_alpha_ci(alpha_ci)
-        if ax is None:
-            import matplotlib.pyplot as plt
-
-            ax = plt.gcf().gca()
+        ax = plotting_axes(ax)
         for cause in self.event_types:
             model = self.models[cause]
-            (line,) = ax.step(
-                model.x,
-                model.mcf_hat,
-                where="post",
-                label=str(cause),
-                color=plotting.next_color(ax),
-                linewidth=(
-                    plotting.LINE_WIDTH if plotting.theme_enabled() else None
-                ),
-            )
             cb = model._drawn_bounds(alpha_ci) if plot_bounds else None
-            if cb is not None:
-                if plotting.theme_enabled():
-                    ax.fill_between(
-                        model.x,
-                        cb[:, 0],
-                        cb[:, 1],
-                        step="post",
-                        color=line.get_color(),
-                        alpha=plotting.BAND_ALPHA,
-                        linewidth=0,
-                    )
-                else:
-                    ax.step(
-                        model.x,
-                        cb,
-                        where="post",
-                        color=line.get_color(),
-                        linestyle="--",
-                        linewidth=0.8,
-                    )
-        plotting.style_axes(ax)
-        plotting.style_legend(ax, title="Cause")
-        label_axes(ax, getattr(self, "unit", None), "Mean cumulative function")
-        return ax
+            plot_cause(ax, model.x, model.mcf_hat, cb, cause)
+        return finish_cause_plot(ax, self)
 
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")

@@ -1934,6 +1934,9 @@ def fit_proportional_intensity(
 ) -> BayesianProportionalIntensity:
     """The Bayesian fit of a proportional intensity model; see the
     fitters' ``fit_bayes``."""
+    from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
+
+    refuse_spline(fit_options.get("baseline"), "fit_bayes")
     from surpyval.utils.no_maximum import quiet_maximum_warnings
 
     try:

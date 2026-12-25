@@ -384,6 +384,7 @@ def find_mode(
     log_post: LogPost,
     starts: list[npt.NDArray],
     scale: npt.ArrayLike | None = None,
+    gradient: Callable[[npt.NDArray], npt.NDArray] | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray, float]:
     """The peak of ``log_post`` from the best of ``starts``, with the
     covariance of the normal approximation there (the inverse of minus
@@ -397,7 +398,9 @@ def find_mode(
     gradient and step tolerances below are absolute, and in the
     coordinates' own units such a coordinate's gradient is below them
     long before its peak. The peak and the covariance are returned in
-    the coordinates' own units.
+    the coordinates' own units. ``gradient(x)``, where given, is the
+    gradient of ``log_post`` at one point, taken in place of central
+    differences.
 
     Examples
     --------
@@ -418,7 +421,7 @@ def find_mode(
     """
     unit = None if scale is None else np.asarray(scale, dtype=float).ravel()
     if unit is not None:
-        found = _scaled_search(log_post, starts, unit)
+        found = _scaled_search(log_post, starts, unit, gradient)
         # A scale is a guess (a maximum-likelihood standard error, which
         # means nothing where the estimate ran off towards infinity):
         # where the posterior's own curvature where the search stopped is
@@ -429,7 +432,7 @@ def find_mode(
         with np.errstate(all="ignore"):
             ratio = np.abs(np.log(own / unit))
         if np.any(np.isfinite(ratio) & (ratio > np.log(SCALE_MISMATCH))):
-            again = _scaled_search(log_post, [found[0]], own)
+            again = _scaled_search(log_post, [found[0]], own, gradient)
             if again[2] >= found[2]:
                 return again
         return found
@@ -439,7 +442,11 @@ def find_mode(
         return -v if np.isfinite(v) else 1e300
 
     def grad(x: npt.NDArray) -> npt.NDArray:
-        g = -_vector_gradient(log_post, x, 1e-6)
+        g = -(
+            _vector_gradient(log_post, x, 1e-6)
+            if gradient is None
+            else np.asarray(gradient(x), dtype=float)
+        )
         return np.where(np.isfinite(g), g, 0.0)
 
     best: tuple[float, npt.NDArray] | None = None
@@ -487,13 +494,19 @@ def find_mode(
 
 
 def _scaled_search(
-    log_post: LogPost, starts: list[npt.NDArray], unit: npt.NDArray
+    log_post: LogPost,
+    starts: list[npt.NDArray],
+    unit: npt.NDArray,
+    gradient: Callable[[npt.NDArray], npt.NDArray] | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray, float]:
     """:func:`find_mode` in the coordinates divided by ``unit``, the peak
     and covariance carried back to the coordinates' own units."""
     u_mode, u_cov, value = find_mode(
         lambda u: log_post(np.atleast_2d(u) * unit),
         [np.asarray(s, dtype=float) / unit for s in starts],
+        gradient=(
+            None if gradient is None else lambda u: gradient(u * unit) * unit
+        ),
     )
     cov: npt.NDArray = u_cov * unit[:, None] * unit[None, :]
     return u_mode * unit, cov, value

@@ -350,6 +350,13 @@ class NextFailureAnswersMixin:
                 "failure may not exist; use next_failure_qf for its "
                 "quantiles.".format(self.dist.name, now)
             )
+        # A model that can take the whole integral at once does (the
+        # spline: thousands of times a likelihood-ratio search asks)
+        rule = getattr(self.dist, "_survival_integral", None)
+        if rule is not None:
+            value = rule(now, end, params)
+            if value is not None:
+                return float(value)
         value, _ = quad(
             lambda x: np.exp(-ahead(x)),
             0.0,
@@ -869,8 +876,8 @@ class NextFailureAnswersMixin:
         age: ArrayLike | None = None,
         within: float | None = None,
         quantiles: ArrayLike = (0.1, 0.5, 0.9),
-        alpha_ci: float = 0.1,
-        bound: str = "lower",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
         method: str = "wald",
         n_boot: int = 1000,
         random_state: Any = None,
@@ -880,13 +887,13 @@ class NextFailureAnswersMixin:
         one dictionary per unit, of numbers (``float('inf')`` where a time
         is never reached), lists and ``None``.
 
-        The bounds are on the cautious side by default: with ``bound=
-        "lower"`` (the default, at ``alpha_ci=0.1``, a 90% one-sided
-        bound) the times (``quantile_bounds``, ``mean_bound``) are lower
-        bounds, and the chance of failing within ``within``
-        (``p_within_bound``) an upper bound, as a life's are read.
-        ``bound="upper"`` gives the other side of each, and
-        ``"two-sided"`` both, as ``[lower, upper]``.
+        The bounds are two-sided by default (95%), each as ``[lower,
+        upper]``. For the cautious side of every answer ask for ``bound=
+        "lower"`` (at ``alpha_ci=0.1``, a 90% one-sided bound): the times
+        (``quantile_bounds``, ``mean_bound``) are then lower bounds, and
+        the chance of failing within ``within`` (``p_within_bound``) an
+        upper bound, as a life's are read. ``bound="upper"`` gives the
+        other side of each.
 
         Parameters
         ----------
@@ -902,10 +909,10 @@ class NextFailureAnswersMixin:
             failure (:meth:`next_failure_qf`). Default ``(0.1, 0.5,
             0.9)``.
         alpha_ci : float, optional
-            The bounds' total tail probability. Default 0.1.
-        bound : {'lower', 'upper', 'two-sided'}, optional
+            The bounds' total tail probability. Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
             The side of the times; the chance is bounded on the other
-            side. Default ``'lower'``.
+            side. Default ``'two-sided'``.
         method, n_boot, random_state : optional
             The kind of bound, as :meth:`next_failure_qf_cb`,
             :meth:`next_failure_mean_cb` and :meth:`next_failure_sf_cb`
@@ -948,7 +955,9 @@ class NextFailureAnswersMixin:
         >>> fitted = GoelOkumoto.fit(
         ...     x, c=[2] * 8, n=[12, 9, 8, 5, 4, 4, 2, 1]
         ... )
-        >>> (unit,) = fitted.next_failure(age=[8.0], quantiles=[0.5])
+        >>> (unit,) = fitted.next_failure(
+        ...     age=[8.0], quantiles=[0.5], alpha_ci=0.1, bound="lower"
+        ... )
         >>> round(unit["quantiles"][0.5], 3), round(
         ...     unit["quantile_bounds"][0.5], 3)
         (0.517, 0.286)

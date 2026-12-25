@@ -173,7 +173,9 @@ def rows_of(
     count = full(n, 1.0)
     entry = np.maximum(full(opens, start), start)
     known = full(closes, np.inf)
-    Z = np.asarray(Z, dtype=float).reshape(size, -1)
+    Z = np.asarray(Z, dtype=float)
+    if Z.ndim != 2 or len(Z) != size:
+        Z = Z.reshape(size, -1)
     exact = low == high
     has_low = exact | (low > entry)
     has_high = exact | (high < known)

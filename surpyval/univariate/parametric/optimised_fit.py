@@ -22,6 +22,7 @@ from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
     reached,
     warn_local_maximum,
+    warn_nearly_level,
     warn_no_maximum,
     warn_unverified,
 )
@@ -36,6 +37,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
 from .fitters import bounds_convert
+from .fitters._truncated_maximum import far_out
 from .fitters.closed_form import closed_form_results
 from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
 from .fitters.mom import mom
@@ -1126,8 +1128,9 @@ turnbull_estimator, hr
         maximum = "local maximum" if model._no_highest_point else maximum
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
-        if unverified:
-            warn_unverified("The maximum-likelihood search", reason)
+        plain = seeks and not (offset or zi or lfp or fixed)
+        if unverified or (plain and maximum in PASSED_CHECKS and not warning):
+            self._warn_of_search(surv_data, results, unverified, reason, plain)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
         # (nothing is proven of an answer that is not the maximum)
@@ -1335,6 +1338,27 @@ turnbull_estimator, hr
         limit of the family it can be level in one (a GeneralizedF's P
         next to 0). None of the positions ``held`` is moved."""
         return None
+
+    def _warn_of_search(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        unverified: bool,
+        reason: str | None,
+        plain: bool,
+    ) -> None:
+        """Warn of an answer that did not pass the checks of a maximum
+        (``unverified``, for ``reason``), and of one that did far from the
+        maximum that the rows are known to have, which only a ``plain`` fit
+        is asked for (``_truncated_maximum.far_out``)."""
+        search = "The maximum-likelihood search"
+        if unverified:
+            known = far_out(self, surv_data) if plain else {}
+            warn_unverified(search, reason, **known)
+            return
+        known = far_out(self, surv_data, -float(results["_neg_ll"]))
+        if known:
+            warn_nearly_level(search, **known)
 
     def _warn_of_level(self, results: dict, fixed: dict) -> None:
         """Say that a fit was moved by ``_off_level``."""
