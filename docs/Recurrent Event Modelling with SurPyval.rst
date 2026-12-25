@@ -1637,8 +1637,7 @@ builds a model from known values for simulation; ``GeneralizedOneRenewal``,
 
 The expected number of events of the model has no closed form, but it can be
 calculated: ``model.mcf(t)`` gives it to about 1e-6, and ``model.plot()`` draws
-it. ``count`` gives the probability of each number of events (for Kijima I;
-for Kijima II there is only the mean):
+it. ``count`` gives the probability of each number of events:
 
 .. jupyter-execute::
 
@@ -2156,9 +2155,8 @@ Predicting with a renewal model
 For a renewal model, ``mcf`` gives the expected number of events for a new
 item, calculated (see `Arithmetic Reduction Models (ARA / ARI) with
 SurPyval`_). A prediction interval for the count comes from
-``count(duration).interval()`` where the model has it, and otherwise from
-simulation: simulate many new items and read off the spread of their counts
-(for the models with full memory, ``m=np.inf`` or Kijima II).
+``count(duration).interval()``. The same can be had from a simulation: simulate
+many new items and read off the spread of their counts.
 Using the ARA model fitted above, both ways:
 
 .. jupyter-execute::

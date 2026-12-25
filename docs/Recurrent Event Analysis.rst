@@ -737,7 +737,9 @@ than a threshold, which is lowered until the count settles. The same points,
 kept apart by the number of the failure, give the probability of each count.
 They also give the rate at which failures come at the end of a cell, and how
 fast it changes, so a long list of times (a plot) is read off a smooth curve
-through the cells, checked in the middle of each.
+through the cells, checked in the middle of each. The probabilities of each
+count come the same way where the state is one number and the time (Kijima II,
+and ARA and ARI with :math:`m = \infty`): each point carries that number.
 
 The first three are refined until they change by no more than :math:`10^{-6}`
 (relative, above a count of 1), and the last until it changes by no more than

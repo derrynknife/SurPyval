@@ -25,9 +25,9 @@ v0.36 (unreleased)
   corrected with the cumulative intensity it was exposed to. It has the same
   mean and, for the same ``items``, a variance 2 to more than 1000 times
   smaller in the models tried. It is used only when asked for by name.
-- ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
-  ``ARA`` and ``ARI`` with a finite memory ``m``, and for any of them with
-  perfect or minimal repair. Those with full memory refuse it.
+- ``count(duration)`` also answers for ``GeneralizedRenewal``, ``ARA`` and
+  ``ARI``. It refuses Kijima II with ``q > 1`` where the failures can run away
+  to infinitely many (a wear-out lifetime).
 - **``count`` takes several periods at once** on every Bayesian recurrent-event
   fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
   ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and

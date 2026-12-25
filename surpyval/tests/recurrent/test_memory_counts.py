@@ -8,7 +8,14 @@ import pytest
 from scipy.stats import poisson
 
 import surpyval as sp
-from surpyval.recurrent import ARA, ARI, CoxLewis, CrowAMSAA, Duane
+from surpyval.recurrent import (
+    ARA,
+    ARI,
+    CoxLewis,
+    CrowAMSAA,
+    Duane,
+    GeneralizedRenewal,
+)
 from surpyval.recurrent.renewal import _memory_counts as mc
 from surpyval.recurrent.renewal import _repair_counts as rc
 from surpyval.recurrent.renewal._ahead_counts import expected_ahead
@@ -292,10 +299,52 @@ def test_a_failure_not_yet_forgotten_leaves_the_chances_alone(fitter, shape):
 @pytest.mark.filterwarnings("error")
 def test_count_probabilities_of_a_memory_as_good_as_full(fitter, shape):
     model = fitter.from_params([10.0, shape], 0.6, m=60)
-    assert not rc._by_memory(model) and rc.memory_solver(model, 1.0).m == 31
+    assert not rc._by_memory(model) and rc.memory_solver(model, 1.0).whole
     chance = model.count(20.0)
     n = np.arange(60)
     assert n @ chance.pmf(n) == pytest.approx(model.mcf(20.0), rel=2e-4)
+
+
+FULL: dict[str, Any] = {
+    "Kijima II": GeneralizedRenewal.from_params([10.0, 2.0], 0.4, "ii"),
+    "Kijima II, sharp": GeneralizedRenewal.from_params([10, 8], 0.6, "ii"),
+    "Kijima II, worse than old": GeneralizedRenewal.from_params(
+        [10.0, 0.7], 1.5, "ii"
+    ),
+    "Kijima II, infinite hazard at 0": GeneralizedRenewal.from_params(
+        [10.0, 0.5], 0.6, "ii"
+    ),
+    "ARA": ARA_.from_params([2.0, 0.4], 0.7, m=np.inf, dist=sp.LogNormal),
+    "ARA, bounded": ARA_.from_params(
+        [2.0, 12.0], 0.5, m=np.inf, dist=sp.Uniform
+    ),
+    "ARI": ARI_.from_params([10.0, 2.0], 0.3, m=np.inf),
+    "ARI, falling": ARI_.from_params(
+        [0.7, -0.1], 0.3, m=np.inf, baseline=CoxLewis
+    ),
+}
+
+
+@pytest.mark.parametrize("name", FULL)
+def test_the_points_against_the_solvers_of_full_memory(name):
+    """Which follow the one number that is the whole past, on a grid."""
+    model = FULL[name]
+    x = np.array([8.0, 14.0, 25.0])
+    exact, change = rc.expected_count(model, x)
+    solver = rc.memory_solver(model, 25.0)
+    found, moved = mc.settled(lambda level: solver.march(x, level), 0.0)
+    close = CLOSE + change + moved
+    np.testing.assert_allclose(found, exact, rtol=close, atol=close)
+    n = np.arange(400)
+    mean = model.count(14.0).pmf(n) @ n
+    np.testing.assert_allclose(mean, exact[1], rtol=close, atol=close)
+
+
+def test_kijima_ii_is_ara_with_full_memory():
+    n = np.arange(12)
+    one = FULL["Kijima II"].count(20.0).pmf(n)
+    other = ARA_.from_params([10.0, 2.0], 0.6, m=np.inf).count(20.0).pmf(n)
+    np.testing.assert_allclose(one, other, atol=1e-9)
 
 
 def test_count_probabilities_are_poisson_for_an_exponential_life():

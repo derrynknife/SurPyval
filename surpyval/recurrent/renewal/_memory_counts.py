@@ -167,7 +167,9 @@ def _thinned(F: np.ndarray, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 class MemoryCount:
     """
     The expected number of failures of an ARA or ARI process whose memory is
-    the last ``m`` failures.
+    the last ``m`` failures, or all of them (``m = inf``): ``G`` is then one
+    number, the reduction in force before the failure, which is all that
+    ``R = rho g(s) + q R`` needs.
 
     ``total`` and ``rate`` are functions of an array: the lifetime's
     cumulative hazard and its hazard rate (ARA), or the baseline's
@@ -181,22 +183,29 @@ class MemoryCount:
         total: Callable[[np.ndarray], np.ndarray],
         rate: Callable[[np.ndarray], np.ndarray],
         rho: float,
-        m: int,
+        m: float,
         ari: bool = False,
         falls: bool = False,
         ends: tuple[float, float] = (0.0, np.inf),
     ) -> None:
         self.total, self.rate = total, rate
-        self.rho, self.m, self.ari, self.falls = rho, m, ari, bool(falls)
+        self.rho, self.ari, self.falls = rho, ari, bool(falls)
+        self.whole = bool(np.isinf(m))
+        #: The failures the points carry apart.
+        self.m = 1 if self.whole else int(m)
         self.ends = ends
         #: The weights in the reduction of the failures before the last.
-        self.weights = rho * (1.0 - rho) ** np.arange(1, m)
+        self.weights = rho * (1.0 - rho) ** np.arange(1, self.m)
+        if self.whole:
+            self.weights = np.array([1.0 - rho])
         #: The weight a failure has when it is forgotten.
-        self.forgotten = rho * (1.0 - rho) ** m
+        self.forgotten = 0.0 if self.whole else rho * (1.0 - rho) ** self.m
         #: How many gaps' worth of a change in the reduction there are, a
         #: share ``1 - rho`` of it left after each failure, until all that
         #: made it are forgotten.
-        self.lasts = float(np.sum((1.0 - rho) ** np.arange(m)))
+        self.lasts = float(np.sum((1.0 - rho) ** np.arange(self.m)))
+        if self.whole:
+            self.lasts = 1.0 / max(rho, 0.02)
         # An age just above 0 matters as its cumulative hazard does, where
         # the hazard is infinite there.
         self.sharp = not ari and not np.isfinite(rate(np.zeros(1))[0])
@@ -209,7 +218,9 @@ class MemoryCount:
     def _sources(self, t: np.ndarray, G: np.ndarray, w: np.ndarray) -> Sources:
         mark = self._mark(t)
         reduction = self.rho * mark + G @ self.weights
-        if self.m > 1:
+        if self.whole:
+            G = reduction[:, None]
+        elif self.m > 1:
             G = np.column_stack([mark, G[:, :-1]])
         return t, reduction, G, w
 
@@ -501,14 +512,13 @@ class MemoryCount:
     ) -> tuple[Sources, float]:
         """The unit as it is ``now``, and the end of a first cell with little
         chance of a failure."""
-        G = np.zeros((1, max(self.m - 1, 0)))
+        G = np.zeros((1, self.weights.size))
         none = np.zeros(1)
         first: Sources = (none, none, G, np.ones(1))
         if failures is not None and len(failures):
-            past = np.asarray(failures, dtype=float)[::-1]
-            old = self._mark(past[1 : self.m])
-            G[0, : len(old)] = old
-            first = self._sources(past[:1], G, np.ones(1))
+            past = np.asarray(failures, dtype=float)
+            for s in past if self.whole else past[-self.m :]:
+                first = self._sources(np.array([s]), first[2], np.ones(1))
         # The chance of having reached now is 1.
         alive = self._alive(first, np.array([now]))
         first = (*first[:3], 1.0 / alive)
