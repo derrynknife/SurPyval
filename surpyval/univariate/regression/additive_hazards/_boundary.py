@@ -93,6 +93,21 @@ def held_point(model: Any) -> float | None:
     return at if held else None
 
 
+def _has_wald(model: Any) -> bool:
+    """Whether ``model`` has a standard error for each parameter it
+    estimated. An additive hazards fit has none where nothing curves the
+    likelihood along a limit that holds it, as in a group with no failures;
+    a model that is no regression is not looked at."""
+    errors = getattr(model, "_summary_se", None)
+    if errors is None:
+        return True
+    held = model._held()
+    return all(
+        name in held or onp.isfinite(se)
+        for name, se in zip(model.parameter_names, errors())
+    )
+
+
 def warn_ratio_on_the_boundary(
     models: Iterable[tuple[str, Any]], test: bool = False
 ) -> None:
@@ -108,8 +123,9 @@ def warn_ratio_on_the_boundary(
     and in 88% on one of shape 3. The bootstrap was no better (the
     percentile interval 89% and 77%, BCa 89% and 83%). The Wald interval was
     wide (98% and 100%)."""
-    held = [(name, held_point(model)) for name, model in models]
-    held = [(name, at) for name, at in held if at is not None]
+    models = list(models)
+    points = [(name, held_point(model)) for name, model in models]
+    held = [(name, at) for name, at in points if at is not None]
     if not held:
         return
     where = " and ".join(
@@ -117,15 +133,24 @@ def warn_ratio_on_the_boundary(
     )
     answer = "This p-value" if test else "These likelihood-ratio bounds"
     wrong = "too small" if test else "too narrow"
-    instead = (
-        "p_values has the Wald test of each coefficient, which did not "
-        "reject too often in simulations of two groups with no difference "
-        "between them (it has little power there)."
-        if test
-        else "method='wald' gives wider bounds, which were not too narrow in "
-        "simulations of two groups with no difference between them; "
-        "'bootstrap' and 'bca' were no better than these."
-    )
+    if not all(_has_wald(model) for _, model in models):
+        instead = (
+            f"There is no Wald {'test' if test else 'bound'} to use in its "
+            "place, as the fit has no covariance (where a group has no "
+            f"failures, say): take {'it' if test else 'these'} as rough."
+        )
+    elif test:
+        instead = (
+            "p_values has the Wald test of each coefficient, which did not "
+            "reject too often in simulations of two groups with no "
+            "difference between them (it has little power there)."
+        )
+    else:
+        instead = (
+            "method='wald' gives wider bounds, which were not too narrow in "
+            "simulations of two groups with no difference between them; "
+            "'bootstrap' and 'bca' were no better than these."
+        )
     warnings.warn(
         f"{answer} can be {wrong}. The additive hazards fit is on the "
         f"boundary of its support (held by the observation {where}), where "

@@ -91,6 +91,21 @@ def test_the_test_says_it():
     assert not _said(_fit(protects=False).likelihood_ratio_test)
 
 
+@pytest.mark.parametrize("fitter", [sp.WeibullAH, sp.ExponentialAH])
+def test_no_wald_bound_is_named_where_there_is_none(fitter):
+    # Nobody in the second group failed: its hazard is at 0 at the last time
+    # it was seen, where nothing curves the likelihood, and there is no
+    # covariance
+    x, Z = _groups(True)
+    model = quietly(fitter.fit, x, Z, c=Z[:, 0].astype(int))
+    assert np.all(np.isnan(quietly(model.param_cb, "coef_0")))
+    (said,) = _said(lambda: model.param_cb("coef_0", method="lr"))
+    assert "There is no Wald bound to use in its place" in said
+    assert "method='wald'" not in said
+    (said,) = _said(model.likelihood_ratio_test)
+    assert "There is no Wald test" in said and "p_values" not in said
+
+
 def test_what_is_not_affected_says_nothing():
     model = _fit()
     # (outside the support there is no bound to be too narrow)
@@ -121,6 +136,7 @@ def test_a_model_of_several_causes_names_the_cause():
     assert held_point(model.models[2]) is not None
     (said,) = _said(model._lr_region)
     assert "held by the observation of cause 2 at x = " in said
+    assert "There is no Wald bound" in said
 
 
 def test_the_law_that_does_not_hold():
