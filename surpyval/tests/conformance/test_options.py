@@ -315,6 +315,14 @@ def _level(spec, alpha):
     return {spec.level: alpha}
 
 
+#: The parameters a kind of bound is refused on alone, where the model's
+#: others have it, and those kinds.
+_NOT_BY = {
+    # (a resample's estimate of a spread is too low: #1602)
+    ("DestructiveDegradationModel", "sigma"): ("bootstrap", "bca"),
+}
+
+
 def _parameters(model):
     """(names, estimates, supports) of the parameters ``param_cb`` takes."""
     if type(model).__name__ in (
@@ -333,6 +341,9 @@ def _parameters(model):
         "BayesianProportionalIntensity",
         "BayesianRenewal",
         "BayesianCox",
+        "BayesianJelinskiMoranda",
+        "BayesianLittlewoodVerrall",
+        "BayesianDegradation",
     ):
         # the posterior medians of the process's parameters (then of the
         # coefficients; a Cox fit's coefficients), each in its target's
@@ -386,6 +397,21 @@ def _parameters(model):
         values = np.r_[np.ravel(model.params), model.w]
         supports = list(model.dist.bounds) * model.m + [(0, 1)] * model.m
         return names, np.asarray(values, float), supports
+    if hasattr(model, "transitions"):
+        # a parametric multi-state model: each transition's parameters
+        names = list(model.parameter_names)
+        supports = [
+            b
+            for pair in model.transitions.transitions
+            for b in model.models[pair].parameter_bounds
+        ]
+        return names, np.asarray(model.params, float), supports
+    if not hasattr(model, "dist"):
+        # coefficients (a Fine-Gray or recurrent Cox fit's, a spline's, a
+        # destructive test's line), with a spread where the model has one
+        names = list(model.parameter_names)
+        supports = [(0 if n == "sigma" else None, None) for n in names]
+        return names, np.asarray(model.params, float), supports
     names = list(model.dist.parameter_names)
     values = list(model.params)
     supports = list(model.dist.bounds)
@@ -446,6 +472,9 @@ def _call(case, spec, model, side, alpha, fname, event, k):
         if spec.on:
             kw["on"] = fname
         kw = {**_given(case, model, spec.method), **kw}
+        if case.interface == "bivariate":
+            # (a copula regression's covariates)
+            kw.update(case.call_kwargs)
         args = [x if k is None else x[k]]
         if case.interface in WITH_COVARIATES:
             if case.z_style != "paired":
@@ -459,7 +488,12 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             args.append(event)
         return np.asarray(method(*args, **kw), float)
     if spec.kind == "param":
-        names = _parameters(model)[0]
+        names = [
+            n
+            for n in _parameters(model)[0]
+            if str(kw.get("method")).lower()
+            not in _NOT_BY.get((type(model).__name__, n), ())
+        ]
         if not names:
             # (the independence copula: nothing to bound)
             return np.empty((0, 2) if side == "two-sided" else (0,))
@@ -477,9 +511,11 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append((out["lower"], out["upper"]))
         elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
-        elif spec.method in _AT_AGES and args:
-            # (one unit's age a call: its row)
-            rows.append(np.asarray(out, float)[0])
+        elif spec.method in _AT_AGES:
+            # (one unit's age a call: its row. A software model's one
+            # campaign has no ages, and so no row to take)
+            out = np.asarray(out, float)
+            rows.append(out[0] if out.ndim > (side == "two-sided") else out)
         elif side != "two-sided" and np.size(out) == 1:
             # (one side of a param_cb that keeps its array shape, [value])
             rows.append(np.ravel(np.asarray(out, float))[0])
@@ -646,6 +682,7 @@ UNIT_RESULTS = UnitResults(
 )
 
 
+#: The bounds of a life at a rate of usage, with what each is of
 def estimate(case, spec, fname=None, event=None):
     """The estimate the method's bounds are about, one per row."""
     with _silenced():
@@ -657,6 +694,7 @@ def estimate(case, spec, fname=None, event=None):
 _ESTIMATE_OF = {
     "cb_at_usage": "sf_at_usage",
     "quantile_cb_at_usage": "qf_at_usage",
+    "mean_cb_at_usage": "mean_at_usage",
     "cb_at_interval": "sf_at_interval",
     "quantile_cb_at_interval": "qf_at_interval",
     "interval_effect_cb": "interval_effect",
@@ -724,7 +762,11 @@ def _estimate(case, spec, fname, event):
             "kendall_tau_cb",
             "spearman_rho_cb",
         ):
-            out.append(getattr(model, spec.method.removesuffix("_cb"))())
+            # (at the dependence's covariates, where it follows some; a
+            # frailty model's Kendall's tau is a value, not a call)
+            at = {k: v for k, v in spec.kwargs.items() if k == "Z_dependence"}
+            value = getattr(model, spec.method.removesuffix("_cb"))
+            out.append(value(**at) if callable(value) else value)
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
         elif spec.method in _AT_AGES:
@@ -735,6 +777,7 @@ def _estimate(case, spec, fname, event):
         elif spec.method == "release_time_cb":
             out.append(model.release_time(*args)["time"])
         elif spec.method in (
+            "correlation_cb",
             "expected_events_cb",
             "time_to_intensity_cb",
             "time_to_reliability_cb",
@@ -745,15 +788,39 @@ def _estimate(case, spec, fname, event):
             # now, at the latest time observed, or at a later time; for
             # one covariate set first where the model has covariates)
             out.append(_bayes_mtbf(model, args))
-        elif spec.method == "param_cri":
-            # (one cause's parameter, by its name: its posterior median)
-            event, name = args
-            fit = model.models[event]
-            out.append(fit.params[fit.parameter_names.index(name)])
+        elif spec.method in _CREDIBLE:
+            out.append(_CREDIBLE[spec.method](model, args))
         else:
             # (a regression's mean_cb is at the covariates of its query)
             out.append(model.mean(*args))
     return np.asarray(out, float)
+
+
+def _bayes_param(model, args):
+    """One cause's (transition's) parameter, by its name: its posterior
+    median."""
+    event, name = args
+    if not hasattr(model, "models"):
+        # (one posterior over every transition's parameters)
+        s, own, _ = model.target.parts[event]
+        return model.params[s.start + own.index(name)]
+    fit = model.models[event]
+    return fit.params[fit.parameter_names.index(name)]
+
+
+#: The estimate inside a Bayesian fit's interval of a number, by the
+#: interval's name (the software models' time to the next failure is
+#: ``quantile_cri``'s; a fleet of degradation paths' is a unit's life).
+_CREDIBLE = {
+    "param_cri": _bayes_param,
+    "remaining_faults_cri": lambda model, args: model.remaining_faults(),
+    "current_rate_cri": lambda model, args: model.current_rate(),
+    "quantile_cri": lambda model, args: (
+        model.next_failure_qf
+        if hasattr(model, "next_failure_qf")
+        else model.qf
+    )(*args),
+}
 
 
 def _bayes_mtbf(model, args):
@@ -776,6 +843,9 @@ def value_range(case, spec, fname):
         lower, upper, _ = (COUNTING_RULES if counting else RULES)[fname]
     elif spec.method in ("kendall_tau_cb", "spearman_rho_cb"):
         lower, upper = -1.0, 1.0
+        if not callable(getattr(shared_fit(case), "kendall_tau", None)):
+            # (a shared frailty only ever makes a group's lives alike)
+            lower = 0.0
     elif spec.kind in ("rul", "summary"):
         lower, upper = 0.0, np.inf
     else:
@@ -3273,7 +3343,8 @@ def _of_a_skewed_mean(case, spec):
     # against a one-sided upper 80% bound of 2.65e-5;
     # RoystonParmar[bayes], 0.99619 against a lower bound of 0.99655,
     # before the first failure; WeibullFrailty[bayes], 0.00578 against
-    # 0.00501.
+    # 0.00501; and DegradationAnalysis[bayes], a new unit's sf 0.99880
+    # against a lower bound of 0.99905, before the first failure.
     return case.model_class.endswith(
         (
             "BayesianRegression",
@@ -3281,6 +3352,7 @@ def _of_a_skewed_mean(case, spec):
             "BayesianZeroInflated",
             "BayesianRoystonParmar",
             "BayesianFrailty",
+            "BayesianDegradation",
         )
     ) and (spec.method == "cri")
 
@@ -3482,7 +3554,7 @@ def test_interval_closes_onto_the_estimate(case, spec):
         # the edge of a parameter's support has no Wald interval around
         # it (documented for a frailty's theta -> 0: [0, inf]).
         keep = np.isfinite(p) & (p >= lo - 1e-12) & (p <= hi + 1e-12)
-        if spec.kind == "param":
+        if spec.kind == "param" or spec.method == "kendall_tau_cb":
             keep &= (p - lo > 1e-8 * np.abs(p) + 1e-12) & (hi - p > 1e-8)
         rtol = max(spec.rtol, 1e-5)
         for k in (0, 1):
@@ -3784,8 +3856,11 @@ def _check_model(case, model):
         return
     if case.interface == "bivariate":
         X = case.x[:5]  # each coordinate rises along these
-        check_valid("cdf", np.asarray(model.cdf(X), float), (0.0, 1.0, 1))
-        check_valid("sf", np.asarray(model.sf(X), float), (0.0, 1.0, -1))
+        at = case.call_kwargs
+        cdf = np.asarray(model.cdf(X, **at), float)
+        check_valid("cdf", cdf, (0.0, 1.0, 1))
+        sf = np.asarray(model.sf(X, **at), float)
+        check_valid("sf", sf, (0.0, 1.0, -1))
         return
     rules = COUNTING_RULES if case.interface.startswith("counting") else RULES
     rows = [None] if case.Z is None else list(case.Z)
@@ -4028,6 +4103,7 @@ def _how(sigs):
         "VineFitter": "IFM",
         "CompetingRisks": "Nelson-Aalen",
         "PanelCountRegression": "pseudo",
+        "CauseSpecificPanelCountRegression": "pseudo",
     }
     return [
         f"{o}.{m}(how={p.default!r})"
@@ -4071,6 +4147,8 @@ CONVENTIONS = {
                 "CompetingRisks": "cif",
                 # its regression counterpart, likewise
                 "ParametricCompetingRisksRegression": "cif",
+                "DiscreteTimeCompetingRisksModel": "cif",
+                "CompetingRisksFrailty": "cif",
                 # and the Fine-Gray model, a regression on one cause's
                 # cumulative incidence
                 "FineGrayModel": "cif",
@@ -4086,6 +4164,9 @@ CONVENTIONS = {
                 "BayesianProportionalIntensity": "cif",
                 "BayesianCauseSpecific": "cif",
                 "BayesianCompetingRisksRegression": "cif",
+                # and one campaign's, on the next failure
+                "BayesianJelinskiMoranda": "next_failure_sf",
+                "BayesianLittlewoodVerrall": "next_failure_sf",
             },
             # bound_check checks a bound on a parameter unless it is asked
             # for a function's (#2004)

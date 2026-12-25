@@ -469,6 +469,18 @@ _NAMED: tuple[Group, ...] = (
     ),
     # 16 minutes.
     Group("copula", (_c("test_coverage_copula.py"),)),
+    # The MCF's tests and intervals with few items: about 30 and 15
+    # minutes on four local cores (25 Dec 2026), most of it the
+    # permutation test of 30 items against 60.
+    Group(
+        "mcf-few-items",
+        (
+            _c("test_coverage_mcf_diff.py"),
+            _c("test_coverage_mcf_few_items.py"),
+        ),
+        job_timeout=100,
+    ),
+    Group("copula-regression", (_c("test_coverage_copula_regression.py"),)),
     # 20 minutes.
     Group("refit", (_c("test_refit_registry.py"),)),
     # The Bayesian fits' simulation-based calibration: 5 minutes. Its
@@ -504,6 +516,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_size_distributional_diagnostics.py"),
             _c("test_size_bayes_diagnostics.py"),
             _c("test_diagnose_aalen.py"),
+            _c("test_coverage_first_failure.py"),
             _c("test_coverage_competing_risks_interval.py"),
         ),
         job_timeout=50,
@@ -522,6 +535,13 @@ _NAMED: tuple[Group, ...] = (
     # The studies that run their replicates on every core themselves
     # (process_pool), without xdist. 13, 5, 5, 3 minutes.
     Group("panel-count", (_c("test_coverage_panel_count.py"),), workers="0"),
+    # 17 minutes of the bootstrap study on one core, 1 of the others.
+    Group("ghosh-lin", (_c("test_coverage_ghosh_lin.py"),), workers="0"),
+    Group(
+        "panel-count-causes",
+        (_c("test_coverage_panel_count_causes.py"),),
+        workers="0",
+    ),
     Group(
         "panel-multistate",
         (
@@ -542,6 +562,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_cox_mixed_effects.py"),
             _c("test_coverage_interval_cox.py"),
+            _c("test_coverage_cox_coefficients.py"),
         ),
         workers="0",
     ),
@@ -550,6 +571,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_semimarkov.py"),
             _c("test_coverage_multistate_cox.py"),
+            _c("test_coverage_multistate_discrete.py"),
             _c("test_coverage_landmark.py"),
         ),
         workers="0",
@@ -569,6 +591,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_coverage_mixture_cure.py"),
             _c("test_coverage_equivalence.py"),
             _c("test_coverage_service_ageing.py"),
+            _c("test_coverage_life_summaries.py"),
         ),
         workers="0",
     ),
@@ -649,15 +672,26 @@ _NAMED: tuple[Group, ...] = (
             _c("test_change_point_size.py"),
             _c("test_coverage_change_point.py"),
             _c("test_coverage_growth_answers.py"),
+            _c("test_coverage_nested_frailty.py"),
+            _c("test_coverage_next_failure_bounds.py"),
             _c("test_coverage_shared_frailty.py"),
             _c("test_infinite_count_size.py"),
         ),
+    ),
+    # Two tests, 61 minutes in all on one worker of a busy machine.
+    Group(
+        "cause-frailty",
+        (_c("test_coverage_cause_frailty.py"),),
+        workers="2",
+        test_timeout=5400,
+        job_timeout=100,
     ),
     Group(
         "relative-survival-metrics",
         (
             _c("test_coverage_relative_survival.py"),
             _c("test_metric_bias.py"),
+            _c("test_coverage_frailty_curves.py"),
         ),
     ),
     # 13 minutes.
@@ -720,6 +754,25 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=10800,
         job_timeout=185,
     ),
+    # The bootstraps of the semi-parametric regressions' curves: about 65
+    # minutes on four cores, estimated from one replicate; not yet timed
+    # on a runner.
+    Group(
+        "resampled-curves",
+        (_c("test_coverage_resampled_curves.py"),),
+        workers="0",
+        test_timeout=7200,
+        job_timeout=150,
+    ),
+    # The bounds on a transition's parameters: about 45 minutes on four
+    # cores, estimated from one replicate; not yet timed on a runner.
+    Group(
+        "multistate-parameters",
+        (_c("test_coverage_multistate_parameters.py"),),
+        workers="0",
+        test_timeout=5400,
+        job_timeout=120,
+    ),
     Group(
         "new-pool-multistate",
         (
@@ -776,6 +829,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_everyday_curves.py"),
             _c("test_coverage_degradation_processes.py"),
+            _c("test_coverage_degradation_life.py"),
         ),
         workers="0",
         job_timeout=75,
@@ -810,6 +864,23 @@ _NAMED: tuple[Group, ...] = (
         workers="0",
         test_timeout=6000,
         job_timeout=150,
+    ),
+    # The Bayesian fits made from a likelihood region (the panel
+    # multi-state models' and the software reliability models').
+    Group(
+        "new-bayes-region",
+        (_c("test_sbc_region_bayes.py"),),
+        workers="2",
+        test_timeout=3000,
+        job_timeout=75,
+    ),
+    # The Bayesian fit of a fleet of degradation paths.
+    Group(
+        "degradation-bayes",
+        (_c("test_coverage_degradation_bayes.py"),),
+        workers="0",
+        test_timeout=3000,
+        job_timeout=75,
     ),
     # The other studies new in 0.30: 66 minutes on two workers in one
     # group, of which a joint model's spread at 0 33 minutes and the
@@ -854,6 +925,7 @@ _NAMED: tuple[Group, ...] = (
             _c("test_bias_bivariate_estimators.py"),
             _c("test_coverage_cox_aalen.py"),
             _c("test_coverage_cox_sampled.py"),
+            _c("test_coverage_curve_quantiles.py"),
             _c("test_coverage_dabrowska.py"),
             _c("test_coverage_discrete_growth.py"),
             _c("test_coverage_maturity_projection.py"),

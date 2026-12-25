@@ -177,7 +177,8 @@ def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     for the Gamma), where the fit is no more likely than that; else none.
 
     A location-scale family has a maximum exactly where some member is more
-    likely than that law, so a fit that is not has none to show.
+    likely than that law, so a fit that is not has none to show, unless the
+    rows prove that there is such a member (``Limit.passed``).
 
     The likelihood closes on the law as 1 over the location, so it is
     level to the verification's tolerance long before it is there, and its
@@ -198,7 +199,7 @@ def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
         law = _gamma_law(data, neg_ll)
         return (1,) if law is not None and not law[1] < 0 else ()
     limit = best_limit(dist, data)
-    if limit is None or limit.beaten_by(-neg_ll):
+    if limit is None or limit.passed or limit.beaten_by(-neg_ll):
         return ()
     return runs_off(dist, limit)
 

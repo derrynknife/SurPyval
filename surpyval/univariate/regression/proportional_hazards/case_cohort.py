@@ -849,14 +849,37 @@ class _DesignRefusals:
         self._baseline_arrays(stratum)  # type: ignore[attr-defined]
         return self._sampled_parts
 
-    def _check_cb_method(self, method: Any) -> str:
+    def _check_cb_method(self, method: Any, name: str = "cb") -> str:
         return check_bound_method(
             self,
-            "cb",
+            name,
             method,
             ("wald",),
             lr="the baseline has no likelihood of its own to profile (the "
             "partial likelihood does not hold it)",
+            bootstrap=(
+                "a resample of the cohort needs the units that were not "
+                "sampled, which the data do not hold",
+                "method='wald' (the default), which has the variance due "
+                "to the sampling",
+            ),
+        )
+
+    def _check_param_method(self, method: Any) -> str:
+        """``param_cb``'s ``method``: the Wald bound, on the design's
+        variance."""
+        return check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald",),
+            lr=(
+                "the units at risk are a sample, so the likelihood it would "
+                "profile is not the cohort's, and its ratio is not held to "
+                "the chi-squared law here",
+                "method='wald' (the default), which has the variance due "
+                "to the sampling",
+            ),
             bootstrap=(
                 "a resample of the cohort needs the units that were not "
                 "sampled, which the data do not hold",

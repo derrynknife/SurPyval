@@ -182,7 +182,11 @@ class WeightedCox:
         return ll, score, info
 
     def prove(
-        self, beta: npt.NDArray, score: npt.NDArray, info: npt.NDArray
+        self,
+        beta: npt.NDArray,
+        score: npt.NDArray,
+        info: npt.NDArray,
+        weight: float = 1.0,
     ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray, float | None]":
         """``(beta, score, information, gap)``: the maximum near where the
         search stopped, and the most that the log-likelihood can be below
@@ -191,7 +195,8 @@ class WeightedCox:
         are fixed, so the partial likelihood is concave, as the unweighted
         one (:func:`~surpyval.univariate.regression.proportional_hazards.cox_ph.prove_partial_maximum`).
         There is no proof where the risks are so far apart that those of a
-        risk set can be below the least normal number."""  # noqa: E501
+        risk set can be below the least normal number. ``weight`` is the
+        mean of the sampling weights, whose size decides nothing."""  # noqa: E501
         from .cox_ph import prove_partial_maximum
 
         def negative(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
@@ -213,6 +218,7 @@ class WeightedCox:
             self.Z,
             ("efron" if self.efron else "breslow", 1.0),
             float(self.d_w.sum()),
+            weight,
         )
         return found, -slope, curvature, gap
 
@@ -426,6 +432,7 @@ def fit_weighted_cox(
     cluster, and ``robust_covariance()`` does so by default."""
     from surpyval.utils.weights import (
         effective_sample_size,
+        mean_weight,
         warn_if_few_effective,
     )
 
@@ -494,7 +501,9 @@ def fit_weighted_cox(
     if kept.size:
         beta_k, converged, iters = newton(lik, kept.size, tol)
         ll, score, info = lik.derivatives(beta_k)
-        proven, _, _, gap = lik.prove(beta_k, score, info)
+        proven, _, _, gap = lik.prove(
+            beta_k, score, info, mean_weight(n, w_arr)
+        )
         if gap is not None and not np.array_equal(proven, beta_k):
             beta_k = proven
             ll, score, info = lik.derivatives(beta_k)

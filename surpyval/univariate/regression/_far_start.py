@@ -41,6 +41,7 @@ from scipy.optimize import root
 
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.weights import as_weighted
 
 from .kinds import PROPORTIONAL_HAZARD, PROPORTIONAL_ODDS
 
@@ -169,7 +170,8 @@ def far_start(
             found = None
     return FarStart(
         None if found is None else np.array([*found, *beta]),
-        float(law.neg_ll()),
+        # (as the search has it, of the weights scaled to a mean of 1)
+        float(law.neg_ll()) / as_weighted(1.0, data.n, data.w),
     )
 
 

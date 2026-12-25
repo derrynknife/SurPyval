@@ -60,6 +60,7 @@ from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -808,6 +809,103 @@ class RecurrentCoxModel(SerialisableMixin):
             )
         return np.exp(-self.cif(x, Z, stratum))
 
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on one coefficient, by its ``name`` in
+        :attr:`parameter_names`: the log ratio of the events' rates (or
+        hazards) for one unit more of its covariate.
+
+        - ``method="wald"`` (the default): the estimate and a normal
+          quantile of its robust standard error, as :meth:`summary` gives
+          them (Lin and Wei 1989), which allows for the events of one item
+          going together.
+        - ``"bootstrap"`` and ``"bca"``: the percentile and BCa intervals
+          of the refits' coefficients, the items resampled with every event
+          they have.
+
+        There is no likelihood-ratio bound: the events of one item are not
+        independent, so the partial likelihood of them all is not one, and
+        its ratio has no chi-squared law.
+
+        Returns
+        -------
+        numpy array
+            ``[lower, upper]``, or the one bound, ``[value]``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import AndersenGill
+        >>> rng = np.random.default_rng(1)
+        >>> x, i, c, Z = [], [], [], []
+        >>> for item in range(60):
+        ...     rate = rng.gamma(2.0, 0.5) * np.exp(0.5 * (item % 2))
+        ...     times = np.cumsum(rng.exponential(1 / rate, 20))
+        ...     times = np.append(times[times < 4], 4.0)
+        ...     x += list(times)
+        ...     i += [item] * times.size
+        ...     c += [0] * (times.size - 1) + [1]
+        ...     Z += [[item % 2]] * times.size
+        >>> model = AndersenGill.fit(x, Z, i=i, c=c)
+        >>> model.param_cb("coef_0").round(3)
+        array([-0.294,  0.526])
+        """
+        from surpyval.univariate.regression.proportional_hazards._coefficient_bounds import (  # noqa: E501
+            pseudo_likelihood_bound,
+        )
+        from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
+            cox_resampling,
+        )
+        from surpyval.utils.validation import BOUNDS, check_option
+
+        gone = (
+            "it needs the data the model was fitted to, which a model "
+            "restored by from_dict does not keep",
+            "method='wald' (the default), or refit the model to its data",
+        )
+        cluster = getattr(self, "_cluster", None)
+        restored = cluster is None or not hasattr(self.cox, "_fit_data")
+        method = check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald",) if restored else ("wald", "bootstrap", "bca"),
+            lr=(
+                "the events of one item are not independent, so the partial "
+                "likelihood of them all is not one, and its ratio has no "
+                "chi-squared law",
+                "method='wald' (the default), whose covariance is the "
+                "robust one",
+            ),
+            **({"bootstrap": gone, "bca": gone} if restored else {}),
+        )
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+
+        def resampling() -> Any:
+            rows = np.asarray(cluster)
+            codes = np.unique(rows, return_inverse=True)[1].ravel()
+            return cox_resampling(self.cox, codes)
+
+        return pseudo_likelihood_bound(
+            self,
+            name,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+            resampling,
+        )
+
     @keeps_query_shape
     def cif_cb(
         self,
@@ -1468,26 +1566,34 @@ def fit_layout(
             "firth=True), Firth's fit to the items' (start, stop] rows, "
             "whose estimates are finite."
         )
-    with (
-        strata_set_internally(),
-        refused_as(
-            ways,
-            None if names is None else [str(name) for name in names],
-            event="every event",
-            among="the items at risk"
-            + (" of the same event number" if kind != ANDERSEN_GILL else ""),
-        ),
-    ):
-        cox = CoxPH.fit(
-            layout["x"],
-            layout["Z"],
-            c=layout["c"],
-            tl=layout["tl"],
-            strata=layout["strata"],
-            tie_method=tie_method,
-            tol=tol,
-            center=center,
-        )
+
+    def fitted(Z: Any) -> Any:
+        with (
+            strata_set_internally(),
+            refused_as(
+                ways,
+                None if names is None else [str(name) for name in names],
+                event="every event",
+                among="the items at risk"
+                + (
+                    " of the same event number"
+                    if kind != ANDERSEN_GILL
+                    else ""
+                ),
+            ),
+        ):
+            return CoxPH.fit(
+                layout["x"],
+                Z,
+                c=layout["c"],
+                tl=layout["tl"],
+                strata=layout["strata"],
+                tie_method=tie_method,
+                tol=tol,
+                center=center,
+            )
+
+    cox = fitted(layout["Z"])
     if names is not None:
         cox.feature_names = [str(name) for name in names]
     model = RecurrentCoxModel()
@@ -1500,13 +1606,19 @@ def fit_layout(
     # Each Cox row's item, for the robust bounds on the curve
     model._cluster = np.asarray(layout["cluster"])
     size = np.asarray(cox.params).shape[0]
+    robust = np.full((size, size), np.nan)
+    kept = np.setdiff1d(np.arange(size), cox.aliased)
+    own = cox
+    if 0 < kept.size < size:
+        # An aliased column has no estimate, and the others' are those of
+        # the fit without it, whose residuals can be had.
+        with quiet_maximum_warnings():
+            own = fitted(np.asarray(layout["Z"], dtype=float)[:, kept])
     try:
-        robust = np.array(
-            cox.robust_covariance(layout["cluster"]), dtype=float
-        )
+        robust[np.ix_(kept, kept)] = own.robust_covariance(layout["cluster"])
     except (ValueError, np.linalg.LinAlgError):
         # No finite maximum (the fit has warned): no covariance either
-        robust = np.full((size, size), np.nan)
+        pass
     # A coefficient with no finite estimate (the fit has warned) has no
     # standard error, model-based or robust.
     lost = np.isnan(np.asarray(cox.standard_errors(), dtype=float))

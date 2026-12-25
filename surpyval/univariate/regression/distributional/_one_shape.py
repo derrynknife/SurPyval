@@ -780,13 +780,21 @@ def shapes_of(
             return None
         X = np.eye(len(share.rows))[share.of]
     failed = np.asarray(data.mask_o, dtype=bool)
-    keep = n > 0
+    # (a unit running at age 0 says nothing, and its age has no log)
+    x = np.asarray(data.x, dtype=float)
+    keep = (n > 0) & (x > 0)
+    if np.linalg.matrix_rank(X[keep]) < X.shape[1]:
+        return None
     for g in range(len(lives.rows)):
         if not np.any(failed & keep & (lives.of == g)):
             return None
-    y = np.log(np.asarray(data.x, dtype=float))
     problem = Problem(
-        y[keep], n[keep], failed[keep], X[keep], lives.of[keep], mixture
+        np.log(x[keep]),
+        n[keep],
+        failed[keep],
+        X[keep],
+        lives.of[keep],
+        mixture,
     )
     link, c = bound.links[-1], X.shape[1]
 

@@ -39,7 +39,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
-    BCA_OFFERED,
+    BCA_NOT_BUILT,
     BOUNDS,
     PARAMETRIC_NOT_BUILT,
     check_alpha_ci,
@@ -432,7 +432,7 @@ class CopulaModel(
                     "`cb`)."
                 )
             cov, _ = pseudo_likelihood_covariance(
-                self._parameter_layout(), *ranks
+                self._parameter_layout(), ranks
             )
             self._covariance_method = "rank"
         else:
@@ -604,9 +604,7 @@ class CopulaModel(
             use = "method={!r}".format(
                 next(m for m in offered if m not in refused)
             )
-            refusals.setdefault(
-                "bca", (f"method='bca' is offered by {BCA_OFFERED}", use)
-            )
+            refusals.setdefault("bca", (BCA_NOT_BUILT, use))
             refusals.setdefault(
                 "exact",
                 ("no closed-form (exact) interval is built for it", use),
@@ -1364,7 +1362,9 @@ class CopulaModel(
         itself over the same refits, for any family (its acceleration
         the jackknife's of the measure, as :meth:`param_cb` describes). A
         model with no dependence parameter (the independence copula) has
-        the measure itself as its bound.
+        the measure itself as its bound. For a Clayton, Gumbel, Frank or
+        Joe copula of three or more series it is the bound on the one
+        measure every pair of series shares.
 
         Parameters
         ----------
@@ -1465,6 +1465,9 @@ class CopulaModel(
         check_option("bound", bound, BOUNDS)
         method = self._check_method(measure + "_cb", method)
         at = getattr(self.copula, measure)
+        if hasattr(self.copula, "_shared_measure"):
+            # (one measure for every pair of the series: a bound on it)
+            at = self.copula._shared_measure(measure)
         value = onp.asarray(at(*self.params), dtype=float)
         if value.ndim:
             raise ValueError(

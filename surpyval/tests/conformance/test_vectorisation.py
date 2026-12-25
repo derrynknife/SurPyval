@@ -169,6 +169,7 @@ def test_covariate_rows_are_independent(case):
 #: time, and refuse one time with several rows, saying so.
 ONE_TIME_REFUSED = frozenset(
     {
+        "surpyval.multistate.DiscreteTimeMultiState",
         "surpyval.multistate.MultiStateProportionalHazards",
         "surpyval.multistate.PanelMultiStateRegression",
         "surpyval.multistate.ParametricMultiStateRegression",
@@ -188,6 +189,7 @@ ONE_TIME_SLOW = frozenset(
     {
         ("JointFrailty", "sf_cb[lr]"),
         ("ParametricCompetingRisksRegression", "cb[cif]"),
+        ("CompetingRisksFrailty", "cif[lr]"),
     }
 )
 
@@ -219,6 +221,8 @@ def test_a_one_sided_bound_at_one_time_is_a_number(case):
             args.append(case.Z[0])
         if spec.per_cause:
             args.append(case.events[0])
+        if case.interface == "bivariate":
+            kw.update(case.call_kwargs)
         got = getattr(model, spec.method)(*args, bound="upper", **kw)
         if case.interface == "bivariate":
             continue  # (a point of a copula's is an array itself)

@@ -128,6 +128,19 @@ def test_a_year_that_cannot_be_fitted_at_0_says_so(kind, name):
     assert told >= 1
 
 
+@pytest.mark.parametrize("mean, sd", [(200.0, 1.0), (2010.0, 5.0)])
+def test_the_size_of_the_weights_says_nothing(mean, sd):
+    for k in range(4):
+        x, Z, c = sample(k, mean, sd=sd)
+        w = np.random.default_rng(k).uniform(0.5, 1.5, x.size)
+        sizes = (1.0, 1e-3, 1e3)
+        fits = [quietly(sp.WeibullPO, x, Z, c=c, w=v * w) for v in sizes]
+        assert len({m.maximum for m in fits}) == 1
+        if fits[0].maximum == "not proven":
+            values = [m.neg_ll() / v for m, v in zip(fits, sizes)]
+            np.testing.assert_allclose(values, values[0], rtol=1e-8)
+
+
 def test_a_start_that_is_given_is_the_only_one(monkeypatch):
     x, Z, c = sample(1, 200.0)
     best = quietly(sp.WeibullPO, x, Z, c=c)

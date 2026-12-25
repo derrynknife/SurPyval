@@ -70,6 +70,7 @@ from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.weights import as_weighted
 
 from ._aliasing import (
     aliased_columns,
@@ -78,6 +79,7 @@ from ._aliasing import (
     warn_aliased,
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
+from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
 from ._far_start import (
     FarStart,
@@ -228,6 +230,7 @@ class BaselineInversionMixin:
         per draw took 2.4 s for 2000 draws), to ``rtol=1e-12``. A draw
         whose time is beyond the largest float (the bracket doubles to
         ``inf``) is ``inf``, as ``qf`` gives; the search raised there.
+        On a discrete baseline each is the first count to reach ``h``.
         """
         h = np.asarray(h, dtype=float)
         with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
@@ -237,9 +240,12 @@ class BaselineInversionMixin:
         lost = np.flatnonzero(~np.isfinite(out) & np.isfinite(h))
         if lost.size:
             out = out.copy()
-            out[lost] = self._solve_log_cumulative_hazard(
+            solved = self._solve_log_cumulative_hazard(
                 onp.log(h[lost]), dist_params
             )
+            if is_discrete(self.dist):
+                solved = onp.ceil(solved)
+            out[lost] = solved
         return out
 
     def _solve_log_cumulative_hazard(
@@ -436,7 +442,8 @@ class HazardIdentitiesMixin:
 # - PH, H(x | Z) = exp(beta'Z) H0(x): H0 at Z = 0 is exp(-s) times H0 at
 #   the centre -- a scale change for Weibull, Rayleigh and Exponential, a
 #   change of rate for Gompertz, a location shift for Gumbel (H0 =
-#   exp((x - mu) / sigma)).
+#   exp((x - mu) / sigma)). DiscreteWeibull (H0 = -x^beta log q) and
+#   Geometric (H0 = -x log(1 - p)) are the same on whole counts.
 # - AFT, H(x | Z) = H0(exp(beta'Z) x): time at Z = 0 is time at the
 #   centre scaled by exp(s), so any scale family maps (a scale parameter
 #   times exp(s), a rate times exp(-s), a log-time location plus s, and
@@ -480,6 +487,14 @@ def _rate_down(p: Any, s: Any) -> list:
     return [p[0] * np.exp(-s)]
 
 
+def _survives_count_1(p: Any, s: Any) -> list:
+    return [np.exp(np.exp(-s) * np.log(p[0])), *p[1:]]
+
+
+def _fails_on_a_count(p: Any, s: Any) -> list:
+    return [-np.expm1(np.exp(-s) * np.log1p(-p[0]))]
+
+
 def _first_scale_up(p: Any, s: Any) -> list:
     return [p[0] * np.exp(s), *p[1:]]
 
@@ -491,6 +506,8 @@ def _both_scale_up(p: Any, s: Any) -> list:
 ORIGIN_MAPS: "dict[tuple[str, str], tuple[tuple[int, ...], Callable]]" = {
     (PROPORTIONAL_HAZARD, "Weibull"): ((0,), _ph_weibull),
     (PROPORTIONAL_HAZARD, "Exponential"): ((0,), _rate_down),
+    (PROPORTIONAL_HAZARD, "DiscreteWeibull"): ((0,), _survives_count_1),
+    (PROPORTIONAL_HAZARD, "Geometric"): ((0,), _fails_on_a_count),
     (PROPORTIONAL_HAZARD, "Rayleigh"): (
         (0,),
         lambda p, s: [p[0] * np.exp(s / 2.0)],
@@ -627,6 +644,11 @@ def _pairs(names: "tuple[str, ...]", values: npt.ArrayLike) -> str:
     return ", ".join(
         f"{name} = {float(v):.4g}" for name, v in zip(names, flat)
     )
+
+
+class BaselineAtOriginError(ValueError):
+    """A fit's baseline at covariates of 0 is past the largest number there
+    is, although the fit at the covariates' means is a good one."""
 
 
 def baseline_at_origin_error(
@@ -882,7 +904,7 @@ class Centring:
             )
             if not (runaway or baseline):
                 if verified:
-                    raise ValueError(f"{where} {_CENTER_HINT}")
+                    raise BaselineAtOriginError(f"{where} {_CENTER_HINT}")
                 raise ValueError(
                     "The maximum-likelihood search did not reach a verified "
                     "maximum, and the data may have none. Where it stopped "
@@ -1065,8 +1087,15 @@ def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
     below the support's lower end: a Weibull, Gamma or Exponential AFT
     took a negative censored time, and its likelihood's derivatives were
     nan there. A baseline on the whole line (Normal, Gumbel, Logistic)
-    refuses nothing."""
-    check = getattr(fitter.dist, "_check_inside_support", None)
+    refuses nothing.
+
+    A discrete baseline takes whole counts only (#2236), as the discrete
+    distributions do."""
+    if is_discrete(fitter.dist):
+        fitter.dist._check_offset_and_grid(data, False)
+    # (a cured share changes nothing of where the failures can be)
+    dist = getattr(fitter, "_failures_from", fitter.dist)
+    check = getattr(dist, "_check_inside_support", None)
     if check is not None:
         check(data, every_row=True)
 
@@ -1519,8 +1548,7 @@ def mark_weighted(model: Any, data: SurpyvalData) -> None:
     # The search used the weights scaled to sum to the units
     # (``likelihood_weights``); the value is reported with the weights
     # as given, as R's ``survreg`` reports it.
-    n_arr = np.asarray(data.n, dtype=float)
-    model._neg_ll = model._neg_ll * float(np.sum(n_arr * data.w) / n_arr.sum())
+    model._neg_ll = as_weighted(model._neg_ll, data.n, data.w)
 
 
 def optimise_ph(
@@ -3046,6 +3074,7 @@ def _say_higher_peak(
     if found is None:
         return
     at, gain = found
+    gain = as_weighted(gain, data.n, data.w)
     with np.errstate(all="ignore"):
         values = np.asarray(natural(at), dtype=float)
         if centring is not None and centring.maps_back:
@@ -3276,7 +3305,8 @@ def fit_log_linear(
             )
         if better and verdict.gap is None and verdict.maximum in PASSED_CHECKS:
             verdict = verdict._replace(
-                maximum="unverified", reason=_TOO_FAR.format(better)
+                maximum="unverified",
+                reason=_TOO_FAR.format(as_weighted(better, data.n, data.w)),
             )
         res = verdict.res
 
@@ -3319,7 +3349,7 @@ def fit_log_linear(
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
-    model.maximum_gap = verdict.gap
+    model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
 
     def elsewhere() -> "SearchVerdict | None":
         # (only of proportional odds has such a fit been seen to end at a

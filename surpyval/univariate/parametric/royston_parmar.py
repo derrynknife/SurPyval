@@ -30,7 +30,8 @@ with ``s`` a restricted cubic spline. The link ``g`` chooses the family:
 * ``scale="normal"`` -- :math:`g = \\Phi^{-1}(1 - S)`, a probit flexible model
   (no internal knots is exactly a log-normal).
 
-Knots are placed at quantiles of the uncensored (event) log-times: the boundary
+Knots are placed at quantiles of the uncensored (event) log-times,
+events that share a time all counted: the boundary
 knots at their extremes, the internal knots at equally-spaced centiles. Beyond
 the boundary knots the spline is linear (the "restricted" part), so the model
 extrapolates with a Weibull-like tail. The number of knots -- set through
@@ -105,7 +106,6 @@ from surpyval.utils.validation import (
     option_error,
     warn_outside_unit_interval,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -128,11 +128,29 @@ def rcs_deriv(x: np.ndarray, knots: np.ndarray) -> np.ndarray:
     return natural_cubic_basis(x, knots, deriv=1, form="durrleman-simon")
 
 
-def place_knots(x_events: np.ndarray, n_internal: int) -> np.ndarray:
-    """Boundary + internal knots at quantiles of the event log-times."""
+def place_knots(
+    x_events: npt.ArrayLike,
+    n_internal: int,
+    n: "npt.ArrayLike | None" = None,
+) -> np.ndarray:
+    """Boundary + internal knots at equally spaced quantiles of the event
+    log-times, each counted ``n`` times (once): events that share a time
+    count as many times as there are of them, as in flexsurv."""
     lx = np.log(np.asarray(x_events, dtype=float))
     qs = np.linspace(0.0, 1.0, n_internal + 2)
-    return np.quantile(lx, qs)
+    if n is None:
+        return np.quantile(lx, qs)
+    # The quantiles of the times written out n times each, without writing
+    # them out
+    order = np.argsort(lx, kind="stable")
+    lx, last = lx[order], np.cumsum(np.asarray(n)[order])
+    at = qs * (last[-1] - 1)
+    low = np.floor(at)
+    below = lx[np.searchsorted(last, low, side="right")]
+    above = lx[
+        np.searchsorted(last, np.minimum(low + 1, last[-1] - 1), side="right")
+    ]
+    return below + (at - low) * (above - below)
 
 
 def check_knots(knots: Any) -> np.ndarray:
@@ -354,7 +372,6 @@ def refuse_falling(
     raise error
 
 
-@names_its_missing_bounds
 class RoystonParmarModel(
     ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
 ):
@@ -378,7 +395,7 @@ class RoystonParmarModel(
     >>> x, c = df["week"].values, 1 - df["arrest"].values
     >>> model = RoystonParmar.fit(x, c=c, df=2)
     >>> model.params.round(4)
-    array([-6.9934,  1.5755,  0.0377])
+    array([-6.965 ,  1.5595,  0.0405])
     >>> model.sf([20, 52]).round(4)
     array([0.9182, 0.7365])
     >>> model.cb([20, 52]).round(4)
@@ -510,7 +527,7 @@ class RoystonParmarModel(
         True
         >>> other = model.with_params([-7.0, 1.6, 0.04])
         >>> other.sf([20, 52]).round(4)
-        array([0.9138, 0.7215])
+        array([0.9112, 0.706 ])
         """
         names = self.covariance_names
         try:
@@ -851,6 +868,163 @@ class RoystonParmarModel(
         # 0.0 - log: where a bound is 1, -log(1) is -0.0 (#746).
         with np.errstate(divide="ignore"):  # inf where a bound is 0
             return 0.0 - np.log(band[:, ::-1] if band.ndim == 2 else band)
+
+    def _bound_kind(
+        self, name: str, method: Any, alpha_ci: float, bound: str
+    ) -> str:
+        """The checks of a bound method, and its ``method``."""
+        method = check_bound_method(
+            self, name, method, ("wald", "lr", "bootstrap", "bca")
+        )
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method, depth=1)
+        return method
+
+    @keeps_query_shape
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on the quantile :meth:`qf` at each probability
+        ``p`` (the B10 life at ``p=0.1``), on the log of the time.
+
+        - ``method="wald"`` (the default): the delta method, from
+          :meth:`covariance`.
+        - ``"lr"``: the likelihood-ratio bound, the earliest and latest
+          quantile over the coefficients that the data do not reject.
+        - ``"bootstrap"`` and ``"bca"``: the percentile and BCa intervals
+          of the quantiles of the refits, as for :meth:`cb`.
+
+        Past the last event the spline is a straight line in log time, so
+        a quantile there rests on that line as well as on the data.
+
+        Parameters
+        ----------
+        p : array like or scalar
+            The probabilities of failure; the bounds are ``nan`` at 0 and
+            1, whose times are 0 and infinite, and, with a warning, outside
+            them.
+        alpha_ci : float, optional
+            The total tail probability of the bound(s). Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds are ``[lower, upper]`` on the last axis.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            As above.
+        n_boot, random_state : optional
+            The number of the bootstrap's refits (default 1000) and their
+            seed.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmar, Weibull
+        >>> x = Weibull.random(200, 10, 2, random_state=1)
+        >>> model = RoystonParmar.fit(x, df=2)
+        >>> model.quantile_cb([0.1, 0.5]).round(2)
+        array([[3.05, 4.17],
+               [7.72, 9.13]])
+        >>> model.quantile_cb(0.1, bound="lower", method="lr").round(2)
+        np.float64(3.07)
+        """
+        from surpyval._function_bounds import within_one
+
+        check_alpha_ci(alpha_ci)
+        method = self._bound_kind("quantile_cb", method, alpha_ci, bound)
+        return _royston_bounds.quantile_cb(
+            self,
+            within_one(p),
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
+
+    def mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on the :meth:`mean` life. The arguments are those
+        of :meth:`quantile_cb`.
+
+        The mean takes the survival to 0 along the straight line past the
+        last event, so where many units outlast the data it rests on that
+        line: a quantile inside the data, such as the median, does not. A
+        mean that is infinite (on ``scale="odds"``, a survival that falls
+        no faster than ``1 / t``) has no Wald bound: ``nan``, with a
+        warning; ``"lr"`` and the bootstraps give its lower bound where the
+        data allow a finite one.
+
+        Returns
+        -------
+        numpy array or float
+            ``[lower, upper]``, or the one bound asked for.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmar, Weibull
+        >>> x = Weibull.random(200, 10, 2, random_state=1)
+        >>> model = RoystonParmar.fit(x, df=2)
+        >>> model.mean_cb().round(2)
+        array([8.38, 9.64])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._bound_kind("mean_cb", method, alpha_ci, bound)
+        return _royston_bounds.mean_cb(
+            self, method, alpha_ci, bound, n_boot, random_state
+        )[0]
+
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on one of the spline's coefficients, by its
+        ``name`` in :attr:`parameter_names`. With ``df=1`` and
+        ``scale="hazard"`` the model is a Weibull and ``gamma_1`` its shape;
+        with more knots a coefficient is a part of a curve, and
+        :meth:`cb` bounds the curve itself. The other arguments are those of
+        :meth:`quantile_cb`.
+
+        Returns
+        -------
+        numpy array
+            ``[lower, upper]``, or the one bound, ``[value]``.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmar, Weibull
+        >>> x = Weibull.random(200, 10, 2, random_state=1)
+        >>> model = RoystonParmar.fit(x, df=1)
+        >>> model.param_cb("gamma_1").round(3)
+        array([1.857, 2.297])
+        """
+        check_alpha_ci(alpha_ci)
+        if name not in self.parameter_names:
+            raise ValueError(
+                f"Unknown parameter {name!r}; expected one of "
+                f"{self.parameter_names}"
+            )
+        method = self._bound_kind("param_cb", method, alpha_ci, bound)
+        return _royston_bounds.param_cb(
+            self, name, method, alpha_ci, bound, n_boot, random_state
+        )
 
     # -- information criteria (InformationCriteriaMixin) -------------------
     # neg_ll(), log_likelihood, aic(), aic_c() and bic(), the last two with
@@ -1363,10 +1537,12 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
 
         # Knots go on the exactly-observed event log-times when there are any,
         # else on whatever finite failure information the data provide.
-        event_times = x_o
+        event_times, times_each = x_o, n_o
         if event_times.size == 0:
             event_times = np.concatenate([x_il, x_ir, x_l])
-            event_times = event_times[np.isfinite(event_times)]
+            times_each = np.concatenate([n_i, n_i, n_l])
+            finite = np.isfinite(event_times)
+            event_times, times_each = event_times[finite], times_each[finite]
 
         given = knots is not None
         if knots is None:
@@ -1380,7 +1556,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
                     "Reduce df (df=1 fits a two-parameter model with no "
                     "internal knots) or pass explicit knots."
                 )
-            knots = place_knots(event_times, n_internal)
+            knots = place_knots(event_times, n_internal, times_each)
         else:
             knots = check_knots(knots)
         if np.unique(knots).size != len(knots):

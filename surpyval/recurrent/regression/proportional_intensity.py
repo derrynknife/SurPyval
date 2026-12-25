@@ -11,7 +11,10 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.recurrent.simulation import (
     SIMULATED_HISTORIES,
     RecurrenceSimulationMixin,
@@ -206,7 +209,8 @@ class ProportionalIntensityModel(
             + "\nParameterization    : {parameterization}"
         ).format(kind=self.kind, parameterization=self.parameterization)
 
-        out += f"\nHazard Rate Model   : {self.dist.name}\n"
+        out += f"\nHazard Rate Model   : {self.dist.name}"
+        out += getattr(self.dist, "_printed_note", "") + "\n"
 
         out = out + "Base Rate Parameters:\n"
         for i, p in zip(self._rate_names, self.params):
@@ -238,7 +242,7 @@ class ProportionalIntensityModel(
     _fields = (
         Field("kind"),
         Field("parameterization"),
-        Field("dist", get=lambda model: model.dist.name),
+        Field("dist", get=lambda model: saved_dist(model.dist)),
         Field("param_names", LIST, attr="_rate_names"),
         Field("params", ARRAY),
         Field("coeffs", ARRAY),

@@ -15,5 +15,6 @@ lifetime distribution.
    :no-value:
 
    .. automethod:: surpyval.recurrent.renewal.generalized_one_renewal.GeneralizedOneRenewal.fit
+   .. automethod:: surpyval.recurrent.renewal.generalized_one_renewal.GeneralizedOneRenewal.fit_bayes
    .. automethod:: surpyval.recurrent.renewal.generalized_one_renewal.GeneralizedOneRenewal.fit_from_df
    .. automethod:: surpyval.recurrent.renewal.generalized_one_renewal.GeneralizedOneRenewal.from_params

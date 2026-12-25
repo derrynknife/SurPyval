@@ -21,6 +21,7 @@ from surpyval.multistate._base import (
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._parameter_cb import TransitionParameterBounds
 from surpyval.multistate._support import (
     defined_start,
     is_additive,
@@ -208,6 +209,9 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
+    from surpyval.univariate.regression._count_life import (
+        refuse_on_counts,
+    )
     from surpyval.univariate.regression.regression_data import (
         DataFrameRegressionMixin,
     )
@@ -246,6 +250,13 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
             raise ValueError(
                 f"'{arg}' must be {what} (for every transition, or one per "
                 f"transition in a dict); got {fitter!r} for {pair!r}."
+            )
+        if regression:
+            refuse_on_counts(
+                getattr(fitter, "dist", None),
+                f"Multi-state regression (transition {pair!r})",
+                "its state probabilities integrate a continuous hazard. "
+                "Use a continuous baseline, such as WeibullPH.",
             )
     return out
 
@@ -363,7 +374,7 @@ def _with_truncation(data: SpellData, tr: Any, reached: Any) -> SpellData:
     return replace(data, tr=tau, reached=tm.index(reached))
 
 
-class _ParametricMultiStateBase(SerialisableMixin):
+class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
     """What the parametric multi-state models share; the subclasses set
     how a transition is fitted and how its hazard is evaluated."""
 
@@ -1312,6 +1323,11 @@ class _ParametricMultiStateBase(SerialisableMixin):
         span = self.last - self.start
         return float(span) if span > 0 else 1.0
 
+    #: The accuracy of the product integral's grid (``_forward.plan``); a
+    #: Bayesian fit's solver, which averages over draws, takes a coarser.
+    _grid_tol: float = _forward.DEFAULT_TOL
+    _grid_floor: float = 0.0
+
     def _grid(self, z: npt.NDArray, s: float, times: npt.NDArray) -> Any:
         """The plan of the product integral of :math:`P(s, t \\mid z)`
         at the unique ``times``."""
@@ -1330,7 +1346,9 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 tm.from_index(),
                 tm.to_index(),
                 tm.n_states,
+                self._grid_tol,
                 breaks=breaks,
+                floor=self._grid_floor,
             )
         return self._cache[key]
 

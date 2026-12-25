@@ -78,6 +78,7 @@ from scipy.stats import norm
 
 import surpyval as sp
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 SEED = 20261106
 TIMES = np.array([4.0, 8.0, 15.0])
@@ -158,7 +159,7 @@ def main() -> None:
             results = pool.map(replicate, [(name, r) for r in range(reps)])
         ok = [res for res in results if "error" not in res]
         failed = len(results) - len(ok)
-        unverified = sum(res["maximum"] != "verified" for res in ok)
+        unverified = sum(res["maximum"] not in PASSED_CHECKS for res in ok)
         print(
             f"\n{name}: {reps} replicates, {failed} failed, "
             f"{unverified} unverified maxima"
