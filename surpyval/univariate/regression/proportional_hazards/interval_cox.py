@@ -791,7 +791,7 @@ class IntervalCoxPHModel(
     def covariance(
         self,
         method: str = "profile",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -808,7 +808,7 @@ class IntervalCoxPHModel(
             R's ``icenReg::ic_sp`` gives it. It needs the data the model
             was fitted to.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seeds the bootstrap; ``None`` draws from numpy's global
             generator.
@@ -838,7 +838,7 @@ class IntervalCoxPHModel(
     def standard_errors(
         self,
         method: str = "profile",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """The coefficients' standard errors, the square roots of the
@@ -1061,7 +1061,7 @@ class IntervalCoxPHModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -1203,7 +1203,7 @@ class IntervalCoxPHModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "bootstrap",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1216,7 +1216,7 @@ class IntervalCoxPHModel(
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2): the
         units (a row of count ``n`` is ``n`` units) are drawn with
-        replacement ``n_boot`` times (200 by default), as for
+        replacement ``n_boot`` times (1000 by default), as for
         :meth:`param_cb`'s bootstrap (the same resamples for the same
         ``random_state``), the model, coefficients and baseline, is
         refitted to each, and the bounds at each time are the ``alpha_ci
@@ -1265,7 +1265,7 @@ class IntervalCoxPHModel(
         method : 'bootstrap', optional
             The kind of bound; the default and the only one offered.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling (``None`` draws from numpy's
             global generator).

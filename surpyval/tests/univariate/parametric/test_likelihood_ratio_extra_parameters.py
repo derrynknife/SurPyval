@@ -1008,7 +1008,7 @@ def test_the_refusals_route_gives_a_bound(family):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         mps = getattr(sp, family).fit(_UNBOUNDED_X, how="MPS", offset=True)
-        got = mps.param_cb("gamma", method="bootstrap")
+        got = mps.param_cb("gamma", method="bootstrap", n_boot=200)
     assert np.all(np.isfinite(got)) and got[0] < mps.gamma
 
 

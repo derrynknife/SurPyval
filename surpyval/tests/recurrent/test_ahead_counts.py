@@ -102,7 +102,7 @@ def test_a_forecast_does_not_depend_on_the_seed():
     np.testing.assert_array_equal(one.period_expected, two.period_expected)
     np.testing.assert_allclose(one.period_expected.sum(), one.expected[-1])
     assert not one.expected_simulated
-    assert "intervals from 1000 simulated futures" in repr(one)
+    assert "intervals from 10000 simulated futures" in repr(one)
     assert np.all((one.lower <= one.expected) & (one.expected <= one.upper))
 
 
@@ -110,7 +110,7 @@ def test_a_forecast_left_to_simulation_says_so():
     model = ARA.from_params([10.0, 1.8], 0.4, m=2)
     result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
     assert result.expected_simulated
-    assert "(1000 simulated futures per unit)" in repr(result)
+    assert "(10000 simulated futures per unit)" in repr(result)
 
 
 def test_a_calculation_that_does_not_settle_warns(monkeypatch):

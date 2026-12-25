@@ -1780,7 +1780,7 @@ class DegradationModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "lr",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: int | None = None,
     ) -> npt.NDArray:
         """
@@ -1828,7 +1828,7 @@ class DegradationModel(SerialisableMixin):
             The kind of bound, above. Default ``'lr'``.
         n_boot : int, optional
             Bootstrap resamples (``method='bootstrap'`` or ``'bca'``).
-            Default 200.
+            Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the bootstrap resampling. ``None`` (the
             default) seeds from numpy's global RNG.
@@ -2065,7 +2065,7 @@ class DegradationModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: int | None = None,
     ) -> npt.NDArray:
         r"""
@@ -2121,7 +2121,7 @@ class DegradationModel(SerialisableMixin):
             supports the bootstrap ones only.
         n_boot : int, optional
             Bootstrap resamples (``method='bootstrap'`` or ``'bca'``).
-            Default 200.
+            Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the bootstrap resampling. ``None`` (the
             default) seeds from numpy's global RNG, so ``np.random.seed``

@@ -182,7 +182,7 @@ def _future_count(model, failures, now, horizon, rng):
 def test_615_forecast_starts_each_unit_from_its_state(key):
     model = _fitted(key)
     result = sp.forecast(model, horizon=[5.0, 15.0], random_state=1)
-    assert result.simulations == 1000
+    assert result.simulations == 10_000
     # only a memory of 2 or more failures, not all, is left to simulation
     assert result.expected_simulated == (key in ("ARA m=2", "ARI m=2"))
     assert list(result.units) == list(model.data.item_ids)
@@ -195,7 +195,7 @@ def test_615_forecast_starts_each_unit_from_its_state(key):
                 for _ in range(reps)
             ]
         )
-        drawn = 1 / reps + result.expected_simulated / 1000
+        drawn = 1 / reps + result.expected_simulated / 10_000
         se = np.sqrt(by_definition.var() * drawn)
         assert abs(result.per_unit[k, 1] - by_definition.mean()) < 4.5 * se
     # The chance of a failure within the horizon is the exact one.

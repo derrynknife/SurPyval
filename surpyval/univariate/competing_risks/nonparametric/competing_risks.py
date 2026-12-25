@@ -689,7 +689,7 @@ class CompetingRisks(SerialisableMixin):
             'peto' and 'rothman' (see ``KaplanMeier.cb``). ('exp' and
             'normal' until v0.30, still accepted with a warning.)
         n_boot, random_state : optional
-            The number of bootstrap resamples (default 200) and their seed
+            The number of bootstrap resamples (default 1000) and their seed
             (``None``, the default, seeds from numpy's global RNG), with
             ``method='bootstrap'``; the Wald bounds refuse them.
         method : ('wald', 'bootstrap'), str, optional
@@ -920,7 +920,7 @@ class CompetingRisks(SerialisableMixin):
         support as the Wald bounds are. A refit past its own last time
         has no value there (it is not estimated, as the model's own bounds
         say), and is left out of that time's interval."""
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         k = None if event is None else self.event_idx_map[event]
         own = (self.x, self.r, self.d, self.d_e)
@@ -1101,7 +1101,7 @@ class CompetingRisks(SerialisableMixin):
             with a ``ValueError`` that says what to use instead.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -1197,7 +1197,7 @@ class CompetingRisks(SerialisableMixin):
         )
         from surpyval.utils.warnings import caller_stacklevel
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         short = 0
 
         def lost(table: tuple) -> float:

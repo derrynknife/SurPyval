@@ -239,6 +239,22 @@ v0.36 (unreleased)
   ``Gumbel``, ``GumbelLEV``, ``DiscreteWeibull`` and a ``Discretize`` of them.
 - Bootstrap bounds on small truncated samples can move, and take longer where
   they do, as more resamples are kept.
+- **Bootstrap bounds and simulated p-values rest on 1,000 resamples by
+  default.** Most made 200 (the ``cb`` of interval-censored competing risks 500;
+  ``change_point_test`` and ``diagnose`` of a recurrent-event model 99, now 999),
+  so a bound could move visibly from one ``random_state`` to another. The numbers
+  change by about that much, the movement is a little under half of what it was,
+  and the calls take about five times as long. ``n_boot=200`` (or 99) with the
+  same ``random_state`` gives the old numbers. This is for ``n_boot=`` of every
+  bound, ``bootstrap()``, ``cramer_von_mises()``, ``change_point_test`` and
+  ``diagnose()``, and ``replicates=`` of a Bayesian fit's ``diagnose()``.
+  ``coverage_check`` keeps ``n_boot=200``: it refits ``n_sim * n_boot`` times.
+- **Simulated counts average 10,000 histories by default**, not 1,000, so their
+  error is about a third of what it was: the variance and intervals of a repair
+  model's ``forecast``, and ``mcf`` and ``plot`` where the count is simulated.
+  ``items=1000`` with the same ``random_state`` gives the old numbers, for a
+  fleet of up to 500 units. A forecast of more than 500,000 simulated futures in
+  all is simulated a group of units at a time, which bounds the memory it takes.
 - **The expected count of a G1 renewal model is calculated, not simulated**,
   where ``q >= 0``. ``mcf(x)`` and ``plot()`` of a ``GeneralizedOneRenewal``
   gave a simulation of 1000 histories, different on every call; they now give
@@ -246,7 +262,8 @@ v0.36 (unreleased)
   distribution, with a warning if that is not reached. The change is within the
   simulation's error (with 1000 histories, about 2% of a count near 1, and less
   of a larger one). A call that gives ``items`` or ``random_state`` still
-  simulates and gives the numbers it gave; one that relied on ``np.random.seed`` alone needs
+  simulates and gives the numbers it gave (with ``items=1000``, where it gave
+  only ``random_state``); one that relied on ``np.random.seed`` alone needs
   ``method="simulation"``. With ``q < 0`` nothing changes.
 - **The expected count under imperfect repair is calculated, not simulated**,
   in the same way: ``mcf(x)`` and ``plot()`` of ``GeneralizedRenewal`` (both
@@ -254,7 +271,7 @@ v0.36 (unreleased)
   any continuous lifetime distribution or baseline intensity, to about 1e-6
   (relative, above 1), with a warning if that is not reached. A call that gives
   ``items`` or ``random_state``, or ``method="simulation"``, gives the numbers
-  it gave. Where the expected count is infinite the default is still the
+  it gave (with ``items=1000``, where it left ``items`` out). Where the expected count is infinite the default is still the
   simulation, and ``method="exact"`` refuses and says why: Kijima II with
   ``q > 1`` and a hazard that keeps rising, and a lifetime with a longest value
   that the repairs let the age reach.

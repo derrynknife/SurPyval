@@ -327,6 +327,17 @@ Design decisions made while working on the open issues, with the reason for each
 | The regressions' likelihood takes an interval-censored row, and a truncation window with two ends, by the plain fits' rule (`regression/_likelihood.py`, `log_window`): the difference of `F` up to the median, `log S` above it, `log F` below the normal range. A model with a share that never fails, or a mass at 0, takes it from its latency's (`model.log_window`). | principle 12 | A floor of 2.2e-308 made a far unit count for a constant: one of 200 units left a rate 22% too high, called "verified". | done |
 | A regression's answer at which an interval- or left-censored row, or a truncation window, has a log probability not known to within 1e-6 is `"unverified"`, and no proof reads the likelihood there (`_likelihood.tail_is_known`). | principle 12 | Far down the lower tail `ff` is 0 and the row stands at a floor with a slope of 0. The proof took that for the likelihood: from a poor `init=`, five of the proven regressions were "verified" 450 to 620 below the maximum. Default fits were right. Not chosen here: the row's true probability from the log of the cumulative hazard, which would let the search climb out. | done |
 | The likelihood-ratio bounds still judge a window's digits by `F` alone. | proposed | Judging by `S` too took the warning off a bound that is wrong. | done |
+### Larger samples by default (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Bootstrap bounds and simulated p-values make 1,000 resamples by default, or 999 where the default was 99 (`N_BOOT` of the recurrent-event `diagnose()`, `change_point_test`), so that the p-value is a round number. This takes the place of "the default `n_boot` stays" of the limited-failure study. | maintainer | That study was of the coverage on average, which 200 refits already have. This is for how far a bound moves from one seed to another. | done |
+| A repair forecast's variance and intervals, and a simulated `mcf`, average 10,000 histories by default (`SIMULATED_HISTORIES`). | maintainer | The same. | done |
+| `forecast` simulates at most 500,000 futures at once, a group of units at a time. | proposed | Ten times the futures would take ten times the memory on a large fleet. A smaller one draws the same numbers for a seed as before. | done |
+| `coverage_check` keeps `n_boot=200`. | proposed | It refits `n_sim * n_boot` times: 200,000 at its defaults. | open |
+| `simulate` of a test plan (200 and 500 tests) and the Bayesian repair `mcf` and `count` keep their sizes. | proposed | They are neither a bound nor a p-value, and were not asked about. | open |
+| Tests that ran on the old defaults name them (`n_boot=200`, `99`), so they compute what they did. `test_sampling_defaults.py` holds the defaults. | proposed | The suite would take several times as long for the same checks. | done |
+
 ### Calculated in place of sampled (25 Dec 2026)
 
 | Decision | By | Reason | Status |

@@ -22,6 +22,7 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.renewal import _g1_counts, _repair_counts
 from surpyval.recurrent.simulation import (
     MAX_EVENTS_WARNING,
+    SIMULATED_HISTORIES,
     RecurrenceSimulationMixin,
 )
 from surpyval.utils.model_data import event_data
@@ -582,8 +583,8 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         x : array_like
             Times at which to evaluate the MCF.
         items : int, optional
-            Number of histories to simulate, 1000 if not given. Giving it,
-            or ``random_state``, asks for the simulation.
+            Number of histories to simulate, 10,000 if not given. Giving
+            it, or ``random_state``, asks for the simulation.
         random_state : int or numpy.random.Generator, optional
             Seed for a reproducible simulation.
         method : {"exact", "simulation", "corrected"}, optional
@@ -651,7 +652,7 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         """
         flat = np.atleast_1d(np.asarray(x, dtype=float))
         how = self._mcf_method(method, items, random_state, flat)
-        items = 1000 if items is None else items
+        items = SIMULATED_HISTORIES if items is None else items
         if how == "exact":
             try:
                 return self._exact_mcf(flat)

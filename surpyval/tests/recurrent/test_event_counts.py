@@ -366,9 +366,9 @@ def test_simulation_options_still_simulate():
     assert np.array_equal(
         model.mcf(x, items=400, random_state=3, method="simulation"), direct
     )
-    # A seed alone keeps the 1000 histories it had
+    # A seed alone simulates the default 10,000 histories
     assert np.array_equal(
-        model.mcf(x, random_state=3), model.mcf(x, 1000, random_state=3)
+        model.mcf(x, random_state=3), model.mcf(x, 10_000, random_state=3)
     )
     with pytest.raises(ValueError, match="takes no items or random_state"):
         model.mcf(x, items=10, method="exact")
@@ -434,7 +434,7 @@ def test_imperfect_repair_is_calculated_unless_asked_to_simulate(name):
     np.random.seed(5)
     a = model.mcf(x, method="simulation")
     np.random.seed(5)
-    assert np.array_equal(a, model.mcf(x, items=1000))
+    assert np.array_equal(a, model.mcf(x, items=10_000))
     assert np.allclose(a, got, rtol=0.15)
     with pytest.raises(ValueError, match="takes no items or random_state"):
         model.mcf(x, random_state=3, method="exact")
@@ -447,7 +447,7 @@ def test_a_finite_memory_simulates_and_refuses_exact(name):
     np.random.seed(5)
     a = model.mcf(x)
     np.random.seed(5)
-    assert np.array_equal(a, model.mcf(x, items=1000, method="simulation"))
+    assert np.array_equal(a, model.mcf(x, items=10_000, method="simulation"))
     with pytest.raises(ValueError, match="memory of m = .*'corrected'"):
         model.mcf(x, method="exact")
     with pytest.raises(ValueError, match="time_terminated_simulation_data"):
