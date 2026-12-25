@@ -70,7 +70,14 @@ from .._fit_skeleton import (
     finish_search,
     natural_information,
     optimise_ph,
+    origin_entry,
     require_finite_fit,
+)
+from .._no_maximum import (
+    Rows,
+    baseline_start,
+    refusal_wanted,
+    refuse_separated,
 )
 from ..kinds import PROPORTIONAL_HAZARD
 from ..proportional_hazards.cox_likelihood import strata_labels
@@ -647,10 +654,21 @@ class FrailtyFitter(FitterRepr):
             Zc = Zc[:, kept]
             n_beta = kept.size
 
+        refuse = refusal_wanted()
+        if refuse and n_beta:
+            # Given its group's frailty, a unit lives longer as its linear
+            # predictor falls, and so it does whatever the frailties are
+            failed = np.asarray(c) == 0
+            refuse_separated(
+                Rows(x, x, np.ones(x.size, bool), failed, failed, Zc, False),
+                origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
+                [coefs[j] for j in kept],
+            )
         to_unc, to_nat = _make_transforms(self.dist, self.k_dist, self.family)
 
         if init is None:
-            base = self.dist.fit(x=x, c=c, n=w).params
+            alone = SurpyvalData(x, c, w, None, group_and_sort=True)
+            base = baseline_start(self.dist, alone, refuse).params
             init_nat = np.concatenate(
                 [np.asarray(base, float), np.zeros(n_beta), [0.5]]
             )

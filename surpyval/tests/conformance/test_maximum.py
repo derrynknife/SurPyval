@@ -350,6 +350,11 @@ def test_628_events_in_one_corner_have_no_finite_maximum(case):
             NoFiniteMaximumError, match="'coef_0', 'coef_1' grow without"
         ):
             case.fit(data)
+    elif case.name.endswith("Distributional"):
+        with pytest.raises(
+            NoFiniteMaximumError, match="_coef_0', '.*_coef_1' grow without"
+        ):
+            case.fit(data)
     # The search's own check, which is all that the other families have
     with fit_anyway():
         model, said = _said(lambda: case.fit(data))

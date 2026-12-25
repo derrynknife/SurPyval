@@ -220,7 +220,9 @@ Estimation
     parameters that lowers no unit's likelihood and raises one, checked on
     every row in exact arithmetic
     (``univariate/regression/test_refused_no_maximum.py`` compares it with
-    every direction there can be on small samples). Where that is not
+    every direction there can be on small samples); the frailty,
+    distributional, cure and zero-inflated ones refuse covariates that
+    separate the units, by the same check. Where that is not
     settled, those and the other regression, frailty, Fine-Gray, copula,
     mixture and degradation fits warn "No finite maximum" (#392;
     ``test_no_finite_maximum.py``).

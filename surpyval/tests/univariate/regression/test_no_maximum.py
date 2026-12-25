@@ -50,6 +50,7 @@ from surpyval.univariate.regression import (
     _baseline_profile as baseline_profile,
 )
 from surpyval.univariate.regression import _fit_skeleton as skeleton
+from surpyval.univariate.regression._no_maximum import fit_anyway
 from surpyval.utils.surpyval_data import SurpyvalData
 
 NO_MAXIMUM = "No finite maximum: the likelihood keeps increasing"
@@ -208,7 +209,8 @@ def test_additive_hazards_no_event_level_stops_at_the_support(name):
 )
 def test_frailty_warns_once(name):
     d = _no_events(grouped_reg_data())
-    model, w = _fit(lambda: getattr(sp, name).fit(**d))
+    with fit_anyway():
+        model, w = _fit(lambda: getattr(sp, name).fit(**d))
     assert len(w) == 1, [str(x.message) for x in w]
     assert str(w[0].message).startswith(NO_MAXIMUM)
     assert w[0].filename == __file__

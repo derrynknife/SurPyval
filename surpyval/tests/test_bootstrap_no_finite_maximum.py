@@ -478,7 +478,7 @@ def test_mixture_cure_incidence_separation_enters_at_its_limit():
     c = np.where(rng.random(60) < 0.6, 1, 0)
     c[g == 1] = 0
     t[c == 1] = 20.0
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullMixtureCure.fit(t, g[:, None], c=c)
     names = model.parameter_names

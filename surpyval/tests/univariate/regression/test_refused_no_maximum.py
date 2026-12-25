@@ -550,3 +550,58 @@ def test_a_fit_with_a_prior_or_a_penalty_is_not_refused():
     assert len(path.models) == 3
     assert chosen is not None
     assert np.all(np.isfinite(posterior.sf([500.0], [[0.0, 1.0]])))
+
+
+# -- the other families: the covariates of one parameter ----------------------
+
+
+@pytest.mark.parametrize(
+    "name, life",
+    [
+        ("WeibullDistributional", "alpha"),
+        ("GammaDistributional", "alpha"),
+        ("NormalDistributional", "mu"),
+        ("LogNormalMixtureCure", "mu"),
+        ("WeibullPromotionTimeCure", "theta"),
+        ("WeibullZeroInflated", "alpha"),
+        ("WeibullFrailty", None),
+        ("GammaFrailty", None),
+    ],
+)
+def test_the_other_families_refuse_a_group_with_no_failure(name, life):
+    x, Z, c = _suppliers()
+    options = {}
+    if name.endswith("Frailty"):
+        options["groups"] = np.arange(60) % 12
+    if name.endswith("ZeroInflated"):
+        x[[0, 25]], c[[0, 25]] = 0.0, 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(NoFiniteMaximumError) as info:
+            getattr(sp, name).fit(x, Z, c=c, **options)
+    named = "coef_1" if life is None else f"{life}_coef_1"
+    assert f"'{named}'" in str(info.value)
+
+
+def test_a_share_whose_covariate_separates_is_refused():
+    # Every unit dead on arrival came from the second plant, and no other
+    # unit of that plant is in the data
+    rng = np.random.default_rng(5)
+    x = np.round(10 * rng.weibull(1.5, 40) + 0.1, 1)
+    plant = np.repeat([0.0, 1.0], [32, 8])
+    x[plant == 1] = 0.0
+    with pytest.raises(NoFiniteMaximumError, match="'f0_coef_0' grows"):
+        sp.WeibullZeroInflated.fit(
+            x, plant, covariates={"f0": [0], "alpha": []}
+        )
+    # With one that worked there, and one dead on arrival from the first,
+    # there is a maximum: each plant's own share
+    x[-1], x[0] = 6.0, 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.WeibullZeroInflated.fit(
+            x, plant, covariates={"f0": [0], "alpha": []}
+        )
+    assert model.maximum == "verified"
+    share = np.asarray(model.parameters_at([[0.0], [1.0]]))[:, -1]
+    np.testing.assert_allclose(share, [1 / 32, 7 / 8], atol=1e-5)

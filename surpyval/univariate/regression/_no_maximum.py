@@ -188,6 +188,17 @@ class Rows(NamedTuple):
     #: the baseline's support.
     windows: bool
 
+    def kept(self, keep: npt.NDArray) -> Rows:
+        """These rows without those not in ``keep``."""
+        return self._replace(
+            low=self.low[keep],
+            high=self.high[keep],
+            has_low=self.has_low[keep],
+            has_high=self.has_high[keep],
+            exact=self.exact[keep],
+            Z=self.Z[keep],
+        )
+
 
 def read_rows(data: Any, Z: npt.NDArray, support: Any) -> Rows:
     """The :class:`Rows` of ``data`` with the covariates ``Z``. A range that
@@ -776,6 +787,47 @@ def refuse_no_maximum(
         if _exact_direction(model, rows, programme, d, level=True):
             raise NoFiniteMaximumError(_message([], name, rows, "level"))
     return Answer(to_beat=best)
+
+
+def refuse_separated(rows: Rows, constant: bool, names: list[str]) -> None:
+    """Refuse data in which the covariates of one of a model's parameters
+    separate the units (:class:`NoFiniteMaximumError`), for a model whose
+    units all live longer, or all shorter, as that parameter's linear
+    predictor rises: the columns of ``rows.Z``, with ``constant`` where the
+    parameter itself is free, and the coefficients called ``names``.
+
+    This is the direction of :func:`refuse_no_maximum` with everything else
+    held where it is, so it needs nothing of the law but that order. It is
+    not known to hold for units seen through windows, and nothing is said of
+    them."""
+    if rows.windows or not rows.exact.size:
+        return
+    model = Model(constant, spread=False, log=True, signed=False)
+    programme = _programme(model, rows, False)
+    d = None if programme is None else _push(programme)
+    if programme is None or d is None:
+        return
+    if _exact_direction(model, rows, programme, d):
+        moved = np.flatnonzero(_can_move(programme, d)[int(constant) :])
+        runs = [names[j] for j in moved]
+        raise NoFiniteMaximumError(_message(runs, "", rows, "covariates"))
+
+
+def refuse_separated_share(
+    more: npt.NDArray, Z: npt.NDArray, names: list[str]
+) -> None:
+    """:func:`refuse_separated` for a share of the units (those that can
+    ever fail, those that fail at 0), whatever the rest of the model: the
+    likelihood of ``more`` of the rows rises with it, and that of the others
+    falls or does not move. Nothing is said where all are of one kind: the
+    share itself then runs to its end, which the fit says in its own
+    words."""
+    if not more.any() or more.all():
+        return
+    zeros, none = np.zeros(more.size), np.zeros(more.size, dtype=bool)
+    refuse_separated(
+        Rows(zeros, zeros, ~more, more, none, Z, False), True, names
+    )
 
 
 def _message(runs: list[str], name: str, rows: Rows, why: str) -> str:

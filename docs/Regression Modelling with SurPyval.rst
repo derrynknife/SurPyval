@@ -2632,8 +2632,10 @@ never lowers any unit's likelihood, and raises one. No fit can then be the best,
 because moving on from it is better. The error is a ``NoFiniteMaximumError``, a
 kind of ``ValueError``.
 
-Where the check can't tell, the fit runs, and warns "No finite maximum" if its
-search runs off. That is also what the other parametric regressions do. A
+The frailty, distributional, cure and zero-inflated regressions refuse a group
+that separates in the same way, where no unit's window is truncated. Where the
+check can't tell, and for the accelerated life models, the fit runs and warns
+"No finite maximum" if its search runs off. A
 bootstrap doesn't stop at a resample with no maximum: it keeps that resample's
 coefficient at its limit, and says how many there were.
 
