@@ -76,6 +76,23 @@ Design decisions made while working on the open issues, with the reason for each
 | The default of `cb` stays `"wald"` after a Firth fit; the docs recommend `"lr"`. | proposed; for the maintainer to confirm | One default for the model; Wald held as little as 82% of the time in small tables, at a nominal 95%. | done |
 | `maximum` is "not proven" for a Firth fit. | proposed; for the maintainer to confirm | The penalised likelihood need not be concave. | done |
 
+### A second start for regressions whose search begins far from their data (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A PH or PO fit whose baseline is not closed under a move of the origin, with a covariate's mean at least 10 (PH) or 4 (PO) of its standard deviations from 0, is searched a second time, from the member of the family nearest to the Weibull or log-logistic regression (Gumbel or logistic on the whole line) fitted at the covariate means. The higher answer is the fit. | proposed; for the maintainer to confirm | The baseline at Z = 0 lies far out in a tail, and 108 of 463 random fits ended at a lower peak, by up to 90 in log-likelihood. Nearer to 0 the second start found a higher peak in none of 675 fits, so they are searched once. | done |
+| Where neither search comes within 2 of that nearby law's log-likelihood, the fit is "unverified" and says to use `center=True`. | proposed; for the maintainer to confirm | The baseline at Z = 0 that would fit needs a scale of 1e-700, which no double holds. | done |
+| A fit of truncated rows with a baseline on the whole line whose first search ends at no peak is searched again from the baseline fitted without the windows, whatever `init=` was given; for PO from the nearby law too, where that ends at none. | the coordinating session; for the maintainer to confirm | 35 of 1,012 random PO fits said "no finite maximum" of data that have one, and 2 do now; 43 of 361 refits did, and none does. | done |
+| Where the first search of a PO fit of that kind ends at a peak the estimates stay, and a higher peak found from the other start is named in the "A local maximum" warning. | the coordinating session; for the maintainer to confirm | As #2101: the other peak can describe the data only inside their window, so the choice is the user's. | done |
+| The user's own fit as another start for the bootstrap refits of competing-risks and multi-state regressions. | the coordinating session; for the maintainer to confirm | Considered: with the search above 13 of 361 random PO refits are on a lower peak than the best known from the default start, 10 from the user's fit, and 3 from both, at twice the time; none says "no finite maximum" of data that have one. For PH and AFT it changes nothing. | not built |
+
+### One figure for a regression that passes its checks (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A parametric regression passes its checks only within 1e-6 in log-likelihood of the maximum of its quadratic model (the figure a proven maximum is within), or the rounding of the log-likelihood (64 eps times it) where that is more. 1e-3 is only the distance from which Newton's method finishes an answer. | the coordinating session; for the maintainer to confirm | Of 8,140 ordinary fits of 20 to 100,000 rows none was further off once finished, so the looser figure allowed for nothing. | done |
+| Additive hazards and accelerated life fits are finished and judged in the same way. | the coordinating session; for the maintainer to confirm | 3 of 1,194 changed their word, from "not proven" to "unverified": in each the baseline runs off to an Exponential. | done |
+
 ### `mcf_diff`'s tests with few items (25 Dec 2026)
 
 | Decision | By | Reason | Status |

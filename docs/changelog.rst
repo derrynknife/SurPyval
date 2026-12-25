@@ -1495,6 +1495,31 @@ v0.36 (unreleased)
   split in proportion to them, with a warning if more than 1% of units get that far. Causes
   whose ``f0`` add to more than 1 are refused. Models whose causes share no instant are
   unchanged.
+- **Proportional hazards and proportional odds regressions with a covariate far from 0** (a
+  calendar year, a temperature in kelvin) **reach the higher peak.** Such a fit could stop
+  at a lower peak of the likelihood, with next to no effect of the covariate, where a move
+  of the covariate's origin takes the baseline out of its family: every baseline but the
+  Weibull, Exponential, Rayleigh, Gompertz and Gumbel for proportional hazards, and the
+  log-logistic and logistic for proportional odds. It is searched from a second start now.
+  Of 463 random fits with a covariate's mean 0 to 400 of its standard deviations from 0,
+  108 are better, by up to 90 in log-likelihood, and none is worse. Fits with every
+  covariate near 0 are as they were. Where the baseline at ``Z = 0`` that fits the data is
+  out of floating point's reach, the fit is ``"unverified"`` and says to use
+  ``fit(..., center=True)``. Such a fit takes about twice as long.
+- **One figure for a parametric regression that passes its checks**: it is within 1e-6 in
+  log-likelihood of the maximum there, for any number of rows. It could be 1e-3 short, or
+  1e-7 a row where that is more (0.1 at a million rows). From some tens of millions of rows
+  the figure is the rounding of the log-likelihood. Additive hazards and accelerated life
+  fits are held to it too: a few whose baseline runs off towards an Exponential were
+  ``"not proven"`` and are ``"unverified"``.
+- **A regression with a baseline on the whole line** (Normal, Gumbel, GumbelLEV, Logistic)
+  **of rows seen in a window** (``tl=``, ``tr=``) could say "no finite maximum" of data that
+  have one: its search began at the baseline fitted without the covariates, which can lie
+  far below the data. Where the first search reaches no peak there is another, from the
+  baseline fitted without the windows. Of 1,012 random proportional odds fits 35 said so
+  wrongly, and 2 do now; so did 43 of 361 refits as a competing-risks bootstrap makes them,
+  and none does. A proportional odds fit that does reach a peak stays there, and warns of a
+  higher one that the other start finds ("A local maximum", with its ``init=``).
 
 v0.35 (24 December 2026)
 ------------------------
