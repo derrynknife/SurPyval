@@ -635,6 +635,8 @@ _FROM_A_VALLEY = 25
 
 #: The fall in deviance at which a descent is over
 _LEAST_FALL = 1e-8
+#: A curvature that is as good as infinite
+_STEEPEST = 1e100
 
 
 def _descend(
@@ -673,7 +675,8 @@ def _descend(
             both = v[:, 2 * p + 2 * q] + v[:, 2 * p + 2 * q + 1]
             C[:, i, j] = (both - own[:, i] - own[:, j]) / (2.0 * _H**2)
             C[:, j, i] = C[:, i, j]
-        known = np.all(np.isfinite(C), axis=(1, 2)) & np.all(
+        # (a curvature past there has no eigenvalues to be found)
+        known = np.all(np.abs(C) < _STEEPEST, axis=(1, 2)) & np.all(
             np.isfinite(g), axis=1
         )
         # (at an edge of what is defined: shorter steps)
@@ -804,6 +807,7 @@ _AT_LEVELS = np.concatenate(
 )
 _BESIDE_IT = np.array([-1.5, -0.7, 0.0, 0.7, 1.5])
 _PLACES = np.sinh(np.linspace(-7.4, 7.4, 91))
+_FAR_LEVELS = np.geomspace(1e3, 1e300, 100)
 #: How many faces of the hull of the covariates are looked along
 _FACES = 60
 #: The shares of the rows, in the order of a direction, that are held at a
@@ -977,6 +981,12 @@ class LinearRegion:
         pull = near * (2.0 * under - near)
         return out + _LEASH * (moved / own) ** 2 + _SOFT * pull
 
+    def has(self, theta: Array, crit: float) -> bool:
+        """Whether the parameters ``theta`` are in the region at ``crit``."""
+        with np.errstate(all="ignore"):
+            off = 2.0 * (self.f.at_params(theta) - self.nll_hat)
+        return bool(off <= (1.0 + 1e-6) * crit)
+
     def wall(self, far: Array) -> Array:
         """The slope below which nothing is looked at."""
         out = self.flattest(far) - _WALL
@@ -1104,10 +1114,18 @@ class LinearRegion:
         picked: list[int] = []
         left = np.ones(len(x), dtype=bool)
         most = more * min(max(_ROWS // self.f.size, 3), _STARTS)
-        while np.any(left) and len(picked) < most:
-            i = int(np.argmax(left))
-            picked.append(i)
-            left &= np.max(np.abs(levels - levels[i]), axis=1) > 0.7
+        for last in (False, True):
+            for _ in range(most):
+                if not np.any(left):
+                    break
+                i = int(np.argmax(left))
+                picked.append(i)
+                left &= np.max(np.abs(levels - levels[i]), axis=1) > 0.7
+            if last or not self.thorough:
+                break
+            # (many starts on one plateau far out can be lower than any of an
+            # ordinary valley, which has places of its own)
+            left &= np.max(np.abs(levels), axis=1) < np.arcsinh(_RUN)
         found = list(known)
         if picked:
             x = x[picked]
@@ -1417,11 +1435,38 @@ class _Held:
             line = _Line(self, crit)
             return line.out(self.hat, [hat], way, self.step, *self.limit(way))
 
-    def reaches(self, way: float, crit: float, end: End, found: float) -> End:
+    def where(self, theta: Array) -> tuple[Array, int]:
+        """The coordinates of the parameters ``theta``, and in which of the
+        ``charts``."""
+        r = self.region
+        _, lam, g = r.f.split(theta)
+        return np.r_[[lam] if r.sloped else [], g[r.free]], 0
+
+    def valleys_at(
+        self, theta: Array | None, v: float, inside: bool
+    ) -> list[_Valley]:
+        """The valley at the value ``v`` that the parameters ``theta`` are in,
+        if they are ``inside`` the region."""
+        if theta is None or not inside:
+            return []
+        x, n = self.where(theta)
+        got = self.region.follow(self.charts[n], v, x[None, :])
+        return [_Valley(a.x, a.d, n) for a in got]
+
+    def reaches(
+        self,
+        way: float,
+        crit: float,
+        end: End,
+        found: float,
+        theta: Array | None = None,
+    ) -> End:
         """``end``, or where another search came to a value ``found``
         further out, the end of the region followed back from it: it is one
         piece from the estimate to there, and goes on, or a piece of its own
-        ``beyond``. (A value outside the region says nothing.)"""
+        ``beyond``. (A value outside the region says nothing. Where the
+        parameters ``theta`` that the search came to are in it, and it is not
+        seen to be, these coordinates do not reach there.)"""
         further = min(way * (found - end.value), 1e3)
         if not further > self.told_apart(end.value):
             return end
@@ -1430,9 +1475,10 @@ class _Held:
             if not np.isfinite(found):
                 found = self.limit(way)[0]
             start = found - way * line.near(found - self.hat)
-            there = line.look(start, ())
+            inside = theta is not None and self.region.has(theta, crit)
+            there = line.look(start, self.valleys_at(theta, start, inside))
             if not _least(there) <= crit:
-                return end
+                return End(end.value, False) if inside else end
             # (just past the end the others saw every value rejected: this
             # valley is another piece, unless they missed it there)
             past = end.value + way * line.near(end.value - self.hat)
@@ -1668,6 +1714,14 @@ class _Rate(_Held):
         ``charts``."""
         raise NotImplementedError
 
+    def where(self, theta: Array) -> tuple[Array, int]:
+        f = self.region.f
+        mu, lam, g = f.split(theta)
+        W = np.array([(self.time - mu) * np.exp(lam)])
+        L = f.scale.of(W) + g @ self.z0
+        x, chart = self.coordinates(L, np.array([lam]), g[None, :])
+        return x[0], int(chart[0])
+
     def told_apart(self, end: float) -> float:
         return min(super().told_apart(end), _SAME_LEVEL)
 
@@ -1761,8 +1815,15 @@ class _Rate(_Held):
     def end(self, way: float, crit: float) -> End:
         return self._topped(super().end(way, crit))
 
-    def reaches(self, way: float, crit: float, end: End, found: float) -> End:
-        return self._topped(super().reaches(way, crit, end, found))
+    def reaches(
+        self,
+        way: float,
+        crit: float,
+        end: End,
+        found: float,
+        theta: Array | None = None,
+    ) -> End:
+        return self._topped(super().reaches(way, crit, end, found, theta))
 
     def _topped(self, end: End) -> End:
         """``end``, or the greatest value there is for one without end."""
@@ -1885,14 +1946,19 @@ class _RateAtSlope(_Rate):
         """The levels at which the rate is ``v``: for each of these and of
         ``u`` the highest ``most_places``, ``nan`` for one that is not."""
         lam = np.array([self.region.lam])
-        near = _PLACES[:: 4 if self.most_places == 1 else 1]
-        grid = np.tile(near, (len(v), 1))
-        if self.region.f.scale is not _STRAIGHT:
-            grid = np.sort(np.c_[grid, near + u[:, None]], axis=1)
+        near, f = _PLACES[:: 4 if self.most_places == 1 else 1], self.region.f
+        # (the hazard can go on rising with the level however high it is, but
+        # for the log of a hazard, which is no double past there)
+        hazards = f.link is _LogHazard
+        far = np.zeros(0) if hazards else _FAR_LEVELS
+        grid = np.tile(np.r_[near, far], (len(v), 1))
+        if f.scale is not _STRAIGHT:
+            grid = np.c_[grid, near + u[:, None]]
+        grid = np.sort(np.minimum(grid, _LAST if hazards else np.inf), axis=1)
         with np.errstate(all="ignore"):
             return _crossings(
                 lambda L, i: self.value(L, lam, u[i]) - v[i],
-                np.minimum(grid, _LAST),
+                grid,
                 self.most_places,
             )
 
@@ -2189,6 +2255,7 @@ def _crossings(
         fa[left] = np.where(over, fb_, 0.5 * fa_)
         b[left], fb[left] = c, fc
         left = left[(fc != 0) & (np.abs(c - b_) > 4e-16 * np.abs(c))]
+    b[left] = np.nan  # (it was not come to)
     out = np.full((m, most), np.nan)
     last = np.searchsorted(row, row, side="right")
     number = last - 1 - np.arange(len(row))

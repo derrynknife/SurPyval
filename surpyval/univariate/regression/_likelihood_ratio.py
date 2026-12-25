@@ -559,6 +559,11 @@ _PATIENCE, _SOLVED = 3000, 100
 _RATE_ENDS = (_LN_TINY, _LN_MAX)
 
 
+#: An end that the searches come to: as a bound, the function's value there,
+#: and the parameters, if they are known
+_Searched = tuple[Any, float, "npt.NDArray | None"]
+
+
 class _GaveUp(Exception):
     """A search has asked for more than its ``_PATIENCE``."""
 
@@ -878,10 +883,11 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         kind: str,
         crit: float,
         ends: tuple[float, float],
-    ) -> float:
+    ) -> tuple[float, npt.NDArray | None]:
         """The end that the searches come to on the side ``side`` (0 lower, 1
-        upper) of ``psi_of(i, theta)``, on its own scale; ``nan`` where they
-        are left (``_PATIENCE``)."""
+        upper) of ``psi_of(i, theta)``, on its own scale, and the ``theta`` it
+        is at; ``nan`` where they are left (``_PATIENCE``)."""
+        tried: dict[float, npt.NDArray] = {}
         patience = _PATIENCE
 
         def counted(i: int, theta: npt.NDArray) -> float:
@@ -889,10 +895,12 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             patience -= 1
             if patience < 0:
                 raise _GaveUp
-            return psi_of(i, theta)
+            value = psi_of(i, theta)
+            tried[value] = np.array(theta, dtype=float)
+            return value
 
         try:
-            return self._lr_band_rows(
+            psi = self._lr_band_rows(
                 np.array([i]),
                 np.array([0]),
                 counted,
@@ -905,7 +913,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 (side == 0, side == 1),
             )[side][0]
         except _GaveUp:
-            return np.nan
+            return np.nan, None
+        return psi, tried.get(psi)
 
     def _rates_by_look(
         self,
@@ -932,11 +941,11 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         def query_of(i: int, way: float) -> tuple:
             return on, float(x[i]), rows[i].tobytes()
 
-        def search(i: int, side: int) -> tuple[float, float]:
-            psi = self._one_side(
+        def search(i: int, side: int) -> _Searched:
+            psi, theta = self._one_side(
                 i, side, psi_of, query_of(i, 0.0)[1:], on, crit, _RATE_ENDS
             )
-            return psi, psi
+            return psi, psi, theta
 
         def read(psi: float) -> float:
             with np.errstate(over="ignore", under="ignore"):
@@ -989,10 +998,10 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         are the same; the others are those of ``searched``."""
         n, f = len(x), region.f
 
-        def search(i: int, way: float) -> tuple[Any, float]:
+        def search(i: int, way: float) -> _Searched:
             """The end that the searches come to on the side ``way`` of the
-            level: a logit, and the level there."""
-            psi = self._one_side(
+            level: a logit, the level there, and the parameters."""
+            psi, theta = self._one_side(
                 i,
                 int(way < 0),
                 psi_of,
@@ -1001,7 +1010,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 crit,
                 (_LN_TINY, -_LN_TINY),
             )
-            return ("logit", psi), f.level_of_logit(psi)
+            return ("logit", psi), f.level_of_logit(psi), theta
 
         def read(found: tuple[str, float]) -> float:
             scale, at = found
@@ -1777,9 +1786,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             with np.errstate(over="ignore"):
                 return float(np.exp(stop)) if logged else stop
 
-        def searched(i: int, side: int) -> tuple[float, float]:
+        def searched(i: int, side: int) -> _Searched:
             value = side_of(i, side)
-            return value, float(time(value))
+            return value, float(time(value)), None
 
         for i, side in product(range(len(p)), (0, 1)):
             if not want[side]:
@@ -1809,7 +1818,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         hold: Callable[[], _Held],
         crit: float,
         way: float,
-        searched: Callable[[], tuple[Any, float]],
+        searched: Callable[[], _Searched],
         read: Callable[[float], Any],
     ) -> tuple[Any, bool] | None:
         """The side ``way`` of the bound on the function ``hold()``, known
@@ -1820,18 +1829,19 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
         An end is the one that the searches come to, to the last bit, but
         where the region ends elsewhere, or they are left (``_PATIENCE``):
-        ``searched`` gives it and the function's value there, and ``read``
-        the bound at a value of the function. A side that has no end is not
-        searched for: a search only wanders there."""
+        ``searched`` gives it, the function's value there and, if it is known,
+        its parameters, and ``read`` the bound at a value of the function. A
+        side that has no end is not searched for: a search only wanders
+        there."""
         key = (*query, *self._lr_key(-1, crit, way))
         kept = self.__dict__.setdefault("_lr_straight_sides", {})
         if key in kept:
             return kept[key]
         with np.errstate(all="ignore"):
             held = hold()
-        found: list[tuple[Any, float]] = []
+        found: list[_Searched] = []
 
-        def by_search() -> tuple[Any, float]:
+        def by_search() -> _Searched:
             """What the searches come to, once."""
             if not found:
                 self.__dict__["_lr_no_outline"] = True
@@ -1858,7 +1868,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return kept[key]
         end, value = held.end(way, crit), None
         if end.seen and np.isfinite(end.value):
-            end = held.reaches(way, crit, end, by_search()[1])
+            end = held.reaches(way, crit, end, *by_search()[1:])
             value = by_search()[0] if same(end) else None
         if value is None:
             value = read(end.value)

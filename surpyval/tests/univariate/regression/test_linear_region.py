@@ -876,6 +876,39 @@ def test_an_end_is_looked_past_from_every_row():
     assert found == pytest.approx(0.130798, rel=1e-5)
 
 
+def _late_entries():
+    r = np.random.default_rng(20261225)
+    Z = np.round(r.normal(size=(20, 1)), 2)
+    x = np.round(10 * r.weibull(5, 20), 3)
+    tl = np.round(x * r.uniform(0.3, 0.9, 20), 2)
+    return {"x": x, "Z": Z, "tl": tl}, Z.mean(0)
+
+
+@pytest.mark.parametrize(
+    "fitter, fixed, t, right",
+    [
+        (sp.WeibullPO, {"beta": 5}, 33, 109.87801),
+        (sp.GumbelPO, {"sigma": 1.5}, 19.5, 522.51904),
+        (sp.NormalPO, {"sigma": 1.5}, 65, 25.218594),
+    ],
+)
+@pytest.mark.parametrize("far", [True, False])
+def test_a_rate_at_a_level_far_up(fitter, fixed, t, right, far, monkeypatch):
+    # The log of the odds is past 709 there. With no level looked for so far
+    # up, the least deviance rises smoothly to the end of those that are, and
+    # the bound was 89.2, 392.6 and 25.04, with no warning. The searches' own
+    # end is a point of the region that such a look does not see.
+    if not far:
+        near = _linear_region._PLACES
+        near = near[np.abs(near) < 709.0]
+        monkeypatch.setattr(_linear_region, "_PLACES", near)
+        monkeypatch.setattr(_linear_region, "_FAR_LEVELS", np.zeros(0))
+    data, z = _late_entries()
+    data["fixed"] = fixed
+    found = _survival(fitter, data, z, t, 0.05, "upper", "hf")
+    assert found == pytest.approx(right, rel=1e-6)
+
+
 def test_the_rates_of_a_constant_hazard_are_those_of_its_survival():
     # h = H / t, and f = H e^-H / t, which is highest at H = 1
     data = _narrow_windows(11002)
