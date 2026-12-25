@@ -118,6 +118,20 @@ def test_counts_are_rows():
     assert weighted.best == pytest.approx(repeated.best, abs=1e-12)
 
 
+@pytest.mark.parametrize("where", [1e-3, 0.5, 1e3])
+@pytest.mark.parametrize("law", ["Weibull", "LogNormal"])
+def test_a_row_of_weight_0_is_left_out(law, where):
+    # (the youngest and oldest ages are of the rows that count: a row of
+    # weight 0 beyond them turned the answer, the second reading)
+    for seed in range(4):
+        x = drawn(law, 10, seed)
+        for weight in (np.ones(10), np.arange(1.0, 11.0)):
+            with_it = decide(
+                np.r_[x, where * np.median(x)], np.r_[weight, 0.0]
+            )
+            assert with_it == decide(x, weight)
+
+
 def refused_sample():
     for seed in range(50):
         x = drawn("Weibull", 10, seed)

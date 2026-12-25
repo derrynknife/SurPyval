@@ -168,9 +168,13 @@ def _D(y: npt.NDArray, w: npt.NDArray, beta: npt.NDArray) -> npt.NDArray:
 def decide(x: npt.ArrayLike, n: npt.ArrayLike | None = None) -> Decision:
     """Whether a GeneralizedGamma fitted by maximum likelihood to failures
     at the ages ``x`` (``n`` of each, which may be weights) has a maximum.
-    The ages must be above 0 and not all the same."""
+    A row of count or weight 0 stands for nobody and is left out (the
+    youngest and oldest age are taken over the rest); the ages left must
+    be above 0 and not all the same."""
     x = np.asarray(x, dtype=float)
     w = np.ones(len(x)) if n is None else np.asarray(n, dtype=float)
+    keep = w > 0
+    x, w = np.ascontiguousarray(x[keep]), np.ascontiguousarray(w[keep])
     return _decide(x.tobytes(), w.tobytes())
 
 
