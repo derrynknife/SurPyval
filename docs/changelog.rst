@@ -655,6 +655,9 @@ v0.36 (unreleased)
   for their starting values.
 - A joint fit no longer stops with a ``ZeroDivisionError`` where the marker alone
   explains the lifetimes.
+- A ``Gamma`` fitted to censored lives that hardly differ (by 3 in 10,000 and less)
+  returned a point up to 0.8 less likely than one its own search had found, with a shape
+  up to 40% off. A fit that cannot show its maximum now returns the best point it found.
 
 v0.35 (24 December 2026)
 ------------------------
