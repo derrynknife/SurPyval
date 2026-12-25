@@ -6,8 +6,12 @@
 > under "Gaps", "Observation schemes" and "Remaining gaps" below, and the
 > ones struck for good under "Struck". Keep it as a map for placing new
 > models consistently and for seeing what the full landscape looks like; do
-> not treat a gap as work that is scheduled. Last brought up to date with
-> `dev` on 23 Dec 2026 (after v0.34).
+> not treat a gap as work that is scheduled. Last brought up to date on
+> 25 Dec 2026, against v0.35.
+>
+> A dagger (†) marks what is built and tested but not yet in `dev` or in a
+> release: the pieces built since 23 Dec 2026, on the branch
+> `claude/serene-planck-qkj4q2`. "How far the gaps are closed" lists them.
 
 Every model is fully specified by picking one value on each of the orthogonal
 axes below.
@@ -82,7 +86,7 @@ Worked classifications:
 
 | Model | dim | recurrence | events | states | covariates | time | estimation |
 |-------|-----|-----------|--------|--------|------------|------|------------|
-| Weibull, Exponential, … | univariate | single_event | single | terminal | none | continuous | parametric |
+| Weibull, Exponential, … (every built-in distribution, `Hypoexponential`'s sum of exponential stages among them; `ExactEventTime`, an event at a known time; `FixedEventProbability`) | univariate | single_event | single | terminal | none | continuous | parametric |
 | MixtureModel (a finite mixture of one distribution) | univariate | single_event | single | terminal | none | continuous | parametric |
 | weibayes (a bound on a Weibull scale, the shape given) | univariate | single_event | single | terminal | none | continuous | parametric |
 | life_table (deaths and withdrawals counted by interval), landmark_kaplan_meier (the units at risk at a landmark) | univariate | single_event | single | terminal | none | continuous | nonparametric |
@@ -111,13 +115,13 @@ Worked classifications:
 | ParametricCompetingRisksRegression | univariate | single_event | competing | terminal | with | continuous | parametric |
 | Fine–Gray, CRPH | univariate | single_event | competing | terminal | with | continuous | semiparametric |
 | NonParametricCounting (MCF) | univariate | recurrent | single | recurrent | none | continuous | nonparametric |
-| TerminalMCF (Ghosh and Lin's mean of recurrent events ended by a terminal event) | univariate | recurrent | single | recurrent + terminal | none | continuous | nonparametric |
-| GhoshLin (proportional means of recurrent events ended by a terminal event) | univariate | recurrent | single | recurrent + terminal | with | continuous | semiparametric |
+| † TerminalMCF (Ghosh and Lin's mean of recurrent events ended by a terminal event) | univariate | recurrent | single | recurrent + terminal | none | continuous | nonparametric |
+| † GhoshLin (proportional means of recurrent events ended by a terminal event) | univariate | recurrent | single | recurrent + terminal | with | continuous | semiparametric |
 | HPP/NHPP (Crow-AMSAA, Duane, Cox-Lewis; software reliability growth: Goel-Okumoto, Yamada delayed S-shaped, inflection S-shaped, Musa-Okumoto; the Rayleigh defect model over development phases; any of them on testing effort in place of time, or with a change point in its rates) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Jelinski-Moranda (a whole number of faults, each found at one rate; one test campaign) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Littlewood-Verrall (exponential gaps with gamma rates that fall on average; one test campaign) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Renewal: GeneralizedRenewal, GeneralizedOneRenewal, ARA, ARI | univariate | recurrent | single | recurrent | none | continuous | parametric |
-| ProportionalIntensityRenewal (Kijima I and II), ProportionalIntensityARA, ProportionalIntensityARI, ProportionalIntensityG1Renewal: imperfect repair with covariates fixed for each item | univariate | recurrent | single | recurrent | with | continuous | parametric |
+| † ProportionalIntensityRenewal (Kijima I and II), ProportionalIntensityARA, ProportionalIntensityARI, ProportionalIntensityG1Renewal: imperfect repair with covariates fixed for each item | univariate | recurrent | single | recurrent | with | continuous | parametric |
 | ProportionalIntensity HPP/NHPP | univariate | recurrent | single | recurrent | with | continuous | parametric |
 | AndersenGill, PrenticeWilliamsPeterson, WeiLinWeissfeld (robust bounds on the scaled cumulative baseline; simulation of histories from the step baselines for the first two) | univariate | recurrent | single | recurrent | with | continuous | semiparametric |
 | CauseSpecificMCF | univariate | recurrent | competing | recurrent | none | continuous | nonparametric |
@@ -126,14 +130,15 @@ Worked classifications:
 | CauseSpecificAndersenGill (an Andersen-Gill model per failure mode; robust bounds per mode and on the total, simulation of marked histories) | univariate | recurrent | competing | recurrent | with | continuous | semiparametric |
 | PanelCountMCF (counts at inspections, no event times) | univariate | recurrent | single | recurrent | none | continuous | nonparametric |
 | PanelCountRegression (proportional means, panel counts) | univariate | recurrent | single | recurrent | with | continuous | semiparametric |
-| CauseSpecificPanelCountMCF (panel counts by failure mode) | univariate | recurrent | competing | recurrent | none | continuous | nonparametric |
-| CauseSpecificPanelCountRegression (the same, a coefficient vector per mode) | univariate | recurrent | competing | recurrent | with | continuous | semiparametric |
+| † CauseSpecificPanelCountMCF (panel counts by failure mode) | univariate | recurrent | competing | recurrent | none | continuous | nonparametric |
+| † CauseSpecificPanelCountRegression (the same, a coefficient vector per mode) | univariate | recurrent | competing | recurrent | with | continuous | semiparametric |
 | Lives in whole counts: Geometric, DiscreteWeibull, NegativeBinomial, BetaGeometric, Poisson, and any continuous distribution through Discretize | univariate | single_event | single | terminal | none | discrete | parametric |
 | Bernoulli, Binomial, success-run | univariate | single_event | single | terminal | none | discrete | parametric |
 | Binomial regression: failures out of demands, logit, probit or cloglog link (`BinomialRegression`) | univariate | single_event | single | terminal | with | discrete | parametric |
-| Discrete-time hazard regression: lives in whole counts, hazard per count with a cloglog, logit or probit link, free, constant (geometric) or log baseline, covariates fixed or changing over the counts (`DiscreteTimeRegression`, `fit_tvc`) | univariate | single_event | single | terminal | with | discrete | semiparametric |
-| Discrete-time competing-risks regression: grouped proportional hazards (cloglog) or the baseline-category logit, all causes fitted together, each with a free, constant or log baseline, covariates fixed or changing (`DiscreteTimeCompetingRisks`, `fit_tvc`) | univariate | single_event | competing | terminal | with | discrete | parametric |
-| DiscreteTimeMultiState (one discrete-time competing-risks regression per state left; forward or reset clock, states with a way back) | univariate | single_event | single/competing | multi_state | with | discrete | parametric |
+| † Lives in whole counts with covariates: `PH` and `PO` on a discrete baseline (`PH(DiscreteWeibull)`), each failure by the probability of its count | univariate | single_event | single | terminal | with | discrete | parametric |
+| Discrete-time hazard regression: lives in whole counts, hazard per count with a cloglog, logit or probit link, free, constant (geometric) or log baseline (`DiscreteTimeRegression`); covariates that change over the counts († `fit_tvc`) | univariate | single_event | single | terminal | with | discrete | semiparametric |
+| † Discrete-time competing-risks regression: grouped proportional hazards (cloglog) or the baseline-category logit, all causes fitted together, each with a free, constant or log baseline, covariates fixed or changing (`DiscreteTimeCompetingRisks`, `fit_tvc`) | univariate | single_event | competing | terminal | with | discrete | parametric |
+| † DiscreteTimeMultiState (one discrete-time competing-risks regression per state left; forward or reset clock, states with a way back) | univariate | single_event | single/competing | multi_state | with | discrete | parametric |
 | Discrete reliability growth: Crow-AMSAA discrete, Lloyd-Lipow, Gompertz, modified Gompertz (successes and trials by stage) | univariate | recurrent | single | recurrent | none | discrete | parametric |
 | Maturity projections: AMPM, AMPM-Stein (failure modes with fix-effectiveness factors) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Maturity projection: discrete AMPM-Stein (modes behind one-shot failures) | univariate | recurrent | single | recurrent | none | discrete | parametric |
@@ -144,7 +149,7 @@ Worked classifications:
 | ParametricMultiState / ParametricMultiStateRegression with `clock="reset"` (semi-Markov: hazards of the time in the state) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | PanelMultiState, PanelMultiStateRegression (a Markov model of states seen only at visits: the moves interval censored) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | ParametricPanelMultiState, ParametricPanelMultiStateRegression (a distribution or a parametric regression per transition, on the time since the start or in the state, for states seen only at visits) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
-| PanelMultiState, PanelMultiStateRegression with `misclassification=` (a hidden Markov model: a visit can record the wrong state; covariates on the rates, the misclassification and the initial probabilities) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
+| PanelMultiState, PanelMultiStateRegression with `misclassification=` (a hidden Markov model: a visit can record the wrong state; covariates on the rates, and † on the misclassification and the initial probabilities) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | MultiStateProportionalHazards with `clock="reset"` (semi-Markov Cox: a Cox model per transition on the time in the state; exact occupation probabilities, bootstrap bounds) | univariate | single_event | single/competing | multi_state | with | continuous | semiparametric |
 
 Most models SurPyval ships are `univariate`. Four kinds of `multivariate`
@@ -175,7 +180,7 @@ model exist:
   two-dimensional Kaplan-Meier (Dabrowska, 1988), with Prentice and Cai's
   (1992) and, for common censoring, Lin and Ying's (1993) estimators as
   `estimator=` options, and Kendall's tau from the estimate; right
-  censoring only. `BivariateTurnbull` is the maximum likelihood estimate
+  censoring only. `BivariateTurnbull` (†) is the maximum likelihood estimate
   for any censoring, with the range of values the data leave open.
 - **Joint frailty of recurrent and terminal events** (`JointFrailty`):
   each item's own frailty acts on its recurrent intensity and, raised to
@@ -186,20 +191,20 @@ model exist:
 | Model | dim | recurrence | events | states | covariates | time | estimation |
 |-------|-----|-----------|--------|--------|------------|------|------------|
 | Bivariate copulas (Gaussian, Student-t, Clayton, Frank, Gumbel, Joe, AMH) | multivariate | single_event | single | terminal | none | continuous | parametric |
-| CopulaRegression (two series; PH, AFT or PO margins joined by a one-parameter copula, whose parameter can follow covariates) | multivariate | single_event | single | terminal | with | continuous | parametric |
+| † CopulaRegression (two series; PH, AFT or PO margins joined by a one-parameter copula, whose parameter can follow covariates) | multivariate | single_event | single | terminal | with | continuous | parametric |
 | Gaussian and Student-t copulas of three or more series (a correlation matrix; censored and truncated rows) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
-| Clayton, Gumbel, Frank and Joe copulas of three to ten series (exchangeable: one parameter for every pair, positive dependence; any censoring and truncation in closed form) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
+| † Clayton, Gumbel, Frank and Joe copulas of three to ten series (exchangeable: one parameter for every pair, positive dependence; any censoring and truncation in closed form) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
 | Vine copulas (C- and D-vines of bivariate pair-copulas; censoring in any series: in closed form at the vine's ends, by quadrature elsewhere, a row with up to two censored series away from the ends) | multivariate, more than two series | single_event | single | terminal | none | continuous | parametric |
 | WeibullFrailty (and other parametric baselines) | multivariate (clustered) | single_event | single | terminal | with | continuous | parametric |
-| CompetingRisksFrailty (a parametric PH model per cause, one gamma frailty per group on every cause) | multivariate (clustered) | single_event | competing | terminal | with | continuous | parametric |
-| CauseSpecificFrailty (a parametric intensity per event type, one gamma frailty per item on every type) | multivariate (clustered) | recurrent | competing | recurrent | with/without | continuous | parametric |
+| † CompetingRisksFrailty (a parametric PH model per cause, one gamma frailty per group on every cause) | multivariate (clustered) | single_event | competing | terminal | with | continuous | parametric |
+| † CauseSpecificFrailty (a parametric intensity per event type, one gamma frailty per item on every type) | multivariate (clustered) | recurrent | competing | recurrent | with/without | continuous | parametric |
 | CoxFrailty | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
-| RecurrentCoxFrailty (the Andersen-Gill model with a gamma or log-normal frailty per item, or per cluster of items) | multivariate (clustered) | recurrent | single | recurrent | with | continuous | semiparametric |
+| † RecurrentCoxFrailty (the Andersen-Gill model with a gamma or log-normal frailty per item, or per cluster of items) | multivariate (clustered) | recurrent | single | recurrent | with | continuous | semiparametric |
 | JointFrailty (recurrent events and a dependent terminal event, a frailty per item, Weibull baselines) | multivariate (two series per item) | recurrent | single | recurrent + terminal | with | continuous | parametric |
 | Shared-frailty Poisson process (`frailty=` on CrowAMSAA, Duane, CoxLewis, ProportionalIntensityNHPP; a frailty per item or cluster of items) | multivariate (clustered) | recurrent | single | recurrent | none / with | continuous | parametric |
 | CoxMixedEffects (nested, crossed, random slopes) | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
 | Dabrowska (non-parametric joint survival of two right-censored lifetimes, no copula chosen; also Prentice-Cai and Lin-Ying) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |
-| BivariateTurnbull (non-parametric joint survival of two lifetimes with any censoring, no copula chosen) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |
+| † BivariateTurnbull (non-parametric joint survival of two lifetimes with any censoring, no copula chosen) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |
 
 One shipped capability sits deliberately *outside* the axes:
 `surpyval.degradation` (pseudo-failure-time degradation analysis) is not itself
@@ -239,6 +244,39 @@ classifies as univariate / single_event / single / terminal / with
 covariates (time-varying, as known at the landmark) / continuous /
 semiparametric.
 
+## How far the gaps are closed
+
+The gaps as they were listed on 23 Dec 2026, and what has been built since, in
+19 pieces, all marked † above. Of the 15 cells, 2 are closed, 10 have their
+main model with extensions left, and 3 are not started. What is left of each is
+under "Gaps" below.
+
+| Gap on 23 Dec 2026 | State | Built |
+|--------------------|-------|-------|
+| Panel counts by failure mode | closed | `CauseSpecificPanelCountMCF`, `CauseSpecificPanelCountRegression` |
+| Covariates on the misclassification and initial probabilities of the hidden panel models | closed | `PanelMultiStateRegression` |
+| Copulas for more than two lifetimes | main model | Clayton, Gumbel, Frank and Joe for three to ten series |
+| Copulas with covariates | main model | `CopulaRegression` |
+| Joint survival of two lifetimes beyond right censoring | main model | `BivariateTurnbull` |
+| Frailty with competing risks or multi-state models | main model | `CompetingRisksFrailty`; none for multi-state |
+| Shared frailty for repairable systems, beyond those built | main model | `CauseSpecificFrailty`, `RecurrentCoxFrailty` |
+| Imperfect repair with covariates | main model | `ProportionalIntensityRenewal`, `ProportionalIntensityARA`, `ProportionalIntensityARI`, `ProportionalIntensityG1Renewal` |
+| The mean of recurrent events ended by a terminal event | main model | `TerminalMCF`, `GhoshLin`, and `mcf_diff` with a terminal event |
+| Regression on a discrete baseline | main model | `PH` and `PO` |
+| Discrete-time regression: covariates over time, competing causes | main model | `DiscreteTimeRegression.fit_tvc`, `DiscreteTimeCompetingRisks` |
+| Discrete-time multi-state; discrete growth with covariates | main model | `DiscreteTimeMultiState`; none for growth |
+| Joint models: a combined health index; a marker with recurrent events | not started | |
+| Trees and forests beyond single events and competing risks | not started | |
+| Bayesian fits of the copulas, joint models, discrete-time, degradation path and panel models, and of the semi-parametric models other than Cox | not started | |
+
+Three gaps outside the cells were built as well: delayed entry and interval
+censoring in the parametric frailties (`CoxFrailty` still takes neither),
+interval censoring in `ParametricCompetingRisksRegression`, and the group
+penalty (`penalty_groups=`). The gaps on the clock, the
+latent structure, the effect scale and smooth effects, under "Gaps on the
+other dimensions", are not started, nor are the smaller ones under "Remaining
+gaps".
+
 ## Gaps
 
 Cells of the axes with nothing built yet, or only part:
@@ -273,7 +311,7 @@ an argument the fit does not have. "Left, interval" is `c = -1` and
 `c = 2`; `tl` is delayed entry, `tr` right truncation and `w` sampling
 weights. Every model here takes exact and right-censored rows and counts
 `n`. Checked by fitting each, or one of its family (`Weibull`,
-`DiscreteWeibull` and `Geometric` for the distributions), 23 Dec 2026.
+`DiscreteWeibull` and `Geometric` for the distributions), 25 Dec 2026.
 
 | Model | left, interval | `tl` | `tr` | `w` |
 |-------|----------------|------|------|-----|
@@ -286,15 +324,15 @@ weights. Every model here takes exact and right-censored rows and counts
 | CoxAalen, ProportionalOdds | | yes | | |
 | AalenAdditive | | yes | | yes |
 | AdditiveHazards, BuckleyJames, RankAFT, QuantileRegression | | | | |
-| WeibullFrailty and the other parametric frailties (interval censoring: not positive stable) | yes | yes | | |
-| CompetingRisksFrailty | | yes | | |
-| CauseSpecificFrailty | | yes | | |
+| WeibullFrailty and the other parametric frailties (interval censoring: not positive stable) | † yes | † yes | | |
+| † CompetingRisksFrailty | | yes | | |
+| † CauseSpecificFrailty | | yes | | |
 | CoxFrailty | | | | |
 | CompetingRisks | yes | yes | | yes |
 | ParametricCompetingRisks | yes | yes | | |
 | FineGray, CompetingRisksProportionalHazards | | yes | | yes |
-| ParametricCompetingRisksRegression (interval censoring: PH, AFT, PO and accelerated life) | yes | yes | | |
-| DiscreteTimeRegression, DiscreteTimeCompetingRisks | | yes | | |
+| ParametricCompetingRisksRegression (interval censoring: PH, AFT, PO and accelerated life) | † yes | yes | | |
+| DiscreteTimeRegression, † DiscreteTimeCompetingRisks | | yes | | |
 | SurvivalTree (grown without causes, the default split) | yes | yes | yes | |
 
 `CoxPH.fit(e=)` is the regression for interval-censored rows with causes.
@@ -309,14 +347,19 @@ Dimensions that are not axes of a model's cell, but on which a model has a
 value:
 
 - **Covariates over time.** `fit_tvc` is on `CoxPH`, the parametric PH, AFT,
-  PO and AH families, `DiscreteTimeRegression` and the recurrent
-  regressions other than `WeiLinWeissfeld`, `PanelCountRegression`,
-  `CauseSpecificPanelCountRegression` and `JointFrailty`;
-  `ParametricMultiStateRegression` takes `time_varying_covariates=`, and
-  the joint and landmark models are for a covariate that is itself read on
-  the item. The frailty, competing-risks, Royston-Parmar, cure and
-  `Distributional` regressions, the other semi-parametric models and the
-  trees have none.
+  PO and AH families, `DiscreteTimeRegression` (†),
+  `DiscreteTimeCompetingRisks` (†), `AndersenGill`,
+  `PrenticeWilliamsPeterson`, `CauseSpecificAndersenGill`,
+  `RecurrentCoxFrailty` (†) and the proportional-intensity HPP and NHPP,
+  cause-specific too. `ParametricMultiStateRegression` takes
+  `time_varying_covariates=`, `DiscreteTimeMultiState` (†) takes a stay
+  split into rows at the change, and the joint and landmark models are for
+  a covariate that is itself read on the item. The other recurrent regressions
+  (imperfect repair, `GhoshLin`, `WeiLinWeissfeld`, the panel counts,
+  `JointFrailty`, `CauseSpecificFrailty`) take covariates fixed for each
+  item. The single-event frailty, continuous-time competing-risks,
+  Royston-Parmar, cure and `Distributional` regressions, the other
+  semi-parametric models and the trees have none that change.
 - **Clock.** `Equivalence` (one life on two clocks) takes no covariates, and
   no recurrent model takes two clocks.
 - **Latent structure.** No model has a frailty and a cured fraction
@@ -390,7 +433,7 @@ In the landscape, and not to be built, by the maintainer's plan for 1.0
   loss, of one distribution a row or a mixture, to people who train their
   own.
 
-## Remaining gaps (as of 23 Dec 2026)
+## Remaining gaps (as of 25 Dec 2026)
 
 What an analyst coming from lifelines, R's survival ecosystem or the
 commercial reliability tools would look for and not find, first checked
@@ -421,7 +464,7 @@ order of how often it is asked for within each group; not a plan.
 **Semi-parametric, with covariates.**
 
 - Penalties beyond the lasso, ridge, elastic net, adaptive lasso and group
-  penalty (`penalty_groups=`, for `CoxPH` and the parametric PH, AFT, PO and
+  penalty († `penalty_groups=`, for `CoxPH` and the parametric PH, AFT, PO and
   Royston-Parmar families; not for the frailty, Fine-Gray, distributional,
   additive hazards, semi-parametric PO or recurrent fits); the sparse group
   lasso; iterated sure independence screening (screening, stability selection and the adaptive lasso are
