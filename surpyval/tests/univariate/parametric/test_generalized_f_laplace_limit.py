@@ -10,8 +10,16 @@ likelihood-ratio bounds are measured from the best the family comes to.
 import numpy as np
 import pytest
 from scipy.optimize import minimize
+from scipy.special import (
+    gammainc,
+    gammaincc,
+    gammainccinv,
+    gammaincinv,
+    gammaln,
+)
 
 from surpyval import GeneralizedF, SurpyvalData
+from surpyval.univariate.parametric import _likelihood_ratio
 from surpyval.univariate.parametric.distributions import _laplace_limit
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
 
@@ -162,3 +170,196 @@ def test_another_likelihood_than_the_datas_own_keeps_to_the_fit():
 
     plain = GeneralizedF._ridge_limits(neg_ll, MIDDLE)
     assert GeneralizedF._ridge_limits(neg_ll, MIDDLE, data) == plain
+
+
+# -- the edge of a likelihood-ratio region that is on the limit ---------------
+
+CRIT = 3.841458820694124
+
+
+def _law_functions(t, p):
+    """The survival at ``t`` and the quantile at ``p`` of ``(mu, a, b)``."""
+
+    def sf(mu, a, b):
+        below, _ = _member(mu, a, b)
+        return 1 - below(np.log(t))
+
+    def quantile(mu, a, b):
+        share = b / (a + b)
+        if p < share:
+            return np.exp(mu + np.log(p / share) / a)
+        return np.exp(mu - np.log((1 - p) / (1 - share)) / b)
+
+    return sf, quantile
+
+
+def _own_extreme(rows, floor, psi, side, starts):
+    """The furthest that a penalised simplex search finds of ``psi`` over the
+    laws no less likely than ``floor``."""
+    best = -INF
+    likely = _laplace_limit.laplace_log_likelihood
+    for start in starts:
+        for weight in (1e1, 1e3, 1e5):
+
+            def short(u, weight=weight):
+                law = u[0], *np.exp(np.clip(u[1:], -9, 9))
+                missing = floor - likely(rows, *law)[0]
+                if not np.isfinite(missing):
+                    return 1e9
+                return weight * max(missing, 0.0) - side * psi(*law)
+
+            found = minimize(
+                short,
+                start,
+                method="Nelder-Mead",
+                options={"maxiter": 4000, "xatol": 1e-9, "fatol": 1e-11},
+            )
+            start = found.x
+        law = start[0], *np.exp(np.clip(start[1:], -9, 9))
+        if likely(rows, *law)[0] >= floor - 1e-6:
+            best = max(best, side * psi(*law))
+    return side * best
+
+
+@pytest.mark.parametrize("seed", [0, 1, 4])
+def test_the_extremes_over_the_laws_the_level_allows(seed):
+    """No search from 30 places finds a law further out that is as likely, and
+    each extreme is of one that is."""
+    x, c = _sample(seed)
+    data = SurpyvalData(x, c)
+    law = _laplace_limit.best_laplace(data)
+    pieces = _laplace_limit.laplace_regions(
+        data, law, CRIT / 2, GeneralizedF._ridge_params
+    )
+    rows = _laplace_limit._rows(data)
+    floor = _laplace_limit.laplace_log_likelihood(rows, *law)[0] - CRIT / 2
+    y = np.log(x)
+    rng = np.random.default_rng(seed)
+    starts = [
+        (rng.uniform(y.min(), y.max()), *rng.uniform(-0.5, 2.5, 2))
+        for _ in range(30)
+    ]
+    for psi in _law_functions(np.quantile(x, 0.7), 0.3):
+        ends = np.array([piece.extremes(psi) for piece in pieces])
+        for side, end in ((-1, ends[:, 0].min()), (1, ends[:, 1].max())):
+            own = _own_extreme(rows, floor, psi, side, starts)
+            assert side * (own - end) < 2e-4 * abs(end)
+            assert side * (end - own) < 2e-2 * abs(end)
+
+
+def test_every_piece_of_the_region_is_found():
+    """The likelihood has a peak at every failure, and the laws between them
+    can be less likely than the level allows: on these 19 lives the last
+    piece, about the failure at 83.88, has the largest survivals at 25."""
+    x = [6.59] * 8 + [6.72, 8.67, 8.77, 10.14, 15.95, 18.05, 18.51]
+    x += [23.52, 28.44, 40.75, 83.88]
+    data = SurpyvalData(x, [-1] * 8 + [0] * 11)
+    law = _laplace_limit.best_laplace(data)
+    pieces = _laplace_limit.laplace_regions(
+        data, law, 1.79, GeneralizedF._ridge_params
+    )
+    ends = sorted(piece.ends_of_mu for piece in pieces)
+    assert len(ends) == 2 and ends[1][0] < np.log(83.88) < ends[1][1]
+    sf, _ = _law_functions(25.0, 0.5)
+    upper = [piece.extremes(sf)[1] for piece in pieces]
+    assert max(upper) == max(upper[1:]) > upper[0] + 0.03
+    assert all(a[1] < b[0] for a, b in zip(ends, ends[1:]))
+    # Between them no law is likely enough
+    whole = pieces[0]
+    for (_, a), (b, _) in zip(ends, ends[1:]):
+        assert whole.holds((a + b) / 2) is None
+
+
+#: 25 lives, 12 of them below a detection limit
+ON_TWO_SIDES = [6.89] * 12 + [6.9, 6.94, 7.99, 8.07, 8.09, 8.09, 8.3, 9.17]
+ON_TWO_SIDES += [11.76, 13.9, 14.21, 16.1, 20.6]
+
+
+def _gamma_survival(t, mu, sigma, Q):
+    """The generalised gamma's, from its definition."""
+    k = Q**-2
+    u = k * np.exp(Q * (np.log(t) - mu) / sigma)
+    return gammaincc(k, u) if Q > 0 else gammainc(k, u)
+
+
+def _gamma_neg_ll(x, c, mu, sigma, Q):
+    k, w = Q**-2, (np.log(x) - mu) / sigma
+    log_f = np.log(abs(Q)) + k * np.log(k) - np.log(sigma * x) - gammaln(k)
+    log_f = log_f + k * (Q * w - np.exp(Q * w))
+    below = np.log1p(-_gamma_survival(x, mu, sigma, Q))
+    return -np.sum(np.where(c == -1, below, log_f))
+
+
+#: 14 lives, 5 of them below a detection limit
+ON_A_CUT_OFF = [3.18] * 5 + [3.28, 5.11, 5.25, 6.52, 6.8, 6.83, 9.64]
+ON_A_CUT_OFF += [10.12, 12.09]
+
+
+@pytest.mark.parametrize(
+    "lives, below, t, ends",
+    [
+        # The best generalised gamma has Q = -5.2, and the largest survivals
+        # that the level allows are of ones at Q = 0.7: 0.2486, where the
+        # searches in four parameters gave 0.2396
+        (ON_TWO_SIDES, 12, 12.616, (0.03704, 0.24857)),
+        # The best is cut off at the largest life, and a change of 1e-3 in
+        # its mu takes it out of the region; the smallest survivals are of
+        # ones at Q = 2: 0.0487, where the searches gave 0.0785
+        (ON_A_CUT_OFF, 5, 9.664, (0.04867, 0.28456)),
+    ],
+)
+def test_the_edge_at_p_of_0_is_followed_far_from_its_best_law(
+    lives, below, t, ends
+):
+    x = np.array(lives)
+    c = np.repeat([-1, 0], [below, len(x) - below])
+    data = SurpyvalData(x, c)
+    neg_ll = _own_likelihood(data)
+    best = min(
+        GeneralizedF._gg_fit(data)._neg_ll,
+        GeneralizedF._ridge_limits(neg_ll, MIDDLE, data)["best"][0],
+    )
+    parts = GeneralizedF._lr_limit_regions(
+        neg_ll, best + CRIT / 2, MIDDLE, data
+    )
+    assert [type(p).__name__ for p in parts][:1] == ["GammaEdge"]
+    ranges = parts[0].ranges(lambda theta: float(GeneralizedF.sf(t, *theta)))
+    found = min(r[0] for r in ranges), max(r[1] for r in ranges)
+
+    def least(target):
+        """The least negative log-likelihood of one with that survival."""
+
+        def held(u):
+            sigma, Q = np.exp(u[0]), u[1]
+            if not 1e-3 < abs(Q) < 12 or not 1e-3 < sigma < 20:
+                return 1e9
+            k = Q**-2
+            tail = (gammainccinv if Q > 0 else gammaincinv)(k, target)
+            mu = np.log(t) - sigma * np.log(tail / k) / Q
+            value = _gamma_neg_ll(x, c, mu, sigma, Q)
+            return value if np.isfinite(value) else 1e9
+
+        starts = [(s, q) for s in (-1, -0.4, 0) for q in (-5, -1, 0.7, 2)]
+        with np.errstate(all="ignore"):
+            return min(
+                minimize(held, start, method="Nelder-Mead").fun
+                for start in starts
+            )
+
+    assert found == pytest.approx(ends, abs=1e-4)
+    for end in found:
+        assert 2 * (least(end) - best) == pytest.approx(CRIT, abs=2e-3)
+
+
+def test_a_bound_is_taken_out_to_what_it_joins():
+    joined = _likelihood_ratio._joined
+    # Further out, not as far, and from the other side
+    assert joined(0.5, 1, [(0.2, 0.6), (0.3, 0.4)]) == 0.6
+    assert joined(0.5, 0, [(0.2, 0.6), (0.3, 0.4)]) == 0.2
+    # One range joins the next, whatever their order; one apart does not
+    assert joined(0.5, 1, [(0.65, 0.8), (0.4, 0.7), (0.9, 1.0)]) == 0.8
+    # Within the searches' own precision the bound stays as it is
+    assert joined(0.5, 1, [(0.2, 0.50002)]) == 0.5
+    # And no bound is made of none
+    assert np.isnan(joined(np.nan, 1, [(0.2, 0.6)]))
+    assert joined(INF, 1, [(0.2, 0.6)]) == INF

@@ -25,8 +25,9 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
-from ._laplace_limit import best_laplace
+from ._laplace_limit import best_laplace, laplace_regions
 from ._limits import plain_likelihood
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
@@ -736,6 +737,37 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             at, inside = best.x, member(best.x)
         return inside
 
+    def _lr_limit_regions(
+        self, neg_ll: Any, most: float, params: Any, data: Any
+    ) -> list:
+        """The parts of the likelihood-ratio region, of the members whose
+        negative log-likelihood is ``most`` or less, that are on the two
+        edges of the family: the generalised gammas at P = 0 and the
+        asymmetric Laplace laws of the log of the time as P runs to infinity.
+        None where ``neg_ll`` is not the plain likelihood of ``data``.
+
+        An end of a function's bound is often on one of them, among laws with
+        other peaks than the best one's (of the Laplace there can be one at
+        every failure), and the searches in the four parameters stop short of
+        it: of 82 ends on ten samples of 10 to 30 lives 22 were, at a
+        deviance of 1.2 to 3.8 for 3.84."""
+        if not plain_likelihood(self, neg_ll, params, data):
+            return []
+        out: list = []
+        gamma = self._gg_fit(data)
+        if gamma is not None and float(gamma._neg_ll) < most:
+            out.append(GammaEdge(neg_ll, gamma.params, most))
+
+        def member(mu: float, a: float, b: float) -> npt.NDArray:
+            return self._ridge_params(mu, a, b, self._RIDGE_C / max(1.0, a, b))
+
+        law = best_laplace(data)
+        if law is not None:
+            inside = most - float(neg_ll(member(*law)))
+            if inside > 0:
+                out += laplace_regions(data, law, inside, member)
+        return out
+
     @staticmethod
     def _log_df_gradient(
         x: npt.NDArray, mu: float, sigma: float, Q: float, P: float
@@ -851,21 +883,28 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         read noise as a crossing at 7e-155 (#1690). None where the
         searches' likelihood is not the distribution's own
         (``plain_likelihood``)."""
-        from surpyval.univariate.parametric import GeneralizedGamma
-
         if onp.size(params) != 4 or not plain_likelihood(
             self, neg_ll, params, data
         ):
             return {}
+        limit = self._gg_fit(data)
+        return {} if limit is None else {(3, -1.0): float(limit._neg_ll)}
+
+    @staticmethod
+    def _gg_fit(data: Any) -> Any:
+        """The generalised gamma fitted to ``data``, ``None`` where it is
+        refused or has no likelihood."""
+        from surpyval.univariate.parametric import GeneralizedGamma
+
         try:
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     data, how="MLE"
                 )
         except (ValueError, RuntimeError, ArithmeticError):
-            return {}
-        nll = float(getattr(limit, "_neg_ll", onp.nan))
-        return {(3, -1.0): nll} if onp.isfinite(nll) else {}
+            return None
+        found = float(getattr(limit, "_neg_ll", onp.nan))
+        return limit if onp.isfinite(found) else None
 
     #: Above this P a fit is on the ridge to the limit as P runs to
     #: infinity (``_lr_limit_nlls``), where, as at the generalised gamma

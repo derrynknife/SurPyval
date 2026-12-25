@@ -791,6 +791,11 @@ class ParametricSearches(EstimateAtOneHalf):
                 self.__dict__["_lr_sides"][
                     self._lr_key(idx, crit, direction)
                 ] = value
+        if idx == 0 and self.__dict__.get("_lr_reported"):
+            theirs = [
+                r for p in self._lr_on_limits(crit) for r in p.ranges_of_mu
+            ]
+            value = _joined(value, 1 if direction > 0 else 0, theirs)
         return value
 
     def _lr_side_warnings(
@@ -1094,6 +1099,82 @@ class ParametricSearches(EstimateAtOneHalf):
             kept[key] = at
         return kept[key]
 
+    def _lr_on_limits(self, crit: float) -> list:
+        """The parts of the region at ``crit`` that are on limits of the
+        family (``dist._lr_limit_regions``), each of which gives the ranges
+        of a function over it (``ranges``) and of the first parameter
+        (``ranges_of_mu``). Kept for each level. No other family than the
+        GeneralizedF has them."""
+        find = getattr(self.dist, "_lr_limit_regions", None)
+        if find is None or not crit > 0 or len(self._user_fixed_idx()):
+            return []
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data), float(crit))
+        kept = self.__dict__.setdefault("_lr_on_limits_kept", {})
+        if key not in kept:
+            with np.errstate(all="ignore"):
+                kept[key] = find(
+                    self._lr_raw_neg_ll,
+                    self._lr_reference_nll() + crit / 2.0,
+                    params,
+                    self.surv_data,
+                )
+        return kept[key]
+
+    def _lr_out_to_the_limits(
+        self,
+        psi_of: Callable[[npt.NDArray], float],
+        crit: float,
+        ends: tuple[float, float],
+        found: tuple[float, float],
+    ) -> tuple[float, float]:
+        """The bounds ``found`` on ``psi_of``, taken out to its ranges over
+        the family's limits (``_lr_on_limits``) where those go further. An
+        end can only move outwards, to a value that a law in the region has,
+        so it is short of the region's or on it, never past it."""
+        if not np.isfinite(found).any():
+            return found
+        # (not of an inside search's budget)
+        token = ON_STEP.set(None)
+        try:
+            pieces = self._lr_on_limits(crit)
+            if not pieces:
+                return found
+
+            def psi(theta: npt.NDArray) -> float:
+                return min(max(float(psi_of(theta)), ends[0]), ends[1])
+
+            with np.errstate(all="ignore"):
+                theirs = [r for p in pieces for r in p.ranges(psi)]
+        finally:
+            ON_STEP.reset(token)
+        return _joined(found[0], 0, theirs), _joined(found[1], 1, theirs)
+
+    def _cb_lr_psi_bounds(
+        self,
+        psi_of: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        want_lower: bool,
+        want_upper: bool,
+        ends: tuple[float, float],
+        *region: Any,
+        **options: Any,
+    ) -> tuple[float, float]:
+        """``EstimateAtOneHalf._cb_lr_psi_bounds``, taken out to the family's
+        limits (``_lr_out_to_the_limits``)."""
+        found = super()._cb_lr_psi_bounds(
+            psi_of,
+            free,
+            crit,
+            want_lower,
+            want_upper,
+            ends,
+            *region,
+            **options,
+        )
+        return self._lr_out_to_the_limits(psi_of, crit, ends, found)
+
     def __getattr__(self, name: str) -> Any:
         # The model's fit and the helpers the searches read
         # (``_FROM_MODEL``), as they are when asked: ``surv_data`` is set
@@ -1193,6 +1274,7 @@ class InsideSearches(ParametricSearches):
         crit: float,
         want_lower: bool,
         want_upper: bool,
+        ends: tuple[float, float],
         *region: Any,
         **options: Any,
     ) -> tuple[float, float]:
@@ -1200,11 +1282,13 @@ class InsideSearches(ParametricSearches):
         budget, or ``nan``. The sides are searched one at a time where
         there is a budget, so that a side is the same whether the other is
         asked for or not."""
-        ask = super()._cb_lr_psi_bounds
+        ask = super(ParametricSearches, self)._cb_lr_psi_bounds
+        region = (ends, *region)
         if self._budget is None:
-            return ask(
+            found = ask(
                 psi_of, free, crit, want_lower, want_upper, *region, **options
             )
+            return self._lr_out_to_the_limits(psi_of, crit, ends, found)
         out = [np.nan, np.nan]
         for k, want in enumerate((want_lower, want_upper)):
             if not want:
@@ -1217,7 +1301,7 @@ class InsideSearches(ParametricSearches):
                     )[k]
             except _OverBudget:
                 continue
-        return out[0], out[1]
+        return self._lr_out_to_the_limits(psi_of, crit, ends, (out[0], out[1]))
 
     def _from_the_fit(self, ask: Callable[[Any], Any], bound: str) -> Any:
         """The bounds that ``ask`` has of these searches, with those not
@@ -1293,6 +1377,21 @@ _FROM_MODEL = frozenset(
         "_summary_scale",
     }
 )
+
+
+def _joined(end: float, side: int, ranges: list[tuple[float, float]]) -> float:
+    """The ``end`` of a bound on ``side`` (0 lower, 1 upper), taken out to
+    those of ``ranges``, of values that the level allows too, where the two
+    meet and it is further by more than the searches' own precision."""
+    sign = 1.0 if side else -1.0
+    # (each from the nearest on: one can join the next)
+    for pair in sorted(ranges, key=lambda pair: sign * pair[1 - side]):
+        theirs, other = pair[side], pair[1 - side]
+        if not (np.isfinite(end) and sign * (end - other) >= 0):
+            continue
+        if sign * (theirs - end) > 1e-4 * abs(theirs - other):
+            end = float(theirs)
+    return end
 
 
 def _short_of_its_edge(
