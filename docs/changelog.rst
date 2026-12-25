@@ -541,8 +541,8 @@ v0.36 (unreleased)
   are right where they could be short with no warning: on 100 random fits 28 of 800 ends
   were, and none is now. Fewer right bounds have a warning. A band on an ordinary fit takes
   up to twice as long, and on most of the slowest a fraction of the time. A bound on
-  ``hf`` or ``df`` can still be short, but says so far more often: 87 of 89 such calls had
-  a warning, where 36 had. It takes two to four times as long (#2043).
+  ``hf`` or ``df`` can still be short, but says so far more often: 96 of 99 such calls had
+  a warning. It takes two to four times as long (#2043).
 - A proportional odds model's ``log_df`` and ``log_ff`` are right far out in the tails,
   where they were ``-inf`` (a ``Normal`` baseline past 38 standard deviations). A few fits
   whose location ran off had a likelihood up to 1.1 too high, and now say "no finite
