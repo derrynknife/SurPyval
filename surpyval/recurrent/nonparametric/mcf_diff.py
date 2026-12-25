@@ -1505,7 +1505,8 @@ def mcf_diff(
     )
     if method != "chi2":
         tests, missing, said = _robust_tests(
-            *(_Group(d, grid) for d in data),
+            _Group(data[0], grid),
+            _Group(data[1], grid),
             method,
             alpha_ci,
             int(n_perm),
