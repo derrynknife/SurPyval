@@ -10,7 +10,6 @@ are likelihoods written out below, in 30 digits.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import minimize_scalar
@@ -30,6 +29,8 @@ from surpyval.multivariate import (
 from surpyval.multivariate.parametric.copula._perfect import in_one_order
 from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
 from surpyval.utils.no_maximum import fit_anyway
+
+mp = pytest.importorskip("mpmath")
 
 UNIT = sp.Weibull.from_params([1.0, 1.0])
 W = sp.Weibull
