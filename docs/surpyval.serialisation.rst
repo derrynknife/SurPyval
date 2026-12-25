@@ -564,7 +564,7 @@ with its own ``schema``.
    * - ``BinomialRegressionModel``
      - ``"model": "BinomialRegressionModel"``
      - ``link``, ``params``, ``parameter_names``, ``failures``, ``demands``, ``Z``
-     - --
+     - ``firth`` (``true`` for a fit by Firth's penalised likelihood, schema 8)
    * - ``DiscreteTimeRegressionModel``
      - ``"model": "DiscreteTimeRegressionModel"``
      - ``link``, ``baseline``, ``params``, ``parameter_names``, ``x``, ``c``, ``n``, ``tl``, ``Z``, ``columns``

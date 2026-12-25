@@ -399,7 +399,8 @@ What it does not do
   ``PH(DiscreteWeibull)``, which also takes left- and interval-censored
   and truncated counts (:doc:`Regression Modelling with SurPyval`).
 - Data with separation (a covariate level with no failure) are refused; a
-  penalised (Firth) fit, which would give them a finite answer, is not built.
+  penalised (Firth) fit, which would give them a finite answer, is not built
+  here, as it is for failures on demand (:ref:`firth-on-demand`).
 - A covariate that is one number among all the units at risk on each count
   cannot be told from a free baseline. Its coefficient is ``nan``, with a
   warning; a constant or log baseline can estimate it.

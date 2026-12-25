@@ -528,6 +528,8 @@ pr.sources; pr.heterogeneity; pr.update(2, 1000)  # shrunk; own data
 br = sp.BinomialRegression.fit([1, 2, 4, 3, 4, 7], [120, 95, 140, 110, 80, 100],
                                [20, 25, 30, 35, 40, 45], link="cloglog")
 br.failure_probability(50); br.cb(50, demands=10, on="reliability", method="lr")
+# A group with no failure (separation) is refused; Firth's penalty fits it:
+sp.BinomialRegression.fit([0, 4], [20, 20], [0, 1], firth=True).cb(0, method="lr")
 # Lives counted in whole units (landings, cycles, shots) with covariates:
 # hazard per count, link "cloglog" (grouped PH, default), "logit", "probit";
 # baseline "free" (Kaplan-Meier without Z), "constant" (geometric) or "log":
