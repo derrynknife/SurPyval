@@ -129,13 +129,24 @@ def _normal_log_pdf(z: _Array) -> _Array:
 
 
 def _normal_hazard(z: _Array) -> _Array:
-    return np.exp(_normal_log_pdf(z) - special.log_ndtr(z))
+    # Far out the two logs agree in most of their digits
+    far = z < _FAR_OUT
+    near = np.where(far, 0.0, z)
+    ratio = np.exp(_normal_log_pdf(near) - special.log_ndtr(near))
+    return np.where(far, _normal_excess(np.minimum(z, _FAR_OUT)) - z, ratio)
 
 
 def _normal_excess(z: _Array) -> _Array:
-    far = z < -500.0
-    # (there g / G = -z - 1 / z + ...)
-    return np.where(far, -1.0 / np.where(far, z, -1.0), _normal_hazard(z) + z)
+    far = z <= _FAR_OUT
+    t = -1.0 / np.where(far, z, _FAR_OUT)
+    near = np.where(far, 0.0, z)
+    ratio = np.exp(_normal_log_pdf(near) - special.log_ndtr(near))
+    series = t - 2.0 * t**3 + 10.0 * t**5 - 74.0 * t**7
+    return np.where(far, series, ratio + near)
+
+
+#: Where the normal hazard is taken from its series
+_FAR_OUT = -50.0
 
 
 _LAWS: "dict[str, _Law]" = {
@@ -271,6 +282,13 @@ class _Rows(NamedTuple):
         return float(sum(np.sum(n) for n in parts))
 
     @property
+    def farthest(self) -> float:
+        """The largest size of a ``y``."""
+        parts = (self.exact, self.by, self.after, self.low, self.high)
+        ends = [np.max(np.abs(v)) for v in (*parts, self.never) if v.size]
+        return float(max(ends, default=0.0))
+
+    @property
     def size(self) -> int:
         """The terms of the log-likelihood."""
         parts = (self.exact, self.by, self.after, self.low, self.never)
@@ -280,12 +298,36 @@ class _Rows(NamedTuple):
         """``log G(z)`` of the running units at each ``(a, b)`` of ``t``."""
         return self.law.log_G(t[:, :1] + t[:, 1:] * self.never)
 
-    def _log_mass(self, low: _Array, high: _Array) -> _Array:
-        """``log(G(high) - G(low))``, from the nearer tail."""
+    def between(
+        self, low: _Array, high: _Array
+    ) -> "tuple[_Array, _Array, _Array, _Array]":
+        """``log(G(high) - G(low))``, and the densities at ``low`` and at
+        ``high`` over that chance; and by how much more than one term each
+        of them can be rounded, where the two ends are close together.
+
+        All from the nearer tail, with ``r`` the chance beyond the farther
+        end over that beyond the nearer one: a density is a hazard, which
+        keeps its digits however far out, times ``1 / (1 - r)`` or ``r / (1
+        - r)``. As the exponential of a difference of logs it does not: of
+        ``z - e^z + e^z`` nothing is left of ``z`` beyond 37."""
         upper = low + high > 0
-        most = np.where(upper, self.mirror.log_G(-low), self.law.log_G(high))
-        less = np.where(upper, self.mirror.log_G(-high), self.law.log_G(low))
-        return most + _log_rest(np.minimum(less - most, -1e-300))
+        law, mirror = self.law, self.mirror
+        near = np.where(upper, mirror.log_G(-low), law.log_G(high))
+        far = np.where(upper, mirror.log_G(-high), law.log_G(low))
+        log_r = np.minimum(far - near, -1e-300)
+        rest = -np.expm1(log_r)
+        r = np.exp(log_r)
+        at_low = np.where(upper, mirror.hazard(-low), law.hazard(low))
+        at_high = np.where(upper, mirror.hazard(-high), law.hazard(high))
+        # (the farther end's, 0 where nothing is left beyond it)
+        beyond = np.where(upper, at_high, at_low)
+        beyond = np.where(r > 0, beyond, 0.0) * r
+        at_low = np.where(upper, at_low, beyond)
+        at_high = np.where(upper, beyond, at_high)
+        # (1 - r has the rounding of the two logs)
+        logs = np.abs(near) + np.abs(np.where(r > 0, far, 0.0))
+        care = 1.0 + logs * r / rest
+        return near + np.log(rest), at_low / rest, at_high / rest, care
 
     def bend_between(
         self, low: _Array, high: _Array
@@ -296,9 +338,7 @@ class _Rows(NamedTuple):
         interval, they are the product of the densities at its two ends
         given the interval, and each times how far ``rho`` there is from
         ``E``."""
-        mass = self._log_mass(low, high)
-        at_high = np.exp(self.law.log_g(high) - mass)
-        at_low = np.exp(self.law.log_g(low) - mass)
+        _, at_low, at_high, _ = self.between(low, high)
         mean = at_high - at_low
         return (
             at_high * at_low,
@@ -309,36 +349,55 @@ class _Rows(NamedTuple):
     def failures(self, t: _Array) -> "tuple[_Array, _Array]":
         """``C``, the log-likelihood of the units that failed as if every
         unit could, and its slopes, at each ``(a, b)`` of ``t``."""
+        return self.failures_and_sizes(t)[:2]
+
+    def failures_and_sizes(
+        self, t: _Array
+    ) -> "tuple[_Array, _Array, _Array, _Array]":
+        """:meth:`failures`, and the sums of the sizes of the terms of each,
+        by which their rounding goes."""
         a, b = t[:, :1], t[:, 1:]
         value: Any = np.zeros(len(t))
         slope = np.zeros((len(t), 2))
+        size, slope_size = np.zeros(len(t)), np.zeros((len(t), 2))
 
-        def add(y: _Array, terms: _Array) -> None:
+        def add(y: _Array, terms: _Array, care: Any = 1.0) -> None:
             slope[:, 0] += np.sum(terms, axis=1)
             slope[:, 1] += terms @ y
+            terms = np.abs(terms) * care
+            slope_size[:, 0] += np.sum(terms, axis=1)
+            slope_size[:, 1] += terms @ np.abs(y)
 
         if self.exact.size:
             z = a + b * self.exact
             count = float(np.sum(self.n_exact))
-            value += count * np.log(b[:, 0]) + self.law.log_g(z) @ self.n_exact
+            terms, own = self.law.log_g(z), np.log(b[:, 0])
+            value += count * own + terms @ self.n_exact
+            size += count * np.abs(own) + np.abs(terms) @ self.n_exact
             add(self.exact, self.law.rho(z) * self.n_exact)
             slope[:, 1] += count / b[:, 0]
+            slope_size[:, 1] += count / b[:, 0]
         if self.by.size:
             z = a + b * self.by
-            value += self.law.log_G(z) @ self.n_by
+            terms = self.law.log_G(z)
+            value += terms @ self.n_by
+            size -= terms @ self.n_by
             add(self.by, self.law.hazard(z) * self.n_by)
         if self.after.size:
             z = -(a + b * self.after)
-            value += self.mirror.log_G(z) @ self.n_after
+            terms = self.mirror.log_G(z)
+            value += terms @ self.n_after
+            size -= terms @ self.n_after
             add(self.after, -self.mirror.hazard(z) * self.n_after)
         if self.low.size:
-            low, high = a + b * self.low, a + b * self.high
-            mass = self._log_mass(low, high)
+            mass, at_low, at_high, care = self.between(
+                a + b * self.low, a + b * self.high
+            )
             value += mass @ self.n_between
-            density = self.law.log_g
-            add(self.high, np.exp(density(high) - mass) * self.n_between)
-            add(self.low, -np.exp(density(low) - mass) * self.n_between)
-        return value, slope
+            size += (care - mass) @ self.n_between
+            add(self.high, at_high * self.n_between, care)
+            add(self.low, -at_low * self.n_between, care)
+        return value, slope, size, slope_size
 
     def best_share(
         self, log_cdf: _Array, failed: float, capped: bool = True
@@ -557,11 +616,8 @@ _DEFINITE = 1e-6
 def _mean_rho(rows: _Rows, low: _Array, high: _Array) -> _Array:
     """The mean of ``rho`` over ``(low, high]``; nan where the interval
     closes."""
-    mass = rows._log_mass(low, high)
-    mean = np.exp(rows.law.log_g(high) - mass) - np.exp(
-        rows.law.log_g(low) - mass
-    )
-    return np.where(high > low, mean, np.nan)
+    _, at_low, at_high, _ = rows.between(low, high)
+    return np.where(high > low, at_high - at_low, np.nan)
 
 
 def _concave_on(
@@ -611,9 +667,7 @@ def _concave_on(
         high, high_to = reach(rows.high)
         # The densities at the ends are lowest where the interval is
         # widest, and the mean of rho falls as either end rises
-        mass = rows._log_mass(low, high_to)
-        at_high = np.exp(law.log_g(high_to) - mass)
-        at_low = np.exp(law.log_g(low) - mass)
+        _, at_low, at_high, _ = rows.between(low, high_to)
         first_mean = _mean_rho(rows, low, high)
         last_mean = _mean_rho(rows, low_to, high_to)
         in_high = at_high * np.maximum(last_mean - law.rho(high), 0.0)
@@ -892,6 +946,11 @@ class _Covered(NamedTuple):
     higher: "_Array | None" = None
 
 
+#: The most that the rounding of a sum can be, as a share of the sum of the
+#: sizes of its terms
+_ROUNDING = 1e-12
+
+
 class _Ceilings(NamedTuple):
     """The ceilings of triangles, and what was chosen for each."""
 
@@ -985,7 +1044,7 @@ def _ceilings(
     falls with ``v``, below its tangent."""
     failed = rows.failed
     c, u = corners.mean(axis=1), log_G.mean(axis=1)
-    value, slope = rows.failures(c)
+    value, slope, size, slope_size = rows.failures_and_sizes(c)
     coarse = coarse or _coarse(rows)
     start = coarse.best_share(coarse.log_cdf(c), failed)
     # (left: the slope in phi that is left, at least 0, where phi is at
@@ -993,15 +1052,31 @@ def _ceilings(
     phi, odds, left = _near_share(rows, u, start)
     odds = odds * rows.n_never
     v = phi[:, None] + u
-    level = value + failed * phi + _log_rest(v) @ rows.n_never
+    rest = _log_rest(v) @ rows.n_never
+    level = value + failed * phi + rest
+    size = size - failed * phi - rest
     if rows.sure:
         level = level + rows.sure * _log_rest(phi)
+    off = corners - c[:, None]
+    at_middle = np.sum(u * odds, axis=1)[:, None]
+    at_corners = np.einsum("kij,kj->ki", log_G, odds)
     heights = (
         (level - left * phi)[:, None]
-        + np.einsum("kij,kj->ki", corners - c[:, None], slope)
-        + np.sum(u * odds, axis=1)[:, None]
-        - np.einsum("kij,kj->ki", log_G, odds)
+        + np.einsum("kij,kj->ki", off, slope)
+        + at_middle
+        - at_corners
     )
+    # What the rounding of the sums can hide goes by the size of their terms
+    sizes = (
+        size[:, None]
+        + np.einsum("kij,kj->ki", np.abs(off), slope_size)
+        - at_middle
+        - at_corners
+    )
+    # and by that of a and b y, whose sum z can have fewer digits than they
+    most = np.max(np.abs(corners), axis=1)
+    wide = most[:, 0] + most[:, 1] * rows.farthest
+    heights += _ROUNDING * np.maximum(1.0, 1e-3 * wide)[:, None] * sizes
     highest = np.max(heights, axis=1)
     highest = np.where(left >= -1e-12 * failed, highest, np.inf)
     return _Ceilings(highest, c, phi)
@@ -1030,8 +1105,10 @@ def _cover(rows: _Rows, peak: _Peak, near: _Neighbourhood) -> _Covered:
     if limit * rows.size > 3 * _WORK:
         return _Covered(False)
     coarse = _coarse(rows)
-    # What the rounding of the sums can hide
-    slack = 1e-12 * (abs(peak.value) + failed * (1.0 + abs(peak.phi)))
+    # (the fit's own log-likelihood is a sum too)
+    slack = _ROUNDING * float(
+        rows.failures_and_sizes(peak.t[None])[2][0] - failed * peak.phi
+    )
     seen = 0
     while len(triangles):
         if seen > limit:
