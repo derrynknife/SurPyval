@@ -2922,8 +2922,8 @@ _BETTER = 2.0
 _TOO_FAR = (
     "a covariate is far from 0, and a baseline that at Z = 0 is too far from "
     "the data to be fitted there describes them better, by about {:.3g} in "
-    "log-likelihood: fit with center=True, which has the baseline at the "
-    "covariate means"
+    "log-likelihood: use fit(..., center=True), which has the baseline at "
+    "the covariate means"
 )
 
 
