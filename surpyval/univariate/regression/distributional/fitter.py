@@ -29,7 +29,7 @@ parameter's intercept.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, cast
 
 import autograd.numpy as np
@@ -96,6 +96,8 @@ from .._no_maximum import (
     PENALISED,
     PENALISED_DISTRIBUTION,
     SHARED_OUT,
+    UNPENALISED,
+    Words,
     baseline_start,
     read_rows,
     refusal_wanted,
@@ -239,7 +241,11 @@ class DistributionalFitter(
     _check_distribution = staticmethod(_check_distribution)
 
     def _refuse_no_maximum(
-        self, data: SurpyvalData, held: dict, names: list[str]
+        self,
+        data: SurpyvalData,
+        held: Collection[str],
+        names: list[str],
+        words: Words = COVARIATES,
     ) -> None:
         """Refuse data proven to have no maximum before the search
         (``regression/_no_maximum.py``): the covariates of a parameter that
@@ -268,9 +274,11 @@ class DistributionalFitter(
                 # (a failure at 0 says nothing of the units that work)
                 rows = rows.kept(~rows.exact | (rows.low > dist.support[0]))
                 if name in effect or name in self._shortens:
-                    refuse_separated(rows, name not in held, called)
+                    refuse_separated(rows, name not in held, called, words)
             elif name not in held:
-                refuse_separated_share(more[counted], Zf[counted], called)
+                refuse_separated_share(
+                    more[counted], Zf[counted], called, words
+                )
 
     def _start(
         self,
@@ -1045,6 +1053,9 @@ class DistributionalFitter(
         pen = _coefficient_penalizer(
             penalizer, positions, self.parameter_names, p
         )
+        if refusal_wanted():
+            held = {coef for coef, size in zip(coef_names, pen) if size != 0}
+            bound._refuse_no_maximum(data, held, coef_names, UNPENALISED)
         # One column per coefficient (its covariate), so each coefficient
         # is standardised by its own column's spread.
         Z_coef = Z_data[:, column_of]
