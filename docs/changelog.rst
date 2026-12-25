@@ -776,6 +776,22 @@ v0.36 (unreleased)
   be chosen so. Where all the data could lie on one curve and the margins were
   fitted to them, a warning says that the parameter may only reflect how nearly
   the margins follow it.
+- **Joint fits integrate steep hazards as finely as they need.** ``WeibullJointPH``
+  and ``WeibullJointAFT`` took an item's cumulative hazard at 15 ages. With a large
+  shape or a strong marker it came out too low, and fits of a few items could end at
+  a log-likelihood of hundreds or more where the truth is about 20. Ordinary fits do
+  not change. Steep ones do, with their likelihood-ratio bounds and predictions,
+  mostly in the third digit or later, and take longer (up to five times as long);
+  likelihood-ratio bounds of joint fits can take about 1.4 times as long.
+- A joint fit refuses data whose failure ages the covariates and one Weibull law
+  reproduce exactly, as the regressions do.
+- A ``WeibullJointAFT`` fit whose likelihood rises as its shape goes to 0 says "no
+  finite maximum" and gives the limit. It was "unverified".
+- A joint fit along a path with a corner that its class does not name in ``breaks``
+  is "unverified" where the corner leaves its log-likelihood more than 1e-6 out, and
+  says by how much.
+- A joint fit whose ``alpha`` is past the largest number says that its predictions
+  mean nothing. They were ``nan``, or a survival of 1, in silence.
 
 v0.35 (24 December 2026)
 ------------------------
