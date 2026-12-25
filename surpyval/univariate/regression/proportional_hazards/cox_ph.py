@@ -57,6 +57,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_other_letters
 
 from .._aliasing import (
     aliased_columns,
@@ -1134,6 +1135,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
                     h0[t] = np.exp(-log_r[t]) * np.sum(1.0 / steps)
         return unique_x, r, d, h0
 
+    @refuses_other_letters("e", "t", "tr")
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -1298,6 +1301,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             **options,
         )
 
+    @refuses_other_letters("e", "t", "tr", "xl", "xr")
     def fit_bayes_from_df(
         self,
         df: Any,
@@ -1379,6 +1383,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             **options,
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_case_cohort(
         self,
@@ -1435,6 +1440,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             tol=tol,
         )
 
+    @refuses_other_letters()
     @dataframe_covariates
     def fit_nested_case_control(
         self,
@@ -1873,7 +1879,13 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
 
         for name, value, instead in (
             ("strata", strata, "put the stratum in Z"),
-            ("w", w, "weights are not built for this route"),
+            (
+                "w",
+                w,
+                "weights are not built for this route, but the parametric "
+                "regressions (WeibullPH, WeibullAFT) take them with every "
+                "kind of censoring and truncation",
+            ),
             (
                 "time_interaction",
                 time_interaction,

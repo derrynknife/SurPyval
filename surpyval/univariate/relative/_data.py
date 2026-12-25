@@ -14,6 +14,7 @@ import numpy.typing as npt
 
 from surpyval.utils.data_formats import refuse_time_values
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import who_takes
 
 from .rate_table import RateTable
 
@@ -85,8 +86,9 @@ def _times(x: Any) -> npt.NDArray:
     if x_arr.ndim != 1:
         raise ValueError(
             "'x' must be 1-D, one follow-up time per row; got shape "
-            f"{x_arr.shape}. Interval-censored times are not taken by the "
-            "relative survival fits."
+            f"{x_arr.shape}. Interval-censored times (c = 2) are not taken "
+            "by the relative survival fits. "
+            + who_takes("inspected", "relative")
         )
     if x_arr.size == 0:
         raise ValueError("'x' is empty: there is nothing to fit.")
@@ -113,7 +115,8 @@ def _censoring_and_counts(
         raise ValueError(
             "'c' must be 0 (an event) or 1 (right censored): the relative "
             "survival fits take exact and right-censored times, not left "
-            "(-1) or interval (2) censoring."
+            "(-1) or interval (2) censoring. "
+            + who_takes("inspected", "relative")
         )
     n_arr = np.ones(size) if n is None else _numbers(n, "n", size)
     if not np.all(np.isfinite(n_arr)) or np.any(n_arr <= 0):

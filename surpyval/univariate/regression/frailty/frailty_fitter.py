@@ -68,6 +68,7 @@ from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_other_letters, who_takes
 
 from .._aliasing import expand, fit_columns
 from .._discrete_baseline import refuse_discrete_baseline
@@ -563,7 +564,7 @@ def grouped_rows(
     if exact_only and not np.all(np.isin(c, (0, 1))):
         raise ValueError(
             "Frailty fitting supports only observed (c=0) and "
-            "right-censored (c=1) data."
+            "right-censored (c=1) data. " + who_takes("inspected", "frailty")
         )
     x = np.asarray(x_h, dtype=float)
     if x.ndim == 2 and not np.any(c == 2):
@@ -1191,6 +1192,8 @@ class FrailtyFitter(FitterRepr):
         model.entry_selects = rows.entry_selects
         return model
 
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: Any,
@@ -1352,6 +1355,7 @@ class FrailtyFitter(FitterRepr):
             method=method,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: pd.DataFrame,
