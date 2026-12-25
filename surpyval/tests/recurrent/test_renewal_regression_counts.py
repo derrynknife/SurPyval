@@ -14,6 +14,7 @@ import surpyval
 from surpyval import Exponential, LogNormal
 from surpyval.recurrent import (
     HPP,
+    GeneralizedOneRenewal,
     ProportionalIntensityARA,
     ProportionalIntensityARI,
     ProportionalIntensityG1Renewal,
@@ -148,7 +149,7 @@ def test_the_ways_to_find_the_mcf():
         assert np.any(near != exact)
     with pytest.raises(ValueError, match="takes no items"):
         model.mcf(TIMES, ROW, items=100, method="exact")
-    # Any memory is calculated; an infinite expected number is refused
+    # Any memory is calculated; an infinite expected number is said to be
     for fitter in (ARA, ARI):
         two = fitter.from_params([10.0, 2.0], BETA, 0.5, m=2)
         found = two.mcf(TIMES, ROW, method="exact")
@@ -157,8 +158,8 @@ def test_the_ways_to_find_the_mcf():
         chances = two.count(TIMES[1], ROW).pmf(np.arange(30))
         assert chances @ np.arange(30) == pytest.approx(found[1], rel=1e-4)
     worse = G1.from_params([10.0, 2.0], BETA, -0.2)
-    with pytest.raises(ValueError, match="infinite at every time"):
-        worse.mcf(TIMES, ROW, method="exact")
+    with pytest.warns(UserWarning, match="infinite"):
+        assert np.isinf(worse.mcf(TIMES, ROW, method="exact")).all()
     # A row for each time, a missing value among them
     rows = np.array([ROW, [0.0, 0.0], [np.nan, 0.0]])
     got = model.mcf(TIMES, rows)
@@ -192,14 +193,14 @@ def test_forecast_is_calculated_for_each_units_covariates():
     error = np.sqrt(drawn_futures.variance / 4000)
     middle = 0.5 * (drawn_futures.lower + drawn_futures.upper)
     assert np.all(np.abs(middle - ahead.expected) < 1.5 + 5 * error)
-    # G1 deteriorating has an infinite count: the forecast is simulated
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        worse = G1.from_params([10.0, 2.0], [0.5], -0.2)
+    # G1 deteriorating has an infinite expected count, and an interval still
+    worse = G1.from_params([10.0, 2.0], [0.5], -0.2)
+    with pytest.warns(UserWarning, match="failures is infinite"):
         found = surpyval.forecast(
-            worse, age=[2.0], horizon=5.0, Z=[[1.0]], random_state=1
+            worse, age=[2.0], horizon=5.0, Z=[[1.0]], uncertainty=None
         )
-    assert found.expected_simulated
+    assert not found.expected_simulated and np.isinf(found.expected[0])
+    assert np.isfinite(found.upper[0])
 
 
 def test_a_forecasts_spread_is_that_of_each_units_covariates():
@@ -312,3 +313,30 @@ def test_the_infinite_count_test_is_for_one_item():
     assert worse.count(100.0, [1.0]).infinite == pytest.approx(
         worse.count(100.0 * np.exp(0.25), [0.0]).infinite, rel=1e-4
     )
+
+
+def test_failures_that_pile_up_are_those_of_each_units_own_law():
+    # G1 with gaps that shrink: a covariate that multiplies the hazard by
+    # e^0.7 divides a Weibull's scale by e^0.35
+    model = ProportionalIntensityG1Renewal.from_params(
+        [10.0, 2.0], [0.7], -0.2
+    )
+    plain = GeneralizedOneRenewal.from_params(
+        [10.0 * np.exp(-0.35), 2.0], -0.2
+    )
+    p = np.array([0.05, 0.5, 0.95])
+    np.testing.assert_allclose(model.asymptote([1.0], p), plain.asymptote(p))
+    assert model.asymptote([1.0]) == model.asymptote([1.0], 0.5)
+    assert model.asymptote([1.0]) < model.asymptote([0.0])
+    ask = {"age": [0.0], "horizon": [20.0, 35.0], "uncertainty": None}
+    with pytest.warns(UserWarning, match="expected number of failures is inf"):
+        got = surpyval.forecast(model, Z=[[1.0]], **ask)
+        ref = surpyval.forecast(plain, **ask)
+    assert np.isinf(got.expected).all()
+    np.testing.assert_allclose(got.infinite, ref.infinite, atol=1e-6)
+    assert 0.5 < got.infinite[1] < 0.95
+    np.testing.assert_allclose(
+        got.finite_expected, ref.finite_expected, rtol=1e-6
+    )
+    np.testing.assert_array_equal(got.upper, ref.upper)
+    np.testing.assert_array_equal(got.lower, ref.lower)

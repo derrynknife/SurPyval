@@ -465,9 +465,10 @@ item with given covariates, and ``count`` the chance of each number of them:
         )
 
 They are calculated, as for the models without covariates, for both Kijima
-types, for any memory of the reduction models below, and for G1 with ``q`` of 0
-or more. Where the expected number is infinite ``mcf`` is simulated: ``items``
-and ``random_state`` then set the simulation.
+types, for any memory of the reduction models below, and for G1. Where the
+expected number is infinite ``mcf`` is ``inf``, with a warning, and
+``asymptote(Z)`` is the time by which half the units of those covariates have
+had their failures pile up.
 
 ``ProportionalIntensityARA.fit(x, Z, i, c, m=2)`` is the same for the
 arithmetic reduction of age.

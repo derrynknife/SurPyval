@@ -1063,11 +1063,10 @@ class RenewalRegressionModel(RenewalModel):
         The mean cumulative function (the expected number of failures by
         each time) of a new item with covariates ``Z``.
 
-        It is calculated, or simulated, as :meth:`RenewalModel.mcf
+        It is calculated as :meth:`RenewalModel.mcf
         <surpyval.recurrent.renewal.renewal_model.RenewalModel.mcf>` is
-        without covariates: calculated for both Kijima types, for ``ARA``
-        and ``ARI`` with any memory and for G1 with ``q >= 0``, and simulated
-        where the expected number is infinite.
+        without covariates, or simulated where that is asked for. Where the
+        expected number is infinite it is ``inf``, with a warning.
 
         Parameters
         ----------
@@ -1078,7 +1077,7 @@ class RenewalRegressionModel(RenewalModel):
             (or several rows, with one time), as ``cif(x, Z)`` of the
             proportional-intensity models takes them.
         items : int, optional
-            Number of sequences to simulate, for each distinct row (1000
+            Number of sequences to simulate, for each distinct row (10,000
             where it is simulated). Giving it simulates.
         random_state : int or numpy.random.Generator, optional
             Seed for a reproducible simulation (an int is each row's, so
@@ -1157,6 +1156,38 @@ class RenewalRegressionModel(RenewalModel):
         array([0.1335, 0.3801, 0.3009])
         """
         return self._at(Z).count(duration)
+
+    def asymptote(  # type: ignore[override]
+        self, Z: ArrayLike, p: ArrayLike = 0.5
+    ) -> Any:
+        """
+        The time by which a new item with covariates ``Z`` has had
+        infinitely many failures with probability ``p``, ``inf`` if it never
+        has, as :meth:`RenewalModel.asymptote
+        <surpyval.recurrent.renewal.renewal_model.RenewalModel.asymptote>`
+        has it.
+
+        Parameters
+        ----------
+        Z : array_like
+            The item's covariate vector.
+        p : float or array_like
+            The probability, between 0 and 1: 0.5 for the median item.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            The time, of the shape of ``p``.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import ProportionalIntensityG1Renewal
+        >>> model = ProportionalIntensityG1Renewal.from_params(
+        ...     [10.0, 2.0], [0.7], -0.2)
+        >>> round(model.asymptote([0.0]), 1), round(model.asymptote([1.0]), 1)
+        (43.9, 31.0)
+        """
+        return self._at(Z).asymptote(p)
 
     def infinite_count_test(  # type: ignore[override]
         self,

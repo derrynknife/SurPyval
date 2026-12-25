@@ -46,7 +46,7 @@ from surpyval.utils.event_history_data import (
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.intensity_proof import (
-    BEYOND_A_FLOAT,
+    beyond_a_float,
     held_by_the_model,
     prove_intensity,
     prove_intensity_rows,
@@ -485,7 +485,7 @@ class ProportionalIntensityNHPP(
         elif not verified:
             warn_unverified(
                 "The proportional intensity fit",
-                **(BEYOND_A_FLOAT if beyond else {}),
+                **beyond_a_float(dist, beyond),
             )
         res.x = to_natural(res.x)
         out.res = res
