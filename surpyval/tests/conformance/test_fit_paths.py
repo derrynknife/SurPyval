@@ -23,6 +23,7 @@ from surpyval.tests.conformance.registry import (
     refit,
 )
 from surpyval.utils.dataframe import fitter_method
+from surpyval.utils.no_bayes import _Refuse
 
 
 def _path_params():
@@ -84,6 +85,8 @@ def _from_df_methods():
     for param in _fitters():
         fitter = param.values[0]
         for attr in sorted(dir(fitter)):
+            if isinstance(getattr(fitter, attr, None), _Refuse):
+                continue  # it reads no data frame, and says what does
             if attr.endswith("_from_df") and callable(getattr(fitter, attr)):
                 out.append(pytest.param(fitter, attr, id=f"{param.id}.{attr}"))
     return out

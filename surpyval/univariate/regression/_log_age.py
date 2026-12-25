@@ -84,13 +84,15 @@ def by_the_log_age(
     ``phi`` (so that what the rounding of a large one leaves is the same at
     both ends of a window); or ``None`` where every factor is of an ordinary
     size, or ``dist`` has no such law. ``log_phi`` is called for the log of
-    ``phi``. Ages of 0 and ``inf`` are left to the distribution
-    (``None``)."""
+    ``phi``. Ages of 0 and ``inf``, and no ages at all, are left to the
+    distribution (``None``)."""
     if not takes_logs(dist, dist_params):
         return None
     inside = x[(x > 0) & onp.isfinite(x)]
     scale = _SCALE[dist.name](dist_params) if dist.name in _SCALE else 1.0
-    if inside.size < x.size or not _is_far(phi, inside, scale):
+    if inside.size < x.size or inside.size == 0:
+        return None
+    if not _is_far(phi, inside, scale):
         return None
     import surpyval
 

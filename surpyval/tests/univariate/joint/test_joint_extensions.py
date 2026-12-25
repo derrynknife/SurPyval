@@ -72,7 +72,7 @@ def _small():
 
 def test_each_part_has_its_own_covariates():
     model = _split()
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == [
         "a",
         "b",
@@ -114,7 +114,7 @@ def test_each_part_has_its_own_covariates():
 )
 def test_hazard_only_path_only_and_both(parts, names):
     model = WeibullJointPH.fit(_split_data(), **parts)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     shown = [
         n
         for n in model.parameter_names
@@ -392,7 +392,7 @@ def test_recovers_the_fleet_from_inspections():
     counts = {flag: int(np.sum(data.c == flag)) for flag in (-1, 0, 1, 2)}
     assert counts[0] == 0 and counts[2] > 50 and counts[-1] > 0
     model = _split(90.0)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.n_events == counts[2] + counts[-1]
     z = (model.params - _truth(model)) / model.standard_errors()
     assert np.all(np.abs(z) < 3), dict(zip(model.parameter_names, z))
@@ -466,7 +466,7 @@ def test_right_truncated_items_are_fitted():
         if it.outcome == "observed" and it.value <= 600.0
     ]
     model = WeibullJointPH.fit(SurpyvalData.from_items(kept), **SPLIT)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.all(np.isfinite(model.standard_errors()))
 
 
@@ -735,7 +735,7 @@ def test_a_search_that_reaches_a_correlation_of_one_finds_the_maximum(nudge):
         )
     named = dict(zip(model.parameter_names, model.params))
     se = dict(zip(model.parameter_names, model.standard_errors()))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     # A verified maximum's gradient is below 1e-4 standard errors, so the
     # estimates are within about 1e-4 of theirs of the maximum and the
     # likelihood within 1e-7; the nudge moves the maximum by less.

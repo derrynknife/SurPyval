@@ -16,7 +16,8 @@ on a likelihood with no highest point the steps can run off instead.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import warnings
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import autograd.numpy as np
@@ -27,6 +28,7 @@ from scipy.optimize import OptimizeResult, minimize, nnls
 
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
+from surpyval.utils.warnings import caller_stacklevel
 
 #: The share of the baseline's cumulative hazard (or hazard) that is left at
 #: the observations held on the limit: inside it by less than the search's
@@ -72,6 +74,66 @@ def least_share(fitter: Any, data: Any, params: Any) -> tuple[float, float]:
                 if share[i] < worst[0]:
                     worst = (float(share[i]), float(onp.ravel(x)[i]))
     return worst
+
+
+def held_point(model: Any) -> float | None:
+    """The time of the observation at which the fitted regression ``model``
+    is held on the boundary of its support, or ``None``: an additive hazards
+    fit inside it, and any other family's."""
+    from .._fit_skeleton import centred_copy
+
+    additive = getattr(model, "_is_additive", None)
+    data = getattr(model, "data", None)
+    if data is None or not (callable(additive) and additive()):
+        return None
+    if model.center is not None and onp.any(model.center):
+        data = centred_copy(data, model.center)
+    share, at = least_share(model.model, data, model._eval_params())
+    held = share < model.model.SUPPORT_BOUNDARY_FRACTION
+    return at if held else None
+
+
+def warn_ratio_on_the_boundary(
+    models: Iterable[tuple[str, Any]], test: bool = False
+) -> None:
+    """Warn, once, that an answer read from the likelihood ratio (a bound, or
+    with ``test`` the p-value of ``likelihood_ratio_test``) rests on a law
+    that does not hold on the boundary of the support, where one of
+    ``models``, each with its name in the model asked (``""`` for the model
+    itself), is an additive hazards fit there.
+
+    The law asks for an estimate inside the support. In simulations of two
+    groups of 20 with no difference between them the 95% interval for the
+    coefficient held 0 in 90% of samples on a Weibull baseline of shape 2,
+    and in 88% on one of shape 3. The bootstrap was no better (the
+    percentile interval 89% and 77%, BCa 89% and 83%). The Wald interval was
+    wide (98% and 100%)."""
+    held = [(name, held_point(model)) for name, model in models]
+    held = [(name, at) for name, at in held if at is not None]
+    if not held:
+        return
+    where = " and ".join(
+        f"{name + ' ' if name else ''}at x = {at:.4g}" for name, at in held
+    )
+    answer = "This p-value" if test else "These likelihood-ratio bounds"
+    wrong = "too small" if test else "too narrow"
+    instead = (
+        "p_values has the Wald test of each coefficient, which did not "
+        "reject too often in simulations of two groups with no difference "
+        "between them (it has little power there)."
+        if test
+        else "method='wald' gives wider bounds, which were not too narrow in "
+        "simulations of two groups with no difference between them; "
+        "'bootstrap' and 'bca' were no better than these."
+    )
+    warnings.warn(
+        f"{answer} can be {wrong}. The additive hazards fit is on the "
+        f"boundary of its support (held by the observation {where}), where "
+        "the likelihood ratio does not follow the chi-squared distribution "
+        f"it is read against. {instead}",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 class _Limits:

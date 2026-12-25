@@ -24,7 +24,7 @@ from surpyval.univariate.regression._penalised import (
     PenalisedObjective,
     penalised_fit,
 )
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 
 
 class _Cached:
@@ -136,7 +136,7 @@ def fit_fine_gray_penalised(
         "neg_ll": neg_ll,
         "ic_n": float(n[is_event].sum()),
         "res": res,
-        "maximum": "verified" if res.verified else "unverified",
+        "maximum": reached(res.verified),
         "objective": None,
         "fit_data": {
             "x": x,

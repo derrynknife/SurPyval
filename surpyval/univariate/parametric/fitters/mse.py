@@ -23,7 +23,13 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .._edge_laws import least_squares_limit
-from . import Gradient, fallback_minimize, search_floor
+from . import (
+    Gradient,
+    fallback_minimize,
+    nothing_to_search,
+    results_of,
+    search_floor,
+)
 from ._least_squares_starts import deeper_start, limit_family
 
 
@@ -171,6 +177,10 @@ def mse(model: "Parametric") -> Any:
     hess = hessian(mse_fun)
 
     args = (dist, x, F, inv_trans, const, offset)
+    if len(init) == 0:
+        # Every parameter is fixed: there is no valley to look for either
+        res = nothing_to_search(mse_fun, init, args)
+        return results_of(res, inv_trans(const(res.x)), offset)
     free = np.delete(
         np.arange(len(model.bounds)), model.fitting_info["fixed_idx"]
     )
@@ -202,17 +212,8 @@ def mse(model: "Parametric") -> Any:
             if again.fun < res.fun:
                 res = again
 
-    results = {}
-    results["res"] = res
     params = inv_trans(const(res.x))
     if limit is not None and not beats_limit(res):
         _warn_of_limit(model, params, limit, float(res.fun))
 
-    if offset:
-        results["gamma"] = params[0]
-        results["params"] = params[1:]
-    else:
-        results["gamma"] = 0.0
-        results["params"] = params
-
-    return results
+    return results_of(res, params, offset)

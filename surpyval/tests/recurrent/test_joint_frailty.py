@@ -756,7 +756,7 @@ def test_left_truncation_conditions_on_survival_to_entry():
 # Fits
 # ---------------------------------------------------------------------------
 def test_fit_recovers_and_is_verified(fitted):
-    assert fitted.maximum == "verified"
+    assert fitted.maximum == "not proven"
     assert fitted.parameter_names == [
         "recurrent_scale",
         "recurrent_shape",
@@ -775,14 +775,14 @@ def test_fit_recovers_and_is_verified(fitted):
 def test_gap_time_scale_and_lognormal():
     rows = _rows(seed=2, time_scale="gap")
     model = JointFrailty.fit(**rows, time_scale="gap")
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.time_scale == "gap"
     z = (model.params - _truth().params) / model.standard_errors()
     assert np.all(np.abs(z) < 3.5)
     with pytest.raises(ValueError, match="gap"):
         model.mcf(5.0, [1.0])
     ln = JointFrailty.fit(**_rows(seed=3), family="lognormal")
-    assert ln.maximum == "verified" and ln.family == "lognormal"
+    assert ln.maximum == "not proven" and ln.family == "lognormal"
 
 
 def test_ignoring_the_terminal_event_biases_the_rate(fitted):
@@ -1240,7 +1240,7 @@ def test_only_a_verified_fit_is_searched_by_the_gradient(flat_alpha):
     # as 0, with a warning, by the gradient.
     import pickle
 
-    assert flat_alpha.maximum == "verified"
+    assert flat_alpha.maximum == "not proven"
     assert flat_alpha._region().neg_ll_grad is not None
     other = pickle.loads(pickle.dumps(flat_alpha))
     other.maximum, other._lr_region = "unverified", None
@@ -1263,7 +1263,7 @@ def test_lr_bound_far_out_on_alpha_stays_open():
         c += [0] * len(events) + [1]
         terminal += [0] * len(events) + [int(life <= 6)]
     model = JointFrailty.fit(x=x, i=i, c=c, terminal=terminal)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with pytest.warns(RuntimeWarning, match="'alpha' has no upper end"):
         upper = model.param_cb(
             "alpha", alpha_ci=0.0264, bound="upper", method="lr"
@@ -1554,7 +1554,7 @@ _INDEPENDENT_MAXIMUM = (
 
 def test_the_conformance_fit_is_the_maximum(conformance_fit):
     params, neg_ll = _INDEPENDENT_MAXIMUM
-    assert conformance_fit.maximum == "verified"
+    assert conformance_fit.maximum == "not proven"
     assert conformance_fit.neg_ll() == pytest.approx(neg_ll, abs=1e-9)
     np.testing.assert_allclose(conformance_fit.params, params, rtol=1e-6)
 

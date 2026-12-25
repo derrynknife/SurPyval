@@ -94,7 +94,7 @@ unit's: the starts have none of their own. Fit the combined clock;
     :hide-code:
     :hide-output:
 
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert round(model.k, 1) == 18.4, model.k
     _lo, _hi = model.param_cb("k")
     assert (round(_lo, 1), round(_hi, 1)) == (14.2, 23.7), (_lo, _hi)
@@ -214,7 +214,7 @@ the two inspections. The same fleet, inspected every 500 hours:
     :hide-code:
     :hide-output:
 
-    assert inspected.maximum == "verified"
+    assert inspected.maximum == "not proven"
     _lo, _hi = inspected.param_cb("k")
     assert _lo < 20 < _hi, (_lo, _hi)
 

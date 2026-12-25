@@ -181,7 +181,7 @@ through each property that applies to it:
   ``coefficients``);
 - that a fit which maximises a likelihood says what it reached
   (``test_maximum.py``): its model's ``maximum`` is ``"verified"`` (only
-  with a proof), ``"not proven"`` (its answer passes the checks),
+  with a proof, its ``maximum_gap``), ``"not proven"`` (its answer passes the checks),
   ``"local maximum"`` (as good a maximum, of a likelihood known to be
   higher elsewhere), ``"unverified"`` or ``"no finite maximum"``, it
   gives the warning of one of the last two exactly when it is that one, and

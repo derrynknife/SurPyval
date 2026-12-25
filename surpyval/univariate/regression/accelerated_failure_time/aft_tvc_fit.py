@@ -56,6 +56,7 @@ from surpyval.univariate.regression._penalty_argument import (
 from surpyval.utils.covariates import (
     coefficient_floor,
 )
+from surpyval.utils.no_maximum import reached
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
 
@@ -711,7 +712,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         )
         model.is_tvc = True
         model.penalty = fit.penalty
-        model.maximum = "verified" if res.verified else "unverified"
+        model.maximum = reached(res.verified)
         if not res.verified:
             warn_unverified("The penalised fit")
         model.n_subjects = int(grp["n_subjects"])
@@ -787,7 +788,13 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         # A column the data cannot determine is held at 0 and reported as
         # nan, with one warning, as by the ordinary fit (#476).
         fixed = alias_coefficients(
-            self, ACCELERATED_FAILURE_TIME, Z, n, fixed, phi_param_map
+            self,
+            ACCELERATED_FAILURE_TIME,
+            Z,
+            n,
+            fixed,
+            phi_param_map,
+            center=center,
         )
 
         # Centred on the interval rows' means, as the ordinary AFT fit

@@ -43,6 +43,7 @@ from surpyval.utils.dataframe import (
     exact_or_range_frame,
     frame_column,
 )
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.shapes import one_value_per_row
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -1501,12 +1502,18 @@ def _hashable(key: Any) -> Any:
     return tuple(key) if isinstance(key, list) else key
 
 
-def _unserialisable_state(expr: str, value: Any) -> NotImplementedError:
-    return NotImplementedError(
+#: What to do about a formula that cannot be saved.
+_INSTEAD_OF_FORMULA = (
+    "Refit with the covariate entered directly or with a covariate list "
+    "instead of a formula."
+)
+
+
+def _unserialisable_state(expr: str, value: Any) -> NotAvailable:
+    return NotAvailable(
         f"Serialising the formula term '{expr}' is not supported: its "
         f"fitted state holds a {type(value).__name__}, which cannot be "
-        "stored as JSON. Refit with the covariate entered directly or "
-        "with a covariate list instead of a formula."
+        "stored as JSON. " + _INSTEAD_OF_FORMULA
     )
 
 
@@ -1542,7 +1549,7 @@ def model_spec_to_meta(model_spec: Any) -> dict:
     returned, so a formula that could not be restored -- a term whose state
     is not JSON-representable, or one that reads a name from outside the
     DataFrame and ``formulaic``'s transforms -- raises
-    ``NotImplementedError`` here, at save time, rather than on load.
+    ``ValueError`` here, at save time, rather than on load.
     """
     data_variables = sorted(
         str(v) for v in model_spec.variables if v.source == "data"
@@ -1588,16 +1595,18 @@ def model_spec_to_meta(model_spec: Any) -> dict:
     try:
         rebuilt = rebuild_model_spec(formula, meta)
     except Exception as err:
-        raise NotImplementedError(
+        raise NotAvailable(
             f"Serialising the formula '{formula}' is not supported: its "
-            f"design-matrix transformer cannot be rebuilt ({err})."
+            f"design-matrix transformer cannot be rebuilt ({err}). "
+            + _INSTEAD_OF_FORMULA
         ) from err
     if list(rebuilt.column_names) != list(model_spec.column_names):
-        raise NotImplementedError(
+        raise NotAvailable(
             f"Serialising the formula '{formula}' is not supported: it "
-            "rebuilds the columns {} instead of {}.".format(
+            "rebuilds the columns {} instead of {}. ".format(
                 list(rebuilt.column_names), list(model_spec.column_names)
             )
+            + _INSTEAD_OF_FORMULA
         )
     if factor_levels is not None and not transform_state:
         meta["factor_levels"] = factor_levels

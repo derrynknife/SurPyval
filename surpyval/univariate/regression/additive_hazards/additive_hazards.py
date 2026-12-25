@@ -68,6 +68,7 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
+from surpyval.utils.no_maximum import reached
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -76,6 +77,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_alpha_ci, no_covariance_error
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
 from .._concordance import ConcordanceMixin
@@ -247,6 +249,7 @@ def _baseline(
     return dLambda, H0, drift
 
 
+@names_its_missing_bounds
 class AdditiveHazardsModel(
     ParameterBoundsMixin,
     PenalisedModelMixin,
@@ -1172,7 +1175,7 @@ class AdditiveHazards_(FitterRepr):
         model._fit_data = (x, c, n, Z)
         model.penalty = fit.penalty
         model.time_scale = tau
-        model.maximum = "verified" if res.verified else "unverified"
+        model.maximum = reached(res.verified)
         return model
 
     @takes_unit
