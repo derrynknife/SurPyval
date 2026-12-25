@@ -70,11 +70,26 @@ def test_never_serviced_any_rate_fits_as_well_with_a_life_to_match():
 
 
 @pytest.mark.parametrize("kind", ["Weibull", "mixture"])
-def test_one_schedule_with_few_services_is_refused(kind):
+def test_one_schedule_with_few_services_is_warned_of(kind):
+    """The data can't tell the rate from the life's shape, so the fit leans
+    on the family: it says how much, what that has cost in a trial, and
+    what would tell. The share is still there when the warning is gone."""
     x = lives(kind, 150, 2)
-    with pytest.raises(ValueError, match="on the same schedule") as error:
-        WEIBULL.fit(x, every(800, x))
-    assert "Weibull.fit(x, c, n)" in str(error.value)
+    with pytest.warns(UserWarning, match="on the same schedule") as told:
+        model = WEIBULL.fit(x, every(800, x))
+    assert len(told) == 1
+    message = str(told[0].message)
+    share = f"{100 * model.rate_share:.0f}%"
+    assert model.rate_share < 0.6 and f"only about {share}" in message
+    assert "with no effect of servicing at all" in message
+    assert "23% to 58% of the samples" in message
+    assert "vary the interval between items" in message
+    # (every item at risk is as long past a service: that test has nothing
+    # to compare, so it isn't offered)
+    assert "rate_score_test" not in message
+    assert f"{share} of what is known of the rate (the rest:" in repr(model)
+    assert model.rate_lr_test()["rate_share"] == model.rate_share
+    assert "if the life is Weibull" in repr(model)
 
 
 def test_one_schedule_with_many_services_is_fitted():
@@ -95,7 +110,7 @@ def test_servicing_nearly_alike_is_warned_of():
         np.cumsum(800 * rng.uniform(0.95, 1.05, 20)) for _ in range(150)
     ]
     services = [s[s < t] for s, t in zip(services, x)]
-    with pytest.warns(UserWarning, match="serviced too much alike") as told:
+    with pytest.warns(UserWarning, match="serviced much alike") as told:
         model = WEIBULL.fit(x, services)
     assert len(told) == 1
     assert model.rate_share < 0.8

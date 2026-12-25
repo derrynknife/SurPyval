@@ -81,7 +81,7 @@ def _quantile_functions(case, model):
         # ``params`` ends with k, the clocks' exchange rate, or the rate of
         # ageing's: the distribution's qf is at the others
         out["dist.qf"] = lambda p: model.dist.qf(p, *model.dist_params)
-        out["qf"] = model.qf
+        out["qf"] = lambda p: model.qf(p, **case.call_kwargs)
         return out
     dist = getattr(model, "dist", None)
     if callable(getattr(dist, "qf", None)) and hasattr(model, "params"):

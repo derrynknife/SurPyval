@@ -352,6 +352,21 @@ def equivalence_data():
     return {"x": x, "x2": np.round(rate * x, 3), "c": c, "n": n}
 
 
+def equivalence_covariate_data():
+    """``equivalence_data`` with two covariates: ``z0``, 1 on every other
+    pair of units (so that it is not a rate of use), whose lives are a
+    third shorter for it, and ``z1``, which rises evenly from -1 to 1 down
+    the rows, without effect."""
+    data = equivalence_data()
+    m = N_EQUIVALENCE
+    z0 = (np.arange(m) // 4 % 2).astype(float)
+    z1 = np.round(np.linspace(-1.0, 1.0, m), 3)
+    pace = np.where(z0 == 1, 1.5, 1.0)
+    x = np.round(data["x"] / pace, 3)
+    x2 = np.round(data["x2"] / pace, 3)
+    return {**data, "x": x, "x2": x2, "Z": np.column_stack([z0, z1])}
+
+
 def service_data():
     """40 items that age ``exp(0.25 s)`` times as fast a time ``s`` after a
     service, each serviced at an interval of its own (1, 2, 4 or 7) or, the

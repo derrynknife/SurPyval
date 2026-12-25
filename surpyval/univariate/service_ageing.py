@@ -57,14 +57,16 @@ age one has just been serviced, and another not for a while.
 - If **every item had the same schedule**, the same is true, unless the
   life is smooth over a service interval. With many services in a life the
   rate still shows, by when between two services the failures fall. With
-  one or two it doesn't.
+  one or two only the assumed family says anything of it.
 
 So the fit measures it. ``rate_share`` is how much of what it knows of the
 rate would be left if the life could have any smooth shape, and not only
 the family's: near 1 it comes from how the items were serviced, near 0
-from having assumed, say, a Weibull. Below 0.8 the fit warns, and data of
-one schedule are refused. A small share is not a small effect, and a large
-one is not a precise estimate: that is what the bounds are for.
+from having assumed, say, a Weibull. ("Any smooth shape" is the fitted
+life's hazard times a smooth curve in the effective age, with 6 numbers of
+its own that are free to bend it.) Below 0.8 the fit warns. A small share
+is not a small effect, and a large one is not a precise estimate: that is
+what the bounds are for.
 
 With ``rate="power"`` and ``p`` fitted, the likelihood has no highest point
 where the longest time since a service in the data is a failure's: a rate
@@ -748,6 +750,12 @@ _TELL_APART = (
 )
 
 
+#: How often a fit found an effect that wasn't there, at one schedule with
+#: a service or two in a life, where the life wasn't the family fitted:
+#: test_false_effects_where_the_share_is_low.
+_FALSE_EFFECTS = "23% to 58%"
+
+
 def _refuse_never(
     fitter: ServiceAgeingFitter, d: ServiceData, learns: list[str]
 ) -> None:
@@ -766,30 +774,35 @@ def _refuse_never(
 def _tell_share(
     fitter: ServiceAgeingFitter, d: ServiceData, share: float
 ) -> None:
-    """Refuse or warn where what is known of the rate comes from the
-    assumed family and not from the servicing."""
+    """Warn where what is known of the rate comes from the assumed family
+    and not from the servicing. (The trial it quotes is
+    ``tests/calibration/test_coverage_service_ageing.py``.)"""
     if share >= ENOUGH:
         return
     known = 0.0 if np.isnan(share) else share
     name = fitter.dist.name
-    left = (
-        f"about {100 * known:.0f}% of what the fit knows of the rate of "
-        f"ageing would be left if the life weren't taken to be {name}"
+    one = d.schedules() == "one"
+    how = (
+        "Every item was serviced on the same schedule"
+        if one
+        else "The items were serviced much alike"
     )
-    if d.schedules() == "one" and not fitted_anyway():
-        raise ValueError(
-            "Every item was serviced on the same schedule, so all share one "
-            "effective age, and the data can't tell a rate of ageing that "
-            "changes with the time since a service from the life's own "
-            f"shape: only {left}. {_TELL_APART}; or fit the life under this "
-            f"schedule alone, {name}.fit(x, c, n)."
-        )
+    look = (
+        ""
+        if one
+        else ", and see rate_score_test(), which assumes no distribution"
+    )
     warnings.warn(
-        f"The items were serviced too much alike to say much of the rate of "
-        f"ageing: only {left}. The rest is the {name}'s shape, so if that is "
-        "wrong the effect of servicing is too, and its bounds don't show it. "
-        f"{_TELL_APART}, compare the answer with another distribution's, "
-        "and see rate_score_test(), which needs none.",
+        f"{how}, so only about {100 * known:.0f}% of what the fit knows of "
+        "the rate of ageing comes from the servicing (rate_share): the rest "
+        f"comes from taking the life to be {name}. A life of another shape "
+        "could give the same data with no effect of servicing at all. In a "
+        "trial of 150 items on one schedule, with a service or two in a life "
+        "and no effect, a Weibull fitted to lives that weren't Weibull found "
+        f"a significant one in {_FALSE_EFFECTS} of the samples. To tell the "
+        "two apart, vary the interval between items (another site's, a trial "
+        "of a longer one, services that came late). Until then, compare the "
+        f"answer with another distribution's{look}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -1543,6 +1556,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         How much of what the fit knows of the rate would be left if the
         life could have any smooth shape, from 0 to 1: the part that comes
         from how the items were serviced and not from the family assumed.
+        A fit below 0.8 warns.
         ``None`` for a model that wasn't fitted.
     longest_gap : float or None
         The longest time since a service in the data. The rate beyond it is
@@ -1707,10 +1721,11 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         True
         """
         check_alpha_ci(alpha_ci)
-        method = self._checked("ageing_rate_cb", method, alpha_ci, bound)
+        method = self._checked("ageing_rate_cb", method, bound)
         at = np.asarray(s, dtype=float)
         if (at < 0).any():
             raise ValueError("s, the time since a service, is 0 or more.")
+        warn_past_tested(alpha_ci, method)
         out = _bounds.on_log(
             self,
             _bounds.LogRate(at.ravel()),
@@ -2106,11 +2121,13 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         True
         """
         check_alpha_ci(alpha_ci)
-        method = self._checked("interval_effect_cb", method, alpha_ci, bound)
+        method = self._checked("interval_effect_cb", method, bound)
         tau = _intervals(interval)
+        ratio = _bounds.LogLifeRatio(tau.ravel(), _one_interval(than), p)
+        warn_past_tested(alpha_ci, method)
         out = _bounds.on_log(
             self,
-            _bounds.LogLifeRatio(tau.ravel(), _one_interval(than), p),
+            ratio,
             method,
             alpha_ci,
             bound,
@@ -2199,21 +2216,11 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         """
         return standard_errors_of(self.covariance())
 
-    def _checked(
-        self,
-        name: str,
-        method: Any,
-        alpha_ci: float,
-        bound: str,
-        depth: int = 1,
-    ) -> str:
+    def _checked(self, name: str, method: Any, bound: str) -> str:
         """The options every bound takes, checked; the method as it is
-        spelt. ``depth`` is how many functions down this is from the one
-        the user called, which checks ``alpha_ci`` itself."""
+        spelt."""
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(self, name, method, _METHODS)
-        warn_past_tested(alpha_ci, method, depth=depth)
-        return method
+        return check_bound_method(self, name, method, _METHODS)
 
     def param_cb(
         self,
@@ -2250,13 +2257,14 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         True
         """
         check_alpha_ci(alpha_ci)
-        method = self._checked("param_cb", method, alpha_ci, bound)
+        method = self._checked("param_cb", method, bound)
         names = self.parameter_names
         if name not in names:
             raise ValueError(
                 f"Unknown parameter {name!r}; the model's parameters are "
                 f"{names}."
             )
+        warn_past_tested(alpha_ci, method)
         two = bound == "two-sided"
         i = names.index(name)
         value = float(self.params[i])
@@ -2297,7 +2305,9 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         there is no ``p``, and the statistic follows neither.
 
         The test takes the family of the life as right. Where it is wrong
-        a rate can seem to change because that mends the life's shape:
+        a rate can seem to change because that mends the life's shape, the
+        more so the lower the ``rate_share``, which the result repeats:
+        well below 1, a small p-value can be the wrong family's doing.
         :meth:`rate_score_test` asks the same whatever the shape.
 
         Examples
@@ -2344,6 +2354,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         return {
             "statistic": float(stat),
             "p_value": tail,
+            "rate_share": self.rate_share,
             "null": "theta = inf" if power else "b = 0",
             "reference": "0.5 chi2(0) + 0.5 chi2(1)" if power else "chi2(1)",
         }
@@ -2509,9 +2520,10 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         n_boot: int = 200,
         random_state: Any = None,
     ) -> Any:
-        method = self._checked(name, method, alpha_ci, bound, 2)
+        method = self._checked(name, method, bound)
         if on not in _CB_ON:
             raise option_error("on", on, _CB_ON)
+        warn_past_tested(alpha_ci, method, depth=1)
         t = np.asarray(x, dtype=float)
         shape = t.shape if shape is None else shape
         two = bound == "two-sided"
@@ -2584,9 +2596,8 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         n_boot: int = 200,
         random_state: Any = None,
     ) -> Any:
-        method = self._checked(
-            "quantile_cb_at_interval", method, alpha_ci, bound, 2
-        )
+        method = self._checked("quantile_cb_at_interval", method, bound)
+        warn_past_tested(alpha_ci, method, depth=1)
         q = np.asarray(p, dtype=float)
         shape = q.shape if shape is None else shape
         two = bound == "two-sided"
@@ -2747,15 +2758,19 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
             )
         lines.append(f"Reading             : {self.reading()}")
         if self.rate_share is not None:
+            rest = ""
+            if not self.rate_share >= ENOUGH:
+                rest = f" (the rest: a life taken to be {self.dist.name})"
             lines.append(
                 f"From the servicing  : {100 * self.rate_share:.0f}% of what "
-                "is known of the rate"
+                f"is known of the rate{rest}"
             )
         if fitted and self._tested:
             test = self.rate_lr_test()
             lines.append(
                 f"Test of no effect   : LR {test['statistic']:.4g}, "
-                f"p = {test['p_value']:.3g}"
+                f"p = {test['p_value']:.3g}, if the life is "
+                f"{self.dist.name}"
             )
         lines.append("Parameters          :")
         for name, value in zip(self.parameter_names, self.params):

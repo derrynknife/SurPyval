@@ -19,6 +19,13 @@ The size of ``rate_lr_test`` and ``rate_score_test`` at 5% is checked over
 score test over 1000 whose life no Weibull fits (three in ten early
 failures), where it is meant to hold and the other isn't.
 
+What a low ``rate_share`` is worth is measured too, and quoted by the fit's
+warning of it: 150 items on one schedule (a service every 800 hours, one or
+two in a life), no effect of servicing at all, and a life that isn't the
+Weibull that is fitted: log-normal, or a mixture of early and late
+failures. How often ``rate_lr_test`` finds an effect at 5%, over 400
+replicates of each.
+
 The seed, replicates, sizes and slack (0.01, the suite's rule) were fixed
 before any run.
 """
@@ -222,3 +229,45 @@ def test_size_of_the_tests():
         "rate_score_test size, another life",
         0.01,
     )
+
+
+#: How often the trial below found an effect that isn't there, by the life.
+#: The warning of a low share quotes them.
+FALSE_EFFECTS = {"log-normal": 0.23, "mixture": 0.58}
+
+
+def _one_schedule(life, r):
+    rng = np.random.default_rng([SEED, 4 + (life == "mixture"), r])
+    if life == "mixture":
+        x = np.where(
+            rng.random(150) < 0.3,
+            300 * rng.weibull(1.5, 150),
+            1300 * rng.weibull(5.0, 150),
+        )
+    else:
+        x = 900 * np.exp(0.5 * rng.normal(size=150))
+    end = rng.uniform(600.0, 2000.0, 150)
+    c = (x > end).astype(int)
+    x = np.minimum(x, end)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullServiceAgeing.fit(
+            x, [np.arange(800.0, t, 800.0) for t in x], c
+        )
+    return model.rate_lr_test()["p_value"] < 0.05, model.rate_share
+
+
+def test_false_effects_where_the_share_is_low():
+    reps = smoke_reps(400)
+    with process_pool(max_workers=min(os.cpu_count() or 1, 8)) as pool:
+        for life, rate in FALSE_EFFECTS.items():
+            out = np.array(
+                list(pool.map(_one_schedule, [life] * reps, range(reps)))
+            )
+            assert out[:, 1].max() < 0.8
+            check_rate(
+                out[:, 0].sum(),
+                reps,
+                rate,
+                f"false effects, {life} life",
+            )

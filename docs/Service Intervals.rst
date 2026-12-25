@@ -98,7 +98,7 @@ How to read it:
   it at 400 hours: 4.2 times as fast (95% interval 2.8 to 6.2).
 - **From the servicing: 100%.** How much of what the fit knows of the rate
   comes from the machines having been greased at different times, and not
-  from having assumed a Weibull. More on it below: read it before the rest.
+  from having assumed a Weibull. More on it below: look at it first.
 - **Test of no effect.** A small p-value says that the time since a grease
   matters.
 - ``alpha`` and ``beta`` are the life of a machine greased all the time,
@@ -192,26 +192,37 @@ match. The fit refuses:
 
 **Everybody serviced on one schedule.** The same is true, unless the
 services come so often that the life's own shape can't imitate what
-happens between two of them. The fit measures how far that is so, and
-refuses here, where the machines had one or two services in a life:
+happens between two of them. Here the machines had one or two services in a
+life, all at the same ages. The fit gives an answer, and warns that it
+comes from having assumed a Weibull:
 
 .. jupyter-execute::
 
-    same = [np.arange(1000, h, 1000) for h in df["hours"]]
-    try:
-        sp.WeibullServiceAgeing.fit(df["hours"], same, df["c"])
-    except ValueError as error:
-        print(error)
+    import warnings
 
-**In between**, ``model.rate_share`` is the measure: the share of what the
-fit knows of the rate that would be left if the life could have any smooth
-shape. Under 80% the fit warns. It matters because the assumed family is
-never quite right, and a fit that leans on its shape turns that error into
-an effect of servicing that isn't there. In trials with no true effect and
-150 items serviced once or twice in a life, all about the same time, a life
-that wasn't Weibull was given a "significant" effect in 20% to 58% of the
-samples; the share was 0.4 to 0.5 there. With items serviced at intervals
-from 50 to 400 it was 0.99, and the false effects 7% to 13%.
+    same = [np.arange(1000, h, 1000) for h in df["hours"]]
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        alike = sp.WeibullServiceAgeing.fit(df["hours"], same, df["c"])
+    print(told[0].message)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert len(told) == 1 and round(alike.rate_share, 2) == 0.51, alike.rate_share
+
+The number is ``model.rate_share``, and it stays on the model and in its
+printout: the share of what the fit knows of the rate that would be left if
+the life could have any smooth shape. ("Any smooth shape" is the fitted
+life's hazard times a smooth curve in the effective age, with 6 numbers of
+its own that are free to bend it.) Under 80% the fit warns. It matters
+because the assumed family is never quite right, and a fit that leans on its
+shape turns that error into an effect of servicing that isn't there. In a
+trial of 150 items on one schedule, with one or two services in a life and no
+effect of them, a Weibull fitted to lives that weren't Weibull found a
+"significant" effect in 23% of the samples for one kind of life and in 58%
+for another, where 5% is right.
 
 A high share is not a guarantee. ``rate_score_test`` asks whether the time
 since a service matters **without assuming any life at all**: at each

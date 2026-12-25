@@ -2065,6 +2065,14 @@
    "cb_at_usage": "wald bca lr bootstrap",
    "quantile_cb_at_usage": "wald bca lr bootstrap"
   },
+  "WeibullEquivalence[covariates]": {
+   "cb:sf": "wald bca lr bootstrap",
+   "cb:ff": "wald bca lr bootstrap",
+   "cb:Hf": "wald bca lr bootstrap",
+   "param_cb": "wald bca lr bootstrap",
+   "cb_at_usage": "wald bca lr bootstrap",
+   "quantile_cb_at_usage": "wald bca lr bootstrap"
+  },
   "WeibullServiceAgeing": {
    "param_cb": "bca bootstrap",
    "cb:sf": "wald bca lr bootstrap",

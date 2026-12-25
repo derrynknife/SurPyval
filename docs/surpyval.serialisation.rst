@@ -637,7 +637,7 @@ with its own ``schema``.
    * - ``EquivalenceModel``
      - ``"model": "EquivalenceModel"``
      - ``distribution``, ``clocks``, ``params``, ``parameter_names``, ``_neg_ll``, ``_null_neg_ll``, ``ic_n``
-     - ``maximum``, ``covariance``
+     - ``maximum``, ``covariance``, ``feature_names``, ``formula``, ``formula_meta``
    * - ``ServiceAgeingModel``
      - ``"model": "ServiceAgeingModel"``
      - ``distribution``, ``rate``, ``params``, ``parameter_names``, ``fixed``, ``reference_time``, ``rate_share``, ``longest_gap``, ``_neg_ll``, ``_null_neg_ll``, ``ic_n``

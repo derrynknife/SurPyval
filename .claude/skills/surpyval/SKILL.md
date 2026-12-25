@@ -461,6 +461,25 @@ starts = sp.SecondaryClock(rate * hrs, tl=0.1 * rate * hrs, name="starts")
 sp.WeibullEquivalence.fit(hrs, starts, tl=0.1 * hrs)   # clocks ('x1', 'starts')
 # DataFrame: x_col/xl_col/xr_col, c_col, n_col, tl_col + x2_col (or
 # x2l_col/x2r_col), tl2_col, x2_name. Not a MultivariateSurpyvalData (refused).
+# Covariates speed both clocks (AFT): every prediction and bound then takes Z=
+hot = np.tile([0, 1], 150)
+eh = sp.WeibullEquivalence.fit(hrs / (1 + 0.5 * hot), rate * hrs / (1 + 0.5 * hot), Z=hot)
+np.exp(eh.coefficients); eh.qf_at_usage(0.1, 0.1, Z=[1]); eh.at_usage(0.1, Z=[1]).mean()
+
+# Service intervals: a life that ages faster the longer since its last service
+# (grease, an oil change); a service resets the rate of ageing, not the age.
+# services: each item's service times, as ages of the item ([] for none)
+sv = sp.WeibullServiceAgeing.from_params([3000, 2.5, 0.004])   # rate exp(b s)
+gap = np.repeat([100, 200, 400], 50)
+age = sv.random(150, gap, random_state=1)
+done = [np.arange(g, a, g) for g, a in zip(gap, age)]
+sm = sp.WeibullServiceAgeing.fit(age, done)   # c, n, tl; rate="power", fixed={"p": 1}
+sm.rate_share          # near 1: learned from the servicing; low: from the assumed family
+sm.rate_score_test()   # does the time since a service matter, whatever the life?
+sm.mean_at_interval([100, 400]); sm.interval_effect(100, than=400)
+sm.interval_effect_cb(100, than=400); sm.at_interval(200).cb(1500, method="lr")
+sm.with_services([150, 420]).sf(750)   # services at given ages
+# a log with a row per service and the item's end last: fit_timeline(i, x, c)
 
 # Zero inflated: some units fail at time 0 (dead on arrival, x = 0, c = 0);
 # covariates on who arrives dead (f0) and on the life of the rest

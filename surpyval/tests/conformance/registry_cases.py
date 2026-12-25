@@ -82,6 +82,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     cure_data,
     destructive_data,
     discrete_reg_data,
+    equivalence_covariate_data,
     equivalence_data,
     exact_event_data,
     frailty_recurrent_data,
@@ -3442,6 +3443,61 @@ def _equivalence_clock(fitter):
     return fit
 
 
+def _equivalence_covariates():
+    """The two-clock fit with covariates on the pace of both clocks."""
+    fitter = sp.WeibullEquivalence
+
+    def fit(d):
+        return fitter.fit(
+            d["x"],
+            d["x2"],
+            c=d.get("c"),
+            n=d.get("n"),
+            init=d.get("init"),
+            Z=d["Z"],
+        )
+
+    def fit_df(d):
+        Z = np.asarray(d["Z"], dtype=float)
+        df = pd.DataFrame(
+            {"hours": d["x"], "starts": d["x2"], "c": d["c"], "n": d["n"]}
+        )
+        names = [f"z{j}" for j in range(Z.shape[1])]
+        df[names] = Z
+        return fitter.fit_from_df(
+            df,
+            x_col="hours",
+            x2_col="starts",
+            c_col="c",
+            n_col="n",
+            Z_cols=names,
+        )
+
+    return Case(
+        name="WeibullEquivalence[covariates]",
+        fitters=("surpyval.WeibullEquivalence",),
+        model_class="surpyval.EquivalenceModel",
+        interface=UNIVARIATE,
+        data=equivalence_covariate_data,
+        fit=fit,
+        functions=UNI_FUNCTIONS + ("qf",),
+        x=X_UNI,
+        call_kwargs={"Z": [1.0, 0.25]},
+        paths={"fit_from_df": fit_df},
+        rows=("x", "x2", "c", "n", "Z"),
+        times=("x",),
+        covariates="Z",
+        drops_missing_covariate=False,
+        coefficients=lambda m: m.coefficients,
+        intercept=True,
+        draw=lambda m, s: m.random(
+            15, rate=0.2, random_state=s, Z=[1.0, 0.25]
+        ),
+        explicit_seed=True,
+        slow=REFIT_PROPERTIES,
+    )
+
+
 def _equivalence():
     out = []
     for base in CURE_LATENCIES:
@@ -3482,6 +3538,7 @@ def _equivalence():
                 ),
             )
         )
+    out.append(_equivalence_covariates())
     return out
 
 

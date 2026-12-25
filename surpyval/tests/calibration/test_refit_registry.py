@@ -1455,6 +1455,31 @@ for _base in reg.CURE_LATENCIES:
     )
 
 
+def _equivalence_covariates_draw(case, truth, n):
+    # As _equivalence_draw, with a row of the fixture's covariates to each
+    # unit.
+    d = case.data()
+    rates = np.asarray(d["x2"], dtype=float) / np.asarray(d["x"], dtype=float)
+    rows = np.asarray(d["Z"], dtype=float)
+
+    def draw(rng):
+        rate, Z = rng.choice(rates, n), rows[rng.integers(0, len(rows), n)]
+        t = [truth.random(n, rate, random_state=rng, Z=Z)[0] for _ in "abc"]
+        out = _censor(*np.vstack(t))
+        out["x2"], out["Z"] = rate * out["x"], Z
+        return out
+
+    return draw
+
+
+PLANS["WeibullEquivalence[covariates]"] = Plan(
+    _equivalence_covariates_draw,
+    _REG_N,
+    _REG_REPS,
+    params=lambda m: np.asarray(m.params, dtype=float),
+)
+
+
 def _service_draw(case, truth, n):
     # The model's own random, at intervals between services drawn from
     # 1, 2, 4 and 7, as the fixture's; censored by two further lives at the
