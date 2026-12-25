@@ -1962,6 +1962,8 @@ def _runs_away(
     )
     from surpyval.recurrent.renewal._repair_counts import NoDirectCount
 
+    if hasattr(model, "runs_away"):
+        return model.runs_away(span)
     try:
         return is_infinite(model, states, span), is_certain(
             model, states, span
@@ -2221,6 +2223,10 @@ def _followed(
             number = np.bincount(unit * items + replicate, minlength=stop.size)
             most = cut & (number.reshape(stop.shape) >= _MOST_EVENTS)
             endless = _runs_away(model, states.take(units), span[units])
+            if endless is not None and np.ndim(endless[0]) == 2:
+                # (the same for every future, unless each has its own
+                # parameters: ``RescaledFutures``)
+                endless = endless[0][:, None], endless[1][:, None]
         for j in range(n_h):
             keep = ahead <= span[units[unit], j]
             totals[:, j] += np.bincount(replicate[keep], minlength=items)
@@ -2234,8 +2240,8 @@ def _followed(
             if endless is None:
                 away &= ~most
             else:
-                away &= endless[0][:, j][:, None]
-                away |= endless[1][:, j][:, None]
+                away &= endless[0][..., j]
+                away |= endless[1][..., j]
             totals[away.any(axis=0), j] = np.inf
             watched = (span[units, j] > before[units, j])[:, None]
             period[(away & watched).any(axis=0), j] = np.inf

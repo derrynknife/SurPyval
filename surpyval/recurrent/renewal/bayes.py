@@ -1,7 +1,7 @@
 """Bayesian fits of the renewal and imperfect-repair processes
-(``GeneralizedRenewal``, ``ARA`` and ``ARI``): priors on the repair
-parameter and the life (or baseline intensity) times the fitter's own
-likelihood.
+(``GeneralizedRenewal``, ``GeneralizedOneRenewal``, ``ARA`` and ``ARI``):
+priors on the repair parameter and the life (or baseline intensity) times
+the fitter's own likelihood.
 
 In words: each repair leaves a system somewhere between as good as new
 and as bad as old, and the repair parameter (Kijima's ``q``, ARA's and
@@ -11,14 +11,17 @@ leave it poorly determined; often the data are consistent with one end
 of its range (perfect or minimal repair), and the maximum-likelihood
 estimate sits on that end, with no standard error. A posterior says how
 much of the belief lies near each end, which is the question a
-maintainer asks ("is a repair as good as a replacement?").
+maintainer asks ("is a repair as good as a replacement?"). Under G1 the
+parameter says instead whether the times between failures grow or shrink
+from one to the next, and the question is on which side of 0 it is.
 
 The posterior of the repair parameter and a two-parameter life (three
 free parameters) is computed on the grid, not by the Laplace
 approximation: a posterior piled against an end of a range is far from
 a normal. The grid is laid on the parameters' unconstrained scales (the
-log of a Kijima ``q``, the logit of a ``rho``), where an end of the
-range is at infinity: mass near the end is a long tail, which the grid's
+log of a Kijima ``q``, of ``1 + q`` for G1, the logit of a ``rho``), where
+an end of the range is at infinity: mass near the end is a long tail, which the
+grid's
 stretched lattice reaches (its cells grow exponentially away from the
 peak, and it is widened until the density on every face is below
 ``1e-8`` of the peak). The mass within a distance of an end is then the
@@ -46,6 +49,7 @@ from surpyval.bayes.target import (
 )
 from surpyval.recurrent._counts import CountDistribution, read_duration
 from surpyval.recurrent.renewal import _posterior_counts
+from surpyval.recurrent.renewal._posterior_counts import RescaledFutures
 from surpyval.recurrent.renewal._settling import NotResolved
 from surpyval.recurrent.simulation import SIMULATED_HISTORIES
 from surpyval.utils.event_history_data import EventHistoryData
@@ -56,7 +60,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The families with ``fit_bayes``, by ``RenewalModel._family()``.
-FAMILIES = ("GeneralizedRenewal", "ARA", "ARI")
+FAMILIES = ("GeneralizedRenewal", "GeneralizedOneRenewal", "ARA", "ARI")
 #: What the ends (and, for a Kijima ``q``, the point 1) of each family's
 #: repair parameter mean: ``(name, value, side)``, ``side`` -1 for a lower
 #: end (mass below ``value + within``), +1 for an upper end, 0 for an
@@ -66,6 +70,8 @@ _LANDMARKS = {
         ("perfect repair (as good as new)", 0.0, -1),
         ("minimal repair (as bad as old)", 1.0, 0),
     ),
+    # (neither end is a repair with a name: gaps of nothing, and endless)
+    "GeneralizedOneRenewal": (("perfect repair (a renewal process)", 0.0, 0),),
     "ARA": (
         ("minimal repair (as bad as old)", 0.0, -1),
         ("perfect repair (as good as new)", 1.0, 1),
@@ -76,9 +82,14 @@ _LANDMARKS = {
     ),
 }
 #: The prior SurPyval gives a repair parameter given none: uniform on its
-#: range, and for a Kijima ``q``, whose range has no upper end, from as
-#: good as new (0) to twice as bad as old (2).
-GRP_Q_UPPER = 2.0
+#: range, and where that has no upper end, on this one. A Kijima ``q`` is
+#: from as good as new (0) to twice as bad as old (2). A G1 ``q`` is from each
+#: gap half the one before (-0.5) to each twice it (1).
+DEFAULT_RANGE = {
+    "GeneralizedRenewal": (0.0, 2.0),
+    "GeneralizedOneRenewal": (-0.5, 1.0),
+}
+GRP_Q_UPPER = DEFAULT_RANGE["GeneralizedRenewal"][1]
 #: The trial points of the all-rows likelihood's check against the
 #: fitter's own: the restoration moved by these factors.
 _TRIALS = (1.0, 0.8, 1.1)
@@ -130,14 +141,17 @@ class RowsLogLik:
             return
         gap = np.asarray(data.get_interarrival_times(), dtype=float)
         self.gap = gap
-        self.fresh = event_positions(item) == 0
+        self.position = event_positions(item)
+        if family == "GeneralizedOneRenewal":
+            return
+        self.fresh = self.position == 0
         # ARA's likelihood never integrates an aged gap (its ratio is 0)
         self.aged = _AGED if family == "GeneralizedRenewal" else 0.0
         if family == "GeneralizedRenewal" and option == "i":
             self.cumulative = _previous_in_item(x, item)
         elif family == "GeneralizedRenewal":
             self.previous_gap = _previous_in_item(gap, item)
-            self.by_position = rows_by_position(event_positions(item))
+            self.by_position = rows_by_position(self.position)
         else:
             from surpyval.recurrent.renewal.ara import ARAVirtualAges
 
@@ -171,9 +185,28 @@ class RowsLogLik:
         with np.errstate(all="ignore"):
             if self.family == "ARI":
                 out = self._ari(theta)
+            elif self.family == "GeneralizedOneRenewal":
+                out = self._rescaled(theta)
             else:
                 out = self._virtual_age(theta)
         return np.where(np.isnan(out), -np.inf, out)
+
+    def log_stretch(self, q: npt.NDArray) -> npt.NDArray:
+        """G1: the logarithm of what each gap is stretched by, ``(1 +
+        q)**j`` for the ``j``-th of its system, ``(N, rows)``."""
+        q = np.asarray(q, dtype=float)[:, None]
+        out: npt.NDArray = self.position[None, :] * np.log1p(q)
+        return out
+
+    def _rescaled(self, theta: npt.NDArray) -> npt.NDArray:
+        """G1: every gap is a new life, stretched."""
+        log_c = self.log_stretch(theta[:, 0])
+        at = self.gap[None, :] * np.exp(-log_c)
+        cols = _columns(theta[:, 1:])
+        seen = np.asarray(self.life.log_df(at, *cols), dtype=float) - log_c
+        cut = np.asarray(self.life.log_sf(at, *cols), dtype=float)
+        out: npt.NDArray = np.where(self.c == 0, seen, cut).sum(axis=1)
+        return out
 
     def _virtual_age(self, theta: npt.NDArray) -> npt.NDArray:
         life, gap, c = self.life, self.gap, self.c
@@ -229,6 +262,11 @@ class RowsLogLik:
                 cif_prev = np.where(prev[None, :] == 0, 0.0, cif_prev)
                 total = np.sum(
                     cif_x - cif_prev - active * (ends - prev), axis=1
+                )
+            elif self.family == "GeneralizedOneRenewal":
+                log_c = self.log_stretch(r)
+                total = np.sum(
+                    self.gap[None, :] ** beta * np.exp(-beta * log_c), axis=1
                 )
             else:
                 age = self.ages(r)
@@ -302,9 +340,11 @@ class RowsLogLik:
 
 
 def _option(mle: Any) -> Any:
-    """The family's option: a Kijima type or a memory."""
+    """The family's option: a Kijima type or a memory (G1 has none)."""
     if mle._family() == "GeneralizedRenewal":
         return mle.kijima_type
+    if mle._family() == "GeneralizedOneRenewal":
+        return None
     return mle.m
 
 
@@ -313,6 +353,9 @@ def _create_negll(
 ) -> Any:
     if family == "GeneralizedRenewal":
         return fitter.create_negll_func(data, life, kijima=opt)
+    if family == "GeneralizedOneRenewal":
+        gaps = np.asarray(data.get_interarrival_times(), dtype=float)
+        return fitter.create_negll_func(gaps, data.i, data.c, data.n, life)
     return fitter.create_negll_func(data, life, opt)
 
 
@@ -351,11 +394,12 @@ class RenewalTarget(Target):
         # prior.from_data, is refused in check)
         self.dist = self.life
         self.k_life = len(self.names) - 1
+        what = [self.life.name]
         if family == "GeneralizedRenewal":
-            what = f"Kijima {str(self.option).upper()}"
-        else:
-            what = f"memory {float(self.option):g}"
-        self.family = f"{mle.kind} process ({self.life.name}, {what})"
+            what.append(f"Kijima {str(self.option).upper()}")
+        elif self.option is not None:
+            what.append(f"memory {float(self.option):g}")
+        self.family = f"{mle.kind} process ({', '.join(what)})"
         self.finish_result()
 
     def finish_result(self) -> None:
@@ -452,7 +496,7 @@ class RenewalTarget(Target):
             pts = np.repeat(start[None, :], len(_TRIALS), axis=0)
             pts[:, 0] = np.clip(
                 pts[:, 0] * np.asarray(_TRIALS),
-                1e-3,
+                float(self.bounds[0][0]) + 1e-3,
                 None if self.bounds[0][1] is None else 0.999,
             )
             pts[1:, 1:] = pts[1:, 1:] * 1.05
@@ -577,7 +621,7 @@ class RenewalTarget(Target):
     # -- priors --------------------
     def default_priors(self, spec: Any, fixed: dict) -> dict:
         """The repair parameter, given no prior, is uniform over its
-        range (a Kijima ``q`` from 0 to :data:`GRP_Q_UPPER`): a flat
+        range (or :data:`DEFAULT_RANGE`, for one with no end): a flat
         prior on its unconstrained scale would have no finite mass where
         the data are consistent with an end of the range."""
         from surpyval.bayes.prior import uniform
@@ -590,9 +634,8 @@ class RenewalTarget(Target):
             covered |= set(self.names if j.names is None else j.names)
         if name in covered:
             return {}
-        low, high = self.bounds[0]
-        upper = GRP_Q_UPPER if high is None else float(high)
-        return {name: uniform(float(low), upper)}
+        low, high = DEFAULT_RANGE.get(self.family_name, self.bounds[0])
+        return {name: uniform(float(low), float(high))}
 
     def check(self, bound: Any) -> None:
         from surpyval.bayes.prior import PowerPrior
@@ -617,12 +660,13 @@ class RenewalTarget(Target):
         if self.restoration_name in improper and not any(
             j.is_likelihood for j in bound.spec.joint
         ):
+            low, high = DEFAULT_RANGE.get(self.family_name, self.bounds[0])
             raise ValueError(
                 f"{self.restoration_name} has a flat prior on its "
                 "unconstrained scale, which has no finite mass where the "
-                "data are consistent with an end of its range (perfect or "
-                "minimal repair). Give it a proper prior: leave it out for "
-                "the default (uniform over its range), or "
+                "data are consistent with an end of its range. Give it a "
+                "proper prior: leave it out for "
+                f"the default (uniform from {low:g} to {high:g}), or "
                 f"prior.uniform(low, high), or a Beta for a judgement."
             )
 
@@ -838,10 +882,10 @@ class SimulatedCount(CountDistribution):
 class BayesianRenewal(BayesianResult):
     """
     A Bayesian fit of a renewal or imperfect-repair process
-    (``GeneralizedRenewal.fit_bayes``, ``ARA.fit_bayes``,
-    ``ARI.fit_bayes``): the posterior of the repair parameter and the
-    life's (or baseline intensity's) parameters, and what follows from it
-    for a repairable system.
+    (``GeneralizedRenewal.fit_bayes``, ``GeneralizedOneRenewal.fit_bayes``,
+    ``ARA.fit_bayes``, ``ARI.fit_bayes``): the posterior of the repair
+    parameter and the life's (or baseline intensity's) parameters, and what
+    follows from it for a repairable system.
 
     :meth:`repair_mass` gives the posterior probability that the repair
     parameter lies near each end of its range (perfect and minimal
@@ -901,14 +945,23 @@ class BayesianRenewal(BayesianResult):
         return float(self.params[0])
 
     # -- the repair parameter --------------------
-    def _cdf(self, value: float) -> float:
+    def _cdf(self, value: float, strict: bool = False) -> float:
         """The posterior probability that the repair parameter is at or
         below ``value``: the inverse of its quantile function, on a fine
-        set of levels."""
+        set of levels. ``strict``: below it, which is another thing only for
+        a parameter held at a value."""
+        name = self.restoration_name
+        # (none beyond a prior's end, where the cell of the grid's slice on
+        # it reaches past it)
+        at = self.posterior.points[:, self.parameter_names.index(name)]
+        at = at[self.posterior.weights > 0]
+        if at.size and not np.any(at > value):
+            return float(not strict or np.any(at < value))
+        if at.size and not np.any(at < value):
+            return 0.0
         levels = np.linspace(0.0, 1.0, 4001)
         quantiles = np.asarray(
-            self.posterior.quantile(self.restoration_name, levels),
-            dtype=float,
+            self.posterior.quantile(name, levels), dtype=float
         )
         quantiles = np.maximum.accumulate(
             np.where(np.isfinite(quantiles), quantiles, np.inf)
@@ -931,7 +984,8 @@ class BayesianRenewal(BayesianResult):
         ARA, ``rho = 1`` is perfect repair and ``rho = 0`` minimal; for
         ARI, ``rho = 0`` is minimal repair and ``rho = 1`` the largest
         reduction), and for a Kijima ``q`` the end ``q = 0`` (perfect
-        repair) and the point ``q = 1`` (minimal repair).
+        repair) and the point ``q = 1`` (minimal repair). For G1 it is the
+        point ``q = 0``, where every gap is as good as the first.
 
         Parameters
         ----------
@@ -978,9 +1032,15 @@ class BayesianRenewal(BayesianResult):
         for what, p in self.repair_mass(within).items():
             lines.append(f"  of {what}: {p:.3g}")
         if self.target.family_name == "GeneralizedRenewal":
-            below = self._cdf(1.0)
+            below = self._cdf(1.0, strict=True)
             lines.append(
                 f"  that q < 1 (better than as bad as old): {below:.3g}"
+            )
+        if self.target.family_name == "GeneralizedOneRenewal":
+            below = self._cdf(0.0, strict=True)
+            lines.append(
+                "  that q < 0 (each gap shorter than the one before): "
+                f"{below:.3g}"
             )
         return lines
 
@@ -1011,8 +1071,9 @@ class BayesianRenewal(BayesianResult):
         self, points: npt.NDArray, failures: list, now: npt.NDArray
     ) -> npt.NDArray:
         """Each unit's state now at every posterior point, ``(P, U)``:
-        its virtual age (Kijima, ARA) or the intensity reduction in
-        force (ARI), as ``RenewalModel.states`` gives it at one."""
+        its virtual age (Kijima, ARA), the intensity reduction in force
+        (ARI) or the time since its last failure over what its gap is
+        stretched by (G1), as ``RenewalModel.states`` gives it at one."""
         family, option = self.target.family_name, self.target.option
         r = points[:, :1]
         cols = _columns(points[:, 1:])
@@ -1024,6 +1085,9 @@ class BayesianRenewal(BayesianResult):
                     out[:, u] = 0.0 if family == "ARI" else t
                     continue
                 since = t - f[-1]
+                if family == "GeneralizedOneRenewal":
+                    out[:, u] = since * (1.0 + r[:, 0]) ** -float(f.size)
+                    continue
                 if family == "GeneralizedRenewal" and option == "i":
                     after = r[:, 0] * f[-1]
                 elif family == "GeneralizedRenewal":
@@ -1054,19 +1118,19 @@ class BayesianRenewal(BayesianResult):
         failures, now = self._units(age)
         state = self._state_rows(self.posterior.points, failures, now)
         x = np.asarray(x, dtype=float).reshape(-1)
-        return self._sf_given(state, now, x[None, None, :])
+        beside = self._beside(state, failures, now)
+        return self._sf_given(state, now, x[None, None, :], beside)
 
     def _sf_given(
         self,
         state: npt.NDArray,
         now: npt.NDArray,
         x: npt.NDArray,
-        stops: npt.NDArray | None = None,
+        beside: npt.NDArray | None,
     ) -> npt.NDArray:
         """The survival function of each unit's next failure at ``x``
         ahead (broadcast against ``(P, U, m)``), from its state at every
-        posterior point. ``stops`` is :meth:`_stops` of them, where it is
-        known already."""
+        posterior point, and :meth:`_beside`."""
         life = self.target.life
         points = self.posterior.points
         cols = [c[:, :, None] for c in _columns(points[:, 1:])]
@@ -1074,9 +1138,8 @@ class BayesianRenewal(BayesianResult):
             if self.target.family_name == "ARI":
                 t = now[None, :, None]
                 reduction = state[:, :, None]
-                if stops is None:
-                    stops = self._stops(state, now)
-                ahead = np.minimum(x, stops[:, :, None] - t)
+                assert beside is not None
+                ahead = np.minimum(x, beside[:, :, None] - t)
                 # (no reduction takes nothing off, even over all time)
                 taken = np.where(reduction > 0.0, reduction * ahead, 0.0)
                 drop = (
@@ -1087,6 +1150,8 @@ class BayesianRenewal(BayesianResult):
                 out = np.exp(-drop)
             else:
                 v = state[:, :, None]
+                if beside is not None:
+                    x = x / beside[:, :, None]
                 out = np.exp(
                     np.asarray(life.log_sf(v + x, *cols), dtype=float)
                     - np.asarray(life.log_sf(v, *cols), dtype=float)
@@ -1094,14 +1159,24 @@ class BayesianRenewal(BayesianResult):
         out = np.where(x == 0, 1.0, out)
         return np.asarray(np.where(np.isnan(out), 0.0, out), dtype=float)
 
-    def _stops(
-        self, state: npt.NDArray, now: npt.NDArray
+    def _beside(
+        self, state: npt.NDArray, failures: list, now: npt.NDArray
     ) -> npt.NDArray | None:
-        """The time from which each unit's intensity is 0 if it does not
-        fail, ``(P, U)``: under ARI with a falling baseline, where that
-        reaches the reduction in force, past which the unit fails no more (as
-        in ``RenewalModel.next_failure_sf``). ``inf`` where it never does, and
-        ``None`` for the other families."""
+        """What a unit's next failure depends on beside its state, ``(P,
+        U)``; ``None`` for Kijima and ARA.
+
+        G1: what its gap is stretched by.
+
+        ARI: the time from which its intensity is 0 if it does not fail,
+        where a falling baseline reaches the reduction in force, past which
+        the unit fails no more (as in ``RenewalModel.next_failure_sf``);
+        ``inf`` where it never does."""
+        if self.target.family_name == "GeneralizedOneRenewal":
+            number = np.array([len(f) for f in failures], dtype=float)
+            stretch: npt.NDArray = (
+                1.0 + self.posterior.points[:, :1]
+            ) ** number[None, :]
+            return stretch
         if self.target.family_name != "ARI":
             return None
         from ._repair_counts import last_active
@@ -1247,12 +1322,12 @@ class BayesianRenewal(BayesianResult):
         U = len(failures)
         state = self._state_rows(self.posterior.points, failures, now)
         weights = self.posterior.weights
-        stops = self._stops(state, now)
+        beside = self._beside(state, failures, now)
 
         def sf(t: npt.NDArray) -> npt.NDArray:
             # each unit's predictive survival at its own time t[u]
             ahead = t[None, :, None]
-            rows = self._sf_given(state, now, ahead, stops)[:, :, 0]
+            rows = self._sf_given(state, now, ahead, beside)[:, :, 0]
             out: npt.NDArray = weights @ rows
             return out
 
@@ -1495,7 +1570,18 @@ class BayesianRenewal(BayesianResult):
         rng = as_generator(random_state)
         found = []
         with ignoring_warnings(), np.errstate(all="ignore"):
-            for theta in self.posterior.draws(draws, random_state=rng):
+            thetas = self.posterior.draws(draws, random_state=rng)
+            if RescaledFutures.possible(self.target, thetas):
+                together = RescaledFutures(self.target, thetas, items)
+                _, _, ahead = together._simulate_from_states(
+                    self.mle.states(age=[0.0]),
+                    float(times[-1]),
+                    draws * items,
+                    rng,
+                )
+                found.append(np.asarray(ahead, dtype=float))
+                thetas = thetas[:0]
+            for theta in thetas:
                 model = self.target.with_params(theta)
                 _, _, ahead = model._simulate_from_states(
                     model.states(age=[0.0]), float(times[-1]), items, rng
@@ -1592,6 +1678,17 @@ class BayesianRenewal(BayesianResult):
         per_unit = np.zeros((each.size, U))
         short = np.zeros(2, dtype=bool)
         with ignoring_warnings(), np.errstate(all="ignore"):
+            if each.size and RescaledFutures.possible(self.target, thetas):
+                found, _, means, short = _followed(
+                    RescaledFutures(self.target, thetas, items),
+                    self.mle._state_of(None, failures, now),
+                    np.broadcast_to(each, (U, each.size)),
+                    draws * items,
+                    rng,
+                )
+                totals = found.T.reshape(totals.shape)
+                per_unit = means.T * (draws * items)
+                thetas = thetas[:0]
             for d, theta in enumerate(thetas if each.size else ()):
                 model = self.target.with_params(theta)
                 found, _, means, cut = _followed(
@@ -2037,6 +2134,11 @@ class _Lattices:
         vs, ds, v_across, dz = self._axes(shift, across_only)
         sd = self.walk["sd"]
         s = self.centre + sd * grid_z_of(vs)
+        if not (shift and across_only is not True):
+            # at a prior's end the slice is on it: a rounding error
+            # further, and it would hold no density
+            for side, at in self.walk["walls"].items():
+                s[0 if side < 0 else -1] = at
         centre, L, log_det = self.factors(s)
         z = grid_z_of(v_across)
         # (slice, across) -> point
@@ -2434,26 +2536,35 @@ def _warn_prior_only(model: BayesianRenewal) -> None:
 
 
 def _warn_default_edge(model: BayesianRenewal) -> None:
-    """Warn where a Kijima ``q`` given the default prior (uniform to
-    :data:`GRP_Q_UPPER`) has its posterior against that prior's upper
-    end, which the data did not put there."""
+    """Warn where a ``q`` given the default prior (uniform over
+    :data:`DEFAULT_RANGE`) has its posterior against an end of that range
+    that is not one of its own, which the data did not put there."""
     from surpyval.utils.warnings import caller_stacklevel
 
     name = model.restoration_name
-    if model.target.family_name != "GeneralizedRenewal":
-        return
     if name not in model.default_priors:
         return
-    above = 1.0 - model._cdf(0.95 * GRP_Q_UPPER)
-    if above > 0.01:
-        warnings.warn(
-            f"The posterior of q has {above:.2g} of its mass above "
-            f"{0.95 * GRP_Q_UPPER:g}, against the end of its default prior "
-            f"(uniform from 0 to {GRP_Q_UPPER:g}): the data allow repairs "
-            "worse than that. Give q a prior over the range you believe "
-            "(priors={'q': surpyval.prior.uniform(0, 5)}).",
-            stacklevel=caller_stacklevel(),
-        )
+    family = model.target.family_name
+    if family not in DEFAULT_RANGE:
+        return
+    low, high = DEFAULT_RANGE[family]
+    near = high - 0.05 * (high - low)
+    worse = "worse" if family == "GeneralizedRenewal" else "better"
+    ends = [("above", near, high, worse, 1.0 - model._cdf(near))]
+    if low > (model.target.bounds[0][0] or 0.0):
+        near = low + 0.05 * (high - low)
+        ends.append(("below", near, low, "worse", model._cdf(near)))
+    for side, near, end, what, mass in ends:
+        if mass > 0.01:
+            wide = "0, 5" if family == "GeneralizedRenewal" else "-0.9, 5"
+            warnings.warn(
+                f"The posterior of q has {mass:.2g} of its mass {side} "
+                f"{near:g}, against the end of its default prior "
+                f"(uniform from {low:g} to {high:g}): the data allow repairs "
+                f"{what} than that. Give q a prior over the range you believe "
+                f"(priors={{'q': surpyval.prior.uniform({wide})}}).",
+                stacklevel=caller_stacklevel(),
+            )
 
 
 __all__ = [
