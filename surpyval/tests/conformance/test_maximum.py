@@ -20,6 +20,9 @@ covariate fit where its fitter has one, the property checks that
   ``maximum`` is ``"unverified"`` (``warn_unverified``; a few fitters say
   so in their own words, :data:`OWN_WORDS`), and "No finite maximum"
   exactly when it is ``"no finite maximum"`` (``warn_no_maximum``);
+- the fit has a proof (``maximum_gap``, the most its log-likelihood can
+  be below the maximum: at most 1e-6) exactly when ``maximum`` is
+  ``"verified"``, and a saved model keeps both;
 - where ``maximum`` is ``"verified"``, ``"not proven"`` or
   ``"local maximum"``, an independent check at the
   reported parameters passes: the gradient of the model's own negative
@@ -78,6 +81,7 @@ from surpyval.univariate.parametric.fitters import (
     search_floor,
 )
 from surpyval.utils.covariates import coefficient_floor
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     MAXIMUM_STATES,
@@ -136,6 +140,31 @@ def _said(fit: Callable[[], Any]) -> tuple[Any, list[str]]:
     return model, [message for _, message in found]
 
 
+def _check_the_proof(model, state):
+    """``"verified"`` is what is proven: the fit has its proof, the most
+    its log-likelihood can be below the maximum, exactly where it says so,
+    and keeps both in a saved model. So does each model it is made of: one
+    that took its parameters from a joint fit has no proof of its own."""
+    gap = getattr(model, "maximum_gap", None)
+    assert (gap is not None) == (
+        state == "verified"
+    ), f"maximum={state!r} with maximum_gap={gap!r}"
+    assert gap is None or 0.0 <= gap <= PROVEN_WITHIN
+    parts = getattr(model, "models", None)
+    for part in parts.values() if isinstance(parts, dict) else ():
+        said = getattr(part, "maximum", None)
+        held = getattr(part, "maximum_gap", None)
+        assert (held is not None) == (
+            said == "verified"
+        ), f"a part's maximum={said!r} with maximum_gap={held!r}"
+    if hasattr(model, "to_dict"):
+        saved = sp.from_dict(model.to_dict())
+        assert (saved.maximum, getattr(saved, "maximum_gap", None)) == (
+            state,
+            gap,
+        )
+
+
 def _check(case, model, said, data):
     """The property for ``model``, fitted with the warnings ``said``;
     ``data`` is the case's fixture, or ``None`` for a starved fit, whose
@@ -162,6 +191,7 @@ def _check(case, model, said, data):
         f"{'warned' if no_maximum else 'did not warn'} 'No finite "
         f"maximum': {said}"
     )
+    _check_the_proof(model, state)
     if state not in AT_A_MAXIMUM or case.name in NOT_DIFFERENTIABLE:
         return
     searches = SEARCHES[type(model).__name__](model, data)
@@ -1715,7 +1745,7 @@ def test_577_differences_are_taken_in_each_components_unit():
     )
     data = _small_scale(case)
     model, _ = _said(lambda: case.fit(data))
-    assert model.models["b"].maximum == "verified"
+    assert model.models["b"].maximum == "not proven"
     (search,) = (
         s for s in _search_cause_specific_nhpp(model, data) if s.name == "'b'"
     )

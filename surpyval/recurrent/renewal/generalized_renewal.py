@@ -482,12 +482,12 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
     A class to handle the generalized renewal process with different Kijima
     models.
 
-    Since the Generalised Renewal Process does not have closed form solutions
-    for the instantaneous intensity function and the cumulative intensity
-    function these values cannot be calculated directly with this class.
-    Instead, the model can be used to simulate recurrence data which is
-    fitted to a ``NonParametricCounting`` model. This model can then be used
-    to calculate the cumulative intensity function.
+    The process has no closed-form intensity. The fitted model's ``mcf``
+    calculates the expected number of events numerically, for any continuous
+    lifetime distribution, and for Kijima I ``count(duration)`` gives the
+    probability of exactly ``n`` events by a time. The model can also
+    simulate recurrence data, which is fitted to a ``NonParametricCounting``
+    model.
 
     **The restoration factor q.** Each repair sets the system's *virtual
     age* -- the age its next failure time is drawn at, conditional on

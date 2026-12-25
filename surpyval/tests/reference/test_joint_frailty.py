@@ -74,7 +74,7 @@ def test_lognormal_frailty_matches_frailtypack(time_scale, ref):
     model = _fit(time_scale, "lognormal")
     params, loglik, istop = _reference(ref)
     assert istop == 1
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_allclose(model.params, params, rtol=2e-3)
     assert model.log_likelihood == pytest.approx(loglik, abs=2e-3)
 
@@ -83,7 +83,7 @@ def test_gamma_frailty_against_frailtypack():
     model = _fit("calendar", "gamma")
     params, loglik, istop = _reference("frailtypack_calendar_gamma")
     assert istop == 1
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     at_theirs = -float(model._lik(params))
     # SurPyval's maximum is at least its likelihood at frailtypack's ...
     assert model.log_likelihood >= at_theirs - 1e-8

@@ -228,6 +228,7 @@ Truncation conventions
 
 - The observation window of row :math:`j` is :math:`(t_{l,j}, t_{r,j}]`. With no truncation it is :math:`(-\infty, \infty)`.
 - An observed value must lie strictly above its left truncation bound, :math:`t_{l,j} < x_j`, and at or below its right truncation bound. A value equal to its own left truncation bound would have a zero-length observation window, and is rejected.
+- A value equal to its own right truncation bound can leave the likelihood without a maximum. Given a failure by then, a distribution that starts ever closer to that time makes that failure ever more certain, and units that failed later rule none of it out. ``GeneralizedGamma``, ``GeneralizedF``, ``ExpoWeibull``, ``GumbelLEV`` and ``Uniform`` (and ``Exponential`` and ``Rayleigh`` with an offset) refuse data that prove it. Give a failure recorded on the last day of its window as that day's interval instead.
 - Non-parametric risk sets use the (entry, exit] convention: an item with window starting at :math:`t_l` and value :math:`x` is at risk at time :math:`s` when :math:`t_l < s \le x`. An item entering at exactly an event time is not at risk for that event.
 - A censored value is only known to lie inside its own truncation window, so a left censored row with a finite :math:`t_l` is used as the interval :math:`(t_l, x]`, and a right censored row with a finite :math:`t_r` as :math:`(x, t_r]`. This happens automatically.
 

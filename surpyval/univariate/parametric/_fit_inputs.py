@@ -18,6 +18,7 @@ import numpy.typing as npt
 
 import surpyval
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     maximum_warnings_quiet,
@@ -39,6 +40,7 @@ from ._maximum_exists import (
 )
 from .fitters import offset_step
 from .fitters._truncated_maximum import (
+    own_end_proves_none,
     windows_decide,
     windows_prove_none,
 )
@@ -743,6 +745,10 @@ class FitInputsMixin:
             _check_mps_data(surv_data)
         if read:
             self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
+        elif how == "MLE" and not (zi or fixed):
+            refusal = own_end_proves_none(self, surv_data, offset, lfp, hr)
+            if refusal is not None:
+                raise NoFiniteMaximumError(refusal)
 
         return heuristic
 
@@ -836,8 +842,11 @@ class FitInputsMixin:
             raise ValueError(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MSE":
-            detail = "Mean square error doesn't yet support truncation"
-            raise NotImplementedError(detail)
+            detail = (
+                "Mean square error (MSE) doesn't yet support truncation. Use"
+                " how='MLE', which takes it."
+            )
+            raise NotAvailable(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MOM":
             detail = "Method of moments doesn't support truncation"

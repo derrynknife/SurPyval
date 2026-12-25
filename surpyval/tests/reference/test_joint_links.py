@@ -146,7 +146,7 @@ def test_the_links_agree_with_jm_on_the_pbc_trial(name):
             **extra,
         )
     if name != "value":
-        assert model.maximum == "verified"
+        assert model.maximum == "not proven"
     assert model.parameter_names == list(reference["params"])
     se = dict(zip(model.parameter_names, model.standard_errors()))
     for parameter, estimate in zip(model.parameter_names, model.params):

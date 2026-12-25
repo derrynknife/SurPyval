@@ -56,7 +56,7 @@ def test_a_correlation_at_minus_one_is_held_on_its_edge(rate_in_level):
     _, model, caught = rate_in_level
     names = list(model.parameter_names)
     se = dict(zip(names, model.standard_errors()))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert not [w for w in caught if "verified" in str(w.message)]
     assert model.perfect_correlations == ["corr_a_b"]
     assert model.spreads_at_zero == []

@@ -42,6 +42,11 @@ from surpyval.bayes.target import (
     register_adapter,
     register_target,
 )
+from surpyval.recurrent._counts import (
+    CountDistribution,
+    period_means,
+    read_periods,
+)
 from surpyval.serialisation import SerialisableMixin
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import (
@@ -52,11 +57,16 @@ from surpyval.utils.model_data import (
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _ON = ("cif", "iif", "mtbf")
 #: The largest count a predictive distribution is tabulated to, past its
 #: mean (in standard deviations of the widest posterior point).
 _COUNT_SPREAD = 12.0
+#: The posterior weight below which the points whose expected count is past
+#: ``_FAR_MEAN`` are left out of a predictive distribution.
+_NO_WEIGHT = 1e-9
+_FAR_MEAN = 1e6
 
 
 def _natural_neg_ll(fitter: Any, data: EventHistoryData) -> Any:
@@ -650,19 +660,32 @@ register_adapter(
 )
 
 
-class CountPrediction:
+class CountPrediction(CountDistribution):
     """
     The posterior predictive distribution of the number of events in a
     period: a Poisson count whose mean is uncertain, averaged over the
     posterior of the process's parameters.
 
+    For an array of periods, each is its own, not a running total:
+    ``start``, ``end`` and ``mean`` have the shape of the periods,
+    ``pmf(k)``, ``cdf(k)`` and ``quantile(p)`` that shape followed by the
+    shape of ``k`` or ``p``, and ``interval`` a last ``[lower, upper]``
+    axis.
+
+    The probabilities are tabulated to 12 standard deviations past the
+    largest mean in the posterior. The tail beyond is taken as 0 (``cdf`` is
+    1 there) and not spread over the rest. It is below 1e-9 but for the
+    closed form of an ``HPP`` with very few events over a period thousands
+    of times longer than its data, where it can reach 1e-4: a quantile
+    closer to 1 than that is too low.
+
     Attributes
     ----------
-    start, end : float
+    start, end : float or numpy.ndarray
         The period, ``(start, end]``.
     systems : float
         How many systems the count is over.
-    mean : float
+    mean : float or numpy.ndarray
         The expected number of events.
     """
 
@@ -670,77 +693,84 @@ class CountPrediction:
         self,
         means: npt.NDArray,
         weights: npt.NDArray,
-        start: float,
-        end: float,
+        start: Any,
+        end: Any,
         systems: float,
-        gamma: tuple[float, float] | None = None,
+        gamma: "tuple[float, Any] | None" = None,
     ) -> None:
+        self.start, self.end, self.systems = start, end, systems
+        self._periods = np.shape(end)
+        keep = weights > 0
+        kept = np.asarray(means, dtype=float)[keep]
+        w = weights[keep] / weights[keep].sum()
+        # one column a period, each worked out as it would be alone
+        kept = np.ascontiguousarray(kept.reshape(len(w), -1).T)
+        infinite = ~np.isfinite(kept) @ w > _NO_WEIGHT
+        if np.any(infinite):
+            at = int(np.flatnonzero(infinite)[0])
+            raise ValueError(
+                "The expected number of events in the period "
+                f"({np.ravel(start)[at]:g}, {np.ravel(end)[at]:g}] is "
+                "infinite. Give a period with a finite, or an earlier, end."
+            )
+        rates = [None] * len(kept) if gamma is None else np.ravel(gamma[1])
+        found = [
+            self._period(m, w, None if gamma is None else (gamma[0], rate))
+            for m, rate in zip(kept, rates)
+        ]
+        self.mean = self._shaped([mean for mean, _, _ in found])
+        self._tables = [(pmf, cdf) for _, pmf, cdf in found]
+
+    @staticmethod
+    def _period(
+        means: npt.NDArray, w: npt.NDArray, gamma: "tuple[float, Any] | None"
+    ) -> tuple[float, npt.NDArray, npt.NDArray]:
+        """One period's mean, and its table of probabilities."""
         from scipy import stats
 
-        self.start, self.end, self.systems = start, end, systems
-        keep = weights > 0
-        self._means = np.asarray(means, dtype=float)[keep]
-        self._w = weights[keep] / weights[keep].sum()
-        self.mean = float(self._w @ self._means)
-        top = float(np.max(self._means))
+        near = means <= _FAR_MEAN
+        if not np.all(near) and w[~near].sum() <= _NO_WEIGHT:
+            # (points at the posterior's edge, of no weight to speak of,
+            # for which the table would run to billions of counts)
+            means, w = means[near], w[near] / w[near].sum()
+        mean = float(w @ means)
+        top = float(np.max(means))
         upper = int(np.ceil(top + _COUNT_SPREAD * np.sqrt(top + 1.0) + 10))
         k = np.arange(upper + 1)
         if gamma is not None:
             # the mean is Gamma(shape, rate): the count is negative
             # binomial, exactly
-            shape, rate = gamma
-            self.mean = shape / rate
+            shape, rate = gamma[0], float(gamma[1])
+            mean = shape / rate
             pmf = stats.nbinom.pmf(k, shape, rate / (rate + 1.0))
         else:
             pmf = np.zeros(len(k))
             step = max(1, 2_000_000 // len(k))
-            for a in range(0, len(self._means), step):
-                m = self._means[a : a + step, None]
-                pmf += self._w[a : a + step] @ stats.poisson.pmf(k[None, :], m)
-        self._pmf = pmf
-        self._cdf = np.minimum(np.cumsum(pmf), 1.0)
-
-    def pmf(self, k: npt.ArrayLike) -> npt.NDArray:
-        """The probability of exactly ``k`` events."""
-        k = np.asarray(k)
-        inside = (k >= 0) & (k < len(self._pmf)) & (k == np.floor(k))
-        out = np.where(
-            inside, self._pmf[np.clip(k, 0, len(self._pmf) - 1).astype(int)], 0
-        )
-        return np.asarray(out, dtype=float)
-
-    def cdf(self, k: npt.ArrayLike) -> npt.NDArray:
-        """The probability of ``k`` events or fewer."""
-        at: npt.NDArray = np.floor(np.asarray(k, dtype=float))
-        idx = np.clip(at, 0, len(self._cdf) - 1).astype(int)
-        return np.where(
-            at < 0, 0.0, np.where(at >= len(self._cdf), 1.0, self._cdf[idx])
-        )
-
-    def quantile(self, p: npt.ArrayLike) -> npt.NDArray:
-        """The smallest count with at least probability ``p`` at or
-        below it."""
-        p = np.asarray(p, dtype=float)
-        return np.searchsorted(self._cdf, p - 1e-12, side="left").astype(float)
-
-    def interval(self, alpha_ci: float = 0.05) -> tuple[float, float]:
-        """A predictive interval for the count: its ``alpha_ci / 2`` and
-        ``1 - alpha_ci / 2`` points (it holds the count with at least
-        ``1 - alpha_ci`` probability)."""
-        check_alpha_ci(alpha_ci)
-        lo, hi = self.quantile(interval_levels(alpha_ci, "two-sided"))
-        return float(lo), float(hi)
+            for a in range(0, len(means), step):
+                m = means[a : a + step, None]
+                pmf += w[a : a + step] @ stats.poisson.pmf(k[None, :], m)
+        return mean, pmf, np.minimum(np.cumsum(pmf), 1.0)
 
     def __repr__(self) -> str:
-        lo, hi = self.interval(0.1)
         over = f" over {self.systems:g} systems" if self.systems != 1 else ""
-        return (
-            f"Predicted events in ({self.start:g}, {self.end:g}]{over}: "
-            f"mean {self.mean:.4g}, 90% predictive interval "
-            f"{lo:g} to {hi:g}, P(none) {float(self.pmf(0)):.3g}"
-        )
+        interval = np.asarray(self.interval(0.1))
+        none = self.pmf(0)
+
+        def line(at: tuple) -> str:
+            lo, hi = interval[at]
+            return (
+                f"({np.asarray(self.start)[at]:g}, "
+                f"{np.asarray(self.end)[at]:g}]{over}: "
+                f"mean {np.asarray(self.mean)[at]:.4g}, 90% predictive "
+                f"interval {lo:g} to {hi:g}, P(none) {float(none[at]):.3g}"
+            )
+
+        if self._periods == ():
+            return "Predicted events in " + line(())
+        return self._lines("Predicted events in", line)
 
 
+@names_its_missing_bounds
 class BayesianRecurrence(BayesianResult):
     """
     A Bayesian fit of a recurrent-event process (``CrowAMSAA.fit_bayes``,
@@ -1013,26 +1043,31 @@ class BayesianRecurrence(BayesianResult):
 
     def count(
         self,
-        start: float | None = None,
-        end: float | None = None,
+        start: npt.ArrayLike | None = None,
+        end: npt.ArrayLike | None = None,
         *,
-        duration: float | None = None,
+        duration: npt.ArrayLike | None = None,
         systems: float = 1,
     ) -> CountPrediction:
         """
         The predictive distribution of the number of events in a period:
         how many failures to expect next, with the uncertainty in the
         parameters included (so it is wider than a Poisson count at the
-        fitted values).
+        fitted values). A forecast of a fleet over calendar periods is
+        :func:`surpyval.forecast`.
 
         Parameters
         ----------
-        start : float, optional
+        start : float or array like, optional
             The start of the period. By default :attr:`end`, now.
-        end : float, optional
+        end : float or array like, optional
             Its end; or give ``duration``.
-        duration : float, optional
-            The period's length from ``start``.
+        duration : float or array like, optional
+            The period's length from ``start``. An array of any of these
+            asks for several periods at once, each its own and not a
+            running total; arrays are broadcast together. The result's
+            ``mean`` then has the shape of the periods, and its other
+            members that shape first (see :class:`CountPrediction`).
         systems : float, optional
             The number of systems the count is over. Default 1.
 
@@ -1050,36 +1085,29 @@ class BayesianRecurrence(BayesianResult):
         >>> nxt = model.count(duration=100.0)
         >>> bool(0 < nxt.mean < 10), nxt.interval(0.1)[0] >= 0
         (True, True)
+
+        The next 50, 100 and 200 hours, each its own period:
+
+        >>> several = model.count(duration=[50.0, 100.0, 200.0])
+        >>> several.mean.shape, several.pmf([0, 1]).shape
+        ((3,), (3, 2))
+        >>> bool(several.mean[1] == nxt.mean)
+        True
         """
-        start = self.end if start is None else float(start)
-        if (end is None) == (duration is None):
-            raise ValueError(
-                "Give the period's end or its duration (one of them)."
-            )
-        if end is None:
-            assert duration is not None
-            end = start + float(duration)
-        end = float(end)
-        if not end > start:
-            raise ValueError(
-                f"The period must end after it starts; got ({start:g}, "
-                f"{end:g}]."
-            )
-        if not float(systems) > 0:
-            raise ValueError(f"systems must be positive; got {systems!r}.")
-        values = self._values("cif", np.array([start, end]))
-        # (inf - inf at a grid's edge, a point of no weight, which
-        # CountPrediction leaves out)
-        with np.errstate(invalid="ignore"):
-            means = float(systems) * (values[:, 1] - values[:, 0])
+        first, last, units = read_periods(
+            start, end, duration, self.end, systems
+        )
+        means = period_means(
+            lambda x: self._values("cif", x), first, last, units
+        )
         gamma = None
         if self.posterior.exact is not None:
             # an HPP's rate is Gamma(a, b): the period's mean is
             # Gamma(a, b / exposure)
             a, b = self.posterior.exact["params"]
-            gamma = (float(a), float(b) / (float(systems) * (end - start)))
+            gamma = (float(a), float(b) / (units * (last - first)))
         return CountPrediction(
-            means, self.posterior.weights, start, end, float(systems), gamma
+            means, self.posterior.weights, first, last, units, gamma
         )
 
     def _refuse_cb(self, what: str, instead: str) -> Any:
@@ -1393,6 +1421,7 @@ def _is_pi_fit(model: Any) -> bool:
 register_adapter(_is_pi_fit, lambda model: ProportionalIntensityTarget(model))
 
 
+@names_its_missing_bounds
 class BayesianProportionalIntensity(BayesianRecurrence):
     """
     A Bayesian fit of a proportional intensity model
@@ -1558,38 +1587,26 @@ class BayesianProportionalIntensity(BayesianRecurrence):
     def count(  # type: ignore[override]
         self,
         Z: Any,
-        start: float | None = None,
-        end: float | None = None,
+        start: npt.ArrayLike | None = None,
+        end: npt.ArrayLike | None = None,
         *,
-        duration: float | None = None,
+        duration: npt.ArrayLike | None = None,
         systems: float = 1,
     ) -> CountPrediction:
         """The predictive distribution of the number of events in a
-        period for ``systems`` systems with covariates ``Z`` (see
-        :meth:`BayesianRecurrence.count`)."""
-        start = self.end if start is None else float(start)
-        if (end is None) == (duration is None):
-            raise ValueError(
-                "Give the period's end or its duration (one of them)."
-            )
-        if end is None:
-            assert duration is not None
-            end = start + float(duration)
-        end = float(end)
-        if not end > start:
-            raise ValueError(
-                f"The period must end after it starts; got ({start:g}, "
-                f"{end:g}]."
-            )
-        if not float(systems) > 0:
-            raise ValueError(f"systems must be positive; got {systems!r}.")
-        values = self._values("cif", np.array([start, end]), self._scale(Z))
-        # (inf - inf at a grid's edge, a point of no weight, which
-        # CountPrediction leaves out)
-        with np.errstate(invalid="ignore"):
-            means = float(systems) * (values[:, 1] - values[:, 0])
+        period for ``systems`` systems with covariates ``Z``, or in each
+        of an array of periods (see :meth:`BayesianRecurrence.count`).
+        ``Z`` is one covariate set: call once for each. A forecast of a
+        fleet over calendar periods is :func:`surpyval.forecast`."""
+        first, last, units = read_periods(
+            start, end, duration, self.end, systems
+        )
+        scale = self._scale(Z)
+        means = period_means(
+            lambda x: self._values("cif", x, scale), first, last, units
+        )
         return CountPrediction(
-            means, self.posterior.weights, start, end, float(systems)
+            means, self.posterior.weights, first, last, units
         )
 
 
@@ -1653,6 +1670,7 @@ TOTAL_DRAWS = 4000
 TOTAL_SEED = 20261125
 
 
+@names_its_missing_bounds
 class BayesianCauseSpecific(SerialisableMixin):
     """
     A Bayesian fit of cause-specific intensities
@@ -1843,37 +1861,29 @@ class BayesianCauseSpecific(SerialisableMixin):
     def count(
         self,
         event: Any = None,
-        start: float | None = None,
-        end: float | None = None,
+        start: npt.ArrayLike | None = None,
+        end: npt.ArrayLike | None = None,
         *,
-        duration: float | None = None,
+        duration: npt.ArrayLike | None = None,
         systems: float = 1,
     ) -> CountPrediction:
         """The predictive distribution of the number of events of cause
-        ``event`` in a period, or of any cause (``event=None``); see
-        :meth:`BayesianRecurrence.count`."""
+        ``event`` in a period, or of any cause (``event=None``), or in
+        each of an array of periods; see
+        :meth:`BayesianRecurrence.count`. A forecast of a fleet over
+        calendar periods is :func:`surpyval.forecast`."""
         if event is not None:
             return self._cause(event).count(
                 start, end, duration=duration, systems=systems
             )
-        start = self.end if start is None else float(start)
-        if (end is None) == (duration is None):
-            raise ValueError(
-                "Give the period's end or its duration (one of them)."
-            )
-        if end is None:
-            assert duration is not None
-            end = start + float(duration)
-        end = float(end)
-        if not end > start:
-            raise ValueError(
-                f"The period must end after it starts; got ({start:g}, "
-                f"{end:g}]."
-            )
-        values = self._total("cif", np.array([start, end]))
-        means = float(systems) * (values[:, 1] - values[:, 0])
+        first, last, units = read_periods(
+            start, end, duration, self.end, systems
+        )
+        means = period_means(
+            lambda x: self._total("cif", x), first, last, units
+        )
         weights = np.full(len(means), 1.0 / len(means))
-        return CountPrediction(means, weights, start, end, float(systems))
+        return CountPrediction(means, weights, first, last, units)
 
     def summary(self, alpha_ci: float = 0.05) -> str:
         """Each cause's fit in words, one after another."""

@@ -1,6 +1,6 @@
-"""What a copula fit's ``maximum == "verified"`` claims (#1702).
+"""What a copula fit's ``maximum == "not proven"`` claims (#1702).
 
-"Verified" is the package's check of a maximum (principle 13): each
+It is the package's check of a maximum (principle 13): each
 component of the gradient of the negative log-likelihood in the check's
 scale (``verified_maximum``), times ``max(|u|, 1)`` and divided by the
 number of rows ``n``, below ``OPTIMUM_GTOL = 1e-4``. To second order a
@@ -36,7 +36,7 @@ def test_the_ifm_copula_stage_is_verified_to_the_package_tolerance():
     z = rng.multivariate_normal([10, 20], [[4, 3], [3, 9]], size=40)
     margins = [sp.Normal.fit(z[:, j]) for j in range(2)]
     model = mv.Gaussian.fit(z, margins=margins)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
     a, b = (
         (z[:, j] - margins[j].params[0]) / margins[j].params[1]
@@ -89,7 +89,7 @@ def test_1814_a_fit_a_rounding_inside_a_closed_bound_is_on_it(seed):
     z = rng.multivariate_normal([0, 0], [[1, 0.5], [0.5, 1]], size=30)
     model = AMH.fit(np.exp(z), margins=[sp.LogNormal] * 2)
     assert model.params[0] == 1.0
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     errors = model.standard_errors(margins=True)
     assert np.isnan(errors[0]) and np.all(errors[1:] > 0)
 

@@ -35,6 +35,7 @@ from surpyval.utils.event_history_data import (
 )
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    reached,
     warn_no_maximum,
     warn_unverified,
 )
@@ -450,7 +451,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                 res, verified = verify_or_polish(
                     search_ll, res, bic_sample_size(data), numerical=True
                 )
-            maximum = "verified" if verified else "unverified"
+            maximum = reached(verified)
             if self._ran_off(data):
                 maximum = "no finite maximum"
             elif not self._beats_its_limits(data, -float(res.fun)):
@@ -538,7 +539,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         model.data = data
         model.dist = self
         model.how = "MLE"
-        model.maximum = "verified"
+        model.maximum, model.maximum_gap = "verified", 0.0
         model._neg_ll = Rebuilt(self.create_negll_func, (data,), built=ll_func)
         model._mle = params
         model._n_obs = bic_sample_size(data)

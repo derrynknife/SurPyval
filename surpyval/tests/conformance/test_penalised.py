@@ -178,7 +178,7 @@ def fitted():
 @pytest.mark.parametrize("case", CASES, ids=IDS)
 def test_no_inference(case, fitted):
     model = fitted[case.name]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     for call in (model.covariance, model.standard_errors):
         with pytest.raises(ValueError, match=REFUSED):
             call()
@@ -251,5 +251,5 @@ def test_time_units(case, fitted):
 @pytest.mark.parametrize("case", CASES, ids=IDS)
 def test_large_lasso_penalty_sets_every_coefficient_to_zero(case):
     model = _fit(case, penalizer=1e3, l1_ratio=1.0)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_array_equal(case.coefficients(model), 0.0)

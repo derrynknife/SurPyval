@@ -187,7 +187,7 @@ def test_an_intensity_at_0_keeps_its_bounds():
     model = _quiet(PanelMultiState.fit, **VISITS, transitions=ILLNESS)
     refit = PanelMultiState.fit(**VISITS, transitions=ILLNESS[:2])
     assert model.maximum == "no finite maximum"
-    assert refit.maximum == "verified"
+    assert refit.maximum == "not proven"
     for form, m in _forms(model).items():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
@@ -308,7 +308,7 @@ def test_a_misclassification_probability_at_0_refuses():
         assert PAIR in said, form
         assert REMEDY not in said and INITIAL not in said, form
     refit = _true_states(25, misclassified=False)
-    assert refit.maximum == "verified"
+    assert refit.maximum == "not proven"
     low, high = refit.param_cb("healthy -> ill: intensity", method="lr")
     assert 0 < low < refit.params[0] < high
 
@@ -372,7 +372,7 @@ def test_a_fit_with_a_maximum_keeps_its_likelihood_ratio_bounds():
         i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4],
         transitions=[("ok", "worn"), ("worn", "failed")],
     )  # fmt: skip
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     for m in _forms(model).values():
         out = m.param_cb("ok -> worn: intensity", method="lr")
         assert np.all(np.isfinite(out)) and out[0] < out[1]

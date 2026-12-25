@@ -18,7 +18,7 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
-from surpyval.recurrent.simulation import RecurrenceSimulationMixin
+from surpyval.recurrent.renewal.event_counts import EventCountsMixin
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -43,6 +43,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The values of the restoration parameter at which each family is a
 #: perfect and a minimal repair process (#513): the Kijima ``q`` of the
@@ -1172,11 +1173,12 @@ class UnitStates:
         )
 
 
+@names_its_missing_bounds
 class RenewalModel(
     ParameterBoundsMixin,
     DiagnoseMixin,
     SerialisableMixin,
-    RecurrenceSimulationMixin,
+    EventCountsMixin,
     LikelihoodInferenceMixin,
 ):
     """
@@ -1187,13 +1189,14 @@ class RenewalModel(
     the same way that the intensity fitters (``CrowAMSAA``, ``Duane``, ...)
     return a ``ParametricRecurrenceModel``. It holds the fitted underlying
     lifetime distribution and the restoration parameter, and provides the
-    simulation (``mcf``, ``plot``, ``count_terminated_simulation``,
-    ``time_terminated_simulation``) and likelihood-inference
-    (``log_likelihood``, ``aic``, ``bic``, ``standard_errors``) behaviour via
-    the shared mixins.
+    expected number of events (``mcf``, ``plot``), the simulations
+    (``count_terminated_simulation``, ``time_terminated_simulation``) and the
+    likelihood inference (``log_likelihood``, ``aic``, ``bic``,
+    ``standard_errors``) via the shared mixins.
 
-    These processes have no closed-form intensity, so the mean cumulative
-    function is obtained by simulation.
+    These processes have no closed-form intensity. The mean cumulative
+    function is calculated numerically, or simulated where it cannot be
+    (``ARA`` and ``ARI`` with a finite memory of 2 or more) or is infinite.
 
     Parameters
     ----------
@@ -2076,13 +2079,24 @@ class RenewalModel(
         accumulates over ``(now, now + x]`` if it does not fail."""
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             if self._family() == "ARI":
-                now = states.now[:, None]
-                cif = self.model.cif
-                return (
-                    np.asarray(cif(now + x), dtype=float)
-                    - np.asarray(cif(now + 0.0 * x), dtype=float)
-                    - states.reduction[:, None] * x
+                from ._repair_counts import (
+                    _baseline_functions,
+                    reduced_exposure,
                 )
+
+                now = states.now[:, None]
+                cif, rate = _baseline_functions(self)
+                reduction = states.reduction[:, None]
+                grown = np.asarray(cif(now + x) - cif(now + 0.0 * x))
+                grown = grown - reduction * x
+                past = rate(now + x) < reduction
+                if past.any():
+                    # A falling baseline: no intensity past its floor of 0
+                    floored = reduced_exposure(
+                        cif, rate, now, now + x, reduction
+                    )
+                    grown = np.where(past, floored, grown)
+                return grown
             hazard, _, _ = _lifetime_functions(self.model)
             age = states.age[:, None]
             scaled = x / states.scale[:, None]
@@ -2117,7 +2131,9 @@ class RenewalModel(
         lifetime from the time since the last failure, on the time scale
         :math:`(1 + q)^j` of the unit's next gap; for ARI,
         :math:`\\exp(-[\\Lambda_0(t + x) - \\Lambda_0(t) - R\\, x])` with
-        the intensity reduction :math:`R` in force.
+        the intensity reduction :math:`R` in force (an intensity that a
+        falling baseline would take below 0 is 0 from there on: the unit
+        fails no more, and the function levels off above 0).
 
         Parameters
         ----------
@@ -2193,6 +2209,7 @@ class RenewalModel(
                     )
                     - states.reduction[:, None]
                 )
+                out = np.where(out < 0.0, 0.0, out)
             else:
                 scale = states.scale[:, None]
                 out = (
@@ -2224,7 +2241,9 @@ class RenewalModel(
         -\\log(1 - p)`; for G1 the same for the base lifetime on the time
         scale :math:`(1 + q)^j` of the unit's next gap; for ARI the
         :math:`x` with :math:`\\Lambda_0(t + x) - \\Lambda_0(t) - R\\, x =
-        -\\log(1 - p)`. Working on the cumulative hazard keeps the upper
+        -\\log(1 - p)`, or ``inf`` where the chance that the unit ever fails
+        again is below ``p`` (a falling baseline). Working on the
+        cumulative hazard keeps the upper
         tail exact (a ``p`` near 1, a unit far into its life); a time is
         found to about the double's rounding of the unit's age, so a tiny
         gap after a long life carries that absolute error.
@@ -2394,7 +2413,7 @@ class RenewalModel(
         until: float,
         items: int,
         random_state: Any,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
     ) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
         """Simulate ``items`` futures of every unit from its state, over

@@ -55,6 +55,7 @@ from surpyval.tests.univariate.joint._fleet import (
     simulate_split,
 )
 from surpyval.univariate.joint import JointModel
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -122,7 +123,7 @@ def test_joint_model_coverage(inspect, first):
     runs = [replicate(first + r, inspect) for r in range(REPS)]
     names = runs[0]["names"]
     label = "joint ({})".format("exact" if inspect is None else "inspected")
-    verified = np.mean([r["maximum"] == "verified" for r in runs])
+    verified = np.mean([r["maximum"] in PASSED_CHECKS for r in runs])
     print(f"{label} verified maxima: {verified:.3f}")
     print(f"{label} parameters: {names}")
     if smoke_run():

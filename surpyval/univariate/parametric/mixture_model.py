@@ -66,6 +66,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from . import _mixture_bounds
 from .probability_plotting import (
@@ -201,6 +202,7 @@ def _stack(values: list, n: int) -> npt.NDArray:
     return out
 
 
+@names_its_missing_bounds
 class MixtureModel(
     ParameterBoundsMixin,
     InformationCriteriaMixin,
@@ -1479,6 +1481,15 @@ class MixtureModel(
             "fail), dist.fit_bayes(..., lfp=True) or "
             "MixtureCure(dist).fit_bayes is the Bayesian fit."
         )
+
+    @staticmethod
+    def fit_bayes_from_df(*args: Any, **kwargs: Any) -> Any:
+        """Refuses, as :meth:`fit_bayes` does."""
+        try:
+            MixtureModel.fit_bayes()
+        except ValueError as error:
+            said = str(error).replace("fit_bayes", "fit_bayes_from_df", 1)
+            raise ValueError(said) from None
 
     @_FitMethod
     @takes_unit

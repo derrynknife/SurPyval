@@ -1840,12 +1840,12 @@ def log_cause_fails_between(
     with np.errstate(divide="ignore"):
         logw = np.where(live.reshape(n, A), logw, -np.inf)
     found = logsumexp(logw[:, None, :] + log_h - H_to, axis=-1)
-    # back among the items
-    place_ = np.zeros((len(arrays.w), n))
-    place_[known, np.arange(n)] = 1.0
+    # back among the items (by index: a chance of 0 has a log of -inf)
+    place_ = np.zeros(len(arrays.w), dtype=int)
+    place_[known] = np.arange(n)
     is_known = np.zeros(len(arrays.w), dtype=bool)
     is_known[known] = True
-    return anp.where(is_known[:, None], anp.dot(place_, found), out)
+    return anp.where(is_known[:, None], found[place_], out)
 
 
 def lifetime_functions(layout: Layout) -> tuple:
@@ -2661,6 +2661,9 @@ class Model:
     path: Any
     centre: float
     integration: str = "grid"
+    #: How many times closer together than usual the points are along a
+    #: steep hazard, for one late age (:mod:`._never`).
+    closer: float = 1.0
 
     @property
     def prune(self) -> bool:

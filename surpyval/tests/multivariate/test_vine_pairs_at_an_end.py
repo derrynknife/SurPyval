@@ -76,7 +76,7 @@ def test_a_vine_is_not_left_at_a_pairs_end(seed, slope, families, censored):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = _fit(x, families, c if censored else None)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     at = model.copula._at_an_end(model.params)
     assert at.sum() == 1
     np.testing.assert_array_equal(np.isnan(model.standard_errors()), at)
@@ -143,7 +143,7 @@ def test_a_pair_beside_its_end_does_not_spoil_the_other_standard_errors():
         warnings.simplefilter("ignore")
         model = _fit(x, [[Clayton] * 2, [Gaussian]], c)
     # (on some processors the second pair was left at its end too)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.copula._at_an_end(model.params).tolist() == [
         True,
         False,

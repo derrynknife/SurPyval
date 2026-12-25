@@ -694,7 +694,7 @@ def test_the_likelihood_far_from_the_fit(n, seed):
     truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
     items, _ = simulate(n=n, seed=seed, every=60.0, truth=truth)
     model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     point, expected = _FAR[n, seed]
     got = _bounds.region(model).neg_ll(np.array(point))
     assert got == pytest.approx(expected, rel=1e-8)
@@ -755,7 +755,7 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
     truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
     items, _ = simulate(n=18, seed=18, every=60.0, truth=truth)
     model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         warnings.filterwarnings("ignore", PAST_TESTED)

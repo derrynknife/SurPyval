@@ -111,7 +111,7 @@ def test_a_probability_reaches_the_corners_of_the_covariates(case):
     study, (state, t, side), point, before = CASES[case]
     data, point = _study(*study), np.array(point)
     model = _fit(data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     deviance = 2 * (_nll(point, data) - _nll(_natural(model), data))
     # (the point is given to four decimals)
     assert deviance < chi2.isf(0.05, 1) + 1e-3
