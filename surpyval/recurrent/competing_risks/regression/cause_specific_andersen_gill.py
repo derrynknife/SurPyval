@@ -76,7 +76,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
-from surpyval.utils.no_maximum import combined_gap, combined_maximum
+from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_maximum,
+    refused_in,
+)
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -301,9 +305,16 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
                     raise ValueError(
                         f"Event type {cause!r} has no events left to fit."
                     )
-                models[cause] = fit_layout(
-                    ANDERSEN_GILL, rows, None, tie_method, tol, center, names
-                )
+                with refused_in(f"event type {cause!r}"):
+                    models[cause] = fit_layout(
+                        ANDERSEN_GILL,
+                        rows,
+                        None,
+                        tie_method,
+                        tol,
+                        center,
+                        names,
+                    )
                 items[cause] = pd.factorize(rows["i"], sort=False)[1]
         warn_collected(aliased, "in the fit of each event type")
         out = cls()

@@ -15,6 +15,7 @@ import surpyval as sp
 from surpyval.diagnostics import diagnose as registry_diagnose
 from surpyval.tests._helpers import weighted_reference_data
 from surpyval.univariate.regression.proportional_hazards import diagnostics
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 from surpyval.utils.weights import WeightedRefusal
 
 # R 4.5.3, survival 3.8.12: coxph(Surv(x, d) ~ z1 + z2, weights = w,
@@ -219,7 +220,7 @@ def test_baseline_method_matches_the_unweighted_fit(data, ties):
 
 
 @pytest.mark.parametrize("ties", ["efron", "breslow"])
-def test_no_finite_maximum_warns_once_without_numpy_warnings(ties):
+def test_no_finite_maximum_without_numpy_warnings(ties):
     # Every failure before every survivor and ordered by z: the partial
     # likelihood grows without bound as beta runs off. exp(beta'Z)
     # overflowed on the way (on these weights; whether it did depended on
@@ -229,7 +230,14 @@ def test_no_finite_maximum_warns_once_without_numpy_warnings(ties):
     c = (x > 15).astype(int)
     Z = -3.0 * x[:, None]
     w = np.linspace(0.5, 2.0, 20)
-    with warnings.catch_warnings(record=True) as caught:
+    with warnings.catch_warnings():
+        # (the weights' few effective units are said too, and are no fault)
+        warnings.simplefilter("ignore", UserWarning)
+        warnings.simplefilter("error", RuntimeWarning)
+        with pytest.raises(NoFiniteMaximumError, match="penalizer=0.1"):
+            sp.CoxPH.fit(x, Z, c=c, w=w, tie_method=ties)
+    # Where the fit is wanted all the same, one warning
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         model = sp.CoxPH.fit(x, Z, c=c, w=w, tie_method=ties)
         model.summary()
@@ -245,7 +253,7 @@ def test_no_finite_maximum_warns_once_without_numpy_warnings(ties):
     assert model.maximum == "no finite maximum"
     assert np.isfinite(model.params).all()
     # And with numpy's warnings as errors the fit runs as before
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore", UserWarning)
         warnings.simplefilter("error", RuntimeWarning)
         sp.CoxPH.fit(x, Z, c=c, w=w, tie_method=ties)

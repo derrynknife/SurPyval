@@ -35,6 +35,7 @@ from surpyval.utils.warnings import caller_stacklevel
 
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
 from ._weighted_cox import WeightedCox, newton, robust_covariance
+from .cox_separation import LEAVE_OUT, refuse_if_separated, refused_as
 
 #: The case-cohort estimators, by their names here (R's ``cch`` names in
 #: the docstring of :func:`fit_case_cohort`).
@@ -337,6 +338,31 @@ def _likelihood(rows: dict, mean: npt.NDArray, tie_method: str) -> WeightedCox:
     )
 
 
+def _refuse_separated(rows: dict, delta: float) -> None:
+    """Refuse ``rows`` whose estimating equation has no finite root, a
+    covariate separating the cases from the subcohort at risk. A case that
+    is in no risk set (``rho = 0``) is compared with those at risk at its
+    time alone, and the cases at a time with none of each other."""
+    outside = rows["rho"] == 0
+    refuse_if_separated(
+        (
+            rows["x"],
+            rows["Z"],
+            rows["c"],
+            rows["w"],
+            np.where(
+                outside, np.maximum(rows["tl"], rows["x"] - delta), rows["tl"]
+            ),
+            None,
+        ),
+        f"{LEAVE_OUT}.",
+        "kp" if outside.any() else "breslow",
+        what="the pseudo-likelihood",
+        event="every case",
+        among="the units it is compared with",
+    )
+
+
 def _solve(lik: WeightedCox, p: int, tol: float, what: str) -> tuple:
     """``(beta, information, its inverse, converged)``."""
     beta, converged, iters = newton(lik, p, tol)
@@ -553,6 +579,11 @@ def fit_case_cohort(
     )
     _refuse_degenerate(s, method)
     p = s.Z.shape[1]
+    if method == "prentice":
+        # (its variance is taken at Self-Prentice's estimate, which has to
+        # exist too)
+        _refuse_separated(_rows(s, "self-prentice"), s.delta)
+    _refuse_separated(_rows(s, method), s.delta)
     mean = s.Z.mean(axis=0)
     what = f"The case-cohort fit (method={method!r})"
 
@@ -964,14 +995,23 @@ def fit_nested_case_control(
             "Drop those sets, or impute the values, before fitting."
         )
     rows = int(keep.sum())
-    model = fitter.fit(
-        np.ones(rows),
-        Z_arr[keep],
-        c=np.where(case[keep], 0, 1),
-        strata=code[keep],
-        tie_method=names[tie_method],
-        tol=tol,
+    ways = (
+        f"{LEAVE_OUT}; or keep it with Firth's fit of the matched sets, "
+        "CoxPH.fit(numpy.ones(len(case)), Z, c=1 - case, strata=sets, "
+        "firth=True), whose estimates are finite, with profile-likelihood "
+        "intervals and a likelihood-ratio test of each covariate (p_values)."
     )
+    with refused_as(
+        ways, event="every case", among="the units of its matched set"
+    ):
+        model = fitter.fit(
+            np.ones(rows),
+            Z_arr[keep],
+            c=np.where(case[keep], 0, 1),
+            strata=code[keep],
+            tie_method=names[tie_method],
+            tol=tol,
+        )
     out = NestedCaseControlModel("Cox", "Semi-Parametric")
     out.__dict__.update(model.__dict__)
     out.sets = n_sets - idle

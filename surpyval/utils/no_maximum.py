@@ -3,10 +3,13 @@
 Some data leave a model's likelihood without a finite maximum: it keeps
 increasing as a parameter runs off to infinity or to the edge of its
 space, and the optimiser stops wherever it gives up. The fit then warns,
-with one message of one form, and still returns the model it reached, as
-``CoxPH`` does for a monotone partial likelihood. Each model detects the
+with one message of one form, and still returns the model it reached.
+Each model detects the
 condition in its own way (the criterion is documented where it is
 applied); this module only says so, once per fit, at the caller's line.
+Data *proven* to have none are refused (:class:`NoFiniteMaximumError`); the
+warning is for a fit that only finds the signs of it, or that is made all
+the same (:func:`fit_anyway`).
 
 A fit whose search stops at a point it cannot verify as a maximum (the
 optimiser gave up, or the gradient is not zero there) says so with
@@ -25,6 +28,7 @@ import contextlib
 import contextvars
 import warnings
 from collections.abc import Iterable, Iterator
+from typing import Any
 
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -547,6 +551,10 @@ class NoFiniteMaximumError(ValueError):
     no finite maximum
     """
 
+    #: Which coefficients of a Cox-type fit run off, and why
+    #: (``cox_separation.Runoff``); ``None`` for any other refusal.
+    runoff: Any = None
+
 
 @contextlib.contextmanager
 def refused_in(part: str) -> Iterator[None]:
@@ -569,7 +577,9 @@ def refused_in(part: str) -> Iterator[None]:
     try:
         yield
     except NoFiniteMaximumError as error:
-        raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
+        again = NoFiniteMaximumError(f"In the fit of {part}: {error}")
+        again.runoff = error.runoff
+        raise again from None
 
 
 def no_maximum_refusal(
