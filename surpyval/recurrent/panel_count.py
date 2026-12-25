@@ -60,7 +60,18 @@ from surpyval.univariate.regression._aliasing import (
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.no_bayes import (
+    NO_FINITE_BASELINE,
+    STEP_FUNCTION,
+    refuses_fit_bayes,
+)
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
+from surpyval.utils.no_maximum_proof import (
+    Model,
+    direction_of,
+    fractions_of,
+    rows_of,
+)
 from surpyval.utils.recurrent_utils import item_label
 from surpyval.utils.removed_names import removed_value
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
@@ -72,6 +83,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = ["PanelCountMCF", "PanelCountRegression"]
 
@@ -806,76 +818,54 @@ def _runoff_direction(panel: _Panel) -> npt.NDArray | None:
     while others have them can separate in the same way, as a Cox
     partial likelihood does.
 
-    The direction is found by a linear programme in ``(g, d)`` (each
-    covariate centred and scaled to unit spread, ``|d_i| <= 1``)
-    maximising the total gap ``-(g_k + d'z)`` over the inspections.
+    With ``g`` the least that the inspections with events allow, the
+    conditions are on ``d`` alone: at one time, the units with events have
+    one ``d'z``; at a later time theirs is no higher; and a unit without
+    events has none higher than the units with events by then, some a lower
+    one. A linear programme suggests the direction, and it is taken only
+    where exact arithmetic confirms it on the covariates as given
+    (``utils.no_maximum_proof``): units that overlap by less than the
+    programme can tell do have a maximum, however far out.
     """
-    from scipy import sparse
-    from scipy.optimize import linprog
-
     assert panel.Z is not None
-    Z = panel.Z
-    p = Z.shape[1]
-    scale = (Z - Z.mean(axis=0)).std(axis=0)
-    scale[~(scale > 0)] = 1.0
-    Zs = (Z - Z.mean(axis=0)) / scale
     positive = panel.N > 0
-    if p == 0 or not np.any(positive):
+    if panel.Z.shape[1] == 0 or not np.any(positive):
         return None
-    first = int(panel.hi[positive].min())
-    rows = np.flatnonzero(panel.hi >= first)
-    K = panel.grid.size - first
-    k = panel.hi[rows] - first
-    m = rows.size
-    # Each inspection's row of the constraint: e_k for g, z for d
-    A = sparse.hstack(
-        [
-            sparse.csr_matrix((np.ones(m), (np.arange(m), k)), shape=(m, K)),
-            sparse.csr_matrix(Zs[panel.unit[rows]]),
-        ]
-    ).tocsr()
-    eq = positive[rows]
-    # The mean function is non-decreasing: g_k - g_{k+1} <= 0
-    mono = sparse.hstack(
-        [
-            sparse.eye(K - 1, K) - sparse.eye(K - 1, K, k=1),
-            sparse.csr_matrix((K - 1, p)),
-        ]
+    # The distinct covariates, and each inspection's
+    Z, of_unit = np.unique(panel.Z, axis=0, return_inverse=True)
+    row = of_unit.ravel()[panel.unit]
+    # One inspection with events for each time that has one, and the time
+    # of the last such up to every inspection
+    times, one = np.unique(panel.hi[positive], return_index=True)
+    known = row[positive][one]
+    at = np.searchsorted(times, panel.hi, side="right") - 1
+    before = at >= 0
+
+    def pairs(of: npt.NDArray, to: npt.NDArray) -> npt.NDArray:
+        both = np.column_stack([of, to])
+        return np.unique(both[both[:, 0] != both[:, 1]], axis=0)
+
+    level = pairs(row[positive], known[at[positive]])
+    later = pairs(known[1:], known[:-1])
+    none = pairs(row[before & ~positive], known[at[before & ~positive]])
+    if not len(none):
+        return None
+    a, b = np.vstack([level, later, none]).T
+    high = np.full(a.size, np.inf)
+    high[: len(level)] = 1.0
+    d = direction_of(
+        Model(constant=False),
+        rows_of(np.ones(a.size), high, Z[a] - Z[b]),
+        lambda: np.subtract(fractions_of(Z[a]), fractions_of(Z[b])),
     )
-    A_ub = sparse.vstack([A[~eq], mono]).tocsr()
-    cost = np.asarray(A.sum(axis=0)).ravel()
-    res = linprog(
-        cost,
-        A_ub=A_ub,
-        b_ub=np.zeros(A_ub.shape[0]),
-        A_eq=A[eq],
-        b_eq=np.zeros(int(eq.sum())),
-        bounds=[(None, None)] * K + [(-1.0, 1.0)] * p,
-        method="highs",
-    )
-    if res.status != 0:
+    if d is None:
         return None
-    d = np.asarray(res.x[K:], dtype=float)
-    d[np.abs(d) < 1e-9] = 0.0
-    if not np.any(d):
+    # (a direction that only orders the units with events in time changes
+    # nothing: some unit without has to fall)
+    apart = Z[none[:, 0]] - Z[none[:, 1]]
+    if not np.any(apart @ d < -1e-12 * (np.abs(apart) @ np.abs(d))):
         return None
-    # Check the direction against the data (as Cox's cutting planes are
-    # checked), with g the least non-decreasing scaling that the
-    # inspections with events fix (g_k = -d'z there), which leaves the
-    # most room below: those inspections level, every other at or below
-    # its time's g, and some clearly below.
-    v = Zs[panel.unit[rows]] @ d
-    tol = 1e-7 * max(1.0, float(np.abs(v).max()))
-    fixed = np.full(K, -np.inf)
-    np.maximum.at(fixed, k[eq], -v[eq])
-    g = np.maximum.accumulate(fixed)
-    gap = -(g[k] + v)
-    if np.any(gap < -tol) or np.any(np.abs(gap[eq]) > tol):
-        return None
-    if not gap.max() > 1e3 * tol:
-        return None
-    direction = d / scale
-    return direction / np.abs(direction).max()
+    return d / np.abs(d).max()
 
 
 def _warn_runoff(direction: npt.NDArray, kept: npt.NDArray, how: str) -> None:
@@ -949,6 +939,7 @@ def _regression_fit(
     return beta, lam0, ok
 
 
+@np.errstate(all="ignore")
 def _pseudo_regression(
     panel: _Panel, Zs: npt.NDArray, b0: npt.NDArray
 ) -> tuple[npt.NDArray, npt.NDArray, bool]:
@@ -1188,6 +1179,13 @@ def _data_dict(panel: _Panel, x: Any, i: Any, n: Any) -> dict:
 # ---------------------------------------------------------------------------
 # Non-parametric
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "PanelCountMCF",
+    STEP_FUNCTION,
+    "Use the fit_bayes of an intensity model, which takes counts between "
+    "inspections: CrowAMSAA.fit_bayes, say.",
+)
+@names_its_missing_bounds
 class PanelCountMCF(SerialisableMixin):
     r"""
     The non-parametric mean cumulative function (MCF) from panel counts:
@@ -1542,6 +1540,13 @@ def _seed_key(random_state: Any) -> Any:
 # ---------------------------------------------------------------------------
 # Regression
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "PanelCountRegression",
+    NO_FINITE_BASELINE,
+    "Use ProportionalIntensityNHPP.fit_bayes, which has a parametric "
+    "baseline and takes counts between inspections.",
+)
+@names_its_missing_bounds
 class PanelCountRegression(SerialisableMixin):
     r"""
     The proportional means model for panel counts: the expected number of

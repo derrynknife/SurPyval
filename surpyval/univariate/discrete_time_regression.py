@@ -58,11 +58,11 @@ from surpyval.univariate.binomial_regression import (
     _log_likelihood,
     _pick,
     _profile,
-    _separated,
     fit_glm,
     fitted_state,
     link_pieces,
     score_and_information,
+    separated,
     wald_summary,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -74,6 +74,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -230,6 +231,17 @@ class _Design:
         inside = (ki >= 1) & (ki <= self.K)
         out[inside] = self.fixed[ki[inside]]
         return out
+
+    def separated(self) -> bool:
+        """Whether the covariates (and the count, for a log baseline)
+        separate the rows that failed from the others, so that there is no
+        finite maximum: proven, on the values as given."""
+        # (the constant is one of a free baseline's columns)
+        periods = self.B(self.k)[:, 1:] if self.baseline == "free" else None
+        Z = self.Zr if periods is None else np.hstack([periods, self.Zr])
+        return separated(
+            self.y, self.m, Z, self.k if self.baseline == "log" else None
+        )
 
     def T(self) -> npt.NDArray:
         """``b = T bs``: the user's coefficients from the fit's own."""
@@ -582,7 +594,7 @@ def _solve(
                 "baseline='constant' or 'log'."
             )
         return design, np.zeros(design.X.shape[1]), False
-    open_ = _separated(design.y, design.m, design.X)
+    open_ = design.separated()
     if open_ and strict:
         raise ValueError(
             "The discrete-time regression has no finite maximum: the "
@@ -669,6 +681,7 @@ def _aliased(
 # ---------------------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class DiscreteTimeRegressionModel(SerialisableMixin):
     r"""A fitted discrete-time hazard regression: from
     :meth:`DiscreteTimeRegression.fit` or ``fit_from_df``.
