@@ -153,10 +153,9 @@ def _start_with_moments(
     return np.asarray(info["transform"](params))[free]
 
 
-def _described_moments(raw: npt.NDArray) -> list[float]:
+def _described_moments(central: npt.NDArray) -> list[float]:
     """The mean, standard deviation, skewness and kurtosis (as many as
-    there are ``raw`` moments) of a distribution."""
-    central = raw_to_central(raw)
+    there are ``central`` moments, the mean first) of a distribution."""
     out = [float(central[0])]
     if len(central) > 1:
         sd = float(np.sqrt(max(central[1], 0.0)))
@@ -172,16 +171,17 @@ def _warn_unmatched(
     dist: Any,
     params: npt.NDArray,
     offset: bool,
-    moments: npt.NDArray,
+    sample: npt.NDArray,
     sd: float,
 ) -> None:
-    """Say which moments of the fit are not the sample's, and by how
-    much: ``params`` lead with the offset where there is one."""
-    fitted = dist.mom_moment_gen(*params, offset=offset, k=len(moments))
+    """Say which moments of the fit are not those of the ``sample``
+    (:func:`sample_central`), and by how much: ``params`` lead with the
+    offset where there is one."""
+    fitted = model_central(dist, params, offset, len(sample))
     names = ("mean", "standard deviation", "skewness", "kurtosis")
     parts = []
     for k, (name, got, want) in enumerate(
-        zip(names, _described_moments(fitted), _described_moments(moments))
+        zip(names, _described_moments(fitted), _described_moments(sample))
     ):
         # (the first two in standard deviations, as the search takes them)
         if not abs(got - want) <= 1e-4 * (sd if k < 2 else 1.0):
@@ -311,7 +311,7 @@ def mom(model: "Parametric") -> Any:
     # noisy, and an offset is held below the first failure). The second
     # kind does not do what the method says, so it is said (principle 12).
     if res.fun > _MATCHED:
-        _warn_unmatched(dist, params, offset, moments, sd)
+        _warn_unmatched(dist, params, offset, sample, sd)
 
     return _mom_results(params, offset, res)
 
