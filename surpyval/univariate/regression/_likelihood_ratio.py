@@ -16,6 +16,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Callable
 from functools import partial
+from itertools import product
 from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as np
@@ -40,7 +41,12 @@ from surpyval._likelihood_ratio.search import (
     signed_side,
 )
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
-from surpyval.univariate._lr_outline import subtraction_lost
+from surpyval.univariate._lr_outline import (
+    SHORT,
+    RegionOutline,
+    RegionValleys,
+    subtraction_lost,
+)
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import (
     BOUNDS,
@@ -57,9 +63,11 @@ from ._closed_form_qf import (
     has_closed_form,
 )
 from ._far_end import WALK, FarEnd
+from ._linear_region import LinearRegion
 from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
+    from ._linear_region import _Held
     from .parametric_regression_model import ParametricRegressionModel
 
 # The ends of the scales the searches move a function on (as the
@@ -530,6 +538,24 @@ class StableHalfLimit:
                     break
                 nll, u = float(res.fun), np.asarray(res.x)
         return {(j, 1.0): nll} if np.isfinite(nll) else {}
+
+
+#: How many quantiles a search is given on a side whose end is known already
+#: (it takes some 100 to 1,000 where it does not wander), and how many one
+#: counts for that has no closed form, or is past the doubles in it
+_PATIENCE, _SOLVED = 3000, 100
+
+
+class _GaveUp(Exception):
+    """A search has asked for more than its ``_PATIENCE``."""
+
+
+def _further(reached: float, stop: float, hat: float, way: float) -> bool:
+    """Whether ``reached`` lies further out from ``hat`` on the side ``way``
+    than ``stop``, by more than an end is known to (``SHORT``)."""
+    if np.isinf(reached):
+        return bool(np.isfinite(stop))
+    return bool(way * (reached - stop) > SHORT * abs(reached - hat))
 
 
 class RegressionProblem(RegionProblem):
@@ -1111,14 +1137,16 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         t_hat: npt.NDArray,
         crit: float,
         want: tuple[bool, bool],
-    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int], list[int]]:
         """The likelihood-ratio bounds on the quantile ``qf(p[i])`` at
         each covariate row ``rows[i]`` (centred as the searches' are),
         ``t_hat`` the quantiles at the estimate: the extreme of the
         quantile over the region, searched on its log above the start of
         the support (the quantile itself for a baseline on the whole
         line), as the univariate ``quantile_cb(method="lr")`` searches
-        it. Returned as ``band`` returns its bounds."""
+        it. Returned as ``band`` returns its bounds, with the positions
+        whose ends were shown to be ones by a second look at them
+        (``LinearRegion``, ``FarEnd``): none is said to be in doubt."""
         model = self.fitted.model
         lower_edge = float(self.dist.support[0])
         logged = np.isfinite(lower_edge)
@@ -1136,10 +1164,16 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 rising,
             )
 
+        patience = np.inf
+
         def psi_of(i: int, theta: npt.NDArray) -> float:
+            nonlocal patience
             t = np.nan
             if closed is not None:
                 t = closed(theta, rows[i : i + 1], target[i : i + 1])
+            patience -= 1 if t > lower_edge else _SOLVED
+            if patience < 0:
+                raise _GaveUp
             if not t > lower_edge:
                 # (no closed form, or one past the doubles on the way)
                 t = solved(i, theta)
@@ -1163,19 +1197,72 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         free = self._free()
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
-            return at, at, [], []
-        lower, upper, failed, unsettled = self._lr_band_rows(
-            np.arange(n),
-            np.argsort(p, kind="stable"),
-            psi_of,
-            lambda i: (float(p[i]), rows[i].tobytes()),
-            "qf",
-            free,
-            crit,
-            ends,
-            value,
-            want,
-        )
+            return at, at, [], [], []
+
+        def searched(
+            which: npt.NDArray, kind: str, want: tuple[bool, bool]
+        ) -> tuple:
+            return self._lr_band_rows(
+                which,
+                np.argsort(p[which], kind="stable"),
+                psi_of,
+                lambda i: (float(p[i]), rows[i].tobytes()),
+                kind,
+                free,
+                crit,
+                ends,
+                value,
+                want,
+            )
+
+        def side_of(i: int, side: int) -> float:
+            """The side ``side`` (0 lower, 1 upper) that the searches come
+            to for the ``i``-th, ``nan`` where they are left."""
+            nonlocal patience
+            patience, asked = _PATIENCE, (side == 0, side == 1)
+            try:
+                found = searched(np.array([i]), "qf by its own look", asked)
+                return float(found[side][0])
+            except _GaveUp:
+                return np.nan
+            finally:
+                patience = np.inf
+
+        lower, upper = np.full(n, np.nan), np.full(n, np.nan)
+        failed: list[int] = []
+        unsettled: list[int] = []
+        # The sides that a look of their own shows, and the positions where
+        # it shows every side asked for
+        sides = self._linear_sides(p, rows, t_hat, crit, want, side_of)
+        asked_for = [side for side in (0, 1) if want[side]]
+        shown = [
+            i for i in range(n) if all((i, s) in sides for s in asked_for)
+        ]
+        left = np.setdiff1d(np.arange(n), shown)
+        if left.size:
+            lower[left], upper[left], bad, unsure = searched(left, "qf", want)
+            failed = [int(left[i]) for i in bad]
+            unsettled = [int(left[i]) for i in unsure]
+            short = [
+                int(i)
+                for i in left
+                for side in asked_for
+                if self._linear_reaches(
+                    float(p[i]),
+                    rows[i],
+                    float(t_hat[i]),
+                    crit,
+                    side,
+                    (lower, upper)[side][i],
+                )
+            ]
+            if short:
+                note("witness")
+                unsettled = sorted({*unsettled, *short})
+        for (i, side), at in sides.items():
+            (lower, upper)[side][i] = at
+        found = np.array([lower, upper])[asked_for]
+        failed = [i for i in failed if np.any(np.isnan(found[:, i]))]
         if logged:
             # A search with no end can come to rest at any number on its
             # way: one far out is looked at again
@@ -1186,15 +1273,143 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                     out = way * (stops - psi_hat)
                 far = asked & np.isfinite(stops) & (out > WALK[-1])
                 for i in map(int, np.flatnonzero(far)):
+                    if i in shown:
+                        continue
                     closes = out[i] < np.log(_FAR_QUANTILE)
                     if closes and closed is not None:
-                        side = FarEnd(
+                        far_end = FarEnd(
                             self, partial(psi_of, i), free, crit, way
                         )
-                        closes = side.confirms(stops[i])
+                        closes = far_end.confirms(stops[i])
                     if not closes:
                         unsettled = sorted({*unsettled, i})
-        return lower, upper, failed, unsettled
+        return lower, upper, failed, unsettled, shown
+
+    def _lr_outline(self, crit: float) -> RegionOutline | RegionValleys | None:
+        """``EstimateAtOneHalf._lr_outline``, but ``None`` where a bound has
+        a look of its own (``quantiles``)."""
+        if self.__dict__.get("_lr_no_outline"):
+            return None
+        return super()._lr_outline(crit)
+
+    def _linear_region(self, crit: float) -> LinearRegion | None:
+        """The region in the coordinates in which it is straight, kept for
+        the fit, or ``None``: for data without truncation, a model it is
+        not of, and a fit that is not the maximum."""
+        if crit == 0 or not self._lr_truncated():
+            return None
+        if self._lr_reference_deviance() > 0:
+            return None
+        if "_lr_linear" not in self.__dict__:
+            self.__dict__["_lr_linear"] = LinearRegion.of(self)
+        return self.__dict__["_lr_linear"]
+
+    def _linear_sides(
+        self,
+        p: npt.NDArray,
+        rows: npt.NDArray,
+        t_hat: npt.NDArray,
+        crit: float,
+        want: tuple[bool, bool],
+        side_of: Callable[[int, int], float],
+    ) -> dict[tuple[int, int], float]:
+        """The sides ``(i, side)`` of ``quantiles``' bounds, of those asked
+        for, that a look of their own shows (``_linear_side``); ``side_of``
+        gives the one that the searches come to."""
+        out: dict[tuple[int, int], float] = {}
+        region = self._linear_region(crit)
+        if region is None:
+            return out
+        for i, side in product(range(len(p)), (0, 1)):
+            if not want[side]:
+                continue
+            found = self._linear_side(
+                region,
+                float(p[i]),
+                rows[i],
+                float(t_hat[i]),
+                crit,
+                side,
+                partial(side_of, i, side),
+            )
+            if found is not None:
+                out[i, side] = found[0]
+                if found[1]:
+                    self._warn_second_range()
+        return out
+
+    def _linear_side(
+        self,
+        region: LinearRegion,
+        p: float,
+        row: npt.NDArray,
+        t_hat: float,
+        crit: float,
+        side: int,
+        searched: Callable[[], float],
+    ) -> tuple[float, bool] | None:
+        """The side ``side`` (0 lower, 1 upper) of the bound on the quantile
+        at ``p`` and the covariates ``row``, ``t_hat`` at the estimate, and
+        whether another range of values is known to lie past it, where
+        ``region`` shows it to end, or to have no end; else ``None``. Kept,
+        as every bound is.
+
+        An end is the one that the searches come to (``searched``), to the
+        last bit, but where the region ends elsewhere, or they are left
+        (``_PATIENCE``). A side that has no end is not searched for: a search
+        only wanders there."""
+        way = (-1.0, 1.0)[side]
+        key = (p, row.tobytes(), *self._lr_key(-1, crit, way))
+        kept = self.__dict__.setdefault("_lr_linear_sides", {})
+        if key in kept:
+            return kept[key]
+        time = region.f.time
+        with np.errstate(all="ignore"):
+            held = region.quantile(p, row, float(time(t_hat)))
+        end = held.end(way, crit)
+        value = np.nan
+        if end.seen and np.isfinite(end.value):
+            self.__dict__["_lr_no_outline"] = True
+            try:
+                value = float(searched())
+            finally:
+                self.__dict__.pop("_lr_no_outline")
+            with np.errstate(all="ignore"):
+                stop = float(time(value))
+            end = held.reaches(way, crit, end, stop)
+            if not abs(stop - end.value) <= SHORT * abs(end.value - held.hat):
+                value = np.nan
+        if np.isnan(value):
+            value = end.value
+            if region.f.base.logged:
+                with np.errstate(over="ignore"):
+                    value = float(np.exp(value))
+        kept[key] = (value, end.beyond) if end.seen else None
+        if not end.seen:
+            self.__dict__.setdefault("_lr_linear_reached", {})[key] = end.value
+        return kept[key]
+
+    def _linear_reaches(
+        self,
+        p: float,
+        row: npt.NDArray,
+        t_hat: float,
+        crit: float,
+        side: int,
+        value: float,
+    ) -> bool:
+        """Whether the region was seen to go on past ``value``, the side
+        ``side`` of the bound that the searches came to, by a look that did
+        not come to its end (``_linear_side``): the bound can be short."""
+        way = (-1.0, 1.0)[side]
+        key = (p, row.tobytes(), *self._lr_key(-1, crit, way))
+        reached = self.__dict__.get("_lr_linear_reached", {}).get(key)
+        if reached is None:
+            return False
+        time = self.__dict__["_lr_linear"].f.time
+        with np.errstate(all="ignore"):
+            stop, hat = float(time(value)), float(time(t_hat))
+        return _further(reached, stop, hat, way)
 
     def windows(
         self,
@@ -1380,6 +1595,14 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         with a covariate near 200 had no upper end on its coefficient, 0.65
         with the covariate near 0. About the means the likelihood, and so
         the profile, is the same, and the scale stays near its estimate."""
+        if self.__dict__.get("_lr_reported"):
+            shown = self._shape_side(idx, crit, float(direction))
+            if shown is not None:
+                return shown
+        return self._walked_side(idx, crit, direction)
+
+    def _walked_side(self, idx: int, crit: float, direction: Any) -> float:
+        """``_lr_param_side`` by the walk alone."""
         key = self._lr_key(idx, crit, direction)
         sides = self.__dict__.setdefault("_lr_sides", {})
         if key in sides:
@@ -1398,13 +1621,75 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             super()._lr_param_side(idx, crit, direction)
         return sides[key]
 
+    def _shape_side(
+        self, idx: int, crit: float, direction: float
+    ) -> float | None:
+        """A side of the interval on parameter ``idx``, where it is the one
+        that gives the baseline's sigma (a Weibull's ``beta``) and the
+        region shows the side to end, or to run to the edge of the
+        parameter's range, in the coordinates in which it is straight
+        (``LinearRegion``); else ``None``. The end is the walk's, to the
+        last bit, where the region ends there."""
+        region = self._linear_region(crit)
+        held = None if region is None else region.slope()
+        if held is None or idx != held.region.f.base.shape:
+            return None
+        key = self._lr_key(idx, crit, direction)
+        kept = self.__dict__.setdefault("_lr_shape_sides", {})
+        if key not in kept:
+            kept[key] = self._shape_end(held, idx, crit, direction)
+        return kept[key][0] if kept[key][1] else None
+
+    def _shape_end(
+        self, held: _Held, idx: int, crit: float, direction: float
+    ) -> tuple[float, bool, bool]:
+        """``_shape_side``'s side, whether it was seen to be the end (else
+        it is the furthest value seen in the region), and whether another
+        range of values is known to lie past it."""
+        # (a scale, sigma, has the other side of the slope 1 / sigma)
+        power = held.region.f.base.power
+        way = power * direction
+        end = held.end(way, crit)
+        if end.seen and np.isfinite(end.value):
+            self.__dict__["_lr_no_outline"] = True
+            try:
+                value = self._walked_side(idx, crit, direction)
+            finally:
+                self.__dict__.pop("_lr_no_outline")
+            with np.errstate(all="ignore"):
+                stop = power * float(np.log(value))
+            end = held.reaches(way, crit, end, stop)
+            close = abs(stop - end.value) <= SHORT * abs(end.value - held.hat)
+            if end.seen and close:
+                return value, True, False
+        with np.errstate(all="ignore"):
+            return float(np.exp(power * end.value)), end.seen, end.beyond
+
     def _lr_side_warnings(
         self, name: str, idx: int, crit: float, direction: Any, value: float
     ) -> None:
         """``LikelihoodRatioSearches._lr_side_warnings``, of the searches
         that found the side (a function's are checked as it is found)."""
-        kept = self.__dict__.get("_lr_side_from", {})
         key = self._lr_key(idx, crit, direction)
+        looked = self.__dict__.get("_lr_shape_sides", {}).get(key)
+        if looked is not None:
+            at, seen, beyond = looked
+            if seen:
+                if beyond:
+                    self._warn_second_range()
+                return
+            # (the look did not come to the end, but went further)
+            with np.errstate(all="ignore"):
+                logs = np.log([at, value, self.params[idx]]).tolist()
+            if _further(logs[0], logs[1], logs[2], float(direction)):
+                warn_unsettled(
+                    f"on '{name}'",
+                    bound="upper" if direction > 0 else "lower",
+                    instead=self._lr_instead(),
+                    found=["witness"],
+                )
+                return
+        kept = self.__dict__.get("_lr_side_from", {})
         if key not in kept:
             super()._lr_side_warnings(name, idx, crit, direction, value)
         elif kept[key] is not None:
@@ -2200,11 +2485,15 @@ def quantile_cb_lr(
     upper = np.full(p.size, np.nan)
     failed: list[int] = []
     unsettled: list[int] = []
+    shown: list[int] = []
     inside = np.flatnonzero(~flat)
     if inside.size:
-        lo, hi, bad, unsure = search.quantiles(
-            p[inside], rows_c[inside], t_hat[inside], crit, want
-        )
+        where = f" on qf at p = {sorted(set(p[inside].tolist()))}"
+        with search._lr_asked_for(where, asked_alpha, asked):
+            lo, hi, bad, unsure, ends = search.quantiles(
+                p[inside], rows_c[inside], t_hat[inside], crit, want
+            )
+        shown = [int(inside[i]) for i in ends]
         lower[inside], upper[inside] = lo, hi
         failed = [int(inside[i]) for i in bad]
         unsettled = [int(inside[i]) for i in unsure]
@@ -2239,7 +2528,7 @@ def quantile_cb_lr(
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
         warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
-    told = unsettled + read
+    told = unsettled + read + shown
     with np.errstate(all="ignore"):
         edge = float(search.dist.support[0])
         out = np.log(upper - edge) - np.log(t_hat - edge)
