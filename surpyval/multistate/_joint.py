@@ -138,6 +138,9 @@ class JointFit:
     #: each free parameter's on the unconstrained scale, for
     #: :func:`flag_no_maximum`; not saved.
     step: npt.NDArray | None = None
+    #: Whether it is on the edge of what an additive hazard may be
+    #: (:class:`Edge`); not saved.
+    on_edge: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -160,6 +163,93 @@ class JointFit:
             maximum=str(d["maximum"]),
             run_off=tuple(int(h) for h in d.get("run_off", ())),
         )
+
+
+@dataclass
+class Edge:
+    """What a joint fit with additive hazards may not go past: ``room``
+    gives, for each hazard that may not be below 0 where a unit was seen,
+    the share of its baseline's that the covariates leave, and ``free`` the
+    negative log-likelihood without that limit, both of the models."""
+
+    room: Callable[[list], npt.NDArray]
+    free: Callable[[list], float]
+
+
+#: The least share that is left of a hazard held on the edge, and the one
+#: below which a fit is said to be on it.
+_LEFT, _ON_EDGE = 1e-9, 1e-6
+#: Twice the rise in log-likelihood that a Newton step may still promise at a
+#: verified maximum next to an edge
+_SHORT = 1e-4
+#: The share below which the edge is looked at, the most hazards held at a
+#: time, and how often the search along the edge starts again.
+_NEAR_EDGE, _HELD, _AGAIN = 0.05, 100, 3
+
+
+def _along_the_edge(
+    f: Callable[[npt.NDArray], float],
+    room: Callable[[npt.NDArray], npt.NDArray],
+    theta: npt.NDArray,
+    value: float,
+) -> tuple[npt.NDArray, float]:
+    """The least that sequential quadratic programming finds of ``f`` with
+    no ``room`` below 0, from ``theta``, where ``f`` is ``value``, and that:
+    a search that meets the edge as a wall stops where it hits it."""
+    from scipy.optimize import minimize
+
+    from surpyval.utils.warnings import ignoring_warnings
+
+    # (each parameter in the unit in which ``f`` curves by about 1: with
+    # others the steps along the edge stopped 3e-5 short of its top)
+    size = 0.1 * np.maximum(np.abs(theta), 1e-2)
+    for j in range(theta.size):
+        step = np.zeros(theta.size)
+        step[j] = 1e-2 * size[j]
+        rise = f(theta + step) + f(theta - step) - 2.0 * value
+        if 0.0 < rise < 1.0:
+            size[j] = step[j] / np.sqrt(rise)
+    for _ in range(_AGAIN):
+        # (units with the same times and covariates share a limit)
+        _, held = np.unique(np.round(room(theta), 12), return_index=True)
+        held = held[:_HELD]
+
+        def left(v: npt.NDArray, held: npt.NDArray = held) -> npt.NDArray:
+            return room(v * size)[held] - _LEFT
+
+        with np.errstate(all="ignore"), ignoring_warnings():
+            end = (
+                size
+                * minimize(
+                    lambda v: f(v * size),
+                    theta / size,
+                    method="SLSQP",
+                    jac="3-point",
+                    constraints={"type": "ineq", "fun": left},
+                    options={"ftol": 1e-12, "maxiter": 200},
+                ).x
+            )
+        if not np.all(np.isfinite(end)):
+            break
+        # (as little inwards as it takes: the limits are held to rounding)
+        out, inside = 0.0, 1.0
+        if np.min(room(end)) >= 0:
+            inside = 0.0
+        while inside - out > 1e-3 * inside and inside > 1e-14:
+            part = (out + inside) / 2.0
+            if np.min(room(end + part * (theta - end))) >= 0:
+                inside = part
+            else:
+                out = part
+        end = end + inside * (theta - end)
+        best = f(end)
+        gain = value - best
+        if not gain > 0:
+            break
+        theta, value = end, best
+        if gain < 1e-9 * max(1.0, abs(value)):
+            break
+    return theta, value
 
 
 def with_apart(
@@ -236,15 +326,21 @@ def warn_not_proven(
     warn_unverified(what, advice="; and ".join(why))
 
 
-def warn_not_definite(what: str) -> None:
+def warn_not_definite(what: str, definite: bool = False) -> None:
     """The warning of a joint fit (named ``what``) whose answer has a
-    Hessian that is not positive definite: ``maximum`` ``"unverified"``."""
+    Hessian that is not positive definite, or (``definite``) one whose
+    Newton step is not small: ``maximum`` ``"unverified"``."""
     from surpyval.utils.no_maximum import warn_unverified
 
     warn_unverified(
         what,
-        "the Hessian of the negative log-likelihood is not positive "
-        "definite there",
+        (
+            "the likelihood still rises there, next to where an additive "
+            "hazard would be below 0"
+            if definite
+            else "the Hessian of the negative log-likelihood is not positive "
+            "definite there"
+        ),
         "check that every transition has enough moves to estimate its "
         "distribution, or use a simpler distribution (Exponential) for "
         "the rare ones",
@@ -286,6 +382,7 @@ def fit(
     units: npt.NDArray | None = None,
     warn: bool = True,
     gtol: float = 1e-5,
+    edge: Edge | None = None,
 ) -> JointFit:
     """Maximise the likelihood over every transition's parameters, from
     ``models`` (the transitions' starting fits); ``neg_ll(models)`` is the
@@ -306,7 +403,10 @@ def fit(
     search and its Hessian are as well scaled as with the covariate in
     ones; the default, a unit of 1 for each, is the plain search.
     Without ``warn`` a maximum it cannot verify is said by the caller
-    (:func:`warn_not_definite`), which may judge the fit first."""
+    (:func:`warn_not_definite`), which may judge the fit first. With an
+    ``edge`` a search that ends near it goes on along it, and the
+    covariance of a fit on it is that of the likelihood without the
+    limit."""
     from scipy.optimize import minimize
 
     from surpyval.utils.linalg import numerical_hessian
@@ -317,23 +417,29 @@ def fit(
 
     # The search is over ``theta / unit`` (``theta`` the packed values on
     # the unconstrained scale); with every unit 1 it is ``theta`` itself.
-    def f(u: npt.NDArray) -> float:
+    def of(u: npt.NDArray, likelihood: Callable[[list], float]) -> float:
         try:
             with np.errstate(all="ignore"), ignoring_warnings():
-                value = float(neg_ll(pack.rebuild(pack.from_search(u * unit))))
+                models = pack.rebuild(pack.from_search(u * unit))
+                value = float(likelihood(models))
         except (ValueError, FloatingPointError, ZeroDivisionError):
             return _BAD
         return value if np.isfinite(value) else _BAD
 
+    def f(u: npt.NDArray) -> float:
+        return of(u, neg_ll)
+
     theta0 = pack.to_search(pack.est) / unit
     if central:
-        res = minimize(
-            f,
-            theta0,
-            method="BFGS",
-            jac="3-point",
-            options={"gtol": gtol},
-        )
+        # (a step past what the model is defined at has a slope of 1e300)
+        with np.errstate(all="ignore"):
+            res = minimize(
+                f,
+                theta0,
+                method="BFGS",
+                jac="3-point",
+                options={"gtol": gtol},
+            )
         theta = res.x
     else:
         res = minimize(f, theta0, method="BFGS", options={"gtol": 1e-6})
@@ -345,6 +451,39 @@ def fit(
         if res2.fun <= res.fun:
             res, theta = res2, res2.x
     value = float(res.fun)
+    on_edge = False
+    if edge is not None and value < _BAD:
+        free, room = edge.free, edge.room
+
+        def room_at(u: npt.NDArray) -> npt.NDArray:
+            with np.errstate(all="ignore"), ignoring_warnings():
+                left = room(pack.rebuild(pack.from_search(u * unit)))
+            return np.where(np.isfinite(left), left, -1.0)
+
+        def without_limit(u: npt.NDArray) -> float:
+            return of(u, free)
+
+        near = np.min(room_at(theta), initial=1.0) < _NEAR_EDGE
+        if near or not res.success:
+            at, least = _along_the_edge(without_limit, room_at, theta, value)
+            further = value - least > 1e-9 * max(1.0, abs(value))
+            if further:
+                theta, value = at, least
+            if further and np.min(room_at(theta)) >= _ON_EDGE:
+                # (inside after all: to the top there)
+                with np.errstate(all="ignore"), ignoring_warnings():
+                    res = minimize(
+                        f,
+                        theta,
+                        method="BFGS",
+                        jac="3-point",
+                        options={"gtol": gtol},
+                    )
+                if res.fun < value:
+                    theta, value = res.x, float(res.fun)
+        on_edge = bool(np.min(room_at(theta), initial=1.0) < _ON_EDGE)
+        if on_edge:
+            f = without_limit
     if not covariance:
         values = pack.from_search(theta * unit)
         return JointFit(
@@ -362,26 +501,30 @@ def fit(
     H = numerical_hessian(f, theta, step)
     maximum = "verified"
     cov_t = newton = None
+    far = False
     try:
         eig = np.linalg.eigvalsh(0.5 * (H + H.T))
         if np.all(np.isfinite(H)) and eig.min() > 0:
             cov_t = np.linalg.inv(H)
     except np.linalg.LinAlgError:
         cov_t = None
-    if polish and cov_t is not None:
+    if polish and cov_t is not None and not on_edge:
         g = np.empty(theta.size)
         for j in range(theta.size):
             e = np.zeros(theta.size)
             e[j] = step[j]
             g[j] = (f(theta + e) - f(theta - e)) / (2.0 * step[j])
         newton = -(cov_t @ g) * unit
+        # (at the wall of an additive hazard's edge a search can stop far
+        # from the top)
+        far = edge is not None and bool(g @ cov_t @ g > _SHORT)
         trial = theta - cov_t @ g
         f_trial = f(trial)
         if f_trial < value:
             theta, value = trial, f_trial
-    if cov_t is None or value >= _BAD:
+    if cov_t is None or value >= _BAD or on_edge or far:
         maximum = "unverified"
-        if warn:
+        if warn and not on_edge:
             warn_not_definite(what)
     if cov_t is not None:
         # (back to the unconstrained scale from the search's units)
@@ -404,6 +547,7 @@ def fit(
         k=pack.k,
         maximum=maximum,
         step=newton,
+        on_edge=on_edge,
     )
 
 

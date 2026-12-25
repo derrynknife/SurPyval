@@ -36,6 +36,10 @@ move, between two times is the difference of its :math:`S`. An interval
 where they differ is cut into panels, each with nodes of its own, until
 they agree (:class:`_Spell`); :meth:`IntervalLikelihood.checked` says
 whether they do.
+
+An additive hazard can be below 0 inside an interval (but not where the unit
+was seen, ``_support``), and the integral is then a sum of terms of both
+signs: the logs of those below 0 carry their sign (:func:`_log`).
 """
 
 from __future__ import annotations
@@ -48,6 +52,7 @@ import numpy.typing as npt
 from scipy.special import expit
 
 from surpyval.multistate._data import SpellData
+from surpyval.multistate._support import Seen, is_additive
 
 
 def tanh_sinh(
@@ -76,6 +81,8 @@ _WHOLE, _END = tanh_sinh(), tanh_sinh(reach=6.0)
 _MISSED, _HALVED = 1e-10, 1e-6
 #: The rounding of a time or a cumulative hazard, as a part of it
 _ROUNDING = 8.0 * float(np.finfo(float).eps)
+#: How far past 1 a chance can be by the rounding of its sum
+_ROUNDED = 1e-9
 #: The panels of an interval at most, the parts that one is cut into at a
 #: time and how many times, and the points of all the chains at most.
 _PANELS, _PARTS, _TIMES, _POINTS = 64, 4, 16, 4_000_000
@@ -131,11 +138,34 @@ class _Mesh(NamedTuple):
     def log_sums(self, terms: npt.NDArray) -> npt.NDArray:
         """The log of the sum over each panel's nodes (the last axis) of
         what ``terms`` are the logs of."""
-        top = np.maximum.reduceat(terms, self.first, axis=-1)
+        top = np.maximum.reduceat(terms.real, self.first, axis=-1)
         top = np.where(np.isneginf(top), 0.0, top)
         nodes = np.diff(np.append(self.first, self.left.size))
-        scaled = np.exp(terms - np.repeat(top, nodes, axis=-1))
-        return top + np.log(np.add.reduceat(scaled, self.first, axis=-1))
+        scaled = np.exp(terms - np.repeat(top, nodes, axis=-1)).real
+        return top + _log(np.add.reduceat(scaled, self.first, axis=-1))
+
+
+def _log(values: npt.NDArray) -> npt.NDArray:
+    r"""The logs of ``values``, those below 0 as complex numbers,
+    :math:`\ln |v| + i \pi`, so that their exponential has the sign. An
+    additive hazard can be negative inside an interval, where nothing was
+    seen of the unit, and its integral is then a sum of terms of both
+    signs. (A real array where none is, as they are but for those.)"""
+    if np.any(values < 0):
+        return np.log(values.astype(complex))
+    return np.log(values)
+
+
+def _none(logs: npt.NDArray) -> npt.NDArray:
+    """Where what ``logs`` are the logs of is 0."""
+    return np.isneginf(logs.real)
+
+
+def _of_a_chance(logs: npt.NDArray) -> npt.NDArray:
+    """``logs``, ``nan`` where what they are the logs of is below 0."""
+    if np.iscomplexobj(logs):
+        return np.where(np.exp(1j * logs.imag).real < 0, np.nan, logs.real)
+    return logs
 
 
 def _log_sum(terms: npt.NDArray, axis: int) -> npt.NDArray:
@@ -143,10 +173,10 @@ def _log_sum(terms: npt.NDArray, axis: int) -> npt.NDArray:
     of."""
     if terms.shape[axis] == 1:
         return np.squeeze(terms, axis=axis)
-    top = np.max(terms, axis=axis, keepdims=True)
+    top = np.max(terms.real, axis=axis, keepdims=True)
     top = np.where(np.isneginf(top), 0.0, top)
-    total = np.sum(np.exp(terms - top), axis=axis)
-    return np.squeeze(top, axis=axis) + np.log(total)
+    total = np.sum(np.exp(terms - top).real, axis=axis)
+    return np.squeeze(top, axis=axis) + _log(total)
 
 
 class _Read(NamedTuple):
@@ -156,6 +186,7 @@ class _Read(NamedTuple):
     entry: npt.NDArray  # and at the entry (0 where it truncates nothing)
     move: npt.NDArray  # the hazard of the move made, at the exit
     any_move: npt.NDArray  # those of every move, summed
+    signed: bool = False  # whether one is below 0
 
     def log_stay(self, at: npt.NDArray) -> npt.NDArray:
         """The log chance of staying from the entry to the exit."""
@@ -175,10 +206,10 @@ class _Read(NamedTuple):
         self, at: npt.NDArray, hazard: npt.NDArray
     ) -> npt.NDArray:
         stay = self.log_stay(at)
-        rate = np.log(hazard[at])
+        rate = _log(hazard[at])
         # (a hazard past the largest number, log 709, after a cumulative
         # hazard past 1000: no unit is left)
-        none = np.isposinf(rate) & (stay < -1000.0)
+        none = np.isposinf(rate.real) & (stay < -1000.0)
         return np.where(none, -np.inf, stay + rate)
 
     def log_leave(
@@ -190,21 +221,18 @@ class _Read(NamedTuple):
         if until is None:
             at, until = at[..., :-1], at[..., 1:]
         stay = self.log_stay(at)
-        gone = self.exit[until] - self.exit[at]
-        return np.where(
-            np.isneginf(stay), -np.inf, stay + np.log(-np.expm1(-gone))
-        )
+        left = -np.expm1(-(self.exit[until] - self.exit[at]))
+        # (below 0 by rounding, where no hazard is, it is no chance)
+        log = _log if self.signed else np.log
+        return np.where(np.isneginf(stay), -np.inf, stay + log(left))
 
     def log_term(self, kind: str, at: npt.NDArray) -> npt.NDArray:
         """What a spell whose end is of this ``kind`` (:class:`_Spell`)
-        adds at each of its entries (the row) and exits. NaN where the
-        hazard is negative."""
+        adds at each of its entries (the row) and exits."""
         if kind == "censored":
             return self.log_stay(at)
         if kind == "between":
-            out = self.log_leave(at)
-            out[np.any(self.any_move[at] < 0, axis=-1)] = np.nan
-            return out
+            return self.log_leave(at)
         return self.log_move(at)
 
 
@@ -296,7 +324,9 @@ class _Points:
     def read(self, models: list, check: bool = True) -> _Read:
         """The hazards of ``models``; without ``check`` only those of the
         likelihood itself."""
-        out = _Read(*(np.zeros(self.size) for _ in range(4)))
+        ends, entries, move, any_move = np.zeros((4, self.size))
+        out = _Read(ends, entries, move, any_move)
+        signed = False
 
         def value(m: Any, at: tuple, rate: bool) -> npt.NDArray:
             return np.ravel(self.lik.hazard(m, at[1], at[2], rate))
@@ -308,9 +338,10 @@ class _Points:
                 out.entry[begin[0]] += value(m, begin, False)
             if rate[0].size:
                 r = value(m, rate, True)
+                signed = signed or bool(np.any(r < 0))
                 out.any_move[rate[0]] += r
                 out.move[rate[0][moved]] = r[moved]
-        return out
+        return out._replace(signed=signed)
 
 
 class _Spell(NamedTuple):
@@ -350,11 +381,12 @@ class _Spell(NamedTuple):
         these: of the panel's two times, a part of its width, and of
         ``gone``, the cumulative hazard at its start."""
         assert self.mesh is not None
+        size = size.real
         times = self.rounding[:, None] / (self.width[:, None] * self.mesh.size)
         miss = np.abs(np.expm1(found - known)) - times[:, None, :]
-        miss = miss - _ROUNDING * gone
+        miss = miss - _ROUNDING * np.abs(gone)
         # (no chance is known: none may be found)
-        miss = np.where(np.isneginf(known), ~np.isneginf(found), miss)
+        miss = np.where(_none(known), ~_none(found), miss)
         # (a hazard that adds up to less than 0 is no chance to compare)
         miss = np.where(np.isnan(miss) | (miss <= 0), 0.0, miss)
         return np.exp(size + np.log(miss))
@@ -382,7 +414,7 @@ class _Spell(NamedTuple):
         gone = read.exit[self.ends[..., :-1]]
         miss = np.sum(self.off(found, known, gone, size), axis=1)
         # (nothing found at all: wherever there is something to find)
-        some = np.any(came > -np.inf, axis=1)
+        some = np.any(~_none(came), axis=1)
         return np.where(np.isneginf(whole), some, miss > _MISSED)
 
     def lost_after(
@@ -399,8 +431,9 @@ class _Spell(NamedTuple):
         if self.mesh is None or self.mesh.size.size == 1:
             return False
         early = read.log_leave(self.ends[..., :1], self.pairs[..., :1])
-        part = np.sum(np.exp(before + early[..., 0] - whole), axis=1)
-        return bool(np.any(part * np.exp(after[:, 0]) > _MISSED))
+        part = np.sum(np.exp(before + early[..., 0] - whole).real, axis=1)
+        part = np.abs(part * np.exp(after[:, 0].real))
+        return bool(np.any(part > _MISSED))
 
     def off_halved(
         self, terms: npt.NDArray, whole: npt.NDArray
@@ -409,7 +442,7 @@ class _Spell(NamedTuple):
         ``terms`` (logs), changes by more than ``_HALVED`` of the whole, and
         by more than its rounding, with half of their nodes."""
         assert self.mesh is not None
-        parts = np.exp(terms - whole) * (1.0 - self.mesh.half)
+        parts = np.exp(terms - whole).real * (1.0 - self.mesh.half)
         change = np.add.reduceat(parts, self.mesh.first, axis=1)
         return np.abs(change) > _HALVED + _ROUNDING * np.abs(whole)
 
@@ -583,11 +616,14 @@ class _Terms:
         """The log-likelihood of the spells on their own, that of each
         chain, which panels of each of its spells' exits the integrals are
         not right on (none are said to be without ``check``), and whether
-        some cannot be made so. NaN where a hazard is negative."""
+        no panels can make it a number, or some of them right. NaN where a
+        chance is below 0, or above
+        1."""
         read = self.points.read(models, check)
         total = 0.0
         for kind, at, n in self.alone:
-            total += float(np.sum(n * read.log_term(kind, at)[:, 0]))
+            term = _of_a_chance(read.log_term(kind, at)[:, 0])
+            total += float(np.sum(n * term))
         values = np.empty(len(self.lik.chains))
         wrong: list = [[]] * values.size
         lost = False
@@ -596,6 +632,9 @@ class _Terms:
             lost |= gone
             for i, c in enumerate(members):
                 wrong[c] = [None if w is None else w[i] for w in off]
+        if not read.signed:
+            # (a sum of terms of both signs can be below 0 on too few nodes)
+            lost |= bool(np.isnan(total) or np.any(np.isnan(values)))
         return total, values, wrong, lost
 
     @staticmethod
@@ -618,8 +657,12 @@ class _Terms:
         after = np.zeros_like(before[-1])
         if tail is not None:
             after = read.log_stay(tail)[..., 0]
-        value = _log_sum(before[-1] + after, axis=1)
-        whole = value[:, None]
+        found = _log_sum(before[-1] + after, axis=1)
+        whole = found.real[:, None]
+        value = _of_a_chance(found)
+        if read.signed and all(s.kind != "move" for s in spells):
+            # (a chance, not a density: at most 1)
+            value = np.where(value > _ROUNDED, np.nan, value)
         wrong: list = [None] * len(spells)
         lost = False
         if not check:
@@ -738,6 +781,12 @@ class IntervalLikelihood:
         self.n_chains = self.n[[c[0] for c in self.chains]]
         #: The spells whose own terms are taken (:meth:`without`)
         self.rows = np.ones(size, dtype=bool)
+        #: The right truncation times, ``inf`` where there is none
+        self.closes = np.full(size, np.inf)
+        if data.tr is not None:
+            self.closes = np.where(np.isfinite(data.tr), data.tr, np.inf)
+        #: The times at which an additive hazard may not be below 0
+        self.seen: Seen | None = None
         self.whole = _Terms(
             self, [[_WHOLE_INTERVAL] * len(c) for c in self.chains]
         )
@@ -761,15 +810,37 @@ class IntervalLikelihood:
         out = copy.copy(self)
         out.rows = ~np.isin(self.g, self.frm[transitions])
         out.whole = _Terms(out, self.whole.cuts)
-        out.last = None
+        out.last = out.seen = None
         return out
+
+    def outside(self, models: list) -> bool:
+        """Whether an additive hazard is below 0 at a time at which a unit
+        was seen (:class:`~surpyval.multistate._support.Seen`)."""
+        if not any(is_additive(m) for m in models):
+            return False
+        return bool(np.any(self._seen().values(models) < 0))
+
+    def room(self, models: list) -> npt.NDArray:
+        """What the covariates leave of each hazard that may not be below 0
+        (:meth:`outside`), as a share of its baseline's."""
+        return self._seen().values(models, share=True)
+
+    def _seen(self) -> Seen:
+        if self.seen is None:
+            self.seen = Seen(self)
+        return self.seen
 
     # -- evaluation -----------------------------------------------------------
 
-    def neg_ll(self, models: list) -> float:
+    def neg_ll(self, models: list, inside: bool = True) -> float:
+        """The negative log-likelihood, infinite where it is not defined;
+        without ``inside`` also where an additive hazard is below 0 at a
+        time at which a unit was seen (:meth:`outside`)."""
         at = np.concatenate([np.ravel(m._estimates()) for m in models])
         starts = [self.whole]
         with np.errstate(all="ignore"):
+            if inside and self.outside(models):
+                return np.inf
             if self.last is not None:
                 was, last = self.last
                 moved = _change(was, at)
@@ -791,6 +862,8 @@ class IntervalLikelihood:
         the most panels an interval is cut into, or too flat for the
         smallest number."""
         with np.errstate(all="ignore"):
+            if self.outside(models):
+                return np.inf, False
             total, _, right = self._read(models, self.whole)
         return (-total if np.isfinite(total) else np.inf), right
 
@@ -808,14 +881,14 @@ class IntervalLikelihood:
         integrals are right."""
         for time in range(_TIMES + 1):
             total, wrong, lost = self._total(terms, models)
-            if lost or np.isnan(total):
+            if lost:
                 break
             cuts = [
                 [p if w is None else _cut(p, w) for p, w in zip(old, off)]
                 for old, off in zip(terms.cuts, wrong)
             ]
             if cuts == terms.cuts:
-                return total, terms, True
+                return total, terms, not np.isnan(total)
             # (a chain with too many keeps those that it has)
             cuts = [
                 old if self._too_many(new) else new

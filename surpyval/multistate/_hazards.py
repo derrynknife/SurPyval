@@ -18,7 +18,9 @@ class TransitionHazards:
 
     ``models`` and ``names`` are the transitions'. ``fitting``: a fit
     asks, not a prediction. ``reset``: the times are times in a state, so
-    that no later start of a prediction avoids the first of them."""
+    that no later start of a prediction avoids the first of them.
+    ``signed``: an additive hazard is given as it is where it is below 0,
+    and what comes of it is judged by the caller."""
 
     def __init__(
         self,
@@ -27,12 +29,14 @@ class TransitionHazards:
         names: Sequence[str],
         fitting: bool = False,
         reset: bool = False,
+        signed: bool = False,
     ) -> None:
         self.values = values
         self.models = models
         self.names = names
         self.fitting = fitting
         self.reset = reset
+        self.signed = signed
 
     def __call__(self, t: npt.NDArray, rate: bool) -> npt.NDArray:
         return self.values(t, rate)
@@ -87,6 +91,12 @@ class TransitionHazards:
                 + ph
             )
         )
+
+
+def is_signed(cumhaz: Any) -> bool:
+    """Whether a hazard of ``cumhaz`` can be below 0
+    (:class:`TransitionHazards`)."""
+    return bool(getattr(cumhaz, "signed", False))
 
 
 def refuse_undefined(

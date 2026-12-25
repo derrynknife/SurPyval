@@ -5,6 +5,7 @@ equations."""
 
 from __future__ import annotations
 
+import contextlib
 import warnings
 from typing import Any
 
@@ -20,6 +21,14 @@ from surpyval.multistate._base import (
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
 from surpyval.multistate._hazards import TransitionHazards
+from surpyval.multistate._support import (
+    defined_start,
+    is_additive,
+    refuse_undefined_fit,
+    signed_hazard,
+    warn_on_edge,
+    warn_outside,
+)
 from surpyval.multistate.regression import _covariates
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
@@ -43,13 +52,19 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
-from surpyval.utils.warnings import collecting_warnings
+from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 _CLOCKS = ("forward", "reset")
 _METHODS = ("wald", "lr", "bootstrap", "bca")
+#: How far past 0 or 1 a probability can be by the solvers' own accuracy, and
+#: the times looked at on the way to a length of stay
+_ROUNDED, _LOOKED = 1e-6, 65
 #: What ``warn_no_maximum`` and ``warn_unverified`` say of a search
 _NO_MAXIMUM = "No finite maximum: "
 _UNVERIFIED = "did not reach a verified maximum of the likelihood"
+#: And what an additive hazards fit says where it is on the edge of its
+#: support
+_ON_THE_EDGE = "The additive hazards fit ended on the boundary"
 
 
 def _check_clock(clock: str) -> None:
@@ -408,7 +423,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             if truncated:
                 _truncation.check_events(data)
             lik = _interval.IntervalLikelihood(
-                data, clock, cls._row_hazard(Z), _lows(fitters)
+                data, clock, cls._row_hazard(Z, True), _lows(fitters)
             )
             starts, together = cls._starting_fits(data, Z, fitters, clock, lik)
             if together.size:
@@ -428,7 +443,10 @@ class _ParametricMultiStateBase(SerialisableMixin):
                     # highest point without it, it has none with it)
                     yield lik.neg_ll
                     yield _interval.IntervalLikelihood(
-                        cut(h, last), clock, cls._row_hazard(Z), _lows(fitters)
+                        cut(h, last),
+                        clock,
+                        cls._row_hazard(Z, True),
+                        _lows(fitters),
                     ).neg_ll
 
                 rows = np.asarray(Z, dtype=float)
@@ -485,10 +503,15 @@ class _ParametricMultiStateBase(SerialisableMixin):
         others = np.flatnonzero(~apart).tolist()
         _one_time.refuse_one_time(data, lik, fitters, others)
         for h in others:
-            with quiet_maximum_warnings():
+            with quiet_maximum_warnings(), collecting_warnings() as warned:
                 models[pairs[h]] = cls._starting_fit(
                     data, Z, fitters, clock, lik, h, found
                 )
+            for w in warned:
+                if not str(w.message).startswith(_ON_THE_EDGE):
+                    warnings.warn_explicit(
+                        w.message, w.category, w.filename, w.lineno
+                    )
         starts = [models[k] for k in pairs]
         # (an additive hazard at the edge of what it may be is a start from
         # which nothing can be searched)
@@ -497,7 +520,8 @@ class _ParametricMultiStateBase(SerialisableMixin):
         for h, warned in said.items():
             for w in warned:
                 text = str(w.message)
-                if _UNVERIFIED in text and not apart[h]:
+                edge = _UNVERIFIED in text or text.startswith(_ON_THE_EDGE)
+                if edge and not apart[h]:
                     continue
                 message: Any = w.message
                 if text.startswith(_NO_MAXIMUM):
@@ -606,6 +630,21 @@ class _ParametricMultiStateBase(SerialisableMixin):
             return within.neg_ll(every)
 
         neg_ll = of_these
+        edge = None
+        if any(is_additive(m) for m in starts):
+
+            def room(models: list) -> npt.NDArray:
+                for h, m in zip(together, models):
+                    every[h] = m
+                return within.room(every)
+
+            def free(models: list) -> float:
+                for h, m in zip(together, models):
+                    every[h] = m
+                return within.neg_ll(every, inside=False)
+
+            starts = defined_start(starts, of_these)
+            edge = None if truncated else _joint.Edge(room, free)
         if truncated:
             what = f"The fit of {cls.__name__} to right-truncated units"
             whole = cls._truncated(lik, data, Z, fitters)
@@ -643,7 +682,10 @@ class _ParametricMultiStateBase(SerialisableMixin):
             units=units,
             warn=False,
             gtol=1e-3 if gathers else 1e-5,
+            edge=edge,
         )
+        if not joint.neg_ll < _joint._BAD:
+            refuse_undefined_fit(starts, names, what)
         if truncated:
             joint = _truncation.flag_boundary(
                 joint, data, cls._row_hazard(Z), _lows(fitters), neg_ll
@@ -653,8 +695,10 @@ class _ParametricMultiStateBase(SerialisableMixin):
         ran_off = any(
             getattr(m, "maximum", None) == "no finite maximum" for m in every
         )
-        if joint.maximum != "no finite maximum" and (
-            ran_off if truncated else not gathers
+        if (
+            joint.maximum != "no finite maximum"
+            and not joint.on_edge
+            and (ran_off if truncated else not gathers)
         ):
             joint = _joint.flag_no_maximum(joint, neg_ll, names, what, units)
         if joint.maximum != "no finite maximum":
@@ -666,8 +710,14 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 _joint.warn_not_proven(
                     what, data.tm.transition_names(), gathers, rough
                 )
+            elif joint.on_edge:
+                warn_on_edge(what, joint.models, names)
             elif joint.maximum == "unverified":
-                _joint.warn_not_definite(what)
+                _joint.warn_not_definite(what, joint.step is not None)
+        if edge is not None:
+            for h, m in zip(together, joint.models):
+                every[h] = m
+            warn_outside(within, every, data.tm.transition_names())
         return joint
 
     def _bound_method(self, name: str, method: Any) -> str:
@@ -767,9 +817,14 @@ class _ParametricMultiStateBase(SerialisableMixin):
         name = "occupancy" if what == "P" else "length_of_stay"
 
         def value_all(m: Any) -> npt.NDArray:
-            # (from the same start, whatever the refit's own earliest entry)
+            # (from the same start, whatever the refit's own earliest entry;
+            # what is said of the times is said of this model's)
             f = getattr(m, name)
-            return np.ravel(f(x_arr, *args, state, start, from_state))
+            quiet = (
+                contextlib.nullcontext() if m is self else ignoring_warnings()
+            )
+            with quiet:
+                return np.ravel(f(x_arr, *args, state, start, from_state))
 
         est = value_all(self)
         span = np.ones(x_arr.size) if what == "P" else x_arr - start
@@ -904,9 +959,11 @@ class _ParametricMultiStateBase(SerialisableMixin):
         return models
 
     @classmethod
-    def _row_hazard(cls, Z: Any) -> Any:
+    def _row_hazard(cls, Z: Any, signed: bool = False) -> Any:
         """``hazard(model, t, rows, rate)``: a transition's cumulative
-        hazard (hazard with ``rate``) at ``t`` for the spells ``rows``."""
+        hazard (hazard with ``rate``) at ``t`` for the spells ``rows``;
+        with ``signed`` an additive hazard as it is where it is below 0,
+        and not ``nan`` there."""
         raise NotImplementedError
 
     @staticmethod
@@ -960,7 +1017,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
         lik = _interval.IntervalLikelihood(
             self._data,
             self.clock,
-            self._row_hazard(self._Z),
+            self._row_hazard(self._Z, True),
             _lows(fitters),
         )
         if truncated:
@@ -1157,13 +1214,20 @@ class _ParametricMultiStateBase(SerialisableMixin):
     def _cumhaz(self, models: list, z: npt.NDArray) -> Any:
         """The transitions' cumulative hazards at ``t`` (their hazards
         with ``rate``), as :func:`_forward.plan` takes them; ``z`` a row
-        of covariates, or a covariate path."""
+        of covariates, or a covariate path. An additive hazard is as it is
+        where it is below 0 (:meth:`_outside`), but along a path, where it
+        is refused."""
+        signed = not _tvc.is_path(z) and any(is_additive(m) for m in models)
 
         def at_row(t: npt.NDArray, rate: bool) -> npt.NDArray:
             out = np.empty((t.size, len(models)))
             with np.errstate(all="ignore"):
                 for h, m in enumerate(models):
-                    out[:, h] = np.ravel(self._Hf(m, t, z, rate))
+                    if is_additive(m):
+                        rows = np.repeat(z[None, :], t.size, axis=0)
+                        out[:, h] = signed_hazard(m, t, rows, rate)
+                    else:
+                        out[:, h] = np.ravel(self._Hf(m, t, z, rate))
             return out
 
         return TransitionHazards(
@@ -1175,6 +1239,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             models,
             self.transitions.transition_names(),
             reset=self.clock == "reset",
+            signed=signed,
         )
 
     def _start(self, s: float | None) -> float:
@@ -1360,8 +1425,88 @@ class _ParametricMultiStateBase(SerialisableMixin):
         key = (what, self._zkey(z), s, tuple(uniq.tolist()))
         if key not in self._cache:
             models = None if self.clock == "reset" else self._models()
-            self._cache[key] = self._matrices(models, z, s, uniq, what)
+            found = self._matrices(models, z, s, uniq, what)
+            outside = self._outside(z, s, uniq, found, what)
+            if outside is not None:
+                found = np.where(outside[:, :, None], np.nan, found)
+            self._cache[key] = found
         return self._cache[key][np.ravel(inverse)]
+
+    def _outside(
+        self,
+        z: npt.NDArray,
+        s: float,
+        uniq: npt.NDArray,
+        found: npt.NDArray,
+        what: str,
+    ) -> npt.NDArray | None:
+        """``(len(uniq), K)``: the times, and the states a unit is in at
+        ``s``, at which the model is not a distribution for the covariates
+        ``z``, as a single additive hazards model is not outside its
+        support; ``None`` without an additive hazard. There an additive
+        hazard out of a state that can be reached is negative, or a
+        probability is below 0 or above 1. A length of stay (``what`` is
+        ``"los"``) is an integral over every time until then."""
+        models = self._models()
+        if _tvc.is_path(z) or not any(is_additive(m) for m in models):
+            return None
+        if what != "P":
+            last = float(np.max(uniq))
+            every = np.unique(
+                np.r_[s + (last - s) * np.linspace(0, 1, _LOOKED) ** 2, uniq]
+            )
+            P = self._point(z, s, every, "P")
+            bad = np.maximum.accumulate(np.any(np.isnan(P), axis=2), axis=0)
+            return bad[np.searchsorted(every, uniq)]
+        bad = np.any((found < -_ROUNDED) | (found > 1.0 + _ROUNDED), axis=2)
+        reset = self.clock == "reset"
+        rate = self._cumhaz(models, z)(uniq - s if reset else uniq, True)
+        negative = rate < 0
+        tm = self.transitions
+        frm, to = tm.from_index(), tm.to_index()
+        for a in range(tm.n_states):
+            # (on the reset clock the times in the later states are not one)
+            seen = {a}
+            while not reset:
+                more = {int(j) for f, j in zip(frm, to) if f in seen} - seen
+                if not more:
+                    break
+                seen |= more
+            bad[:, a] |= np.any(negative[:, np.isin(frm, list(seen))], axis=1)
+        # (at s itself it is where it is)
+        return bad & (uniq > s)[:, None]
+
+    def _warn_outside(self, count: int, size: int) -> None:
+        """The warning that ``count`` of the ``size`` times asked for are
+        outside the support of the additive hazards (:meth:`_outside`)."""
+        from surpyval.univariate.regression._prediction import ph_model_named
+        from surpyval.utils.warnings import caller_stacklevel
+
+        if not count:
+            return
+        names = self.transitions.transition_names()
+        added = [
+            (m, n) for m, n in zip(self._models(), names) if is_additive(m)
+        ]
+        named = " and ".join(repr(n) for _, n in added)
+        later = (
+            ""
+            if self.clock == "reset"
+            else ("predict from a start 's' past the times where it is, ")
+        )
+        warnings.warn(
+            "The additive hazard h_0(t) + beta'Z of "
+            f"{named}, or its integral, is negative for these covariates at "
+            f"or before {count} of the {size} queried times, where the model "
+            "is not a distribution (a probability would be above 1 or below "
+            "0), and the values there are nan, as a bound there is. Query "
+            f"covariates or times for which it is not negative, {later}or "
+            "fit a proportional hazards model"
+            f"{ph_model_named(added[0][0].distribution)}, which has no such "
+            "limit.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _P_at(
         self, z: npt.NDArray, s: float, times: npt.NDArray
@@ -1379,7 +1524,11 @@ class _ParametricMultiStateBase(SerialisableMixin):
         times: npt.NDArray,
         what: str = "P",
     ) -> npt.NDArray:
-        return (p0 @ self._point(z, s, times, what))[:, b]
+        P = self._point(z, s, times, what)
+        if np.any(np.isnan(P)):
+            # (not the states that no unit starts in)
+            P = np.where((p0 > 0)[None, :, None], P, 0.0)
+        return (p0 @ P)[:, b]
 
     def _occupancy_se_values(
         self,
@@ -1422,13 +1571,14 @@ class _ParametricMultiStateBase(SerialisableMixin):
             P = self._matrices(rebuilt, z, s, uniq, what)
             return (p0 @ P[idx])[:, b]
 
-        from surpyval.utils.warnings import ignoring_warnings
-
         with ignoring_warnings():
             G = central_differences(occ, est, cov, times.size)
         var = np.einsum("ia,ij,ja->a", G, cov, G)
         on = "occupancy" if what == "P" else "length_of_stay"
-        return checked_sd(var, times, on, np.ones(times.size, dtype=bool))
+        # (none where the model is not a distribution)
+        there = np.isfinite(self._occupancy_values(z, s, p0, b, times, what))
+        var = np.where(there, var, np.nan)
+        return checked_sd(var, times, on, there)
 
     # -- serialisation ------------------------------------------------------
 
@@ -1930,7 +2080,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         return fitter.fit(x=x, c=c, n=n, **extra)
 
     @classmethod
-    def _row_hazard(cls, Z: Any) -> Any:
+    def _row_hazard(cls, Z: Any, signed: bool = False) -> Any:
         def hazard(
             model: Any, t: npt.NDArray, rows: npt.NDArray, rate: bool
         ) -> npt.NDArray:
@@ -2890,12 +3040,14 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         warn_collected(found, "in the fit of each transition")
 
     @classmethod
-    def _row_hazard(cls, Z: Any) -> Any:
+    def _row_hazard(cls, Z: Any, signed: bool = False) -> Any:
         Z_arr = np.asarray(Z, dtype=float)
 
         def hazard(
             model: Any, t: npt.NDArray, rows: npt.NDArray, rate: bool
         ) -> npt.NDArray:
+            if signed:
+                return signed_hazard(model, t, Z_arr[rows], rate)
             f = model.hf if rate else model.Hf
             return np.asarray(f(t, Z_arr[rows]), dtype=float)
 
@@ -3066,10 +3218,13 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
             )
         return Z
 
-    def _by_row(self, x: Any, Z: Any, s: float, value: Any) -> npt.NDArray:
+    def _by_row(
+        self, x: Any, Z: Any, s: float, value: Any, say: bool = True
+    ) -> npt.NDArray:
         """``value(z, times)`` for each distinct covariate row, at its
         query times; NaN for a row with a missing covariate or a time
-        before ``s``."""
+        before ``s``, and, with a warning (``say``), outside the support of
+        an additive hazard (:meth:`_outside`)."""
         x = np.asarray(x, dtype=float).ravel()
         if _tvc.is_path(Z):
             path = self._checked_path(Z, s if np.isfinite(s) else None)
@@ -3089,6 +3244,8 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
             sel = (inverse == u) & ~bad
             if np.any(sel):
                 out[sel] = value(uniq[u], x[sel])
+        if say:
+            self._warn_outside(int(np.sum(np.isnan(out) & ~bad)), x.size)
         return out
 
     def transition_probabilities(
@@ -3123,6 +3280,9 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         ok = np.isfinite(flat) & (flat >= s)
         out = np.full((flat.size, k, k), np.nan)
         out[ok] = self._P_at(z, s, flat[ok])
+        self._warn_outside(
+            int(np.sum(np.any(np.isnan(out[ok]), axis=(1, 2)))), flat.size
+        )
         return out.reshape(xs.shape + (k, k))
 
     @keeps_query_shape
@@ -3192,7 +3352,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         def value(z: npt.NDArray, times: npt.NDArray) -> npt.NDArray:
             return self._occupancy_se_values(z, s, p0, b, times)
 
-        return self._by_row(x, Z, s, value)
+        return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
     def cb(
@@ -3311,7 +3471,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         def value(z: npt.NDArray, times: npt.NDArray) -> npt.NDArray:
             return self._occupancy_se_values(z, s, p0, b, times, "los")
 
-        return self._by_row(x, Z, s, value)
+        return self._by_row(x, Z, s, value, say=False)
 
     @keeps_query_shape
     def length_of_stay_cb(
