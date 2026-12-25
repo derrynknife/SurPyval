@@ -716,6 +716,13 @@ v0.36 (unreleased)
   is an ``ExponentialAH`` these bounds are now found exactly, in a fraction of a second,
   for any covariates. Where one is mixed with another family, and in a multi-state model,
   they are NaN, with a warning that says why and what to use.
+- **Weighted Cox, case-cohort and Fine-Gray fits with late entries of far larger risk.**
+  Where the units still to enter had hazards about 1e8 or more times those under
+  observation, ``CoxPH.fit(..., w=...)``, ``CoxPH.fit_case_cohort`` and
+  ``FineGray.fit(..., tl=...)`` summed the risk sets as a difference that was only
+  rounding. The fit stopped short of its maximum, by up to 4 in log-likelihood, or was
+  refused. Each risk set is now summed on its own. Other fits agree with the old ones to
+  15 digits.
 
 v0.35 (24 December 2026)
 ------------------------

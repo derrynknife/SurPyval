@@ -75,6 +75,7 @@ import numpy.typing as npt
 from autograd import grad, hessian
 from autograd import numpy as anp
 from autograd import value_and_grad
+from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from scipy.optimize import OptimizeResult, minimize
 from scipy.stats import norm
@@ -125,6 +126,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_table,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
+    WindowSums,
     newton_raphson,
 )
 from surpyval.univariate.regression.proportional_hazards.cox_likelihood import (  # noqa: E501
@@ -287,7 +289,7 @@ def _log_risk_set_sums(
     underflow (:func:`_weighted_neg_ll`). With delayed entry a risk set
     is not a suffix of the rows, and each is summed over its own rows
     (:func:`_log_entry_risk_set_sums`)."""
-    if sets.entry_order is not None:
+    if sets.windows is not None:
         return _log_entry_risk_set_sums(eta, n_sorted, sets)
     with np.errstate(divide="ignore"):
         log_n = np.log(n_sorted)
@@ -1721,13 +1723,11 @@ class _RiskSets(NamedTuple):
     competing_over_G: npt.NDArray
     #: With delayed entry (``None`` without): each row's entry time, in
     #: time order; the number of event times at or before it (the row is
-    #: at risk from the event time of that index on); the permutation that
-    #: sorts the rows, in time order, by entry time; and the first row, in
-    #: entry order, with ``tl >= t`` for each event time.
+    #: at risk from the event time of that index on); and the sums over
+    #: the rows under observation at each event time.
     entry: npt.NDArray | None = None
     entry_events: npt.NDArray | None = None
-    entry_order: npt.NDArray | None = None
-    entry_start: npt.NDArray | None = None
+    windows: WindowSums | None = None
 
 
 def _risk_sets(
@@ -1772,10 +1772,13 @@ def _risk_set_sums(v: Any, sets: _RiskSets) -> Any:
     such rows (shape ``(k, N)``, giving ``(k, event times)``); the sums
     are in O(N), the suffix sum of ``v`` over ``x_i >= t`` plus ``G(t-)``
     times the prefix sum of ``v_i / G(x_i-)`` over the competing failures
-    before ``t``. Differentiable by autograd.
+    before ``t``. Differentiable by autograd. With delayed entry the rows
+    under observation are summed on their own
+    (:class:`~surpyval.univariate.regression.proportional_hazards.cox_likelihood.WindowSums`,
+    ``O(N log N)``), never as the rows that have not left less those still
+    to enter: where those have by far the larger risks, that difference is
+    rounding.
     """
-    # suffix[k] = sum of v over the rows k, k + 1, ... in time order
-    suffix = _cumsum(v[..., ::-1])[..., ::-1]
     # prefix[k] = sum over the competing rows before row k of v / G(x-)
     prefix = anp.concatenate(
         [
@@ -1784,19 +1787,37 @@ def _risk_set_sums(v: Any, sets: _RiskSets) -> Any:
         ],
         axis=-1,
     )
-    out = suffix[..., sets.start] + sets.G_t * prefix[..., sets.start]
-    if sets.entry_order is None:
-        return out
-    # Less the rows that have not entered by t (their times are later, so
-    # the suffix counted them): a suffix sum in entry order.
-    late = anp.concatenate(
-        [
-            _cumsum(v[..., sets.entry_order][..., ::-1])[..., ::-1],
-            anp.zeros(anp.shape(v)[:-1] + (1,)),
-        ],
-        axis=-1,
-    )
-    return out - late[..., sets.entry_start]
+    carried = sets.G_t * prefix[..., sets.start]
+    if sets.windows is not None:
+        return _observed_sums(v, sets.windows) + carried
+    # suffix[k] = sum of v over the rows k, k + 1, ... in time order
+    suffix = _cumsum(v[..., ::-1])[..., ::-1]
+    return suffix[..., sets.start] + carried
+
+
+@primitive
+def _observed_sums(v: Any, windows: WindowSums) -> Any:
+    """``windows.by_time`` along the last axis of ``v``."""
+    return np.moveaxis(windows.by_time(np.moveaxis(v, -1, 0)), 0, -1)
+
+
+@primitive
+def _observed_weights(q: Any, windows: WindowSums) -> Any:
+    """``windows.by_row`` along the last axis of ``q``: the transpose of
+    :func:`_observed_sums`, and so its derivative."""
+    return np.moveaxis(windows.by_row(np.moveaxis(q, -1, 0)), 0, -1)
+
+
+defvjp(
+    _observed_sums,
+    lambda ans, v, windows: lambda g: _observed_weights(g, windows),
+    argnums=(0,),
+)
+defvjp(
+    _observed_weights,
+    lambda ans, q, windows: lambda g: _observed_sums(g, windows),
+    argnums=(0,),
+)
 
 
 def _entry_risk_sets(
@@ -1863,7 +1884,7 @@ def _entry_risk_sets(
 
     competing_over_G = np.where(weighted, 1.0 / weight(x), 0.0)[order]
     entry = tl[order]
-    entry_order = np.argsort(entry, kind="mergesort")
+    entry_events = np.searchsorted(times, entry, side="right")
     return _RiskSets(
         order,
         times,
@@ -1872,9 +1893,12 @@ def _entry_risk_sets(
         weight(times),
         competing_over_G,
         entry,
-        np.searchsorted(times, entry, side="right"),
-        entry_order,
-        np.searchsorted(entry[entry_order], times, side="left"),
+        entry_events,
+        WindowSums(
+            entry_events,
+            np.searchsorted(times, x[order], side="right"),
+            times.size,
+        ),
     )
 
 
@@ -1904,15 +1928,11 @@ def _risk_set_weights(q: npt.NDArray, sets: _RiskSets) -> npt.NDArray:
     delayed entry it is not in those at or before its entry.
     """
     rows = sets.order.size
-    at_or_before = _cumsum(np.bincount(sets.start, q, minlength=rows))
     later = np.bincount(sets.start, q * sets.G_t, minlength=rows + 1)
-    after = _cumsum(later[::-1])[::-1][1:]
-    out = at_or_before + sets.competing_over_G * after
-    if sets.entry_events is None:
-        return out
-    # Less the event times at or before the row's entry.
-    entered = np.concatenate([[0.0], _cumsum(q)])
-    return out - entered[sets.entry_events]
+    carried = sets.competing_over_G * _cumsum(later[::-1])[::-1][1:]
+    if sets.windows is not None:
+        return sets.windows.by_row(q) + carried
+    return _cumsum(np.bincount(sets.start, q, minlength=rows)) + carried
 
 
 def _cumsum(v: Any) -> Any:
