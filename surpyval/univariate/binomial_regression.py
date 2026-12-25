@@ -47,10 +47,21 @@ from surpyval.serialisation import (
     declared_from_dict,
     declared_to_dict,
 )
+from surpyval.univariate.trial_newton import (
+    climb,
+    trial_curvature,
+    trial_score,
+)
+from surpyval.univariate.trials_maximum import (
+    binomial_shortfall,
+    is_proven,
+    separated_columns,
+    state,
+    warn_state,
+)
 from surpyval.utils.dataframe import fit_from_columns, named_columns
-from surpyval.utils.maximum_proof import concave_state
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
-from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
@@ -171,82 +182,6 @@ def score_and_information(
     return X.T @ s, X.T @ (W[:, None] * X)
 
 
-def fitted_state(
-    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str, b: npt.NDArray
-) -> "tuple[str, float | None]":
-    """The ``maximum`` of a fit with the coefficients ``b``, and its
-    ``maximum_gap``. The log-likelihood is concave in the coefficients,
-    whatever they are, as the logs of the probability of a failure and of
-    a success both are in the linear predictor, for the three links: they
-    are the logs of the two tails of a logistic, normal or extreme value
-    law, whose densities are log-concave. So the fit is proven to be its
-    maximum (``utils.maximum_proof``)."""
-
-    from surpyval.univariate.trial_newton import trial_curvature, trial_score
-
-    with np.errstate(all="ignore"):
-        curved = trial_curvature(y, m, link, X @ b)
-    return concave_state(
-        lambda t: X.T @ trial_score(y, m, link, X @ t),
-        b,
-        X.T @ (curved[:, None] * X),
-    )
-
-
-def fit_proven(
-    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str
-) -> tuple[npt.NDArray, bool]:
-    """:func:`fit_glm`'s ``(b, converged)``. Far from the maximum (a million
-    trials in one row) the expected information can be all but 0, and the
-    scoring stops there as if it had arrived. Where its answer is not proven
-    (:func:`fitted_state`), that of Newton's method from there, or from 0, is
-    taken if it is."""
-    b, _, converged = fit_glm(y, m, X, link)
-    if fitted_state(y, m, X, link, b)[0] != "verified":
-        for start in (b, np.zeros(b.size)):
-            if not np.all(np.isfinite(start)):
-                continue
-            found = _newton(y, m, X, link, np.zeros(y.size), start)
-            if (
-                found is not None
-                and fitted_state(y, m, X, link, found[0])[0] == "verified"
-            ):
-                return found[0], True
-    return b, converged
-
-
-def _newton(
-    y: npt.NDArray,
-    m: npt.NDArray,
-    X: npt.NDArray,
-    link: str,
-    off: npt.NDArray,
-    start: npt.NDArray,
-) -> tuple[npt.NDArray, float] | None:
-    """The maximum of :func:`fit_glm` and its log-likelihood by Newton's
-    method from ``start`` (:mod:`~surpyval.univariate.trial_newton`);
-    ``None`` where it does not converge."""
-    from surpyval.univariate.trial_newton import (
-        climb,
-        trial_curvature,
-        trial_score,
-    )
-
-    def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-        eta = off + X @ b
-        W = trial_curvature(y, m, link, eta)
-        return X.T @ trial_score(y, m, link, eta), X.T @ (W[:, None] * X)
-
-    b, ll, converged = climb(
-        lambda b: _log_likelihood(y, m, link, off + X @ b),
-        slopes,
-        lambda step: float(np.max(np.abs(X @ step))),
-        start,
-        _DECREMENT,
-    )
-    return (b, ll) if converged else None
-
-
 @np.errstate(all="ignore")
 def fit_glm(
     y: npt.NDArray,
@@ -308,47 +243,63 @@ def fit_glm(
             break
         b, ll = trial, ll_trial
     if not converged and np.all(np.isfinite(b)):
-        # (the expected information can be far from the second derivative):
-        # from where the scoring stopped, and where it began
-        for at in (b, first):
-            found = _newton(y, m, X, link, off, at)
-            if found is not None:
-                return *found, True
+        # (the expected information can be far from the second derivative)
+        found = _newton(y, m, X, link, off, (b, first))
+        if found is not None:
+            return *found, True
     return b, ll, converged
 
 
-def separated(
+def _newton(
     y: npt.NDArray,
     m: npt.NDArray,
-    Z: npt.NDArray,
-    log: "npt.NDArray | None" = None,
-) -> bool:
-    """Whether the likelihood is proven to have no finite maximum: some
-    direction ``d`` of the constant and of the coefficients of ``Z`` (the
-    covariates as given) moves no row with failures and successes
-    (``x'd = 0``), no row of all successes up (``x'd <= 0``) and no row
-    of all failures down (``x'd >= 0``), and moves at least one of them
-    (Albert and Anderson 1984's separation, for grouped rows). ``log`` is a
-    column whose log is a covariate too.
+    X: npt.NDArray,
+    link: str,
+    off: npt.NDArray,
+    starts: tuple,
+) -> tuple[npt.NDArray, float] | None:
+    """The maximum of :func:`fit_glm` and its log-likelihood by Newton's
+    method (:mod:`~surpyval.univariate.trial_newton`), from the first of
+    ``starts`` that leads there; ``None`` where none does."""
 
-    A linear programme suggests the direction, to its tolerance, about
-    1e-7 of the columns' spread. It is taken only where exact arithmetic
-    confirms it on every row (``utils.no_maximum_proof``): rows that
-    overlap by less than that do have a maximum, however far out."""
-    if not np.any((y == 0) | (y == m)):
-        return False
-    # A row of all successes is like a unit still running at an age, one of
-    # all failures like one found failed by it, and one with both like a
-    # unit that failed at it
-    rows = rows_of(
-        np.where((y == m) & (y > 0), 0.0, 1.0),
-        np.where(y == 0, np.inf, 1.0),
-        Z if log is None else np.column_stack([np.log(log), Z]),
-        m,
-        exact_Z=None if log is None else np.column_stack([log, Z]),
-        logs=None if log is None else (True,) + (False,) * Z.shape[1],
-    )
-    return raising_direction(Model(), rows, spread=False) is not None
+    def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        eta = off + X @ b
+        W = trial_curvature(y, m, link, eta)
+        return X.T @ trial_score(y, m, link, eta), X.T @ (W[:, None] * X)
+
+    for at in starts:
+        b, ll, converged = climb(
+            lambda b: _log_likelihood(y, m, link, off + X @ b),
+            slopes,
+            lambda step: float(np.max(np.abs(X @ step))),
+            at,
+            _DECREMENT,
+        )
+        if converged:
+            return b, ll
+    return None
+
+
+def fit_proven(
+    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str
+) -> tuple[npt.NDArray, bool, bool]:
+    """:func:`fit_glm`'s ``(b, converged)``, and whether ``b`` is proven to
+    be the maximum. Far from it (a million trials in one row) the expected
+    information can be all but 0, and the scoring stops there as if it had
+    arrived; where its answer is not proven, that of Newton's method from
+    there, or from 0, is taken if it is."""
+    b, _, converged = fit_glm(y, m, X, link)
+    if is_proven(binomial_shortfall(y, m, X, link, b)):
+        return b, True, True
+    if np.all(np.isfinite(b)):
+        at = np.zeros(b.size)
+        for start in (b, at):
+            found = _newton(y, m, X, link, np.zeros(y.size), (start,))
+            if found is not None and is_proven(
+                binomial_shortfall(y, m, X, link, found[0])
+            ):
+                return found[0], True, True
+    return b, converged, False
 
 
 # ---------------------------------------------------------------------------
@@ -484,12 +435,12 @@ class BinomialRegressionModel(SerialisableMixin):
     df_residual : int
         The rows less the estimated parameters.
     maximum : str
-        ``"verified"``: the log-likelihood is proven to be nowhere more
-        than 1e-6 above the fit's (a fit with no finite maximum is
-        refused); ``"not proven"`` where it could not be shown.
+        ``"verified"``: proven to be the maximum. (The likelihood is
+        concave, and data on which it has no finite maximum are refused.)
+        ``"not proven"`` where the rounding is too coarse for the proof.
     maximum_gap : float or None
-        The most the log-likelihood can be below its maximum, where that
-        is proven.
+        The most the log-likelihood can be below its maximum, at most
+        0.000001; ``None`` where there is no proof.
 
     Examples
     --------
@@ -561,15 +512,14 @@ class BinomialRegressionModel(SerialisableMixin):
         _, null_ll, _ = fit_glm(y, m, self._X[:, :1], link)
         self.null_deviance = max(0.0, 2.0 * (saturated - null_ll - const))
         self.df_residual = int(y.size - p)
-        self.maximum, self.maximum_gap = fitted_state(
-            y, m, self._X, link, self._bs
-        )
-        _, info = score_and_information(y, m, self._X, link, eta)
+        score, info = score_and_information(y, m, self._X, link, eta)
         try:
             cov_s = np.linalg.inv(info)
         except np.linalg.LinAlgError:
             cov_s = np.full((p, p), np.nan)
         self._cov_s = cov_s
+        self.maximum_gap = binomial_shortfall(y, m, self._X, link, self._bs)
+        self.maximum = state(self.maximum_gap, score, cov_s)
 
     # -- the parameters ---------------------------------------------------
 
@@ -1029,15 +979,20 @@ class BinomialRegressionModel(SerialisableMixin):
         _check_n_boot(n_boot)
         rng = as_generator(random_state)
         m, X, Zk = self.demands, self._X, self.Z[:, self._kept]
+        together = np.zeros(m.size)
         p = -np.expm1(link_pieces(self.link, X @ self._bs)[1])
         out = np.empty((int(n_boot), X.shape[1]))
         open_ = 0
         for r in range(int(n_boot)):
             ys = rng.binomial(m.astype(np.int64), p).astype(float)
-            if separated(ys, m, Zk):
-                open_ += 1
             b, _, _ = fit_glm(ys, m, X, self.link, start=self._bs)
             out[r] = b
+            open_ += (
+                not ys.any()
+                or np.array_equal(ys, m)
+                or not is_proven(binomial_shortfall(ys, m, X, self.link, b))
+                and separated_columns(ys, m, Zk, together) is not None
+            )
         if open_:
             warnings.warn(
                 f"{open_} of {n_boot} bootstrap refits had no finite "
@@ -1286,11 +1241,12 @@ class BinomialRegression_:
 
         Raises
         ------
-        ValueError
-            When the likelihood has no finite maximum: no row has a
-            failure (or every demand failed), or the covariates separate
-            the rows without failures from the rest, so some probability
-            runs to 0 or 1. The message says what to use instead.
+        NoFiniteMaximumError
+            (A ``ValueError``.) When it is proven that the likelihood has no
+            finite maximum: no row has a failure (or every demand failed),
+            or the covariates separate the rows without failures from the
+            rest, so some probability runs to 0 or 1. The message names the
+            covariates and says what to use instead.
 
         Notes
         -----
@@ -1409,24 +1365,37 @@ def _fit(
     sd = Zk.std(axis=0)
     sd = np.where(sd > 0, sd, 1.0)
     X = np.column_stack([np.ones(y.size), (Zk - mean) / sd])
-    if separated(y, m, Zk):
-        raise ValueError(_no_maximum_message(y, m))
-    bs, converged = fit_proven(y, m, X, link)
-    if not converged:
+    if not y.any() or np.all(y == m):
+        raise NoFiniteMaximumError(_no_maximum_message(y, m, []))
+    bs, converged, proven = fit_proven(y, m, X, link)
+    if not proven:
+        moved = separated_columns(y, m, Zk, np.zeros(y.size))
+        if moved is not None:
+            ran = kept[moved].tolist()
+            raise NoFiniteMaximumError(
+                _no_maximum_message(
+                    y, m, [names[j] if names else f"coef_{j}" for j in ran]
+                )
+            )
+    if not (converged or proven):
         raise ValueError(
             "The binomial regression did not converge in "
-            f"{_MAX_ITER} Fisher scoring steps. Check the covariates for "
-            "values far from the rest, or rescale them; or for one that "
-            "all but separates the rows with no failures from the others, "
-            "which is to be rounded, or its levels merged."
+            f"{_MAX_ITER} Fisher scoring steps, nor by Newton's "
+            "method. Check the covariates for values far from the rest, "
+            "or rescale them; or for one that all but separates the rows "
+            "with no failures from the others, which is to be rounded, or "
+            "its levels merged."
         )
     params = np.full(k + 1, np.nan)
     params[0] = bs[0] - float(np.sum(bs[1:] * mean / sd))
     params[kept + 1] = bs[1:] / sd
-    return BinomialRegressionModel(link, params, y, m, Z, names)
+    model = BinomialRegressionModel(link, params, y, m, Z, names)
+    warn_state(model.maximum, "The binomial regression")
+    return model
 
 
-def _no_maximum_message(y: npt.NDArray, m: npt.NDArray) -> str:
+def _no_maximum_message(y: npt.NDArray, m: npt.NDArray, ran: list[str]) -> str:
+    """The refusal of data whose covariates ``ran`` separate the rows."""
     total = f"{y.sum():g} failures in {m.sum():g} demands"
     if not y.any():
         return (
@@ -1445,7 +1414,8 @@ def _no_maximum_message(y: npt.NDArray, m: npt.NDArray) -> str:
             ".param_cb('p', bound='lower')."
         )
     return (
-        "The binomial regression has no finite maximum: the covariates "
+        "The binomial regression has no finite maximum: the covariate(s) "
+        f"{', '.join(repr(name) for name in ran)} "
         "separate the rows with no failures (or with every demand failed) "
         f"from the rest ({total}), so some probabilities run to 0 or 1 and "
         "their coefficients to infinity. Merge the covariate levels that "

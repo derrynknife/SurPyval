@@ -95,6 +95,13 @@ _GATHER = {
     "RoystonParmar": ("gamma_1", _UP, ("gamma_1",)),
 }
 
+#: The baselines on whole counts that are the ranges, one count wide, of a
+#: continuous regression, and that regression's baseline.
+_ON_COUNTS = {
+    (PROPORTIONAL_HAZARD, "DiscreteWeibull"): "Weibull",
+    (PROPORTIONAL_HAZARD, "Geometric"): "Exponential",
+}
+
 #: The baselines whose log age has a log-concave density: an accelerated
 #: failure time model's ``z``. (A proportional hazards or odds model's is a
 #: Gumbel or a logistic, whatever the baseline.)
@@ -138,13 +145,22 @@ class Answer(NamedTuple):
 # -- the refusal --------------------------------------------------------------
 
 
-def read_rows(data: Any, Z: npt.NDArray, support: Any, **exact: Any) -> Rows:
+def read_rows(
+    data: Any,
+    Z: npt.NDArray,
+    support: Any,
+    counts: bool = False,
+    **exact: Any,
+) -> Rows:
     """The :class:`~surpyval.utils.no_maximum_proof.Rows` of ``data`` with
     the covariates ``Z`` (and what ``rows_of`` takes of their ``exact``
-    values)."""
+    values). Of whole ``counts``, a failure is between the one before and
+    its own."""
     size = len(data.c)
     low, high = np.full(size, -np.inf), np.full(size, np.inf)
     low[data.mask_o] = high[data.mask_o] = data.x_o
+    if counts:
+        low[data.mask_o] -= 1.0
     low[data.mask_r] = data.x_r
     high[data.mask_l] = data.x_l
     low[data.mask_i], high[data.mask_i] = data.x_il, data.x_ir
@@ -262,13 +278,18 @@ def refuse_no_maximum(
             ACCELERATED_FAILURE_TIME,
         )
         or not per_column
-        or getattr(fitter.dist, "discrete", False)
     ):
         return Answer()
     words = COVARIATES if words is None else words
     if not any(key in fixed for key in fitter.param_map):
         _refuse_own_end(fitter.dist, data, fixed)
     name = canonical_name(fitter.dist) or ""
+    counts = bool(getattr(fitter.dist, "discrete", False))
+    shown = name
+    if counts:
+        # A failure on count k is one between k - 1 and k of a life with the
+        # same survival at the counts
+        name = _ON_COUNTS.get((kind, name), "")
     names = sorted(pmap, key=pmap.__getitem__)
     free = [
         j
@@ -278,7 +299,7 @@ def refuse_no_maximum(
     Zf = Z[:, free]
     if origin is not None:
         Zf = Zf - origin[free]
-    rows = read_rows(data, Zf, fitter.dist.support)
+    rows = read_rows(data, Zf, fitter.dist.support, counts=counts)
     if not rows.exact.size:
         return Answer()
     model = _model_of(kind, name, fitter, fixed, rows)
@@ -287,7 +308,7 @@ def refuse_no_maximum(
         and not any(key in fixed for key in fitter.param_map)
         and one_age(rows)
     ):
-        raise NoFiniteMaximumError(_at_one_age(name, rows, words))
+        raise NoFiniteMaximumError(_at_one_age(name, rows, words, shown=shown))
     if (
         kind == ACCELERATED_FAILURE_TIME
         and np.isneginf(rows.start)
@@ -299,10 +320,10 @@ def refuse_no_maximum(
     called = [names[j] for j in free]
     if penalised:
         model = model._replace(spread=False, concave=False)
-        _refuse(prove(rows, model), called, name, rows, words)
+        _refuse(prove(rows, model), called, shown, rows, words)
         return Answer()
     proof = truncated_answer(rows, model) or prove(rows, model)
-    _refuse(proof, called, name, rows, words)
+    _refuse(proof, called, shown, rows, words)
     if rows.windows and "beta" in fixed and (kind, name) in _LOG_LOGISTIC:
         shape = float(fixed["beta"])
         from_origin = Z if origin is None else Z - origin
@@ -311,6 +332,7 @@ def refuse_no_maximum(
             runs = [called[j] for j in np.flatnonzero(moved)]
             raise NoFiniteMaximumError(_outrun_message(runs, shape))
     once = not (rows.windows or np.any(rows.has_low & rows.has_high))
+    once = once and not counts
     return Answer(
         proof.exists,
         proof.exists and once and model.link is not None,
@@ -819,16 +841,31 @@ def _at_one_age(
     words: Words = COVARIATES,
     failures: str = "every failure",
     cured: bool = False,
+    shown: str = "",
 ) -> str:
     """What is said of data that one age explains: which, what of the law
-    runs off as it gathers there, and what to do."""
+    runs off as it gathers there, and what to do. ``shown`` is the
+    baseline's own name, where ``name`` is the continuous law that has
+    its survival at the counts."""
+    shown = shown or name
     if not np.any(rows.has_high) or not (cured or np.any(rows.has_low)):
-        return _message([], name, rows, "one age", words)
+        return _message([], shown, rows, "one age", words)
     param, runs, hold = _GATHER[name]
     listed = " and ".join(", ".join(hold).rsplit(", ", 1))
     held = f"{listed} {'a value' if len(hold) == 1 else 'values'}"
     fixed = ", ".join(f"'{key}': ..." for key in hold)
-    if rows.exact.any():
+    age = "age"
+    if shown != name:
+        # (count k is the interval from k - 1 to k)
+        age = "count"
+        first = np.max(rows.low[rows.has_low]) + 1
+        last = np.min(rows.high[rows.has_high])
+        if first == last:
+            sure = bool(np.all(rows.low[rows.has_high] + 1 == last))
+            where = f"{'is' if sure else 'can have been'} on count {last:g}"
+        else:
+            where = f"can have been on one count, from {first:g} to {last:g}"
+    elif rows.exact.any():
         sure = np.array_equal(rows.has_high, rows.exact)
         where = f"{'is' if sure else 'can have been'} at the age "
         where += f"{rows.low[rows.exact][0]:g}"
@@ -845,8 +882,8 @@ def _at_one_age(
         where += ", and no unit is known to have been running after it"
     return (
         f"No finite maximum: {failures} {where}, so the likelihood keeps "
-        f"increasing as the {name} baseline's {param} {runs}: the law "
-        "tightens around that age. Take failures at other ages, or "
+        f"increasing as the {shown} baseline's {param} {runs}: the law "
+        f"tightens around that {age}. Take failures at other {age}s, or "
         + words.give.format(held=held, fixed=f"fixed={{{fixed}}}")
         + "."
     )
@@ -1137,8 +1174,15 @@ def fit_to_the_ages(dist: Any, data: Any, held: dict | None = None) -> Any:
         high = np.where(np.isfinite(high), high, low)
         x = 0.5 * (low + high)
     size = float(np.max(np.abs(x))) or 1.0
-    x = np.where(x != 0, x, 1e-3 * size) if np.all(x >= 0) else x
-    step = 0.2 * np.where(x != 0, np.abs(x), size)
-    ages = np.concatenate([x, x, x - step, x + step])
+    if getattr(dist, "discrete", False):
+        # (whole counts, one of them either side at least)
+        first = float(dist.support[0]) + 1.0
+        x = np.maximum(np.round(x), first)
+        step = np.maximum(np.round(0.2 * x), 1.0)
+        ages = np.concatenate([x, x, np.maximum(x - step, first), x + step])
+    else:
+        x = np.where(x != 0, x, 1e-3 * size) if np.all(x >= 0) else x
+        step = 0.2 * np.where(x != 0, np.abs(x), size)
+        ages = np.concatenate([x, x, x - step, x + step])
     spread = SurpyvalData(ages, None, None, None, group_and_sort=True)
     return fit(spread, fixed=held) if held else fit(spread)

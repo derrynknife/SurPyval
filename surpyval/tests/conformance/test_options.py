@@ -446,6 +446,9 @@ def _call(case, spec, model, side, alpha, fname, event, k):
         if spec.on:
             kw["on"] = fname
         kw = {**_given(case, model, spec.method), **kw}
+        if case.interface == "bivariate":
+            # (a copula regression's covariates)
+            kw.update(case.call_kwargs)
         args = [x if k is None else x[k]]
         if case.interface in WITH_COVARIATES:
             if case.z_style != "paired":
@@ -724,7 +727,9 @@ def _estimate(case, spec, fname, event):
             "kendall_tau_cb",
             "spearman_rho_cb",
         ):
-            out.append(getattr(model, spec.method.removesuffix("_cb"))())
+            # (at the dependence's covariates, where it follows some)
+            at = {k: v for k, v in spec.kwargs.items() if k == "Z_dependence"}
+            out.append(getattr(model, spec.method.removesuffix("_cb"))(**at))
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
         elif spec.method in _AT_AGES:
@@ -735,6 +740,7 @@ def _estimate(case, spec, fname, event):
         elif spec.method == "release_time_cb":
             out.append(model.release_time(*args)["time"])
         elif spec.method in (
+            "correlation_cb",
             "expected_events_cb",
             "time_to_intensity_cb",
             "time_to_reliability_cb",
@@ -3784,8 +3790,11 @@ def _check_model(case, model):
         return
     if case.interface == "bivariate":
         X = case.x[:5]  # each coordinate rises along these
-        check_valid("cdf", np.asarray(model.cdf(X), float), (0.0, 1.0, 1))
-        check_valid("sf", np.asarray(model.sf(X), float), (0.0, 1.0, -1))
+        at = case.call_kwargs
+        cdf = np.asarray(model.cdf(X, **at), float)
+        check_valid("cdf", cdf, (0.0, 1.0, 1))
+        sf = np.asarray(model.sf(X, **at), float)
+        check_valid("sf", sf, (0.0, 1.0, -1))
         return
     rules = COUNTING_RULES if case.interface.startswith("counting") else RULES
     rows = [None] if case.Z is None else list(case.Z)
@@ -4028,6 +4037,7 @@ def _how(sigs):
         "VineFitter": "IFM",
         "CompetingRisks": "Nelson-Aalen",
         "PanelCountRegression": "pseudo",
+        "CauseSpecificPanelCountRegression": "pseudo",
     }
     return [
         f"{o}.{m}(how={p.default!r})"
@@ -4071,6 +4081,8 @@ CONVENTIONS = {
                 "CompetingRisks": "cif",
                 # its regression counterpart, likewise
                 "ParametricCompetingRisksRegression": "cif",
+                "DiscreteTimeCompetingRisksModel": "cif",
+                "CompetingRisksFrailty": "cif",
                 # and the Fine-Gray model, a regression on one cause's
                 # cumulative incidence
                 "FineGrayModel": "cif",

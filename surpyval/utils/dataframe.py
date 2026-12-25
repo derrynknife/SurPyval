@@ -1002,6 +1002,12 @@ class RecurrentRegressionDataFrameMixin:
         refuse_recurrent_column_names(fit_options, "Z")
         return fit_from_columns(self, locals())
 
+
+class RecurrentRegressionBayesDataFrameMixin:
+    """``fit_bayes_from_df`` for a recurrent-event regression with a
+    ``fit_bayes``: the columns of an event log, read as
+    :meth:`RecurrentRegressionDataFrameMixin.fit_from_df` reads them."""
+
     @fitter_method
     @ambiguous_item_ids(
         "a regression's fit_bayes_from_df(df, x_col, Z_cols, c_col)",

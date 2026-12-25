@@ -331,6 +331,19 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cb(x, Z) for the survival to each period",
         ),
     },
+    "DiscreteTimeCompetingRisksModel": {
+        "quantile_cb": _quantile("x, Z"),
+        "mean_cb": (
+            "survival is modelled only over the counts observed, so the "
+            "data do not determine a mean life",
+            "cb(x, Z, on='sf') for the survival to each count",
+        ),
+        "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
+        "iif_cb": (
+            _not_built("the rate of an incidence"),
+            "cb(x, Z, event) for the incidence itself",
+        ),
+    },
     "ExcessHazard": {
         "quantile_cb": _quantile("x, Z"),
         "mean_cb": (_PATH, "cb(x, Z) for the net survival"),
@@ -390,6 +403,15 @@ MISSING: dict[str, dict[str, Entry]] = {
             "cb(x, Z, event) for the incidence itself",
         ),
     },
+    "CompetingRisksFrailty": {
+        "quantile_cb": _quantile("x, Z"),
+        "mean_cb": (_PATH, "cb(x, Z, on='sf') for the survival function"),
+        "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
+        "iif_cb": (
+            _not_built("the rate of an incidence"),
+            "cb(x, Z, event) for the incidence itself",
+        ),
+    },
     "CompetingRisksProportionalHazards": {
         "param_cb": _COEFFICIENTS,
         **{
@@ -430,6 +452,9 @@ MISSING: dict[str, dict[str, Entry]] = {
         "param_cb": _TRANSITIONS,
         **_states("length_of_stay_cb(x, Z, state) for the time in a state"),
     },
+    "DiscreteTimeMultiState": _states(
+        "length_of_stay_cb(x, Z, state) for the counts spent in the state"
+    ),
     "_PanelMultiStateBase": _states("sojourn_cb(state)"),
     "PanelMultiStateRegression": _states("sojourn_cb(state, Z)"),
     # -- recurrent events -------------------------------------------------
@@ -440,6 +465,7 @@ MISSING: dict[str, dict[str, Entry]] = {
         "cif_cb(x, Z)", "1 / iif_cb(x, Z)", "mcf_cb"
     ),
     "SharedFrailtyModel": _recurrent("mcf_cb(x)"),
+    "NestedFrailtyModel": _recurrent("mcf_cb(x)"),
     "RenewalModel": {
         **{
             name: (
@@ -471,6 +497,24 @@ MISSING: dict[str, dict[str, Entry]] = {
         **_recurrent("mcf_cb(x)"),
     },
     "PanelCountRegression": _recurrent("mcf_cb(x, Z)"),
+    "TerminalMCF": {
+        "param_cb": (_NO_PARAMETERS, "mcf_cb(x)"),
+        **_recurrent("mcf_cb(x)"),
+    },
+    "GhoshLinModel": _recurrent("mcf_cb(x, Z)"),
+    "RecurrentCoxFrailtyModel": _recurrent("cif_cb(x, Z)"),
+    "CauseSpecificFrailty": _recurrent("cif_cb(x, Z, event)"),
+    "CauseSpecificPanelCountMCF": {
+        "param_cb": (_NO_PARAMETERS, "mcf_cb(x, event)"),
+        **_recurrent("mcf_cb(x, event)"),
+    },
+    "CauseSpecificPanelCountRegression": {
+        "param_cb": (
+            "its coefficients are those of each cause's regression",
+            f"{_BY_CAUSE}.param_cb(name)",
+        ),
+        **_recurrent("cif_cb(x, Z, event)"),
+    },
     "RecurrentCoxModel": {
         "param_cb": _COEFFICIENTS,
         **_recurrent("cif_cb(x, Z)"),
@@ -575,13 +619,49 @@ MISSING: dict[str, dict[str, Entry]] = {
     },
     # -- several lives, and trees -----------------------------------------
     "CopulaModel": {
-        name: (
-            "a copula joins the probabilities of several lives, and models "
-            "none of them",
-            "param_cb(name) for its parameters, and the bounds of the "
-            "distribution fitted to each life",
-        )
-        for name in ("quantile_cb", "mean_cb")
+        "correlation_cb": (
+            "a bound is on one number, not on a matrix of correlations",
+            "param_cb(name) for each of parameter_names",
+        ),
+        **{
+            name: (
+                "a copula joins the probabilities of several lives, and "
+                "models none of them",
+                "param_cb(name) for its parameters, and the bounds of the "
+                "distribution fitted to each life",
+            )
+            for name in ("quantile_cb", "mean_cb")
+        },
+    },
+    "CopulaRegressionModel": {
+        "spearman_rho_cb": (
+            "its measure of the dependence with a bound is Kendall's tau, "
+            "which rises with Spearman's rho",
+            "kendall_tau_cb()",
+        ),
+        **{
+            name: (
+                "it is of the joint survival of two lives, not of one life",
+                f"WeibullPH.fit(x, Z).{call} on each",
+            )
+            for name, call in (
+                ("quantile_cb", "quantile_cb(p, Z)"),
+                ("mean_cb", "mean_cb(Z)"),
+            )
+        },
+    },
+    "BivariateTurnbullModel": {
+        "param_cb": (_NO_PARAMETERS, "cb(x) for the joint survival"),
+        **{
+            name: (
+                "it estimates the joint survival of two lives, not one life",
+                f"Turnbull.fit(x).{call} on each",
+            )
+            for name, call in (
+                ("quantile_cb", "quantile_cb(p)"),
+                ("mean_cb", "mean_cb()"),
+            )
+        },
     },
     "BivariateNonParametric": {
         "param_cb": (_NO_PARAMETERS, "cb(x) for the joint survival"),

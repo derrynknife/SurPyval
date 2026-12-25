@@ -178,7 +178,7 @@ What it does not do
 - A probability of failing that grows with the time since the item was
   last tested, :math:`q(t) = q_0 + (1 - q_0)(1 - e^{-\lambda t})`, is not
   a link of a linear predictor, and is not fitted here.
-- With separation (a covariate level with no failures) the fit refuses;
+- Data with separation (a covariate level with no failures) are refused;
   a penalised (Firth) fit, which gives finite estimates there, is not
   built.
 - Lives counted in demands or cycles with covariates share this

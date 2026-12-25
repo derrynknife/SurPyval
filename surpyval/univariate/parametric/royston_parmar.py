@@ -30,7 +30,8 @@ with ``s`` a restricted cubic spline. The link ``g`` chooses the family:
 * ``scale="normal"`` -- :math:`g = \\Phi^{-1}(1 - S)`, a probit flexible model
   (no internal knots is exactly a log-normal).
 
-Knots are placed at quantiles of the uncensored (event) log-times: the boundary
+Knots are placed at quantiles of the uncensored (event) log-times,
+events that share a time all counted: the boundary
 knots at their extremes, the internal knots at equally-spaced centiles. Beyond
 the boundary knots the spline is linear (the "restricted" part), so the model
 extrapolates with a Weibull-like tail. The number of knots -- set through
@@ -128,11 +129,29 @@ def rcs_deriv(x: np.ndarray, knots: np.ndarray) -> np.ndarray:
     return natural_cubic_basis(x, knots, deriv=1, form="durrleman-simon")
 
 
-def place_knots(x_events: np.ndarray, n_internal: int) -> np.ndarray:
-    """Boundary + internal knots at quantiles of the event log-times."""
+def place_knots(
+    x_events: npt.ArrayLike,
+    n_internal: int,
+    n: "npt.ArrayLike | None" = None,
+) -> np.ndarray:
+    """Boundary + internal knots at equally spaced quantiles of the event
+    log-times, each counted ``n`` times (once): events that share a time
+    count as many times as there are of them, as in flexsurv."""
     lx = np.log(np.asarray(x_events, dtype=float))
     qs = np.linspace(0.0, 1.0, n_internal + 2)
-    return np.quantile(lx, qs)
+    if n is None:
+        return np.quantile(lx, qs)
+    # The quantiles of the times written out n times each, without writing
+    # them out
+    order = np.argsort(lx, kind="stable")
+    lx, last = lx[order], np.cumsum(np.asarray(n)[order])
+    at = qs * (last[-1] - 1)
+    low = np.floor(at)
+    below = lx[np.searchsorted(last, low, side="right")]
+    above = lx[
+        np.searchsorted(last, np.minimum(low + 1, last[-1] - 1), side="right")
+    ]
+    return below + (at - low) * (above - below)
 
 
 def check_knots(knots: Any) -> np.ndarray:
@@ -378,7 +397,7 @@ class RoystonParmarModel(
     >>> x, c = df["week"].values, 1 - df["arrest"].values
     >>> model = RoystonParmar.fit(x, c=c, df=2)
     >>> model.params.round(4)
-    array([-6.9934,  1.5755,  0.0377])
+    array([-6.965 ,  1.5595,  0.0405])
     >>> model.sf([20, 52]).round(4)
     array([0.9182, 0.7365])
     >>> model.cb([20, 52]).round(4)
@@ -510,7 +529,7 @@ class RoystonParmarModel(
         True
         >>> other = model.with_params([-7.0, 1.6, 0.04])
         >>> other.sf([20, 52]).round(4)
-        array([0.9138, 0.7215])
+        array([0.9112, 0.706 ])
         """
         names = self.covariance_names
         try:
@@ -1363,10 +1382,12 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
 
         # Knots go on the exactly-observed event log-times when there are any,
         # else on whatever finite failure information the data provide.
-        event_times = x_o
+        event_times, times_each = x_o, n_o
         if event_times.size == 0:
             event_times = np.concatenate([x_il, x_ir, x_l])
-            event_times = event_times[np.isfinite(event_times)]
+            times_each = np.concatenate([n_i, n_i, n_l])
+            finite = np.isfinite(event_times)
+            event_times, times_each = event_times[finite], times_each[finite]
 
         given = knots is not None
         if knots is None:
@@ -1380,7 +1401,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
                     "Reduce df (df=1 fits a two-parameter model with no "
                     "internal knots) or pass explicit knots."
                 )
-            knots = place_knots(event_times, n_internal)
+            knots = place_knots(event_times, n_internal, times_each)
         else:
             knots = check_knots(knots)
         if np.unique(knots).size != len(knots):

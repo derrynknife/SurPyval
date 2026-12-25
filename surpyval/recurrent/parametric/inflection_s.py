@@ -172,6 +172,7 @@ class InflectionS(GrowthNHPPFitter):
         init: Any = None,
         frailty: str | None = None,
         cluster: Any = None,
+        nested: bool = False,
     ) -> Any:
         """The fit, or where a curve elsewhere is more likely
         (``_inflection_region.most_likely``) the fit from there. With
@@ -179,8 +180,13 @@ class InflectionS(GrowthNHPPFitter):
         stopped there, at "a verified maximum", up to 0.28 of
         log-likelihood below another peak."""
         fit = super()._fit_from_recurrent_data
-        if how != "MLE" or frailty is not None or cluster is not None:
-            return fit(data, how, init, frailty, cluster)
+        if (
+            how != "MLE"
+            or frailty is not None
+            or cluster is not None
+            or nested
+        ):
+            return fit(data, how, init, frailty, cluster, nested)
         from ._inflection_region import most_likely
 
         def log_likelihood(model: Any) -> float:

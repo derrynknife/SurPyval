@@ -486,6 +486,13 @@ v0.36 (unreleased)
   v0.35 (of a fleet of up to 500 units), except where a repair to the simulation
   itself changes them: an ``ARI`` model with a falling baseline, and sequences
   with gaps below 1e-8 (both under **Fixed**).
+- ``RoystonParmar.fit`` **places its knots by every event**, as flexsurv and the
+  Royston-Parmar regressions do. An age counted once however many events were at it, or
+  however large its ``n``. **Fits to data with tied ages change a little**; without ties
+  nothing does.
+- A bootstrap that leaves out more than a tenth of its refits says that the bounds then
+  come only from the resamples that could be fitted, which can make them too narrow or too
+  wide.
 
 - **A Bayesian repair model's expected count is calculated, not simulated**:
   ``mcf`` of a ``GeneralizedRenewal``, ``ARA`` or ``ARI`` fitted with
@@ -1082,6 +1089,18 @@ v0.36 (unreleased)
   quantile. At a ``P`` below about 1e-16 the functions are those of the generalised gamma;
   they were wrong or ``nan``. A fit with no finite maximum names the most likely limit.
   Fits with a finite maximum do not change.
+- **Shared frailty models refuse separated covariates with late entry too**, where
+  ``entry_selects="units"``: the likelihood keeps increasing as the coefficient grows, as
+  without late entry. With ``"groups"`` such data can have a best fit, so only units
+  watched from the start count there.
+- **A Normal or Gumbel frailty model could refuse data that have a best fit**: units still
+  running at an age below 0 were not counted.
+- ``concordance()`` **of a parametric frailty model** scores the rows it was fitted to. It
+  said that the model does not keep them.
+- **Competing-risks regressions fitted over every cause together**
+  (``ParametricCompetingRisksRegression`` with left- or interval-censored rows) refuse data
+  with no best fit because of one cause, and name the cause: a covariate that separates its
+  failures from all other units, or failures all at one age with no unit running on past it.
 - **A penalty of 0 on a covariate that separates the data is refused** (``penalizer=0``,
   or a 0 for one column), as the fit without a penalty is. The parametric regressions, the
   frailty models and ``ProportionalIntensityHPP`` gave a coefficient of some size, at
@@ -1102,10 +1121,15 @@ v0.36 (unreleased)
 - ``CoxPH.fit_nested_case_control(..., x=, at_risk=)``: given each set's event time and the
   cohort's number at risk then, the model has a baseline hazard, the curves and their
   bounds.
-- ``groups=`` on the penalised fits of ``CoxPH``, the parametric proportional-hazards,
-  accelerated-failure-time and proportional-odds models and the Royston-Parmar
-  regressions, and in ``penalty_path``: the group lasso (Yuan and Lin 2006). The columns of
-  one categorical covariate are kept or dropped together, whichever level is the reference.
+- ``penalty_groups=`` on the penalised fits of ``CoxPH``, the parametric
+  proportional-hazards, accelerated-failure-time and proportional-odds models and the
+  Royston-Parmar regressions, and in ``penalty_path``: the group lasso (Yuan and Lin 2006).
+  The columns of one categorical covariate are kept or dropped together, whichever level is
+  the reference. An ``l1_ratio`` below 1 adds a ridge part.
+- **Every** ``fit_from_df`` **takes the penalty of its fit**, the time-varying ones
+  (``fit_tvc_from_df``, ``fit_tvc_timeline_from_df``) included: ``penalizer``, ``l1_ratio``,
+  ``standardise`` and ``penalty_groups``. A group may name columns or terms of the
+  ``formula``, and ``penalty_groups="terms"`` makes a group of each term.
 - ``stability_selection(assumption="r-concave")``: Shah and Samworth's tighter bound.
   ``sure_screening(iterate=True)``: iterated sure independence screening.
   ``gonen_heller_concordance(ties="exclude")``: the concordance over the pairs with

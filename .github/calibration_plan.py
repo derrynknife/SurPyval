@@ -480,6 +480,7 @@ _NAMED: tuple[Group, ...] = (
         ),
         job_timeout=100,
     ),
+    Group("copula-regression", (_c("test_coverage_copula_regression.py"),)),
     # 20 minutes.
     Group("refit", (_c("test_refit_registry.py"),)),
     # The Bayesian fits' simulation-based calibration: 5 minutes. Its
@@ -533,6 +534,13 @@ _NAMED: tuple[Group, ...] = (
     # The studies that run their replicates on every core themselves
     # (process_pool), without xdist. 13, 5, 5, 3 minutes.
     Group("panel-count", (_c("test_coverage_panel_count.py"),), workers="0"),
+    # 17 minutes of the bootstrap study on one core, 1 of the others.
+    Group("ghosh-lin", (_c("test_coverage_ghosh_lin.py"),), workers="0"),
+    Group(
+        "panel-count-causes",
+        (_c("test_coverage_panel_count_causes.py"),),
+        workers="0",
+    ),
     Group(
         "panel-multistate",
         (
@@ -561,6 +569,7 @@ _NAMED: tuple[Group, ...] = (
         (
             _c("test_coverage_semimarkov.py"),
             _c("test_coverage_multistate_cox.py"),
+            _c("test_coverage_multistate_discrete.py"),
             _c("test_coverage_landmark.py"),
         ),
         workers="0",
@@ -660,9 +669,18 @@ _NAMED: tuple[Group, ...] = (
             _c("test_change_point_size.py"),
             _c("test_coverage_change_point.py"),
             _c("test_coverage_growth_answers.py"),
+            _c("test_coverage_nested_frailty.py"),
             _c("test_coverage_shared_frailty.py"),
             _c("test_infinite_count_size.py"),
         ),
+    ),
+    # Two tests, 61 minutes in all on one worker of a busy machine.
+    Group(
+        "cause-frailty",
+        (_c("test_coverage_cause_frailty.py"),),
+        workers="2",
+        test_timeout=5400,
+        job_timeout=100,
     ),
     Group(
         "relative-survival-metrics",
