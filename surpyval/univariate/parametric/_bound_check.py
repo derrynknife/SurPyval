@@ -40,6 +40,7 @@ from surpyval import plotting
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     PASSED_CHECKS,
+    reached,
     state_of_checks,
 )
 from surpyval.utils.validation import (
@@ -223,7 +224,7 @@ class BoundCheck:
         How near ``expected`` a drop must be to agree: 1e-4 of
         ``expected``, and 1e-6 beyond it.
     maximum : list of str or None
-        What each held refit reached (``"verified"``,
+        What each held refit reached (``"verified"``, ``"not proven"``,
         ``"local maximum"``, ``"unverified"``, ``"no finite maximum"``);
         ``None`` where nothing was fitted.
     status : list of str
@@ -812,8 +813,8 @@ def _elsewhere(
 
 
 def _held_function(found: Refit) -> _Held:
-    reached = "verified" if found.verified else "unverified"
-    return _Held(found.neg_ll, reached, model=found.z, level=found.level)
+    state = reached(found.verified)
+    return _Held(found.neg_ll, state, model=found.z, level=found.level)
 
 
 def _follow(
@@ -868,7 +869,8 @@ def _to_its_level(held: _Held) -> _Held:
         found = plain_problem(model, "sf", 0.0).highest(ON_TO_THE_LEVEL)
     if found is None or not found.neg_ll <= held.neg_ll + LEVEL:
         return held
-    return _Held(found.neg_ll, "verified", model=model, level=found.level)
+    state = reached(True)
+    return _Held(found.neg_ll, state, model=model, level=found.level)
 
 
 def _best_of(fits: list, best: _Held | None = None) -> _Held:
@@ -900,7 +902,7 @@ def _best_of(fits: list, best: _Held | None = None) -> _Held:
 
 class _Point:
     """A fit with nothing left to fit: the likelihood at the values
-    held."""
+    held, and so its maximum."""
 
     maximum = "verified"
 
@@ -1716,24 +1718,24 @@ def _measured_from(
     """The ``neg_ll`` a drop is measured from, and what the model's fit is
     at (``Parametric.maximum``). A function's refits say more of a fit that
     is at no verified maximum: whether one from it finds a better."""
-    base, reached = float(model.neg_ll()), state_of_checks(model)
-    if reached == "local maximum" and not _is_regression(model):
-        reached = "no finite maximum"  # (a limit of the family is higher)
-    if reached == "no finite maximum":
+    base, state = float(model.neg_ll()), state_of_checks(model)
+    if state == "local maximum" and not _is_regression(model):
+        state = "no finite maximum"  # (a limit of the family is higher)
+    if state == "no finite maximum":
         limit = _limit_level(model)
         if limit is not None and limit < base:
-            return limit, "verified"
-    if reached in AT_A_MAXIMUM or not isinstance(problem, FunctionProblem):
-        return base, reached
+            return limit, reached(True)
+    if state in AT_A_MAXIMUM or not isinstance(problem, FunctionProblem):
+        return base, state
     highest = problem.highest()
     if highest is None:
-        return base, reached
-    if reached == "no finite maximum":
+        return base, state
+    if state == "no finite maximum":
         # The fit stops on the way to the level the likelihood rises to,
         # and the region is measured from that level
-        return min(base, highest.neg_ll), "verified"
+        return min(base, highest.neg_ll), reached(True)
     settled = highest.neg_ll > base - LEVEL
-    return base, "verified" if settled else reached
+    return base, reached(True) if settled else state
 
 
 def bound_check(

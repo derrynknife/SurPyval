@@ -231,6 +231,68 @@ bound 11 to 19% short on ``GammaAH`` and 4.5% on ``GumbelAH``. So
 competing-risks or multi-state model with such a cause or transition). Use
 ``method='bootstrap'`` or ``method='bca'``.
 
+**An effect near 0 on a baseline whose hazard starts from 0.** Likelihood-ratio
+bounds and the p-value of ``likelihood_ratio_test()`` are read against a
+chi-squared distribution. On a Weibull baseline of shape 2 or more, or a
+Rayleigh, that is the wrong one for an effect close to 0: a protective effect
+is stopped at the edge of the support by the earliest failures, whose own
+hazard is close to 0, and more units help little. The bounds are then too
+narrow and the p-value too small. With no difference between two groups, a 95%
+interval for the coefficient held 0 in this share of simulated samples:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Baseline
+     - 40 units
+     - 200 units
+     - 1000 units
+   * - Weibull, shape 1.5
+     - 92%
+     - 94%
+     - 95%
+   * - Weibull, shape 2
+     - 90%
+     - 92%
+     - 93%
+   * - Weibull, shape 3
+     - 88%
+     - 89%
+     - 89%
+   * - Rayleigh
+     - 90%
+     - 91%
+     - 92%
+   * - Gompertz (its hazard starts above 0)
+     - 94%
+     - 95%
+     - 95%
+
+So ``likelihood_ratio_test()`` finds an effect that is not there in 8 to 12% of
+samples of 40 units on the first four, and not in 5%. The bound on the
+survival of the group with the coefficient is as short (89 to 92% at 40 units);
+the bounds of the group without it are not (93 to 94%). The bootstrap is no way
+out: at 40 units the interval for the coefficient held 0 in 89% of samples at
+shape 2 and in 77% at shape 3 (``method='bca'``: 89% and 83%). Wald bounds are
+long enough, and too wide: they held 0 in 96 to 100% of samples, and so have
+little power to find a small effect.
+
+Where the effect clearly adds hazard the chi-squared distribution serves. With
+a coefficient of 0.05, on baselines whose own hazard is 0.13 to 0.23 at the
+median life, the interval held the truth in 94% of samples of 40 units and in
+95% of 200, on each of them. With 0.02, at shape 2, it held it in 92% and 94%.
+Most of the misses are of fits on the boundary of their support, so the bounds
+and the test warn there. A multi-state model whose transitions are fitted
+together (moves known to lie between two times, right-truncated units, visits)
+cannot tell that one of them is on that boundary, and gives no such warning.
+
+A competing-risks or multi-state model takes its bounds from every cause or
+transition at once. With an ``ExponentialAH`` one on the boundary of its
+support, as where nobody in a group failed of that cause, they are found
+exactly if every cause of a competing-risks model is an ``ExponentialAH``, and
+are ``nan`` with a warning otherwise: the search cannot leave the boundary, and
+stopped at bounds that were far too narrow.
+
 At small sample sizes every bound method of an additive hazards model can
 fall short of its nominal level on some targets. In a study of 74
 simulated ``WeibullAH`` fits of 32 units (95% two-sided bounds; standard

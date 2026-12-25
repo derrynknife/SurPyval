@@ -21,6 +21,7 @@ from surpyval.univariate.regression._linear_region import (
     End,
     LinearLikelihood,
     LinearRegion,
+    Rate,
     _Slope,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -638,11 +639,11 @@ def test_a_side_that_is_shown_is_kept_where_the_other_is_not(monkeypatch):
     # The upper side is given by the other searches, with their warning
     data, z = _two_covariates(), _two_covariates()["Z"][:1]
     model = sp.WeibullPH.fit(**data)
-    linear_side = lr.RegressionLikelihoodRatio._straight_side
+    straight_side = lr.RegressionLikelihoodRatio._straight_side
 
-    def lower_only(self, *args):
-        found = linear_side(self, *args)
-        return found if args[-2] == 0 else None
+    def lower_only(self, query, hold, crit, way, *more):
+        found = straight_side(self, query, hold, crit, way, *more)
+        return found if way < 0 else None
 
     monkeypatch.setattr(
         lr.RegressionLikelihoodRatio, "_straight_side", lower_only
@@ -660,6 +661,201 @@ def test_a_side_that_is_shown_is_kept_where_the_other_is_not(monkeypatch):
     with pytest.warns(RuntimeWarning, match="on qf at p"):
         found = model.quantile_cb(0.1, z, alpha_ci=0.01, method="lr")
     assert np.ravel(found) == pytest.approx([0.281349, 1e90], rel=1e-4)
+
+
+def _survival(fitter, data, z, t, alpha, bound, on="sf"):
+    """The bound on the survival at ``t``, where any warning is an error."""
+    model = fitter.fit(**data)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = model.cb(
+            t, z[None], on=on, alpha_ci=alpha, bound=bound, method="lr"
+        )
+    return np.squeeze(out)
+
+
+@pytest.mark.parametrize(
+    "fitter, seed, t, alpha, bound, right",
+    [
+        # Each was short at an end, with no warning: at 0.464, 0.330, 0.823,
+        # 0.869, 0.104, 0.452 and 0.259
+        (sp.LogNormalPH, 45, 6.86, 0.05, "two-sided", [0.0, 1.0]),
+        (sp.LogNormalAFT, 30, 5.39, 0.05, "two-sided", [0.0, 1.0]),
+        (sp.LogisticPH, 9, 7.92, 0.2, "two-sided", [0.0, 1.0]),
+        (sp.GumbelPH, 21, 4.34, 0.05, "two-sided", [0.0, 1.0]),
+        (sp.LogNormalPH, 73, 13.28, 0.01, "two-sided", [0.0, 1.0]),
+        (sp.WeibullPO, 82, 10.82, 0.2, "two-sided", [0.3980005, 1.0]),
+        (sp.LogNormalPO, 32, 14.94, 0.05, "lower", 0.2515166),
+    ],
+)
+def test_a_survival_reaches_the_other_valley(
+    fitter, seed, t, alpha, bound, right
+):
+    data, z, _ = _drawn([2043, 79, seed])
+    found = _survival(fitter, data, z, t, alpha, bound)
+    assert found == pytest.approx(right, rel=1e-4)
+
+
+def test_the_survival_and_the_quantile_bound_the_same_region():
+    # At the end of the interval on a quantile the survival there is at an end
+    # of its own
+    data = _narrow_windows(11006)
+    z = data["Z"][0]
+    _, end = _quantile(sp.WeibullPH, data, 0.1, z, 0.05, "upper")
+    found = _survival(sp.WeibullPH, data, z, end[0], 0.05, "upper")
+    assert found == pytest.approx(0.9, rel=1e-6)
+
+
+def test_the_survival_and_its_log_have_one_band():
+    data, z, _ = _drawn([2043, 79, 82])
+    asked = (sp.WeibullPO, data, z, 10.82, 0.2, "two-sided")
+    low, high = _survival(*asked)
+    assert _survival(*asked, on="ff") == pytest.approx([1 - high, 1 - low])
+    H = _survival(*asked, on="Hf")
+    assert np.exp(-H) == pytest.approx([high, low])
+    assert H[1] == pytest.approx(-np.log(low), rel=1e-12)
+
+
+def test_a_time_has_one_bound_whatever_else_is_asked():
+    # The times share what the looks have seen of the region, but not a bound
+    data = _narrow_windows(11002)
+    z, times = data["Z"][0], np.quantile(data["x"], [0.1, 0.3, 0.5, 0.7, 0.9])
+    model = sp.WeibullPO.fit(**data)
+    band = model.cb(times, z[None], alpha_ci=0.05, method="lr")
+    for t, both in zip(times, band):
+        alone = _survival(sp.WeibullPO, data, z, t, 0.05, "two-sided")
+        assert alone.tolist() == both.tolist()
+
+
+def test_a_survival_that_was_right_is_the_same_to_the_last_bit(monkeypatch):
+    data = _narrow_windows(11000)
+    z, t = data["Z"][0], float(np.median(data["x"]))
+    asked = (sp.WeibullPO, data, z, t, 0.2, "two-sided")
+    found = _survival(*asked)
+    monkeypatch.setattr(
+        lr.RegressionLikelihoodRatio, "_straight_region", lambda *_: None
+    )
+    assert found.tolist() == _survival(*asked).tolist()
+
+
+def test_a_cumulative_hazard_has_no_end_where_the_survival_is_0():
+    data, z, _ = _drawn([2043, 80, 84])
+    asked = (sp.WeibullPH, data, z, 10.27, 0.05, "two-sided")
+    low, high = _survival(*asked)
+    H = _survival(*asked, on="Hf")
+    assert low == 0 and H[1] == np.inf
+    assert H[0] == pytest.approx(-np.log(high), rel=1e-12)
+
+
+@pytest.mark.parametrize("on", ["hf", "df"])
+@pytest.mark.parametrize("name", " ".join(_SERVED).split())
+def test_a_rate_is_the_models(name, on):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, name).fit(**_every_kind_of_row())
+        search = lr.lr_search(model, reported=False)
+    region = LinearRegion.of(search)
+    z, t = np.array([0.4, 0.3]), 6.5
+    its_own = np.log(np.ravel(getattr(model, on)(t, z[None])))
+    time = float(region.f.time(np.array([t]))[0])
+    z = z - (0.0 if search.center is None else search.center)
+    rate = Rate(region, on, time, z)
+    at = np.r_[region.level(time, z, "sf").hat, region.lam, region.g]
+    assert rate.at(at[None]) == pytest.approx(its_own, rel=1e-9, abs=1e-9)
+    assert rate.deviance(at[None]) == pytest.approx(0, abs=1e-9)
+
+
+def test_a_hazard_rate_that_a_point_of_the_region_lies_past_says_so():
+    # The upper end is 0.2151, far out along the coefficient, and the search
+    # stops at 0.1800: it said nothing
+    data, z, _ = _drawn([2043, 79, 82])
+    model = sp.WeibullPO.fit(**data)
+    with pytest.warns(RuntimeWarning, match="found a point further out"):
+        found = model.cb(10.82, z[None], on="hf", alpha_ci=0.01, method="lr")
+    past = np.array([54.7483, 2.21467, 100.0])
+    search = lr.lr_search(model, reported=False)
+    assert 2 * (search._lr_raw_neg_ll(past) - model.neg_ll()) < 6.61
+    assert sp.WeibullPO.hf(10.82, z[None], *past) > 0.2 > np.ravel(found)[1]
+
+
+@pytest.mark.parametrize(
+    "fitter, fixed",
+    [
+        (sp.WeibullAFT, {}),
+        # (which moves the levels of an accelerated life with the shape)
+        (sp.WeibullAFT, {"coef_0": 0.3}),
+        (sp.LogisticPO, {"sigma": 2.0}),
+        (sp.ExponentialPH, {}),
+    ],
+)
+@pytest.mark.parametrize("on", ["hf", "df"])
+def test_a_rate_is_taken_to_a_value(fitter, fixed, on):
+    data = _narrow_windows(11002)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(**data, fixed=fixed)
+        region = LinearRegion.of(lr.lr_search(model, reported=False))
+    time = float(region.f.time(np.array([4.0]))[0])
+    rate = Rate(region, on, time, data["Z"][0])
+    at = np.r_[-1.5, region.lam, region.g] + np.zeros((3, 1))
+    rate.stop = float(rate.at(at)[0]) + 0.1
+    taken = rate.stopped(at)
+    assert rate.at(taken) == pytest.approx(rate.stop, rel=1e-9)
+    lam, g = taken[:, 1], taken[:, 2]
+    if not region.sloped:
+        assert lam == pytest.approx(region.lam, rel=1e-12)
+    if "coef_0" in fixed:
+        assert g * np.exp(-lam) == pytest.approx(region.beta[0], rel=1e-9)
+
+
+def test_a_separate_range_of_a_rate_is_not_past_its_end():
+    # The lower end is 0.063281: values from 0 up are in the region too, but
+    # not the ones between (the least deviance there is 2.7067, of 2.7055)
+    data, z, _ = _drawn([2043, 79, 99])
+    asked = (sp.WeibullPO, data, z, 12.86, 0.05, "lower", "hf")
+    assert _survival(*asked) == pytest.approx(0.0632811, rel=1e-5)
+
+
+@pytest.mark.parametrize("on", ["hf", "df"])
+def test_nothing_is_said_of_a_rate_that_is_right(on, monkeypatch):
+    data = _narrow_windows(11000)
+    z, t = data["Z"][0], float(np.median(data["x"]))
+    asked = (sp.WeibullPO, data, z, t, 0.2, "two-sided", on)
+    found = _survival(*asked)
+    monkeypatch.setattr(
+        lr.RegressionLikelihoodRatio, "_straight_region", lambda *_: None
+    )
+    assert found.tolist() == _survival(*asked).tolist()
+
+
+def test_nothing_is_said_of_a_survivals_side_that_is_shown(monkeypatch):
+    # The searches are in doubt of both sides, and the look shows the upper
+    data = _narrow_windows(11000)
+    z, t = data["Z"][:1], float(np.median(data["x"]))
+    model = sp.WeibullPO.fit(**data)
+    right = np.ravel(model.cb(t, z, alpha_ci=0.2, method="lr"))
+    straight_side = lr.RegressionLikelihoodRatio._straight_side
+
+    def upper_only(self, query, hold, crit, way, *more):
+        found = straight_side(self, query, hold, crit, way, *more)
+        return found if way < 0 else None
+
+    band = lr.RegressionLikelihoodRatio._lr_band_rows
+    monkeypatch.setattr(
+        lr.RegressionLikelihoodRatio, "_straight_side", upper_only
+    )
+    monkeypatch.setattr(
+        lr.RegressionLikelihoodRatio,
+        "_lr_band_rows",
+        lambda self, *args: (*band(self, *args)[:3], [0]),
+    )
+    model = sp.WeibullPO.fit(**data)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = model.cb(t, z, alpha_ci=0.1, bound="upper", method="lr")
+    assert np.ravel(found)[0] == right[1]
+    with pytest.warns(RuntimeWarning, match="not confirmed"):
+        model.cb(t, z, alpha_ci=0.1, bound="lower", method="lr")
 
 
 def test_a_search_that_wanders_is_left(monkeypatch):

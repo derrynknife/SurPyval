@@ -150,7 +150,7 @@ def test_a_lag_of_0_is_the_model_without_one():
 
 def test_recovers_a_fleet_simulated_with_a_lag():
     model = _fit(0.5)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.lag == 0.5
     truth = dict(
         a=3.0,

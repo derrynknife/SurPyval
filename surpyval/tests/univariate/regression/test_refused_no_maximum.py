@@ -386,7 +386,7 @@ def test_one_age_and_a_shape_that_is_given():
     # 2 cannot. Its rate is each group's failures over its sum of squares
     x, c = [5, 5, 5, 5, 5], [0, 0, 1, 0, 1]
     Z = [[0.0], [0.0], [1.0], [1.0], [1.0]]
-    with pytest.raises(NoFiniteMaximumError, match="one age explains"):
+    with pytest.raises(NoFiniteMaximumError, match="is at the age 5"):
         sp.WeibullPH.fit(x, Z, c=c)
     with warnings.catch_warnings():
         warnings.simplefilter("error")

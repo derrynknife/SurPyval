@@ -68,6 +68,7 @@ from surpyval.tests.calibration._montecarlo import (
     smoke_run,
 )
 from surpyval.tests.univariate.joint._fleet import simulate_links
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -124,7 +125,7 @@ def test_joint_model_with_a_weight_recovers_and_covers(name):
     with process_pool(max_workers=min(os.cpu_count() or 1, 4)) as pool:
         runs = list(pool.map(replicate, seeds, [weight] * REPS))
     names = runs[0]["names"]
-    verified = np.mean([r["maximum"] == "verified" for r in runs])
+    verified = np.mean([r["maximum"] in PASSED_CHECKS for r in runs])
     wins = np.mean([r["weight_wins"] for r in runs])
     print(f"joint ({name} weight) verified maxima: {verified:.3f}")
     print(f"joint ({name} weight) the true weight's AIC lower: {wins:.3f}")

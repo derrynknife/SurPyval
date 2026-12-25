@@ -150,8 +150,9 @@ class SingleProbabilityMixin:
         n_arr = np.ones_like(x_arr) if n is None else _outcome_counts(n, x_arr)
 
         model = Parametric(self, "MLE", None, False, False, False)
-        # The proportion is the exact maximum
-        model.maximum = "verified"
+        # The proportion is the maximum: the log-likelihood is concave in
+        # it, and highest there over 0 to 1, the ends included
+        model.maximum, model.maximum_gap = "verified", 0.0
         p = (x_arr * n_arr).sum() / n_arr.sum()
         model.params = np.array([p])
         # The bounds on p are computed from these (#580).

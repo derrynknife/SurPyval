@@ -22,6 +22,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import chi2
 
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import safe_inv
 from surpyval.utils.validation import check_option, option_error
 
@@ -47,9 +48,11 @@ _TRANSFORMS = ("km", "rank", "identity", "log")
 
 def _require_cox(model: "SemiParametricRegressionModel") -> dict:
     if getattr(model, "kind", None) != "Cox":
-        raise NotImplementedError(
+        raise NotAvailable(
             "Residuals and the proportional-hazards test are implemented for "
-            "Cox proportional-hazards models fit with CoxPH.fit / fit_from_df."
+            "Cox proportional-hazards models fit with CoxPH.fit / "
+            "fit_from_df. Fit CoxPH to the same data for them; the checks "
+            "another model has are in its own diagnose()."
         )
     if getattr(model, "weighted", False):
         # Every residual, test and diagnostic here takes the rows as

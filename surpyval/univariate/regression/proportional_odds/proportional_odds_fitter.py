@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
+    unboxed,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalty_argument
@@ -22,6 +25,31 @@ from ..parametric_regression_model import ParametricRegressionModel
 from ..tvc_fit import TVCFitMixin
 
 _TINY = float(np.finfo(float).tiny)
+#: Below this a value of the baseline's is taken by its own log: its square,
+#: in the second derivatives of its log, underflows long before it does
+#: (as ``_SMALL_BASELINE`` of the proportional hazards)
+_SMALL_BASELINE = 1e-50
+
+
+def _log_far_out(
+    value: Boxable, log_of: Callable, x: Numeric, dist_params: tuple
+) -> Boxable:
+    """The log of ``value``, a function of the baseline at the times ``x``:
+    ``log_of(x, *dist_params)`` where it is very small, or 0 (a normal's
+    density past 38 standard deviations is one of a few denormal numbers,
+    and its log was ``-inf`` from 39 on: a NormalPO whose location ran off
+    was given a likelihood 1.1 too high). Where that is ``-inf`` too the
+    value is 0 itself."""
+    small = unboxed(value) < _SMALL_BASELINE
+    if not small.any():
+        return np.log(value)
+    # (each form only at times where it is used, and at one of those
+    # elsewhere: autograd takes the slope of both)
+    logs = log_of(np.where(small, x, unboxed(x)[small][0]), *dist_params)
+    small = small & onp.isfinite(unboxed(logs))
+    with np.errstate(divide="ignore"):
+        rest = np.log(np.where(small, 1.0, value))
+    return np.where(small, logs, rest)
 
 
 class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
@@ -157,18 +185,32 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
             return -np.logaddexp(0.0, r)
 
     def log_ff(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """Log of the failure function, with ``log F_0`` the baseline's own
+        where ``F_0`` is below the normal range (``_log_far_out``)."""
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
-        return np.log(F0) - np.log(F0 + phi * S0)
+        log_F0 = _log_far_out(F0, self.dist.log_ff, x, dist_params)
+        return log_F0 - np.log(F0 + phi * S0)
 
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """Log of the density, with ``log f_0`` and ``log S_0`` the
+        baseline's own where they are below the normal range
+        (``_log_far_out``)."""
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         f0 = self.df_dist(x, *dist_params)
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
-        denom = F0 + phi * S0
-        return np.log(phi) + np.log(f0) - 2.0 * np.log(denom)
+        log_f0 = _log_far_out(f0, self.dist.log_df, x, dist_params)
+        log_denom = np.log(F0 + phi * S0)
+        far = unboxed(S0) < _SMALL_BASELINE
+        if far.any():
+            # (F_0 is 1 there, and a very large phi can make up for S_0)
+            log_S0 = _log_far_out(S0, self.log_sf_dist, x, dist_params)
+            with np.errstate(divide="ignore"):
+                odds = np.where(far, np.log(phi) + log_S0, 0.0)
+            log_denom = np.where(far, np.logaddexp(0.0, odds), log_denom)
+        return np.log(phi) + log_f0 - 2.0 * log_denom
 
     def random(
         self,

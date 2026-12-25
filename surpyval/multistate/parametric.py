@@ -44,6 +44,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import collecting_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _CLOCKS = ("forward", "reset")
 _METHODS = ("wald", "lr", "bootstrap", "bca")
@@ -756,12 +757,15 @@ class _ParametricMultiStateBase(SerialisableMixin):
         ``method="lr"``, ``"bootstrap"`` or ``"bca"`` (:mod:`._bounds`)."""
         from surpyval.multistate import _bounds
 
+        x_arr = np.ravel(np.asarray(x, dtype=float))
         if method == "lr":
+            if _bounds.stuck_on_the_boundary(self):
+                width = (2,) if bound == "two-sided" else ()
+                return np.full((x_arr.size, *width), np.nan)
             # (a model without its likelihood refuses before any time)
             region = _bounds.likelihood_region(self)
         else:
             _bounds.check_rows(self, method)
-        x_arr = np.ravel(np.asarray(x, dtype=float))
         start = self._start(s)
         args = () if Z is None else (Z,)
         name = "occupancy" if what == "P" else "length_of_stay"
@@ -1087,6 +1091,17 @@ class _ParametricMultiStateBase(SerialisableMixin):
         return combined_maximum(
             getattr(m, "maximum", "unknown") for m in self._models()
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every transition's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        if self._joint is not None:
+            return None
+        from surpyval.utils.no_maximum import combined_gap
+
+        return combined_gap(self._models())
 
     def neg_ll(self) -> float:
         """The negative log-likelihood: the sum of the transitions' (with
@@ -1529,6 +1544,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
         raise NotImplementedError
 
 
+@names_its_missing_bounds
 class ParametricMultiState(_ParametricMultiStateBase):
     r"""
     A parametric multi-state model: a parametric distribution for the
@@ -2380,6 +2396,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         )
 
 
+@names_its_missing_bounds
 class ParametricMultiStateRegression(_ParametricMultiStateBase):
     r"""
     A parametric multi-state regression: a parametric regression (a
@@ -2769,6 +2786,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
             transitions,
             intervals=True,
         )
+        data = _with_truncation(data, col(tr_col, "tr_col"), reached)
         data = _with_carry_on(data, col(carry_on_col, "carry_on_col"))
         Z_arr, _ = _covariates(Z, data.x.size)
         from surpyval import WeibullPH

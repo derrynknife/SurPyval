@@ -335,7 +335,7 @@ def test_adaptive_lasso_is_glmnet_penalty_factor(ref_id, name):
         tie_method="breslow",
     )
     want = np.asarray(ref["coefficients"])
-    assert all(m.maximum == "verified" for m in path.models)
+    assert all(m.maximum == "not proven" for m in path.models)
     assert_array_equal(path.coefficients == 0, want == 0)
     assert_allclose(path.coefficients, want, rtol=0, atol=1e-10)
 

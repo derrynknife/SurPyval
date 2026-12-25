@@ -288,7 +288,7 @@ def test_1931_an_answer_of_a_collapsed_simplex_is_verified(monkeypatch):
     model = Gaussian.fit(_correlated(), margins=margins)
     assert len(stops) == 1
     assert np.max(np.abs(stops[0] - full.params)) > 1e-3
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_allclose(model.params, full.params, atol=1e-5)
 
 

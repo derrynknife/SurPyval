@@ -39,6 +39,7 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -193,6 +194,13 @@ _NOT_EVENT_DATA = (
 )
 
 
+@refuses_fit_bayes(
+    "WeibullEffort",
+    "it is a curve through the effort of each period, fitted by least "
+    "squares: there is no likelihood",
+    "Use fit; an intensity model on that clock has a Bayesian fit, as "
+    "CrowAMSAA.fit_bayes: EffortClock(CrowAMSAA, effort).",
+)
 class WeibullEffort:
     """
     A Weibull-type curve of cumulative testing effort, ``W(t) = N (1 -
@@ -321,6 +329,7 @@ class _ClockFitter(NHPPFitter):
     """An intensity model whose time is another's, through a clock."""
 
     base: Any
+    can_rise_again = True
 
     def _clock(self, x: Any, *extra: Any) -> tuple:
         """``(u(x), u'(x))``."""
@@ -697,6 +706,8 @@ class ChangePoint(_ClockFitter):
         self.has_scale = getattr(base, "has_scale", False)
         self.support = (0.0, onp.inf)
         self.total_parameter = getattr(base, "total_parameter", None)
+        # a constant rate with a change in it is one step, up or down
+        self.can_rise_again = base is not HPP
 
     def _repr_name(self) -> str:
         return f"ChangePoint({type(self.base).__name__.rstrip('_')})"
@@ -904,7 +915,7 @@ class ChangePoint(_ClockFitter):
                         continue
                 # (one that the check cannot tell for a maximum, so far out,
                 # is no better to have)
-                if other.maximum == "verified" and (
+                if other.maximum in PASSED_CHECKS and (
                     _log_likelihood(other) > _log_likelihood(model) + _NEARER
                 ):
                     model, said = other, again

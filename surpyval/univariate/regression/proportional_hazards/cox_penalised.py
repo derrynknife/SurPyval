@@ -13,7 +13,7 @@ import numpy.typing as npt
 
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.utils import validate_coxph
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 
 from .._fit_skeleton import covariate_center
@@ -366,7 +366,7 @@ def _penalised_model(
     model.tie_method = tie_method
     model.baseline_method = _baseline_method(tie_method)
     model.res = res
-    model.maximum = "verified" if res.verified else "unverified"
+    model.maximum = reached(res.verified)
     model.beta = copy(beta)
     model.params = beta.copy()
     return model

@@ -756,7 +756,7 @@ def test_left_truncation_conditions_on_survival_to_entry():
 # Fits
 # ---------------------------------------------------------------------------
 def test_fit_recovers_and_is_verified(fitted):
-    assert fitted.maximum == "verified"
+    assert fitted.maximum == "not proven"
     assert fitted.parameter_names == [
         "recurrent_scale",
         "recurrent_shape",
@@ -775,14 +775,14 @@ def test_fit_recovers_and_is_verified(fitted):
 def test_gap_time_scale_and_lognormal():
     rows = _rows(seed=2, time_scale="gap")
     model = JointFrailty.fit(**rows, time_scale="gap")
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.time_scale == "gap"
     z = (model.params - _truth().params) / model.standard_errors()
     assert np.all(np.abs(z) < 3.5)
     with pytest.raises(ValueError, match="gap"):
         model.mcf(5.0, [1.0])
     ln = JointFrailty.fit(**_rows(seed=3), family="lognormal")
-    assert ln.maximum == "verified" and ln.family == "lognormal"
+    assert ln.maximum == "not proven" and ln.family == "lognormal"
 
 
 def test_ignoring_the_terminal_event_biases_the_rate(fitted):
@@ -1240,7 +1240,7 @@ def test_only_a_verified_fit_is_searched_by_the_gradient(flat_alpha):
     # as 0, with a warning, by the gradient.
     import pickle
 
-    assert flat_alpha.maximum == "verified"
+    assert flat_alpha.maximum == "not proven"
     assert flat_alpha._region().neg_ll_grad is not None
     other = pickle.loads(pickle.dumps(flat_alpha))
     other.maximum, other._lr_region = "unverified", None
@@ -1263,7 +1263,7 @@ def test_lr_bound_far_out_on_alpha_stays_open():
         c += [0] * len(events) + [1]
         terminal += [0] * len(events) + [int(life <= 6)]
     model = JointFrailty.fit(x=x, i=i, c=c, terminal=terminal)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     with pytest.warns(RuntimeWarning, match="'alpha' has no upper end"):
         upper = model.param_cb(
             "alpha", alpha_ci=0.0264, bound="upper", method="lr"
@@ -1554,7 +1554,7 @@ _INDEPENDENT_MAXIMUM = (
 
 def test_the_conformance_fit_is_the_maximum(conformance_fit):
     params, neg_ll = _INDEPENDENT_MAXIMUM
-    assert conformance_fit.maximum == "verified"
+    assert conformance_fit.maximum == "not proven"
     assert conformance_fit.neg_ll() == pytest.approx(neg_ll, abs=1e-9)
     np.testing.assert_allclose(conformance_fit.params, params, rtol=1e-6)
 
@@ -1797,3 +1797,35 @@ def test_2043_an_unconfirmed_bound_names_the_bootstrap(monkeypatch):
         assert len(rec) == 1
         said = str(rec[0].message)
         assert said.endswith("Check it with method='bootstrap'.")
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+@pytest.mark.parametrize("alpha", [-0.5, 0.0, 1.0])
+def test_every_unit_has_the_terminal_event_in_the_end(family, alpha):
+    # (nan at an infinite age, taken for a missing one)
+    model = JointFrailty.from_params(
+        (10.0, 1.2), (20.0, 1.5), 0.5, alpha, family=family
+    )
+    ages = [5.0, np.inf, np.nan]
+    for frailty in (None, 0.7):
+        sf = model.sf([5.0, np.inf], frailty=frailty)
+        assert sf[0] == model.sf([5.0], frailty=frailty)[0] and sf[1] == 0
+        np.testing.assert_array_equal(
+            model.sf(ages, frailty=frailty)[1:], [0.0, np.nan]
+        )
+        np.testing.assert_array_equal(
+            model.ff(ages, frailty=frailty)[1:], [1.0, np.nan]
+        )
+        np.testing.assert_array_equal(
+            model.Hf(ages, frailty=frailty)[1:], [np.inf, np.nan]
+        )
+
+
+def test_bounds_on_the_terminal_event_at_an_infinite_age():
+    truth = JointFrailty.from_params((10.0, 1.2), (20.0, 1.5), 0.5, 1.0)
+    model = JointFrailty.fit(**truth.random(60, end=15.0, random_state=3))
+    bounds = model.sf_cb([10.0, np.inf])
+    np.testing.assert_array_equal(bounds[:1], model.sf_cb([10.0]))
+    np.testing.assert_array_equal(bounds[1], [0.0, 0.0])
+    for bound in ("lower", "upper"):
+        assert model.sf_cb([10.0, np.inf], bound=bound)[1] == 0.0

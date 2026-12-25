@@ -255,7 +255,7 @@ def test_effort_recovery_from_simulated_data():
         )
     )
     model = clock._fit_from_recurrent_data(d)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 3.0), z
     assert model.aic() < GoelOkumoto._fit_from_recurrent_data(d).aic()
@@ -362,7 +362,7 @@ def test_a_constant_rate_that_changes_fits_to_its_closed_form():
     model = ChangePoint(HPP, tau=30.0).fit(X, c=C)
     np.testing.assert_allclose(model.params, [rate, later / rate], rtol=1e-5)
     assert model.cif(X[-1]) == pytest.approx(before + after, rel=1e-6)
-    assert model.maximum == "verified"
+    assert (model.maximum, model.maximum_gap) == ("verified", 0.0)
 
 
 def test_a_constant_rate_that_changes_on_several_systems_is_exact():
@@ -480,6 +480,33 @@ def changed_data():
     )
 
 
+def test_an_estimated_time_of_change_is_proven_for_constant_rates():
+    """Between two failures the likelihood of two constant rates is highest
+    at one of them, here the later one, and only just before it, as a
+    failure at the change counts before it. No other time is better."""
+    times = np.array([10.0, 20, 31, 40, 50, 53, 55, 58, 60, 62])
+    end = 70.0
+    x, c = np.append(times, end), [0] * times.size + [1]
+    model = ChangePoint(HPP).fit(x, c=c)
+    assert (model.maximum, model.maximum_gap) == ("verified", 0.0)
+    tau = model.change_point["tau"]
+    assert tau == np.nextafter(50.0, 0.0)
+
+    def at(time):
+        before = int(np.sum(times <= time))
+        after = times.size - before
+        rates = before / time, after / (end - time)
+        return before * np.log(rates[0]) + after * np.log(rates[1]) - 10.0
+
+    assert at(tau) == pytest.approx(-model.neg_ll(), rel=1e-9)
+    # (3 failures at least on each side)
+    others = np.linspace(times[2], np.nextafter(times[7], 0.0), 5000)
+    assert max(at(time) for time in others) <= at(tau)
+    given = ChangePoint(HPP, tau=tau).fit(x, c=c)
+    np.testing.assert_allclose(given.params, model.params, rtol=1e-12)
+    assert (given.maximum, given.maximum_gap) == ("verified", 0.0)
+
+
 @pytest.fixture(scope="module")
 def estimated(changed_data):
     return ChangePoint(GoelOkumoto)._fit_from_recurrent_data(changed_data)
@@ -489,7 +516,7 @@ def test_change_point_recovery_with_tau_given(changed_data):
     model = ChangePoint(GoelOkumoto, tau=40.0)._fit_from_recurrent_data(
         changed_data
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     z = (model.params - [80.0, 0.006, 4.0]) / model.standard_errors()
     assert np.all(np.abs(z) < 3.0), z
 

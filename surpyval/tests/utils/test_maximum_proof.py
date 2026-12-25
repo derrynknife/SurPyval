@@ -7,6 +7,7 @@ import pytest
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     ceiling,
+    concave_state,
     log_sum_exp_shortfall,
     prove,
 )
@@ -151,3 +152,29 @@ def test_a_run_off_whose_derivatives_are_rounding_is_not_proven():
     assert log_sum_exp_shortfall([0.0], [[1e-15]], Z, 10) is None
     # and where they are not, their ratio says there is no top
     assert log_sum_exp_shortfall([1e-6], [[1e-6]], Z, 10) is None
+
+
+@pytest.mark.parametrize("d", [1, 3])
+def test_a_concave_fit_is_proven_where_it_is_and_not_moved(d):
+    rng = np.random.default_rng([20261225, d])
+    for _ in range(10):
+        fun, information, top = poisson_like(d, rng)
+        S = np.linalg.inv(np.linalg.cholesky(information(top))).T
+        slope = lambda t: fun(t)[1]  # noqa: E731
+        near = top + S @ rng.normal(size=d) * 1e-5
+        state, gap = concave_state(slope, near, information(near))
+        assert state == "verified"
+        assert fun(top)[0] - fun(near)[0] <= gap + 1e-12 < 1e-6
+        # (0.01 standard errors away: 5e-5 or so below the top)
+        away = top + S @ np.full(d, 0.01)
+        assert concave_state(slope, away, information(away)) == (
+            "not proven",
+            None,
+        )
+    flat = np.zeros((d, d))
+    assert concave_state(slope, top, flat) == ("not proven", None)
+    assert concave_state(slope, top * np.nan, information(top)) == (
+        "not proven",
+        None,
+    )
+    assert concave_state(slope, [], np.zeros((0, 0))) == ("verified", 0.0)
