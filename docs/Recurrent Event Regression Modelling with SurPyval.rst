@@ -465,9 +465,9 @@ item with given covariates, and ``count`` the chance of each number of them:
         )
 
 They are calculated, as for the models without covariates, for both Kijima
-types, for a memory of 1 or ``numpy.inf`` of the reduction models below, and
-for G1 with ``q`` of 0 or more. The others are simulated: ``items`` and
-``random_state`` then set the simulation.
+types, for any memory of the reduction models below, and for G1 with ``q`` of 0
+or more. Where the expected number is infinite ``mcf`` is simulated: ``items``
+and ``random_state`` then set the simulation.
 
 ``ProportionalIntensityARA.fit(x, Z, i, c, m=2)`` is the same for the
 arithmetic reduction of age.

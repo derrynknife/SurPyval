@@ -48,6 +48,10 @@ COVERS = no_registered_bound(
     "parameter that the registry's bound methods take"
 )
 
+COVERS = no_registered_bound(
+    "change_point_cb, a function of a fit and no model's own bound"
+)
+
 SEED = 20261226
 #: The two rates, and the time watched.
 DESIGNS = [

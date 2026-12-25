@@ -695,7 +695,7 @@ class BivariateNonParametric(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -733,7 +733,7 @@ class BivariateNonParametric(SerialisableMixin):
             ``'wald'`` for Dabrowska's estimator, ``'bootstrap'`` for the
             others, by default.
         n_boot : int, optional
-            The number of bootstrap resamples. Default 200.
+            The number of bootstrap resamples. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the resamples.
 
@@ -946,7 +946,7 @@ class BivariateNonParametric(SerialisableMixin):
         bound: str = "two-sided",
         t1_max: float | None = None,
         t2_max: float | None = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         method: str = "bootstrap",
     ) -> Any:

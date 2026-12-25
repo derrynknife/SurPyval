@@ -595,7 +595,7 @@ class InferenceMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -663,7 +663,7 @@ class InferenceMixin:
             as for the univariate models (#655).
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
-            ``'bca'`` only). Default 200.
+            ``'bca'`` only). Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
             ``'bca'`` only), as for :meth:`cb`.
@@ -783,7 +783,7 @@ class InferenceMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -878,7 +878,7 @@ class InferenceMixin:
             ``'likelihood-ratio'`` or ``'profile'``).
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
-            ``'bca'`` only). Default 200; a bound at a 5% tail is steadier
+            ``'bca'`` only). Default 1000; a bound at a 5% tail is steadier
             with 1000 or more.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
@@ -1043,7 +1043,7 @@ class InferenceMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -1095,7 +1095,7 @@ class InferenceMixin:
             distributions.
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
-            ``'bca'`` only). Default 200.
+            ``'bca'`` only). Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
             ``'bca'`` only), as for :meth:`cb`.

@@ -465,7 +465,7 @@ class NonParametricCounting(
         bound_type: str = "log",
         dist: str = "z",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """
@@ -528,7 +528,7 @@ class NonParametricCounting(
             says what to use instead.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 

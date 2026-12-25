@@ -491,7 +491,7 @@ def test_the_hazard_with_no_failure_was_0_632():
     m = DiscreteTimeRegression.fit(
         [1, 2, 3, 4, 5, 6], c=[1, 0, 1, 1, 1, 1], baseline="constant"
     )
-    kw = dict(method="bootstrap", random_state=1)
+    kw = dict(method="bootstrap", n_boot=200, random_state=1)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lo, hi = m.cb(2, on="hf", **kw)

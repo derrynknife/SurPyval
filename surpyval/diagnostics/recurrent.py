@@ -84,9 +84,9 @@ from ._shared import _fmt
 from .registry import AdviceRule, Check, Context, Family, Panel, register
 
 #: The bootstrap resamples behind the Cramer-von Mises p-value when
-#: ``diagnose()`` is not given ``n_boot``: 99, so that the p-value is a
-#: multiple of 0.01.
-N_BOOT = 99
+#: ``diagnose()`` is not given ``n_boot``: 999, so that the p-value is a
+#: multiple of 0.001.
+N_BOOT = 999
 
 _LAPLACE = "Laplace"
 _MIL = "MIL-HDBK-189C"

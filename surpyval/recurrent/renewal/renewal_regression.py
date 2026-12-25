@@ -1066,8 +1066,8 @@ class RenewalRegressionModel(RenewalModel):
         It is calculated, or simulated, as :meth:`RenewalModel.mcf
         <surpyval.recurrent.renewal.renewal_model.RenewalModel.mcf>` is
         without covariates: calculated for both Kijima types, for ``ARA``
-        and ``ARI`` with a memory of 1 or ``numpy.inf`` and for G1 with ``q
-        >= 0``, and simulated otherwise.
+        and ``ARI`` with any memory and for G1 with ``q >= 0``, and simulated
+        where the expected number is infinite.
 
         Parameters
         ----------
@@ -1133,7 +1133,7 @@ class RenewalRegressionModel(RenewalModel):
         covariates ``Z`` in its first ``duration``, at the model's
         parameters, as :meth:`RenewalModel.count
         <surpyval.recurrent.renewal.renewal_model.RenewalModel.count>` has
-        it: for G1, Kijima I, and ``ARA`` and ``ARI`` with ``m = 1``.
+        it.
 
         Parameters
         ----------

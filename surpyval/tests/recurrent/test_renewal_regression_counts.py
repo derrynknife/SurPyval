@@ -148,10 +148,17 @@ def test_the_ways_to_find_the_mcf():
         assert np.any(near != exact)
     with pytest.raises(ValueError, match="takes no items"):
         model.mcf(TIMES, ROW, items=100, method="exact")
-    with pytest.raises(ValueError, match="not available"):
-        ARA.from_params([10.0, 2.0], BETA, 0.5, m=2).mcf(
-            TIMES, ROW, method="exact"
-        )
+    # Any memory is calculated; an infinite expected number is refused
+    for fitter in (ARA, ARI):
+        two = fitter.from_params([10.0, 2.0], BETA, 0.5, m=2)
+        found = two.mcf(TIMES, ROW, method="exact")
+        near = two.mcf(TIMES, ROW, items=4000, random_state=5)
+        np.testing.assert_allclose(near, found, rtol=0.05)
+        chances = two.count(TIMES[1], ROW).pmf(np.arange(30))
+        assert chances @ np.arange(30) == pytest.approx(found[1], rel=1e-4)
+    worse = G1.from_params([10.0, 2.0], BETA, -0.2)
+    with pytest.raises(ValueError, match="infinite at every time"):
+        worse.mcf(TIMES, ROW, method="exact")
     # A row for each time, a missing value among them
     rows = np.array([ROW, [0.0, 0.0], [np.nan, 0.0]])
     got = model.mcf(TIMES, rows)
@@ -188,6 +195,51 @@ def test_forecast_is_calculated_for_each_units_covariates():
             worse, age=[2.0], horizon=5.0, Z=[[1.0]], random_state=1
         )
     assert found.expected_simulated
+
+
+def test_a_forecasts_spread_is_that_of_each_units_covariates():
+    """With minimal repair a unit's failures ahead are Poisson, with its own
+    ratio times the baseline's cumulative intensity, and so is their sum."""
+    model = ARA.from_params([10.0, 1.8], BETA, 0.0)
+    now, ahead = np.array([8.0, 5.0, 12.0]), np.array([4.0, 9.0])
+    Z = np.array([ROW, [0.0, 0.0], [-1.0, 0.5]])
+    found = surpyval.forecast(model, age=now, horizon=ahead, Z=Z)
+    assert not found.expected_simulated and found.simulations is None
+    H = ((now[:, None] + ahead) / 10) ** 1.8 - (now[:, None] / 10) ** 1.8
+    mean = np.exp(Z @ BETA) @ H
+    np.testing.assert_allclose(found.expected, mean, rtol=1e-6)
+    np.testing.assert_allclose(found.variance, mean, rtol=1e-6)
+    np.testing.assert_array_equal(found.lower, poisson.ppf(0.025, mean))
+    np.testing.assert_array_equal(found.upper, poisson.ppf(0.975, mean))
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        KIJIMA.from_params([10.0, 1.8], BETA, 0.4),
+        KIJIMA.from_params([10.0, 1.8], BETA, 0.4, kijima="ii"),
+        ARA.from_params([10.0, 1.8], BETA, 0.6),
+        ARI.from_params([10.0, 1.8], BETA, 0.6),
+        G1.from_params([10.0, 1.8], BETA, 0.3),
+    ],
+    ids=["i", "ii", "ara", "ari", "g1"],
+)
+def test_a_forecasts_spread_is_that_of_simulated_futures(model):
+    units = {
+        "age": np.array([8.0, 5.0, 12.0]),
+        "Z": np.array([ROW, [0.0, 0.0], [-1.0, 0.5]]),
+        "horizon": [6.0, 20.0],
+    }
+    found = surpyval.forecast(model, **units)
+    assert not found.expected_simulated and found.simulations is None
+    drawn = surpyval.forecast(model, items=20_000, random_state=1, **units)
+    assert drawn.simulations == 20_000
+    # (a variance of counts near normal: 5 standard errors of it)
+    np.testing.assert_allclose(
+        found.variance, drawn.variance, rtol=5 * np.sqrt(2 / 20_000)
+    )
+    assert np.all(np.abs(found.lower - drawn.lower) <= 1)
+    assert np.all(np.abs(found.upper - drawn.upper) <= 1)
 
 
 def test_the_infinite_count_test_is_for_one_item():
