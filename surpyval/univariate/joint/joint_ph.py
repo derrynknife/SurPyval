@@ -99,6 +99,13 @@ _AGE_KNOWN = 1e-6
 _ROUNDS = 10
 #: ... and from it along the way to a shape of 0 (:func:`_towards_no_shape`).
 _STRAIGHT_ROUNDS = 40
+#: How far one round goes with its nodes held where they are, at most, in
+#: standard errors of a parameter (the whitening's), and by how much less the
+#: next goes after one whose step was too long for its nodes. One of a fit
+#: with late entry went 350,000 of them, in 5,000 steps that took minutes and
+#: led nowhere.
+_HELD_WITHIN = 50.0
+_HELD_LESS = 5.0
 #: Rounds stop once the log-likelihood moves less than this between them
 #: (relative, with an absolute floor of the same in log-likelihood units).
 _ROUND_TOL = 1e-10
@@ -3744,14 +3751,20 @@ def _descend(
     placed at a point (:func:`_evaluator`'s), ``rounds`` the most of them
     (:data:`_ROUNDS`)."""
     converged = False
+    within = _HELD_WITHIN
     for _ in range(_ROUNDS if rounds is None else rounds):
         # A search with the nodes held where they are, then the step it
         # proposes taken as far as the likelihood by nodes placed at the
         # new point improves on this one's (backtracking where not):
         # each round is a descent of the adaptive quadrature's likelihood.
+        # (No further than the nodes can tell, though: items that entered
+        # late are divided by the chance that they did, by nodes that are
+        # held too, and that can fall towards 0 for ever further out.)
         S = _whitening(curvature, u, placed)
 
         def whitened(v: npt.NDArray, u0: npt.NDArray = u) -> tuple:
+            if np.max(np.abs(v), initial=0.0) > within:
+                return np.inf, np.zeros_like(v)
             with np.errstate(all="ignore"):
                 f, grad = search(u0 + S @ v, placed)
             if not np.isfinite(f) or not np.all(np.isfinite(grad)):
@@ -3788,7 +3801,13 @@ def _descend(
         settled = abs(value - new_value) <= _ROUND_TOL * max(1.0, abs(value))
         u, value, placed, starts = trial, new_value, new_placed, new_starts
         converged = settled and moved < 1e-3
-        if converged or not ok:
+        too_long = size < 1.0 and (
+            np.max(np.abs(step), initial=0.0) > within / _HELD_LESS
+        )
+        if too_long and within > 1.0:
+            within /= _HELD_LESS
+            converged = False
+        elif converged or not ok:
             # (no part of the step improves: the next round would be this one)
             break
     return u, value, placed, starts, converged
