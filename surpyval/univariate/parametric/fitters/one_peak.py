@@ -68,10 +68,11 @@ A zero beside the fit
 ---------------------
 Measure from the fit, ``x`` in standard errors, so that the slope is ``s(x)
 = s(0) - x`` plus what the second derivative changes by on the way: at most
-``K |x|^2 / 2``, from a bound on the third derivative. On a circle of a
-radius ``r`` of twice ``|s(0)|`` the slope then points inwards all round, and
-a continuous slope that does has a zero inside (Brouwer). There the
-log-likelihood is at most ``|s(0)| r`` above the fit's.
+``K |x|^2 / 2``, from a bound on the third derivative. Take a circle with a
+radius ``r`` of ten times ``|s(0)|``. Where ``K r / 2`` is at most 0.4, the
+slope points inwards all round it, by ``r / 2`` or more, and a continuous
+slope that does has a zero inside (Brouwer). There the log-likelihood is at
+most ``|s(0)|^2 / (2 (1 - K r))`` above the fit's.
 
 The rounding of the slope and of the second derivative, each a sum over the
 rows, is bounded from the sizes of their terms and allowed for in full.
@@ -207,19 +208,24 @@ def _short_by(
     blurred = _ROUNDING * float(
         n @ ((1.0 + off + z * z) * size**2) + failures * of_b**2
     )
+    # (and S is a root of its inverse to rounding only)
+    blurred += float(np.linalg.norm(S.T @ minus @ S - np.eye(2)))
     short = float(np.linalg.norm(s)) + lost
-    radius = 2.0 * short
+    radius = 10.0 * short
     if not radius * of_b < 0.1:
         return None, S @ s
     # (b changes by a tenth at most, and 0.9 ** -3 < 1.4)
     bend = 2.8 * failures * of_b**3 + _BEND * float(
         n[~of_failed] @ size[~of_failed] ** 3
     )
-    # On the circle the slope inwards is the radius less these
-    against = short + blurred * radius + 0.5 * bend * radius**2
-    if not against <= 0.75 * radius:
+    # On the circle the slope inwards is the radius less these: at least
+    # half of it, and so five times all of the rounding and the slope at
+    # the fit
+    if not short + blurred * radius + 0.5 * bend * radius**2 <= 0.5 * radius:
         return None, S @ s
-    return short * radius, S @ s
+    # Inside, the log-likelihood curves down by this much or more
+    least = 1.0 - blurred - bend * radius
+    return 0.5 * short**2 / least, S @ s
 
 
 def prove_one_peak(
