@@ -738,11 +738,13 @@ class NextFailureAnswersMixin:
             (:math:`\\hat\\theta` plus its quantile's multiple of its
             standard error at 1 or above for a ``MusaOkumoto``, a slope's
             below 0 for a ``CoxLewis``). Where the mean is infinite at the
-            estimate, its upper bound is ``inf``, and so is its lower one
-            for a process with a finite number of failures at every
-            parameter; otherwise the delta method has no value to work
-            from, and the lower bound is ``nan``, with a warning: use
-            ``'lr'``. ``'lr'``: the least and greatest mean over the
+            estimate, both bounds are ``inf`` for a process with a finite
+            number of failures at every parameter; otherwise the delta
+            method has no value to work from, and the bounds are ``nan``,
+            with a warning (as a likelihood-ratio bound is where its
+            function is not finite at the estimate): use ``'lr'``, whose
+            greatest mean is then ``inf``. ``'lr'``: the least and
+            greatest mean over the
             likelihood-ratio region. The bootstraps: the intervals of the
             refits' own means. ``'exact'``: an HPP's mean is :math:`1 /
             \\lambda`, at the ends of the rate's exact interval
@@ -845,14 +847,16 @@ class NextFailureAnswersMixin:
         base = getattr(self.dist, "base", self.dist).name
         unsure = ~finite & (base not in _FINITE_COUNT)
         if unsure.any():
-            out[np.ix_(unsure, signs < 0)] = np.nan
+            # (as lr_function_cb's bound is where its function is not
+            # finite at the estimate: nan, saying so)
+            out[unsure] = np.nan
             warnings.warn(
                 f"The mean time to the next failure is infinite at the "
                 f"estimate for {int(unsure.sum())} of the {now.size} "
                 f"units, but finite at other parameters, so the delta "
-                f"method has no value to work from: their lower bound is "
-                f"nan (the upper is inf). Use method='lr' for the least "
-                f"mean over the likelihood-ratio region.",
+                f"method has no value to work from: their Wald bounds are "
+                f"nan. Use method='lr' for the least and the greatest mean "
+                f"over the likelihood-ratio region (the greatest is inf).",
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )

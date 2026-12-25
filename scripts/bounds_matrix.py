@@ -1605,11 +1605,12 @@ _OFFSET_LR = (
 DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
     # a mean infinite at the estimate (a falling Cox-Lewis intensity) but
     # finite at other parameters: no value for the delta method to work
-    # from, so the Wald lower bound is nan, the upper inf (#1306)
+    # from, so the Wald bounds are nan, as a likelihood-ratio bound is
+    # where its function is not finite at the estimate (#1306)
     ("CoxLewis", "next_failure_mean_cb", "wald"): (
         "ParametricRecurrenceModel.next_failure_mean_cb's docstring (where "
         "the mean is infinite at the estimate but finite elsewhere, the "
-        "Wald lower bound is nan: use method='lr')",
+        "Wald bounds are nan: use method='lr')",
         r"The mean time to the next failure is infinite at the estimate "
         r"for \d+ of the \d+ units, but finite at other parameters",
     ),

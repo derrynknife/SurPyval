@@ -245,10 +245,11 @@ def test_the_lr_mean_turns_inf_where_its_region_reaches_theta_1(slow):
     assert seen == {True, False}
 
 
-def test_a_mean_infinite_at_the_estimate_only_has_no_wald_lower_bound():
+def test_a_mean_infinite_at_the_estimate_only_has_no_wald_bound():
     """A Cox-Lewis fit with a falling intensity: its mean is infinite at
     the estimate, finite at a slope of 0 or more. The delta method has
-    nothing to work from: nan, with a warning naming method='lr'."""
+    nothing to work from: nan, with a warning naming method='lr', whose
+    bounds there are the least mean over the region and inf."""
     truth = CrowAMSAA.from_params([5.0, 0.6])
     d = truth.time_terminated_simulation_data(60.0, items=3, random_state=3)
     from surpyval.recurrent import CoxLewis
@@ -257,7 +258,9 @@ def test_a_mean_infinite_at_the_estimate_only_has_no_wald_lower_bound():
     assert model.params[1] < 0
     with pytest.warns(RuntimeWarning, match="method='lr'"):
         got = model.next_failure_mean_cb(age=[60.0])
-    assert np.isnan(got[0, 0]) and np.isinf(got[0, 1])
+    assert np.all(np.isnan(got))
+    lr = model.next_failure_mean_cb(age=[60.0], method="lr")
+    assert 0 < lr[0, 0] < np.inf and np.isinf(lr[0, 1])
 
 
 def test_jelinski_moranda_s_mean_bounds_are_its_mtbf_cb():
