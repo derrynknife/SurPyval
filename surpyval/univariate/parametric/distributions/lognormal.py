@@ -477,6 +477,12 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         """
         return np.exp(m * mu + (m**2 * sigma**2) / 2)
 
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        # the second moment, less its share that is the squared mean
+        with np.errstate(over="ignore"):
+            s2 = sigma * sigma
+            return np.exp(2.0 * mu + 2.0 * s2) * -np.expm1(-s2)
+
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""
 

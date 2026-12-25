@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import autograd.numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import beta as abeta
@@ -14,7 +16,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
-from .._moments import logistic_standard, symmetric_moment
+from .._moments import logistic_standard, power_product, symmetric_moment
 from ._stable import softplus
 
 
@@ -398,6 +400,9 @@ class Logistic_(OptimisedFitMixin, ParametricFitter):
         np.float64(61.63789013914325)
         """
         return symmetric_moment(m, mu, sigma, logistic_standard)
+
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        return power_product(np.pi**2 / 3.0, (sigma, 2)) + 0.0 * mu
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""

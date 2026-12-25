@@ -4480,8 +4480,7 @@ class Parametric(
             # A fraction 1 - p never fails: Var(T) is infinite (#404).
             return np.inf
         m1 = self.dist._moment(1, *self.params)
-        m2 = self.dist._moment(2, *self.params)
-        base_var = m2 - m1**2
+        base_var = self.dist._var(*self.params)
         q = self.lfp_p - self.f0
         if q == 1:
             return base_var

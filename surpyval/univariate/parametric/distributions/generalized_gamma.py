@@ -897,6 +897,33 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         )
         return np.where(exists, np.exp(log_e), np.inf)
 
+    def _var(self, mu: Any, sigma: Any, Q: Any) -> Any:
+        # The second moment's share 1 - e^-D, D its log less twice the
+        # mean's. With r = sigma |Q| small that is a difference of nearly
+        # equal numbers, and its Taylor series is taken: the cumulants of
+        # the log time, a_k sigma^k Q^(k - 2) / (k (k - 1)) in size, with
+        # a_k = |polygamma(k - 1, q)| q^(k - 1) / (k - 2)! and q = Q^-2.
+        mu, sigma, Q = (onp.asarray(v, dtype=float) for v in (mu, sigma, Q))
+        r = sigma * Q
+        exists = r > -0.5
+        r = onp.where(exists, r, 0.0)
+        with onp.errstate(all="ignore"):
+            q = onp.minimum(1.0 / (Q * Q), 1e15)
+            series: Any = 0.0
+            for k in range(16, 1, -1):
+                a = polygamma(k - 1, q) * q ** (k - 1) / factorial(k - 2)
+                a = onp.where(q < 1e15, onp.abs(a), 1.0)
+                series = series * r + (-1) ** k * a * (2.0**k - 2) / (
+                    k * (k - 1)
+                )
+            log_2 = onp.log(self.moment(2, 0.0, sigma, Q))
+            log_1 = onp.log(self.moment(1, 0.0, sigma, Q))
+            direct = log_2 - 2.0 * log_1
+            D = onp.where(onp.abs(r) < 0.03, series * sigma**2, direct)
+            out = onp.exp(2.0 * mu + 2.0 * log_1 + D) * -onp.expm1(-D)
+            out = onp.where(D > 700.0, self.moment(2, mu, sigma, Q), out)
+        return onp.where(exists, out, onp.inf)[()]
+
     def mean(self, mu: Boxable, sigma: Boxable, Q: Boxable) -> Boxable:
         r"""
 

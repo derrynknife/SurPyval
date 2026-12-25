@@ -29,6 +29,7 @@ from surpyval.utils.saddle_point import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import power_product
 from ._stable import on_support, positive_or_one, power_at_zero
 
 #: The standard-Gamma time past which (and past ``a + 2 sqrt(a) + 1``)
@@ -836,6 +837,9 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         :math:`\alpha / \beta^2` are the sample's."""
         mean, var = x.mean(), x.var()
         return mean**2 / var, mean / var
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        return power_product(1.0, (alpha, 1), (beta, -2))
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""

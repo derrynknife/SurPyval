@@ -588,6 +588,11 @@ class BirnbaumSaunders_(OptimisedFitMixin, ParametricFitter):
             )
         return total
 
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        return power_product(1.0, (alpha, 2), (beta, 2)) + power_product(
+            1.25, (alpha, 4), (beta, 2)
+        )
+
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return np.log(x)
 

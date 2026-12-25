@@ -564,6 +564,9 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
             log_factor=lambda: gammaln(m + 1.0),
         )
 
+    def _var(self, failure_rate: Any) -> Any:
+        return power_product(1.0, (failure_rate, -2))
+
     def entropy(self, failure_rate: Boxable) -> Boxable:
         r"""
 

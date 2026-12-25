@@ -28,6 +28,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._moments import gamma_variance
 from .gumbel_lev import GumbelLEV, GumbelLEV_
 
 # ln 2: log(1 - e^-r) is taken as log1p(-e^-r) above it and as
@@ -1815,6 +1816,9 @@ class _Frechet_(GumbelLEV_):
         with onp.errstate(all="ignore"):
             out = np.exp(m * mu) * gamma(1.0 - m * sigma)
         return np.where(m * sigma < 1.0, out, np.inf)
+
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        return gamma_variance(np.exp(mu), -sigma)
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         """``1 + log(sigma) + gamma (1 + sigma) + mu``: the GumbelLEV's

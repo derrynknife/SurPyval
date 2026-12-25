@@ -1432,6 +1432,9 @@ turnbull_estimator, hr, stages
         """
         return _moments(m, _validate_rates(rates))
 
+    def _var(self, *rates: Any) -> Any:
+        return np.sum(1.0 / _validate_rates(rates) ** 2)
+
     def entropy(self, *rates: Boxable) -> Boxable:
         r"""
 

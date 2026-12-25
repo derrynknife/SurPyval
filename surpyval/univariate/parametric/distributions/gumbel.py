@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import autograd.numpy as np
 import numpy.typing as npt
 from numpy import euler_gamma
@@ -13,7 +15,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
-from .._moments import gumbel_moment
+from .._moments import gumbel_moment, power_product
 from ._stable import log1mexp
 
 
@@ -394,6 +396,9 @@ class Gumbel_(OptimisedFitMixin, ParametricFitter):
         np.float64(21.368134664593125)
         """
         return gumbel_moment(m, mu, -sigma)
+
+    def _var(self, mu: Any, sigma: Any) -> Any:
+        return power_product(np.pi**2 / 6.0, (sigma, 2)) + 0.0 * mu
 
     def entropy(self, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""

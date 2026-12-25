@@ -13,7 +13,7 @@ from typing import Any
 import autograd.numpy as np
 import numpy as onp
 from autograd.tracer import getval
-from scipy.special import zeta
+from scipy.special import gamma, gammaln, zeta
 
 #: The smallest double with all its digits.
 _TINY = float(onp.finfo(float).tiny)
@@ -203,3 +203,106 @@ def shifted_moment(gamma: Any, moments: list[float]) -> Any:
             for k in range(n + 1)
         )
         return power_product(total, (size, n))
+
+
+# -- variances -------------------------------------------------------------
+#
+# ``E[X^2] - E[X]^2`` loses as many digits as the square of the mean is
+# larger than the variance: a Normal of mean 1e8 and spread 1 had a variance
+# of 0, and others one below 0. Each family gives its own (``_var``), in a
+# form in which nothing cancels.
+
+#: The share of the second moment from which their difference is the
+#: variance to 13 digits, for a family without a closed form.
+_WIDE = 1e-3
+
+
+def gamma_variance(scale: Any, e: Any) -> Any:
+    r"""The variance of :math:`c\,Y^e` for :math:`Y` a standard exponential:
+    :math:`c^2 (\Gamma(1 + 2e) - \Gamma(1 + e)^2)`, a Weibull's with
+    :math:`e = 1/\beta`; infinite for :math:`e \le -1/2`. It is the second
+    moment's share :math:`1 - e^{-D}`, :math:`D = \ln\Gamma(1 + 2e) -
+    2\ln\Gamma(1 + e)`, from its series where that is small."""
+    exists = onp.asarray(e) > -0.5
+    e = onp.where(exists, e, 0.0)
+    small = onp.abs(e) < 0.2
+    es = onp.where(small, e, 0.0)
+    series = 0.0
+    for k in range(60, 1, -1):
+        series = series * es + (-1) ** k * float(zeta(k)) * (2.0**k - 2) / k
+    with onp.errstate(all="ignore"):
+        D = onp.where(
+            small,
+            series * es * es,
+            gammaln(1.0 + 2 * e) - 2 * gammaln(1.0 + e),
+        )
+        share = -onp.expm1(-D)
+        out = power_product(
+            gamma(1.0 + 2 * e) * share,
+            (scale, 2),
+            log_factor=lambda: gammaln(1.0 + 2 * e) + onp.log(share),
+        )
+    return onp.where(exists, out, onp.inf)[()]
+
+
+def central_variance(dist: Any, params: tuple) -> Any:
+    """The variance of ``dist`` at ``params``, for a family without a closed
+    form: its second moment less its mean squared where that keeps 13 digits,
+    and otherwise the mean squared distance from the mean."""
+    mean, second = (dist._moment(k, *params) for k in (1, 2))
+    if not onp.isfinite(second):
+        return onp.float64(second)
+    if not second - mean**2 < _WIDE * second:
+        return second - mean**2
+    return variance_about(
+        lambda x: dist.sf(x, *params),
+        lambda x: dist.ff(x, *params),
+        lambda p: dist.qf(p, *params),
+        lambda s: dist.isf(s, *params),
+        (lambda k: dist.df(k, *params)) if dist.discrete else None,
+    )
+
+
+#: The probabilities, of either tail, at whose quantiles the range of
+#: :func:`variance_about` is cut.
+_CUTS = onp.array(
+    [1e-20, 1e-17, 1e-14, 1e-11, 1e-8, 1e-6, 1e-4, 1e-3, 1e-2]
+    + [0.03, 0.1, 0.2, 0.3, 0.4, 0.5]
+)
+#: The most counts a discrete distribution's variance is summed over.
+_MOST_COUNTS = 2**20
+
+
+def variance_about(
+    sf: Callable[[Any], Any],
+    ff: Callable[[Any], Any],
+    qf: Callable[[Any], Any],
+    isf: Callable[[Any], Any],
+    pmf: Callable[[Any], Any] | None = None,
+) -> float:
+    r"""The variance of a narrow distribution from its distances to its
+    median ``c``, which keep the digits that its times have in common:
+    :math:`E[(X - c)^2] - E[X - c]^2`, with :math:`E[(X - c)^2] = 2
+    \int_c^\infty (x - c) S\,dx + 2 \int_{-\infty}^c (c - x) F\,dx` and
+    :math:`E[X - c] = \int_c^\infty S\,dx - \int_{-\infty}^c F\,dx`. By
+    Gauss-Legendre's rule between quantiles, or summed over the counts of a
+    discrete distribution (``pmf``)."""
+    with onp.errstate(all="ignore"):
+        ends = onp.concatenate(
+            [onp.asarray(qf(_CUTS)), onp.asarray(isf(_CUTS))]
+        )
+        centre = float(qf(0.5))
+    ends = onp.unique(onp.append(ends[onp.isfinite(ends)], centre))
+    if pmf is not None and ends[-1] - ends[0] < _MOST_COUNTS:
+        k = onp.arange(ends[0], ends[-1] + 1)
+        p = onp.asarray(pmf(k))
+        shift = onp.sum((k - centre) * p)
+        return float(onp.sum((k - centre) ** 2 * p) - shift**2)
+    x, w = onp.polynomial.legendre.leggauss(20)
+    half = onp.diff(ends)[:, None] / 2
+    away = (ends[:-1, None] - centre) + half * (x + 1)
+    at = centre + away.ravel()
+    with onp.errstate(all="ignore"):
+        tail = onp.where(at > centre, sf(at), ff(at)).reshape(away.shape)
+    shift = onp.sum(half * w * onp.sign(away) * tail)
+    return float(2.0 * onp.sum(half * w * onp.abs(away) * tail) - shift**2)

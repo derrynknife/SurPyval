@@ -40,16 +40,38 @@ def raw_to_central(moments: npt.NDArray) -> npt.NDArray:
     return np.array(central)
 
 
+def sample_central(x: npt.NDArray, k: int) -> npt.NDArray:
+    """``(mean, var, mu3, ...)``, ``k`` of them, of the sample ``x``, from
+    its distances to its mean: from its raw moments the spread of a sample
+    far from 0 loses its digits."""
+    mean = x.mean()
+    away = x - mean
+    return np.array([mean, *((away**j).mean() for j in range(2, k + 1))])
+
+
+def model_central(dist: Any, params: Any, offset: bool, k: int) -> npt.NDArray:
+    """The same of the model at ``params`` (the offset first with
+    ``offset``, which moves only the mean), its variance by its own
+    formula."""
+    gamma, own = (params[0], params[1:]) if offset else (0.0, params)
+    central = raw_to_central(dist.mom_moment_gen(*own, k=k))
+    if k > 1:
+        central[1] = dist._var(*own)
+    central[0] = central[0] + gamma
+    return central
+
+
 def mom_fun(
     params: npt.NDArray,
     dist: Any,
     inv_trans: Callable[..., Any],
     const: Callable[..., Any],
     offset: bool,
-    moments: npt.NDArray,
+    sample: npt.NDArray,
     sd: float | None = None,
 ) -> Any:
-    """Squared mismatch between the sample and model moments.
+    """Squared mismatch between the moments of the ``sample``
+    (:func:`sample_central`) and of the model.
 
     Compared as *central* moments scaled by the sample's own standard
     deviation, so every term is dimensionless and of comparable size:
@@ -80,11 +102,7 @@ def mom_fun(
     2e-9 already, stopped where it began and came back 1.2% off. Without
     ``sd`` the old behaviour is kept.
     """
-    dist_moments = dist.mom_moment_gen(
-        *inv_trans(const(params)), offset=offset, k=len(moments)
-    )
-    sample = raw_to_central(moments)
-    model = raw_to_central(dist_moments)
+    model = model_central(dist, inv_trans(const(params)), offset, len(sample))
 
     # sigma^k puts every term on a common footing. Taken from the sample
     # alone so the scale is a constant of the problem, not something the
@@ -225,14 +243,11 @@ def mom(model: "Parametric") -> Any:
         params = inv_trans(const(np.array(init)))
         return _mom_results(params, offset, None)
 
-    moments = np.zeros(n_free)
-
-    for i in range(0, n_free):
-        moments[i] = (x_ ** (i + 1)).mean()
+    sample = sample_central(x_, n_free)
     # The spread ``mom_fun`` would take from the second central moment,
     # but available however few moments are matched
     sd = float(np.std(x_))
-    args = (dist, inv_trans, const, offset, moments, sd)
+    args = (dist, inv_trans, const, offset, sample, sd)
 
     # A start at which the model's moments do not exist (a heavy tail, as
     # for the Beta-Geometric at a <= 2) makes the objective nan, and every
