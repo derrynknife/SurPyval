@@ -79,7 +79,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 # The parameter of each intensity model that carries its trend, and the
 # value at which the intensity is constant. Above that value the intensity
@@ -203,6 +203,7 @@ class _AllCauses:
         self.data = event_data(first)
 
 
+@names_its_missing_bounds
 class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
     """
     Parametric cause-specific intensity model for a recurrent process with

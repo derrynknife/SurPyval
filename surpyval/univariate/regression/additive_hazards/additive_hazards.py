@@ -76,7 +76,7 @@ from surpyval.utils.shapes import (
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_alpha_ci, no_covariance_error
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
 from .._concordance import ConcordanceMixin
@@ -249,6 +249,7 @@ def _baseline(
     return dLambda, H0, drift
 
 
+@names_its_missing_bounds
 class AdditiveHazardsModel(
     ParameterBoundsMixin,
     PenalisedModelMixin,

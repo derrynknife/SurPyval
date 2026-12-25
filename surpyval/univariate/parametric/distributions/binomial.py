@@ -20,7 +20,7 @@ from surpyval.utils.saddle_point import log_binomial_mass
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import who_takes
 
 from ..parametric import Parametric
 from ._discrete_tails import refine_quantile

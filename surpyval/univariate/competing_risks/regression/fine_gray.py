@@ -184,6 +184,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     effective_sample_size,
     refuse_weighted,
@@ -2232,6 +2233,7 @@ def _prepared(
     return x, Z, e, c, n, w_kept, found, strata_levels, event, tl_kept
 
 
+@names_its_missing_bounds
 class FineGrayModel(
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,

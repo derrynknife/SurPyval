@@ -46,6 +46,7 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import check_covariate_rows, finite_covariate_mask
 from surpyval.utils.dataframe import RegressionDataFrameMixin
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import check_paired_rows, flatten_query
 from surpyval.utils.surpyval_data import (
@@ -54,7 +55,7 @@ from surpyval.utils.surpyval_data import (
 )
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 Random = np.random.Generator | np.random.RandomState
 
@@ -302,6 +303,12 @@ def parse_causes(
     return causes, split, event
 
 
+@refuses_fit_bayes(
+    "SurvivalTree",
+    "a tree is grown by splitting, not by maximising a likelihood",
+    "Use CoxPH.fit_bayes or WeibullPH.fit_bayes.",
+)
+@names_its_missing_bounds
 class SurvivalTree(
     PartialDependenceMixin, RegressionDataFrameMixin, SerialisableMixin
 ):

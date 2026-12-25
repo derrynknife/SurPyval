@@ -74,6 +74,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import expand, fit_columns
 from .._fit_skeleton import covariate_center
@@ -1134,6 +1135,7 @@ class CoxFrailtyFitter(FitterRepr):
         )
 
 
+@names_its_missing_bounds
 class CoxFrailtyModel(_SharedFrailty):
     """
     A fitted shared gamma frailty model with a Cox baseline, returned by

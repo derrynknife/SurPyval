@@ -91,6 +91,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     unknown_cause_error,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     effective_sample_size,
     few_effective_said_later,
@@ -131,6 +132,7 @@ def _check_interp(interp: str) -> None:
     "hazard a parametric regression, with credible intervals on its "
     "predictions at covariates.",
 )
+@names_its_missing_bounds
 class CompetingRisksProportionalHazards(
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,

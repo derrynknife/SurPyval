@@ -24,6 +24,7 @@ from surpyval.serialisation import (
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 @dataclass
@@ -153,6 +154,7 @@ def _infinite_if_none(samples: list) -> npt.NDArray:
     return np.array([np.inf if s is None else s for s in samples], float)
 
 
+@names_its_missing_bounds
 class InducedFailureDistribution(SerialisableMixin):
     """
     The population failure-time distribution *induced by the degradation path

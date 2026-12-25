@@ -23,7 +23,7 @@ import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric_fitter import Boxable
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
-from surpyval.utils.who_takes import refuses_other_letters
+from surpyval.utils.ways_out import refuses_other_letters
 
 from ._discrete_baseline import refuse_discrete_baseline
 from ._fit_skeleton import (

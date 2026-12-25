@@ -61,7 +61,7 @@ from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.who_takes import refuses_other_letters, who_takes
+from surpyval.utils.ways_out import refuses_other_letters, who_takes
 
 from .._aliasing import expand, fit_columns
 from .._discrete_baseline import refuse_discrete_baseline

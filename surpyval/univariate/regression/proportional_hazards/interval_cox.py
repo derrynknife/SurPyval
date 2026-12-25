@@ -133,6 +133,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -470,6 +471,7 @@ def _nonzero_center(model: Any) -> list | None:
     return center.tolist() if np.any(center) else None
 
 
+@names_its_missing_bounds
 class IntervalCoxPHModel(
     ParameterBoundsMixin,
     AtCovariatesMixin,

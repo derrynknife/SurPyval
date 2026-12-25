@@ -69,7 +69,7 @@ from surpyval.tests.conformance.registry import (
     predictions,
 )
 from surpyval.utils.data_formats import is_missing_event
-from surpyval.utils.who_takes import WAYS, who_takes
+from surpyval.utils.ways_out import WHO_TAKES, who_takes
 
 #: Cases with fits of seconds: in the full run only.
 SLOW = re.compile(
@@ -119,10 +119,10 @@ REWRITTEN = {
     "c=-1": rf"{_WITHOUT_FRAILTY}|{_IN_Z}",
     "c=2": (
         rf"{_WITHOUT_FRAILTY}|{_IN_Z}|secondary clock"
-        r"|by its ends, xl and xr|as its two checks"
+        r"|by its ends, xl and xr|as the two checks it is"
     ),
     "xl,xr": (
-        rf"{_WITHOUT_FRAILTY}|{_IN_Z}|secondary clock|as its two checks"
+        rf"{_WITHOUT_FRAILTY}|{_IN_Z}|secondary clock|as the two checks it is"
     ),
     "n": r"repeat the row|its own row|on every row|one row per",
     "t": rf"{_WITHOUT_FRAILTY}|columns? of t\b|as the check it is",
@@ -798,7 +798,8 @@ def test_the_tables_are_current():
 
 
 @pytest.mark.parametrize(
-    "kind, form", [(kind, form) for kind in WAYS for form in WAYS[kind]]
+    "kind, form",
+    [(kind, form) for kind in WHO_TAKES for form in WHO_TAKES[kind]],
 )
 def test_who_takes_is_true(kind, form):
     # Every model the table names for a form of data takes it.

@@ -68,6 +68,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The Laplace engine's draws for a frailty regression.
 DRAWS = 1024
@@ -479,6 +480,7 @@ def _covariate_means(data: _Rows) -> npt.NDArray:
     return out
 
 
+@names_its_missing_bounds
 class BayesianFrailty(BayesianResult):
     """
     A Bayesian fit of a parametric shared-frailty regression: the

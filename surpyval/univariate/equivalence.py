@@ -114,6 +114,7 @@ from surpyval.utils.linalg import (
     standard_errors_of,
     wald_bound_on_support,
 )
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -133,7 +134,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 #: The lifetime distributions an equivalent-scale model takes: those on
 #: the positive half-line that are closed under a change of scale, so that
@@ -835,6 +836,11 @@ _PAIR_ENTRY_ADVICE = (
 )
 
 
+@refuses_fit_bayes(
+    "A life in two scales",
+    NO_TARGET,
+    "Use fit and its bounds.",
+)
 class EquivalenceFitter:
     """A fitter of an equivalent time scale; build one with
     :func:`Equivalence`, or use a prebuilt one
@@ -1713,6 +1719,7 @@ def _check_tau(tau: Any) -> float:
     return t
 
 
+@names_its_missing_bounds
 class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
     r"""
     A fitted equivalent time scale (:func:`Equivalence`): the combined

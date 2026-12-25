@@ -73,7 +73,10 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.who_takes import refuses_other_letters
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -669,6 +672,7 @@ def _aliased(
 # ---------------------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class DiscreteTimeRegressionModel(SerialisableMixin):
     r"""A fitted discrete-time hazard regression: from
     :meth:`DiscreteTimeRegression.fit` or ``fit_from_df``.

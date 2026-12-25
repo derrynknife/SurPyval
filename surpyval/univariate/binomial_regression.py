@@ -48,12 +48,14 @@ from surpyval.serialisation import (
     declared_to_dict,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -358,6 +360,7 @@ def wald_summary(model: Any, alpha_ci: float) -> pd.DataFrame:
     )
 
 
+@names_its_missing_bounds
 class BinomialRegressionModel(SerialisableMixin):
     r"""A fitted binomial regression: from
     :meth:`BinomialRegression.fit` or ``fit_from_df``.
@@ -1106,6 +1109,11 @@ def _pick(pair: tuple, bound: str) -> Any:
 # ---------------------------------------------------------------------------
 
 
+@refuses_fit_bayes(
+    "BinomialRegression",
+    NO_TARGET,
+    "Use fit and its bounds.",
+)
 class BinomialRegression_:
     r"""Binomial regression of failures on demand: each row's failures
     out of its demands, with covariates on the probability that a demand

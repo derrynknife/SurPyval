@@ -57,7 +57,7 @@ from surpyval.utils.surpyval_data import (
     with_data_unit,
 )
 from surpyval.utils.warnings import named
-from surpyval.utils.who_takes import kind_of, who_takes
+from surpyval.utils.ways_out import kind_of, who_takes
 
 F = TypeVar("F", bound=Callable[..., Any])
 

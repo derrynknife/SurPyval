@@ -86,7 +86,10 @@ from surpyval.utils.validation import (
     option_error,
     warn_outside_unit_interval,
 )
-from surpyval.utils.who_takes import refuses_other_letters
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -243,6 +246,7 @@ def _lowest_slope(knots: np.ndarray, gamma: np.ndarray) -> tuple[float, float]:
     return lowest, where
 
 
+@names_its_missing_bounds
 class RoystonParmarModel(
     ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
 ):

@@ -209,7 +209,7 @@ through each property that applies to it:
   (``test_data_forms.py``, principle 1): the fixture given each letter of
   the data model and each censoring code it does not hold. A fit that has
   no argument for a letter refuses it by itself, naming the models in the
-  table ``surpyval/utils/who_takes.py`` for its kind of model; a refusal
+  table ``surpyval/utils/ways_out.py`` for its kind of model; a refusal
   you write (a censoring code your likelihood has no term for) takes its
   way out from the same table, ``who_takes("inspected", "regression")``.
   Where the same model is the right answer the case goes in ``SAME``, and

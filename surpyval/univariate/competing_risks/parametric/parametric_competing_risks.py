@@ -104,6 +104,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
 _CB_METHODS = ("wald", "lr", "bootstrap", "bca")
@@ -261,6 +262,7 @@ def _formula(model: Any, name: str) -> Callable[[npt.NDArray], Any]:
     return call
 
 
+@names_its_missing_bounds
 class ParametricCompetingRisks(
     SummedCriteriaMixin,
     ParameterBoundsMixin,

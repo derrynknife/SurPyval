@@ -50,7 +50,7 @@ Inputs
    ``fit(data)`` and ``fit_from_df`` are given the same and must do as ``fit``
    does. Where the same model is the right answer, or no model takes the data,
    the case is listed with its reason. Which model takes what is one table,
-   ``surpyval/utils/who_takes.py``, that every refusal reads. Not checked: the
+   ``surpyval/utils/ways_out.py``, that every refusal reads. Not checked: the
    letters under the options of a fit (``how="MPS"``) and by the other ways of
    fitting (``fit_tvc``, a formula). The property tests generate data in every
    form (mixed censoring, ties, counts, truncation, tiny
@@ -84,7 +84,17 @@ Inputs
    not have is Python's own ``TypeError`` naming it, which the check
    accepts: what it fails is a fit that swallows the keyword.
    ``properties/test_validation.py`` generates invalid data for the
-   univariate, Cox, competing-risks and recurrent fitters. Not checked:
+   univariate, Cox, competing-risks and recurrent fitters.
+
+   A question a model has no answer to is refused the same way.
+   ``conformance/test_missing_bounds.py`` asks every registered model for
+   the bounds it lacks (``cb``, ``param_cb``, ``quantile_cb``,
+   ``mean_cb``, and any that another model has of a quantity this one has
+   too): each is named, with the reason and what to use, and what it says
+   to use has to be there (the list is ``surpyval/utils/ways_out.py``).
+   ``conformance/test_missing_fit_bayes.py`` does it for the ``fit_bayes``
+   of every public fitter, and ``test_not_available.py`` finds a refusal
+   that is a ``NotImplementedError`` alone. Not checked:
    the alternate ways of fitting (``fit_from_df``, a formula,
    ``fit_tvc``), whose own tests refuse their inputs; that a message
    says how to fix the input (it is read in review); and ``method=`` on

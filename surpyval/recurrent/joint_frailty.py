@@ -94,7 +94,11 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
-from surpyval.utils.who_takes import refuses_other_letters, who_takes
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+    who_takes,
+)
 
 __all__ = ["JointFrailty", "JointFrailtyModel"]
 
@@ -2316,6 +2320,7 @@ def _coefficients(model: Any) -> npt.NDArray:
     return np.asarray(model.beta, dtype=float)
 
 
+@names_its_missing_bounds
 class JointFrailtyModel(
     ParameterBoundsMixin, SerialisableMixin, LikelihoodInferenceMixin
 ):

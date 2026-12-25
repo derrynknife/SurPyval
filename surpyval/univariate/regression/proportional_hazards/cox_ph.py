@@ -56,7 +56,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.who_takes import refuses_other_letters
+from surpyval.utils.ways_out import refuses_other_letters
 
 from .._aliasing import (
     aliased_columns,

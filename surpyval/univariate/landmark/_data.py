@@ -12,7 +12,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.ids import plain_ids
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import who_takes
 
 
 def check_landmarks(at: Any, horizon: Any) -> tuple[npt.NDArray, float]:

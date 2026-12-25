@@ -14,7 +14,7 @@ import numpy.typing as npt
 
 from surpyval.utils.data_formats import refuse_time_values
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import who_takes
 
 from .rate_table import RateTable
 

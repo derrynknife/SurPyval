@@ -66,7 +66,7 @@ from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import (
     aliased_bound,
@@ -219,6 +219,7 @@ def _fit_beta(
     return beta, it, converged
 
 
+@names_its_missing_bounds
 class BuckleyJamesModel(ResidualAFTModel):
     """
     A fitted Buckley-James accelerated-failure-time model.

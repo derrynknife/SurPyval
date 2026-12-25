@@ -36,6 +36,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .growth_answers import GrowthAnswersMixin
 from .release_time import ReleaseTimeMixin
@@ -83,6 +84,7 @@ def refuse_crow(where: str, method: Any) -> None:
         )
 
 
+@names_its_missing_bounds
 class ParametricRecurrenceModel(
     ReleaseTimeMixin,
     GrowthAnswersMixin,

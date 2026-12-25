@@ -120,6 +120,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
     aliased_bound,
@@ -529,6 +530,7 @@ def _baseline_at_origin(
     return out
 
 
+@names_its_missing_bounds
 class ProportionalOddsModel(
     ParameterBoundsMixin,
     PenalisedModelMixin,

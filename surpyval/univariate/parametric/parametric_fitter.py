@@ -22,7 +22,7 @@ from surpyval.utils.validation import (
     all_in_unit_interval,
     warn_outside_unit_interval,
 )
-from surpyval.utils.who_takes import refuses_other_letters
+from surpyval.utils.ways_out import refuses_other_letters
 
 # The estimation machinery lives in ``optimised_fit`` and ``_fit_inputs``;
 # its public names are importable from here as they always were.

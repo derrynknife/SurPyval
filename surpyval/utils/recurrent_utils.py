@@ -10,7 +10,7 @@ from surpyval.utils.data_formats import (
     format_truncation,
     refuse_boolean_censoring,
 )
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import who_takes
 
 from .event_history_data import EventHistoryData
 

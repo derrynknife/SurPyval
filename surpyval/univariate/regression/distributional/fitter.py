@@ -52,8 +52,8 @@ from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import refuses_other_letters
 from surpyval.utils.weights import few_effective_said_later
-from surpyval.utils.who_takes import refuses_other_letters
 
 from .._aliasing import (
     aliased_columns,

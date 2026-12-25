@@ -61,7 +61,7 @@ from surpyval.utils.linalg import fixed_order_dot
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
-from surpyval.utils.who_takes import refuses_other_letters
+from surpyval.utils.ways_out import refuses_other_letters
 
 from ._aliasing import dataframe_covariates
 from .parametric_regression_model import ParametricRegressionModel

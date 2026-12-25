@@ -18,6 +18,7 @@ import numpy.typing as npt
 
 import surpyval
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     maximum_warnings_quiet,
@@ -851,7 +852,7 @@ class FitInputsMixin:
                 "Mean square error doesn't yet support truncation (t, tl, "
                 "tr). Use how='MLE', which does."
             )
-            raise ValueError(detail)
+            raise NotAvailable(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MOM":
             detail = (

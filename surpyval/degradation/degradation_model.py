@@ -43,6 +43,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._bounds import (
     analytic_cb,
@@ -198,6 +199,7 @@ def _quantiles(samples: npt.NDArray, q: list[float]) -> npt.NDArray:
     return np.where(out > finite.max(), np.inf, out)
 
 
+@names_its_missing_bounds
 class DegradationModel(SerialisableMixin):
     """
     A fitted degradation analysis model.
@@ -2010,7 +2012,7 @@ class DegradationModel(SerialisableMixin):
           and the path fits, and the clock's own uncertainty is the last
           block. Derived for ``population_method="moments"`` (the profile
           least-squares clock); a ``"reml"`` model raises
-          ``NotImplementedError`` and points to the bootstrap.
+          a ``ValueError`` and points to the bootstrap.
         """
         return life_parameter_covariance(self, method=method)
 

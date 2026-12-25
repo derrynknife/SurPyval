@@ -27,7 +27,7 @@ import inspect
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from surpyval.utils.who_takes import refuse_other_letters, takes_ranges
+from surpyval.utils.ways_out import refuse_other_letters, takes_ranges
 
 __all__ = [
     "normalise_unit",

@@ -35,8 +35,8 @@ from surpyval.utils import is_missing_event, refuse_time_values
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.recurrent_data import takes_terminal_column
 from surpyval.utils.units import takes_unit
+from surpyval.utils.ways_out import MEANING, kind_of, who_takes
 from surpyval.utils.weights import refuse_unsupported_weights
-from surpyval.utils.who_takes import MEANING, kind_of, who_takes
 
 
 class fitter_method:

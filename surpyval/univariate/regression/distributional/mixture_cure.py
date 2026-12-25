@@ -51,7 +51,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.who_takes import refuses_other_letters
+from surpyval.utils.ways_out import refuses_other_letters
 
 from . import _links
 from .fitter import DistributionalFitter, uniform_draws

@@ -87,6 +87,7 @@ from surpyval.univariate.regression._no_maximum import (
 )
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     warn_no_maximum,
     warn_unverified,
@@ -109,6 +110,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from . import _excess_bounds
 from ._data import REFUSAL, RelativeData, check_data
@@ -320,6 +322,12 @@ def _flat(values: Any) -> npt.NDArray:
     return np.asarray(values, dtype=float).reshape(-1)
 
 
+@refuses_fit_bayes(
+    "ExcessHazard",
+    NO_TARGET,
+    "Use fit and its bounds.",
+)
+@names_its_missing_bounds
 class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
     r"""
     Excess hazard regression (Estève et al., 1990): the hazard of each

@@ -215,7 +215,7 @@ def test_an_event_time_with_a_window():
     assert fit([2, 4, 3], c=[1, -1, 1]).params == 3.5
     # No bound is no window
     assert fit([2, 4], c=[1, -1], t=[[-inf, inf]] * 2).params == 3
-    with pytest.raises(ValueError, match="its two checks"):
+    with pytest.raises(ValueError, match="the two checks it is"):
         fit([[2, 2], [3, 4]], c=[1, 2])
 
 

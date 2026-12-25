@@ -52,6 +52,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
 
@@ -95,6 +96,7 @@ def alias_covariates(Z: ArrayLike, intercept: bool) -> np.ndarray:
     return aliased
 
 
+@names_its_missing_bounds
 class ProportionalIntensityModel(
     ParameterBoundsMixin,
     TVCEvaluationMixin,

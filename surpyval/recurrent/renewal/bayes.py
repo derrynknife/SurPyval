@@ -48,6 +48,7 @@ from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The families with ``fit_bayes``, by ``RenewalModel._family()``.
 FAMILIES = ("GeneralizedRenewal", "ARA", "ARI")
@@ -747,6 +748,7 @@ class SimulatedCount:
         )
 
 
+@names_its_missing_bounds
 class BayesianRenewal(BayesianResult):
     """
     A Bayesian fit of a renewal or imperfect-repair process

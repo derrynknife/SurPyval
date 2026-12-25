@@ -31,12 +31,12 @@ from surpyval.utils.warnings import (
     warn_masked,
     warn_suspension_types,
 )
+from surpyval.utils.ways_out import kind_of, who_takes
 from surpyval.utils.weights import (
     BAYES_INSTEAD,
     BAYES_WHY,
     refuse_weighted_data,
 )
-from surpyval.utils.who_takes import kind_of, who_takes
 
 
 class SurpyvalData(MeasurementsMixin, ReshapeMixin):
@@ -3740,7 +3740,7 @@ def lost_message(
     """The refusal of ``fit(data)`` for data holding what the fit has no
     argument for, ``lost``, naming the call that fits without it and the
     model that takes it (#933). ``kind`` is the fit's kind of model
-    (:func:`~surpyval.utils.who_takes.kind_of`)."""
+    (:func:`~surpyval.utils.ways_out.kind_of`)."""
     own = [p for p in lost if p in _OWN_CLAUSE or p.startswith("takes ")]
     what = " or ".join(
         part.split(" (")[0] for part in lost if part not in own

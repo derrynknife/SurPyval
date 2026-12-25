@@ -56,6 +56,7 @@ from surpyval.utils.dataframe import (
     require_frame,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -75,7 +76,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     refuse_unused_bootstrap_options,
 )
-from surpyval.utils.who_takes import who_takes
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 ANDERSEN_GILL = "Andersen-Gill"
 PWP_TOTAL = "Prentice-Williams-Peterson, total time"
@@ -425,6 +426,7 @@ def _cox_from_dict(model_dict: dict) -> Any:
     return spr.SemiParametricRegressionModel.from_dict(model_dict)
 
 
+@names_its_missing_bounds
 class RecurrentCoxModel(SerialisableMixin):
     """
     A fitted semi-parametric regression for repeated events: the result
@@ -995,7 +997,7 @@ class RecurrentCoxModel(SerialisableMixin):
         from surpyval.utils.rng import as_generator
 
         if self.kind == WLW:
-            raise NotImplementedError(
+            raise NotAvailable(
                 "The Wei-Lin-Weissfeld model cannot simulate an item's "
                 "history: it gives the time from the start to each event "
                 "number its own marginal model and says nothing of how "

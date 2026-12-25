@@ -28,6 +28,7 @@ from surpyval.serialisation import (
     declared_to_dict,
     to_native,
 )
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -36,7 +37,11 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
 )
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.who_takes import MEANING, refuses_other_letters
+from surpyval.utils.ways_out import (
+    MEANING,
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 from ._data import Lives, check_landmarks, stack
 
@@ -178,6 +183,13 @@ def _warn_effects_not_estimated(names: list[str]) -> None:
     )
 
 
+@refuses_fit_bayes(
+    "LandmarkCox",
+    "it counts each unit once for every landmark it reaches, so what it "
+    "maximises is not the likelihood of the data for a prior to multiply",
+    "Use CoxPH.fit_bayes on the units still at risk at one landmark.",
+)
+@names_its_missing_bounds
 class LandmarkCox(SerialisableMixin):
     r"""
     Landmark Cox models and the dynamic predictions they give
