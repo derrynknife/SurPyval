@@ -24,8 +24,14 @@ on the survival at t = 4 and 8, at ``z = (0, 0)`` and ``(1.5, 1)``. Slack
 0.02: the intervals are large-sample, and the Cox model's coefficient is
 that of the continuous time, the data being grouped.
 
+A sample with nobody of the subcohort at risk at some case's time is
+refused by Prentice's fit, as documented. It is left out of that method's
+coverage and counted; more than 5% of them fails the study.
+
 The study is 1000 replicates. Seed 20261225. The design, seed and rules
-were fixed before the first run.
+were fixed before the first run, but for the rule on refused samples: the
+first run stopped at one, before any coverage was computed, and the rule
+was added then, the design and seed unchanged.
 """
 
 import numpy as np
@@ -106,16 +112,21 @@ def _fits(rng):
     def fit(drawn, size, method, **kw):
         keep = drawn | (c == 0)
         kw = {k: v[keep] for k, v in kw.items()}
-        return CoxPH.fit_case_cohort(
-            x[keep],
-            z[keep],
-            drawn[keep],
-            size,
-            c=c[keep],
-            tl=tl[keep],
-            method=method,
-            **kw,
-        )
+        try:
+            return CoxPH.fit_case_cohort(
+                x[keep],
+                z[keep],
+                drawn[keep],
+                size,
+                c=c[keep],
+                tl=tl[keep],
+                method=method,
+                **kw,
+            )
+        except ValueError as error:
+            if "no subcohort member is at risk" not in str(error):
+                raise
+            return None
 
     sizes = {g: int(np.sum(level == g)) for g in (0, 1)}
     return {
@@ -131,13 +142,22 @@ def _fits(rng):
 def test_sampled_cohort_curve_coverage():
     rng = np.random.default_rng(SEED)
     bounds: dict = {}
+    refused: dict = {}
     for _ in range(REPS):
         for name, model in _fits(rng).items():
+            if model is None:
+                refused[name] = refused.get(name, 0) + 1
+                continue
             bounds.setdefault(name, []).append(
                 [model.cb(TIMES, row) for row in ROWS]
             )
     truth = _truth()
-    failures = []
+    print(f"samples refused, of {REPS}: {refused or 'none'}")
+    failures = [
+        f"{name}: {count} of {REPS} samples refused"
+        for name, count in refused.items()
+        if count > max(0.05 * REPS, 1)
+    ]
     for name, found in bounds.items():
         got = np.array(found)
         for i, row in enumerate(ROWS):
