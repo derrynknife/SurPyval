@@ -407,9 +407,9 @@ it can matter, unless its entry says otherwise:
   on a log-time baseline, is therefore looked at again in coordinates in which
   such a ridge is straight. On 143 random truncated fits, 1,707 of 1,714 such
   ends of bounds on a quantile were right, 0 and infinity included; six of the
-  others had a warning, and one was 0.11% out (#2043). On 100 others,
-  796 of 800 ends of bounds on the survival were right, and the rest had
-  a warning. That covers the ``Exponential``, ``Rayleigh``, ``Weibull``,
+  others had a warning, and one was 0.11% out (#2043). On 100 others, 796 of
+  800 ends of bounds on the survival were right, and the rest had a warning.
+  That covers the ``Exponential``, ``Rayleigh``, ``Weibull``,
   ``Gumbel``, ``LogNormal``, ``Normal``, ``Logistic`` and ``LogLogistic``
   baselines. A ``LogNormalPH``, ``NormalPH`` or ``LogisticPH`` can also tend to
   a hazard that starts at a threshold, just before the first failure, and the
@@ -417,7 +417,8 @@ it can matter, unless its entry says otherwise:
   anything there: the bound is the one near the estimate, with a warning.
   A bound on ``hf`` or ``df`` can still be short. These regressions compare it
   with the region as it looks in those coordinates, and warn where the region is
-  seen to go on past it. Another bound of a regression on truncated data
+  seen to go on past it: on 149 random fits, 87 of the 89 calls with a short
+  bound had a warning. Another bound of a regression on truncated data
   (``mean_cb``, ``rmst_cb``, a coefficient, along a covariate path, a ``Gamma``
   baseline) can stop short along such a ridge, often with no warning. Compare
   these with ``method="bootstrap"``, or use ``quantile_cb`` or the survival
