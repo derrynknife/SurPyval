@@ -2105,7 +2105,9 @@ def at_known_tail(
         return verdict
     if below_floats(fitter, data, params) is None:
         return verdict
-    return verdict._replace(maximum="unverified", reason=_BELOW_FLOATS)
+    return verdict._replace(
+        maximum="unverified", reason=_BELOW_FLOATS, gap=None
+    )
 
 
 def below_floats(

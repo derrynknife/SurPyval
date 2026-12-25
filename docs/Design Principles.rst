@@ -251,7 +251,12 @@ Estimation
     search);
     the frailty, distributional, cure, zero-inflated, excess hazard, joint
     and time-varying accelerated failure time ones refuse covariates that
-    separate the units, by the same check. The growth and
+    separate the units, by the same check. The cure and zero-inflated ones
+    also refuse a latency that the covariates let tighten around every
+    failure age, a cure model of units that all failed, and, where it can be
+    proven, a follow-up too short to show units that never fail (that one
+    after the search, whose answer the proof starts from;
+    ``univariate/regression/test_proven_share_regressions.py``). The growth and
     repairable-system models refuse data on which the fitting method asked
     for is proven to have no best fit, before the search, each method by a
     test of its own (``recurrent/test_no_best_fit.py``: every small event
@@ -332,9 +337,10 @@ Estimation
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave: for most of
-    the two-parameter families, for ten parametric regressions, for
-    most accelerated life models, for the Royston-Parmar splines, for
-    ``CoxPH``, its case-cohort fits and ``FineGray``, for
+    the two-parameter families, for eleven parametric regressions, for most
+    accelerated life models, for the Royston-Parmar splines, for most cure
+    and zero-inflated regressions, for ``Distributional`` with covariates
+    on the life alone, for ``CoxPH``, its case-cohort fits and ``FineGray``, for
     ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
     ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
     intensities, on the data listed under "Proof of the maximum" in
