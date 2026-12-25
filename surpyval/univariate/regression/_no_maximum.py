@@ -607,6 +607,27 @@ def one_look_start(
     return out if np.all(np.isfinite(out)) and out[0] != 0 else None
 
 
+def _refuse_one_age(
+    dist: Any, data: Any, words: Words, failures: str, cured: bool
+) -> bool:
+    """Refuse data that one age explains (:func:`_at_one_age`), if the
+    baseline ``dist`` is one known to gather there; and whether one does."""
+    rows = read_rows(data, np.zeros((len(data.c), 0)), dist.support)
+    found = one_age(rows)
+    if cured and rows.has_high.any():
+        # A unit that ran on past the failures' age may be one that never
+        # fails. With a failure at a known age the likelihood has no upper
+        # limit then either; without one that is not known.
+        rows = rows.kept(rows.has_high)
+        found |= bool(rows.exact.any()) and one_age(rows)
+    name = canonical_name(dist) or ""
+    if found and name in _GATHER:
+        raise NoFiniteMaximumError(
+            _at_one_age(name, rows, words, failures, cured)
+        ) from None
+    return found
+
+
 def baseline_start(
     dist: Any,
     data: Any,
@@ -630,23 +651,21 @@ def baseline_start(
 
     ``words`` say what to do in this kind of fit, and ``failures`` which are
     at one age. Where some units never fail (``cured``) those still running
-    say nothing against it, whatever their ages."""
+    say nothing against it, whatever their ages, where a failure's age is
+    known."""
     fit = dist._fit_from_surpyval_data
     own = getattr(dist, "param_map", {})
     held = {key: v for key, v in (held or {}).items() if key in own}
     gathers = gathers and not held
+    if cured and refuse and gathers:
+        # (the baseline alone can have a maximum where a unit ran on)
+        _refuse_one_age(dist, data, words, failures, cured)
     try:
         found = fit(data)
     except NoFiniteMaximumError:
-        rows = read_rows(data, np.zeros((len(data.c), 0)), dist.support)
-        if cured:
-            rows = rows.kept(rows.has_high)
-        name = canonical_name(dist) or ""
-        if gathers and name in _GATHER and one_age(rows):
-            raise NoFiniteMaximumError(
-                _at_one_age(name, rows, words, failures, cured)
-            ) from None
-        if not refuse or (gathers and one_age(rows)):
+        if gathers and _refuse_one_age(dist, data, words, failures, cured):
+            raise
+        if not refuse:
             raise
         found = None
     if found is not None and (

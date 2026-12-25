@@ -12,8 +12,9 @@ from scipy.optimize import brentq
 
 import surpyval as sp
 from surpyval import life_models
+from surpyval.univariate.regression import _no_maximum
 from surpyval.univariate.regression._no_maximum import _GATHER, baseline_start
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.surpyval_data import SurpyvalData
 
 # Two failures at 6, the oldest age reached, with three units running then
@@ -80,7 +81,7 @@ def test_every_family_says_it_in_the_same_words(name, penalised):
         # (it holds no parameter)
         assert "use a baseline with no shape of its own" in message
         data["Z"] = np.asarray(data["Z"])
-        assert sp.ExponentialFrailty.fit(**data).maximum == "verified"
+        assert sp.ExponentialFrailty.fit(**data).maximum in PASSED_CHECKS
         return
     assert "give beta a value (fixed={'beta': ...})" in message
     assert ("leave the penalty out" in message) == penalised
@@ -96,7 +97,7 @@ def test_time_varying_fits_say_so_too(name):
         message = _refusal(fit, **TVC, penalizer=0.1)
         assert "leave the penalty out" in message
         model = fit(**TVC, fixed={"beta": 2.0})
-        assert model.maximum == "verified"
+        assert model.maximum in PASSED_CHECKS
 
 
 def test_an_accelerated_life_whose_life_has_to_stay_above_0():
@@ -174,7 +175,7 @@ def test_what_the_message_says_to_do_works(name):
         listed = ", ".join(f"'{key}': ..." for key in hold)
         assert f"(fixed={{{listed}}})" in str(info.value)
         assert f"baseline's {param} " in str(info.value)
-        assert model.maximum == "verified"
+        assert model.maximum in PASSED_CHECKS
 
 
 def test_a_distributional_shape_with_covariates_of_its_own():
@@ -185,7 +186,7 @@ def test_a_distributional_shape_with_covariates_of_its_own():
     model = sp.WeibullDistributional.fit(
         X, Z=Z, c=C, fixed={"beta": 2.0}, covariates={"alpha": [0]}
     )
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     same = sp.WeibullAFT.fit(X, Z=Z, c=C, fixed={"beta": 2.0})
     assert model.neg_ll() == pytest.approx(same.neg_ll(), rel=1e-9)
 
@@ -247,3 +248,32 @@ def test_one_failure_with_units_that_ran_on_is_fitted_with_a_penalty(fit):
             c=[0, 1, 1, 1, 1],
         )
     assert np.all(np.isfinite(model.params))
+
+
+@pytest.mark.parametrize(
+    "name", ["WeibullMixtureCure", "WeibullPromotionTimeCure"]
+)
+def test_a_unit_that_ran_on_does_not_save_a_cure_model(name, monkeypatch):
+    # It may be one that never fails, so the law gathers at the failures'
+    # age all the same, though a Weibull by itself has a maximum here
+    fit = getattr(sp, name).fit
+    x, z = [5.0, 5, 4, 9, 9, 8], [[0.0], [1], [0], [1], [0], [1]]
+    c = [0, 0, 1, 1, 1, 1]
+    assert sp.Weibull.fit(x, c=c).maximum in PASSED_CHECKS
+    message = _refusal(fit, x, Z=z, c=c)
+    assert "every failure is at the age 5, so the likelihood" in message
+    # Units only inspected, one of them after that age: the chances of
+    # failure of the others are to be told from the covariate, so that is
+    # not proven, and the fit is made
+    refused = _no_maximum._refuse_one_age
+    seen = []
+
+    def judged(*args):
+        seen.append(refused(*args))
+        return seen[-1]
+
+    monkeypatch.setattr(_no_maximum, "_refuse_one_age", judged)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit(x, Z=z, c=[-1, -1, 1, 1, 1, 1])
+    assert seen and not any(seen)
