@@ -592,7 +592,7 @@ def cramer_von_mises_regression(
         # the same covariates, do not repeat it.
         from surpyval.univariate.regression._aliasing import collect_aliased
 
-        with collect_aliased():
+        with collect_aliased(), run_offs_kept():
             refit = model._fitter._fit_from_recurrent_data(
                 sim_data, model._fitter_dist
             )

@@ -15,6 +15,14 @@ from surpyval.recurrent.parametric.nhpp_fitter import (
     log_one_minus_exp,
     poisson_count_sums,
 )
+from surpyval.recurrent.regression._separation import (
+    Watched,
+    coefficient_names,
+    no_maximum,
+    refuse_or_flag,
+    watched_of,
+    watched_of_rows,
+)
 from surpyval.univariate.parametric.fitters import verify_or_polish
 from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
@@ -537,7 +545,15 @@ class ProportionalIntensityHPP(
             return np.append(np.log(rate), np.zeros(rows["Z"].shape[1]))
 
         self._maximise(
-            out, hpp_tvc_neg_ll, (rows,), rows["Z"], n_obs, default_start, init
+            out,
+            hpp_tvc_neg_ll,
+            (rows,),
+            rows["Z"],
+            n_obs,
+            default_start,
+            init,
+            watched_of_rows(rows),
+            varying=True,
         )
         return mark_tvc(out, rows)
 
@@ -770,6 +786,7 @@ class ProportionalIntensityHPP(
             bic_sample_size(data),
             functools.partial(self._default_start, data),
             init,
+            watched_of(data),
         )
 
     def _maximise(
@@ -781,12 +798,15 @@ class ProportionalIntensityHPP(
         n_obs: float,
         default_start: Callable,
         init: ArrayLike | None,
+        watched: Watched | None,
+        varying: bool = False,
     ) -> Any:
         """Maximise the likelihood ``build(*args)`` (a function of
         ``[log(rate), *coefficients]``) of a fit to covariate rows ``Z``
         holding ``n_obs`` events, from ``init`` or ``default_start()``,
         and finish the model ``out``: the search of :meth:`fit` and of
-        :meth:`fit_tvc`."""
+        :meth:`fit_tvc`. Data with no maximum (``watched``) are refused
+        first."""
         num_covariates = Z.shape[1]
         user_init = init is not None
         if init is None:
@@ -815,6 +835,15 @@ class ProportionalIntensityHPP(
         aliased = alias_covariates(Z, intercept=True)
         free = np.ones(1 + num_covariates, dtype=bool)
         free[1 + aliased] = False
+        ran_off = refuse_or_flag(
+            no_maximum(
+                None,
+                watched,
+                onp.setdiff1d(onp.arange(num_covariates), aliased),
+                coefficient_names(out, num_covariates),
+                varying,
+            )
+        )
 
         def full(values: np.ndarray) -> np.ndarray:
             # (Built by concatenation, so autograd can differentiate it.)
@@ -870,7 +899,9 @@ class ProportionalIntensityHPP(
                 floor=floor,
             )
         out.maximum = "verified" if verified else "unverified"
-        if not verified:
+        if ran_off:
+            out.maximum = "no finite maximum"
+        elif not verified:
             warn_unverified("The proportional intensity fit")
         out.res = res
         fitted = np.full(1 + num_covariates, np.nan)
