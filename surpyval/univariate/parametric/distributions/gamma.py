@@ -835,6 +835,12 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
     def _var(self, alpha: Any, beta: Any) -> Any:
         return power_product(1.0, (alpha, 1), (beta, -2))
 
+    def _mom(self, x: npt.NDArray) -> tuple[float, float]:
+        r"""The Gamma whose mean :math:`\alpha / \beta` and variance
+        :math:`\alpha / \beta^2` are the sample's."""
+        mean, var = x.mean(), x.var()
+        return mean**2 / var, mean / var
+
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
 

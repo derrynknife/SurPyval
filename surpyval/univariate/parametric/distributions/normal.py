@@ -11,6 +11,7 @@ from surpyval.univariate.parametric.fitters.closed_form import (
     is_uncensored_and_untruncated,
     weighted_mean_and_std,
 )
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -91,12 +92,11 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         x, c, n = data.x, data.c, data.n
         if 2 in c:
             raise ValueError(c)
-        return np.asarray(
-            para.Normal.fit(
+        with starting_point():
+            start = para.Normal.fit(
                 x[c != -1], c[c != -1], n[c != -1], how="MPP"
-            ).params,
-            dtype=float,
-        )
+            ).params
+        return np.asarray(start, dtype=float)
 
     def _closed_form_mle(self, data: SurpyvalData) -> npt.NDArray | None:
         r"""Exact MLE on complete data: the sample mean and (MLE)

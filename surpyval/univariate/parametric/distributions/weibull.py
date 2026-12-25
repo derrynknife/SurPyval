@@ -9,6 +9,7 @@ from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
 from scipy.special import gammaln
 
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -107,9 +108,10 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
             # offset (``_offset_seed``). The plot's own offset fit, whose
             # offset was then replaced, was not one distribution (#622).
             return self._offset_seed(data)
-        mpp_model = self._fit_from_surpyval_data(
-            data, how="MPP", heuristic="Nelson-Aalen"
-        )
+        with starting_point():
+            mpp_model = self._fit_from_surpyval_data(
+                data, how="MPP", heuristic="Nelson-Aalen"
+            )
         return np.asarray(mpp_model.params, dtype=float)
 
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:

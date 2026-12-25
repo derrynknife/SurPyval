@@ -7,8 +7,10 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import expit
+from scipy.optimize import brentq
 from scipy.special import hyp2f1
 
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -111,10 +113,35 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
             # large, and the search's first step overshot so far that it
             # underflowed.
             return self._offset_seed(data)
-        return np.asarray(
-            self._fit_from_surpyval_data(data, how="MPP").params,
-            dtype=float,
+        with starting_point():
+            start = self._fit_from_surpyval_data(data, how="MPP").params
+        return np.asarray(start, dtype=float)
+
+    @staticmethod
+    def _mom_start(x: npt.NDArray, moments: int) -> tuple[float, float]:
+        r"""A start for the method of moments at which the first
+        ``moments`` moments exist, which takes a shape above that number:
+        the plot's shape, the usual start, is often below 2.
+
+        With :math:`b = \pi / \beta` the mean is :math:`\alpha b /
+        \sin b` and the second moment :math:`2 \alpha^2 b / \sin 2b`, so
+        the squared coefficient of variation is :math:`\tan(b) / b - 1`,
+        which rises from 0 without limit as :math:`b` goes from 0 to
+        :math:`\pi / 2`. The start has the sample's mean and, where its
+        shape leaves the higher moments finite, its coefficient of
+        variation: with two moments to match it is the answer."""
+        mean = float(x.mean())
+        ratio = 1.0 + float(x.var()) / mean**2
+        b = brentq(
+            lambda b: onp.sin(b) - ratio * b * onp.cos(b),
+            min(1e-3, onp.sqrt(ratio - 1.0)),
+            onp.pi / 2,
+            xtol=1e-300,
+            rtol=4 * onp.finfo(float).eps,
         )
+        beta = max(onp.pi / b, moments + 0.5)
+        b = onp.pi / beta
+        return mean * float(onp.sin(b)) / b, beta
 
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
