@@ -1405,7 +1405,8 @@ def test_a_bootstraps_refit_runs_to_a_law_where_there_is_one(case):
     with quiet_maximum_warnings():
         model = dist.fit(data)
     assert model.maximum == "no finite maximum"
-    assert 0 < top + model.neg_ll() < 1e-2
+    # (at the law's own value where every row's probability rounds to 1)
+    assert 0 <= top + model.neg_ll() < 1e-2
     # (no value of any parameter: they are where the search stopped)
     assert np.all(np.isnan(list(model._runaway.values())))
     assert list(model._runaway) == list(dist.parameter_names)
