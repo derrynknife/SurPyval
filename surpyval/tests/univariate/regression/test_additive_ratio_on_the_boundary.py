@@ -143,7 +143,8 @@ def test_what_is_not_affected_says_nothing():
 
 def test_a_model_of_several_causes_names_the_cause():
     # The second group has no failure of cause 2, so that cause's hazard is
-    # taken to 0 in it: at each of its ages, the last of which holds the fit
+    # taken to 0 in it: at each of its ages alike, of which the earliest is
+    # named (rounding chose, and not the same one on every machine)
     x, Z = _groups(True)
     e = np.where(np.arange(24) % 2, 2, 1)
     e[12:] = 1
@@ -155,9 +156,9 @@ def test_a_model_of_several_causes_names_the_cause():
         model=sp.ExponentialAH,
     )
     assert model.models[1].held_at is None
-    assert model.models[2].held_at is not None
+    assert model.models[2].held_at == np.min(x[12:]) == 5.1
     (said,) = _said(lambda: model.cb(6.0, Z1, event=1, method="lr"))
-    assert "held by the observation of cause 2 at x = " in said
+    assert "held by the observation of cause 2 at x = 5.1)" in said
     assert "There is no Wald bound" in said
 
 

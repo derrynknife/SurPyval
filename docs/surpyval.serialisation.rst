@@ -206,6 +206,10 @@ The later versions, each refused by the SurPyval releases before it:
        frailty model fitted with delayed entry (``"entry_selects"``) and a
        regression fitted with a group penalty (``"penalty"`` with
        ``"groups"``): a reader without them would drop the entry.
+
+       A ``CoxAalen`` model whose multiplicative covariates are so far from
+       0 that no float holds its curves there (``"middle_only": true``): a
+       reader without it would take them for 0.
      - 0.36
 
 .. _saved-model-dictionary:
@@ -293,7 +297,8 @@ Keys any model writes when they apply
    * - ``maximum_gap``
      - A fit proven to be the maximum of its likelihood: the most its
        log-likelihood can be below the highest there is, at most 0.000001
-       (0 for an exact formula). Without it, a ``maximum`` of
+       (0 for an exact formula; times the mean weight, for a fit with
+       weights ``w``). Without it, a ``maximum`` of
        ``"verified"`` is read as ``"not proven"``: SurPyval 0.35 and
        earlier wrote ``"verified"`` for every fit that passed the checks
        made at it. They ignore the key.
@@ -436,7 +441,7 @@ with its own ``schema``.
    * - ``AalenAdditiveModel``
      - ``"model": "AalenAdditiveModel"``
      - ``x``, ``B``, ``B_var``, ``B_cov``, ``n_terms``, ``penalizer``, ``aliased``, ``stopped_at``
-     - --
+     - ``middle``, ``B_middle``, ``B_cov_middle`` (a covariate more than ten times its range from 0: the covariates' medians, 0 for the others, and ``B`` and its covariance on the covariates less these, which predictions use)
    * - ``BuckleyJamesModel``
      - ``"model": "BuckleyJamesModel"``
      - ``beta``, ``resid``, ``resid_surv``, ``n_iter``, ``converged``, ``data``
@@ -444,7 +449,7 @@ with its own ``schema``.
    * - ``CoxAalenModel``
      - ``"model": "CoxAalenModel"``
      - ``x``, ``A``, ``A_cov``, ``A_beta_cov``, ``beta``, ``covariance``, ``robust_covariance``, ``additive``, ``multiplicative``, ``aliased``, ``n_iter``, ``converged``, ``stopped_at``
-     - --
+     - ``middle``, ``A_middle``, ``A_cov_middle``, ``A_beta_cov_middle`` (the same, for a unit at the medians), ``middle_only`` (schema 8: ``A`` and its covariances, those of a unit at 0, are nan, as no float holds them)
    * - ``RankAFTModel``
      - ``"model": "RankAFTModel"``
      - ``beta``, ``covariance``, ``smoothing``, ``resid``, ``resid_surv``, ``rank_weights``, ``n_iter``, ``converged``, ``data``
@@ -769,6 +774,10 @@ with its own ``schema``.
      - ``"model": "BayesianFrailty"``
      - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
      - --
+   * - ``BayesianDegradation``
+     - ``"model": "BayesianDegradation"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
    * - ``BayesianProcessModel``
      - ``"model": "BayesianProcessModel"``
      - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
@@ -788,6 +797,22 @@ with its own ``schema``.
    * - ``BayesianMultiStateRegression``
      - ``"model": "BayesianMultiStateRegression"``
      - ``mle``, ``models`` (each transition's Bayesian regression), ``draws``, ``surpyval_version``
+     - --
+   * - ``BayesianPanelMultiState``
+     - ``"model": "BayesianPanelMultiState"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianPanelMultiStateRegression``
+     - ``"model": "BayesianPanelMultiStateRegression"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianJelinskiMoranda``
+     - ``"model": "BayesianJelinskiMoranda"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianLittlewoodVerrall``
+     - ``"model": "BayesianLittlewoodVerrall"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
      - --
 
 

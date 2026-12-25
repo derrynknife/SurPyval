@@ -635,8 +635,9 @@ class Measurements:
     def _for_units(self, ids: Any, windows: dict | None = None) -> Any:
         """The readings of the units ``ids`` (in that order); with
         ``windows`` (``{i: (start, end)}``, a unit whose observation a
-        reshape moved), a moved unit keeps the readings inside its new
-        window, as the old markers did. None where no unit is left."""
+        reshape moved; ``start`` is ``-inf`` where its entry did not move),
+        a moved unit keeps the readings inside its new window, as the old
+        markers did. None where no unit is left."""
         wanted = list(dict.fromkeys(ids))
         windows = windows or {}
         store = {}
@@ -845,7 +846,13 @@ class MeasurementsMixin:
             )
         before = _windows(self)
         after = _windows(out)
-        moved = {i: w for i, w in after.items() if before.get(i) != w}
+        moved = {}
+        for i, (start, end) in after.items():
+            was = before.get(i)
+            if was != (start, end):
+                # (readings from before an entry that stays, stay)
+                stays = was is not None and was[0] == start
+                moved[i] = (-np.inf if stays else start, end)
         out._m = m._for_units(out.ids, moved)
         return out
 

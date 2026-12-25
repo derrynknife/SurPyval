@@ -583,6 +583,32 @@ def logit_bounds(
     return out if bound == "two-sided" else out[:, 0]
 
 
+def _warn_absent(
+    names: Any, absent: int, n_refits: int, alternative: str | None
+) -> None:
+    """Warn that ``absent`` of the bootstrap's refits have no value of the
+    parameter ``names``, their transition's hazard being 0."""
+    import warnings
+
+    from surpyval._bootstrap import NO_REFITS
+    from surpyval.utils.warnings import caller_stacklevel
+
+    use = (
+        f"compare them with {alternative}"
+        if alternative
+        else f"use {NO_REFITS}"
+    )
+    warnings.warn(
+        f"{absent} of the {n_refits} bootstrap refits put the hazard of the "
+        f"transition of {', '.join(map(repr, names))} at 0 (their subjects "
+        "made none of its moves, or none the fit needs), where the parameter "
+        "has no value. The bounds are from the other "
+        f"{n_refits - absent}, conditional on such a move being seen: {use}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def bootstrap_bounds(
     model: Any,
     est: npt.NDArray,
@@ -592,6 +618,8 @@ def bootstrap_bounds(
     n_boot: Any,
     random_state: Any,
     method: str = "bootstrap",
+    nan_skip: bool = False,
+    names: Any = None,
 ) -> npt.NDArray:
     """The percentile bound over the refits of ``value_of(m)``: the values
     at every point of ``model`` with a refit's transition models
@@ -600,12 +628,12 @@ def bootstrap_bounds(
     interval of the same refits, its acceleration from the jackknife over
     the same units (each subject left out once; without ``i``, each row
     of count ``n`` once, standing for its ``n`` units), its refits kept
-    on the model with the bootstrap's."""
+    on the model with the bootstrap's. With ``nan_skip`` a refit that has
+    no value of one of the ``names`` is left out of its bound, and counted;
+    past half of the refits the bound is refused."""
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
-    # (a refit whose hazard runs to 0 is the model without it: its limit)
-    found.warn(advice=refit_advice(model), at_limit=True)
 
     def value(fit: Any) -> npt.NDArray:
         m = None if fit.model is None else at_models(model, fit.model)
@@ -616,10 +644,23 @@ def bootstrap_bounds(
         for b, fit in enumerate(found.fits):
             draws[b] = value(fit)
     alternative = no_refits_alternative(model)
+    # (a refit whose hazard runs to 0 is the model without it: its limit;
+    # one with no value there is left out, and said on its own)
+    absent = int(np.sum(np.isnan(draws).any(axis=1))) if nan_skip else 0
+    there = replace(found, no_maximum=max(found.no_maximum - absent, 0))
+    there.warn(advice=refit_advice(model), at_limit=True)
+    if absent:
+        _warn_absent(names, absent, len(found.fits), alternative)
     if method == "bootstrap":
         return np.asarray(
             percentile_interval(
-                draws, alpha_ci, bound, est, alternative=alternative
+                draws,
+                alpha_ci,
+                bound,
+                est,
+                nan_skip=nan_skip,
+                names=names,
+                alternative=alternative,
             )
         )
     from surpyval._bootstrap import (

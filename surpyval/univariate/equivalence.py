@@ -148,7 +148,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 #: The lifetime distributions an equivalent-scale model takes: those on
 #: the positive half-line that are closed under a change of scale, so that
@@ -1163,7 +1163,7 @@ class EquivalenceFitter:
                 raise ValueError(
                     f"Rows {rows} are right truncated (a finite tr, or a "
                     "finite upper bound in t): the two-clock fit takes late "
-                    "entry only. Leave the upper bounds at inf."
+                    "entry only. On one clock, " + who_takes("tr")
                 )
         try:
             size = len(np.atleast_1d(np.asarray(x, dtype=float)))
@@ -1989,6 +1989,13 @@ class LifeAtUsage:
             p, self.rate, Z=self.Z, **kwargs
         )
 
+    def mean_cb(self, **kwargs: Any) -> Any:
+        """Confidence bounds on the :meth:`mean` life:
+        ``model.mean_cb_at_usage(rate, **kwargs)`` (its ``method``, Wald by
+        default, among them)."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
+        return self.model.mean_cb_at_usage(self.rate, **kwargs)
+
     def __repr__(self) -> str:
         covariates = "" if self.Z is None else f", Z={self.Z.tolist()}"
         return "LifeAtUsage({}Equivalence, clocks={!r}, rate={:g}{})".format(
@@ -2459,10 +2466,10 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         """
         The life of a unit used at one constant ``rate``, as a plain life
         model on the first clock: an object whose ``sf``, ``ff``, ``df``,
-        ``hf``, ``Hf``, ``qf``, ``random``, ``mean``, ``rmst``, ``cb`` and
-        ``quantile_cb`` take ages (or probabilities) on the first clock
-        only, each this model's ``*_at_usage`` at ``rate``. Hand it to
-        code that expects a univariate model ("the life of a pump making
+        ``hf``, ``Hf``, ``qf``, ``random``, ``mean``, ``rmst``, ``cb``,
+        ``quantile_cb`` and ``mean_cb`` take ages (or probabilities) on the
+        first clock only, each this model's ``*_at_usage`` at ``rate``. Hand
+        it to code that expects a univariate model ("the life of a pump making
         0.1 starts per hour").
 
         Parameters
@@ -2952,6 +2959,59 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             out = np.stack([lo, hi], axis=-1)
         else:
             out = lo if bound == "lower" else hi
+        return _reshape(out, shape, two)
+
+    def mean_cb_at_usage(
+        self,
+        rate: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Bounds on the mean life along a usage path, :meth:`mean_at_usage`:
+        on the first clock, of units used at each ``rate`` (at a rate of 0,
+        the mean of the combined age, :meth:`mean`).
+
+        The kinds of bound are those of :meth:`quantile_cb_at_usage`, over
+        every parameter (``k`` included), on the log of the mean for the
+        Wald bound. A mean that is infinite at the estimates has no Wald
+        bound: ``nan``, with a warning; the others give its lower bound
+        where the data allow a finite one.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import WeibullEquivalence
+        >>> rng = np.random.default_rng(1)
+        >>> rate = rng.choice([0.02, 0.1, 0.5], 300)
+        >>> hours = 2000 * rng.weibull(2.0, 300) / (1 + 10 * rate)
+        >>> model = WeibullEquivalence.fit(hours, rate * hours)
+        >>> model.mean_at_usage([0.02, 0.1]).round(0)
+        array([1426.,  860.])
+        >>> model.mean_cb_at_usage([0.02, 0.1]).round(0)
+        array([[1299., 1565.],
+               [ 810.,  913.]])
+        """
+        method = check_bound_method(
+            self,
+            "mean_cb_at_usage",
+            method,
+            ("wald", "lr", "bootstrap", "bca"),
+        )
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        # (the rates are checked and shaped as with ages)
+        _, rb, shape = _broadcast(1.0, rate)
+        two = bound == "two-sided"
+        if rb.size == 0:
+            return np.empty(shape + ((2,) if two else ()))
+        out = _equivalence_bounds.mean_life_band(
+            self, rb, method, alpha_ci, bound, n_boot, random_state
+        )
         return _reshape(out, shape, two)
 
     # -- drawing ----------

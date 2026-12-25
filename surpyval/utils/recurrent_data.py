@@ -58,6 +58,7 @@ from surpyval.utils.surpyval_data import (
     with_data_unit,
 )
 from surpyval.utils.warnings import named
+from surpyval.utils.ways_out import kind_of, who_takes
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -312,19 +313,27 @@ def _lost(
             lost.append(
                 (
                     "left truncation",
-                    "data.without('truncation') to fit without it",
+                    _without_truncation("tl", names),
                 )
             )
         if right and not ({"tr", "t"} & names):
             lost.append(
                 (
                     "right truncation",
-                    "data.without('truncation') to fit without it",
+                    _without_truncation("tr", names),
                 )
             )
     if "n" not in names and np.any(np.asarray(data.n) != 1):
         lost.append(("counts", "data with n = 1 on every row"))
     return lost
+
+
+def _without_truncation(side: str, names: set) -> str:
+    """How to fit without the truncation on ``side`` (``"tl"`` or
+    ``"tr"``), and which models take it."""
+    return "data.without('truncation') to fit without it. " + who_takes(
+        side, kind_of(names | {"i"})
+    ).removesuffix(".")
 
 
 def _refusal(lost: list) -> str:
@@ -932,7 +941,7 @@ def _joint_lost(
         lost.append(
             (
                 "right truncation",
-                "data.without('truncation') to fit without it",
+                _without_truncation("tr", {"i", "Z"}),
             )
         )
     return lost

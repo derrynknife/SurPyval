@@ -779,7 +779,9 @@ obeys
     \frac{\partial U}{\partial t} = \frac{\partial U}{\partial v}
     + h(v) \left[1 + U(t, qv) - U(t, v)\right], \qquad U(0, v) = 0,
 
-and :math:`M(x) = U(x, 0)`.
+and :math:`M(x) = U(x, 0)`. Where repairs make a unit older (:math:`q > 1`) its age
+can span any number of powers of ten, and the grid over it is then even in the
+logarithm of the age, as far as the hazard still changes.
 
 **The time and the intensity reduction** (ARI with :math:`m = \infty`). After a
 failure at :math:`t` the reduction :math:`c` becomes
@@ -802,7 +804,8 @@ They also give the rate at which failures come at the end of a cell, and how
 fast it changes, so a long list of times (a plot) is read off a smooth curve
 through the cells, checked in the middle of each. The probabilities of each
 count come the same way where the state is one number and the time (Kijima II,
-and ARA and ARI with :math:`m = \infty`): each point carries that number.
+and ARA and ARI with :math:`m = \infty`): each point carries that number, or its
+logarithm where repairs make a unit older.
 
 A forecast uses the points for every repair, from each unit's own state (for G1
 each carries the stretch of its gap). They give the probability of each number

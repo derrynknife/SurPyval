@@ -88,6 +88,10 @@ from typing import Any
 import numpy as np
 from scipy.stats import chi2, norm
 
+from surpyval.univariate.regression._risk_set_least_squares import (
+    RiskSetLeastSquares,
+    from_the_middle,
+)
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import ordinary_maximum
@@ -737,39 +741,15 @@ def aalen_cumulative_coefficients(
     c = np.zeros(x.size, int) if c is None else np.asarray(c, dtype=int)
     n = np.ones(x.size) if n is None else np.asarray(n, dtype=float)
     tl = np.full(x.size, -np.inf) if tl is None else np.asarray(tl, float)
-    X = np.column_stack([np.ones(x.size), Z])
-    q = X.shape[1]
-    events = c == 0
-    times = np.unique(x[events])
-    XX = n[:, None, None] * X[:, :, None] * X[:, None, :]
-
-    def summed(keys: np.ndarray, values: np.ndarray) -> np.ndarray:
-        # sum of values over the rows with key >= each time
-        order = np.argsort(keys)
-        total = np.concatenate(
-            [np.zeros((1,) + values.shape[1:]), np.cumsum(values[order], 0)]
-        )
-        return total[-1] - total[np.searchsorted(keys[order], times, "left")]
-
-    # at risk at t: entered before t (tl < t) and not yet out (x >= t)
-    S2 = summed(x, XX) - summed(tl, XX)
-    bucket = np.searchsorted(times, x[events])
-    E1 = np.zeros((times.size, q))
-    np.add.at(E1, bucket, (n[events])[:, None] * X[events])
-    E2 = np.zeros((times.size, q, q))
-    np.add.at(E2, bucket, XX[events])
-    dB, dV = [], []
-    for k in range(times.size):
-        if np.linalg.matrix_rank(S2[k]) < q:
-            break
-        inv = np.linalg.inv(S2[k])
-        dB.append(inv @ E1[k])
-        dV.append(np.diag(inv @ E2[k] @ inv))
-    kept = len(dB)
+    at_risk = RiskSetLeastSquares(x, tl, n, Z, np.unique(x[c == 0]))
+    dB, dC = at_risk.increments(x, c, n)
+    units = at_risk.units
+    back = from_the_middle(units.centre) @ units.back
+    cov = back @ np.cumsum(dC, axis=0) @ back.T
     return {
-        "time": times[:kept],
-        "cum": np.cumsum(np.reshape(dB, (kept, q)), axis=0),
-        "var": np.cumsum(np.reshape(dV, (kept, q)), axis=0),
+        "time": at_risk.times,
+        "cum": np.cumsum(dB, axis=0) @ back.T,
+        "var": np.diagonal(cov, axis1=1, axis2=2).copy(),
     }
 
 

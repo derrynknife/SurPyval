@@ -11,6 +11,7 @@ from scipy import special
 from scipy.optimize import brentq, minimize
 
 import surpyval as sp
+from surpyval.univariate.parametric._fit_inputs import OutsideSupportError
 from surpyval.univariate.regression.distributional import _one_shape
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
@@ -577,3 +578,51 @@ def test_a_best_fit_too_far_to_reach_is_not_said_to_be_none():
             warnings.simplefilter("error")
             assert fit(8.18043 * past).maximum == "not proven"
     assert fit(8.18043 * 1.01).maximum == "verified"
+
+
+# -- a unit still running at age 0, and a failure there -----------------------
+
+LATENCIES = [
+    sp.Exponential,
+    sp.Weibull,
+    sp.Gamma,
+    sp.LogNormal,
+    sp.LogLogistic,
+]
+
+
+@pytest.mark.parametrize("latency", LATENCIES, ids=lambda d: d.name)
+@pytest.mark.parametrize("model", [sp.MixtureCure, sp.PromotionTimeCure])
+def test_a_unit_running_at_age_0_changes_nothing(model, latency):
+    """It says nothing of the lives or of the share, so the fit and what is
+    known of it are those without it."""
+    x = np.array([1.0, 2, 3, 4, 5, 6, 40, 40, 40, 40])
+    c = np.array([0, 0, 0, 0, 0, 0, 1, 1, 1, 1])
+    Z = np.array([0.0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
+    without = model(latency).fit(x, Z=Z, c=c)
+    model_0 = model(latency).fit(
+        np.append(x, 0.0), Z=np.append(Z, 1.0), c=np.append(c, 1)
+    )
+    np.testing.assert_allclose(
+        model_0.neg_ll(), without.neg_ll(), rtol=0, atol=1e-7
+    )
+    assert model_0.maximum == without.maximum
+
+
+@pytest.mark.parametrize("columns", [0, 1])
+@pytest.mark.parametrize("latency", LATENCIES, ids=lambda d: d.name)
+@pytest.mark.parametrize("model", [sp.MixtureCure, sp.PromotionTimeCure])
+def test_a_failure_at_0_is_outside_a_cure_models_ages(model, latency, columns):
+    """Whatever else the data says: these have no unit known to work at
+    any age."""
+    x = np.arange(7.0)
+    Z = (np.arange(7) % 3.0)[:, None][:, :columns]
+    with pytest.raises(OutsideSupportError, match="outside the support"):
+        model(latency).fit(x, Z=Z, c=[0, -1, -1, -1, -1, -1, -1])
+
+
+@pytest.mark.parametrize("latency", LATENCIES, ids=lambda d: d.name)
+@pytest.mark.parametrize("model", [sp.MixtureCure, sp.PromotionTimeCure])
+def test_no_failure_and_no_covariate_is_refused_in_words(model, latency):
+    with pytest.raises(NoFiniteMaximumError, match="no failure|no unit"):
+        model(latency).fit(np.arange(1.0, 7.0), Z=np.empty((6, 0)), c=[1] * 6)

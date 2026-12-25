@@ -35,9 +35,10 @@ columns, is Cox's model.
 the multiplicative covariates; ``cumulative_coefficients(t)`` and its
 bounds ``cumulative_coefficients_cb`` for the additive part, for a
 unit with every multiplicative covariate at 0; and the predictions
-``sf``, ``ff``, ``Hf``, ``qf``, ``random`` with Wald bounds ``cb`` on the
-scales ``CoxPH.cb`` uses. ``param_cb``, ``cumulative_coefficients_cb``
-and ``cb`` also take ``method="bootstrap"``, the case bootstrap's
+``sf``, ``ff``, ``Hf``, ``qf``, ``random`` with Wald bounds ``cb`` (and
+``quantile_cb``, of the quantiles, read from them) on the
+scales ``CoxPH.cb`` uses. ``param_cb``, ``cumulative_coefficients_cb``,
+``cb`` and ``quantile_cb`` also take ``method="bootstrap"``, the case bootstrap's
 percentile interval (the units drawn with replacement and the model
 refitted to each resample). There is no hazard rate ``hf`` (the additive
 part is a step function; ``AalenAdditive.smoothed_coefficients`` smooths

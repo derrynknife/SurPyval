@@ -664,7 +664,7 @@ terminal event has ended included:
     harsh = JointFrailty.from_params(
         recurrent=(10.0, 1.2), terminal=(12.0, 1.5), theta=0.5, alpha=1.0
     ).random(200, end=15.0, random_state=2)
-    result = mcf_diff(actual, TerminalMCF.fit(**harsh))
+    result = mcf_diff(actual, TerminalMCF.fit(**harsh), random_state=1)
     print(result)
 
 .. jupyter-execute::
@@ -681,9 +681,22 @@ groups' ``terminal_survival`` too. It also cannot see a difference in the
 rates that a difference in the terminal events hides in the mean. The
 weight is the same :math:`w` with :math:`r(t) = Y(t) / \hat S(t-)`, the
 units at risk over the chance of being without the terminal event, which is
-the number of units still followed whether or not it has happened to them;
-the variance adds each unit's influence through :math:`\hat S`, and there is
-no Poisson variance. For more than two groups, or groups and other
+the number of units still followed whether or not it has happened to them.
+
+The tests are the same ones, and there is no Poisson variance. The
+permutation test moves whole units between the groups, each with its
+events, its terminal event and its time under observation, and estimates
+each group's :math:`\hat S` and mean again every time. That treats the
+units as exchangeable between the groups where the hypothesis holds, so
+the terminal event and the follow-up as alike too: where the means are the
+same and those are not, the test is not exact. In simulations with 5 to 20
+units a group it held its level there too: a 5% test rejected 4.2% to 5.5%
+of the time with a terminal hazard eight times as high in one group, or
+one group watched for less time, and 2.6% to 5.4% with groups alike. The
+chi-squared test (``method="chi2"``) rejected 11% to 14% with 5 units a group
+(``surpyval/tests/calibration/test_coverage_terminal_mcf_diff.py``).
+
+For more than two groups, or groups and other
 covariates, use ``GhoshLin``.
 
 Trend tests before fitting
@@ -1393,9 +1406,12 @@ Least squares, and models from parameters
 The NHPP models (``CrowAMSAA``, ``Duane``, ``CoxLewis``) are fitted by maximum
 likelihood by default, with the search started from a least-squares fit
 (``init`` starts it from values of your own instead). ``how="MSE"`` stops at
-that least-squares fit of the cumulative intensity to the non-parametric MCF.
-It has no likelihood, so AIC, standard errors and confidence bounds are not
-available for such a fit (the ``HPP`` is fitted by maximum likelihood only):
+that least-squares fit of the cumulative intensity to the non-parametric MCF,
+which takes late entry (``tl``), places a count in an interval (``c = 2``)
+at the interval's midpoint, and has no place for right truncation (``tr``) or
+left-censored counts (``c = -1``): those are refused. It has no likelihood,
+so AIC, standard errors and confidence bounds are not available for such a fit
+(the ``HPP`` is fitted by maximum likelihood only):
 
 .. jupyter-execute::
 
@@ -2707,6 +2723,19 @@ with nothing simulated:
     known = surv.forecast(ara, horizon=[5, 10], uncertainty=None)
     print("in the next 10, parameters taken as known:", known.lower[-1], "to",
           known.upper[-1])
+
+Those chances take the fitted parameters as known. ``next_failure_sf_cb`` gives
+their confidence bounds, which carry what is not known of the lifetime and of
+the repairs, each item's virtual age being worked out again at every value of
+them. ``method="lr"`` (the likelihood ratio) is the one to use where the
+restoration parameter is estimated on the edge of its range, where it has no
+standard error and the default Wald bound is ``nan``, with a warning; the
+bootstraps of ``param_cb`` are there too:
+
+.. jupyter-execute::
+
+    print("90% bounds:")
+    print(ara.next_failure_sf_cb(5.0, alpha_ci=0.1, method="lr").round(3))
 
 Give ``age`` instead for units that have run that long with no failure yet
 (new units, or units overhauled to as good as new), and ``limit`` for a time

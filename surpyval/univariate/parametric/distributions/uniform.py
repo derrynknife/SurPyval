@@ -553,14 +553,15 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         # where the Hessian says nothing about its uncertainty: a censored
         # fit carried a covariance that was not positive definite, and its
         # Wald bounds were NaN or silently several times too wide (#460).
-        # So censored data are refused; MPS, MPP and MSE take them.
+        # So censored data are refused; MPS takes them, and MSE intervals
+        # too.
         if np.asarray(data.x).ndim == 2 or (data.c != 0).any():
             raise ValueError(
                 "Uniform distribution MLE does not support censored "
                 "observations: its estimates sit on the edge of the data, "
                 "where the likelihood gives no usable measure of their "
-                "uncertainty. Fit with how='MPS' (or 'MPP' or 'MSE') "
-                "instead."
+                "uncertainty. Fit with how='MPS' instead, or with "
+                "how='MSE' where a row is an interval (c = 2)."
             )
         return np.array([np.min(data.x), np.max(data.x)])
 

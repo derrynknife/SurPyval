@@ -43,7 +43,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.share_window import log_share_of_window
-from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -51,6 +51,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_other_letters
 
 from .._no_maximum import (
     COVARIATES,
@@ -428,6 +429,8 @@ class MixtureCureFitter(DistributionalFitter):
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} latency"]
 
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -535,6 +538,7 @@ class MixtureCureFitter(DistributionalFitter):
             **options,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,
@@ -577,6 +581,11 @@ class MixtureCureFitter(DistributionalFitter):
     def latency(self) -> Any:
         """The distribution of the time to failure of a susceptible
         unit."""
+        return self.dist.latency
+
+    @property
+    def _failures_from(self) -> Any:
+        """The distribution whose support the failures lie in."""
         return self.dist.latency
 
     @property
