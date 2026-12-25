@@ -267,7 +267,13 @@ class InducedFailureDistribution(SerialisableMixin):
             attr="_law",
             optional=True,
         ),
-        Field("rate", attr="_rate", default=1.0),
+        Field(
+            "rate",
+            attr="_rate",
+            get=lambda life: None if life._rate == 1.0 else life._rate,
+            optional=True,
+            default=1.0,
+        ),
     )
 
     @classmethod
