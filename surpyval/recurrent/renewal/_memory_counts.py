@@ -36,7 +36,7 @@ import numpy as np
 from scipy.optimize import nnls
 
 from surpyval.recurrent.renewal._g1_counts import _apart
-from surpyval.recurrent.renewal._settling import NotResolved, settle
+from surpyval.recurrent.renewal._settling import NotResolved
 
 #: The refinements: the smallest term whose moment is kept, and the points at
 #: which each density is taken in a cell.
@@ -50,9 +50,6 @@ LEVELS = (
     (1e-5, 14),
     (3e-6, 15),
 )
-#: The level the refinements start from, if it can be reached: two answers of
-#: a coarse one can agree by chance.
-_START = 2
 #: The change of the last refinement at which a count has settled.
 TOL = 2e-5
 #: The most moments kept at once, and the most where an ARI baseline falls
@@ -146,9 +143,9 @@ def _thinned(F: np.ndarray, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     their weights, for the moments of all of them: no more than ``F`` has
     rows. The points are first taken in groups, neighbours together, each
     with its mean: most groups go, and what is left is split again."""
-    found = _from_sample(F, w)
-    if found is not None:
-        return found
+    sampled = _from_sample(F, w)
+    if sampled is not None:
+        return sampled
     rows = len(F)
     kept = np.arange(len(w))
     while len(kept) > rows:
@@ -391,7 +388,9 @@ class MemoryCount:
         chosen, w = _thinned(F[:, order], w[order])
         return order[chosen], w
 
-    def _sway(self, u: float, reduction: float, sd: float, gap: float) -> float:
+    def _sway(
+        self, u: float, reduction: float, sd: float, gap: float
+    ) -> float:
         """About how far a change of ``sd`` in the reduction moves the count
         to come: by the change, relative to it, of the cumulative intensity
         over the next ``gap``, or a few of them, for as long as it lasts."""
@@ -492,10 +491,10 @@ class MemoryCount:
 
     def _living(self, source: Sources, t: float) -> Sources:
         """The sources without those that have failed by ``t``."""
-        w = source[3]
+        s, reduction, G, w = source
         left = w * self._alive(source, np.full(len(w), t))
         some = left > 1e-16 * max(float(left.sum()), 1e-300)
-        return tuple(z[some] for z in source)  # type: ignore
+        return s[some], reduction[some], G[some], w[some]
 
     def _cell(
         self, held: list[Sources], a: float, b: float, least: float, nodes: int
@@ -521,8 +520,8 @@ class MemoryCount:
                 )
             if not parts:
                 return found
-            points = [np.concatenate(z) for z in zip(*parts)]
-            mass = float(points[2].sum())
+            u, G, w = (np.concatenate(z) for z in zip(*parts))
+            mass = float(w.sum())
             total += mass
             expected = max(expected, total)
             if j >= len(held) - 1 and mass <= 1e-3 * least * expected:
@@ -531,26 +530,39 @@ class MemoryCount:
                 # (less of the cell's failures can be off by more)
                 share = min(least * expected / mass, 0.3)
                 density = expected / (b - a)
-                points = list(self._thin(*points, density, share, groups))
-            found.append(points)
+                u, G, w = self._thin(u, G, w, density, share, groups)
+            found.append((u, G, w))
         return None
 
 
 def settled(
     solve: Callable[[int], np.ndarray], tol: float
 ) -> tuple[np.ndarray, float]:
-    """``solve(level)`` refined until it settles, and the change of the last
-    refinement (see :func:`~surpyval.recurrent.renewal._settling.settle`)."""
+    """``solve(level)`` refined until it settles, and how far the last
+    refinement moved it.
+
+    Each level takes the error down about threefold, so a change is taken to
+    be at least a third of the one before it: two answers that are both some
+    way off can agree by chance, and three seldom do."""
+    tol = max(tol, TOL)
+    start = 1
     try:
-        first, start = solve(_START), _START
+        found = solve(start)
     except NotResolved:
-        first, start = solve(0), 0
-    found, change = settle(
-        lambda level: solve(start + level) if level else first,
-        len(LEVELS) - start,
-        max(tol, TOL),
-    )
-    if start and not np.isfinite(change):
+        start = 0
+        found = solve(start)
+    change = before = np.inf
+    for level in range(start + 1, len(LEVELS)):
+        try:
+            finer = solve(level)
+        except NotResolved:
+            break
+        moved = _apart(finer, found)
+        change = moved if np.isinf(before) else max(moved, before / 3.0)
+        if change <= tol and np.isfinite(before):
+            return finer, change
+        found, before = finer, moved
+    if start and np.isinf(change):
         # (none finer could be reached: the one before it is the check)
         change = _apart(found, solve(start - 1))
     return found, change

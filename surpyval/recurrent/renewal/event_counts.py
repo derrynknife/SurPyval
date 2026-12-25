@@ -567,10 +567,10 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         It is calculated, to about 1e-6 (of the count, where that is above
         1), for any continuous lifetime distribution or baseline intensity,
         for :class:`GeneralizedOneRenewal` with ``q >= 0``,
-        :class:`GeneralizedRenewal`, and :class:`ARA` and :class:`ARI` with
-        a memory of ``m = 1`` or ``m = inf``. Where it is not (``ARA`` and
-        ``ARI`` with a finite memory of 2 or more, and the times at which
-        the expected count is infinite) it is estimated by simulating
+        :class:`GeneralizedRenewal`, and :class:`ARA` and :class:`ARI`,
+        where a finite memory of 2 failures or more is calculated to about
+        2e-5. A warning says so where that is not reached. At the times at
+        which the expected count is infinite it is estimated by simulating
         ``items`` histories to ``max(x)``.
 
         Parameters
@@ -639,10 +639,12 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         >>> model.mcf([10, 50, 200], items=5000, random_state=1).round(2)
         array([0.72, 3.73, 8.93])
 
-        Repairs with a memory of two failures, whose count is simulated:
+        Repairs with a memory of two failures, calculated and simulated:
 
         >>> from surpyval.recurrent import ARA
         >>> model = ARA.from_params([10, 2], 0.5, m=2)
+        >>> model.mcf([10, 50]).round(3)
+        array([ 0.864, 10.137])
         >>> model.mcf([10, 50], method="corrected", random_state=1).round(2)
         array([ 0.86, 10.15])
         """
@@ -737,10 +739,11 @@ class EventCountsMixin(RecurrenceSimulationMixin):
 
         Calculated to about 1e-6, for :class:`GeneralizedOneRenewal` at any
         ``q`` and any lifetime distribution, and for the models whose next
-        gap depends on the time of the last failure alone, with any
+        gap depends on the times of the last few failures alone, with any
         continuous lifetime or baseline: :class:`GeneralizedRenewal` with
-        Kijima I, :class:`ARA` and :class:`ARI` with memory ``m = 1``, and
-        any of them with perfect or minimal repair.
+        Kijima I, :class:`ARA` and :class:`ARI` with a finite memory ``m``
+        (to about 2e-5 where that is 2 or more), and any of them with
+        perfect or minimal repair.
 
         This is over one **new** unit, from time 0, and the uncertainty in
         the fit is not in it. ``count`` on a Bayesian fit

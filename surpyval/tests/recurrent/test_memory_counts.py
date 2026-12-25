@@ -292,17 +292,29 @@ def test_what_is_too_large_to_calculate_is_simulated(monkeypatch):
 
 
 def test_a_refinement_that_cannot_be_made_is_checked_against_a_coarser():
-    asked = []
-
     def solve(level):
-        asked.append(level)
-        if level > mc._START:
+        if level > 1:
             raise rc.NotResolved
-        return np.array([1.0 + 0.1**level])
+        return np.array([1.0 - 0.1 * (level == 0)])
 
     found, change = mc.settled(solve, 0.0)
-    assert found[0] == 1.0 + 0.1**mc._START and mc._START - 1 in asked
-    assert change == pytest.approx(0.09, rel=0.02)
+    assert found[0] == 1.0 and change == pytest.approx(0.1)
+
+
+def test_two_answers_that_agree_by_chance_have_not_settled():
+    answers = [2.0, 1.5, 1.2, 1.2, 1.1, 1.1, 1.1]
+    found, change = mc.settled(lambda k: np.array([answers[k]]), 0.0)
+    assert found[0] == 1.1 and change == 0.0
+    # (the change before is what is left when there is no more to try)
+    answers = [2.0, 1.5, 1.2, 1.2]
+
+    def solve(level):
+        if level > 3:
+            raise rc.NotResolved
+        return np.array([answers[level]])
+
+    found, change = mc.settled(solve, 0.0)
+    assert found[0] == 1.2 and change == pytest.approx(0.3 / 1.5 / 3 * 1.25)
 
 
 def test_a_count_that_did_not_settle_warns(monkeypatch):

@@ -1193,8 +1193,7 @@ class RenewalModel(
     ``standard_errors``) via the shared mixins.
 
     These processes have no closed-form intensity. The mean cumulative
-    function is calculated numerically, or simulated where it cannot be
-    (``ARA`` and ``ARI`` with a finite memory of 2 or more) or is infinite.
+    function is calculated numerically, or simulated where it is infinite.
 
     Parameters
     ----------
