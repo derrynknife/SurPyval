@@ -701,6 +701,12 @@ v0.36 (unreleased)
   it.
 - Joint models with more than five varying parameters: an age far past every life gave
   numpy's error about a matrix. It is now 0, or a refusal that says what to do.
+- ``BinomialRegression`` and ``DiscreteTimeRegression`` with ``link="cloglog"`` or
+  ``"probit"``: where some rows have very many trials the search could stop far from the
+  maximum. With 100,000 failures in 100,000 and 0 in 3,000,000 at covariate 0, 0 in 3 at
+  1 and 1 in 1 at 2, the coefficient was 1.7e14; it is 1.996. Fit such data again. Some
+  data with a maximum were refused with "did not converge in 200 Fisher scoring steps",
+  and now fit. Fits that were at their maximum are unchanged.
 
 v0.35 (24 December 2026)
 ------------------------
