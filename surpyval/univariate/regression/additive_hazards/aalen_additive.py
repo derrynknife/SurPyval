@@ -91,7 +91,6 @@ from surpyval.utils.weights import (
     refuse_weighted,
     warn_if_few_effective,
 )
-from surpyval.utils.window_sums import WindowSums
 
 from .._aliasing import (
     aliased_columns,
@@ -109,6 +108,7 @@ from .._prediction import (
     step_quantiles,
     unique_rows,
 )
+from .._risk_set_least_squares import RiskSetLeastSquares
 from .._summary import coefficient_names, coefficient_table
 from ..proportional_hazards._cox_bootstrap import (
     coefficient_draws,
@@ -187,72 +187,24 @@ def _check_penalty(penalizer: Any) -> float:
     return value
 
 
-def risk_set_sums(
-    x: npt.NDArray,
-    tl: npt.NDArray,
-    values: npt.NDArray,
-    times: npt.NDArray,
-) -> npt.NDArray:
-    """The sums of ``values`` over the rows at risk at each of ``times``:
-    entered before it (``tl < t``) and not yet out (``x >= t``). Each is of
-    those rows alone, never a difference of two running totals: that would
-    leave rounding noise where few rows remain, or where those still to
-    enter weigh far more, and the noise made a singular X'YX (one unit at
-    risk) look invertible."""
-    first = np.searchsorted(times, tl, side="right")
-    if first.any():
-        last = np.searchsorted(times, x, side="right")
-        return WindowSums(first, last, times.size).by_time(values)
-    order = np.argsort(x)
-    tail = np.cumsum(values[order][::-1], 0)[::-1]
-    tail = np.concatenate([tail, np.zeros((1,) + values.shape[1:])])
-    return tail[np.searchsorted(x[order], times, "left")]
-
-
 def _estimate(
     x: npt.NDArray,
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
-    X: npt.NDArray,
+    Z: npt.NDArray,
     penalty: npt.NDArray,
     w: npt.NDArray | None = None,
-) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, list]:
-    """The event times, the increments ``dB`` and the increments of the
-    covariance of ``B`` at them, and the inverses ``(X'YX + P)^{-1}``,
-    to the first event time at which ``X'YX + P`` is singular. With
-    weights ``w`` each row counts ``n w`` (``Y`` and ``dN`` both), and the
-    increments of the covariance are not used (see
+) -> tuple[RiskSetLeastSquares, npt.NDArray, npt.NDArray]:
+    """The least-squares fit at each event time, to the first at which
+    ``X'YX + P`` is singular (``RiskSetLeastSquares``, in the covariates' own
+    units), the increments ``dB`` there and the increments of the covariance
+    of ``B``. With weights ``w`` each row counts ``n w`` (``Y`` and ``dN``
+    both), and the increments of the covariance are not used (see
     :func:`_robust_covariance`)."""
-    q = X.shape[1]
-    events = c == 0
-    times = np.unique(x[events])
-    if w is not None:
-        n = n * w
-    XX = n[:, None, None] * X[:, :, None] * X[:, None, :]
-    S2 = risk_set_sums(x, tl, XX, times)
-    bucket = np.searchsorted(times, x[events])
-    E1 = np.zeros((times.size, q))
-    np.add.at(E1, bucket, (n[events])[:, None] * X[events])
-    E2 = np.zeros((times.size, q, q))
-    np.add.at(E2, bucket, XX[events])
-    P = np.diag(penalty)
-    dB, dC, inverses = [], [], []
-    for k in range(times.size):
-        A = S2[k] + P
-        if np.linalg.matrix_rank(A) < q:
-            break
-        inv = np.linalg.inv(A)
-        dB.append(inv @ E1[k])
-        dC.append(inv @ E2[k] @ inv)
-        inverses.append(inv)
-    kept = len(dB)
-    return (
-        times[:kept],
-        np.reshape(dB, (kept, q)),
-        np.reshape(dC, (kept, q, q)),
-        inverses,
-    )
+    m = n if w is None else n * w
+    at_risk = RiskSetLeastSquares(x, tl, m, Z, np.unique(x[c == 0]), penalty)
+    return (at_risk, *at_risk.increments(x, c, m))
 
 
 def _robust_covariance(
@@ -261,10 +213,8 @@ def _robust_covariance(
     n: npt.NDArray,
     w: npt.NDArray,
     tl: npt.NDArray,
-    X: npt.NDArray,
-    times: npt.NDArray,
+    at_risk: RiskSetLeastSquares,
     dB: npt.NDArray,
-    inverses: list,
 ) -> npt.NDArray:
     r"""The robust covariance of ``B`` at each event time of a weighted
     fit: ``sum_i n_i psi_i(t) psi_i(t)'``, with each unit's influence
@@ -276,16 +226,17 @@ def _robust_covariance(
     its martingale residuals mapped as the increments of ``B`` are (R's
     ``timereg::aalen(..., weights = w, robust = 1)``, ``robvar.cum``).
     The weights cancel between ``w_i`` and the inverse, so the covariance
-    does not depend on their scale."""
-    q = X.shape[1]
+    does not depend on their scale. (In the units of ``at_risk``, as
+    ``dB``.)"""
+    q = at_risk.U.shape[1]
     psi = np.zeros((x.size, q))
     event = c == 0
-    out = np.zeros((times.size, q, q))
-    for k, t in enumerate(times):
+    out = np.zeros((at_risk.times.size, q, q))
+    for k, t in enumerate(at_risk.times):
         rows = np.flatnonzero((tl < t) & (x >= t))
-        Xr = X[rows]
-        residual = (event[rows] & (x[rows] == t)) - Xr @ dB[k]
-        psi[rows] += (w[rows] * residual)[:, None] * (Xr @ inverses[k].T)
+        residual = (event[rows] & (x[rows] == t)) - at_risk.U[rows] @ dB[k]
+        added = at_risk.influence(k, rows)
+        psi[rows] += (w[rows] * residual)[:, None] * added
         V = (n[:, None] * psi).T @ psi
         out[k] = 0.5 * (V + V.T)
     return out
@@ -779,9 +730,12 @@ class AalenAdditiveModel(
         dB = np.diff(
             np.concatenate([np.zeros((1, self.B.shape[1])), self.B]), axis=0
         )
+        # (each distinct time once, sorted: a row of a matrix product can
+        # differ in its last digit by where it stands among the others)
+        t, which = np.unique(t, return_inverse=True)
         u = (t[:, None] - self.x[None, :]) / bandwidth
         with np.errstate(invalid="ignore"):
-            return _epanechnikov(u) @ dB / bandwidth
+            return (_epanechnikov(u) @ dB / bandwidth)[which.ravel()]
 
     # -- prediction ---------------------------------------------------------
 
@@ -1349,20 +1303,19 @@ class AalenAdditiveModel(
         time, which anchors the statistics), so that the test rejected a
         constant effect far too often with a few hundred units."""
         x, c, n, tl, Z = self._fit_data  # type: ignore[misc]
-        X = np.column_stack([np.ones(x.size), Z])
-        kept = np.r_[0, 1 + np.setdiff1d(np.arange(Z.shape[1]), self.aliased)]
-        X = X[:, kept]
-        # The inverses of the fit, recomputed with its penalty.
+        columns = np.setdiff1d(np.arange(Z.shape[1]), self.aliased)
+        kept = np.r_[0, 1 + columns]
+        # The least squares of the fit again, with its penalty.
         penalty = self._penalty_vector(Z)[kept]
-        _, _, _, inverses = _estimate(x, c, n, tl, X, penalty)
+        at_risk, _, _ = _estimate(x, c, n, tl, Z[:, columns], penalty)
         G = rng.standard_normal((n_sim, x.size)) * np.sqrt(n)[None, :]
         W = np.zeros((n_sim, self.x.size, self.B.shape[1]))
         running = np.zeros((n_sim, kept.size))
         event = c == 0
         for k, t in enumerate(self.x):
-            dN = (event & (x == t)).astype(float)
-            running = running + ((G * dN[None, :]) @ X) @ inverses[k].T
-            W[:, k, kept] = running
+            rows = np.flatnonzero(event & (x == t))
+            running = running + G[:, rows] @ at_risk.influence(k, rows)
+            W[:, k, kept] = running @ at_risk.back.T
         return W
 
     def _penalty_vector(self, Z: npt.NDArray) -> npt.NDArray:
@@ -1720,19 +1673,21 @@ class AalenAdditive_(FitterRepr):
             )
         kept_cols = np.setdiff1d(np.arange(p), aliased)
         kept = np.r_[0, 1 + kept_cols].astype(int)
-        X = np.column_stack([np.ones(x.size), Z])[:, kept]
         penalty = _penalties(Z, n, penalty_value, w_arr)[kept]
-        times, dB, dC, inverses = _estimate(x, c, n, tl, X, penalty, w_arr)
+        at_risk, dB, dC = _estimate(
+            x, c, n, tl, Z[:, kept_cols], penalty, w_arr
+        )
+        times, back = at_risk.times, at_risk.back
         k = times.size
-        B = np.full((k, p + 1), np.nan)
-        B[:, kept] = np.cumsum(dB, axis=0)
-        C = np.full((k, p + 1, p + 1), np.nan)
         if w_arr is None:
-            C[np.ix_(np.arange(k), kept, kept)] = np.cumsum(dC, axis=0)
+            cov = np.cumsum(dC, axis=0)
         else:
-            C[np.ix_(np.arange(k), kept, kept)] = _robust_covariance(
-                x, c, n, w_arr, tl, X, times, dB, inverses
-            )
+            cov = _robust_covariance(x, c, n, w_arr, tl, at_risk, dB)
+        # (from the covariates' own units back to those given)
+        B = np.full((k, p + 1), np.nan)
+        B[:, kept] = np.cumsum(dB, axis=0) @ back.T
+        C = np.full((k, p + 1, p + 1), np.nan)
+        C[np.ix_(np.arange(k), kept, kept)] = back @ cov @ back.T
         model = AalenAdditiveModel()
         model.x = times
         model.B = B

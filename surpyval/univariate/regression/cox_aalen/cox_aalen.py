@@ -182,8 +182,12 @@ from .._prediction import (
     step_quantiles,
     unique_rows,
 )
+from .._risk_set_least_squares import (
+    RiskSetLeastSquares,
+    own_units,
+    risk_set_sums,
+)
 from .._summary import coefficient_names, coefficient_table
-from ..additive_hazards.aalen_additive import risk_set_sums
 from ..proportional_hazards._cox_bootstrap import (
     coefficient_draws,
     curve_draws,
@@ -282,6 +286,11 @@ def _additive_positions(additive: Any, p: int, names: list[str]) -> list:
     return sorted(out)
 
 
+#: The least eigenvalue of ``X'YX``, scaled to a diagonal of ones, that
+#: leaves 4 digits of its inverse.
+_FEW_DIGITS = 1e4 * float(np.finfo(float).eps)
+
+
 def _event_times(
     x: npt.NDArray,
     c: npt.NDArray,
@@ -291,15 +300,12 @@ def _event_times(
 ) -> npt.NDArray:
     """The event times, up to the first at which ``X'YX`` is singular
     (``W`` has positive weights, so its rank does not depend on
-    ``beta``)."""
+    ``beta``), or at which its inverse, taken from its entries here
+    (:func:`_pieces`), would have fewer than 4 digits."""
     times = np.unique(x[(c == 0) & (n > 0)])
-    q = X.shape[1]
-    XX = n[:, None, None] * X[:, :, None] * X[:, None, :]
-    S = risk_set_sums(x, tl, XX, times)
-    for k in range(times.size):
-        if np.linalg.matrix_rank(S[k]) < q:
-            return times[:k]
-    return times
+    at_risk = RiskSetLeastSquares(x, tl, n, X[:, 1:], times)
+    few = np.flatnonzero(at_risk.least <= _FEW_DIGITS)
+    return at_risk.times[: few[0] if few.size else None]
 
 
 def _pieces(
@@ -326,9 +332,10 @@ def _pieces(
     w = n * np.exp(eta - shift)
     V = np.column_stack([X, Z])
     VV = V[:, :, None] * V[:, None, :]
-    S_VV = risk_set_sums(x, tl, w[:, None, None] * VV, times)
+    summed = risk_set_sums(x, tl, times)
+    S_VV = summed(w[:, None, None] * VV)
     XVV = X[:, :, None, None] * VV[:, None, :, :]
-    S_XVV = risk_set_sums(x, tl, w[:, None, None, None] * XVV, times)
+    S_XVV = summed(w[:, None, None, None] * XVV)
     ev = (c == 0) & (n > 0) & (x <= (times[-1] if times.size else -np.inf))
     bucket = np.searchsorted(times, x[ev])
     E_V = np.zeros((times.size, r))
@@ -519,6 +526,29 @@ _RUNOFF_ADVICE = (
     "additive covariates, CoxPH.fit(..., firth=True) keeps the "
     "coefficients finite."
 )
+
+
+#: The largest log hazard ratio, from a unit whose multiplicative
+#: covariates are all 0 to those in the data, whose exponential's square (in
+#: the curves' variance) a float holds.
+_FAR_FROM_0 = 350.0
+
+
+def _refuse_far_from_0(
+    Z: npt.NDArray, columns: npt.NDArray, shift: float
+) -> None:
+    """Refuse curves that a float cannot hold: they are those of a unit
+    with the multiplicative covariates ``Z`` at 0."""
+    middle = ", ".join(f"{m:.6g}" for m in np.median(Z, axis=0))
+    raise ValueError(
+        "CoxAalen's curves are those of a unit whose multiplicative "
+        "covariates are all 0, and with these covariates a float cannot "
+        "hold them: the log hazard ratio from there to the data is "
+        f"{shift:.4g}. Subtract a constant from the covariate column(s) "
+        f"{describe_columns(columns)} of Z, such as the median ({middle}), "
+        "here and wherever the model is asked: the coefficients and the "
+        "predictions stay the same."
+    )
 
 
 def _units(
@@ -1753,7 +1783,9 @@ class CoxAalen_(FitterRepr):
             )
         add_k = np.setdiff1d(add, aliased)
         mult_k = np.setdiff1d(mult, aliased)
-        X = np.column_stack([np.ones(x_a.size), Z_a[:, add_k]])
+        # (the additive part in units of its own: a date in days, squared,
+        # leaves no digits for what tells the units apart)
+        X, back = own_units(Z_a[:, add_k])
         Zm = Z_a[:, mult_k]
         times = _event_times(x_a, c_a, n_a, tl_a, X)
         if times.size == 0:
@@ -1823,6 +1855,8 @@ class CoxAalen_(FitterRepr):
                 + "ake fewer covariates additive."
             )
         q, p = X.shape[1], Zm.shape[1]
+        if not off.size and abs(pieces["shift"]) > _FAR_FROM_0:
+            _refuse_far_from_0(Zm, mult_k, pieces["shift"])
         scale = np.exp(-pieces["shift"])
         A = np.cumsum(pieces["dA"], axis=0) * scale
         C = np.cumsum(pieces["dC"], axis=0) * scale**2
@@ -1847,6 +1881,7 @@ class CoxAalen_(FitterRepr):
         else:
             V = V_rob = np.zeros((0, 0))
             A_cov, AB = C, np.zeros((times.size, q, 0))
+        A, A_cov, AB = A @ back.T, back @ A_cov @ back.T, back @ AB
         A_cov = 0.5 * (A_cov + np.swapaxes(A_cov, 1, 2))
         for cov in (V, V_rob):
             cov[off, :] = cov[:, off] = np.nan
