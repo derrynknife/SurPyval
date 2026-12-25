@@ -2,6 +2,7 @@ import warnings
 
 import numpy as np
 import pytest
+from autograd import grad
 from scipy.integrate import quad
 from scipy.optimize import minimize
 
@@ -351,3 +352,45 @@ class TestCoxLewisBounds:
         m = CoxLewis.fit(x=xs, i=iis, c=cs)
         assert m.params[0] == pytest.approx(-1.0, abs=0.15)
         assert m.params[1] == pytest.approx(0.05, abs=0.01)
+
+
+@pytest.mark.parametrize("x", [(364.8, 365), (1999, 2000), (8752.7, 8760)])
+def test_events_late_in_a_long_watch(x):
+    """One event 0.2 days before the end of a year: alpha is -1823.4 and
+    beta 5, so that exp(alpha) is 0 and exp(beta x) infinite, and the
+    curve nan. The fit stopped short, up to 1.5 below the maximum, and its
+    warning spoke of a Duane process."""
+    x = np.asarray(x, dtype=float)
+    model = CoxLewis.fit(x, c=[0, 1])
+    assert model.maximum == "verified"
+    # One event in all, at beta T - log(beta T) and so on: the mean of the
+    # truncated exponential law of its age is the age itself
+    beta = model.params[1]
+    end = x[1]
+    mean = end / -np.expm1(-beta * end) - 1 / beta
+    np.testing.assert_allclose(mean, x[0], rtol=1e-6)
+    np.testing.assert_allclose(model.cif(x[1]), 1.0, rtol=1e-6)
+    np.testing.assert_allclose(model.cif(model.inv_cif(0.3)), 0.3, rtol=1e-6)
+
+
+def test_the_curve_and_its_derivatives_far_out():
+    """Against 40 digits, and joined to the other form of it at 300."""
+    mp = pytest.importorskip("mpmath")
+
+    def exact(a, b, t):
+        return mp.exp(a) * (mp.exp(b * t) - 1) / b
+
+    for alpha, beta, t in ((-1823.39, 5.0, 365.0), (-299.0, 1.0, 300.5)):
+        with mp.workdps(40):
+            at = tuple(mp.mpf(v) for v in (alpha, beta, t))
+            want = [
+                float(mp.diff(exact, at, order))
+                for order in ((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1))
+            ]
+        got = [CoxLewis.cif(t, alpha, beta)] + [
+            grad(lambda *p: CoxLewis.cif(p[2], p[0], p[1]), k)(alpha, beta, t)
+            for k in range(3)
+        ]
+        np.testing.assert_allclose(got, want, rtol=1e-11)
+    below, above = CoxLewis.cif(np.array([299.999, 300.001]), -299.0, 1.0)
+    np.testing.assert_allclose(above / below, np.exp(0.002), rtol=1e-9)
