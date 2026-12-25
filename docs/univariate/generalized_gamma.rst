@@ -144,12 +144,13 @@ fit is made as before. ``fixed={'Q': ...}`` always has a maximum on such data.
 
 Where there is a maximum, the same ceiling over every parameter value proves
 the fit to be within ``1e-6`` of it, and ``maximum`` is ``'verified'``, with
-``maximum_gap`` the bound. Next to the LogNormal (``Q`` near 0) and with many
-rows the proof stops early, and the fit is ``'not proven'`` as before: at
-10,000 rows from a LogNormal it stops, and from a Weibull or a Normal it is
-proven at every size tried, up to 100,000 rows. The limit is on work (steps
-of the proof, not seconds), so the same data always get the same label.
-Bootstrap and jackknife refits are not proven.
+``maximum_gap`` the bound. Next to the LogNormal (``|Q|`` below 0.1) the shapes
+are bounded in ``Q`` itself, where the likelihood is smooth through the
+LogNormal, and the rest as elsewhere. Fits from Weibull, LogNormal and Normal
+ages are proven at every size tried, up to 100,000 rows, in at most 0.4 s.
+The proof's work is limited (steps of the proof, not seconds, so the same
+data always get the same label); a fit whose proof runs out is ``'not
+proven'`` as before. Bootstrap and jackknife refits are not proven.
 
 With other rows the peak a search finds is compared with the laws after the
 fit: on 200 random samples of 5 to 40 units from ordinary distributions, a
