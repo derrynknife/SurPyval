@@ -447,14 +447,26 @@ def test_the_permutation_p_value_counts_every_arrangement():
 
 
 def test_too_few_arrangements_give_the_t_reference_saying_so():
+    """3 items against 3: 20 splits, none below 0.1. The t reference
+    answers (it holds its level too), and the result, not a warning, says
+    why."""
     rng = np.random.default_rng(1230)
     a, b = _groups(rng, (3, 3))
-    with pytest.warns(UserWarning, match=r"only 20 ways.*below 0\.1"):
-        result = mcf_diff(_fit(a), _fit(b))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = mcf_diff(_fit(a), _fit(b), random_state=1)
     t = _quietly(_fit(a), _fit(b), method="t")
     for w in ("constant", "linear"):
-        assert result.tests[w]["reference"] == "t"
-        assert result.tests[w]["p_value"] == t.tests[w]["p_value"]
+        test = result.tests[w]
+        assert test["reference"] == "t" and test["arrangements"] == 20
+        assert test["smallest"] == pytest.approx(0.1)
+        assert test["p_value"] == t.tests[w]["p_value"]
+    assert "the 20 splits cannot give one below 0.1" in repr(result)
+    # too few random ones, the caller's choice, are warned of
+    rng = np.random.default_rng(1232)
+    a, b = _groups(rng, (9, 9))
+    with pytest.warns(UserWarning, match="give n_perm of at least 20"):
+        mcf_diff(_fit(a), _fit(b), n_perm=10, random_state=1)
     # at a level the arrangements can reach, they are used
     loose = _quietly(_fit(a), _fit(b), alpha_ci=0.2)
     assert loose.tests["constant"]["reference"] == "permutation"

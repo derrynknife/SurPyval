@@ -509,8 +509,8 @@ month 10, but with three pumps per site the interval runs from below zero
 and neither test finds a clear difference (p-values 0.39 and 0.38). Three
 pumps a site can be split into two groups of three in only 20 ways, too few
 for a permutation p-value below 0.1, so the tests are referred to Student's
-t, and a warning says so. The other warning says that three items are too
-few for the interval: it is too narrow. ``result.plot()`` draws the
+t, which holds its level too, and the printout says so. The warning says
+that three items are too few for the interval: it is too narrow. ``result.plot()`` draws the
 difference with its interval and a line at zero. The difference stops at the end of the shorter follow-up
 (month 10 here): past it one group's MCF is not estimated, so ``diff``
 returns NaN.

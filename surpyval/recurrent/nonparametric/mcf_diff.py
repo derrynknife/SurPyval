@@ -489,6 +489,15 @@ class MCFDiffResult:
                 text = "t squared {:.4g} ({:.3g} DoF), p-value {:.4g}".format(
                     test["statistic"], test["df"], test["p_value"]
                 )
+                if "smallest" in test:
+                    why = "the {:,} {}splits cannot give one below {:.3g}"
+                    text += " ({})".format(
+                        why.format(
+                            test["arrangements"],
+                            "" if test["exact"] else "random ",
+                            test["smallest"],
+                        )
+                    )
             else:
                 text = "chi-squared {:.4g} (1 DoF), p-value {:.4g}".format(
                     test["statistic"], test["p_value"]
@@ -993,18 +1002,13 @@ def _robust_tests(
         else 1.0 / (total + 1)
     )
     if smallest > alpha_ci:
+        # The t reference answers, and the result says why (it holds its
+        # level as the permutation test does). Only an n_perm too small
+        # for alpha_ci, the caller's own choice, is warned of.
+        for test in tests.values():
+            test.update(arrangements=total, exact=exact, smallest=smallest)
         said = (
-            "the {} items can be split into groups of {} and {} in only {} "
-            "ways, so a permutation p-value cannot be below {:.3g}, above "
-            "alpha_ci = {:g}: the p-values are those of the t reference "
-            "(method='t') instead".format(
-                pool.n,
-                n_a,
-                pool.n - n_a,
-                comb(pool.n, n_a),
-                smallest,
-                alpha_ci,
-            )
+            ""
             if exact
             else "{} random arrangements cannot give a p-value below "
             "{:.3g}, above alpha_ci = {:g}: the p-values are those of the "
@@ -1119,15 +1123,21 @@ def mcf_diff(
         one, with the Poisson variance). Where the arrangements of the
         labels are too few for a p-value as small as ``alpha_ci`` (two
         groups of 3 have 20, so none is below 0.1), the permutation test
-        gives the t reference's p-values instead, with a warning that says
-        so. Keyword only.
+        gives the t reference's p-values instead, which hold their level
+        too: each test's ``reference`` is then ``"t"``, its ``smallest``
+        the smallest p-value the arrangements could give, and the printout
+        says so. Keyword only.
     n_perm : int, optional
         The random arrangements of the group labels the permutation test
         compares, where there are more than 10,000 in all (999 by
         default; the p-value is then ``(1 + k) / (1 + n_perm)``, ``k``
         of them at least as extreme). Keyword only.
     random_state : int or numpy.random.Generator, optional
-        The seed of those random arrangements. Keyword only.
+        The seed of those random arrangements. Left out, they are drawn
+        from numpy's global generator (``docs/Conventions.rst``), so two
+        calls on more than 10,000 arrangements need not give the same
+        p-value unless ``np.random.seed`` is set before each; an int gives
+        the same every time. Keyword only.
 
     Returns
     -------
@@ -1149,7 +1159,7 @@ def mcf_diff(
     --------
     Two groups of two systems each, observed to t = 10 (so few that their
     labels can be arranged in only 6 ways, too few for a permutation
-    p-value below 0.33: the t reference is asked for):
+    p-value below 0.33: the t reference answers, and says so):
 
     >>> from surpyval.recurrent import NonParametricCounting, mcf_diff
     >>> a = NonParametricCounting.fit(
@@ -1158,9 +1168,11 @@ def mcf_diff(
     >>> b = NonParametricCounting.fit(
     ...     [6, 10, 3, 8, 10], i=[1, 1, 2, 2, 2], c=[0, 1, 0, 0, 1]
     ... )
-    >>> result = mcf_diff(a, b, method="t")
+    >>> result = mcf_diff(a, b)
     >>> result.diff([3, 5, 10])
     array([0. , 1. , 0.5])
+    >>> result.tests["linear"]["reference"]
+    't'
     >>> round(result.tests["linear"]["p_value"], 4)
     0.5479
 
