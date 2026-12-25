@@ -42,6 +42,7 @@ generator's singularity needs.
 
 from __future__ import annotations
 
+import itertools
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -855,28 +856,52 @@ class ArchimedeanCopulaND(Copula):
             for j in range(i + 1, self.n_axes)
         ]
 
+    def _warn_if_in_one_order(
+        self,
+        margin_models: list,
+        data: Any,
+        theta: npt.NDArray,
+        fitted: list,
+    ) -> None:
+        """As the bivariate families, where every pair of the series is in
+        one order: one ``theta`` serves them all."""
+        from ._perfect import in_one_order
+
+        pairs = itertools.combinations(range(self.n_axes), 2)
+        if all(in_one_order(1, data, i, j) for i, j in pairs):
+            super()._warn_if_in_one_order(margin_models, data, theta, fitted)
+
     def _warn_if_perfectly_dependent(
-        self, data: Any, theta: npt.NDArray
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        margin_models: list,
+        fitted: list,
+        joint: bool,
     ) -> bool:
-        """Warn when every pair of the series is perfectly concordant in
-        the rows that observe both, the dependence the family reaches only
+        """Warn when the likelihood grows without bound towards the perfect
+        dependence of every pair of the series, which the family reaches only
         as ``theta`` grows without bound (see the bivariate families). One
         such pair among others that are not has a maximum: one ``theta``
         serves them all."""
-        rows = []
-        for view in self._pair_views(data):
-            sign, both = _perfect_dependence(view)
-            if sign != 1:
-                return False
-            rows.append(both)
+        from ._perfect import runs_off
+
+        views = self._pair_views(data)
+        pairs = itertools.combinations(range(self.n_axes), 2)
+        if not all(
+            runs_off(1, self, dims, margin_models, fitted, joint, data, pair)
+            for pair in pairs
+        ):
+            return False
+        rows = [_perfect_dependence(view)[1] for view in views]
         warn_no_maximum(
             f"every pair of the {self.n_axes} series is perfectly "
             f"concordant (Kendall's tau = 1) in the rows that observe both "
             f"(at least {min(rows)}), the comonotone copula, which the "
             f"{self.name} family reaches only as "
-            f"{self.dependence_limits[1]}; the likelihood keeps increasing "
-            "towards it, or peaks only where the fitted margins stop "
-            "mapping one series exactly onto another",
+            f"{self.dependence_limits[1]}, and the likelihood keeps "
+            "increasing towards it",
             f"The reported theta = {float(theta[0]):.4g} and the dependence "
             "measures derived from it are meaningless",
             "the series are increasing functions of one another: model "

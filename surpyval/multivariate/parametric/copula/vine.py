@@ -2109,29 +2109,52 @@ class VineCopula(Copula):
         )[1]
 
     def _warn_if_perfectly_dependent(
-        self, data: Any, theta: npt.NDArray
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        margin_models: list,
+        fitted: list,
+        joint: bool,
     ) -> bool:
+        """As the bivariate families, for each pair of series that the
+        vine's first tree joins, towards the ends its family has. (A pair
+        joined given others is left to the likelihood.)"""
+        from ._perfect import runs_off
         from .elliptical_nd import _pair_view
 
-        for i, j in itertools.combinations(range(self.n_axes), 2):
-            sign, rows = _perfect_dependence(_pair_view(data, i, j))
-            if not sign:
+        for edge in self.edges:
+            if edge.given:
                 continue
+            i, j = sorted(edge.pair)
+            for sign in edge.family.dependence_limits:
+                if runs_off(
+                    sign,
+                    self,
+                    dims,
+                    margin_models,
+                    fitted,
+                    joint,
+                    data,
+                    (i, j),
+                ):
+                    break
+            else:
+                continue
+            rows = _perfect_dependence(_pair_view(data, i, j))[1]
             word, relation = (
                 ("concordant", "increasing")
                 if sign > 0
                 else ("discordant", "decreasing")
             )
             warn_no_maximum(
-                f"the {rows} rows of series {i} and {j} are perfectly "
+                f"the {rows} row(s) of series {i} and {j} are perfectly "
                 f"{word} (Kendall's tau = {sign}), a dependence no "
-                "pair-copula with a finite parameter has; the likelihood "
-                "keeps increasing towards it, or peaks only where the "
-                "fitted margins stop mapping one series exactly onto the "
-                "other",
+                "pair-copula with a finite parameter has, and the likelihood "
+                "keeps increasing towards it",
                 "The reported parameters and the dependence measures "
                 "derived from them are meaningless",
-                f"series {j} is an {relation} function of series {i}: "
+                f"if series {j} is an {relation} function of series {i}, "
                 "model that relationship directly, and fit the vine to "
                 "the other series",
             )
