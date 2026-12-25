@@ -241,6 +241,17 @@ def test_a_trend_that_runs_off(dist):
     assert "q runs off" in said and "ProportionalIntensityRenewal" in said
 
 
+@pytest.mark.parametrize("fitter", [ARA, ARI], ids=["ara", "ari"])
+def test_a_failure_at_the_same_instant_shows_a_repair(fitter):
+    """It was refused as data in which no item was watched after a
+    failure, though its intensity is what the first one's repair left."""
+    x, item, c = [5, 5, 7, 9, 12, 6], [1, 1, 2, 3, 4, 5], [0, 0, 0, 0, 1, 0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(x, [0, 0, 1, 0, 1, 1], item, c)
+    assert model.params[0] < 1e-6 and model.maximum in PASSED_CHECKS
+
+
 # -- G1's proof -------------------------------------------------------------
 
 

@@ -22,7 +22,8 @@ concentrated there has a likelihood without an upper limit
 (:mod:`surpyval.utils.no_maximum_proof`), and so has the repair model. (ARI
 is a proportional intensity process at no repair, which runs off so only where
 every failure is at the end of what was watched. No item was then watched after
-a failure, which is refused below.)
+a failure, which is refused below, unless one failed again at that instant,
+which is left to the search.)
 
 **A trend that runs off (G1).** The ``j``-th gap of an item is stretched by
 ``(1 + q)**j``. With a Weibull, Exponential or Rayleigh baseline of shape
@@ -35,8 +36,9 @@ baseline, that a fit is the maximum. With another life only this is used: if
 no item failed twice, and some ran on after a failure, their likelihood rises
 as ``q`` grows, and nothing else moves.
 
-**No repair in the data.** Where no item was watched after a failure the
-likelihood does not depend on the repair at all.
+**No repair in the data.** Where no item was watched after a failure, nor
+failed again at the same instant, the likelihood does not depend on the repair
+at all (:func:`~surpyval.recurrent.renewal.fit_mixin.shows_repair`).
 """
 
 from __future__ import annotations
@@ -46,6 +48,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.recurrent.renewal.fit_mixin import shows_repair
 from surpyval.recurrent.renewal.renewal_model import event_positions
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -104,14 +107,13 @@ def _gaps(data: Any) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
 def refuse_no_repair(data: Any, name: str, label: str) -> None:
     """Refuse data in which no item failed, or none was watched after a
     failure."""
-    gap, failed, position = _gaps(data)
-    if not failed.any():
+    if not np.any(np.asarray(data.c) == 0):
         raise NoFiniteMaximumError(
             f"The {name} likelihood has no maximum on this data: no item "
             "failed (every row is a c=1 row), so it keeps rising as the "
             "intensity falls to 0. A fit needs failures."
         )
-    if np.any((position > 0) & (gap > 0)):
+    if shows_repair(data):
         return
     raise NoFiniteMaximumError(
         f"The {name} likelihood has no single best answer on this data: no "
