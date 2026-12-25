@@ -668,6 +668,12 @@ def _build(name):
             [100, 100, 100, 80],
             [[10.0, 0], [20, 1], [30, 0], [15, 1]],
         ),
+        "binomial_firth": lambda: surpyval.BinomialRegression.fit(
+            [0, 6, 11, 0],
+            [100, 100, 100, 80],
+            [[10.0, 0], [20, 1], [30, 1], [15, 0]],
+            firth=True,
+        ),
         "discrete_time_regression": lambda: (
             surpyval.DiscreteTimeRegression.fit(
                 [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2],
