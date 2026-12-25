@@ -414,8 +414,10 @@ it can matter, unless its entry says otherwise:
   can then grow without limit. The region has no end that means anything there:
   the bound is the one near the estimate, with a warning. Another bound of a
   regression on truncated data (``cb``, ``mean_cb``, a coefficient, a ``Gamma``
-  baseline) can still stop short along such a ridge, mostly with a warning.
-  Compare it with ``method="bootstrap"`` where it matters.
+  baseline) can still stop short along such a ridge, often with no warning: of
+  98 random truncated fits, 13 had a ``cb(on="sf")`` bound that was short by
+  more than 0.001, and said nothing. Compare it with ``method="bootstrap"``, or
+  with ``quantile_cb``, where it matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
