@@ -2633,10 +2633,15 @@ never lowers any unit's likelihood, and raises one. No fit can then be the best,
 because moving on from it is better. The error is a ``NoFiniteMaximumError``, a
 kind of ``ValueError``.
 
+Accelerated life models are checked too, with the life model's terms in place of
+the covariates. Failures at one stress alone say nothing of how life changes with
+stress, so they are refused, and the error names the life model's parameter.
+
 The frailty, distributional, cure and zero-inflated regressions refuse a group
-that separates in the same way, where no unit's window is truncated. Where the
-check can't tell, and for the accelerated life models, the fit runs and warns
-"No finite maximum" if its search runs off. A
+that separates in the same way, where no unit's window is truncated. So do the
+joint models, the excess hazard model and the accelerated failure time fits with
+time-varying covariates. Where the check can't tell, the fit runs and warns "No
+finite maximum" if its search runs off. A
 bootstrap doesn't stop at a resample with no maximum: it keeps that resample's
 coefficient at its limit, and says how many there were.
 

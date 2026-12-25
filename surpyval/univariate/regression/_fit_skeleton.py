@@ -1148,7 +1148,8 @@ def prepare_regression_fit(
             if kind is None:
                 ps = fitter.dist._fit_from_surpyval_data(data).params
             else:
-                ps = baseline_start(fitter.dist, data, refuse).params
+                free = not any(name in fixed for name in fitter.param_map)
+                ps = baseline_start(fitter.dist, data, refuse, free).params
         if callable(phi_init):
             init_phi = phi_init(Z_data)
         else:
