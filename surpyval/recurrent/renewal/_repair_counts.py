@@ -35,6 +35,7 @@ from scipy.sparse.linalg import splu
 from scipy.stats import poisson
 
 from surpyval.recurrent.renewal import _memory_counts
+from surpyval.recurrent.renewal._aged import AgedHazard
 from surpyval.recurrent.renewal._g1_counts import TOL, _apart
 from surpyval.recurrent.renewal._settling import NotResolved, settle
 
@@ -413,9 +414,9 @@ class VirtualAgeCount:
         The latest time.
     start : array_like, optional
         The ages :meth:`count_from` starts from, 0 if not given.
-    rate : callable, optional
-        The lifetime's hazard rate, on arrays: needed where repairs age a
-        unit (``keep > 1``), to ages at which the cumulative hazards of a
+    aged : AgedHazard, optional
+        The lifetime's hazard at ages of any size: needed where repairs age
+        a unit (``keep > 1``), to ages at which the cumulative hazards of a
         step's two ends no longer differ in the digits they are held to.
     """
 
@@ -432,10 +433,10 @@ class VirtualAgeCount:
         keep: float,
         horizon: float,
         start: Any = 0.0,
-        rate: Callable[[np.ndarray], np.ndarray] | None = None,
+        aged: AgedHazard | None = None,
     ) -> None:
         self.hazard = hazard
-        self.rate = rate if keep > 1.0 else None
+        self.aged = aged if keep > 1.0 else None
         if keep > 1.0:
             # The age a repair leaves spans as many powers of ten, over the
             # points in the time to a failure soon after the last.
@@ -463,15 +464,10 @@ class VirtualAgeCount:
 
     def _gained(self, age: np.ndarray, t: np.ndarray) -> np.ndarray:
         """The cumulative hazard from ``age`` to ``age + t``."""
+        if self.aged is not None:
+            return self.aged.gained(age, t)
         with np.errstate(over="ignore", invalid="ignore"):
-            gained = self.hazard(age + t) - self.hazard(age)
-            if self.rate is None:
-                return gained
-            # By the hazard halfway, where t is a small share of the age:
-            # off by about the square of that share, and the difference by
-            # its inverse times the rounding.
-            middle = self.rate(age + 0.5 * t) * t
-        return np.where((t < 1e-5 * age) & np.isfinite(middle), middle, gained)
+            return self.hazard(age + t) - self.hazard(age)
 
     def _oldest_age(self) -> float:
         """An age no system passes before the horizon, or passes with a
@@ -496,13 +492,12 @@ class VirtualAgeCount:
         (It no longer rises there, or the count is infinite.) It can fall as
         slowly as any power of the age, so this can be any number of powers
         of ten past the horizon."""
-        if self.rate is None:
+        if self.aged is None:
             return self.reach * 1e8
         ages = np.geomspace(
             self.reach, max(_memory_counts._FARTHEST, self.reach), 4001
         )
-        with np.errstate(all="ignore"):
-            rate = np.asarray(self.rate(ages), dtype=float)
+        rate = self.aged.any_rate(ages)
         # (as far as the lifetime can be evaluated)
         bad = np.flatnonzero(~np.isfinite(rate))
         size = max(int(bad[0]) if bad.size else ages.size, 1)
@@ -625,7 +620,11 @@ class VirtualAgeCount:
         z = _lobatto(self._inner)
         zg, wg = _gauss(16)
         slopes = _lagrange(z, zg) @ _differentiation(z)
-        gone = np.isinf(self.hazard(ages))
+        if self.aged is not None and np.isinf(self.aged.end):
+            # (a cumulative hazard can pass the largest number all the same)
+            gone = np.zeros(n, dtype=bool)
+        else:
+            gone = np.isinf(self.hazard(ages))
 
         def fails(y: np.ndarray) -> np.ndarray:
             gained = self._gained(ages[:, None], y)
@@ -1220,6 +1219,14 @@ def _lifetime(model: Any) -> tuple[Callable, Callable, tuple[float, float]]:
     return hazard, hazard_rate, (max(float(ends[0]), 0.0), float(ends[1]))
 
 
+def _aged_hazard(model: Any) -> AgedHazard:
+    """The lifetime's hazard at ages of any size."""
+    from .renewal_model import _lifetime_functions
+
+    hazard, _, both = _lifetime_functions(model.model)
+    return AgedHazard(model.model, hazard, both)
+
+
 def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
     """The solver of a model whose next gap depends on the last ``m``
     failure times, or on all of them through one number (``m = inf``).
@@ -1248,6 +1255,7 @@ def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
         m,
         ends=ends,
         away=np.isinf(m) and rho < 0.0 and _explodes(hazard, ends[1]),
+        aged=_aged_hazard(model),
     )
 
 
@@ -1311,8 +1319,8 @@ def _expected_count(
         )
         return out, change
     keep = 1.0 - restoration if family == "ARA" else restoration
-    hazard, rate, _ = _lifetime(model)
-    ages = VirtualAgeCount(hazard, keep, horizon, rate=rate)
+    hazard, _ = _virtual_age_functions(model)
+    ages = VirtualAgeCount(hazard, keep, horizon, aged=_aged_hazard(model))
     out[finite], change = settle(
         lambda level: ages.march(level).count(at), 9, tol
     )

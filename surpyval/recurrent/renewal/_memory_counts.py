@@ -37,6 +37,7 @@ from scipy.interpolate import BPoly
 from scipy.optimize import nnls
 from scipy.signal import lfilter
 
+from surpyval.recurrent.renewal._aged import AgedHazard
 from surpyval.recurrent.renewal._g1_counts import Numbers, _apart
 from surpyval.recurrent.renewal._settling import NotResolved
 
@@ -70,8 +71,8 @@ _AWAY = 0.1
 #: How much shorter than the last each gap of a G1 process has to be for the
 #: gaps still to come to be added up.
 _LEAST_SHRINK = 1e-4
-#: A time this share of a unit's age is taken to leave its hazard as it is
-#: halfway through.
+#: Over a time below this share of a unit's age its hazard is as good as
+#: constant.
 _SMALL = 1e-5
 #: The oldest age a hazard is asked for.
 _FARTHEST = 1e250
@@ -204,6 +205,7 @@ class MemoryCount:
         falls: bool = False,
         ends: tuple[float, float] = (0.0, np.inf),
         away: bool = False,
+        aged: "AgedHazard | None" = None,
     ) -> None:
         self.total, self.rate = total, rate
         self.rho, self.ari, self.falls = rho, ari, bool(falls)
@@ -244,7 +246,9 @@ class MemoryCount:
         self.away = away
         #: Whether each repair makes the unit older, and none can run away:
         #: its age can then be any number of powers of ten past the time.
-        self.older = self.whole and rho < 0.0 and not ari and not away
+        #: (``aged`` is the lifetime's hazard at such ages)
+        self.older = bool(self.whole and rho < 0.0 and not ari and not away)
+        self.aged = aged if self.older else None
 
     # -- running away -------------------------------------------------------
     def _pace(self, age: np.ndarray) -> np.ndarray:
@@ -357,17 +361,20 @@ class MemoryCount:
         if self.ari:
             gained = self.total(t) - self.total(s) - reduction * (t - s)
         else:
-            age = s - reduction
-            gained = self.total(t - reduction) - self.total(age)
-            old = self.older & (np.abs(t - s) < _SMALL * age)
-            if np.any(old):
-                gained = np.where(old, self._spent(age, t - s), gained)
+            gained = self._spent(s - reduction, t - s, t - reduction)
         return np.exp(-np.maximum(gained, 0.0))
 
-    def _spent(self, age: np.ndarray, t: np.ndarray) -> np.ndarray:
-        """The cumulative hazard from ``age`` over a ``t`` so much smaller
-        that the two ends differ in few of the digits they are held to."""
-        return np.where(t > 0, self.rate(age + 0.5 * t) * t, 0.0)
+    def _spent(
+        self,
+        age: np.ndarray,
+        t: np.ndarray,
+        end: "np.ndarray | None" = None,
+    ) -> np.ndarray:
+        """The cumulative hazard from ``age`` over the time ``t``, to the age
+        ``end``."""
+        if self.aged is not None:
+            return self.aged.gained(age, t)
+        return self.total(age + t if end is None else end) - self.total(age)
 
     def _ahead(
         self, source: Sources, a: float, b: float, nodes: int
@@ -617,7 +624,8 @@ class MemoryCount:
         age = u - reduction
         far = ~(age < _FARTHEST)
         if np.any(far) and w[far].sum() > 1e-3 * least:
-            if not self.rate(np.array([_FARTHEST]))[0] * self.last <= 1e-9:
+            read = self.rate if self.aged is None else self.aged.any_rate
+            if not read(np.array([_FARTHEST]))[0] * self.last <= 1e-9:
                 # (they would still fail, at ages no hazard can be read at)
                 raise NotResolved
         y = np.log(np.clip(age, 1e-300, _FARTHEST))
@@ -629,11 +637,7 @@ class MemoryCount:
         # (how much sooner or later it fails, over the gaps to come)
         ahead = gap * np.array([[0.25], [1.0], [4.0]])
         with np.errstate(all="ignore"):
-            spent = np.where(
-                ahead < _SMALL * ages,
-                self._spent(ages, ahead + 0.0 * ages),
-                self.total(ages + ahead) - self.total(ages),
-            )
+            spent = self._spent(ages, ahead)
             moved = 0.5 * (spent[:, 2] - spent[:, 0]) / spent[:, 1]
         moved = float(moved[np.argmax(np.abs(moved))]) / sd
         sway = self.lasts * abs(moved) if np.isfinite(moved) else 1.0

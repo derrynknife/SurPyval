@@ -709,8 +709,9 @@ def test_the_failures_ahead_of_a_unit_already_very_old():
     for t in fails:
         age, last = 3.0 * (age + t - last), t
     age += 1.0
-    hazard, rate, _ = rc._lifetime(model)
-    ages = rc.VirtualAgeCount(hazard, 3.0, 40.0, [age], rate)
+    hazard, _ = rc._virtual_age_functions(model)
+    aged = rc._aged_hazard(model)
+    ages = rc.VirtualAgeCount(hazard, 3.0, 40.0, [age], aged)
     by_age, change = rc.settle(
         lambda level: ages.march(level).count_from(ahead).ravel(), 9
     )
