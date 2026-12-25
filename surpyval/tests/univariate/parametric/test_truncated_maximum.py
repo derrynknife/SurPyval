@@ -654,7 +654,7 @@ REFUSED = {
     "a law spread ever wider, all failures before": (
         "Logistic",
         {"x": [1, 5], "c": [-1, 1], "tl": [-INF, 3]},
-        "nearly all of its other failures before every time",
+        "nearly all of its failures before every time",
         0.0,
     ),
     "a failure at the end of its own window": (
@@ -666,25 +666,25 @@ REFUSED = {
     "one count": (
         "DiscreteWeibull",
         {"x": [4, 4, 6], "c": [0, 0, -1], "tl": [2, 1, 1]},
-        r"a single count \(4\) is consistent",
+        r"a single failure time \(4\) is consistent",
         0.0,
     ),
     "counts up to one": (
         "DiscreteWeibull",
         {"x": [4, 6], "c": [-1, -1], "tl": [2, -INF], "tr": [6, 8]},
-        r"a single count \(any up to 4\) is consistent",
+        r"failure time \(any value up to 4\) is consistent",
         0.0,
     ),
     "counts from one": (
         "DiscreteWeibull",
         {"x": [4, 6], "c": [1, 1], "tl": [2, 3], "tr": [9, INF]},
-        r"a single count \(any from 7\) is consistent",
+        r"failure time \(any value after 6\) is consistent",
         0.0,
     ),
     "counts in a range": (
         "DiscreteWeibull",
         {"x": [4, 6], "c": [1, -1], "tl": [2, 3], "tr": [9, INF]},
-        r"a single count \(any from 5 to 6\) is consistent",
+        r"failure time \(any value in \(4, 6\]\) is consistent",
         0.0,
     ),
 }
@@ -815,9 +815,6 @@ def test_the_other_families_that_the_rows_settle(name, unit):
     ) + np.array([0.2, -0.3])
     best = minimize(neg_ll, first, method="Nelder-Mead")
     assert model.neg_ll() == pytest.approx(best.fun, abs=1e-6)
-    # Without the late entries the count stands, as a spike explains them
-    with pytest.raises(NoFiniteMaximumError):
-        dist.fit(x=x, c=c, n=n)
 
 
 @pytest.mark.parametrize(
@@ -865,10 +862,56 @@ def test_the_other_methods_keep_the_count():
     data = {"x": [4, 4, 7], "c": [0, 0, 1], "tl": 1}
     with pytest.raises(NoFiniteMaximumError, match="1 distinct"):
         sp.Weibull.fit(**data, how="MPS")
-    # and so do data that nothing limits
-    whole = {"x": [4, 4, 7], "c": [0, 0, 1], "tl": 0}
-    with pytest.raises(NoFiniteMaximumError):
-        sp.Weibull.fit(**whole)
+    model, _ = fitted("Weibull", **data)
+    assert model.maximum == "verified"
+
+
+def test_ages_that_differ_by_rounding_are_the_same():
+    """Edges worked out as a width times a count: 0.1 * 3 is one digit above
+    0.3, so no age would lie in both ranges, and the fit would run to a
+    spread of 1e-17."""
+    x = [[0.1, 0.3], [0.1 * 3, 0.5]]
+    assert x[0][1] < x[1][0]
+    late = {"x": [0.2], "c": [1], "tl": [0.15]}
+    data = {
+        "x": [*x, [0.2, 0.2]],
+        "c": [2, 2, 1],
+        "tl": [-INF, -INF, late["tl"][0]],
+    }
+    for name in ("Weibull", "Normal", "Gumbel"):
+        with pytest.raises(NoFiniteMaximumError, match="that only touch"):
+            getattr(sp, name).fit(**data)
+    # So are an exact failure and a range that starts there
+    rows = tm.truncated_rows(
+        sp.Normal,
+        sp.SurpyvalData([[0.3, 0.3], [0.1 * 3, 0.5]], c=[0, 2], tl=[0.1, 0.2]),
+    )
+    assert tm._shared_age(rows) == (0.3, 0.3)
+    assert tm.settled(rows) is False
+    # but not two that a unit's own digits tell apart
+    rows = tm.truncated_rows(
+        sp.Normal, sp.SurpyvalData([0.3, 0.3 + 1e-9], tl=[0.1, 0.2])
+    )
+    assert tm._shared_age(rows) == (0.3 + 1e-9, 0.3)
+
+
+def test_data_that_say_nothing_are_refused():
+    """Every unit known only to have failed inside its window."""
+    data = {"x": [[2, 5], [3, 3]], "c": [2, -1], "tl": [2, -INF], "tr": [5, 3]}
+    with pytest.raises(NoFiniteMaximumError, match="its own truncation"):
+        sp.Weibull.fit(**data)
+    # And units told apart at one age only, but for one that says nothing
+    data = {
+        "x": [[4, 4], [4, 4], [2, 5]],
+        "c": [-1, 1, 2],
+        "n": [1, 3, 2],
+        "tl": [-INF, -INF, 2],
+        "tr": [INF, INF, 5],
+    }
+    with pytest.raises(
+        NoFiniteMaximumError, match="chance of failure of 0.25"
+    ):
+        sp.LogNormal.fit(**data)
 
 
 def test_data_outside_the_support_are_refused_as_such():

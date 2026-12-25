@@ -44,6 +44,7 @@ from scipy import optimize, special, stats
 
 from surpyval.test_planning._checks import check_positive
 from surpyval.test_planning._serialise import dataclass_dict
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 # The distributions of the threshold stress each function takes, by name:
@@ -155,19 +156,24 @@ def _no_overlap(x: np.ndarray, y: np.ndarray, log: bool) -> str | None:
 def _fit(
     x: np.ndarray, y: np.ndarray, n: np.ndarray, fitter: Any
 ) -> tuple[Any, str | None]:
-    """``fitter`` fitted to the thresholds, and why it has no finite
-    maximum (None if it has one)."""
+    """``fitter`` fitted to the thresholds, or None, and why it has no
+    finite maximum (None if it has one)."""
     c = np.where(y == 1, -1, 1)
-    with ignoring_warnings():
-        model = fitter.fit(x=x, c=c, n=n)
-    if getattr(model, "maximum", "verified") == "no finite maximum":
-        return model, (
-            "the responses are not more frequent at the higher stresses "
-            "(the fitted spread runs off to infinity): a share responding "
-            "that does not rise with the stress, which no distribution of "
-            "a threshold gives. Check that response is 1 for a response"
-        )
-    return model, None
+    try:
+        with ignoring_warnings():
+            model = fitter.fit(x=x, c=c, n=n)
+        if getattr(model, "maximum", "verified") != "no finite maximum":
+            return model, None
+    except NoFiniteMaximumError:
+        pass
+    # The stresses overlap here (``_no_overlap``), so what is left is a
+    # mean stress of the responses no higher than the others'
+    return None, (
+        "the responses are not more frequent at the higher stresses "
+        "(the fitted spread runs off to infinity): a share responding "
+        "that does not rise with the stress, which no distribution of "
+        "a threshold gives. Check that response is 1 for a response"
+    )
 
 
 #: Why a sensitivity fit refuses the case bootstrap's bounds (the

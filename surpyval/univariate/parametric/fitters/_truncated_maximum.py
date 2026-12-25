@@ -30,7 +30,14 @@ import numpy.typing as npt
 from scipy.optimize import brentq, minimize
 from scipy.special import erfcx, log_expit, log_ndtr, logit, ndtri
 
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.univariate.parametric import _maximum_exists
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    _refusal,
+    one_age_refusal,
+    one_time_refusal,
+    touching_refusal,
+)
 
 #: The families of a location and a scale: the law of ``z``, whether they are
 #: on the log of the age, and whether the scale runs off with the location on
@@ -91,7 +98,30 @@ def rows_of(
     start, end = np.maximum(start, tl), np.minimum(end, tr)
     n = np.asarray(data._likelihood_counts(), dtype=float)
     says = (exact | (start > tl) | (end < tr)) & (n > 0)
-    return Rows(start, end, tl, tr, n, exact).where(says)
+    return _same_ages(Rows(start, end, tl, tr, n, exact).where(says))
+
+
+def _same_ages(rows: Rows) -> Rows:
+    """``rows`` with the latest start and the earliest end made the same age
+    where they differ by rounding alone, as data without windows are read
+    (``_maximum_exists.meeting_time``): bin edges worked out as a width times
+    a count differ in the last digit, and then only seem to rule out a law
+    with every failure there."""
+    latest, earliest = _shared_age(rows)
+    if not (np.isfinite(earliest) and earliest < latest < np.inf):
+        return rows
+    meet = (rows.end == earliest) | (rows.start == latest)
+    size = max(abs(earliest), abs(latest))
+    width = float(np.min((rows.end - rows.start)[meet]))
+    if np.isfinite(width):
+        size = max(size, width)
+    if latest - earliest > _maximum_exists.ROUNDING * size:
+        return rows
+    near = (rows.start > earliest) & (rows.start <= latest)
+    start = np.where(near, earliest, rows.start)
+    return rows._replace(
+        start=start, end=np.where(rows.exact, start, rows.end)
+    )
 
 
 def _shared_age(rows: Rows) -> tuple[float, float]:
@@ -660,27 +690,6 @@ def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
     return np.array([place, spread])
 
 
-def _shared_in_words(low: float, high: float, discrete: bool) -> str:
-    """The ages above ``low`` and up to ``high``, or the one that they are
-    both, as a failure time or as a count."""
-    one = "a single count" if discrete else "a single failure time"
-    if low == high:
-        return f"{one} ({low:g})"
-    if discrete:
-        low += 1.0  # (the first count above)
-        if low == high:
-            return f"{one} ({high:g})"
-        if np.isinf(high):
-            return f"{one} (any from {low:g})"
-        if np.isfinite(low):
-            return f"{one} (any from {low:g} to {high:g})"
-    if np.isinf(high):
-        return f"{one} (any time after {low:g})"
-    if np.isinf(low):
-        return f"{one} (any {'' if discrete else 'time '}up to {high:g})"
-    return f"{one} (any time in ({low:g}, {high:g}])"
-
-
 def _only_touch(rows: Rows) -> bool:
     """Whether the ranges only meet at one age, where some end and others
     start, in a way that leaves the likelihood without a maximum.
@@ -724,58 +733,71 @@ def _outgrows(rows: Rows) -> bool:
     return gain - float(np.sum(lost)) > 1e-9 * gain
 
 
-def _refuse_if_proven(dist: Any, rows: Rows) -> None:
-    """Refuse rows that prove that the likelihood of ``dist``, a
-    location-scale family or a discrete one made of it, has no maximum."""
-    latest, earliest = _shared_age(rows)
-    spike = (
-        "explains the data ever better, and the fit would run off to a "
-        "degenerate spike"
-    )
-    if settled(rows) is False:
-        why = (
-            f"{_shared_in_words(latest, earliest, dist.discrete)} is "
-            "consistent with every observation, so a distribution ever more "
-            f"concentrated there {spike}"
-        )
-        advice = (
-            "Provide observations that disagree about when the failures "
-            "happened, or fix a parameter with `fixed=`"
-        )
-    elif _only_touch(rows):
-        why = (
-            "every observation's range of failure times ends at "
-            f"{latest:g}, starts there or contains it, so a distribution "
-            f"ever more concentrated at {latest:g}, some of it just before "
-            f"and the rest just after, {spike}"
-        )
-        advice = (
-            "Provide observations whose ranges do not all meet there, or fix "
-            "a parameter with `fixed=`"
-        )
-    elif side := spread_out_fits(rows):
-        why = (
-            "no unit is known to have failed between two times, and a "
-            "distribution spread ever wider, with nearly all of its other "
-            f"failures {side} every time in the data, explains the data ever "
-            "better"
-        )
-        advice = "Provide a failure at a known time, or between two known ones"
-    elif _law_behind(dist) == "GumbelLEV_" and _outgrows(rows):
-        why = (
-            "a failure at the end of its own window (`x` equal to its `tr`) "
-            "raises it without end as sigma falls to 0"
-        )
-        advice = (
-            "Give such a failure as an interval that ends there, or fix a "
-            "parameter with `fixed=`"
-        )
-    else:
+def refuse_if_windows_prove(dist: Any, data: Any) -> None:
+    """Refuse truncated ``data`` that prove that the likelihood of ``dist``,
+    of a location-scale family or a discrete one made of it, has no maximum;
+    nothing for any other distribution, and for data without windows. The
+    data must lie inside the support."""
+    behind = _law_behind(dist)
+    rows = truncated_rows(dist, data) if behind else None
+    if rows is None:
         return
-    raise NoFiniteMaximumError(
-        f"The {dist.name} likelihood has no maximum on this data: {why}. "
-        f"{advice}."
-    )
+    refusal = _why_none(dist, behind, rows)
+    if refusal is not None:
+        raise NoFiniteMaximumError(refusal)
+
+
+def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
+    """What the refusal of ``rows`` says, where they prove that there is no
+    maximum; ``None`` where they do not. Every reason holds row by row, by
+    comparisons of the ages alone."""
+    name, spread = dist.name, _maximum_exists._FAMILIES[behind].spread
+    if not len(rows.n):
+        return _refusal(
+            name,
+            "every observation only says that a unit failed inside its own "
+            f"truncation window, which every {name} explains equally well",
+            "Provide observations that say more: failures at a known time, "
+            "or units known to have failed, or still running, by a time "
+            "inside their windows",
+        )
+    latest, earliest = _shared_age(rows)
+    if settled(rows) is False:
+        when = _maximum_exists._span(
+            latest, earliest, "value" if dist.discrete else "time"
+        )
+        if latest == earliest or (dist.discrete and earliest == latest + 1):
+            when = f"{earliest:g}"
+        return one_time_refusal(name, when, spread)
+    ends = (rows.end < rows.tr) & (rows.end == earliest)
+    starts = (rows.start > rows.tl) & (rows.start == latest)
+    before, after = (float(np.sum(rows.n[v])) for v in (ends, starts))
+    if not _tells_two_ages(rows):
+        return one_age_refusal(
+            name, earliest, before / (before + after), spread
+        )
+    if _only_touch(rows):
+        share = before / (before + after)
+        return touching_refusal(name, latest, share, spread, dist.discrete)
+    side = spread_out_fits(rows)
+    if side:
+        return _refusal(
+            name,
+            "no unit is known to have failed between two times, and a "
+            "distribution spread ever wider, with nearly all of its "
+            f"failures {side} every time in the data, explains the data "
+            f"ever better, and no {name} reaches that limit",
+            "Provide a failure at a known time, or between two known ones",
+        )
+    if behind == "GumbelLEV_" and _outgrows(rows):
+        return _refusal(
+            name,
+            "a failure at the end of its own window (x equal to its tr) "
+            f"raises it without end as {spread} falls to 0",
+            "Give such a failure as an interval that ends there, or fix "
+            f"{spread} with `fixed={{'{spread}': ...}}`",
+        )
+    return None
 
 
 def windows_decide(
@@ -786,74 +808,59 @@ def windows_decide(
     zi: bool,
     fixed: dict[str, float] | None,
 ) -> bool:
-    """Whether truncated ``data`` are to be fitted whatever their count of
-    distinct failure times: the rows and windows say more than it does. Data
-    that prove that the likelihood has no maximum are refused.
+    """Whether truncated ``data`` are read for a maximum, whatever their
+    count of distinct failure times: the rows and windows say more.
 
     With the rows of :func:`settled`:
 
-    - a location-scale family, and a discrete one made of it, is fitted
-      unless the rows prove that there is no maximum; where they prove
-      nothing, the fit is held to :func:`number_to_beat`;
-    - with a limited share (``lfp``) or zero inflation (``zi``) it is fitted
+    - those of a location-scale family, and of a discrete one made of it,
+      are. Where they prove that there is no maximum the fit is refused
+      (:func:`refuse_if_windows_prove`), and where they prove nothing it is
+      held to :func:`number_to_beat`;
+    - with a limited share (``lfp``) or zero inflation (``zi``) they are
       where the rows that neither can explain settle a maximum: all but the
       units still running without an upper window limit, for the share, and
       but the zeros and the units found failed without a lower one, for the
       inflation. (A dropped row adds at most 0 to the log-likelihood.)
-    - a Gamma and a Beta are fitted where the rows settle a maximum, and a
-      Gompertz where no single age explains them all and some unit without an
-      upper window limit had failed by an age, and was running at an earlier
-      one after its entry.
+    - those of a Gamma and a Beta are where they settle a maximum, and a
+      Gompertz's where no single age explains them all and some unit without
+      an upper window limit had failed by an age, and was running at an
+      earlier one after its entry.
 
     Everything else is left to the checks of data without windows: ``False``.
     """
     if offset or fixed:
         return False
     rows = truncated_rows(dist, data)
-    if rows is None or _outside(dist, data, zi):
+    if rows is None:
         return False
     behind, name = _law_behind(dist), type(dist).__name__
-    if behind:
+    if behind and (lfp or zi):
         if lfp:
             rows = rows.where(np.isfinite(rows.end) | np.isfinite(rows.tr))
         if zi:
             rows = rows.where(np.isfinite(rows.start) | np.isfinite(rows.tl))
         unlimited = behind == "GumbelLEV_" and at_own_end(rows)
-        if lfp or zi:
-            return settled(rows) is True and not unlimited
-        if not len(rows.n) or not _tells_two_ages(rows):
-            return False
-        _refuse_if_proven(dist, rows)
-        return not unlimited
+        return settled(rows) is True and not unlimited
+    if behind:
+        return True
     if lfp or zi:
         return False
     if name in ("Gamma_", "Beta_"):
         return settled(rows) is True
-    if name == "Gompertz_" and len(rows.n):
+    if name == "Gompertz_":
         latest, earliest = _shared_age(rows)
         after = np.isinf(rows.tr) & (rows.start > rows.tl)
-        return latest > earliest and bool(
-            (after & np.isfinite(rows.end)).any()
-        )
+        failed = after & np.isfinite(rows.end)
+        return latest > earliest and bool(failed.any())
     return False
-
-
-def _outside(dist: Any, data: Any, zi: bool) -> bool:
-    """Whether some age is outside the support of ``dist``, or a failure at
-    an end of it (at 0 with zero inflation, it is one of the zeros): the fit
-    refuses such data in its own words."""
-    low, high = (float(v) for v in dist.support)
-    x = np.asarray(data.x, dtype=float)
-    failed = x[np.asarray(data.c) == 0]
-    at_an_end = (failed <= low if not zi else failed < low) | (failed >= high)
-    return bool((x < low).any() or (x > high).any() or at_an_end.any())
 
 
 def _tells_two_ages(rows: Rows) -> bool:
     """Whether the rows and their windows have more than one age between
-    them. With one, the likelihood depends on the probability of a failure by
-    then alone: a curve of members share its highest value, or none has
-    it."""
+    them. With one, every row says on which side of it a unit without a
+    window failed, and the likelihood depends on the probability of a failure
+    by then alone."""
     ends = np.concatenate([v[np.isfinite(v)] for v in rows[:4]])
     return bool(np.ptp(ends) > 0)
 

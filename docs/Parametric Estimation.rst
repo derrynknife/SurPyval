@@ -1005,24 +1005,44 @@ worth knowing what they are, because they explain the warnings you may see.
    the data's units. Offset fits are equivariant too: their start and their
    search (step 3) are in the data's units, and the offset itself is
    multiplied by :math:`k`.
-5. **Checks.** Before fitting, SurPyval refuses data that cannot pin the
-   parameters down: if there are fewer distinct non-right-censored values than
-   free parameters the likelihood has a flat (or unbounded) direction and no
-   unique answer exists. Fixing a parameter buys back a degree of freedom.
-   An MLE fit also refuses data that a single failure time explains
-   completely -- an exact value at 0.5 and a value known only to be below 1,
-   or the intervals :math:`(1, 3]` and :math:`(2, 4]` -- for the families
-   that can concentrate on one point (a location or scale with a free
-   shape, or any of them with an offset): a distribution ever more
-   concentrated there explains the data ever better, so the likelihood has
-   no maximum, and the fit used to return wherever the search stopped (a
-   Weibull :math:`\beta` of 396, a Normal :math:`\sigma` of
+5. **Checks.** Before an MLE search, SurPyval refuses data whose likelihood
+   is proven to have no maximum, and says why. An MLE fit refuses data that
+   a single failure time explains completely -- an exact value at 0.5 and a
+   value known only to be below 1, or the intervals :math:`(1, 3]` and
+   :math:`(2, 4]` -- for the families that can concentrate on one point (a
+   location or scale with a free shape, or any of them with an offset): a
+   distribution ever more concentrated there explains the data ever better,
+   and the fit used to return wherever the search stopped (a Weibull
+   :math:`\beta` of 396, a Normal :math:`\sigma` of
    :math:`5 \times 10^{-324}`).
 
-   With truncation the count says too little, and an MLE fit of the seven
-   families above (and the discrete ones made of them) reads the rows and
-   their windows instead. There is a maximum, whatever the count, where four
-   things hold: some unit without a left truncation is known to have been
+   For the Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel,
+   GumbelLEV, Gamma, Beta, Gompertz and DiscreteWeibull (and a
+   ``Discretize`` of them), with no offset, limited failure population, zero
+   inflation, fixed parameter or truncation, two tests on the data decide:
+
+   - *One failure time.* Read each row as the range of failure times it
+     allows. If the latest start is not after the earliest end, one time
+     explains every row and there is no maximum. Intervals that only touch,
+     such as :math:`(1, 3]` and :math:`(3, 5]`, are refused too, and ages
+     that differ only by rounding (one part in :math:`10^{12}`) count as the
+     same.
+   - *Left and right censored rows only.* The units found failed must have a
+     higher mean log age than those found working (the mean age itself for
+     the Normal, Logistic, Gumbel and GumbelLEV). Otherwise the likelihood
+     keeps rising as the distribution flattens towards the same chance of
+     failure at every age.
+
+   For the first seven families and the DiscreteWeibull there is a maximum
+   exactly when both tests pass, and it is the only peak. So one failure at
+   100 with units still running at 40 and 150 has a best Weibull, and is
+   fitted. For the Gamma, Beta and Gompertz the second test does not always
+   settle left and right censored data: the fit then runs, and reports "no
+   finite maximum" unless it is more likely than the best such flat law.
+
+   With truncation, an MLE fit of those seven and the DiscreteWeibull (and a
+   ``Discretize`` of them) reads the rows and their windows. There is a
+   maximum where four things hold: some unit without a left truncation is known to have been
    running at some time; some unit without a right truncation is known to
    have failed by some time; some unit is known to have been running at one
    time and to have failed by another (an exact failure is), in a window that
@@ -1050,7 +1070,7 @@ worth knowing what they are, because they explain the warnings you may see.
    explains every row. (And, for a GumbelLEV alone, a failure exactly at its
    own right truncation can raise the likelihood without end.) Where the rows
    prove neither, the fit runs, and is held to the laws of step 4. With a
-   limited failure population or zero inflation the count is passed over only
+   limited failure population or zero inflation the count below is passed over
    where the rows that neither can explain have the four properties: all but
    the units still running without a right truncation, and all but the zeros
    and the units found failed without a left one. A Gamma and a Beta are
@@ -1058,7 +1078,9 @@ worth knowing what they are, because they explain the warnings you may see.
    unit without a right truncation, running after its entry, is known to have
    failed by a later time.
 
-   After fitting, a non-finite parameter is never
+   Every other fit (another family or option, or MPS, MSE and MOM) needs at
+   least as many distinct non-right-censored values as free parameters.
+   Fixing a parameter needs one fewer. After fitting, a non-finite parameter is never
    returned (SurPyval raises a ``ValueError`` instead). If every optimiser
    fails SurPyval warns ("MLE Failed; returning the optimiser's starting point
    ...") and returns the starting point, which for many distributions is the
