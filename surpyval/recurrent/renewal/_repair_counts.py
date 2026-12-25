@@ -672,8 +672,8 @@ class VirtualAgeCount:
         # Where a unit only grows older, the value at an age depends on those
         # at older ones: from the oldest down, the system is all but
         # triangular, and its factors have next to nothing it has not.
-        order = np.arange(self._stages * n).reshape(self._stages, n)
-        order = order[:, ::-1].T.ravel()
+        by_age = np.arange(self._stages * n).reshape(self._stages, n)
+        order = by_age[:, ::-1].T.ravel()
         factors = splu(
             system[order][:, order].tocsc(),
             permc_spec="NATURAL",
