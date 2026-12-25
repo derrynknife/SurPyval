@@ -759,7 +759,8 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         # (the tests of one scenario share its fits)
         shares_fits=True,
-        job_timeout=50,
+        # (the intervals of functions add about 20 minutes on a runner)
+        job_timeout=80,
     ),
     # The default bounds people read most, every replicate on every core
     # (process_pool), so without xdist. Minutes on four local cores (25
@@ -1128,7 +1129,7 @@ REST = Group(
             and f not in BY_HAND
         ),
     ),
-    job_timeout=50,
+    job_timeout=70,
     # (the Laplace families' tests of one scenario share its fits)
     shares_fits=True,
 )
