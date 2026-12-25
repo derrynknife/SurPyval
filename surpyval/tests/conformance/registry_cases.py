@@ -2073,8 +2073,8 @@ _ON_A_CLOCK = {
 _GROWTH += tuple(_ON_A_CLOCK)
 #: The processes that are not an instance ready to fit, made to be fitted
 _MADE = {**_ON_A_CLOCK, "SplineNHPP": lambda: rc.SplineNHPP(knots=1)}
-_INTENSITIES = ("HPP", "CrowAMSAA", "Duane", "CoxLewis", "SplineNHPP")
-_INTENSITIES += _GROWTH
+_INTENSITIES: tuple[str, ...] = ("HPP", "CrowAMSAA", "Duane", "CoxLewis")
+_INTENSITIES += ("SplineNHPP", *_GROWTH)
 _LEVELS_OFF += tuple(_ON_A_CLOCK)
 
 

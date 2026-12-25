@@ -431,7 +431,11 @@ def test_compare_lists_the_fits():
         ),
         (
             lambda: CauseSpecificNHPP.fit(
-                X, I, C, e=np.where(C == 1, None, "a"), dist=SplineNHPP(1)
+                X,
+                I,
+                C,
+                e=[None if done else "a" for done in C],
+                dist=SplineNHPP(1),
             ),
             "does not take SplineNHPP",
         ),
