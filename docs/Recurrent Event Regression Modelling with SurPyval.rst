@@ -1394,14 +1394,11 @@ says what to use instead:
   xl=[age], given=age)``, with bounds from ``total_cb_tvc``; one mode's
   forecast with its prediction interval is ``surpyval.forecast(
   modes.models["seal"], age, horizon, Z=Z)``.
-- ``growth``, and the MTBF methods (``mtbf``, ``total_mtbf`` and their
-  bounds): read each mode's trend parameter from ``summary()``, and take the
-  reciprocal of ``iif`` / ``total_iif`` and of their bounds.
+- ``growth``: read each mode's trend parameter from ``summary()``.
 - **Counts of failures** between inspections (``c = 2``) and right
   truncation: a count carries no mode per failure. Fit each mode's own counts
   with the single-mode regression.
-- Only the Wald (delta-method) bounds are offered, as on the single-mode
-  models; there is no penalised fit, and the ``_from_df`` forms take
+- There is no penalised fit, and the ``_from_df`` forms take
   ``Z_cols`` only (no ``formula``).
 
 Machines that are good or bad as a whole: a frailty on every mode
@@ -1979,9 +1976,9 @@ step baseline), ``time_terminated_simulation`` their mean cumulative
 function; ``aic`` and ``bic`` are from the summed partial
 log-likelihoods; ``to_dict`` keeps the coefficients, the covariances and
 every curve, and, as for a restored ``AndersenGill`` model, the robust
-bounds on the curves need the data and are refused after a restore. There
-are no likelihood-ratio or bootstrap bounds (the baselines have no
-likelihood; refit to the pumps drawn with replacement for a bootstrap),
+bounds on the curves need the data and are refused after a restore.
+``method="bootstrap"`` resamples whole pumps for them. There are no
+likelihood-ratio bounds (the baselines have no likelihood),
 no forecasts beyond the last failure, and no counted failures (``c = 2``):
 use ``CauseSpecificProportionalIntensity`` for those. The fits are checked
 against R's ``coxph(Surv(start, stop, event == k) ~ ... + cluster(id))``
@@ -2153,7 +2150,7 @@ rate, for patients of equal frailty. The patients differ a good deal
 Not available yet, each refused with a message rather than answered
 wrongly: ``mcf`` on the gap time scale (simulate with ``random``),
 delayed entry on the gap time scale, left- and interval-censored counts,
-covariates that change over time, and spline baselines.
+and covariates that change over time.
 
 See :doc:`Recurrent Event Regression Analysis` for the theory and references
 behind these models.

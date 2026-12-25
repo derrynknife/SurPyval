@@ -85,7 +85,7 @@ Names
    * - ``cph.check_assumptions()``, ``proportional_hazard_test``
      - ``cox.diagnose()``
    * - ``WeibullAFTFitter``, ``LogNormalAFTFitter``, ``LogLogisticAFTFitter``
-     - ``WeibullAFT``, ``LogNormalAFT``, ``LogLogisticAFT`` (mind the sign of
+     - ``WeibullAFT``, ``LogNormalAFT``, ``AFT(LogLogistic)`` (mind the sign of
        the coefficients, below)
    * - ``WeibullAFTFitter().fit(df, ..., ancillary=True)`` (or a DataFrame)
      - ``Distributional(Weibull).fit_from_df(df, x_col=..., c_col=...,

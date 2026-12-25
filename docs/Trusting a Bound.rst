@@ -54,8 +54,8 @@ The kinds of bound
      - With few failures, skewed estimates, or a tail. It takes longer, and
        needs the data the model was fitted to.
    * - ``"bootstrap"``, ``"bca"``
-     - The model refitted to the units redrawn at random, a few hundred
-       times, and the spread of the answers.
+     - The model refitted to the units redrawn at random, 1,000 times
+       unless you ask for another number, and the spread of the answers.
      - Where there is no likelihood-ratio bound, or as a second opinion. With
        about 30 units it runs a few points under its level; ``"bca"`` is the
        better of the two there. Above 95%, ask for more refits (``n_boot=``):
