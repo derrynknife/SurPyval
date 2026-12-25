@@ -31,6 +31,7 @@ from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.univariate.parametric.fitters.no_ceiling import (
     mixture_has_no_ceiling,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.linalg import (
@@ -2803,6 +2804,7 @@ class MixtureModel(
         w, params = self._unpack(theta)
         return np.concatenate([np.ravel(params), w])
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the fitted parameters and weights, in the order
@@ -2839,6 +2841,7 @@ class MixtureModel(
         jac = np.atleast_2d(jacobian(self._natural)(theta))
         return jac @ cov_theta @ jac.T
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The standard errors of the fitted parameters and weights, the

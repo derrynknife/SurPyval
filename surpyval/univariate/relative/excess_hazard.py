@@ -85,6 +85,7 @@ from surpyval.univariate.regression._no_maximum import (
     refusal_wanted,
     refuse_separated,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
@@ -1010,6 +1011,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
             )
         return self._cov_log
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of ``params`` (the baseline rates, then the
@@ -1037,6 +1039,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         out[np.ix_(idx, idx)] = cov * np.outer(J, J)
         return out
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The standard errors of ``params``, the square roots of the

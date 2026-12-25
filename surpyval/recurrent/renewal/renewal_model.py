@@ -27,6 +27,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.univariate.regression._summary import format_table
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     scale_free_hessian,
     wald_bound_on_support,
@@ -2677,6 +2678,7 @@ class RenewalModel(
                 return float(edge)
         return None
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """
         Approximate parameter covariance matrix, ordered to match

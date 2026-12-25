@@ -95,6 +95,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
     penalty_from_df,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
@@ -896,12 +897,14 @@ class ProportionalOddsModel(
 
     # -- inference -------------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of the coefficients: the inverse of the
         negative Hessian of the profile log-likelihood at the maximum
         (``nan`` rows and columns for an aliased coefficient)."""
         return self._require_covariance()
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The coefficients' standard errors, from :meth:`covariance`.
         They were the attribute ``se`` before v0.23."""

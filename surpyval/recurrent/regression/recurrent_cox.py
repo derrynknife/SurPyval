@@ -50,6 +50,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_names,
     coefficient_table,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import (
     check_columns,
     frame_column,
@@ -605,6 +606,7 @@ class RecurrentCoxModel(SerialisableMixin):
 
     # -- uncertainty --------------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The coefficients' robust covariance: the sandwich with each item
@@ -649,6 +651,7 @@ class RecurrentCoxModel(SerialisableMixin):
         """
         return np.array(self.cox.covariance(), dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The coefficients' robust standard errors, the square roots of

@@ -40,6 +40,7 @@ from surpyval.univariate.regression.regression_data import (
     check_covariate_width,
     named_covariates,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
@@ -297,6 +298,7 @@ class ProportionalIntensityModel(
             return penalised_k
         return super()._ic_k()
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The parameters' covariance (see the likelihood-inference
         mixin); a penalised fit (``fit_penalised``) has none, and raises

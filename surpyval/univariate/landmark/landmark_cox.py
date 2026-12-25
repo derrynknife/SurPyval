@@ -28,6 +28,7 @@ from surpyval.serialisation import (
     declared_to_dict,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
@@ -694,6 +695,7 @@ class LandmarkCox(SerialisableMixin):
         out[np.ix_(k, k)] = D.T @ D
         return out
 
+    @says_its_state
     def covariance(self, robust: bool = True) -> npt.NDArray:
         """
         The coefficients' covariance: the robust one, clustered on the
@@ -709,6 +711,7 @@ class LandmarkCox(SerialisableMixin):
         out[np.ix_(k, k)] = np.asarray(self.cox.covariance(), dtype=float)
         return out
 
+    @says_its_state
     def standard_errors(self, robust: bool = True) -> npt.NDArray:
         """The coefficients' standard errors (robust by default; see
         :meth:`covariance`)."""

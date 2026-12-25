@@ -21,6 +21,7 @@ from surpyval.univariate._quantile_at_share import (
     Share,
     warn_quantile_at_share,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     bound_signs,
     cb_link,
@@ -202,6 +203,7 @@ class InferenceMixin:
         if method == "lr":
             raise refuse_lr()
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         Approximate covariance matrix of the fitted parameters, ordered to
@@ -570,6 +572,7 @@ class InferenceMixin:
         near = plain < h * np.maximum(np.abs(p_hat), 1e-2)
         return np.where(near, np.minimum(step, plain), step)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         Standard errors of the fitted parameters (square roots of the diagonal

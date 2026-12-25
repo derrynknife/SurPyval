@@ -69,6 +69,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import refuse_column_names
 from surpyval.utils.linalg import (
     delta_method_se,
@@ -1648,6 +1649,7 @@ class FirstPassageProcessModel(
             model.gamma = np.asarray(values[k:], dtype=float)
         return model
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the fitted parameters, in the order of
@@ -1694,6 +1696,7 @@ class FirstPassageProcessModel(
             )
         return np.array(self._covariance, dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The standard errors of the fitted parameters, the square roots of

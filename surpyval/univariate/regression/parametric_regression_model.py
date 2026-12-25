@@ -2234,14 +2234,9 @@ class ParametricRegressionModel(
         return rows_that_stay(rows, columns, data["Z"], data["c"])
 
     def _ways_without_wald(self, name: str, given: dict) -> str:
-        """The likelihood-ratio bound, where this fit has it. Not for an
-        accelerated life model: a life that runs off with the stress takes
-        its numbers past what the search can follow, and the bound is often
-        ``nan`` too. The fit's own advice is what there is to do."""
+        """The likelihood-ratio bound, where this fit has it."""
         from ._bootstrap import bound_method
 
-        if self._is_accelerated_life():
-            return ""
         if self._restored or getattr(self, "data", None) is None:
             return ""
         try:

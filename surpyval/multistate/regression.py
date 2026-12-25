@@ -24,6 +24,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
@@ -598,11 +599,13 @@ class MultiStateProportionalHazards(SerialisableMixin):
         an aliased one)."""
         return np.asarray(self.cox.beta, dtype=float)
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The coefficients' covariance (the inverse of the observed
         information of the partial likelihood)."""
         return np.asarray(self.cox.covariance(), dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The coefficients' standard errors."""
         return np.sqrt(np.diag(self.covariance()))

@@ -52,6 +52,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_repr,
     coefficient_table,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names, numeric_columns
 from surpyval.utils.dataframe import (
     as_pandas,
@@ -516,6 +517,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         k = int(np.isfinite(self.beta).sum()) + (not self.theta_given)
         return k, self.n_events
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of ``params``: the inverse of the observed
@@ -537,6 +539,7 @@ class RecurrentCoxFrailtyModel(SerialisableMixin, TermsCriteriaMixin):
         """
         return self._covariance.copy()
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The square roots of the diagonal of :meth:`covariance`.

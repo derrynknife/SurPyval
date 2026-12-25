@@ -150,6 +150,7 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import validate_fine_gray_inputs
 from surpyval.utils._value_method import value_method
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.dataframe import (
     cause_column,
@@ -2600,6 +2601,7 @@ class FineGrayModel(
     )
 
     @value_method
+    @says_its_state
     def covariance(self, robust: bool = ROBUST_BY_DEFAULT) -> npt.NDArray:
         """The coefficients' covariance (a ``nan`` row and column for an
         aliased coefficient). It was ``cov`` before v0.23.
@@ -2663,6 +2665,7 @@ class FineGrayModel(
         return self._model_covariance
 
     @value_method
+    @says_its_state
     def standard_errors(self, robust: bool = ROBUST_BY_DEFAULT) -> npt.NDArray:
         """The coefficients' standard errors, the square roots of the
         diagonal of :meth:`covariance`: the robust ones by default, the

@@ -113,6 +113,7 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import check_c_and_e, check_e_and_x, xcnt_handler
 from surpyval.utils._value_method import value_method
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import cause_column, fit_from_columns
@@ -416,6 +417,7 @@ class CompetingRisksFrailty(
         return self.params
 
     @value_method
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of ``params``, over every cause's parameters and
         ``theta`` at once: the inverse of the marginal likelihood's
@@ -428,6 +430,7 @@ class CompetingRisksFrailty(
         return np.array(self._covariance, dtype=float)
 
     @value_method
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance`."""
         return standard_errors_of(self.covariance())

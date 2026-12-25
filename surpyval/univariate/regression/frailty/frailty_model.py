@@ -48,6 +48,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils import is_missing_event
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -184,6 +185,7 @@ class _SharedFrailty(
         still = bool(np.all(failed[:, columns] == 0))
         return still and at_its_limit(self, columns, rows)
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The parameters' covariance, in the order of
         ``parameter_names`` (#605). It was an attribute before v0.23.
@@ -478,6 +480,7 @@ class _SharedFrailty(
         ``beta`` is ``nan`` (R's ``NA``), and predictions take it as 0."""
         return np.flatnonzero(np.isnan(np.asarray(self.beta, dtype=float)))
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """Wald standard errors of the parameters, an array in the order of
         ``parameter_names`` and of ``covariance()`` (``nan`` where a

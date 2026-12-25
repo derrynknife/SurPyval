@@ -81,6 +81,7 @@ from surpyval.univariate.discrete_time_parts import (
     CountModelMixin,
     profile_ends,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -695,6 +696,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         """The states, in order."""
         return self.transitions.states
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of :attr:`params`: for each state, the inverse of

@@ -108,6 +108,7 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import check_c_and_e, check_e_and_x, xcnt_handler
 from surpyval.utils._value_method import value_method
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -1047,6 +1048,7 @@ class ParametricCompetingRisksRegression(
         )
 
     @value_method
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the parameter estimates, named by
@@ -1072,6 +1074,7 @@ class ParametricCompetingRisksRegression(
         )
 
     @value_method
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the estimates, the square roots of the
         diagonal of :meth:`covariance`."""

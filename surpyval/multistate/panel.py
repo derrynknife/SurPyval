@@ -59,6 +59,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -1591,6 +1592,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             J = block_diag(J, self._hidden.jacobian(self._theta[Pq:]))
         return J
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of :attr:`params`: the inverse of the observed
@@ -1611,6 +1613,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         J = self._jacobian()
         return J @ self._cov_theta @ J.T
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of :attr:`params` (NaN, with a warning
         saying why, where the information is singular)."""

@@ -61,6 +61,7 @@ from surpyval.univariate.regression._summary import (
     coefficient_repr,
     coefficient_table,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import numeric_columns
 from surpyval.utils.dataframe import (
     as_pandas,
@@ -280,6 +281,7 @@ class GhoshLinModel(SerialisableMixin):
         """The support of each parameter: the whole line."""
         return [(None, None)] * self.beta.size
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The robust (sandwich) covariance of the coefficients: the sum over
@@ -305,6 +307,7 @@ class GhoshLinModel(SerialisableMixin):
         """
         return self._covariance.copy()
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The square roots of the diagonal of :meth:`covariance`.

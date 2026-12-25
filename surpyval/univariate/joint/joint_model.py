@@ -26,6 +26,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.regression._aliasing import aliased_bound
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import bound_signs, standard_errors_of
 from surpyval.utils.measurements import LEFT_OUT
@@ -1469,6 +1470,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     f"the model with {v} common to all items."
                 )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The parameters' covariance, in the order of
         ``parameter_names``: the inverse of the observed information (the
@@ -1481,6 +1483,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             raise no_covariance_error()
         return np.array(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The parameters' standard errors, the square roots of the
         diagonal of :meth:`covariance`, in the order of

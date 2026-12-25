@@ -61,6 +61,7 @@ from surpyval.univariate.trials_maximum import (
     state,
     warn_state,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
@@ -583,6 +584,7 @@ class BinomialRegressionModel(SerialisableMixin):
 
     # -- the parameters ---------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of :attr:`params`: the inverse of the Fisher
         (expected) information, which R's ``vcov`` and ``summary.glm``
@@ -606,6 +608,7 @@ class BinomialRegressionModel(SerialisableMixin):
         out[np.ix_(idx, idx)] = self._T @ self._cov_s @ self._T.T
         return out
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance`.
 

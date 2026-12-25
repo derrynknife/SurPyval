@@ -69,6 +69,7 @@ from surpyval.univariate.regression.semi_parametric_regression_model import (
     hazard_steps,
 )
 from surpyval.utils._value_method import value_method
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
@@ -463,6 +464,7 @@ class CompetingRisksProportionalHazards(
         ]
 
     @value_method
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of ``params``: block-diagonal across the causes,
@@ -495,6 +497,7 @@ class CompetingRisksProportionalHazards(
         return block_diag(*[np.atleast_2d(c) for c in self._covariances])
 
     @value_method
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of ``params``, the square roots of the
         diagonal of :meth:`covariance` (``nan`` for an aliased

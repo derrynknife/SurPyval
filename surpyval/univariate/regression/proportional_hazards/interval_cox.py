@@ -106,6 +106,7 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -794,6 +795,7 @@ class IntervalCoxPHModel(
 
     # -- inference ---------------------------------------------------------
 
+    @says_its_state
     def covariance(
         self,
         method: str = "profile",
@@ -841,6 +843,7 @@ class IntervalCoxPHModel(
             return cov
         return self._require_covariance()
 
+    @says_its_state
     def standard_errors(
         self,
         method: str = "profile",

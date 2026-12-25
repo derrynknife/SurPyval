@@ -131,6 +131,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import standard_errors_of, wald_bound_on_support
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -2169,6 +2170,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         return self._draw(size, Schedule(tau), random_state)
 
     # -- uncertainty ----------
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """
         The covariance of ``params``: the inverse observed information at
@@ -2208,6 +2210,7 @@ class ServiceAgeingModel(InformationCriteriaMixin, SerialisableMixin):
         """Whether the power rate was fitted at no effect."""
         return self.rate_shape == "power" and np.isinf(self.rate_params[0])
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """
         The standard errors of ``params``, the square roots of the diagonal

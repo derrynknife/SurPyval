@@ -118,6 +118,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     cb_link,
     sf_link_bound,
@@ -2491,6 +2492,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         return LifeAtUsage(self, rate, Z)
 
     # -- uncertainty ----------
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """
         The covariance of ``params`` (the distribution's parameters, then
@@ -2519,6 +2521,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             )
         return np.asarray(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """
         The standard errors of ``params``, the square roots of the

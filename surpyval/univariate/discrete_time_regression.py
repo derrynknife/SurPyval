@@ -89,6 +89,7 @@ from surpyval.univariate.trials_maximum import (
     turned,
     warn_state,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
 from surpyval.utils.shapes import numeric_array
@@ -863,6 +864,7 @@ class CountModelMixin(SerialisableMixin):
         is unbounded."""
         return [(None, None)] * self.params.size
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The square roots of the diagonal of :meth:`covariance`."""
         with np.errstate(invalid="ignore"):
@@ -1236,6 +1238,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
 
     # -- the parameters ---------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of :attr:`params`: the inverse of the Fisher
         information of the person-period likelihood, as R's ``vcov`` of

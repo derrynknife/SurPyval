@@ -107,6 +107,7 @@ from surpyval.univariate.regression._fit_skeleton import (
 from surpyval.univariate.regression._no_maximum import refusal_wanted
 from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 from surpyval.univariate.regression.regression_data import named_covariates
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import RecurrentRegressionDataFrameMixin
 from surpyval.utils.deprecation import ambiguous_item_ids
@@ -759,6 +760,7 @@ class RenewalRegressionModel(RenewalModel):
 
     # -- inference ---------------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """
         Approximate covariance of the parameters, in the order of

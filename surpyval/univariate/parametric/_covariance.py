@@ -15,20 +15,9 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.covariance_state import warn_not_at_a_maximum
 from surpyval.utils.validation import no_covariance_error
 from surpyval.utils.warnings import caller_stacklevel
-
-#: The states of a fit that is not at a maximum, in words.
-_NOT_AT_A_MAXIMUM = {
-    "no finite maximum": (
-        "the likelihood has no finite maximum, and the parameters are "
-        "where the search stopped"
-    ),
-    "unverified": (
-        "the search did not reach a point shown to be a maximum of the "
-        "likelihood"
-    ),
-}
 
 
 def refuse_unusable(cov: npt.NDArray) -> None:
@@ -60,22 +49,9 @@ def refuse_unusable(cov: npt.NDArray) -> None:
 def warn_of_the_fit(model: Any) -> None:
     """Warn where ``model``'s covariance is not to be read as usual: the
     fit is not at a maximum, or the information was taken by steps."""
-    why = _NOT_AT_A_MAXIMUM.get(model.maximum)
-    if why is not None:
-        instead = (
-            "report none"
-            if model.weighted
-            else "use the likelihood-ratio bounds (method='lr'), which do "
-            "not lean on it, or report none"
-        )
-        warnings.warn(
-            f"This {model.dist.name} fit is not at a maximum (model.maximum "
-            f"is {model.maximum!r}): {why}. The covariance is the inverse of "
-            "the curvature there, which is not the spread of the estimates, "
-            f"so its standard errors mean little: {instead}.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
+    warn_not_at_a_maximum(
+        model.dist.name, model.maximum, "" if model.weighted else "method='lr'"
+    )
     if model._covariance_by_steps:
         warnings.warn(
             f"The curvature of this {model.dist.name} fit's log-likelihood "

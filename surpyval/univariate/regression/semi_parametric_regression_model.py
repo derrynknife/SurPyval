@@ -16,6 +16,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
 from surpyval.utils import is_missing_event
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import (
@@ -1764,6 +1765,7 @@ class SemiParametricRegressionModel(
         "0.28",
     )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The coefficients' covariance: the inverse of the observed
@@ -1793,6 +1795,7 @@ class SemiParametricRegressionModel(
             )
         return self._covariance
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The coefficients' standard errors, the square roots of the diagonal

@@ -68,6 +68,7 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
 )
 from surpyval.univariate.trials_maximum import state, warn_state
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -375,6 +376,7 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
 
     # -- the parameters ---------------------------------------------------
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """The covariance of :attr:`params`: the inverse of the Fisher
         information of the multinomial likelihood, over every cause's

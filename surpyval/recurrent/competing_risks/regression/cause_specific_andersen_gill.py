@@ -69,6 +69,7 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     warn_collected,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import (
     check_columns,
     frame_column,
@@ -794,6 +795,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         out[:, missing] = np.nan
         return out
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The robust covariance of every type's coefficients together, each
@@ -825,6 +827,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         """
         return np.array(self._joint, dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The robust standard errors of every type's coefficients, in the

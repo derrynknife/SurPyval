@@ -37,6 +37,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -1116,6 +1117,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             ]
         )
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of every transition's parameter estimates, in the
@@ -1141,6 +1143,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             [np.atleast_2d(m.covariance()) for m in self._models()]
         )
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the parameter estimates, the square
         roots of the diagonal of :meth:`covariance`."""

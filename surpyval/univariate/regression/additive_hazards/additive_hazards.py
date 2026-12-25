@@ -65,6 +65,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_from_df,
 )
 from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
@@ -704,6 +705,7 @@ class AdditiveHazardsModel(
             p=getattr(self, "p_values", None),
         )
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """Standard errors of the coefficients (Lin-Ying sandwich), the
         square roots of the diagonal of :meth:`covariance`. They were the
@@ -711,6 +713,7 @@ class AdditiveHazardsModel(
         self._require_covariance()
         return self._se
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """Covariance matrix of the coefficients (Lin-Ying sandwich)."""
         return self._require_covariance()

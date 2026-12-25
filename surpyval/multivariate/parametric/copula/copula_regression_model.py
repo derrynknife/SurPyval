@@ -17,6 +17,7 @@ from surpyval.univariate.information_criteria import (
     corrected_aic,
     ic_sample_size,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     param_name,
     sf_link_bound,
@@ -794,6 +795,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         self._covariance = cov
         return cov
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of ``params``, in its order. For ``how="MLE"`` the
@@ -814,6 +816,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             warn_no_covariance()
         return onp.array(cov)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard error of each of ``params``: the square roots of
         the diagonal of :meth:`covariance`."""

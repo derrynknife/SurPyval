@@ -57,6 +57,7 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
     warn_aliased,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.linalg import percentile_bounds
@@ -1947,6 +1948,7 @@ class PanelCountRegression(SerialisableMixin):
         """Every coefficient is unbounded."""
         return [(None, None)] * self.n_covariates
 
+    @says_its_state
     def standard_errors(
         self, n_boot: int = 1000, random_state: Any = None
     ) -> npt.NDArray:

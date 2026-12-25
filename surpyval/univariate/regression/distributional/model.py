@@ -14,6 +14,7 @@ from surpyval._likelihood_ratio.check import (
     warn_unsettled,
 )
 from surpyval.serialisation import stamp_schema
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -290,6 +291,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             names[self.k_dist + j] for j in self._aliased_coefficients.tolist()
         }
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the fitted parameters, in the order of

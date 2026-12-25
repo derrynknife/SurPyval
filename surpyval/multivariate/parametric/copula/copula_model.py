@@ -25,6 +25,7 @@ from surpyval.univariate.information_criteria import (
     corrected_aic,
     ic_sample_size,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     param_name,
     percentile_bounds,
@@ -700,6 +701,7 @@ class CopulaModel(
             return onp.full(2 if bound == "two-sided" else 1, at_estimate)
         return profile_bounds(region, psi, alpha_ci, bound, ends=ends)
 
+    @says_its_state
     def covariance(
         self,
         margins: bool = False,
@@ -841,6 +843,7 @@ class CopulaModel(
             stacklevel=caller_stacklevel(),
         )
 
+    @says_its_state
     def standard_errors(
         self,
         margins: bool = False,
