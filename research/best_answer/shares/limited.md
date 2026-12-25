@@ -271,9 +271,14 @@ As in the package's other proofs: exact up to the rounding of the terms.
   found the first version wrong here*: `exp(log g - log m)` is `exp(z - e^z + e^z)` for the smallest-value law, nothing is left of `z` beyond 37, the tangent plane
   came out flat and far too low, and the triangle passed whatever was in it (GumbelLEV: 2 found failed by 200.7, 1 failed in (0.597, 0.7834], 3 at 1.35, 34,092
   running at 1.607 and as many at 15.5). No wrong answer is known to have come of it. `check_far.py` looks there.
+- *Odds of a chance of 1 are plus infinity.* The second reader found `-inf` in the code (`-expm1(0.0)` is `-0.0`): triangles were then taken for ones in the set (6)
+  and dropped without a ceiling. Here it did give wrong answers: 3 of 1,350 fits of theirs were called verified at `p = 1` with a higher peak below it (Weibull: 3 found failed
+  by 6.68, 1 failed at 4.57, 2 at 4.99, 63 running at 5.97, 114 at 1.7: -21.264 at `p = 1`, -19.380 at `p` = 0.087). My checks had not seen it, as they searched for higher members on data with
+  few running units; `check_dropped.py` looks at what is dropped.
+- *A ceiling may be 2.5e-7 above the fit*, and what it is above goes into the fit's gap. On the ridge of section 6 `L` is level to 1e-9, where no ceiling of a triangle can be below the fit.
 - *The smallest eigenvalue in 4c*, with the diagonal scaled to 1, has to be above 1e-6.
-- *The polygon* is made 1e-6 larger, for the rounding of its corners (two sides within 1e-9 of parallel have theirs left out, which cuts off less than that),
-  and corners below `b = 0` are then moved up to it. That can lose a sliver at `b = 0`, where `C` is minus infinity.
+- *The polygon*: each tangent plane is taken 1e-6 lower, for the rounding of the corners (two sides within 1e-9 of parallel have theirs left out, which cuts off less than that). `b = 0` is kept
+  exact.
 
 ## 5b. Checks (they can show an error, and prove nothing)
 
@@ -290,7 +295,12 @@ As in the package's other proofs: exact up to the rounding of the terms.
   points above theirs.
 - `check_zero_slopes.py`: the zeros' proof takes its slopes from the package's likelihood, within 0.001 standard errors of the fit: 789 of them, off by at
   most 1.1e-11 a unit.
-- After the repair: `check_ceilings.py` seeds 1000 to 1119 and `check_verdicts.py` seeds 5000 to 5059 again, and 6000 to 6079, 6100 to 6179 and 6200 to 6279 new: 275 verified,
+- `check_dropped.py`: package fits with few failures, up to 100,000 running units and ages spread widely; every triangle dropped without a ceiling is held against the odds worked out from own.py, and against the
+  fit at random points. Seeds 50000 to 50199, 50300 to 50499 and 50600 to 50799 after the repair: 9,072 triangles, none wrongly dropped (before it, 21 in 16 of the first 200 fits). On the last code, seeds 50000 to 50149
+  and 50800 to 50949: 3,358, none.
+- On the last code too: `check_verdicts.py` seeds 5000 to 5059, 6300 to 6359 and 40000 to 40059 (many running units), 161 verified, 18 refused, 1 not proven; `check_lines.py` 9000 to 9059, 60 verified; `check_far.py` 20000 to 20079 and
+  `check_ceilings.py` 1000 to 1119. Nothing above a verified fit.
+- After the first repair: `check_ceilings.py` seeds 1000 to 1119 and `check_verdicts.py` seeds 5000 to 5059 again, and 6000 to 6079, 6100 to 6179 and 6200 to 6279 new: 275 verified,
   24 refused, 1 not proven, none contradicted. Half of the proofs by triangles take 60 or fewer, one in a hundred 400 to 1,100.
 - The refusals: the package's tests run every small sample of one or two rows on three ages against a separate search.
 
