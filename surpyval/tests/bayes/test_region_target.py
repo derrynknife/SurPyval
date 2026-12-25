@@ -157,3 +157,6 @@ def test_a_panel_models_region_is_in_log_rates_per_mean_gap():
         _panel_target(lambda m: np.log)
     with pytest.raises(ValueError, match="other coordinates"):
         _panel_target(lambda m: lambda q: q)
+    # and so is the region as it is, without saying it has other coordinates
+    with pytest.raises(ValueError, match="Give the map to them"):
+        RegionTarget(mle, region(mle, _Closed(mle)))

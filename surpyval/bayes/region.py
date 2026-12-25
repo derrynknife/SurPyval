@@ -172,6 +172,8 @@ class RegionTarget(Target):
         self.names = list(region.names if names is None else names)
         ranges = region._bounds if bounds is None else bounds
         self.bounds = [_open_range(b) for b in ranges]
+        if to_region is None and estimates is None:
+            self._check_reported()
         self._estimates = np.array(
             region.params if estimates is None else estimates, dtype=float
         )
@@ -191,6 +193,31 @@ class RegionTarget(Target):
         if self.to_region is None:
             return theta
         return np.asarray(self.to_region(theta), dtype=float)
+
+    def _check_reported(self) -> None:
+        """Refuse a region taken to be in the reported parameters whose
+        estimates are not the model's own ``params`` (one in the logs of
+        them, say, given without its map). Those on the edge of their
+        range, and those the model gives no value, are not compared."""
+        there = np.asarray(self.region.params, dtype=float)
+        try:
+            own = np.ravel(np.asarray(self.mle.params, dtype=float))
+        except (AttributeError, TypeError, ValueError):
+            return
+        if own.shape != there.shape:
+            return
+        edge = np.array(
+            [v in (lo, hi) for v, (lo, hi) in zip(there, self.bounds)]
+        )
+        use = np.isfinite(own) & np.isfinite(there) & ~edge
+        if np.any(np.abs(own - there)[use] > _AGREE * np.abs(own[use])):
+            raise ValueError(
+                "The likelihood region's estimates are not the model's "
+                "params: the region works in other coordinates, and a prior "
+                "would be put on the wrong quantity. Give the map to them "
+                "(to_region), with the reported parameters' names, bounds "
+                "and estimates."
+            )
 
     def _check_coordinates(self) -> None:
         """Refuse a map that does not carry the model's estimates to the

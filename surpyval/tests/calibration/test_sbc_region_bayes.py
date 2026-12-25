@@ -55,12 +55,16 @@ from surpyval.tests.calibration._montecarlo import smoke_reps
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
-    "surpyval/bayes/region.py",
-    "surpyval/bayes/engines/",
+    "surpyval/bayes/",
     "surpyval/multistate/panel_bayes.py",
+    "surpyval/multistate/parametric.py",
     "surpyval/multistate/parametric_panel.py",
     "surpyval/multistate/_panel_likelihood.py",
     "surpyval/recurrent/software/",
+    "surpyval/univariate/parametric/distributions/exponential.py",
+    "surpyval/univariate/parametric/distributions/lognormal.py",
+    "surpyval/univariate/parametric/distributions/normal.py",
+    "surpyval/univariate/regression/",
 )
 
 pytestmark = pytest.mark.calibration
