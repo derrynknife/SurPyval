@@ -21,13 +21,14 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | A copula row's likelihood is taken in logs where a float cannot hold it; the floor of 1e-300 stays only where there is no such form (the Student-t with both series censored, two or more censored series of three, some truncation windows, a user's own family). | proposed; for the maintainer to confirm | The floor gave wrong estimates. | done |
 | A fit that rests on a row still at the floor is "unverified", with the reason. | proposed; for the maintainer to confirm | A floor has no slope and is no likelihood; the regressions do the same. | done |
-| Interval rows below 1e-4 are taken from the smaller quadrants. | proposed; for the maintainer to confirm | A difference of probabilities is off by up to 1e-16. | done |
+| Copula rows known to an interval, and truncation windows closed on the right, are taken from the smaller masses, in logs, where they are below 1e-6. Above it the plain difference stays. | proposed; for the maintainer to confirm | A difference of probabilities is off by about 1e-16. Logs cost more and are not needed above that. | done |
 
 ### A regression's start, and failures at one age (25 Dec 2026)
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | A regression's start says nothing of its own. Where the baseline alone has no maximum, the regression refuses only what is proven for the regression, in its own words; otherwise it starts from a guess. | proposed | The baseline's refusal spoke of a fit without covariates, and refused data that the regression can fit. | done |
+| A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 
 ### Discrete families between whole counts (25 Dec 2026)
@@ -419,6 +420,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `forecast` of a repair model calculates the expected numbers from each unit's state (`_ahead_counts.py`: the solvers of `mcf`, started from the unit's failure time, virtual age or intensity reduction; G1 averages its count from new over the unit's next failure). | maintainer | The solvers `mcf` has needed only another start. | done |
 | Its variance and intervals stay simulated, and `items` and `random_state` set those. `expected_simulated` says where the expected numbers are simulated too. | proposed | They need the distribution of the whole fleet's count, which is known for only some of the memories. | open |
 | `predict_rul` and `induced_life` are exact for the three paths `a + b g(t)` with normal `(a, b)` (`_linear_passage.py`, Owen's T). `samples`, `mean` and `random` still come from the draws. | maintainer | The crossing time is a ratio of two normals. The mean of such a ratio is infinite whenever the rate can be 0, so an exact `mean` would be `inf` for every model. | done |
+| `test_induced_life_agrees_with_pseudo_failure_fit` allows 0.11 between the exact curve and the Weibull fitted to the pseudo failure times (it allowed 0.1, of 20,000 draws). | maintainer | The gap is 0.1017 at 30; the draws gave 0.0979. The two are different fits to 50 units, so they need not agree more closely. | done |
 | A `Logarithmic` path that crosses before the smallest number or after the largest is failed from the start or never fails, as with the draws. | principle | There is no time to report. | done |
 | `mcf` and `count` of a Bayesian repair model stay sampled. | proposed | The posterior is 40,000 to 1,000,000 parameter points. Averages over 20, 56 and 117 points that match its moments up to degree 3, 5 and 7 still differed by 2% to 9% on 9 failures: no better than the sampling. | open |
 

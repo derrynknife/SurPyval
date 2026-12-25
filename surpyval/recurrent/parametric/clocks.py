@@ -329,6 +329,7 @@ class _ClockFitter(NHPPFitter):
     """An intensity model whose time is another's, through a clock."""
 
     base: Any
+    can_rise_again = True
 
     def _clock(self, x: Any, *extra: Any) -> tuple:
         """``(u(x), u'(x))``."""
@@ -694,6 +695,8 @@ class ChangePoint(_ClockFitter):
         self.has_scale = getattr(base, "has_scale", False)
         self.support = (0.0, onp.inf)
         self.total_parameter = getattr(base, "total_parameter", None)
+        # a constant rate with a change in it is one step, up or down
+        self.can_rise_again = base is not HPP
 
     def _repr_name(self) -> str:
         return f"ChangePoint({type(self.base).__name__.rstrip('_')})"
