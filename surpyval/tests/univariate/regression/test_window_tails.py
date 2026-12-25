@@ -182,6 +182,125 @@ def test_how_far_off_a_window_can_be(kind, name):
                             assert abs(value - true) <= off
 
 
+def _log_mass_by_the_log_age(name, given, low, high, log_phi):
+    """The log probability of a window under an AFT, from the logs of the
+    factors of its scaled age."""
+
+    def FS(x):
+        y = mp.log(mp.mpf(x)) + mp.mpf(log_phi)
+        if name == "LogNormal":
+            return _from_z((y - mp.mpf(given[0])) / mp.mpf(given[1]))
+        if name == "Exponential":
+            return _from_hazard(mp.exp(y + mp.log(mp.mpf(given[0]))))
+        if name == "Gamma":
+            at = mp.exp(y) * mp.mpf(given[1])
+            F = mp.gammainc(mp.mpf(given[0]), 0, at, regularized=True)
+            return F, 1 - F
+        z = (y - mp.log(mp.mpf(given[0]))) * mp.mpf(given[1])
+        if name == "ExpoWeibull":
+            F = (-mp.expm1(-mp.exp(z))) ** mp.mpf(given[2])
+            return F, 1 - F
+        if name == "Weibull":
+            return _from_hazard(mp.exp(z))
+        return 1 / (1 + mp.exp(-z)), 1 / (1 + mp.exp(z))
+
+    (F_l, S_l), (F_r, S_r) = FS(low), FS(high)
+    return float(mp.log(S_l - S_r if F_l > 0.5 else F_r - F_l))
+
+
+@pytest.mark.parametrize(
+    "name, given, log_phis",
+    [
+        # x e^(beta'Z) / alpha at 1e-314, 1e-321, 1e-323 and below: the last
+        # but one was -0.999 for -16.517, and was called known
+        ("Weibull", (1e250, 1e-6), (-148.0, -164.0, -169.0, -187.0)),
+        ("Weibull", (3.8e260, 1e-6), (-120.0, -145.0, -160.0, -900.0)),
+        ("Weibull", (1e-250, 1e-6), (100.0, 140.0, 170.0, 800.0)),
+        ("Weibull", (4e306, 1e-6), (0.0, 700.0, 720.0)),
+        ("LogLogistic", (1e250, 1e-6), (-148.0, -169.0, -187.0)),
+        ("LogNormal", (-700.0, 300.0), (-600.0, -710.0, -745.0, -900.0)),
+        ("LogNormal", (700.0, 300.0), (600.0, 710.0, 900.0)),
+        ("Exponential", (1e-200,), (-240.0, 460.0, 465.0)),
+        ("Gamma", (1e-6, 1e-250), (-100.0, -148.0, -169.0, -187.0)),
+        ("ExpoWeibull", (1e250, 1e-6, 2.0), (-100.0, -148.0, -187.0)),
+    ],
+)
+def test_a_scaled_age_out_of_a_doubles_range(name, given, log_phis):
+    # Right, or said not to be known
+    fitter = sp.AFT(getattr(sp, name))
+    low, high = np.array([10.0]), np.array([12.0])
+    Z = np.array([[1.0]])
+    by_logs = name not in ("Gamma", "ExpoWeibull")
+    for log_phi in log_phis:
+        args = (low, high, Z, *given, log_phi)
+        got = model_log_window(fitter, *args)[0]
+        error = model_log_window_error(fitter, *args)[0]
+        with mp.workdps(900):
+            true = _log_mass_by_the_log_age(name, given, 10.0, 12.0, log_phi)
+        assert np.isfinite(error) or not by_logs
+        if np.isfinite(error):
+            off = 10 * error + 1e-12 * abs(true)
+            assert error < 1e-7 and abs(got - true) <= off
+
+
+def test_the_gradient_where_the_scaled_age_is_out_of_range():
+    fitter = sp.AFT(sp.Weibull)
+    at = np.array([1e250, 1e-6, -169.0])
+    low, high, Z = np.array([10.0]), np.array([12.0]), np.array([[1.0]])
+    got = grad(lambda p: anp.sum(model_log_window(fitter, low, high, Z, *p)))(
+        at
+    )
+
+    def value(log_alpha, shape, log_phi):
+        def H(x):
+            return mp.exp((mp.log(x) + log_phi - log_alpha) * shape)
+
+        return -H(10) + mp.log(-mp.expm1(H(10) - H(12)))
+
+    with mp.workdps(200):
+        point = (mp.log(mp.mpf(at[0])), mp.mpf(at[1]), mp.mpf(at[2]))
+        true = [
+            float(mp.diff(value, point, tuple(int(i == j) for i in range(3))))
+            for j in range(3)
+        ]
+    got[0] *= at[0]
+    np.testing.assert_allclose(got, true, rtol=1e-6)
+
+
+@pytest.mark.parametrize("family", ["PH", "PO", "Distributional", "Life"])
+def test_a_scale_at_the_end_of_a_doubles_range(family):
+    # The other families divide the age by the scale, and the shape by it
+    x = sp.Weibull.random(60, 10.0, 1.5, random_state=1)
+    Z = np.repeat([1.0, 2.0, 3.0], 20)[:, None]
+    shape = 1e-6
+    if family == "Distributional":
+        fitter = sp.WeibullDistributional.fit(x, Z).model
+    elif family == "Life":
+        life = sp.life_models.InversePower
+        fitter = sp.AcceleratedLife(sp.Weibull, life)
+    else:
+        fitter = getattr(sp, family)(sp.Weibull)
+    said = []
+    for scale in (1e200, 3e302, 1.2e308, 1e-200, 4e-304, 3e-308):
+        params = {
+            "Distributional": (scale, shape, 0.0, 0.0),
+            "Life": (1.0, shape, 1 / scale, 0.0),  # (a life of 1 / a)
+        }.get(family, (scale, shape, 0.0))
+        args = (np.array([2.0]), np.array([10.0]), np.ones((1, 1)), *params)
+        got = model_log_window(fitter, *args)[0]
+        error = model_log_window_error(fitter, *args)[0]
+        said.append(bool(np.isfinite(error)))
+        if said[-1]:
+            with mp.workdps(400):
+                true = _log_mass_by_the_log_age(
+                    "Weibull", (scale, shape), 2.0, 10.0, 0.0
+                )
+            assert error < 1e-7 and abs(got - true) <= 10 * error + 1e-10
+    # (the shape over the scale has lost digits at 3e302, and 10 over the
+    # scale is past the largest double at 3e-308)
+    assert said == [True, False, False, True, True, False]
+
+
 def test_a_window_no_form_has_is_not_known():
     # exp(-800) is 0, and so is a hazard under it: a floor, not a likelihood
     fitter = sp.PH(sp.Weibull)
@@ -271,6 +390,61 @@ def test_the_gradient_of_a_window_far_out(kind):
             for j in range(3)
         ]
     np.testing.assert_allclose(got, true, rtol=1e-9)
+
+
+def test_a_likelihood_ratio_bound_does_not_run_to_a_flat_law():
+    # Its windows were too unlikely by as much as 708 a row, which rewarded
+    # a walk of the profile for going there: these bounds were
+    # (1.8e-147, 3.7e148) for alpha and (-inf, 2.57) for the coefficient
+    rng = np.random.default_rng(6045)
+    n = int(rng.integers(25, 80))
+    Z = rng.normal(size=(n, 1))
+    x = 10 * rng.weibull(1.8, 6 * n)
+    x = x * np.exp(0.3 * rng.normal(size=6 * n))
+    tl = rng.uniform(0, 6, x.size)
+    tr = tl + rng.uniform(6, 30, x.size)
+    k = np.flatnonzero((x > tl) & (x < tr))[:n]
+    x, Z, tl, tr = x[k], Z[: k.size], tl[k], tr[k]
+    model = sp.WeibullPO.fit(x, Z, tl=tl, tr=tr)
+
+    def neg_ll(at):
+        # (by the log odds of failure, log(exp(H) - 1) - beta z)
+        log_alpha, log_shape, beta = at
+        if abs(log_shape) > 5:
+            return 1e9
+
+        def log_odds(t):
+            H = np.exp(np.exp(log_shape) * (np.log(t) - log_alpha))
+            return H + np.log(-np.expm1(-H)) - beta * Z[:, 0], H
+
+        (a, _), (b, _), (u, H) = map(log_odds, (tl, tr, x))
+        # F(b) - F(a) = expit(b) expit(-a) (1 - exp(a - b))
+        window = np.log(-np.expm1(a - b))
+        window -= np.logaddexp(0, -b) + np.logaddexp(0, a)
+        slope = log_shape + np.log(H) - np.log(-np.expm1(-H)) - np.log(x)
+        density = slope - np.logaddexp(0, u) - np.logaddexp(0, -u)
+        value = -np.sum(density - window)
+        return value if np.isfinite(value) else 1e9
+
+    start = np.array([np.log(model.params[0]), *np.log(model.params[1:2])])
+    start = np.append(start, model.params[2])
+    assert neg_ll(start) == pytest.approx(model.neg_ll(), abs=1e-8)
+    for j, name in ((0, "alpha"), (2, "coef_0")):
+        ends = model.param_cb(name, method="lr", alpha_ci=0.01)
+        for end in np.log(ends) if j == 0 else ends:
+            free = [i for i in range(3) if i != j]
+
+            def held(v):
+                return neg_ll(np.insert(v, j, end))
+
+            found = minimize(
+                held,
+                start[free],
+                method="Nelder-Mead",
+                options={"xatol": 1e-8, "fatol": 1e-10, "maxiter": 4000},
+            )
+            drop = 2 * (found.fun - model.neg_ll())
+            assert drop == pytest.approx(6.634897, abs=1e-3)
 
 
 def test_no_unit_left_at_a_window_is_no_likelihood():
