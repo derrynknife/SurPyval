@@ -1,6 +1,7 @@
-# The larger families: GeneralizedGamma and GeneralizedF
+# The larger families
 
-Working notes. The first two families; the others are at the end.
+Working notes. GeneralizedGamma and GeneralizedF first; Gamma, Beta,
+InverseGaussian and ExpoWeibull in section 8.
 
 ## What came out
 
@@ -464,21 +465,83 @@ rests on the search over two shapes.
 - That complete data of 4 failures never have a best GeneralizedGamma is a scan
   (81 by 81 shapes; the closest was 0.07 a unit short), not a proof.
 
-## 8. The other families, by the same route
+## 8. Gamma, Beta, InverseGaussian and ExpoWeibull
 
-Section 1 needs only the list of proper limits, and section 5 gives it from the
-slopes. By hand, not yet tested:
+Section 1 needs only the list of proper limits. All four are log-concave on
+their scale. For the ExpoWeibull, with `G(z) = 1 - exp(-e^z)` and `z` the log
+age scaled, `(log f)'' = (mu - 1)(log G)'' - e^z`. `-(log G)''` is at most
+`e^z / 2`: it tends to that as `z` goes to `-inf` and is below it elsewhere
+(checked in 40 digits on `[-30, 6]`). So `(log f)'' <= -(1 + mu) e^z / 2`, for
+every `mu`, below 1 too.
 
-| Family (scale) | Slopes of the members | Proper limits | Only with windows |
+| Family (scale) | Slopes of the members | Proper limits that aren't members | Can it flatten? |
 |---|---|---|---|
-| Gamma (log age) | `k - r e^y` | none | constants from 0 up; `-r e^y` |
-| Beta (log of x/(1 - x)) | `a - (a + b)/(1 + e^-y)` | none | `a = 0`, `b = 0`, both |
-| InverseGaussian (log age) | `-1/2 - p e^y + q e^-y` | `p = 0`: Lévy | `q = 0`, both |
-| ExpoWeibull (log age) | see the package | power law cut off above; Fréchet | to be listed |
+| Gamma (log age) | `a - r e^y` | none: the spread is `psi'(a)` alone, so it fixes `a` | yes, `a` to 0 |
+| Beta (`log(x/(1 - x))`) | `a - (a + b)/(1 + e^-y)` | none: no location, so a bounded spread fixes `a` and `b` (or the law leaves) | yes |
+| InverseGaussian (log age) | `-1/2 - p e^y + q e^-y` | the Lévy law (`p` to 0, the mean to infinity) | **no** |
+| ExpoWeibull (log age) | from `F = G(beta (y - log alpha))^mu` | the Fréchet law (`mu` to infinity with `beta log mu` fixed, approached like `1 / log mu`); the power law cut off above (`mu` to 0 with `mu beta` fixed) | yes, `beta` to 0 |
 
-That agrees with the outline for these four. BirnbaumSaunders (not log-concave on
-the log age for `alpha` above 2) and Gompertz with a falling hazard need arguments
-of their own. The first has one: `L` is concave in `(u, v)`.
+**The InverseGaussian can't flatten.** Wherever `-p e^y + q e^-y` is near `1/2`,
+it changes at a rate of at least `q e^-y >= 1/2`, so the slope can't stay near 0
+over a stretch. With units found failed and units still running only, `B` is
+the Lévy law, not the flat law. The fixes branch already uses the Lévy law
+alone. An earlier run here that added the flat law reported "none" for 15
+samples on which the far search couldn't get near `B`. That was the cause.
+
+**The ExpoWeibull's limits are real, and slow.** Along the path to each limit,
+in 50 digits:
+
+- *Power law cut off above*, sample 17: `L - B` is -5e-3, -9e-5, -2e-6 and
+  -6e-10 at `beta` of `e^4`, `e^8`, `e^12` and `e^20`.
+- *The same, with an exact failure at the cut-off* (sample 1): the path has to
+  come from just past it. With the cut-off at the failure, `L` stops 0.5413 =
+  `log(e - 1)` short. With it `1/sqrt(beta)` past, `L - B` is -6e-4 at `e^20`.
+- *Fréchet* (samples 2 and 3): `L` is above `B` near the limit and falls to it
+  like `1 / log mu`. Sample 2: 3.3e-3 at `log mu = 30`, 2.8e-4 at 1000. Sample
+  3: 0.93 at 30 and 0.029 at 1000. So members beat the limit there, and a best
+  answer exists, which an ordinary search can't see until `mu` is about
+  `e^30`.
+
+**Tests** (`check_others.py`, seeds fixed before the run). Each family is fitted
+by a search over its members, and a far search starts all over a wide box and
+on the way to each limit (`others.py`). Any member found above `B` is computed
+again in 50 digits. Three Gamma members and one ExpoWeibull member were above
+`B` only in doubles, near a rate of `e^-743` and a `z` below -745.
+
+| Family | Samples | A best answer | None | Level with `B` to 1e-9 | Against the family's own tests |
+|---|---|---|---|---|---|
+| Gamma | 102 | 98 | 4 | 0 | tests 1 and 2: 0 disagree |
+| Beta | 120 | 113 | 0 | 7 | tests 1 and 2: 0 disagree |
+| InverseGaussian | 75 | 59 | 0 | 16 | (b): 0 disagree; it rose in all 59 |
+| ExpoWeibull | 215 | 86 | 101 | 28 | no test of its own |
+
+Two in three samples were small and awkward, the rest 15 to 60 units.
+"Level" is where the search reached the limit itself: for the InverseGaussian
+the Lévy law on units found failed or running, with (b) not rising.
+
+Where the answer was "none", the far search came within 1e-3 of `B` for the
+Gamma (4 of 4). For the ExpoWeibull it came within 1e-6 in 39 of 101, within
+1e-3 in 4 more, and within 0.1 in the other 58. That gap is the slow approach
+shown above, not a missing limit: the search is a fixed number of steps, and
+it never went above `B`.
+
+**What this settles**
+
+- *Gamma and Beta:* without windows, with an exact or interval row, test 1
+  alone is exact. With units found failed and running only, test 2 is exact
+  (the tangent argument of section 4). That agrees with the package.
+- *InverseGaussian:* any censoring without windows. There is a best answer
+  exactly when a member beats the Lévy law. The slope (b) settles it for exact
+  and running units. For other rows a rise proves one, and no rise needs the
+  fit.
+- *ExpoWeibull:* there is a best answer exactly when a member beats the higher
+  of the Fréchet law and the cut-off law (and the flat law on units found
+  failed or running). The fit has to look near `mu = e^30`, or use the sign of
+  the slope at the Fréchet law. That slope, in `1 / log mu`, isn't worked out.
+
+BirnbaumSaunders isn't log-concave on the log age for `alpha` above 2, and
+Gompertz with a falling hazard needs an argument of its own. The first has
+one: `L` is concave in `(u, v)`.
 
 ## Files
 
@@ -488,6 +551,7 @@ of their own. The first has one: `L` is concave in `(u, v)`.
 - `complete.py`: the GeneralizedGamma on complete data, with a ceiling.
 - `rises.py`: the signs of sections 2 and 3.
 - `shape_bounds.py`, `ceiling_inner.py`, `shape_ceiling.py`, `check_ceiling.py`: section 2b.
+- `others.py`, `check_others.py`: section 8.
 - `windows_by_slopes.md`: section 5 on one page. `refusals.md`: drafts for the fix
   session, and how often a best answer exists.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
