@@ -221,9 +221,9 @@ class ExactEventTime_(ParametricFitter):
 
         if 0 in c:
             raise ValueError(
-                "Fully observed observations in the data (c == 0). If you \
-                have this data you know the failure time. Use `from_params` \
-                method instead"
+                "Fully observed observations in the data (c == 0). If you "
+                "have this data you know the failure time. Use the "
+                "`from_params` method instead."
             )
 
         if 2 in c:

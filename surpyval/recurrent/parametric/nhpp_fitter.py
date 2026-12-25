@@ -346,8 +346,8 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             :meth:`fit` builds one from its arrays and calls this.
         how: str, optional
             Specifies the fitting method to use, either 'MLE' for Maximum
-            Likelihood Estimation or 'MSE' for Mean Square Error. Default
-            is 'MLE'.
+            Likelihood Estimation or 'MSE' for Mean Square Error, as for
+            :meth:`fit`. Default is 'MLE'.
         init: array_like, optional
             Initial parameters for optimization. The default start is
             tried too, and the better fit kept.
@@ -643,9 +643,11 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             Specifies the fitting method to use, either 'MLE' for Maximum
             Likelihood Estimation or 'MSE' for Mean Square Error (least
             squares between the model's cumulative intensity and the
-            non-parametric MCF of the data, which has no right truncation
-            or left-censored counts, so both are refused). Default is
-            'MLE'; the MLE search starts from the MSE fit.
+            non-parametric MCF of the data). The MCF places a count in an
+            interval (``c=2``) at the interval's midpoint. It has no place
+            for right truncation (``tr``) or left-censored counts
+            (``c=-1``), so 'MSE' refuses both, which 'MLE' takes. Default
+            is 'MLE'; the MLE search starts from the MSE fit.
         init: array_like, optional
             Initial parameters for optimization. The default start is
             tried too, and the better fit kept.

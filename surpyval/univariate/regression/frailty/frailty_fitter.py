@@ -881,6 +881,7 @@ class FrailtyFitter(FitterRepr):
         return model
 
     @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: Any,

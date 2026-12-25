@@ -22,7 +22,7 @@ from typing import Any
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric_fitter import Boxable
-from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.who_takes import refuses_other_letters
 
 from ._discrete_baseline import refuse_discrete_baseline
@@ -99,6 +99,7 @@ class RegressionFitter(MirroredDistributionAttrs, DataFrameRegressionMixin):
         return in_range(str(self.dist.name), x, [], params[:k])
 
     @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,

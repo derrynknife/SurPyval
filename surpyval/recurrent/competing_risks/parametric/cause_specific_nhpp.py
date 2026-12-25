@@ -470,7 +470,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             The intensity model fitted per cause (``CrowAMSAA`` by default;
             ``HPP``, ``Duane``, ``CoxLewis`` are also valid).
         how : str, optional
-            ``"MLE"`` or ``"MSE"``; passed through to the per-cause fit.
+            ``"MLE"`` or ``"MSE"``; passed through to the per-cause fit,
+            which says what each takes (``"MSE"`` refuses right
+            truncation).
         init : array_like, optional
             Initial parameters for each per-cause optimisation.
 
@@ -681,7 +683,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         dist : counting-process fitter, optional
             The intensity model fitted per cause (``CrowAMSAA`` by default).
         how : str, optional
-            ``"MLE"`` or ``"MSE"``.
+            ``"MLE"`` or ``"MSE"``, as for :meth:`fit`.
         init : array_like, optional
             Initial parameters for each per-cause optimisation.
 

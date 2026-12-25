@@ -1201,6 +1201,7 @@ class DistributionalFitter(
     _bayes_fit_options = ("covariates", "links")
 
     @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,

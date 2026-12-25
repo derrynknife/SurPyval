@@ -1079,7 +1079,8 @@ The NHPP models (``CrowAMSAA``, ``Duane``, ``CoxLewis``) are fitted by maximum
 likelihood by default, with the search started from a least-squares fit
 (``init`` starts it from values of your own instead). ``how="MSE"`` stops at
 that least-squares fit of the cumulative intensity to the non-parametric MCF,
-which takes late entry (``tl``) and not right truncation (``tr``) or
+which takes late entry (``tl``), places a count in an interval (``c = 2``)
+at the interval's midpoint, and has no place for right truncation (``tr``) or
 left-censored counts (``c = -1``): those are refused. It has no likelihood,
 so AIC, standard errors and confidence bounds are not available for such a fit
 (the ``HPP`` is fitted by maximum likelihood only):

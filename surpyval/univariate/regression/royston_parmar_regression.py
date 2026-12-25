@@ -461,6 +461,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         )
 
     @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,

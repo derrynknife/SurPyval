@@ -1097,6 +1097,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         return unique_x, r, d, h0
 
     @refuses_other_letters("e", "t", "tr")
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,

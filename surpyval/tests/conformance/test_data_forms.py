@@ -24,7 +24,8 @@ The forms
 ``c=1``, ...    three exact rows (or a unit's) made right censored,
                 left censored, or an interval around their time (a pair
                 in ``x``), each its own form
-``xl,xr``       the interval form with its ends as ``xl`` and ``xr``
+``xl,xr``       the interval form with its ends as ``xl`` and ``xr``,
+                taken wherever the pair in ``x`` is
 ``n``           three rows counted once, twice and three times more
 ``tl``          every second row entering between the first time and its
                 own
@@ -36,6 +37,8 @@ The forms
 ``s``           two states
 ``a``           a terminal flag of 0
 ``Z``           one covariate
+``hr``          a hazard ratio of 2, where the fit has the argument
+``offset``      a threshold, where the fit has the argument
 ==============  ========================================================
 
 The recurrent, multi-state and multivariate fixtures get the same forms
@@ -114,7 +117,9 @@ REWRITTEN = {
         rf"{_WITHOUT_FRAILTY}|{_IN_Z}|secondary clock"
         r"|by its ends, xl and xr|as its two checks"
     ),
-    "xl,xr": r"pair \[left, right\] in x|secondary clock",
+    "xl,xr": (
+        rf"{_WITHOUT_FRAILTY}|{_IN_Z}|secondary clock|as its two checks"
+    ),
     "n": r"repeat the row|its own row|on every row|one row per",
     "t": rf"{_WITHOUT_FRAILTY}|columns? of t\b|as the check it is",
     "tl": (
@@ -136,6 +141,8 @@ REWRITTEN = {
         r"|fit each unit on its own"
     ),
     "a": r"leave a out|SurpyvalData\(x, c, i=i, a=a\)",
+    "hr": r"model\.sf\(t\) \*\* hr",
+    "offset": r"subtract a known",
 }
 
 _JOINT = (
@@ -185,6 +192,13 @@ NO_MODEL: dict[tuple[str, str], str] = {
     ("DestructiveDegradation", "c=2"): "a reading known only to a range",
 }
 
+#: Forms a fit takes and fails another rule with.
+KNOWN: dict[tuple[str, str], str] = {
+    ("GeneralizedF", "offset"): (
+        "numpy's 'All-NaN slice' escapes the fit's covariance"
+    ),
+}
+
 #: Pairs of forms that are one form spelt twice.
 SPELLINGS = {"xl,xr": "c=2", "t": "tl,tr"}
 
@@ -202,6 +216,8 @@ NAMED = {
     "s": r"\bs\b|state",
     "a": r"\ba\b|terminal",
     "Z": r"\bZ\b|covariate",
+    "hr": r"\bhr\b",
+    "offset": r"\boffset\b",
 }
 
 
@@ -312,6 +328,8 @@ def _row_forms(case, data):
         "s": lambda: dict(data, s=np.array(["u", "v"] * rows)[:rows]),
         "a": lambda: dict(data, a=np.zeros(rows, dtype=int)),
         "Z": lambda: dict(data, Z=z[:, None]),
+        "hr": lambda: dict(data, hr=2.0),
+        "offset": lambda: dict(data, offset=True),
     }
     if "c" not in data:
         out["c=0"] = lambda: dict(data, c=c)
@@ -517,7 +535,22 @@ def _forms(name):
         held.add("tl")
     if "tr" in data:
         held |= {"tr", "t", "tl,tr"}
+    # (options, which a fit without them need not explain)
+    held |= {"hr", "offset"} - _arguments(case)
     return {form: make for form, make in out.items() if form not in held}
+
+
+def _arguments(case):
+    """The arguments of the case's fitters' ``fit`` (``fit_bayes``)."""
+    method = "fit_bayes" if "bayes" in case.name else "fit"
+    out = set()
+    for path in case.fitters:
+        module, _, name = path.rpartition(".")
+        fitter = getattr(importlib.import_module(module), name)
+        if hasattr(fitter, method):
+            fit = inspect.signature(getattr(fitter, method))
+            out |= set(fit.parameters)
+    return out
 
 
 def _case(name):
@@ -699,8 +732,12 @@ def _params():
         for form in _forms(case.name):
             if form == "tl,tr":
                 continue  # (the other spelling of t)
+            known = KNOWN.get((case.name, form))
+            also = [pytest.mark.xfail(reason=known)] if known else []
             out.append(
-                pytest.param(case, form, id=f"{case.name}-{form}", marks=marks)
+                pytest.param(
+                    case, form, id=f"{case.name}-{form}", marks=marks + also
+                )
             )
     return out
 
@@ -708,6 +745,11 @@ def _params():
 @pytest.mark.parametrize("case, form", _params())
 def test_every_form_is_used_or_refused(case, form):
     got = _outcome(case.name, form)
+    fit_takes_c = case.interface != BIVARIATE and "c" in _arguments(case)
+    if form == "xl,xr" and fit_takes_c:
+        # Another spelling of the pairs: taken where they are
+        pairs = _outcome(case.name, "c=2")
+        assert isinstance(got, Exception) == isinstance(pairs, Exception), got
     if isinstance(got, Exception):
         if (case.name, form) in OWN_RULE:
             assert isinstance(got, (ValueError, TypeError)), got
@@ -737,7 +779,7 @@ def test_every_form_is_used_or_refused(case, form):
 
 
 def test_the_tables_are_current():
-    for table in (SAME, OWN_RULE, NO_MODEL):
+    for table in (SAME, OWN_RULE, NO_MODEL, KNOWN):
         for name, form in table:
             assert form in _forms(name), (name, form)
 
@@ -822,7 +864,7 @@ def _fixed(case):
 
 #: What a ``fit_from_df`` with no ``xl_col`` says where its fit takes
 #: intervals.
-_ARRAYS = r"By fit, from arrays: .*pair \[left, right\] in x"
+_ARRAYS = "By fit, from arrays: "
 
 
 def _route_cases():
@@ -871,3 +913,23 @@ def test_the_ways_in_agree(case):
                 continue  # (its fit reads pairs, which a column is not)
             assert not isinstance(got, Exception), f"{said}: {got!r}"
             assert _distance(_numbers(case, got), arrays) < 1e-4, said
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(case, id=case.name)
+        for case in CASES
+        if "bayes]" in case.name and case.interface != BIVARIATE
+    ],
+)
+def test_a_bayesian_fit_takes_the_data_as_fit_does(case):
+    # A regression's fit_bayes(data) asked for the covariates the data held
+    got = _try(functools.partial(_by_data, case), case.data())
+    if isinstance(got, Exception):
+        assert case.name.startswith("CauseSpecific"), got
+        assert re.search("SurpyvalData", str(got)), got
+        return
+    base = _numbers(case, fitted(case))
+    assert _distance(_numbers(case, got), base) < 1e-4

@@ -47,6 +47,7 @@ _COUNTS = (
     "counts of events before a time or in an interval (c = -1 and 2, with "
     f"n), {_PAIR}"
 )
+_RANGES = "ranges xl and xr, or pairs [left, right] in x"
 _INTENSITY = "CrowAMSAA, HPP and the other intensity models"
 _PROPORTIONAL = "ProportionalIntensityNHPP and ProportionalIntensityHPP"
 _LIVES = "Weibull and the other distributions"
@@ -88,10 +89,7 @@ WAYS: dict[str, dict[str, str]] = {
         "inspected": (
             f"WeibullPH, WeibullAFT and IntervalCoxPH take {_CODES}."
         ),
-        "range": (
-            "Give an interval as a pair [left, right] in x with c = 2, as "
-            "WeibullPH, WeibullAFT and IntervalCoxPH take it."
-        ),
+        "range": f"WeibullPH, WeibullAFT and IntervalCoxPH take {_RANGES}.",
         "n": "WeibullPH, WeibullAFT and CoxPH take counts n.",
         "tl": "WeibullPH, WeibullAFT and CoxPH take left truncation (tl).",
         "tr": "WeibullPH, WeibullAFT and CoxPH take right truncation (tr).",
@@ -118,8 +116,7 @@ WAYS: dict[str, dict[str, str]] = {
         ),
         "range": (
             "No frailty fit takes an interval. Without the frailty, "
-            "WeibullPH, WeibullAFT and IntervalCoxPH take one, as a pair "
-            "[left, right] in x with c = 2."
+            f"WeibullPH, WeibullAFT and IntervalCoxPH take {_RANGES}."
         ),
         "tl": (
             "CoxMixedEffects takes left truncation (tl) with random effects "
@@ -181,9 +178,8 @@ WAYS: dict[str, dict[str, str]] = {
             f"CompetingRisks and ParametricCompetingRisks take {_CODES}."
         ),
         "range": (
-            "CompetingRisks takes ranges xl and xr; "
-            "ParametricCompetingRisks.fit_from_df takes them as xl_col and "
-            "xr_col, and its fit as a pair [left, right] in x with c = 2."
+            "CompetingRisks and ParametricCompetingRisks take ranges xl and "
+            "xr."
         ),
         "tl": (
             "CompetingRisks and ParametricCompetingRisks take left "
@@ -205,8 +201,8 @@ WAYS: dict[str, dict[str, str]] = {
             f"{_CODES}: fit(x, Z, c=c, e=e)."
         ),
         "range": (
-            "With event types and covariates CoxPH takes an interval as a "
-            "pair [left, right] in x with c = 2: fit(x, Z, c=c, e=e)."
+            "With event types and covariates CoxPH takes ranges: "
+            "fit(Z=Z, xl=xl, xr=xr, c=c, e=e)."
         ),
         "tl": (
             "CompetingRisksProportionalHazards, FineGray and "
@@ -224,8 +220,8 @@ WAYS: dict[str, dict[str, str]] = {
         ),
         "inspected": f"{_INTENSITY} take {_COUNTS}.",
         "range": (
-            "Give a count in an interval as a pair [left, right] in x with "
-            f"c = 2, as {_INTENSITY} take it."
+            f"{_INTENSITY} take the ends of the interval of a count (c = 2) "
+            "as xl and xr."
         ),
         "n": f"{_INTENSITY} take counts n of events in an interval (c = 2).",
         "tl": (
@@ -250,8 +246,8 @@ WAYS: dict[str, dict[str, str]] = {
         ),
         "inspected": f"{_PROPORTIONAL} take {_COUNTS}.",
         "range": (
-            "Give a count in an interval as a pair [left, right] in x with "
-            f"c = 2, as {_PROPORTIONAL} take it."
+            f"{_PROPORTIONAL} take the ends of the interval of a count "
+            "(c = 2) as xl and xr."
         ),
         "n": (
             f"{_PROPORTIONAL} take counts n of events in an interval "
@@ -308,8 +304,8 @@ WAYS: dict[str, dict[str, str]] = {
             "between two looks as a pair [left, right] in x."
         ),
         "range": (
-            "ParametricMultiState takes a move found between two looks as a "
-            "pair [left, right] in x."
+            "ParametricMultiState takes a move found between two looks, the "
+            "looks as xl and xr."
         ),
         "tr": (
             "ParametricMultiState takes right truncation: tr, with the "
@@ -332,7 +328,7 @@ WAYS: dict[str, dict[str, str]] = {
         ),
         "range": (
             "ParametricMultiStateRegression takes a move found between two "
-            "looks as a pair [left, right] in x."
+            "looks, the looks as xl and xr."
         ),
         "tr": (
             "ParametricMultiStateRegression takes right truncation: tr, "
@@ -352,8 +348,8 @@ WAYS: dict[str, dict[str, str]] = {
         ),
         "range": (
             "A panel fit reads the state seen at each visit. "
-            "ParametricMultiState takes a move found between two looks as a "
-            "pair [left, right] in x."
+            "ParametricMultiState takes a move found between two looks, the "
+            "looks as xl and xr."
         ),
         **{
             form: (
@@ -546,7 +542,62 @@ def _letters_taken(method: Callable[..., Any], owner: Any) -> set[str]:
             names |= set(inspect.signature(fit).parameters)  # type: ignore
         except (TypeError, ValueError):
             pass
+        if getattr(fit, "_ranges_are_pairs", False):
+            # (which a fit that takes no interval is given too)
+            names -= {"xl", "xr"}
     return names
+
+
+#: Arguments of the fits whose ``x`` is no time of an event, or holds two.
+_NO_RANGE = frozenset({"y", "obstype", "margins", "common_censoring"})
+
+
+def takes_ranges(method: F) -> F:
+    """Give a ``fit`` or ``fit_bayes`` whose times are ``x`` and that has
+    no ``xl`` and ``xr`` the two as keywords: the ends of each row's range,
+    another spelling of ``x = [[left, right], ...]``, and read as it is
+    (``left == right`` is an exact time, an infinite end a time censored on
+    that side). A fit that takes no interval refuses one as it refuses the
+    pair. With ``x`` too, each row is a time in ``x`` or a range (the other
+    blank), as :func:`~surpyval.utils.data_formats.exact_or_range` reads
+    them. Any other method is returned as it is."""
+    if method.__name__ not in ("fit", "fit_bayes", "_fit_penalised"):
+        return method
+    signature = inspect.signature(method)
+    names = signature.parameters
+    if (
+        "x" not in names
+        or not {"c", "state"} & set(names)
+        or {"xl", "xr"} & set(names)
+        or _NO_RANGE & set(names)
+    ):
+        return method
+
+    @functools.wraps(method)
+    def wrapper(*args: Any, xl: Any = None, xr: Any = None, **kw: Any) -> Any:
+        if xl is None and xr is None:
+            return method(*args, **kw)
+        from surpyval.utils.data_formats import ranges_as_pairs
+
+        bound = signature.bind_partial(*args, **kw)
+        given = bound.arguments
+        x, c = ranges_as_pairs(given.get("x"), xl, xr, given.get("c"))
+        given["x"] = x
+        if c is not None:
+            given["c"] = c
+        return method(*bound.args, **bound.kwargs)
+
+    params = list(names.values())
+    at = len(params)
+    if params[-1].kind is inspect.Parameter.VAR_KEYWORD:
+        at -= 1
+    params[at:at] = [
+        inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=None)
+        for name in ("xl", "xr")
+    ]
+    setattr(wrapper, "__signature__", signature.replace(parameters=params))
+    setattr(wrapper, "_ranges_are_pairs", True)
+    return wrapper  # type: ignore[return-value]
 
 
 def refuse_other_letters(
@@ -604,6 +655,7 @@ def refuses_other_letters(*answered: str) -> Callable[[F], F]:
     itself, with an answer of its own."""
 
     def decorate(method: F) -> F:
+        method = takes_ranges(method)
         check = refuse_other_letters(method, answered)
         weightless = method.__name__ == "fit" and not {
             "w",

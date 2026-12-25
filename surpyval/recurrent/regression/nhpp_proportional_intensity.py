@@ -556,6 +556,8 @@ class ProportionalIntensityNHPP(
         )
 
     @takes_unit
+    @accepts_recurrent_surpyval_data
+    @accepts_event_history_data
     def fit_bayes(
         self,
         x: ArrayLike,

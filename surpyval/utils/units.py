@@ -27,7 +27,7 @@ import inspect
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from surpyval.utils.who_takes import refuse_other_letters
+from surpyval.utils.who_takes import refuse_other_letters, takes_ranges
 
 __all__ = [
     "normalise_unit",
@@ -282,6 +282,9 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
     it is."""
     if getattr(method, "_takes_unit", False):
         return method
+    # (every public ``fit`` has this wrapper, so it is also where one with
+    # no ``xl`` and ``xr`` is given them)
+    method = takes_ranges(method)
     signature = inspect.signature(method)
     if "unit" in signature.parameters:
         return method

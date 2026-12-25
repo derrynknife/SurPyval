@@ -767,8 +767,11 @@ class FitInputsMixin:
         # Beta on an arbitrary ``[a, b]`` interval.
         offsettable = (self.support[0] == 0) and np.isinf(self.support[1])
         if offset and not offsettable:
-            detail = f"{self.name} distribution cannot be offset"
-            raise ValueError(detail)
+            raise ValueError(
+                f"{self.name} distribution cannot be offset: an offset moves "
+                "the start of a distribution on [0, inf). Leave offset out, "
+                "or subtract a known start from the data."
+            )
 
         # A discrete distribution's mass sits on the integers, and its
         # likelihood reads the data as integer counts: shifting it by a

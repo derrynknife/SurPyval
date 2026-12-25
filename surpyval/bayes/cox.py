@@ -1426,6 +1426,11 @@ def fit(
         fitter,
         lambda: fitter.fit(x, Z, c, n, tl=tl, strata=strata, tie_method=ties),
     )
+    if mle.feature_names is None:
+        # (a SurpyvalData's covariate names)
+        from surpyval.univariate.regression._aliasing import fit_columns
+
+        mle.feature_names = fit_columns()
     return from_mle(
         mle,
         priors,

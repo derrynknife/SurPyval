@@ -31,6 +31,11 @@ from surpyval.utils.warnings import (
     warn_masked,
     warn_suspension_types,
 )
+from surpyval.utils.weights import (
+    BAYES_INSTEAD,
+    BAYES_WHY,
+    refuse_weighted_data,
+)
 from surpyval.utils.who_takes import kind_of, who_takes
 
 
@@ -3447,12 +3452,15 @@ def accepts_surpyval_data(method: F) -> F:
     argument, which is given the terminal flags ``data.a`` (and the unit
     ids as ``i``). An :class:`~surpyval.utils.notation.Observations` is
     taken as its ``surpyval_data()``: ``Weibull.fit(Observations.parse(
-    "10, 20+"))``, and so is an :class:`~surpyval.utils.notation.Items`."""
+    "10, 20+"))``, and so is an :class:`~surpyval.utils.notation.Items`. A
+    ``fit_bayes`` takes the data the same way; it has no posterior for
+    weights or time-varying covariates, and refuses them."""
     signature = inspect.signature(method)
     params = list(signature.parameters)
     names = set(params)
     if "x" not in names:
         return method
+    bayesian = method.__name__ == "fit_bayes"
     # Arguments the fit needs: those with no default, and any marked by
     # ``needs_data``.
     required = {
@@ -3470,6 +3478,10 @@ def accepts_surpyval_data(method: F) -> F:
             bound.arguments["x"] = data
         if not isinstance(data, SurpyvalData):
             return method(*args, **kwargs)
+        if bayesian and _takes_weights(bound.arguments.get(params[0])):
+            # (the model's maximum-likelihood fit takes them, so their
+            # refusal says why this one does not)
+            refuse_weighted_data(data, "fit_bayes", BAYES_WHY, BAYES_INSTEAD)
         given = _given_beside_data(bound.arguments, data)
         if given:
             raise TypeError(
@@ -3507,6 +3519,14 @@ def accepts_surpyval_data(method: F) -> F:
                 )
             owner = bound.arguments.get(params[0]) if params else None
             fit_tvc = getattr(owner, "fit_tvc", None)
+            if bayesian and "time_varying_covariates" not in names:
+                raise ValueError(
+                    lost_message(
+                        ["time-varying covariates"],
+                        "e" in names,
+                        kind_of(names),
+                    )
+                )
             if params[0] in ("self", "cls") and callable(fit_tvc):
                 return with_data_unit(
                     named_fit(
