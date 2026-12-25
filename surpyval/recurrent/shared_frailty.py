@@ -824,7 +824,7 @@ def fit_shared_frailty(
             stacklevel=caller_stacklevel(),
         )
     if not ran_off:
-        dist._refuse_edge(std[:k], verified)
+        ran_off = dist._ran_to_its_limit(std[:k], verified)
     params = np.full(k + 1 + p, np.nan)
     params[: k + 1] = std[: k + 1]
     params[k + 1 + kept] = std[k + 1 :] / sd

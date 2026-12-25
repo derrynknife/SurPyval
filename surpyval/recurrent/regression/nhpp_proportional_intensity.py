@@ -423,7 +423,9 @@ class ProportionalIntensityNHPP(
                 floor=floor,
             )
         if not ran_off:
-            dist._refuse_edge(full(to_natural(res.x))[:n_dist], verified)
+            ran_off = dist._ran_to_its_limit(
+                full(to_natural(res.x))[:n_dist], verified
+            )
         out.maximum = reached(verified)
         if ran_off:
             out.maximum = "no finite maximum"
