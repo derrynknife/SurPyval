@@ -30,9 +30,15 @@ import numpy.typing as npt
 from scipy.optimize import brentq, minimize
 from scipy.special import erfcx, log_expit, log_ndtr, logit, ndtri
 
-from surpyval.univariate.parametric import _maximum_exists
+from surpyval.univariate.parametric._maximum_exists import ROUNDING as SAME_AGE
+from surpyval.univariate.parametric._maximum_exists import (
+    Answer,
+    LimitLaw,
+    range_in_words,
+    spread_parameter,
+)
 from surpyval.utils.no_maximum import (
-    _refusal,
+    no_maximum_refusal,
     one_age_refusal,
     one_time_refusal,
     touching_refusal,
@@ -118,7 +124,7 @@ def _same_ages(rows: Rows) -> Rows:
     width = float(np.min((rows.end - rows.start)[meet]))
     if np.isfinite(width):
         size = max(size, width)
-    if latest - earliest > _maximum_exists.ROUNDING * size:
+    if latest - earliest > SAME_AGE * size:
         return rows
     near = (rows.start > earliest) & (rows.start <= latest)
     start = np.where(near, earliest, rows.start)
@@ -795,7 +801,7 @@ def _outgrows(rows: Rows) -> bool:
     return gain - float(np.sum(lost)) > 1e-9 * gain
 
 
-def windows_prove_none(dist: Any, data: Any) -> _maximum_exists.Answer | None:
+def windows_prove_none(dist: Any, data: Any) -> Answer | None:
     """Whether truncated ``data`` prove that the likelihood of ``dist``, of a
     location-scale family or a discrete one made of it, has no maximum: why,
     and the simpler law that a fit made all the same runs to, where there is
@@ -810,22 +816,20 @@ def windows_prove_none(dist: Any, data: Any) -> _maximum_exists.Answer | None:
         return None
     refusal = _why_none(dist, behind, rows)
     if refusal is not None:
-        return _maximum_exists.Answer(refusal=refusal)
-    refusal = _why_simpler(
-        dist, rows, _maximum_exists._FAMILIES[behind].spread
-    )
+        return Answer(refusal=refusal)
+    refusal = _why_simpler(dist, rows, spread_parameter(behind))
     if refusal is None:
         return None
-    return _maximum_exists.Answer(refusal, limit_to_beat(dist, data))
+    return Answer(refusal, limit_to_beat(dist, data))
 
 
 def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
     """What the refusal of ``rows`` says, where they leave a fit nowhere to
     go: many answers are equally good, or the likelihood rises without end;
     ``None`` elsewhere."""
-    name, spread = dist.name, _maximum_exists._FAMILIES[behind].spread
+    name, spread = dist.name, spread_parameter(behind)
     if not len(rows.n):
-        return _refusal(
+        return no_maximum_refusal(
             name,
             "every observation only says that a unit failed inside its own "
             f"truncation window, which every {name} explains equally well",
@@ -836,7 +840,7 @@ def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
         )
     latest, earliest = _shared_age(rows)
     if settled(rows) is False:
-        when = _maximum_exists._span(
+        when = range_in_words(
             latest, earliest, "value" if dist.discrete else "time"
         )
         if latest == earliest or (dist.discrete and earliest == latest + 1):
@@ -845,7 +849,7 @@ def _why_none(dist: Any, behind: str, rows: Rows) -> str | None:
     if not _tells_two_ages(rows):
         return one_age_refusal(name, earliest, _share_before(rows), spread)
     if behind == "GumbelLEV_" and _outgrows(rows):
-        return _refusal(
+        return no_maximum_refusal(
             name,
             "a failure at the end of its own window (x equal to its tr) "
             f"raises it without end as {spread} falls to 0",
@@ -864,7 +868,7 @@ def _why_simpler(dist: Any, rows: Rows, spread: str) -> str | None:
     side = spread_out_fits(rows)
     if not side:
         return None
-    return _refusal(
+    return no_maximum_refusal(
         dist.name,
         "no unit is known to have failed between two times, and a "
         "distribution spread ever wider, with nearly all of its failures "
@@ -959,7 +963,7 @@ def limit_to_beat(
     lfp: bool = False,
     zi: bool = False,
     fixed: dict[str, float] | None = None,
-) -> _maximum_exists.LimitLaw | None:
+) -> LimitLaw | None:
     """:func:`best_limit` as ``_maximum_exists.limit_to_beat`` gives it for
     data without windows: the law that a fit of truncated data has to beat to
     be a maximum. ``None`` where the rows settle that there is one, and for a
@@ -986,9 +990,7 @@ def limit_to_beat(
         f"the other failures {where} every age in the data",
     }[limit.kind]
     # (what the sums round by counts against the fit)
-    return _maximum_exists.LimitLaw(
-        limit.log_likelihood + limit.rounding, what
-    )
+    return LimitLaw(limit.log_likelihood + limit.rounding, what)
 
 
 def limits_bound(dist: Any, data: Any) -> bool:

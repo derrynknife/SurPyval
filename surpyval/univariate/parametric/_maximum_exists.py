@@ -108,6 +108,12 @@ _FAMILIES = {
 }
 
 
+def spread_parameter(family: str) -> str:
+    """The parameter that sets the spread of ``family`` (its fitter's class,
+    by name), which a refusal says to fix."""
+    return _FAMILIES[family].spread
+
+
 class LimitLaw(NamedTuple):
     """A simpler law that a fit can run to and that none of the family's
     members reaches."""
@@ -281,7 +287,7 @@ def flat_law(rows: Ranges) -> LimitLaw:
     )
 
 
-def _span(low: float, high: float, one: str) -> str:
+def range_in_words(low: float, high: float, one: str) -> str:
     """The times in (``low``, ``high``], or the whole numbers from
     ``low`` to ``high`` (``one`` is "time" or "value"), in words."""
     if not np.isfinite(high):
@@ -299,7 +305,9 @@ def _one_time(dist: Any, rows: Ranges, spread: str) -> Answer | None:
         return None
     last, first = met
     if last < first:
-        span = _span(last, first, "value" if dist.discrete else "time")
+        span = range_in_words(
+            last, first, "value" if dist.discrete else "time"
+        )
         if dist.discrete and first == last + 1.0:
             span = f"{first:g}"
         return Answer(refusal=one_time_refusal(dist.name, span, spread))
