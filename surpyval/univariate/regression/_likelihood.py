@@ -24,8 +24,8 @@ import numpy.typing as npt
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
-    _log1mexp,
-    _raw,
+    log1mexp,
+    unboxed,
 )
 from surpyval.utils.share_window import FEW_DIGITS
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -95,9 +95,9 @@ def log_window(
         lower = _put(ff(low[rows], rows), opens, lower)
         window = upper - lower
     # (each written so that a nan is not one of these, and stays a nan)
-    tail = _raw(lower) > 0.5
-    small = ~tail & (_raw(window) < _TINY)
-    narrow = ~(tail | small) & (_raw(window) < FEW_DIGITS * _raw(upper))
+    tail = unboxed(lower) > 0.5
+    small = ~tail & (unboxed(window) < _TINY)
+    narrow = ~(tail | small) & (unboxed(window) < FEW_DIGITS * unboxed(upper))
     others = tail | small | narrow
     out = np.log(np.where(others, _TINY, window))
     if tail.any() or narrow.any():
@@ -134,15 +134,15 @@ def _log_window_from_sf(
     known to be ``narrow``."""
     at_low = log_sf(low, rows)
     # (no unit is still running at ``low``: nor does one fail after it)
-    none = onp.isneginf(_raw(at_low))
+    none = onp.isneginf(unboxed(at_low))
     gap = at_low - np.where(none, 0.0, log_sf(high, rows))
-    few = FEW_DIGITS * onp.abs(_raw(at_low))
-    narrow = ~none & (narrow | (_raw(gap) <= few))
+    few = FEW_DIGITS * onp.abs(unboxed(at_low))
+    narrow = ~none & (narrow | (unboxed(gap) <= few))
     if narrow.any():
         a, b = low[narrow], high[narrow]
         by_hazard = hf(a + 0.5 * (b - a), rows[narrow]) * (b - a)
         gap = _put(by_hazard, narrow, gap)
-    return at_low + _log1mexp(np.where(none, 1.0, gap))
+    return at_low + log1mexp(np.where(none, 1.0, gap))
 
 
 def _log_lower_window(
@@ -157,7 +157,7 @@ def _log_lower_window(
 
     def has_log(x: npt.NDArray, of: npt.NDArray) -> npt.NDArray:
         with onp.errstate(divide="ignore", invalid="ignore"):
-            return onp.isfinite(_raw(log_ff(x, of)))
+            return onp.isfinite(unboxed(log_ff(x, of)))
 
     floor = onp.full(rows.shape, onp.log(_TINY))
     have = has_log(high, rows)
@@ -171,8 +171,8 @@ def _log_lower_window(
     gap = _put(log_ff(low[both], rows[both]), both, floor)
     gap = at_high - gap
     # (no digits left between the two ends: the floor, as it was)
-    lost = both & ~(_raw(gap) > 0.0)
-    inside = _log1mexp(np.where(both & ~lost, gap, 1.0))
+    lost = both & ~(unboxed(gap) > 0.0)
+    inside = log1mexp(np.where(both & ~lost, gap, 1.0))
     return np.where(lost, floor, at_high + np.where(both, inside, 0.0))
 
 

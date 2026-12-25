@@ -752,21 +752,21 @@ def _flat_slope(model: Model, rows: Rows) -> _Flat | None:
     """The best law with ``b = 0`` of units each looked at once; ``None``
     where it is not known well enough."""
     from surpyval.univariate.binomial_regression import (
-        _fisher,
-        _fit_glm,
-        _pieces,
+        fit_glm,
+        link_pieces,
+        score_and_information,
     )
 
     assert model.link is not None
     y, X, *_ = _standard(model, rows)
     n, link = rows.n, model.link
     hits = np.where(rows.has_high, n, 0.0)
-    b, best, converged = _fit_glm(hits, n, X, link)
+    b, best, converged = fit_glm(hits, n, X, link)
     if not converged:
         return None
     eta = X @ b
-    score, information = _fisher(hits, n, X, link, eta)
-    log_p, _, ratio, weight = _pieces(link, eta)
+    score, information = score_and_information(hits, n, X, link, eta)
+    log_p, _, ratio, weight = link_pieces(link, eta)
     slope = float(np.sum(y * ratio * (hits - n * np.exp(log_p))))
     across = X.T @ (n * weight * y)
     return _known(slope, -best, score, information, across, float(n.sum()))
