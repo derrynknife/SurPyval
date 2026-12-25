@@ -813,9 +813,11 @@ def test_every_form_is_used_or_refused(case, form):
         # changes nothing
         assert _distance(got, base) < 1e-4
         return
-    assert (
-        _distance(got, base) > 1e-7
-    ), f"{case.name} gives the same model with {form} as without it"
+    assert _distance(got, base) > 1e-7, (
+        f"{case.name} gives the same model with {form} as without it: the "
+        "fit dropped it, or the case's entry in the registry did (its fit "
+        "must pass every argument on, as fit(**d) does)"
+    )
     if case.interface == BIVARIATE:
         return  # (whose windows are t alone, and intervals xl and xr)
     if other in _forms(case.name):
