@@ -25,7 +25,7 @@ Covariates that separate the units are refused where the others are
 
 from __future__ import annotations
 
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, NoReturn
 
 import autograd.numpy as np
 import numpy as onp
@@ -456,7 +456,7 @@ def _short_promotion_time(bound: Any, data: Any, layout: Any) -> bool:
     _raise_short_theta(bound.latency.name, limit)
 
 
-def _raise_short_theta(law: str, limit: str) -> None:
+def _raise_short_theta(law: str, limit: str) -> NoReturn:
     raise NoFiniteMaximumError(
         f"{_START}the follow-up is too short to show units that never "
         "fail (it has no plateau at its end): the likelihood keeps "
