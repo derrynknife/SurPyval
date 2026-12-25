@@ -821,8 +821,8 @@ def _outgrows(rows: Rows, hr: float = 1.0) -> bool:
 _HAZARD_RISES = ("Normal_", "LogNormal_", "Gumbel_", "Weibull_")
 
 #: How much earlier than the middle of the time watched the failures' mean
-#: must be, as a share of the spread of the ages, for the data to say so:
-#: more than the sums can be off by.
+#: must be, as a share of the ages' spread, for the data to say so: more than
+#: the sums can be off by.
 _EARLIER = 1e-9
 
 
@@ -850,7 +850,8 @@ def failures_came_early(rows: Rows, logs: bool) -> bool:
     ``a``, and changes nothing here.) Where the mean is later there is a
     maximum.
 
-    A tie is left alone, within what the sums can be off by."""
+    A tie is left alone, within what the ages and the sums can be off by: the
+    ages are taken from the first of them, and divided by their spread."""
     ran = np.isfinite(rows.start) & (rows.exact | np.isinf(rows.end))
     if not (
         rows.exact.any()
@@ -859,15 +860,21 @@ def failures_came_early(rows: Rows, logs: bool) -> bool:
         and np.isinf(rows.tr).all()
     ):
         return False
-    (y, _, entry, _, n, exact), spans, middle, wide, _ = _scaled(rows, logs)
-    if not wide > 0:
-        return False
-    watched = n * spans.late
-    centre = np.sum(watched * (y + entry)) / (2.0 * np.sum(watched))
-    earlier = centre - np.sum((n * y)[exact]) / np.sum(n[exact])
-    # (the ages' own last digits, where they lie far from 0)
-    digits = 8.0 * np.finfo(float).eps * (1.0 + abs(middle) / wide)
-    return bool(earlier > _EARLIER + digits)
+    y, entry, seen = rows.start, rows.tl, rows.start - rows.tl
+    first, size = float(np.min(entry)), float(np.max(np.abs([y, entry])))
+    y, entry = y - first, entry - first
+    if logs:
+        # (from the ages' own differences: logs of ages close together, and
+        # far from 1, keep few digits of theirs)
+        y, entry = np.log1p(y / first), np.log1p(entry / first)
+        seen, size = np.log1p(seen / rows.tl), 1.0
+    wide = float(np.max(y))
+    seen = rows.n * seen / wide
+    middle = np.sum(seen * (y + entry)) / (2.0 * np.sum(seen))
+    mean = np.average(y[rows.exact], weights=rows.n[rows.exact])
+    # what the last digits of the ages as given can move either mean by
+    digits = 8.0 * np.finfo(float).eps * size
+    return bool(middle - mean > _EARLIER * wide + digits)
 
 
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:

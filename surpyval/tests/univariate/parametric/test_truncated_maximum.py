@@ -586,6 +586,50 @@ def test_early_failures_are_refused_and_a_tie_is_left_to_the_checks(name):
     dist.fit(early, **fit, fixed={spread: 1.0})
 
 
+@pytest.mark.parametrize("name", TIED)
+def test_no_origin_or_unit_makes_a_fit_refused(name):
+    """Failures not early in one unit, or from one origin, are not early in
+    another, whatever the digits lost on the way: random samples, some with
+    ages a millionth apart, and ties with one age moved by next to nothing."""
+    logs, dist = tm._FAMILIES[name + "_"][1], getattr(sp, name)
+
+    def early(x, c, n, tl):
+        rows = tm.truncated_rows(dist, sp.SurpyvalData(x, c, n=n, tl=tl))
+        return tm.failures_came_early(rows, logs)
+
+    if logs:
+        moves = [(k, 0.0) for k in (1e-200, 1e-9, 1 / 3, 86400.0, 1e200)]
+    else:
+        moves = [(1.0, a) for a in (-1e3, 1 / 3, 1e6, 1e9, 1.7e12)]
+        moves += [(k, 0.0) for k in (1e-200, 1e-9, 1 / 3, 1e200)]
+        moves += [(1e-9, 7.0), (1e3, -1e12)]
+    asked, refused = 0, 0
+    for k in range(150):
+        y, c, n, tl = late_entry(1000 + k)
+        if logs:
+            # (the ages about 1, or about 1e9 with 3e-6 of it between them)
+            narrow = k % 3 == 0
+            y, tl = (
+                1.3e9 * (1 + 1e-6 * v) if narrow else np.exp(v)
+                for v in (y, tl)
+            )
+        samples = [(y, c, n, tl)]
+        if k < 60:
+            x, tie = (np.array(v, float) for v in TIED[name])
+            x[1] *= 1 + (k - 30) * 1e-15 * 4.0 ** (k % 7)
+            samples.append((x, np.array([0, 0, 1]), np.ones(3, int), tie))
+        for y, c, n, tl in samples:
+            at_first = early(y, c, n, tl)
+            for unit, origin in moves:
+                x, entry = unit * y + origin, unit * tl + origin
+                if not np.all(x > entry):  # (no digits left between them)
+                    continue
+                now = early(x, c, n, entry)
+                assert at_first or not now
+                asked, refused = asked + 1, refused + now
+    assert asked > 800 and refused > 200
+
+
 def test_early_failures_prove_nothing_of_other_rows():
     """The proof is of exact failures and running units that all entered
     late, seen without an upper limit."""
