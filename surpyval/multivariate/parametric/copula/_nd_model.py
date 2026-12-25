@@ -19,8 +19,8 @@ from .copula_model import _U_CLIP, CopulaModel
 
 class MultivariateCopulaModel(CopulaModel):
     """A fitted copula of three or more series with their margins:
-    what ``Gaussian.fit`` and ``StudentT.fit`` return for data with more
-    than two axes.
+    what ``Gaussian.fit``, ``StudentT.fit`` and the Clayton, Gumbel, Frank
+    and Joe copulas' return for data with more than two axes.
 
     It is a :class:`CopulaModel` -- the same parameters, likelihood,
     information criteria, covariance, bounds and saved form -- whose
@@ -325,6 +325,17 @@ def restored_family(model_dict: dict) -> Any:
             name[len("Multivariate") :],
             int(model_dict["axes"]),
             model_dict.get("structure", "unstructured"),
+        )
+    if name in (
+        "MultivariateClayton",
+        "MultivariateGumbel",
+        "MultivariateFrank",
+        "MultivariateJoe",
+    ):
+        from . import archimedean_nd
+
+        return archimedean_nd.for_axes(
+            name[len("Multivariate") :], int(model_dict["axes"])
         )
     if name == "Vine":
         from .vine import restored

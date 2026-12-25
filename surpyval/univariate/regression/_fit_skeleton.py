@@ -75,6 +75,7 @@ from ._aliasing import (
     warn_aliased,
 )
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
+from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
 from ._no_maximum import (
     Answer,
@@ -214,6 +215,7 @@ class BaselineInversionMixin:
         per draw took 2.4 s for 2000 draws), to ``rtol=1e-12``. A draw
         whose time is beyond the largest float (the bracket doubles to
         ``inf``) is ``inf``, as ``qf`` gives; the search raised there.
+        On a discrete baseline each is the first count to reach ``h``.
         """
         h = np.asarray(h, dtype=float)
         with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
@@ -223,9 +225,12 @@ class BaselineInversionMixin:
         lost = np.flatnonzero(~np.isfinite(out) & np.isfinite(h))
         if lost.size:
             out = out.copy()
-            out[lost] = self._solve_log_cumulative_hazard(
+            solved = self._solve_log_cumulative_hazard(
                 onp.log(h[lost]), dist_params
             )
+            if is_discrete(self.dist):
+                solved = onp.ceil(solved)
+            out[lost] = solved
         return out
 
     def _solve_log_cumulative_hazard(
@@ -1038,7 +1043,12 @@ def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
     below the support's lower end: a Weibull, Gamma or Exponential AFT
     took a negative censored time, and its likelihood's derivatives were
     nan there. A baseline on the whole line (Normal, Gumbel, Logistic)
-    refuses nothing."""
+    refuses nothing.
+
+    A discrete baseline takes whole counts only (#2236), as the discrete
+    distributions do."""
+    if is_discrete(fitter.dist):
+        fitter.dist._check_offset_and_grid(data, False)
     check = getattr(fitter.dist, "_check_inside_support", None)
     if check is not None:
         check(data, every_row=True)

@@ -76,6 +76,7 @@ from surpyval.serialisation import (
     required_schema,
 )
 from surpyval.tests.conformance.registry_fixtures import (
+    ms_count_data,
     ms_data,
     panel_data,
     relative_data,
@@ -346,6 +347,15 @@ def _dabrowska():
     return Dabrowska.fit(x, c=c, n=[1, 2, 1, 1])
 
 
+def _bivariate_turnbull():
+    from surpyval.multivariate import BivariateTurnbull
+
+    xl = np.array([[0.0, 2.0], [1.0, 0.0], [2.0, 3.0], [1.0, 1.0]])
+    xr = np.array([[2.0, 4.0], [3.0, 2.0], [4.0, 5.0], [2.0, 3.0]])
+    c = np.array([[2, 2], [2, 2], [1, 1], [2, 2]])
+    return BivariateTurnbull.fit(xl, c=c, xl=xl, xr=xr)
+
+
 def _copula_with_km_margin():
     from surpyval.multivariate import Clayton
 
@@ -357,6 +367,24 @@ def _copula_with_km_margin():
             KaplanMeier.fit([1.0, 2.0, 3.0, 4.0, 5.0]),
             Weibull.from_params([10, 2]),
         ],
+    )
+
+
+def _copula_regression():
+    from surpyval import WeibullAFT, WeibullPH
+    from surpyval.multivariate import CopulaRegression, Frank
+
+    rng = np.random.default_rng(1)
+    Z = rng.normal(size=(60, 1))
+    group = np.repeat([0.0, 1.0], 30)
+    shared = rng.exponential(size=60)
+    x = [10.0, 20.0] * np.sqrt(shared[:, None] + rng.exponential(size=(60, 2)))
+    return CopulaRegression.fit(
+        x,
+        Z=[Z, np.column_stack([Z, group])],
+        copula=Frank,
+        margins=[WeibullPH, WeibullAFT],
+        Z_dependence=group,
     )
 
 
@@ -407,17 +435,22 @@ def _build(name):
         AndersenGill,
         CrowAMSAA,
         GeneralizedRenewal,
+        GhoshLin,
         JointFrailty,
         LloydLipow,
         NonParametricCounting,
         PanelCountMCF,
         PanelCountRegression,
         PrenticeWilliamsPeterson,
+        ProportionalIntensityARA,
         ProportionalIntensityHPP,
+        RecurrentCoxFrailty,
+        TerminalMCF,
         WeiLinWeissfeld,
     )
     from surpyval.recurrent.competing_risks import (
         CauseSpecificAndersenGill,
+        CauseSpecificFrailty,
         CauseSpecificMCF,
         CauseSpecificNHPP,
         CauseSpecificProportionalIntensity,
@@ -570,6 +603,16 @@ def _build(name):
                 baseline=CrowAMSAA,
             )
         ),
+        "cause_specific_frailty": lambda: (
+            CauseSpecificFrailty.fit(
+                _recurrent_marked_data()[0],
+                (np.asarray(_recurrent_marked_data()[1]) % 3).astype(float),
+                i=_recurrent_marked_data()[1],
+                c=_recurrent_marked_data()[2],
+                e=_recurrent_marked_data()[3],
+                baseline=CrowAMSAA,
+            )
+        ),
         "cause_specific_andersen_gill": lambda: (
             CauseSpecificAndersenGill.fit(
                 _recurrent_marked_data()[0],
@@ -611,10 +654,47 @@ def _build(name):
                 tl=[0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0],
             )
         ),
+        "competing_risks_frailty": lambda: (
+            surpyval.CompetingRisksFrailty.fit(
+                [2, 5, 3, 8, 1, 2, 9, 6, 4, 7, 12, 10],
+                [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1],
+                ["a", "b", "a", None, "a", "b"]
+                + ["b", None, "a", "b", None, "a"],
+                groups=[1, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4],
+                tl=[0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0],
+            )
+        ),
+        "discrete_time_causes": lambda: (
+            surpyval.DiscreteTimeCompetingRisks.fit(
+                [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2],
+                [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1],
+                ["a", "b", "a", None, "b", "a"]
+                + ["b", None, "a", None, "a", "b"],
+                baseline="log",
+            )
+        ),
+        "discrete_time_multistate": lambda: (
+            surpyval.DiscreteTimeMultiState.fit(
+                **ms_count_data(), baseline="log", clock="reset"
+            )
+        ),
         "mcf": lambda: NonParametricCounting.fit(
             np.array([5.0, 12.0, 20.0, 8.0, 15.0, 25.0]),
             np.array([1, 1, 1, 2, 2, 2]),
             np.array([0, 0, 1, 0, 0, 1]),
+        ),
+        "terminal_mcf": lambda: TerminalMCF.fit(
+            [5.0, 12.0, 20.0, 8.0, 15.0, 25.0],
+            [1, 1, 1, 2, 2, 2],
+            [0, 0, 1, 0, 0, 1],
+            terminal={1: 1, 2: 0},
+        ),
+        "ghosh_lin": lambda: GhoshLin.fit(
+            [2.0, 5.0, 6.0, 3.0, 8.0, 4.0, 5.0, 3.0, 6.0, 9.0],
+            [0, 0, 0, 0, 0, 1, 1, 1, 1, 1],
+            i=[1, 1, 1, 2, 2, 4, 4, 5, 5, 6],
+            c=[0, 0, 1, 0, 1, 0, 1, 0, 1, 1],
+            terminal={1: 1, 2: 0, 4: 1, 5: 1, 6: 0},
         ),
         "panel_count_mcf": lambda: PanelCountMCF.fit(
             [2.0, 5.0, 9.0, 3.0, 8.0, 4.0, 6.0, 10.0],
@@ -626,6 +706,23 @@ def _build(name):
             [0, 0, 0, 1, 1, 1, 1, 1, 0, 0],
             [1, 0, 2, 1, 2, 0, 2, 1, 0, 1],
             i=[1, 1, 1, 2, 2, 3, 3, 3, 4, 4],
+        ),
+        "cause_specific_panel_count_mcf": lambda: (
+            surpyval.CauseSpecificPanelCountMCF.fit(
+                [2.0, 5.0, 9.0, 3.0, 8.0] * 2,
+                [1, 0, 2, 1, 2, 0, 1, 1, 0, 1],
+                i=[1, 1, 1, 2, 2] * 2,
+                e=["a"] * 5 + ["b"] * 5,
+            )
+        ),
+        "cause_specific_panel_count_regression": lambda: (
+            surpyval.CauseSpecificPanelCountRegression.fit(
+                [4.0, 9.0, 3.0, 9.0, 5.0, 9.0, 4.0, 9.0] * 2,
+                [0, 0, 0, 0, 1, 1, 1, 1] * 2,
+                [1, 0, 0, 1, 1, 1, 2, 1, 0, 1, 1, 0, 0, 1, 0, 1],
+                i=[1, 1, 2, 2, 3, 3, 4, 4] * 2,
+                e=["a"] * 8 + ["b"] * 8,
+            )
         ),
         "relative_survival": lambda: surpyval.RelativeSurvival.fit(
             **relative_data()
@@ -644,6 +741,9 @@ def _build(name):
             c=_pi_data()[2],
         ),
         "recurrent_cox_andersen_gill": lambda: _recurrent_cox(AndersenGill),
+        "recurrent_cox_frailty": lambda: _recurrent_cox(
+            RecurrentCoxFrailty, theta=0.5
+        ),
         "recurrent_cox_pwp_total": lambda: _recurrent_cox(
             PrenticeWilliamsPeterson
         ),
@@ -655,6 +755,12 @@ def _build(name):
         ),
         "renewal": lambda: GeneralizedRenewal.from_params(
             [50.0, 2.0], 0.3, kijima="i", dist=Weibull
+        ),
+        "renewal_regression": lambda: ProportionalIntensityARA.fit(
+            _pi_data()[0],
+            _pi_data()[3],
+            i=_pi_data()[1],
+            c=_pi_data()[2],
         ),
         "effort_clock": lambda: surpyval.EffortClock(
             surpyval.GoelOkumoto, ([20.0, 40.0, 60.0], [200.0, 240.0, 160.0])
@@ -680,7 +786,9 @@ def _build(name):
         ),
         "destructive": _destructive,
         "copula": _copula_with_km_margin,
+        "copula_regression": _copula_regression,
         "bivariate_non_parametric": _dabrowska,
+        "bivariate_turnbull": _bivariate_turnbull,
         "survival_tree": _tree,
         "random_survival_forest": _forest,
         "never_occurs": lambda: NeverOccurs,
@@ -810,24 +918,34 @@ CASES = [
     "cause_specific_nhpp",
     "cause_specific_proportional_intensity",
     "cause_specific_andersen_gill",
+    "cause_specific_frailty",
     "joint_frailty",
     "shared_frailty",
     "discrete_growth",
     "binomial_regression",
     "discrete_time_regression",
+    "competing_risks_frailty",
+    "discrete_time_causes",
+    "discrete_time_multistate",
     "mcf",
+    "terminal_mcf",
+    "ghosh_lin",
     "panel_count_mcf",
     "panel_count_regression",
+    "cause_specific_panel_count_mcf",
+    "cause_specific_panel_count_regression",
     "relative_survival",
     "excess_hazard",
     "rate_table",
     "parametric_recurrence",
     "proportional_intensity",
     "recurrent_cox_andersen_gill",
+    "recurrent_cox_frailty",
     "recurrent_cox_pwp_total",
     "recurrent_cox_pwp_gap",
     "recurrent_cox_wei_lin_weissfeld",
     "renewal",
+    "renewal_regression",
     "effort_clock",
     "change_point",
     "jelinski_moranda",
@@ -838,6 +956,8 @@ CASES = [
     "gamma_process",
     "destructive",
     "copula",
+    "copula_regression",
+    "bivariate_turnbull",
     "bivariate_non_parametric",
     "survival_tree",
     "random_survival_forest",

@@ -269,8 +269,11 @@ def _parametric_null(model: Any, data: SimpleNamespace) -> tuple[float, str]:
     import surpyval
 
     name = _dist_name(model)
+    rows = {"c": data.c, "n": data.w}
+    if data.tl is not None:
+        rows["tl"] = data.tl
     if not np.size(model.beta):
-        fitted = _quiet(model.dist.fit, data.x, c=data.c, n=data.w)
+        fitted = _quiet(model.dist.fit, data.x, **rows)
         ll = -float(fitted.neg_ll())
         return ll, "verified"
     fitter = (
@@ -278,7 +281,7 @@ def _parametric_null(model: Any, data: SimpleNamespace) -> tuple[float, str]:
         if name in BASELINES
         else surpyval.PH(model.dist)
     )
-    fitted = _quiet(fitter.fit, data.x, data.Z, c=data.c, n=data.w)
+    fitted = _quiet(fitter.fit, data.x, data.Z, **rows)
     return -float(fitted.neg_ll()), str(fitted.maximum)
 
 
@@ -344,13 +347,16 @@ def zero_variance_test(model: Any) -> dict:
         null = float(model.log_likelihood_no_frailty)
         maximum = "verified"
     else:
+        # (rows with delayed entry or left- or interval censoring are kept
+        # in a form of their own)
+        rows = data.get("rows")
+        w = np.asarray(data["w"], dtype=float)
         d = SimpleNamespace(
-            x=np.asarray(data["x"], dtype=float),
-            c=np.asarray(data["c"]).astype(int),
-            w=np.asarray(data["w"], dtype=float),
-            Z=np.asarray(data["Z"], dtype=float).reshape(
-                np.size(data["x"]), -1
-            ),
+            x=np.asarray(data["x"] if rows is None else rows.x, dtype=float),
+            c=np.asarray(data["c"] if rows is None else rows.c).astype(int),
+            w=w,
+            tl=None if rows is None else rows.tl,
+            Z=np.asarray(data["Z"], dtype=float).reshape(w.size, -1),
         )
         loglik = -float(model.neg_ll())
         try:
@@ -1159,6 +1165,17 @@ def _validate(model: Any) -> None:
             "{}.fit or {}.fit_from_df, and diagnose the fit.".format(
                 fitter, fitter
             )
+        )
+    if "rows" in model._fit_data:
+        raise ValueError(
+            "diagnose() covers frailty models of exact and right-censored "
+            "rows: its tests, refits and residuals do not take delayed "
+            "entry (tl) or left- or interval-censored rows, which this "
+            "model was fitted to. For the test of no frailty use "
+            "surpyval.diagnostics.frailty.zero_variance_test(model), which "
+            "takes every kind of row; compare baselines and frailty "
+            "families by aic(), and add a covariate's square to Z and "
+            "compare neg_ll() to check its form."
         )
     maximum = getattr(model, "maximum", "verified")
     if maximum == "no finite maximum":

@@ -83,6 +83,7 @@ from ..regression_data import (
     serialise_covariate_meta,
 )
 from . import _frailty_bounds
+from ._entry_interval import ENTRY_SELECTS
 from .families import (
     LAPLACE_FAMILIES,
     frailty_cv2,
@@ -174,8 +175,8 @@ class _SharedFrailty(
 
     def _ic_sample_size_from_data(self) -> float:
         # The shared rule (ic_sample_size) on the fitted data, which the
-        # stored weighted counts summarise: a frailty fit takes only
-        # events (c=0) and right-censored rows (c=1).
+        # stored weighted counts summarise: every row that is not
+        # right-censored is one of a known failure.
         n_censored = self.n_obs_weighted - self.n_events_weighted
         return ic_sample_size([0, 1], [self.n_events_weighted, n_censored])
 
@@ -920,8 +921,17 @@ class FrailtyModel(_SharedFrailty):
 
     #: The rows fitted, ``{"x", "c", "w", "Z", "inv"}`` (``Z`` the columns
     #: whose coefficients were estimated, ``inv`` each row's group), for
-    #: ``param_cb(method="lr")``; not saved by :meth:`to_dict`.
+    #: ``param_cb(method="lr")``; not saved by :meth:`to_dict`. Where any
+    #: row has delayed entry or is left- or interval-censored, ``"rows"``
+    #: (``_entry_interval.EntryIntervalRows``) is in place of ``"x"`` and
+    #: ``"c"``.
     _fit_data: "dict | None" = None
+    #: With delayed entry (``tl``), the sampling the fit took it to have:
+    #: ``"groups"`` (a group is in the data because all its units survived
+    #: to entry) or ``"units"`` (the groups are in the data whatever became
+    #: of their units, each row a unit picked among those alive); ``None``
+    #: without. See :meth:`FrailtyFitter.fit`.
+    entry_selects: "str | None" = None
     #: The likelihood-ratio searches of ``param_cb(method="lr")``, with
     #: what they have found, while the parameters stay as they are; not
     #: pickled (``__getstate__``).
@@ -1016,17 +1026,20 @@ class FrailtyModel(_SharedFrailty):
         from .frailty_fitter import FrailtyFitter
 
         data = self._fit_rows()
-        Z = np.zeros((data["x"].size, self.beta.size))
+        Z = np.zeros((data["w"].size, self.beta.size))
         Z[:, np.setdiff1d(np.arange(self.beta.size), self.aliased)] = data["Z"]
         fitter = FrailtyFitter.create(self.dist, self.family)
+        held = data.get("rows")
         # From the fit's own start, as the model was fitted: a start at an
         # estimate of theta on its edge (0) keeps a refit there.
         return fitter.fit(
-            data["x"][rows],
+            (data["x"] if held is None else held.x)[rows],
             Z[rows] if self.beta.size else None,
-            data["c"][rows],
+            (data["c"] if held is None else held.c)[rows],
             data["w"][rows],
             groups=labels,
+            tl=held.tl[rows] if held and self.entry_selects else None,
+            entry_selects=self.entry_selects if held else None,
         )
 
     def _quantiles(
@@ -1074,15 +1087,7 @@ class FrailtyModel(_SharedFrailty):
         fitter = FrailtyFitter.create(self.dist, self.family)
 
         def neg_ll(theta: np.ndarray) -> float:
-            return fitter._neg_ll_natural(
-                theta[kept],
-                data["x"],
-                data["c"],
-                data["w"],
-                data["Z"],
-                data["inv"],
-                n_beta,
-            )
+            return fitter._neg_ll_of(theta[kept], data, n_beta)
 
         upper = theta_upper(self.family)
         bounds = [
@@ -1106,15 +1111,15 @@ class FrailtyModel(_SharedFrailty):
             stable = FrailtyFitter.create(self.dist, "positive_stable")
 
             def stable_neg_ll(theta: np.ndarray) -> float:
-                return stable._neg_ll_natural(
-                    theta[kept],
-                    data["x"],
-                    data["c"],
-                    data["w"],
-                    data["Z"],
-                    data["inv"],
-                    n_beta,
-                )
+                if "rows" not in data:
+                    return stable._neg_ll_of(theta[kept], data, n_beta)
+                # The integral over an interval's rows is there at index
+                # 1/2 only, which is all the limit asks for. A narrow
+                # interval's probability keeps fewer digits than the
+                # limit's search refines to (1e-12), and it wandered over
+                # the rounding: to 1e-9, more than the limit is read to.
+                at = np.r_[theta[kept][:-1], 0.5]
+                return round(float(stable._neg_ll_of(at, data, n_beta)), 9)
 
             search.dist = StableHalfLimit(
                 stable_neg_ll,
@@ -1148,6 +1153,12 @@ class FrailtyModel(_SharedFrailty):
             f"\nGroups              : {self.n_groups}"
             f"  (observations {self.n_obs}, events {self.n_events})"
         )
+        if self.entry_selects is not None:
+            out += (
+                f"\nDelayed entry       : entry_selects="
+                f"{self.entry_selects!r}, assumed of the sampling:"
+                f"\n                      {ENTRY_SELECTS[self.entry_selects]}"
+            )
         if self.dist is None or not self.parameter_names:
             return out
         table = self.summary()
@@ -1213,6 +1224,9 @@ class FrailtyModel(_SharedFrailty):
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance, float).tolist()
+        if self.entry_selects is not None:
+            # (an older reader would drop what the estimates assume)
+            out["entry_selects"] = self.entry_selects
         out.update(self._penalty_entry())
         serialise_covariate_meta(self, out)
         return stamp_schema(out)
@@ -1269,6 +1283,13 @@ class FrailtyModel(_SharedFrailty):
         out.maximum = restored_maximum(model_dict)
         if "covariance" in model_dict:
             out._covariance = np.array(model_dict["covariance"], dtype=float)
+        selects = model_dict.get("entry_selects")
+        if selects is not None and selects not in ENTRY_SELECTS:
+            raise ValueError(
+                "'entry_selects' of a saved frailty model must be 'groups' "
+                f"or 'units'; got {selects!r}."
+            )
+        out.entry_selects = selects
         out._restore_penalty(model_dict)
         restore_covariate_meta(out, model_dict)
         return out

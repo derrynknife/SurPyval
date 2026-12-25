@@ -83,6 +83,8 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.recurrent_data import (
     accepts_terminal_surpyval_data,
     notes_text,
+    terminal_event_rows,
+    unit_ends,
 )
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
@@ -1155,56 +1157,6 @@ def _checked_rows(
     return x, i, c
 
 
-def _ends(
-    x: npt.NDArray,
-    c: npt.NDArray,
-    terminal: Any,
-    ids: npt.NDArray,
-    inv: npt.NDArray,
-) -> tuple[npt.NDArray, npt.NDArray]:
-    """Each unit's end of observation and terminal flag."""
-    n, m = x.size, ids.size
-    if isinstance(terminal, dict):
-        missing = [u for u in ids.tolist() if u not in terminal]
-        if missing:
-            raise ValueError(
-                f"'terminal' has no entry for units {missing}: give 0 or 1 "
-                "for every unit."
-            )
-        delta = np.array([terminal[u] for u in ids.tolist()], dtype=float)
-        term_rows = None
-    else:
-        term_rows = _rows_of("terminal", terminal, n).astype(float)
-        delta = None
-    ends = np.flatnonzero(c == 1)
-    count_end = np.bincount(inv[ends], minlength=m)
-    if np.any(count_end != 1):
-        wrong = ids[count_end != 1].tolist()
-        raise ValueError(
-            f"Units {wrong} do not have exactly one row with c=1: each unit "
-            "needs one row closing its observation, at the age it ended "
-            "(with terminal=1 where the terminal event ended it)."
-        )
-    end = np.zeros(m)
-    end[inv[ends]] = x[ends]
-    if term_rows is not None:
-        on_events = (c == 0) & (term_rows != 0)
-        if np.any(on_events):
-            raise ValueError(
-                "'terminal' is 1 on recurrent-event rows (c=0) "
-                f"{np.flatnonzero(on_events).tolist()}: the terminal event "
-                "goes on the row that closes the unit's observation (c=1). "
-                "Where a recurrent event also ended the unit, give both "
-                "rows at that age."
-            )
-        delta = np.zeros(m)
-        delta[inv[ends]] = term_rows[ends]
-    assert delta is not None
-    if not np.all(np.isin(delta, (0.0, 1.0))):
-        raise ValueError("'terminal' must be 0 or 1.")
-    return end, delta
-
-
 def _entries(
     tl: Any,
     x: npt.NDArray,
@@ -1302,7 +1254,7 @@ def _prepare(
     x, i, c = _checked_rows(x, i, c, terminal)
     ids, inv = np.unique(i, return_inverse=True)
     m = ids.size
-    end, delta = _ends(x, c, terminal, ids, inv)
+    end, delta = unit_ends(x, c, terminal, ids, inv)
     events = np.flatnonzero(c == 0)
     late = x[events] > end[inv[events]]
     if np.any(late):
@@ -1635,7 +1587,7 @@ def _to_standard(
     return out
 
 
-def _minimise(search: Any, start: npt.NDArray) -> Any:
+def minimise(search: Any, start: npt.NDArray) -> Any:
     """BFGS on autograd's gradient, finite answers only."""
     jac = _ag_grad(search)
 
@@ -1952,7 +1904,7 @@ class JointFrailty(FitterRepr):
         search = _Search(lik_std, q)
         best = None
         for s in starts:
-            res = _minimise(search, search.search(s))
+            res = minimise(search, search.search(s))
             if best is None or (np.isfinite(res.fun) and res.fun < best.fun):
                 best = res
         assert best is not None
@@ -2043,7 +1995,7 @@ class JointFrailty(FitterRepr):
             start[:4] = scale
         fixed = {4: 0.0, 5: 0.0}
         search = _Search(lik, q, fixed)
-        res = _minimise(search, search.search(start))
+        res = minimise(search, search.search(start))
         out = np.asarray(getval(search.natural(res.x)), dtype=float)
         return out, -float(res.fun)
 
@@ -2165,8 +2117,6 @@ class JointFrailty(FitterRepr):
         """``fit_from_df`` with ``a_col``: the table as a ``SurpyvalData``
         (each unit's rows in time order, a terminal event after the
         recurrent events at its age), fitted as ``fit(data)``."""
-        from surpyval.utils.surpyval_data import SurpyvalData
-
         if isinstance(Z_cols, str):
             Z_cols = [Z_cols]
         cols = [x_col, i_col, c_col, a_col] + list(Z_cols or [])
@@ -2176,34 +2126,14 @@ class JointFrailty(FitterRepr):
                     f"{name!r} is not a column of df; its columns are "
                     f"{list(df.columns)}."
                 )
-        x = df[x_col].to_numpy(dtype=float)
-        c = df[c_col].to_numpy()
-        flags = df[a_col].to_numpy(dtype=float, na_value=np.nan)
-        i = df[i_col].to_numpy()
-        # A unit's rows in time order: at one age, its recurrent events,
-        # then its terminal event or the end of its record.
-        last = np.where(np.asarray(c) == 1, 2, np.where(flags == 1, 1, 0))
-        try:
-            order = np.lexsort((last, x, i))
-        except TypeError:
-            order = np.lexsort((last, x, np.asarray([str(v) for v in i])))
-        ids = i[order]
-        kw: dict = {}
-        if tl_col is not None:
-            # The unit's entry, on its first row (a later row starts where
-            # the previous one ended).
-            tl = df[tl_col].to_numpy(dtype=float)[order]
-            first = np.r_[True, ids[1:] != ids[:-1]]
-            kw["tl"] = np.where(first, tl, -np.inf)
-        if Z_cols:
-            kw["Z"] = df[Z_cols].to_numpy(dtype=float)[order]
-            kw["covariate_names"] = [str(n) for n in Z_cols]
-        data = SurpyvalData(
-            x=x[order],
-            c=np.asarray(c)[order],
-            i=[v.item() if isinstance(v, np.generic) else v for v in ids],
-            a=[None if np.isnan(v) else int(v) for v in flags[order]],
-            **kw,
+        data = terminal_event_rows(
+            df[x_col].to_numpy(dtype=float),
+            np.asarray(df[c_col].to_numpy()),
+            df[a_col].to_numpy(dtype=float, na_value=np.nan),
+            df[i_col].to_numpy(),
+            tl=None if tl_col is None else df[tl_col].to_numpy(dtype=float),
+            Z=df[Z_cols].to_numpy(dtype=float) if Z_cols else None,
+            covariate_names=[str(n) for n in Z_cols] if Z_cols else None,
         )
         return self.fit(data, **fit_options)
 
@@ -3671,7 +3601,7 @@ class JointFrailtyModel(
             start = full.copy()
             start[5] = 0.0
             start[4] = theta0
-            res = _minimise(search, search.search(start))
+            res = minimise(search, search.search(start))
             if np.isfinite(res.fun):
                 best = min(best, float(res.fun))
         return -best

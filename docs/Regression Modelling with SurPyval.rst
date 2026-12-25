@@ -2122,6 +2122,66 @@ global generator, so ``np.random.seed`` reproduces it):
     assert np.allclose(demo.phi([[0.0], [1.0]]), [1, np.exp(demo.params[2])])
     assert sim_Z.ravel().tolist() == [0.0] * 5 + [1.0] * 5
 
+A discrete baseline: lives in whole counts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Lives counted in cycles, landings or shifts can take a discrete baseline:
+``PH`` and ``PO`` accept ``DiscreteWeibull``, ``Geometric``,
+``NegativeBinomial``, ``BetaGeometric``, ``Poisson`` and
+``Discretize(distribution)``. A failure at count :math:`k` then has the
+probability
+
+.. math::
+
+   P(T = k \mid Z) = S(k - 1 \mid Z) - S(k \mid Z),
+   \qquad S(k \mid Z) = S_0(k)^{e^{\beta'Z}} \text{ for PH},
+
+and ``df`` is that probability, ``hf`` the chance of failing at a count
+having survived the ones before it, ``qf`` the first count by which the
+fraction ``p`` has failed, and ``random`` draws whole counts.
+
+.. jupyter-execute::
+
+    from surpyval import PH, DiscreteWeibull
+
+    rng = np.random.default_rng(1)
+    hot = rng.integers(0, 2, 300)
+    # S(k | Z) = 0.9 ** (exp(0.6 Z) k ** 1.4)
+    H = -np.log(rng.random(300)) * np.exp(-0.6 * hot)
+    cycles = np.ceil((H / -np.log(0.9)) ** (1 / 1.4))
+
+    counts = PH(DiscreteWeibull).fit(cycles, Z=hot)
+    print('q, beta, coef_0:', counts.params.round(3))
+    print('P(T = 1..4 | hot):', counts.df([1, 2, 3, 4], Z=[1]).round(3))
+    print('median life, hot:', counts.qf(0.5, Z=[1]),
+          'cycles, 95% bounds', counts.quantile_cb(0.5, Z=[1]))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose(counts.params, [0.919, 1.494, 0.615], atol=2e-3)
+    assert np.isclose(counts.df(np.arange(1, 200), Z=[1]).sum(), 1.0)
+
+It is the *cumulative* hazard that :math:`e^{\beta'Z}` multiplies: the
+probability of failing at a count, :math:`1 - (1 - h_0(k))^{e^{\beta'Z}}`,
+cannot be multiplied and stay below 1. So ``PH(DiscreteWeibull)`` is
+``WeibullPH`` fitted with each failure at count :math:`k` as the interval
+:math:`(k - 1, k]`, and ``PH(Geometric)`` is ``DiscreteTimeRegression`` with
+``baseline="constant"``; use :doc:`Discrete-Time Hazard Regression` for a
+baseline left free.
+
+``Poisson`` counts from 0, so a row of ``fit_tvc`` that enters at 0 has
+survived count 0 (a warning says so); give ``xl=-1`` to one that could have
+failed at it. The rest count from 1.
+
+The data must be whole numbers, and so must the times at which a covariate
+changes in ``fit_tvc`` and the ``_tvc`` predictions. Every bound (Wald,
+``"lr"``, ``"bootstrap"``) is available; those on ``qf`` are the counts at
+which the bounds on ``ff`` reach ``p``. The other families (AFT, additive
+hazards, shared frailty) refuse a discrete baseline, as do ``fit_bayes``,
+``diagnose``, ``mean_tvc`` and ``qf_tvc``, each saying what to use instead.
+
 A custom covariate function
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -5436,6 +5496,80 @@ labels, not the path).
 
     assert np.all(adaptive.coefficients[0] == 0)
     assert adaptive.best('bic').maximum == 'verified'
+
+**Groups of columns: a categorical covariate in or out as one.** A
+categorical covariate of ``k`` levels is ``k - 1`` dummy columns, and the
+lasso takes them one by one: it can keep one level of a site and drop the
+others, and which it keeps depends on the level chosen as the reference.
+``penalty_groups=`` names the columns that belong together, and a group's
+coefficients are then all 0 or, in general, none of them is (the group
+lasso, Yuan and Lin 2006). The penalty is
+
+.. math::
+
+    \sum_g \lambda_g \left( \frac{1 - a}{2} \lVert\gamma_g\rVert^2
+    + a \sqrt{p_g} \, \lVert\gamma_g\rVert \right),
+
+with :math:`p_g` the number of columns in the group and
+:math:`\lVert\gamma_g\rVert` the length of its coefficients. Give one label
+per column (``None`` for a column on its own), or a dict of each group's name
+to its columns, by position or, with a DataFrame, by name; the columns left
+out are on their own. A group of one column is penalised as without groups.
+It needs ``l1_ratio`` above 0: 1 is the group lasso.
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(3)
+    site = pd.Categorical(rng.choice(list('ABCD'), 400))
+    shift = pd.Categorical(rng.choice(['day', 'late', 'night'], 400))
+    load = rng.normal(size=400)
+    effect = np.array([0.0, 0.9, -0.6, 0.4])[site.codes]
+    t_site = rng.exponential(np.exp(-effect))
+
+    Z_site = pd.get_dummies(
+        pd.DataFrame({'site': site, 'shift': shift, 'load': load}),
+        drop_first=True, dtype=float)
+    groups = {'site': ['site_B', 'site_C', 'site_D'],
+              'shift': ['shift_late', 'shift_night']}
+    grouped = CoxPH.fit(t_site, Z_site, penalizer=0.1, l1_ratio=1.0,
+                        penalty_groups=groups)
+    pd.Series(grouped.params, index=Z_site.columns).round(4)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _b = pd.Series(grouped.params, index=Z_site.columns)
+    assert (_b[groups['site']] != 0).all(), _b
+    assert (_b[groups['shift']] == 0).all() and _b['load'] == 0, _b
+
+*What the length is.* There are two ways to standardise a group and they give
+different answers. With ``standardise=True`` the length is the standard
+deviation, over the units, of what the group adds to the linear predictor,
+:math:`\operatorname{sd}(Z_g \beta_g)`: the group's columns are
+orthonormalised, not only each divided by its own standard deviation (Simon
+and Tibshirani 2012). The fit then does not depend on the reference level, or
+on any other coding of the group, wherever the unpenalised fit does not (a
+``WeibullPO`` fit does: its baseline cannot take up a constant factor on the
+odds); for one column it is the usual standardisation. The columns of a group must be linearly independent (leave
+out the reference level's dummy), and the fit refuses, naming the column,
+where they are not. ``standardise=False`` takes the length of the
+coefficients as they are; for the other kind, divide the columns by their
+standard deviations first and use that. ``model.penalty.group_norms`` holds
+the lengths, 0 for a group left out.
+
+``penalty_groups`` works on ``CoxPH`` and the parametric proportional hazards,
+AFT and proportional odds families (Royston-Parmar's included): ``fit``,
+``fit_tvc`` and ``fit_tvc_timeline``, with weights and, for Cox, strata. Other
+penalised models refuse it by name. ``penalty_path(CoxPH.fit, ...,
+penalty_groups=groups)`` follows the groups down the path (its table counts the
+``nonzero_groups``), and with ``adaptive=True`` divides each group's penalty by
+the length of its unpenalised coefficients. With ``l1_ratio=1`` a group kept
+counts between 1 and :math:`p_g` effective degrees of freedom, because the
+penalty also shrinks it.
+As with any penalty there are no standard errors, and
+``stability_selection``, whose bound counts single columns, does not take
+groups.
 
 **Many covariates: sure independence screening.** With more covariates
 than units, ``sure_screening`` ranks each covariate by the maximised

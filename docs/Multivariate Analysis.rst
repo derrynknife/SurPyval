@@ -707,8 +707,15 @@ Some further points worth knowing:
   ``multivariate_t.cdf`` is a randomised quasi-Monte Carlo integration
   (about :math:`10^{-4}` off, different on every call), which an optimiser
   cannot use.
-- Only bivariate models are supported; more than two series raise a
-  ``NotImplementedError``.
+- The Gaussian, Student-t, Clayton, Gumbel, Frank and Joe copulas, and the
+  vines, take more than two series; see "More than two lifetimes" in
+  :doc:`Multivariate Modelling with SurPyval`. With :math:`t_j =
+  \psi^{-1}(u_j)`, a row of an Archimedean copula of :math:`D` series with
+  the set :math:`A` observed, :math:`L` left censored and :math:`R` right
+  censored has the likelihood :math:`\prod_{j \in A} f_j(x_j)
+  |(\psi^{-1})'(u_j)| \sum_{S \subseteq R} (-1)^{|S|} \,
+  |\psi^{(|A|)}|\big(\sum_{j \in A \cup L \cup S} t_j\big)`; an
+  interval-censored series is the difference of two left-censored ones.
 
 For worked examples — fitting a copula, checking each censoring pattern's
 likelihood contribution, IFM against MLE under truncation and dependent

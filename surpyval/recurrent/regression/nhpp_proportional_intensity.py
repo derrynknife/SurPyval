@@ -30,7 +30,10 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
 )
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.dataframe import RecurrentRegressionDataFrameMixin
+from surpyval.utils.dataframe import (
+    RecurrentRegressionBayesDataFrameMixin,
+    RecurrentRegressionDataFrameMixin,
+)
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
     accepts_event_history_data,
@@ -63,6 +66,7 @@ from .tvc import (
 @singleton_fitter
 class ProportionalIntensityNHPP(
     FitterRepr,
+    RecurrentRegressionBayesDataFrameMixin,
     RecurrentRegressionDataFrameMixin,
     ProportionalIntensityTVCFitMixin,
 ):

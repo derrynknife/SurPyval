@@ -258,11 +258,12 @@ def forecast(
       and the expected counts, their variance and the interval are those
       of the simulated counts.
     - a Poisson process with a shared frailty (a ``SharedFrailtyModel``,
-      from ``fit(..., frailty=...)``): the units of a cluster share an
-      unobserved factor on their intensity, so their counts are not
-      Poisson. A fitted cluster's frailty is that given its history
-      (with a gamma frailty its count ahead is negative binomial), a
-      new unit's is the frailty distribution itself; the fleet's count
+      from ``fit(..., frailty=...)``, or a ``CauseSpecificFrailty``, whose
+      items are the clusters, for events of every type): the units of a
+      cluster share an unobserved factor on their intensity, so their
+      counts are not Poisson. A fitted cluster's frailty is that given its
+      history (with a gamma frailty its count ahead is negative binomial),
+      a new unit's is the frailty distribution itself; the fleet's count
       is the sum over the clusters, and its interval is that of its
       exact distribution, wider than the Poisson one.
 
@@ -566,7 +567,9 @@ def _recurrent_kind(model: Any) -> str | None:
         CauseSpecificNHPP,
     )
     from surpyval.recurrent.competing_risks.regression import (
+        CauseSpecificFrailty,
         CauseSpecificProportionalIntensity,
+        cause_specific_frailty,
     )
     from surpyval.recurrent.parametric.parametric_recurrence import (
         ParametricRecurrenceModel,
@@ -577,7 +580,14 @@ def _recurrent_kind(model: Any) -> str | None:
     from surpyval.recurrent.renewal.renewal_model import RenewalModel
     from surpyval.recurrent.shared_frailty import SharedFrailtyModel
 
-    if isinstance(model, SharedFrailtyModel):
+    if isinstance(
+        model,
+        (
+            SharedFrailtyModel,
+            CauseSpecificFrailty,
+            cause_specific_frailty.FrailtyEvents,
+        ),
+    ):
         return "frailty"
     if isinstance(model, CauseSpecificProportionalIntensity):
         # Several event types with covariates: not forecast yet. The
@@ -790,6 +800,9 @@ def _frailty_forecast(
         mixed_poisson_log_moment,
     )
 
+    if callable(getattr(model, "_superposed", None)):
+        # A frailty shared by several event types: events of every type
+        model = model._superposed()
     if n is not None:
         raise ValueError(
             "n is not taken for a shared-frailty model: units that share "
@@ -924,7 +937,8 @@ def _renewal_forecast(
 ) -> Forecast:
     """:func:`forecast` for a renewal model: each unit simulated forward
     from its current state."""
-    if Z is not None:
+    regression = hasattr(model, "coeffs")
+    if Z is not None and not regression:
         raise ValueError(
             "A renewal model takes no covariates, so Z cannot be used"
         )
@@ -936,7 +950,9 @@ def _renewal_forecast(
     items = 1000 if items is None else int(items)
     if items < 2:
         raise ValueError(f"items must be at least 2; got {items}")
-    states = model._states(None if age is None else _ages(age))
+    states = model._states(
+        None if age is None else _ages(age), **({"Z": Z} if regression else {})
+    )
     k = states.now.size
     end_limit = _limits(limit, k)
     span = np.clip(

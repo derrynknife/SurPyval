@@ -375,6 +375,124 @@ Design decisions made while working on the open issues, with the reason for each
 | A maximum likelihood fit of `ChangePoint` with `tau` given looks at a coarse grid of the base curve's shapes and of `ratio`, each at its best amplitude (`best_on_grid`), and is run again from the best of them where that is more likely by 1e-6 than the fit. | proposed | The search starts from no change, and the likelihood can have two peaks. On 846 simulated samples 20 fits move, each to a greater likelihood (12 of them from minus infinity or nan), and 17 samples refused as showing no growth have a fit; 659 fits are the same to the last bit. With the amplitude in closed form the grid takes 10 to 20 ms. A fit that is not beaten by the grid keeps every bit; a higher peak that the grid does not show is still missed, by 0.2 or more in log-likelihood on some samples. | done |
 | A search of an intensity model's likelihood that ends at a likelihood of 0, or more than 1e-6 below its own start, is run again from the start itself (`NHPPFitter`). | proposed | The search starts from the least-squares curve, which can level off before the last failures: they cannot happen under it, the likelihood is 0 all around, and that curve was returned. It can also lead away from the higher peak that the grid found: that peak was lost again on 10 of 1,740 fits of a review. A search that ends no lower than its start does not take this path. | done |
 
+### Proportional means with a terminal event: `GhoshLin`, and `mcf_diff` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `GhoshLin` solves the weighted estimating equation with Fine-Gray's censoring weights (one Kaplan-Meier of the censoring for all units), and its sandwich includes the term for the estimated weights. The name is new. | proposed | The mean counts no events after the terminal one; a unit that had it stays at risk with a weight. | done, to be confirmed |
+| No likelihood-ratio bound: Wald, and the bootstrap over units. | proposed | There is no likelihood. | done |
+| Delayed entry is refused. | proposed | The weights do not stand for units that had not entered yet. | done, to be confirmed |
+| With at most one event per unit it is not Fine-Gray's model: `mu` itself is proportional, and a unit stays at risk after its event. | proposed | Fine-Gray's is `-log(1 - mu)`. The two agree at a low incidence. | done |
+| `mcf_diff` of two `TerminalMCF` fits tests equal means, not equal rates or terminal events, and runs on to the end of the other group's follow-up once the terminal event has emptied one. | proposed | An emptied group's mean is known from there. | done, to be confirmed |
+| Coverage (`calibration/test_coverage_ghosh_lin.py`, fixed before the run): Wald 92.5% to 94.1% at 200 units, a little short; 94.0% to 95.8% in a separate run at 800. | proposed | A small-sample effect. | done |
+
+### Several recurrent series on one item: `CauseSpecificFrailty` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A class of its own, not a `frailty=` of `CauseSpecificProportionalIntensity`. | proposed | That model is independent fits of each type side by side; a shared frailty ties them together. | done, to be confirmed |
+| Predictions are the population's unless `item=` or `frailty=` is given. | proposed | As `CompetingRisksFrailty`. | done, to be confirmed |
+| An event without a type is refused. | proposed | Dropping it would bias the frailty. | done, to be confirmed |
+| `frailty_test` keeps the 50:50 mixture of 0 and chi-square(1), its size in small samples documented. | proposed | With 80 items of about 3 events its size is 2.8% at 5% (1000 replicates), and 4% with 1000 items (100 samples). | done, to be confirmed |
+| A correlated effect for each type is not built. | proposed | Not attempted: the accuracy of its quadrature has not been shown. The counts of two types cannot be negatively correlated here, and the docs say so. | open |
+
+### Joint survival of two lifetimes with any censoring: `BivariateTurnbull` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A class of its own, not an `estimator=` of `Dabrowska`. | proposed | Other data, a likelihood, and an estimate that is a set. | done, to be confirmed |
+| Where the probabilities are not unique the fit warns and reports the centre of the set; `sf_range` and `mass_range` give the whole set. | proposed | The data do not choose between them. It is common in small samples. | done, to be confirmed |
+| `maximum` is `"verified"` by the duality gap (at most 1e-9 a unit), not by a Hessian. | proposed | Most masses are at 0, on the boundary. | done |
+| Bounds by bootstrap only, each end from the refits' lowest and highest curves. | proposed | There is no limit theory for the others; where the mass sits in its rectangle is not sampling error. | done, to be confirmed |
+| Right censoring alone, or a lifetime exact in one series and censored in the other, warns rather than refuses, naming `Dabrowska` where all the censoring is right censoring. | proposed | The estimate is inconsistent for continuous lifetimes, and sound for grouped ones. | done, to be confirmed |
+| Truncation is refused; no Kendall's tau, `aic` or `bic`. | proposed | The order of overlapping units is not known, and there is no count of parameters. | done |
+
+### Discrete-time multi-state models: `DiscreteTimeMultiState` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| One `DiscreteTimeCompetingRisks` regression for each state left, no second engine; `clock="forward"` (Markov, the default) or `"reset"` (semi-Markov). | proposed | The likelihood factors by the state left. | done, to be confirmed |
+| States seen only at some counts are refused, naming `PanelMultiState`. | proposed | The likelihood is another. A panel written as if each move fell on its visit cannot be detected; the docs say so. | done |
+| A transition given but never seen is refused. | proposed | Its estimate is on the boundary, with no standard error. | done, to be confirmed |
+| With a free baseline, a prediction that relies on a count with nobody at risk gives the Aalen-Johansen value with a warning, and no bounds. | proposed | The data say nothing there. `MultiState` gives bounds silently. | done, to be confirmed |
+| Likelihood-ratio bounds profile over every transition's parameters jointly; the bootstrap draws units with all their stays, 200 by default. | proposed | An occupancy depends on them all. | done |
+
+### Competing risks with a shared frailty: `CompetingRisksFrailty` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A class of its own, not `e=` on `WeibullFrailty`. One gamma frailty per group (`groups=`) acts on every cause's hazard; each cause has its own baseline and coefficients. | proposed | A `FrailtyModel` is one baseline and one life. | done, to be confirmed |
+| Predictions are marginal unless `group=` or `frailty=` is given. One cause's net survival is not offered, and a fitted group's own curve has no bound. | proposed | The marginal incidence is not one built from the causes as if independent. | done, to be confirmed |
+| With `entry_selects="groups"` and a late entry in every group the likelihood levels off as the hazards grow; `cb(method="lr")` then says the region has no end. | proposed | A finite bound there would be wrong. | done |
+| `groups=` beside a `SurpyvalData` is read in the order its rows were given. | proposed | With no covariates it was read in the data's sorted order, so `WeibullFrailty`, the other parametric frailties and `CoxFrailty` silently took other rows' groups (seen in v0.34). | done |
+
+### Copulas with covariates: `CopulaRegression` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A class of its own, not `Z=` on the copulas' `fit`. | proposed | The margins are regressions and every prediction needs covariates; the existing fits stay bit-identical. | done, to be confirmed |
+| `Z=[Z1, Z2]`, one table per series; a shared covariate is given twice, and one bare table is refused. | proposed | It says which covariate acts on which series. | done, to be confirmed |
+| The dependence's link is on the family's own parameter, not on Kendall's tau. | proposed | It keeps the parameter in range; for Clayton and Gumbel it is a logit link on tau. | done, to be confirmed |
+| `how="MLE"` is the default (the plain copulas default to IFM). IFM has Godambe standard errors and no `lr` bound. | proposed | The joint maximum gives every bound. | done, to be confirmed |
+| A series not observed for a unit is given as right censored at 0. | proposed | It carries no information, and needs no new code. | done, to be confirmed |
+
+### Panel counts by failure mode (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `CauseSpecificPanelCountMCF` and `CauseSpecificPanelCountRegression` take one row per inspection and cause. A pair with no row is refused by default; `unlisted="zero"` reads it as 0. A row with `n=0` and no cause is a 0 for every cause; events with no cause are refused. | proposed | A forgotten row would lower that cause's mean silently. | done, to be confirmed |
+| The total is the sum of the causes' estimates. It is the pooled fit at common inspection times, not in general. Its bounds resample units with all their causes. | proposed | The parts add up to the total shown. | done, to be confirmed |
+| A cause never found has a mean of 0 with a warning, and is refused by the regression. | proposed | It has no coefficient. | done |
+| Coverage (`calibration/test_coverage_panel_count_causes.py`, fixed before the run: 150 units, 300 replicates): one of six cells fails, the regression's total at t = 4, 0.900 against a limit of 0.902. An independent fit covers 0.903 to 0.920 on the same data and 0.94 on 6000 fresh data sets. Nothing was changed to pass. | proposed | The interval is about a point short at 150 units; the rest is these data sets. | open: the weekly run will fail this cell |
+
+### The group penalty: `penalty_groups=` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `penalty_groups=` is an argument beside `penalizer`: one label per column, or a dict of columns. A group is weighted by `sqrt(p_g)`; a group of one column goes to the lasso's own solver, so existing fits are bit-identical. | proposed | Not a new fitter. | done, to be confirmed |
+| `standardise=True` orthonormalises the group (the penalty is on `sd(Z_g beta_g)`), not each column; linearly dependent columns in a group are refused. | proposed | The answer must not depend on the reference level of a categorical covariate. | done, to be confirmed |
+| `l1_ratio=0` (the default) with groups is refused, not switched to 1. | proposed | A ridge sets no group to 0. | done, to be confirmed |
+| The effective degrees of freedom include the curvature of the group's norm. `stability_selection` refuses groups. | proposed | Its bound counts single columns. | done |
+| The sparse group lasso is not built. | proposed | It needs a second mixing argument. | gap |
+
+### Andersen-Gill with a frailty: `RecurrentCoxFrailty` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `RecurrentCoxFrailty` maximises the full marginal likelihood with the baseline's jumps as parameters; it is `CoxFrailty`'s with an item's start-stop rows as its group. The name is new. | proposed | `CoxFrailty` takes no entry times. | done, to be confirmed |
+| A late-entering item gets no survival correction: a row adds `H0(stop) - H0(start)`. | proposed | An event does not remove the item, unlike a single event. It assumes that entry does not depend on the item's events or frailty. | done |
+| The likelihood-ratio bound on the mean count is refused. | proposed | It needs a constrained refit of the jumps, not built. | gap |
+
+### Shared frailty: delayed entry, left and interval censoring (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Delayed entry in the parametric shared frailty has two likelihoods, chosen by `entry_selects`: `"groups"` (the default with `tl`), a group's divided by the Laplace transform of its frailty at its cumulative hazard at entry, for groups in the data because all their units survived to entry; `"units"`, each row's by its own survival to entry given the frailty, for groups in the data whatever became of their units. | proposed | The data cannot show which holds, and the wrong one moves the baseline scale by up to about 40% in simulation, so the choice is printed and saved (schema 8). | done; whether there should be a default is open |
+| Units known to be lost before entry are left-censored rows with no `tl`. | proposed | The groups are then whole. | done |
+| Interval rows are integrated over the frailty by quadrature in `log u`. | proposed | The signed sum of `2^m` Laplace transforms loses every digit at 40 narrow rows. | done |
+| `positive_stable` refuses left and interval rows; `fit_bayes` and `diagnose()` refuse all the new forms. | proposed | Its density has no closed form to integrate over; the others read exact and right-censored rows. | gap |
+
+### Imperfect repair with covariates (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `ProportionalIntensityRenewal` (Kijima I and II) and `ProportionalIntensityARA` multiply the hazard at the virtual age by `exp(beta'Z)`; the age and the repair parameter, common to every item, are left alone. The names are new. | proposed | `q = 0` is then the PH regression of the gaps and `q = 1` the proportional-intensity NHPP. | done, to be confirmed |
+| `RenewalRegressionModel.params` is `[q or rho, *life, *coefficients]`. | proposed | As `RenewalModel.params` holds every parameter (`ProportionalIntensityModel` keeps the baseline alone there). | done, to be confirmed |
+| The full refit study fails for the shape of both Kijima models (standardised bias 0.835 and 0.908 against 0.748, 30 replicates) and passes for ARA (0.734). No seed, size or tolerance was changed. | proposed | The truth is `q = 0`, on its edge, where fitting `q` moves the shape: 0.37 over 150 replicates, 0.16 with `q` held. An independent likelihood and search give the same estimates, so it is the estimator's bias, not the search's. | open: keep, more replicates, or a truth with `q` inside |
+| `ProportionalIntensityARI` multiplies the whole reduced intensity by `exp(beta'Z)`. | proposed | The same model as multiplying the baseline: the reduction is a sum of the item's own past intensities. | done, to be confirmed |
+| `ProportionalIntensityARI` requires a non-negative reduced intensity at censored ends as well as at failures; plain `ARI` checks at failures only. | proposed | A negative intensity is not a model. | done; plain `ARI` open |
+| `ProportionalIntensityG1Renewal` puts a proportional hazard on each time between failures. | proposed | The same before or after the gap is stretched; `q = 0` is the PH regression of the gaps. | done, to be confirmed |
+| The refit studies of these two simulate from a repair inside its range (`rho = 0.5`, `q = 0.1`, the plan's new `truth`), and pass. | proposed | A truth on the edge biases the other parameters. | done |
+| No covariates on the repair parameter, and none that change over time. | proposed | They need per-item repairs throughout. | gap |
+
+### Archimedean copulas of three to ten series (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `Clayton`, `Gumbel`, `Frank` and `Joe` take three to ten series through the same `fit` and `from_params`, as exchangeable copulas with one `theta` for every pair, in the range of positive dependence (`theta > 0` for Clayton and Frank). | proposed | Ten is as far as the accuracy was shown against high-precision arithmetic. Frank below 0 is valid only over a range that shrinks with the number of series. | done, to be confirmed |
+| `AMH` and every rotation refuse three or more series by name. | proposed | AMH's dependence is weak; a rotation of 90 or 270 degrees is of two series only. The 180-degree one could be added. | gap |
+| `kendall_tau()` and `spearman_rho()` are matrices, as for the Gaussian; their `_cb` is one bound. | proposed | Every pair has the same value. | done, to be confirmed |
+
 ### Student-t copulas: a small nu, and values far in a tail (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
@@ -2022,6 +2140,9 @@ Steps 2c and 2d of "One likelihood-ratio search engine" (2 Dec 2026); #1629 call
 | `viterbi()` gives a DataFrame, one row a visit (`i`, `x`, `s` recorded, `state` the most likely true one), for the fitted data. It works without `misclassification` too, where it fills in the visits that saw a set of states. No posterior probabilities of each state (msm's `pstate`), and no new data. | proposed | msm's `viterbi.msm`. The forward-backward probabilities are a second output, left until asked for. | gap |
 | Predictions (`occupancy`, `cb`, `transition_probabilities`, `mean_sojourn`, `sojourn_cb`) are of the true state. A prediction's default start is the initial probabilities, and with them estimated its delta-method bound carries their uncertainty. No prediction of the state a future visit would record. | proposed | The true state is what the intensities describe. The plain model takes its start (the observed shares) as known; an estimated start is part of the fit. | done |
 | Covariates act on the intensities only. Covariates on the misclassification or initial probabilities (msm's `misccovariates`, `initcovariates`) are not built, and the docstring says so; there is no argument to refuse. | proposed | They are a design per probability, a second and third set of coefficients and their own references: not cheap. An argument that only refused would promise an interface before its design. | gap |
+| (24 Dec 2026, replacing the row above.) `misclassification_covariates` and `initial_covariates` are built. Which column acts on which probability is a dict keyed by pair (as `misclassification` is) or by state, or columns alone for all; `intensity_covariates` says which act on the intensities, all by default. | proposed | One `Z`, no second design matrix, and existing calls unchanged. | done, to be confirmed |
+| A reading takes its own visit's covariates, a starting state the first visit's; an intensity keeps those of the row that starts the gap. Probabilities in `params` are at `Z = 0`; `misclassification_matrix(Z)` must be given `Z` where it matters. | proposed | As msm places them; msm reports at the covariates' means. | done, to be confirmed |
+| Where two states can each be misread as the other there is a second fit with most readings wrong, and with a covariate on one of the pairs only it can fit better. The search starts near few misreadings; this is documented, not detected. | proposed | The two are different readings of the data, not a fault of the search. | open |
 | `ParametricPanelMultiState` and `ParametricPanelMultiStateRegression` refuse `misclassification` and `initial_probabilities` with a `ValueError` that names `PanelMultiState` (a decorator, `refuses_misclassification`; the arguments are not in their signatures). | principle 2 | The same visits and a sibling class: the natural thing to try, and Python's `TypeError` for an unknown keyword would not say where the model is. A hidden Markov model with hazards that change with time is a gap. | gap |
 | msm's general `hmodel` (an outcome with a distribution in each hidden state: a marker with normal noise, say) is not built: scope is misclassified states only. | maintainer (pending: issue #1602, decision E) | A recorded state is state data on the one data model; a measurement per state is a measurement model, nearer the joint models. | open |
 | Bounds are Wald only, as the plain panel models': `param_cb`, `cb`, `sojourn_cb` take no `method`. | proposed | Unchanged by this work; the refusals of likelihood-ratio and bootstrap bounds across the registry are item 5 of #1602. | gap |
@@ -3733,6 +3854,15 @@ they are and a small problem object in place of the mixin's hooks:
 | Not built (each a gap): spline/penalised baselines, covariates that change over time, a frailty shared by a group of items (nested frailty), several terminal events (competing), several recurrent event types, interval-censored recurrences, weights, separate covariates for the terminal part, an `EventHistoryData` input. | proposed | Scope of a first version. | gap |
 | Calibration (`calibration/test_coverage_joint_frailty.py`, fixed before the run: 300 replicates of 200 items, gamma `theta = 0.5`, `alpha = 1`, Weibull (10, 1.2) and (20, 1.5), `beta = 0.5`, `gamma = 0.3`, follow-up uniform (10, 20), seed 24117): standardised bias of every parameter within 0.37 of 0 (largest: terminal shape 0.36 and `alpha` 0.34, inside the 0.37 tolerance), reported standard error over spread 0.93 to 1.07; Wald coverage of the eight parameters 0.920 to 0.967 (recurrent shape 0.920 the lowest); profile-likelihood coverage `theta` 0.940, `alpha` 0.927; `sf_cb` at 10 0.943, `mcf_cb` at 10 0.980; power of the `alpha = 0` test 0.927; size of the `theta = 0` test 0.050 (after the change above; 0.180 before), and 0.046 in the second, pre-registered size study (1000 replicates, a different design). | proposed | Every check passes. The `mcf_cb` band is a little wide (0.98) and the `alpha` profile interval and the recurrent shape's Wald interval a little short; the biases of the terminal shape and `alpha` are near the edge of the tolerance, as a maximum-likelihood estimate of a power from 0.4 terminal events per item can be. | done |
 
+### Mean cumulative function with a terminal event: `TerminalMCF` (24 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `TerminalMCF.fit(x, i, c, terminal, n, tl)` marks the terminal event as `JointFrailty` does and needs one closing row per unit; the name is new. | proposed | The same data goes to both models. | done, to be confirmed |
+| At one time the recurrent events come first, then the terminal events, then the ends of observation; an event at its unit's terminal event is weighted by the survival just before it. | proposed | The order Kaplan-Meier and the plain MCF imply. | done, to be confirmed |
+| The variance is the infinitesimal jackknife (the sum of the units' squared influences, the terminal event's part included). It is Lawless-Nadeau's with no terminal events and the variance of a mean with no censoring. It was checked against the jackknife and by simulation, not against the paper's printed formula. | proposed | One form for every pattern of data. | done, to be confirmed |
+| `mcf_diff` refuses it. | proposed | Its pseudo-score tests are for the rate, not this mean. | done |
+
 ### Multi-state models: semi-Markov ("clock reset") parametric models and the expected length of stay (13 Nov 2026)
 
 | Decision | By | Reason | Status |
@@ -4126,6 +4256,7 @@ they are and a small problem object in place of the mixin's hooks:
 | Information criteria are the whole model's: summed log-likelihood, parameters over every cause, BIC's `n` the failures of any cause. | principle 21 (`ParametricCompetingRisks`) | The same rule as the model without covariates. | done |
 | Not in this piece, each a documented refusal or absence: `diagnose()` on the whole model (use `models[cause].diagnose()`) and `plot`. A parametric model of the subdistribution (a parametric Fine-Gray) is a different model and is not planned here. | proposed | Kept out so that this piece stays reviewable. | open |
 | The cause-by-cause assembly (the incidence integral on the cause's probability scale, the Aalen-Johansen step from hazard increments, the earliest-latent-time draw, the block-diagonal covariance, the summed information-criterion terms, the logit and log-cumulative-hazard Wald bounds) lives once, in `univariate/competing_risks/_assembly.py`, used by `ParametricCompetingRisks`, `ParametricCompetingRisksRegression` and `CompetingRisksProportionalHazards`. `ParametricCompetingRisks` stays its own class rather than the regression with an empty `Z`. | proposed | One copy of each computation; the model without covariates also has cure and zero-inflated causes, offsets and a joint fit for interval data, which the regression does not, so folding it in would change what it accepts. | done |
+| Left- and interval-censored rows are one joint maximum-likelihood fit (24 Dec 2026), for PH, AFT, PO and accelerated life regressions on continuous baselines; other baselines and `fit_bayes` refuse them. A window with no cause contributes the all-cause probability, as in `ParametricCompetingRisks`. A bootstrap resample with such windows but no failure of some cause is left out and counted. The likelihood-ratio search runs at the covariates' centre. Saved as schema 8. | proposed | The increment of a cause's incidence holds every cause's parameters, so the causes do not separate. | done, to be confirmed |
 
 ### Warnings collected in one thread only (12 Nov 2026)
 
@@ -5807,6 +5938,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The default link is `cloglog` (grouped proportional hazards, Prentice and Gloeckler 1978), with `logit` (proportional odds) and `probit`. | proposed | It is the discrete model's `hr=` (`1 - (1 - h0)**hr`) and the proportional hazards model of the continuous life seen in whole counts, the package's default reading of a coefficient; `BinomialRegression`'s default stays logit, a probability per demand. | done |
 | Baselines: `"free"` (a column per count with a failure), `"constant"` (a geometric life with covariates) and `"log"` (`alpha + gamma log k`, a power of the count as a Weibull's). A free baseline fixes alpha at -inf at a count with no failure and at +inf where every unit at risk failed (the boundary maximum, as the Kaplan-Meier estimate's; their rows are left out of the fit) and holds past the last count at risk; without covariates it is the Kaplan-Meier estimate, with delayed entry. | proposed | The person-period rows of those counts carry no information on beta; R's `glm` returns a large negative alpha there, its fitted probabilities numerically 0, which is not an estimate. | done |
 | The parametric `DiscreteWeibull` with covariates (a hazard ratio on `q^(k^beta)`) is not built: `log(k^beta - (k-1)^beta)` is not linear in `beta`, so it is not a binomial regression and needs its own fit (a profile over `beta` with the cloglog engine and an offset). `Geometric` with covariates is the constant baseline. | proposed | Kept to one engine and one PR; filed as a follow-up. | gap |
+| Time-varying covariates are built as `DiscreteTimeRegression.fit_tvc` (24 Dec 2026). A count takes the row with `xl < k <= xr`, so a change at a count acts from the next one, as in every `fit_tvc`; a change between two counts acts from the next count; a fractional start or end of follow-up is refused. `n` is the number of units sharing a history, constant within a unit; resampling draws units. The hazard is not bounded along a path (`cb(on="hf")` at the count's covariates). A saved model is schema 8: an older reader would resample its rows as units. | proposed | The person-period likelihood carries it directly. | done, to be confirmed |
+| Competing causes in discrete time are a class of their own, `DiscreteTimeCompetingRisks` (24 Dec 2026), not `e=` on `DiscreteTimeRegression`. All causes share one multinomial likelihood: grouped proportional hazards (cloglog, the default) or the baseline-category logit. Probit is refused, having no such joint form; a binomial fit per cause is not offered, since its hazards can sum to more than 1. | proposed | Parameters, incidence and bounds are per cause. | done, to be confirmed |
+| On a count where every unit at risk failed, from several causes, the total hazard is 1 and only the contrasts between causes are estimated. One cause's `sf`, `ff`, `Hf` and `df`, and `probability_of_cause` under a free baseline, are refused. | proposed | They are not identified, or are not known past the data. | done, to be confirmed |
 | Censoring: exact and right-censored counts and delayed entry (`tl`). Left and interval censoring (`c = -1, 2`) and right truncation are refused, naming `IntervalCoxPH` (grouped PH for interval counts) and the discrete distributions: `S(l) - S(r)` is not a product of Bernoulli trials. | proposed | The brief allowed them only if the engine took them cleanly; it does not. | done (gap recorded) |
 | The likelihood is the Bernoulli trials' with no binomial constant (the lives' survival likelihood), so grouping identical person-period rows (done, for speed) changes nothing; AIC is R's `glm`'s on the rows; `bic()` and `aic_c()` take the unit-counts at risk (the person-period rows) as `N`. | proposed | R's `logLik` and AIC on `discSurv::dataLong` rows to 1e-11. | done |
 | Bounds: `cb(x, Z, on="sf" \| "ff" \| "Hf" \| "hf", method="wald" \| "lr" \| "bootstrap")` and `param_cb(name, method=...)`. `sf`, `ff`, `Hf` are bounded through `log H(k \| z)` (the log-log bound); `hf` through its linear predictor. Wald by the delta method; LR on a linear function by the binomial engine's profile (moved to a module function `_profile` so both models call it), and on `log H` (not linear) by maximising the likelihood with it held by sequential quadratic programming on the Fisher information, Brent's root on the deviance; the bootstrap resamples units (a case bootstrap, as survival data need), a refit with no finite maximum kept at its limits and counted in one warning. `on="df"` is refused, naming `hf` and `sf`. | proposed | Every bound type, as CLAUDE.md asks. The SQP profile is checked against the exact linear profile where `log H` is monotone in one linear predictor (a constant baseline) to 1e-8, and the deviance at its ends to 1e-7. | done |
@@ -5874,3 +6008,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | PH, PO, AH, AFT, AL and `Frailty` refuse a discrete baseline (`Geometric`, `DiscreteWeibull`, `Discretize(...)`), new or saved, in one place (`regression/_discrete_baseline.py`); a family that comes to fit one sets `_takes_discrete_baseline`. | proposed | Their likelihood is a continuous life's, so the fits were wrong with no warning. The interval form on the continuous twin gives the same model today (#2236). | done |
+| (24 Dec 2026, after v0.35.) `PH` and `PO` fit a discrete baseline: a failure at count `k` has the probability `S(k - 1 | Z) - S(k | Z)`. The covariates multiply the cumulative hazard (PH) or the odds of survival (PO), not `h0(k)`. | proposed | As `hr=` and grouped proportional hazards have it; `h0(k)` times a ratio can pass 1. | done, to be confirmed |
+| Bounds on `qf` invert the band on `ff`; Wald bounds on `hf` and `df` are on the logit scale. | proposed | The quantile is a step in the parameters. | done |
+| Such a model is saved with `counts_likelihood` at schema 8, and both are required to load it; an older pickle is not caught. | proposed | One saved by 0.34 or before has wrong estimates. | done |
+| Counts and changes of covariates must be whole. Competing-risks and multi-state regressions refuse a discrete baseline. | proposed | Two causes can tie at a count. | done |

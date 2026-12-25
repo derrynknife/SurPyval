@@ -323,6 +323,43 @@ PENDING: tuple[Pending, ...] = (
         "estimates the same ones.",
     ),
     Pending(
+        "competing-risks regressions with a shared frailty",
+        _instance_of(
+            "surpyval.univariate.competing_risks.regression."
+            "shared_frailty.CompetingRisksFrailty"
+        ),
+        "Check each cause's baseline and proportional hazards with "
+        "diagnose() on ParametricCompetingRisksRegression.fit of the same "
+        "rows (the model without the frailty), and compare cif() with "
+        "CompetingRisks, the Aalen-Johansen estimate.",
+    ),
+    Pending(
+        "recurrent events of several types with a shared frailty",
+        _instance_of(
+            "surpyval.recurrent.competing_risks.regression."
+            "cause_specific_frailty.CauseSpecificFrailty"
+        ),
+        "Check each type's baseline and covariates with diagnose() on a fit "
+        "of that type's events alone (CrowAMSAA or "
+        "ProportionalIntensityNHPP), and compare its frailty variance "
+        "(fit(..., frailty='gamma')) with theta, which every type shares.",
+    ),
+    Pending(
+        "parametric competing-risks regressions fitted to left- or "
+        "interval-censored rows",
+        _instance_of(
+            "surpyval.univariate.competing_risks.regression."
+            "parametric_competing_risks_regression."
+            "ParametricCompetingRisksRegression",
+            _fitted_jointly=True,
+        ),
+        "Its causes are fitted together, and their models keep no data. "
+        "Compare regressions by refitting with another model= and "
+        "comparing model.aic(), and compare the coefficients with the "
+        "cause-specific Cox model's, CoxPH.fit(x, Z, c=c, e=e), which "
+        "takes the same rows.",
+    ),
+    Pending(
         "parametric competing-risks regressions as a whole",
         _instance_of(
             "surpyval.univariate.competing_risks.regression."
@@ -453,6 +490,26 @@ def _covariate_names(model: Any) -> list[str]:
     return list(coefficient_names(model, len(params)))
 
 
+def _refuse_discrete_baseline(model: Any) -> None:
+    """Refuse a parametric regression on a discrete baseline (#2236): the
+    checks' residuals and transformed-time tests are a continuous
+    life's."""
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    if type(model) is ParametricRegressionModel and getattr(
+        model.distribution, "discrete", False
+    ):
+        raise NotImplementedError(
+            "diagnose() does not cover a regression on a discrete baseline "
+            f"({model.distribution.name}): its checks are those of a "
+            "continuous life. Compare the baselines and families by aic(), "
+            "and the fit with DiscreteTimeRegression, whose baseline is "
+            "free."
+        )
+
+
 @removed_arguments("0.31", alpha="'alpha_ci'")
 def diagnose(
     model: Any,
@@ -497,6 +554,7 @@ def diagnose(
                 ),
             )
         )
+    _refuse_discrete_baseline(model)
     if family.validate is not None:
         family.validate(model)
     names = (family.covariates or _covariate_names)(model)
