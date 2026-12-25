@@ -642,7 +642,7 @@ class Copula:
                         tuple(d[k][mask][lost] for k in ("u", "ulo", "uhi"))
                         for d in (d0, d1)
                     ]
-                    logs = self._log_factor(a, b, *ends, params)
+                    logs = self._log_factor(a, b, ends[0], ends[1], params)
                     found = onp.zeros(int(lost.sum()), dtype=bool)
                     if logs is not None:
                         found = onp.isfinite(logs)
@@ -716,7 +716,7 @@ class Copula:
             above &= (d0["ul"] < 1.0) & (d1["ul"] < 1.0)
             if above.any():
                 ends = [(d["ul"][above],) * 3 for d in (d0, d1)]
-                logs = self._log_factor(1, 1, *ends, params)
+                logs = self._log_factor(1, 1, ends[0], ends[1], params)
                 if logs is not None:
                     found[above] = onp.isfinite(logs)
                     out[above] = onp.where(found[above], logs, out[above])
