@@ -540,7 +540,7 @@ with its own ``schema``.
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``
-     - ``support``
+     - ``support``, ``var_jackknife``, ``n_items``
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``
      - ``how``, ``x``, ``i``, ``n``
