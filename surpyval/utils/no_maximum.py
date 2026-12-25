@@ -103,10 +103,10 @@ def state_of_checks(model: object) -> str:
     """The ``maximum`` of a fitted ``model``, for code that asks what it is
     worth: ``"not proven"`` in place of the ``"local maximum"`` of a fit
     whose likelihood has no upper limit whatever the data (an offset, a
-    mixture, some change points; ``model._no_highest_point``). Its answer is the usual
-    estimate, it passed every check, and it warned of nothing, so it is
-    used as any fit that did is. Any other ``"local maximum"`` is one that
-    a better fit is known beside, and stays.
+    mixture, some change points; ``model._no_highest_point``). Its answer
+    is the usual estimate, it passed every check, and it warned of nothing,
+    so it is used as any fit that did is. Any other ``"local maximum"`` is
+    one that a better fit is known beside, and stays.
 
     Examples
     --------
