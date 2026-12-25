@@ -171,3 +171,47 @@ def test_a_share_never_fits_worse_than_none(option):
         assert m.neg_ll() <= plain.neg_ll() + 1e-6
         at_the_end += m.lfp_p == 1.0 if option == "lfp" else m.f0 == 0.0
     assert at_the_end >= 10
+
+
+def _said(call, *args, **kwargs):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = call(*args, **kwargs)
+    return np.ravel(out), " ".join(str(w.message) for w in caught)
+
+
+def test_a_mean_with_the_share_estimated_at_1_has_no_upper_bound():
+    """The mean is infinite at any share below 1, and the data allow some.
+    The delta method cannot see that with the share exactly at 1, and gave
+    the bounds of a share known to be 1; the likelihood ratio does."""
+    x = np.random.default_rng([20261226, 1]).weibull(2.0, 30) * 10
+    model = surv.Weibull.fit(x, lfp=True)
+    assert model.lfp_p == 1
+    plain = surv.Weibull.fit(x)
+    for of in (
+        lambda m, **kw: m.mean_cb(**kw),
+        lambda m, **kw: m.mrl_cb(4.0, **kw),
+    ):
+        wald, ratio, alone = of(model), of(model, method="lr"), of(plain)
+        assert wald[1] == ratio[1] == np.inf
+        assert wald[0] == pytest.approx(alone[0], rel=1e-4)
+        assert of(model, bound="upper") == np.inf
+        lower = of(model, bound="lower")
+        assert lower == pytest.approx(of(plain, bound="lower"), rel=1e-4)
+        # (past one half a one-sided bound is on the other side)
+        assert of(model, bound="lower", alpha_ci=0.6) == np.inf
+        assert np.isfinite(of(model, bound="upper", alpha_ci=0.6))
+
+
+@pytest.mark.parametrize("extra, asked", [("lfp", 0.95), ("zi", 0.05)])
+def test_a_quantile_still_warns_of_a_share_estimated_at_its_end(extra, asked):
+    x = np.random.default_rng([20261226, 1]).weibull(2.0, 30) * 10
+    model = surv.Weibull.fit(x, **{extra: True})
+    assert (model.lfp_p, model.f0) == (1, 0)
+    for bound in ("two-sided", "lower", "upper"):
+        _, text = _said(model.quantile_cb, asked, bound=bound)
+        told = "is itself estimated" in text and "cannot say" in text
+        # The share failed at 0 can only be larger, which only makes a
+        # quantile smaller; the share that can fail only smaller, which
+        # only makes it larger
+        assert told is (bound != ("upper" if extra == "zi" else "lower"))
