@@ -2411,7 +2411,7 @@ class RenewalModel(
         until: float,
         items: int,
         random_state: Any,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
     ) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
         """Simulate ``items`` futures of every unit from its state, over

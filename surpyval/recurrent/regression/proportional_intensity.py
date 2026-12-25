@@ -1182,7 +1182,7 @@ class ProportionalIntensityModel(
         T: float,
         Z: ArrayLike,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
         random_state: "int | None" = None,
     ) -> Any:
@@ -1200,8 +1200,11 @@ class ProportionalIntensityModel(
         items: int, optional
             Number of items (or sequences) to simulate. Default is 1.
         tol: float, optional
-            Interarrival times below this value end a sequence early (a
-            possible asymptote). Default is 1e-8.
+            End a sequence at its first interarrival time below this value,
+            in the model's time unit. By default a sequence is ended early
+            only where its events pile up towards a time below T (a possible
+            asymptote): where 50 of them in a row have not moved the time at
+            all in double precision.
         max_events: int, optional
             Hard per-sequence event cap that guarantees termination.
             Default is 10000.
@@ -1218,9 +1221,10 @@ class ProportionalIntensityModel(
         --------
 
         A sequence is ended early at its last event, which is kept as an
-        observed event (no censoring row at ``T``), if an interarrival time
-        falls below ``tol`` or it reaches ``max_events`` before T. A warning
-        is raised in either case.
+        observed event (no censoring row at ``T``), if its events pile up
+        (or an interarrival time falls below ``tol``, where one is given) or
+        it reaches ``max_events`` before T. A warning is raised in either
+        case.
         """
         self._sim_Z = self._unit_covariates(Z)
         return super().time_terminated_simulation(
@@ -1258,7 +1262,7 @@ class ProportionalIntensityModel(
         T: float,
         Z: ArrayLike,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
         random_state: "int | None" = None,
     ) -> Any:

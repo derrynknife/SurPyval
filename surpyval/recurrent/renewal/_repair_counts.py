@@ -1370,8 +1370,7 @@ def corrected_simulation(
     sequences (for their warnings).
 
     The systems are those a plain simulation to ``max(x)`` draws for the
-    same seed, except that a gap below 1e-8 does not end a system's
-    sequence.
+    same seed.
     """
     from surpyval.recurrent.simulation import simulate_sequences
     from surpyval.utils.rng import as_generator
@@ -1382,9 +1381,6 @@ def corrected_simulation(
         items,
         as_generator(random_state),
         close=np.full(items, float(at[-1])),
-        # A short gap ends no sequence: it is common where the hazard is
-        # infinite at 0, and a count that runs away is caught beforehand.
-        tol=0.0,
         max_events=max_events,
     )
     counts, exposed = corrected_counts(
