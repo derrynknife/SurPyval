@@ -49,10 +49,28 @@ infinity, and `L` can have no upper limit, in only three cases:
 - `w* = +inf` on its whole window, with the failure at its own `tr`;
 - `w* = -inf` on its whole window, with the failure at its own `tl`.
 
-`L` has no upper limit exactly when one of these leaves every other unit a
-chance above 0. Example: failed at 1 with `tr = 1`, and failed at 3 and at 5
-without windows. For a GeneralizedGamma, `L` reaches 2.6, 11.3 and 52.9 as it
-runs off, without end (`own_tr.py`).
+That condition is wrong: **`L` can have no upper limit although another
+unit's chance goes to 0**, because what counts is the rate. (Found by the
+session on the highest peak.) For the smallest-value law: one unit failed at 5
+with `tl = 5`, one found failed by 3 with `tr = 6`. With the mode `m` just
+above 3 and `a = 1/scale` growing, the first adds `log a + a(5 - m)`, the second
+about `-a(m - 3)`, so `L` grows like `a(8 - 2m) + log a`. On a scale where 3 to 6
+is 0 to 1, with `m` at 0.05, `L` is 4.08, 14.15, 49.7 and 175.7 at `a` = 5, 20,
+80 and 300 (80 digits). The example with `tr` above is of the same kind: the
+failure at 5 also loses density there, more slowly.
+
+Their rule for the smallest-value law, derived but not yet written as a proof:
+let `c` be the latest start of a range that begins inside its window. With the
+mode at `m >= c` and `a` growing, `L` goes like `a W(m)` plus (exact failures)
+times `log a`, where `W(m)` is the sum of `n (x - m)` over failures at their own
+`tl` with `x > m`, less the sum of `n (min(m, r) - q)` over units with `q < r`
+and `q < m`. `W` falls with `m`, so only `m = c` matters, and with an exact
+failure in the data `L` has no upper limit if `W(c) >= 0`. The largest-value
+law is its mirror image, with `tr`. It rests on a tail that falls
+double-exponentially, so it should carry over to the GeneralizedGamma's members
+with such a tail, but not to the Normal. So step 3 has to be redone with rates:
+the three cases above are still the only ways for a density to grow without
+end, but whether `L` does is a race between them and the units they starve.
 
 **4. So, as before:** the limit objects form a closed set, and `L` is upper
 semicontinuous on it. The highest value `B` over the limits that aren't
@@ -73,6 +91,8 @@ open on it are found failed (or still running) in a range open to it.
 
 - The convergence in step 2 at the ends of `(a, b)` inside a window, with
   `w_n -> ±inf` there. Dominated convergence needs a written envelope.
+- Step 3 with rates: when the growth of one density outruns the units it
+  starves, in general (the rule above is for the smallest-value law).
 - Step 3 where an exact failure is at a window's edge and `w*` jumps there.
 - That the table lists every pointwise limit. It came by hand.
 - How to search the list fast. For a fixed limit slope, the remaining numbers
