@@ -72,6 +72,12 @@ from .._aliasing import (
     fit_columns,
 )
 from .._fit_skeleton import covariate_center
+from .._no_maximum import (
+    COVARIATES,
+    Words,
+    baseline_start,
+    refusal_wanted,
+)
 from ..regression_data import truncation_window
 from . import _links
 from .fitter import DistributionalFitter, uniform_draws
@@ -198,7 +204,23 @@ class ZeroInflatedDistribution:
         *lat, f0 = params
         return float((1.0 - f0) * self.latency.mean(*lat))
 
-    def _fit_from_surpyval_data(self, data: Any) -> Any:
+    def _latency_start(
+        self, data: Any, held: dict | None, words: Words
+    ) -> Any:
+        """The latency fitted to the units that worked, or a guess at it.
+        (``held`` and ``words``: see ``baseline_start``.)"""
+        return baseline_start(
+            self.latency,
+            data[~_doa_rows(data)],
+            refusal_wanted(),
+            held,
+            words,
+            failures="every failure after 0",
+        )
+
+    def _fit_from_surpyval_data(
+        self, data: Any, held: dict | None = None, words: Words = COVARIATES
+    ) -> Any:
         """The start of the search: the zero-inflated fit without
         covariates, its share kept off the ends."""
         with ignoring_warnings():
@@ -207,14 +229,11 @@ class ZeroInflatedDistribution:
                 params = [float(v) for v in fitted.params]
                 f0 = float(fitted.f0)
             except Exception:
-                worked = data[~_doa_rows(data)]
-                fitted = self.latency._fit_from_surpyval_data(worked)
+                fitted = self._latency_start(data, held, words)
                 params = [float(v) for v in fitted.params]
                 f0 = 0.1
         if not onp.all(onp.isfinite(params)) or not onp.isfinite(f0):
-            fitted = self.latency._fit_from_surpyval_data(
-                data[~_doa_rows(data)]
-            )
+            fitted = self._latency_start(data, held, words)
             params, f0 = [float(v) for v in fitted.params], 0.1
 
         class _Start:

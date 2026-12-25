@@ -2628,7 +2628,9 @@ estimate pulled towards 0 and no confidence bounds:
 
 The same check refuses data that one law and the covariates explain exactly (as
 many covariates as failures, say), and units each looked at once whose failures
-don't come with age. What it proves is this: some way of moving the parameters
+don't come with age. Every regression refuses failures that are all at one age
+when no unit ran past it: the law tightens around that age without end, unless its
+shape is given (``fixed={"beta": 2}``). What it proves is this: some way of moving the parameters
 never lowers any unit's likelihood, and raises one. No fit can then be the best,
 because moving on from it is better. The error is a ``NoFiniteMaximumError``, a
 kind of ``ValueError``.

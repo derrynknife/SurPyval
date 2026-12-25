@@ -1145,11 +1145,11 @@ def prepare_regression_fit(
         # says what its own search reached: the start's fit does not
         # (principle 22).
         with few_effective_said_later(), quiet_maximum_warnings():
-            if kind is None:
-                ps = fitter.dist._fit_from_surpyval_data(data).params
-            else:
-                free = not any(name in fixed for name in fitter.param_map)
-                ps = baseline_start(fitter.dist, data, refuse, free).params
+            free = not any(name in fixed for name in fitter.param_map)
+            # (a family that is not checked starts as its baseline fits,
+            # but for a baseline held where its own fit has it free)
+            wanted = refuse and not (kind is None and free)
+            ps = baseline_start(fitter.dist, data, wanted, fixed).params
         if callable(phi_init):
             init_phi = phi_init(Z_data)
         else:

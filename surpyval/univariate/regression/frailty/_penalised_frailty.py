@@ -30,6 +30,7 @@ from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._aliasing import fit_columns
 from .._fit_skeleton import check_baseline_support
+from .._no_maximum import FRAILTY, baseline_start, refusal_wanted
 from .._penalised import PenalisedObjective, Penalty, penalised_fit
 from .families import lognormal_posterior_mean
 from .frailty_fitter import _AUTOGRAD, _make_transforms, grouped_data
@@ -65,7 +66,9 @@ def fit_frailty_penalised(
     k = fitter.k_dist
     p = Zm.shape[1]
     to_unc, to_nat = _make_transforms(fitter.dist, k)
-    base = np.asarray(fitter.dist.fit(x=x, c=c, n=w).params, dtype=float)
+    alone = SurpyvalData(x, c, w, None, group_and_sort=True)
+    found = baseline_start(fitter.dist, alone, refusal_wanted(), words=FRAILTY)
+    base = np.asarray(found.params, dtype=float)
     start = to_unc(np.concatenate([base, np.zeros(p), [0.5]]), p)
     index = np.arange(k, k + p)
 
