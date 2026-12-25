@@ -57,6 +57,7 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
+from surpyval.recurrent.regression._separation import refuse_or_flag
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
 )
@@ -81,6 +82,11 @@ from surpyval.utils.no_maximum import (
     reached,
     restored_maximum,
     warn_unverified,
+)
+from surpyval.utils.no_maximum_proof import (
+    Model,
+    raising_direction,
+    rows_of,
 )
 from surpyval.utils.recurrent_data import (
     accepts_terminal_surpyval_data,
@@ -1735,6 +1741,73 @@ def _boundary_p(statistic: float) -> float:
     return float(0.5 * chi2.sf(statistic, 1) + 0.5 * chi2.sf(statistic, 2))
 
 
+def _run_off(
+    units: _Units, Z: npt.NDArray, names: list[str]
+) -> tuple[str | None, str | None]:
+    """Why the likelihood has no maximum on ``units`` with the covariates
+    ``Z`` (those estimated, named ``names``), where that is proven, and
+    otherwise why it may have none: each ``None`` where there is no reason.
+
+    Given its frailty ``u`` a unit's likelihood is the product of the rates
+    of its events, recurrent and terminal, times ``exp(-u A - u**alpha B)``,
+    for the cumulative intensity ``A`` and hazard ``B`` over the time
+    watched. Take a direction of one part's coefficients, and of its scale,
+    along which no unit's rate rises, some unit's falls, and that of no unit
+    with an event of that part moves: a group of units without such an event
+    is the usual case. The rates of the events stay as they are, and ``A``
+    (or ``B``) only falls, so the mean of the likelihood over ``u`` rises,
+    whatever the law of ``u``, its variance and ``alpha``.
+
+    A unit that entered late (``entry`` above 0) is known to have been
+    without the terminal event until then, and its likelihood is divided by
+    the chance of that, ``E[exp(-u**alpha B0)]``, which rises too as the
+    hazard falls. So the terminal part is proven only along a direction that
+    leaves such units as they are. The chance does not depend on the
+    recurrent events, whose directions need no such care."""
+    if not Z.shape[1]:
+        return None, None
+
+    def moved(still: npt.NDArray) -> list[str]:
+        # (one age for all: no direction here depends on it)
+        at = np.ones(len(Z))
+        until = np.where(still, at, np.inf)
+        found = raising_direction(
+            Model(True, False), rows_of(at, until, Z), False
+        )
+        return (
+            [] if found is None else [names[j] for j in np.flatnonzero(found)]
+        )
+
+    ended, late = units.delta > 0, units.entry > 0
+    proven = [("recurrent", moved(units.n_events > 0))]
+    proven.append(("terminal", moved(ended | late)))
+    maybe = []
+    if late.any() and not proven[1][1]:
+        maybe.append(("terminal", moved(ended)))
+    out = []
+    for parts, rises in ((proven, "keeps rising"), (maybe, "may keep rising")):
+        parts = [(part, gone) for part, gone in parts if gone]
+        if not parts:
+            out.append(None)
+            continue
+        what = " and ".join(
+            f"the {part} coefficient{'' if len(gone) == 1 else 's'} of "
+            f"{', '.join(map(repr, gone))}"
+            for part, gone in parts
+        )
+        kinds = " or ".join(part for part, _ in parts)
+        out.append(
+            f"the likelihood {rises} as {what} "
+            f"run{'s' if sum(len(g) for _, g in parts) == 1 else ''} off (a "
+            f"covariate separates the units with a {kinds} event from others, "
+            "as a group of units without one does)"
+        )
+    return out[0], out[1]
+
+
+_WAY_OUT = "Merge the group with another, or leave the covariate out"
+
+
 @singleton_fitter
 @refuses_fit_bayes(
     "JointFrailty",
@@ -1927,6 +2000,12 @@ class JointFrailty(FitterRepr):
         mean, sd = _standardise(Zk)
         Zs = (Zk - mean) / sd
         q = kept.size
+        columns = names or [f"coef_{j}" for j in range(p)]
+        proven, maybe = _run_off(units, Zk, [columns[j] for j in kept])
+        ran_off = refuse_or_flag(
+            proven
+            and f"The joint frailty fit has no maximum: {proven}. {_WAY_OUT}."
+        )
         lik_std = _Likelihood(units, Zs, family)
         n_obs = float(units.n_events.sum() + units.delta.sum())
 
@@ -1998,8 +2077,16 @@ class JointFrailty(FitterRepr):
         out.params = params
         out.feature_names = names
         out.n_covariates = p
-        out.maximum = reached(verified)
-        if not verified:
+        out.maximum = reached(verified and maybe is None)
+        if ran_off:
+            out.maximum = "no finite maximum"
+        elif maybe is not None:
+            warn_unverified(
+                "The joint frailty fit",
+                advice=f"{maybe}, which is not proven where units entered "
+                f"late (tl); {_WAY_OUT[0].lower()}{_WAY_OUT[1:]}",
+            )
+        elif not verified:
             warn_unverified("The joint frailty fit")
         lik = _Likelihood(units, units.Z, family)
         out._lik = lik
