@@ -817,6 +817,10 @@ _RANKS = (0.0, 0.25, 0.5, 0.75, 1.0)
 #: times as many starts and turns it has: far out there is a valley for each
 #: row that is held at a level, and the lowest can be of any
 _EVERY, _MORE = 64, 4
+#: By how much less the slope is that such a look goes to along each valley,
+#: and the powers of that by which the coefficients can grow
+_ALONG = np.array([1.5, 2.0, 4.0, 8.0, 16.0])
+_POWERS = np.linspace(-0.5, 3.0, 141)
 
 
 class _Valley(NamedTuple):
@@ -1107,6 +1111,9 @@ class LinearRegion:
         # (the lowest of each direction, and then the others)
         first = np.zeros(len(order), dtype=bool)
         first[np.unique(number[order], return_index=True)[1]] = True
+        if self.thorough:
+            stretch = np.round(2.0 * np.arcsinh(x[order, 0]))
+            first[np.unique(stretch, return_index=True)[1]] = True
         order = np.r_[order[first], order[~first][:1500]]
         x = x[order]
         # (each some way from those before it by its rows' levels)
@@ -1114,18 +1121,18 @@ class LinearRegion:
         picked: list[int] = []
         left = np.ones(len(x), dtype=bool)
         most = more * min(max(_ROWS // self.f.size, 3), _STARTS)
-        for last in (False, True):
-            for _ in range(most):
-                if not np.any(left):
-                    break
-                i = int(np.argmax(left))
-                picked.append(i)
-                left &= np.max(np.abs(levels - levels[i]), axis=1) > 0.7
-            if last or not self.thorough:
+        for _ in range(most):
+            if not np.any(left):
                 break
-            # (many starts on one plateau far out can be lower than any of an
-            # ordinary valley, which has places of its own)
-            left &= np.max(np.abs(levels), axis=1) < np.arcsinh(_RUN)
+            i = int(np.argmax(left))
+            picked.append(i)
+            left &= np.max(np.abs(levels - levels[i]), axis=1) > 0.7
+        if self.thorough:
+            # (many starts on one plateau can be lower than any of a valley
+            # elsewhere: the lowest of each stretch of the first coordinate)
+            stretch = np.round(2.0 * np.arcsinh(x[:, 0]))
+            lowest = np.unique(stretch, return_index=True)[1]
+            picked += [int(i) for i in lowest if left[i]]
         found = list(known)
         if picked:
             x = x[picked]
@@ -1138,6 +1145,8 @@ class LinearRegion:
             for other in found[1:]:
                 beside = self._to_those_beside(held, v, [other])
                 found = _apart([*found, *beside])
+            for other in list(found):
+                found = _apart([*found, *self._along(held, v, other)])
         return found
 
     def _to_those_beside(
@@ -1151,6 +1160,22 @@ class LinearRegion:
             x = held.beside(v, found[0].x)
             d = held.deviance(v, x)
             x = x[np.argsort(d)[:_BESIDE]]
+            got = _descend(held.at(v), x, held.scales(v, x), _FROM_A_VALLEY)
+            more = [_Valley(a, float(b)) for a, b in zip(*got)]
+            low, found = found[0].d, _apart([*found, *more])
+            if not found[0].d < low - 1e-4:
+                break
+        return found
+
+    def _along(self, held: _Held, v: float, valley: _Valley) -> list[_Valley]:
+        """The ``valley`` with those further along it, as long as they are
+        lower (``_Held.further``)."""
+        found = [valley]
+        for _ in range(_TURNS):
+            x = held.further(v, found[0].x)
+            if not len(x):
+                break
+            x = x[np.argsort(held.deviance(v, x))[:_BESIDE]]
             got = _descend(held.at(v), x, held.scales(v, x), _FROM_A_VALLEY)
             more = [_Valley(a, float(b)) for a, b in zip(*got)]
             low, found = found[0].d, _apart([*found, *more])
@@ -1283,6 +1308,31 @@ class _Held:
             sizes = size * np.array([0.5, 1.0, 2.0])
             out.append(self.through(v, firsts, way, held, sizes)[0])
         return np.vstack(out)
+
+    def flatter(self, x: Array) -> Array:
+        """The first coordinate of the point ``x`` with the slope less by each
+        of ``_ALONG``, as far as the valleys that run to a slope of 0 go."""
+        return x[0] - np.log(_ALONG)
+
+    def further(self, v: float, x: Array) -> Array:
+        """Points along the valley at ``x``, if it runs on as the slope goes
+        to 0: the coefficients grow by a power of what the slope falls by,
+        with the row nearest a level of 0 held at its own. (Its floor bends,
+        and a descent stops long before the last of it.)"""
+        if not self.region.sloped or len(x) < 2:
+            return np.empty((0, len(x)))
+        level = self.levels(v, x[None, :])[0]
+        near = int(np.argmin(np.abs(level)))
+        first, q = self.flatter(x), len(_POWERS)
+        size = (_ALONG[:, None] ** _POWERS).reshape(-1, 1)
+        points = np.c_[np.repeat(first, q), size * x[1:]]
+        off = self.levels(v, points)[:, near] - level[near]
+        off = off.reshape(len(first), q)
+        i, j = np.nonzero(off[:, :-1] * off[:, 1:] < 0)
+        share = off[i, j] / (off[i, j] - off[i, j + 1])
+        power = _POWERS[j] + share * (_POWERS[j + 1] - _POWERS[j])
+        size = _ALONG[i] ** power
+        return np.c_[first[i], size[:, None] * x[1:]]
 
     def beginnings(self, v: float, x: Array) -> Array:
         """The first arguments of ``through`` for points beside ``x``."""
@@ -1886,6 +1936,9 @@ class _RateByPlace(_Rate):
             L = r.f.scale.back(L - g @ self.z0)
         return np.c_[L, g[:, r.free]], np.zeros(len(L), dtype=int)
 
+    def flatter(self, x: Array) -> Array:
+        return x[0] * _ALONG
+
     def points(self, first: Array, size: Array, way: Array) -> Array:
         # (``first`` are levels)
         return self.coordinates(first, first, size[:, None] * way)[0]
@@ -1897,8 +1950,9 @@ class _RateByPlace(_Rate):
 
     def within(self, v: float, x: Array) -> Array:
         x, f = np.array(x), self.region.f
-        last = f.link.high if f.link is not _LogOdds else _LAST
-        x[:, 0] = np.clip(x[:, 0], -1e5, last)
+        # (a level that is the exponential of the place is no double there)
+        last = _LAST if f.base.law == "sev" else 1e5
+        x[:, 0] = np.clip(x[:, 0], -1e5, min(last, f.link.high))
         return x
 
     def starts(self, v: float) -> tuple[Array, npt.NDArray[np.intp]]:

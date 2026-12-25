@@ -876,6 +876,72 @@ def test_an_end_is_looked_past_from_every_row():
     assert found == pytest.approx(0.130798, rel=1e-5)
 
 
+def test_a_long_level_valley_is_followed_to_its_end():
+    # As the slope goes to 0 the coefficient grows as the square of what it
+    # falls by, and the deviance goes on falling by a little: the bound was
+    # 0.685069, with no warning. At 0.685867 the deviance is 0.70832630 (of
+    # 0.70832630) in 400 digits.
+    x = [2.4612, 7.8071, 0.5274, 1.0714, 8.2435, 3.4211, 1.365]
+    data = {
+        "x": [*x, 0.594, 29.7688, 1.8176, 6.9694, 8.3957, 1.2798],
+        "Z": np.c_[[0.0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0]],
+        "tl": [1.145, 4.445, 0.376, 0.75, 6.309, 2.137, 0.539]
+        + [0.48, 27.192, 1.707, 6.264, 4.106, 1.07],
+        "tr": [3.028, 10.639, 1.046, 1.25, 8.92, 6.098, 2.202]
+        + [1.08, 57.255, 2.138, 13.678, 11.032, 1.427],
+    }
+    z = np.zeros(1)
+    found = _survival(sp.NormalPO, data, z, 1.331, 0.2, "upper", "hf")
+    assert found == pytest.approx(0.685868, rel=2e-6)
+
+
+def test_a_plateau_does_not_crowd_out_an_ordinary_valley():
+    # Its starts, at 5.27, were lower than those of the valley at 2.0887
+    x = [6.1748, 10.7345, 10.1955, 4.9402, 5.5226, 10.0043, 12.9351, 13.4521]
+    z = [0.241, 0.314, 1.198, 1.076, 0.252, -1.378, -1.721, 0.362, 0.022]
+    tl = [4.113, 6.379, 5.493, 2.554, 3.159, 6.488, 4.828, 12.918, 11.007]
+    tr = [10.398, 35.395, 40.199, 11.168, 14.884, 22.851, 22.996, 35.699]
+    model = sp.LogNormalAFT.fit(
+        x=[*x, 12.3165, 3.4819, 32.8037, 16.3325, 11.7785, 4.8495, 6.4636]
+        + [7.9476, 12.6544, 12.4726, 11.1681, 7.3621, 5.7875, 16.7417],
+        Z=np.c_[
+            [*z, 2.808, -2.535, -0.297, -0.418, -0.35, 0.062, 0.253]
+            + [0.264, 0.096, -0.639, -0.623, 0.367, -1.667]
+        ],
+        tl=[*tl, 1.504, 12.334, 7.103, 6.746, 2.849, 4.967, 6.854]
+        + [7.516, 3.961, 5.185, 3.633, 3.187, 13.892],
+        tr=[*tr, np.inf, 5.231, np.inf, 39.461, 23.863, 5.429, 18.382]
+        + [20.051, 37.34, np.inf, 44.175, np.inf, np.inf, 37.541],
+        c=[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0],
+    )
+    search = lr.lr_search(model, reported=False)
+    region = LinearRegion.of(search)
+    held = region.rate("hf", np.log(3.286), np.array([0.314]) - search.center)
+    with np.errstate(all="ignore"):
+        found = region.look(held, held.hat - 2.4032, (), True)
+    assert found[0].d == pytest.approx(2.08874, abs=1e-5)
+
+
+@pytest.mark.parametrize("deviance", [1e234, np.inf])
+def test_a_curvature_past_all_bounds_is_not_known(deviance, monkeypatch):
+    # The eigenvalues of a matrix with such entries can be ones that are not
+    # found: a bound of a fit with five covariates raised a ``LinAlgError``
+    eigh = np.linalg.eigh
+
+    def guarded(C):
+        assert np.all(np.abs(C) < 1e100)
+        return eigh(C)
+
+    def f(x):
+        wall = np.where(np.abs(x[:, 2]) > 0.002, deviance, 0.0)
+        return np.sum((x - 0.001) ** 2, axis=1) + wall
+
+    monkeypatch.setattr(np.linalg, "eigh", guarded)
+    x = np.array([[1.0, 1.0, 0.0, 0.0, 0.0]])
+    _, d = _linear_region._descend(f, x, np.eye(5)[None], 60)
+    assert d[0] < 1e-5
+
+
 def _late_entries():
     r = np.random.default_rng(20261225)
     Z = np.round(r.normal(size=(20, 1)), 2)
