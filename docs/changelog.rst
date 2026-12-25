@@ -314,6 +314,11 @@ v0.36 (unreleased)
   baseline's message, which spoke of a fit without covariates.
 - A cure model refuses failures at one age also where other units ran past it: those
   may be units that never fail.
+- Proportional hazards, proportional odds and accelerated failure time regressions on a
+  ``GeneralizedGamma``, ``GeneralizedF``, ``ExpoWeibull`` or ``Uniform`` baseline refuse
+  data in which a failure at the very end of its own window (``x`` equal to its ``tr``)
+  proves that the likelihood has no maximum, as the distributions themselves do. The
+  search ended unverified or in an error.
 
 **Fixed.**
 
