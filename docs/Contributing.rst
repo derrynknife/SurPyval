@@ -205,6 +205,10 @@ through each property that applies to it:
   nothing but its registration; an input that is valid for it goes in
   that module's ``EXEMPT`` with the reason, and a refusal it does not
   make yet in ``KNOWN``;
+- that it does not take its search's word for it
+  (``test_stopped_searches.py``): every scipy search of the fit is stopped
+  after one step and says that it succeeded, and what the fit then says of
+  itself has to pass the same check;
 - that no raw numpy, scipy or autograd warning escapes the package, and
   each deliberate warning appears once (``test_warnings.py``);
 - that every model spells the model-comparison values alike

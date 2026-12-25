@@ -344,6 +344,14 @@ Estimation
     The word changes nothing else: bounds, tests and ``fit_best`` treat it
     as ``"verified"``.
 
+    A search's own report that it succeeded is not evidence. *Checked* by
+    ``conformance/test_stopped_searches.py``: every scipy search of every
+    registered fit is stopped after one step and says that it succeeded, and
+    the fit has to find its answer wanting, or put it right. It says ``"no
+    finite maximum"`` only from where a search came to rest or the
+    likelihood is seen to rise on; and an offset fit, only where no offset
+    fits better than the limit of its family.
+
 14. **Entry points agree.** ``fit``, ``fit_from_df``, a formula,
     ``from_params`` and ``fit_tvc`` give the same model for the same data.
 
