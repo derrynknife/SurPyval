@@ -1068,7 +1068,11 @@ class ParametricSearches(EstimateAtOneHalf):
             most = self._lr_reference_nll() + crit / 4.0
             with np.errstate(all="ignore"):
                 at = find(
-                    self._lr_raw_neg_ll, self._lr_limit_fits(), most, params
+                    self._lr_raw_neg_ll,
+                    self._lr_limit_fits(),
+                    most,
+                    params,
+                    self.surv_data,
                 )
             if at is not None:
                 start = copy.copy(self.model)

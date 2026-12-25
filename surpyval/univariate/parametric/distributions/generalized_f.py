@@ -26,6 +26,8 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._generalized_f_life import mean_residual_life
+from ._laplace_limit import best_laplace
+from ._limits import plain_likelihood
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
     log1mexp,
@@ -466,7 +468,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             )
 
         with ignoring_warnings(), onp.errstate(all="ignore"):
-            found = self._ridge_limits(fit_neg_ll, params)
+            found = self._ridge_limits(fit_neg_ll, params, surv_data)
         if found is None:
             return False
         limit_neg_ll, (mu, a, b) = found["best"]
@@ -548,13 +550,21 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         Q = (1.0 / s1 - 1.0 / s2) / delta
         return onp.array([mu, c * delta, Q, (d2 - Q * Q) / 2.0])
 
-    def _ridge_limits(self, neg_ll: Any, params: Any) -> dict | None:
+    def _ridge_limits(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict | None:
         r"""The best members of the limit as P runs to infinity (see
-        ``_lr_limit_nlls``), on the ridge at ``c = _RIDGE_C``, searched
-        from the fit ``params``: ``{"best": (nll, (mu, a, b)),
-        "symmetric": (nll, (mu, a, a)), "Q_sides": (up, down)}``, the
-        best overall, the best with ``a = b``, and the best on Q's upper
-        and lower sides; ``None`` where none is found."""
+        ``_lr_limit_nlls``), on the ridge at ``c = _RIDGE_C``: ``{"best":
+        (nll, (mu, a, b)), "symmetric": (nll, (mu, a, a)), "Q_sides": (up,
+        down)}``, the best overall, the best with ``a = b``, and the best on
+        Q's upper and lower sides; ``None`` where none is found.
+
+        They are searched from the fit ``params``, and that finds the peak
+        next to it: there can be one at every failure. So with the ``data``
+        whose plain likelihood ``neg_ll`` is, the limit's own likelihood is
+        searched too (``best_laplace``), from every failure, and what it
+        finds is taken where ``neg_ll`` has a member there that is more
+        likely."""
         params = onp.asarray(params, dtype=float)
         if params.size != 4 or not onp.all(onp.isfinite(params)):
             return None
@@ -600,25 +610,44 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             ],
             lambda u: nll(u[0], onp.exp(u[1]), onp.exp(u[2])),
         )
+        rate = float(onp.exp(u_sym[1]))
+        symmetric = (sym, (float(u_sym[0]), rate, rate))
+        rates = float(onp.exp(u[1])), float(onp.exp(u[2]))
+        at_best = (full, (float(u[0]), *rates))
+        if data is not None and plain_likelihood(self, neg_ll, params, data):
+            symmetric = self._more_likely(nll, symmetric, data, True)
+            at_best = self._more_likely(nll, at_best, data, False)
+        full, sym = at_best[0], symmetric[0]
         if not onp.isfinite(full):
             return None
-        rate = float(onp.exp(u_sym[1]))
-        sym_member = (float(u_sym[0]), rate, rate)
         if sym <= full:
             # (the symmetric limit is the best: both of Q's sides reach it)
             return {
-                "best": (sym, sym_member),
-                "symmetric": (sym, sym_member),
+                "best": symmetric,
+                "symmetric": symmetric,
                 "Q_sides": (sym, sym),
             }
         # Q's sign on the ridge is that of b - a
-        sides = (full, sym) if u[2] >= u[1] else (sym, full)
-        member = (float(u[0]), float(onp.exp(u[1])), float(onp.exp(u[2])))
+        _, low, high = at_best[1]
         return {
-            "best": (full, member),
-            "symmetric": (sym, sym_member),
-            "Q_sides": sides,
+            "best": at_best,
+            "symmetric": symmetric,
+            "Q_sides": (full, sym) if high >= low else (sym, full),
         }
+
+    @staticmethod
+    def _more_likely(
+        nll: Any, found: tuple, data: Any, symmetric: bool
+    ) -> tuple:
+        """``found``, a ``(nll, (mu, a, b))`` of the limit, or the one that
+        ``best_laplace`` finds where its member is more likely by more than
+        the rounding of the two."""
+        law = best_laplace(data, symmetric)
+        if law is None:
+            return found
+        value = nll(*law)
+        margin = 1e-7 * max(1.0, abs(value))
+        return (value, law) if value < found[0] - margin else found
 
     #: The budget of the searches from inside the region
     #: (``InsideSearches``): two minutes or so. On eight random samples the
@@ -630,12 +659,17 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     _MOST_LOPSIDED = 1e6
 
     def _lr_inside(
-        self, neg_ll: Any, limits: list, most: float, params: Any = None
+        self,
+        neg_ll: Any,
+        limits: list,
+        most: float,
+        params: Any = None,
+        data: Any = None,
     ) -> npt.NDArray | None:
         """The parameters of a member on the ridge to the limit as P runs
         to infinity whose negative log-likelihood is ``most`` or less, or
         ``None``; the limit's best member is looked for from the fit,
-        ``params`` (``_ridge_limits``).
+        ``params``, and on the ``data`` (``_ridge_limits``).
 
         At a level that the limit is in and the fit is not, a search from
         the fit stops where it enters the region, or does not enter it: on
@@ -649,7 +683,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         the searches there took minutes."""
         from scipy.optimize import minimize
 
-        found = self._ridge_limits(neg_ll, params)
+        found = self._ridge_limits(neg_ll, params, data)
         if found is None or not found["best"][0] <= most:
             return None
         mu, a, b = found["best"][1]
@@ -762,7 +796,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         best limit has the other sign, is the symmetric one, ``a = b``.
         """
         limits = self._gg_limit(neg_ll, params, data)
-        found = self._ridge_limits(neg_ll, params)
+        found = self._ridge_limits(neg_ll, params, data)
         if found is None:
             return limits
         full = found["best"][0]
@@ -784,8 +818,6 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         searches' likelihood is not the distribution's own
         (``plain_likelihood``)."""
         from surpyval.univariate.parametric import GeneralizedGamma
-
-        from ._limits import plain_likelihood
 
         if onp.size(params) != 4 or not plain_likelihood(
             self, neg_ll, params, data
