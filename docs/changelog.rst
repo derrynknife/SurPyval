@@ -1398,6 +1398,12 @@ v0.36 (unreleased)
   ``model.center``), and their intervals at 0 refuse and say why.
 - The state occupation probabilities of the Bayesian multi-state models, and their credible
   intervals, are 8 to 12 times faster on the forward clock.
+- **The two-stage joint estimate** (``how="two-stage"``) **takes failure modes** (``e=``),
+  each fitted by itself given the predicted paths. It refuses what ties the modes together
+  (failures found in an interval or before an age, unknown modes, right truncation,
+  ``shared=``): use ``how="MLE"`` there.
+- The two-stage joint estimate's second stage no longer stops short of the peak where few
+  items failed. A fit that warned so before can move slightly.
 
 v0.35 (24 December 2026)
 ------------------------
