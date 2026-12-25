@@ -620,7 +620,9 @@ What it does with each letter:
      - ``x``, ``s``, ``e``, ``tl``, ``i``, ``n``; ``Z`` for the two
        regressions; ``a`` is ignored (the transitions say which states
        absorb)
-     - ``c`` of -1 or 2, right truncation, covariates that change, ``m``;
+     - ``c`` of -1 or 2 and right truncation, except in the parametric
+       models, which take them; covariates that change, except in
+       ``ParametricMultiStateRegression``; ``m``;
        several rows per unit without ``s``. The panel multi-state models
        take arrays of visits only
    * - Degradation models: ``WienerProcess``, ``GammaProcess``,
@@ -638,10 +640,30 @@ What it does with each letter:
        (:doc:`Landmark Analysis`)
      - ``x``, ``c``, ``n``, ``tl``, ``i``, ``Z`` (fixed, or as stretches),
        ``m``
-     - repeated events; gaps between a unit's rows
+     - repeated events; gaps between a unit's rows; rows in more than one
+       state, ``s``; ``e``; ``w``; left or interval censoring and right
+       truncation (the regressions without landmarks)
 
 Every refusal is a ``ValueError`` (a ``TypeError`` where an argument is
 given beside the data that holds it, or a model takes no ``SurpyvalData``)
 that names what the data holds and what to do, so the table above is
 also what the error messages say. A fit is never handed part of the data
-silently.
+silently. The same holds for the letters given as arguments: a ``fit`` that
+has no argument for one says which models take it.
+
+.. jupyter-execute::
+
+    try:
+        surv.BuckleyJames.fit([3, 5, 8], [[0], [1], [0]], tl=[0, 1, 2])
+    except ValueError as error:
+        print(error)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    try:
+        surv.BuckleyJames.fit([3, 5, 8], [[0], [1], [0]], tl=[0, 1, 2])
+        raise AssertionError("BuckleyJames took tl")
+    except ValueError as error:
+        assert "CoxPH take left truncation" in str(error)
