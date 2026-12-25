@@ -90,6 +90,10 @@ from .._likelihood import (
 )
 from .._log_age import in_range
 from .._no_maximum import (
+    COVARIATES,
+    DISTRIBUTION,
+    PENALISED,
+    PENALISED_DISTRIBUTION,
     baseline_start,
     read_rows,
     refusal_wanted,
@@ -265,6 +269,23 @@ class DistributionalFitter(
                     refuse_separated(rows, name not in held, called)
             elif name not in held:
                 refuse_separated_share(more[counted], Zf[counted], called)
+
+    def _start(
+        self,
+        data: SurpyvalData,
+        refuse: bool,
+        held: dict,
+        penalised: bool = False,
+    ) -> npt.NDArray:
+        """The parameters without covariates, to start from
+        (``baseline_start``), some of them ``held``."""
+        words = PENALISED_DISTRIBUTION if penalised else DISTRIBUTION
+        if hasattr(self.dist, "latency"):
+            words = PENALISED if penalised else COVARIATES
+            start = self.dist._fit_from_surpyval_data(data, held, words)
+        else:
+            start = baseline_start(self.dist, data, refuse, held, words)
+        return start.params
 
     #: The parameters beside the latency's a rise of which makes every life
     #: shorter (longer) while a failure at a known age can fall.
@@ -764,10 +785,7 @@ class DistributionalFitter(
         def default_init() -> npt.NDArray:
             # The model warns of few effective units itself, once.
             with few_effective_said_later():
-                if hasattr(self.dist, "latency"):
-                    base = self.dist._fit_from_surpyval_data(data).params
-                else:
-                    base = baseline_start(self.dist, data, refuse).params
+                base = self._start(data, refuse, held)
             return space.start(base)
 
         user_init = init is not None and len(np.atleast_1d(init)) > 0
@@ -1047,7 +1065,7 @@ class DistributionalFitter(
             gradient = ag_grad(objective)
             curvature = ag_hessian(objective)
             with np.errstate(all="ignore"):
-                base = self.dist._fit_from_surpyval_data(data).params
+                base = self._start(data, refusal_wanted(), {}, True)
             return PenalisedObjective(
                 lambda tv: float(objective(np.asarray(tv))),
                 lambda tv: onp.asarray(gradient(np.asarray(tv)), dtype=float),

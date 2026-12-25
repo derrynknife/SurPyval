@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
-from functools import partial
+from functools import partial, wraps
 from itertools import product
 from typing import TYPE_CHECKING, Any, cast
 
@@ -2565,6 +2565,30 @@ def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
     return search
 
 
+def warn_on_the_boundary(model: Any, found: npt.NDArray) -> None:
+    """Warn that the likelihood-ratio bounds ``found`` can be too narrow,
+    where ``model`` is an additive hazards fit on the boundary of its
+    support and there is a bound among them."""
+    if np.all(np.isnan(np.asarray(found, dtype=float))):
+        return
+    from .additive_hazards._boundary import warn_ratio_on_the_boundary
+
+    warn_ratio_on_the_boundary([("", model)])
+
+
+def says_on_the_boundary(fn: Callable) -> Callable:
+    """``fn(model, ...)``, a likelihood-ratio bound on a function of the
+    model, with :func:`warn_on_the_boundary` of what it gives."""
+
+    @wraps(fn)
+    def wrapper(model: Any, *args: Any, **kwargs: Any) -> Any:
+        found = fn(model, *args, **kwargs)
+        warn_on_the_boundary(model, found)
+        return found
+
+    return wrapper
+
+
 def param_cb_lr(
     model: Any,
     name: str,
@@ -2585,9 +2609,14 @@ def param_cb_lr(
     centred = model._is_additive() and coefficient
     search = lr_search(model, reported=not centred)
     with search._lr_reporting():
-        return profile_bounds(search, name, alpha_ci, bound, model.fixed)
+        found = profile_bounds(search, name, alpha_ci, bound, model.fixed)
+    if coefficient:
+        # (a parameter of the baseline has as good an interval on the boundary)
+        warn_on_the_boundary(model, found)
+    return found
 
 
+@says_on_the_boundary
 @reports
 def cb_lr(
     model: Any,
@@ -2731,6 +2760,7 @@ def cb_tvc_lr(
     return (lower if bound == "lower" else upper).reshape(shape)
 
 
+@says_on_the_boundary
 @reports
 def quantile_cb_lr(
     model: Any,
@@ -3038,6 +3068,7 @@ def _held_to_the_edge(
     return edge + float(np.exp(y)), sure
 
 
+@says_on_the_boundary
 @reports
 def window_cb_lr(
     model: Any,
@@ -3094,6 +3125,7 @@ def window_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@says_on_the_boundary
 @reports
 def mean_cb_lr(
     model: Any,
@@ -3149,6 +3181,7 @@ def mean_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@says_on_the_boundary
 @reports
 def rmst_cb_lr(
     model: Any,

@@ -85,6 +85,9 @@ class FixedEventProbability_(  # type: ignore[misc]
     #: docstring).
     _draws_indicators = True
 
+    #: ``F`` is ``p`` at every ``x``: no counts, and nothing between them.
+    _on_counts = False
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,

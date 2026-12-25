@@ -601,7 +601,10 @@ def test_dynamic_prediction_shapes_nan_and_refusals():
     assert pred.cb([300.0, 400.0]).shape == (2, 2)
     assert pred.marker_interval([0.0, 300.0]).shape == (2, 2)
     assert np.isnan(pred.sf(np.nan)) and np.isnan(pred.hf(np.nan))
-    assert pred.sf(np.inf) == 0
+    # (0 before, for an item that may never fail: its line may fall)
+    never = pred.sf(np.inf)
+    assert 0 < never < 1e-5
+    np.testing.assert_allclose(never, pred.sf(1e6), rtol=1e-3)
     with pytest.raises(ValueError, match="'on'"):
         pred.cb(300.0, on="hf")
     with pytest.raises(ValueError, match="Give 'given'"):

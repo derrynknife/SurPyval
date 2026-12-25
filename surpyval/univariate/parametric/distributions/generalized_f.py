@@ -72,6 +72,65 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     return delta, s1, s2
 
 
+def _mp_log_beta(a: Any, b: Any) -> Any:
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    log_gamma = mpmath.loggamma
+    return log_gamma(a) + log_gamma(b) - log_gamma(a + b)
+
+
+#: The most that ``x (a + b)`` can be for ``_mp_log_beta_sum``, which has
+#: about that many terms, and 100 more.
+_MP_MOST_TERMS = 500
+
+
+def _mp_log_beta_sum(a: Any, b: Any, x: Any, y: Any, digits: int) -> Any:
+    r"""The log of the regularised incomplete beta :math:`I_x(a, b)` to
+    ``digits``, with ``y = 1 - x``. mpmath's working precision must hold ``a +
+    b + 1`` to as many.
+
+    mpmath's own ``betainc`` gives a sum that cancels where a shape is large:
+    at 1e308 a probability came out as a negative number of 1e313 digits, and
+    from 1e50 it was off by whole units of the log. Every term of this one is
+    positive: :math:`x^a y^b / B(a, b)` times those of :math:`x^k (a + b)_k /
+    (a)_{k + 1}`."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    term = summed = 1 / a
+    k, least = 0, mpmath.mpf(10) ** -digits
+    while term > summed * least:
+        term *= x * (a + b + k) / (a + k + 1)
+        summed += term
+        k += 1
+    lead = a * mpmath.log(x) + b * mpmath.log(y) - _mp_log_beta(a, b)
+    return lead + mpmath.log(summed)
+
+
+def _mp_log_beta_integral(a: Any, b: Any, x: Any, y: Any, digits: int) -> Any:
+    r"""The same where both tails have too many terms to sum, for ``x`` at or
+    below the mean ``a / (a + b)``: the density of the logit, :math:`x^a y^b /
+    B(a, b)`, times the integral over ``t`` above 0 of :math:`e^{-a t} (y + x
+    e^{-t})^{-(a + b)}`, which falls all the way."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    total = a + b
+    # (from the slope and the curvature of its log at t = 0)
+    width = 1 / (a - total * x + mpmath.sqrt(total * x * y))
+    working = mpmath.mp.dps
+
+    def inside(u: Any) -> Any:
+        with mpmath.workdps(working):
+            t = width * u
+            fallen = mpmath.log1p(x * mpmath.expm1(-t))
+            power = -a * t - total * fallen
+        return mpmath.exp(power)
+
+    with mpmath.workdps(digits):
+        summed = mpmath.quad(inside, [0, 4, 16, 64, 256])
+    lead = a * mpmath.log(x) + b * mpmath.log(y) - _mp_log_beta(a, b)
+    return lead + mpmath.log(width * summed)
+
+
 class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     r"""
     The generalised F distribution in Prentice's (1975)
@@ -945,8 +1004,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     # The functions at 50 digits for the check of a far likelihood-ratio
     # root (``_likelihood_ratio.precision``; P's sides run to the
     # generalised gamma, sigma to 0, #1690). The shapes as ``_shapes``
-    # takes them, the larger from their product; the survival function
-    # I_c(s2, s1), c = s2 / (s2 + s1 e^z).
+    # takes them, the larger from their product, and F = I_x(s1, s2), S =
+    # I_y(s2, s1) with y = s2 / (s2 + s1 e^z) and x its complement.
     @staticmethod
     def _mp_parts(x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> tuple:
         from surpyval._likelihood_ratio.precision import mpmath
@@ -959,36 +1018,74 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         z = delta * (mpmath.log(x) - mu) / sigma
         return delta, s1, s2, z
 
+    @staticmethod
+    def _mp_shape(P: Any) -> tuple:
+        """``P`` for the functions, and the digits to work in besides those
+        of the answer. The larger shape is about ``1 / P``, and 1 added to it
+        must not round. Below the last digit of the answer the family is the
+        generalised gamma, and a larger ``P`` there gives it in fewer."""
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        P = max(P, mpmath.mpf(10) ** -(mpmath.mp.dps + 10))
+        return P, 25 + max(0, int(mpmath.ceil(-mpmath.log10(P))))
+
     @classmethod
     def _mp_log_df(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
-        delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
-        v = z + mpmath.log(s1) - mpmath.log(s2)
-        return (
-            mpmath.log(delta)
-            - mpmath.log(sigma)
-            - mpmath.log(x)
-            + s1 * v
-            - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
-            - mpmath.log(mpmath.beta(s1, s2))
-        )
+        P, more = cls._mp_shape(P)
+        with mpmath.extradps(more):
+            delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+            v = z + mpmath.log(s1) - mpmath.log(s2)
+            value = (
+                mpmath.log(delta)
+                - mpmath.log(sigma)
+                - mpmath.log(x)
+                + s1 * v
+                - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
+                - _mp_log_beta(s1, s2)
+            )
+        return +value
+
+    @classmethod
+    def _mp_tails(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> tuple:
+        """The logs of F and S at 50 digits."""
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        digits = mpmath.mp.dps + 10
+        P, more = cls._mp_shape(P)
+
+        def parts() -> tuple:
+            _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+            odds = s1 * mpmath.exp(z) / s2
+            return s1, s2, odds / (1 + odds), 1 / (1 + odds)
+
+        with mpmath.extradps(more):
+            s1, s2, failed, left = parts()
+            terms = min(failed, left) * (s1 + s2)
+            summed = terms <= _MP_MOST_TERMS
+            # The tail that is summed, or else the smaller one
+            lower = failed <= left if summed else failed * s2 <= left * s1
+        # (what is left of 1 can be as small as exp(-terms))
+        kept = int(terms / 2) if summed else 0
+        with mpmath.extradps(more + kept):
+            s1, s2, failed, left = parts()
+            tail = _mp_log_beta_sum if summed else _mp_log_beta_integral
+            if lower:
+                log_f = tail(s1, s2, failed, left, digits + kept)
+                log_s = mpmath.log1p(-mpmath.exp(log_f))
+            else:
+                log_s = tail(s2, s1, left, failed, digits + kept)
+                log_f = mpmath.log1p(-mpmath.exp(log_s))
+        return +log_f, +log_s
 
     @classmethod
     def _mp_log_sf(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
-        from surpyval._likelihood_ratio.precision import mpmath
-
-        _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
-        c = s2 / (s2 + s1 * mpmath.exp(z))
-        return mpmath.log(mpmath.betainc(s2, s1, 0, c, regularized=True))
+        return cls._mp_tails(x, mu, sigma, Q, P)[1]
 
     @classmethod
     def _mp_log_ff(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
-        from surpyval._likelihood_ratio.precision import mpmath
-
-        _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
-        c = s2 / (s2 + s1 * mpmath.exp(z))
-        return mpmath.log(mpmath.betainc(s2, s1, c, 1, regularized=True))
+        return cls._mp_tails(x, mu, sigma, Q, P)[0]
 
     @staticmethod
     def _or_limit(

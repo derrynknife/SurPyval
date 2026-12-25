@@ -131,8 +131,19 @@ to work out: from exact and right censored times, the Pareto law's is
 :math:`c` the first failure and :math:`A = d / \sum \ln(x_i / c)` over the
 units that lived past :math:`c`, :math:`d` failures in all.
 
-On small samples such a law is often more likely than the peak a search
-finds: on 200 random samples of 5 to 40 units from ordinary distributions, a
+On small samples such a law is often more likely than any member. On
+failures at known ages alone (no censored or truncated rows, and no
+``fixed``, ``offset``, ``zi`` or ``lfp``) that is settled before the fit,
+for every parameter value: there is a maximum exactly when some member is
+above the better of the two laws. Data on which none is are refused with
+``NoFiniteMaximumError``, which names the law and the best of the Weibull,
+LogNormal and Gamma to fit in its place. That is common: of samples of 10
+failures from a Weibull or a LogNormal, about 60 to 70 in 100 have no
+maximum, of 30 failures 3 to 16 in 100. Near a tie, where it can't tell, the
+fit is made as before. ``fixed={'Q': ...}`` always has a maximum on such data.
+
+With other rows the peak a search finds is compared with the laws after the
+fit: on 200 random samples of 5 to 40 units from ordinary distributions, a
 quarter of the 167 fits with a verified peak were below one, by up to 2.0 in
 log-likelihood. The fit then warns "A local maximum", naming the law, its
 ``c`` and its ``A``, and ``maximum`` is ``'local maximum'``. The estimates

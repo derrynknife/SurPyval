@@ -1019,12 +1019,13 @@ averaged on the nodes placed at the item's distribution given its
 readings and its survival to ``u``. In practice each mode's chance is
 the chance of failing at all, ``ff(x)`` (as ``sf`` computes it), times
 the mode's share of it from that average, the integral over age by the
-15-point rule of the cumulative hazard. The share is taken at each
+15-point rule of the cumulative hazard (in pieces over a long interval, as
+the failures come early in it). The share is taken at each
 node, inside the integral over age and the average over the item's path,
 so the result is that expectation; the shares add to 1, so the chances
 add to ``ff(x)`` exactly, and the time rule's error moves only the split
 between the modes: against a brute-force integral, 1e-8 or less within
-500 days of now and 1.3e-5 at 1100 days beyond it.
+500 days of now and no more than 1.3e-5 at 1100 days beyond it or later.
 On the Mayo PBC trial (death and transplant, log bilirubin the marker)
 the chances agree to 1e-6 with R code that works them out from their
 definition at SurPyval's estimates, and the fit agrees with R's ``JM``
@@ -1035,10 +1036,10 @@ is a spline, not a Weibull: its transplant hazard peaks 6 to 7 years in
 With the marker effects 0 the chances are ``ParametricCompetingRisks``'
 cumulative incidences from the age now, ``(CIF_k(x) - CIF_k(u)) /
 S(u)``, to 1.1e-11 (relative). Each mode's bounds are its own, one age at a time: the
-upper bounds of the modes need not add to the upper bound on ``ff``. An
-infinite age gives ``nan`` (use a late finite one for the chance of
-ever failing by a mode). A model of one way of failing has
-``cif(x) == ff(x)`` and refuses a ``mode``.
+upper bounds of the modes need not add to the upper bound on ``ff``. At
+an infinite age ``cif`` is the chance of ever failing by the mode. A
+model of one way of failing has ``cif(x) == ff(x)`` and refuses a
+``mode``.
 
 In RePyability a ``JointNode`` follows the item's overall ``sf``; a node
 for each mode is not part of this.
@@ -2446,9 +2447,13 @@ asking again with the updated record):
 array of its shape, and a two-sided ``cb`` adds a last ``[lower, upper]``
 axis). Far beyond the data the survival can level off above 0: the lines
 are straight, and one whose slope is negative takes the hazard towards 0, as
-the model says (a reason to read predictions far beyond the data with care;
-past about ten times the data's ages the levelled-off value moves by the
-quadrature's error, about 1e-5 of itself).
+the model says (a reason to read predictions far beyond the data with care).
+``sf(np.inf)`` is the value it levels off at, the chance that the item never
+fails, and ``ff(np.inf)`` the chance that it ever does. It is 0 where every
+path fails in the end: where the marker levels off, say, or the hazard
+follows a straight line's slope. The survival at a late finite age agrees
+with it to about 1e-5 of itself, but not at an age a million times ``alpha``
+or more, which can be some percent out: ask for ``np.inf`` instead.
 
 One item's dynamic prediction
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

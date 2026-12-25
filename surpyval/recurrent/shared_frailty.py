@@ -110,6 +110,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = [
     "SharedFrailtyModel",
@@ -845,6 +846,7 @@ def _coefficients(model: Any) -> npt.NDArray:
     return np.asarray(model.coeffs, dtype=float)
 
 
+@names_its_missing_bounds
 class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     """
     A fitted shared-frailty Poisson process: the result of
@@ -2072,6 +2074,10 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         that hardly matters, but a 95% interval for the fitted fleet's
         total held 90% in the calibration study (the Poisson interval
         of the fit without frailty held 82%).
+
+        A forecast is for a fleet over calendar periods; ``count``, on the
+        models that have it, gives the distribution of the number of
+        events in a period.
 
         Parameters
         ----------
