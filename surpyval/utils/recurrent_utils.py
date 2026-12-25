@@ -439,7 +439,6 @@ def validate_renewal_times(
     dist: object,
     model_name: str,
     every_gap_from_new: bool = False,
-    distinct: bool = True,
 ) -> None:
     """
     Check the event times a lifetime-distribution renewal model can use.
@@ -453,15 +452,11 @@ def validate_renewal_times(
     where each gap is a rescaled fresh lifetime) a zero gap anywhere --
     a tied event time within an item -- is rejected too. The virtual-age
     models allow tied events later on, where the virtual age is positive.
-
-    ``distinct`` counts the distinct gaps against the life's parameters;
-    the models with covariates leave it out, and refuse on a proof.
     """
     x = np.asarray(data.x, dtype=float)
     c = np.asarray(data.c)
     gaps = data.get_interarrival_times()
-    if distinct:
-        _check_renewal_identifiable(gaps, c, dist, model_name)
+    _check_renewal_identifiable(gaps, c, dist, model_name)
     support = getattr(dist, "support", (0.0, np.inf))
     if support[0] < 0:
         return
