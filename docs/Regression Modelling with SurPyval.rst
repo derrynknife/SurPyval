@@ -766,6 +766,15 @@ upper bound has come down that far, the interval has no upper end, and it is
     print('quantiles:', model.qf(p_q, Z_mean).round(2))
     print('95% bounds:', model.quantile_cb(p_q, Z_mean).round(2).tolist())
 
+The other models with a step baseline have ``cb`` and ``quantile_cb`` too:
+``AdditiveHazards`` a Wald bound, from Lin and Ying's variance, and
+``ProportionalOdds``, ``BuckleyJames``, ``RankAFT``, ``CoxFrailty``,
+``CoxMixedEffects`` and ``CompetingRisksProportionalHazards`` the case
+bootstrap alone (``n_boot`` refits from the seed ``random_state``), whole
+groups drawn at a time where there are groups. A bound of a curve's end rests
+on the few units that failed first, or that run longest, by any method. Past
+the last observed time these models' bounds are ``nan``.
+
 Tied event times
 ~~~~~~~~~~~~~~~~
 
@@ -1625,6 +1634,17 @@ single covariate row and returns the curve at every time given:
     plt.ylabel('S(t)')
     plt.show()
 
+``cb`` and ``quantile_cb`` bound the curve and its quantiles by the same
+bootstrap, each refit's residual distribution with its coefficients:
+
+.. jupyter-execute::
+
+    how = dict(n_boot=200, random_state=1)
+    print('median life:', model.qf(0.5, [0.0]).round(1),
+          model.quantile_cb(0.5, [0.0], **how).round(1))
+    print('sf at 20   :', model.sf(20, [0.0]).round(3),
+          model.cb(20, [0.0], **how).round(3))
+
 ``BuckleyJames.fit_from_df`` accepts ``Z_cols`` or a ``formula``, exactly as the
 other families do.
 
@@ -1824,6 +1844,11 @@ argument of ``hf`` controls the smoothing (by default a normal-reference rule on
 the event times), and estimates near the ends of the observed range are
 attenuated. The additive model has no multiplier, so ``phi()`` is not defined
 for it.
+
+``cb`` bounds the predicted curve, ``quantile_cb`` its quantiles and
+``param_cb`` a coefficient, by Wald (from Lin and Ying's variance, which adds
+the baseline's uncertainty to the coefficients') or by the case bootstrap
+(``method="bootstrap"``).
 
 .. note::
 
@@ -2589,8 +2614,9 @@ The fitted model has the Cox model's interface: ``sf``, ``ff`` and ``Hf`` at
 covariate rows (``grid=True`` for a curve per row), ``hf`` and ``df`` as the
 jumps at the event times, ``summary()``, ``param_cb`` (Wald, or with
 ``method='lr'`` the profile-likelihood interval of the coefficient, the
-baseline profiled out), ``concordance`` and ``to_dict`` / ``from_dict``; ``fit_from_df`` takes ``Z_cols`` or a
-``formula``. Before the first event time the survival is 1, and after the
+baseline profiled out), ``cb`` and ``quantile_cb`` (the case bootstrap's
+bounds on the curve and its quantiles), ``concordance`` and ``to_dict`` /
+``from_dict``; ``fit_from_df`` takes ``Z_cols`` or a ``formula``. Before the first event time the survival is 1, and after the
 last observed time it holds its last value. A covariate that separates the
 events from the survivors (a level with no events) leaves the likelihood
 without a maximum, and the fit warns "No finite maximum".
@@ -4890,6 +4916,14 @@ chi-square one:
     woman = pd.DataFrame({'age': [45.0], 'female': [1.0]})
     print(cox_frailty.sf([30, 100], woman).round(3),
           cox_frailty.sf([30, 100], woman, group=21).round(3))
+
+``cb`` and ``quantile_cb`` bound the marginal curve and its quantiles by the
+cluster bootstrap. A patient's own curve has no bound: the frailty in it is
+itself predicted, from that patient's few times.
+
+.. jupyter-execute::
+
+    cox_frailty.cb([30, 100], woman, n_boot=50, random_state=1).round(3)
 
 .. jupyter-execute::
     :hide-code:

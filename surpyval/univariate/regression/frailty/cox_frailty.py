@@ -97,6 +97,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
+from ._cox_curve_bounds import CoxFrailtyCurvesMixin
 from .families import LAPLACE_FAMILIES, check_family
 from .frailty_fitter import _log_rising_ratio, grouped_data
 from .frailty_model import _SharedFrailty
@@ -1139,7 +1140,7 @@ class CoxFrailtyFitter(FitterRepr):
 
 
 @names_its_missing_bounds
-class CoxFrailtyModel(_SharedFrailty):
+class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
     """
     A fitted shared gamma frailty model with a Cox baseline, returned by
     :meth:`CoxFrailtyFitter.fit`.

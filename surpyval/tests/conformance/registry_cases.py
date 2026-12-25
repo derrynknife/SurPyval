@@ -5989,6 +5989,39 @@ _COEFFICIENT_BOUNDS = (
 )
 
 
+# The case (or cluster) bootstrap of a semi-parametric regression's curves
+# and quantiles (#1602), an end the data do not reach open: nan.
+_CURVE_BOOTSTRAP = (
+    Bound(
+        "cb",
+        on=_ON_SURVIVAL,
+        kwargs=_BOOT,
+        wald=False,
+        nan_ok=True,
+        slow=True,
+    ),
+    Bound(
+        "quantile_cb",
+        point="qf",
+        kwargs=_BOOT,
+        wald=False,
+        nan_ok=True,
+        slow=True,
+    ),
+)
+# (swept where the bootstrap is the default: a probe's few refits give both
+# the same ends)
+_CURVE_BCA = Bound(
+    "cb",
+    on=("sf",),
+    kwargs={"method": "bca", **_BOOT},
+    wald=False,
+    nan_ok=True,
+    slow=True,
+    label="cb[bca]",
+)
+
+
 # A degradation model's bounds on the quantiles and the mean of the life it
 # gives, and a destructive one's on its parameters: the Wald and the
 # likelihood-ratio ones (the bootstraps in registry_bound_methods.py).
@@ -6058,10 +6091,7 @@ def _first_failure_bounds(Z):
 def _frailty_curve_bounds(case):
     """A shared-frailty model's bounds on its curves, quantiles and
     within-group dependence: the Wald ones, and the likelihood ratio at
-    one time, one quantile (the bootstraps in registry_bound_methods).
-    None for the proportional odds, which has none on its curves."""
-    if case.model_class.endswith("ProportionalOddsModel"):
-        return ()
+    one time, one quantile (the bootstraps in registry_bound_methods)."""
     lr = {"kwargs": {"method": "lr"}, "wald": False, "rtol": 1e-3}
     windows = _window_query(case, case.Z[0])
     middle = (float(np.median(case.x)),)
@@ -6561,7 +6591,8 @@ def _cox_frailty_bounds(cls):
                 slow=True,
             )
         )
-    return tuple(out)
+        out.append(Bound("kendall_tau_cb", kind="summary", query=((),)))
+    return tuple(out) + _CURVE_BOOTSTRAP
 
 
 # The additive hazards cases on a baseline on the whole line, whose mean
@@ -6618,6 +6649,9 @@ def _bounds(case):
                 label="cb[wald]",
             ),
         ),
+        "ProportionalOddsModel": _COEFFICIENT_BOUNDS
+        + _CURVE_BOOTSTRAP
+        + (_CURVE_BCA,),
         # The sandwich (Wald) bound and the case bootstrap, on the
         # coefficients.
         "RankAFTModel": (
@@ -6629,6 +6663,63 @@ def _bounds(case):
                 label="param_cb[bootstrap]",
                 wald=False,
             ),
+        )
+        + _CURVE_BOOTSTRAP
+        + (_CURVE_BCA,),
+        # Lin and Ying's variance of the curve, on each scale (none where
+        # its estimated hazard is still 0: nan), and of the coefficients.
+        "AdditiveHazardsModel": tuple(
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"bound_type": scale},
+                label=f"cb[{scale}]",
+                nan_ok=True,
+            )
+            for scale in ("log-log", "log", "plain")
+        )
+        + (
+            Bound("quantile_cb", point="qf", wald=False, nan_ok=True),
+            _PARAM_CB,
+        ),
+        # The bootstrap of every cause together, and each cause's
+        # coefficients; a Fine-Gray model's are each cause's own.
+        "CompetingRisksProportionalHazards[Cox]": (
+            Bound(
+                "cb",
+                on=("cif",),
+                per_cause=True,
+                kwargs=_BOOT,
+                wald=False,
+                label="cb[cif]",
+            ),
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs=_BOOT,
+                wald=False,
+                label="cb[all-cause]",
+            ),
+            _CURVE_BCA,
+            _PARAM_CB,
+        ),
+        "CompetingRisksProportionalHazards[Fine-Gray]": (
+            Bound(
+                "cb",
+                on=("cif", "sf"),
+                per_cause=True,
+                kwargs=_BOOT,
+                wald=False,
+                label="cb[bootstrap]",
+            ),
+            Bound(
+                "cb",
+                on=("cif", "sf"),
+                per_cause=True,
+                kwargs={"method": "wald"},
+                label="cb[wald]",
+            ),
+            _PARAM_CB,
         ),
         # The influence-function (Wald) bound and the case bootstrap, on
         # the joint survival and the joint distribution function.
@@ -6685,7 +6776,8 @@ def _bounds(case):
         "MultiStateProportionalHazards[reset]": (_MULTISTATE_BOOTSTRAP,),
         # The delta method over every transition's parameters, on the
         # occupation probabilities and on the expected length of stay
-        # (logit of the fraction of the time, inside (0, x - s)).
+        # (logit of the fraction of the time, inside (0, x - s)); and each
+        # transition's parameters (#1602).
         "ParametricMultiState": _multistate_bounds((None,))
         + (_LENGTH_OF_STAY,)
         + _COEFFICIENT_BOUNDS,
@@ -7487,7 +7579,7 @@ def _bounds(case):
                 **boot,
             ),
         )
-    if cls in ("FrailtyModel", "ProportionalOddsModel"):
+    if cls == "FrailtyModel":
         return _COEFFICIENT_BOUNDS + _frailty_curve_bounds(case)
     if cls in ("CoxFrailtyModel", "CoxMixedEffectsModel"):
         return _cox_frailty_bounds(cls)
@@ -7507,7 +7599,7 @@ def _bounds(case):
                 kwargs={"method": "wald"},
                 label="param_cb[wald]",
             ),
-        )
+        ) + (*_CURVE_BOOTSTRAP, _CURVE_BCA)
 
     if cls == "ParametricRecurrenceModel":
         return (

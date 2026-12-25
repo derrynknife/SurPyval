@@ -99,6 +99,7 @@ from surpyval.utils.weights import (
     few_effective_said_later,
 )
 
+from ._cause_specific_bounds import CauseSpecificBoundsMixin
 from .fine_gray import (
     FineGrayModel,
     _fit_cause,
@@ -136,6 +137,7 @@ def _check_interp(interp: str) -> None:
 )
 @names_its_missing_bounds
 class CompetingRisksProportionalHazards(
+    CauseSpecificBoundsMixin,
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,
     InformationCriteriaMixin,
@@ -1416,6 +1418,17 @@ class CompetingRisksProportionalHazards(
                 H_grid = _step(cox_model.x, cox_model.H0, unique_x, before=0.0)
                 baselines[i, :] = np.diff(H_grid, prepend=0.0)
             out.models = cox_models
+            # The rows fitted and the options, for cb's refits
+            out._fit_data = {
+                "x": x,
+                "Z": Z,
+                "e": e,
+                "c": c,
+                "n": n,
+                "tl": tl,
+                "tie_method": tie_method,
+                "center": center,
+            }
 
         else:
             # Delegate to the IPCW Fine-Gray fitter, one subdistribution model

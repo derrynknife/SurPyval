@@ -595,6 +595,11 @@ incidence of cause :math:`k` depends on *every* cause's coefficients through
 (:math:`\beta_k > 0`) and yet lower its incidence, if it raises a competing
 cause's hazard even more.
 
+The same dependence is why the incidence's bounds are not one cause's: ``cb``
+of ``CompetingRisksProportionalHazards`` resamples the units and refits every
+cause to each resample. A coefficient's bounds (``param_cb``), and those of one
+cause's net curves, are its own Cox model's.
+
 Each step is the Aalen-Johansen step with the transition probabilities of the
 matrix exponential of that step's hazards, which is how R's ``survival``
 computes the state probabilities of a multi-state ``coxph``; SurPyval matches

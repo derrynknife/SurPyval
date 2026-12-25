@@ -34,6 +34,7 @@ MODULES = (
     "surpyval/univariate/competing_risks/regression/",
     "surpyval/univariate/regression/_partial_effects.py",
     "surpyval/univariate/regression/_penalised.py",
+    "surpyval/univariate/regression/_resampled_curves.py",
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/regression_data.py",
 )

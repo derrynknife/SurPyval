@@ -46,10 +46,18 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bca",),
     },
     "CoxFrailtyModel": {
+        "cb": ("bca",),
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("wald", "bca"),
     },
     "CoxMixedEffectsModel": {
+        "cb": ("bca",),
         "param_cb": ("wald", "bca"),
+    },
+    "AdditiveHazardsModel": {
+        "cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap",),
     },
     "FrailtyModel": {
         "cb": ("bootstrap", "bca"),
@@ -289,6 +297,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
+    "CompetingRisksProportionalHazards[Cox]": {
+        "param_cb": ("lr", "bootstrap", "bca"),
+    },
+    "CompetingRisksProportionalHazards[Fine-Gray]": {
+        "param_cb": ("bootstrap", "bca"),
+    },
     "Bernoulli": {
         "param_cb": ("bootstrap", "bca"),
     },

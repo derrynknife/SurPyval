@@ -722,6 +722,16 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=10800,
         job_timeout=185,
     ),
+    # The bootstraps of the semi-parametric regressions' curves: about 65
+    # minutes on four cores, estimated from one replicate; not yet timed
+    # on a runner.
+    Group(
+        "resampled-curves",
+        (_c("test_coverage_resampled_curves.py"),),
+        workers="0",
+        test_timeout=7200,
+        job_timeout=150,
+    ),
     # The bounds on a transition's parameters: about 45 minutes on four
     # cores, estimated from one replicate; not yet timed on a runner.
     Group(

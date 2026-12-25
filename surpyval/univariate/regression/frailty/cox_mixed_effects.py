@@ -107,6 +107,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
+from ._cox_curve_bounds import MixedEffectsCurvesMixin
 from ._mixed_cox import SD_MAX, MixedCoxEngine, Solution, TermDesign
 from .families import lognormal_log_integral
 
@@ -1070,6 +1071,7 @@ def _term_record(
 
 @names_its_missing_bounds
 class CoxMixedEffectsModel(
+    MixedEffectsCurvesMixin,
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
     DiagnoseMixin,

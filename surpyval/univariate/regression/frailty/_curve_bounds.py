@@ -115,7 +115,91 @@ def far_lives(
     return out
 
 
-class CurveBoundsMixin:
+class FrailtyBoundsMixin:
+    """What the bounds of the shared-frailty models have in common, and
+    ``kendall_tau_cb``, from ``param_cb`` of ``theta``."""
+
+    def _bound_kind(self: Any, name: str, method: Any) -> str:
+        from .._inference import offered_without_data
+
+        self._refuse_if_penalised()
+        offered, reasons = offered_without_data(self, name, METHODS)
+        return check_bound_method(self, name, method, offered, **reasons)
+
+    def _curve_rows(self: Any, Z: Any) -> npt.NDArray:
+        if self.beta.size == 0:
+            return np.zeros((1, 0))
+        if Z is None:
+            raise ValueError(
+                "This model was fit with covariates; 'Z' is required."
+            )
+        return self._covariate_rows(Z)
+
+    def kendall_tau_cb(
+        self: Any,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on :attr:`kendall_tau`, the dependence between
+        two units of a group: :meth:`param_cb` of ``theta``, carried to
+        tau, which rises with it throughout. ``method="bca"`` is the BCa
+        interval of the refits' own tau.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import WeibullFrailty
+        >>> rng = np.random.default_rng(4)
+        >>> groups = np.repeat(np.arange(30), 6)
+        >>> u = rng.gamma(2.0, 0.5, 30)[groups]
+        >>> x = 10 * (rng.exponential(1, 180) / u) ** 0.5
+        >>> model = WeibullFrailty.fit(x, groups=groups)
+        >>> round(model.kendall_tau, 3)
+        0.191
+        >>> model.kendall_tau_cb(method="lr").round(3)
+        array([0.09 , 0.328])
+        """
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        method = self._bound_kind("kendall_tau_cb", method)
+        warn_past_tested(alpha_ci, method)
+
+        def tau(theta: float) -> float:
+            # (its limit as theta grows without end)
+            if theta == np.inf:
+                return 0.5 if self.family == "inverse_gaussian" else 1.0
+            return kendall_tau(self.family, theta)
+
+        if method != "bca":
+            ends = self.param_cb(
+                "theta", alpha_ci, bound, method, n_boot, random_state
+            )
+            return np.array([tau(float(v)) for v in np.atleast_1d(ends)])
+        refits = self._cluster_bootstrap()
+        fits = refits.refits(n_boot, random_state)
+        fits.warn(
+            advice="treat the bounds as rough, and compare them with "
+            "method='lr'"
+        )
+        out = refits.interval(
+            "bca",
+            lambda fit: [tau(float(fit.theta))],
+            [tau(float(self.theta))],
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            fits,
+            names=["Kendall's tau"],
+        )
+        return np.asarray(out, dtype=float).reshape(-1)
+
+
+class CurveBoundsMixin(FrailtyBoundsMixin):
     """``cb``, ``quantile_cb``, ``cs_cb`` and ``kendall_tau_cb`` for a
     shared-frailty model with a parametric baseline."""
 
@@ -128,13 +212,6 @@ class CurveBoundsMixin:
         out.beta = theta[k:-1]
         out.theta = float(theta[-1])
         return out
-
-    def _bound_kind(self: Any, name: str, method: Any) -> str:
-        from .._inference import offered_without_data
-
-        self._refuse_if_penalised()
-        offered, reasons = offered_without_data(self, name, METHODS)
-        return check_bound_method(self, name, method, offered, **reasons)
 
     def _curve_covariance(self: Any) -> npt.NDArray:
         """The covariance the Wald bounds of the curves carry: that of the
@@ -170,15 +247,6 @@ class CurveBoundsMixin:
                 lambda fit: np.nan_to_num(fit._param_vector(), nan=0.0),
             ),
         )
-
-    def _curve_rows(self: Any, Z: Any) -> npt.NDArray:
-        if self.beta.size == 0:
-            return np.zeros((1, 0))
-        if Z is None:
-            raise ValueError(
-                "This model was fit with covariates; 'Z' is required."
-            )
-        return self._covariate_rows(Z)
 
     @keeps_query_shape
     def cb(
@@ -411,61 +479,3 @@ class CurveBoundsMixin:
             random_state,
             names=[f"time {v:g} from {a:g}" for v, a in zip(more, age)],
         )
-
-    def kendall_tau_cb(
-        self: Any,
-        alpha_ci: float = 0.05,
-        bound: str = "two-sided",
-        method: str = "wald",
-        n_boot: int = 200,
-        random_state: Any = None,
-    ) -> npt.NDArray:
-        """
-        Confidence bounds on :attr:`kendall_tau`, the dependence between
-        two units of a group: :meth:`param_cb` of ``theta``, carried to
-        tau, which rises with it throughout. ``method="bca"`` is the BCa
-        interval of the refits' own tau.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> from surpyval import WeibullFrailty
-        >>> rng = np.random.default_rng(4)
-        >>> groups = np.repeat(np.arange(30), 6)
-        >>> u = rng.gamma(2.0, 0.5, 30)[groups]
-        >>> x = 10 * (rng.exponential(1, 180) / u) ** 0.5
-        >>> model = WeibullFrailty.fit(x, groups=groups)
-        >>> round(model.kendall_tau, 3)
-        0.191
-        >>> model.kendall_tau_cb(method="lr").round(3)
-        array([0.09 , 0.328])
-        """
-        check_alpha_ci(alpha_ci)
-        check_option("bound", bound, BOUNDS)
-        method = self._bound_kind("kendall_tau_cb", method)
-        warn_past_tested(alpha_ci, method)
-
-        def tau(theta: float) -> float:
-            # (its limit as theta grows without end)
-            if theta == np.inf:
-                return 0.5 if self.family == "inverse_gaussian" else 1.0
-            return kendall_tau(self.family, theta)
-
-        if method != "bca":
-            ends = self.param_cb(
-                "theta", alpha_ci, bound, method, n_boot, random_state
-            )
-            return np.array([tau(float(v)) for v in np.atleast_1d(ends)])
-        out = function_bounds(
-            self._bound_source(),
-            lambda theta, at: np.array([tau(float(theta[-1]))]),
-            1,
-            PLAIN,
-            method,
-            alpha_ci,
-            bound,
-            n_boot,
-            random_state,
-            names=["Kendall's tau"],
-        )
-        return out.reshape(-1)

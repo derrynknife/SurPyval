@@ -162,35 +162,17 @@ _COEFFICIENTS = (
 _NO_PARAMETERS = "the estimate is a step function, which has no parameters"
 _CERTAIN = "it is given, not estimated from data, so nothing is uncertain"
 _TREES = "no bound on the prediction of a tree or a forest is built"
-_FRAILTY_BAYES = "WeibullFrailty.fit_bayes(x, Z, groups=groups)"
+
 _BY_CAUSE = "models[event]"
 
 
-def _frailty(own: str) -> dict[str, Entry]:
-    """The curves of a frailty regression, which bounds ``own`` alone."""
-    calls = {
-        "cb": ("the survival function", "cri(x, Z)"),
-        "quantile_cb": ("a quantile", "quantile_cri(p, Z)"),
-        "mean_cb": ("a mean life", "quantile_cri(0.5, Z)"),
-        "cs_cb": ("the conditional survival", "cri(x, Z)"),
-    }
-    return {
-        name: (
-            _not_built(what),
-            f"{own}, or the credible interval {_FRAILTY_BAYES}.{call}"
-            + (", of the median" if name == "mean_cb" else "")
-            + (", of the survival function" if name == "cs_cb" else ""),
-        )
-        for name, (what, call) in calls.items()
-    }
-
-
-_SHARED_FRAILTY = {
-    **_frailty("param_cb(name) for a parameter"),
-    "kendall_tau_cb": (
-        _not_built("Kendall's tau"),
-        "param_cb('theta'): tau depends on the frailty's theta alone, and "
-        "rises or falls with it throughout",
+#: The bounds a Cox model with random effects does not have.
+_COX_FRAILTY: dict[str, Entry] = {
+    "mean_cb": (_NO_MEAN, "quantile_cb(0.5, Z) for the median life"),
+    "cs_cb": (
+        _not_built("the conditional survival"),
+        "WeibullFrailty.fit(x, Z, groups=groups).cs_cb(x, given, Z), which "
+        "assumes a Weibull baseline",
     ),
 }
 _POINT_MASS: dict[str, Entry] = {
@@ -283,19 +265,10 @@ MISSING: dict[str, dict[str, Entry]] = {
         "quantile_cb": _quantile("x, Z"),
         **_curves("WeibullAH", "mean_cb", "cs_cb"),
     },
-    "AdditiveHazardsModel": {
-        "param_cb": _COEFFICIENTS,
-        **_curves("WeibullAH", "cb", "quantile_cb", "mean_cb", "cs_cb"),
-    },
-    "ProportionalOddsModel": _curves(
-        "WeibullPO", "cb", "quantile_cb", "mean_cb", "cs_cb"
-    ),
-    "BuckleyJamesModel": _curves(
-        "WeibullAFT", "cb", "quantile_cb", "mean_cb", "cs_cb"
-    ),
-    "RankAFTModel": _curves(
-        "WeibullAFT", "cb", "quantile_cb", "mean_cb", "cs_cb"
-    ),
+    "AdditiveHazardsModel": _curves("WeibullAH", "mean_cb", "cs_cb"),
+    "ProportionalOddsModel": _curves("WeibullPO", "mean_cb", "cs_cb"),
+    "BuckleyJamesModel": _curves("WeibullAFT", "mean_cb", "cs_cb"),
+    "RankAFTModel": _curves("WeibullAFT", "mean_cb", "cs_cb"),
     "QuantileRegressionModel": {
         "mean_cb": (
             "it models quantiles, not a mean",
@@ -328,11 +301,8 @@ MISSING: dict[str, dict[str, Entry]] = {
             "quantile_cb(0.5, Z) for the median life",
         ),
     },
-    "CoxFrailtyModel": _SHARED_FRAILTY,
-    "CoxMixedEffectsModel": _frailty(
-        "param_cb(name) for a coefficient and variance_cb() for the "
-        "variances"
-    ),
+    "CoxFrailtyModel": _COX_FRAILTY,
+    "CoxMixedEffectsModel": _COX_FRAILTY,
     "JointModel": {
         "mean_cb": (_PATH, "quantile_cb(0.5, Z) for the median life"),
     },
@@ -362,15 +332,12 @@ MISSING: dict[str, dict[str, Entry]] = {
         "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
     },
     "CompetingRisksProportionalHazards": {
-        "param_cb": _COEFFICIENTS,
-        **{
-            name: (
-                "no bound on a curve is built for the causes together",
-                "FineGray.fit(x, Z, e, event=event).cb(x, Z) for one cause's "
-                "incidence",
-            )
-            for name in ("cb", "quantile_cb", "mean_cb", "cif_cb")
-        },
+        "cif_cb": ("the bound of an incidence is cb", "cb(x, Z, event)"),
+        "quantile_cb": (
+            "it has no quantile function to bound",
+            f"cb(x, Z, on='sf') over a range of x: {_CROSS}",
+        ),
+        "mean_cb": (_NO_MEAN, "cb(x, Z, on='sf') for the survival function"),
     },
     "FineGrayModel": {
         "cif_cb": ("the bound of the incidence is cb", "cb(x, Z)"),
