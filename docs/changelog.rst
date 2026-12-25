@@ -1051,7 +1051,7 @@ v0.36 (unreleased)
   (``HPP``) the exact interval. Parameters or refits that never reach the quantile count as
   infinite: an upper bound of ``inf`` says the data allow it.
 - ``next_failure(...)``: these answers in one call, as plain data (a dictionary a unit),
-  with 90% one-sided bounds on the cautious side by default.
+  with their bounds; ``bound="lower"`` gives the cautious side of each.
 - ``forecast(..., uncertainty="fit")``: prediction ranges that carry the fitted parameters'
   uncertainty as well as the count's, for each period and to each horizon, with the
   distribution of the total (``pmf``). They are calculated for the Poisson processes and a
