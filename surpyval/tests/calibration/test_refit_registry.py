@@ -430,7 +430,9 @@ def _inverse(S, scale, step=False, size=6000):
             return np.where(
                 k < s.size, grid[np.minimum(k, s.size - 1)], np.inf
             )
-        return np.interp(u, s[::-1], grid[::-1])
+        t = np.interp(u, s[::-1], grid[::-1])
+        # A curve held above 0 is never at or below a smaller u
+        return np.where(np.asarray(u) < s[-1], np.inf, t)
 
     return inv
 
@@ -588,6 +590,77 @@ def _interpolated_residuals_curve(case, truth, grid):
             for row in _z_rows(case)
         ]
     )
+
+
+def _interpolated_hazard(case, model, t, row, kw=None):
+    """``sf`` of a Cox model at one row with its cumulative hazard
+    interpolated linearly between its jumps (from 0 at time 0; held after
+    the last). Every row's cumulative hazard is the baseline's times a
+    constant, so this is a Cox model still, with the fit's coefficients
+    and a continuous baseline: data drawn from it have no ties, on which
+    the likelihoods of a sampled cohort differ."""
+    d = case.data()
+    x = np.asarray(d["x"], dtype=float)
+    events = np.unique(x[np.asarray(d["c"]) == 0] if "c" in d else x)
+    H = -np.log(_sf_at(case, model, events, row, kw))
+    return np.exp(-np.interp(t, np.r_[0.0, events], np.r_[0.0, H]))
+
+
+def _interpolated_hazard_curve(case, truth, grid):
+    """The true curve of the draws of :func:`_interpolated_hazard`, in
+    :func:`default_curve`'s order of rows."""
+    return np.concatenate(
+        [_interpolated_hazard(case, truth, grid, row) for row in _z_rows(case)]
+    )
+
+
+def _case_cohort(case, truth, n):
+    """A cohort of about ``n`` units from the fitted Cox model, of which a
+    third (the fixture's share) at random are the subcohort; the fit is
+    given the subcohort and every case."""
+    cohort = _regression(own_random=False, sf=_interpolated_hazard)
+    whole = cohort(case, truth, n)
+
+    def draw(rng):
+        d = whole(rng)
+        size = d["x"].size
+        sub = np.zeros(size, dtype=bool)
+        sub[rng.choice(size, size // 3, replace=False)] = True
+        keep = sub | (d["c"] == 0)
+        out = {key: value[keep] for key, value in d.items()}
+        return {**out, "subcohort": sub[keep], "cohort_size": size}
+
+    return draw
+
+
+def _nested_case_control(case, truth, n):
+    """A cohort of about ``n`` units from the fitted Cox model, of which
+    the fit is given each case with two others (as the fixture's) drawn at
+    random from those at risk at its time, and how many were at risk."""
+    cohort = _regression(own_random=False, sf=_interpolated_hazard)
+    whole = cohort(case, truth, n)
+
+    def draw(rng):
+        d = whole(rng)
+        x, unit, sets, size = d["x"], [], [], []
+        for s, i in enumerate(np.flatnonzero(d["c"] == 0)):
+            at = np.flatnonzero(x >= x[i])
+            others = at[at != i]
+            own = [i, *rng.choice(others, min(2, others.size), False)]
+            unit += own
+            sets += [s] * len(own)
+            size += [at.size] * len(own)
+        labels = np.array(sets)
+        first = np.r_[True, np.diff(labels) > 0]
+        return {
+            "Z": d["Z"][unit],
+            "case": first.astype(int),
+            "sets": labels,
+            "x": x[unit][first][labels],
+            "at_risk": np.array(size),
+        }
+
+    return draw
 
 
 def _positive_additive_rows(truth, Z):
@@ -1388,6 +1461,11 @@ PLANS["Weibull[xcnt]"] = Plan(
 # calibration/test_coverage_pivotal.py's business).
 for _base in ("Weibull", "LogNormal"):
     PLANS[f"{_base}[MPP]"] = _CENSORED
+# A cure fraction written another way: drawn and refitted as the
+# limited-failure models above
+PLANS["PromotionTime(Weibull)"] = Plan(
+    _uni_random_data, 300, 60, params=_parametric_params
+)
 # The fixture's 1000 units, 3% of which fail within the 24 months
 PLANS["Weibull[lfp-counts]"] = Plan(
     _lfp_counts, 1000, 100, params=_parametric_params
@@ -1641,6 +1719,24 @@ for _name in ("CoxPH", "CoxPH[strata]"):
         _REG_N,
         _REG_REPS,
         note=_SEMI,
+    )
+# Cox fits to a sample of a cohort: a cohort of 900 drawn from the fit and
+# sampled as the fixture was, so the coefficients are what is estimated
+# (their only recovery from simulated samples; the coverage of the curves'
+# bounds is calibration/test_coverage_cox_sampled.py's).
+for _name, _sample in (
+    ("CoxPH[case-cohort]", _case_cohort),
+    ("CoxPH[nested case-control]", _nested_case_control),
+):
+    PLANS[_name] = Plan(
+        _sample,
+        900,
+        _REG_REPS,
+        params=lambda m: np.asarray(m.params, dtype=float),
+        truth_curve=_interpolated_hazard_curve,
+        note="a cohort drawn with the cumulative hazard interpolated "
+        "linearly between its jumps, a Cox model with a continuous "
+        "baseline (see _interpolated_hazard), and then sampled",
     )
 # The residual-Kaplan-Meier AFT models: drawn from the fixture's fit with
 # its residual distribution made continuous (see _interpolated_residuals).
@@ -2324,6 +2420,24 @@ EXCLUDED: dict[str, str] = {
             ),
         )
     },
+    **dict.fromkeys(
+        (
+            "ParametricPanelMultiState[bayes]",
+            "ParametricPanelMultiStateRegression[bayes]",
+        ),
+        "a posterior, not a point estimate to recover, of states seen only "
+        "at visits: its calibration is the simulation-based calibration "
+        "study (calibration/test_sbc_region_bayes.py)",
+    ),
+    **dict.fromkeys(
+        ("JelinskiMoranda[bayes]", "LittlewoodVerrall[bayes]"),
+        "a posterior, not a point estimate to recover: its calibration is "
+        "the simulation-based calibration study "
+        "(calibration/test_sbc_region_bayes.py)",
+    ),
+    "DegradationAnalysis[bayes]": "a posterior, not a point estimate to "
+    "recover: its calibration, and the coverage of its predictions, are "
+    "calibration/test_coverage_degradation_bayes.py's",
     "ParametricMultiState[truncated]": "a history of moves between "
     "states kept only where the unit reached a state by its cut-off, "
     "which a model draw does not give (no simulator of paths): recovery "
@@ -2463,6 +2577,20 @@ EXCLUDED: dict[str, str] = {
         "test of no frailty; recovery with covariates is in "
         "recurrent/test_shared_frailty.py",
     ),
+    "CrowAMSAA[frailty=gamma,nested]": "a fleet whose clusters and items "
+    "each have a frailty, which a model draw does not give (the model has "
+    "no simulator): its own study, "
+    "calibration/test_coverage_nested_frailty.py, simulates fleets from "
+    "the definition and checks the parameters' bias and coverage, the "
+    "bands, the forecast interval and the size of the tests of no frailty",
+    "ProportionalIntensityNHPP[frailty=gamma,nested]": "a fleet whose "
+    "clusters and items each have a frailty, which a model draw does not "
+    "give (the model has no simulator). The process and the variances are "
+    "recovered without covariates by "
+    "calibration/test_coverage_nested_frailty.py; with covariates "
+    "recurrent/test_nested_frailty.py checks the likelihood against one "
+    "written out, and no test yet checks the recovery of the coefficients "
+    "from simulated fleets",
     **dict.fromkeys(
         ("CompetingRisksFrailty", "CompetingRisksFrailty[entry]"),
         "groups which each have a frailty, which a model draw does not give "
