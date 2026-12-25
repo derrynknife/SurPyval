@@ -576,3 +576,32 @@ def test_a_baseline_with_no_form_at_the_means_refuses_a_far_covariate():
             rc.ProportionalIntensityNHPP.fit_bayes(
                 x, np.asarray(Z) + 50.0, i, c, **kw
             )
+
+
+def test_duane_s_laplace_fit_follows_the_expected_events_by_the_end():
+    """Duane's posterior in ``(log alpha, log b)`` is a curved ridge: the
+    normal approximation there was a quarter to a half of the 95% width
+    off the expected events by the end of observation (here 25%, and
+    21% as a proportional intensity's baseline), with its parameters
+    within 14%, and said nothing. It works with ``log b + alpha log T``
+    in place of ``log b`` (Crow-AMSAA's remedy)."""
+    x, Z, i, c = fleet(3, beta=1.3)
+    grid = rc.Duane.fit_bayes(x, i=i, c=c)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        laplace = rc.Duane.fit_bayes(x, i=i, c=c, method="laplace")
+    assert grid.method == "grid"
+    a = grid.function_cri(lambda m: m.cif(300.0))
+    b = laplace.function_cri(lambda m: m.cif(300.0))
+    assert np.max(np.abs(b - a)) < 0.1 * (a[1] - a[0])
+    assert _worst(grid, laplace) < 0.12
+    kw = {"baseline": rc.Duane}
+    grid = rc.ProportionalIntensityNHPP.fit_bayes(x, Z, i, c, **kw)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        laplace = rc.ProportionalIntensityNHPP.fit_bayes(
+            x, Z, i, c, method="laplace", **kw
+        )
+    for z in ([0.0], [1.0]):
+        a, b = grid.cri(300.0, z), laplace.cri(300.0, z)
+        assert np.max(np.abs(b - a)) < 0.1 * (a[1] - a[0])

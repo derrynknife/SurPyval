@@ -554,31 +554,28 @@ class RecurrenceTarget(Target):
     def _expected_events(
         self, bound: Any, centre: npt.NDArray | None
     ) -> Any | None:
-        """:meth:`reparam`'s coordinates for a Crow-AMSAA baseline: the log
-        of the expected events by the end of observation, for a system
-        with covariates ``centre`` where it is given (a proportional
-        intensity's covariates' means: ``beta (log T - log alpha) +
-        beta' zbar``, the coefficients' row ``beta'``), else at
-        covariates of 0. The shift by ``beta' zbar`` leaves the Jacobian
-        as it is."""
-        if getattr(self.baseline, "name", "") != "Crow-AMSAA":
+        """:meth:`reparam`'s coordinates for a Crow-AMSAA or Duane
+        baseline: the log of the expected events by the end of
+        observation ``T``, for a system with covariates ``centre`` where
+        it is given (a proportional intensity's covariates' means, a
+        shift by ``beta' zbar``, the coefficients' row ``beta'``), else
+        at covariates of 0. Crow-AMSAA's is ``beta (log T - log alpha)``
+        in place of ``alpha``; Duane's, ``log b + alpha log T`` in place
+        of ``b`` (its Jacobian 1), whose posterior in ``(log alpha, log
+        b)`` is the same curved ridge: the normal approximation there was
+        22% to 38% of the 95% width off the expected events by ``T``,
+        with no warning (25 Dec 2026). The shift leaves the Jacobian as
+        it is."""
+        name = getattr(self.baseline, "name", "")
+        if name == "Duane":
+            return self._duane_events(bound, centre)
+        if name != "Crow-AMSAA":
             return None
         free = list(bound.free_names)
         if free[:2] != ["alpha", "beta"]:
             return None
         log_end = float(np.log(self.end))
-        names = list(bound.names)
-        coef = [names.index(nm) for nm in names[2:]]
-
-        def shift(arr: npt.NDArray) -> npt.NDArray | float:
-            # (the coefficients are the same in phi and in u: read them
-            # from either, with any that are held fixed)
-            if centre is None:
-                return 0.0
-            with np.errstate(all="ignore"):
-                theta = bound.full_theta(np.atleast_2d(arr))
-            out: npt.NDArray = theta[:, coef] @ centre
-            return out
+        shift = self._shift(bound, centre, 2)
 
         # (any further free parameters, a proportional intensity's
         # coefficients, are left as they are)
@@ -604,10 +601,67 @@ class RecurrenceTarget(Target):
             out: npt.NDArray = -u[:, 1]
             return out
 
-        name = "the expected events by the end of observation"
-        if centre is not None:
-            name += " at the covariates' means"
-        return Reparameterisation([name, *free[1:]], forward, inverse, log_det)
+        return Reparameterisation(
+            [_events_name(centre), *free[1:]], forward, inverse, log_det
+        )
+
+    def _shift(self, bound: Any, centre: npt.NDArray | None, k: int) -> Any:
+        """``beta' centre`` of rows of phi or of the working coordinates
+        (the coefficients are the same in both; read from either, with
+        any held fixed), 0 without a centre: the baseline's first ``k``
+        parameters come before the coefficients."""
+        names = list(bound.names)
+        coef = [names.index(nm) for nm in names[k:]]
+
+        def shift(arr: npt.NDArray) -> npt.NDArray | float:
+            if centre is None:
+                return 0.0
+            with np.errstate(all="ignore"):
+                theta = bound.full_theta(np.atleast_2d(arr))
+            out: npt.NDArray = theta[:, coef] @ centre
+            return out
+
+        return shift
+
+    def _duane_events(
+        self, bound: Any, centre: npt.NDArray | None
+    ) -> Any | None:
+        """Duane's working coordinates (:meth:`_expected_events`):
+        ``log alpha`` as it is, and ``log b + alpha log T`` (plus ``beta'
+        zbar`` at the covariates' means) in place of ``log b``."""
+        free = list(bound.free_names)
+        if free[:2] != ["alpha", "b"]:
+            return None
+        log_end = float(np.log(self.end))
+        shift = self._shift(bound, centre, 2)
+
+        def forward(phi: npt.NDArray) -> npt.NDArray:
+            return np.column_stack(
+                [
+                    phi[:, 0],
+                    phi[:, 1] + np.exp(phi[:, 0]) * log_end + shift(phi),
+                    phi[:, 2:],
+                ]
+            )
+
+        def inverse(u: npt.NDArray) -> npt.NDArray:
+            return np.column_stack(
+                [
+                    u[:, 0],
+                    u[:, 1] - shift(u) - np.exp(u[:, 0]) * log_end,
+                    u[:, 2:],
+                ]
+            )
+
+        def log_det(u: npt.NDArray) -> npt.NDArray:
+            return np.zeros(len(u))
+
+        return Reparameterisation(
+            [free[0], _events_name(centre), *free[2:]],
+            forward,
+            inverse,
+            log_det,
+        )
 
     def _at(self, fname: str, t: float) -> Any:
         fitter, names = self.baseline, self.names[: self.k_base]
@@ -1314,6 +1368,12 @@ def fit(
 COEFFICIENT_SCALE = 2.5
 
 
+def _events_name(centre: Any) -> str:
+    """The name of the working coordinate of the expected events."""
+    name = "the expected events by the end of observation"
+    return name if centre is None else name + " at the covariates' means"
+
+
 def _scaled(j: int) -> tuple:
     """The centring of a baseline whose parameter ``j`` multiplies its
     cumulative intensity: that parameter times ``e^s``."""
@@ -1578,10 +1638,11 @@ class ProportionalIntensityTarget(RecurrenceTarget):
         far from 0 ties the baseline at covariates of 0 to its
         coefficient along a ridge that neither the grid nor the normal
         approximation follows (at 10 to 100 of its spreads from 0 the
-        grid did not reach its accuracy). Crow-AMSAA's is its expected
-        events by the end of observation (:meth:`_expected_events`) at
-        the means."""
-        if getattr(self.baseline, "name", "") == "Crow-AMSAA":
+        grid did not reach its accuracy). Crow-AMSAA's and Duane's are
+        their expected events by the end of observation
+        (:meth:`_expected_events`), at the means where the fit is
+        centred."""
+        if getattr(self.baseline, "name", "") in ("Crow-AMSAA", "Duane"):
             return self._expected_events(bound, self.centre)
         if self.centre is None:
             return None
