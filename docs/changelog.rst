@@ -328,9 +328,12 @@ v0.36 (unreleased)
   verified: 300 nearly equal pairs and one odd one gave a ``Gaussian`` copula a
   ``rho`` of 0.99992, where the best is 0.9775. The likelihood is now taken in logs
   where it is too small for a float. Rows known to an interval, whose small
-  probabilities were lost in rounding, are corrected too. Where a probability is still
-  not known, the fit says that it is not verified, and why. **Fit again** where one pair
-  stands far from the rest. Other fits do not change.
+  probabilities were lost in rounding, are corrected too, and so is the probability of
+  a truncation window closed on the right: with a strong link such fits could stop at a
+  wrong parameter (a ``Joe`` at 72.1, where the best is 36.9), marked ``"unverified"``.
+  Where a probability is still not known, the fit says that it is not verified, and why.
+  **Fit again** where one pair stands far from the rest, and where a window closed on
+  the right gave an unverified fit. Other fits do not change.
 - A regression started far from the best parameters (``init=``) could stop where an
   interval- or left-censored row has a probability too small for floating point,
   hundreds of log-likelihood below the maximum, and say ``"verified"``. It now says
