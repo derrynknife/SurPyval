@@ -500,7 +500,7 @@ class _PanelFit:
         units = None
         if cls._regression:
             units = _joint.coefficient_units(
-                models, pdata.Z[pdata.intervals() - 1]
+                models, pdata.Z[pdata.intervals() - 1], pdata.x
             )
         if clock == "forward":
             lik.plan(models)

@@ -618,7 +618,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
         rest[together] = False
         within = lik.without(rest)
         starts = [starts[h] for h in together]
-        units = _joint.coefficient_units(starts, Z)
+        units = _joint.coefficient_units(starts, Z, data.x)
 
         # Where a single time explains a transition, its distribution may
         # gather there without end, and there is no use in going after it

@@ -356,12 +356,14 @@ def warn_not_definite(
     )
 
 
-def coefficient_units(models: list, Z: Any) -> npt.NDArray | None:
+def coefficient_units(models: list, Z: Any, times: Any) -> npt.NDArray | None:
     """Each free parameter's unit in the search (see :func:`fit`): a
     regression coefficient's natural unit for its covariate
     (:func:`~surpyval.utils.covariates.coefficient_floor`, ``1 /
-    range(Z_j)`` where the range is below 1 or above 100), 1 for the
-    others; ``None`` where every unit is 1."""
+    range(Z_j)`` where the range is below 1 or above 100), an additive
+    hazard's per typical one of the ``times`` too, as its own fit has it
+    (it is a rate); 1 for the others; ``None`` where every unit is 1."""
+    from surpyval.multistate._support import is_additive
     from surpyval.utils.covariates import coefficient_floor
 
     Z = np.asarray(Z, dtype=float)
@@ -369,6 +371,10 @@ def coefficient_units(models: list, Z: Any) -> npt.NDArray | None:
         return None
     pack = Packer.of(models)
     place = np.cumsum(pack.free) - 1
+    x = np.asarray(times, dtype=float).ravel()
+    x = x[np.isfinite(x) & (x > 0)]
+    typical = float(np.median(x)) if x.size else 1.0
+    per_time = np.ones(pack.k)
     coefs, start = [], 0
     for m, size in zip(pack.models, pack.sizes):
         k_dist = int(getattr(m, "k_dist", size))
@@ -376,8 +382,10 @@ def coefficient_units(models: list, Z: Any) -> npt.NDArray | None:
             j = start + k_dist + col
             if pack.free[j]:
                 coefs.append((int(place[j]), col))
+                if is_additive(m):
+                    per_time[place[j]] = typical
         start += size
-    units = coefficient_floor(pack.k, coefs, Z)
+    units = coefficient_floor(pack.k, coefs, Z) / per_time
     return None if np.all(units == 1.0) else units
 
 

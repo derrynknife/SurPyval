@@ -840,7 +840,7 @@ def _search_multistate_cox(model, data):
     return _search_cox(model.cox, None)
 
 
-def _search_multistate_joint(model, lik, n_obs, units=None):
+def _search_multistate_joint(model, lik, n_obs, seen=None):
     """The likelihood ``lik`` of a jointly fitted parametric multi-state
     model, over every transition's parameters on the scale the fit
     searches (the log of positive parameters), with the gradient and
@@ -848,14 +848,14 @@ def _search_multistate_joint(model, lik, n_obs, units=None):
     on a fixed grid, or tanh-sinh integrals, both smooth in the
     parameters), each step of a component's own size: ``max(|x|,
     unit)``, a regression coefficient's unit its covariate's (where
-    ``units`` gives them; else 1)."""
+    ``seen``, the covariates and the times, gives them; else 1)."""
     from surpyval.multistate._joint import Packer, coefficient_units
     from surpyval.utils.linalg import numerical_hessian
 
     pack = Packer.of(model._models())
     floor = np.ones(pack.k)
-    if units is not None:
-        got = coefficient_units(model._models(), units)
+    if seen is not None:
+        got = coefficient_units(model._models(), *seen)
         floor = floor if got is None else got
 
     def fun(theta):
@@ -895,7 +895,7 @@ def _search_interval_multistate(model):
         model,
         model._interval_likelihood(),
         float(np.sum(model._data.n)),
-        units=model._Z if model._regression else None,
+        (model._Z, model._data.x) if model._regression else None,
     )
 
 
@@ -1017,12 +1017,12 @@ def _search_parametric_panel_multistate(model, data):
     """The joint panel likelihood of every transition's parameters (see
     :func:`_search_multistate_joint`), each coefficient in its
     covariate's units."""
-    panel = model._panel
+    seen = None
+    if model._regression:
+        panel = model._panel
+        seen = (panel.Z[panel.intervals() - 1], panel.x)
     return _search_multistate_joint(
-        model,
-        model._panel_likelihood(),
-        float(model.n_obs),
-        units=panel.Z[panel.intervals() - 1] if model._regression else None,
+        model, model._panel_likelihood(), float(model.n_obs), seen
     )
 
 
