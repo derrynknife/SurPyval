@@ -168,12 +168,14 @@ def _check_the_proof(model, state):
         assert gap is None or again == pytest.approx(gap, abs=1e-12)
 
 
-def _check(case, model, said, data):
+def _check(case, model, said, data, short=np.inf):
     """The property for ``model``, fitted with the warnings ``said``;
     ``data`` is the case's fixture, or ``None`` for a starved fit, whose
     data only the starve knows (a family whose check needs the fixture --
     the model keeps neither its data nor its likelihood -- is then not
-    checked independently)."""
+    checked independently). ``short`` is how far its log-likelihood is
+    known to be below the maximum: a fit proven to be within
+    ``maximum_gap`` of it can still be on a slope that this check sees."""
     state = getattr(model, "maximum", None)
     assert state in MAXIMUM_STATES, f"maximum is {state!r}"
     assert state in FITTED, (
@@ -203,6 +205,9 @@ def _check(case, model, said, data):
         ), f"held_at={held!r}, but the fit said: {said}"
     assert ordinary_maximum(model) == (state in AT_A_MAXIMUM and held is None)
     if state not in AT_A_MAXIMUM or case.name in NOT_DIFFERENTIABLE:
+        return
+    gap = getattr(model, "maximum_gap", None)
+    if gap is not None and short <= gap:
         return
     searches = SEARCHES[type(model).__name__](model, data)
     for search in searches or ():

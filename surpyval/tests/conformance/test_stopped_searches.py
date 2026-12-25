@@ -117,11 +117,14 @@ def test_a_stopped_search_is_not_a_maximum(case):
             model, said = _said(lambda: case.fit(data))
         except ValueError:
             return  # refused, saying why (the convergence property)
-    _check(case, model, said, data)
+    short = np.inf
+    if _neg_ll(model) is not None:
+        short = _neg_ll(model) - _neg_ll(full)
+    _check(case, model, said, data, short)
     if model.maximum == "no finite maximum" and case.name not in UNBOUNDED:
         assert full.maximum == "no finite maximum", said
-    if model.maximum == "verified" and _neg_ll(model) is not None:
-        assert _neg_ll(model) <= _neg_ll(full) + 1e-6
+    if model.maximum == "verified" and np.isfinite(short):
+        assert short <= 1e-6
 
 
 #: Fits by options of a fitter that the registry has no case for.
