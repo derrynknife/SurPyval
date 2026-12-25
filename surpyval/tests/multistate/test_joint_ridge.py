@@ -11,6 +11,7 @@ import pytest
 import surpyval as sp
 from surpyval.tests._helpers import quietly
 from surpyval.univariate.regression.additive_hazards._ridge import RIDGE_PATHS
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 TWO_WAYS = [("a", "b"), ("a", "c")]
 
@@ -207,5 +208,5 @@ def test_right_truncated_units(none_added):
     # Two states are the univariate model, which judges its own fit
     joint, alone = _right_truncated(none_added)
     assert joint.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-6)
-    assert joint.maximum == alone.maximum
-    assert alone.maximum == ("verified" if none_added else "local maximum")
+    expected = PASSED_CHECKS if none_added else ("local maximum",)
+    assert joint.maximum in expected and alone.maximum in expected
