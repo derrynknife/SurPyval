@@ -357,7 +357,7 @@ def test_a_hazard_that_every_point_misses_is_not_agreed_on(shape):
 
 
 @pytest.mark.parametrize(
-    "shape, effect", [(742.9, -8191.6), (300.0, -9000.0), (3000.0, -9000.0)]
+    "shape, effect", [(742.9, -8191.6), (742.9, -37095.0), (1500.0, -29980.0)]
 )
 def test_a_peak_that_every_point_misses_is_not_agreed_on(
     shape, effect, monkeypatch
@@ -396,7 +396,7 @@ def test_a_peak_that_every_point_misses_is_not_agreed_on(
 
     H, placed = seen()
     np.testing.assert_allclose(H, 5.0, rtol=1e-5)
-    assert placed.error <= lk.AGE_TOL and not placed.lost
+    assert placed.error < 1e-3 and not placed.lost
     # with neither the hazards compared nor the split the shape needs
     monkeypatch.setattr(lk, "_missed", lambda coarse, fine: False)
     monkeypatch.setattr(lk, "split_for", lambda theta: 0)
