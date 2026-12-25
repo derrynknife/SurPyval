@@ -81,8 +81,8 @@ def warn_of_the_fit(model: Any) -> None:
             f"The curvature of this {model.dist.name} fit's log-likelihood "
             "could not be differentiated exactly and was taken by finite "
             "differences instead: its standard errors have fewer digits "
-            "than usual (three or four). Check them against "
-            "method='lr' bounds if they matter.",
+            "than usual, about six where the likelihood is smooth. To "
+            "check them, compare the Wald bounds with method='lr'.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )

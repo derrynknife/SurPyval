@@ -4030,9 +4030,13 @@ generalised gamma's tail is too thin. With
 
 where :math:`I` is the regularised incomplete beta function. SurPyval's
 ``betainccln`` differentiates it in all three arguments, so the recipe
-is complete: fitting, standard errors and bounds all work.
+is complete: fitting, standard errors and bounds all work. Its second
+derivatives are not all exact, so the curvature behind the standard errors
+is taken by finite differences and the model says so; here they are right to
+five digits.
 
 .. jupyter-execute::
+    :stderr:
 
     import surpyval as surv
     from autograd import numpy as np
@@ -4050,7 +4054,8 @@ is complete: fitting, standard errors and bounds all work.
         ((None, None), (0, None), (None, None), (0, None)), (0, np.inf))
 
     gfp = GenFPrentice.fit(x_l, c=c_l)
-    print(gfp.params, gfp.standard_errors())
+    se_gfp = gfp.standard_errors()
+    print(gfp.params, se_gfp)
     lr_gf = 2 * (ggp.neg_ll() - gfp.neg_ll())
     print(f"LR against the generalised gamma = {lr_gf:.2f}, "
           f"p = {0.5 * stats.chi2(1).sf(lr_gf):.2f}")
@@ -4060,7 +4065,10 @@ is complete: fitting, standard errors and bounds all work.
     :hide-output:
 
     assert round(-gfp.neg_ll(), 2) == -1153.58, gfp.neg_ll()
-    assert gfp.standard_errors()[3] > gfp.params[3], gfp.standard_errors()
+    # (the reference: central differences of the log-likelihood in 50 digits)
+    assert np.allclose(se_gfp, [0.1162745, 0.1212814, 0.3159581, 1.193109],
+                       rtol=1e-5), se_gfp
+    assert se_gfp[3] > gfp.params[3], se_gfp
     assert 0.5 * stats.chi2(1).sf(lr_gf) > 0.2, lr_gf
     assert np.allclose(GenFPrentice.sf(t, 0.0, 0.7, 0.0, 1.0),
                        surv.LogLogistic.sf(t, 1.0, np.sqrt(2) / 0.7),
