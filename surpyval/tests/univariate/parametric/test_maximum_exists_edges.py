@@ -432,3 +432,38 @@ def test_a_fit_with_an_option_is_not_read(family, options):
 def test_other_hypoexponential_fits_keep_the_count(stages, data):
     with pytest.raises(NoFiniteMaximumError, match="distinct non-right"):
         sp.Hypoexponential.fit(**data, stages=stages)
+
+
+@pytest.mark.parametrize(
+    "family",
+    [
+        "BirnbaumSaunders",
+        "InverseGaussian",
+        "Exponential",
+        "Rayleigh",
+        "Poisson",
+        "Geometric",
+        "Hypoexponential",
+        "NegativeBinomial",
+        "BetaGeometric",
+    ],
+)
+def test_truncated_rows_are_not_read_by_these_proofs(family):
+    dist, _ = _reader_and_fit(family)
+    x, c = [3, 5, 8], [0, 0, 1]
+    assert read_data(dist, sp.SurpyvalData(x, c)) is not None
+    for window in (dict(tl=[0, 0, 4]), dict(tr=[9, np.inf, np.inf])):
+        data = sp.SurpyvalData(x, c, **window)
+        assert read_data(dist, data) is None
+        assert limit_to_beat(dist, data) is None
+
+
+def test_an_inverse_gaussian_of_units_that_entered_late():
+    # Without the entries four units that outlast the two failures leave
+    # it an infinite mean; entered at 30 they do not
+    data = dict(x=[5, 6, 40], c=[0, 0, 1], n=[1, 1, 4])
+    with pytest.raises(NoFiniteMaximumError, match="infinite mean"):
+        sp.InverseGaussian.fit(**data)
+    model = sp.InverseGaussian.fit(**data, tl=[0, 0, 30])
+    assert model.maximum == "verified"
+    assert model.params == pytest.approx([113.07, 5.9263], rel=1e-3)
