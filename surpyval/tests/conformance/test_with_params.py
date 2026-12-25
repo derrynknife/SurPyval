@@ -42,6 +42,8 @@ def test_with_params_of_estimates_reproduces_predictions(case):
         new = predictions(case, rebuilt)
     assert type(rebuilt) is type(model)
     assert rebuilt is not model
+    # (a proof is of the parameters that were fitted)
+    assert getattr(rebuilt, "maximum_gap", None) is None
     assert ref.keys() == new.keys()
     for key in ref:
         np.testing.assert_allclose(
