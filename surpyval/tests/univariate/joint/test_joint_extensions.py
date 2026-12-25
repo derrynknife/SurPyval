@@ -514,8 +514,8 @@ def test_the_hazard_is_the_derivative_of_the_survival():
     np.testing.assert_allclose(pred.hf(x), numeric, rtol=1e-5)
     np.testing.assert_allclose(pred.df(x), pred.hf(x) * pred.sf(x))
     np.testing.assert_allclose(pred.Hf(x), -np.log(pred.sf(x)))
-    # known running up to its age: no hazard, no density
-    assert pred.hf(150.0) == 0 and pred.df(200.0) == 0
+    # known running before its age: no hazard, no density
+    assert pred.hf(150.0) == 0 and pred.df(199.0) == 0
     assert pred.Hf(100.0) == 0
 
 

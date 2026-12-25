@@ -27,6 +27,7 @@ from surpyval.univariate.information_criteria import (
 from surpyval.univariate.regression._aliasing import aliased_bound
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import bound_signs, standard_errors_of
+from surpyval.utils.measurements import LEFT_OUT
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
@@ -706,13 +707,21 @@ def _no_peak(ages: npt.NDArray) -> np.linalg.LinAlgError:
     )
 
 
-def _finite_number(name: str, value: Any) -> float:
+#: Two ages at which an item's hazard close to age 0 is looked at, and the
+#: power of the age between them up to which it is level there.
+_CLOSE_TO_0 = (1e-300, 1e-150)
+_LEVEL_AT_0 = 1e-9
+
+
+def _finite_number(name: str, value: Any, instead: str = "") -> float:
     try:
         out = float(value) if np.ndim(value) == 0 else None
     except (TypeError, ValueError):
         out = None
     if out is None or not np.isfinite(out):
-        raise ValueError(f"'{name}' must be one finite number; got {value!r}.")
+        raise ValueError(
+            f"'{name}' must be one finite number; got {value!r}{instead}."
+        )
     return out
 
 
@@ -2792,7 +2801,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     f"A reading's age is 0 or more; got {age:g} in markers."
                 )
             ages.append(age)
-            values.append(_finite_number(f"the reading at age {age:g}", value))
+            values.append(
+                _finite_number(
+                    f"the reading at age {age:g}", value, f"; {LEFT_OUT}"
+                )
+            )
         order = np.argsort(ages, kind="stable")
         return np.array(ages)[order], np.array(values)[order]
 
@@ -2871,9 +2884,48 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
     ) -> tuple[npt.NDArray, npt.NDArray | None]:
         """:meth:`_conditional`, each age by the average over the item's
         paths at it."""
+        times = np.concatenate([[u], np.asarray(x, dtype=float)])
+        logs = self._averages(times, z, ages, values, hazard)
+        # (an age the item cannot survive to: log sf -inf, and its
+        # hazard there not defined, nan)
+        with np.errstate(all="ignore"):
+            log_sf = logs[0, 1:] - logs[0, 0]
+            return log_sf, (logs[1] - logs[0])[1:] if hazard else None
+
+    def _log_hazard_now(
+        self, z: npt.NDArray, ages: Any, values: Any, u: float
+    ) -> float:
+        """The log of one item's hazard (as for :meth:`_conditional`) an
+        instant after ``u``, the age it is known to have reached. At age 0
+        it is the limit from above, as :meth:`Weibull.hf` gives it: 0 or
+        ``inf`` where the hazard rises from 0 or falls from ``inf`` there,
+        by the power of the age that it follows close to 0 (that of the
+        marker's path too, where that is infinite at 0)."""
+        times = np.array([u]) if u > 0 else np.array(_CLOSE_TO_0)
+        logs = self._averages(times, z, ages, values, True)
+        with np.errstate(all="ignore"):
+            log_hf = logs[1] - logs[0]
+            if u > 0 or not np.isfinite(log_hf[0]):
+                return float(log_hf[0])
+            power = np.diff(log_hf)[0] / np.diff(np.log(times))[0]
+        if abs(power) < _LEVEL_AT_0:
+            return float(log_hf[0])
+        return -np.inf if power > 0 else np.inf
+
+    def _averages(
+        self,
+        times: npt.NDArray,
+        z: npt.NDArray,
+        ages: Any,
+        values: Any,
+        hazard: bool,
+    ) -> npt.NDArray:
+        """The logs of one item's integrals over its paths at the ages
+        ``times`` (the first the one the others' chances are from), given
+        its readings: ``(1, ages)``, of its survival to each, and with
+        ``hazard`` ``(2, ages)``, of its hazard there times that too."""
         kept = self._kept
         zc = (z[kept] - self._zbar).reshape(1, -1)
-        times = np.concatenate([[u], np.asarray(x, dtype=float)])
         many = self._item_arrays(times, zc, ages, values)
         model = self._likelihood_model()
         theta = self._theta()
@@ -2894,10 +2946,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                         np.full(rows.size, d),
                         True,
                     )
-            # (an age the item cannot survive to: log sf -inf, and its
-            # hazard there not defined, nan)
-            log_sf = logs[0, 1:] - logs[0, 0]
-            return log_sf, (logs[1] - logs[0])[1:] if hazard else None
+        return logs
 
     def _at_infinity(
         self,

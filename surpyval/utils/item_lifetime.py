@@ -26,6 +26,7 @@ from surpyval.utils.item_history import (
     late_covariates,
     missing_type,
 )
+from surpyval.utils.measurements import LEFT_OUT
 from surpyval.utils.record_keywords import (
     LIFETIME_ALIASES,
     accepted_names,
@@ -293,8 +294,7 @@ class ItemLifetime(_ItemRecord):
             if number is None or not np.isfinite(number):
                 raise ValueError(
                     f"Item {item!r}: the marker reading at age {age:g} must "
-                    f"be one finite number; got {reading!r} (leave a "
-                    "reading not taken out of markers)."
+                    f"be one finite number; got {reading!r}; {LEFT_OUT}."
                 )
             ages.append(age)
             values.append(number)
