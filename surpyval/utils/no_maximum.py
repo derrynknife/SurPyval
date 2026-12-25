@@ -548,10 +548,17 @@ class NoFiniteMaximumError(ValueError):
     """
 
 
+#: Whether the fit under way is of one part of a model (:func:`refused_in`)
+_IN_A_PART: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_fit_of_a_part", default=False
+)
+
+
 @contextlib.contextmanager
 def refused_in(part: str) -> Iterator[None]:
     """Say which ``part`` of a model fitted in parts ("cause 'b'") has no
-    maximum, in the refusal of that part's fit.
+    maximum, in the refusal of that part's fit, whose advice is then for the
+    model (:func:`late_entry_advice`).
 
     Examples
     --------
@@ -566,10 +573,27 @@ def refused_in(part: str) -> Iterator[None]:
     ...     print(error)
     In the fit of cause 'b': no unit failed
     """
+    token = _IN_A_PART.set(True)
     try:
         yield
     except NoFiniteMaximumError as error:
         raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
+    finally:
+        _IN_A_PART.reset(token)
+
+
+def late_entry_advice(watched: str, fix: str) -> str:
+    """What to do where units that all entered late leave no maximum:
+    ``watched`` from the start, ``fix`` a parameter, or fit another
+    distribution. Only the last in a part of a model (:func:`refused_in`): a
+    unit enters a second state late whatever is done, and a multi-state or
+    competing risks fit takes no fixed parameters."""
+    if _IN_A_PART.get():
+        return "Fit another distribution, such as an Exponential"
+    return (
+        f"Give units {watched}, {fix}, or fit another distribution, such as "
+        "an Exponential"
+    )
 
 
 def no_maximum_refusal(

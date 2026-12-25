@@ -40,6 +40,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     spread_parameter,
 )
 from surpyval.utils.no_maximum import (
+    late_entry_advice,
     no_maximum_refusal,
     one_age_refusal,
     one_time_refusal,
@@ -1114,8 +1115,10 @@ def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
             "every unit entered late, and the failures came no later than at "
             f"{rate if logs else 'a constant rate'}, so the likelihood keeps "
             f"increasing as the {dist.name} spreads out without end",
-            "Give units watched from the start (without a tl), or fix "
-            f"{spread} with `fixed={{'{spread}': ...}}`",
+            late_entry_advice(
+                "watched from the start (without a tl)",
+                f"fix {spread} with `fixed={{'{spread}': ...}}`",
+            ),
         )
     if _only_touch(rows):
         at, share = _shared_age(rows)[0], _share_before(rows)
