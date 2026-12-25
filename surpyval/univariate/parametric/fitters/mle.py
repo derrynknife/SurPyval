@@ -1512,8 +1512,11 @@ def _held_to_the_limit(
     not verified it, or did so where the likelihood is nearly level, it goes
     on too."""
     dist, data = model.dist, model.surv_data
+    settled = limit.log_likelihood == -np.inf
+    if settled and search.verified and not search.level:
+        return search
     value = likelihood_at(dist, data, params)
-    if limit.log_likelihood == -np.inf or limit.beaten_by(value):
+    if settled or limit.beaten_by(value):
         if not limits_bound(dist, data):
             return search
         if search.verified:
