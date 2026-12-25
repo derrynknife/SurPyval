@@ -1393,6 +1393,21 @@ class MixtureModel(
             rows.append(row)
         return np.exp(log_w), np.array(rows)
 
+    def _location_units(self, params: npt.NDArray) -> npt.NDArray:
+        """The unit of each coordinate of :meth:`_pack`: 1 for a log, and
+        its component's scale for a location (a Normal's ``mu``), the one
+        kind of coordinate in the unit of time. A move of 1 in it is tiny
+        for times in the millions and enormous for times in millionths."""
+        bounds = [tuple(b) for b in self.dist.bounds]
+        scales = [j for j, b in enumerate(bounds) if b == (0, None)]
+        params = np.asarray(params, dtype=float)
+        unit = np.ones(self.m - 1 + self.m * len(bounds))
+        if len(scales) == 1:
+            for j, b in enumerate(bounds):
+                if b == (None, None):
+                    unit[self.m - 1 + j :: len(bounds)] = params[:, scales[0]]
+        return unit
+
     def _polish(self) -> bool:
         """Direct maximum likelihood from the current weights and
         parameters (#506): BFGS on the observed negative log-likelihood,
@@ -1413,10 +1428,13 @@ class MixtureModel(
             # A weight of 0, or a parameter on its bound: no interior
             # point to polish from.
             return False
+        floor = self._location_units(self.params)
         with np.errstate(all="ignore"), ignoring_warnings():
             try:
                 f0 = float(fun(x0))
-                res = preconditioned_bfgs(fun, x0, (), jac, obj_scale=n_obs)
+                res = preconditioned_bfgs(
+                    fun, x0, (), jac, obj_scale=n_obs, floor=floor
+                )
             except Exception:
                 return False
             x = x0
@@ -1427,7 +1445,14 @@ class MixtureModel(
                 self.params = np.asarray(self.params, dtype=float)
                 self._neg_ll = float(res.fun)
             try:
-                return is_local_minimum(fun, jac, hess, x, obj_scale=n_obs)
+                return is_local_minimum(
+                    fun,
+                    jac,
+                    hess,
+                    x,
+                    floor=self._location_units(self.params),
+                    obj_scale=n_obs,
+                )
             except Exception:
                 return False
 
@@ -2003,15 +2028,7 @@ class MixtureModel(
             cov = self._theta_covariance()
         except ValueError:
             return None  # (asking for the covariance says why)
-        bounds = [tuple(b) for b in self.dist.bounds]
-        scales = [j for j, b in enumerate(bounds) if b == (0, None)]
-        params = np.asarray(self.params, dtype=float)
-        unit = np.ones(len(cov))
-        for i in range(self.m):
-            for j, b in enumerate(bounds):
-                if b == (None, None) and len(scales) == 1:
-                    at = self.m - 1 + i * len(bounds) + j
-                    unit[at] = params[i, scales[0]]
+        unit = self._location_units(self.params)
         with np.errstate(all="ignore"):
             info = safe_inv(cov / unit[:, None] / unit[None, :])
         if not np.all(np.isfinite(info)):
