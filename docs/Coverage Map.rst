@@ -45,8 +45,8 @@ Totals
      - 0
      - 1679
    * - Credible
-     - 122
-     - 89
+     - 123
+     - 90
      - 3
      - 30
    * - Band
@@ -60,8 +60,8 @@ Totals
      - 0
      - 4
    * - **All**
-     - 7364
-     - 1061
+     - 7365
+     - 1062
      - 111
      - 6192
 
@@ -114,8 +114,8 @@ Totals
      - 14
      - 51
    * - Bayesian
-     - 122
-     - 89
+     - 123
+     - 90
      - 3
      - 30
    * - other
@@ -124,8 +124,8 @@ Totals
      - 0
      - 139
    * - **All**
-     - 7364
-     - 1061
+     - 7365
+     - 1062
      - 111
      - 6192
 
@@ -1710,9 +1710,9 @@ Bayesian
    * -
      - ``quantile_cri``: qf
      - 4 of 5
-   * - ``BayesianRenewal`` (3)
+   * - ``BayesianRenewal`` (4)
      - ``param_cri``
-     - 3 of 3
+     - 4 of 4
    * - ``BayesianRoystonParmar`` (1)
      - ``cri``: Hf, df
      - 0 of 1
@@ -2292,6 +2292,7 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_sbc_renewal_bayes``
    - GeneralizedRenewal[bayes]: ``param_cri`` (credible)
+   - GeneralizedOneRenewal[bayes]: ``param_cri`` (credible)
    - ARA[bayes]: ``param_cri`` (credible)
    - ARI[bayes]: ``param_cri`` (credible)
 

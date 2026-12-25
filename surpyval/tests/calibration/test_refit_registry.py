@@ -2232,7 +2232,12 @@ EXCLUDED: dict[str, str] = {
         "calibration study (calibration/test_sbc_recurrent_bayes.py)",
     ),
     **dict.fromkeys(
-        ("GeneralizedRenewal[bayes]", "ARA[bayes]", "ARI[bayes]"),
+        (
+            "GeneralizedRenewal[bayes]",
+            "GeneralizedOneRenewal[bayes]",
+            "ARA[bayes]",
+            "ARI[bayes]",
+        ),
         "a posterior, not a point estimate to recover: its calibration, "
         "with truths piled against perfect repair, is the simulation-based "
         "calibration study (calibration/test_sbc_renewal_bayes.py)",

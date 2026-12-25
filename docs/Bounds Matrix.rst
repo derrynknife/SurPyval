@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``16f3af39fff9``, ``253f29ee5fa3`` with uncommitted changes, ``8e3fa80ffc53``, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``dc4307403a49`` with uncommitted changes.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``16f3af39fff9``, ``253f29ee5fa3`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``dc4307403a49`` with uncommitted changes.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -93,20 +93,20 @@ Cells, one per case, bound function and target, and kind:
      - 13
      - 109
      - 27
-     - 91
+     - 92
      - 2
      - 7
-     - 992
+     - 993
    * - offered (no reference recorded)
      - 1206
      - 1220
      - 18
      - 1820
      - 1603
-     - 54
+     - 56
      - 16
      - 116
-     - 6053
+     - 6055
    * - offered (reference recorded)
      - 25
      - 20
@@ -125,8 +125,8 @@ Cells, one per case, bound function and target, and kind:
      - 57
      - 0
      - 0
-     - 70
-     - 660
+     - 71
+     - 661
    * - refused (not built)
      - 3
      - 60
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 37
 
-Gaps: 69 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 55 (by case, function, kind and alternative, of 466 distinct alternatives checked); offered with no reference recorded: 786 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 26 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 289; not called: 1492 (case and method); for the maintainer's ruling: 6.
+Gaps: 69 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 55 (by case, function, kind and alternative, of 466 distinct alternatives checked); offered with no reference recorded: 786 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 26 cells (counted with the refusals by design), and 6 offered cells with a documented parameter (counted as offered); still running at the limit: 37 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 292; not called: 1495 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -4861,22 +4861,22 @@ Bayesian
      - function_cri (undeclared)
      - ●
      - ·
-     - ARA[bayes], ARI[bayes], GeneralizedRenewal[bayes]
+     - ARA[bayes], ARI[bayes], GeneralizedOneRenewal[bayes], GeneralizedRenewal[bayes]
    * - BayesianRenewal
      - next_failure_cri (undeclared)
      - ●
      - ·
-     - ARA[bayes], ARI[bayes], GeneralizedRenewal[bayes]
+     - ARA[bayes], ARI[bayes], GeneralizedOneRenewal[bayes], GeneralizedRenewal[bayes]
    * - BayesianRenewal
      - param_cb (undeclared)
      - ·
      - ○
-     - ARA[bayes], ARI[bayes], GeneralizedRenewal[bayes]
+     - ARA[bayes], ARI[bayes], GeneralizedOneRenewal[bayes], GeneralizedRenewal[bayes]
    * - BayesianRenewal
      - param_cri
      - ●c
      - ·
-     - ARA[bayes], ARI[bayes], GeneralizedRenewal[bayes]
+     - ARA[bayes], ARI[bayes], GeneralizedOneRenewal[bayes], GeneralizedRenewal[bayes]
    * - BayesianRoystonParmar
      - cb (undeclared)
      - ·
@@ -5238,7 +5238,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - BayesianProportionalIntensity: function_cri ``credible`` (1).
 - BayesianRecurrence: function_cri ``credible`` (2).
 - BayesianRegression: cri ``credible`` (1); function_cri ``credible`` (5); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
-- BayesianRenewal: function_cri ``credible`` (3); next_failure_cri ``credible`` (3).
+- BayesianRenewal: function_cri ``credible`` (4); next_failure_cri ``credible`` (4).
 - BayesianRoystonParmar: cri ``credible`` (1); function_cri ``credible`` (1); param_cri ``credible`` (1); quantile_cri ``credible`` (1).
 - BayesianZeroInflated: function_cri ``credible`` (1).
 - BivariateNonParametric: cb(on='ff') ``bootstrap`` (3); cb(on='ff') ``wald`` (3); cb(on='sf') ``bootstrap`` (2); kendall_tau_cb ``bootstrap`` (3).
@@ -5646,6 +5646,9 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - GaussianCopula[D=3,exchangeable]: ``spearman_rho_cb`` (not feasible 1, refused 5)
 - GeneralizedF: ``rmst`` (offered 1)
 - GeneralizedGamma: ``rmst`` (offered 1)
+- GeneralizedOneRenewal[bayes]: ``function_cri`` (offered 1)
+- GeneralizedOneRenewal[bayes]: ``next_failure_cri`` (offered 1)
+- GeneralizedOneRenewal[bayes]: ``param_cb`` (refused 1)
 - GeneralizedRenewal[bayes]: ``function_cri`` (offered 1)
 - GeneralizedRenewal[bayes]: ``next_failure_cri`` (offered 1)
 - GeneralizedRenewal[bayes]: ``param_cb`` (refused 1)
@@ -5830,10 +5833,10 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``bound_check`` (118 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+114 more)): left out of the conformance sweep (NOT_SWEPT): a check of one of the model's bounds (param_cb, cb, quantile_cb, mean_cb, each swept) by a refit with it held there: alpha_ci and bound are passed on to that bound, not an interval of its own; checked in conformance/test_bound_check.py, univariate/parametric/test_bound_check.py and univariate/parametric/test_function_bound_check.py
 - ``cb_tvc`` (68 cases: CauseSpecificProportionalIntensity, ExponentialAFT, ExponentialAH, ExponentialDistributional (+64 more)): left out of the conformance sweep (NOT_SWEPT): needs a covariate path; checked against cb along a constant path, for every bound and on=, in conformance/test_tvc.py (#172)
 - ``coefficients`` (9 cases: CauseSpecificAndersenGill, CauseSpecificProportionalIntensity, FineGray, FineGray[cluster] (+5 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cause's coefficients with their Wald intervals (param_cb's, of each cause's own model); checked against them in recurrent/test_cause_specific_proportional_intensity.py
-- ``compare`` (19 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+15 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
+- ``compare`` (20 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+16 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
 - ``concordance`` (87 cases: AalenAdditive, AdditiveHazards, BuckleyJames, CoxAalen (+83 more)): left out of the conformance sweep (NOT_SWEPT): a validation metric of the model's risk scores on data, with its own standard error and interval, not a bound on a function of the model; checked against R's survival and lifelines in reference/test_concordance_references.py and in metrics/test_concordance_estimate.py
 - ``coverage_check`` (118 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+114 more)): left out of the conformance sweep (NOT_SWEPT): a simulation of the coverage of one of the model's bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and bound are passed on to that bound, not an interval of its own; checked in univariate/parametric/test_coverage_check.py and, for the parametric regressions, univariate/regression/test_coverage_check.py
-- ``diagnose`` (193 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+189 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
+- ``diagnose`` (194 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+190 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
 - ``forecast`` (9 cases: CauseSpecificNHPP, CauseSpecificNHPP[HPP], CauseSpecificProportionalIntensity, CoxLewis[frailty=gamma] (+5 more)): left out of the conformance sweep (NOT_SWEPT): a prediction interval of a count (surpyval.forecast), where alpha_ci is its level, not a confidence bound's; checked in recurrent/test_event_marks.py
 - ``frailties`` (17 cases: CoxFrailty, CoxFrailty[inverse_gaussian], CoxFrailty[positive_stable], CoxLewis[frailty=gamma] (+13 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cluster's predicted frailty with the interval of its distribution given the cluster's history (not a confidence bound on a function; checked against the gamma posterior and by quadrature in recurrent/test_shared_frailty.py)
 - ``get_plot_data`` (58 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+54 more)): left out of the conformance sweep (NOT_SWEPT): collects the bounds of a swept method for plot
@@ -5851,7 +5854,7 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``release_time_cb`` (4 cases: CrowAMSAA, Duane, HPP, MusaOkumoto): needs the argument 'test_cost', which is not made
 - ``repair_test`` (5 cases: ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+1 more)): left out of the conformance sweep (NOT_SWEPT): a hypothesis test: alpha_ci is the level its conclusion about the repair is drawn at, not an interval's
 - ``rmst_diff`` (65 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+61 more)): left out of the conformance sweep (NOT_SWEPT): a comparison of two covariate rows' restricted means (a difference and its test), not a bound on the model's own quantity
-- ``summary`` (186 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+182 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
+- ``summary`` (187 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+183 more)): left out of the conformance sweep (NOT_SWEPT): a table of the parameters' Wald intervals (param_cb's for the baseline; checked in regression/test_summary.py, #484)
 - ``table`` (2 cases: LandmarkCox, RelativeSurvival): left out of the conformance sweep (NOT_SWEPT): the dynamic prediction table: cb's bounds (swept) at each landmark and covariate profile
 - ``time_to_intensity_cb`` (1 cases: HPP): needs the argument 'target', which is not made
 - ``time_to_reliability_cb`` (1 cases: HPP): needs the argument 'target', which is not made
@@ -5943,8 +5946,8 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - BayesianRecurrence has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (CrowAMSAA[bayes], HPP[bayes])
 - BayesianRegression: 0 of 35 offered cells
   - BayesianRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ExponentialAH[bayes], RoystonParmarPH[bayes], WeibullDistributional[bayes], WeibullPH[bayes] (+1 more))
-- BayesianRenewal: 0 of 9 offered cells
-  - BayesianRenewal has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ARA[bayes], ARI[bayes], GeneralizedRenewal[bayes])
+- BayesianRenewal: 0 of 12 offered cells
+  - BayesianRenewal has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (ARA[bayes], ARI[bayes], GeneralizedOneRenewal[bayes], GeneralizedRenewal[bayes])
 - BayesianRoystonParmar: 0 of 7 offered cells
   - BayesianRoystonParmar has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (RoystonParmar[bayes])
 - BayesianZeroInflated: 0 of 8 offered cells

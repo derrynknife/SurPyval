@@ -18,7 +18,8 @@ with its shape), along which its cumulative hazard over the times of interest
 hardly moves. So the life's coordinates are the logarithms of that hazard, at
 as many times as it has parameters. The repair's is the square root of the
 share of its age that a system keeps: the count goes as that share to the power
-of the life's shape near 0, which has no slope there for a shape below 1.
+of the life's shape near 0, which has no slope there for a shape below 1. Under
+G1 it is the logarithm of the ratio of each gap to the one before.
 """
 
 from __future__ import annotations
@@ -53,6 +54,11 @@ _MOST_FAILED = 0.02
 def count_at(model: Any, times: np.ndarray) -> np.ndarray:
     """The expected count of one model at the ``times`` (rising), to a few
     parts in 10,000."""
+    if model._is_g1():
+        try:
+            return np.asarray(model._exact_mcf(times), dtype=float)
+        except ValueError:
+            raise NotResolved from None
     if _repair_counts.refusal(model):
         raise NotResolved
     one = (
@@ -102,6 +108,8 @@ class Points:
             repair = np.sqrt(np.maximum(repair, 0.0))
         elif target.family_name == "ARA":
             repair = np.sqrt(np.maximum(1.0 - repair, 0.0))
+        elif target.family_name == "GeneralizedOneRenewal":
+            repair = np.log1p(repair)
         by_hazard = _hazards(target, self.points, until)
         life = self.points[:, 1:]
         for coordinates in (by_hazard, np.arcsinh(life)):
@@ -227,6 +235,95 @@ def average(
         if error <= TOL or len(index) >= MOST:
             break
     return w @ _surface(at[index], np.array(counts))(at), error
+
+
+class RescaledFutures:
+    """G1 processes, one for each simulated future, each at its own
+    parameters (the rows of ``thetas``, ``items`` futures at each), followed
+    together: what one model is to ``surpyval.forecasting._followed``, and
+    some hundred times faster than one after another.
+
+    Under G1 a gap is a new life times a factor, so those of all the futures
+    are one call of the life's quantile function. Only the rest of a gap that
+    a unit is in now is drawn at one set of parameters at a time."""
+
+    def __init__(self, target: Any, thetas: np.ndarray, items: int) -> None:
+        self.target = target
+        self.thetas = np.repeat(np.atleast_2d(thetas), items, axis=0)
+        self.items = items
+
+    @staticmethod
+    def possible(target: Any, thetas: np.ndarray) -> bool:
+        """Whether they can be: for a G1 process whose life takes many
+        parameters at once, and gives for each what it gives for one."""
+        if target.family_name != "GeneralizedOneRenewal":
+            return False
+        dist = target.life
+        some = np.atleast_2d(thetas)[:3]
+        p = np.array([0.01, 0.5, 0.99])[: len(some)]
+        try:
+            together = np.asarray(dist.qf(p, *some[:, 1:].T), dtype=float)
+            alone = [float(dist.qf(v, *t)) for v, t in zip(p, some[:, 1:])]
+        except Exception:
+            return False
+        return together.shape == p.shape and np.allclose(
+            together, alone, rtol=1e-10, atol=0.0, equal_nan=False
+        )
+
+    def _simulate_from_states(self, *args: Any, **kwargs: Any) -> Any:
+        from surpyval.recurrent.renewal.renewal_model import RenewalModel
+
+        followed: Any = RenewalModel._simulate_from_states
+        return followed(self, *args, **kwargs)
+
+    def _sampler_factory(self, _: Any, n: int, states: Any) -> Callable:
+        """The next gap of each of the ``n`` sequences: every future of the
+        first unit, then of the next."""
+        futures = len(self.thetas)
+        q, *life = self.thetas.T
+        ratio = np.log1p(q)
+        number = np.asarray(states.failure_count, dtype=float)
+        since = np.array(states.since_failure, dtype=float)
+        dist = self.target.life
+
+        def step(idx: np.ndarray, u: np.ndarray) -> np.ndarray:
+            at = idx % futures
+            scale = np.exp(number[idx] * ratio[at])
+            new = since[idx] == 0
+            gap = np.empty(idx.size)
+            gap[new] = dist.qf(u[new], *[p[at[new]] for p in life])
+            if not new.all():
+                gap[~new] = self._rest(
+                    at[~new], (since[idx] / scale)[~new], u[~new]
+                )
+            number[idx] += 1
+            since[idx] = 0.0
+            return scale * gap
+
+        return step
+
+    def _rest(
+        self, at: np.ndarray, age: np.ndarray, u: np.ndarray
+    ) -> np.ndarray:
+        """The rest of the lives of ages ``age``, of the futures ``at``."""
+        from surpyval.recurrent.renewal.renewal_model import conditional_gaps
+
+        out = np.empty(at.size)
+        draw = at // self.items
+        order = np.argsort(draw, kind="stable")
+        ends = np.flatnonzero(np.diff(draw[order])) + 1
+        for rows in np.split(order, ends):
+            life = self.target.with_params(self.thetas[at[rows[0]]]).model
+            out[rows] = conditional_gaps(life, age[rows], u[rows])
+        return out
+
+    def runs_away(self, span: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
+        """Where (units by futures by horizons) infinitely many failures
+        can come, and where they must. (The ones that must are cut short
+        like the others, so there are none to add.)"""
+        shape = (span.shape[0], len(self.thetas), span.shape[1])
+        can = (self.thetas[:, 0] < 0)[None, :, None] & (span > 0)[:, None, :]
+        return np.broadcast_to(can, shape), np.zeros(shape, dtype=bool)
 
 
 def at_infinite(
