@@ -895,13 +895,19 @@ def _baseline_functions(model: Any) -> tuple[Callable, Callable]:
 
 
 def last_active(
-    rate: Callable, start: np.ndarray, end: np.ndarray, level: np.ndarray
+    rate: Callable,
+    start: np.ndarray,
+    end: np.ndarray,
+    level: np.ndarray,
+    halvings: int = 60,
 ) -> np.ndarray:
     """The last time in each ``(start, end)`` at which ``rate`` is at
     ``level`` or above, for one that has fallen below it by ``end``
-    (``start`` if it is below from there on)."""
+    (``start`` if it is below from there on), after ``halvings`` halvings
+    of the interval. The area up to it changes with the square of its
+    error, so 30 are enough for that."""
     lo, hi = start, end
-    for _ in range(60):
+    for _ in range(halvings):
         middle = 0.5 * (lo + hi)
         above = rate(middle) >= level
         lo, hi = np.where(above, middle, lo), np.where(above, hi, middle)
