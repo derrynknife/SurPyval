@@ -1138,9 +1138,9 @@ def _search(
     40 below the maximum; #427). So a rung stops the ladder only when the
     best point so far is verified, which costs one gradient and one
     Hessian; a fit the first rung solves stops there. If no rung is
-    verified, the answer is the first rung that reported success, or
-    failing that the best point found; ``verified`` is then False and the
-    caller tries other starts and, failing those, warns.
+    verified, the answer is the best point found, after a few steps of
+    Newton's method if those verify it; ``verified`` is otherwise False and
+    the caller tries other starts and, failing those, warns.
 
     A likelihood with no finite maximum ends the search where it is found
     (see ``_Judge``): at the first rung that stops short of a verified
@@ -1254,6 +1254,13 @@ def _search(
             best_result.x, not checked or judge.toward_limit(best_result.x)
         )
         first, checked = not checked, True
+        if runaway:
+            # (not where the top is within the rounding of the likelihood)
+            top = _verified_beside(
+                fun, derivatives, best_result, args, floor, obj_scale
+            )
+            if top is not None:
+                best_result, verified, runaway = top, True, ()
         if verified or runaway:
             break
         # Or onto the first failure with the offset (#622)
@@ -1281,8 +1288,23 @@ def _search(
         gap = judge._over_the_laws(best_result.x)
         below = gap is not None and not gap[0]
 
-    if not (verified or runaway or by_limit) and first_success is not None:
+    # (An end of the support that is a parameter, a Uniform's, has its best
+    # value on the data, where the derivatives that its Wald bounds are made
+    # of end: the first success is next to it)
+    unsure = not (verified or runaway or by_limit) and best_result is not None
+    on_an_edge = bool(np.isnan(np.asarray(model.dist.support, float)).any())
+    if unsure and on_an_edge and first_success is not None:
         best_result, best_method = first_success
+    elif unsure:
+        # The best point found: a search can stop at the top and not show
+        # it, and a later one report success short of it
+        top = _verified_beside(
+            fun, derivatives, best_result, args, floor, obj_scale
+        )
+        if top is not None:
+            best_result, verified = top, True
+        # (no worse than a point that a search called a success)
+        best_result.success = best_result.success or first_success is not None
     off_bound = None
     falling: tuple[int, ...] = ()
     if best_result is not None:
@@ -1307,6 +1329,52 @@ def _search(
         falling,
         verified and bool(judge.level),
     )
+
+
+#: How far, as a share of its scale, Newton's method may move a parameter
+#: from where a search stopped for the search to have been at the top.
+_AT_THE_TOP = 1e-3
+
+
+def _verified_beside(
+    fun: Callable[..., Any],
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    res: Any,
+    args: tuple,
+    floor: Any,
+    obj_scale: float,
+) -> Any:
+    """The verified maximum next to ``res``, where a search stopped without
+    one, or ``None``: up to three steps of Newton's method, none longer than
+    ``_AT_THE_TOP``, that leave the value as it is to rounding.
+
+    A search stops where the likelihood's last digits end, and its gradient
+    can still be too large there: by 1e-3 where a Gamma's shape is 2e7, as
+    the likelihood falls 1e7 times faster across ``alpha / beta`` than along
+    it. The gradient itself shows where the top is. On the way to a limit of
+    the family a step is as long as the parameter that runs off."""
+    jac, hess = derivatives
+    x = np.asarray(res.x, dtype=float)
+    scale = np.maximum(np.abs(x), floor)
+    most = float(res.fun) + 1e-10 * max(abs(float(res.fun)), 1.0)
+    for _ in range(3):
+        try:
+            H = np.atleast_2d(np.asarray(hess(x, *args), dtype=float))
+            np.linalg.cholesky(np.outer(scale, scale) * H)
+            step = np.linalg.solve(H, np.asarray(jac(x, *args), dtype=float))
+        except (ValueError, np.linalg.LinAlgError):
+            return None
+        if not np.max(np.abs(step) / scale) <= _AT_THE_TOP:
+            return None
+        x = x - step
+        f = float(fun(x, *args))
+        if not f <= most:
+            return None
+        if is_local_minimum(fun, jac, hess, x, args, floor, obj_scale):
+            found = OptimizeResult(res)
+            found.x, found.fun = x, f
+            return found
+    return None
 
 
 def _unverified_outcome(search: _Search) -> tuple[Any, Any, bool]:
