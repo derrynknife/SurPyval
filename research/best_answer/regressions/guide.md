@@ -38,9 +38,8 @@ stand for several units, or give each sum its weight.
 | **F.** windows that end, any rows, at least one exact failure | no covariate, or one factor: maximum or none. More: not covered | not covered | not covered | `range_windows.groups` | no: **not yet** (part 7) |
 | **G.** windows that end, no exact failure | not covered | not covered | not covered | – | – |
 
-*Two repairs of the numbers* came after that reading and are being read now: the last steps of the search for
-the best rate with the margin (`late._newton`, `unit()`), and the check of a mix after the programme
-(`ranges.cone`). A, B, C and D use the first.
+The numbers were repaired after that reading (the last steps of the search for the best rate, the margin, and the check of a mix after the
+programme), and those repairs have been read as well.
 
 ## A and B, step by step
 

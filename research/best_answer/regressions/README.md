@@ -1109,6 +1109,8 @@ largest entry 1. Where one is broken by more than 1e-12 the programme runs again
 that condition 100,000 times as strict. If that doesn't clear it, the function says that
 it can't tell. Parts 2, 4 and 6 use the same function (`cone()` in `ranges.py`). In the
 package its exact arithmetic does this better.
+It still takes a gap of 1e-12 of the width, and at times one of 1e-11, for a mix (from the second reader, on 1,500 samples decided in
+rational arithmetic).
 
 ## Part 6: windows that end, Weibull and Gumbel, exact failures
 
