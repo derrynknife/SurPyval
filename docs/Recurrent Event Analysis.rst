@@ -723,9 +723,27 @@ failure at :math:`t` the reduction :math:`c` becomes
 :math:`c + \rho(\lambda_0(t) - c)`; SurPyval follows the distribution of
 :math:`c / \lambda_0(t)`, which stays between 0 and 1.
 
-Each is refined until it changes by no more than :math:`10^{-6}` (relative,
-above a count of 1). With a finite memory :math:`m \ge 2` the state is the last
-:math:`m` failure times, and the count is simulated.
+**The last few failure times** (ARA and ARI with a finite memory
+:math:`m \ge 2`). No equation for the count alone holds, and a grid over
+:math:`m` times is out of reach. SurPyval cuts time into cells of at most one
+expected failure, and holds the failures expected in each as weighted points: a
+time, the reduction in force after it, and the older failures the repairs still
+remember. Every point sends its next failure, with its exact probability, into
+each later cell. What arrives in a cell is replaced by a few of its points,
+reweighted to have the same moments (Tchakaloff's theorem says that as many
+points as moments are enough, with weights that are not negative [LiLy2012]_).
+The moments kept are those of the terms that can still move the count by more
+than a threshold, which is lowered until the count settles. The same points,
+kept apart by the number of the failure, give the probability of each count.
+They also give the rate at which failures come at the end of a cell, and how
+fast it changes, so a long list of times (a plot) is read off a smooth curve
+through the cells, checked in the middle of each.
+
+The first three are refined until they change by no more than :math:`10^{-6}`
+(relative, above a count of 1), and the last until it changes by no more than
+:math:`2 \times 10^{-5}`. A long memory with weak repairs (:math:`m = 10`,
+:math:`\rho = 0.1`) can stop short of that, with a warning that gives the last
+change.
 
 Where a falling ARI baseline drops below the reduction in force, the intensity
 is taken as 0: the system does not fail again. The simulations and the
@@ -1359,6 +1377,10 @@ the :doc:`Recurrent Event Regression Analysis` and
 
 References
 ----------
+
+.. [LiLy2012] Litterer, C. and Lyons, T., 2012. High order recombination and
+   an application to cubature on Wiener space. *The Annals of Applied
+   Probability*, 22(4), pp.1301-1327.
 
 .. [Doyen2004] Doyen, L. and Gaudoin, O., 2004. Classes of imperfect repair
    models based on reduction of failure intensity or virtual age. *Reliability

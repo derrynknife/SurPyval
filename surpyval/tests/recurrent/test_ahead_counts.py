@@ -83,7 +83,7 @@ def test_a_unit_that_has_not_failed_has_what_is_left_of_the_mcf(name):
 
 
 def test_what_is_left_to_simulation():
-    assert "memory" in refusal(ARA.from_params([10.0, 2.0], 0.4, m=2))
+    assert refusal(ARA.from_params([10.0, 2.0], 0.4, m=2)) == ""
     assert "infinite" in refusal(
         GeneralizedOneRenewal.from_params([10.0, 2.0], -0.1)
     )
@@ -107,7 +107,7 @@ def test_a_forecast_does_not_depend_on_the_seed():
 
 
 def test_a_forecast_left_to_simulation_says_so():
-    model = ARA.from_params([10.0, 1.8], 0.4, m=2)
+    model = GeneralizedOneRenewal.from_params([10.0, 1.8], -0.1)
     result = sp.forecast(model, age=[5.0], horizon=20.0, random_state=1)
     assert result.expected_simulated
     assert "(10000 simulated futures per unit)" in repr(result)

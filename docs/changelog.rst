@@ -34,16 +34,15 @@ v0.36 (unreleased)
   the gaps that assumes no lifetime distribution. See
   :doc:`Recurrent Event Modelling with SurPyval`.
 - ``mcf`` and ``plot`` of the renewal models take ``method="exact"`` or
-  ``"simulation"``. ``ARA`` and ``ARI`` with a finite memory of 2 or more
-  refuse ``"exact"`` and simulate as before.
+  ``"simulation"``.
 - ``mcf`` and ``plot`` of ``GeneralizedRenewal``, ``ARA`` and ``ARI`` also take
   ``method="corrected"``: a simulation in which each history's count is
   corrected with the cumulative intensity it was exposed to. It has the same
   mean and, for the same ``items``, a variance 2 to more than 1000 times
   smaller in the models tried. It is used only when asked for by name.
 - ``count(duration)`` also answers for ``GeneralizedRenewal`` with Kijima I, for
-  ``ARA`` and ``ARI`` with ``m=1``, and for any of them with perfect or minimal
-  repair. The other memories refuse it.
+  ``ARA`` and ``ARI`` with a finite memory ``m``, and for any of them with
+  perfect or minimal repair. Those with full memory refuse it.
 - **``count`` takes several periods at once** on every Bayesian recurrent-event
   fit (``BayesianRecurrence``, ``BayesianProportionalIntensity``,
   ``BayesianCauseSpecific`` and ``BayesianRenewal``): ``duration``, and
@@ -267,9 +266,12 @@ v0.36 (unreleased)
   ``method="simulation"``. With ``q < 0`` nothing changes.
 - **The expected count under imperfect repair is calculated, not simulated**,
   in the same way: ``mcf(x)`` and ``plot()`` of ``GeneralizedRenewal`` (both
-  Kijima types), and of ``ARA`` and ``ARI`` with ``m=1`` or ``m=np.inf``, for
-  any continuous lifetime distribution or baseline intensity, to about 1e-6
-  (relative, above 1), with a warning if that is not reached. A call that gives
+  Kijima types), ``ARA`` and ``ARI``, for any continuous lifetime distribution
+  or baseline intensity, to about 1e-6 (relative, above 1), or 2e-5 with a
+  finite memory of 2 or more, with a warning if that is not reached. With such
+  a memory a call takes from a tenth of a second to a few seconds, and up to
+  a few minutes for a long memory, weak repairs and many failures
+  (``m=10``, ``rho=0.1``, 50 failures). A call that gives
   ``items`` or ``random_state``, or ``method="simulation"``, gives the numbers
   it gave (with ``items=1000``, where it left ``items`` out). Where the expected count is infinite the default is still the
   simulation, and ``method="exact"`` refuses and says why: Kijima II with
@@ -507,11 +509,11 @@ v0.36 (unreleased)
   1.5% out and different on every call. ``expected``, ``period_expected`` and
   ``per_unit`` are now calculated from each unit's current state. The variance
   and the intervals still come from ``items`` simulated futures. Where the
-  expected number is not calculated (``ARA`` and ``ARI`` with a finite memory of
-  2 or more, ``GeneralizedOneRenewal`` with ``q < 0`` or a discrete lifetime, and
-  a lifetime with a longest value) it is simulated as before, and the result's
-  new ``expected_simulated`` is ``True``. A large fleet takes longer: up to about
-  0.15 seconds a unit.
+  expected number is not calculated (``GeneralizedOneRenewal`` with ``q < 0`` or
+  a discrete lifetime, and a lifetime with a longest value) it is simulated as
+  before, and the result's new ``expected_simulated`` is ``True``. A large fleet
+  takes longer: up to about 0.15 seconds a unit, or 0.1 to 1.1 seconds in the
+  ``ARA`` and ``ARI`` models tried with a finite memory of 2 to 5.
 - **A degradation model's remaining life and induced life are exact** for the
   ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths without ``links``:
   ``predict_rul``'s medians, intervals and probabilities, and ``induced_life``'s

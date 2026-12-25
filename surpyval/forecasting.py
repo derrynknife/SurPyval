@@ -272,10 +272,9 @@ def forecast(
       The expected numbers are calculated from it, as the model's ``mcf``
       is from new; the variance and the intervals are those of ``items``
       simulated futures of each unit. For the few models whose expected
-      number is not calculated (``ARA`` and ``ARI`` with a finite memory
-      of 2 or more, ``GeneralizedOneRenewal`` with ``q < 0`` or a
-      discrete lifetime, and a lifetime with a longest value) it is the
-      average over those futures too, and the result's
+      number is not calculated (``GeneralizedOneRenewal`` with ``q < 0``
+      or a discrete lifetime, and a lifetime with a longest value) it is
+      the average over those futures too, and the result's
       ``expected_simulated`` is ``True``.
     - a Poisson process with a shared frailty (a ``SharedFrailtyModel``,
       from ``fit(..., frailty=...)``): the units of a cluster share an
