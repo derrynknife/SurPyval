@@ -18,6 +18,7 @@ from surpyval.recurrent.parametric._no_best_fit import (
     least_squares_message,
     likelihood_message,
     run_offs_are_kept,
+    run_offs_kept,
 )
 from surpyval.recurrent.parametric.counting_process import IntensityModel
 from surpyval.recurrent.parametric.parametric_recurrence import (
@@ -677,15 +678,10 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
 
 def start_from_baseline(data: EventHistoryData, dist: Any) -> np.ndarray:
     """Where another model's search over the baseline ``dist`` starts: the
-    fit of ``dist`` alone to ``data``, or the constant rate its own search
-    starts from where that has no maximum. (Another model's likelihood can
-    have one there: one of the covariates' effects, or of the repairs', can
-    be what the baseline alone runs off to follow.)"""
-    try:
+    fit of ``dist`` alone to ``data``. Where that likelihood runs off it is
+    where the search stopped, not a refusal (``run_offs_kept``): the other
+    model's can have a maximum there, as the covariates' effects or the
+    repairs' can be what the baseline alone runs off to follow."""
+    with run_offs_kept():
         fit = dist._fit_from_recurrent_data(data)
-    except NoFiniteMaximumError:
-        q, r, d = data.to_xrd()
-        return np.asarray(
-            dist._default_start(data, q, np.cumsum(d / r)), dtype=float
-        )
     return np.asarray(fit.params, dtype=float)

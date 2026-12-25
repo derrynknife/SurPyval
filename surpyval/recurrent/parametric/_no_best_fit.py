@@ -58,7 +58,8 @@ _DIGITS = 60
 _TIE = Decimal("1e-15")
 
 
-# Set while a bootstrap's refits run
+# Set while a bootstrap's refits, or a fit that another model's search
+# starts from, run
 _KEPT: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "surpyval_recurrent_run_offs_kept", default=False
 )
@@ -69,8 +70,9 @@ def run_offs_kept() -> Iterator[None]:
     """Fit data on which the likelihood runs off, inside the block, instead
     of refusing them: a bootstrap's refits, whose estimates count toward
     the end of the interval that they ran to (left out, they would make it
-    narrower). Such a fit is where the search stopped, and its ``maximum``
-    is ``"no finite maximum"``, by which the bootstrap counts it.
+    narrower), and the fit that another model's search starts from. Such a
+    fit is where the search stopped, and its ``maximum`` is ``"no finite
+    maximum"``, by which the bootstrap counts it.
 
     Examples
     --------

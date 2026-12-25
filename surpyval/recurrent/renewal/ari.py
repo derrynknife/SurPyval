@@ -633,8 +633,7 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
     def _initial_baseline_params(data: Any, baseline: Any) -> np.ndarray:
         """
         Initial parameters for the baseline intensity model: the plain NHPP fit
-        of that baseline if it succeeds, a constant rate where its
-        likelihood has no maximum, otherwise its own parameter
+        of that baseline if it succeeds, otherwise its own parameter
         initialiser. (ARI's baseline is an intensity model, not a lifetime
         distribution, so this differs from the other repair fitters.)
         """
