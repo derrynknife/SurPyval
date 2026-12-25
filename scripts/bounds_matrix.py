@@ -1687,6 +1687,25 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         _RESTORATION_DOC,
         _WALD_PD.format(name="q"),
     ),
+    # and so has the next failure of a unit that has failed: its state
+    # depends on that parameter
+    **{
+        (case, function, "wald"): (
+            "docs/Recurrent Event Modelling with SurPyval.rst (where the "
+            "restoration parameter is on the edge of its range the Wald "
+            "bound is nan, with a warning: use method='lr')",
+            r"The Wald bound of \d+ of \d+ values .*is undefined, and nan: "
+            r"the variance of the estimate, from the inverse of the "
+            r"information, is not positive there",
+        )
+        for case in (
+            "ARA",
+            "ARI",
+            "GeneralizedRenewal",
+            "GeneralizedRenewal[kijima ii]",
+        )
+        for function in ("next_failure_sf_cb", "next_failure_qf_cb")
+    },
     ("Weibull[offset]", "*", "lr"): _OFFSET_LR,
     ("Gamma[offset]", "*", "lr"): _OFFSET_LR,
 }
