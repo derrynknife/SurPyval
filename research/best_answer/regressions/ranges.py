@@ -10,12 +10,24 @@ from late import logS, _newton, R2, HL
 np.seterr(all="ignore"); inf = np.inf
 
 class Rows:
+    # (the function of_ages makes these from ages)
     def __init__(o, s, e, l, X, exact=True):
         o.s, o.e, o.l = (np.asarray(v, float) for v in (s, e, l)); o.X = np.asarray(X, float); o.F = o.s == o.e; o.J = ~o.F & np.isfinite(o.e); o.R = np.isposinf(o.e)
         o.new = np.isneginf(o.l); o.A = np.isfinite(o.s) & (o.s > o.l)                                 # A: survived a stretch (l, s)
         assert (o.F.any() or not exact) and np.all(o.l <= o.s) and np.all(o.s <= o.e) and np.all(o.l[o.F] < o.s[o.F]) and np.all(o.A | o.J)
         o.w = np.where(o.A & ~o.new, o.s-np.where(o.new, 0, o.l), 0.); o.E = np.where(o.J & np.isfinite(o.s), o.e-np.where(np.isfinite(o.s), o.s, 0), 0.)
-    def take(o, k): return Rows(o.s[k], o.e[k], o.l[k], o.X[k])
+    def unit(o):
+        """The same rows with their ends on [0, 1], so that a margin means the same whatever the origin and the unit: (rows, margin, what to add to L).
+        margin: how far a sum of terms of the size 1 can be off, from the rounding of the ends as they came."""
+        v = np.concatenate([x[np.isfinite(x)] for x in (o.s, o.e, o.l)]); m, W = v.min(), v.max()-v.min()
+        if not W > 0: return o, 1e-9, 0.
+        rough = getattr(o, "rough", None); rough = 4*2.3e-16*np.abs(v).max()/W if rough is None else rough
+        return Rows((o.s-m)/W, (o.e-m)/W, (o.l-m)/W, o.X, bool(o.F.any())), max(1e-10, 100*rough), -o.F.sum()*np.log(W)
+def of_ages(s, e, l, X, log, exact=True):
+    """Rows from ages. log: y is the log age, taken as log(1 + (x - m)/m), m the least age above 0, which keeps the digits that a difference of logs loses."""
+    s, e, l = (np.asarray(v, float) for v in (s, e, l)); v = np.concatenate([s, e, l]); v = v[np.isfinite(v) & ((v > 0) | (not log))]; m = v.min(); top = np.abs(v).max()
+    f = (lambda x: np.where(x > 0, np.log1p((x-m)/m), -inf)) if log else (lambda x: x-m)
+    D = Rows(f(s), f(e), f(l), X, exact); w = np.concatenate([x[np.isfinite(x)] for x in (D.s, D.e, D.l)]); W = w.max()-w.min(); D.rough = 4*2.3e-16*(top/m if log else top)/W if W > 0 else 0.; return D
 
 # ---------- likelihood and slope of it
 def excess(z): return np.where(z > 30, 1/z-2/z**3+10/z**5, (2/np.pi)**.5/erfcx(np.maximum(z, 0)/R2)-z)
@@ -147,29 +159,39 @@ def bound(D, link):
     if (D.new & D.R).any() and D.X.shape[1] > 1: raise ValueError("open: units from new, failed and running")
     if (D.new & D.R).any(): return -inf, -inf, None
     low, high, k, _, whole = late_cloglog(D); return low, high, k if whole else None
-def slope(D, link, k):
+def slope(D, link, k, size=False):
+    """How L starts from the flat law k, per unit of b (cloglog) or b^2 (probit). size: with the sum of its terms' sizes, for a margin."""
     if link == "cloglog" and D.new.any(): late = ~D.new; D = Rows(D.s[late], D.e[late], D.l[late], D.X[late], False)
     u = D.X@k; sq = lambda lo, hi: np.where(np.isfinite(lo) & np.isfinite(hi), (hi**2-lo**2)/2, 0); A = np.where(D.A & ~D.new, sq(D.l, D.s), 0); B = np.where(D.J & ~D.new, sq(D.s, D.e), 0)
-    if link == "cloglog": r = np.exp(u); return D.s[D.F].sum()-(r*A).sum()+(np.where(D.J, r*B/np.expm1(r*D.E), 0)).sum()
-    on = (u > 0) & ~D.new; t = np.where(D.F, D.s/u+1/u**2, 0)-(A+D.w/u)+np.where(D.J, (B+D.E/u)/np.expm1(np.where(D.J, u*D.E, 1)), 0); return t[on].sum()
-def convex(D, k, link):
-    """Without covariates, every unit late: is the flat law best among all laws whose hazard rises and is convex? Then no law of the family beats it.
-    K(u) = what adding a little of the hazard max(v - u, 0) does, for every u: a quadratic between the ends of the rows."""
+    if link == "cloglog": x = np.exp(u); t = [np.where(D.F, D.s, 0), -x*A, np.where(D.J, x*B/np.expm1(np.where(D.J, x*D.E, 1)), 0)]
+    else: on = (u > 0) & ~D.new; w = np.where(on, u, 1); t = [np.where(on & D.F, D.s/w+1/w**2, 0), -np.where(on, A+D.w/w, 0), np.where(on & D.J, (B+D.E/w)/np.expm1(np.where(D.J, w*D.E, 1)), 0)]
+    v = sum(x.sum() for x in t); return (v, sum(np.abs(x).sum() for x in t)) if size else v
+def convex(D, k, link, margin=1e-10):
+    """Without covariates, every unit late, ends on [0, 1] (Rows.unit): is the flat law best among all laws whose hazard rises and is convex?
+    K(u) = what adding a little of the hazard max(v - u, 0) does, for every u: a quadratic between two neighbouring ends of rows.
+    "below": K is below 0 at every u but the last end, by more than rounding, so no law of the family reaches B. "level": K is 0 throughout, to within
+    rounding. "no": neither is certain."""
     r = (np.exp if link == "cloglog" else float)(k[0]); q = np.where(D.J, 1/np.expm1(np.where(D.J, D.E*r, 1)), 0); hi = lambda a, u: np.maximum(a-u, 0)**2/2
     def K(u):
-        t = np.where(D.F, np.maximum(D.s-u, 0)/r, 0)-np.where(D.A, hi(np.where(D.A, D.s, 0), u)-hi(np.where(D.A, D.l, 0), u), 0)+np.where(D.J, q*(hi(np.where(D.J, D.e, 0), u)-hi(np.where(D.J, D.s, 0), u)), 0); return t.sum()
-    ends = np.unique(np.concatenate([D.l, D.s, D.e[D.J]])); top = K(ends[0]); 
-    for a, b in zip(ends, ends[1:]):
-        m = (a+b)/2; ya, ym, yb = K(a), K(m), K(b); top = max(top, ya, yb); A = 2*(ya+yb-2*ym); B = -3*ya-yb+4*ym
-        if A < 0 and 0 < -B/(2*A) < 1: top = max(top, ya-B*B/(4*A))
-    return top
+        t = [np.where(D.F, np.maximum(D.s-u, 0)/r, 0), -np.where(D.A, hi(np.where(D.A, D.s, 0), u)-hi(np.where(D.A, D.l, 0), u), 0), np.where(D.J, q*(hi(np.where(D.J, D.e, 0), u)-hi(np.where(D.J, D.s, 0), u)), 0)]
+        return sum(x.sum() for x in t), sum(np.abs(x).sum() for x in t)
+    ends = np.unique(np.concatenate([D.l, D.s, D.e[D.J]])); ends = ends[np.r_[True, np.diff(ends) > margin]]; say = []; sign = lambda v, size: 0 if abs(v) <= margin*size else 1 if v > 0 else -1
+    for a, b in zip(ends[:-2], ends[1:-1]):
+        (ya, sa), (ym, sm), (yb, sb) = K(a), K((a+b)/2), K(b); say.append(sign(ya, sa)); A = 2*(ya+yb-2*ym); B = -3*ya-yb+4*ym
+        if A < 0 and 0 < -B/(2*A) < 1: say.append(sign(ya-B*B/(4*A), sa+sm))
+    M = ends[-1]; say.append(sign(*K(ends[-2])))                                      # K(M) = 0, and K = coefficient (M - u)^2 on the last stretch
+    if (D.F & (D.s >= M-margin)).any(): return "no"                                   # an exact failure there: K rises like M - u
+    t = np.r_[-.5*(D.A & (D.s >= M-margin)), .5*np.where(D.J & (D.e >= M-margin), q, 0)]; say.append(sign(t.sum(), np.abs(t).sum()))
+    return "below" if all(x < 0 for x in say) else "level" if all(x == 0 for x in say) else "no"
 def verdict(D, link):
+    """('none' | 'maximum' | 'compare', B, why)"""
+    D, margin, add = D.unit()
     if mix(D) is not None: return "none", inf, "a mix"
-    r = bound(D, link); B = r[1]
+    r = bound(D, link); B = r[1]+add
     if B == -inf: return "maximum", B, "falls on every way out"
     if r[2] is None: return "compare", B, "the best flat law is at infinity"
-    s = slope(D, link, r[2]); near = 1e-9*(1+np.abs(D.s[np.isfinite(D.s)]).max()**2*len(D.s)); u = D.X@r[2]
+    s, size = slope(D, link, r[2], True); u = D.X@r[2]
     if link == "probit" and (np.abs(u[D.R | D.new]) < 1e-7*np.abs(u).max()).any(): return "compare", B, "a unit at rate 0"
-    if s > near: return "maximum", B, "slope"
-    if D.X.shape[1] == 1 and not D.new.any() and convex(D, r[2], link) <= 1e-12*len(D.s): return "none", B, "the flat law is best of all with a rising convex hazard"
+    if s > margin*size: return "maximum", B, "slope"
+    if D.X.shape[1] == 1 and not D.new.any() and convex(D, r[2], link, margin) == "below": return "none", B, "the flat law is best of all with a rising convex hazard"
     return "compare", B, "no rise"

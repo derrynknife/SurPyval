@@ -42,6 +42,6 @@ if __name__ == "__main__":
                 got = rg.value(D, link, b, c); R[P.name, link] = max(R.get((P.name, link), 0), float(abs(got-P.B))); T[link, "its own way out reaches", P.name] += 1
             found = "above" if B == -inf or best > B+1e-9*(1+abs(B)) else "not above"; T[link, ver, why, found] += 1
             if B > -inf: W[link] = [max(W.get(link, [0, 0])[0], float(sup-B)), max(W.get(link, [0, 0])[1], float(B-sup))]
-            if (ver == "maximum" and found != "above") or (ver == "none" and found == "above") or (B > -inf and sup > B+1e-3): odd.append((link, ver, why, float(B), [float(v) for v in (steep, flat, wide, best)], D.s.tolist(), D.e.tolist(), D.l.tolist(), D.X.tolist()))
+            if (ver == "maximum" and found != "above") or (ver in ("none", "many") and found == "above") or (B > -inf and sup > B+1e-3): odd.append((link, ver, why, float(B), [float(v) for v in (steep, flat, wide, best)], D.s.tolist(), D.e.tolist(), D.l.tolist(), D.X.tolist()))
     print(f"seed {seed}, {count} samples, {p} covariates, {pnew} from new"); [print("  ", *k, v) for k, v in sorted(T.items())]
     print("   far-out search above B, below B, at most:", W); print("   each way out against its own value, at most:", R); print("   odd", len(odd)); [print("     ", o) for o in odd[:4]]

@@ -436,7 +436,9 @@ A random test can show an error. It proves nothing.
 - Part 3: `logistic.py`, `test_logistic.py`, `jobs_logistic.txt` and
   `example_logistic.py`. They need python-flint.
 - Part 5: `windows.py`, `test_windows.py` and `jobs_windows.txt`.
-- Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt` and `tally.py`.
+- Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt`, `tally.py`, `rises.py` and
+  `example_corrections.py`.
+- `scale.py`: the same samples in other units and from other origins.
 
 ### Using it
 
@@ -451,8 +453,7 @@ A random test can show an error. It proves nothing.
 **Status:** a written argument. A second reader redid every step, with code of
 their own, and found it right; two points they asked for are in the text now, and
 the case marked "from the second reader" is theirs. The section on rising convex
-hazards is newer and not yet read by anyone else. At least one failure is exact,
-and no window ends.
+hazards was read later. At least one failure is exact, and no window ends.
 
 A row now says that the unit failed after `s` and by `e`, and was first watched
 at `l <= s`. `s = e` is an exact failure, `e` infinite a running unit, and `s = l`
@@ -571,6 +572,8 @@ of them on their right sides, `Q` is approached as in part 1.
 
 ### No maximum: the flat law against every rising convex hazard
 
+The second reader redid this proof and found it right, and the numbers wrong (below).
+
 No covariates, every unit late. Written with the hazard `a(v)` per unit of `v`,
 
     L = sum_F log a(y) - sum of the integral of a over (l, s)
@@ -588,12 +591,25 @@ is 0. The slope in the weight of `u` is
 
 If `K(u) <= 0` for every `u`, no step towards a rising convex hazard gains
 anything, and because `L` is concave no such hazard beats the flat one:
-`L <= B`. It's below `B` unless `K` is 0 throughout, because `h` is strictly convex
+`L <= B`. It's below `B` if `K` is below 0 anywhere, because `h` is strictly convex
 and gives weight to every `u`. So there's no maximum.
 
 `K` is a quadratic between two neighbouring ends of rows, so its highest value is
 found exactly (`convex()` in `ranges.py`). `K(m)` has the sign of the slope. `K` can
-only stay `<= 0` if the oldest age belongs to a unit still running.
+only stay `<= 0` if the oldest age belongs to a unit still running. `K(M) = 0` always:
+on the last stretch `K` is a number times `(M - u)^2`, and that number's sign decides.
+
+*In numbers.* `K` grows with the square of the ages' unit, so a fixed margin can't
+tell a small `K` from rounding. An earlier version had one, and said "none" where
+there's a maximum, for ages in a small unit or far from 0. Now the ages are put on
+[0, 1] first (`Rows.unit()`), log ages are taken as `log(1 + (x - m)/m)`
+(`of_ages()`), the margin is a share of the size of the terms, and it's "none" only if
+`K` is below 0 by more than that everywhere but at `M`. Within the margin nothing is
+claimed. The slope tests of parts 1, 2, 4 and 5 go by the same rule.
+
+With an exact failure `K` can't be 0 throughout. Without one it can, and then laws of
+the family may have the value `B` itself. If all failures share one stretch
+`(s, e)`, a whole curve of laws does. Otherwise it isn't told.
 
 With exact failures and running units only, section 3 of part 1 is stronger: there
 `K(m) <= 0` is enough.
@@ -796,8 +812,10 @@ which is a value that is reached, so the patterns find what such a search misses
 
 ## Part 4: no exact failure
 
-**Status:** a written argument, not yet read by anyone else. Every unit was found
-failed between `s` and `e`, or was still running at `s`. Late entry or from new. No
+**Status:** a written argument. A second reader redid it and found one step wrong,
+"When it rises from there", and three wrong answers in the code. All are put right
+below, and `example_corrections.py` has their examples. The corrected step hasn't been
+read again. Every unit was found failed between `s` and `e`, or was still running at `s`. Late entry or from new. No
 window ends. Rows, `w = s - l`, `E = e - s` and `mix` are as in part 2, without its
 condition on exact failures.
 
@@ -815,11 +833,16 @@ condition on exact failures.
      `1 - F(x'c)`. If no row is on the edge, the value is 0, every row becomes
      certain, and there's no maximum.
 - **No mix:** the flat way out only.
+- **Many:** if no row is off the edge, and the touching rows' `l` (running) and `s`
+  (failed) are all "from new", or without covariates all the same age, then for
+  every `b` some `c` gives the value `B` itself. There's a highest value, but a whole
+  curve of laws has it, so there's no single best answer. One inspection of every
+  unit at the same age is the plainest case.
 
 | | proves a maximum | proves none |
 |---|---|---|
 | flat is higher | the slope of part 2 above 0 | without covariates, `K(u) <= 0` for every `u` |
-| gather is higher | some touching running unit was watched for a shorter `w` than every touching failure's `E`, and than every other row's distance from its edge (below) | its value is 0; or, without covariates, no touching running unit joined later than a touching failure was last seen running |
+| gather is higher | a touching running unit's `w` is short against the touching failures' `E` and the other rows' distances from the edge (below) | its value is 0; or, without covariates, no touching running unit joined later than a touching failure was last seen running |
 
 Otherwise the fit has to beat `B`.
 
@@ -876,27 +899,47 @@ row outside `T` becomes certain, and those in `T` go to their pass/fail chances.
 *The regression has a highest point.* If some `c` separated its rows, `delta` and a
 little of `c` would be in `C` with a row of `T` off its edge.
 
-**When it rises from there.** Along the same path the changes are:
+**When it rises from there.** Go along `c = b delta + c*`, and count ages from the
+place where the unit's own ranges gather: `v' = v + x'delta`, so that `z = b v' + x'c*`.
+The changes are, to the leading term:
 
 - a touching running unit gains about `F(z - b w)`;
 - a touching failed one with a finite `s` loses about `F(z - b E) S(z)/F(z)`;
-- a row at a distance `g` from its edge loses at most `F(-b g + x'c*)` (running) or
-  `S(b g + x'c*)` (failed).
+- a running unit off the edge, `s' = -g < 0`, loses at most `F(-b g + x'c*)`;
+- a failed one off the edge, `e' > 0`, loses `S(z(e))` if its stretch starts before
+  the gathering age, `s' <= 0`. **If it starts after it, `s' > 0`, it loses
+  `S(z(e))/S(z(s))`,** the chance of outliving the stretch once the unit is in it.
 
-`F(-t)` falls like `exp(-t)` for Weibull and like `exp(-t^2/2)` for LogNormal, and `S(t)`
-like `exp(-exp(t))` and `exp(-t^2/2)`. The slowest one wins. So if the shortest `w` of a
-touching running unit is less than every touching `E`, and some `delta` in `C` keeps
-the rows outside `T` further off than that `w` (for Weibull the running ones are
-enough), `L` comes down to `B` from above, and there's a maximum. A linear
-programme tells.
+*What was wrong.* The text had `S(b g + x'c*)`, `g = e'`, for every failed unit off the
+edge. That's too small when `s' > 0`, and the code then said "maximum" where there's
+none. Without covariates, on the Normal's own scale: one unit watched from -1 and
+running at 0; one found failed in (-1.25, 0]; one found failed in (1.5, 1.625]. `L`
+comes up to `B` from below.
+
+*LogNormal.* These are about `exp(-b^2 q/2)` with `q = w^2` for the gain and, for the
+losses, `E^2`, `g^2`, `e'^2`, and `e'^2 - s'^2 = 2 E e' - E^2` if `s' > 0`. The smallest `q`
+wins. So with `w` the shortest stretch of a touching running unit, `L` comes down to
+`B` if every touching failure has `E > w` and some `delta` in `C` gives
+
+    g > w for every running unit off the edge
+    e' > w                     for every failed one with E >= w
+    e' > (E + w^2/E)/2         for every failed one with E < w
+
+*Weibull.* `F(-t)` falls like `exp(-t)`, while `S(t)` and `S(z(e))/S(z(s))` fall like
+`exp(-exp(t))`. So the failed units off the edge don't matter, wherever their stretch
+starts, and the first line is enough.
+
+Both are linear in `delta`, so a linear programme tells. `rises.py` takes the way
+that the programme gives and checks, in as many digits as it needs, that `L` is above
+`B` on it: 34 Weibull and 13 LogNormal ways, and 4 for the coin, all did.
 
 **When no law gets above it.** No covariates; let the rows touch at the age `q`.
 Suppose every touching running unit joined at an `l` no later than every `s` of a
 touching failure, and let `j` be an age between them. With `t = S(q)/S(j)` for any
 law at all, a touching running unit has chance `S(q)/S(l) <= t`, and a touching
 failed one `1 - S(q)/S(s) <= 1 - t`. So `L <= n0 log t + n1 log(1 - t)`, and the highest
-of that is `B`. (If all of these `l` and `s` are the same age and there's no other
-row, a whole curve of laws shares it.)
+of that is `B`. It's reached only if every one of these `l` and `s` is the same age and
+there's no other row: that's "many".
 
 **Flat, no maximum.** The proof in part 2 holds as it stands. Laws that gather are
 limits of rising convex hazards too, so then `B` is the flat value.
@@ -947,6 +990,10 @@ in `jobs_seen.txt`, fixed before the run.
   argument gives does reach it: along its own path each value was reached to
   5e-7, except where a unit from new has a rate of exactly 0. There the path keeps
   a chance of 1/2, as part 2 says, and the search reached `B` beside it.
+- *After the corrections.* The same samples in other units (from 1e-6 to 3e7) and from
+  other origins gave the same verdict all 636 times (`scale.py`). Against the
+  certificate in balls of `highest_peak/certify.py`, for the Normal without
+  covariates on samples made to touch, all 446 decided verdicts agree.
 - 234 more samples with units from new found failed and none of them running
   (`from_new.py`, seeds 3 and 4): one search stopped 0.24 below `B`. There the log
   ages leave a gap of only 0.005 to gather in, and `b` = 1,000 isn't far enough.

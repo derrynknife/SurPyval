@@ -18,6 +18,12 @@ class Data:
     def __init__(s, d, y, l, X):
         s.d = np.asarray(d, bool); s.y = np.asarray(y, float); s.l = np.asarray(l, float); s.X = np.asarray(X, float)
         s.new = np.isneginf(s.l); s.D = np.where(s.new, inf, s.y-s.l); assert np.all(s.D > 0) and s.d.any()
+    def unit(s):
+        """the same units with their ages on [0, 1]: (data, margin, what to add to L). margin: the rounding of the ages as they came, on that scale"""
+        v = np.r_[s.y, s.l[~s.new]]; m, W = v.min(), v.max()-v.min()
+        if not W > 0: return s, 1e-9, 0.
+        rough = getattr(s, "rough", None); rough = 4*2.3e-16*np.abs(v).max()/W if rough is None else rough
+        return Data(s.d, (s.y-m)/W, (s.l-m)/W, s.X), max(1e-10, 100*rough), -s.d.sum()*np.log(W)
 
 # ---------- the likelihood, accurate far out: large exponents cancel in algebra, not in numbers
 def logS(z): return np.where(z > 0, -z*z/2+np.log(erfcx(np.maximum(z, 0)/R2)/2), log_ndtr(-z))
@@ -125,30 +131,31 @@ def bound(D, link):
     """After mix() found nothing: (low, high, k). -inf: the likelihood falls without end on every way out."""
     if link == "cloglog": return flat_cloglog(D) if not D.new.any() else (-inf, -inf, None)
     return flat_probit(D)[:3]
-def slope(D, link, k):
-    """How the likelihood starts from the flat law k: per unit of b (cloglog), of b^2 (probit)."""
+def slope(D, link, k, size=False):
+    """How the likelihood starts from the flat law k: per unit of b (cloglog), of b^2 (probit). size: with the sum of its terms' sizes, for a margin."""
     u = D.X@k; sq = np.where(D.new, 0, (D.y**2-np.where(D.new, 0, D.l)**2)/2)
-    if link == "cloglog": return (D.d*D.y).sum()-(np.exp(u)*sq).sum()
-    p = u > 0; return (D.y[D.d]/u[D.d]+1/u[D.d]**2).sum()-(sq[p]+D.D[p]/u[p]).sum()
-def early(D):
+    if link == "cloglog": t = [D.d*D.y, -np.exp(u)*sq]
+    else: p = u > 0; w = np.where(p, u, 1); t = [np.where(D.d, D.y/w+1/w**2, 0), -np.where(p, sq+np.where(D.new, 0, D.D)/w, 0)]
+    v = sum(x.sum() for x in t); return (v, sum(np.abs(x).sum() for x in t)) if size else v
+def early(D, margin=1e-10):
     """The covariates only name groups (as many different rows of X as columns), and in every group the failures' mean y is not above
     the middle of the time watched: no maximum for the LogNormal either (section 3 of the argument)."""
     rows, g = np.unique(D.X, axis=0, return_inverse=True); g = g.ravel()
     if len(rows) != D.X.shape[1] or D.new.any(): return False
     for i in range(len(rows)):
         k = g == i; w = D.y[k & D.d].mean()-((D.y**2-D.l**2)/2)[k].sum()/D.D[k].sum()
-        if w > -1e-10*(1+np.abs(D.y).max()): return False
+        if w > -10*margin: return False                                            # ages on [0, 1]
     return True
 def verdict(D, link):
     """('none' | 'maximum' | 'compare', B, why)"""
+    D, margin, add = D.unit()
     if mix(D) is not None: return "none", inf, "a mix"
-    r = bound(D, link); B = r[1]
+    r = bound(D, link); B = r[1]+add
     if B == -inf: return "maximum", B, "falls on every way out"
-    s = slope(D, link, r[2])
-    near = 1e-9*(1+np.abs(D.y).max()**2*D.d.sum())  # a slope this close to 0 has no sign to be sure of
+    s, size = slope(D, link, r[2], True); near = margin*size                       # a slope this close to 0 has no sign to be sure of
     if link == "cloglog": return ("maximum" if s > near else "none" if s < -near else "compare"), B, "slope, one hill"
     u = D.X@r[2]; edge = (np.abs(u[~D.d]) < 1e-7*np.abs(u).max()).any()
     if s > near and not edge: return "maximum", B, "slope"
     if D.d.all(): return ("none" if s < -near else "compare"), B, "slope, one hill"
-    if early(D): return "none", B, "early in every group"
+    if early(D, margin): return "none", B, "early in every group"
     return "compare", B, "a unit at rate 0" if edge else "no rise"
