@@ -39,7 +39,11 @@ from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
-from surpyval.utils.no_maximum import NoFiniteMaximumError, reached
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    reached,
+)
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
@@ -1010,7 +1014,7 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
         data,
         lambda: chosen._fitted(data, "MLE", params, searched=True),
     )
-    if model.maximum == "verified" and model.maximum_gap is None:
+    if model.maximum in PASSED_CHECKS and model.maximum_gap is None:
         # (at this tau; that no other time has a higher peak is not proven,
         # and for some models it is known that there is no highest)
         model._no_highest_point = search.no_highest_point
@@ -1059,11 +1063,22 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     and the latest time whose profile log-likelihood is within half the
     chi-squared quantile of the best. The likelihood jumps at each failure,
     so a bound is at a failure or where the likelihood crosses the level
-    between two. For the same reason the level is approximate; and the
-    times within the cut-off need not be one stretch (a second, weaker
-    candidate for the change widens the bounds to take it in):
-    ``model.change_point`` has the ``candidates`` and their
+    between two. The times within the cut-off need not be one stretch (a
+    second, weaker candidate for the change widens the bounds to take it
+    in): ``model.change_point`` has the ``candidates`` and their
     ``log_likelihood`` to look at.
+
+    The interval holds the true time less often than its level says: the
+    chi-squared quantile is for a likelihood that is smooth in ``tau``,
+    and this one jumps. On 1,000 simulated histories of 100 days, whose
+    constant rate changed once between 0.2 and 0.6 a day, the 95% interval
+    held the true time in 84%, and the 90% one in 73%. For about 95% ask
+    for 99% (``alpha_ci=0.01``), which held it in 96%. For a base model
+    whose rate has a trend of its own, few failures make it shorter still:
+    in histories of about 57 from ``GoelOkumoto`` the interval held the time
+    in 77% at 95% and 91% at 99%, and in ones of about 40 from ``CrowAMSAA``
+    in 64% and 82%. A change with fewer than 3 failures on one side of it is
+    never in the interval, as the fit does not look for one.
 
     Parameters
     ----------

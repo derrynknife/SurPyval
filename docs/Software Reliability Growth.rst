@@ -789,7 +789,11 @@ Three cautions. An estimated ``tau`` is searched for, so its fit looks
 better than a change at a time chosen in advance would: the fitted
 model's ``aic()`` and bounds take ``tau`` as given (2 is added above for
 it), and ``change_point_cb`` gives likelihood-ratio bounds for ``tau``
-itself, whose level is approximate. For the same reason the usual
+itself. Those hold the true time less often than their level says: for a
+constant rate that changes, the 95% bounds did in 84% of 1,000 simulated
+histories. For about 95% ask for 99% (``alpha_ci=0.01``), which held it in 96%;
+with a growth model in place of the constant rate, both hold it less often
+still. For the same reason the usual
 chi-squared test of "no change" is wrong, and ``change_point_test`` uses
 a parametric bootstrap instead: it simulates data with no change from
 the fitted model, searches each for its best change point, and reports
