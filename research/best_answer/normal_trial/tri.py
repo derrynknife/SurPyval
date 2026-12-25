@@ -1,5 +1,5 @@
-"""Step 3: every window finite. Cover the plane (s, t=-1/(2 sigma^2)) with triangles; bound L on each; stop when every bound is <= B+tol,
-or some point beats B. log-integral over a range is convex in (s,t): it lies under its chord and over its tangent."""
+"""Step 3: every window finite. Cover the plane (s, t=-1/(2 sigma^2)) with triangles; bound L on each; stop when every bound is <= B+tol
+("not above B": by more than tol, which is less than "none"), or some point beats B by more than tol ("maximum"). log-integral over a range is convex in (s,t): it lies under its chord and over its tangent."""
 from nb import *
 GX,GW=np.polynomial.legendre.leggauss(64)
 def K(l,r,T,grad=False):  # T (...,2) -> log integral (and its gradient) of exp(s x + t x^2) over (l,r), scaled axis; an end may be infinite
@@ -11,6 +11,12 @@ def K(l,r,T,grad=False):  # T (...,2) -> log integral (and its gradient) of exp(
     k=np.where(bad,inf,np.log(S*(v-u)/2)+s_*p+t*p*p)
     if not grad: return k
     q=q/S[...,None]; return k,np.stack([(q*x).sum(-1),(q*x*x).sum(-1)],-1)
+def over(q):  # the most that a concave function can be between neighbouring points, from its values q at even steps: it is under the line through the two points before, and under the one through the two after
+    with np.errstate(all="ignore"):
+        a,b=q[:-1],q[1:]; L=np.full(len(a),inf); R=L.copy()
+        L[1:]=np.where(np.isfinite(a[1:])&np.isfinite(a[:-1]),np.maximum(a[1:],2*a[1:]-a[:-1]),inf)
+        R[:-1]=np.where(np.isfinite(b[:-1])&np.isfinite(b[1:]),np.maximum(b[:-1],2*b[:-1]-b[1:]),inf)
+    m=np.minimum(L,R); return np.where((a==-inf)&(b==-inf),-inf,m)
 def settle(rows,B,tol=1e-6,cap=400000,t_max=20):
     import time; t0=time.time()
     fi=[q for r in rows for q in r if abs(q)<inf]; lo=min(fi); hi=max(fi); c=(lo+hi)/2; h=(hi-lo)/2; z=lambda q:(np.array(q,float)-c)/h
@@ -30,7 +36,7 @@ def settle(rows,B,tol=1e-6,cap=400000,t_max=20):
     for _ in range(80):
         s0,s1,t0_=top[0]-a[0],top[0]+a[1],top[1]-a[2]; g=np.linspace(0,1,400)[:,None]
         e=[C(np.hstack([0*g+s0,t0_*g])),C(np.hstack([0*g+s1,t0_*g])),C(np.hstack([s0+(s1-s0)*g,0*g+t0_]))]
-        w=[q.max()>low-.05 for q in e]
+        w=[over(q).max()>low-.05 for q in e]                  # (every point of the edge, not only the 400)
         if not any(w): break
         a=np.where(w,a*1.6,a)
     else: return "no answer (box)",0
@@ -52,4 +58,4 @@ def settle(rows,B,tol=1e-6,cap=400000,t_max=20):
             q=np.stack([V[:,1]-V[:,0],V[:,2]-V[:,1],V[:,0]-V[:,2]],1); i=np.einsum("ijd,idk,ijk->ij",q,cov,q).argmax(1); n=np.arange(len(V))
             A,Bv,D=V[n,i],V[n,(i+1)%3],V[n,(i+2)%3]; M=(A+Bv)/2
             V=np.concatenate([np.stack([A,M,D],1),np.stack([M,Bv,D],1)])
-    return "none",seen
+    return "not above B",seen                                  # by more than tol. (That nothing reaches B needs the slope at the limit law as well.)

@@ -16,8 +16,8 @@ while time.time()-t0<55:
     v,B,why=verdict(rows); first[v]+=1
     if v=="none" and B==inf: continue
     t1=time.time(); s,k=settle(rows,B); dt=time.time()-t1; best=search(rows) if v=="compare" or rng.random()<.3 else None
-    if best is not None: truth="maximum" if best>B+1e-6 else "none"; c[(v,s,truth)]+=1; bad+= [(rows,v,s,truth,best-B)] if s in("none","maximum") and s!=truth else []
-    elif s!=v: bad.append((rows,v,s,"-",None))
-    if v=="compare": cost.append((dt,k)); left+= [rows] if s not in("none","maximum") else []
+    if best is not None: truth="maximum" if best>B+1e-6 else "not above B"; c[(v,s,truth)]+=1; bad+= [(rows,v,s,truth,best-B)] if s in("not above B","maximum") and s!=truth else []
+    elif s=="maximum" and v=="none": bad.append((rows,v,s,"-",None))
+    if v=="compare": cost.append((dt,k)); left+= [rows] if s not in("not above B","maximum") else []
 print(part,"before the fit",dict(first)); [print("   ",k,n) for k,n in sorted(c.items(),key=str)]
 print("  bad",len(bad),[ (len(b[0]),)+b[1:] for b in bad[:4]]); cost=np.array(cost); print("  seconds, triangles: median",np.median(cost,0),"max",cost.max(0))

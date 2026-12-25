@@ -49,3 +49,10 @@ and a proof that covers *every* parameter value.
   arithmetic: quadrature that failed on long windows, tolerances and a grid that
   depended on the unit of time. That is corrected: closed forms, ages scaled
   first, and a slope inside its own rounding decides nothing.
+  The same reader found the argument of `tri.py` right and two of its steps
+  too loose. It said "none" where it had shown only that nothing is more than
+  1e-6 above `B` (exact failures at 0.05, 0.3 and 0.690828, all watched from 0
+  to 1, have a maximum 8.3e-7 above it): it now says "not above B", and a proof
+  of "none" needs the slope at the limit law too. And it looked at the edge of
+  its box at 400 points a side: it now bounds every point between them, as a
+  concave function lies under the lines through its neighbours.

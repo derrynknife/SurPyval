@@ -17,8 +17,8 @@ while time.time()-t0<52:
         rows.append((x,x,l,tr0) if u<.5 else ((q,tr0,l,tr0) if x>q else (l,q,l,tr0)) if u<.8 else (max(l,np.floor(x)),min(tr0,np.floor(x)+1),l,tr0))
     v,B,why=verdict(rows); first[("open" if wt==2 else "closed",v)]+=1
     if B==inf or (v=="maximum" and rng.random()>.15): continue
-    t1=time.time(); s,k=settle(rows,B); dt=time.time()-t1; best=search(rows); truth="maximum" if best>B+1e-6 else "none"; c[(v,s,truth)]+=1
-    if s in("none","maximum") and (s!=truth or s!=v!="compare") : bad.append((n,v,s,truth,float(best-B),rows if n<7 else ""))
+    t1=time.time(); s,k=settle(rows,B); dt=time.time()-t1; best=search(rows); truth="maximum" if best>B+1e-6 else "not above B"; c[(v,s,truth)]+=1
+    if s in("not above B","maximum") and (s!=truth or (s,v)==("maximum","none")): bad.append((n,v,s,truth,float(best-B),rows if n<7 else ""))
     if v=="compare": cost.append((dt,k))
 print(part,"before the fit",dict(first)); [print("   ",k,n) for k,n in sorted(c.items(),key=str)]
 print("  bad",len(bad),bad[:5]); cost=np.array(cost); print("  seconds, triangles: median",np.median(cost,0),"max",cost.max(0))
