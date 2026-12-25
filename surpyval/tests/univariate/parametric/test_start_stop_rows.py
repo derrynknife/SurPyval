@@ -84,7 +84,8 @@ def test_data_without_a_maximum_are_refused_in_rows_too():
 
 
 def test_only_units_alike_cancel():
-    """A row for a row, by the counts, and only at the same age."""
+    """A row for a row, by the counts, and only at the same age, but for the
+    last digits of it."""
     n = [5, 2, 1, 1, 3]
     x, c, tl = [5, 8, 12, 5, 7], [1, 0, 0, 1, 0], [0, 5, 5, 0, 0]
     data = sp.SurpyvalData(x=x, c=c, n=n, tl=tl)
@@ -99,7 +100,9 @@ def test_only_units_alike_cancel():
         given = {**dict(x=x, c=c, n=n, tl=tl), **changed}
         return joined_rows(dist, sp.SurpyvalData(**given), offset) is None
 
-    assert left_alone(tl=[0, 5, np.nextafter(5, 6), 0, 0])
+    assert not left_alone(tl=[0, 5, np.nextafter(5, 6), 0, 0])
+    assert not left_alone(tl=[0, np.nextafter(5, 0), np.nextafter(5, 6), 0, 0])
+    assert left_alone(tl=[0, 5, 5 + 1e-13, 0, 0])
     assert left_alone(n=[1, 2, 1, 1, 3])
     assert left_alone(tr=[np.inf] * 4 + [30])
     assert left_alone(w=[1, 2, 1, 1, 1])
@@ -190,3 +193,33 @@ def test_the_residuals_of_a_units_rows_add_up_to_its_own():
         seen = -np.log1p(-transform(model, d["x"], d["t"]))
         totals.append(np.sum(d["n"] * seen))
     np.testing.assert_allclose(totals[1], totals[0], rtol=1e-12)
+
+
+def test_a_start_that_differs_from_its_stop_in_the_last_digit():
+    # 0.1 * 3 is one unit in the last place above 0.3
+    assert 0.1 * 3 != 0.3
+    typed = sp.LogNormal.fit(
+        [0.3, 0.8, 0.5, 0.9], c=[1, 0, 0, 0], tl=[0, 0.3, 0, 0]
+    )
+    worked = sp.LogNormal.fit(
+        [0.3, 0.8, 0.5, 0.9], c=[1, 0, 0, 0], tl=[0, 0.1 * 3, 0, 0]
+    )
+    assert typed.maximum == worked.maximum == "verified"
+    np.testing.assert_allclose(worked.params, typed.params, rtol=1e-9)
+    # these data were refused, where the start at 2 was the next number up
+    rows = dict(
+        x=[2, 5, 7, 8, 3, 4, 5, 5, 9, 10],
+        c=[1, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+        n=[2, 2, 1, 1, 2, 2, 2, 1, 1, 1],
+    )
+    tl = np.array([0.0, 2, 0, 7, 0, 3, 4, 0, 5, 9])
+    first = sp.BirnbaumSaunders.fit(**rows, tl=tl)
+    tl[1] = np.nextafter(2, 3)
+    model = sp.BirnbaumSaunders.fit(**rows, tl=tl)
+    assert first.maximum == model.maximum == "verified"
+    np.testing.assert_allclose(model.params, [0.52023, 8.82652], rtol=1e-5)
+
+
+def test_rows_of_no_length_alone_are_left():
+    data = sp.SurpyvalData(x=[5.0], c=[1], tl=[np.nextafter(5, 0)])
+    assert joined_rows(sp.Weibull, data) is None
