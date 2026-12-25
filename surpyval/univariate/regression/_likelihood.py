@@ -263,7 +263,8 @@ def log_window_error(
     with onp.errstate(all="ignore"):
         upper, lower = at("ff", high, every), onp.zeros(low.shape[0])
         opens = onp.flatnonzero(low > start)
-        lower[opens] = at("ff", low, opens)
+        if opens.size:
+            lower[opens] = at("ff", low, opens)
         tail, small, narrow = _window_forms(lower, upper)
         # (``F`` far down its tail is an exponential, known to as many
         # units as its exponent is large)
@@ -278,7 +279,8 @@ def log_window_error(
         if rows.size:
             below = onp.full(rows.size, -onp.inf)
             inside = low[rows] > start
-            below[inside] = at("log_ff", low, rows[inside])
+            if inside.any():
+                below[inside] = at("log_ff", low, rows[inside])
             above = at("log_ff", high, rows)
             out[rows] = of_logs(above, below, unit * (1.0 - above))
             # (a log taken of an ``F`` below the normal range has the few
