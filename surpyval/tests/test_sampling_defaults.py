@@ -11,7 +11,12 @@ import pytest
 
 import surpyval
 from surpyval import forecast, forecasting
-from surpyval.recurrent import ARA, GeneralizedRenewal, change_point_test
+from surpyval.recurrent import (
+    ARA,
+    GeneralizedOneRenewal,
+    GeneralizedRenewal,
+    change_point_test,
+)
 from surpyval.recurrent.simulation import SIMULATED_HISTORIES
 
 ROOT = Path(surpyval.__file__).parent
@@ -147,10 +152,12 @@ def test_a_fleet_simulated_a_few_units_at_a_time(fleet, monkeypatch):
 def test_each_units_average_is_its_own_whatever_the_groups(monkeypatch):
     """The averages, reported where the expected numbers are simulated:
     a unit's is the same alone in its group as beside others."""
-    model = ARA.fit(**FLEET, m=2)
-    whole = forecast(model, horizon=[5.0], items=20_000, random_state=1)
+    # (a life a tenth shorter after each repair: an infinite expected count)
+    model = GeneralizedOneRenewal.from_params([10.0, 1.8], -0.1)
+    ask = {"age": [0.0, 4.0, 8.0], "horizon": [5.0], "items": 20_000}
+    whole = forecast(model, **ask, random_state=1)
     monkeypatch.setattr(forecasting, "_HISTORIES_AT_ONCE", 20_000)
-    parts = forecast(model, horizon=[5.0], items=20_000, random_state=1)
+    parts = forecast(model, **ask, random_state=1)
     assert whole.expected_simulated and parts.expected_simulated
     se = np.sqrt(2.0 * whole.variance.max() / 20_000)
     assert np.all(np.abs(parts.per_unit - whole.per_unit) < 4.0 * se)

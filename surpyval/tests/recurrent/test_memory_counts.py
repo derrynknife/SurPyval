@@ -46,6 +46,11 @@ MODELS: dict[str, Any] = {
 }
 
 
+#: Failures close to one time, few of them early on: what a failure leaves
+#: matters far more than the failures expected around it would say.
+SHARP: Any = ARA_.from_params([10.0, 8.0], 0.5, m=2)
+
+
 def count(model, x=X):
     value, change = rc.expected_count(model, np.asarray(x, dtype=float))
     assert change <= mc.TOL
@@ -118,18 +123,53 @@ def test_a_memory_of_two_against_a_grid(fitter, shape, rho):
     np.testing.assert_allclose(count(model, [25.0]), exact, rtol=5e-5)
 
 
+def by_failures(total, rate, rho, x):
+    """The chances of a first, a second and a third failure by ``x`` under
+    ARA with a memory of two, summed: Gauss quadrature over the first two."""
+    node, weight = np.polynomial.legendre.leggauss(200)
+    s = x * (node + 1) / 2
+    first = rate(s) * np.exp(-total(s)) * weight * x / 2
+    left = np.exp(total((1 - rho) * s) - total(x - rho * s))
+    found = 1 - np.exp(-total(x)) + first @ (1 - left)
+    for s_j, first_j in zip(s, first):
+        t = s_j + (x - s_j) * (node + 1) / 2
+        age, start = t - rho * s_j, (1 - rho) * s_j
+        second = rate(age) * np.exp(total(start) - total(age)) * weight
+        reduction = rho * (t + (1 - rho) * s_j)
+        left = np.exp(total(t - reduction) - total(x - reduction))
+        found += first_j * (x - s_j) / 2 * (second @ (1 - left))
+    return found
+
+
+@pytest.mark.parametrize("before", [[], [4.0, 6.0, 7.0]])
 @pytest.mark.parametrize(
-    "model", [MODELS["ARA, Weibull"], MODELS["ARI, CrowAMSAA, falling"]]
+    "x, others", [(8.0, 1e-9), (10.0, 1e-8), (12.3, 1e-6)]
+)
+def test_a_sharp_life_against_its_first_failures(x, others, before):
+    """Wherever the cells end. (``others`` allows for a fourth failure.)"""
+    exact = by_failures(
+        lambda t: (t / 10.0) ** 8, lambda t: 0.8 * (t / 10.0) ** 7, 0.5, x
+    )
+    solver = rc.memory_solver(SHARP, x)
+    found = solver.march(np.array([*before, x]), 5)[-1]
+    assert abs(found - exact) < others + 5e-7
+
+
+@pytest.mark.parametrize(
+    "model",
+    [MODELS["ARA, Weibull"], MODELS["ARI, CrowAMSAA, falling"], SHARP],
 )
 def test_a_memory_of_one_against_its_own_solver(model):
     fitter = ARA_ if model.kind.startswith("ARA") else ARI_
     params = model.model.params
+    # (by 40 the sharp one expects thousands)
+    x = X[:4]
     one = fitter.from_params(params, 0.4, m=1)
     found, change = mc.settled(
-        lambda level: rc.memory_solver(one, 40.0).march(X, level), 0.0
+        lambda level: rc.memory_solver(one, 20.0).march(x, level), 0.0
     )
     assert change <= mc.TOL
-    np.testing.assert_allclose(found, count(one), rtol=CLOSE, atol=CLOSE)
+    np.testing.assert_allclose(found, count(one, x), rtol=CLOSE, atol=CLOSE)
 
 
 @pytest.mark.parametrize("fitter, shape", [(ARA_, 3.0), (ARI_, 1.8)])
@@ -164,6 +204,38 @@ def test_the_horizon_does_not_move_an_answer(name):
     model = MODELS[name]
     alone = np.array([count(model, [x])[0] for x in X])
     np.testing.assert_allclose(count(model), alone, rtol=CLOSE, atol=CLOSE)
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        MODELS["ARA, Weibull, infinite hazard at 0"],
+        MODELS["ARA, LogNormal"],
+        MODELS["ARI, CrowAMSAA"],
+        MODELS["ARI, CoxLewis, falling"],
+        SHARP,
+    ],
+)
+def test_many_times_are_read_off_a_curve(model, monkeypatch):
+    x = np.linspace(0.0, 40.0, 401)
+    curve = count(model, x)
+    assert np.all(np.diff(curve) >= 0)
+    some = np.r_[3, 47:401:59]
+    monkeypatch.setattr(mc.MemoryCount, "_curve", None)
+    each = count(model, x[some])
+    np.testing.assert_allclose(curve[some], each, rtol=CLOSE, atol=CLOSE)
+
+
+def test_a_count_with_corners_is_not_read_off_a_curve():
+    """Uniform lives: none fail before 2, and none are left at 12."""
+    model = ARA_.from_params([2.0, 12.0], 0.5, m=2, dist=sp.Uniform)
+    x = np.linspace(0.0, 14.0, 141)
+    solver = rc.memory_solver(model, 14.0)
+    assert solver._curve(x[1:], 2) is None
+    many = solver.counts(x[1:], 4)
+    some = np.array([29, 69, 109, 139])
+    few = solver.counts(x[1:][some], 4)
+    np.testing.assert_allclose(many[some], few, rtol=1e-4, atol=1e-4)
 
 
 @pytest.mark.parametrize("unit", [1e-3, 1e4])
@@ -214,6 +286,16 @@ def test_a_failure_not_yet_forgotten_leaves_the_chances_alone(fitter, shape):
     for k in (2, 3):
         np.testing.assert_allclose(three.cdf(k), five.cdf(k), atol=5e-5)
     assert np.any(np.abs(three.cdf(2) - one.cdf(2)) > 1e-3)
+
+
+@pytest.mark.parametrize("fitter, shape", [(ARA_, 2.0), (ARI_, 0.8)])
+@pytest.mark.filterwarnings("error")
+def test_count_probabilities_of_a_memory_as_good_as_full(fitter, shape):
+    model = fitter.from_params([10.0, shape], 0.6, m=60)
+    assert not rc._by_memory(model) and rc.memory_solver(model, 1.0).m == 31
+    chance = model.count(20.0)
+    n = np.arange(60)
+    assert n @ chance.pmf(n) == pytest.approx(model.mcf(20.0), rel=2e-4)
 
 
 def test_count_probabilities_are_poisson_for_an_exponential_life():
@@ -289,6 +371,14 @@ def test_what_is_too_large_to_calculate_is_simulated(monkeypatch):
         model.mcf(20.0, method="exact")
     with pytest.raises(ValueError, match="could not be calculated"):
         model.count(20.0)
+
+
+def test_more_failures_than_a_history_has_are_not_followed(monkeypatch):
+    monkeypatch.setattr(mc, "_MOST_FAILURES", 3)
+    solver = rc.memory_solver(MODELS["ARA, Weibull"], 40.0)
+    assert solver.march(np.array([10.0]), 1)[0] < 3
+    with pytest.raises(rc.NotResolved):
+        solver.march(np.array([40.0]), 1)
 
 
 def test_a_refinement_that_cannot_be_made_is_checked_against_a_coarser():

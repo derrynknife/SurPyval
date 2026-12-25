@@ -735,6 +735,9 @@ points as moments are enough, with weights that are not negative [LiLy2012]_).
 The moments kept are those of the terms that can still move the count by more
 than a threshold, which is lowered until the count settles. The same points,
 kept apart by the number of the failure, give the probability of each count.
+They also give the rate at which failures come at the end of a cell, and how
+fast it changes, so a long list of times (a plot) is read off a smooth curve
+through the cells, checked in the middle of each.
 
 The first three are refined until they change by no more than :math:`10^{-6}`
 (relative, above a count of 1), and the last until it changes by no more than

@@ -33,6 +33,7 @@ from collections.abc import Callable
 from functools import lru_cache
 
 import numpy as np
+from scipy.interpolate import BPoly
 from scipy.optimize import nnls
 
 from surpyval.recurrent.renewal._g1_counts import _apart
@@ -56,8 +57,12 @@ TOL = 2e-5
 #: (which takes more of them, for fewer failures): past it a refinement is
 #: not made. The time it takes grows with their cube.
 _MOST_MOMENTS = (250, 500)
+#: The failures followed at most, as many as a simulated history has.
+_MOST_FAILURES = 10_000
 #: The failures expected in a cell, at most.
 _MOST = 1.0
+#: Counts at more times than this are read off a smooth curve through fewer.
+_MANY = 32
 
 #: Points with their weights: the last failure's time, the reduction in force
 #: since, the history the next failure leaves, the expected number.
@@ -295,15 +300,15 @@ class MemoryCount:
         # as a cell ends. So the first are kept apart, and points with about
         # the same share of it removed are thinned together (or, with
         # m = 1, where all have the same, with about the same reduction).
-        share = np.round(reduction / self._mark(u), 12)
+        with np.errstate(divide="ignore", over="ignore"):
+            share = np.round(reduction / self._mark(u), 12)
         out = share >= 1.0
         order = np.lexsort((reduction, share, out))
         part = np.cumsum(w[order])
         part = np.minimum((part / part[-1] * groups).astype(int), groups - 1)
         part += groups * out[order]
         p = w / w.sum()
-        spread = np.sqrt(p @ (reduction - p @ reduction) ** 2)
-        spread *= 0.5
+        spread = 0.5 * np.sqrt(p @ (reduction - p @ reduction) ** 2)
         kept, weights = [], []
         for j in np.unique(part):
             k = order[part == j]
@@ -329,13 +334,14 @@ class MemoryCount:
         # What the count still to come depends on, each with how far a unit of
         # it moves that count: the time, the reduction, and the older
         # failures.
-        parts: list[tuple[np.ndarray, float]] = [(u, 2.0 * density)]
         mean = p @ reduction
+        gap = self._gap(float(p @ u), float(mean), 1.0 / density)
+        parts: list[tuple[np.ndarray, float]] = [(u, 2.0 / gap)]
         sd = np.sqrt(p @ (reduction - mean) ** 2)
         sway = 0.5 / (max(sd, wide) or abs(mean) or 1.0)
         size = sd or 1e-3 * abs(mean)
         if size > 0:
-            moved = self._sway(float(p @ u), float(mean), size, 1.0 / density)
+            moved = self._sway(float(p @ u), float(mean), size, gap)
             sway = min(sway, 2.0 * moved / size)
         if sd > 1e-12 * abs(mean):
             if self.sharp:
@@ -388,6 +394,17 @@ class MemoryCount:
         chosen, w = _thinned(F[:, order], w[order])
         return order[chosen], w
 
+    def _gap(self, u: float, reduction: float, most: float) -> float:
+        """About how long after a failure at ``u`` the next comes, to a factor
+        of two: ``most`` at most. (The failures of a cell may be few because
+        most units are not yet old enough to fail, and one that has failed
+        already may still be soon to fail again.)"""
+        gaps = most * 0.5 ** np.arange(60.0)
+        at, zero = np.full(60, u), np.zeros((60, 0))
+        source = (at, np.full(60, reduction), zero, zero)
+        soon = self._alive(source, u + gaps) >= np.exp(-1.0)
+        return float(gaps[np.argmax(soon)]) if soon.any() else most
+
     def _sway(
         self, u: float, reduction: float, sd: float, gap: float
     ) -> float:
@@ -428,24 +445,8 @@ class MemoryCount:
         first, second, ... failures instead: the chance of at least 1, 2, ...
         """
         least, nodes = LEVELS[level]
-        G = np.zeros((1, max(self.m - 1, 0)))
-        none = np.zeros(1)
-        first: Sources = (none, none, G, np.ones(1))
-        if failures is not None and len(failures):
-            past = np.asarray(failures, dtype=float)[::-1]
-            old = self._mark(past[1 : self.m])
-            G[0, : len(old)] = old
-            first = self._sources(past[:1], G, np.ones(1))
-        # The chance of having reached now is 1.
-        alive = self._alive(first, np.array([now]))
-        first = (*first[:3], 1.0 / alive)
-        last = float(times[-1])
-        # A first cell with little chance of a failure.
-        a, b = now, last
-        while b - now > 1e-280 and (
-            self._ahead(first, now, b, nodes)[2].sum() > 0.05
-        ):
-            b = now + (b - now) / 4.0
+        first, b = self._start(float(times[-1]), nodes, now, failures)
+        a = now
         held = [first]  # (by the number of failures, if so asked)
         found = np.zeros((len(times), 1))
         done = np.zeros(1)
@@ -476,6 +477,8 @@ class MemoryCount:
             size = max(len(done), len(gained))
             done = np.r_[done, np.zeros(size - len(done))]
             done[: len(gained)] += gained
+            if done.sum() > _MOST_FAILURES:
+                raise NotResolved
             width, a = b - a, b
             if b == end:
                 found = np.column_stack(
@@ -488,6 +491,138 @@ class MemoryCount:
             total = max(float(gained.sum()), 1e-300)
             b = a + min(0.9 * _MOST / total * width, a - now)
         return found if by_number else found[:, 0]
+
+    def _start(
+        self,
+        last: float,
+        nodes: int,
+        now: float,
+        failures: np.ndarray | None,
+    ) -> tuple[Sources, float]:
+        """The unit as it is ``now``, and the end of a first cell with little
+        chance of a failure."""
+        G = np.zeros((1, max(self.m - 1, 0)))
+        none = np.zeros(1)
+        first: Sources = (none, none, G, np.ones(1))
+        if failures is not None and len(failures):
+            past = np.asarray(failures, dtype=float)[::-1]
+            old = self._mark(past[1 : self.m])
+            G[0, : len(old)] = old
+            first = self._sources(past[:1], G, np.ones(1))
+        # The chance of having reached now is 1.
+        alive = self._alive(first, np.array([now]))
+        first = (*first[:3], 1.0 / alive)
+        b = last
+        while b - now > 1e-280 and (
+            self._ahead(first, now, b, nodes)[2].sum() > 0.05
+        ):
+            b = now + (b - now) / 4.0
+        return first, b
+
+    def counts(self, times: np.ndarray, level: int) -> np.ndarray:
+        """:meth:`march` for a new unit. A long list of times does not cut
+        time any finer than the process needs: the count, its slope and its
+        curvature are known where each cell ends, and the times in between
+        are read off the polynomial that has them all."""
+        found = None
+        if len(times) > _MANY:
+            found = self._curve(times, level)
+        return self.march(times, level) if found is None else found
+
+    def _curve(self, times: np.ndarray, level: int) -> np.ndarray | None:
+        """The counts at many times, or ``None`` if the count is not smooth
+        enough for a curve through fewer of them."""
+        least, nodes = LEVELS[level]
+        # The error allowed the curve: well within that of the level.
+        close = max(1e-6, 0.01 * least)
+        last = float(times[-1])
+        held, b = self._start(last, nodes, 0.0, None)
+        found = np.zeros(len(times))
+
+        def step(
+            source: Sources, a: float, b: float
+        ) -> tuple[Sources, float] | None:
+            cell = self._cell([source], a, b, least, nodes)
+            if cell is None:
+                return None
+            more = _joined(source, *(self._sources(*z) for z in cell))
+            return self._living(more, b), sum(float(w.sum()) for *_, w in cell)
+
+        # (a count can start as any power of the time: no curve there)
+        early = np.flatnonzero(times <= b)
+        for k in early:
+            one = step(held, 0.0, float(times[k]))
+            if one is None:
+                return None
+            found[k] = one[1]
+        one = step(held, 0.0, b)
+        if one is None:
+            return None
+        held, count = one
+        a, width = b, b
+        here = [count, *self._slopes(held, a)]
+        tried = 0
+        while a < last:
+            tried += 1
+            if tried > len(times) / 3 or not np.all(np.isfinite(here)):
+                return None
+            b = last if a + 1.2 * width >= last else a + width
+            c = 0.5 * (a + b)
+            half = step(held, a, c)
+            whole = None if half is None else step(half[0], c, b)
+            if half is None or whole is None:
+                width *= 0.4
+                continue
+            middle = [here[0] + half[1], *self._slopes(half[0], c)]
+            end = [middle[0] + whole[1], *self._slopes(whole[0], b)]
+            if not np.all(np.isfinite([middle, end])):
+                return None
+            # How far a curve over both halves is off in the middle, some 64
+            # times what the curves over each will be: in its height, or if
+            # that is right by symmetry (halfway up a step) in its slope.
+            both = BPoly.from_derivatives([a, b], [here, end])
+            miss = max(
+                abs(float(both(c)) - middle[0]),
+                0.12 * (b - a) * abs(float(both(c, 1)) - middle[1]),
+            ) / max(middle[0], 1.0)
+            grow = 0.9 * (16.0 * close / max(miss, 1e-300)) ** (1 / 6)
+            if grow < 0.9:
+                width = (b - a) * max(grow, 0.2)
+                continue
+            inside = (times > a) & (times <= b)
+            curve = BPoly.from_derivatives([a, c, b], [here, middle, end])
+            found[inside] = curve(times[inside])
+            gained = max(end[0] - here[0], 1e-300)
+            if end[0] > _MOST_FAILURES:
+                raise NotResolved
+            width = (b - a) * min(grow, 2.0, 1.8 * _MOST / gained)
+            held, here, a = whole[0], end, b
+            width = min(width, a)
+        return found
+
+    def _slopes(self, source: Sources, t: float) -> tuple[float, float]:
+        """The rate at which failures come at ``t`` and how fast it changes,
+        by those not yet failed: as each one's intensity does, and by the
+        intensity after a failure in place of that before."""
+        s, reduction, G, w = source
+        at = np.full(len(s), t)
+        after = self._sources(at, G, w)[1]
+
+        def intensity(t: np.ndarray, reduction: np.ndarray) -> np.ndarray:
+            if self.ari:
+                return np.maximum(self.rate(t) - reduction, 0.0)
+            return self.rate(t - reduction)
+
+        near = 1e-4 * (at if self.ari else at - reduction)
+        with np.errstate(all="ignore"):
+            alive = w * self._alive(source, at)
+            here = intensity(at, reduction)
+            slope = (
+                intensity(at + near, reduction)
+                - intensity(at - near, reduction)
+            ) / (2.0 * near)
+            slope += here * (intensity(at, after) - here)
+            return float(alive @ here), float(alive @ slope)
 
     def _living(self, source: Sources, t: float) -> Sources:
         """The sources without those that have failed by ``t``."""

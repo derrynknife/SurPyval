@@ -1102,27 +1102,35 @@ def refusal(model: Any) -> str:
     return ""
 
 
-def _by_memory(model: Any) -> bool:
-    """Whether the next gap depends on the last ``m`` failure times and on
-    nothing less. (Not where the repair is perfect or minimal, or where a
-    failure has no weight to speak of by the time it is forgotten: that is
-    full memory.)"""
-    if model._family() not in ("ARA", "ARI") or model.m == 1:
+def _finite_memory(model: Any) -> bool:
+    """Whether the next gap depends on the last ``m >= 2`` failure times.
+    (Not where the repair is perfect or minimal.)"""
+    if model._family() not in ("ARA", "ARI"):
         return False
-    rho = float(model.rho)
-    return 0.0 < rho < 1.0 and (1.0 - rho) ** model.m > 1e-9
+    return 1 < model.m < np.inf and 0.0 < float(model.rho) < 1.0
 
 
-def tolerance(model: Any) -> float:
-    """The change of the last refinement at which the model's counts have
-    settled."""
-    return _memory_counts.TOL if _by_memory(model) else TOL
+def _by_memory(model: Any) -> bool:
+    """Whether the expected count needs those times: not where a failure has
+    no weight to speak of by the time it is forgotten, which is as good as
+    full memory."""
+    rest = 1.0 - float(getattr(model, "rho", 1.0))
+    return _finite_memory(model) and rest**model.m > 1e-9
+
+
+def tolerance(model: Any, chances: bool = False) -> float:
+    """The change of the last refinement at which the model's expected count
+    has settled, or the ``chances`` of each number."""
+    by_memory = _finite_memory(model) if chances else _by_memory(model)
+    return _memory_counts.TOL if by_memory else TOL
 
 
 def memory_solver(model: Any, horizon: float) -> "_memory_counts.MemoryCount":
     """The solver of a model whose next gap depends on the last ``m``
     failure times."""
-    rho, m = float(model.rho), int(model.m)
+    rho = float(model.rho)
+    # (one whose weight is next to nothing is as good as forgotten)
+    m = int(min(model.m, max(np.ceil(-28.0 / np.log1p(-rho)), 1.0)))
     if model._family() == "ARI":
         cif, rate = _baseline_functions(model)
         at = rate(np.r_[horizon * np.logspace(-12, 0, 200), 0.0][:-1])
@@ -1198,7 +1206,7 @@ def _expected_count(
     if _by_memory(model):
         memory = memory_solver(model, horizon)
         out[finite], change = _memory_counts.settled(
-            lambda level: memory.march(at, level), tol
+            lambda level: memory.counts(at, level), tol
         )
         return out, change
     if family == "ARI":
@@ -1242,7 +1250,7 @@ def count_refusal(model: Any) -> str:
         return reason
     if (
         _is_minimal(model)
-        or _by_memory(model)
+        or _finite_memory(model)
         or _last_failure_solver(model, 1.0) is not None
     ):
         return ""
@@ -1273,7 +1281,7 @@ def at_least(
         if top > 10_000_000:
             raise NotResolved
         return np.r_[poisson.sf(np.arange(-1, top), mean), 0.0], change
-    if _by_memory(model):
+    if _finite_memory(model):
         return _at_least_by_memory(model, at, tol)
     solver = _last_failure_solver(model, x)
     if solver is None:

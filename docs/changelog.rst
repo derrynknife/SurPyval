@@ -124,7 +124,7 @@ v0.36 (unreleased)
   expected number is not calculated (``GeneralizedOneRenewal`` with ``q < 0`` or
   a discrete lifetime, and a lifetime with a longest value) it is simulated as
   before, and the result's new ``expected_simulated`` is ``True``. A large fleet
-  takes longer: up to about 0.15 seconds a unit, or 0.3 to 1.5 seconds in the
+  takes longer: up to about 0.15 seconds a unit, or 0.1 to 1.1 seconds in the
   ``ARA`` and ``ARI`` models tried with a finite memory of 2 to 5.
 - **A degradation model's remaining life and induced life are exact** for the
   ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths without ``links``:

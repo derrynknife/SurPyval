@@ -426,9 +426,10 @@ class EventCountsMixin(RecurrenceSimulationMixin):
             "short once the gaps are tiny."
         )
 
-    def _settled(self, change: float, what: str, instead: str) -> None:
+    def _settled(
+        self, change: float, tol: float, what: str, instead: str
+    ) -> None:
         """Warn if a calculation stopped before it settled."""
-        tol = _repair_counts.tolerance(self)
         if change <= tol:
             return
         moved = (
@@ -463,7 +464,10 @@ class EventCountsMixin(RecurrenceSimulationMixin):
         if at.any():
             out[at], change = _repair_counts.expected_count(self, x[at])
             self._settled(
-                change, "expected count", "method='simulation' is a check."
+                change,
+                _repair_counts.tolerance(self),
+                "expected count",
+                "method='simulation' is a check.",
             )
         return out
 
@@ -716,7 +720,8 @@ class EventCountsMixin(RecurrenceSimulationMixin):
                 "is too long, or the lifetime or baseline changes too "
                 f"fast, for the largest grid used. {_COUNT_INSTEAD}"
             ) from None
-        self._settled(change, "distribution of events", _COUNT_INSTEAD)
+        tol = _repair_counts.tolerance(self, chances=True)
+        self._settled(change, tol, "distribution of events", _COUNT_INSTEAD)
         return found
 
     def _repair_mean(self, x: float) -> float:
