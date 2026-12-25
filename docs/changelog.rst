@@ -4,6 +4,45 @@ Changelog
 v0.36 (unreleased)
 ------------------
 
+**Upgrading from 0.35.** Two things can ask something of your code, some results change
+by default, and some fits are worth making again. Each is described below.
+
+- ``model.maximum`` says ``"not proven"`` on many fits that said ``"verified"``, which now
+  means proven. Code that asks whether a fit went well should ask for ``maximum in
+  ("verified", "not proven")``.
+- Data proven to have no best fit raise ``NoFiniteMaximumError``, a ``ValueError``, where
+  most fits warned and returned a model: catch it if you fit data as they come, with
+  groups in which nothing failed.
+- These give other numbers by default: bootstrap bounds (1,000 resamples, about five times
+  as long); the p-values of ``mcf_diff``, and its intervals and those of ``mcf_cb`` with few
+  items; the prediction ranges of ``forecast`` on a repairable fleet; ``ChangePoint`` with
+  ``tau`` left out, and ``change_point_cb``; the expected counts of repair models, now
+  calculated; ``RoystonParmar`` and ``CoxPH.fit_bayes`` on tied ages; and discrete
+  distributions between whole counts. Each entry says how to have the earlier numbers,
+  where that is possible.
+- Fit again, or compute again, if you used:
+
+  - ``AalenAdditive`` or ``CoxAalen`` with late entry (``tl``), with a covariate far from 0 or
+    of very large or small units, or with groups coded by z-scores;
+  - ``ARI`` with a falling baseline;
+  - ``cif(x, mode)`` of a running item in a joint model with failure modes (0.30 to 0.35);
+  - ``ParametricCompetingRisks`` with causes that can fail at the same instant (two ``f0``,
+    counts), or with a cause on whole counts beside a continuous one;
+  - weights ``w`` in an accelerated-life fit with ``GeneralLinear`` or ``GeneralLogLinear``, or
+    ``tr_col`` and ``reached`` in ``ParametricMultiStateRegression.fit_from_df``;
+  - a proportional hazards or proportional odds regression with a covariate far from 0,
+    such as a calendar year, on a baseline that the entry names;
+  - an additive hazards fit to intervals from 0, or one that warned that it ended on the
+    boundary of its support;
+  - ``BinomialRegression`` or ``DiscreteTimeRegression`` with ``link="cloglog"`` or
+    ``"probit"`` and very many trials in some rows;
+  - ``CoxPH.fit_case_cohort`` on times that differ by a rounding (0.3 and ``0.1 * 3``);
+  - a copula on data with one pair far from the pattern of the others;
+  - ``how="MPS"`` with ``offset=True`` and a unit still running below the offset, and
+    ``how="MSE"`` on few points;
+  - a ``GeneralizedF`` on data with many values below one detection limit, or a law of counts
+    on data with a row far out in a window.
+
 **Added.**
 
 - **For the common models, a proof that a fit is the maximum of its likelihood** over
