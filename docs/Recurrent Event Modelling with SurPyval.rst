@@ -1072,8 +1072,8 @@ from the same bootstrap (``standard_errors``, ``param_cb``, ``mcf_cb``).
 
     assert abs(clinic_model.params[0] - np.log(0.5)) < 0.35
 
-Least squares, and models from parameters
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Least squares
+~~~~~~~~~~~~~
 
 The NHPP models (``CrowAMSAA``, ``Duane``, ``CoxLewis``) are fitted by maximum
 likelihood by default, with the search started from a least-squares fit
@@ -1093,7 +1093,70 @@ available for such a fit (the ``HPP`` is fitted by maximum likelihood only):
     except ValueError as err:
         print(err)
 
-Similarly, ``from_params`` (on ``HPP``, ``CrowAMSAA``, ``Duane`` and
+Data with no best fit
+~~~~~~~~~~~~~~~~~~~~~
+
+On some data no parameters are the best: the fit keeps improving as one of
+them runs off to 0 or to infinity. Such data are refused before the search,
+with the reason and what to do instead. With exact event times
+(``c = 0`` and ``c = 1`` rows, not counts over intervals):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Model
+     - Maximum likelihood has no answer when
+   * - ``HPP``
+     - there is no event
+   * - ``CrowAMSAA``, ``Duane``
+     - every event is at the latest time any item was watched to; or no
+       item was watched from time 0, and the events come so soon after the
+       start that a power law falls too slowly to follow them
+   * - ``CoxLewis``
+     - every event is at the latest time any item was watched to, or every
+       event is at the earliest
+   * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``
+     - the events come no earlier, on average, than they would at a
+       constant rate (for the last two, a rate rising in proportion to
+       time)
+   * - ``MusaOkumoto``
+     - no curve of the model is more likely than a constant rate or, where
+       no item was watched from time 0, a rate that falls as ``1 / t``: it
+       is fitted, and then compared with them
+   * - ``CrowAMSAADiscrete``
+     - every failure is in the first configuration, or every one in the
+       last
+
+``how="MSE"`` has rules of its own, because it fits a curve to the MCF and
+does not look at the likelihood. None of these models has a closest curve
+where the MCF is the same at every time in the data (no event comes after
+the first of them), and ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` have none
+where it is 0 until the last time. The growth models are also refused where
+no curve is closer than a straight line (a parabola, for
+``YamadaDelayedS`` and ``RayleighDefects``). So data can have a fit by one
+method and not by the other:
+
+.. jupyter-execute::
+
+    print(CrowAMSAA.fit([4, 9], c=[0, 1]).params.round(3))
+    try:
+        CrowAMSAA.fit([4, 9], c=[0, 1], how="MSE")
+    except ValueError as err:
+        print(err)
+
+With priors on the parameters, ``fit_bayes`` has an answer on any of these
+data: the priors hold what the data leave open.
+
+A bootstrap can draw such data from a fit that is itself sound. Its refits of
+``CrowAMSAA``, ``Duane`` and ``CoxLewis`` to them are kept where their search
+stopped, so that they count toward the end of the interval that they ran to,
+and one warning says how many there were.
+
+Models from parameters
+~~~~~~~~~~~~~~~~~~~~~~
+
+``from_params`` (on ``HPP``, ``CrowAMSAA``, ``Duane`` and
 ``CoxLewis``) builds a model from known parameters without any data. It
 predicts and simulates like a fitted model, but has no likelihood or data, so
 inference, diagnostics and ``plot`` are not available. Each model's summary

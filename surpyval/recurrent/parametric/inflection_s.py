@@ -13,6 +13,7 @@ from surpyval.utils.event_history_data import (
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
+from ._no_best_fit import log_linear_edge
 from .software_growth import GrowthNHPPFitter, half_time
 
 
@@ -170,7 +171,13 @@ class InflectionS(GrowthNHPPFitter):
         from .cox_lewis import CoxLewis
         from .software_growth import _power_law_limit
 
-        limits = [_power_law_limit(data.split_for_nhpp_likelihood(), 1)]
+        s = data.split_for_nhpp_likelihood()
+        limits = [_power_law_limit(s, 1)]
+        edge = log_linear_edge(s)
+        if edge is not None:
+            # (every failure at the end: the likelihood of the rising rate
+            # has no upper limit; at the start: the best rate falls)
+            return limits + [np.inf] * (edge == "end")
         with ignoring_warnings():
             rising = CoxLewis._fit_from_recurrent_data(data)  # type: ignore
         if rising.params[1] > 0:

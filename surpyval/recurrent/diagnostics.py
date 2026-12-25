@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike
 
+from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
 from surpyval.utils.model_data import as_event_history, event_data
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import check_option, option_error
@@ -545,7 +546,8 @@ def cramer_von_mises(
         sim_data = _simulate_windows(
             rng, windows, mass, lambda item: model.inv_cif
         )
-        refit = model.dist._fit_from_recurrent_data(sim_data)
+        with run_offs_kept():
+            refit = model.dist._fit_from_recurrent_data(sim_data)
         return sim_data, refit.cif
 
     return _cvm_pvalue(data, model.cif, simulate_refit, n_boot, random_state)

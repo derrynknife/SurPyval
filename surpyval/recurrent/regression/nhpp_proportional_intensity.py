@@ -12,7 +12,10 @@ from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric import Duane
 from surpyval.recurrent.parametric.counting_process import CountingProcess
-from surpyval.recurrent.parametric.nhpp_fitter import nhpp_log_likelihood
+from surpyval.recurrent.parametric.nhpp_fitter import (
+    nhpp_log_likelihood,
+    start_from_baseline,
+)
 from surpyval.univariate.parametric.fitters import verify_or_polish
 from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
@@ -187,8 +190,7 @@ class ProportionalIntensityNHPP(
                     free = data.without("covariates")
                 except Exception:
                     free = covariates_dropped(data)
-                base = dist._fit_from_recurrent_data(free)
-            start = np.asarray(base.params, dtype=float)
+                start = start_from_baseline(free, dist)
         except Exception:
             return fallback
         if start.shape != fallback.shape or not np.all(np.isfinite(start)):
