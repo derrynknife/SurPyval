@@ -217,6 +217,16 @@ def _derivatives(
     ]
     watched = end > start
     low, high, Z = low[watched], high[watched], Z[watched]
+    if low.size:
+        # A window that starts where the one before it ends, with the same
+        # covariates, continues it (an item's, from failure to failure)
+        goes_on = (low[1:] == high[:-1]) & np.all(Z[1:] == Z[:-1], axis=1)
+        first = np.flatnonzero(np.r_[True, ~goes_on])
+        low, high, Z = (
+            low[first],
+            high[np.r_[first[1:], low.size] - 1],
+            Z[first],
+        )
 
     def at(t: NDArray) -> "tuple[float, NDArray, NDArray]":
         b = float(t[1])
