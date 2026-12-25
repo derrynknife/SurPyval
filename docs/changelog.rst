@@ -53,6 +53,28 @@ v0.36 (unreleased)
   period off the same simulated futures, so a shorter one is not, to the digit,
   what it gives alone at the same seed. A call for one period gives exactly
   what it did.
+- **A life that ages faster the longer since its last service.**
+  ``ServiceAgeing(dist)`` (ready-made as ``WeibullServiceAgeing``,
+  ``LogNormalServiceAgeing``, ``LogLogisticServiceAgeing``,
+  ``GammaServiceAgeing`` and ``ExponentialServiceAgeing``) is for things that
+  a service slows down but doesn't make new: a greased bearing, an oil
+  change, fresh water for cut flowers. ``fit`` takes each item's age and its
+  service times, and learns how fast the item ages as time passes since a
+  service, ``exp(b s)`` or ``1 + (s / theta)^p``, together with the life.
+  ``fit_timeline`` reads a log with a row per service. The model gives the life
+  under a planned interval (``at_interval``) or services at given ages
+  (``with_services``), and how much longer things last at one interval than at
+  another (``interval_effect``), with Wald, likelihood-ratio, bootstrap and BCa
+  bounds. Where nothing was serviced the data can't show the rate and the fit
+  refuses. Where the servicing was too much alike it warns, and
+  ``rate_share`` says how much of the answer comes from the servicing and not
+  from the assumed distribution. ``rate_score_test`` asks whether the time since
+  a service matters with no distribution assumed. See :doc:`Service Intervals`.
+- **Covariates in the two-clock fits.** ``WeibullEquivalence.fit`` (and every
+  ``Equivalence``) takes ``Z``, and ``fit_from_df`` takes ``Z_cols`` or a
+  ``formula``. A covariate speeds both clocks up alike, as in an accelerated
+  failure time model. Every prediction and bound of such a model takes ``Z``.
+  Fits without covariates give what they gave.
 
 **Changed.**
 

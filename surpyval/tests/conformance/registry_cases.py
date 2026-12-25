@@ -82,6 +82,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     cure_data,
     destructive_data,
     discrete_reg_data,
+    equivalence_covariate_data,
     equivalence_data,
     exact_event_data,
     frailty_recurrent_data,
@@ -112,6 +113,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     relative_reg_data,
     scattered_campaign_data,
     scramble,
+    service_data,
     uni_data,
     uni_exact_data,
     unit_interval_data,
@@ -3363,6 +3365,44 @@ def _zero_inflated():
     return out
 
 
+def _service_bounds(how, extra):
+    """The bounds of a service-ageing model by ``how`` (Wald where
+    ``None``)."""
+    label = "" if how is None else f"[{how}]"
+    common = dict(rtol=extra.get("rtol", 1e-8))
+    if how is not None:
+        common.update(
+            kwargs={"method": how, **extra.get("kwargs", {})},
+            wald=False,
+            slow=True,
+        )
+    return (
+        Bound("param_cb", kind="param", label=f"param_cb{label}", **common),
+        Bound(
+            "cb",
+            on=_ON_SURVIVAL,
+            query=(4.0, 8.0),
+            label=f"cb{label}",
+            **common,
+        ),
+        *(
+            Bound(
+                name,
+                kind="summary",
+                query=query,
+                label=f"{name}{label}",
+                **common,
+            )
+            for name, query in (
+                ("cb_at_interval", ((4.0, 2.0), (8.0, 5.0))),
+                ("quantile_cb_at_interval", ((0.1, 2.0), (0.5, 5.0))),
+                ("interval_effect_cb", ((1.0, 4.0), (6.0, 4.0))),
+                ("ageing_rate_cb", ((1.0,), (5.0,))),
+            )
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Equivalent time scales (surpyval.Equivalence): one life on two clocks
 # ---------------------------------------------------------------------------
@@ -3399,6 +3439,61 @@ def _equivalence_clock(fitter):
         )
 
     return fit
+
+
+def _equivalence_covariates():
+    """The two-clock fit with covariates on the pace of both clocks."""
+    fitter = sp.WeibullEquivalence
+
+    def fit(d):
+        return fitter.fit(
+            d["x"],
+            d["x2"],
+            c=d.get("c"),
+            n=d.get("n"),
+            init=d.get("init"),
+            Z=d["Z"],
+        )
+
+    def fit_df(d):
+        Z = np.asarray(d["Z"], dtype=float)
+        df = pd.DataFrame(
+            {"hours": d["x"], "starts": d["x2"], "c": d["c"], "n": d["n"]}
+        )
+        names = [f"z{j}" for j in range(Z.shape[1])]
+        df[names] = Z
+        return fitter.fit_from_df(
+            df,
+            x_col="hours",
+            x2_col="starts",
+            c_col="c",
+            n_col="n",
+            Z_cols=names,
+        )
+
+    return Case(
+        name="WeibullEquivalence[covariates]",
+        fitters=("surpyval.WeibullEquivalence",),
+        model_class="surpyval.EquivalenceModel",
+        interface=UNIVARIATE,
+        data=equivalence_covariate_data,
+        fit=fit,
+        functions=UNI_FUNCTIONS + ("qf",),
+        x=X_UNI,
+        call_kwargs={"Z": [1.0, 0.25]},
+        paths={"fit_from_df": fit_df},
+        rows=("x", "x2", "c", "n", "Z"),
+        times=("x",),
+        covariates="Z",
+        drops_missing_covariate=False,
+        coefficients=lambda m: m.coefficients,
+        intercept=True,
+        draw=lambda m, s: m.random(
+            15, rate=0.2, random_state=s, Z=[1.0, 0.25]
+        ),
+        explicit_seed=True,
+        slow=REFIT_PROPERTIES,
+    )
 
 
 def _equivalence():
@@ -3441,6 +3536,122 @@ def _equivalence():
                 ),
             )
         )
+    out.append(_equivalence_covariates())
+    return out
+
+
+# ---------------------------------------------------------------------------
+# A life that ages with the time since a service (surpyval.ServiceAgeing)
+# ---------------------------------------------------------------------------
+FAST_SERVICE = ("WeibullServiceAgeing",)
+
+
+def _service_fit(fitter, **shape):
+    def fit(d):
+        return fitter.fit(
+            d["x"],
+            list(d["services"]),
+            c=d.get("c"),
+            n=d.get("n"),
+            init=d.get("init"),
+            **shape,
+        )
+
+    return fit
+
+
+def _service_df(fitter, **shape):
+    def fit(d):
+        df = pd.DataFrame(
+            {"age": d["x"], "at": list(d["services"]), "c": d["c"]}
+        )
+        df["n"] = d["n"]
+        return fitter.fit_from_df(
+            df, "age", "at", c_col="c", n_col="n", **shape
+        )
+
+    return fit
+
+
+def _service_log(d):
+    """The items as a log, a row per service and each item's end last."""
+    rows = [
+        (f"item {j}", t, c, n)
+        for j, (x, at, end, count) in enumerate(
+            zip(d["x"], d["services"], d["c"], d["n"])
+        )
+        for t, c, n in [*((s, 1, count) for s in at), (x, end, count)]
+    ]
+    return pd.DataFrame(rows, columns=["i", "x", "c", "n"])
+
+
+def _service_timeline(fitter, **shape):
+    def fit(d):
+        log = _service_log(d)
+        return fitter.fit_timeline(
+            log["i"], log["x"], log["c"], log["n"], **shape
+        )
+
+    return fit
+
+
+def _service_timeline_df(fitter, **shape):
+    def fit(d):
+        return fitter.fit_timeline_from_df(
+            _service_log(d), "i", "x", "c", "n", **shape
+        )
+
+    return fit
+
+
+def _service_ageing():
+    out = []
+    shapes = {
+        "": {},
+        "[power]": {"rate": "power", "fixed": {"p": 1.0}},
+    }
+    for base in CURE_LATENCIES:
+        for label, shape in shapes.items():
+            name = base + "ServiceAgeing"
+            if label and name not in FAST_SERVICE:
+                continue
+            fitter = getattr(sp, name)
+            out.append(
+                Case(
+                    name=name + label,
+                    fitters=(f"surpyval.{name}",)
+                    + (
+                        (
+                            "surpyval.ServiceAgeing",
+                            "surpyval.ServiceAgeingFitter",
+                        )
+                        if name in FAST_SERVICE
+                        else ()
+                    ),
+                    model_class="surpyval.ServiceAgeingModel",
+                    interface=UNIVARIATE,
+                    data=service_data,
+                    fit=_service_fit(fitter, **shape),
+                    functions=UNI_FUNCTIONS + ("qf",),
+                    x=X_UNI,
+                    paths={
+                        "fit_from_df": _service_df(fitter, **shape),
+                        "fit_timeline": _service_timeline(fitter, **shape),
+                        "fit_timeline_from_df": _service_timeline_df(
+                            fitter, **shape
+                        ),
+                    },
+                    rows=("x", "services", "c", "n"),
+                    times=("x", "services"),
+                    draw=lambda m, s: m.random(15, 3.0, random_state=s),
+                    explicit_seed=True,
+                    slow=(
+                        frozenset()
+                        if name in FAST_SERVICE and not label
+                        else REFIT_PROPERTIES
+                    ),
+                )
+            )
     return out
 
 
@@ -4765,6 +4976,7 @@ CASES: list[Case] = (
     + _mixture_cure()
     + _promotion_time_cure()
     + _equivalence()
+    + _service_ageing()
     + _zero_inflated()
     + _landmark()
     + _panel_multistate()
@@ -6872,6 +7084,19 @@ def _bounds(case):
                 )
             ),
         ),
+        # Every method on every parameter, the survival at an effective age
+        # and at an age under a planned interval, the life there, the
+        # ratio of two lives and the rate of ageing (BCa is declared in
+        # registry_bound_methods).
+        "ServiceAgeingModel": tuple(
+            bound
+            for how, extra in (
+                (None, {}),
+                ("lr", {"rtol": 1e-3}),
+                ("bootstrap", {"kwargs": _BOOT}),
+            )
+            for bound in _service_bounds(how, extra)
+        ),
         # Wald from the profile likelihood's curvature, the profile
         # likelihood-ratio interval and the case bootstrap; the curves by
         # the case bootstrap alone (cb refuses Wald and LR, #1825).
@@ -7901,6 +8126,14 @@ def _separated_panel(d):
     }
 
 
+#: The parameter a fit is started a million times too large in, by model
+#: class: a clock's exchange rate, a life's scale.
+_RUN_OFF = {
+    "EquivalenceModel": lambda m: len(m.dist.parameter_names),
+    "ServiceAgeingModel": lambda m: 0,
+}
+
+
 def _starve(case):
     """How ``case``'s fit is starved (see ``Case.starve``), or ``None``."""
     name, fit = case.name, case.fit
@@ -8007,10 +8240,10 @@ def _starve(case):
     if cls == "ExcessHazard":
         # A group with no events: its excess hazard runs to 0.
         return lambda d: fit(_no_event_level(d))
-    if cls == "EquivalenceModel":
-        # k a million times its estimate
+    if cls in _RUN_OFF:
+        # that parameter a million times its estimate
         return _far_start(
-            case, lambda m: _scaled_start(m.params, len(m.params) - 1)
+            case, lambda m: _scaled_start(m.params, _RUN_OFF[cls](m))
         )
     return None
 

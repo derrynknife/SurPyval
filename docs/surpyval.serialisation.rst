@@ -45,7 +45,8 @@ Some details differ between families:
   saved with ``with_data=True``), ``ParametricRegressionModel``,
   ``DistributionalRegressionModel``, ``RoystonParmarModel``,
   ``MixtureModel``, ``MixtureCureModel``, ``PromotionTimeCureModel``,
-  ``ZeroInflatedModel``, ``EquivalenceModel``, ``ExcessHazard``,
+  ``ZeroInflatedModel``, ``EquivalenceModel``, ``ServiceAgeingModel``,
+  ``ExcessHazard``,
   ``ParametricCompetingRisks``, ``ParametricCompetingRisksRegression``,
   ``ParametricRecurrenceModel``, ``ProportionalIntensityModel``,
   ``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``,
@@ -644,7 +645,11 @@ with its own ``schema``.
    * - ``EquivalenceModel``
      - ``"model": "EquivalenceModel"``
      - ``distribution``, ``clocks``, ``params``, ``parameter_names``, ``_neg_ll``, ``_null_neg_ll``, ``ic_n``
-     - ``maximum``, ``covariance``
+     - ``maximum``, ``covariance``, ``feature_names``, ``formula``, ``formula_meta``
+   * - ``ServiceAgeingModel``
+     - ``"model": "ServiceAgeingModel"``
+     - ``distribution``, ``rate``, ``params``, ``parameter_names``, ``fixed``, ``reference_time``, ``rate_share``, ``longest_gap``, ``_neg_ll``, ``_null_neg_ll``, ``ic_n``
+     - ``maximum``, ``covariance``, ``no_highest_point``
    * - ``BayesianParametric``
      - ``"model": "BayesianParametric"``
      - ``distribution``, ``offset``, ``lfp``, ``zi``, ``fixed``, ``method``, ``priors``, ``data``, ``posterior``, ``log_evidence``, ``diagnostics``, ``exact``, ``surpyval_version``

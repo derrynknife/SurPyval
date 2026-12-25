@@ -250,8 +250,7 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         x = T._query(case, spec)
         if spec.on:
             kw["on"] = fname
-        if "stratum" in case.call_kwargs:
-            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        kw = {**T._given(case, model, spec.method), **kw}
         x = np.asarray(x)
         k = len(x) // 2
         args = [x if whole else x[k]]
@@ -275,6 +274,7 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         if hasattr(out, "select_dtypes"):  # a table of bounds
             return out.select_dtypes("number").to_numpy(dtype=float)
         return out
+    kw = {**T._given(case, model, spec.method), **kw}
     out = method(*spec.query[0], **kw)
     if spec.kind == "rul":
         return out.rul_interval
@@ -1307,6 +1307,7 @@ FAMILIES = (
 )
 FAMILY = {
     "EquivalenceModel": "parametric univariate",
+    "ServiceAgeingModel": "parametric univariate",
     "InstantlyOccurs": "parametric univariate",
     "MixtureModel": "parametric univariate",
     "NeverOccurs": "parametric univariate",
