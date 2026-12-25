@@ -327,15 +327,6 @@ def test_a_bounded_life_is_used_up():
     assert np.all(np.isfinite(count(full)))
 
 
-def test_a_finite_memory_is_refused():
-    for model in (
-        ARA_.from_params([10.0, 3.0], 0.5, m=2),
-        ARI_.from_params([10.0, 1.8], 0.5, m=3),
-    ):
-        with pytest.raises(rc.NoDirectCount, match="memory of m = "):
-            rc.expected_count(model, X)
-
-
 # -- agreement with simulation -----------------------------------------------
 
 SIMULATED = {

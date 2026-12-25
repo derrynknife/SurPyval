@@ -14,7 +14,11 @@ from autograd.numpy.numpy_boxes import ArrayBox
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.shapes import numeric_array
-from surpyval.utils.share_window import FEW_DIGITS, log_share_of_window
+from surpyval.utils.share_window import (
+    FEW_DIGITS,
+    log_alive,
+    log_share_of_window,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -1213,12 +1217,23 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             # (the mass at 0 is still ahead of a unit seen before 0)
             F = self.ff(x, *dist_params)
             mass = np.where(early, 0.0, 1.0)
-            return np.sum(n * np.log1p(-(f0 * mass + (p - f0) * F)))
-        if p == 1:
+            dead = f0 * mass + (p - f0) * F
+            few = unboxed(1.0 - dead) < FEW_DIGITS
+            if not np.any(few):
+                return np.sum(n * np.log1p(-dead))
+            alive = 1.0 - dead
+        elif p == 1:
             return np.sum(n * (np.log1p(-f0) + self.log_sf(x, *dist_params)))
         else:
-            F = self.ff(x, *dist_params)
-            return np.sum(n * np.log(1 - f0 - (p - f0) * F))
+            alive = 1 - f0 - (p - f0) * self.ff(x, *dist_params)
+            few = unboxed(alive) < FEW_DIGITS
+            if not np.any(few):
+                return np.sum(n * np.log(alive))
+
+        def log_sf(at: Any) -> Any:
+            return self.log_sf(at, *dist_params)
+
+        return np.sum(n * log_alive(alive, few, log_sf, x, early, f0, p))
 
     @_check_x_not_empty
     def ll_left_censored(
@@ -1556,8 +1571,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         its hazard ratio: ``log(1 - f0 [mass] - (p - f0) F(y - gamma))``,
         with the zero-inflation mass ``f0`` counted where ``mass`` is
         true. From ``log_sf`` where ``p = 1``, precise in the upper
-        tail; a continuous distribution's time is held at its support's
-        lower edge, where ``R`` is 1."""
+        tail, and where so few are alive that 1 less that has lost its
+        digits (``log_alive``); a continuous distribution's time is held at
+        its support's lower edge, where ``R`` is 1."""
         gamma, f0, p = extra
         y = y - gamma
         if not self.discrete:
@@ -1572,7 +1588,19 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 np.log1p(-f0) + self.log_sf(y, *dist_params),
                 np.log1p(-(1 - f0) * self.ff(y, *dist_params)),
             )
-        return np.log1p(-(f0 * mass + (p - f0) * self.ff(y, *dist_params)))
+        dead = f0 * mass + (p - f0) * self.ff(y, *dist_params)
+        few = unboxed(1.0 - dead) < FEW_DIGITS
+        if not np.any(few):
+            return np.log1p(-dead)
+        return log_alive(
+            1.0 - dead,
+            few,
+            lambda at: self.log_sf(at, *dist_params),
+            y,
+            ~np.asarray(mass, dtype=bool),
+            f0,
+            p,
+        )
 
     def _log_windows_hr(
         self,

@@ -616,7 +616,7 @@ class MultiState(SerialisableMixin):
             to use instead.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``
             (``None`` seeds from numpy's global RNG); refused with the
@@ -736,7 +736,7 @@ class MultiState(SerialisableMixin):
     ) -> npt.NDArray:
         """``cb(method='bootstrap')``: the percentile interval of the
         refits' occupancy at each ``x`` (see :meth:`cb`)."""
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         q = x.ravel()
         absorbing = [
             self.transitions.index(a) for a in self.transitions.absorbing

@@ -224,9 +224,9 @@ others' are refused. So are those of a competing-risks or multi-state model
 with a cause or transition on one of the other three. On every other baseline,
 one of your own included, they are a known gap: the search can stop short of
 the region's extreme with no warning. A 95% bound was found 21% short on
-``NormalAH``, 7.3% on ``LogisticAH`` and 16 to 20% on ``LogNormalAH`` and
-``AH`` of a BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic; a 99%
-bound 11 to 19% short on ``GammaAH`` and 4.5% on ``GumbelAH``. So
+``NormalAH``, 7.3% on ``LogisticAH``, 23% on ``GammaAH`` and 16 to 20% on
+``LogNormalAH`` and ``AH`` of a BirnbaumSaunders, InverseGaussian, GumbelLEV or
+LogLogistic; a 99% bound 4.5% off on ``GumbelAH``. So
 ``method='lr'`` on any of their bounds raises a ``ValueError`` (and on a
 competing-risks or multi-state model with such a cause or transition). Use
 ``method='bootstrap'`` or ``method='bca'``.

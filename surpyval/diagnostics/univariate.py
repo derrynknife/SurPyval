@@ -111,7 +111,7 @@ from .registry import AdviceRule, Check, Context, Family, Panel, register
 
 #: The bootstrap refits of the goodness-of-fit tests when ``diagnose()``
 #: is not given ``n_boot``.
-DEFAULT_N_BOOT = 200
+DEFAULT_N_BOOT = 1000
 #: An alternative whose AIC is at least this much below the model's warns.
 AIC_MARGIN = 2.0
 #: The fewest failures (exact, left- or interval-censored units) for which

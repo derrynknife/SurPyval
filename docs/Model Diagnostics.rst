@@ -1311,7 +1311,7 @@ The recurrent checks
     (``HPP.fit``, ``ProportionalIntensityHPP.fit``).
 ``fit``
     The model's ``cramer_von_mises`` test, with ``diagnose(n_boot=...)``
-    bootstrap refits (99 by default) drawn with its ``random_state``, the
+    bootstrap refits (999 by default) drawn with its ``random_state``, the
     package's one seed rule: give a seed for a report that is the same
     each time it runs. A failure is advised another intensity, another repair model
     or another baseline, as the model calls for.
@@ -1335,7 +1335,7 @@ The recurrent checks
     :hide-output:
 
     from surpyval.diagnostics import recurrent as _rec
-    assert _rec.N_BOOT == 99
+    assert _rec.N_BOOT == 999
 
 ``diagnose()`` refuses, saying what to do, a model built from its
 parameters or restored with ``from_dict`` (it has no data), a least-squares
@@ -1627,7 +1627,7 @@ The checks
 
     The parameters are estimated, and the data may be censored, so the
     textbook tables do not apply: the p-values come from a parametric
-    bootstrap. Each of ``n_boot`` resamples (200 by default) draws a time
+    bootstrap. Each of ``n_boot`` resamples (1000 by default) draws a time
     for every unit from the fitted model within its truncation window,
     censors it as the data were censored -- a censored unit at its own
     censoring time, a failed one at a time drawn from the Kaplan-Meier
@@ -1670,7 +1670,7 @@ Seeds and run time
 seed (``None`` draws from numpy's global generator, as everywhere in
 SurPyval); the same seed gives the same report. A refit of a
 2-parameter distribution to 100 units takes a few hundredths of a second,
-so the default 200 refits take a few seconds; an offset, ``lfp`` or
+so the default 1000 refits take ten seconds or more; an offset, ``lfp`` or
 ``zi`` model's refits are slower, and fewer refits (``n_boot=100``) are
 still a valid test, with p-values in steps of 1/101.
 
