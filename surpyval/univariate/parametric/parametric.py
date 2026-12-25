@@ -81,6 +81,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import (
     caller_stacklevel,
     collecting_warnings,
@@ -1583,6 +1584,9 @@ class Parametric(
     #: defined for a run-off along a distribution's parameters), which a
     #: bootstrap's ``param_cb`` reads as missing (#1684); empty otherwise.
     _runaway: dict = {}
+    #: What the warning of a fit with no finite maximum advised, for the
+    #: warnings of its bounds (``utils.wald_maximum``).
+    _no_maximum_said: str | None = None
 
     #: The simulated fits drawn for ``method="pivotal"``
     #: (``_pivotal.pivots``), by ``(n_sim, random_state)``; not pickled.
@@ -2588,6 +2592,7 @@ class Parametric(
         """
         return standard_errors_of(self.covariance())
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2751,6 +2756,12 @@ class Parametric(
         definite, typically because the estimate is at or near a boundary
         of the parameter space -- or where the estimate is on the edge of
         its support: it is ``nan`` there, with a warning saying why.
+        Nor does it where the fit has no finite maximum
+        (``model.maximum``): the curvature where the search stopped says
+        nothing of the data, so the Wald bounds of :meth:`param_cb`,
+        :meth:`cb` and the others are ``nan``, with a warning that names
+        what to use instead. A parameter fixed at the fit keeps its bound,
+        and so does ``f0`` where the zeros say nothing of the rest.
 
         Parameters
         ----------
@@ -2912,7 +2923,7 @@ class Parametric(
         reason = wald_undefined(p_hat, var, *edges)
         if reason is not None:
             # Was nan with numpy's raw sqrt warning alone (#411).
-            warn_wald_undefined(param_name(name), reason, stacklevel=2)
+            warn_wald_undefined(param_name(name), reason)
             return np.full(bounds.shape, np.nan)
 
         if param_bounds == (0, None):
@@ -3092,6 +3103,60 @@ class Parametric(
         }
         with np.errstate(all="ignore"):
             return family(self.surv_data, self.params[: len(names)], fixed)
+
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum are right all
+        the same (``utils.wald_maximum``). The distribution runs to a
+        simpler law, or on without end, and every function of it depends on
+        where the search stopped. What stays is a parameter fixed at the
+        fit, and the share ``f0`` that failed at 0 where the likelihood is
+        a product of one factor in ``f0`` alone, the binomial of the zeros,
+        and one in the distribution's parameters."""
+        if name != "param_cb":
+            return False
+        return self._is_fixed_param(given["name"]) or (
+            given["name"] == "f0" and self._zeros_apart()
+        )
+
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound, where this fit has it: it is measured
+        from the highest likelihood, not from its curvature. (Not the
+        bootstrap, which warns on such a fit that it is no confidence
+        bound.)"""
+        if self.data is None:
+            return ""
+        try:
+            with ignoring_warnings():
+                self._refuse_weighted_method("lr", bootstrap=True)
+                self._bound_kind(name, "lr", bootstrap=True)
+                self._lr_extended()
+        except ValueError:
+            return ""
+        return "method='lr'"
+
+    def _zeros_apart(self) -> bool:
+        """Whether the likelihood of a zero-inflated fit is
+        ``f0 ** zeros * (1 - f0) ** others`` times a factor without ``f0``:
+        a distribution above 0 only, with no offset or limited share, and
+        every other row seen at, or known only to end past, an age above 0
+        by a unit watched from the start."""
+        plain = self.zi and not (self.offset or self.lfp or self.hr != 1)
+        if not plain or self.data is None:
+            return False
+        if self.dist.discrete or not self.dist.support[0] == 0:
+            return False
+        self._ensure_surv_data()
+        data = self.surv_data
+        c = np.asarray(data.c)
+        lower = np.asarray(data.x, dtype=float)
+        lower = lower[:, 0] if lower.ndim == 2 else lower
+        t = np.asarray(data.t, dtype=float)
+        return bool(
+            not np.any(c == -1)
+            and not np.any((c == 2) & ~(lower > 0))
+            and np.all(t[:, 0] <= 0)
+            and np.all(np.isposinf(t[:, 1]))
+        )
 
     def _refuse_no_maximum(self, name: str) -> None:
         """Refuse the bound method ``name`` of a fit with no maximum
@@ -3860,6 +3925,7 @@ class Parametric(
         cs = np.where(cs > 1.0, 1.0, cs)
         return cs[()]
 
+    @wald_needs_a_maximum
     def cs_cb(
         self,
         x: npt.ArrayLike,
@@ -4602,6 +4668,7 @@ class Parametric(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -4854,6 +4921,7 @@ class Parametric(
         return cb
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: npt.ArrayLike,
@@ -5057,6 +5125,7 @@ class Parametric(
         "model's mean_cb(tau, alpha_ci)",
         "alpha_ci=...",
     )
+    @wald_needs_a_maximum
     def mean_cb(
         self,
         alpha_ci: float = 0.05,
@@ -5277,6 +5346,7 @@ class Parametric(
         return (1.0 - f0) * (1.0 - F) * (own + t) / alive - t
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def mrl_cb(
         self,
         x: npt.ArrayLike,
@@ -5675,6 +5745,7 @@ class Parametric(
         }
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def rmst_cb(
         self,
         tau: npt.ArrayLike | None = None,
@@ -6961,7 +7032,6 @@ class Parametric(
                     "(the estimate is at or near a boundary of the "
                     "parameter space, or the likelihood is not regular "
                     "there)",
-                    stacklevel=caller_stacklevel(),
                 )
             if np.any(overflow):
                 warn_wald_undefined(
@@ -6971,7 +7041,6 @@ class Parametric(
                     "distribution's tail for double precision), so it has "
                     "no delta-method variance; the bounds at the other x "
                     "are computed on their own",
-                    stacklevel=caller_stacklevel(),
                 )
         return np.sqrt(np.where(bad, np.nan, var))
 

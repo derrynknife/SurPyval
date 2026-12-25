@@ -65,6 +65,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -2723,6 +2724,7 @@ class MixtureModel(
             self, name, method, ("wald", "lr", "bootstrap", "bca")
         )
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2878,7 +2880,6 @@ class MixtureModel(
                     f"{on} at x = {where[singular].tolist()}",
                     "its delta-method variance is negative or not finite, "
                     "so the parameter covariance is not positive definite",
-                    stacklevel=caller_stacklevel(),
                 )
             if np.any(overflow):
                 warn_wald_undefined(
@@ -2888,7 +2889,6 @@ class MixtureModel(
                     "mixture's tail for double precision), so it has no "
                     "delta-method variance; the bounds at the other x are "
                     "computed on their own",
-                    stacklevel=caller_stacklevel(),
                 )
         return np.sqrt(np.where(bad, np.nan, var))
 
@@ -2948,6 +2948,7 @@ class MixtureModel(
         return var
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: Any,
@@ -3103,6 +3104,7 @@ class MixtureModel(
         return out if bound == "two-sided" else out[:, 0]
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: Any,

@@ -90,6 +90,14 @@ printout says why), and that is not held on the boundary of its support
 (``model.held_at``, for an additive hazards model). Where the fit itself
 warned, take that as a warning about its bounds too.
 
+Where the fit found no finite maximum (``model.maximum`` is
+``"no finite maximum"``), a Wald bound has nothing to come from: it is worked
+out from how the likelihood curves at its highest point, and there is none. It
+is ``nan``, with a warning that says what to use instead. For a regression in
+which one group had no failures, the bounds of the group's own coefficient and
+curves are ``nan``, and those of the rest are the bounds of the fit without
+that group. (A few models cannot tell the two apart, and give ``nan`` for all.)
+
 *Is it the maximum?* For the common models that is proven, not only checked,
 and ``model.maximum`` is ``"verified"``: ``model.maximum_gap`` is the most by
 which the log-likelihood of any other parameter values can be above the fit's,

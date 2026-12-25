@@ -19,7 +19,9 @@ from autograd.tracer import getval
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     estimates_only_active,
+    forget_no_maximum,
     maximum_warnings_quiet,
+    no_maximum_said,
     reached,
     warn_local_maximum,
     warn_no_maximum,
@@ -1021,6 +1023,7 @@ turnbull_estimator, hr
         # None of what follows is asked of an answer proven to be the
         # maximum (``fitters.concave``): the likelihood has one, there.
         seeks = how == "MLE" and not results.pop("_proven", False)
+        forget_no_maximum()
         if how == "MLE" and not seeks and maximum == "verified":
             # (a proven maximum can still be all but level along a line)
             self._warn_if_nearly_level(results)
@@ -1139,6 +1142,7 @@ turnbull_estimator, hr
         model._runaway = (
             dict(limits) if model.maximum == "no finite maximum" else {}
         )
+        model._no_maximum_said = no_maximum_said()
 
         for k, v in results.items():
             setattr(model, k, v)

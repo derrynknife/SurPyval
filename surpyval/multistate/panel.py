@@ -1621,7 +1621,6 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         warn_wald_undefined(
             what,
             reason,
-            stacklevel=caller_stacklevel(),
             advice=advice,
         )
 

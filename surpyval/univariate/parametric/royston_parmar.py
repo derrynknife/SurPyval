@@ -2,6 +2,7 @@ import numpy.typing as npt
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.utils.validation import check_bound_method, warn_past_tested
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 from . import _royston_bounds
 
@@ -705,6 +706,7 @@ class RoystonParmarModel(
     # -- confidence bounds -------------------------------------------------
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: Any,

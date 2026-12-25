@@ -1007,7 +1007,6 @@ class CopulaModel(
             warn_wald_undefined(
                 param_name(name),
                 f"it ran off to its limit, {_RAN_OFF}",
-                stacklevel=2,
                 advice=(
                     "a fit with parametric margins and `how='MLE'` has a "
                     "likelihood-ratio bound, `method='lr'`"
@@ -1243,8 +1242,6 @@ class CopulaModel(
                 "the parameter covariance is not positive definite (a "
                 "parameter is at or near a boundary of its space, or the "
                 "likelihood is not regular there)",
-                # cb -> the query-shape wrapper -> the caller
-                stacklevel=3,
                 advice=self._no_wald_advice(),
             )
         with onp.errstate(invalid="ignore"):
