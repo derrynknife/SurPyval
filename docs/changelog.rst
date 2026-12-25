@@ -1063,6 +1063,8 @@ v0.36 (unreleased)
 - **Log-logistic proportional odds and accelerated failure time fits with the shape held**
   (``fixed={"beta": ...}``) refuse units that entered late if more of them failed than that
   shape lets fail. They gave a scale such as 1e-28, at times with no warning.
+- The density of a ``GeneralizedGamma`` was too high, or ``nan``, at a ``sigma`` so small
+  that a square overflows (1e-152 and the like); it is right there now.
 - **Limited-failure fits** (``lfp=True``) **where fewer than 1 in 10 million units would
   still be alive at a censored time**: the likelihood kept 1 to 3 digits there and was up
   to 0.1 too high, so a worse point could be taken for the fit, and likelihood-ratio bounds
