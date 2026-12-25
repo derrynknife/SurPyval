@@ -516,11 +516,9 @@ class _Way(NamedTuple):
 
     #: The log-likelihood there (minus infinity: it is no way out).
     value: float
-    #: Whether some law is above it; whether none is; and whether a whole
-    #: curve of laws has its value.
+    #: Whether some law is above it, and whether none is.
     rises: bool = False
     top: bool = False
-    level: bool = False
     #: The word for it where it is the ``top`` (``Proof.why``).
     why: str = "late"
 
@@ -679,31 +677,43 @@ def _touching(seen: Seen, link: str) -> _Way:
     runs, fails = seen.lived & (s == low), e == high
     a, b = float(n[runs].sum()), float(n[fails].sum())
     value = a * np.log(a / (a + b)) + b * np.log(b / (a + b))
-    rest = ~(runs | fails)
+    # what the other ranges say: that a unit still ran before that age (one
+    # that failed there may say so too), and that one had failed after it
+    before, after = seen.lived & (s < low), seen.failed & (e > high)
     with np.errstate(invalid="ignore"):
         width = np.where(np.isfinite(s), e - s, np.inf)
         ran = np.where(seen.lived, s - entry, np.inf)
     w, E = float(ran[runs].min()), float(width[fails].min())
     margin = seen.margin
     rises = w < E - margin
-    if rises and rest.any():
+    if rises:
         # the gain of the shortest stretch that ends there has to beat the
         # loss of every other unit
-        before = np.where(rest & seen.lived, low - s, np.inf) - w
         need = np.zeros(n.size)
         if link == "probit":
             wide = np.where(np.isfinite(width), width, np.inf)
             half = 0.5 * (wide + w * w / np.where(wide > 0, wide, 1.0))
             need = np.where(wide >= w, w, half)
-        after = np.where(rest & seen.failed, e - low - need, np.inf)
-        rises = float(min(before.min(), after.min())) > margin
-    starts = np.r_[entry[runs], s[fails]]
-    level = bool(np.all(np.isneginf(starts))) or bool(
-        np.all(np.isfinite(starts)) and np.ptp(starts) <= margin
-    )
-    level = level and not rest.any()
+        gaps = [(low - s)[before] - w, (e - low - need)[after]]
+        rises = float(np.min(np.concatenate(gaps), initial=np.inf)) > margin
     top = float(entry[runs].max()) <= float(s[fails].min())
-    return _Way(value, rises, top and not level, level, "touch")
+    return _Way(value, rises, top, "touch")
+
+
+def _one_stretch(seen: Seen) -> bool:
+    """Whether the units of each group were all watched over one stretch, the
+    same for all of the group (or from the start to one age), and are known
+    to have failed in it or to run on, with a law of its own for each group.
+    Then only the chance of failing in the stretch counts, and laws of any
+    spread give each group the chance that fits it best."""
+    if np.any(seen.exact | (seen.failed & seen.lived)):
+        return False
+    rows, group = np.unique(seen.X, axis=0, return_inverse=True)
+    if len(rows) != seen.X.shape[1]:
+        return False
+    stretch = np.column_stack([seen.l, np.where(seen.failed, seen.e, seen.s)])
+    every = np.column_stack([np.ravel(group), stretch])
+    return len(np.unique(every, axis=0)) == len(rows)
 
 
 def _coin(seen: Seen, link: str) -> _Way | None:
@@ -766,7 +776,6 @@ def _ranges_alone(seen: Seen, link: str, apart: bool) -> _Way | None:
         value,
         any(way.rises for way in high),
         bool(top),
-        any(way.level for way in high),
         top[0].why if top else "",
     )
 
@@ -819,13 +828,15 @@ def windowed_proof(model: Model, rows: Rows) -> Proof | None:
         # as the law spreads out, those found failed from the start and those
         # that entered late and still run all become certain
         return Proof("entered")
+    elif _one_stretch(seen):
+        return Proof("level")
     else:
         programme = _programme(model, rows, True)
         apart = _none_there(programme, _push(programme))
         if not apart and _all_certain(model, rows, programme):
             return Proof("law")
         way = _ranges_alone(seen, link, apart)
-    if way is None or way.level:
+    if way is None:
         return Proof()
     if way.rises or np.isneginf(way.value):
         return Proof(exists=settled)

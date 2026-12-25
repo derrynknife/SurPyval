@@ -514,12 +514,23 @@ def _message(
             "(fixed={...})."
         )
     if why == "level":
+        # there is a highest likelihood, and laws of every spread reach it
+        same = (
+            f"the age and {words.them} cannot be told apart (as where the "
+            "units of each group were all looked at at one age)"
+        )
+        fewer = words.fewer
+        if rows.windows:
+            same = (
+                "the units of each group were all watched over one and the "
+                "same stretch, and all that is known is which of them failed "
+                "in it"
+            )
+            fewer = ""
         return (
-            f"{start}the age and {words.them} cannot be told apart (as "
-            "where the units of each group were all looked at at one age), "
-            f"so {name} laws of any spread have the same likelihood. Look at "
-            f"some units of a group at another age, {words.fewer}or fix the "
-            "law's shape or scale (fixed={...})."
+            f"No single best fit: {same}, so {name} laws of any spread fit "
+            "equally well. Look at units of a group at more than one age, "
+            f"{fewer}or fix the law's shape or scale (fixed={{...}})."
         )
     if why == "one age":
         what = "one age explains every row"

@@ -307,10 +307,17 @@ KNOWN = {
         [(0, 5, 0, INF), (0, 9, 0, INF), (14, INF, 4, INF), (15, INF, 6, INF)],
         {"cloglog": "none", "probit": "none"},
     ),
-    # laws of any spread give (1, 2] the same chance
+    # only the chance of failing in (1, 2] counts, and laws of any spread give
+    # it any value
     "one stretch": (
         [(1, 2, 1, INF)] * 2 + [(2, INF, 1, INF)] * 3,
-        {"cloglog": "not told", "probit": "not told"},
+        {"cloglog": "none", "probit": "none"},
+    ),
+    # the two that failed were still running before the stretch, so a tight
+    # law does best
+    "one stretch, the failed units watched before it": (
+        [(1, 2, 0.5, INF)] * 2 + [(2, INF, 1, INF)] * 3,
+        {"cloglog": "none", "probit": "none"},
     ),
     "failures spread over their windows": (
         [(2, 2, 1, 16), (4, 4, 1, 16), (15, 15, 1, 16)],
@@ -352,10 +359,55 @@ def test_the_number_to_beat():
         ("window", "failures spread over their windows"),
         ("end", "failures at the end of their windows"),
         ("entered", "found failed from the start, running from a late entry"),
+        ("level", "one stretch"),
+        ("touch", "one stretch, the failed units watched before it"),
     ],
 )
 def test_the_reason_given(why, name):
     assert _answer("probit", *zip(*KNOWN[name][0])).why == why
+
+
+#: Units (s, e, tl) of two groups, each group watched over one stretch.
+LEVEL = {
+    "the same stretch": (
+        [(1, 2, 1)] * 2 + [(2, INF, 1)] * 3,
+        [(1, 2, 1)] * 3 + [(2, INF, 1)] * 2,
+    ),
+    "a stretch for each group": (
+        [(1, 2, 1)] * 2 + [(2, INF, 1)] * 3,
+        [(3, 7, 3)] * 3 + [(7, INF, 3)] * 2,
+    ),
+    "one group watched from the start": (
+        [(0, 2, 0)] * 2 + [(2, INF, 0)] * 3,
+        [(3, 7, 3)] * 3 + [(7, INF, 3)] * 2,
+    ),
+}
+
+
+@pytest.mark.parametrize("link", LINKS)
+@pytest.mark.parametrize("name", LEVEL)
+def test_laws_of_any_spread_fit_one_stretch_equally_well(name, link):
+    rows = np.array(LEVEL[name][0] + LEVEL[name][1], dtype=float)
+    (s, e, tl), group = rows.T, np.repeat([0, 1], 5)
+    assert _answer(link, s, e, tl, Z=group[:, None]).why == "level"
+    # the best likelihood is that of the two shares, whatever the spread
+    with np.errstate(divide="ignore"):
+        y = np.log(np.array([s, e, tl, np.full(10, INF)]))
+    best = 2 * (2 * np.log(0.4) + 3 * np.log(0.6))
+    found = _profile(link, y, group, [0.2, 1, 5, 25])
+    assert found == pytest.approx(np.full(4, best), abs=1e-6)
+    # one more unit that says anything else, and one spread is the best
+    s, e, tl = np.append(s, 1.5), np.append(e, INF), np.append(tl, 1)
+    group = np.append(group, 0)
+    assert _answer(link, s, e, tl, Z=group[:, None]).why != "level"
+
+
+@pytest.mark.parametrize("link", LINKS)
+def test_a_covariate_that_varies_within_no_group_can_settle_the_spread(link):
+    # three stresses on one line: the shares are no longer free
+    s, e = np.tile([1, 1, 2, 2], 3), np.tile([2, 2, INF, INF], 3)
+    Z = np.repeat([1, 2, 4], 4)[:, None]
+    assert _answer(link, s, e, np.ones(12), Z=Z).why == ""
 
 
 @pytest.mark.parametrize("gap", [1e-7, 1e-8, 1e-9])
@@ -472,6 +524,59 @@ def test_a_fit_refuses_data_with_no_maximum(name, data, words):
     message = str(err.value)
     # what happened, and what to do
     assert words in message and "fixed={...}" in message
+
+
+def _level_data(name):
+    s, e, tl = np.array(LEVEL[name][0] + LEVEL[name][1], dtype=float).T
+    c = np.where(np.isinf(e), 1, 2)
+    x = np.column_stack([s, np.where(np.isinf(e), s, e)])
+    return dict(x=x, c=c, tl=tl, Z=np.repeat([1.0, 2.0], 5))
+
+
+LIVES = {
+    "Weibull": (sp.Weibull, life_models.Power, {"beta": 2.0}),
+    "LogNormal": (sp.LogNormal, life_models.Power, {"sigma": 0.5}),
+    "Normal": (sp.Normal, life_models.Linear, {"sigma": 2.0}),
+}
+HELD = {
+    "WeibullPH": {"beta": 2.0},
+    "WeibullAFT": {"beta": 2.0},
+    "GumbelPH": {"sigma": 1.5},
+    "LogNormalAFT": {"sigma": 0.5},
+}
+
+
+@pytest.mark.parametrize("data", LEVEL)
+@pytest.mark.parametrize("name", [*HELD, *LIVES])
+def test_no_single_best_fit_unless_the_spread_is_held(name, data):
+    """There is a highest likelihood, so it is not called a missing maximum;
+    the fit with the spread held gives the shares seen, in each group."""
+    if name in LIVES:
+        law, life, held = LIVES[name]
+        fitter = AcceleratedLife(law, life)
+    else:
+        fitter, held = getattr(sp, name), HELD[name]
+    data = _level_data(data)
+    with pytest.raises(NoFiniteMaximumError) as err:
+        fitter.fit(**data)
+    said = str(err.value)
+    assert said.startswith("No single best fit: the units of each group")
+    assert "at more than one age" in said and "fixed={...}" in said
+    model = fitter.fit(**data, fixed=held)
+    best = -2 * (2 * np.log(0.4) + 3 * np.log(0.6))
+    assert model.neg_ll() == pytest.approx(best, abs=1e-6)
+    assert model.maximum != "no finite maximum"
+
+
+def test_no_single_best_fit_in_the_same_words_without_windows():
+    data = dict(x=[1, 1, 3, 3], c=[-1, 1, -1, 1], Z=[0, 0, 1, 1])
+    with pytest.raises(NoFiniteMaximumError) as err:
+        sp.WeibullPH.fit(**data)
+    said = str(err.value)
+    assert said.startswith("No single best fit: the age and the covariates")
+    assert "at more than one age" in said and "fixed={...}" in said
+    model = sp.WeibullPH.fit(**data, fixed={"beta": 2.0})
+    assert model.neg_ll() == pytest.approx(4 * np.log(2), abs=1e-9)
 
 
 @pytest.mark.parametrize(

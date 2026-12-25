@@ -2639,6 +2639,12 @@ Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
 stress, so they are refused, and the error names the life model's parameter.
 
+Sometimes there is a highest likelihood, but laws of every spread reach it. That
+is so where all you know of each group is the share that failed by one age, or in
+one stretch of ages (``tl`` to the inspection). The refusal then says "No single
+best fit". Look at units of a group at more than one age, or give the law's shape
+or spread (``fixed={"beta": 2}``): with it held the fit goes through.
+
 The frailty, distributional, cure and zero-inflated regressions refuse a group
 that separates in the same way, where no unit's window is truncated. So do the
 joint models, the excess hazard model and the accelerated failure time fits with
