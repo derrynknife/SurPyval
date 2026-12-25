@@ -44,7 +44,9 @@ if __name__ == "__main__":
         if exact and any(u[1] is not None and u[0] != u[1] or u[1] is None and u[3] is not None for u in un): un = [u if u[0] == u[1] else (u[2] and u[2]+1 or 3, None, u[2], None, u[4]) for u in un]
         n += 1
         try:
-            if mix(un): T["a mix"] += 1; continue
+            m = mix(un)
+            if m != rw.mixed([u for u in un if not (u[1] is None and u[0] == u[2]) and not (u[1] is not None and u[1] == u[3] and u[0] == u[2])]) or m and rw.groups(un, True)[:2] != ("none", "a mix"): bad.append(("mix", m, un))
+            if m: T["a mix"] += 1; continue
             t = time.time(); v, why, lo, hi, k = rw.groups(un, True, look=look)
         except (rw.Open, ValueError) as err: T["open: "+str(err)] += 1; continue
         sec.append(time.time()-t); T[v+(", "+why if why else "")] += 1; P = [arrays([u for u in un if u[4] == g]) for g in range(G)]; all_ = lambda b: (lambda z: (sum(q[0] for q in z), max(sum(q[0] for q in z)-q[0]+q[1] for q in z)))([one(p, b) for p in P])

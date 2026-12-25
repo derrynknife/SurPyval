@@ -144,9 +144,17 @@ def scaled(un, log):
     every = {v for *u, x in un for v in u if v is not None}; m, M = a(min(every)), a(max(every)); W = M-m
     for v in every: f[v] = (a(v)-m)/W                                               # one ball for one age, so that "the same age" stays that
     g = lambda v: None if v is None else f[v]; return [tuple(g(v) for v in u)+(x,) for *u, x in un], -sum(e is not None and s == e for s, e, l, r, x in un)*W.log()
+def mixed(un):
+    """a mix, where every group has a k of its own: told by comparing the ages as given. In some group every row gains if the hazard rises, or every row if it falls; or in every group
+    no unit was seen running later than the first age by which another had failed"""
+    G = {}
+    for s, e, l, r, x in un:
+        a = G.setdefault(x, ([], [])); a[0].extend([s] if s is not None and (l is None or s > l) else []); a[1].extend([e] if e is not None and (r is None or e < r) else [])
+    return any(not lo or not hi for lo, hi in G.values()) or all(max(lo) <= min(hi) for lo, hi in G.values())
 def groups(un, log, tol=None, most=8000, look=None):
-    """('maximum' | 'none' | 'open', why, floor of B, ceiling of B or None, strips). The programme has found no mix"""
+    """('maximum' | 'none' | 'open', why, floor of B, ceiling of B or None, strips)"""
     un = [u for u in un if not (u[1] is None and u[0] == u[2]) and not (u[1] is not None and u[1] == u[3] and u[0] == u[2])]                                       # rows that say nothing
+    if mixed(un): return "none", "a mix", inf, inf, 0
     R, add = scaled(un, log); G = [Group([u[:4] for u in R if u[4] == v]) for v in sorted({u[4] for u in R})]; every = [u for g in G for u in g.rows]; shift = float(add)
     n = sum(u[0] == "x" for u in every); fails = sum(u[0] != "r" for u in every); assert n > 0
     new = any(u[0] != "r" and u[3] is None and u[1] is not None for u in every); G0 = [g.late for g in G]
