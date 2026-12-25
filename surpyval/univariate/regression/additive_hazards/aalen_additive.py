@@ -91,6 +91,7 @@ from surpyval.utils.weights import (
     refuse_weighted,
     warn_if_few_effective,
 )
+from surpyval.utils.window_sums import WindowSums
 
 from .._aliasing import (
     aliased_columns,
@@ -193,19 +194,19 @@ def risk_set_sums(
     times: npt.NDArray,
 ) -> npt.NDArray:
     """The sums of ``values`` over the rows at risk at each of ``times``:
-    entered before it (``tl < t``) and not yet out (``x >= t``)."""
-
-    def summed(keys: npt.NDArray) -> npt.NDArray:
-        # The sum of the values over the rows with key >= each time, as
-        # sums from the last row back: a difference of running totals
-        # would leave rounding noise where few rows remain, and that
-        # noise made a singular X'YX (one unit at risk) look invertible.
-        order = np.argsort(keys)
-        tail = np.cumsum(values[order][::-1], 0)[::-1]
-        tail = np.concatenate([tail, np.zeros((1,) + values.shape[1:])])
-        return tail[np.searchsorted(keys[order], times, "left")]
-
-    return summed(x) - summed(tl)
+    entered before it (``tl < t``) and not yet out (``x >= t``). Each is of
+    those rows alone, never a difference of two running totals: that would
+    leave rounding noise where few rows remain, or where those still to
+    enter weigh far more, and the noise made a singular X'YX (one unit at
+    risk) look invertible."""
+    first = np.searchsorted(times, tl, side="right")
+    if first.any():
+        last = np.searchsorted(times, x, side="right")
+        return WindowSums(first, last, times.size).by_time(values)
+    order = np.argsort(x)
+    tail = np.cumsum(values[order][::-1], 0)[::-1]
+    tail = np.concatenate([tail, np.zeros((1,) + values.shape[1:])])
+    return tail[np.searchsorted(x[order], times, "left")]
 
 
 def _estimate(

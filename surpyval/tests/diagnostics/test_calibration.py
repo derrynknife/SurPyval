@@ -633,3 +633,14 @@ def test_rescaling_time_rescales_t0_and_nothing_else(rossi):
         assert_allclose(t7, 7 * t1)
         assert_allclose(b.ici, a.ici, **FITTED)
         assert_allclose(b.e90, a.e90, **FITTED)
+
+
+def test_the_means_at_risk_are_of_the_rows_at_risk():
+    """A row that enters late with a risk 1e17 times the others' changes
+    nothing before it: the means were nan there."""
+    from surpyval.diagnostics.calibration import _risk_set_means
+
+    x, tl = np.array([1.0, 2.0, 3.0, 9.0]), np.array([0.0, 0.0, 0.0, 5.0])
+    w, B = np.array([1.0, 2.0, 1.0, 1e17]), np.array([[1.0], [2.0], [6], [7]])
+    means = _risk_set_means(x, tl, w, B, x)
+    np.testing.assert_allclose(means[:, 0], [11 / 4, 10 / 3, 6, 7])
