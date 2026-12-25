@@ -133,6 +133,11 @@ _ON = ("sf", "R", "ff", "F", "Hf")
 _ON_ALIASES = {"R": "sf", "F": "ff"}
 
 
+#: How far below its running maximum, relative to it (or to 1, if larger), an
+#: estimated cumulative hazard has to be to have fallen.
+_LEVEL = 1e-10
+
+
 def _validate(
     x: npt.ArrayLike,
     Z: npt.ArrayLike,
@@ -857,7 +862,10 @@ class AalenAdditiveModel(
         b = self._smoothed(x, bandwidth, self._curves()[0])
         rate = np.sum(np.where(np.isnan(b), 0.0, b) * rows, axis=1)
         with np.errstate(invalid="ignore"):
-            rate = np.where((rate < 0) | (H < H_star), 0.0, rate)
+            # (an estimate that stays level is below its maximum by its last
+            # digit half the time, and is not held)
+            held = H_star - H > _LEVEL * np.maximum(H_star, 1.0)
+            rate = np.where((rate < 0) | held, 0.0, rate)
         rate = np.where((x > self.x[-1]) | (x <= 0), 0.0, rate)
         rate = np.where(self._beyond(x), np.nan, rate)
         return np.where(np.isnan(H_star), np.nan, rate)

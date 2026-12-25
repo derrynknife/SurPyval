@@ -11,6 +11,7 @@ z-score, rounding made a singular matrix look regular, and the fit went on.
 """
 
 import math
+import re
 import warnings
 from fractions import Fraction
 
@@ -313,6 +314,51 @@ def test_the_weights_do_not_decide_whether_units_differ():
         times, _ = exact_fit(x, c, np.zeros(6), Z, w)
         assert len(times) == 3
         assert_allclose(AalenAdditive.fit(x, Z, c=c, w=w).x, times)
+
+
+def test_a_run_off_is_told_in_the_units_given():
+    """The warning says which combination of the columns every failure has the
+    highest value of. It was one of the columns as the fit scales them, and
+    false of those given."""
+    x = np.array([4.33, 0.13, 0.42, 0.76, 3.31, 0.1, 0.51])
+    c = np.array([0, 1, 0, 0, 1, 1, 0])
+    small = [0, -1, 1, 2, -1, -1, 2]
+    large = np.array([1, -1, 2, 0, 1, 0, 1]) * 2.0**20
+    Z = np.c_[[-2, -4, -1, 0, -1, 1, 1], large, small]
+    with pytest.warns(UserWarning, match="highest value") as said:
+        model = CoxAalen.fit(x, Z, c=c, additive=[0])
+    text = next(str(w.message) for w in said if "highest" in str(w.message))
+    terms = re.findall(r"([\d.e+-]+) x column (\d)", text)
+    assert [k for _, k in terms] == ["1", "2"]
+    # (to the three digits it gives)
+    told = sum(float(a) * Z[:, int(k)] for a, k in terms)
+    for t in x[(c == 0) & (x <= model.x[-1])]:
+        there = told[x >= t]
+        assert told[x == t][0] >= there.max() - 1e-3 * np.ptp(told)
+    # (not so of the columns with their sizes exchanged)
+    ratio = float(terms[1][0]) / float(terms[0][0])
+    assert ratio > 1e4
+
+
+@pytest.mark.filterwarnings("ignore:.*stopped at")
+def test_the_hazard_of_an_estimate_that_stays_level_is_not_0():
+    """In two arms an event of one leaves the other's estimate where it was,
+    in exact arithmetic. It came out below its running maximum by its last
+    digit at 5% of the times, and there the hazard was 0."""
+    level = 0
+    for seed in range(40):
+        r = np.random.default_rng([2026, 12, 300, seed])
+        arm = (r.random(60) < 0.5).astype(float)
+        x = r.exponential(1 / (0.3 + 0.2 * arm))
+        c = (r.random(60) < 0.2).astype(int)
+        model = AalenAdditive.fit(x, arm, c=c)
+        for a in (0.0, 1.0):
+            H = model._cumulative_hazard(model.x, [[a]])[1]
+            level += np.sum(H < np.maximum.accumulate(H))
+            hf = model.hf(model.x, [[a]])
+            b = model.smoothed_coefficients(model.x).values @ [1.0, a]
+            assert_allclose(hf, np.maximum(b, 0.0), rtol=1e-9, atol=1e-12)
+    assert level > 50
 
 
 def test_the_curves_beside_a_parametric_fit_take_any_units():

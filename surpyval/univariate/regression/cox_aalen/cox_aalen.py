@@ -2017,6 +2017,9 @@ class CoxAalen_(FitterRepr):
         added, scaled = own_units(Z_a[:, add_k]), own_units(Z_a[:, mult_k])
         X = added.U
         Zm = scaled.U[:, 1:]
+        # (in the units given, for what is said of them; exact, by a power of
+        # 2)
+        given = Zm * scaled.size
         times = _event_times(x_a, c_a, n_a, tl_a, X)
         if times.size == 0:
             raise ValueError(
@@ -2042,7 +2045,7 @@ class CoxAalen_(FitterRepr):
             if none.size:
                 _raise_undetermined(mult_k[none], X.shape[1] > 1)
             if refuse and groups is not None:
-                _refuse_runoff(*rows, Zm, last, groups, mult_k)
+                _refuse_runoff(*rows, given, last, groups, mult_k)
         beta_k, pieces, n_iter, converged = _solve(
             x_a, c_a, n_a, tl_a, X, Zm, times, tol, max_iter
         )
@@ -2070,7 +2073,7 @@ class CoxAalen_(FitterRepr):
         if off.size:
             converged = False
             ran = beta_k / scaled.size
-            _warn_runoff(*rows, Zm, last, ran, off, n_iter, mult_k)
+            _warn_runoff(*rows, given, last, ran, off, n_iter, mult_k)
         elif not converged:
             stuck = n_iter < max_iter
             warnings.warn(
