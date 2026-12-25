@@ -241,6 +241,7 @@ Design decisions made while working on the open issues, with the reason for each
 | The variance of an event probability stays nan where every outcome is the same. | proposed; for the maintainer to confirm | It comes from counts, not from a curvature, and the exact bounds answer there. | done |
 | A mixture's component is "barely determined" below 1e-6 of the greatest curvature, in coordinates free of the unit of time. | proposed; for the maintainer to confirm | The threshold was fixed before it was counted on ordinary samples (0 of 200 warn, smallest ratio 2.8e-3), and not tuned to them. | done |
 | The rows of a prior check are `PriorCheck.rows()`. | proposed; for the maintainer to confirm | `PriorCheck.table` was already public. | done |
+| The grid of starts of a truncated mixture of two is used only where the fit would end "unverified" or barely determined, not for every one. | proposed | For every one it took about 60% longer, and a higher peak was often no nearer the truth. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 
