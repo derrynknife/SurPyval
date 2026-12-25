@@ -2565,6 +2565,79 @@ events from the survivors (a level with no events) leaves the likelihood
 without a maximum, and the fit warns "No finite maximum".
 
 
+When There Is No Best Fit
+-------------------------
+
+Sixty units from three suppliers are watched for 900 hours, and none of the
+third supplier's fail. How much longer do its units last? The data can't say:
+twice as long explains them, ten times explains them a little better, and so on
+for ever. No coefficient is the best one, so the likelihood has no maximum.
+
+The parametric proportional hazards, proportional odds and accelerated failure
+time regressions check for this before they fit, and refuse such data by name:
+
+.. jupyter-execute::
+
+    import numpy as np
+    import pandas as pd
+    import surpyval as surv
+
+    rng = np.random.default_rng(4)
+    supplier = np.repeat(["A", "B", "C"], 20)
+    life = np.round(1000 * rng.weibull(2.0, 60)) + 1
+    life[supplier == "C"] = 5000
+    df = pd.DataFrame({
+        "hours": np.minimum(life, 900),
+        "running": (life > 900).astype(int),
+        "supplier_B": (supplier == "B").astype(float),
+        "supplier_C": (supplier == "C").astype(float),
+    })
+    try:
+        surv.WeibullPH.fit_from_df(
+            df, x_col="hours", c_col="running",
+            Z_cols=["supplier_B", "supplier_C"],
+        )
+    except ValueError as error:
+        print(error)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    try:
+        surv.WeibullPH.fit_from_df(
+            df, x_col="hours", c_col="running",
+            Z_cols=["supplier_B", "supplier_C"],
+        )
+    except surv.utils.no_maximum.NoFiniteMaximumError as error:
+        assert "'supplier_C' grows without bound" in str(error)
+    else:
+        raise AssertionError("not refused")
+
+A penalty is one way on. It keeps the coefficient finite, at the price of an
+estimate pulled towards 0 and no confidence bounds:
+
+.. jupyter-execute::
+
+    model = surv.WeibullPH.fit(
+        df["hours"], df[["supplier_B", "supplier_C"]], c=df["running"],
+        penalizer=0.1,
+    )
+    print(model)
+
+The same check refuses data that one law and the covariates explain exactly (as
+many covariates as failures, say), and units each looked at once whose failures
+don't come with age. What it proves is this: some way of moving the parameters
+never lowers any unit's likelihood, and raises one. No fit can then be the best,
+because moving on from it is better. The error is a ``NoFiniteMaximumError``, a
+kind of ``ValueError``.
+
+Where the check can't tell, the fit runs, and warns "No finite maximum" if its
+search runs off. That is also what the other parametric regressions do. A
+bootstrap doesn't stop at a resample with no maximum: it keeps that resample's
+coefficient at its limit, and says how many there were.
+
+
 Confidence Bounds
 -----------------
 
