@@ -11,7 +11,7 @@ Working notes. The first two families; the others are at the end.
 | The data decide "yes" by themselves | in one case, from the signs of the rows (section 2). The rise can be too small to matter: 1e-301 in one sample | from the signs of the rows at each limit (section 3) |
 | The data decide "no" by themselves | complete data: always settled either way, by a ceiling over every parameter value (section 2) | open |
 | What is left of the search | one shape: for a fixed shape the rest is one concave problem | two shapes, the same |
-| With windows | the list of limits is written out (section 5), not tested yet | the same |
+| With windows | the list of limits is written out (section 5), not tested yet. A failure at its own `tr` can leave `L` without an upper limit | the same |
 
 Two things for a user:
 
@@ -19,9 +19,10 @@ Two things for a user:
   found with 4 failures or fewer. On Normal samples of the log age, 200 of
   each size, a best answer exists in 0.5% with 5 failures, 26% with 8, 46%
   with 10, 86% with 20, 97% with 30 and all with 50.
-- **Where the GeneralizedGamma fits, the GeneralizedF often has no best
-  answer.** Its likelihood then climbs towards `P = 0`, which it never
-  reaches. The best law is the GeneralizedGamma itself.
+- **The GeneralizedF mostly has no best answer on 15 to 60 units** (92 of 107
+  random samples). Often its likelihood climbs towards `P = 0`, which it never
+  reaches: the best law is the GeneralizedGamma itself (66 of the 76 samples
+  where `B` was one).
 
 ## 0. Setting
 
@@ -210,8 +211,9 @@ given each row, is above 0. For `Q < 0` take the mirror image. It's the same
 sum as for the NegativeBinomial against the Poisson. If the best
 GeneralizedGamma is also at least as high as the best law with two tails, a
 rise proves that there's a best GeneralizedF. No rise proves nothing: another
-peak can be higher. (At `Q = 0` exactly, both shapes are infinite and there are
-two slopes; not worked out.)
+peak can be higher. At `Q = 0` the slope in
+`P` is the sum of `(w^4 - 6 w^2 + 3)/24`, `w = (y - mu)/sigma`: the sample's tails
+have to be heavier than the Normal's.
 
 **Rising from the best law with two tails.** With `b` just above 0:
 
@@ -280,9 +282,26 @@ units. `B` is the highest `L` on this list: at most two numbers for the
 GeneralizedGamma, three (or a member of the GeneralizedGamma) for the
 GeneralizedF.
 
-*Still to do:* that `L` can't exceed its limit when an exact failure sits on an
-edge of a window or a jump of the slope (step 6 above covers a jump inside a
-window), and the loss at one age against the gain in `log M` with windows.
+**`B` can be infinite here though no one age explains every row.** Take a unit
+that failed at 1 and could only be seen up to 1 (`tr = 1`), and two without
+windows that failed at 3 and 5. Let a Pareto law start just past 1. Units 2 and
+3 keep a finite density, while the first unit's law, inside its own window,
+piles up at the window's end, where it failed. `own_tr.py`: `L` is 2.6, 11.3 and
+52.9 at `b` = 0.2, 0.05 and 0.01, and has no upper limit. So neither family has a
+best answer when
+
+- a failure is exact and at its own `tr`, and
+- every unit whose window reaches past that age can still have failed past it, and
+- the range of every other unit reaches its own `tr`.
+
+SurPyval's fit of such data returns a point far out ("unverified", with a
+log-likelihood of 2e23 in one try: rounding). The mirror image, a failure at its
+own `tl`, is refused as input.
+
+*Still to do:* the same question where some rows go to `+inf` and others to `-inf`
+at once, which takes the rates, and that `L` is at most its limit at a jump of the
+slope that falls on the edge of a window. (Step 6 of section 1 covers a jump
+inside one.)
 
 ## 6. Tests
 
@@ -302,7 +321,21 @@ The direct search never went above the higher of `B` and the best member, nor
 reached `B` where the answer was "none". The signs of section 2 said "yes" 12
 times, never wrongly.
 
-`check_gf.py` (GeneralizedF): running.
+`check_gf.py 600 3` (GeneralizedF): 279 samples of the same two kinds.
+
+| | A best answer | None | Level with `B` to 1e-9 |
+|---|---|---|---|
+| Small | 2 | 157 | 13 |
+| 15 to 60 units | 15 | 92 | 0 |
+
+- The direct search never went above the higher of `B` and the best member, nor
+  reached `B` where the answer was "none".
+- `B` was a GeneralizedGamma in 76 samples. Where the slope from it was up (9),
+  there was a best answer in 8. Where it was down (66), there was none.
+- The ninth, seed 135, is a fault of the search and not of the rule
+  (`near_normal.py`). The best GeneralizedGamma has `Q = 0.00285`, just past the
+  end of the grid (`k = e^11`), and the slope was taken at the end. From the best
+  member itself `L` falls, by 0.49 for each unit of `P`, so "none" is right.
 
 - The first version of the direct search went to `|Q|` of 120 and "found" values
   above `B` in 31 comparisons out of 87 samples. In 60 digits every one that was
@@ -324,7 +357,7 @@ rests on the search over two shapes.
   bound for a whole stretch of `k`. For exact rows `L` is also concave in `k` at a
   fixed `(beta, c)`, which is a start.
 - **A ceiling over the two shapes** (GeneralizedF), complete data first.
-- **Windows:** the two points at the end of section 5, then a test.
+- **Windows:** the points at the end of section 5, then a test.
 - **How far above `B` is worth calling a best answer.**
 - That complete data of 4 failures never have a best GeneralizedGamma is a scan
   (81 by 81 shapes; the closest was 0.07 a unit short), not a proof.
@@ -353,4 +386,5 @@ of their own. The first has one: `L` is concave in `(u, v)`.
 - `complete.py`: the GeneralizedGamma on complete data, with a ceiling.
 - `rises.py`: the signs of sections 2 and 3.
 - `data.py`, `direct.py`, `check_gg.py`, `check_gf.py`: the random tests.
-- `tiny_rise.py`, `slope_check.py`: single checks in high precision.
+- `tiny_rise.py`, `own_tr.py`, `near_normal.py`, `slope_check.py`, `check_accuracy.py`: single checks
+  in high precision.

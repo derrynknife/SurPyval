@@ -1,4 +1,0 @@
-samples 11 {('ordinary', 'none'): 1, 'B is a GeneralizedGamma': 5, ('slope into the GeneralizedF down', False): 2, ('small', 'level'): 1, 'B is two tails or cut': 6, ('small', 'none'): 6, ('ordinary', 'exists'): 3, ('slope into the GeneralizedF up', True): 3}
-disagree 2
-('search above', 3, -74.82054977899713, -74.82055993734421, (-74.8205541814477, np.float64(1.6643365241124384), np.float64(424.9196787980727)))
-('search above', 9, -74.63344495273917, -74.63552909978809, (-74.6347580739407, np.float64(152.01816191632864), np.float64(2.2596275526706973)))
