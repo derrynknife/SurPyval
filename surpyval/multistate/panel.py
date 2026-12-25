@@ -2838,8 +2838,9 @@ def _inverse_information(H: npt.NDArray) -> npt.NDArray | None:
 @refuses_fit_bayes(
     "PanelMultiState",
     NO_TARGET,
-    "Use fit and its bounds; or, where the time of each move is known, "
-    "ParametricMultiState.fit_bayes.",
+    "For the same model (constant intensities) use "
+    "ParametricPanelMultiState.fit_bayes(..., dist=surpyval.Exponential, "
+    "priors=...); or fit and its bounds.",
 )
 class PanelMultiState(_PanelMultiStateBase):
     r"""
@@ -3368,8 +3369,9 @@ class PanelMultiState(_PanelMultiStateBase):
 @refuses_fit_bayes(
     "PanelMultiStateRegression",
     NO_TARGET,
-    "Use fit and its bounds; or, where the time of each move is known, "
-    "ParametricMultiStateRegression.fit_bayes.",
+    "For the same model (constant intensities) use "
+    "ParametricPanelMultiStateRegression.fit_bayes(..., "
+    "model=surpyval.ExponentialPH, priors=...); or fit and its bounds.",
 )
 @names_its_missing_bounds
 class PanelMultiStateRegression(_PanelMultiStateBase):

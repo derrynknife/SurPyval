@@ -542,8 +542,8 @@ of 0.7 mm/s; each mm/s multiplies the hazard by :math:`e^{0.9} = 2.5`.
     print(fleet.summary())
 
 Each record holds its readings, and checks them: a reading after the
-item's failure or censoring, or before it came under observation, is
-refused, naming the item. A new reading of an item still running is added
+item's failure or censoring, or before age 0, is refused, naming the item.
+A new reading of an item still running is added
 with ``update_markers`` (after ``extend``-ing it to that age), which returns a
 new record:
 
@@ -795,6 +795,23 @@ accounts for having seen only the ones that reached that age; items in
 the data only because they failed by an age (a recall of failed units, say)
 are ``right_truncation``-ed, likewise.
 
+Readings from before an item came under observation count too: one taken at the
+factory, say, for a pump that joined the records at 400 days. Give them with
+the others, at the ages they were taken. They say where the pump's marker
+started, which later readings tell only by a line drawn back: in 40 simulated
+fleets of 150 pumps that entered at 100 to 600 days, the average level at age 0
+was known twice as closely with them (a standard deviation of 0.041 from fleet
+to fleet, 0.090 without).
+
+This is for items that entered whatever their marker read. **Items put under
+watch because a reading was high are fitted wrongly**, with their earlier
+readings or without: the ones with low readings are missing, and nothing in the
+data says so. In 40 fleets of pumps that entered at their first reading above
+3.8, a scale ``alpha`` of 1,300 came out at 2,215 on average with every reading
+and at 1,807 with those from the entry on, and a marker effect of 1.10 at 1.50
+and 1.43. Take in the pumps that were not singled out too, each from the age
+its records start.
+
 Readings below a limit
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -1017,8 +1034,10 @@ is harder to identify than another, the modes' estimates are biased.
 What is refused, each saying what to do: a mode on an item still
 running, a mode with fewer failures
 than it has parameters of its own (the message gives the counts),
-``"alpha"`` in ``shared``, the accelerated survival part (``JointAFT``)
-and the two-stage estimate. Data with one mode only, or with no event
+``"alpha"`` in ``shared``, and the accelerated survival part
+(``JointAFT``). The two-stage estimate (`A quick first look: the two-stage
+fit`_) takes modes where every failure is at a known age by a known mode and
+they share nothing, and refuses the rest. Data with one mode only, or with no event
 types, give the model of one kind of failure, exactly as before. Each
 mode adds its cumulative hazard to every item's likelihood, so a fit
 with two modes takes about twice as long.
@@ -2397,8 +2416,7 @@ effect shared is nested in the fit without, so
 never shared (it depends on where the covariates are centred). Lags,
 weights, ``compare_links(..., marker=)``, predictions, bounds and saving
 work as without modes; the survival is that of every mode together.
-``JointAFT`` and the two-stage estimate do not take modes yet, as with
-one marker.
+``JointAFT`` does not take modes yet, as with one marker.
 
 The modes are not fitted one at a time. Each item's path is uncertain,
 and it is integrated over once with every mode's hazard in the
@@ -2491,6 +2509,7 @@ asking again with the updated record):
 .. jupyter-execute::
 
     print(model.cb([425, 545], rising, on="ff").round(3))
+    print(model.quantile_cb(0.1, rising).round(0))  # the age of 1 in 10
     rising_later = rising.extend(395).update_markers(395, 5.6)
     print(model.ff(545, rising_later).round(3))
 
@@ -2895,6 +2914,13 @@ a second. The per-parameter tables are in
 Use it for a first look at a new dataset, and to see how far the joint
 model moves the answer; report the joint fit.
 
+With failure modes (``e``) step two fits each mode by itself, the other modes'
+failures taken as items still running at those ages. That is right given each
+item's predicted path, for failures at known ages by known modes and items
+still running (late entry included). A failure found in an interval or before
+an age, one of unknown mode, right truncation and ``shared=`` tie the modes
+together: they are refused, and ``how="MLE"`` takes them.
+
 Saving and loading
 ------------------
 
@@ -3003,7 +3029,7 @@ fitter classes below; import everything from ``surpyval`` (or
 .. autoclass:: surpyval.univariate.joint.joint_aft.JointAFTFitter
 
 .. autoclass:: surpyval.univariate.joint.joint_model.JointModel
-   :members: sf, ff, cb, predict, summary, covariance, standard_errors, to_dict, from_dict
+   :members: sf, ff, cb, quantile_cb, predict, summary, covariance, standard_errors, to_dict, from_dict
 
 .. autoclass:: surpyval.univariate.joint.compare.LinkComparison
    :members: table, likelihood_ratio_tests, best_link, best_label

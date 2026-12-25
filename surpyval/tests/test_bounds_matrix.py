@@ -898,6 +898,7 @@ def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):
     row = next(
         r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
     )
+    small["cases"][0]["rows"] = [row]
     # (the cell as it is without its DOCUMENTED_NAN entry)
     row["cells"]["wald"] = {
         "state": matrix.UNEXPLAINED,
@@ -1050,6 +1051,7 @@ def test_a_documented_parameter_merges_as_a_refused_one(matrix, data):
         r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
     )
     target["cells"]["wald"] = cell
+    small["cases"][0]["rows"] = [target]
     lists = matrix._lists(small)
     assert [(i["case"], i["cell"]) for i in lists["documented"]] == [
         ("ARA", m.OFFERED)

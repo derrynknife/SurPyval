@@ -66,6 +66,7 @@ from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import refuses_other_letters
 
 from ._aliasing import dataframe_covariates
 from .parametric_regression_model import ParametricRegressionModel
@@ -495,6 +496,8 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
                 raise error from None
             return model
 
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -611,6 +614,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
                 **options,
             )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

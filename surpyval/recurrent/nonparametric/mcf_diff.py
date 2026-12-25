@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from surpyval.utils.event_history_data import EventHistoryData
 
     from .mcf import NonParametricCounting
-    from .terminal_mcf import TerminalMCF
+    from .terminal_mcf import TerminalMCF, _Histories
 
 #: The ``test_variance`` values of :func:`mcf_diff`.
 TEST_VARIANCES = ("robust", "poisson")
@@ -664,16 +664,13 @@ def _warn_of_the_tests(
     if not text:
         return
     advice = (
-        " Use more items per group"
-        if terminal
-        else " Use method='permutation' (the default), whose p-values hold "
-        "their level with few items, or test_variance='poisson' if every "
-        "item of a group has events at the same rate"
+        " Use method='permutation' (the default), whose p-values hold "
+        "their level with few items"
     )
-    if terminal and n_events[0] and n_events[1] and not missing:
+    if not terminal:
         advice += (
-            ", or, where all items were watched for the same time, compare "
-            "their numbers of events by Welch's t test"
+            ", or test_variance='poisson' if every item of a group has "
+            "events at the same rate"
         )
     warnings.warn(text + advice + ".", stacklevel=caller_stacklevel())
 
@@ -858,6 +855,7 @@ class _Pool:
         self.ev_col = np.concatenate(ev_col).astype(np.intp)
         self.ev_n = np.concatenate(ev_n)
         self.ev_cl = np.concatenate(ev_cl)
+        self.width = max(J + 1, self.win.size, self.ev_col.size)
 
     def _at_risk(self, mask: npt.NDArray) -> npt.NDArray:
         steps = np.bincount(self.lo[mask], minlength=self.J + 1) - np.bincount(
@@ -1014,20 +1012,198 @@ class _Pool:
                 )
                 parts.append(var)
                 totals.append(np.sum(ww * dL, axis=1))
-            top = np.maximum(totals[0], totals[1])
-            floor = 1e-20 * top**2
-            var = np.where(parts[0] <= floor, 0.0, parts[0]) + np.where(
-                parts[1] <= floor, 0.0, parts[1]
-            )
-            tiny = 1e-10 * top
-            with np.errstate(divide="ignore", invalid="ignore"):
-                value = np.where(
-                    np.abs(score) <= tiny,
-                    0.0,
-                    np.where(var > 0, np.abs(score) / np.sqrt(var), np.inf),
-                )
+            value = _studentised(score, *parts, *totals)
             out[name] = np.where(none, 0.0, value)
         return out
+
+
+def _studentised(
+    score: npt.NDArray,
+    var_a: npt.NDArray,
+    var_b: npt.NDArray,
+    total_a: npt.NDArray,
+    total_b: npt.NDArray,
+) -> npt.NDArray:
+    """``|U| / sqrt(V_a + V_b)``: infinite where the variance is 0 and the
+    score is not, and 0 where the score is, a rounding error beside the
+    groups' parts of the score (``total_a``, ``total_b``) being 0."""
+    top = np.maximum(total_a, total_b)
+    floor = 1e-20 * top**2
+    var = np.where(var_a <= floor, 0.0, var_a) + np.where(
+        var_b <= floor, 0.0, var_b
+    )
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(
+            np.abs(score) <= 1e-10 * top,
+            0.0,
+            np.where(var > 0, np.abs(score) / np.sqrt(var), np.inf),
+        )
+
+
+class _TerminalPool:
+    """Both groups' units on one grid, each with its events, its terminal
+    event and its watch, for any assignment of the units to the groups:
+    what :class:`_Pool` gives, for the means of ``TerminalMCF``.
+
+    Each arrangement has each group's terminal survival again, and with it
+    the weight, the steps and the jackknife variance. The jackknife leaves
+    out one unit of a group at a time, the weights held, and estimates the
+    group's mean from the others, their terminal survival included; a time
+    at which the unit was the group's only one at risk keeps the group's
+    rate of events and share of terminal events. It is worked out for all
+    the units at once: without unit :math:`i` the survival is the group's
+    own up to its entry, is multiplied at each time :math:`v` it was at
+    risk by :math:`(1 - dD(v)/(Y(v) - 1)) / (1 - dD(v)/Y(v))`, and keeps
+    that ratio to the group's own after its end. Without terminal events
+    it is :class:`_Pool`'s."""
+
+    def __init__(self, a: _Histories, b: _Histories, grid: npt.NDArray):
+        from scipy.sparse import csr_matrix
+
+        self.grid = grid
+        J = grid.size
+        self.J = J
+        self.n = a.n_units + b.n_units
+        self.observed = np.arange(self.n) < a.n_units
+        lo, hi, ev_col, ev_unit = [], [], [], []
+        for h, k in ((a, 0), (b, a.n_units)):
+            own = np.searchsorted(grid, h.grid)
+            lo.append(np.searchsorted(grid, h.entry, side="right"))
+            hi.append(own[h.hi])
+            ev_col.append(own[h.event_at])
+            ev_unit.append(h.event_unit + k)
+        self.lo, self.hi = np.concatenate(lo), np.concatenate(hi)
+        self.ended = np.concatenate([a.delta, b.delta]) == 1
+        self.ev_col = np.concatenate(ev_col).astype(np.intp)
+        self.ev_unit = np.concatenate(ev_unit).astype(np.intp)
+        self.width = max(J + 1, self.n, self.ev_col.size)
+        units, E = np.arange(self.n), self.ev_col.size
+        # (units x times: the steps of the number at risk, the terminal
+        # events and the events; and events to their units)
+        self._at_risk = csr_matrix(
+            (
+                np.r_[np.ones(self.n), -np.ones(self.n)],
+                (np.r_[units, units], np.r_[self.lo, self.hi + 1]),
+            ),
+            shape=(self.n, J + 1),
+        )
+        self._ends = csr_matrix(
+            (self.ended.astype(float), (units, self.hi)), shape=(self.n, J)
+        )
+        self._events = csr_matrix(
+            (np.ones(E), (self.ev_unit, self.ev_col)), shape=(self.n, J)
+        )
+        self._to_unit = csr_matrix(
+            (np.ones(E), (self.ev_unit, np.arange(E))), shape=(self.n, E)
+        )
+
+    def _group(self, M: npt.NDArray) -> tuple:
+        """One group's estimate for each row of ``M`` (arrangements x
+        units, 1 for its units): its size (as :func:`_terminal_side`'s),
+        the units at risk, their events and terminal events, and the
+        terminal survival just before each time."""
+        r = np.cumsum((self._at_risk.T @ M.T).T, axis=1)[:, : self.J]
+        ended, d = (self._ends.T @ M.T).T, (self._events.T @ M.T).T
+        safe = np.where(r > 0, r, 1.0)
+        survival = np.cumprod(np.where(r > 0, 1.0 - ended / safe, 1.0), 1)
+        before = np.c_[np.ones(len(M)), survival[:, :-1]]
+        alive = before > 0
+        size = r / np.where(alive, before, 1.0)
+        # Once the terminal event has taken every unit, its size then
+        at = np.sum(alive, axis=1) - 1
+        size = np.where(alive, size, size[np.arange(len(M)), at][:, None])
+        return size, r, d, ended, before
+
+    def _jackknife(
+        self, M: npt.NDArray, w: npt.NDArray, group: tuple
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """A group's part of the score, ``sum_j w_j dmu(t_j)``, and its
+        jackknife variance, for each row of ``M``."""
+        _, r, d, ended, before = group
+        lo, hi, rows = self.lo, self.hi, np.arange(len(M))[:, None]
+        J, none = self.J, np.zeros((len(M), 1))
+        safe = np.where(r > 0, r, 1.0)
+        part = np.c_[none, np.cumsum(w * before * d / safe, axis=1)]
+        total = part[:, J]
+        others = r > 1
+        less = np.where(others, r - 1, 1.0)
+        # What the survival is multiplied by without one unit at risk that
+        # had no terminal event then. Where all the others had it, that
+        # unit is the only one so left, and its survival without it is 0.
+        alone = others & (r - ended == 1)
+        left = np.where(others & (r - ended > 1), r - ended, 1.0)
+        change = np.where(
+            others & (r - ended > 1), r * (left - 1) / (less * left), 1.0
+        )
+        ratio = np.c_[none + 1, np.cumprod(change, axis=1)]
+        rate = np.where(others, w * before / less, 0.0) * ratio[:, :J]
+        kept = np.where(others, 0.0, w * before * d) * ratio[:, :J]
+        without = np.c_[none, np.cumsum(rate * d + kept, axis=1)]
+        zero = np.minimum.accumulate(
+            np.where(alone, np.arange(J), J)[:, ::-1], axis=1
+        )[:, ::-1][:, lo]
+        stop = np.minimum(hi, zero)
+        own = rate[:, self.ev_col] * (self.ev_col <= stop[:, self.ev_unit])
+        own = (self._to_unit @ own.T).T
+        at_risk = without[rows, stop + 1] - without[:, lo] - own
+        after = np.where(
+            self.ended,
+            ratio[:, hi] * np.where(others, r / less, 1.0)[:, hi],
+            np.where(zero == hi, 0.0, ratio[:, hi + 1]),
+        )
+        after = np.where(zero < hi, 0.0, after)
+        start = ratio[:, lo]
+        moved = (part[:, hi + 1] - part[:, lo]) - at_risk / start
+        moved += (1.0 - after / start) * (total[:, None] - part[:, hi + 1])
+        n = np.maximum(M.sum(axis=1), 1)
+        mean = np.sum(M * moved, axis=1) / n
+        spread = np.sum(M * (moved - mean[:, None]) ** 2, axis=1)
+        return total, (n - 1) / n * spread
+
+    def _scores(self, labels: npt.NDArray) -> tuple[npt.NDArray, dict]:
+        """Whether the groups have a time in common, for each row of
+        ``labels``, and per weight the groups' parts of the score and
+        their jackknife variances."""
+        L = np.asarray(labels, dtype=float)
+        sides = [(M, self._group(M)) for M in (L, 1.0 - L)]
+        s_a, s_b = (group[0] for _, group in sides)
+        common = (s_a > 0) & (s_b > 0)
+        some = common.any(axis=1)
+        tau = np.where(common, self.grid, -np.inf).max(axis=1)
+        w = np.where(common, s_a * s_b / np.where(common, s_a + s_b, 1), 0.0)
+        tau = np.where(some & (tau != 0), tau, np.inf)[:, None]
+        scale = np.where(np.isfinite(tau), 1.0 - self.grid / tau, 0.0)
+        return some, {
+            name: tuple(
+                np.array(v)
+                for v in zip(*(self._jackknife(M, ww, g) for M, g in sides))
+            )
+            for name, ww in (("constant", w), ("linear", w * scale))
+        }
+
+    def tests(self, in_a: npt.NDArray) -> dict | None:
+        """As :meth:`_Pool.tests`."""
+        some, scores = self._scores(in_a[None, :])
+        if not some[0]:
+            return None
+        n_a = int(in_a.sum())
+        out = {}
+        for name, (totals, var) in scores.items():
+            top = float(totals.max())
+            parts = tuple(
+                0.0 if v <= 1e-20 * top**2 else float(v) for v in var[:, 0]
+            )
+            score = float(totals[0, 0] - totals[1, 0])
+            out[name] = (score, parts, (n_a, self.n - n_a), 1e-10 * top)
+        return out
+
+    def studentised(self, labels: npt.NDArray) -> dict:
+        """As :meth:`_Pool.studentised`."""
+        some, scores = self._scores(labels)
+        return {
+            name: np.where(some, _studentised(t[0] - t[1], *v, *t), 0.0)
+            for name, (t, v) in scores.items()
+        }
 
 
 def _satterthwaite(parts: tuple, n: tuple) -> float:
@@ -1094,8 +1270,7 @@ def _arrangements(
 
 
 def _robust_tests(
-    a: _Group,
-    b: _Group,
+    pool: _Pool | _TerminalPool,
     method: str,
     alpha_ci: float,
     n_perm: int,
@@ -1106,7 +1281,6 @@ def _robust_tests(
     reference: the tests, the weights whose test has no answer, and what
     to say of a permutation reference that cannot reach ``alpha_ci``
     (``asked``: the caller wrote ``method='permutation'``)."""
-    pool = _Pool(a, b)
     observed = pool.tests(pool.observed)
     assert observed is not None  # (the caller found a common time)
     tests = {}
@@ -1117,9 +1291,8 @@ def _robust_tests(
     missing = [n for n in TEST_WEIGHTS if np.isnan(tests[n]["p_value"])]
     if method == "t":
         return tests, missing, ""
-    width = max(pool.J + 1, pool.win.size, pool.ev_col.size, 1)
     labels, total, exact = _arrangements(
-        pool.observed, n_perm, random_state, max(1, _CHUNK // width)
+        pool.observed, n_perm, random_state, max(1, _CHUNK // pool.width)
     )
     n_a = int(pool.observed.sum())
     smallest = (
@@ -1371,12 +1544,22 @@ def mcf_diff(
     :math:`r(t) = Y(t) / \hat{S}(t-)` in place of the units under
     observation: the :math:`Y` at risk, and with them the units that had
     the terminal event, each counted with the chance that it would still
-    have been under observation. The reference is chi-squared
-    (``method="chi2"``), which rejects too often with few units (see the
-    notes), and the robust variance sums the squares of the
-    units' weighted influence, that through the terminal survival included.
-    Without terminal events the weight and the result are those of the two
-    ``NonParametricCounting`` estimates with ``method="chi2"``. Once the
+    have been under observation. The methods are the same. The permutation
+    test moves whole units between the groups, each with its events, its
+    terminal event and its time under observation, and estimates each
+    group's terminal survival and mean again for every arrangement. It
+    assumes what makes the arrangements equally likely where the
+    hypothesis holds: that the units are exchangeable between the groups,
+    so that the terminal event and the follow-up have the same
+    distribution in both, and not the mean number of events alone. Where
+    the means are the same and those differ, it is not exact, though its
+    statistic is divided by a standard error that allows each group its
+    own (see the notes for how it did). The jackknife leaves out one unit
+    of a group at a time, from its terminal survival too, and the
+    variance of ``method="chi2"`` sums the squares of the units' weighted
+    influence, that through the terminal survival included. Without
+    terminal events the weight and the results are those of the two
+    ``NonParametricCounting`` estimates. Once the
     terminal event has taken every unit of a group its mean is known from
     then on, so the comparison goes on to the end of the other group's
     follow-up. For more than two groups, or to allow for covariates, fit
@@ -1401,8 +1584,7 @@ def mcf_diff(
     method : str, optional
         The tests' reference: ``"permutation"`` (the default with the
         robust variance), ``"t"`` or ``"chi2"`` (the default, and the only
-        one, with the Poisson variance and for two ``TerminalMCF``, whose
-        units no test here rearranges). Where the arrangements of the
+        one, with the Poisson variance). Where the arrangements of the
         labels are too few for a p-value as small as ``alpha_ci`` (two
         groups of 3 have 20, so none is below 0.1), the permutation test
         gives the t reference's p-values instead, which hold their level
@@ -1475,7 +1657,7 @@ def mcf_diff(
     >>> result.diff([4, 8]).round(3)
     array([1.333, 1.   ])
     >>> round(result.p_value, 3)
-    0.009
+    0.101
 
     Notes
     -----
@@ -1507,14 +1689,17 @@ def mcf_diff(
     the robust variance is 0 and the test has no answer: its p-value is
     NaN. ``diff_cb`` does the same for the interval.
 
-    Two ``TerminalMCF`` have only the chi-squared test, and with few units
-    it rejects a true null too often as well. In 2000 data sets for each of
-    two designs, both with a frailty and about 0.5 events a unit and time
-    (the same terminal hazard in both groups, and one of 0.05 against 0.4),
-    the 5% test rejected 18% to 23% of the time with 3 units a group, 12% to
-    16% with 5, 7% to 11% with 10, 6.5% to 8% with 20 and 6% to 7% with 30.
-    With 100 it is at its level
-    (``surpyval/tests/calibration/test_coverage_ghosh_lin.py``).
+    For two ``TerminalMCF`` with 5, 10 or 20 units a group and none, 0.3 or
+    0.6 of them with the terminal event by the end, 2000 data sets each,
+    the 5% permutation test rejected 2.6% to 5.4% of the time, the t test
+    2.7% to 4.6% and the chi-squared test 11% to 13% with 5 units a group,
+    7% to 8% with 10 and 5% to 6% with 20. The units were exchangeable
+    there. Where they were not, the means being the same all the same (a
+    terminal hazard of 0.05 against 0.4, or group a watched to a uniform
+    time in its second half), the permutation test rejected 4.2% to 5.5%
+    (``surpyval/tests/calibration/test_coverage_terminal_mcf_diff.py``).
+    The chi-squared test is at its level with 100 units a group
+    (``test_coverage_ghosh_lin.py`` there); with 3 it rejected 18% to 23%.
 
     References
     ----------
@@ -1541,16 +1726,8 @@ def mcf_diff(
             "lives. Use test_variance='robust' (the default)."
         )
     if method is None:
-        plain = test_variance == "robust" and not terminal
-        method = "permutation" if plain else "chi2"
+        method = "permutation" if test_variance == "robust" else "chi2"
     check_option("method", method, TEST_METHODS)
-    if terminal and method != "chi2":
-        raise ValueError(
-            f"method={method!r} is not built for two TerminalMCF: every "
-            "arrangement of the units would need each group's terminal "
-            "survival again. Use method='chi2' (or leave method out), "
-            "which warns where the units are too few for it."
-        )
     if test_variance == "poisson" and method != "chi2":
         raise ValueError(
             f"method={method!r} refers the score to its robust (jackknife) "
@@ -1636,9 +1813,13 @@ def mcf_diff(
         ),
     )
     if method != "chi2":
+        pool: _Pool | _TerminalPool = (
+            _TerminalPool(models[0]._histories, models[1]._histories, grid)
+            if terminal
+            else _Pool(*(_Group(d, grid) for d in data))
+        )
         tests, missing, said = _robust_tests(
-            _Group(data[0], grid),
-            _Group(data[1], grid),
+            pool,
             method,
             alpha_ci,
             int(n_perm),

@@ -74,6 +74,7 @@ from ._likelihood import (
 )
 from ._markers import (
     marker_start,
+    refuse_what_ties_modes,
     settled_marker_start,
     survival_stage,
     survival_start,
@@ -703,8 +704,13 @@ class JointPHFitter(FitterRepr):
             mode has an effect of each marker's link of its own
             (``"<mode>: vibration.marker_effect"``, ...), so one marker
             may warn of a mode and another marker of another.
-            Proportional hazards and ``how="MLE"`` only: a ``JointAFT``
-            fitter and the two-stage estimate refuse event types.
+            Proportional hazards only: a ``JointAFT`` fitter refuses event
+            types. ``how="two-stage"`` fits each mode's survival part by
+            itself, the other modes' failures as items still running; it
+            takes failures at known ages by known modes and items still
+            running, late entry (``tl``) included, and refuses the rest
+            (intervals, unknown modes, right truncation and ``shared=``),
+            which tie the modes together.
         shared : list of str, optional
             With failure modes: the survival parameters the modes have
             in common, one parameter each under its plain name:
@@ -835,7 +841,7 @@ class JointPHFitter(FitterRepr):
             path_covariates,
             hazard_covariates,
         )
-        causes = _causes(self, e, records, counts, how)
+        causes = _causes(self, e, records, counts)
         model = _fit(
             self,
             records,
@@ -916,7 +922,7 @@ class JointPHFitter(FitterRepr):
             path_covariates,
             hazard_covariates,
         )
-        causes = _causes(self, e, records, counts, how)
+        causes = _causes(self, e, records, counts)
         model = _fit(
             self,
             records,
@@ -1609,7 +1615,7 @@ def _labels(e: Any) -> npt.NDArray:
 
 
 def _causes(
-    fitter: Any, e: Any, records: list, counts: npt.NDArray, how: str
+    fitter: Any, e: Any, records: list, counts: npt.NDArray
 ) -> tuple | None:
     """``(causes, index)``: the failure modes of ``e``, in order, and
     each record's (its index among them, -1 for an item still running);
@@ -1617,8 +1623,7 @@ def _causes(
     of one kind of failure); a failure with no mode (``None``) is of
     unknown mode, -1 too (its event flag tells it from a running item).
     What the fit of several modes cannot take is refused: a mode on an
-    item still running, the accelerated survival part and the two-stage
-    estimate."""
+    item still running, and the accelerated survival part."""
     from surpyval.univariate.competing_risks.labels import ordered_labels
 
     if e is None:
@@ -1677,12 +1682,6 @@ def _causes(
             f"('e' has {causes!r}) for now: fit them with the proportional "
             "hazards one, JointPH (WeibullJointPH), or leave 'e' out to "
             "fit every failure as one kind."
-        )
-    if how == "two-stage":
-        raise ValueError(
-            "The two-stage estimate takes no failure modes ('e' has "
-            f"{causes!r}) for now: fit them with how='MLE', or leave 'e' "
-            "out to fit every failure as one kind."
         )
     index = np.array(
         [-1 if label is None else causes.index(label) for label in mine],
@@ -2487,7 +2486,7 @@ def _fit(
         covariance = 0.5 * (covariance + covariance.T)
         if how == "two-stage":
             # stage one's moment estimates have no standard errors
-            n_marker = len(estimated) - (2 + layout.n_hazard + layout.n_links)
+            n_marker = len(estimated) - layout.n_survival
             covariance[:n_marker, :] = np.nan
             covariance[:, :n_marker] = np.nan
     else:
@@ -3677,6 +3676,7 @@ def _two_stage(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     ``maximum`` is ``"not applicable"``, or ``"unverified"``, with a
     warning, where stage two's search did not reach a verified maximum
     of its own likelihood."""
+    refuse_what_ties_modes(model, arrays)
     theta, cov, reason = survival_stage(model, arrays, theta)
     u = model.layout.pack(theta)
     cov_u = None
@@ -4055,7 +4055,7 @@ def likelihood_parts(model: JointModel, **data: Any) -> tuple:
         fitter, records, counts, len(names)
     )
     Z = Z_all[:, model._kept] - model._zbar
-    causes = _causes(fitter, data.get("e"), records, counts, "MLE")
+    causes = _causes(fitter, data.get("e"), records, counts)
     arrays = JointArrays.build(
         counts,
         T,
@@ -4112,7 +4112,7 @@ def _marker_likelihood_parts(
     )
     Z = Z_all[:, model._kept] - model._zbar
     each = [joined(item) for item in readings]
-    causes = _causes(fitter, data.get("e"), records, counts, "MLE")
+    causes = _causes(fitter, data.get("e"), records, counts)
     arrays = JointArrays.build(
         counts,
         T,

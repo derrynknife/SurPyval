@@ -108,13 +108,18 @@ _TAGGED_MODELS: dict[str, str] = {
     "BayesianRecurrence": "surpyval.recurrent.bayes",
     "BayesianProportionalIntensity": "surpyval.recurrent.bayes",
     "BayesianCauseSpecific": "surpyval.recurrent.bayes",
+    "BayesianJelinskiMoranda": "surpyval.recurrent.software.bayes",
+    "BayesianLittlewoodVerrall": "surpyval.recurrent.software.bayes",
     "BayesianRenewal": "surpyval.recurrent.renewal.bayes",
+    "BayesianDegradation": "surpyval.degradation.path_bayes",
     "BayesianProcessModel": "surpyval.degradation.bayes",
     "BayesianCompetingRisks": (
         "surpyval.univariate.competing_risks.parametric.bayes"
     ),
     "BayesianMultiState": "surpyval.multistate.bayes",
     "BayesianMultiStateRegression": "surpyval.multistate.bayes",
+    "BayesianPanelMultiState": "surpyval.multistate.panel_bayes",
+    "BayesianPanelMultiStateRegression": "surpyval.multistate.panel_bayes",
     "BayesianCompetingRisksRegression": (
         "surpyval.univariate.competing_risks.regression.bayes"
     ),
@@ -396,6 +401,9 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # And by a binomial regression fitted by Firth's penalised likelihood
 # (``"firth"``): a reader of schema 7 would take its estimates for the
 # maximum-likelihood ones and bound them by the unpenalised profile.
+# And by a Cox-Aalen model whose multiplicative covariates are so far from 0
+# that no float holds its curves there (``"middle_only"``): a reader of
+# schema 7 would take them for 0, and predict that nothing ever fails.
 # Every other document keeps the schema it had.
 SCHEMA_VERSION = 8
 
@@ -458,6 +466,9 @@ SCHEMA_FIRTH_TRIALS = 8
 _SCHEMA_HIDDEN_COVARIATES = 8
 # A parametric regression on a discrete baseline (schema 8).
 SCHEMA_COUNTS_LIKELIHOOD = 8
+
+# A Cox-Aalen model with no curves at covariates of 0 (schema 8).
+SCHEMA_CURVES_AT_THE_MIDDLE = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3

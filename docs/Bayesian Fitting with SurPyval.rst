@@ -500,6 +500,17 @@ posterior spreads their standard errors (within 0.01%). For the exact
 posterior of a small or awkward regression, sample it with PyMC through
 :mod:`surpyval.pymc`.
 
+A covariate may be far from 0, such as a calendar year or a temperature in
+kelvin: the posterior is worked out with the baseline at the covariates'
+means, and reported at covariates of 0 as ever. Where the baseline at 0 is
+past the largest (or the smallest) number a computer holds, which takes a
+covariate near 1000 with a coefficient near 1, a warning says so, and it is
+reported at the means instead: ``param_cri("alpha")`` refuses,
+``param_cri("alpha_at_means")`` answers, and ``model.center`` holds those
+means. Every prediction is unchanged. A prior on ``alpha`` is
+a belief about the baseline at 0, so to state one about lives like those in
+the data, subtract a typical value from the covariate first.
+
 A coefficient of ``exp(beta'Z)`` that is given no prior gets
 ``Normal(0, 2.5 / sd)``, ``sd`` its covariate's standard deviation in the
 data: a change of 2.5 in the log hazard (or the log life) for one
@@ -1484,6 +1495,93 @@ against a brute-force integration of its own, and by the same calibration:
 in the full study its 90% intervals held the truth in 0.90 (``q``), 0.91
 (``alpha``) and 0.91 (``beta``) of 300 repetitions.
 
+Degradation paths: a small fleet
+--------------------------------
+
+Five units are read every 100 hours to 1,000, and each one's wear follows a
+line of its own; a unit fails when its line reaches 450. How much do the
+lines vary from unit to unit? Five of them say only roughly, and every
+prediction rests on it. ``DegradationAnalysis.fit(...).predict_rul`` takes
+its estimate of that as known. ``DegradationAnalysis.fit_bayes`` averages
+over all that the readings and the priors allow:
+
+.. code-block:: python
+
+    import numpy as np
+    from surpyval.degradation import DegradationAnalysis
+
+    rng = np.random.default_rng(1)
+    x = np.tile(np.arange(100.0, 1100.0, 100.0), 5)
+    i = np.repeat(np.arange(5), 10)
+    a = np.repeat(rng.normal(10.0, 3.0, 5), 10)
+    b = np.repeat(rng.normal(0.3, 0.05, 5), 10)
+    y = a + b * x + rng.normal(0, 3.0, x.size)
+
+    model = DegradationAnalysis.fit_bayes(x, y, i, threshold=450)
+    model.param_cri("sd_b")      # how the rates vary: 0.015 to 0.12
+    model.ff(1200)               # a new unit fails by 1,200 h: 0.091
+    model.quantile_cri(0.1)      # the fleet's B10: 928 to 1,368 h
+
+    # a unit that was not in the fleet, read twice
+    unit = model.predict_rul([100, 200], [42, 71])
+    unit.rul_interval            # 1,089 to 1,477 h left (95%)
+
+The fitted model's interval for the same unit is 1,106 to 1,404 hours: a
+quarter shorter, for want of what five units do not tell. The difference
+grows as the fleet shrinks. In 600 simulated fleets of five units, the fitted
+model's 95% interval held the failure time of a unit read three times in 78%
+of them, and this one's in 94%; with twenty units they held it in 94% and 95%.
+
+The parameters are the fleet's mean line, ``a`` and ``b``; how the units
+vary about it, ``sd_a``, ``sd_b`` and ``corr_a_b``; and how the readings
+scatter about a unit's line, ``sd_noise``. ``sf``, ``ff`` and ``qf`` are for
+one new unit, all uncertainty included; ``cri`` and ``quantile_cri`` are for
+the fleet, the share of its units that has failed. There is no mean life: a
+rate drawn from a normal can be 0 or negative, and such a unit never fails.
+
+**A unit's own readings count for the fleet too.** A unit that is not in the
+fleet is one more unit, and with five that matters, so ``predict_rul`` lets
+its readings move what is known of the fleet, as if it had been in the fit.
+Two units asked for one after the other each see the fleet and their own
+readings, never each other's; to have them share, fit with both. A unit of
+the fleet is asked for by its label, ``predict_rul(unit=2)``, and is not
+counted twice.
+
+**The priors.** A parameter left out has a flat prior: ``a``, ``b``, the
+correlation and ``log sd_noise`` as elsewhere, and ``sd_a`` and ``sd_b`` on
+themselves, not on their logs. A spread's readings never rule out 0 (units
+that are all alike), and a prior flat on its log would put infinite mass
+there. With these it takes three units with readings at two times or more,
+and a reading to spare; with fewer the fit is refused, and says which
+parameter needs a prior. With three to five units the intervals are wide.
+Nothing is wrong: that is what so few units say. What helps is an earlier
+fleet, here at half its weight, for three new units read to 500 hours:
+
+.. code-block:: python
+
+    import surpyval as sp
+
+    earlier = sp.prior.from_model(model, weight=0.5)
+    new = DegradationAnalysis.fit_bayes(
+        x_new, y_new, i_new, threshold=450, priors=earlier)
+    new.quantile_cri(0.1)        # B10: 573 to 1,259 h; alone 38 to 1,304
+
+The earlier fleet's readings themselves are the prior, not a summary of
+them. Priors on ``a`` and ``b`` are normal (``prior.around``,
+``prior.between``), as the fleet's mean is integrated out in closed form;
+the others may be anything.
+
+**The paths.** ``linear``, ``logarithmic`` and ``lloyd-lipow``: linear in
+two parameters, so that a unit's likelihood and the time it crosses the
+threshold are both exact. The others are refused by name, and so are paths
+that depend on stress (``Z=``, ``links=``, ``acceleration=``).
+
+The posterior is exact to a stated error, in a few seconds. The four
+parameters that are not integrated out are summed on two lattices half a
+cell apart, refined until they agree; as a function of ``sd_a`` and
+``sd_b`` the posterior runs smoothly through 0, so a spread of 0 is a value
+like any other there, where a normal approximation would fail.
+
 Degradation processes: Wiener and gamma
 ---------------------------------------
 
@@ -1805,6 +1903,138 @@ regressions evaluated at the covariates, and the multi-state
 probabilities from 1,000. A model of one cause, or of two states, is the
 regression's own Bayesian fit.
 
+States seen only at visits
+--------------------------
+
+Often nobody sees the moment a machine wears out: it is sound at one
+inspection and worn at the next. The chance of what was seen between two
+inspections then depends on every move the machine could have made in
+between, seen or not, so the transitions can no longer be fitted one at a
+time. ``ParametricPanelMultiState.fit_bayes`` (and
+``ParametricPanelMultiStateRegression.fit_bayes``, with covariates) puts
+one posterior on all the transitions' parameters together, with the same
+likelihood ``fit`` maximises.
+
+.. jupyter-execute::
+
+    from surpyval.multistate import ParametricPanelMultiState
+
+    # five machines, seen at a few inspections each
+    visits = dict(
+        x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3, 0, 2, 4],
+        s=["ok", "ok", "worn", "failed", "ok", "worn", "worn", "ok",
+           "worn", "failed", "ok", "ok", "worn", "ok", "ok", "worn"],
+        i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5],
+        transitions=[("ok", "worn"), ("worn", "failed")],
+    )
+    panel = ParametricPanelMultiState.fit_bayes(
+        **visits, dist=sp.Exponential,
+        priors={("ok", "worn"): {"failure_rate": sp.prior.between(0.1, 2)},
+                ("worn", "failed"): {
+                    "failure_rate": sp.prior.between(0.05, 1)}})
+    print(panel.param_cri(("ok", "worn"), "failure_rate").round(2))
+    print(round(panel.occupancy(2.0, "worn"), 2),
+          panel.occupancy_cri(2.0, "worn").round(2))
+
+**Say something about every parameter.** Inspections can leave a rate
+open at both ends. If nothing seen needs a move, a rate of zero explains
+the data as well as any other. If a machine can be repaired, wearing out
+and being repaired many times between two inspections looks the same as
+doing each once, so rates however high explain the data too. Without a
+prior such a rate has no credible interval, whatever the data. So every
+parameter needs a prior here, and a fit without one is refused, naming
+the parameter, saying why and showing what to write. The one exception is
+the rate of an ``Exponential`` transition where the data provably settle
+it: some machine was seen in the state at two inspections running, the
+state cannot be come back to, something seen needs the move, and every
+row is a plain visit. A regression's coefficients have their usual
+default, :math:`\mathrm{Normal}(0, 2.5 / \mathrm{sd})`.
+
+A maximum-likelihood rate of 0 (a move never needed) is no obstacle: with
+a prior on that rate the posterior is the prior, pulled down by the time
+machines spent in the state without making the move.
+
+Two software reliability models
+-------------------------------
+
+A single test campaign says little about how many faults a program has.
+The ``JelinskiMoranda`` model's best estimate of the number often has an
+upper bound of infinity, and where failures do not slow down it has no
+estimate at all. But something is usually known: the size of the program,
+or the faults found in the last release. Stated as a prior, it gives a
+finite answer:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import JelinskiMoranda, LittlewoodVerrall
+
+    days = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+    print("faults left, 95% confidence:",
+          JelinskiMoranda.fit(days).remaining_faults_cb())
+    jm = JelinskiMoranda.fit_bayes(
+        days, priors={"N": sp.prior.between(12, 40)})
+    print("faults left, 95% credible:  ", jm.remaining_faults_cri())
+    print("none left, probability:", jm.remaining_faults_cdf(0).round(3))
+    print("20 more days with no failure:",
+          jm.next_failure_sf(20.0).round(2), jm.cri(20.0).round(2))
+
+The number of faults is a whole number, and is treated as one: the
+posterior is a sum over 12, 13, 14, ... faults with the rate integrated
+at each, so there is no approximation to check. ``N`` **must have a
+prior**, on any data. As ``N`` grows and each fault's rate falls, the
+model turns into a steady failure rate, which every data set allows, so
+without a prior a million faults would be as likely as twenty. The rate
+``phi`` may be left out: it is then flat on its log.
+
+``LittlewoodVerrall`` supposes instead that each fix may help or harm,
+the failure rate being drawn afresh each time from a gamma distribution
+with shape ``alpha``, which **must have a prior** too, for the same
+reason: as it grows the model turns into one whose rates have no scatter,
+which every data set allows. The rates' relative spread from one fix to
+the next is ``1 / sqrt(alpha)``, so a spread believed to be between 30%
+and 100% is an ``alpha`` between 1 and 11:
+
+.. jupyter-execute::
+
+    gaps = LittlewoodVerrall.from_params([3.0, 10.0, 2.0]).random(
+        40, random_state=1)
+    lv = LittlewoodVerrall.fit_bayes(
+        gaps, gaps=True, priors={"alpha": sp.prior.between(1, 11)})
+    print(lv.param_cri("alpha").round(1))
+    print(lv.next_failure_sf(10.0).round(2), lv.cri(10.0).round(2))
+
+``beta0`` and ``beta1`` may be left out. They are then flat on their ratio
+to ``alpha``, which is the typical time between failures, and not on their
+own scale. The difference matters: a prior flat on ``beta0`` and
+``beta1`` themselves favours a large ``alpha``, in proportion to its
+square, whatever is said about ``alpha`` itself.
+
+**When there is no interval.** The panel models with two parameters or
+more, and ``LittlewoodVerrall`` with ``method="laplace"``, use the Laplace
+approximation with its draws always reweighted by the exact posterior.
+These posteriors can be very skewed, so the fit is checked twice, and
+*refused* rather than warned about:
+
+- a Pareto k above 0.7 is refused, as reweighting cannot be trusted;
+- the posterior is then drawn a second time from a distribution with
+  heavier tails (a Student t with 5 degrees of freedom, placed where the
+  first draws put the posterior). If the two sets of draws put any
+  parameter's 2.5%, 50% or 97.5% point further apart than 10% of its 95%
+  interval's width, the fit is refused.
+
+The draws you get, in ``model.posterior`` and behind every interval, are
+the **second** set. In ``model.diagnostics``, ``second_pareto_k`` and
+``ess`` are theirs; ``pareto_k`` and ``shift`` belong to the first set,
+and ``draws_apart`` is the largest gap between the two, as a share of an
+interval's width. ``summary()`` says which is which.
+
+The second check is there because k alone misses cases. In 201 simulated
+Littlewood-Verrall campaigns compared with the exact grid, 20 of the 189
+fits with a k below 0.7 had a limit more than half a posterior standard
+deviation off. The second set of draws caught 18 of those, and flagged no
+fit that was within a quarter. A refusal says what to do: use the exact
+grid (up to three free parameters), or say more in the priors.
+
 Which families have a Bayesian fit
 ----------------------------------
 
@@ -1892,8 +2122,19 @@ what to use.
      - Refuse, naming ``ParametricCompetingRisksRegression.fit_bayes``.
    * - ``MultiStateProportionalHazards``
      - Refuses, naming ``ParametricMultiStateRegression.fit_bayes``.
-   * - The parametric panel multi-state models
-     - Refuse (states seen only at visits), naming ``fit``.
+   * - ``ParametricPanelMultiState`` and its regression
+     - The grid for one free parameter, Laplace beyond, always reweighted
+       and checked twice; refused without the priors it needs, and where
+       a check fails.
+   * - ``PanelMultiState`` and its regression
+     - Refuse, naming ``ParametricPanelMultiState.fit_bayes`` with
+       ``Exponential`` transitions (``ExponentialPH`` in the regression),
+       which is the same model.
+   * - ``JelinskiMoranda``
+     - Exact: a sum over the whole numbers of faults. ``N`` needs a prior.
+   * - ``LittlewoodVerrall``
+     - The grid (Laplace on request, checked twice). ``alpha`` needs a
+       prior.
    * - The copulas and ``Vine``
      - Refuse (margins fitted first and held, a two-stage
        pseudo-likelihood), naming ``fit`` and each margin's own
@@ -1918,19 +2159,23 @@ what to use.
    * - ``DiscreteTimeRegression``
      - Refuses, naming ``WeibullPH.fit_bayes`` on the periods as
        interval-censored times.
-   * - The degradation path models, ``DegradationAnalysis``,
-       ``DestructiveDegradation``
-     - Refuse (unit-level random effects, or two stages), naming
-       ``WienerProcess.fit_bayes`` and ``GammaProcess.fit_bayes``.
+   * - ``DegradationAnalysis``
+     - Exact, for the ``linear``, ``logarithmic`` and ``lloyd-lipow``
+       paths: the fleet's mean in closed form, the rest on a lattice of its
+       own. Takes three units with the default priors. The other paths, and
+       paths that depend on stress, are refused.
+   * - ``DestructiveDegradation`` and the path models themselves
+     - Refuse, naming ``WienerProcess.fit_bayes`` and
+       ``GammaProcess.fit_bayes``.
    * - The non-parametric estimators (``KaplanMeier``, ``Turnbull``,
        the mean cumulative functions, ``MultiState``,
-       ``CompetingRisks``), trees and forests, ``PanelMultiState``,
-       the panel-count models, ``LandmarkCox``, ``RelativeSurvival``
+       ``CompetingRisks``), trees and forests, the panel-count models,
+       ``LandmarkCox``, ``RelativeSurvival``
      - Refuse (no likelihood of a fixed set of parameters), each naming
        a parametric fit with a ``fit_bayes``, or ``fit``.
-   * - ``CauseSpecificProportionalIntensity``, ``JelinskiMoranda``,
-       ``LittlewoodVerrall``, ``BinomialRegression``, ``ExcessHazard``,
-       ``Dabrowska``, the discrete growth models and the equivalence
+   * - ``CauseSpecificProportionalIntensity``, ``BinomialRegression``,
+       ``ExcessHazard``, ``Dabrowska``, the discrete growth models and the
+       equivalence
        fits
      - Refuse (none has been written, or the estimate is a step
        function), each naming the nearest model with a ``fit_bayes``, or
@@ -1965,7 +2210,10 @@ Beside its intervals, each result gives:
   prior**: a parameter whose maximum-likelihood estimate (what the data
   say alone) lies outside the central 99% of the prior given for it
   (``diagnostics["prior_conflict"]``). Neither is taken as right; the
-  note says to look;
+  note says to look. For the panel multi-state and Littlewood-Verrall
+  models the data must also rule out the end of that range nearest the
+  estimate (at 99%, by the likelihood ratio): a rate estimated at 0, or
+  a coefficient that ran off, may say nothing against the prior;
 - ``function_cri(fn)`` and ``probability(condition)``: the credible
   interval of any function of the fitted model, and the posterior
   probability that a requirement is met;

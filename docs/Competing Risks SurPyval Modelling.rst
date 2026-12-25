@@ -717,8 +717,24 @@ survival, whose band is its own model's (likelihood-ratio bands too, with
 ``scripts/studies/parametric_competing_risks_cb_coverage.py``, checks that
 the 95% bands cover about 95% of the time.
 
-For a number with no ``cb`` of its own, such as the MTTF or the B10 life,
-draw parameter vectors from the covariance and rebuild the model at each
+The time to the first failure of any cause has bounds of its own:
+``quantile_cb(p)`` for its quantiles (the B10 life at ``p=0.1``) and
+``mean_cb()`` for its mean, the MTTF. ``quantile_cb(p, event=k)`` is for
+cause ``k``'s net life, and ``iif_cb(x, k)`` for the rate at which its
+failures come. Each takes the same methods as ``cb``: the delta method (the
+default), the likelihood ratio and the bootstraps.
+
+.. jupyter-execute::
+
+    print("MTTF %.1f, 95%% bounds %s"
+          % (pmodel.mean(), pmodel.mean_cb().round(1)))
+    print("B10  %.1f, 95%% bounds %s"
+          % (pmodel.qf(0.1), pmodel.quantile_cb(0.1).round(1)))
+    print("     by the likelihood ratio  %s"
+          % pmodel.quantile_cb(0.1, method="lr").round(1))
+
+For a number with no bounds of its own, such as the share of units that wear
+ends, draw parameter vectors from the covariance and rebuild the model at each
 with ``with_params``; the spread of the number over the draws shows its
 uncertainty. This rests on the same normal approximation as the bands:
 
@@ -727,15 +743,10 @@ uncertainty. This rests on the same normal approximation as the bands:
     rng = np.random.default_rng(1)
     draws = rng.multivariate_normal(pmodel._estimates(), pmodel.covariance(),
                                     size=300)
-    mttf, b10 = [], []
-    for d in draws:
-        other = pmodel.with_params(d)
-        mttf.append(other.mean())
-        b10.append(other.qf(0.1))
-    print("MTTF %.1f, 95%% range of the draws %s"
-          % (pmodel.mean(), np.percentile(mttf, [2.5, 97.5]).round(1)))
-    print("B10  %.1f, 95%% range of the draws %s"
-          % (pmodel.qf(0.1), np.percentile(b10, [2.5, 97.5]).round(1)))
+    share = [pmodel.with_params(d).probability_of_cause("wear") for d in draws]
+    print("share by wear %.2f, 95%% range of the draws %s"
+          % (pmodel.probability_of_cause("wear"),
+             np.percentile(share, [2.5, 97.5]).round(2)))
 
 .. jupyter-execute::
     :hide-code:
@@ -743,8 +754,12 @@ uncertainty. This rests on the same normal approximation as the bands:
 
     _band = pmodel.cb(100.0, "wear")
     assert _band[0] < pmodel.cif(100.0, "wear") < _band[1]
-    assert np.percentile(mttf, 2.5) < pmodel.mean() < np.percentile(mttf, 97.5)
-    assert np.percentile(b10, 2.5) < pmodel.qf(0.1) < np.percentile(b10, 97.5)
+    _band = pmodel.mean_cb()
+    assert _band[0] < pmodel.mean() < _band[1]
+    _band = pmodel.quantile_cb(0.1)
+    assert _band[0] < pmodel.qf(0.1) < _band[1]
+    _share = pmodel.probability_of_cause("wear")
+    assert np.percentile(share, 2.5) < _share < np.percentile(share, 97.5)
     assert pmodel.covariance_names[0] == "shock: failure_rate"
 
 Assembling a model from separately fitted causes
@@ -1573,7 +1588,8 @@ stratum (Zhou, Latouche, Rocha and Fine 2011); so has a clustered fit,
 whose units' influence is summed within each cluster (Zhou, Fine, Latouche
 and Labopin 2012). A penalised fit refuses it and names the bootstrap.
 There is no likelihood-ratio bound: ``method="lr"`` refuses and says to
-use the bootstrap.
+use the bootstrap. ``param_cb`` bounds a coefficient, by its robust standard
+error (the default) or the same bootstrap.
 
 The Wald bounds at the same times:
 
@@ -2247,13 +2263,16 @@ The other functions follow ``ParametricCompetingRisks``, with ``Z`` after
 the times. Without ``event``, ``sf``, ``ff``, ``hf``, ``Hf`` and ``df`` are
 of the first failure of any cause; with ``event=k`` they are cause ``k``'s
 net ones, its own model's. ``qf(p, Z)`` and ``mean(Z)`` are the B-lives
-and the mean life of the whole unit, and ``random(size, Z)`` simulates
+and the mean life of the whole unit, with their bounds in
+``quantile_cb(p, Z)`` and ``mean_cb(Z)``, and ``random(size, Z)`` simulates
 units at each covariate row:
 
 .. jupyter-execute::
 
     print("survival to 8 at 75 degrees:", round(float(pcr.sf(8, [1.5])), 3))
     print("B10 life at 50 and 75      :", pcr.qf(0.1, pump_rows).round(2))
+    print("  its 95% bounds           :",
+          pcr.quantile_cb(0.1, pump_rows).round(2).tolist())
     print("mean life at 50 and 75     :", pcr.mean(pump_rows).round(2))
     pump_draws, pump_drawn_at = pcr.random(4, [[1.5]], random_state=0)
     print(pump_draws["x"].round(2), list(pump_draws["e"]))

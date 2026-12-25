@@ -784,8 +784,6 @@ def test_what_the_fit_of_modes_cannot_take_is_refused():
     arrays = _arrays(data)
     with pytest.raises(ValueError, match="JointAFT.*JointPH"):
         WeibullJointAFT.fit(**arrays)
-    with pytest.raises(ValueError, match="two-stage.*how='MLE'"):
-        WeibullJointPH.fit(**arrays, how="two-stage")
     failed = np.flatnonzero(arrays["c"] == 0)
     running = np.flatnonzero(arrays["c"] == 1)
     e = arrays["e"].copy()

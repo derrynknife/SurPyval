@@ -3088,6 +3088,8 @@ def _what_the_prior_did(model: BayesianParametric, alpha_ci: float) -> list:
 
 def _how_computed(model: Any) -> str:
     d = model.diagnostics
+    if d.get("how"):
+        return str(d["how"])
     if model.method == "conjugate":
         return f"Computed exactly in closed form ({d.get('case', '')})."
     if model.method == "grid":
@@ -3112,6 +3114,17 @@ def _how_computed(model: Any) -> str:
             if d.get("importance")
             else f"{d.get('draws')} draws"
         )
+        if "second_pareto_k" in d:
+            # (a strict target's: the draws kept are the second set)
+            return (
+                f"By {d.get('draws')} draws from a Student t, reweighted "
+                "towards the exact posterior (Pareto k "
+                f"{float(d['second_pareto_k']):.2f}; above 0.7 is refused). "
+                "They agree to "
+                f"{float(d['draws_apart']):.1%} of an interval's width with "
+                "a first set, from the normal at the posterior's peak "
+                f"(Laplace; Pareto k {float(k):.2f})."
+            )
         return (
             "Approximated by a normal at the posterior's peak (Laplace), "
             f"{how}; checked against the exact posterior: Pareto k "
