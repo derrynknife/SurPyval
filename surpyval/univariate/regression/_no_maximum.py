@@ -2,59 +2,20 @@
 search and with a proof.
 
 A regression of the proportional hazards, proportional odds or accelerated
-failure time family reads each unit's age through one number,
-
-.. math::
-    z = a + b\\, y + \\gamma' Z,
-
-with ``y`` the log age (or the age itself), ``b > 0`` one over the law's
-spread, and ``a`` the constant that some baselines take in. The unit's
-probability is that of a range of ``z`` under a fixed law. So take a
-*direction* ``(da, db, dgamma)`` along which
-
-- no unit that failed at a known age moves,
-- no unit still running at an age moves up,
-- no unit found failed by an age moves down, and
-- ``db`` is not below 0.
-
-Moving along it never lowers any unit's likelihood, from any starting
-point, and raises it if some unit moves or some failure is exact and ``db``
-is above 0 (the law tightens around it). Whatever parameters are named,
-those further along are better: there is no maximum. For a covariate this
-is the separation of a logistic regression (Albert and Anderson 1984): a
-group in which nothing failed, say.
-
-A linear programme looks for a direction (:func:`_push`). It works to about
-nine digits, so what it finds is only a suggestion: the direction is worked
-out again in exact arithmetic and tried on every row
-(:func:`_exact_direction`), and data are refused on that alone. Where no
-direction is found, or none can be made exact, nothing is said and the fit
-runs.
-
-**Units seen through a window** (``tl``, ``tr``). A unit's likelihood is then
-the share of its window that its range takes. With ``db = 0`` every ``z`` of
-a unit moves by the same amount, and for a law with a log-concave density
-the part of a window above a point never loses share as the law moves up
-past it, nor the part below as it moves down. So the directions with ``db =
-0`` prove the same thing. Those with ``db > 0`` prove it only where a failure
-is exact: its density has no upper limit, and the windows only raise the
-others. :func:`truncated_answer` is the place for a test made for windows.
-
-**The flat law.** Units each looked at once (running at an age, or found
-failed by one) have probabilities, not densities, and the law can also
-spread out for ever (``b`` to 0), until the age does not matter. The
-likelihood is concave, so its highest point over ``b >= 0`` is at ``b = 0``
-exactly when the likelihood does not rise from the best law there
-(:func:`_flat_slope`), and that law is not one of the family's.
+failure time family reads each unit's age through one number, linear in the
+coefficients. So the data have no maximum where some direction of the
+parameters lowers no unit's likelihood and raises one: the proof, and how
+such a direction is found and checked, are in
+:mod:`surpyval.utils.no_maximum_proof`. Here is what each family's number
+is, what is said of data that are refused, and where a search starts that
+the data do not refuse.
 """
 
 from __future__ import annotations
 
 import contextlib
 import contextvars
-import math
 from collections.abc import Iterator
-from fractions import Fraction
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -65,6 +26,14 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
     maximum_warnings_quiet,
+)
+from surpyval.utils.no_maximum_proof import (
+    Model,
+    Proof,
+    Rows,
+    one_age,
+    prove,
+    rows_of,
 )
 
 from .kinds import (
@@ -120,13 +89,6 @@ _LOG_CONCAVE = (
     "GeneralizedGamma",
 )
 
-#: A row this close to not moving, in the columns' own spread, is taken as
-#: not moving, for the exact arithmetic to confirm.
-_STILL = 1e-7
-#: The slope at the flat law below which the likelihood is said to fall,
-#: per unit and in the ages' own spread.
-_SLOPE = 1e-7
-
 
 _FIT_ANYWAY: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "surpyval_fit_data_with_no_maximum", default=False
@@ -172,41 +134,12 @@ class Answer(NamedTuple):
     to_beat: float | None = None
 
 
-class Rows(NamedTuple):
-    """What each row of the data says of ``y``."""
-
-    #: The age (as given) at which the unit was still running, that by
-    #: which it had failed, and which rows say each. Both, and equal, for
-    #: an exact failure.
-    low: npt.NDArray
-    high: npt.NDArray
-    has_low: npt.NDArray
-    has_high: npt.NDArray
-    exact: npt.NDArray
-    Z: npt.NDArray
-    #: Whether some unit was seen through a window that cuts off part of
-    #: the baseline's support.
-    windows: bool
-
-    def kept(self, keep: npt.NDArray) -> Rows:
-        """These rows without those not in ``keep``."""
-        return self._replace(
-            low=self.low[keep],
-            high=self.high[keep],
-            has_low=self.has_low[keep],
-            has_high=self.has_high[keep],
-            exact=self.exact[keep],
-            Z=self.Z[keep],
-        )
+# -- the refusal --------------------------------------------------------------
 
 
 def read_rows(data: Any, Z: npt.NDArray, support: Any) -> Rows:
-    """The :class:`Rows` of ``data`` with the covariates ``Z``. A range that
-    fills its unit's window on a side says nothing there, nor does a unit
-    running at the start of the support; a row that counts for nothing (a
-    weight of 0) is left out."""
-    start = float(support[0])
-    start = -np.inf if np.isnan(start) else start
+    """The :class:`~surpyval.utils.no_maximum_proof.Rows` of ``data`` with
+    the covariates ``Z``."""
     size = len(data.c)
     low, high = np.full(size, -np.inf), np.full(size, np.inf)
     low[data.mask_o] = high[data.mask_o] = data.x_o
@@ -214,427 +147,16 @@ def read_rows(data: Any, Z: npt.NDArray, support: Any) -> Rows:
     high[data.mask_l] = data.x_l
     low[data.mask_i], high[data.mask_i] = data.x_il, data.x_ir
     t = np.asarray(data.t, dtype=float)
-    opens = np.maximum(np.where(np.isnan(t[:, 0]), -np.inf, t[:, 0]), start)
-    closes = np.where(np.isnan(t[:, 1]), np.inf, t[:, 1])
-    exact = np.asarray(data.mask_o, dtype=bool)
-    has_low = exact | (low > opens)
-    has_high = exact | (high < closes)
-    counted = np.asarray(data._likelihood_counts(), dtype=float) > 0
-    keep = counted & (has_low | has_high)
-    return Rows(
-        np.where(has_low, low, 0.0)[keep],
-        np.where(has_high, high, 0.0)[keep],
-        has_low[keep],
-        has_high[keep],
-        exact[keep],
-        np.asarray(Z, dtype=float)[keep],
-        bool(np.any(opens[counted] > start) or np.any(closes < np.inf)),
+    start = float(support[0])
+    return rows_of(
+        low,
+        high,
+        Z,
+        data._likelihood_counts(),
+        opens=t[:, 0],
+        closes=t[:, 1],
+        start=-np.inf if np.isnan(start) else start,
     )
-
-
-# -- numbers in exact arithmetic ----------------------------------------------
-#
-# A log age is not a fraction, so a number here is a sum of fractions times
-# logs of ages: {None: q, t: c, ...} is q + c log(t) + ... Two such sums with
-# the same terms are the same number exactly.
-
-Number = dict
-
-
-def _exactly(value: float) -> Fraction:
-    """``value`` as the decimal it was written as: 0.1 is one tenth, not the
-    double next to it."""
-    return Fraction(repr(float(value)))
-
-
-def _plus(total: Number, number: Number, times: Fraction) -> None:
-    """Add ``times number`` to ``total``."""
-    for term, value in number.items():
-        value = total.get(term, Fraction(0)) + times * value
-        if value:
-            total[term] = value
-        else:
-            total.pop(term, None)
-
-
-def _sign(number: Number) -> int | None:
-    """-1, 0 or 1; ``None`` where the digits of a double do not tell."""
-    if not number:
-        return 0
-    if len(number) == 1 and None in number:
-        return 1 if number[None] > 0 else -1
-    parts = [
-        float(value) * (1.0 if term is None else math.log(term))
-        for term, value in number.items()
-    ]
-    size = sum(abs(part) for part in parts)
-    value = math.fsum(parts)
-    if abs(value) > 1e-12 * size:
-        return 1 if value > 0 else -1
-    if None in number:
-        return None
-    # c1 log t1 + c2 log t2 + ... = 0 is t1^c1 t2^c2 ... = 1
-    whole = math.lcm(*(value.denominator for value in number.values()))
-    powers = {term: int(value * whole) for term, value in number.items()}
-    if sum(abs(power) for power in powers.values()) > 200:
-        return None
-    product = Fraction(1)
-    for term, power in powers.items():
-        product *= Fraction(term) ** power
-    return 0 if product == 1 else None
-
-
-def _solve(
-    A: list[list[Fraction]], rhs: list[Number], free: list[Fraction]
-) -> list[Number] | None:
-    """Numbers ``v`` with ``A v = rhs`` exactly, a coordinate that the
-    equations leave free at its value of ``free``; ``None`` for none."""
-    size = len(free)
-    rows = [(list(row), dict(value)) for row, value in zip(A, rhs)]
-    pivots: dict[int, tuple[list[Fraction], Number]] = {}
-    for row, value in rows:
-        for j, (pivot, at) in pivots.items():
-            if row[j]:
-                times = row[j]
-                row = [p - times * q for p, q in zip(row, pivot)]
-                _plus(value, at, -times)
-        found = [j for j in range(size) if row[j]]
-        if not found:
-            if _sign(value) != 0:
-                return None
-            continue
-        j = max(found, key=lambda i: abs(row[i]))
-        over = 1 / row[j]
-        row = [p * over for p in row]
-        value = {term: v * over for term, v in value.items()}
-        for i, (pivot, at) in pivots.items():
-            if pivot[j]:
-                times = pivot[j]
-                _plus(at, value, -times)
-                pivots[i] = ([p - times * q for p, q in zip(pivot, row)], at)
-        pivots[j] = (row, value)
-    out: list[Number] = [{None: v} if v else {} for v in free]
-    for j, (pivot, at) in pivots.items():
-        number = dict(at)
-        for i in range(size):
-            if i != j and pivot[i]:
-                _plus(number, out[i], -pivot[i])
-        out[j] = number
-    return out
-
-
-# -- the directions -----------------------------------------------------------
-
-
-class Model(NamedTuple):
-    """What of ``z`` a fit is free to move."""
-
-    #: Whether the baseline takes in a constant, and whether the law's
-    #: spread is searched with it.
-    constant: bool
-    spread: bool
-    #: Whether ``y`` is the log age.
-    log: bool
-    #: -1 where a rise of the linear predictor makes an age at or below 0
-    #: later (an accelerated failure time model on the whole line).
-    signed: bool
-
-
-def _columns(
-    model: Model, rows: Rows, at: npt.NDArray, x: npt.NDArray, spread: bool
-) -> npt.NDArray:
-    """The columns ``(1, y, Z)`` of the rows ``at`` at the ages ``x``, those
-    that cannot move left out (``y`` unless ``spread``)."""
-    x = x[at]
-    out = [rows.Z[at]]
-    if spread:
-        out.insert(0, (np.log(x) if model.log else x)[:, None])
-    if model.constant:
-        out.insert(0, np.ones((x.size, 1)))
-    columns = np.hstack(out)
-    return columns * np.sign(x)[:, None] if model.signed else columns
-
-
-class _Programme(NamedTuple):
-    """The linear programme for the directions ``shift``-ed and in the
-    columns' own ``spread``: ``basis @ w`` for every ``w`` leaves the exact
-    failures still, and ``falls @ w`` may not be above 0."""
-
-    basis: npt.NDArray
-    falls: npt.NDArray
-    shift: npt.NDArray
-    spread: npt.NDArray
-    #: The law's spread: its column, or ``None`` where it is not moved.
-    law: int | None
-    #: Whether some failure is exact, which a tighter law raises.
-    exact: bool
-
-
-def _programme(model: Model, rows: Rows, spread: bool) -> _Programme | None:
-    """The programme of ``rows``, with the law's spread or not; ``None``
-    where the exact failures hold every direction still."""
-    still = _columns(model, rows, rows.exact, rows.low, spread)
-    down = rows.has_low & ~rows.exact
-    up = rows.has_high & ~rows.exact
-    falls = np.vstack(
-        [
-            _columns(model, rows, down, rows.low, spread),
-            -_columns(model, rows, up, rows.high, spread),
-        ]
-    )
-    size = still.shape[1]
-    if size == 0:
-        return None
-    shift = np.zeros(size)
-    centred = model.constant and not model.signed
-    # (the rows found failed are held with their signs turned)
-    sign = np.r_[np.ones(len(still) + int(down.sum())), -np.ones(up.sum())]
-    every = np.vstack([still, falls]) * sign[:, None]
-    if centred:
-        # the constant takes in the means
-        shift[1:] = every[:, 1:].mean(axis=0)
-    scale = np.sqrt(np.mean((every - shift) ** 2, axis=0))
-    scale = np.where(scale > 0, scale, 1.0)
-    if centred:
-        scale[0] = 1.0
-        falls = falls - falls[:, :1] * shift
-        still = still - shift
-    still, falls = still / scale, falls / scale
-    basis = np.eye(size)
-    if len(still):
-        r = np.linalg.qr(still, mode="r")
-        _, held, V = np.linalg.svd(r)
-        limit = max(still.shape) * np.finfo(float).eps * held[0]
-        basis = V[int(np.sum(held > limit)) :].T
-        if basis.shape[1] == 0:
-            return None
-        falls = np.unique(np.round(falls @ basis, 13), axis=0)
-    return _Programme(
-        basis,
-        falls,
-        shift,
-        scale,
-        int(model.constant) if spread else None,
-        bool(len(still)),
-    )
-
-
-def _linprog(programme: _Programme, cost: npt.NDArray) -> npt.NDArray | None:
-    """The direction of the least ``cost`` (of the columns), each of its
-    parts within 1, or ``None`` where none has a cost below 0."""
-    from scipy.optimize import linprog
-
-    basis, falls = programme.basis, programme.falls
-    size, free = basis.shape
-    low, high = np.full(size, -1.0), np.ones(size)
-    if programme.law is not None:
-        low[programme.law] = 0.0
-    whole = free == size and np.array_equal(basis, np.eye(size))
-    A, b = [falls], [np.zeros(len(falls))]
-    if not whole:
-        A += [basis, -basis]
-        b += [high, -low]
-    A_ub = np.vstack(A)
-    found = linprog(
-        cost @ basis,
-        A_ub=A_ub if len(A_ub) else None,
-        b_ub=np.concatenate(b) if len(A_ub) else None,
-        bounds=list(zip(low, high)) if whole else [(None, None)] * free,
-        method="highs",
-    )
-    if found.status != 0 or not found.fun < -1e-8:
-        return None
-    return np.asarray(basis @ found.x, dtype=float)
-
-
-def _push(programme: _Programme) -> npt.NDArray | None:
-    """A direction that seems to raise the likelihood for ever."""
-    basis, falls = programme.basis, programme.falls
-    cost = np.zeros(len(basis))
-    if len(falls):
-        cost = basis @ falls.sum(axis=0) / len(falls)
-    if programme.law is not None and programme.exact:
-        cost[programme.law] -= 1e-3
-    return _linprog(programme, cost)
-
-
-def _exact_direction(
-    model: Model,
-    rows: Rows,
-    programme: _Programme,
-    d: npt.NDArray,
-    level: bool = False,
-) -> bool:
-    """Whether a direction next to ``d`` leaves every row where it may be,
-    worked out and tried in exact arithmetic, and raises the likelihood
-    (or, ``level``, moves no row at all: the likelihood is the same all
-    along it)."""
-    raw = d / programme.spread
-    first = int(model.constant)
-    if model.constant:
-        raw[0] -= float(raw @ programme.shift)
-    law = programme.law
-    tight = law is not None and d[law] > _STILL
-    size = float(raw[law] if tight else np.max(np.abs(raw)))
-    raw = raw / size
-    coefs = raw[first + (law is not None) :]
-    # only the numbers that move: the constant, and these coefficients
-    use = np.flatnonzero(np.abs(coefs) > 1e-9 * np.max(np.abs(raw)))
-    moving = np.r_[raw[:first], coefs[use]]
-    guess = [_exactly(v).limit_denominator(10**9) for v in moving]
-
-    def read(at: npt.NDArray, x: npt.NDArray) -> list:
-        """Each distinct row's columns, its ``y`` where the law tightens,
-        and how far it seems to move."""
-        x, Z = x[at], rows.Z[at][:, use]
-        side = np.sign(x) if model.signed else np.ones(x.size)
-        kept = np.unique(
-            np.column_stack([x if tight else np.zeros(x.size), side, Z]) + 0.0,
-            axis=0,
-        )
-        out = []
-        for age, turn, *z in kept.tolist():
-            columns = [Fraction(int(turn))] * first
-            columns += [int(turn) * _exactly(v) for v in z]
-            y: Number = {}
-            if tight and model.log and age != 1:
-                y = {_exactly(age): Fraction(1)}
-            elif tight and not model.log and age:
-                y = {None: _exactly(age)}
-            seems = float(np.dot([float(v) for v in columns], moving))
-            if tight:
-                seems += math.log(age) if model.log else age
-            out.append((columns, y, abs(seems * size)))
-        return out
-
-    still = read(rows.exact, rows.low)
-    falls = read(rows.has_low & ~rows.exact, rows.low)
-    rises = read(rows.has_high & ~rows.exact, rows.high)
-    held = _independent(
-        still + [row for row in falls + rises if row[2] <= _STILL]
-    )
-    v = _solve(
-        [columns for columns, *_ in held],
-        [{term: -c for term, c in y.items()} for _, y, _ in held],
-        guess,
-    )
-    if v is None:
-        return False
-
-    def moves(row: tuple) -> int | None:
-        total = dict(row[1])
-        for column, number in zip(row[0], v):
-            if column:
-                _plus(total, number, column)
-        return _sign(total)
-
-    if any(moves(row) != 0 for row in still):
-        return False
-    signs = [moves(row) for row in falls]
-    signs += [None if s is None else -s for s in map(moves, rises)]
-    if any(s is None or s > 0 for s in signs):
-        return False
-    if level:
-        return not any(signs) and not still
-    return bool(tight and still) or any(s == -1 for s in signs)
-
-
-def _independent(held: list) -> list:
-    """Some of the rows ``held`` whose columns say all that they say
-    together (the others are tried on the answer, as every row is)."""
-    if not held:
-        return []
-    from scipy.linalg import qr
-
-    A = np.array([[float(v) for v in columns] for columns, *_ in held])
-    if A.shape[1] == 0:
-        return held[:1]
-    scale = np.max(np.abs(A), axis=0)
-    A = A / np.where(scale > 0, scale, 1.0)
-    _, r, order = qr(A.T, mode="economic", pivoting=True)
-    size = np.abs(np.diag(r))
-    rank = int(np.sum(size > 1e-10 * max(float(size[0]), 1e-300)))
-    return [held[i] for i in sorted(order[: max(rank, 1)])]
-
-
-def _can_move(programme: _Programme, d: npt.NDArray) -> npt.NDArray:
-    """Which columns some direction of the programme moves, ``d`` being one
-    of them (it may leave some out). A cost drawn at random on the columns
-    not seen to move is 0 along every direction only if none moves them."""
-    seen = np.abs(d) > 1e-6
-    rng = np.random.default_rng(0)
-    while not seen.all():
-        cost = np.where(seen, 0.0, rng.uniform(0.5, 1.0, seen.size))
-        cost *= rng.choice([-1.0, 1.0], seen.size)
-        for way in (cost, -cost):
-            found = _linprog(programme, way)
-            if found is not None and np.any(np.abs(found[~seen]) > 1e-6):
-                seen |= np.abs(found) > 1e-6
-                break
-        else:
-            break
-    return seen
-
-
-# -- one age, and the flat law ------------------------------------------------
-
-
-def _one_age(rows: Rows) -> bool:
-    """Whether one age explains every row, so that a law gathered there
-    has a likelihood with no upper limit (some failure is exact), or one
-    that gets as near to 1 as asked for and never is."""
-    low = np.max(rows.low[rows.has_low], initial=-np.inf)
-    high = np.min(rows.high[rows.has_high], initial=np.inf)
-    return bool(low <= high if rows.exact.any() else low < high)
-
-
-def _flat_slope(
-    data: Any, Z: npt.NDArray, link: str, log: bool
-) -> tuple[float, float] | None:
-    """The slope of the log-likelihood in ``b`` at the best law with ``b =
-    0``, per unit and in the ages' own spread, of units looked at once, and
-    the negative log-likelihood there; ``None`` where the slope is not
-    known to well within ``_SLOPE``."""
-    from surpyval.univariate.binomial_regression import (
-        _fisher,
-        _fit_glm,
-        _pieces,
-    )
-
-    failed = np.asarray(data.mask_l, dtype=bool)
-    x = np.zeros(failed.size)
-    x[data.mask_l], x[data.mask_r] = data.x_l, data.x_r
-    y = np.log(x) if log else x
-    n = np.asarray(data._likelihood_counts(), dtype=float)
-    keep = (n > 0) & np.isfinite(y)
-    y, n, failed, Z = y[keep], n[keep], failed[keep], Z[keep]
-    spread = float(np.std(y))
-    y = (y - np.mean(y)) / (spread if spread > 0 else 1.0)
-    sd = np.std(Z, axis=0)
-    Z = (Z - Z.mean(axis=0)) / np.where(sd > 0, sd, 1.0)
-    X = np.column_stack([np.ones(y.size), Z])
-    hits = np.where(failed, n, 0.0)
-    b, best, converged = _fit_glm(hits, n, X, link)
-    if not converged:
-        return None
-    eta = X @ b
-    score, information = _fisher(hits, n, X, link, eta)
-    log_p, _, ratio, weight = _pieces(link, eta)
-    slope = float(np.sum(y * ratio * (hits - n * np.exp(log_p))))
-    try:
-        # how far the best law there can be from ``b``, and what that is
-        # worth in the slope
-        off = np.linalg.solve(information, score)
-    except np.linalg.LinAlgError:
-        return None
-    across = X.T @ (n * weight * y)
-    error = 10.0 * abs(float(across @ off)) / n.sum()
-    if not error < 0.1 * _SLOPE:
-        return None
-    return slope / float(n.sum()), -best
-
-
-# -- the refusal --------------------------------------------------------------
 
 
 def truncated_answer(
@@ -649,6 +171,8 @@ def truncated_answer(
 def _model_of(
     kind: str, name: str, fitter: Any, fixed: dict, rows: Rows
 ) -> Model:
+    """What a fit of the family ``kind`` with the baseline ``name`` is free
+    to move."""
     from ._fit_skeleton import origin_entry
 
     entry = origin_entry(kind, fitter.dist)
@@ -657,28 +181,29 @@ def _model_of(
         names[i] in fixed for i in entry[0]
     )
     free = constant and not any(name in fixed for name in names)
-    whole_line = not np.isfinite(float(fitter.dist.support[0]))
-    linear = (kind, name) in _LINEAR
-    ends = np.concatenate([rows.low[rows.has_low], rows.high[rows.has_high]])
-    spread = free and linear
-    log = not whole_line
+    given = any(value != 0 for key, value in fixed.items())
+    link = _LINEAR.get((kind, name))
+    spread = free and link is not None
+    log = not np.isneginf(rows.start)
     if kind == ACCELERATED_FAILURE_TIME:
         # A coefficient held at a value is worth ``b`` times it in ``z``
-        given = any(
-            value != 0 for key, value in fixed.items() if key not in names
-        )
         spread = spread and not given
-        if not linear and free and not given and name in _GATHER:
+        if link is None and free and not given and name in _GATHER:
             # Gathered where every unit's own age is the same
-            spread = bool(rows.exact.any() and np.all(ends > 0))
+            spread = bool(rows.exact.any())
         log = True
-    if rows.windows and not rows.exact.any():
-        spread = False
     return Model(
         constant,
         spread,
         log,
-        kind == ACCELERATED_FAILURE_TIME and whole_line,
+        kind != ACCELERATED_FAILURE_TIME or name in _LOG_CONCAVE,
+        concave=free
+        and not given
+        and (
+            link is not None
+            or (name == "Exponential" and kind != PROPORTIONAL_ODDS)
+        ),
+        link=link,
     )
 
 
@@ -728,65 +253,41 @@ def refuse_no_maximum(
         answer = truncated_answer(rows, model, (kind, name))
         if answer is not None:
             if not answer:
-                raise NoFiniteMaximumError(_message([], name, rows, "age"))
+                raise NoFiniteMaximumError(_message([], name, rows, "law"))
             return Answer()
-        if kind == ACCELERATED_FAILURE_TIME and name not in _LOG_CONCAVE:
-            return Answer()
-    baseline_free = not any(key in fixed for key in fitter.param_map)
-    if name in _GATHER and baseline_free and _one_age(rows):
+    if (
+        name in _GATHER
+        and not any(key in fixed for key in fitter.param_map)
+        and one_age(rows)
+    ):
         raise NoFiniteMaximumError(_message([], name, rows, "one age"))
-    link = _LINEAR.get((kind, name))
-    # The likelihood is concave in ``z``'s own numbers: without a direction
-    # it has a highest point
-    linear = link is not None or (
-        name == "Exponential" and kind != PROPORTIONAL_ODDS
-    )
-    concave = (
-        linear
-        and model.constant
-        and baseline_free
-        and not rows.windows
-        and not any(value != 0 for value in fixed.values())
-    )
-    for spread in (False, True) if model.spread else (False,):
-        programme = _programme(model, rows, spread)
-        d = None if programme is None else _push(programme)
-        if programme is None or d is None:
-            continue
-        if not _exact_direction(model, rows, programme, d):
-            concave = False
-            continue
-        runs = []
-        if not spread:
-            moved = _can_move(programme, d)[int(model.constant) :]
-            runs = [names[free[j]] for j in np.flatnonzero(moved)]
-        raise NoFiniteMaximumError(
-            _message(runs, name, rows, "law" if spread else "covariates")
-        )
-    if not concave:
+    if (
+        kind == ACCELERATED_FAILURE_TIME
+        and np.isneginf(rows.start)
+        and np.any(np.where(rows.has_low, rows.low, rows.high) <= 0)
+    ):
+        # A longer life takes an age below 0 further down: no one direction
+        # of ``z`` is right for every unit
         return Answer()
-    if link is None or np.any(rows.has_low & rows.has_high):
-        return Answer(exists=True)
-    flat = _flat_slope(data, Zf, link, model.log)
-    if flat is None:
-        return Answer()
-    if flat[0] > _SLOPE:
-        return Answer(exists=True, looked_at_once=True)
-    slope, best = flat
-    if slope < -_SLOPE:
-        raise NoFiniteMaximumError(_message([], name, rows, "flat"))
-    # Level at the flat law: because the age is a mix of the covariates, or
-    # by chance (the fit then runs, and has to beat that law)
-    programme = _programme(model, rows, True)
-    assert programme is not None
-    ages = programme.falls[:, 1]
-    others = np.delete(programme.falls, 1, axis=1)
-    mix = np.linalg.lstsq(others, -ages, rcond=None)[0]
-    if np.max(np.abs(others @ mix + ages)) <= _STILL:
-        d = np.insert(mix, 1, 1.0)
-        if _exact_direction(model, rows, programme, d, level=True):
-            raise NoFiniteMaximumError(_message([], name, rows, "level"))
-    return Answer(to_beat=best)
+    proof = prove(rows, model)
+    _refuse(proof, [names[j] for j in free], name, rows)
+    once = not (rows.windows or np.any(rows.has_low & rows.has_high))
+    return Answer(
+        proof.exists,
+        proof.exists and once and model.link is not None,
+        proof.to_beat,
+    )
+
+
+def _refuse(proof: Proof, names: list[str], name: str, rows: Rows) -> None:
+    """Refuse data that ``proof`` says have no maximum, the coefficients of
+    the columns being ``names`` and the baseline ``name``."""
+    if not proof.why:
+        return
+    runs = []
+    if proof.moved is not None:
+        runs = [names[j] for j in np.flatnonzero(proof.moved)]
+    raise NoFiniteMaximumError(_message(runs, name, rows, proof.why))
 
 
 def refuse_separated(rows: Rows, constant: bool, names: list[str]) -> None:
@@ -800,17 +301,8 @@ def refuse_separated(rows: Rows, constant: bool, names: list[str]) -> None:
     held where it is, so it needs nothing of the law but that order. It is
     not known to hold for units seen through windows, and nothing is said of
     them."""
-    if rows.windows or not rows.exact.size:
-        return
-    model = Model(constant, spread=False, log=True, signed=False)
-    programme = _programme(model, rows, False)
-    d = None if programme is None else _push(programme)
-    if programme is None or d is None:
-        return
-    if _exact_direction(model, rows, programme, d):
-        moved = np.flatnonzero(_can_move(programme, d)[int(constant) :])
-        runs = [names[j] for j in moved]
-        raise NoFiniteMaximumError(_message(runs, "", rows, "covariates"))
+    if not rows.windows:
+        _refuse(prove(rows, Model(constant, spread=False)), names, "", rows)
 
 
 def refuse_separated_share(
@@ -824,10 +316,9 @@ def refuse_separated_share(
     words."""
     if not more.any() or more.all():
         return
-    zeros, none = np.zeros(more.size), np.zeros(more.size, dtype=bool)
-    refuse_separated(
-        Rows(zeros, zeros, ~more, more, none, Z, False), True, names
-    )
+    # as units looked at once at one age, ``more`` of them found failed
+    low, high = np.where(more, 0.0, 1.0), np.where(more, 1.0, np.inf)
+    refuse_separated(rows_of(low, high, Z), True, names)
 
 
 def _message(runs: list[str], name: str, rows: Rows, why: str) -> str:
@@ -869,6 +360,17 @@ def _message(runs: list[str], name: str, rows: Rows, why: str) -> str:
             "that failed with BinomialRegression, or fix the law's shape or "
             "scale (fixed={...})."
         )
+    if why == "late":
+        rate = "a constant rate"
+        if name not in _ON_THE_AGE:
+            rate = "a rate that falls as one over the age"
+        return (
+            f"{start}every unit entered late, and the failures came no later "
+            f"than at {rate} once the covariates are allowed for, so the "
+            f"likelihood keeps increasing as the {name} law spreads out "
+            "without end. Give units watched from the start, or fix the "
+            "law's shape or scale (fixed={...})."
+        )
     if why == "level":
         return (
             f"{start}the age and the covariates cannot be told apart (as "
@@ -879,11 +381,16 @@ def _message(runs: list[str], name: str, rows: Rows, why: str) -> str:
         )
     if why == "one age":
         what = "one age explains every row"
-    else:
+    elif np.any(rows.exact):
         what = "the covariates and one law reproduce every failure age exactly"
+    else:
+        what = (
+            "the ages and the covariates together separate the units found "
+            "failed from those still running"
+        )
     return (
         f"{start}{what}, so the likelihood keeps increasing as the {name} "
-        "law tightens around it without end. Give more failures at "
+        "law tightens without end. Give more failures at "
         "different ages, leave covariates out, or fix the law's shape or "
         "scale (fixed={...})."
     )
@@ -948,7 +455,7 @@ def baseline_start(dist: Any, data: Any, refuse: bool) -> Any:
     try:
         found = fit(data)
     except NoFiniteMaximumError:
-        if not refuse or _one_age(
+        if not refuse or one_age(
             read_rows(data, np.zeros((len(data.c), 0)), dist.support)
         ):
             raise

@@ -18,6 +18,7 @@ from scipy.optimize import minimize
 
 import surpyval as sp
 from surpyval.univariate.regression import _no_maximum, kinds
+from surpyval.utils import no_maximum_proof
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     quiet_maximum_warnings,
@@ -436,6 +437,127 @@ def test_a_search_that_ran_off_says_so_wherever_it_stops(name):
     )
 
 
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "GumbelPH"])
+def test_units_that_all_entered_late(name):
+    # Three failures hold the baseline and the coefficient, and the
+    # likelihood still climbs as the law spreads out
+    x, c = [5.1, 5.2, 5.1, 10, 10], [0, 0, 0, 1, 1]
+    Z = [[0.0], [0.0], [1.0], [0.0], [1.0]]
+    with pytest.raises(NoFiniteMaximumError, match="every unit entered late"):
+        getattr(sp, name).fit(x, Z, c=c, tl=[5.0] * 5)
+    if name == "GumbelPH":
+        # an age of 0 is not the start of its support
+        x = np.array(x) - 5.0
+        with pytest.raises(NoFiniteMaximumError, match="entered late"):
+            sp.GumbelPH.fit(x, Z, c=c, tl=[0.0] * 5)
+    # a unit of each group watched from the start
+    start = -np.inf if name == "GumbelPH" else 0.0
+    tl = [x[0] - 0.1] * 3 + [start] * 2
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert getattr(sp, name).fit(x, Z, c=c, tl=tl).maximum == "verified"
+
+
+def test_a_law_that_tightens_on_a_late_failure():
+    # (5 - 4.9 is little to have been watched for: from most laws the
+    # likelihood falls before it rises)
+    with pytest.raises(NoFiniteMaximumError, match="one law reproduce"):
+        sp.NormalAFT.fit([5, 8], [[0.0], [1.0]], tl=[4.9, 0.0])
+    with pytest.raises(NoFiniteMaximumError, match="one law reproduce"):
+        sp.LogNormalAFT.fit([5, 8], [[0.0], [1.0]], tl=[4.9, 0.0])
+
+
+@pytest.mark.parametrize(
+    "name", ["NormalAFT", "LogisticAFT", "GumbelAFT", "GammaAFT"]
+)
+def test_ages_that_scale_with_a_covariate_and_no_exact_failure(name):
+    # Each group looked at at one age, each half of the last's. A law of
+    # the log age tightens there for ever: these four do not, as the share
+    # of a law that is not on the log age changes as it does
+    x, n = [4, 4, 2, 2, 1, 1, 1], [1, 9, 3, 7, 9, 1, 1]
+    c = [-1, 1, -1, 1, -1, 1, 1]
+    Z = np.array([0.0, 0, 1, 1, 2, 2, 0])[:, None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = getattr(sp, name).fit(x, Z, c=c, n=n)
+    assert model.maximum == "verified"
+    if name == "NormalAFT":
+        np.testing.assert_allclose(
+            model.params, [10.90, 5.152, 1.430], rtol=1e-3
+        )
+        assert model.neg_ll() == pytest.approx(12.64647, abs=5e-6)
+    with pytest.raises(NoFiniteMaximumError, match="together separate"):
+        sp.WeibullAFT.fit(x, Z, c=c, n=n)
+    # with a failure at a known age the law tightens on it
+    c[0] = c[2] = c[4] = 0
+    c[1] = c[3] = c[5] = c[6] = 1
+    with pytest.raises(NoFiniteMaximumError, match="one law reproduce"):
+        getattr(sp, name).fit(x, Z, c=c, n=n)
+
+
+@pytest.mark.parametrize("name", ["NormalAFT", "LogisticAFT", "GumbelAFT"])
+def test_ages_below_0_are_left_to_the_fit(name):
+    # A longer life takes them further from 0, on the other side of it
+    x, c = [-3.0, 1.0, 2.0, 4.0, 3.0, 5.0], [0, 0, 0, 0, 1, 1]
+    Z = np.array([0.0, 0, 0, 0, 1, 1])[:, None]
+
+    def answer(x):
+        data = SurpyvalData(x, c, group_and_sort=False)
+        return _no_maximum.refuse_no_maximum(
+            getattr(sp, name),
+            kinds.ACCELERATED_FAILURE_TIME,
+            data,
+            Z,
+            {},
+            {"coef_0": 0},
+            True,
+            None,
+        )
+
+    assert answer(x) == _no_maximum.Answer()
+    x[0] = 3.0
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows"):
+        answer(x)
+
+
+def test_a_covariate_far_out_is_not_taken_for_one_that_separates():
+    # The linear programme misses the unit running at 3 by 1e-9 of the
+    # covariate's spread. There is a maximum, at a shape of 5.469
+    x, c = [1, 2, 3, 1], [0, 0, 1, 1]
+    Z = np.array([[0.0], [1.0], [1.0], [1e9]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit(x, Z, c=c)
+    assert model.maximum != "no finite maximum"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.WeibullPH.fit(x[:3], Z[:3], c=c[:3])
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(model.params, [1, 5.469, -6.112], rtol=1e-3)
+
+
+def test_failures_a_hair_apart_are_at_two_ages():
+    Z = [[0.0], [0.0], [1.0]]
+    with pytest.raises(NoFiniteMaximumError, match="one law reproduce"):
+        sp.WeibullPH.fit([1, 1, 3], Z)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit([1, 1.0000001, 3], Z)
+    assert model.maximum != "no finite maximum"
+
+
+def test_a_unit_running_at_0_says_nothing():
+    # (at a covariate of its own, which nothing else tells of)
+    x, c = [1, 2, 3, 4, 0], [0, 0, 0, 0, 1]
+    Z = np.array([[0.0, 0], [1, 0], [1, 0], [0, 0], [0, 1]])
+    fit = sp.WeibullPH.fit
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fit(x, Z, c=c)
+        without = fit(x[:4], Z[:4, :1], c=c[:4])
+    np.testing.assert_allclose(model.params[:3], without.params, rtol=1e-6)
+
+
 # -- the proof is in exact arithmetic -----------------------------------------
 
 
@@ -467,12 +589,12 @@ def test_a_number_is_the_decimal_it_was_written_as():
 def test_a_sum_of_logs_is_known_to_be_0_exactly():
     one, minus = Fraction(1), Fraction(-1)
     two, four, eight = Fraction(2), Fraction(4), Fraction(8)
-    assert _no_maximum._sign({}) == 0
-    assert _no_maximum._sign({two: one, four: Fraction(-1, 2)}) == 0
-    assert _no_maximum._sign({two: one, four: one, eight: minus}) == 0
-    assert _no_maximum._sign({two: one, four: minus}) == -1
+    assert no_maximum_proof._sign({}) == 0
+    assert no_maximum_proof._sign({two: one, four: Fraction(-1, 2)}) == 0
+    assert no_maximum_proof._sign({two: one, four: one, eight: minus}) == 0
+    assert no_maximum_proof._sign({two: one, four: minus}) == -1
     near = Fraction(4) + Fraction(1, 10**17)
-    assert _no_maximum._sign({two: two, near: minus}) is None
+    assert no_maximum_proof._sign({two: two, near: minus}) is None
 
 
 # -- who else fits a regression -----------------------------------------------

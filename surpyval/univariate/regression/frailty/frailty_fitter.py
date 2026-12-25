@@ -57,6 +57,7 @@ from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import check_columns, fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import curvature_scales, numerical_hessian
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
@@ -73,12 +74,7 @@ from .._fit_skeleton import (
     origin_entry,
     require_finite_fit,
 )
-from .._no_maximum import (
-    Rows,
-    baseline_start,
-    refusal_wanted,
-    refuse_separated,
-)
+from .._no_maximum import baseline_start, refusal_wanted, refuse_separated
 from ..kinds import PROPORTIONAL_HAZARD
 from ..proportional_hazards.cox_likelihood import strata_labels
 from ..regression_data import FrameDesign
@@ -660,7 +656,7 @@ class FrailtyFitter(FitterRepr):
             # predictor falls, and so it does whatever the frailties are
             failed = np.asarray(c) == 0
             refuse_separated(
-                Rows(x, x, np.ones(x.size, bool), failed, failed, Zc, False),
+                rows_of(x, np.where(failed, x, np.inf), Zc),
                 origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
                 [coefs[j] for j in kept],
             )
