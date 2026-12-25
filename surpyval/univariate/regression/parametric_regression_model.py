@@ -38,7 +38,8 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     warn_outside_unit_interval,
 )
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.wald_maximum import taking_the_limit
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._accelerated_analysis import AcceleratedLifeAnalysisMixin
 from ._concordance import ConcordanceMixin
@@ -54,6 +55,7 @@ from ._prediction import (
     ph_model_named,
     times_at_probability,
 )
+from ._ran_off import at_its_limit, failures_at, rows_that_stay
 from ._tvc_evaluation import TVCEvaluationMixin
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -441,6 +443,11 @@ class ParametricRegressionModel(
     #: every one ``nan`` (missing); which a bootstrap's ``param_cb``
     #: reads (#1684); empty otherwise.
     _runaway: dict = {}
+    #: The names of those parameters, for the Wald bounds that do not
+    #: depend on them (``_ran_off``); empty where the fit does not say.
+    _ran_off: frozenset = frozenset()
+    #: What the warning of a fit with no finite maximum advised.
+    _no_maximum_said: str | None = None
     #: Whether the model was fitted with weights ``w``: its covariance is
     #: the robust (sandwich) one, its bootstrap bounds resample the units
     #: with their weights, and the likelihood-ratio bounds and the
@@ -1548,7 +1555,7 @@ class ParametricRegressionModel(
                 with np.errstate(divide="ignore"):
                     own = fn(x, centre, *self._eval_params())
                 out = np.where(rounded, own, out)
-            outside = self._outside_support(x, Z, ~below, stacklevel=5)
+            outside = self._outside_support(x, Z, ~below)
             if outside is not None:
                 out = np.where(outside, np.nan, out)
         if np.any(below):
@@ -1562,7 +1569,6 @@ class ParametricRegressionModel(
         x: npt.ArrayLike,
         Z: npt.NDArray,
         valid: Any = True,
-        stacklevel: int = 4,
     ) -> npt.NDArray | None:
         """The queried points outside an additive model's support, warned
         of once, or None where there are none (#376, #828).
@@ -1585,7 +1591,7 @@ class ParametricRegressionModel(
         outside &= ~self._rounded_below_0(x, Z)
         if not outside.any():
             return None
-        self._warn_negative_hazard(int(outside.sum()), h.size, stacklevel + 1)
+        self._warn_negative_hazard(int(outside.sum()), h.size)
         return outside
 
     def _rounded_below_0(
@@ -1637,9 +1643,7 @@ class ParametricRegressionModel(
 
         return read
 
-    def _warn_negative_hazard(
-        self, count: int, size: int, stacklevel: int
-    ) -> None:
+    def _warn_negative_hazard(self, count: int, size: int) -> None:
         warnings.warn(
             "The additive hazard h_0(x) + beta'Z or its integral H(x | Z) "
             "is negative at {} of the {} queried points: they are outside "
@@ -1653,7 +1657,7 @@ class ParametricRegressionModel(
                 count, size, ph_model_named(self.distribution)
             ),
             RuntimeWarning,
-            stacklevel=stacklevel,
+            stacklevel=caller_stacklevel(),
         )
 
     @keeps_query_shape
@@ -2027,7 +2031,7 @@ class ParametricRegressionModel(
         if self._is_additive():
             finite = np.isfinite(out)
             beyond = self._outside_support(
-                np.where(finite, out, 0.0), rows, finite, stacklevel=5
+                np.where(finite, out, 0.0), rows, finite
             )
             if beyond is not None:
                 out = np.where(beyond, np.nan, out)
@@ -2172,6 +2176,75 @@ class ParametricRegressionModel(
         from ._global_test import parametric_likelihood_ratio_test
 
         return parametric_likelihood_ratio_test(self)
+
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``), from the fit's record of
+        it: ``_ran_off`` has the argument. None where the fit has no record,
+        or found a shape, an offset or a life model's parameter running off,
+        with which everything moves; nor for an additive hazard, whose
+        predictor is not a unit's place in its lifetime."""
+        names = list(self.parameter_names)
+        param = name == "param_cb" and given.get("Z") is None
+        if param and given["name"] in self._held():
+            return True
+        off = {names.index(k) for k in self._ran_off if k in names}
+        coefficients = [i for i in off if i >= self.k_dist]
+        if not coefficients or len(off) == len(names) or self._is_additive():
+            return False
+        columns = self._columns_of(coefficients)
+        data = self._rows_fitted()
+        if not at_its_limit(self, columns, data):
+            return False
+        if len(coefficients) == len(off) and np.any(
+            failures_at(columns, data["Z"], data["c"]) != 0
+        ):
+            # The baseline is that of Z = 0, where nobody failed, so it ran
+            # off too, and the fit did not say which of its parameters
+            return False
+        with taking_the_limit():
+            limit = self._limit_state()
+        if limit is None or not np.all(np.isfinite(limit[2])):
+            return False
+        if param:
+            return (
+                given["name"] in names and given["name"] not in self._ran_off
+            )
+        rows = covariate_rows(
+            self._prepare_Z(given["Z"]), self._n_covariates()
+        )
+        return rows_that_stay(rows, columns, data["Z"], data["c"])
+
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound, where this fit has it."""
+        from ._bootstrap import bound_method
+
+        if self._restored or getattr(self, "data", None) is None:
+            return ""
+        try:
+            self._refuse_weighted_method("lr")
+            bound_method(self, name, "lr", bca=True)
+        except ValueError:
+            return ""
+        return "method='lr'"
+
+    def _rows_fitted(self) -> Any:
+        """The rows of the fit for :func:`_ran_off.at_its_limit`, or ``None``
+        where it cannot judge them: a model without its data, covariates that
+        change over a unit's life, or units only known of if they failed by
+        an age."""
+        data = getattr(self, "data", None)
+        if data is None or self.is_tvc or getattr(data, "Z", None) is None:
+            return None
+        t = np.asarray(data.t, dtype=float)
+        if np.any(np.isfinite(t[:, 1])):
+            return None
+        return {k: getattr(data, k) for k in "xZcn"} | {"tl": t[:, 0]}
+
+    def _columns_of(self, coefficients: list[int]) -> set[int]:
+        """The columns of ``Z`` that the coefficients at these places in
+        ``params`` multiply."""
+        return {i - self.k_dist for i in coefficients}
 
     def _wald_tested(self) -> list[int]:
         """The positions in ``params`` that :attr:`p_values` tests against

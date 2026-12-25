@@ -38,6 +38,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._likelihood import (
@@ -2111,6 +2112,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         hazard = {j for _, where in parts[3:] for j in where} - baseline
         return positive | baseline, hazard, corr
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -3548,6 +3550,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         return self.predict(Z, markers, given).mean(tau)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

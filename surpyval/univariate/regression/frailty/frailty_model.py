@@ -65,6 +65,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_at_the_limit, wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -77,6 +78,7 @@ from .._prediction import (
     paired_probabilities,
     quantiles_by_inversion,
 )
+from .._ran_off import at_its_limit, with_held
 from ..regression_data import (
     check_covariate_width,
     prepare_Z,
@@ -154,6 +156,32 @@ class _SharedFrailty(
         # (``surpyval.utils.no_maximum``), as its warnings say; "unknown"
         # for a model restored from a dict saved without it.
         self.maximum: str = "unknown"
+        # The coefficients found running off, by name, where the fit found
+        # those alone
+        self._ran_off: frozenset = frozenset()
+
+    def _wald_that_stays(self, name: str, given: dict) -> bool:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``; ``regression._ran_off`` has
+        the argument): the coefficients that did not, the frailty's
+        ``theta`` and the baseline's parameters, where every failure has a 0
+        in the columns of those that did."""
+        asked = given["name"]
+        if not self._ran_off or asked in self._ran_off:
+            return False
+        names = list(self.parameter_names)
+        data = getattr(self, "_fit_data", None)
+        # (a fit with aliased columns keeps the others alone)
+        if data is None or asked not in names:
+            return False
+        if np.shape(data["Z"])[1] != len(names) - self.k_dist - 1:
+            return False
+        columns = [names.index(k) - self.k_dist for k in self._ran_off]
+        rows = {**data, "n": data["n"] if "n" in data else data["w"]}
+        failed = np.asarray(data["Z"])[np.asarray(data["c"]) == 0]
+        # (with failures at other covariates the baseline of Z = 0 ran off)
+        still = bool(np.all(failed[:, columns] == 0))
+        return still and at_its_limit(self, columns, rows)
 
     def covariance(self) -> np.ndarray:
         """The parameters' covariance, in the order of
@@ -475,6 +503,7 @@ class _SharedFrailty(
         """
         return standard_errors_of(self.covariance())
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -540,6 +569,10 @@ class _SharedFrailty(
             return out
         cov = self.covariance()
         idx = self.parameter_names.index(name)
+        if self._ran_off and wald_at_the_limit():
+            cov = with_held(
+                cov, [self.parameter_names.index(k) for k in self._ran_off]
+            )
         est = self._param_vector()[idx]
         se = float(_standard_error(cov[idx, idx]))
         positive = name == "theta" or (
@@ -931,6 +964,13 @@ class FrailtyModel(_SharedFrailty):
 
     # -- inference ---------------------------------------------------------
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has its data."""
+        kept = getattr(self, "_fit_data", None) is not None
+        return "method='lr'" if kept else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

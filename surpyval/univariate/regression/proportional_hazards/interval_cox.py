@@ -131,6 +131,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
@@ -1060,6 +1061,7 @@ class IntervalCoxPHModel(
         )
         return draws_by_quantile(self, size, rows, random_state)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

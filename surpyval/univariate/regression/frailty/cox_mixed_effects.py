@@ -80,6 +80,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1237,6 +1238,7 @@ class CoxMixedEffectsModel(
             se = np.sqrt(np.diag(self._covariance))
             return 2 * norm.sf(np.abs(self.beta / se))
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

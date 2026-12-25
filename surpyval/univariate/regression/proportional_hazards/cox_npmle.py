@@ -99,6 +99,10 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    wald_by_name_needs_a_maximum,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1590,6 +1594,7 @@ class CoxNPMLEModel(
             self._boot[key] = (res, fits)
         return res
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1986,6 +1991,7 @@ class CoxNPMLEModel(
         return bool(allowed.any() if cause is None else allowed[cause].any())
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

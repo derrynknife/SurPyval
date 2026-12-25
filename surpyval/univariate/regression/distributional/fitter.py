@@ -59,6 +59,8 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     estimates_only_active,
+    forget_no_maximum,
+    no_maximum_said,
     reached,
 )
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
@@ -968,9 +970,11 @@ class DistributionalFitter(
             fit_centring,
         )
         mark_weighted(model, data)
+        forget_no_maximum()
         self._say_verdict(
             verdict, dict(zip(self.parameter_names, model.params))
         )
+        model._no_maximum_said = no_maximum_said()
         if higher is not None:
             bound._say_higher(higher)
         model.maximum = verdict.maximum

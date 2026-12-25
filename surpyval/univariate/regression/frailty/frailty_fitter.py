@@ -882,6 +882,11 @@ class FrailtyFitter(FitterRepr):
         model.n_groups = n_groups
         model._neg_ll = float(res.fun)
         model.maximum = verdict.maximum
+        # (the frailty's variance, or the baseline, is no covariate's: with
+        # it nothing is known to be still)
+        model._ran_off = frozenset(
+            coefs[j] for j in verdict.runaway if not verdict.baseline
+        )
         # (the columns of Z whose coefficients were estimated)
         model._fit_data = {"x": x, "c": c, "w": w, "Z": Zc, "inv": inv}
         return model

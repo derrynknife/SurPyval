@@ -135,6 +135,7 @@ from surpyval.utils.validation import (
     option_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -2118,6 +2119,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             )
         return names.index(name)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -2304,6 +2306,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             out[nan] = np.nan
         return out
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

@@ -127,6 +127,10 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -972,6 +976,18 @@ class ParametricCompetingRisksRegression(
 
     # -- confidence bounds --------------------------------------------------
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): as the causes' own models
+        say, the one cause's for a net function and every cause's for the
+        others, which are functions of them all."""
+        event, on = given["event"], given["on"]
+        if event is not None and on != "cif" and event in self.models:
+            return stays_in_every_part([self.models[event]], name, given)
+        parts = [self.models[k] for k in self.causes]
+        return stays_in_every_part(parts, name, given)
+
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

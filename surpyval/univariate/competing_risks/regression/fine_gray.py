@@ -189,6 +189,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     unknown_cause_error,
 )
+from surpyval.utils.wald_maximum import wald_by_name_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
@@ -2897,6 +2898,7 @@ class FineGrayModel(
         return 1.0 - self.cif(x, Z, stratum=stratum)
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

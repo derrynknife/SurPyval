@@ -61,7 +61,9 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     estimates_only_active,
+    forget_no_maximum,
     maximum_warnings_quiet,
+    no_maximum_said,
     reached,
     warn_local_maximum,
     warn_no_maximum,
@@ -91,6 +93,7 @@ from ._no_maximum import (
     refuse_level,
     refuse_no_maximum,
 )
+from ._ran_off import names_of
 from ._robust import note_source_rows
 from ._second_peak import higher_peak, in_logs, is_truncated
 from .kinds import (
@@ -3050,12 +3053,14 @@ def fit_log_linear(
     )
     # After the model is built (which may refuse the data), one
     # warning for what the search found (#392).
+    forget_no_maximum()
     say_verdict(
         verdict,
         dist=getattr(fitter.dist, "name", ""),
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
+    model._no_maximum_said = no_maximum_said()
     model.maximum_gap = verdict.gap
     _say_higher_peak(
         model,
@@ -3075,6 +3080,7 @@ def fit_log_linear(
         fitter.param_map,
         moved=lambda named: set(origin[0]) if origin else set(),
     )
+    model._ran_off = names_of(model._runaway, model.parameter_names)
     # The exact information for the model's covariance (#392).
     keep_information(
         model,

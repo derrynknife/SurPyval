@@ -35,6 +35,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .._covariate_link import CovariateLink
@@ -349,6 +350,18 @@ class DistributionalRegressionModel(ParametricRegressionModel):
     def _exp_meaning(self) -> str | None:
         return None
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """None but a parameter held at the fit (``utils.wald_maximum``):
+        with a coefficient on more than one parameter a covariate can run off
+        in several at once, and the fit's record does not always name them
+        all."""
+        at_rows = given.get("Z") is not None
+        return (
+            name == "param_cb"
+            and not at_rows
+            and given["name"] in self._held()
+        )
+
     def _wald_tested(self) -> list[int]:
         return list(range(self.k_dist, len(self.params)))
 
@@ -643,6 +656,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         value = self.model._dist_params_at(rows, params)[k]
         return _links.link(self.links[k], value)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,

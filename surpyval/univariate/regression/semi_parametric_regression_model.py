@@ -37,6 +37,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._concordance import ConcordanceMixin
@@ -50,6 +51,7 @@ from ._prediction import (
     step_quantiles,
     unique_rows,
 )
+from ._ran_off import at_its_limit, rows_that_stay
 from ._summary import (
     coefficient_names,
     coefficient_repr,
@@ -1317,7 +1319,25 @@ class SemiParametricRegressionModel(
         """
         return LifeAtCovariates(self, Z, stratum=stratum)
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which rows' curves, of a fit with no finite maximum, do not
+        depend on the coefficients that ran off (``utils.wald_maximum``):
+        those that agree in their columns with every unit that failed
+        (``_ran_off`` has the argument). The fit marks those coefficients
+        with a ``nan`` variance."""
+        data = getattr(self, "_fit_data", None)
+        if not isinstance(data, dict) or "tl" not in data:
+            return False
+        estimated = onp.isfinite(onp.atleast_1d(self.params))
+        lost = onp.isnan(onp.diag(onp.atleast_2d(self.covariance())))
+        columns = onp.flatnonzero(estimated & lost).tolist()
+        rows = covariate_rows(self._prepare_Z(given["Z"]), self.params.size)
+        if not at_its_limit(self, columns, data):
+            return False
+        return rows_that_stay(rows, columns, data["Z"], data["c"])
+
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

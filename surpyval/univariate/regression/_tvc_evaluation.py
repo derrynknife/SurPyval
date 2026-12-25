@@ -126,9 +126,7 @@ class TVCEvaluationMixin:
             self, rows_c: npt.NDArray, params: Any, center: Any = None
         ) -> npt.NDArray: ...
 
-        def _warn_negative_hazard(
-            self, count: int, size: int, stacklevel: int
-        ) -> None: ...
+        def _warn_negative_hazard(self, count: int, size: int) -> None: ...
 
         def _check_inference(self) -> None: ...
 
@@ -557,7 +555,7 @@ class TVCEvaluationMixin:
         self._warn_tvc(H, falls, accuracy, stacklevel=5)
         self._warn_missed_change(x, H, Z, start, accuracy)
         if outside and not falls:
-            self._warn_negative_hazard(1, 1, stacklevel=5)
+            self._warn_negative_hazard(1, 1)
         return H
 
     def _hf_tvc_from(
@@ -616,7 +614,7 @@ class TVCEvaluationMixin:
         ``stacklevel`` counts from here to the caller of the public
         method."""
         if falls:
-            self._warn_negative_hazard(falls, H.size, stacklevel=stacklevel)
+            self._warn_negative_hazard(falls, H.size)
         if accuracy is not None:
             from .tvc_path import warn_missed_target
 
@@ -1935,7 +1933,7 @@ class TVCEvaluationMixin:
         self._warn_tvc(H, falls, accuracy, stacklevel=5)
         self._warn_missed_change(x, H, Z, given, accuracy)
         if outside and not falls:
-            self._warn_negative_hazard(1, 1, stacklevel=4)
+            self._warn_negative_hazard(1, 1)
         return np.exp(-H)
 
     def _edges_of_a_fall(
@@ -2206,9 +2204,7 @@ class TVCEvaluationMixin:
         if seen["falls"]:
             # Somewhere along the path the model is outside its support
             # (nan there, #828): it is not a distribution, and has no mean.
-            self._warn_negative_hazard(
-                seen["falls"], seen["points"], stacklevel=3
-            )
+            self._warn_negative_hazard(seen["falls"], seen["points"])
             return np.nan
         if seen["missed"]:
             from .tvc_path import warn_missed_target
@@ -2675,7 +2671,7 @@ class TVCEvaluationMixin:
             if finite.size:
                 fell = fell[fell > finite.min()]
         if fell.size or unfound:
-            self._warn_negative_hazard(1, 1, stacklevel=6)
+            self._warn_negative_hazard(1, 1)
         self._warn_tvc(out, 0, state["accuracy"], stacklevel=6)
         return out
 

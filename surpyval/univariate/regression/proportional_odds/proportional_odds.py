@@ -121,6 +121,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import (
@@ -145,6 +146,7 @@ from .._prediction import (
     step_quantiles,
     unique_rows,
 )
+from .._ran_off import at_its_limit
 from .._summary import coefficient_names, coefficient_repr, coefficient_table
 from ..kinds import PROPORTIONAL_ODDS
 from ..life_at import (
@@ -1082,6 +1084,27 @@ class ProportionalOddsModel(
         )
         return draws_by_quantile(self, size, rows, random_state)
 
+    #: The places in ``params`` of the coefficients found running off.
+    _ran_off: frozenset = frozenset()
+
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound, where the model has its data."""
+        kept = getattr(self, "_fit_data", None) is not None
+        return "method='lr'" if kept else ""
+
+    def _wald_that_stays(self, name: str, given: dict) -> bool:
+        """Of a fit with no finite maximum, the coefficients that did not
+        run off (``utils.wald_maximum``; ``regression._ran_off`` has the
+        argument)."""
+        names = list(self.parameter_names)
+        if not self._ran_off or given["name"] not in names:
+            return False
+        if names.index(given["name"]) in self._ran_off:
+            return False
+        data = getattr(self, "_fit_data", None)
+        return at_its_limit(self, self._ran_off, data)
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1719,6 +1742,9 @@ class ProportionalOdds_(FitterRepr):
         model.log_likelihood = float(der["value"])
         model.n_iter = int(n_iter)
         model.maximum = maximum
+        if maximum == "no finite maximum":
+            off = kept[_collapsed(S, scale[kept])]
+            model._ran_off = frozenset(int(j) for j in off)
         model._fit_data = {
             "x": x,
             "c": c,
@@ -2056,6 +2082,14 @@ def _inverse_information(S: npt.NDArray) -> npt.NDArray:
     return cov
 
 
+def _collapsed(S: npt.NDArray, scale: npt.NDArray) -> npt.NDArray:
+    """The positions of the coefficients that have run away
+    (:func:`_check_maximum`)."""
+    d = np.diag(np.atleast_2d(S)) if S.size else np.zeros(0)
+    d0 = np.asarray(scale, dtype=float)
+    return np.flatnonzero((d0 > 0) & ~(np.nan_to_num(d, nan=0.0) > 1e-8 * d0))
+
+
 def _check_maximum(
     S: npt.NDArray,
     scale: npt.NDArray,
@@ -2079,11 +2113,7 @@ def _check_maximum(
     of ``scale``, the number of events times the covariate's variance (of
     the order of the information about it, which on an ordinary fit is a
     fraction of that), is taken to have run away."""
-    d = np.diag(np.atleast_2d(S)) if S.size else np.zeros(0)
-    d0 = np.asarray(scale, dtype=float)
-    collapsed = np.flatnonzero(
-        (d0 > 0) & ~(np.nan_to_num(d, nan=0.0) > 1e-8 * d0)
-    )
+    collapsed = _collapsed(S, scale)
     if collapsed.size:
         warn_no_maximum(
             "the profile likelihood keeps increasing as coefficient(s) {} "

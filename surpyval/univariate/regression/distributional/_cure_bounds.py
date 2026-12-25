@@ -24,6 +24,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -120,6 +121,7 @@ class CuredShareBounds:
             stacklevel=caller_stacklevel(),
         )
 
+    @wald_needs_a_maximum
     def cure_probability_cb(
         self,
         Z: npt.ArrayLike | pd.DataFrame,

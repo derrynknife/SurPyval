@@ -106,6 +106,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -1077,6 +1078,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         else:
             _excess_bounds.refit_bounds(self).check(n_boot, random_state)
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1163,6 +1165,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         return np.array([lo, hi], dtype=float)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,

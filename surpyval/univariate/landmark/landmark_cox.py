@@ -36,6 +36,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
@@ -757,6 +758,7 @@ class LandmarkCox(SerialisableMixin):
         out[:, self.aliased] = np.nan
         return out.reshape(s_arr.shape + (len(self.feature_names),))
 
+    @wald_needs_a_maximum
     def beta_cb(
         self,
         s: npt.ArrayLike,
@@ -1241,6 +1243,7 @@ class LandmarkCox(SerialisableMixin):
         se = np.sqrt(np.sum(U**2, axis=0))
         return np.where(A > 0, se, 0.0)
 
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
