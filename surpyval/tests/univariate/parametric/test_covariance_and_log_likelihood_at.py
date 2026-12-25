@@ -11,6 +11,7 @@ import pytest
 import surpyval as sp
 from surpyval.tests.conformance import registry as reg
 from surpyval.univariate.parametric.parametric import Parametric
+from surpyval.utils.no_maximum import fit_anyway
 
 mpmath = pytest.importorskip("mpmath")
 mpf = mpmath.mpf
@@ -302,7 +303,9 @@ def test_the_check_does_not_depend_on_the_unit(unit):
 def test_a_fit_at_no_maximum_says_so_with_its_covariance():
     rng = np.random.default_rng(4)
     x = 50 + rng.exponential(5, 40)
-    model = _quiet(sp.Normal.fit, x, tl=50.0)
+    # (refused outright, but for a caller that asks for the fit anyway)
+    with fit_anyway():
+        model = _quiet(sp.Normal.fit, x, tl=50.0)
     assert model.maximum == "no finite maximum"
     for call in (model.covariance, model.standard_errors):
         with pytest.warns(UserWarning, match="not at a maximum") as said:
