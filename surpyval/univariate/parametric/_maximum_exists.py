@@ -83,6 +83,15 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   rise from the Poisson on complete data (Aragon, Eberly and Eberly
   1992). Otherwise the fit runs, and has to beat both laws: there can be
   a maximum without a rise.
+- GeneralizedGamma, failures at known ages only
+  (``_generalized_gamma_maximum``, with the proof): it tends to a power law
+  cut off at the last failure, or a Pareto law from the first, and to
+  nothing else that isn't a member. There
+  is a maximum exactly when a member is above the better of the two, which a
+  ceiling over every parameter value settles, but near a tie. Data on which
+  it proves that there is none are refused, and the refusal names the best
+  of the Weibull, LogNormal and Gamma to fit in its place. With censored
+  rows, or where it can't tell, the fit is made as before.
 - Hypoexponential with two stages, exact failures and running units: one
   failure is enough. The density is at most the smaller rate, so that
   rate cannot run off, and every unit gains as the larger one comes back
@@ -145,6 +154,7 @@ from surpyval.utils.no_maximum import (
     edge_law_refusal,
     few_ages_refusal,
     flat_law_refusal,
+    maximum_warnings_quiet,
     one_age_refusal,
     one_time_refusal,
     touching_refusal,
@@ -990,11 +1000,107 @@ _OFFSET_READERS: dict[str, _Reader] = {
 #: hazard ratio on it. (The others' answers hold for any known ratio.)
 _NO_HAZARD_RATIO = {
     "BirnbaumSaunders_",
+    "GeneralizedGamma_",
     "InverseGaussian_",
     "Hypoexponential_",
     "NegativeBinomial_",
     "BetaGeometric_",
 }
+
+
+_GENERALIZED_GAMMA = _Family("log", "sigma")
+
+
+def _generalized_gamma(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How a GeneralizedGamma's data are read: failures at known ages only,
+    and only where the proof (``_generalized_gamma_maximum``) settles it."""
+    from ._generalized_gamma_maximum import decide
+
+    rows = failure_ranges(dist, surv_data)
+    if not len(rows.start) or not np.all(rows.start == rows.end):
+        return None
+    gathers = _one_time(dist, rows, _GENERALIZED_GAMMA)
+    if gathers is not None:
+        return lambda dist, rows: gathers
+    exists = decide(rows.start, rows.weight).exists
+    if exists is None:
+        return None
+    if exists:
+        return lambda dist, rows: Answer()
+    from .distributions._cut_off_laws import best_cut_off_law
+
+    law = best_cut_off_law(surv_data, logs=True)
+    if law is None:  # (not for failures at two ages or more)
+        return None
+    # (the refusal fits three families to name the best: only when read)
+    units = float(rows.weight.sum())
+    return lambda dist, rows: _generalized_gamma_refusal(
+        dist, surv_data, units, law
+    )
+
+
+def _generalized_gamma_refusal(
+    dist: Any, surv_data: SurpyvalData, units: float, law: Any
+) -> Answer:
+    """Why a GeneralizedGamma has no maximum on these failures, and the law
+    it runs to (a ``CutOffLaw``)."""
+    cut, rate = float(np.exp(law.cut)), float(law.rate)
+    if law.side > 0:
+        what = (
+            f"a Pareto law that starts at the first failure, 1 - F(x) = "
+            f"({cut:.6g} / x)**{rate:.4g} from x = {cut:.6g} (Q falling "
+            "without bound, sigma * Q held)"
+        )
+    else:
+        what = (
+            f"a power law that stops at the last failure, F(x) = "
+            f"(x / {cut:.6g})**{rate:.4g} up to x = {cut:.6g} (Q growing "
+            "without bound, sigma * Q held)"
+        )
+    why = (
+        f"with {units:g} failures three parameters are often more than the "
+        "ages can fix; nothing is wrong with the data"
+    )
+    advice = (
+        "Fit a family with one shape fewer, which the GeneralizedGamma holds "
+        "(the Weibull, LogNormal or Gamma), or fix Q with `fixed={'Q': ...}`"
+    )
+    if not maximum_warnings_quiet():
+        best = _best_simpler_family(surv_data)
+        if best is not None:
+            advice = (
+                "Fit a family with one shape fewer, which the "
+                "GeneralizedGamma holds: of the Weibull, LogNormal and Gamma "
+                f"the {best[0]} fits these data best (log-likelihood "
+                f"{best[1]:.7g}). Or fix Q with `fixed={{'Q': ...}}`"
+            )
+    return Answer(
+        refusal=edge_law_refusal(dist.name, what, why, advice),
+        limit=LimitLaw(float(law.log_likelihood), what, advice),
+    )
+
+
+def _best_simpler_family(surv_data: SurpyvalData) -> tuple[str, float] | None:
+    """The best of the Weibull, LogNormal and Gamma by log-likelihood, with
+    it; ``None`` where none of them can be fitted."""
+    from surpyval.univariate.parametric import Gamma, LogNormal, Weibull
+    from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.warnings import ignoring_warnings
+
+    found = []
+    for family in (Weibull, LogNormal, Gamma):
+        try:
+            with ignoring_warnings(), quiet_maximum_warnings():
+                model = family._fit_from_surpyval_data(surv_data, how="MLE")
+            ll = -float(model.neg_ll())
+        except Exception:  # (a refusal or failure of its own: not named)
+            continue
+        if np.isfinite(ll):
+            found.append((ll, family.name))
+    if not found:
+        return None
+    ll, name = max(found)
+    return name, ll
 
 
 def _option_reader(
@@ -1082,6 +1188,8 @@ def covered(
     if base is not dist and not np.isposinf(high):
         # (a Discretize of a Beta has the one value 1)
         return None
+    if name == "GeneralizedGamma_":
+        return _generalized_gamma(dist, surv_data)
     reader = _READERS.get(name)
     if hr != 1 and name in ("Gamma_", "Beta_"):
         # No rise does not settle these with a hazard ratio

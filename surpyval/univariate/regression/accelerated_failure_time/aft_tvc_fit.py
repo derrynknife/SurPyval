@@ -252,6 +252,7 @@ from .._fit_skeleton import (  # noqa: E402
     say_verdict,
 )
 from .._no_maximum import (  # noqa: E402
+    PENALISED,
     baseline_start,
     refusal_wanted,
     refuse_separated,
@@ -640,7 +641,9 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             grp["exit"], grp["term_c"], None, None, group_and_sort=False
         )
         with numpy.errstate(all="ignore"):
-            ps = baseline_start(self.dist, init_data, refusal_wanted()).params
+            ps = baseline_start(
+                self.dist, init_data, refusal_wanted(), words=PENALISED
+            ).params
         start = numpy.asarray(
             transform(numpy.array([*ps, *numpy.zeros(p)])), dtype=float
         )
@@ -788,7 +791,13 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         # A column the data cannot determine is held at 0 and reported as
         # nan, with one warning, as by the ordinary fit (#476).
         fixed = alias_coefficients(
-            self, ACCELERATED_FAILURE_TIME, Z, n, fixed, phi_param_map
+            self,
+            ACCELERATED_FAILURE_TIME,
+            Z,
+            n,
+            fixed,
+            phi_param_map,
+            center=center,
         )
 
         # Centred on the interval rows' means, as the ordinary AFT fit
@@ -819,8 +828,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         refuse = refusal_wanted()
         if refuse:
             self._refuse_no_maximum(grp, Z - mean, fixed, phi_param_map)
-        gathers = not any(name in fixed for name in self.param_map)
-        ps = baseline_start(self.dist, init_data, refuse, gathers).params
+        ps = baseline_start(self.dist, init_data, refuse, fixed).params
         init = np.array([*ps, *np.zeros(p)])
 
         transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(

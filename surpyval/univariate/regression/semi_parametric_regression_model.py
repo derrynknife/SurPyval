@@ -37,6 +37,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._concordance import ConcordanceMixin
 from ._fit_skeleton import draws_by_row
@@ -87,6 +88,7 @@ def hazard_steps(
     )
 
 
+@names_its_missing_bounds
 class SemiParametricRegressionModel(
     AtCovariatesMixin,
     PenalisedModelMixin,

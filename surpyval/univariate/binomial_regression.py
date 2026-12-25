@@ -49,12 +49,15 @@ from surpyval.serialisation import (
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.maximum_proof import concave_state
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
+from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -145,7 +148,7 @@ def _row_log_likelihood(
     """Each row's binomial log-likelihood without its constant (a
     probability of 0 or 1 with no outcome against it adds 0)."""
     log_p, log_q, _, _ = link_pieces(link, eta)
-    with np.errstate(invalid="ignore"):
+    with np.errstate(invalid="ignore", over="ignore"):
         fail = np.where(y > 0, y * log_p, 0.0)
         work = np.where(m - y > 0, (m - y) * log_q, 0.0)
     return fail + work
@@ -179,19 +182,72 @@ def fitted_state(
     law, whose densities are log-concave. So the fit is proven to be its
     maximum (``utils.maximum_proof``)."""
 
-    def by_row(eta: npt.NDArray) -> npt.NDArray:
-        log_p, _, ratio, _ = link_pieces(link, eta)
-        return ratio * (y - m * np.exp(log_p))
+    from surpyval.univariate.trial_newton import trial_curvature, trial_score
 
-    eta = X @ b
-    h = 1e-5 * (1.0 + np.abs(eta))
     with np.errstate(all="ignore"):
-        curved = (by_row(eta - h) - by_row(eta + h)) / (2.0 * h)
+        curved = trial_curvature(y, m, link, X @ b)
     return concave_state(
-        lambda t: X.T @ by_row(X @ t), b, X.T @ (curved[:, None] * X)
+        lambda t: X.T @ trial_score(y, m, link, X @ t),
+        b,
+        X.T @ (curved[:, None] * X),
     )
 
 
+def fit_proven(
+    y: npt.NDArray, m: npt.NDArray, X: npt.NDArray, link: str
+) -> tuple[npt.NDArray, bool]:
+    """:func:`fit_glm`'s ``(b, converged)``. Far from the maximum (a million
+    trials in one row) the expected information can be all but 0, and the
+    scoring stops there as if it had arrived. Where its answer is not proven
+    (:func:`fitted_state`), that of Newton's method from there, or from 0, is
+    taken if it is."""
+    b, _, converged = fit_glm(y, m, X, link)
+    if fitted_state(y, m, X, link, b)[0] != "verified":
+        for start in (b, np.zeros(b.size)):
+            if not np.all(np.isfinite(start)):
+                continue
+            found = _newton(y, m, X, link, np.zeros(y.size), start)
+            if (
+                found is not None
+                and fitted_state(y, m, X, link, found[0])[0] == "verified"
+            ):
+                return found[0], True
+    return b, converged
+
+
+def _newton(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    X: npt.NDArray,
+    link: str,
+    off: npt.NDArray,
+    start: npt.NDArray,
+) -> tuple[npt.NDArray, float] | None:
+    """The maximum of :func:`fit_glm` and its log-likelihood by Newton's
+    method from ``start`` (:mod:`~surpyval.univariate.trial_newton`);
+    ``None`` where it does not converge."""
+    from surpyval.univariate.trial_newton import (
+        climb,
+        trial_curvature,
+        trial_score,
+    )
+
+    def slopes(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        eta = off + X @ b
+        W = trial_curvature(y, m, link, eta)
+        return X.T @ trial_score(y, m, link, eta), X.T @ (W[:, None] * X)
+
+    b, ll, converged = climb(
+        lambda b: _log_likelihood(y, m, link, off + X @ b),
+        slopes,
+        lambda step: float(np.max(np.abs(X @ step))),
+        start,
+        _DECREMENT,
+    )
+    return (b, ll) if converged else None
+
+
+@np.errstate(all="ignore")
 def fit_glm(
     y: npt.NDArray,
     m: npt.NDArray,
@@ -202,7 +258,9 @@ def fit_glm(
 ) -> tuple[npt.NDArray, float, bool]:
     """Maximise the binomial log-likelihood (without its constant) of
     ``eta = offset + X b`` by Fisher scoring, halving a step that does
-    not raise it. Returns ``(b, log-likelihood, converged)``: converged
+    not raise it, and where that does not converge by Newton's method
+    (:mod:`~surpyval.univariate.trial_newton`). Returns ``(b, log-likelihood,
+    converged)``: converged
     when the squared Newton decrement is below ``_DECREMENT``. On data
     with no finite maximum the coefficients run off and the search stops
     at ``_MAX_ITER`` steps, the probabilities close to their limits."""
@@ -221,6 +279,7 @@ def fit_glm(
         b = np.linalg.lstsq(X * root[:, None], target * root, rcond=None)[0]
     else:
         b = np.asarray(start, dtype=float).copy()
+    first = b
     ll = _log_likelihood(y, m, link, off + X @ b)
     converged = False
     for _ in range(_MAX_ITER):
@@ -248,37 +307,48 @@ def fit_glm(
         else:
             break
         b, ll = trial, ll_trial
+    if not converged and np.all(np.isfinite(b)):
+        # (the expected information can be far from the second derivative):
+        # from where the scoring stopped, and where it began
+        for at in (b, first):
+            found = _newton(y, m, X, link, off, at)
+            if found is not None:
+                return *found, True
     return b, ll, converged
 
 
-def _separated(y: npt.NDArray, m: npt.NDArray, X: npt.NDArray) -> bool:
-    """Whether the likelihood has no finite maximum: some direction
-    ``d`` of the coefficients moves no row with failures and successes
+def separated(
+    y: npt.NDArray,
+    m: npt.NDArray,
+    Z: npt.NDArray,
+    log: "npt.NDArray | None" = None,
+) -> bool:
+    """Whether the likelihood is proven to have no finite maximum: some
+    direction ``d`` of the constant and of the coefficients of ``Z`` (the
+    covariates as given) moves no row with failures and successes
     (``x'd = 0``), no row of all successes up (``x'd <= 0``) and no row
     of all failures down (``x'd >= 0``), and moves at least one of them
-    (Albert and Anderson 1984's separation, for grouped rows). A linear
-    programme finds it; ``X`` is to be standardised, so its tolerance
-    is in the columns' own spread."""
-    from scipy.optimize import linprog
+    (Albert and Anderson 1984's separation, for grouped rows). ``log`` is a
+    column whose log is a covariate too.
 
-    none = y == 0
-    every = y == m
-    both = ~none & ~every
-    if not (none.any() or every.any()):
+    A linear programme suggests the direction, to its tolerance, about
+    1e-7 of the columns' spread. It is taken only where exact arithmetic
+    confirms it on every row (``utils.no_maximum_proof``): rows that
+    overlap by less than that do have a maximum, however far out."""
+    if not np.any((y == 0) | (y == m)):
         return False
-    k = X.shape[1]
-    c = X[none].sum(axis=0) - X[every].sum(axis=0)
-    A_ub = np.vstack([X[none], -X[every]])
-    res = linprog(
-        c,
-        A_ub=A_ub,
-        b_ub=np.zeros(A_ub.shape[0]),
-        A_eq=X[both] if both.any() else None,
-        b_eq=np.zeros(int(both.sum())) if both.any() else None,
-        bounds=[(-1.0, 1.0)] * k,
-        method="highs",
+    # A row of all successes is like a unit still running at an age, one of
+    # all failures like one found failed by it, and one with both like a
+    # unit that failed at it
+    rows = rows_of(
+        np.where((y == m) & (y > 0), 0.0, 1.0),
+        np.where(y == 0, np.inf, 1.0),
+        Z if log is None else np.column_stack([np.log(log), Z]),
+        m,
+        exact_Z=None if log is None else np.column_stack([log, Z]),
+        logs=None if log is None else (True,) + (False,) * Z.shape[1],
     )
-    return bool(res.status == 0 and -res.fun > 1e-6)
+    return raising_direction(Model(), rows, spread=False) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -383,6 +453,7 @@ def wald_summary(model: Any, alpha_ci: float) -> pd.DataFrame:
     )
 
 
+@names_its_missing_bounds
 class BinomialRegressionModel(SerialisableMixin):
     r"""A fitted binomial regression: from
     :meth:`BinomialRegression.fit` or ``fit_from_df``.
@@ -957,13 +1028,13 @@ class BinomialRegressionModel(SerialisableMixin):
 
         _check_n_boot(n_boot)
         rng = as_generator(random_state)
-        m, X = self.demands, self._X
+        m, X, Zk = self.demands, self._X, self.Z[:, self._kept]
         p = -np.expm1(link_pieces(self.link, X @ self._bs)[1])
         out = np.empty((int(n_boot), X.shape[1]))
         open_ = 0
         for r in range(int(n_boot)):
             ys = rng.binomial(m.astype(np.int64), p).astype(float)
-            if _separated(ys, m, X):
+            if separated(ys, m, Zk):
                 open_ += 1
             b, _, _ = fit_glm(ys, m, X, self.link, start=self._bs)
             out[r] = b
@@ -1137,6 +1208,11 @@ def _pick(pair: tuple, bound: str) -> Any:
 # ---------------------------------------------------------------------------
 
 
+@refuses_fit_bayes(
+    "BinomialRegression",
+    NO_TARGET,
+    "Use fit and its bounds.",
+)
 class BinomialRegression_:
     r"""Binomial regression of failures on demand: each row's failures
     out of its demands, with covariates on the probability that a demand
@@ -1333,14 +1409,16 @@ def _fit(
     sd = Zk.std(axis=0)
     sd = np.where(sd > 0, sd, 1.0)
     X = np.column_stack([np.ones(y.size), (Zk - mean) / sd])
-    if _separated(y, m, X):
+    if separated(y, m, Zk):
         raise ValueError(_no_maximum_message(y, m))
-    bs, _, converged = fit_glm(y, m, X, link)
+    bs, converged = fit_proven(y, m, X, link)
     if not converged:
         raise ValueError(
             "The binomial regression did not converge in "
             f"{_MAX_ITER} Fisher scoring steps. Check the covariates for "
-            "values far from the rest, or rescale them."
+            "values far from the rest, or rescale them; or for one that "
+            "all but separates the rows with no failures from the others, "
+            "which is to be rounded, or its levels merged."
         )
     params = np.full(k + 1, np.nan)
     params[0] = bs[0] - float(np.sum(bs[1:] * mean / sd))

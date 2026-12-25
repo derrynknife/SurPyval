@@ -50,6 +50,7 @@ from surpyval.utils.covariates import (
 from surpyval.utils.data_formats import xcnt_handler
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -80,6 +81,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import aliased_bound, expand, fit_columns
 from .._fit_skeleton import covariate_center
@@ -1066,6 +1068,7 @@ def _term_record(
 # -- the model ------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class CoxMixedEffectsModel(
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
@@ -1896,7 +1899,7 @@ class CoxMixedEffectsModel(
 
     def random(self, *args: Any, **kwargs: Any) -> Any:
         """Refused: see the message."""
-        raise NotImplementedError(_NO_RANDOM)
+        raise NotAvailable(_NO_RANDOM)
 
     # -- printout and serialisation ------------------------------------------
 

@@ -2127,6 +2127,24 @@ def _refuse_no_maximum(
         )
 
 
+def _refuse_shared_names(
+    names: list, path_names: list[str], every: list[str]
+) -> None:
+    """Refuse covariates ``names`` that would share a name with another of
+    the model's parameters, ``every``, on their own or as a shift of one of
+    the path's parameters ``path_names``."""
+    clash = sorted({a for a in names if every.count(a) > 1})
+    clash += sorted(
+        {a for a in names for b in path_names if every.count(f"{b}_{a}") > 1}
+        - set(clash)
+    )
+    if clash:
+        raise ValueError(
+            f"Covariates named {clash!r} would share a parameter's name in "
+            "the joint model; rename them."
+        )
+
+
 def _fit(
     fitter: JointPHFitter,
     records: list,
@@ -2172,16 +2190,7 @@ def _fit(
         shared,
         fitter.markers,
     )
-    clash = sorted({a for a in names if every.count(a) > 1})
-    clash += sorted(
-        {a for a in names for b in path_names if every.count(f"{b}_{a}") > 1}
-        - set(clash)
-    )
-    if clash:
-        raise ValueError(
-            f"Covariates named {clash!r} would share a parameter's name in "
-            "the joint model; rename them."
-        )
+    _refuse_shared_names(names, path_names, every)
     channels = None
     if several:
         from ._multi import joined, marker_centres

@@ -143,12 +143,20 @@ def _said(fit: Callable[[], Any]) -> tuple[Any, list[str]]:
 def _check_the_proof(model, state):
     """``"verified"`` is what is proven: the fit has its proof, the most
     its log-likelihood can be below the maximum, exactly where it says so,
-    and keeps both in a saved model."""
+    and keeps both in a saved model. So does each model it is made of: one
+    that took its parameters from a joint fit has no proof of its own."""
     gap = getattr(model, "maximum_gap", None)
     assert (gap is not None) == (
         state == "verified"
     ), f"maximum={state!r} with maximum_gap={gap!r}"
     assert gap is None or 0.0 <= gap <= PROVEN_WITHIN
+    parts = getattr(model, "models", None)
+    for part in parts.values() if isinstance(parts, dict) else ():
+        said = getattr(part, "maximum", None)
+        held = getattr(part, "maximum_gap", None)
+        assert (held is not None) == (
+            said == "verified"
+        ), f"a part's maximum={said!r} with maximum_gap={held!r}"
     if hasattr(model, "to_dict"):
         saved = sp.from_dict(model.to_dict())
         assert (saved.maximum, getattr(saved, "maximum_gap", None)) == (

@@ -484,7 +484,7 @@ level (Self & Liang 1987; Andrews 2000). A path not linear in its parameters, an
 stress, are refused (use ``induced_life``). ``induced_life`` and
 ``induced_ff`` give different numbers for two reasons: the estimator
 (the model's moment or REML estimates, against the maximum-likelihood
-fit) and the estimand (first passage by simulation, against being past
+fit) and the estimand (first passage, against being past
 the threshold at :math:`t`); where no path comes back from the failed
 side the estimands are the same.
 
