@@ -39,6 +39,7 @@ from ._maximum_exists import (
 )
 from .fitters import offset_step
 from .fitters._truncated_maximum import (
+    own_end_proves_none,
     windows_decide,
     windows_prove_none,
 )
@@ -743,6 +744,10 @@ class FitInputsMixin:
             _check_mps_data(surv_data)
         if read:
             self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
+        elif how == "MLE" and not (zi or fixed):
+            refusal = own_end_proves_none(self, surv_data, offset, lfp, hr)
+            if refusal is not None:
+                raise NoFiniteMaximumError(refusal)
 
         return heuristic
 

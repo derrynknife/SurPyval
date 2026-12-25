@@ -533,8 +533,9 @@ def test_a_quantile_whose_region_has_a_threshold():
     data, z, p = _drawn([2043, 77, 79])
     _, found = _quantile(sp.LogisticPH, data, p, z, 0.01, "lower")
     assert found == pytest.approx([3.97402], rel=1e-3)
-    # No upper end: it was 11.405, with no warning. In the limit, an exponential
-    # from the first failure on, the least deviance levels off at 0.538
+    # No upper end: it was 11.405, with no warning. In the limit, an
+    # exponential from the first failure on, the least deviance levels off at
+    # 0.538
     _, found = _quantile(sp.LogisticPH, data, p, z, 0.05, "upper")
     assert found[0] == np.inf
 

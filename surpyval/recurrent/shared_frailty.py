@@ -2073,6 +2073,10 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         total held 90% in the calibration study (the Poisson interval
         of the fit without frailty held 82%).
 
+        A forecast is for a fleet over calendar periods; ``count``, on the
+        models that have it, gives the distribution of the number of
+        events in a period.
+
         Parameters
         ----------
         horizon : scalar or array_like

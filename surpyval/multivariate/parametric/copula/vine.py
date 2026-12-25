@@ -95,7 +95,7 @@ from typing import Any
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import minimize
-from scipy.special import log_ndtr, ndtr, ndtri
+from scipy.special import ndtr, ndtri
 
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import warn_no_maximum
@@ -105,7 +105,7 @@ from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 from . import _scores
-from .archimedean import _log_one_minus_exp
+from ._scores import _log_diff_ndtr
 from .copula import (
     _U_CLIP,
     Copula,
@@ -442,25 +442,6 @@ def _margin_scores(margin: Any, x: Any) -> Any:
             S = 1.0 - F if sf is None else onp.asarray(sf(x), dtype=float)
         z = onp.where(F <= 0.5, ndtri(F), -ndtri(S))
     return onp.clip(z, -_scores.Z_CAP, _scores.Z_CAP)
-
-
-def _log_diff_ndtr(a: Any, b: Any) -> Any:
-    """``log(Phi(b) - Phi(a))`` for ``a <= b`` (either may be infinite),
-    from the side of 0 where the two are smaller, so that it keeps its
-    relative accuracy however far in a tail the range is; ``-inf`` where
-    ``b <= a``."""
-    a, b = onp.broadcast_arrays(
-        onp.asarray(a, dtype=float), onp.asarray(b, dtype=float)
-    )
-    upper = a > 0
-    # (in the upper half, Phi(b) - Phi(a) = Phi(-a) - Phi(-b))
-    near, far = onp.where(upper, -a, b), onp.where(upper, -b, a)
-    with onp.errstate(divide="ignore", invalid="ignore"):
-        log_near = log_ndtr(near)
-        out = log_near + _log_one_minus_exp(
-            onp.minimum(log_ndtr(far) - log_near, 0.0)
-        )
-    return onp.where(b > a, out, -onp.inf)
 
 
 def _quad_log(
@@ -1579,7 +1560,7 @@ class VineCopula(Copula):
         out["zhi"] = _margin_scores(margin, xr)
         return out
 
-    def _rows_loglik(self, params: Any, dims: list) -> Any:
+    def _rows_loglik(self, params: Any, dims: list, known: Any = None) -> Any:
         codes = onp.column_stack([d["c"] for d in dims])
         logf = onp.column_stack([d["logf"] for d in dims])
         observed = codes == 0
