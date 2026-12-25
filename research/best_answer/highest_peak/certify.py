@@ -496,7 +496,9 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,hint=None):
             def inT(b):
                 h1,h2,k1,k2=(arb(v) for v in b)
                 if h2*h2<=Z*Z*k1: return True,0
-                u,falls,corner,first=tilt(D,b); return u<thr or strict and (falls or corner),first
+                u,falls,corner,first=tilt(D,b)
+                if strict and b[2]==0: first=b[1]-b[0]>=b[3]-b[2]               # beside an edge the slope has to settle, not the ceiling
+                return u<thr or strict and (falls or corner),first
             e=[h]; v=2.**-6
             while v<H:
                 if v>h: e.append(v)

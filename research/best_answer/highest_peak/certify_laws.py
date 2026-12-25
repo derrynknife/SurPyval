@@ -355,6 +355,8 @@ class Flat:
                 S1=S1+f.qq*hG1-f.pp*hS1
             room=zero if share is None else B-T(b2) if b2 is not None and F.G(b2)<share else B-T(b1) if b1 is not None and F.G(b1)>share else zero
             if not (S1<=0 and S2<0 or S1<0 and S1+A*S2<0 or A*top(S1,zero)+sq(A)*top(S2,zero)<room):
+                if b1 is None and b2>-40: cells+=[(None,b2-3),(b2-3,b2)]; continue
+                if b2 is None and b1<40: cells+=[(b1,b1+3),(b1+3,None)]; continue
                 if b1 is None or b2 is None or not b2-b1>w/40: return False
                 x=((b1+b2)/2).mid(); cells+=[(b1,x),(x,b2)]
         return True
@@ -398,8 +400,18 @@ def start(P,tries=3):
         at=(float(a*np.exp(x[0])),float(b+t*x[1])); v=float(P.L(*map(np.array,at)))
         if v>best[0] and 1e-9<at[0]<1e9: best=(v,at)
     return best
+def from_law(s,kind,rate):
+    """The best member on the way in from an exponential law, climbed in balls (their middles): (value, (a, b)). It proves nothing."""
+    from scipy.optimize import minimize
+    def at(h,x):
+        if kind=="rises": return h,-h+float(np.log(x))                     # b = -a - b', eps = e^-b'
+        return (h,-float(np.log(x))) if s.law.sym else (x,float(np.log(h/x)))
+    def f(q):
+        v=s.L(*(arb(float(z)) for z in at(rate*np.exp(q[0]),np.exp(min(q[1],-.1))))); v=float(v); return -v if v==v else 1e300
+    x=min(((f((0.,-k*np.log(2.))),-k*np.log(2.)) for k in range(1,30)))[1]; q=minimize(f,(0.,x),method="Nelder-Mead",options=dict(maxfev=250,xatol=1e-9,fatol=1e-13,initial_simplex=[(0.,x),(.01,x),(0.,x+.3)])).x
+    return -f(q),tuple(float(z) for z in at(rate*np.exp(q[0]),np.exp(min(q[1],-.1))))
 # ---- the whole half-plane ----------------------------------------------------------------------------------------------------------
-def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,at=None):
+def certify(family,x,c,n,tl,tr,tol=1e-6,budget=200_000,at=None):
     t0=time.perf_counter(); args=(family,x,c,n,tl,tr); s=Data(*args); info={}
     if s.none: return "no information",None,info
     P=problem(*args); m=s.mirrored()
@@ -432,6 +444,9 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,at=None):
         if at is None: at=start(P)[1]
         reached=touch.above() if touch and law=="one age" else None
         best=low(s.L(*(arb(v) for v in at))) if at else None
+        if law in rates and (best is None or not best>B+1e-6):
+            v,x=from_law(s,law,rates[law]); y=low(s.L(*(arb(z) for z in x)))
+            if best is None or y>best: at,best=x,y
         if best is not None and not best.is_finite(): best=None
         if best is not None and (B is None or best>B+1e-9): strict,reached,thr=False,None,best+tol
         elif reached: strict,best,thr=False,B,low(B)+tol; info["reached"]=reached
@@ -489,7 +504,10 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,at=None):
         while ga[-1]<A: ga.append(2*ga[-1])
         for D,Z_ in ((s,ZU),(m,ZL)) if F.sym else ((m,ZL),):
             e2=float(np.exp(-Z_))*(1+1e-12); kind="falls" if D is s else "rises"
-            def inT(b): u,falls,down,first=tail1(D,b,not F.sym); return u<thr or strict and (falls or down),first
+            def inT(b):
+                u,falls,down,first=tail1(D,b,not F.sym)
+                if strict and (b[2]==0 or b[0]==0): first=b[1]-b[0]>=b[3]-b[2]    # beside an edge the slope has to settle, not the ceiling
+                return u<thr or strict and (falls or down),first
             sweep("T1",[(x,y,0.,e2) for x,y in zip(ga[:-1],ga[1:])],inT)
         if not F.sym:
             H=16.; a=A; A=8.
@@ -510,7 +528,9 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,at=None):
             def inU(b):
                 h1,h2,a1,a2=(arb(v) for v in b)
                 if h2*exp(-arb(ZU))<=a1: return True,0
-                u,falls,corner,first=tail2(s,b,ZU); return u<thr or strict and (falls or corner),first
+                u,falls,corner,first=tail2(s,b,ZU)
+                if strict and b[2]==0: first=b[1]-b[0]>=b[1]*(b[3]-b[2])
+                return u<thr or strict and (falls or corner),first
             sweep("T2",[(x,y,0.,min(y*ez,A)) for x,y in zip(e[:-1],e[1:])],inU)
         if not strict:                                                   # every limit law is under the best member
             for D,kind in((s,"falls"),(m,"rises")):
