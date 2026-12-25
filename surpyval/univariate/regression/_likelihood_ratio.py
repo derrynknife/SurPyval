@@ -641,7 +641,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         return subtraction_lost(
             model.ff(low, rows, *theta),
             model.ff(high, rows, *theta),
-            # (a regression's likelihood takes a window from ``ff`` alone)
+            # (by ``ff`` alone, though the likelihood takes a window above
+            # the median from ``log_sf``: stricter than it needs, so a bound
+            # that rests on such a point still says it is not confirmed)
             None,
             None,
             n[inside],

@@ -32,6 +32,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
+from surpyval.univariate.regression._no_maximum import fit_anyway
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
     NoFiniteMaximumError,
@@ -329,7 +330,9 @@ def test_an_end_on_an_observation_is_where_the_fit_puts_it():
 
 def _separated():
     # No failures left in the Z = 0 group: the coefficient runs off, and
-    # the baseline at Z = 0 with it; every resample does too.
+    # the baseline at Z = 0 with it; every resample does too. (The fit
+    # refuses such data; with ``fit_anyway`` it gives the model that a
+    # resample of data that are not refused is fitted by.)
     rng = np.random.default_rng(3)
     Z = np.repeat([0.0, 1.0], 15)[:, None]
     t = 10 * rng.weibull(1.5, 30)
@@ -353,7 +356,7 @@ def test_separation_with_the_origin_outside_the_failing_group():
     # in all 40 refits (each started out on the ray); alpha at Z = 0 has
     # no value, alone, so its own bound refuses; beta keeps its values.
     t, Z, c = _separated()
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c)
         assert _verdict(model) == {2: np.inf, 0: "nan"}
@@ -475,7 +478,7 @@ def test_mixture_cure_incidence_separation_enters_at_its_limit():
     c = np.where(rng.random(60) < 0.6, 1, 0)
     c[g == 1] = 0
     t[c == 1] = 20.0
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullMixtureCure.fit(t, g[:, None], c=c)
     names = model.parameter_names
@@ -489,7 +492,7 @@ def test_the_verdict_does_not_depend_on_units_or_the_start():
     # The same data in other units of time, or of the covariate, and a
     # search started out on the run-off, give the same verdict.
     t, Z, c = _separated()
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c)
         want = _verdict(model)
@@ -792,7 +795,7 @@ def test_a_weighted_fit_is_told_to_use_its_wald_bound():
     # its (robust) Wald bound instead.
     t, Z, c = _separated()
     w = np.linspace(0.5, 1.5, 30)
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = sp.WeibullPH.fit(t, Z, c=c, w=w)
         with pytest.warns(UserWarning, match="refused.*method='wald'"):

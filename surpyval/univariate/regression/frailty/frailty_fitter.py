@@ -57,6 +57,7 @@ from surpyval.utils.covariates import coefficient_floor, coefficient_names
 from surpyval.utils.dataframe import check_columns, fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import curvature_scales, numerical_hessian
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
@@ -70,8 +71,10 @@ from .._fit_skeleton import (
     finish_search,
     natural_information,
     optimise_ph,
+    origin_entry,
     require_finite_fit,
 )
+from .._no_maximum import baseline_start, refusal_wanted, refuse_separated
 from ..kinds import PROPORTIONAL_HAZARD
 from ..proportional_hazards.cox_likelihood import strata_labels
 from ..regression_data import FrameDesign
@@ -647,10 +650,21 @@ class FrailtyFitter(FitterRepr):
             Zc = Zc[:, kept]
             n_beta = kept.size
 
+        refuse = refusal_wanted()
+        if refuse and n_beta:
+            # Given its group's frailty, a unit lives longer as its linear
+            # predictor falls, and so it does whatever the frailties are
+            failed = np.asarray(c) == 0
+            refuse_separated(
+                rows_of(x, np.where(failed, x, np.inf), Zc),
+                origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
+                [coefs[j] for j in kept],
+            )
         to_unc, to_nat = _make_transforms(self.dist, self.k_dist, self.family)
 
         if init is None:
-            base = self.dist.fit(x=x, c=c, n=w).params
+            alone = SurpyvalData(x, c, w, None, group_and_sort=True)
+            base = baseline_start(self.dist, alone, refuse).params
             init_nat = np.concatenate(
                 [np.asarray(base, float), np.zeros(n_beta), [0.5]]
             )

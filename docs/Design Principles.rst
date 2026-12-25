@@ -214,14 +214,22 @@ Estimation
     unbounded and warns where it rises towards a limit -- data that bound
     no failure from one side, and intervals that only meet at one time
     (abutting intervals such as (1, 3] and (3, 5], whose likelihood rises
-    along a flat ridge towards a spike there) -- and the regression,
-    frailty, Fine-Gray, copula, mixture and degradation fits warn "No
-    finite maximum" (#392; ``test_no_finite_maximum.py``). The growth and
-    repairable-system models refuse data on which the fitting method asked
-    for is proven to have no best fit, before the search, each method by a
-    test of its own (``recurrent/test_no_best_fit.py``: every small event
-    history, against a likelihood and a squared error the test computes
-    itself).
+    along a flat ridge towards a spike there). The parametric proportional
+    hazards, proportional odds and accelerated failure time regressions
+    refuse data proven to have none before they search: a direction of the
+    parameters that lowers no unit's likelihood and raises one, checked on
+    every row in exact arithmetic
+    (``univariate/regression/test_refused_no_maximum.py`` compares it with
+    every direction there can be on small samples); the frailty,
+    distributional, cure and zero-inflated ones refuse covariates that
+    separate the units, by the same check. Where that is not
+    settled, those and the other regression, frailty, Fine-Gray, copula,
+    mixture and degradation fits warn "No finite maximum" (#392;
+    ``test_no_finite_maximum.py``). The growth and repairable-system models
+    refuse data on which the fitting method asked for is proven to have no
+    best fit, before the search, each method by a test of its own
+    (``recurrent/test_no_best_fit.py``: every small event history, against a
+    likelihood and a squared error the test computes itself).
     ``conformance/test_aliasing.py`` refits every registered model
     that has coefficients with a repeated covariate column, and with a
     constant one where it has an intercept, and requires the aliasing and
@@ -242,7 +250,8 @@ Estimation
     reason. A fit accepts an optimiser's answer only when it is a
     verified maximum (zero gradient, positive-definite Hessian), and a fit
     given ``init`` is also started from the default start. A likelihood
-    with no finite maximum warns so (#392), whatever the model. And by
+    with no finite maximum is refused or warns so (#392), whatever the
+    model. And by
     ``conformance/test_maximum.py``: every maximum-likelihood fit in the
     registry -- the univariate distributions, mixtures, the parametric and
     semi-parametric regressions, frailty, competing-risks, recurrence and
