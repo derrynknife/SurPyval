@@ -517,7 +517,7 @@ def test_row_likelihood_with_right_truncation(fitter, window):
     x, Z, c, n = _left_censored_data()
     assert np.sum(c == -1) > 0
     model = fitter.fit(x, Z, c=c, n=n, **window)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     data = model.data
     assert data.truncated_mask.any()
     assert np.all(np.isfinite(data.x_tr))

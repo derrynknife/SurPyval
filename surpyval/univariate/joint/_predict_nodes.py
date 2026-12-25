@@ -46,6 +46,13 @@ more than :data:`SPLIT_FROM` the interval is split, as it is split at a lag
 (``PathFunction.cuts``): evenly where it rises, into pieces of at most
 :data:`RISE`, and by halves towards the first age where it falls.
 
+The ages of one call share these decisions (the pieces of the age integral
+are those of the steepest of them, and the lines' points those that the
+longest of a few lines needs), so ages asked for apart can differ from the
+same ages together by the rules' errors. What each age then needs is worked
+out a few at a time, nodes included (:func:`placed`), so the memory a
+prediction takes hardly grows with the ages asked for (#2266).
+
 Beyond five varying parameters there is no grid, and a prediction is
 Laplace's approximation. That is off by more than 0.1% from a slope of
 :data:`LAPLACE_STEEP` or so, and says so (:func:`_warn_rough`).
@@ -57,6 +64,7 @@ import copy
 import dataclasses
 import functools
 import warnings
+from collections.abc import Callable, Generator, Iterable, Iterator
 from typing import Any
 
 import autograd.numpy as anp
@@ -145,6 +153,11 @@ PIECES = 32
 GONE = 4.0
 
 
+#: Some rows of a prediction's integrals, and what makes their nodes: ``(b,
+#: log_w)``, or Laplace's.
+Part = tuple[npt.NDArray, Callable[[], Any]]
+
+
 def placed(
     theta: dict,
     model: Model,
@@ -152,14 +165,18 @@ def placed(
     t: npt.NDArray,
     steep_at: npt.NDArray | None = None,
     warn: bool = True,
-) -> tuple[Model, Any]:
-    """``(model, nodes)`` for the integrals of items still running at the
+) -> tuple[Model, Iterator[Part]]:
+    """``(model, parts)`` for the integrals of items still running at the
     ages ``t`` with their readings: ``model`` with its age integral split
-    where it needs to be, and the nodes. ``steep_at``: the ages whose
-    cumulative hazard the integrand is multiplied by a function of, where
-    not ``t`` (the chance of failing by each age, on the density at
-    ``t``). ``warn``: say so where the integrals may still be more than
-    0.1% out."""
+    where it needs to be, and the nodes, a few rows at a time. Each part is
+    ``(rows, nodes)``, with ``nodes()`` those rows' nodes; every row is in
+    one, in no order. An integral by parts (:func:`integrals`) takes a
+    bounded memory; so do the nodes, where each part is let go before the
+    next is asked for. ``steep_at``: the ages whose cumulative hazard the
+    integrand is multiplied by a function of, where not ``t`` (the chance of
+    failing by each age, on the density at ``t``). ``warn``: say so, once the
+    last part is out, where the integrals may still be more than 0.1%
+    out."""
     theta = numeric_theta(theta)
     later = t if steep_at is None else steep_at
 
@@ -183,72 +200,126 @@ def placed(
             start=mode,
         )
         mode, root = _alive(theta, model, arrays, t, mode, root)
-    nodes = model.prediction_nodes(mode, root, theta, arrays, t)
     q = model.layout.q
+    turns = _laplace_parts if q and q not in GH_PREDICT else _grid_parts
+    return model, turns(theta, model, arrays, t, later, mode, root, warn)
+
+
+def _few(rows: npt.NDArray, model: Model, each: int) -> Iterator[Any]:
+    """``rows`` as many at a time as :data:`PART` takes at ``each`` nodes a
+    row."""
+    size = max(1, PART // (each * (len(model.path.cuts) + 1)))
+    for lo in range(0, len(rows), size):
+        yield rows[lo : lo + size]
+
+
+def _by_rows(
+    f: Callable[[Any], tuple], model: Model, n: int, each: int
+) -> tuple:
+    """``f(rows)``, a tuple of arrays with a row for each, of all ``n`` rows:
+    a few at a time (:func:`_few`), put together."""
+    parts = [f(rows) for rows in _few(np.arange(n), model, each)]
+    if len(parts) == 1:
+        return parts[0]
+    return tuple(np.concatenate(each) for each in zip(*parts))
+
+
+def _laplace_parts(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    later: npt.NDArray,
+    mode: npt.NDArray,
+    root: npt.NDArray,
+    warn: bool,
+) -> Iterator[Part]:
+    """:func:`placed`'s one part by Laplace's approximation, whose integrand
+    is evaluated a few rows at a time (:func:`._laplace._values`)."""
+    nodes = model.prediction_nodes(mode, root, theta, arrays, t)
+    if warn:
+        steepness = _slopes(theta, model, arrays, later, mode)[2]
+        steep = np.isfinite(steepness)
+        if np.any(steepness[steep] > LAPLACE_STEEP):
+            _warn_rough()
+    yield np.arange(len(t)), functools.partial(_given, nodes)
+
+
+def _given(nodes: Any) -> Any:
+    return nodes
+
+
+def _grid_parts(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    later: npt.NDArray,
+    mode: npt.NDArray,
+    root: npt.NDArray,
+    warn: bool,
+) -> Iterator[Part]:
+    """:func:`placed`'s parts on the grid, and along lines for the steep
+    rows. The grid's nodes are made each time they are asked for: that takes
+    little, and they are the most of what a prediction would hold."""
+    q = model.layout.q
+
+    def grid(rows: npt.NDArray) -> tuple:
+        return model.prediction_nodes(
+            mode[rows], root[rows], theta, arrays, t[rows]
+        )
+
+    steep = np.zeros(len(t), dtype=bool)
     if q:
         C, slope, steepness, steepest = _slopes(
             theta, model, arrays, later, mode
         )
         steep = np.isfinite(steepness)
-        if not isinstance(nodes, tuple):
-            if warn and np.any(steepness[steep] > LAPLACE_STEEP):
-                _warn_rough()
-            return model, nodes
         steep &= (steepness > STEEP[q]) | (steepest > 1.5 * STEEP[q])
         if steep.any():
             steep &= ~_enough(
-                theta, model, arrays, t, later, mode, root, nodes, steep
+                theta, model, arrays, t, later, mode, root, grid, steep
             )
-        if steep.any():
-            nodes, settled = _steep(
-                theta, model, arrays, t, later, mode, nodes, C, slope, steep
-            )
-            if warn and not settled:
-                _warn_unsettled()
-    return model, nodes
+    each = grid(np.zeros(1, dtype=int))[1].shape[1]
+    for rows in _few(np.flatnonzero(~steep), model, each):
+        yield rows, functools.partial(grid, rows)
+    if steep.any():
+        settled = yield from _steep(
+            theta, model, arrays, t, later, mode, grid, C, slope, steep
+        )
+        if warn and not settled:
+            _warn_unsettled()
 
 
-def in_parts(nodes: Any, model: Model, n: int) -> list[tuple]:
-    """The ``n`` rows of :func:`placed` nodes a few at a time, ``(rows,
-    their nodes)``, where there are many: the memory an integral takes is
-    then bounded. Each part is without the nodes that only fill its rows
-    up. All at once (``rows`` a full slice) where there are few."""
-    if not isinstance(nodes, tuple):
-        return [(slice(None), nodes)]
-    b, log_w = nodes
-    pieces = len(model.path.cuts) + 1
-    if n * b.shape[1] * pieces <= PART:
-        return [(slice(None), nodes)]
-    counts = np.sum(log_w > NOTHING, axis=1)
-    parts, lo = [], 0
-    while lo < n:
-        # as many rows as fit, at the most nodes any of them has
-        widest = np.maximum.accumulate(counts[lo:])
-        fits = widest * np.arange(1, n - lo + 1) * pieces <= PART
-        hi = lo + max(1, int(np.sum(fits)))
-        K = max(1, int(np.max(counts[lo:hi])))
-        parts.append((slice(lo, hi), (b[lo:hi, :K], log_w[lo:hi, :K])))
-        lo = hi
-    return parts
+def in_order(parts: Iterable[Part]) -> npt.NDArray:
+    """The places of the rows, in order, in ``parts`` put end to end."""
+    return np.argsort(np.concatenate([rows for rows, _ in parts]))
 
 
 def integrals(
     theta: dict,
     model: Model,
     arrays: JointArrays,
-    nodes: Any,
+    parts: list[Part],
     t: npt.NDArray,
     d: npt.NDArray,
 ) -> Any:
-    """:func:`log_integrals` with the readings, by :func:`in_parts`."""
+    """:func:`log_integrals` with the readings, by :func:`placed`'s
+    ``parts``."""
     return anp.concatenate(
         [
             log_integrals(
-                theta, model, arrays.take(rows), here, t[rows], d[rows], True
+                theta,
+                model,
+                arrays.take(rows),
+                nodes(),
+                t[rows],
+                d[rows],
+                True,
             )
-            for rows, here in in_parts(nodes, model, len(t))
+            for rows, nodes in parts
         ]
-    )
+    )[in_order(parts)]
 
 
 def _alive(
@@ -282,11 +353,15 @@ def _alive(
     b = mode[rows][:, None] + a[None, :, None] * along[:, None]
 
     def height(b: npt.NDArray) -> npt.NDArray:
-        with np.errstate(all="ignore"):
-            v = log_integrand(
-                theta, model, sub, (b, np.zeros(b.shape[:2])), at, none, True
-            )
-        return np.nan_to_num(np.asarray(v), nan=-np.inf)
+        def of(i: Any) -> tuple:
+            here = (b[i], np.zeros(b[i].shape[:2]))
+            with np.errstate(all="ignore"):
+                v = log_integrand(
+                    theta, model, sub.take(i), here, at[i], none[i], True
+                )
+            return (np.nan_to_num(np.asarray(v), nan=-np.inf),)
+
+        return _by_rows(of, model, len(b), b.shape[1])[0]
 
     first = height(b)
     best = np.argmax(first, axis=1)
@@ -344,6 +419,39 @@ def _cuts(
     running on (:data:`GONE`); no cut for the others, and most often for
     none."""
     q = mode.shape[1]
+    n = len(t)
+    if not n:
+        return []
+
+    def of(i: Any) -> tuple:
+        return _spacing(theta, model, arrays.take(i), mode[i], root[i], t[i])
+
+    closest = np.stack(_by_rows(of, model, n, 2 * (1 + 2 * q)))
+    cuts = np.zeros(0)
+    rises, falls = closest < t
+    if rises.any():
+        last = np.max(t[rises])
+        count = int(min(np.ceil(last / np.min(closest[0])), PIECES))
+        cuts = last * np.arange(1, count) / count
+    if falls.any():
+        # the first ages are all that counts there: close together at them
+        last = np.max(t[falls])
+        halves = np.arange(1, np.ceil(np.log2(last / np.min(closest[1]))) + 1)
+        cuts = np.union1d(cuts, last * 0.5**halves)
+    return cuts.tolist()
+
+
+def _spacing(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    mode: npt.NDArray,
+    root: npt.NDArray,
+    t: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The least distances apart, for each row, of the cuts that a rise and
+    a fall of its hazard need (:func:`_cuts`; ``inf`` where none)."""
+    q = mode.shape[1]
     # each row's ages, in sixteenths of its last
     ages = t[:, None] * np.linspace(0.0, 1.0, 17)[1:]
     steps = 3.0 * np.concatenate([np.zeros((1, q)), np.eye(q), -np.eye(q)])
@@ -364,18 +472,7 @@ def _cuts(
                 apart = t[:, None] * RISE / np.where(far, rate, 0.0)
                 apart = np.where(apart > 0.0, apart, np.inf)
                 closest[k] = np.minimum(closest[k], np.min(apart, axis=1))
-    cuts = np.zeros(0)
-    rises, falls = closest < t
-    if rises.any():
-        last = np.max(t[rises])
-        count = int(min(np.ceil(last / np.min(closest[0])), PIECES))
-        cuts = last * np.arange(1, count) / count
-    if falls.any():
-        # the first ages are all that counts there: close together at them
-        last = np.max(t[falls])
-        halves = np.arange(1, np.ceil(np.log2(last / np.min(closest[1]))) + 1)
-        cuts = np.union1d(cuts, last * 0.5**halves)
-    return cuts.tolist()
+    return closest[0], closest[1]
 
 
 def _log_hazard_at(
@@ -387,6 +484,13 @@ def _log_hazard_at(
 ) -> npt.NDArray:
     """The log of the cumulative hazard to ``t``, of every cause, at the
     nodes ``b`` ``(N, K, q)``."""
+    n, K = b.shape[:2]
+    if n * K * (len(model.path.cuts) + 1) > PART and n > 1:
+
+        def of(i: Any) -> tuple:
+            return (_log_hazard_at(theta, model, arrays.take(i), b[i], t[i]),)
+
+        return _by_rows(of, model, n, K)[0]
     cumhaz = lifetime_functions(model.layout)[0]
     params = _path_params(theta, model.layout, arrays.Z, b)
     each = [
@@ -408,6 +512,22 @@ def _slopes(
     left out); the slope ``(N, q)`` of the log of its cumulative hazard to
     ``t`` at the mode, in that scale, and its size; and the largest size
     of it :data:`AWAY` from the mode."""
+
+    def of(i: Any) -> tuple:
+        return _slopes_of(theta, model, arrays.take(i), t[i], mode[i])
+
+    q = mode.shape[1]
+    return _by_rows(of, model, len(t), 2 * q * (1 + 2 * q))
+
+
+def _slopes_of(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    mode: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
+    """:func:`_slopes` of a few items."""
     layout = model.layout
     N, q = mode.shape
     V = list(layout.varying)
@@ -455,18 +575,19 @@ def _enough(
     later: npt.NDArray,
     mode: npt.NDArray,
     root: npt.NDArray,
-    nodes: tuple,
+    grid: Callable[[npt.NDArray], tuple],
     steep: npt.NDArray,
 ) -> npt.NDArray:
-    """The mask of the ``steep`` rows whose integrals the grid ``nodes``
-    has right: two smaller grids have them within :data:`AGREE`."""
+    """The mask of the ``steep`` rows whose integrals the ``grid`` has
+    right: two smaller grids have them within :data:`AGREE`."""
     points = GH_PREDICT[mode.shape[1]]
     rows = np.union1d([0], np.flatnonzero(steep))
-    sub, at = arrays.take(rows), later[rows]
-    none = np.zeros(len(rows))
+    none = np.zeros(len(t))
 
-    def integral(grid: tuple, to: npt.NDArray) -> npt.NDArray:
-        each = in_parts(grid, model, len(rows))
+    def integral(
+        grid: Callable[[npt.NDArray], tuple], to: npt.NDArray
+    ) -> npt.NDArray:
+        each = grid(rows[:1])[1].shape[1]
         with np.errstate(all="ignore"):
             return np.concatenate(
                 [
@@ -474,20 +595,22 @@ def _enough(
                         log_integrals(
                             theta,
                             model,
-                            sub.take(some),
-                            here,
+                            arrays.take(some),
+                            grid(some),
                             to[some],
                             none[some],
                             True,
                         )
                     )
-                    for some, here in each
+                    for some in _few(rows, model, each)
                 ]
             )
 
-    grid = (nodes[0][rows], nodes[1][rows])
-    log_A = integral(grid, at)
-    total = integral(grid, none if later is t else t[rows])
+    def smaller(points: int) -> Callable[[npt.NDArray], tuple]:
+        return lambda some: adaptive_nodes(mode[some], root[some], points)
+
+    log_A = integral(grid, later)
+    total = integral(grid, none if later is t else t)
     with np.errstate(all="ignore"):
         scale = np.minimum(1.0, np.expm1(total - log_A))
         if later is t:
@@ -495,7 +618,7 @@ def _enough(
             scale[1:] = np.minimum(scale, apart)[1:]
         change = np.zeros(len(rows))
         for fewer in (points - 3, points - 4):
-            other = integral(adaptive_nodes(mode[rows], root[rows], fewer), at)
+            other = integral(smaller(fewer), later)
             change = np.maximum(change, np.abs(np.expm1(other - log_A)))
         fine = change <= AGREE * np.maximum(scale, LEAST)
     out = np.zeros(len(steep), dtype=bool)
@@ -547,14 +670,13 @@ def _steep(
     t: npt.NDArray,
     later: npt.NDArray,
     mode: npt.NDArray,
-    nodes: tuple,
+    grid: Callable[[npt.NDArray], tuple],
     C: npt.NDArray,
     slope: npt.NDArray,
     steep: npt.NDArray,
-) -> tuple[tuple, bool]:
-    """``nodes`` with those of the ``steep`` items replaced (module
-    docstring), and whether their integrals settled; the others' nodes are
-    as they were, their rows filled up where the steep ones have more."""
+) -> Generator[Part, None, bool]:
+    """The parts of the ``steep`` items (module docstring), each as soon as
+    its integrals have settled, and at the end whether all of them did."""
     q = mode.shape[1]
     rows = np.flatnonzero(steep)
     # The first axis along the slope, the others across it
@@ -562,7 +684,6 @@ def _steep(
     Q = np.linalg.qr(np.concatenate([slope[rows][:, :, None], eye], axis=2))[0]
     axes = C[rows] @ Q
     log_det = np.log(np.abs(np.linalg.det(C[rows])))
-    old_b, old_w = nodes
     # (the first row is the age the others' chance of failing is from)
     first = np.nan
     if later is t and not steep[0]:
@@ -571,31 +692,34 @@ def _steep(
             theta,
             model,
             arrays.take(start),
-            (old_b[:1], old_w[:1]),
+            grid(start),
             t[:1],
             np.zeros(1),
             True,
         )[0]
 
-    def lines(some: npt.NDArray, y: npt.NDArray) -> list[_Lines]:
+    def lines(
+        some: npt.NDArray, y: npt.NDArray
+    ) -> Iterator[tuple[npt.NDArray, list[_Lines]]]:
         """The integrals along the lines at ``y`` ``(n, J, q - 1)`` of
-        the steep rows ``some``."""
-        parts: list[_Lines] = []
+        the steep rows ``some``, a few of them at a time."""
         size = max(1, CHUNK // (y.shape[1] * (len(model.path.cuts) + 1)))
         for lo in range(0, len(some), size):
             i = some[lo : lo + size]
-            parts += _on_lines(
-                theta,
-                model,
-                arrays.take(rows[i]),
-                None if later is t else t[rows[i]],
-                later[rows[i]],
-                mode[rows[i]],
-                axes[i],
-                y[lo : lo + size],
-                log_det[i],
+            yield (
+                i,
+                _on_lines(
+                    theta,
+                    model,
+                    arrays.take(rows[i]),
+                    None if later is t else t[rows[i]],
+                    later[rows[i]],
+                    mode[rows[i]],
+                    axes[i],
+                    y[lo : lo + size],
+                    log_det[i],
+                ),
             )
-        return parts
 
     def off(A: Any, rough: Any, total: Any, some: npt.NDArray) -> Any:
         """The change ``rough`` of the integrals ``A`` against what is
@@ -610,29 +734,41 @@ def _steep(
                 )
             return rough / np.maximum(scale, LEAST * A)
 
-    found: dict[int, tuple] = {
-        int(i): (old_b[i], old_w[i]) for i in np.flatnonzero(~steep)
-    }
     left = np.arange(len(rows))
     peak = np.zeros(len(rows))
-    change = np.zeros(0)
-    for y, w, rough in _rules(q):
-        parts = lines(left, np.broadcast_to(y, (len(left), *y.shape)))
-        peak[left] = [np.max(p.log_A) for p in parts]
-        A, total = (
-            np.array([np.exp(v - peak[i]) for v, i in zip(each, left)])
-            for each in (
-                [p.log_A for p in parts],
-                [p.log_total for p in parts],
+    settled = True
+    rules = _rules(q)
+    for turn, (y, w, rough) in enumerate(rules):
+        # (a bend in two parameters is followed below)
+        last = turn == len(rules) - 1 and q != 2
+        again = []
+        for some, parts in lines(
+            left, np.broadcast_to(y, (len(left), *y.shape))
+        ):
+            peak[some] = [np.max(p.log_A) for p in parts]
+            A, total = (
+                np.array([np.exp(v - peak[i]) for v, i in zip(each, some)])
+                for each in (
+                    [p.log_A for p in parts],
+                    [p.log_total for p in parts],
+                )
             )
-        )
-        if np.isnan(first):
-            first = peak[0] + np.log(A[0] @ w)
-        change = off(A @ w, np.abs(A @ (rough - w)), total @ w, left)
-        for p, i in zip(parts, left):
-            found[int(rows[i])] = _kept([p], [w])
-        # (nan: an age that no item survives to)
-        left = left[change >= SETTLED]
+            if np.isnan(first):
+                first = peak[0] + np.log(A[0] @ w)
+            change = off(A @ w, np.abs(A @ (rough - w)), total @ w, some)
+            # (nan: an age that no item survives to)
+            more = change >= SETTLED
+            again.append(some[more])
+            if last:
+                settled &= not np.any(change > ROUGH)
+                more[:] = False
+            yield from _own_parts(
+                model,
+                mode,
+                rows[some[~more]],
+                [_kept([p], [w]) for p, m in zip(parts, more) if not m],
+            )
+        left = np.concatenate(again)
         if not left.size:
             break
     if q == 2 and left.size:
@@ -651,7 +787,10 @@ def _steep(
             half = (high - low) / 2
             y = (low + half)[:, None] + half[:, None] * x
             owner = np.array([i for i, _, _ in new])
-            for span, h, p in zip(new, half, lines(owner, y[:, :, None])):
+            found = (
+                p for _, some in lines(owner, y[:, :, None]) for p in some
+            )
+            for span, h, p in zip(new, half, found):
                 each, total = (
                     np.exp(v - peak[span[0]]) * h
                     for v in (p.log_A, p.log_total)
@@ -682,19 +821,53 @@ def _steep(
                     ((p.low + p.high) / 2, p.high),
                 )
             ]
-        for item in left.tolist():
-            own = [p for p in pieces if p.item == item]
-            found[int(rows[item])] = _kept(
-                [p.lines for p in own],
-                [w * (p.high - p.low) / 2 for p in own],
-            )
-    K = max(1, *(len(w) for _, w in found.values()))
-    out_b = np.repeat(mode[:, None, :], K, axis=1)
-    out_w = np.full((len(mode), K), NOTHING)
-    for row, (b, w) in found.items():
-        out_b[row, : len(w)] = b
-        out_w[row, : len(w)] = w
-    return (out_b, out_w), not np.any(change > ROUGH)
+        settled &= not np.any(change > ROUGH)
+        by_item: dict[int, list[_Piece]] = {int(i): [] for i in left}
+        for piece in pieces:
+            by_item[piece.item].append(piece)
+        yield from _own_parts(
+            model,
+            mode,
+            rows[left],
+            [
+                _kept(
+                    [p.lines for p in own],
+                    [w * (p.high - p.low) / 2 for p in own],
+                )
+                for own in by_item.values()
+            ],
+        )
+    return settled
+
+
+def _own_parts(
+    model: Model, mode: npt.NDArray, rows: npt.NDArray, own: list[tuple]
+) -> Iterator[Part]:
+    """The parts of ``rows`` with nodes ``(b, log_w)`` of their ``own``, as
+    many each time as :data:`PART` takes at the most nodes any of them
+    has."""
+    pieces = len(model.path.cuts) + 1
+    counts = np.array([len(w) for _, w in own], dtype=int)
+    lo = 0
+    while lo < len(rows):
+        widest = np.maximum.accumulate(counts[lo:])
+        fits = widest * np.arange(1, len(rows) - lo + 1) * pieces <= PART
+        hi = lo + max(1, int(np.sum(fits)))
+        some = rows[lo:hi]
+        yield some, functools.partial(_filled, mode[some], own[lo:hi])
+        lo = hi
+
+
+def _filled(mode: npt.NDArray, own: list[tuple]) -> tuple:
+    """The nodes ``own`` of each row as one array, the shorter rows filled
+    up with their mode, of no weight."""
+    K = max(1, *(len(w) for _, w in own))
+    b = np.repeat(mode[:, None, :], K, axis=1)
+    log_w = np.full((len(mode), K), NOTHING)
+    for row, (own_b, own_w) in enumerate(own):
+        b[row, : len(own_w)] = own_b
+        log_w[row, : len(own_w)] = own_w
+    return b, log_w
 
 
 @dataclasses.dataclass

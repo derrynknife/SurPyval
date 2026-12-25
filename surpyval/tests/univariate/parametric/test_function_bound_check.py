@@ -512,7 +512,7 @@ def test_a_model_it_cannot_check_is_refused():
     with pytest.raises(ValueError, match=r"weights w.*cb\(method='wald'\)"):
         weighted.bound_check(8.0, on="sf")
     with pytest.raises(ValueError, match="no likelihood-ratio"):
-        surv.WeibullAH.fit(X, Z).bound_check(8.0, on="sf", Z=[1.0])
+        surv.GammaAH.fit(X, Z).bound_check(8.0, on="sf", Z=[1.0])
 
 
 # -- the result ---------------------------------------------------------------

@@ -209,26 +209,41 @@ Estimation
     model's functions (``properties/test_parametric.py``), and the
     reference tests compare fits with R, lifelines and scikit-survival;
     ``calibration/test_refit_registry.py`` refits every registered model
-    to data drawn from itself (on demand, ``--run-calibration``). Where the likelihood has no
-    finite maximum, univariate MLE refuses where the likelihood is
-    unbounded and warns where it rises towards a limit -- data that bound
-    no failure from one side, and intervals that only meet at one time
-    (abutting intervals such as (1, 3] and (3, 5], whose likelihood rises
-    along a flat ridge towards a spike there). The parametric proportional
-    hazards, proportional odds and accelerated failure time regressions
-    refuse data proven to have none before they search: a direction of the
-    parameters that lowers no unit's likelihood and raises one, checked on
-    every row in exact arithmetic
-    (``univariate/regression/test_refused_no_maximum.py`` compares it with
-    every direction there can be on small samples), and so do the
-    accelerated life models whose log life (or life) is a sum of terms
-    (``univariate/regression/test_accelerated_life_no_maximum.py``); the
-    frailty, distributional, cure, zero-inflated, excess hazard, joint and
-    time-varying accelerated failure time ones refuse covariates that
-    separate the units, by the same check. Where that is not
-    settled, those and the other regression, frailty, Fine-Gray, copula,
-    mixture and degradation fits warn "No finite maximum" (#392;
-    ``test_no_finite_maximum.py``).
+    to data drawn from itself (on demand, ``--run-calibration``). Data
+    whose likelihood has no finite maximum are refused before the search
+    wherever a proven test on the data can tell, and only on a proof: a
+    plain univariate MLE of the main families is refused where one failure
+    time explains every row (intervals that only touch, such as (1, 3] and
+    (3, 5], among them), or where the rows are all left or right censored
+    and the chance of failure does not rise with age, or where the
+    likelihood does not rise from the simpler law that a family tends to
+    (an InverseGaussian with an infinite mean, a NegativeBinomial that is
+    a Poisson) and that settles it
+    (``univariate/parametric/test_maximum_exists.py`` and
+    ``test_maximum_exists_edges.py``, against a direct search on every
+    small case); one to truncated data where the rows and their windows
+    prove it (``test_truncated_maximum.py`` there, against a direct search
+    too). The parametric proportional hazards, proportional
+    odds and accelerated failure time regressions refuse data proven to
+    have none before they search: a direction of the parameters that lowers
+    no unit's likelihood and raises one, checked on every row in exact
+    arithmetic (``univariate/regression/test_refused_no_maximum.py``
+    compares it with every direction there can be on small samples), and
+    so do the accelerated life models whose log life (or life) is a sum of
+    terms (``univariate/regression/test_accelerated_life_no_maximum.py``);
+    the frailty, distributional, cure, zero-inflated, excess hazard, joint
+    and time-varying accelerated failure time ones refuse covariates that
+    separate the units, by the same check. The growth and
+    repairable-system models refuse data on which the fitting method asked
+    for is proven to have no best fit, before the search, each method by a
+    test of its own (``recurrent/test_no_best_fit.py``: every small event
+    history, against a likelihood and a squared error the test computes
+    itself). Where no test tells, the fit runs, and warns if it is no
+    better than a limit that its family does not reach: a univariate fit to
+    data that bound no failure from one side, or to truncated data below a
+    law that the family only tends to, and the regression, frailty,
+    Fine-Gray, copula, mixture and degradation fits warn "No finite
+    maximum" (#392; ``test_no_finite_maximum.py``).
     ``conformance/test_aliasing.py`` refits every registered model
     that has coefficients with a repeated covariate column, and with a
     constant one where it has an intercept, and requires the aliasing and
@@ -238,6 +253,10 @@ Estimation
     searches, verifies its maximum and computes its covariance -- agree
     with finite differences at the fit, for every registered model that
     takes them (``conformance/test_derivatives.py``, #562).
+
+    A share or an offset whose best value is the end of its range is
+    returned exactly there, not where the search stopped short of it
+    (``univariate/parametric/test_ends_of_the_range.py``).
 
 13. **Failure is never silent.** An optimiser that does not converge warns,
     and a fit never quietly returns its starting values.
@@ -256,13 +275,14 @@ Estimation
     semi-parametric regressions, frailty, competing-risks, recurrence and
     copula models, and the degradation process and destructive models --
     records what it reached as its model's ``maximum``
-    (``"verified"``, ``"unverified"`` or ``"no finite maximum"``, or
-    ``"local maximum"`` for an additive hazards fit on a likelihood with no
-    highest point and for an ``ExpoWeibull`` that a limit of its family fits
-    better than), warns
+    (``"verified"``, ``"not proven"``, ``"unverified"`` or ``"no finite
+    maximum"``, or
+    ``"local maximum"`` for an additive hazards fit, an offset fit or a
+    mixture on a likelihood with no highest point and for an
+    ``ExpoWeibull`` that a limit of its family fits better than), warns
     exactly when it did not reach a maximum, its fixture's fit, its
-    starved fit and its time-varying-covariate fit alike; and a verified
-    maximum passes an independent check at the reported parameters (the
+    starved fit and its time-varying-covariate fit alike; and a fit that
+    says it is at a maximum passes an independent check at the reported parameters (the
     gradient of the model's own likelihood ~0 and its Hessian positive
     definite, a parameter on a boundary of its space held out where the
     likelihood does not rise off it, and a refit from off it finding
@@ -280,8 +300,30 @@ Estimation
     log-likelihood, ``h`` the curvature per observation in the same
     scaled units, so a point that passes is within ``n * gtol^2 /
     (2h)``: of order ``n * 1e-8`` where ``h`` is of order one, more for
-    a weakly identified parameter. "Verified" is a statement to that
-    tolerance, not to the last digit of the parameters (#1702).
+    a weakly identified parameter. That is all that passing the checks
+    says, to that tolerance and not to the last digit of the parameters
+    (#1702), and on its own it is called ``"not proven"``.
+
+    ``"Verified"`` claims more, and only with a *proof*: no parameter
+    values, near or far, have a log-likelihood more than 1e-6 above the
+    fit's. There is one where the log-likelihood is concave: for most of
+    the two-parameter families, for seven parametric regressions and for
+    ``CoxPH``, on the data listed under "Proof of the maximum" in
+    :doc:`Parametric Estimation`. The most the fit can be short by is kept
+    as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
+    formula's answer). There a fit without a proof is ``"unverified"``
+    whatever its gradient, and one with a proof is never ``"no finite
+    maximum"``. *Checked* by
+    ``univariate/parametric/test_proven_maximum.py`` (a proof exactly where
+    a maximum exists, on random small samples of the seven main families;
+    no independent search above a ceiling; three answers enclosed in
+    interval arithmetic; every listed likelihood concave in its
+    coordinates), and for the regressions by
+    ``univariate/regression/test_proven_maximum_regression.py``. Every
+    other fit that passes the checks is ``"not proven"`` by default: a
+    higher peak elsewhere, or a likelihood that has none, can pass them.
+    The word changes nothing else: bounds, tests and ``fit_best`` treat it
+    as ``"verified"``.
 
 14. **Entry points agree.** ``fit``, ``fit_from_df``, a formula,
     ``from_params`` and ``fit_tvc`` give the same model for the same data.

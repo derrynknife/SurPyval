@@ -59,6 +59,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
 )
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.share_window import log_share_of_window
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
@@ -763,7 +764,7 @@ class ZeroInflatedFitter(DistributionalFitter):
                 )
         except Exception:
             return None
-        if second.maximum != "verified":
+        if second.maximum not in PASSED_CHECKS:
             return None
         lat = onp.asarray(second.params, dtype=float)
         base = onp.r_[lat[: K - 1], first[0]]

@@ -30,6 +30,11 @@ from surpyval.univariate.parametric.fitters import (
     minimize_with_gradient,
     preconditioned_bfgs,
 )
+from surpyval.univariate.parametric.fitters.concave import (
+    flat_of,
+    prove_in,
+    regression_coordinates,
+)
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
     runaway_coefficients,
@@ -47,10 +52,13 @@ from surpyval.utils.covariates import (
     coefficient_names,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     estimates_only_active,
     maximum_warnings_quiet,
+    reached,
     warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -1686,6 +1694,12 @@ class SearchVerdict(NamedTuple):
     #: The names of the baseline distribution's parameters with no finite
     #: maximum (#634).
     baseline: "tuple[str, ...]" = ()
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven (:func:`prove_verdict`).
+    gap: "float | None" = None
+    #: Why an ``"unverified"`` answer is, where it is not the optimiser's
+    #: own report that says so.
+    reason: "str | None" = None
 
     @property
     def no_maximum(self) -> bool:
@@ -1984,8 +1998,80 @@ def judge_search(
         )
         if far is not None:
             return far
-    state = "verified" if verified else "unverified"
-    return SearchVerdict(res, state, derivatives, [])
+    return SearchVerdict(res, reached(verified), derivatives, [])
+
+
+#: What is said of an answer that the checks at it take for a maximum,
+#: where the likelihood is concave and the proof of one fails.
+_UNPROVEN = (
+    "for this model and these data a maximum can be proven where there is "
+    "one, and here it could not be"
+)
+
+
+def prove_verdict(
+    fun: Callable,
+    verdict: SearchVerdict,
+    fitter: Any,
+    kind: str,
+    data: SurpyvalData,
+    maps: "tuple[Callable, Callable]",
+    free: "list[int]",
+) -> SearchVerdict:
+    """``verdict``, with its answer proven to be the maximum of the
+    likelihood, over every parameter value there is, where the regression
+    of ``kind`` is one whose likelihood is concave on ``data``
+    (``parametric.fitters.concave``); as it is, for any other.
+
+    ``maps`` are the search's ``(transform, natural)``: from the
+    parameters to its scale, one by one, and from the search vector to all
+    the parameters; ``free`` the positions of those searched. An answer
+    more than 1e-6 short is taken there by Newton's method, whatever the
+    search said of it, and one without a proof is ``"unverified"`` where it
+    passed the checks. A bootstrap's refit that passes them is left at
+    that: only its estimates are used."""
+    if verdict.maximum in PASSED_CHECKS and estimates_only_active():
+        return verdict
+    transform, natural = maps
+    x = np.asarray(verdict.res.x, dtype=float)
+    if not np.all(np.isfinite(x)):
+        return verdict
+    with np.errstate(all="ignore"):
+        params = np.asarray(natural(x), dtype=float)
+    held = {i: params[i] for i in range(params.size) if i not in free}
+    known = regression_coordinates(
+        kind, fitter.dist, data, params.size - fitter.k_dist, held
+    )
+    if known is None or not free:
+        return verdict
+    covariance = None
+    if verdict.derivatives is not None:
+        with np.errstate(all="ignore"):
+            try:
+                J = np.atleast_2d(jacobian(natural)(x))
+                covariance = J @ np.linalg.inv(verdict.derivatives[0]) @ J.T
+            except np.linalg.LinAlgError:
+                pass
+    proven = prove_in(
+        lambda p: fitter.neg_ll(data, *p),
+        (known.to, known.back, known.positive),
+        flat_of(params.size, [known.held[i](v) for i, v in held.items()]),
+        params,
+        covariance,
+    )
+    if proven is None or not proven[0].holds:
+        if verdict.maximum not in PASSED_CHECKS:
+            return verdict
+        return verdict._replace(maximum="unverified", reason=_UNPROVEN)
+    proof, values = proven
+    res, derivatives = verdict.res, verdict.derivatives
+    if proof.moved:
+        with np.errstate(all="ignore"):
+            x = np.asarray(transform(values), dtype=float)[free]
+            res = copy.copy(res)
+            res.x, res.fun, res.success = x, float(fun(x)), True
+        derivatives = search_derivatives(fun, x)
+    return SearchVerdict(res, "verified", derivatives, [], (), proof.short_by)
 
 
 #: A verified answer with a baseline parameter of one bound further than
@@ -2112,7 +2198,7 @@ def _walk_baseline(
                 polished, derivatives = newton_finish(
                     fun, polished, derivatives, n_obs, held, floor, one_sided
                 )
-            return SearchVerdict(polished, "verified", derivatives, [])
+            return SearchVerdict(polished, reached(True), derivatives, [])
     return None
 
 
@@ -2158,7 +2244,9 @@ def _polish(
 #: rounding of the log-likelihood (:func:`newton_finish`, #746). (The
 #: searches stop an ordinary fit of 2000 rows 1e-8 nats short, of 20,000
 #: rows 1e-7: a Newton step more for each was 15-25% of the fit's time,
-#: for a change a thousandth of a standard error.)
+#: for a change a thousandth of a standard error.) Never more than
+#: ``PROVEN_WITHIN``, the 1e-6 that a proven fit is within: 1e-11 for each
+#: of 300,000 rows is three times that.
 FINE_GAIN = 1e-9
 FINE_GAIN_PER_OBS = 1e-11
 #: The most Newton steps :func:`newton_finish` takes.
@@ -2180,10 +2268,10 @@ def newton_finish(
     bound on the log scale of its distance from it, as ``newton_gain``
     measures the gain), until the gain left is within ``fine`` nats (by
     default ``FINE_GAIN``, or ``FINE_GAIN_PER_OBS`` for each of ``n_obs``
-    observations, if more) or the rounding of the log-likelihood (all
-    the way, with ``fine=0``); each step is kept only where it lowers
-    ``fun``, halved up to ten times, and the answer only where it is
-    still verified.
+    observations, if more, but at most ``PROVEN_WITHIN``) or the rounding
+    of the log-likelihood (all the way, with ``fine=0``); each step is
+    kept only where it lowers ``fun``, halved up to ten times, and the
+    answer only where it is still verified.
 
     A verified answer may be ``GAIN_TOL`` nats (1e-3) short of the
     maximum, which is far where the likelihood is very flat in one
@@ -2198,6 +2286,7 @@ def newton_finish(
     steps = 0
     eps = float(np.finfo(float).eps)
     tol = max(FINE_GAIN, FINE_GAIN_PER_OBS * n_obs) if fine is None else fine
+    tol = min(tol, PROVEN_WITHIN)
     with (
         np.errstate(all="ignore"),
         ignoring_warnings(message="Output seems independent"),
@@ -2252,7 +2341,7 @@ def with_the_answer(
     limit = answer.to_beat
     if (
         limit is None
-        or verdict.maximum != "verified"
+        or verdict.maximum not in PASSED_CHECKS
         or verdict.res.fun < limit - 1e-9 * max(1.0, abs(limit))
     ):
         return verdict
@@ -2279,7 +2368,7 @@ def say_verdict(
         warn_no_maximum(message, NO_MAXIMUM_CONSEQUENCE, advice)
     elif verdict.maximum == "unverified":
         res = verdict.res
-        reason = None
+        reason = verdict.reason
         if getattr(res, "stopped_short", False) and not res.success:
             reason = "the optimiser reported: {}".format(
                 str(getattr(res, "message", "")).rstrip(".")
@@ -2682,7 +2771,8 @@ def _say_higher_peak(
     (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
     refits)."""
     if (
-        verdict.maximum != "verified"
+        verdict.maximum not in PASSED_CHECKS
+        or verdict.gap is not None
         or verdict.derivatives is None
         or maximum_warnings_quiet()
         or estimates_only_active()
@@ -2813,7 +2903,19 @@ def fit_log_linear(
             ),
             baseline=free_baseline(fitter, fixed),
         )
+        # What the check before the search knows of the data, then the
+        # proof, which can still take the answer to a maximum
         verdict = with_the_answer(verdict, data, fitter, fixed)
+        if log_linear:
+            verdict = prove_verdict(
+                fun,
+                verdict,
+                fitter,
+                kind,
+                data,
+                (transform, lambda u: inv_trans(const(u))),
+                free_parameters(fitter, fixed, pmap),
+            )
         res = verdict.res
 
     params = inv_trans(const(res.x))
@@ -2855,6 +2957,7 @@ def fit_log_linear(
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
+    model.maximum_gap = verdict.gap
     _say_higher_peak(
         model,
         fitter,

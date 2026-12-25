@@ -704,7 +704,7 @@ def test_634_weibull_po_reaches_its_flat_maximum():
     x, c, Z = _alt(167)
     model, w = _fit(lambda: sp.WeibullPO.fit(x, _alt_terms(Z), c=c))
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(105.02012, abs=1e-4)
     assert model.params[0] > 5e12
 
@@ -826,7 +826,7 @@ def test_634_an_accelerated_life_c_far_above_1_is_found():
     # WeibullAFT of the same model does.
     model, w = _power_exponential(0)
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     x, c, Z = _alt(0)
     aft = sp.WeibullAFT.fit(x, _alt_terms(Z), c=c)
     assert model.neg_ll() == pytest.approx(aft.neg_ll(), abs=1e-4)
@@ -897,7 +897,7 @@ def test_710_lognormal_ph_maximum_at_a_small_sigma_is_verified():
     x, c, Z = _alt(15)
     model, w = _fit(lambda: sp.LogNormalPH.fit(x, _alt_terms(Z), c=c))
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(148.2040106, abs=1e-6)
     assert model.params[1] < 1e-9
 
@@ -910,7 +910,7 @@ def test_710_weibull_po_maximum_far_along_alpha_is_verified():
     x, c, Z = _alt(241)
     model, w = _fit(lambda: sp.WeibullPO.fit(x, _alt_terms(Z), c=c))
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(109.298285, abs=1e-5)
 
 
@@ -1156,7 +1156,7 @@ def test_746_a_verified_answer_on_a_flat_likelihood_is_the_maximum():
     x, c, Z = _alt(207)
     model, w = _fit(lambda: sp.WeibullPO.fit(x, _alt_terms(Z), c=c))
     assert not w, [str(m.message) for m in w]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(93.3790095623612, abs=1e-9)
 
 

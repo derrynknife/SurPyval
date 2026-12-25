@@ -29,25 +29,38 @@ from collections.abc import Iterable, Iterator
 from surpyval.utils.warnings import caller_stacklevel
 
 #: The values of a fitted model's ``maximum``: whether the log-likelihood
-#: it reports is at a maximum (principles 12 and 13). The first three are
-#: what a maximum-likelihood fit reached, and agree with its warnings: a
-#: fit that warns "No finite maximum" (:func:`warn_no_maximum`) is ``"no
-#: finite maximum"``, one that warns its search did not reach a verified
-#: maximum (:func:`warn_unverified`) is ``"unverified"``, and a fit that
-#: warns neither is ``"verified"``: its answer has a zero gradient and a
-#: positive-definite Hessian (or is exact, a closed form). ``"local
-#: maximum"`` is such an answer where the likelihood is known to be
-#: higher elsewhere: the sensible, interior estimate, but not the highest
-#: point of the likelihood, which has none. It is unbounded for an
-#: additive hazards model whose baseline can concentrate at the last
-#: failure, which its printout says; a limit of the family fits better
-#: than an ExpoWeibull that has stopped below its power law, which the fit
-#: warns of (:func:`warn_local_maximum`). ``"not
-#: applicable"`` is a model whose parameters do not come from maximising a
-#: likelihood, and ``"unknown"`` one restored from a dictionary saved
-#: without it.
+#: it reports is at a maximum (principles 12 and 13), and how that is
+#: known.
+#:
+#: - ``"verified"``: proven. No parameter values have a log-likelihood more
+#:   than 1e-6 above the fit's (``maximum_gap`` is the most they can be
+#:   above it: ``utils.maximum_proof``), or the answer is an exact closed
+#:   form.
+#: - ``"not proven"``: the answer passes every check made at the fit (a
+#:   zero gradient, and a log-likelihood that curves down in every
+#:   direction), as any peak does. SurPyval has no proof, for this model
+#:   and these data, that no other parameter values fit better. Nothing is
+#:   wrong with the fit, and it warns of nothing. It is what a fit that
+#:   passes the checks says unless it has a proof (:func:`reached`).
+#: - ``"local maximum"``: such an answer where the likelihood is known to
+#:   be higher elsewhere: the sensible, interior estimate, but not the
+#:   highest point of the likelihood, which has none. It is unbounded for an
+#:   additive hazards model whose baseline can concentrate at the last
+#:   failure, for an offset that can close on the first failure, and for a
+#:   mixture with a component that can shrink onto one failure, which the
+#:   printout says; a limit of the family fits better than an ExpoWeibull
+#:   that has stopped below its power law, which the fit warns of
+#:   (:func:`warn_local_maximum`).
+#: - ``"unverified"``: the search did not end at a point that passes the
+#:   checks, and the fit warned so (:func:`warn_unverified`).
+#: - ``"no finite maximum"``: the likelihood has none on these data, and
+#:   the fit warned so (:func:`warn_no_maximum`).
+#: - ``"not applicable"``: the parameters do not come from maximising a
+#:   likelihood.
+#: - ``"unknown"``: restored from a dictionary saved without it.
 MAXIMUM_STATES = (
     "verified",
+    "not proven",
     "local maximum",
     "unverified",
     "no finite maximum",
@@ -58,14 +71,62 @@ MAXIMUM_STATES = (
 #: The states of a fit whose answer is a stationary point with a
 #: positive-definite information: where its standard errors, and a test
 #: against a model nested in it, have their usual footing.
-AT_A_MAXIMUM = ("verified", "local maximum")
+AT_A_MAXIMUM = ("verified", "not proven", "local maximum")
+
+#: Those of them with no higher likelihood known elsewhere: what a fit
+#: that passed the checks and warned of nothing has reached, proven or not.
+#: Code that asks whether a fit reached its maximum asks for these, not
+#: for ``"verified"``.
+PASSED_CHECKS = ("verified", "not proven")
+
+
+def reached(passed: bool, proven: bool = False) -> str:
+    """What a maximum-likelihood fit reached, for its ``maximum``:
+    ``"unverified"`` where its answer did not pass the checks at it, and
+    otherwise ``"not proven"``, unless the caller has a proof that no other
+    parameter values fit better (``utils.maximum_proof``, or an exact
+    closed form that is the maximum and not only a stationary point).
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import reached
+    >>> reached(False), reached(True), reached(True, proven=True)
+    ('unverified', 'not proven', 'verified')
+    """
+    if proven:
+        return "verified"
+    return "not proven" if passed else "unverified"
+
+
+def state_of_checks(model: object) -> str:
+    """The ``maximum`` of a fitted ``model``, for code that asks what it is
+    worth: ``"not proven"`` in place of the ``"local maximum"`` of a fit
+    whose likelihood has no upper limit whatever the data (an offset, a
+    mixture; ``model._no_highest_point``). Its answer is the usual
+    estimate, it passed every check, and it warned of nothing, so it is
+    used as any fit that did is. Any other ``"local maximum"`` is one that
+    a better fit is known beside, and stays.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.no_maximum import state_of_checks
+    >>> x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0, 15.64]
+    >>> model = surv.Weibull.fit(x, offset=True)
+    >>> model.maximum, state_of_checks(model)
+    ('local maximum', 'not proven')
+    """
+    state = str(getattr(model, "maximum", "unknown"))
+    if state == "local maximum" and getattr(model, "_no_highest_point", False):
+        return "not proven"
+    return state
 
 
 def combined_maximum(states: Iterable[str]) -> str:
     """The ``maximum`` of a model fitted in parts (a cause at a time, a
     margin at a time): the worst of its parts' states -- ``"no finite
     maximum"``, then ``"unverified"``, then ``"local maximum"``, then
-    ``"unknown"`` -- and
+    ``"unknown"``, then ``"not proven"`` -- and
     ``"verified"`` only where every part with a likelihood is; ``"not
     applicable"`` where none has one.
 
@@ -76,6 +137,8 @@ def combined_maximum(states: Iterable[str]) -> str:
     'unverified'
     >>> combined_maximum(["verified", "local maximum"])
     'local maximum'
+    >>> combined_maximum(["verified", "not proven"])
+    'not proven'
     >>> combined_maximum(["verified", "not applicable"])
     'verified'
     """
@@ -85,6 +148,7 @@ def combined_maximum(states: Iterable[str]) -> str:
         "unverified",
         "local maximum",
         "unknown",
+        "not proven",
         "verified",
     ):
         if state in found:
@@ -92,20 +156,54 @@ def combined_maximum(states: Iterable[str]) -> str:
     return "not applicable"
 
 
-def maximum_entry(maximum: str) -> dict:
+def maximum_entry(maximum: str, gap: "float | None" = None) -> dict:
     """``{"maximum": maximum}``, the entry a model's ``to_dict`` writes;
     nothing for ``"unknown"``, so that a model restored from a dictionary
-    saved before the entry existed saves as it was read.
+    saved before the entry existed saves as it was read. ``gap``, the most
+    the log-likelihood can be below its maximum, is written beside it
+    where it is proven (``"maximum_gap"``); an older reader ignores it.
 
     Examples
     --------
     >>> from surpyval.utils.no_maximum import maximum_entry
     >>> maximum_entry("verified")
     {'maximum': 'verified'}
+    >>> maximum_entry("verified", 1e-8)
+    {'maximum': 'verified', 'maximum_gap': 1e-08}
     >>> maximum_entry("unknown")
     {}
     """
-    return {} if maximum == "unknown" else {"maximum": maximum}
+    if maximum == "unknown":
+        return {}
+    return {"maximum": maximum, **gap_entry(gap)}
+
+
+def gap_entry(gap: "float | None") -> dict:
+    """``{"maximum_gap": gap}``, or nothing for ``None``.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import gap_entry
+    >>> gap_entry(0.0), gap_entry(None)
+    ({'maximum_gap': 0.0}, {})
+    """
+    return {} if gap is None else {"maximum_gap": float(gap)}
+
+
+def restored_gap(model_dict: dict) -> "float | None":
+    """The ``maximum_gap`` a model's ``to_dict`` dictionary records, or
+    ``None`` where it has none.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import restored_gap
+    >>> restored_gap({"maximum": "verified", "maximum_gap": 1e-8})
+    1e-08
+    >>> print(restored_gap({"maximum": "verified"}))
+    None
+    """
+    gap = model_dict.get("maximum_gap")
+    return None if gap is None else float(gap)
 
 
 def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
@@ -116,7 +214,7 @@ def restored_maximum(model_dict: dict, default: str = "unknown") -> str:
     Examples
     --------
     >>> from surpyval.utils.no_maximum import restored_maximum
-    >>> restored_maximum({"maximum": "verified"})
+    >>> restored_maximum({"maximum": "verified", "maximum_gap": 1e-8})
     'verified'
     >>> restored_maximum({})
     'unknown'
@@ -395,7 +493,9 @@ def warn_unverified(
 
 class NoFiniteMaximumError(ValueError):
     """A fit refused its data because the likelihood has no finite
-    maximum on them: no failures, or fewer distinct failure times than
+    maximum on them: no failures, one failure time that explains every
+    row, a chance of failure that does not rise with age where every row
+    is left or right censored, or too few distinct failure times for the
     free parameters. A ``ValueError``, so that code catching that still
     catches it; a bootstrap tells such a resample from a refit that
     failed for another reason by it.
@@ -436,6 +536,122 @@ def refused_in(part: str) -> Iterator[None]:
         raise NoFiniteMaximumError(f"In the fit of {part}: {error}") from None
 
 
+def no_maximum_refusal(
+    name: str, why: str, advice: str, wrong: str = "has no maximum"
+) -> str:
+    """The one form of the message of a :class:`NoFiniteMaximumError`
+    raised before the search: what is wrong, why, and what to do."""
+    return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
+
+
+def one_time_refusal(
+    name: str, when: str, spread: str, of: str = "every observation"
+) -> str:
+    """The refusal of data that one failure time ``when`` explains
+    ("100", "any time after 150"). ``spread`` is the parameter to fix, and
+    ``of`` says which rows the time explains."""
+    return no_maximum_refusal(
+        name,
+        f"a single failure time ({when}) is consistent with {of}, "
+        "so a distribution ever more concentrated there "
+        "explains the data ever better, and the fit would run off to a "
+        "degenerate spike",
+        "Provide observations that disagree about when the failures "
+        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def touching_refusal(
+    name: str, at: float, share: float, spread: str, discrete: bool
+) -> str:
+    """The refusal of data whose rows' ranges only touch, at ``at``, with
+    a ``share`` of the units that end or start there ending there."""
+    if discrete:
+        why = (
+            f"a failure at {at:g} or at {at + 1:g} is consistent with "
+            f"every observation, so a distribution with ever more of its "
+            f"mass on those two values, {share:.3g} of it at {at:g}, "
+            "explains the data ever better"
+        )
+    else:
+        why = (
+            f"every observation's interval ends at {at:g}, starts there or "
+            f"contains it (intervals that only touch), so a distribution "
+            f"ever more concentrated at {at:g}, with {share:.3g} of its "
+            "mass just below it and the rest just above, explains the data "
+            "ever better"
+        )
+    return no_maximum_refusal(
+        name,
+        why + f", and no {name} reaches that limit",
+        "Provide observations that disagree about when the failures "
+        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
+    """The refusal of units all inspected at the one age ``at``, a
+    ``share`` of them found failed."""
+    return no_maximum_refusal(
+        name,
+        f"every unit was only seen to have failed by {at:g} or to have "
+        f"lasted past it, so every {name} with a chance of failure of "
+        f"{share:.3g} by {at:g} fits equally well",
+        "Provide observations at a second age, or fix "
+        f"{spread} with `fixed={{'{spread}': ...}}`",
+        # (the highest value is reached, by a whole curve of parameters)
+        "has no single best answer",
+    )
+
+
+def few_ages_refusal(name: str, ages: int) -> str:
+    """The refusal of a limited failure population whose units were only
+    inspected, at one age or two."""
+    seen = "one age" if ages == 1 else "two ages"
+    return no_maximum_refusal(
+        name,
+        f"the units were only seen at {seen}, with no exact failure time, "
+        f"and with lfp=True a whole curve of parameters gives the same "
+        f"chance of failure there",
+        "Provide exact failure times or observations at a third age, or fit "
+        "without `lfp=True`",
+        "has no single best answer",
+    )
+
+
+def flat_law_refusal(name: str, shown: str, law: str, spread: str) -> str:
+    """The refusal of left and right censored rows in which the chance of
+    failure does not rise with age. ``shown`` is what the data show of it
+    ("the units found failed have a mean log age of 2.9, not above the 3
+    of those found working") and ``law`` the flat law that the fit would
+    run to ("the same chance of failure, 0.6, at every age")."""
+    return no_maximum_refusal(
+        name,
+        "every observation only says that a unit had failed by an age "
+        "(left censored) or was still working at it (right censored), and "
+        f"the chance of failure does not rise with age: {shown}. The "
+        "likelihood keeps rising as the distribution flattens towards "
+        f"{law}, which no {name} has",
+        "Check that c = -1 marks the units found failed and c = 1 those "
+        "still working; otherwise provide exact failure times or "
+        "intervals, or fix "
+        f"{spread} with `fixed={{'{spread}': ...}}`",
+    )
+
+
+def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
+    """The refusal of data on which the likelihood keeps rising towards a
+    simpler ``law`` at the edge of the family ("an InverseGaussian with an
+    infinite mean"), ``why`` it does (empty where there is no more to say)
+    and what to do."""
+    return no_maximum_refusal(
+        name,
+        f"it keeps rising as the distribution tends to {law}, which no "
+        f"{name} reaches" + (f" ({why})" if why else ""),
+        advice,
+    )
+
+
 #: The share of a bootstrap's refits that may stop at an unverified
 #: maximum, or fail for a reason other than the data, before the bounds
 #: warn: a few in a thousand are expected of small samples. A refit with
@@ -457,7 +673,7 @@ class BootstrapRefitWarning(UserWarning):
         estimate they reached.
     no_estimate : int
         Resamples whose likelihood has no maximum at all (no failures,
-        or fewer distinct failure times than parameters), so the fit
+        or one failure time that explains every row, say), so the fit
         refused them; left out.
     unverified : int
         Refits at an unverified maximum, kept.
@@ -604,7 +820,7 @@ def warn_bootstrap_refits(
             f"{no_estimate} on "
             + _plural(no_estimate, "a resample", "resamples")
             + " whose likelihood has no maximum at all (no failures, or "
-            "fewer distinct failure times than parameters), left out, "
+            "one failure time that explains every row, say), left out, "
             f"which narrows the {what}"
         )
     if unverified:

@@ -16,6 +16,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 import surpyval as sp
 from surpyval.tests._helpers import quietly, weighted_reference_data
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.weights import WeightedRefusal
 
 
@@ -266,7 +267,7 @@ def test_an_unweighted_cox_fit_with_no_maximum_warns():
     x, Z, c, _ = _separated()
     with pytest.warns(UserWarning, match="No finite maximum"):
         model = sp.CoxPH.fit(x, Z, c=c)
-    assert model.maximum != "verified"
+    assert model.maximum not in PASSED_CHECKS
 
 
 def test_a_weighted_cox_fit_with_no_maximum_warns():
@@ -279,7 +280,7 @@ def test_a_weighted_cox_fit_with_no_maximum_warns():
         model = sp.CoxPH.fit(x, Z, c=c, w=w)
     messages = [str(r.message).lower() for r in record]
     assert any("maximum" in m or "converge" in m for m in messages), messages
-    assert model.maximum != "verified"
+    assert model.maximum not in PASSED_CHECKS
     # As the unweighted fit: the verdict, and no standard error for the
     # runaway coefficient
     assert model.maximum == "no finite maximum"

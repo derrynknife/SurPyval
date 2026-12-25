@@ -104,7 +104,7 @@ def test_621_a_continuous_stress_fits_every_baseline(dist):
         model = sp.AcceleratedLife(dist, sp.life_models.GeneralLogLinear).fit(
             x, Z3, c=c
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.reg_model.n_stresses == 3
 
 

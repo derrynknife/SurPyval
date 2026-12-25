@@ -55,6 +55,7 @@ from surpyval.serialisation import (
     SerialisableMixin,
     declared_to_dict,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import (
     BOUNDS,
@@ -1533,6 +1534,7 @@ class _GrowthFitter:
                 raise ValueError(
                     "Every trial failed: there is no growth to fit."
                 )
+            self._check_identified(data)
             params, cov = self._fit_mle(data)
         else:
             params, cov = self._fit_ls(data)
@@ -1603,6 +1605,10 @@ class _GrowthFitter:
 
     def _check_stages(self, s: np.ndarray) -> None:
         pass
+
+    def _check_identified(self, data: _Data) -> None:
+        """Refuse counts on which the model's likelihood is known to have
+        no maximum (none, by default)."""
 
     def _nll_u(self, u: Any, data: _Data) -> Any:
         params = self._to_params(u, data)
@@ -2174,6 +2180,10 @@ class CrowAMSAADiscrete_(_GrowthFitter):
     The handbook's approximate lower bound on the last configuration's
     reliability is :meth:`handbook_lower_bound`.
 
+    Failures that are all in the first configuration, or all in the last,
+    have no maximum-likelihood fit (``beta`` runs off to 0, or to
+    infinity), and are refused, saying so.
+
     Examples
     --------
     MIL-HDBK-189C's example (table IX): four configurations.
@@ -2250,6 +2260,39 @@ class CrowAMSAADiscrete_(_GrowthFitter):
 
     def _check_stages(self, s: np.ndarray) -> None:
         pass
+
+    def _check_identified(self, data: _Data) -> None:
+        """Refuse failures that are all in the first configuration, or all
+        in the last. The failures expected in a configuration are in
+        proportion to ``T**beta`` at its end less that at its start, so as
+        ``beta`` falls to 0 all of them are in the first, and as it grows
+        without bound in the last. Such data are fitted best there, at no
+        ``beta``. With a failure after the first and one before the last,
+        the likelihood falls to 0 both ways, and it has a maximum."""
+        failed = np.flatnonzero(data.failures > 0)
+        k = len(data)
+        if failed[0] == k - 1:
+            where, way = "last", "grows without bound"
+            fix = (
+                "Failures that come only at the end show no growth: the "
+                "chance of failure of that configuration alone is its "
+                "failures over its trials."
+            )
+        elif failed[-1] == 0:
+            where, way = "first", "falls to 0"
+            fix = (
+                "Fit LloydLipow, whose reliability can rise to 1, or give "
+                "the reliability that the trials since then demonstrate "
+                "(surpyval.test_planning.demonstrated_reliability)."
+            )
+        else:
+            return
+        raise NoFiniteMaximumError(
+            f"The {self.name} model has no maximum-likelihood fit to these "
+            f"data: every failure is in the {where} of the {k} "
+            f"configurations, so the likelihood keeps rising as beta {way}. "
+            f"{fix}"
+        )
 
     @refuses_surpyval_data_with(_COUNTS_NOT_ROWS, argument="failures")
     def fit(

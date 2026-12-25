@@ -74,7 +74,7 @@ def test_closed_form_rate_to_1e_6():
 def test_closed_form_with_a_long_plateau():
     model = _plateau_fit()
     assert model.parameter_names == ["failure_rate", "lfp_p", "lfp_p_coef_0"]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     rate = Fraction(5, 11)
     pi0, pi1 = Fraction(3, 5), Fraction(2, 3)
     assert_allclose(model.params[0], float(rate), rtol=1e-5)
@@ -146,7 +146,7 @@ def test_likelihood_of_every_censoring_type_by_hand():
     xx[cc == -1, 0] = xx[cc == -1, 1]
     model = sp.WeibullMixtureCure.fit(xx, Z, c=cc)
     assert set(np.unique(cc)) == {-1, 0, 1, 2}
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert_allclose(model.neg_ll(), _hand_neg_ll(model, xx, cc, Z), rtol=1e-10)
 
     # late entry: only units still running at their entry age are seen
@@ -154,7 +154,7 @@ def test_likelihood_of_every_censoring_type_by_hand():
     tl = rng.uniform(0, 60, len(x))
     keep = x > tl
     late = sp.WeibullMixtureCure.fit(x[keep], Z[keep], c=c[keep], tl=tl[keep])
-    assert late.maximum == "verified"
+    assert late.maximum == "not proven"
     assert_allclose(
         late.neg_ll(),
         _hand_neg_ll(late, x[keep], c[keep], Z[keep], tl=tl[keep]),
@@ -209,7 +209,7 @@ _TRUTH = {
 
 def test_recovers_both_parts(fitted):
     model, x, c, Z = fitted
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == list(_TRUTH)
     for name, value in _TRUTH.items():
         if name == "lfp_p_coef_0":
@@ -424,7 +424,7 @@ def test_links_formulas_and_named_columns():
     for link in ("probit", "cloglog"):
         model = sp.MixtureCure(sp.Weibull, incidence=link).fit(x, Z, c=c)
         assert model.incidence_link == link
-        assert model.maximum == "verified"
+        assert model.maximum == "not proven"
         # another link, nearly the same fitted probabilities
         assert_allclose(
             model.susceptible_probability([[0, 0], [1, 0]]),
@@ -607,7 +607,7 @@ def test_a_well_posed_cure_fit_keeps_its_wald_bounds():
         cov = model.covariance()
         band = model.cb([50.0], [1])
         share = model.param_cb("lfp_p")
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.linalg.eigvalsh(cov).min() > 0
     assert band[0, 0] < float(model.sf(50.0, [1])) < band[0, 1]
     assert share[0] < model.params[2] < share[1]

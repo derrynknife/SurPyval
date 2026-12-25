@@ -1863,8 +1863,8 @@ boundary (the fitted hazard of the protected units is then close to zero at
 their earliest failures, and the baseline is bent to compensate), and warns
 that it has done so; it raises only if the optimiser cannot end at a
 positive-hazard point. Treat that warning as a sign that the model does not
-suit the data, not as a failed fit, though the search can also stop short of
-the best model on the boundary. Prefer a proportional-hazards model when
+suit the data, not as a failed fit: the model is the best one on the boundary,
+or, where the search cannot show that, the warning says so. Prefer a proportional-hazards model when
 effects are strongly protective.
 
 
@@ -2734,18 +2734,17 @@ likelihood region, which is where its profile deviance reaches the
 where the Wald bound is least reliable: far outside the covariates of the
 data, as at an accelerated life test's use condition (`Accelerated Life
 (AL)`_ below). An additive hazards model has them only on an Exponential
-baseline (``ExponentialAH``), a known gap: that is the baseline where they
-were checked against an independent search of the region. On every other
-one compared the search could stop
-short of the region's extreme with no warning (95% bounds were found 7.8%
-short on ``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
-``LogisticAH``, 17% on
-``LogNormalAH`` and 59% on ``AH(Rayleigh)`` fitted with ``center=True``,
+baseline (``ExponentialAH``), a Rayleigh (``AH(Rayleigh)``), a Weibull
+(``WeibullAH``) and a Gompertz (``AH(Gompertz)``), a known gap: those are the
+baselines where they were checked against an independent search of the region.
+On every other one compared the search could stop
+short of the region's extreme with no warning (95% bounds were found 21%
+short on ``NormalAH``, 7.3% on ``LogisticAH`` and 17% on ``LogNormalAH``,
 and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
 Every ``method='lr'`` on another baseline, one of your own included, or on
-a competing-risks or multi-state model built on one, raises a
-``ValueError`` naming the bootstrap (``method='bootstrap'`` or ``'bca'``)
-instead.
+a competing-risks or multi-state model built on any but an Exponential,
+raises a ``ValueError`` naming the bootstrap (``method='bootstrap'`` or
+``'bca'``) instead.
 
 .. jupyter-execute::
 

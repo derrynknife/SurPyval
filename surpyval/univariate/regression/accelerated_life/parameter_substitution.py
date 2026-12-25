@@ -28,7 +28,7 @@ from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
 )
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -64,13 +64,13 @@ from .._fit_skeleton import (
     verdict_limits,
     with_the_answer,
 )
+from .._log_age import in_range
 from .._no_maximum import (
     Answer,
     baseline_start,
     refusal_wanted,
     refuse_no_maximum_life,
 )
-from .._log_age import in_range
 from .._regression_fitter import RegressionFitter
 from .._robust import note_source_rows
 from ..parametric_regression_model import ParametricRegressionModel
@@ -248,7 +248,7 @@ def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
         model = dist._fit_from_surpyval_data(level_data)
     params = np.asarray(model.params, dtype=float)
     if getattr(model, "maximum", "verified") not in (
-        "verified",
+        *PASSED_CHECKS,
         "not applicable",
     ):
         raise _LevelFitUnusable(f"the level's fit is {model.maximum!r}")

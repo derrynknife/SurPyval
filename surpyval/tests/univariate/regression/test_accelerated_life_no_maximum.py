@@ -20,6 +20,7 @@ from surpyval.univariate.regression._no_maximum import (
     refuse_no_maximum_life,
 )
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
     quiet_maximum_warnings,
@@ -44,7 +45,7 @@ def _verified(fitter, *args, **kwargs):
         warnings.simplefilter("error")
         warnings.filterwarnings("ignore", message=".*200 K.*")
         model = fitter.fit(*args, **kwargs)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     return model
 
 

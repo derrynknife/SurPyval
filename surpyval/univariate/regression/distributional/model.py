@@ -14,7 +14,11 @@ from surpyval._likelihood_ratio.check import (
     warn_unsettled,
 )
 from surpyval.serialisation import stamp_schema
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    maximum_entry,
+    restored_maximum,
+)
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -505,7 +509,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
                 covariates=covariates,
                 links=dict(zip(names, self.links)),
             )
-        if null.maximum not in ("verified", "unknown"):
+        if null.maximum not in (*PASSED_CHECKS, "unknown"):
             raise ValueError(
                 "likelihood_ratio_test: the fit without the covariates on "
                 "{!r} did not reach a verified maximum ({}), so the test "

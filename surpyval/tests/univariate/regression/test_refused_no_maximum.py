@@ -21,6 +21,7 @@ import surpyval as sp
 from surpyval.univariate.regression import _no_maximum, kinds
 from surpyval.utils import no_maximum_proof
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
     quiet_maximum_warnings,
@@ -76,7 +77,7 @@ def test_a_group_with_no_failure_is_refused_by_name(name, window):
         # there is a maximum
         if "tr" in window:
             model = getattr(sp, name).fit(x, Z, c=c, **window)
-            assert model.maximum == "verified"
+            assert model.maximum in PASSED_CHECKS
             return
         with pytest.warns(UserWarning, match="No finite maximum"):
             model = getattr(sp, name).fit(x, Z, c=c, **window)
@@ -324,7 +325,7 @@ def test_one_failure_among_five_has_a_maximum():
         model = sp.WeibullAFT.fit(
             [5, 3, 7, 4, 8], Z=[[0.5], [0], [0], [1], [1]], c=[0, 1, 1, 1, 1]
         )
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
 
     def neg_ll(v):
         z = np.exp(v[1]) * (
@@ -355,7 +356,7 @@ def test_pass_fail_data_have_the_binomial_regressions_maximum():
         same = sp.BinomialRegression.fit(
             np.where(c == -1, n, 0), n, np.c_[x, z], link="logit"
         )
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     intercept, slope, coef = same.params
     np.testing.assert_allclose(
         model.params, [-intercept / slope, 1 / slope, -coef], rtol=1e-5
@@ -390,7 +391,7 @@ def test_one_age_and_a_shape_that_is_given():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.WeibullPH.fit(x, Z, c=c, fixed={"beta": 2.0})
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     rates = np.array([2 / 50, 1 / 75])
     np.testing.assert_allclose(
         model.params,
@@ -501,7 +502,7 @@ def test_ages_that_scale_with_a_covariate_and_no_exact_failure(name):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = getattr(sp, name).fit(x, Z, c=c, n=n)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     if name == "NormalAFT":
         np.testing.assert_allclose(
             model.params, [10.90, 5.152, 1.430], rtol=1e-3
@@ -550,7 +551,7 @@ def test_a_failure_at_0_holds_its_groups_coefficient():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.NormalAFT.fit(x, Z, c=c)
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
 
     def neg_ll(p):
         mu, sigma, gamma = p[0], np.exp(p[1]), p[2]
@@ -574,7 +575,7 @@ def test_a_covariate_far_out_is_not_taken_for_one_that_separates():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.WeibullPH.fit(x[:3], Z[:3], c=c[:3])
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     np.testing.assert_allclose(model.params, [1, 5.469, -6.112], rtol=1e-3)
 
 
@@ -766,6 +767,6 @@ def test_a_share_whose_covariate_separates_is_refused():
         model = sp.WeibullZeroInflated.fit(
             x, plant, covariates={"f0": [0], "alpha": []}
         )
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
     share = np.asarray(model.parameters_at([[0.0], [1.0]]))[:, -1]
     np.testing.assert_allclose(share, [1 / 32, 7 / 8], atol=1e-5)

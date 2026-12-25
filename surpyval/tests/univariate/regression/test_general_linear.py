@@ -68,7 +68,7 @@ def test_matches_survreg(dist):
         warnings.simplefilter("error")
         model = sp.AcceleratedLife(getattr(sp, dist), GL).fit(x, Z, c=c)
     coef, sigma, loglik = R_SURVREG[dist]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_allclose(model.phi_params, coef, rtol=1e-5)
     np.testing.assert_allclose(model.params[1], sigma, rtol=1e-5)
     np.testing.assert_allclose(-model._neg_ll, loglik, rtol=1e-8)

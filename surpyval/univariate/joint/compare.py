@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
@@ -272,7 +272,7 @@ def _fit_one(
             model = None
         finally:
             candidate._path_start = None
-        if model is not None and model.maximum == "verified":
+        if model is not None and model.maximum in PASSED_CHECKS:
             return model, caught
     with collecting_warnings() as caught, quiet_maximum_warnings():
         model = candidate.fit(*args, **kwargs)
@@ -345,7 +345,7 @@ def compare_links(
             errors.append(error)
             continue
         fitted[label] = model
-        if start is None and model.maximum == "verified":
+        if start is None and model.maximum in PASSED_CHECKS:
             start = getattr(model, "_path_start", None)
         for kept in caught:
             # A warning about the data comes from every fit: said once
@@ -377,7 +377,9 @@ def compare_links(
             stacklevel=caller_stacklevel(),
         )
     set_aside = [
-        label for label, model in models.items() if model.maximum != "verified"
+        label
+        for label, model in models.items()
+        if model.maximum not in PASSED_CHECKS
     ]
     if set_aside:
         warnings.warn(
@@ -497,7 +499,7 @@ class LinkComparison:
         return {
             label: model
             for label, model in self.models.items()
-            if model.maximum == "verified"
+            if model.maximum in PASSED_CHECKS
             and np.isfinite(self._measure(model))
         }
 
@@ -609,7 +611,7 @@ class LinkComparison:
                 status, words = "set aside", "set aside"
                 reason = (
                     "the fit is not a verified maximum"
-                    if model.maximum != "verified"
+                    if model.maximum not in PASSED_CHECKS
                     else f"its {self.metric} is not finite"
                 )
             against, p_value = nested.get(label, ("", np.nan))
