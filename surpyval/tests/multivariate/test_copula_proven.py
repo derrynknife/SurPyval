@@ -362,3 +362,39 @@ def test_equal_probabilities_at_the_clip_are_not_ties():
     ]
     assert dims[0]["u"][1] == dims[1]["u"][1]
     assert _proof.runs_off(Clayton, dims, np.ones(2)) is None
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("family, best", [(Joe, 16.546), (Gumbel, 14.27)])
+def test_one_unit_known_to_two_intervals_far_off(family, best):
+    """Its likelihood was a difference of masses, rounding of about 1e-17
+    where it is far smaller, and gave a proof 3.08 below the best."""
+    r = np.random.default_rng(23)
+    n = int(r.integers(80, 200))
+    a = 100 * r.weibull(2, n)
+    b = a * np.exp(10 ** r.uniform(-2.3, -1.5) * r.normal(size=n))
+    lo = np.column_stack([np.r_[a, 36.476], np.r_[b, 154.989]])
+    hi = np.column_stack([np.r_[a, 58.361], np.r_[b, 201.486]])
+    c = np.zeros((n + 1, 2), dtype=int)
+    c[-1] = 2
+    model = family.fit(lo, c=c, xl=lo, xr=hi, margins=[W, W])
+    assert model.params[0] == pytest.approx(best, abs=0.02)
+    dims = dims_of(model)
+    here = model.copula.neg_ll(model.params, dims, model.data.n)
+    for factor in (0.5, 0.8, 0.95, 1.05, 1.3, 2.0):
+        there = model.copula.neg_ll(factor * model.params, dims, model.data.n)
+        assert there > here
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("family", [Frank, Joe, Clayton, Gumbel])
+def test_a_likelier_answer_not_proven_passes_the_checks_itself(
+    family, monkeypatch
+):
+    x, _ = sample(Clayton, 2.0, 0, 60, False)
+    kind = type(family)
+    monkeypatch.setattr(
+        kind, "_proven", lambda self, m, d, t: (t + 1.0, None), raising=False
+    )
+    model = family.fit(x, margins=[W, W])
+    assert model.maximum == "unverified"

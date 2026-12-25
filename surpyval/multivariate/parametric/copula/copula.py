@@ -1135,8 +1135,14 @@ class Copula:
         if how == "IFM":
             self._refuse_if_it_runs_off(margin_models, data)
             theta, verified = self._search_theta(margin_models, data, init)
+            searched = theta
             theta, gap = self._proven(margin_models, data, theta)
-            verified = verified or gap is not None
+            if gap is not None:
+                verified = True
+            elif not onp.array_equal(searched, theta):
+                # A likelier answer than the search's, not proven: it has to
+                # pass the checks itself
+                verified = self._passes_checks(margin_models, data, theta)
             # A margin passed already fitted is used as it is, so only the
             # margins fitted here count as estimated parameters.
             # A non-parametric margin has no parameter vector: the
@@ -1244,6 +1250,19 @@ class Copula:
         if found is None:
             return theta, None
         return onp.array([found.theta]), found.short_by
+
+    def _passes_checks(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Whether ``theta`` is a verified maximum for these margins, by the
+        check of every fit (``verified_maximum``)."""
+        dims = self._prepared(margin_models, data)
+
+        def natural(params: npt.NDArray) -> float:
+            return float(self.neg_ll(params, dims, data.n))
+
+        n_obs = float(onp.sum(data.n))
+        return bool(verified_maximum(natural, theta, self.bounds, n_obs))
 
     def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
         """Refuse data on which, with these margins, the likelihood is
