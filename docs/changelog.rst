@@ -1,19 +1,5 @@
 Changelog
 =========
-v0.36 (unreleased)
-------------------
-
-**Fixed.**
-
-- **A** ``Hypoexponential`` **with three or more equal or close slow stages is
-  right far past the end of its life** (#2269). ``sf``, ``ff``, ``df``, ``hf``,
-  ``Hf`` and ``mrl`` could be ``nan`` there, or wrong with no warning: with 50
-  equal stages ``Hf`` was 34 for 5.0e7 at a million mean lives, and with 100 it
-  was wrong from about 500 mean lives. ``hf`` with repeated rates lost its
-  digits far out, and could give 1 where the slowest rate is 0.001. At ordinary
-  times only ``hf`` moves, in its last digits.
-
-=========
 v0.35 (24 December 2026)
 ------------------------
 
