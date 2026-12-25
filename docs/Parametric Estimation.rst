@@ -1351,6 +1351,8 @@ as for ten.
      - Any censoring; or failures and right censored rows with left truncation
    * - ``LogNormalAFT``, ``LogisticPO``
      - Any censoring
+   * - ``GammaAFT``
+     - Failures; with the shape ``fixed``, any censoring
    * - ``AcceleratedLife`` of a Weibull or an Exponential with a life model
        whose log life is a sum (all but ``Linear`` and ``GeneralLinear``), and
        of a Gumbel with one of those two

@@ -332,7 +332,7 @@ Estimation
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave: for most of
-    the two-parameter families, for nine parametric regressions, for
+    the two-parameter families, for ten parametric regressions, for
     most accelerated life models, for the Royston-Parmar splines, for
     ``CoxPH``, its case-cohort fits and ``FineGray``, for
     ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the

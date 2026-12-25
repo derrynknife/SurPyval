@@ -335,6 +335,7 @@ _REGRESSIONS = {
     ("Accelerated Failure Time", "Weibull_"),
     ("Accelerated Failure Time", "Exponential_"),
     ("Accelerated Failure Time", "LogNormal_"),
+    ("Accelerated Failure Time", "Gamma_"),
     ("Proportional Odds", "Logistic_"),
 }
 #: An Exponential in the log of its rate, which a linear predictor adds to.
@@ -346,6 +347,17 @@ _LOG_RATE = Coordinates(
     {0: lambda v: ((1.0,), onp.log(v))},
 )
 _LOG_RATES = (_LOG_RATE, _LOG_RATE._replace(data=_WATCHED | _ENTRY))
+#: A Gamma's shape ``k`` and ``k`` times the log of its mean, which a linear
+#: predictor times ``k`` adds to: the argument is that for the accelerated
+#: life models (:func:`life_coordinates`). With the shape held at a value
+#: they serve for any censoring.
+_LOG_MEAN = Coordinates(
+    frozenset({"exact"}),
+    (1,),
+    lambda p: _both(p[0] * (np.log(p[0]) - np.log(p[1])), p[0]),
+    lambda t: _both(t[1], t[1] * np.exp(-t[0] / t[1])),
+    {0: lambda v: ((0.0, 1.0), v)},
+)
 
 
 def regression_coordinates(
@@ -360,6 +372,8 @@ def regression_coordinates(
     if (kind, family) not in _REGRESSIONS:
         return None
     known = _LOG_RATES if family == "Exponential_" else _FAMILIES[family]
+    if family == "Gamma_":
+        known = (_LOG_MEAN._replace(data=_ANY) if 0 in fixed else _LOG_MEAN,)
     kinds = kinds_of_data(data, dist.support)
     k = 1 if family == "Exponential_" else 2
     on_baseline = {i for i in fixed if i < k}

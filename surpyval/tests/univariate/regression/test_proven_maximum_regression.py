@@ -5,12 +5,15 @@ there is (``fitters.concave``, ``utils.maximum_proof``)."""
 import json
 import warnings
 
+import mpmath as mp
 import numpy as np
 import pytest
 from scipy import stats
 from scipy.optimize import minimize
+from scipy.special import gammaln
 
 import surpyval as surv
+from surpyval.tests.univariate.regression._exact_rise import rise_near
 from surpyval.univariate.regression import _likelihood
 from surpyval.univariate.regression._likelihood import tail_is_known
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
@@ -140,6 +143,9 @@ def test_a_unit_watched_from_age_0_does_not_stop_the_proof():
         ("LogNormalAFT", {"sigma": 0.8}),
         ("ExponentialPH", {"failure_rate": 0.05}),
         ("GumbelPH", {"mu": 20.0}),
+        # (any censoring, once the shape is held)
+        ("GammaAFT", {"alpha": 1.4}),
+        ("GammaAFT", {"alpha": 1.4, "coef_1": -0.1}),
     ],
 )
 def test_a_fit_with_a_fixed_parameter_is_proven_in_the_others(name, fixed):
@@ -165,6 +171,58 @@ def test_nothing_is_claimed_where_nothing_is_proven(fit):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         assert getattr(fit(x[:, 0], Z, c), "maximum_gap", None) is None
+
+
+@pytest.mark.parametrize("fixed", [{}, {"coef_0": 0.2}])
+def test_a_gammas_failures_are_proven(fixed):
+    """Against the likelihood written out in 40 digits, by Newton's method
+    from the fit, and searches from elsewhere."""
+    rng = np.random.default_rng([20261225, 77, len(fixed)])
+    for shape in (0.4, 1.0, 5.0, 60.0):
+        Z = np.c_[rng.normal(size=14).round(2), rng.integers(0, 2, 14)]
+        x = rng.gamma(shape, 10.0 / shape, 14) * np.exp(-0.4 * Z[:, 0])
+        m = surv.GammaAFT.fit(x, Z, fixed=fixed)
+        assert m.maximum == "verified"
+        assert 0 <= m.maximum_gap <= PROVEN_WITHIN
+        free = [i for i in range(4) if not (fixed and i == 2)]
+
+        def value(q, lib, log_gamma):
+            out = 0
+            for age, row in zip(x, Z):
+                age = lib.mpf(age) if lib is mp else age
+                eta = lib.log(q[1]) + row[0] * q[2] + row[1] * q[3]
+                out += q[0] * eta + (q[0] - 1) * lib.log(age)
+                out -= age * lib.exp(eta) + log_gamma(q[0])
+            return out
+
+        assert value(m.params, np, gammaln) == pytest.approx(-m.neg_ll())
+
+        def moved(u, lib, root):
+            """The parameters ``u`` standard errors away."""
+            q = [lib.mpf(float(v)) if lib is mp else v for v in m.params]
+            for i, row in zip(free, root):
+                step = sum(a * b for a, b in zip(row, u))
+                q[i] = q[i] * lib.exp(step) if i < 2 else q[i] + step
+            return q
+
+        logs = np.r_[1 / m.params[:2], 1.0, 1.0][free]
+        V = np.asarray(m.covariance())[np.ix_(free, free)]
+        root = np.linalg.cholesky(V * np.outer(logs, logs)).tolist()
+        with mp.workdps(40):
+            short = rise_near(
+                lambda u: value(moved(u, mp, root), mp, mp.loggamma),
+                len(free),
+            )
+        assert 0 <= short <= m.maximum_gap
+        for start in 3 * rng.normal(size=(3, len(free))):
+            with np.errstate(all="ignore"):
+                found = minimize(
+                    lambda u: -value(moved(u, np, root), np, gammaln),
+                    start,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-8, "fatol": 1e-10, "maxiter": 4000},
+                )
+            assert m.neg_ll() - found.fun <= m.maximum_gap + 1e-9
 
 
 def test_the_gap_is_saved():
@@ -436,7 +494,6 @@ def test_a_window_across_the_last_float_of_a_normal_tail(name, window):
     5e-311: a window from there to -37.677 was 3.98 too likely in the log,
     and one to -37.51 was 1.7e-3, with a slope to match. Both are the
     distribution's own logs now, and against 60 digits."""
-    import mpmath as mp
 
     low, high = window
     # (two standard deviations to a unit, so that -37.7 is a mean of 100)
@@ -520,7 +577,6 @@ def test_a_distributional_fit_knows_a_row_far_down_the_tail():
 def test_a_narrow_window_far_down_the_tail_is_known(name):
     """Its probability is the density times its width, and the density had
     underflowed: the window's log was -inf, and called known."""
-    import mpmath as mp
 
     low, high = 0.4825523405161177, 0.4825523405219458
     Z = np.array([[-1.0]])
