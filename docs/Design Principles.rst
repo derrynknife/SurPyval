@@ -347,9 +347,15 @@ Estimation
     log-likelihood, ``h`` the curvature per observation in the same
     scaled units, so a point that passes is within ``n * gtol^2 /
     (2h)``: of order ``n * 1e-8`` where ``h`` is of order one, more for
-    a weakly identified parameter. That is all that passing the checks
-    says, to that tolerance and not to the last digit of the parameters
-    (#1702), and on its own it is called ``"not proven"``.
+    a weakly identified parameter. A parametric regression is held to a
+    figure in log-likelihood as well, the same for any number of rows: Newton's
+    method takes its answer on to the maximum, and it passes only where what
+    that method says is left to gain is at most 1e-6, or the rounding of the
+    log-likelihood where that is more, as it is from tens of millions of rows
+    (``gain_tol``, ``univariate/regression/_fit_skeleton.py``; *checked* by
+    ``univariate/regression/test_one_figure.py``). That is all that passing
+    the checks says, to that tolerance and not to the last digit of the
+    parameters (#1702), and on its own it is called ``"not proven"``.
 
     ``"Verified"`` claims more, and only with a *proof*: no parameter
     values, near or far, have a log-likelihood more than 1e-6 above the
