@@ -273,7 +273,7 @@ _LIFE_LINKS = {
 
 #: Where the life models whose form is known are: one derived from them
 #: elsewhere may have a life of its own.
-_LIFE_MODELS = "surpyval.univariate.regression.accelerated_life."
+LIFE_MODELS_HERE = "surpyval.univariate.regression.accelerated_life."
 
 
 def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
@@ -289,7 +289,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
     link = None if form is None else _LIFE_LINKS[form.of_log].get(name)
     if (
         form is None
-        or not type(life).__module__.startswith(_LIFE_MODELS)
+        or not type(life).__module__.startswith(LIFE_MODELS_HERE)
         or (link is None and not form.of_log)
     ):
         return Answer()

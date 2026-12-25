@@ -21,12 +21,16 @@ class LinearForm(NamedTuple):
     constant: str
     #: For each stress column, the parameter that multiplies its term, and
     #: what the term is: the stress ``"as it is"``, its ``"log"``, or its
-    #: ``"inverse"``. (Its sign does not matter here.)
+    #: ``"inverse"``. (Its sign is in ``signs``.)
     terms: tuple[tuple[str, str], ...]
     #: The power of the (one) stress that multiplies the life beside them.
     power: int = 0
     #: Whether it is the log life that is the sum, or the life itself.
     of_log: bool = True
+    #: The signs with which the constant, then each term, enter the sum
+    #: (the constant as the search has it: the log of a factor of the
+    #: life); empty where all are added.
+    signs: tuple[int, ...] = ()
 
 
 class LifeModel(FitterRepr, ABC):

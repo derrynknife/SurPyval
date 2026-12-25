@@ -1315,6 +1315,20 @@ as for ten.
      - Any censoring; or failures and right censored rows with left truncation
    * - ``LogNormalAFT``, ``LogisticPO``
      - Any censoring
+   * - ``AcceleratedLife`` of a Weibull or an Exponential with a life model
+       whose log life is a sum (all but ``Linear`` and ``GeneralLinear``), and
+       of a Gumbel with one of those two
+     - Any censoring; or failures and right censored rows with left truncation
+   * - ``AcceleratedLife`` of a LogNormal with a life model whose log life is a
+       sum, and of a Normal with ``Linear`` or ``GeneralLinear``
+     - Any censoring; or failures, truncated on either side
+   * - ``AcceleratedLife`` of a Logistic with ``Linear`` or ``GeneralLinear``
+     - Any censoring
+   * - ``AcceleratedLife`` of a Gamma with a life model whose log life is a sum
+     - Failures; with the shape ``fixed``, any censoring
+   * - ``AcceleratedLife`` of any of these with any other life model, at as many
+       different stresses as it has parameters
+     - As above
    * - ``CoxPH``, with any ties, strata, late entry and weights, and the
        models that are Cox fits underneath (``AndersenGill``,
        ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,

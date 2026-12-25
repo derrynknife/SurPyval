@@ -308,7 +308,7 @@ Estimation
     values, near or far, have a log-likelihood more than 1e-6 above the
     fit's. There is one where the log-likelihood is concave: for most of
     the two-parameter families, for seven parametric regressions, for
-    ``CoxPH`` and for ``BinomialRegression`` and
+    most accelerated life models, for ``CoxPH`` and for ``BinomialRegression`` and
     ``DiscreteTimeRegression``, on the data listed under "Proof of the maximum" in
     :doc:`Parametric Estimation`. The most the fit can be short by is kept
     as ``model.maximum_gap`` (``None`` where there is no proof, 0 for a
@@ -320,7 +320,8 @@ Estimation
     no independent search above a ceiling; three answers enclosed in
     interval arithmetic; every listed likelihood concave in its
     coordinates), and for the regressions by
-    ``univariate/regression/test_proven_maximum_regression.py`` and
+    ``univariate/regression/test_proven_maximum_regression.py``,
+    ``univariate/regression/test_proven_accelerated_life.py`` and
     ``univariate/test_proven_glm.py``; and
     ``conformance/test_maximum.py`` checks of every registered model that
     it says ``"verified"`` exactly where it has a ``maximum_gap``. Every

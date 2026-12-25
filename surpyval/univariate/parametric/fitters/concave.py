@@ -38,6 +38,7 @@ parameter at a value is, where it is a linear equation in them.
   in time, and the logs of two arrival times have a log-concave density.
 - *Regressions*: as their distribution, with ``z`` (or the log hazard)
   linear in the coefficients too.
+- *Accelerated life models*: see :func:`life_coordinates`.
 """
 
 from collections.abc import Callable
@@ -399,6 +400,253 @@ def with_coefficients(
     held = {i: on_baseline(equation) for i, equation in base.held.items()}
     held.update({k + j: on_coefficient(j) for j in range(k_coef)})
     return Coordinates(base.data, base.positive, to, back, held)
+
+
+class _LifeLaw(NamedTuple):
+    """Coordinates of an accelerated life model's law: ``b``, a function of
+    its shape or scale, and ``b`` times each parameter of the life model,
+    the constant's with ``shift(b)`` added."""
+
+    #: The kinds of rows and windows for which they serve.
+    data: frozenset
+    #: From the shape or scale to ``b``, and back.
+    b: Callable = lambda s: s
+    shape: Callable = lambda b: b
+    shift: "Callable | None" = None
+    #: Whether the shape has to be held at a value.
+    held: bool = False
+
+
+def _over(s: Any) -> Any:
+    return 1.0 / s
+
+
+def _half_over_square(s: Any) -> Any:
+    return 0.5 / s**2
+
+
+def _less_log(b: Any) -> Any:
+    return -np.log(b)
+
+
+def _by_its_log(b: Any) -> Any:
+    return b * np.log(b)
+
+
+_LOCATION = _LifeLaw(_ANY, _over, _over)
+_NORMAL_WINDOWS = _LifeLaw(
+    frozenset({"exact"}) | _WINDOWS,
+    _half_over_square,
+    lambda b: (2.0 * b) ** -0.5,
+)
+_LATE = _WATCHED | _ENTRY
+#: For each family, whether it is the log of the life that its ``z`` is
+#: linear in, or the life itself, and its coordinates.
+_LIFE_LAWS: "dict[str, tuple[bool, tuple[_LifeLaw, ...]]]" = {
+    "Weibull_": (True, (_LifeLaw(_ANY), _LifeLaw(_LATE, shift=_less_log))),
+    "Exponential_": (True, (_LifeLaw(_ANY), _LifeLaw(_LATE))),
+    "LogNormal_": (True, (_LOCATION, _NORMAL_WINDOWS)),
+    "Normal_": (False, (_LOCATION, _NORMAL_WINDOWS)),
+    "Logistic_": (False, (_LOCATION,)),
+    "Gumbel_": (
+        False,
+        (_LOCATION, _LifeLaw(_LATE, _over, _over, _less_log)),
+    ),
+    "Gamma_": (
+        True,
+        (
+            _LifeLaw(frozenset({"exact"}), shift=_by_its_log),
+            _LifeLaw(_ANY, shift=_by_its_log, held=True),
+        ),
+    ),
+}
+
+
+def life_coordinates(
+    dist: Any,
+    place: int,
+    form: Any,
+    names: "list[str]",
+    stresses: npt.NDArray,
+    data: Any,
+    fixed: "dict[int, float]",
+) -> "Coordinates | None":
+    r"""The coordinates in which the log-likelihood of an accelerated life
+    model is concave on ``data``, or ``None`` where none are known.
+
+    The parameters are those of the distribution ``dist``, the one at
+    ``place`` a placeholder for the life, then the life model's, a factor of
+    the life as its log (as the fit searches them). ``form`` is the life
+    model's ``LinearForm``, ``names`` its parameters in order, ``stresses``
+    the stress rows and ``fixed`` the parameters held, by position. The
+    placeholder is a coordinate of its own, always held.
+
+    *Why, where the log life is a sum.* Write it
+    :math:`m = o + \theta' w`, with ``w`` (1 and a known function of each
+    stress) and ``o`` (0, or the log of the stress for the Eyring models)
+    known for each row.
+
+    - *Weibull*: :math:`z = \beta (\log x - m) = b (\log x - o) - (b
+      \theta)' w` with :math:`b = \beta` is linear in :math:`b` and
+      :math:`b \theta`, and the rest is the argument for the Weibull alone:
+      any censoring. Its log hazard per unit of log age is :math:`\log b
+      + z`: linear too once :math:`\log b` goes into the constant's
+      coordinate, so late entry with failures and suspensions.
+    - *Exponential*: the log rate is :math:`-m`, linear in
+      :math:`\theta`.
+    - *LogNormal*: as the Weibull, with :math:`b = 1 / \sigma`. Exact
+      failures in windows are an exponential family for each row, with the
+      natural parameters :math:`m / \sigma^2` and :math:`1 / (2
+      \sigma^2)`, which are linear in :math:`b = 1 / (2 \sigma^2)` and
+      :math:`b \theta`.
+    - *Gamma, exact failures*: with the shape :math:`k` and the log of the
+      mean life :math:`c = \log k + m`, a row adds :math:`k \log k - \log
+      \Gamma(k) + (k - 1) \log x - (k c + k x e^{-c})`. The first two
+      terms are concave in ``k`` (the second derivative is :math:`1 / k -
+      \psi'(k) < 0`). The last is the perspective :math:`k f(u / k)` of the
+      convex :math:`f(c) = c + x e^{-c}`, at :math:`u = k c`, and so convex
+      in ``k`` and ``u`` together; and ``u`` is linear in :math:`k \theta`
+      with :math:`k \log k` in the constant's coordinate. A suspension is
+      not concave in these: with one, only a fit with the shape held is
+      proven (the log of a Gamma age has a log-concave density, and the log
+      rate is linear in :math:`\theta`).
+
+    *Where the life itself is a sum* (``Linear``, ``GeneralLinear``), the
+    same holds of the laws whose location is the life: Normal, Logistic and
+    Gumbel, the last with late entry too, the first with exact failures in
+    any windows.
+
+    *The other pairings* (a Weibull's life that is a sum, a Normal's that is
+    a power) are not proven: at three stresses or more the likelihood can
+    have two peaks, and then no coordinates make it concave. With
+    exponential lives of mean 0.048, 33.34, 0.8 and 0.252 (2, 9, 3 and 9 of
+    them) at the stresses 1, 3, 4 and 8, a linear life has one that rises
+    with the stress and one that falls, 31.7 apart in the log-likelihood.
+
+    *Except at few stresses.* Where there are as many different stresses
+    as the life model has parameters, none of them held, and they determine
+    it, each stress has a life of its own. The coordinates are then ``b``
+    times each stress's ``m``: its log life, or its life, where that is the
+    law's location. A location that is a life is above 0, which is a convex
+    set of them; a peak outside it is not the fit's, and is not claimed."""
+    family = family_of(dist)
+    if family not in _LIFE_LAWS:
+        return None
+    of_log, laws = _LIFE_LAWS[family]
+    k = 1 if family == "Exponential_" else 2
+    # The position of the shape or scale, if there is one
+    at = None if k == 1 else 1 - place
+    of_shape = None if at is None else fixed.get(at)
+    constant = names.index(form.constant)
+    signs = form.signs or (1,) * len(names)
+    summed = form.of_log == of_log
+    held_life = {i for i in fixed if i >= k}
+    kinds = kinds_of_data(data, dist.support)
+    for law in laws:
+        if (
+            kinds <= law.data
+            and not (law.held and of_shape is None)
+            and not (
+                # (linear only beside a shape that is held too)
+                law.shift is not None
+                and k + constant in held_life
+                and of_shape is None
+            )
+        ):
+            break
+    else:
+        return None
+    shift = law.shift
+    if summed:
+        # b times each parameter; the shift to the constant's alone
+        to_m = from_m = _itself
+        moved = onp.zeros(len(names))
+        moved[constant] = signs[0]
+    else:
+        lives = None
+        if not held_life and not (form.of_log and shift is not None):
+            lives = _lives_at_each(form, names, signs, stresses)
+        if lives is None:
+            return None
+        to_m, from_m = lives
+        moved = onp.ones(len(names))
+
+    def head(p: Any, value: Any) -> Any:
+        out = [value if i == at else p[i] for i in range(k)]
+        return np.array(out)
+
+    def shifted(b: Any) -> Any:
+        return 0.0 if shift is None else moved * shift(b)
+
+    def to(p: Any) -> Any:
+        b = 1.0 if at is None else law.b(p[at])
+        return np.concatenate([head(p, b), b * to_m(p[k:]) + shifted(b)])
+
+    def back(t: Any) -> Any:
+        b = 1.0 if at is None else t[at]
+        value = None if at is None else law.shape(b)
+        m = (t[k:] - shifted(b)) / b
+        return np.concatenate([head(t, value), from_m(m)])
+
+    def held(i: int) -> Callable:
+        def equation(v: float) -> tuple:
+            row = onp.zeros(k + len(names))
+            row[i] = 1.0
+            if i == at:
+                return tuple(row), law.b(v)
+            if i < k or at is None:
+                return tuple(row), v
+            row[at] = -v
+            right = 0.0
+            if i == k + constant and shift is not None:
+                right = signs[0] * shift(law.b(of_shape))
+            return tuple(row), right
+
+        return equation
+
+    positive = () if at is None else (at,)
+    if not summed and form.of_log:
+        positive += tuple(range(k, k + len(names)))
+    return Coordinates(
+        law.data, positive, to, back, {i: held(i) for i in fixed}
+    )
+
+
+def _itself(m: Any) -> Any:
+    return m
+
+
+def _lives_at_each(
+    form: Any, names: "list[str]", signs: tuple, stresses: npt.NDArray
+) -> "tuple[Callable, Callable] | None":
+    """From a life model's parameters to its log life at each different
+    stress, where it is the life that is a sum (``form``), and to the life
+    itself where it is the log life; and back. ``None`` unless there are as
+    many stresses as parameters, and each set of lives has its own
+    parameters."""
+    rows = onp.unique(onp.asarray(stresses, dtype=float), axis=0)
+    if len(rows) != len(names):
+        return None
+    D = onp.empty((len(rows), len(names)))
+    D[:, names.index(form.constant)] = signs[0]
+    how = {"log": onp.log, "inverse": onp.reciprocal, "as it is": onp.array}
+    for j, (name, kind) in enumerate(form.terms):
+        D[:, names.index(name)] = signs[j + 1] * how[kind](rows[:, j])
+    known = form.power * onp.log(rows[:, 0]) if form.power else 0.0
+    size = onp.abs(D).max(axis=0)
+    if not onp.all(size > 0) or onp.linalg.cond(D / size) > 1e8:
+        return None
+    inverse = onp.linalg.inv(D / size) / size[:, None]
+
+    if form.of_log:
+        return (
+            lambda p: np.exp(np.dot(D, p) + known),
+            lambda m: np.dot(inverse, np.log(m) - known),
+        )
+    return (
+        lambda p: np.log(np.dot(D, p) + known),
+        lambda m: np.dot(inverse, np.exp(m) - known),
+    )
 
 
 class Flat(NamedTuple):

@@ -2013,15 +2013,17 @@ def prove_verdict(
     fun: Callable,
     verdict: SearchVerdict,
     fitter: Any,
-    kind: str,
+    coordinates_of: "Callable[[int, dict], Any]",
     data: SurpyvalData,
     maps: "tuple[Callable, Callable]",
     free: "list[int]",
 ) -> SearchVerdict:
     """``verdict``, with its answer proven to be the maximum of the
-    likelihood, over every parameter value there is, where the regression
-    of ``kind`` is one whose likelihood is concave on ``data``
-    (``parametric.fitters.concave``); as it is, for any other.
+    likelihood, over every parameter value there is, where the likelihood of
+    ``fitter`` is concave on ``data``: in the coordinates
+    ``coordinates_of(size, held)`` of its ``size`` parameters with those
+    ``held`` (by position) at their values
+    (``parametric.fitters.concave``); as it is, where that is ``None``.
 
     ``maps`` are the search's ``(transform, natural)``: from the
     parameters to its scale, one by one, and from the search vector to all
@@ -2039,9 +2041,7 @@ def prove_verdict(
     with np.errstate(all="ignore"):
         params = np.asarray(natural(x), dtype=float)
     held = {i: params[i] for i in range(params.size) if i not in free}
-    known = regression_coordinates(
-        kind, fitter.dist, data, params.size - fitter.k_dist, held
-    )
+    known = coordinates_of(params.size, held)
     if known is None or not free:
         return verdict
     covariance = None
@@ -2911,7 +2911,9 @@ def fit_log_linear(
                 fun,
                 verdict,
                 fitter,
-                kind,
+                lambda size, held: regression_coordinates(
+                    kind, fitter.dist, data, size - fitter.k_dist, held
+                ),
                 data,
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
