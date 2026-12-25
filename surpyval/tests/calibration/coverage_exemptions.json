@@ -1390,6 +1390,14 @@
    "time_to_reliability_cb": "wald lr bootstrap bca parametric_bootstrap",
    "release_time_cb": "wald lr bootstrap bca parametric_bootstrap"
   },
+  "SplineNHPP": {
+   "cif_cb:cif": "bootstrap bca parametric_bootstrap",
+   "iif_cb:iif": "bootstrap bca parametric_bootstrap",
+   "mtbf_cb:mtbf": "wald lr bootstrap bca parametric_bootstrap",
+   "param_cb": "lr bootstrap bca parametric_bootstrap",
+   "expected_events_cb": "wald lr bootstrap bca parametric_bootstrap",
+   "next_failure_sf_cb": "wald lr bootstrap bca parametric_bootstrap"
+  },
   "GoelOkumoto": {
    "cif_cb:cif": "lr bootstrap bca parametric_bootstrap",
    "iif_cb:iif": "lr bootstrap bca parametric_bootstrap",

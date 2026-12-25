@@ -69,6 +69,26 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
     #: aliased (#502). False unless a model says so.
     has_scale: bool = False
 
+    def _for_events(self, times: npt.NDArray) -> "CountingProcess":
+        """The process to fit to data with events at ``times``: itself,
+        unless something of it is placed by the data (``SplineNHPP``'s
+        knots)."""
+        return self
+
+    def _warn_beyond(self, latest: npt.ArrayLike) -> None:
+        """Say what a forecast to the ages ``latest`` rests on, where that
+        is not the process fitted as a whole (``SplineNHPP`` past its last
+        knot)."""
+
+    #: What a printed model adds of its process: a line, or nothing.
+    _printed_note: str = ""
+
+    def _refuse_edge(self, params: npt.NDArray, passed: bool) -> None:
+        """Refuse the parameters where another model's search over this
+        baseline stopped, where they are of no process or on the edge of
+        those that are (``SplineNHPP``). ``passed`` says whether they passed
+        the checks of a maximum."""
+
     @abstractmethod
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:
         """Instantaneous intensity function (event rate) at ``x``."""

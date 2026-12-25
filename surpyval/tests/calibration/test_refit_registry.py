@@ -1679,6 +1679,7 @@ for _name in (
     "CrowAMSAA",
     "Duane",
     "CoxLewis",
+    "SplineNHPP",
     "GoelOkumoto",
     "YamadaDelayedS",
     "InflectionS",

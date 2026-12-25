@@ -50,6 +50,7 @@ from .parametric import (
     InflectionS,
     MusaOkumoto,
     RayleighDefects,
+    SplineNHPP,
     WeibullEffort,
     YamadaDelayedS,
     change_point_cb,

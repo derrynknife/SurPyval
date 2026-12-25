@@ -359,6 +359,12 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             return self._frailty_fit(data, how, init, frailty, cluster)
         return self._fitted(data, how, init)
 
+    def _is_peak(self, data: EventHistoryData, params: np.ndarray) -> bool:
+        """Whether the parameters a search of the fitter's own found are a
+        peak of the likelihood by its exact derivatives, which are surer than
+        the differences the check takes otherwise."""
+        return False
+
     def _fitted(
         self,
         data: EventHistoryData,
@@ -471,8 +477,8 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             # accepted only as a verified maximum: polished where it is
             # not one (the likelihood is in plain numpy, so by central
             # differences), and said otherwise (principle 13).
-            verified = False
-            if res.fun < 1e300:
+            verified = searched and self._is_peak(data, param_init)
+            if not verified and res.fun < 1e300:
                 res, verified = verify_or_polish(
                     search_ll, res, bic_sample_size(data), numerical=True
                 )

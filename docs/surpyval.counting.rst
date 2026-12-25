@@ -36,6 +36,7 @@ system as it was just before the failure ("as bad as old").
     counting/hpp
     counting/duane
     counting/cox_lewis
+    counting/spline_nhpp
     counting/crow_amsaa
 
 Software Reliability Growth Models

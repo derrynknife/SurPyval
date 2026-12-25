@@ -1581,9 +1581,16 @@ def _search_recurrence(model, data, name=""):
     bounds = list(model._parameter_bounds())
     bounds += [(None, None)] * (mle.size - len(bounds))
     estimated = np.flatnonzero(~np.isnan(mle))
+
+    def at(v):
+        # (not a number where the parameters are of no process, as a spline
+        # that falls is: as unlikely as can be, not the same as at the fit)
+        value = float(model._neg_ll(np.where(np.isnan(mle), 0.0, v)))
+        return np.inf if np.isnan(value) else value
+
     with np.errstate(all="ignore"):
         on_bounds = _on_bounds(
-            lambda v: model._neg_ll(np.where(np.isnan(mle), 0.0, v)),
+            at,
             mle,
             bounds,
             float(model._n_obs),

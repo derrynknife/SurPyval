@@ -2083,17 +2083,22 @@ _ON_A_CLOCK = {
     "ChangePoint": lambda: rc.ChangePoint(rc.GoelOkumoto, tau=20.0),
 }
 _GROWTH += tuple(_ON_A_CLOCK)
+#: The processes that are not an instance ready to fit, made to be fitted
+_MADE = {**_ON_A_CLOCK, "SplineNHPP": lambda: rc.SplineNHPP(knots=1)}
+_INTENSITIES: tuple[str, ...] = ("HPP", "CrowAMSAA", "Duane", "CoxLewis")
+_INTENSITIES += ("SplineNHPP", *_GROWTH)
 _LEVELS_OFF += tuple(_ON_A_CLOCK)
 
 
 def _recurrent():
     out = []
-    for name in ("HPP", "CrowAMSAA", "Duane", "CoxLewis", *_GROWTH):
-        fitter = _ON_A_CLOCK.get(name, lambda: getattr(rc, name))()
+    for name in _INTENSITIES:
+        fitter = _MADE.get(name, lambda: getattr(rc, name))()
         paths = {"fit(data)": _recurrent_data_path(fitter)}
-        paths["from_params"] = lambda d, f=fitter: f.from_params(
-            f.fit(**d).params
-        )
+        # (the fitted model's process: a spline's knots are the fit's)
+        paths["from_params"] = lambda d, f=fitter: (
+            lambda m: m.dist.from_params(m.params)
+        )(f.fit(**d))
         out.append(
             Case(
                 name=name,
@@ -5649,9 +5654,9 @@ def _df_paths():
         paths[f"FineGray[{label}]"] = _col_df(
             cr.FineGray, ("x", "e", "n", label), event="a"
         )
-    for name in ("HPP", "CrowAMSAA", "Duane", "CoxLewis", *_GROWTH):
+    for name in _INTENSITIES:
         paths[name] = _col_df(
-            _ON_A_CLOCK.get(name, lambda name=name: getattr(rc, name))()
+            _MADE.get(name, lambda name=name: getattr(rc, name))()
         )
     paths["NonParametricCounting"] = _col_df(rc.NonParametricCounting)
     for name in ("ProportionalIntensityHPP", "ProportionalIntensityNHPP"):

@@ -114,7 +114,7 @@ Worked classifications:
 | NonParametricCounting (MCF) | univariate | recurrent | single | recurrent | none | continuous | nonparametric |
 | TerminalMCF (Ghosh and Lin's mean of recurrent events ended by a terminal event) | univariate | recurrent | single | recurrent + terminal | none | continuous | nonparametric |
 | GhoshLin (proportional means of recurrent events ended by a terminal event) | univariate | recurrent | single | recurrent + terminal | with | continuous | semiparametric |
-| HPP/NHPP (Crow-AMSAA, Duane, Cox-Lewis; software reliability growth: Goel-Okumoto, Yamada delayed S-shaped, inflection S-shaped, Musa-Okumoto; the Rayleigh defect model over development phases; any of them on testing effort in place of time, or with a change point in its rates) | univariate | recurrent | single | recurrent | none | continuous | parametric |
+| HPP/NHPP (Crow-AMSAA, Duane, Cox-Lewis; a restricted cubic spline for the log cumulative intensity, `SplineNHPP`; software reliability growth: Goel-Okumoto, Yamada delayed S-shaped, inflection S-shaped, Musa-Okumoto; the Rayleigh defect model over development phases; any of them on testing effort in place of time, or with a change point in its rates) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Jelinski-Moranda (a whole number of faults, each found at one rate; one test campaign) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Littlewood-Verrall (exponential gaps with gamma rates that fall on average; one test campaign) | univariate | recurrent | single | recurrent | none | continuous | parametric |
 | Renewal: GeneralizedRenewal, GeneralizedOneRenewal, ARA, ARI | univariate | recurrent | single | recurrent | none | continuous | parametric |
@@ -198,7 +198,7 @@ model exist:
 | CoxFrailty | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
 | RecurrentCoxFrailty (the Andersen-Gill model with a gamma or log-normal frailty per item, or per cluster of items) | multivariate (clustered) | recurrent | single | recurrent | with | continuous | semiparametric |
 | JointFrailty (recurrent events and a dependent terminal event, a frailty per item, Weibull baselines) | multivariate (two series per item) | recurrent | single | recurrent + terminal | with | continuous | parametric |
-| Shared-frailty Poisson process (`frailty=` on CrowAMSAA, Duane, CoxLewis, ProportionalIntensityNHPP; a frailty per item or cluster of items) | multivariate (clustered) | recurrent | single | recurrent | none / with | continuous | parametric |
+| Shared-frailty Poisson process (`frailty=` on CrowAMSAA, Duane, CoxLewis, SplineNHPP, ProportionalIntensityNHPP; a frailty per item or cluster of items) | multivariate (clustered) | recurrent | single | recurrent | none / with | continuous | parametric |
 | CoxMixedEffects (nested, crossed, random slopes) | multivariate (clustered) | single_event | single | terminal | with | continuous | semiparametric |
 | Dabrowska (non-parametric joint survival of two right-censored lifetimes, no copula chosen; also Prentice-Cai and Lin-Ying) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |
 | BivariateTurnbull (non-parametric joint survival of two lifetimes with any censoring, no copula chosen) | multivariate (two series) | single_event | single | terminal | none | continuous | nonparametric |

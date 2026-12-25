@@ -16,6 +16,10 @@ from surpyval.recurrent.parametric.nhpp_fitter import (
     nhpp_log_likelihood,
     start_from_baseline,
 )
+from surpyval.recurrent.parametric.spline_nhpp import (
+    event_times,
+    event_times_of_rows,
+)
 from surpyval.recurrent.regression._separation import (
     Watched,
     coefficient_names,
@@ -203,7 +207,12 @@ class ProportionalIntensityNHPP(
         """
         from surpyval.utils.history_reshape import covariates_dropped
 
-        fallback = np.ones(len(dist.parameter_names))
+        begin = getattr(dist, "_power_law", None)
+        fallback = (
+            np.ones(len(dist.parameter_names))
+            if begin is None
+            else begin(data)
+        )
         try:
             with np.errstate(all="ignore"):
                 # Without the covariates, which the baseline's own fit
@@ -283,6 +292,7 @@ class ProportionalIntensityNHPP(
                 dist, data, frailty, cluster, init, regression=True
             )
         validate_nhpp_data(data, dist)
+        dist = dist._for_events(event_times(data))
         out = ProportionalIntensityModel()
         out.dist = dist
         out.data = data
@@ -428,6 +438,8 @@ class ProportionalIntensityNHPP(
                 numerical=True,
                 floor=floor,
             )
+        if not ran_off:
+            dist._refuse_edge(full(to_natural(res.x))[:n_dist], verified)
         out.maximum, beyond = reached(verified), False
         if not ran_off and not (verified and estimates_only_active()):
             with np.errstate(all="ignore"):
@@ -810,6 +822,7 @@ class ProportionalIntensityNHPP(
             )
         rows = handle_recurrent_tvc(i, xl, xr, c, Z, n)
         check_tvc_rows(rows, dist)
+        dist = dist._for_events(event_times_of_rows(rows))
         out = ProportionalIntensityModel()
         out.dist = dist
         out.feature_names = fit_columns()

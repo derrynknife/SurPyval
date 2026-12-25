@@ -368,6 +368,22 @@ When :math:`\beta < 0` the cumulative intensity levels off at
 events in total, and ``inv_cif`` returns ``inf`` for counts beyond that
 asymptote.
 
+Spline
+^^^^^^
+
+.. math::
+
+    \log \Lambda(t) = \gamma_0 + \gamma_1 u + \sum_j \gamma_{j+1} v_j(u),
+    \qquad u = \log t .
+
+The power law is a straight line for :math:`\log \Lambda` in :math:`\log t`.
+``SplineNHPP`` bends that line at a few knots, with the restricted cubic
+spline that Royston and Parmar use for the log cumulative hazard of a single
+lifetime. The rate can then fall and rise again. The curve is only a
+cumulative intensity where it rises, so a fit that falls anywhere is refused.
+When every system is watched from time 0 the log-likelihood is concave in the
+coefficients, so a peak of it is the maximum.
+
 Parametric recurrent event models can be estimated in similar ways to single event
 survival analysis. That is, we can use a simple mean square error estimation
 or, more powerfully, we can use maximum likelihood estimation. The latter is

@@ -12,7 +12,10 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.recurrent.simulation import RecurrenceSimulationMixin
 from surpyval.serialisation import (
     ARRAY,
@@ -185,7 +188,7 @@ class ParametricRecurrenceModel(
         refit, and say so.
     """
     _fields = (
-        Field("dist", get=lambda model: model.dist.name),
+        Field("dist", get=lambda model: saved_dist(model.dist)),
         Field("params", ARRAY),
         Field(
             "how",
@@ -216,6 +219,7 @@ class ParametricRecurrenceModel(
             get=lambda model: (
                 model.dist.to_spec()
                 if hasattr(model.dist, "to_spec")
+                and hasattr(model.dist, "base")
                 else None
             ),
             optional=True,
@@ -260,6 +264,7 @@ class ParametricRecurrenceModel(
             "Parametric Recurrence SurPyval Model"
             + "\n=================================="
             + f"\nProcess             : {self.dist.name}"
+            + getattr(self.dist, "_printed_note", "")
             + "\nFitted by           : "
             + _FITTED_BY.get(getattr(self, "how", "MLE"), "MLE")
             + "\nParameters          :\n"
