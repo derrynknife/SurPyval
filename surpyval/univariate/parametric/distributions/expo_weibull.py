@@ -13,6 +13,10 @@ from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.tracer import isbox
 
 from surpyval.univariate import parametric as para
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_exp,
+    mp_log_value,
+)
 from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -1505,15 +1509,15 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         from surpyval._likelihood_ratio.precision import mpmath
 
         log_z = beta * (mpmath.log(x) - mpmath.log(alpha))
-        z = mpmath.exp(log_z)
-        return log_z, z, mpmath.log1p(-mpmath.exp(-z))
+        z = mp_exp(log_z)
+        return log_z, z, mpmath.log1p(-mp_exp(-z))
 
     @classmethod
     def _mp_log_df(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
         log_z, z, log_q = cls._mp_log_parts(x, alpha, beta)
-        return (
+        return mp_log_value(
             mpmath.log(mu)
             + mpmath.log(beta)
             - mpmath.log(x)
@@ -1524,13 +1528,14 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
 
     @classmethod
     def _mp_log_ff(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
-        return mu * cls._mp_log_parts(x, alpha, beta)[2]
+        return mp_log_value(mu * cls._mp_log_parts(x, alpha, beta)[2])
 
     @classmethod
     def _mp_log_sf(cls, x: Any, alpha: Any, beta: Any, mu: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
-        return mpmath.log(-mpmath.expm1(cls._mp_log_ff(x, alpha, beta, mu)))
+        log_f = cls._mp_log_ff(x, alpha, beta, mu)
+        return mp_log_value(mpmath.log(-mpmath.expm1(log_f)))
 
     def moment(
         self, m: int, alpha: Boxable, beta: Boxable, mu: Boxable

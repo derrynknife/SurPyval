@@ -8,6 +8,11 @@ import numpy.typing as npt
 from autograd.tracer import getval
 from scipy.special import betaincinv, digamma, expit
 
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_beyond,
+    mp_exp,
+    mp_log_value,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -1142,15 +1147,19 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         with mpmath.extradps(more):
             delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
             v = z + mpmath.log(s1) - mpmath.log(s2)
+            # s1 v - (s1 + s2) log(1 + e^v), which is -s2 v at a huge v
+            if v > 0 and mp_beyond(v):
+                powers = -s2 * v
+            else:
+                powers = s1 * v - (s1 + s2) * mpmath.log1p(mp_exp(v))
             value = (
                 mpmath.log(delta)
                 - mpmath.log(sigma)
                 - mpmath.log(x)
-                + s1 * v
-                - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
+                + powers
                 - _mp_log_beta(s1, s2)
             )
-        return +value
+        return mp_log_value(+value)
 
     @classmethod
     def _mp_tails(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> tuple:
@@ -1159,6 +1168,22 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
 
         digits = mpmath.mp.dps + 10
         P, more = cls._mp_shape(P)
+
+        with mpmath.extradps(more):
+            _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+            v = z + mpmath.log(s1) - mpmath.log(s2)
+            far = mp_beyond(v)
+            if far:
+                # y = 1 / (1 + e^v), or x = 1 - y, is e^-|v|, and the tail
+                # in it is its first term, y^s2 / (s2 B) or x^s1 / (s1 B)
+                small = s2 if v > 0 else s1
+                tail = mp_log_value(
+                    -small * abs(v) - mpmath.log(small) - _mp_log_beta(s1, s2)
+                )
+                other = mpmath.log1p(-mp_exp(tail))
+                logs = (other, tail) if v > 0 else (tail, other)
+        if far:
+            return +logs[0], +logs[1]
 
         def parts() -> tuple:
             _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
@@ -1178,11 +1203,11 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             tail = _mp_log_beta_sum if summed else _mp_log_beta_integral
             if lower:
                 log_f = tail(s1, s2, failed, left, digits + kept)
-                log_s = mpmath.log1p(-mpmath.exp(log_f))
+                log_s = mpmath.log1p(-mp_exp(log_f))
             else:
                 log_s = tail(s2, s1, left, failed, digits + kept)
-                log_f = mpmath.log1p(-mpmath.exp(log_s))
-        return +log_f, +log_s
+                log_f = mpmath.log1p(-mp_exp(log_s))
+        return mp_log_value(+log_f), mp_log_value(+log_s)
 
     @classmethod
     def _mp_log_sf(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
