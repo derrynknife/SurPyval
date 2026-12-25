@@ -258,7 +258,7 @@ def test_606_large_scale_covariates_reach_the_same_maximum(scale):
     x, Z, e = competing_risks_regression_data()
     model = FineGray.fit(x, Z, e, event=1)
     big = FineGray.fit(x, Z * scale, e, event=1)
-    assert big.maximum == "not proven"
+    assert big.maximum == "verified"
     np.testing.assert_allclose(big.beta * scale, model.beta, rtol=1e-8)
     np.testing.assert_allclose(
         big.standard_errors() * scale, model.standard_errors(), rtol=1e-6
@@ -363,7 +363,7 @@ def test_746_fine_gray_competing_failures_stay_at_risk():
         # and is not what this checks)
         warnings.filterwarnings("ignore", message=".*per coefficient")
         model = FineGray.fit(x, Z, e, event="a", center=True)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_746_an_ordinary_fine_gray_fit_does_not_look_for_a_run_off():
@@ -373,7 +373,7 @@ def test_746_an_ordinary_fine_gray_fit_does_not_look_for_a_run_off():
         fine_gray, "runoff_direction", side_effect=AssertionError
     ):
         model = FineGray.fit(x, Z, e, c=c, event=1)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_746_every_coefficient_aliased_is_fitted():
