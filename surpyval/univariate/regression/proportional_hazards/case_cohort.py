@@ -30,7 +30,11 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.serialisation import (
+    checked_from_dict,
+    require_model_tag,
+    stamp_schema,
+)
 from surpyval.utils.data_json import label, label_back
 from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.shapes import numeric_array
@@ -863,6 +867,7 @@ class _DesignRefusals:
         return stamp_schema(out)
 
     @classmethod
+    @checked_from_dict
     def from_dict(cls, model_dict: dict) -> Any:
         """Rebuild a model from its :meth:`to_dict` dictionary."""
         require_model_tag(model_dict, cls.__name__, "a Cox model")

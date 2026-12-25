@@ -384,6 +384,14 @@ with its own ``schema``.
      - ``"model": "SemiParametricRegressionModel"``
      - ``kind``, ``beta``, ``params``, ``x``, ``r``, ``d``, ``h0``, ``H0``, ``tie_method``, ``baseline_method``, ``is_tvc``, ``p_values``, ``se``, ``covariance``, ``_neg_ll``, ``ic_n``, ``maximum``, ``data_summary``
      - ``tl``, ``strata``, ``firth``
+   * - ``CaseCohortModel``
+     - ``"model": "CaseCohortModel"``
+     - ``kind``, ``beta``, ``params``, ``x``, ``r``, ``d``, ``h0``, ``H0``, ``tie_method``, ``baseline_method``, ``is_tvc``, ``p_values``, ``se``, ``covariance``, ``maximum``, ``data_summary``, ``design``, ``curve_variance``
+     - ``tl``
+   * - ``NestedCaseControlModel``
+     - ``"model": "NestedCaseControlModel"``
+     - ``kind``, ``beta``, ``params``, ``x``, ``r``, ``d``, ``h0``, ``H0``, ``tie_method``, ``baseline_method``, ``is_tvc``, ``p_values``, ``se``, ``covariance``, ``_neg_ll``, ``ic_n``, ``maximum``, ``data_summary``, ``design``
+     - ``curve_variance`` (with ``x=`` and ``at_risk=``)
    * - ``FrailtyModel``
      - ``"model": "FrailtyModel"``
      - ``kind``, ``family``, ``distribution``, ``dist_params``, ``beta``, ``theta``, ``k_dist``, ``param_names``, ``group_labels``, ``frailties``, ``n_obs``, ``n_events``, ``n_groups``, ``n_events_weighted``, ``n_obs_weighted``, ``_neg_ll``, ``maximum``, ``covariance``
