@@ -32,6 +32,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import linprog
 
+from .._aliasing import describe_columns
+
 #: The tie methods whose deaths at a time must share the largest ``d'z``
 #: (the others ask only that each be at least the survivors').
 _TIED_EQUAL = ("efron", "breslow")
@@ -39,6 +41,8 @@ _TIED_EQUAL = ("efron", "breslow")
 #: The most cutting planes added in one round, and the most rounds.
 _CUTS_PER_ROUND = 2000
 _MAX_ROUNDS = 100
+
+_EPS = float(np.finfo(float).eps)
 
 
 class _RiskSets:
@@ -246,6 +250,125 @@ def runoff_direction(
         above, below = np.array(new).T
         planes = np.vstack([planes, Zs[above] - Zs[below]])
     return None
+
+
+def _holds_to_rounding(
+    direction: npt.NDArray, Z: npt.NDArray, rs: _RiskSets
+) -> bool:
+    """Whether every death of ``rs`` has the largest ``d'z`` of its risk
+    set, level with the deaths at its time, and strictly above some
+    survivor's, for ``d = direction``: exactly for a single column, whose
+    ``d'z`` is the covariate itself, and to the rounding of the sum for a
+    combination."""
+    terms = np.abs(Z) @ np.abs(direction)
+    several = np.count_nonzero(direction) > 1
+    tol = 1e3 * _EPS * float(terms.max()) if several else 0.0
+    v = Z @ direction
+    v_low, _, v_high, _ = rs.deaths_range(v)
+    if np.any(v_high - v_low > tol):
+        return False
+    lowest = v_low[_range_argmin(v_low, rs.lo, rs.hi)]
+    highest = v_high[_range_argmin(-v_high, rs.lo, rs.hi)]
+    gap = v[rs.surv]
+    return bool(
+        np.all(gap <= lowest + tol) and np.any(gap < highest - 1e3 * tol)
+    )
+
+
+def proven_runoff(
+    x: npt.NDArray,
+    Z: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    tl: npt.NDArray,
+    strata: npt.NDArray | None = None,
+) -> tuple[npt.NDArray, bool] | None:
+    """:func:`runoff_direction` for a fit that *refuses* data on its
+    answer, with the deaths at a time level (as for Efron and Breslow):
+    the direction is checked again on the covariates as given
+    (:func:`_holds_to_rounding`), because the linear programme works to a
+    tolerance of 1e-7 of a covariate's spread, within which a covariate
+    can fall just short of separating the events. ``None`` where no
+    direction passes, which leaves the data to the fit.
+
+    Examples
+    --------
+    Nothing failed where the covariate is 1, so its coefficient runs off
+    to minus infinity:
+
+    >>> import numpy as np
+    >>> from surpyval.univariate.regression.proportional_hazards import (
+    ...     cox_separation,
+    ... )
+    >>> x, c = np.array([1.0, 2.0, 3.0, 3.0]), np.array([0, 0, 1, 1])
+    >>> Z = np.array([[0.0], [0.0], [1.0], [0.0]])
+    >>> cox_separation.proven_runoff(x, Z, c, np.ones(4), np.zeros(4))
+    (array([-1.]), True)
+    """
+    Z = np.asarray(Z, dtype=float).reshape(len(x), -1)
+    found = runoff_direction(x, Z, c, n, tl, strata, "breslow")
+    if found is None:
+        return None
+    direction, alone = found
+    rs = _RiskSets(
+        np.asarray(x, dtype=float),
+        np.asarray(c),
+        np.asarray(n, dtype=float),
+        np.asarray(tl, dtype=float),
+        strata,
+    )
+    if alone:
+        for k in np.flatnonzero(direction):
+            one = np.zeros_like(direction)
+            one[k] = direction[k]
+            if not _holds_to_rounding(one, Z, rs):
+                direction[k] = 0.0
+        return (direction, True) if np.any(direction) else None
+    return found if _holds_to_rounding(direction, Z, rs) else None
+
+
+def describe_runoff(
+    direction: npt.NDArray, alone: bool, columns: npt.NDArray, among: str
+) -> str:
+    """What the data have along a run-off ``(direction, alone)`` of
+    :func:`runoff_direction`, for the message of a fit: ``columns`` are
+    the columns of ``Z`` the direction is over, and ``among`` the units
+    each failure is compared with.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.regression.proportional_hazards import (
+    ...     cox_separation,
+    ... )
+    >>> cox_separation.describe_runoff(
+    ...     np.array([-1.0, 0.0]), True, np.array([0, 2]), "all the units"
+    ... )
+    'every failure has the lowest value of column 0 among all the units'
+    >>> cox_separation.describe_runoff(
+    ...     np.array([-1.0, 0.5]), False, np.array([0, 2]), "all the units"
+    ... )
+    'every failure has the highest value of -1 x column 0 + 0.5 x column 2 \
+among all the units'
+    """
+    columns = np.asarray(columns)
+    if alone:
+        parts = []
+        for sign, which in ((1.0, "highest"), (-1.0, "lowest")):
+            off = columns[direction == sign]
+            if off.size:
+                each = "column" if off.size == 1 else "each of columns"
+                parts.append(
+                    f"{which} value of {each} {describe_columns(off)}"
+                )
+        what = " and the ".join(parts)
+    else:
+        what = "highest value of " + " + ".join(
+            f"{float(direction[k]):.3g} x column {describe_columns([col])}"
+            for k, col in enumerate(columns)
+            if direction[k]
+        )
+    return f"every failure has the {what} among {among}"
 
 
 #: How far a unit's linear predictor may be from the average unit's
