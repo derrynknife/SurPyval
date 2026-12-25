@@ -36,6 +36,14 @@ Design decisions made while working on the open issues, with the reason for each
 | A `GeneralizedGamma` fit with Q between -0.1 and 0.1 is proven with the shapes in that range bounded in Q itself: the dual bound with the profile's own multipliers at each cell's middle, whose value, slope and curvature come from D, D' and D(2 beta) alone. The other shapes are bounded in beta with the shape held to k <= 100. D' is taken centred from the ages' power moments. | proposed | In beta the cells next to the Normal are of the first order in effect, as the second-order bound is a difference of terms of 1/beta^2, and the rounding of the ages' weighted mean was the whole tolerance at 100,000 rows. The bound in Q is smooth through Q = 0. | done |
 | A family can give a start that it knows to be more likely than the fit (`_start_above_fit`, None by default), searched from once more. The `GeneralizedGamma` gives the member that its proof found. | proposed | On ages close together for their size the searches from the LogNormal and the Weibull stopped below that member: 8 of 56 of one set of samples, 16 of 16 of another. | done |
 | The `GeneralizedGamma`'s warning that the data hardly fix Q is given of a proven maximum too. | proposed | It is about the parameters, not about whether the answer is the maximum. | done |
+| `finite_start` turns away a start whose log-likelihood is below -1e10 where the default start is better. | proposed | Such a start was -inf before; a search from it stalls. | done |
+| A robust MCF variance of 0 after there have been events gives NaN bounds, and a NaN p-value in `mcf_diff` where the score is not 0. | proposed; for the maintainer to confirm | It is told from how the items differ; no spread is no information, not certainty. | done |
+| `mcf_diff` warns under 10 items in a group, for a group without events and for one whose items do not differ. | proposed; for the maintainer to confirm | Simulated size at 5%: 15-21% with 3 items, 9-14% with 5, 7-9% with 10. | done |
+| The robust variance keeps no small-sample correction; n/(n-1) with a t on Welch's degrees of freedom is the candidate. | proposed; for the maintainer to confirm | It holds the size at 1-6% in simulation, but changes released numbers and their match with reda. | open |
+| Risk-set sums with late entry are taken by additions only (`WindowSums`), never as "not left less not entered". | proposed | A bound on what a difference loses needs a threshold; a sum without differences needs none, and a proof can rest on it. It costs a tenth more time and up to 500 MB at a million rows. | done |
+| A joint model: from a thousand `alpha` past the item's age (`FROM`), where some items run for ever, the survival is taken from the late age that `sf(inf)` is, with each path's hazard from there integrated in log age; ages up to it keep the ordinary rule, to the last bit. | proposed | The points along the hazard are too few for so sharp an edge: up to 36% out, now 5e-4 at most on 122 random sets with two varying parameters. The step at the change is at most 9e-7 of the survival (5e-5, downward, for the slope link). | done |
+| A joint model's rule across three varying parameters stays (at late ages under 0.1% out at the median, 14% at worst); the warning catches 28 of 32 cases over 1% out. | proposed | 45 lines across would cure it, at 20 s an age. | gap |
+| Where Fisher scoring of a binomial or discrete-time regression does not converge, or converges to a point that is not proven, Newton's method searches again. A converged fit is replaced only by a proven one. | proposed; for the maintainer to confirm | Beside a million trials the expected information can be all but 0, and the scoring stops there; fits already at the maximum keep every digit. | done |
 | A regression refuses what its baseline alone is refused for with no upper limit, but not where a number of the baseline, or a coefficient away from 0, is held. | proposed | It has the baseline's likelihood at coefficients of 0. | done |
 | Cure models and failures at one age: refused with a known failure age, or with no unit past it. Not with inspected units and one that ran on. | proposed | The share that never fails moves with the covariates, and the proof does not cover that case. | done |
 
@@ -370,12 +378,24 @@ Design decisions made while working on the open issues, with the reason for each
 | Not covered: a life that is itself a sum of terms and must stay above 0, life models of the user's own, joint models with late entry or right truncation, an excess hazard that the population's rate explains. | proposed | A direction proves nothing there. These warn as before. | done |
 | Repeated fits (bootstrap, cross-validation, simulated test plans) keep such data at their limit. | proposed | Leaving them out would shift the results. | done |
 
+### Likelihood-ratio bounds over several parts, one an additive fit on its edge (25 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where every cause is an `ExponentialAH`, the bound is a convex programme over every cause's parameters: the incidence rises with its own cause's hazard and falls with the others' sum, so its extremes are on the edge of the region between those two. | proposed | The likelihood is concave in all of them and the hazards are linear. Exact, and about 100 times faster than the walk. | done |
+| A mixed competing-risks model, or a multi-state one, with an additive part on the boundary of its support, or with its baseline estimated at 0, gives `nan` with the reason. | proposed | The walk from the estimate cannot leave that limit: 0.181 for 0.310. Off the boundary it was right on 24 of 26 random fits, and within 0.0013 with a "not confirmed" warning on the other two. | done |
+| The joint fit of a multi-state model gives no such warning. | proposed | Its transitions do not keep the data the check reads; said in the docs. | gap |
+
 ### Bounds on a quantile of a truncated regression (25 Dec 2026)
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The quantile and shape bounds of truncated PH, PO and log-time AFT regressions with a location-scale baseline are looked at in the coordinates of `regression/_linear_region.py` before the shared searches. An end that the searches had right is theirs to the last bit; a side seen to have no end is not searched for; where the look cannot tell the end but went past the bound, the bound has the "found a point further out" warning. | proposed | The region's valleys are straight there and keep their digits; the shared search is unchanged. | done |
 | The longer time (up to 10 s for a `LogNormalPH`) is accepted. | proposed | The bound was wrong in silence without it. | done |
+| `cb` on `sf`, `ff` and `Hf` of a truncated PH, PO or log-time AFT regression is taken from the level at that time in `regression/_linear_region.py`; an end the searches had right stays theirs. | proposed | The region is straight there; the shared search is unchanged. | done |
+| Times share what was seen of the region, but a short cut counts only where it agrees with the search or shows no end. | proposed | A bound is the same whatever else was asked. | done |
+| `hf` and `df` keep the searches' bound and warn where a value 0.1% past it is in the region. A lower bound under 1e-9 of the estimate is taken as 0, with no warning. | proposed | The level alone does not give them; a point beyond a gap proves nothing. | done |
+| Ordinary fits taking up to twice as long for `sf`, and two to four times for `hf` and `df`, is accepted. | proposed | The bounds were wrong in silence. | done |
 
 ### Data with no maximum, truncated (25 Dec 2026)
 

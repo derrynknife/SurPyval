@@ -23,6 +23,12 @@ from surpyval.tests.univariate.joint.test_joint_causes import (
     _simpson,
     _with_params,
 )
+from surpyval.univariate.joint._likelihood import (
+    _path_params,
+    cause_thetas,
+    log_cause_fails_between,
+    log_each_cause_fails_between,
+)
 
 #: An item read four times, still running at 400.
 ITEM = {
@@ -254,3 +260,41 @@ def test_an_infinite_age_is_the_chance_of_ever_failing(model, pred):
     np.testing.assert_allclose(ever + pred.sf(np.inf), 1.0, rtol=1e-12)
     assert pred.cif(np.inf, "seal") >= pred.cif(1e3, "seal")
     assert np.isnan(pred.cif(np.nan, "seal"))
+
+
+def test_every_mode_at_once_is_each_on_its_own(model):
+    # The chance uses the first, the likelihood the second, on intervals
+    # with and without a width
+    kernel, theta = model._likelihood_model(), model._theta()
+    lo = np.array([0.0, 200.0, 300.0, 400.0])
+    hi = np.array([150.0, 380.0, 300.0, 9000.0])
+    none = np.zeros(0)
+    items = model._item_arrays(hi, np.zeros((1, 0)), none, none)
+    b = 0.1 * np.arange(8.0).reshape(1, 4, 2) * np.array([1.0, 0.002])
+    params = np.asarray(
+        _path_params(
+            theta, kernel.layout, items.Z, np.broadcast_to(b, (4, 4, 2))
+        )
+    )
+    thetas = cause_thetas(theta, kernel.layout)
+    at_once = log_each_cause_fails_between(
+        thetas, kernel.path, params, items, lo, hi, kernel.centre
+    )
+    assert at_once.shape == (2, 4, 4)
+    assert np.all(at_once[:, 2] == -np.inf)
+    wide = [0, 1, 3]
+    for k in range(2):
+        items.e = np.full(4, k)
+        alone = log_cause_fails_between(
+            thetas, kernel.path, params, items, lo, hi, kernel.centre
+        )
+        np.testing.assert_allclose(
+            at_once[k, wide], alone[wide], rtol=1e-13, atol=1e-13
+        )
+
+
+def test_ages_in_any_order_and_more_than_once(model, pred):
+    # (past the age by which the item has failed they are worked out once)
+    x = np.array([5e4, 600.0, 450.0, 3e4, 600.0, 1e5, 400.0])
+    alone = np.array([float(pred.cif(age, "seal")) for age in x])
+    np.testing.assert_allclose(pred.cif(x, "seal"), alone, rtol=1e-9)

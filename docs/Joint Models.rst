@@ -2451,9 +2451,15 @@ the model says (a reason to read predictions far beyond the data with care).
 ``sf(np.inf)`` is the value it levels off at, the chance that the item never
 fails, and ``ff(np.inf)`` the chance that it ever does. It is 0 where every
 path fails in the end: where the marker levels off, say, or the hazard
-follows a straight line's slope. The survival at a late finite age agrees
-with it to about 1e-5 of itself, but not at an age a million times ``alpha``
-or more, which can be some percent out: ask for ``np.inf`` instead.
+follows a straight line's slope. The survival at a late finite age falls to
+it, and agrees with it to about 1e-5 of itself once every item that fails
+has. (Past a thousand times ``alpha`` it is worked out from an earlier age,
+from the paths still running there and the hazard each has left. Where items
+differ so much that many of those still fail later, by more than about three
+factors of e in life for a standard deviation, a warning says that it may be
+more than 0.1% out. With three varying parameters, a marker that curves, it
+can be further out: by more than 1% in 32 of 181 random models at a thousand
+times ``alpha``, 28 of them with the warning, and by 14% in the worst.)
 
 One item's dynamic prediction
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
