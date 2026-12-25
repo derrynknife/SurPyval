@@ -125,7 +125,9 @@ def test_zeros_agree_with_a_direct_search(family):
         dict(zi=True),
         lambda rows: search_with_a_share("zi", family, rows),
     )
-    assert found == (2, 23, 0, 65)
+    # (the ones not read: units found failed by an age and no exact one,
+    # or no row but zeros says anything)
+    assert found == (2, 38, 0, 50)
 
 
 @pytest.mark.parametrize(
@@ -525,12 +527,12 @@ def test_a_law_placed_along_the_ages_does_not_depend_on_where_they_lie(
     "dist, options",
     [
         # Two options at once
-        (sp.Weibull, dict(lfp=True, zi=True)),
         (sp.Weibull, dict(lfp=True, fixed={"beta": 2.0})),
         (sp.Weibull, dict(fixed={"alpha": 9.0, "beta": 2.0})),
         # Families that no rule was proven for
-        (sp.Gamma, dict(lfp=True)),
-        (sp.Gompertz, dict(zi=True)),
+        (sp.InverseGaussian, dict(lfp=True)),
+        (sp.BirnbaumSaunders, dict(lfp=True)),
+        (sp.GeneralizedGamma, dict(zi=True)),
         (sp.Weibull, dict(offset=True)),
         (sp.InverseGaussian, dict(fixed={"mu": 9.0})),
         # A hazard ratio

@@ -650,17 +650,18 @@ def one_age_refusal(name: str, at: float, share: float, spread: str) -> str:
     )
 
 
-def few_ages_refusal(name: str, ages: int) -> str:
+def few_ages_refusal(name: str, ages: int, wanted: str = "a third") -> str:
     """The refusal of a limited failure population whose units were only
-    inspected, at one age or two."""
+    inspected, at one age or two; ``wanted`` is the further age to ask
+    for."""
     seen = "one age" if ages == 1 else "two ages"
     return no_maximum_refusal(
         name,
         f"the units were only seen at {seen}, with no exact failure time, "
         f"and with lfp=True a whole curve of parameters gives the same "
         f"chance of failure there",
-        "Provide exact failure times or observations at a third age, or fit "
-        "without `lfp=True`",
+        f"Provide exact failure times or observations at {wanted} age, or "
+        "fit without `lfp=True`",
         "has no single best answer",
     )
 
@@ -695,6 +696,20 @@ def edge_law_refusal(name: str, law: str, why: str, advice: str) -> str:
         f"it keeps rising as the distribution tends to {law}, which no "
         f"{name} reaches" + (f" ({why})" if why else ""),
         advice,
+    )
+
+
+def zeros_alone_refusal(name: str) -> str:
+    """The refusal of a zero-inflated fit whose zeros are the only units
+    that were seen from the start."""
+    return no_maximum_refusal(
+        name,
+        "it keeps rising as f0, the share that fails at 0, tends to 1. Every "
+        "unit that did not fail at 0 entered late (tl), and is counted "
+        "given that it had passed 0 when it was first seen, so nothing in "
+        "the data speaks against a share of 1",
+        "Provide units seen from the start (without a tl) that did not fail "
+        "at 0, or give the share with `fixed={'f0': ...}`",
     )
 
 
