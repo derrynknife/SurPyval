@@ -50,12 +50,16 @@ from autograd.tracer import getval, isbox
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import bounds_convert
+from surpyval.univariate.regression._aliasing import collect_aliased
 from surpyval.univariate.regression._closed_form_qf import (
     baseline_inverse,
     closed_form_times,
 )
 from surpyval.univariate.regression._fit_skeleton import (
     Centring,
+    LogLinearPhi,
+    alias_coefficients,
+    coefficient_map,
     finite_start,
     judge_search,
     natural_information,
@@ -74,7 +78,11 @@ from surpyval.univariate.regression.royston_parmar_regression import (
     RoystonParmarRegression,
 )
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 from ..parametric._interval_likelihood import (
@@ -85,6 +93,7 @@ from ..parametric._interval_likelihood import (
     PANEL_TO_ONE,
     PANEL_TO_ZERO,
 )
+from ._no_maximum import refuse_one_age, refuse_separated_cause
 
 #: The families whose causes are fitted jointly.
 JOINT_KINDS = (
@@ -750,10 +759,18 @@ def starts(
     for any other's (or one with no cause recorded): the starting values
     of the joint fit, and the covariates the data cannot determine. Where
     that has no maximum (every failure in one window, say, is at one time),
-    the cause's own windows are kept as windows."""
+    the cause's own windows are kept as windows; and where that has none
+    either, its failures are also taken a fifth earlier and later.
+
+    Data with no maximum because of the cause are refused first, by the
+    rows as they were given (:mod:`._no_maximum`): that the middles of its
+    windows are one age, say, tells nothing of the data."""
     xl, xr = _ends(x)
     entry = np.full(c.shape, -np.inf) if tl is None else np.asarray(tl)
     window = (c == -1) | (c == 2)
+    nameless = np.ones(c.shape, dtype=bool)
+    for k in labels:
+        nameless &= ~label_mask(e, k)
     out = []
     for k in labels:
         _check_family(k, fitters[k])
@@ -761,20 +778,124 @@ def starts(
         lower = np.maximum(np.where(c == -1, entry, xl), lo)
         middle = np.where(np.isfinite(lower), 0.5 * (lower + xr), xr)
         own = label_mask(e, k) & (c != 1)
-        extra = {} if tl is None else {"tl": tl}
-        for kept in (np.zeros(c.shape, dtype=bool), window & own):
-            c_k = np.where(kept, c, np.where(own, 0, 1)).astype(int)
-            x_k = np.where(window & ~kept, middle, xl)
-            if kept.any():
-                x_k = np.column_stack([x_k, np.where(kept, xr, x_k)])
+        refuse_one_age(k, fitters[k].dist, *_from_cause(own, xl, xr, c), n)
+        since = np.maximum(entry, lo)
+        _refuse_separated(
+            k,
+            fitters[k],
+            _as_ordered(own, nameless, xl, xr, c, since),
+            Z,
+            n,
+            late=bool(np.any(entry > lo)),
+        )
+        times = np.where(window, middle, xl)
+
+        def fitted(
+            x_k: npt.NDArray, c_k: npt.NDArray, copies: int = 1, k: Any = k
+        ) -> Any:
+            extra = {} if tl is None else {"tl": np.tile(entry, copies)}
             with ignoring_warnings(), quiet_maximum_warnings():
-                model = fitters[k].fit(
-                    x_k, Z, c=c_k, n=n, init=inits[k], **extra
+                return fitters[k].fit(
+                    x_k,
+                    np.tile(Z, (copies, 1)),
+                    c=c_k.astype(int),
+                    n=np.tile(n, copies),
+                    init=inits[k],
+                    **extra,
                 )
-            if model.maximum in PASSED_CHECKS or not (window & own).any():
-                break
+
+        flags, model = np.where(own, 0, 1), None
+        try:
+            model = fitted(times, flags)
+        except NoFiniteMaximumError:
+            pass
+        kept = window & own
+        if kept.any() and (
+            model is None or model.maximum not in PASSED_CHECKS
+        ):
+            ends = np.where(kept[:, None], np.column_stack([xl, xr]), 0.0)
+            ends = np.where(kept[:, None], ends, times[:, None])
+            try:
+                model = fitted(ends, np.where(kept, c, flags))
+            except NoFiniteMaximumError:
+                pass
+        if model is None:
+            about = [np.where(own, times * by, times) for by in (0.8, 1, 1.25)]
+            late = np.tile(entry, 3)
+            spread = np.concatenate(about)
+            spread = np.where(spread > late, spread, np.tile(times, 3))
+            model = fitted(spread, np.tile(flags, 3), 3)
         out.append(Cause.of(k, model))
     return out
+
+
+def _from_cause(
+    own: npt.NDArray, xl: npt.NDArray, xr: npt.NDArray, c: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The ages between which each unit failed from one cause (``own`` its
+    failures'): a unit that failed from another in a window, or from a cause
+    not known, is one known to have been running at its start. (What is said
+    of one age needs no more; see :func:`_as_ordered`.)"""
+    low = np.where(c == -1, -np.inf, xl)
+    return low, np.where(own, xr, np.inf)
+
+
+def _as_ordered(
+    own: npt.NDArray,
+    nameless: npt.NDArray,
+    xl: npt.NDArray,
+    xr: npt.NDArray,
+    c: npt.NDArray,
+    entry: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The same ages for the refusal of covariates that separate the units
+    (:mod:`._no_maximum`), for which only their order counts. A window of
+    the cause's own, or with no cause recorded, says that its unit was
+    found failed if it starts at the unit's entry, and is otherwise given
+    both its ends, which holds the unit still. One of another cause's is a
+    unit still running for a while, of which the end of the window is as
+    good an age as any."""
+    window = (c == -1) | (c == 2)
+    mine = own | (nameless & window)
+    start = np.where(c == -1, entry, np.maximum(xl, entry))
+    start = np.where(start <= entry, -np.inf, start)
+    low = np.where(window, np.where(mine, start, xr), xl)
+    return low, np.where(mine, xr, np.inf)
+
+
+def _refuse_separated(
+    k: Any,
+    fitter: Any,
+    ends: tuple[npt.NDArray, npt.NDArray],
+    Z: npt.NDArray,
+    n: npt.NDArray,
+    late: bool,
+) -> None:
+    """Refuse covariates that separate the failures from the cause ``k``
+    from the other units (``ends``: :func:`_as_ordered`), where its
+    regression has a coefficient for each column of ``Z``. With entry times
+    (``late``) that is known of proportional hazards only."""
+    linear = LogLinearPhi.make_param_map
+    kind = getattr(fitter, "_penalised_kind", ACCELERATED_LIFE)
+    if (
+        kind == ACCELERATED_LIFE
+        or getattr(fitter, "phi_param_map", linear) is not linear
+        or (late and kind != PROPORTIONAL_HAZARD)
+    ):
+        return
+    names = coefficient_map(Z, fitter.param_map)
+    with collect_aliased():  # (the cause's own fit says it)
+        held = alias_coefficients(fitter, kind, Z, n, {}, names)
+    free = [name for name in names if name not in held]
+    refuse_separated_cause(
+        k,
+        fitter.dist,
+        *ends,
+        Z[:, [names[name] for name in free]],
+        n,
+        free,
+        origin_entry(kind, fitter.dist) is not None,
+    )
 
 
 def _check_family(k: Any, fitter: Any) -> None:

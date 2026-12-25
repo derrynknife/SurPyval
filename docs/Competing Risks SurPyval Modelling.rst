@@ -2332,7 +2332,7 @@ once. Without one, nothing changes. The same pumps, inspected every 2 hours:
     :hide-code:
     :hide-output:
 
-    assert opened.maximum == "verified"
+    assert opened.maximum == "not proven"
     assert np.all(
         np.abs(opened.params - pcr.params) < 2 * pcr.standard_errors()
     )
@@ -2420,7 +2420,7 @@ and is not the population:
     :hide-code:
     :hide-output:
 
-    assert shared.maximum == "verified"
+    assert shared.maximum == "not proven"
     assert 0 < shared.param_cb("theta")[0] < 0.5 < shared.param_cb("theta")[1]
     assert np.isclose(
         sum(shared.cif(8, [1], k) for k in shared.causes), shared.ff(8, [1])
@@ -2465,8 +2465,12 @@ the fit warns.
 
 Rows are exact or right-censored; delayed entry ``tl`` is taken, with
 ``entry_selects="groups"`` or ``"units"`` saying how the units entered, as for
-``WeibullFrailty`` (:doc:`Regression Modelling with SurPyval`). Failures found at
-inspections, or without a recorded cause, are refused. A frailty that acts more
+``WeibullFrailty`` (:ref:`frailty-entry`). Failures found at
+inspections, or without a recorded cause, are refused. So is a covariate that
+separates the failures from one cause from all the other pumps (no pump with a
+coated impeller failed by wear, say): the likelihood keeps increasing as that
+cause's coefficient grows, and the error names the cause. The regression above
+refuses it too. A frailty that acts more
 strongly on one cause than another, one per cause, and frailties for
 multi-state models are not available.
 

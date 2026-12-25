@@ -2712,7 +2712,8 @@ the covariates. Failures at one stress alone say nothing of how life changes wit
 stress, so they are refused, and the error names the life model's parameter.
 
 The frailty, distributional, cure and zero-inflated regressions refuse a group
-that separates in the same way, where no unit's window is truncated. So do the
+that separates in the same way, where no unit's window is truncated (the frailty
+models with late entry too, but see :ref:`frailty-entry`). So do the
 joint models, the excess hazard model and the accelerated failure time fits with
 time-varying covariates. Where the check can't tell, the fit runs and warns "No
 finite maximum" if its search runs off. A
@@ -4804,8 +4805,9 @@ Omit ``Z`` entirely for a pure random-effects survival model (grouped data, no
 covariates). ``Frailty(dist)`` takes any baseline distribution
 (``WeibullFrailty``, ``ExponentialFrailty``, ``LogNormalFrailty`` and
 ``GammaFrailty`` are pre-built, each with a Gamma frailty -- the name is the
-baseline's), on observed and right-censored data, and at least two groups are
-required. When the data show
+baseline's), and at least two groups are required. Units that you started to
+watch late, and failures found at inspections, are taken too
+(:ref:`frailty-entry`). When the data show
 little between-group variation the estimate of ``theta`` goes to its boundary
 at zero, and the frailty fit then coincides with the ordinary ``WeibullPH`` fit
 (the same baseline, coefficients and likelihood). The frailty model has the
@@ -4860,6 +4862,80 @@ of its integrated likelihood in ``theta``.
     assert np.array_equal(no_frailty.param_cb('theta'), [0, np.inf])
     _lo, _hi = no_frailty.param_cb('theta', method='lr')
     assert _lo == 0 and 0 < _hi < np.inf
+
+.. _frailty-entry:
+
+**Units watched from a later age, and failures found at inspections.** Give
+the age at which you started to watch each unit as ``tl``. Units that reach
+that age are the hardier ones, and what they say of the groups depends on how
+they came to be in your data. Your data can't show that, so you have to say it:
+
+- ``entry_selects="units"``: every site is in your data, however many of its
+  units had already failed, and each row is one of the units still alive.
+- ``entry_selects="groups"`` (the default): a group is in your data only
+  because all of its units were still alive, as with pairs of twins who both had
+  to be alive to enrol.
+
+A fit under the wrong one is far off, and nothing warns you. Here every site is
+in the data, and the true values are 20, 1.8, 0.8 and 0.6:
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(11)
+    late_site = np.repeat(np.arange(150), 5)
+    late_u = rng.gamma(1 / 0.6, 0.6, 150)[late_site]
+    late_z = rng.normal(size=750)
+    since = rng.uniform(0, 15, 750)              # age when you started to watch
+    late_H = (since / 20) ** 1.8 + rng.exponential(size=750) / (
+        late_u * np.exp(0.8 * late_z))
+    age = 20 * late_H ** (1 / 1.8)               # so each was alive at `since`
+
+    by_entry = {
+        how: WeibullFrailty.fit(age, Z=late_z, groups=late_site, tl=since,
+                                entry_selects=how)
+        for how in ('units', 'groups')
+    }
+    for how, fit in by_entry.items():
+        print('%-6s' % how, dict(zip(fit.parameter_names,
+                                     fit.params.round(2).tolist())))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _truth = np.array([20, 1.8, 0.8, 0.6])
+    _off = {k: np.abs(m.params - _truth) / m.standard_errors()
+            for k, m in by_entry.items()}
+    assert _off['units'].max() < 2 < 4 < _off['groups'].max(), _off
+    assert by_entry['groups'].params[0] < 15 < by_entry['units'].params[0]
+
+A failure found at an inspection is a row ``[last seen running, found failed]``,
+as in every regression, or ``c=-1`` for one found failed at the first
+inspection. Suppose the same units had been looked at every 5 hours:
+
+.. jupyter-execute::
+
+    seen = since + 5 * np.floor((age - since) / 5)
+    inspected = WeibullFrailty.fit(
+        np.column_stack([seen, seen + 5]), Z=late_z, groups=late_site,
+        tl=since, entry_selects='units')
+    print(inspected.params.round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _off = np.abs(inspected.params - _truth) / inspected.standard_errors()
+    assert _off.max() < 2, _off
+
+These rows need a gamma, log-normal or inverse Gaussian frailty. The positive
+stable one takes late entry, but not failures found at inspections.
+
+A covariate that separates the failures from the units still running is refused,
+as in every regression, with one exception. Where the groups were selected
+(``"groups"``), a larger coefficient also makes it less likely that a group with
+such a late unit was in your data at all, so the likelihood can have a highest
+point after all. Such a fit runs, and warns if its search runs off.
 
 **A Cox baseline.** ``CoxFrailty`` is the same shared gamma frailty with the
 baseline hazard left unspecified, as in ``CoxPH`` -- the semi-parametric

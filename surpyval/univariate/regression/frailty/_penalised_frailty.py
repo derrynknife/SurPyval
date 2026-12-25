@@ -60,9 +60,7 @@ def fit_frailty_penalised(
     k = fitter.k_dist
     p = Zm.shape[1]
     to_unc, to_nat = _make_transforms(fitter.dist, k)
-    alone = SurpyvalData(
-        rows.x, c, w, rows.truncation(), group_and_sort=True
-    )
+    alone = SurpyvalData(rows.x, c, w, rows.truncation(), group_and_sort=True)
     found = baseline_start(fitter.dist, alone, refusal_wanted(), words=FRAILTY)
     base = np.asarray(found.params, dtype=float)
     start = to_unc(np.concatenate([base, np.zeros(p), [0.5]]), p)

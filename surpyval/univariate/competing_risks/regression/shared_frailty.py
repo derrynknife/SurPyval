@@ -82,7 +82,12 @@ from surpyval.univariate.regression._fit_skeleton import (
     finish_search,
     natural_information,
     optimise_ph,
+    origin_entry,
     require_finite_fit,
+)
+from surpyval.univariate.regression._no_maximum import (
+    baseline_start,
+    refusal_wanted,
 )
 from surpyval.univariate.regression._prediction import quantiles_by_inversion
 from surpyval.univariate.regression.frailty._entry_interval import (
@@ -117,7 +122,12 @@ from surpyval.utils.linalg import (
     standard_errors_of,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    maximum_entry,
+    refused_in,
+    restored_maximum,
+)
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -150,6 +160,7 @@ from .._assembly import (
 )
 from ..labels import label_from_native, label_mask, ordered_labels
 from ..parametric._bounds import lr_curve
+from ._no_maximum import WORDS, refuse_separated_cause
 from ._shared_frailty_engine import Curves, Given, Likelihood, Population
 
 #: The steps on the way to hazards without bound, in the log hazard: at
@@ -1743,6 +1754,12 @@ class Rows:
     labels: list
     entry_selects: str | None
 
+    def truncation(self) -> npt.NDArray | None:
+        """Each row's window, ``None`` where no row has an entry."""
+        if self.tl is None:
+            return None
+        return np.column_stack([self.tl, np.full(self.tl.size, np.inf)])
+
 
 def _read(
     x: Any, Z: Any, e: Any, c: Any, n: Any, groups: Any, tl: Any, selects: Any
@@ -1817,22 +1834,60 @@ def _read(
 
 
 def _starts(rows: Rows, causes: list, dists: list, kept: list) -> npt.NDArray:
-    """Where the search starts: each cause's baseline fitted alone, no
-    covariate effects and a frailty variance of one half."""
+    """Where the search starts: each cause's baseline fitted alone (or a
+    guess, where that alone has no maximum), no covariate effects and a
+    frailty variance of one half. A cause whose failures one age explains
+    is refused there."""
     out: list = []
     for k, (cause, dist) in enumerate(zip(causes, dists)):
         flags = np.where(rows.cause == k, 0, 1)
+        own = SurpyvalData(
+            rows.x, flags, rows.n, rows.truncation(), group_and_sort=True
+        )
         try:
-            with ignoring_warnings():
-                own = dist.fit(rows.x, flags, rows.n, tl=rows.tl).params
+            with ignoring_warnings(), refused_in(f"cause {cause!r}"):
+                start = baseline_start(
+                    dist, own, refusal_wanted(), words=WORDS
+                ).params
+        except NoFiniteMaximumError:
+            raise
         except ValueError as err:
             raise ValueError(
                 f"The {dist.name} baseline of cause {cause!r} cannot be "
                 f"fitted to its {int(np.sum(flags == 0))} failure row(s): "
                 f"{err}"
             ) from err
-        out += [*np.asarray(own, dtype=float), *np.zeros(kept[k].size)]
+        out += [*np.asarray(start, dtype=float), *np.zeros(kept[k].size)]
     return np.array([*out, 0.5])
+
+
+def _refuse_separated(
+    rows: Rows, causes: list, dists: list, kept: list, names: list
+) -> None:
+    """Refuse covariates that separate a cause's failures from the other
+    units (:mod:`._no_maximum`). ``names`` are the coefficients', a list for
+    each cause.
+
+    Given the group's frailty ``u`` a row's factor rises, or stays, along
+    the direction that module describes, whatever ``u`` is, and so does the
+    average over ``u``. Where a group is divided by its chance of being
+    kept (``entry_selects="groups"``) that chance moves too, as its units
+    that entered late do: they are held still."""
+    still = None
+    if rows.tl is not None and rows.entry_selects == "groups":
+        still = rows.tl > 0
+    for k, (cause, dist) in enumerate(zip(causes, dists)):
+        refuse_separated_cause(
+            cause,
+            dist,
+            rows.x,
+            np.where(rows.cause == k, rows.x, np.inf),
+            rows.Z[:, kept[k].astype(int)],
+            rows.n,
+            [names[k][j] for j in kept[k].astype(int)],
+            origin_entry(PROPORTIONAL_HAZARD, dist) is not None,
+            still,
+        )
 
 
 def _fit_rows(
@@ -1844,11 +1899,10 @@ def _fit_rows(
 ) -> CompetingRisksFrailty:
     """The maximum of the marginal likelihood of ``rows``."""
     p, n_causes = rows.Z.shape[1], len(causes)
-    window = None
-    if rows.tl is not None:
-        window = np.column_stack([rows.tl, np.full(rows.tl.size, np.inf)])
     flags = np.where(rows.cause >= 0, 0, 1)
-    data = SurpyvalData(rows.x, flags, rows.n, window, group_and_sort=False)
+    data = SurpyvalData(
+        rows.x, flags, rows.n, rows.truncation(), group_and_sort=False
+    )
     kept = []
     with collect_aliased() as found:
         for dist in dists:
@@ -1890,6 +1944,16 @@ def _fit_rows(
     model.causes, model.distributions = list(causes), list(dists)
     model._n_covariates = p
     model.parameter_names = model._names(columns)
+    _refuse_separated(
+        rows,
+        causes,
+        dists,
+        kept,
+        [
+            coefficient_names(p, columns, list(dist.parameter_names))
+            for dist in dists
+        ],
+    )
     # Where the likelihood's vector (without the aliased coefficients) is
     # in ``params``
     free = np.concatenate(
