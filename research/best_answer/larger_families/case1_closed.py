@@ -1,7 +1,7 @@
 """Case 1 closed (dual_bound.md, "Case 1: every small shape"): on the
 README's example (failures at 0, 0.4, 0.9 and 1, running units at 0.2 and
 0.5; the best cut-off law cuts at the failure at 1), no member with a shape
-in (0, 1] reaches B.
+in (0, 0.46] reaches B.
 
 1. The exact optimum of the cut-off law is bracketed: rho* in [rho_lo,
    rho_hi], by the sign of the slope at the two ends, in interval
@@ -10,7 +10,7 @@ in (0, 1] reaches B.
    k / (2 log(1/k)) once k is below four explicit limits, and with the
    deficit and -N_e log Gamma(1 + k) <= N_e gamma k the dual bound is below
    B for k < k2 = (n_T / A) exp(1 - (N_e gamma + M/4) / A).
-3. [k*, 1]: cells, each bounded uniformly in k: the deficit (convex in k)
+3. [k*, 0.46]: cells, each bounded uniformly in k: the deficit (convex in k)
    at its ends, -log Gamma(1 + k) at its top end (it rises up to 0.46), and
    s_k* through S_k <= 1 - e^(v - e^(v/k_b)) for v < 0 and S_k <= (k_b /
    min Gamma(1 + k)) e^(-e^(v/k_b)) for v >= 0, both for every k <= k_b.

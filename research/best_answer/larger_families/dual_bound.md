@@ -216,8 +216,10 @@ members of each, none of the 60 log likelihoods is above the bound.
 
 ## Case 1: every small shape, in closed form
 
-Case 1 is when the best cut-off law cuts at the last failure `y_T`, and
-every running unit lies below it. The sections above show `D_k < B` at single
+Case 1 is when the best cut-off law cuts at the last failure `y_T`, every
+running unit lies below it, and its best rate `rho*` is finite. With every
+failure at the last age there is no `rho*`: the limit is then a mix, not a
+cut-off law. The sections above show `D_k < B` at single
 shapes. A refusal needs every shape in `(0, k0]`, and cells cannot reach
 `k = 0`. This section closes the gap: in closed form below an explicit `k*`,
 and by cells, uniform in `k`, from `k*` up. `case1_closed.py` does it on the
@@ -254,7 +256,7 @@ Then `s_k*(-t) <= s_0*(-t) + k / (2 log(1/k))`.
   `phi_k(v) <= phi_0(v) + k / (2 log(1/k)) <= s_0*(-t) + k / (2 log(1/k))`. ∎
 
 (The true difference is negative, about `-gamma k t`: in 40 digits,
-`-1.4e-4` at `k = 0.002` and `t = 0.12`, against the lemma's `+3.2e-4`.)
+`-1.4e-4` at `k = 0.002` and `t = 0.12`, against the lemma's `+1.6e-4`.)
 
 **Theorem (case 1).** Take the cut-off law's own multipliers, with `t_j`
 from its exact optimum `rho*`, `A = N_e - sum m_j t_j > 0` and
@@ -265,11 +267,17 @@ let
 
 Then `Lam(k) < B`.
 
-*Proof.* At `k = 0` the problem is concave, and these are its
-Karush-Kuhn-Tucker multipliers. (`lambda_T <= 1`, which is `A >= 0`, is the
-condition for the cut at `y_T` to be the best.) So `D_0 = B`, by strong
-duality. Then, by the section above, the lemma and
-`-log Gamma(1+k) <= gamma k`,
+*Proof.* First, `D_0 = B`, from two facts:
+
+- At the law's own multipliers the slope in `rho` is 0, so
+  `T = -N_e / rho*`. Then `D_0` equals the law's likelihood term by term.
+- Weak duality at `k = 0` shows that no cut-off law of this branch is
+  higher.
+
+`A >= 0` enters here: it is `lambda_T <= 1`, without which `g_0*(lambda_T)`
+is infinite. (These are the Karush-Kuhn-Tucker conditions for the cut at
+`y_T` to be the best; strong duality is not needed.) Then, by the section
+above, the lemma and `-log Gamma(1+k) <= gamma k`,
 
     Lam(k) - B <= D_k - B <= k [A log(A k / n_T) - A + N_e gamma + M / (2 log(1/k))],
 

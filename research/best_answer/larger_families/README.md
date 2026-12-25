@@ -574,7 +574,8 @@ the GeneralizedGamma refusal, "verified" and near-Normal ones):
 - **The GeneralizedGamma's search on many ages close together for their
   size**: on 100,000 and 200,000 ages near 1.7e9 with a relative spread of
   1e-6 it stops 5e-5 and 1.3e-3 short of the top, "unverified" (the second
-  reading; `rng = np.random.default_rng(4); x = 1.7e9 * np.exp(rng.normal(size=100000) * 0.4e-6)`).
+  reading; `rng = np.random.default_rng(4); x = 1.7e9 * np.exp(rng.normal(size=100000) * 1e-6)`:
+  5.38e-5 below the top, the best `Q` 0.00964307 against the fit's 0.00964208).
 - **The proof's work at 300,000 distinct ages and more**: those fits end
   "not proven" at the work limit (ages rounded into groups are proven up to
   900,000 rows). The curvature bound of a Q-cell (`max z^2 sum w z^2`) and
