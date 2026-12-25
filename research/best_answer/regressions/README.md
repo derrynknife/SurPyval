@@ -440,6 +440,8 @@ A random test can show an error. It proves nothing.
 - Part 5: `windows.py`, `test_windows.py` and `jobs_windows.txt`.
 - Part 6: `weibull_windows.py` (python-flint), `test_weibull_windows.py`, `test_weibull_groups.py`,
   `jobs_weibull_windows.txt`, `example_weibull_windows.py`, and `check_against_certify.py` with `jobs_certify.txt`.
+- Part 7: `range_windows.py` (python-flint), `test_range_windows.py`, `jobs_range_windows.txt`,
+  `check_bounds.py` and `example_range_windows.py`.
 - `guide.md`: which parts to build into the package, and `cost.py`: what they cost.
 - Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt`, `tally.py`, `rises.py` and
   `example_corrections.py`.
@@ -1303,6 +1305,117 @@ fresh ones beside them. None gave a wrong verdict.
 - The test's own likelihood lost its digits where a hazard was near 1e-319, and its scan of `b` once stepped
   over a narrow peak: `B` = -7.382488 there, as `groups()` said, not -7.3969.
 
+## Part 7: windows that end, Weibull and Gumbel, any rows with an exact failure among them
+
+**Status:** a written argument, not yet read by anyone else. The models are those of part 6. A
+unit failed after `s` and by `e`, and would only be known of if it failed after `l` and by `r`.
+
+- `e = s`: an exact failure. There has to be at least one.
+- `s = l`: found failed by `e`, nothing else known.
+- `e = r`: still running at `s` in a window that ends. (It's known to have failed by `r`.)
+- `e` and `r` both infinite: still running, in a window that doesn't end.
+
+**Result.** Without a covariate, or with one factor, it's **decided both ways** by computing
+(`groups()` in `range_windows.py`). With other covariates the ways out are those of part 6, with
+the terms below, and their ceilings aren't written.
+
+Where no window ends that settles, for Weibull and Gumbel, what part 2 has to leave to a comparison
+with `B`.
+
+With `k = x'c + log b` and `I(p, q)` the integral of `exp(b v)` over `(p, q)`, a row adds
+
+    - exp(k) I(l, s) + log(1 - exp(-exp(k) I(s, e))) - log(1 - exp(-exp(k) I(l, r)))
+
+without the last term if `r` is infinite, and without the second if `e` is. An exact failure has `k + b s` for
+the second.
+
+**A mix** is `(beta, delta)`, not 0, with `beta >= 0`, `beta s + x'delta <= 0` at every row that was seen
+running for a while (`s > l`, exact failures included), and `beta e + x'delta >= 0` at every one that failed
+before its window ended (`e < r`, exact ones included).
+
+### Argument, where it differs from part 6
+
+**1. With a mix there's no maximum.** *`beta > 0`:* an exact failure adds `log b` and something bounded, as
+in part 6. The chance of any other row has a limit above 0. If `s > l` and `e < r`, `z(s)`
+doesn't rise, `z(e)` doesn't fall, and they move apart. If `s = l` and `z(l)` rises, the hazard after `l` grows without end, and the unit
+fails by `e` for certain. If `e = r` and `z(r)` falls, the part of the law in the window piles up at `r`, inside the range. So `L` goes to infinity. *`beta = 0`:* `k` stays at exact
+failures inside their windows. A row found failed (`s = l`, `e < r`) can only have `k` rise, and that raises
+its chance, `(1 - exp(-h I(s, e)))/(1 - exp(-h I(l, r)))` with `h = exp(k)`. One that runs into the end of its window
+(`e = r`, `s > l`) can only have it fall, and that raises its chance too. All others stay, or run and
+gain. Some row moves, so `L` rises from every point.
+
+**2. `b` to infinity, no mix: minus infinity.** With `w = -x'c/b` and `b` at least 1 over every `s - l > 0` and
+every `r - l`, a failed row adds at most `3/2 - b` times its distance, and an exact one `log b` more. The
+distance is `min(w, r) - e` if `w > e`, `s - w` if `w < s` and `s > l`, else 0. (For `w > e` the row's own chance is at most
+`exp(-b (w - e))`, and the window's at least 0.39 of `min(1, exp(-b (w - r)))`. For `w < s` as in part 6.) The distances add up to 0 only at a
+mix.
+
+**3. `b` to 0.** A row from new that was seen running before it failed (`l` = minus infinity, `s` a number) adds at
+most `log(exp(b (e - s)) - 1)`, so minus infinity, like an exact failure from new. One found failed by
+`e`, nothing else known, becomes certain as long as `k` doesn't fall as fast as `log b`. One from new that runs
+needs `k` to fall faster than that. So the ways out are the flat laws of the late rows, those from new
+found failed being worth 0; and where a unit from new runs, uniform laws in its group.
+If one group has both kinds from new, in windows without an end, they share out a chance between them (a coin). The
+code doesn't work that value out. Its ceiling still holds there, so it may say "open", never something wrong.
+
+**4. `k` to minus infinity, `b` a number.** A failed row in a window that ends tends to
+`log I(s, e) - log I(l, r)`; one in a window without an end is impossible.
+
+**5. In `h = exp(k)`, `b` being fixed, every row is concave.** Let `c = I(s, e)` and `A = I(l, r)`, so `c <= A`.
+The second derivative of `log(1 - exp(-h c)) - log(1 - exp(-h A))` is
+
+    [g(h A)^2 - g(h c)^2] / h^2,    g(x) = x / (2 sinh(x/2))
+
+and `g` falls as `x` grows. An exact failure is the case `c = 0`. So a group's sum `F(b, h)` has one
+best `h` for each `b`, and it's 0, the limit, exactly when every failure's window ends and
+
+    D(b) = sum over the failed of [I(l, r) - I(s, e)]/2 - sum over all rows of I(l, s) <= 0
+
+**So part 6's theorem holds as it stands:** `L` has a maximum exactly when `M(b)`, the sum over the groups of the
+best `F(b, h)`, has a highest point at some `b > 0` where the best `h` is above 0 in every group.
+
+### In numbers
+
+The strips of `b` are settled as in part 6: by `D < 0`, by a ceiling of `M`, or at `b = 0` by a slope.
+
+- *The new term in a ceiling.* `log I(s, e)` is convex in `b`, so it's below its chord over the box. `log(1 - exp(-exp(t)))`
+  rises with `t` and is concave, so at that chord it's below a tangent.
+- *Boxes along the ridge.* `L`'s ridge runs along `k = log b - b w`, with `w` where the law gathers. So the boxes are laid out in `b` and
+  `k + b w`, with one `w` a strip. That's linear, so nothing in the argument changes. Upright boxes need strips of a
+  width of about 1 at any `b`, these a share of `b`.
+- *Where a tangent is no use.* Over a box on which `z` varies by more than about 1, the tangent of `-exp(z)` rises far above 0. Its own highest
+  value on the box is taken there: at each `v` the lower of the two ends of `b`.
+- *At `b = 0` with rows from new found failed,* they are at most 0, so they are left out of the ceiling and of the slope.
+- *At `b = 0` with the best `h` = 0.* If `D < 0` on `0 <= b <= q` for the late rows of a group, `F` is at most `Z(b)`, its value at
+  `h = 0`. The slope of `Z` is a sum of means of `v` under `exp(b v)`, over `(s, e)` less over `(l, r)`, and those rise with `b`.
+  If a unit from new was found failed by `e` in a window without an end, it needs a hazard, and that costs the others. With
+  `d = |D| exp(-b e)` the best the two can do is `-log(1 + d b) - d b log(1 + 1/(d b))`, at most `d b log(d b)`. In a window that
+  ends at `r` it's at most `-b` times the least, over `y >= 0`, of `d y + R y/(exp(y) - 1)`, with `d = |D| exp(-q r)`, `R = (r - e) exp(-q (r - e))` and `y` the
+  hazard up to `r`.
+
+### Checks
+
+`test_range_windows.py` with `jobs_range_windows.txt`, seeds and counts fixed before the run. 1,155 samples: 450 of
+3 to 18 rows of all kinds, 65 of that size with exact failures and running units only, and 640 of 2 to 5 rows. `groups()` against a search of its own
+over `b` and each group's `k`:
+
+| | samples | no way out: a maximum | a fit above `B`: a maximum | none | a mix | open |
+|---|---|---|---|---|---|---|
+| no window ends | 290 | 112 | 140 | 22 | 16 | 0 |
+| some windows end | 865 | 154 | 480 | 141 | 89 | 1 |
+
+Nothing disagreed. The open one has two units from new in one group, one found failed and one running (step 3).
+
+- *Against part 2,* where no window ends: 310 samples that both decide, the same answer in all. Two that part 2 leaves to a
+  comparison are "none", and one where it can't tell is a maximum. On part 2's example with 122 units
+  (`example_range_windows.py`) `B` and the best fit are the same.
+- *Against part 6,* where every failure is exact: 186 samples, the same answer in all.
+- *The ceilings:* at a point in each of 13,086 strips the best `L` was never above the strip's ceiling.
+- The likelihood of the search agrees with mpmath to 7e-15. `check_bounds.py` tries the inequalities of steps 2 and 5, and the two
+  for units from new, at random points in 30 to 50 digits: all hold. In step 2 the most seen was 0.44, against 3/2.
+
+The median time was 0.1 seconds or less for most, the longest 19.
+
 ## What next
 - **LogisticPO with two covariates or more:** the far ends of a pattern's boxes.
 - **More of "no maximum" with covariates.** For LogNormal the test with `K` has a
@@ -1310,14 +1423,15 @@ fresh ones beside them. None gave a wrong verdict.
   `max(beta v + x'kappa, 0)`, `beta >= 0`, among which are its own flat laws. It's a
   function of as many numbers as there are covariates, so it needs a ceiling of
   its own.
-- **Weibull with covariates, late units found failed, and units from new both
-  found failed and running.** The running ones need `x'k` below `log b`, the others
-  above.
+- **Weibull, units from new both found failed and running in one group:** the value of the coin as `b` goes to 0,
+  and how `L` comes down to it.
 - **Windows that end, the rest.**
-  - *Weibull and Gumbel, exact failures, two covariates or more:* the ways out are known
-    (part 6), their ceilings aren't written.
-  - *LogisticPO and LogLogistic, exact failures:* not looked at.
-  - *Rows that aren't exact* (an outline, not checked). A row's chance is a ratio of two
-    integrals, and its log is no longer concave, not even at the edge. Both
-    families would need boxes.
+  - *Weibull and Gumbel, covariates that aren't one factor:* the ways out are known (parts 6 and 7). Ceilings are
+    written for exact failures with one covariate only.
+  - *Weibull and Gumbel, no exact failure:* `b` can go to infinity with a finite value, as in part 4. How `L`
+    comes near that value has to be worked out.
+  - *LogNormal and Normal, running units or ranges:* a row's chance is a ratio of two integrals of
+    `exp(-s v^2/2 - u v)`, so its log is the difference of two convex functions of `(u, s)`. A chord for one
+    and a tangent for the other would give ceilings.
+  - *LogisticPO and LogLogistic:* not looked at.
 - **Frailty and mixtures:** not looked at.

@@ -1,0 +1,19 @@
+test_range_windows.py 101 60 1 0
+test_range_windows.py 102 60 1 0
+test_range_windows.py 103 60 1 0.3
+test_range_windows.py 104 60 1 0.7
+test_range_windows.py 105 60 1 0.9
+test_range_windows.py 106 30 2 0
+test_range_windows.py 107 30 2 0.3
+test_range_windows.py 108 30 2 0.7
+test_range_windows.py 109 20 3 0
+test_range_windows.py 110 20 3 0.5
+test_range_windows.py 111 20 3 0.9
+test_range_windows.py 112 40 1 0.6 exact
+test_range_windows.py 113 25 2 0.6 exact
+test_range_windows.py 114 120 1 0 small
+test_range_windows.py 115 120 1 0.4 small
+test_range_windows.py 116 120 1 0.8 small
+test_range_windows.py 117 120 1 0.6 small
+test_range_windows.py 118 120 1 1 small
+test_range_windows.py 119 40 2 1 small
