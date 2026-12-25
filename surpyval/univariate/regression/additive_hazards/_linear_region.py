@@ -707,6 +707,12 @@ class LinearRegion:
             held = self.estimate.copy()
             held[self.free] = 0.0
             rest = np.array([held[0], float(b @ held)])
+            if not np.any(axes[1]) and rest[1] == 0:
+                if _log_mean(self.baseline, 1.0, 0.0, until)[0] == np.inf:
+                    # The covariates add nothing there, and the baseline's
+                    # hazard comes to an end: some units never fail, whatever
+                    # there is of it
+                    return np.inf, np.inf
 
             def log_mean(v: npt.NDArray) -> tuple:
                 own_w, own_b = axes @ v + rest

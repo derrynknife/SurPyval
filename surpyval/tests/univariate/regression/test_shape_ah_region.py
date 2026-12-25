@@ -24,6 +24,9 @@ from surpyval.tests._helpers import (
     quietly,
 )
 from surpyval.univariate.regression._likelihood_ratio import lr_search
+from surpyval.univariate.regression.additive_hazards._shape_region import (
+    _Range,
+)
 
 GompertzAH = sp.AH(sp.Gompertz)
 FITTERS = {"Weibull": sp.WeibullAH, "Gompertz": GompertzAH}
@@ -108,6 +111,12 @@ def test_with_no_effect_of_the_covariate_it_is_the_baseline(name, alpha_ci):
     np.testing.assert_allclose(
         _lr(model.quantile_cb, 0.3, [1.0], **asked),
         _lr(alone.quantile_cb, 0.3, **asked),
+        rtol=1e-5,
+    )
+    # (a Gompertz whose hazard falls leaves some that never fail)
+    np.testing.assert_allclose(
+        _lr(model.mean_cb, [1.0], **asked),
+        _lr(alone.mean_cb, **asked),
         rtol=1e-5,
     )
 
@@ -234,15 +243,18 @@ class _Search:
         assert np.min(self.support(q)) > -1e-7
         return q
 
-    def drop_with_no_effect(self, shape):
+    def drop_with_no_effect(self, shape, row):
         """Twice the drop in the log-likelihood at a shape with no effect of
-        the covariate, at the best other parameter."""
-        res = minimize_scalar(
-            lambda v: -self.log_lik(np.array([shape, v, 0.0])),
-            bounds=(self.at[1] - 3, self.at[1] + 3),
-            method="bounded",
-        )
-        return 2 * (self.top + res.fun)
+        the covariate at ``row``, at the best of what else there is."""
+        if row == 0:
+            best = self.log_lik(self._best(shape, self.at))
+        else:
+            best = -minimize_scalar(
+                lambda v: -self.log_lik(np.array([shape, v, 0.0])),
+                bounds=(self.at[1] - 3, self.at[1] + 3),
+                method="bounded",
+            ).fun
+        return 2 * (self.top - best)
 
     def _walk(self, way):
         q, step = self.at, 0.1 if self.weibull else 0.4
@@ -286,7 +298,7 @@ class _Search:
         return np.array(out)
 
 
-def _random(name, seed, n=30):
+def _random(name, seed, group, n=30):
     rng = np.random.default_rng(seed)
     z = np.round(rng.uniform(0, 2, n), 2)
     each = np.linspace(0, 60, 60001)
@@ -297,20 +309,28 @@ def _random(name, seed, n=30):
     x = [each[np.argmax(H0 + 0.03 * k * each >= e)] for k, e in zip(z, spent)]
     x = np.maximum(np.round(x, 2), 0.05)
     end = np.round(rng.uniform(np.median(x), 1.5 * x.max(), n), 2)
-    return np.minimum(x, end), z, (x > end).astype(int)
+    x, c = np.minimum(x, end), (x > end).astype(int)
+    if group:
+        # The last six are a group of their own, alive at their ages: there is
+        # no curvature in its coefficient, and the fit is on the edge
+        z = (np.arange(n) >= n - 6).astype(float)
+        c[n - 6 :] = 1
+    return x, z, c
 
 
 @pytest.mark.parametrize(
-    "name, seed, alpha_ci",
+    "name, seed, alpha_ci, group",
     [
-        ("Weibull", 21, 0.05),
-        ("Weibull", 22, 0.2),
-        ("Gompertz", 21, 0.05),
-        ("Gompertz", 22, 0.2),
+        ("Weibull", 21, 0.05, False),
+        ("Weibull", 22, 0.2, False),
+        ("Weibull", 23, 0.05, True),
+        ("Gompertz", 21, 0.05, False),
+        ("Gompertz", 22, 0.2, False),
+        ("Gompertz", 23, 0.01, True),
     ],
 )
-def test_every_bound_against_a_search(name, seed, alpha_ci):
-    x, z, c = _random(name, seed)
+def test_every_bound_against_a_search(name, seed, alpha_ci, group):
+    x, z, c = _random(name, seed, group)
     model = quietly(FITTERS[name].fit, x, z[:, None], c=c)
     s = _Search(name, model, x, z, c, chi2.ppf(1 - alpha_ci, 1))
     # The end of the covariate's range [0, 2] with the greater hazard: it has
@@ -369,13 +389,6 @@ def test_every_bound_against_a_search(name, seed, alpha_ci):
                 lambda q: np.exp(s.H(q, given, row) - s.H(q, given + t, row))
             ),
         ),
-        "cb_tvc": (
-            _lr(
-                model.cb_tvc, given + t, [[2 - row], [row]], xl=[0, given],
-                on="Hf", **asked,
-            ),
-            s.ends(path),
-        ),
         "mean": (
             _lr(model.mean_cb, [row], **asked),
             s.ends(lambda q: mean(q, 100 * s.T), least),
@@ -385,11 +398,16 @@ def test_every_bound_against_a_search(name, seed, alpha_ci):
             s.ends(lambda q: mean(q, tau), least),
         ),
     }  # fmt: skip
+    turn = [[2 - row], [row]], [0, given]
+    if np.isfinite(quietly(model.Hf_tvc, given + t, *turn)).all():
+        # (a path through a hazard below 0 at the estimate has no answer)
+        got = _lr(model.cb_tvc, given + t, *turn, on="Hf", **asked)
+        pairs["cb_tvc"] = got, s.ends(path)
     if pairs["mean"][0][1] == np.inf:
         # A hazard that falls to 0 can leave some that never fail: where the
         # covariate adds none to it
         assert not s.weibull
-        assert s.drop_with_no_effect(-0.01) < s.crit
+        assert s.drop_with_no_effect(-0.01, row) < s.crit
         pairs["mean"][1][1] = np.inf
     for what, (got, want) in pairs.items():
         size = want[1] - want[0] if np.isfinite(want[1]) else want[0]
@@ -402,6 +420,19 @@ def test_every_bound_against_a_search(name, seed, alpha_ci):
     for end, side in ((low, 1), (high, 0)):
         reach = s.ends(lambda q, t=end: s.H(q, t, row))[side]
         np.testing.assert_allclose(reach, np.log(2), rtol=1e-5)
+
+
+def test_a_jump_at_a_constant_hazard_hides_no_top_beside_it():
+    # The shape of a constant hazard is one of the range's: next to another,
+    # and a little higher for the jump there, it left the stretch about it
+    # short of the top at -0.08
+    places = [-0.26, -0.13, -0.002, 0.0, 0.08]
+    over = _Range(places, [None] * 5, [], (-0.3, 0.1), 0.0)
+    found = over.about_tops([-2.584, -2.5701, -2.56955, -2.56953, -2.83])
+    assert [places[k] for k in found[0]] == [-0.002, 0.0, 0.08]
+    assert [places[k] for k in found[1]] == [-0.13, -0.002, 0.08]
+    # and one far from it is looked about once
+    assert over.about_tops([-2, -1, -2, -3, -4]) == [[0, 1, 2]]
 
 
 # -- where the range of shapes has no end ----------------------------------
@@ -469,6 +500,71 @@ def test_a_dip_between_two_steps_ends_the_range(
     end = region._end(1.0, region.here + 9, 2.0, [])
     want = at - width * np.sqrt(2 * np.log(depth))
     np.testing.assert_allclose(end - region.here, want, rtol=1e-8)
+
+
+def _one_group_outlives(ages):
+    """Nine failures by 18 and two early censored lives, with a covariate; and
+    a group that never failed, alive at ``ages`` after it."""
+    x = np.r_[7.1, 9.4, 11.2, 12.5, 13.3, 14.8, 15.9, 17.0, 18.0, 6.0, 9.0]
+    c = np.r_[np.zeros(9, int), np.ones(2 + len(ages), int)]
+    u = np.r_[1.8, 1.4, 1.6, 0.9, 1.2, 0.7, 0.8, 0.4, 0.5, 1.0, 1.1]
+    z = np.r_[np.zeros(11), np.ones(len(ages))]
+    u = np.r_[u, np.ones(len(ages))]
+    return np.r_[x, ages], np.column_stack([u, z]), c
+
+
+def test_a_limit_the_slices_do_not_lead_to_is_not_used():
+    # The group's coefficient cancels all the hazard that the baseline has by
+    # its one age, 21.4, so nothing holds the shape: it can gather the baseline
+    # at the last failure, and the likelihood has no highest point. The
+    # coefficient runs off with it, which the limits here do not have: what
+    # depends on it is not known, and is not given as a number
+    x, z, c = _one_group_outlives([21.4, 21.4])
+    model = quietly(sp.WeibullAH.fit, x, z, c=c)
+
+    def deviance(alpha, beta, *coef):
+        a, H = z @ coef, (x / alpha) ** beta
+        h, whole = beta * H / x + a, H + a * x
+        assert np.min(h) >= 0 and np.min(whole) >= 0
+        log_lik = np.sum(np.log(h[c == 0])) - np.sum(whole)
+        return 2 * (-model.neg_ll() - log_lik)
+
+    np.testing.assert_allclose(deviance(*model.params), 0, atol=1e-7)
+    region = lr_search(model, True)._linear()
+    alpha_ci = 1e-6
+    beta, alpha, coef = 60.0, 18.0, 0.07
+    group = -((21.4 / alpha) ** beta) * (1 - 1e-12) / 21.4 - coef
+    assert group < -1e3
+    assert deviance(alpha, beta, coef, group) < chi2.ppf(1 - alpha_ci, 1)
+    for name in ("coef_0", "coef_1", "beta"):
+        with pytest.warns(RuntimeWarning, match="could not be found"):
+            got = np.ravel(
+                model.param_cb(name, method="lr", alpha_ci=alpha_ci)
+            )
+        assert np.isnan(got[1])
+    # The other end of the shape is where it was
+    assert 0 <= got[0] < model.params[1]
+    # A limit is taken for one only where the last slice is next to it
+    limit, crit = region._limit(-1.0), chi2.ppf(1 - alpha_ci, 1)
+    assert region._known(limit, region.caps[0], crit) is limit
+    assert region._known(limit, region.here, crit) is None
+
+
+def test_no_parameters_with_no_baseline_left_bound_nothing():
+    # Centred, a negative effect is a hazard for the group that failed, which
+    # the baseline makes up for in the other at its one age, so the shape can
+    # grow with no end: but for nothing with no baseline, and a bound past the
+    # last age took that for an answer that was not found
+    x, z, c = _one_group_outlives([21.4, 21.4])
+    x[9] = 21.4
+    model = quietly(sp.WeibullAH.fit, x, z[:, 1:], c=c, center=True)
+    for alpha_ci in (0.01, 1e-6):
+        for call in (model.quantile_cb, model.cb):
+            asked = (
+                (0.5, [0.0]) if call == model.quantile_cb else (25.0, [0.0])
+            )
+            got = _lr(call, *asked, alpha_ci=alpha_ci)
+            assert not np.any(np.isnan(got)) and got[0] < got[1]
 
 
 # -- what is said ----------------------------------------------------------

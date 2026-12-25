@@ -199,7 +199,9 @@ the data allow without a break, and the extremes of the function over them. A
 fit whose ``maximum`` is ``"local maximum"`` says so in a warning. Where that
 range has no end (at a high level, or on a few units, a shape that runs off can
 stay inside the region) the bound is the function's limit as the shape runs
-off, which can be 0 or infinite. A bound on the density, the mean or the
+off, which can be 0 or infinite, or ``nan`` with a warning where that limit is
+not known (as where a group that never failed outlived every other at one age,
+and its coefficient runs off with the shape). A bound on the density, the mean or the
 restricted mean takes some seconds.
 
 They need every unit to be one that could have been seen however late it
