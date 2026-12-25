@@ -3409,7 +3409,7 @@ def _evaluator(model: Model, arrays: JointArrays, start: npt.NDArray) -> Any:
                 placed, starts = place(u, model, arrays, starts)
                 if placed.lost:
                     return np.inf, None, starts
-                value = float(neg_ll(u, model, arrays, placed))
+                value = placed.value
         except (np.linalg.LinAlgError, ValueError, FloatingPointError):
             return np.inf, None, starts
         return (value if np.isfinite(value) else np.inf), placed, starts

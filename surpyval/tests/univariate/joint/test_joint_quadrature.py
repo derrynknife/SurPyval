@@ -254,6 +254,7 @@ def test_ordinary_nodes_are_not_split():
     at, _, placed = lk.settled_nodes(theta, lik, arrays, (None, None))
     assert at is lik and placed.finer == 0
     assert placed.error < 1e-9 and placed.grid < 1e-6 and not placed.lost
+    assert placed.value == lk.neg_ll_at(theta, lik, arrays, placed)
 
 
 def test_a_point_outside_every_region_is_not_split():

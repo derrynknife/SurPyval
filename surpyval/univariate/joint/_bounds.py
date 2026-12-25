@@ -207,7 +207,6 @@ def region(model: JointModel) -> Any:
 
     from ._gradient import NoGradient, bounded_differences, neg_ll_gradient
     from ._likelihood import (
-        neg_ll_at,
         settled_nodes,
         unsettled_searches,
     )
@@ -231,10 +230,10 @@ def region(model: JointModel) -> Any:
     beyond = float(model.neg_ll()) + _BEYOND
 
     def placement(lik: Any, own: npt.NDArray, start: tuple) -> tuple:
-        """The internal parameters of the likelihood's model ``lik`` at
-        its reported ones ``own``, each item's nodes there, and its mode
-        and root (searched from ``start``, or from the prior's mean where
-        that is better for the item)."""
+        """Each item's nodes at the reported parameters ``own`` of the
+        likelihood's model ``lik``, with the likelihood by them, and its
+        mode and root (searched from ``start``, or from the prior's mean
+        where that is better for the item)."""
         th = internal_theta(own, lik.layout, refs)
         u = lik.layout.pack(
             {k: np.asarray(v, dtype=float) for k, v in th.items()}
@@ -243,7 +242,7 @@ def region(model: JointModel) -> Any:
         _, found, placed = settled_nodes(
             at_u, lik, arrays, start, far=True, beyond=beyond
         )
-        return th, placed, found
+        return placed, found
 
     # Where each item's mode is searched from: its mode at the fit, on the
     # model the fit is on, or the prior's mean where that is the better
@@ -282,8 +281,8 @@ def region(model: JointModel) -> Any:
         start = at_fit if lik is fitted else at_prior
         with np.errstate(all="ignore"):
             try:
-                th, placed, found = placement(lik, theta[mask], start)
-                value = float(neg_ll_at(th, lik, arrays, placed))
+                placed, found = placement(lik, theta[mask], start)
+                value = placed.value
                 last[0] = (theta.tobytes(), found, placed.finer)
             except (ValueError, np.linalg.LinAlgError, ArithmeticError):
                 # (an overflow or a division by 0 too: a noise sd whose
@@ -340,7 +339,7 @@ def region(model: JointModel) -> Any:
                 with np.errstate(all="ignore"):
                     if key != theta.tobytes():
                         start = at_fit if lik is fitted else at_prior
-                        _, placed, found = placement(lik, theta[mask], start)
+                        placed, found = placement(lik, theta[mask], start)
                         finer = placed.finer
                     slopes[mask] = neg_ll_gradient(
                         theta[mask],

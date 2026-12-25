@@ -3029,6 +3029,8 @@ class Placed(tuple):
     #: most that one's changes from the grid to a smaller one.
     worst: float = 0.0
     grid: float = 0.0
+    #: The negative log-likelihood by these nodes.
+    value: float = np.inf
 
     @property
     def lost(self) -> bool:
@@ -3109,35 +3111,58 @@ def settled_nodes(
         placed.finer = finer
         with np.errstate(all="ignore"):
             each = _log_likelihoods(theta, at, arrays, placed)
-        for closer in closer_splits(finer):
-            if not placed.error <= AGE_TOL:
-                break
+        placed.value = _total(arrays, each)
+        smaller = None
+        if model.layout.q and not model.laplace:
+            smaller = nodes_at(theta, at, arrays, found, GH_FIT - 2)
             with np.errstate(all="ignore"):
-                split = _log_likelihoods(
-                    theta, at.split(closer), arrays, placed
-                )
-            change = _changes(arrays, each, split)
-            error = float(np.sum(arrays.w * change))
-            placed.error = max(placed.error, error)
-            placed.worst = max(placed.worst, float(np.max(change)))
-            if min(_total(arrays, each), _total(arrays, split)) > beyond:
-                placed.error = placed.worst = 0.0
-                return at, found, placed
-        errors.append(placed.error)
-        if placed.error <= AGE_TOL or (
-            placed.worst <= AGE_LOST and _gains_little(errors)
-        ):
+                fewer = _log_likelihoods(theta, at, arrays, smaller)
+            placed.grid = float(np.max(_changes(arrays, each, fewer)))
+            error, worst, value = _age_error(theta, at, arrays, smaller, fewer)
+        if smaller is None or _MARGIN * AGE_TOL < error < AGE_TOL / _MARGIN:
+            error, worst, value = _age_error(theta, at, arrays, placed, each)
+        placed.error, placed.worst = error, worst
+        if min(placed.value, value) > beyond:
+            placed.error = placed.worst = placed.grid = 0.0
+            return at, found, placed
+        errors.append(error)
+        if error <= AGE_TOL or (worst <= AGE_LOST and _gains_little(errors)):
             break
         own, entry = found
         starts = own[0], None if entry is None else entry[0]
-    if model.layout.q and not model.laplace:
-        smaller = nodes_at(theta, at, arrays, found, GH_FIT - 2)
-        with np.errstate(all="ignore"):
-            fewer = _log_likelihoods(theta, at, arrays, smaller)
-        placed.grid = float(np.max(_changes(arrays, each, fewer)))
     if far and placed.lost:
         _UNSETTLED.count = before + 1
     return at, found, placed
+
+
+#: The error of the integrals over age is taken by the smaller grid over the
+#: path parameters, at a third of the work, unless that comes this near to
+#: what it has to be below: then by the whole grid.
+_MARGIN = 0.03
+
+
+def _age_error(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    nodes: tuple,
+    each: tuple,
+) -> tuple[float, float, float]:
+    """How much the parts ``each`` of the log-likelihood by ``nodes``
+    (:func:`_log_likelihoods`) change with ``model``'s integrals over age
+    split finer (:func:`closer_splits`), as long as they agree: the sum over
+    the items, the most for one, and the negative log-likelihood by the last
+    of those splits."""
+    error = worst = 0.0
+    for closer in closer_splits(model.path.finer):
+        with np.errstate(all="ignore"):
+            split = _log_likelihoods(theta, model.split(closer), arrays, nodes)
+        change = _changes(arrays, each, split)
+        error = max(error, float(np.sum(arrays.w * change)))
+        worst = max(worst, float(np.max(change)))
+        if not error <= AGE_TOL:
+            break
+    return error, worst, _total(arrays, split)
 
 
 def place(
