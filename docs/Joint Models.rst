@@ -112,7 +112,12 @@ and a step is taken only as far as the likelihood with the nodes placed
 again at the new point improves; this repeats until the log-likelihood
 stops moving. A common path parameter is searched through the path model
 itself (its Jacobian, and differences of it for the Hessian). The
-cumulative hazard along a path is by 15-point Gauss--Legendre quadrature.
+cumulative hazard along a path is by 15-point Gauss--Legendre quadrature,
+in several pieces where the hazard is steep over an item's life (a shape
+above about 10, or a marker that changes it a few thousand times over): as
+many as bring the log-likelihood within 1e-6. Where it cannot be known so
+well the search does not go, and a fit that ends next to there says so and
+is ``"unverified"``.
 The fit starts from the path fitted to each item alone (the path model's
 own ``fit``; items with too few readings for it are left out of this
 step), the spread of those fits about the covariates' means, and a
@@ -1998,7 +2003,7 @@ The two part company where a reading rises and falls, or where the
 baseline is not a Weibull; with paths that only rise, choose the model by
 what the reading is rather than by a few units of AIC.
 
-Four things to know:
+Five things to know:
 
 - **The links.** ``link="value"`` (the default) and ``"slope"`` (or both)
   set the ageing rate; ``"cumulative"`` is refused, because the
@@ -2014,6 +2019,16 @@ Four things to know:
   whole path from age 0, so ages are ages since new, and the readings
   should start early in the item's life: before the first reading the
   item's path is the path model's, extended back from its readings.
+- **A shape that runs to 0.** On few failures, all of them at a high
+  reading, the likelihood can rise as ``beta`` goes to 0, with ``log
+  alpha`` and the effects growing as ``1 / beta``. In that limit an item
+  fails when its marker reaches a level of its own, whatever its age,
+  and no Weibull does that. A fit whose search does not end at a maximum
+  works out the log-likelihood of the limit. Where it is higher than any
+  the search found, ``maximum`` is ``"no finite maximum"``, a warning
+  gives both, and the parameters are those at a small shape (about
+  0.005), with no standard errors. This is strong evidence that there is
+  no best fit, and not a proof.
 - **Which model.** By what the reading is: a symptom of the present
   damage (proportional hazards), or a stress that uses up life
   (accelerated); and by ``aic()`` where the readings move enough for
