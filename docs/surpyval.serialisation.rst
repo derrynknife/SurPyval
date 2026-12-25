@@ -265,6 +265,10 @@ Keys any model writes when they apply
    * - ``center``
      - A regression model fitted with ``center=True``: the covariate
        values its baseline is at.
+   * - ``maximum_gap``
+     - A fit proven to be the maximum of its likelihood: the most its
+       log-likelihood can be below the highest there is, at most 0.000001
+       (0 for an exact formula). SurPyval 0.35 and earlier ignore it.
 
 Names shared between families
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
