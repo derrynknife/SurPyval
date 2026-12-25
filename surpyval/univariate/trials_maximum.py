@@ -1,0 +1,731 @@
+r"""Whether a regression on trials has reached the maximum of its
+likelihood, or has none: both by proof.
+
+The discrete-time models are regressions on trials, one per count at
+risk, whose outcomes are survival and one cause of failure or several.
+Under each link their log-likelihood is a concave function of the
+coefficients (a sum over the rows of concave functions of linear
+predictors: :mod:`~surpyval.univariate.binomial_regression` and
+:mod:`~surpyval.univariate.competing_risks.regression.
+_discrete_time_engine`), so one of two things can be shown.
+
+**The fit is the maximum** (:func:`shortfall`). Let a row's linear
+predictors move by at most :math:`\delta_r` for each standard error the
+coefficients move, in any direction, and let the third derivative of its
+log-likelihood along a line be at most :math:`c_r \delta_r` times the
+size of the second. (:math:`c_r` is 1 for a logit; the functions
+``*_sharpness`` give it for each link, with the proof.) With :math:`M =
+\max_r c_r \delta_r` the curvature, 1 at the fit in these units, falls no
+faster than :math:`e^{-Mt}` at ``t`` standard errors, and integrated
+twice, from a slope of at most :math:`\lambda`,
+
+.. math::
+    \ell(t) - \ell(0) \le \lambda t - \frac{e^{-Mt} + Mt - 1}{M^2}.
+
+:math:`c_r` depends on where the row is, so it is taken as large as it is
+anywhere within :data:`REACH` standard errors, and the bound is used there
+alone. It is below 0 at that distance, in every direction. A concave
+function that has fallen goes on falling: there is a maximum, it is inside,
+and it is no higher than the bound's own highest point. (The bound is that
+of ``utils.maximum_proof.log_sum_exp_shortfall``, for other likelihoods than
+a sum of logs of sums of exponentials.) It takes one second derivative,
+whatever the number of coefficients: a free baseline has one for every
+count.
+
+**There is no maximum** (:func:`separation`, and :func:`run_off` with a
+baseline that moves with the log of the count). A direction of the coefficients
+along which no outcome seen grows less likely than another that was
+possible on its row, and one grows more so: Albert and Anderson's (1984)
+separation. Along it no row's likelihood falls and one rises, from any
+starting point, so no coefficients are the best. A linear programme
+suggests the direction, and it counts only once it is worked out again
+and tried on every row in exact arithmetic.
+
+References
+----------
+- Albert & Anderson (1984), "On the existence of maximum likelihood
+  estimates in logistic regression models", Biometrika 71(1).
+- Bach (2010), "Self-concordant analysis for logistic regression",
+  Electronic Journal of Statistics 4.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from fractions import Fraction
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.utils.maximum_proof import PROVEN_WITHIN, inverse_root
+from surpyval.utils.no_maximum import (
+    reached,
+    warn_no_maximum,
+    warn_unverified,
+)
+
+__all__: list[str] = []
+
+#: How far from the fit, in standard errors, the bound on the
+#: log-likelihood is used.
+REACH = 0.01
+#: The least the curvature at the fit is taken to be, in standard errors,
+#: where it is 1 but for the rounding of the information and its inverse.
+_CURVATURE = 0.9
+#: The rounding allowed for in a slope or a second derivative summed over
+#: trials, in units of the last place of a trial each.
+_ROUNDING = 64.0 * float(np.finfo(float).eps)
+
+
+# ---------------------------------------------------------------------------
+# The rows' second derivatives, and how fast they change
+# ---------------------------------------------------------------------------
+
+
+def failed_cloglog(eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+    r"""The first two derivatives, the second with its sign turned, of
+    ``log(1 - exp(-s))``, a failure's log chance under the complementary
+    log-log link, in ``eta = log s``: :math:`\phi = s / (e^s - 1)` and
+    :math:`\phi A`, :math:`A = s + \phi - 1`."""
+    s = np.exp(np.clip(eta, -700.0, 700.0))
+    small = s < 1e-4
+    with np.errstate(over="ignore"):
+        phi = np.where(small, 1.0 - s / 2.0, s / np.expm1(s))
+    # (s + phi - 1 loses its digits where s is small)
+    A = np.where(small, s / 2.0 + s**2 / 12.0, s + phi - 1.0)
+    return phi, phi * A
+
+
+def trial_curvature(
+    y: npt.NDArray, m: npt.NDArray, link: str, eta: npt.NDArray
+) -> npt.NDArray:
+    """Minus the second derivative, in ``eta``, of the log-likelihood of
+    ``y`` failures in ``m`` trials, row by row: the observed information,
+    not the expected one that the search steps by."""
+    from scipy import special
+
+    if link == "logit":
+        return m * special.expit(eta) * special.expit(-eta)
+    if link == "cloglog":
+        s = np.exp(np.clip(eta, -700.0, 700.0))
+        return y * failed_cloglog(eta)[1] + (m - y) * s
+    up, down = _mills(eta), _mills(-eta)
+    return y * up * (up + eta) + (m - y) * down * (down - eta)
+
+
+def _mills(eta: npt.NDArray) -> npt.NDArray:
+    """The Normal density over its distribution function at ``eta``."""
+    from scipy import special
+
+    log_phi = -0.5 * eta**2 - 0.5 * np.log(2.0 * np.pi)
+    return np.exp(log_phi - special.log_ndtr(eta))
+
+
+def trial_sharpness(
+    y: npt.NDArray, link: str, eta: npt.NDArray, by: npt.NDArray
+) -> npt.NDArray:
+    r"""The most that the third derivative of a row's log-likelihood in
+    ``eta`` can be, over the size of the second, within ``by`` of ``eta``.
+    Each is a sum over the row's failures and survivals of terms whose
+    second derivatives have one sign, so it is at most the greater of the
+    two terms' ratios.
+
+    - *logit*: both terms have the second derivative :math:`-pq`, whose
+      derivative is :math:`q - p` times itself: at most 1.
+    - *cloglog*: a survival's is :math:`-s`, :math:`s = e^\eta`: 1. A
+      failure's is :math:`-\phi A` (:func:`failed_cloglog`), and as
+      :math:`\phi' = -\phi A` in :math:`\eta` the ratio is :math:`s / A -
+      A - \phi = s / A - s + 1 - 2 \phi`. Now :math:`\phi \le 1` gives
+      :math:`A \le s`, and :math:`\phi + s / 2 = (s / 2) \coth(s / 2) \ge
+      1` gives :math:`A \ge s / 2`, so it is between :math:`2 - s - 2 \phi
+      \ge -s` and :math:`3 - s - 2 \phi \le 1`: at most
+      :math:`\max(1, s)`.
+    - *probit*: a failure's is :math:`-\lambda B`, :math:`\lambda = \varphi
+      / \Phi` and :math:`B = \lambda + \eta`, whose ratio is :math:`(1 -
+      \lambda B) / B - B`. :math:`B` is the mean, and :math:`1 - \lambda B`
+      the variance, of the distance of a Normal cut off at :math:`\eta`
+      from the cut. The distance has a log-concave density on the positive
+      numbers, so its standard deviation is at most its mean: the ratio is
+      between :math:`-B` and 0. :math:`B` rises with :math:`\eta`. A
+      survival's is the same at :math:`-\eta`.
+    """
+    if link == "logit":
+        return np.ones_like(eta)
+    if link == "cloglog":
+        s = np.exp(np.clip(eta + by, -700.0, 700.0))
+        return np.where(y > 0, np.maximum(1.0, s), 1.0)
+    # (B is 0.8 at 0, and less below)
+    ends = [np.maximum(eta + by, 0.0), np.maximum(by - eta, 0.0)]
+    return np.maximum(1.0, np.maximum(*[_mills(v) + v for v in ends]))
+
+
+def causes_sharpness(
+    link: str, u: npt.NDArray, by: npt.NDArray, causes: int
+) -> npt.NDArray:
+    r"""As :func:`trial_sharpness`, for rows whose failures have several
+    ``causes``: over the size of the second derivative along a line, on
+    which no cause's predictor moves faster than :math:`\delta`, and in
+    units of it. ``u`` is the log of the sum of the exponentials of the
+    causes' predictors, and moves by at most ``by``.
+
+    - *logit*: a row is linear terms less ``m`` times the log of a sum of
+      exponentials, survival's 1 among them. Its second derivative is a
+      variance over the outcomes and the third their third central moment,
+      at most the variance times the range: 2. On a count that every unit
+      failed on the sum is over the causes, and the same holds.
+    - *cloglog*: a survival is :math:`-\sum_j e^{\eta_j}`: 1. A failure is
+      a linear term and :math:`h(u) = \log((1 - e^{-s}) / s)`, :math:`s =
+      e^u`, with :math:`h' = \phi - 1` and :math:`h'' = -\phi A`
+      (:func:`failed_cloglog`). Along the line minus the second derivative
+      is :math:`\phi A u'^2 + (1 - \phi) u''`, with :math:`u''` a variance
+      among the causes, and the third is at most :math:`\max(1, s) |u'|
+      \phi A u'^2 + 3 \phi A |u'| u'' + (1 - \phi) 2 \delta u''`. As
+      :math:`\phi A \le 1 - \phi` (which is :math:`s \le 2 \sinh(s / 2)`)
+      and :math:`|u'| \le \delta`, that is at most :math:`\max(5, s)`.
+    """
+    if causes == 1:
+        return trial_sharpness(np.ones_like(u), link, u, by)
+    if link == "logit":
+        return np.full(u.shape, 2.0)
+    return np.maximum(5.0, np.exp(np.clip(u + by, -700.0, 700.0)))
+
+
+# ---------------------------------------------------------------------------
+# The fit is the maximum
+# ---------------------------------------------------------------------------
+
+
+def shortfall(
+    score: npt.NDArray,
+    information: npt.NDArray,
+    moves: Any,
+    sharpness: Any,
+    trials: npt.NDArray,
+) -> "float | None":
+    """The most that the log-likelihood of a regression on trials can be
+    above its value at a fit, at any coefficients; ``None`` where it is not
+    proven to have a maximum.
+
+    Parameters
+    ----------
+    score, information : ndarray
+        The gradient at the fit, and minus the second derivative there (the
+        observed information).
+    moves : callable
+        ``moves(S)``: the most that a linear predictor of each row moves
+        for a move of length 1 along the columns of ``S``.
+    sharpness : callable
+        ``sharpness(by)``: for each row the ratio of its third derivative
+        to its second, where its predictors move by at most ``by``
+        (:func:`trial_sharpness`).
+    trials : ndarray
+        How many trials each row has.
+
+    Returns
+    -------
+    float or None
+
+    Examples
+    --------
+    Three failures in ten trials, and the best chance, 0.3:
+
+    >>> import numpy as np
+    >>> from surpyval.univariate.trials_maximum import shortfall
+    >>> eta = np.log(np.array([0.3 / 0.7]))
+    >>> short = shortfall(
+    ...     np.array([0.0]),
+    ...     np.array([[10 * 0.3 * 0.7]]),
+    ...     lambda S: np.abs(S[0]),
+    ...     lambda by: np.ones(1),
+    ...     np.array([10.0]),
+    ... )
+    >>> 0 <= short < 1e-20
+    True
+    """
+    score = np.asarray(score, dtype=float)
+    if score.size == 0:
+        return 0.0
+    if not (np.all(np.isfinite(score)) and np.all(np.isfinite(information))):
+        return None
+    with np.errstate(all="ignore"):
+        S = inverse_root(information)
+        if S is None or not np.all(np.isfinite(S)):
+            return None
+        off = S.T @ information @ S - np.eye(score.size)
+        delta = np.asarray(moves(S), dtype=float)
+        c = np.asarray(sharpness(REACH * delta), dtype=float)
+        M = float(np.max(c * delta, initial=0.0))
+        far = float(np.max(delta, initial=0.0))
+        rounding = _ROUNDING * float(np.sum(trials * np.maximum(c, 1.0)))
+        slope = float(np.linalg.norm(S.T @ score)) + rounding * far
+        level = float(np.linalg.norm(off)) + rounding * far**2
+    if not (np.isfinite(M) and M > 0 and level < 1.0 - _CURVATURE):
+        return None
+    # The bound at REACH, below 0: the function falls before it
+    x = M * REACH
+    fall = x + float(np.expm1(-x)) if x > 1e-4 else 0.5 * x**2 * (1 - x / 3)
+    if not slope * REACH < _CURVATURE * fall / M**2:
+        return None
+    # and its highest point, at 1 - exp(-M t) = slope M / curvature
+    ratio = slope / _CURVATURE
+    y = ratio * M
+    if y < 1e-3:
+        # (the closed form loses its digits: 1/5 for the 1/6 of the
+        # series' third term covers those left out)
+        top = 0.5 * ratio**2 * (1.0 + y / 3.0 + y**2 / 5.0)
+    elif y < 1.0:
+        top = (y + (1.0 - y) * float(np.log1p(-y))) / M**2
+    else:
+        # (it is not reached within REACH)
+        top = ratio * REACH
+    return _CURVATURE * top
+
+
+def state(
+    gap: "float | None",
+    score: npt.NDArray,
+    covariance: npt.NDArray,
+    separated: Callable[[], bool],
+) -> str:
+    """What a fit has reached, for its ``maximum``: by proof, where its
+    ``gap`` (:func:`shortfall`) is small enough; else ``"no finite
+    maximum"`` where the linear programme finds the outcomes ``separated``
+    (data on which that is proven are refused, so this is for the few on
+    which it is not); and else by whether the next step of the search
+    promises less of a rise than :data:`PROVEN_WITHIN`."""
+    if not is_proven(gap) and separated():
+        return "no finite maximum"
+    rise = 0.5 * float(score @ covariance @ score)
+    return reached(bool(0.0 <= rise <= PROVEN_WITHIN), proven=is_proven(gap))
+
+
+def warn_state(maximum: str, fit: str) -> None:
+    """The warning of a ``fit`` that reached ``maximum``, if it needs one."""
+    if maximum == "no finite maximum":
+        warn_no_maximum(
+            "the covariates, or a log baseline's slope, seem to separate the "
+            "failures from the other outcomes, so that a coefficient runs "
+            "off to infinity",
+            "The estimates that ran off, their standard errors and Wald "
+            "bounds are meaningless",
+            "merge the levels that have no failures with others, or use "
+            "baseline='constant'",
+        )
+    elif maximum == "unverified":
+        warn_unverified(fit)
+
+
+def is_proven(gap: "float | None") -> bool:
+    """Whether ``gap`` proves the fit the maximum."""
+    return gap is not None and gap <= PROVEN_WITHIN
+
+
+# ---------------------------------------------------------------------------
+# There is no maximum
+# ---------------------------------------------------------------------------
+
+
+def exact_columns(columns: npt.NDArray) -> npt.NDArray:
+    """Covariates as fractions, each the decimal it was written as and each
+    column less its middle value: with a baseline of its own the model is
+    the same, and the linear programme keeps its digits (a calendar year,
+    say)."""
+    out = np.empty(columns.shape, dtype=object)
+    for j in range(columns.shape[1]):
+        values, where = np.unique(columns[:, j], return_inverse=True)
+        whole = [Fraction(repr(float(v))) for v in values]
+        middle = whole[len(whole) // 2] if whole else Fraction(0)
+        own = np.empty(len(whole), dtype=object)
+        own[:] = [v - middle for v in whole]
+        out[:, j] = own[where.ravel()]
+    return out
+
+
+class Outcomes(NamedTuple):
+    """The rows of a regression on trials, for :func:`separation`: one for
+    each count and covariates that units were at risk with."""
+
+    #: The number of each row's baseline: its count's, for a baseline with a
+    #: value of its own on every count, and one number for a constant one.
+    group: npt.NDArray
+    #: Each row's covariates.
+    Z: npt.NDArray
+    #: ``(rows, outcomes)``: which outcomes were possible on the row, and
+    #: which were seen. Survival is the first, and each cause one more.
+    possible: npt.NDArray
+    seen: npt.NDArray
+    #: The columns of ``Z`` that each cause's predictor has.
+    kept: list
+
+
+def separation(rows: Outcomes) -> "list[npt.NDArray] | None":
+    """Which covariates run off for each cause, along a direction that is
+    proven in exact arithmetic to separate the outcomes; ``None`` where none
+    is proven, which says nothing.
+
+    Survival's linear predictor is 0 and cause ``j``'s ``a_j + g_j z``,
+    with an ``a_j`` for every group. A direction ``(a, g)`` separates the
+    outcomes if on every row those seen are the highest of those possible,
+    ``a_p - a_o <= (g_o - g_p) z`` for ``o`` seen and ``p`` possible, and
+    some row has one lower. For a given ``g`` these are bounds on
+    differences within a group, which have a solution ``a`` exactly where
+    no cycle of them adds up to less than 0. So the ``a`` need not be
+    searched for, however many counts there are: the linear programme is
+    over ``g`` alone, with the cycles that its last answer breaks added to
+    it until none is broken.
+
+    Examples
+    --------
+    Failures and survivals in the first group, survivals alone in the
+    second, on one count:
+
+    >>> import numpy as np
+    >>> from surpyval.univariate.trials_maximum import Outcomes, separation
+    >>> rows = Outcomes(
+    ...     group=np.zeros(2, dtype=int),
+    ...     Z=np.array([[0.0], [1.0]]),
+    ...     possible=np.ones((2, 2), dtype=bool),
+    ...     seen=np.array([[True, True], [True, False]]),
+    ...     kept=[np.array([0])],
+    ... )
+    >>> [col.tolist() for col in separation(rows)]
+    [[0]]
+    """
+    look = _Separation(rows)
+    P = look.size
+    if P == 0:
+        return None
+    # A covariate that separates them alone is the one to name
+    alone = np.zeros(P, dtype=bool)
+    for j in range(P):
+        for way in (Fraction(1), Fraction(-1)):
+            g = [Fraction(0)] * P
+            g[j] = way
+            alone[j] |= look.proven(g)
+    if alone.any():
+        return look.by_cause(alone)
+    use = np.ones(P, dtype=bool)
+    if look.search(use) is None:
+        return None
+    # and of several that do only together, those that are needed
+    for j in range(P):
+        use[j] = False
+        use[j] = look.search(use) is None
+    return look.by_cause(use)
+
+
+class _Separation:
+    """The search of :func:`separation`."""
+
+    #: How often cycles are added before the search is given up.
+    ROUNDS = 200
+
+    def __init__(self, rows: Outcomes) -> None:
+        self.rows = rows
+        self.values, self.of = np.unique(rows.Z, axis=0, return_inverse=True)
+        self.of = self.of.ravel()
+        self.exact = exact_columns(self.values)
+        self.near = self.exact.astype(float)
+        sd = np.sqrt(np.mean(self.near**2, axis=0)) if len(self.near) else 1.0
+        self.scale = np.where(sd > 0, sd, 1.0)
+        _, self.group = np.unique(rows.group, return_inverse=True)
+        self.groups = int(self.group.max(initial=-1)) + 1
+        #: The cause and the column of each coefficient.
+        self.places = [
+            (j, int(col)) for j, own in enumerate(rows.kept) for col in own
+        ]
+        self.size = len(self.places)
+        self.outcomes = rows.seen.shape[1]
+        #: The cycles that a search has added.
+        self.cuts: dict[tuple, None] = {}
+
+    def by_cause(self, moved: npt.NDArray) -> list[npt.NDArray]:
+        out: list[list[int]] = [[] for _ in self.rows.kept]
+        for (j, col), runs in zip(self.places, moved):
+            if runs:
+                out[j].append(col)
+        return [np.array(own, dtype=int) for own in out]
+
+    def _heights(self, g: Any, Z: npt.NDArray) -> npt.NDArray:
+        """``g_o z`` for each distinct ``z`` and outcome ``o``."""
+        out = np.zeros((len(Z), self.outcomes), dtype=Z.dtype)
+        if Z.dtype == object:
+            out[:] = Fraction(0)
+        for (j, col), v in zip(self.places, g):
+            if v:
+                out[:, j + 1] = out[:, j + 1] + Z[:, col] * v
+        return out
+
+    def edges(self, g: Any, exact: bool) -> tuple:
+        """For each group and pair of outcomes ``(o, p)`` the least of
+        ``(g_o - g_p) z`` over its rows with ``o`` seen and ``p`` possible
+        (infinite for none), the row that has it, and the greatest."""
+        rows, many = self.rows, self.outcomes
+        h = self._heights(g, self.exact if exact else self.near)
+        kind: Any = object if exact else float
+        least = np.full((self.groups, many, many), np.inf, dtype=kind)
+        most = np.full((self.groups, many, many), -np.inf, dtype=kind)
+        at = np.full((self.groups, many, many), -1)
+        for o in range(many):
+            for p in range(many):
+                here = np.flatnonzero(rows.seen[:, o] & rows.possible[:, p])
+                if o == p or here.size == 0:
+                    continue
+                # (compared by their ranks, which numbers of any kind have)
+                value, rank = np.unique(h[:, o] - h[:, p], return_inverse=True)
+                rank = rank.ravel()[self.of[here]]
+                order = np.lexsort((rank, self.group[here]))
+                own = self.group[here][order]
+                first = np.flatnonzero(np.r_[True, own[1:] != own[:-1]])
+                last = np.r_[first[1:], own.size] - 1
+                least[own[first], o, p] = value[rank[order[first]]]
+                most[own[first], o, p] = value[rank[order[last]]]
+                at[own[first], o, p] = here[order[first]]
+        return least, at, most
+
+    def broken(self, least: npt.NDArray, slack: Any) -> list[tuple]:
+        """A cycle of outcomes that adds up to less than ``slack`` in each
+        group that has one: ``(group, outcomes in order)``. (Floyd and
+        Warshall's shortest paths, group by group.)"""
+        many = self.outcomes
+        if many == 2:
+            total = least[:, 0, 1] + least[:, 1, 0]
+            return [(int(r), [0, 1]) for r in np.flatnonzero(total < slack)]
+        d = least.copy()
+        step = np.tile(np.arange(many), (self.groups, many, 1))
+        out: dict[int, list[int]] = {}
+        for via in range(many):
+            for o in range(many):
+                for p in range(many):
+                    if o == via or p == via:
+                        continue
+                    total = d[:, o, via] + d[:, via, p]
+                    if o == p:
+                        for r in np.flatnonzero(total < slack).tolist():
+                            if r not in out:
+                                there = self._along(step[r], o, via)
+                                back = self._along(step[r], via, o)
+                                out[r] = there + back
+                        continue
+                    shorter = np.array(total < d[:, o, p], dtype=bool)
+                    d[shorter, o, p] = total[shorter]
+                    step[shorter, o, p] = step[shorter, o, via]
+        return list(out.items())
+
+    def _along(self, step: npt.NDArray, o: int, p: int) -> list[int]:
+        """The outcomes on the way from ``o`` to ``p``, without ``p``."""
+        out = [o]
+        while step[o, p] != p and len(out) <= self.outcomes:
+            o = int(step[o, p])
+            out.append(o)
+        return out
+
+    def proven(self, g: list) -> bool:
+        """Whether ``g``, fractions, separates the outcomes, exactly."""
+        least, _, most = self.edges(g, True)
+        if self.broken(least, 0):
+            return False
+        # Some row moves: with the least of the way back it is above 0
+        for o in range(self.outcomes):
+            for p in range(self.outcomes):
+                has = np.array(most[:, o, p] > -np.inf, dtype=bool)
+                has &= np.array(least[:, p, o] < np.inf, dtype=bool)
+                if np.any(most[has, o, p] + least[has, p, o] > 0):
+                    return True
+        return False
+
+    def cut(self, at: npt.NDArray, group: int, cycle: list) -> tuple:
+        """The sum round the ``cycle`` as a linear function of ``g``."""
+        out = [Fraction(0)] * self.size
+        for o, p in zip(cycle, cycle[1:] + cycle[:1]):
+            z = self.exact[self.of[at[group, o, p]]]
+            for c, (j, col) in enumerate(self.places):
+                out[c] += ((j + 1 == o) - (j + 1 == p)) * z[col]
+        return tuple(out)
+
+    def gain(self) -> npt.NDArray:
+        """The slope in ``g`` of what a direction raises: the cycle of each
+        two outcomes in each group, at the mean of its rows each way and
+        not the least. It is above 0 for one that separates the outcomes,
+        as no row is lower than the least and some is higher."""
+        rows, many = self.rows, self.outcomes
+        out = np.zeros(self.size)
+        z = self.near[self.of]
+        for o in range(many):
+            for p in range(many):
+                here = rows.seen[:, o] & rows.possible[:, p]
+                back = rows.seen[:, p] & rows.possible[:, o]
+                if o == p or not (here.any() and back.any()):
+                    continue
+                size = np.bincount(self.group[here], minlength=self.groups)
+                both = np.bincount(self.group[back], minlength=self.groups)
+                use = (size > 0) & (both > 0)
+                for c, (j, col) in enumerate(self.places):
+                    sign = (j + 1 == o) - (j + 1 == p)
+                    if sign:
+                        total = np.bincount(
+                            self.group[here],
+                            weights=z[here, col],
+                            minlength=self.groups,
+                        )
+                        out[c] += sign * np.sum(total[use] / size[use])
+        return out
+
+    def search(self, use: npt.NDArray) -> "list | None":
+        """A ``g`` that separates the outcomes, proven, 0 but where
+        ``use``; or ``None``."""
+        from scipy.optimize import linprog
+
+        cuts = self.cuts
+        least, at, _ = self.edges([0.0] * self.size, False)
+        for o in range(self.outcomes):
+            for p in range(o):
+                there = np.flatnonzero((at[:, o, p] >= 0) & (at[:, p, o] >= 0))
+                for r in there.tolist():
+                    cuts[self.cut(at, r, [o, p])] = None
+        scale = np.array([self.scale[col] for _, col in self.places])
+        gain = self.gain() / scale
+        size = float(np.linalg.norm(gain))
+        if not size > 0:
+            return None
+        for _ in range(self.ROUNDS):
+            rows = [cut for cut in cuts if any(cut)]
+            A = np.array(rows, dtype=float).reshape(-1, self.size) / scale
+            A = A / np.linalg.norm(A, axis=1)[:, None]
+            found = linprog(
+                -gain / size,
+                A_ub=-A if rows else None,
+                b_ub=np.zeros(len(A)) if rows else None,
+                bounds=[(-float(v), float(v)) for v in use],
+                method="highs",
+            )
+            if found.status != 0 or not -found.fun > 1e-8:
+                return None
+            tight = np.flatnonzero(np.abs(A @ found.x) < 1e-7)
+            g = [Fraction(0)] * self.size
+            some = np.flatnonzero(use).tolist()
+            held = _held_to(
+                [[rows[r][c] for c in some] for r in tight.tolist()],
+                (found.x / scale)[some].tolist(),
+            )
+            for c, v in zip(some, held):
+                g[c] = v
+            size = len(cuts)
+            for exact in (False, True):
+                near = [float(v) for v in g]
+                least, at, _ = self.edges(g if exact else near, exact)
+                for r, cycle in self.broken(least, 0 if exact else -1e-9):
+                    cuts[self.cut(at, r, cycle)] = None
+                if len(cuts) > size:
+                    break
+            else:
+                return g if self.proven(g) else None
+        return None
+
+
+def _held_to(rows: list, near: list) -> list:
+    """The numbers next to ``near`` at which every linear function of
+    ``rows`` is exactly 0, as fractions."""
+    size = max((abs(v) for v in near), default=0.0) or 1.0
+    out = [Fraction(v / size).limit_denominator(10**6) for v in near]
+    pivots: dict[int, list] = {}
+    for row in rows:
+        row = list(row)
+        for j, pivot in pivots.items():
+            if row[j]:
+                times = row[j]
+                row = [v - times * w for v, w in zip(row, pivot)]
+        if not any(row):
+            continue
+        j = max(range(len(row)), key=lambda i: abs(row[i]))
+        row = [v / row[j] for v in row]
+        for i, pivot in pivots.items():
+            if pivot[j]:
+                times = pivot[j]
+                pivots[i] = [v - times * w for v, w in zip(pivot, row)]
+        pivots[j] = row
+    for j, pivot in pivots.items():
+        out[j] = -sum(
+            (w * out[i] for i, w in enumerate(pivot) if i not in pivots),
+            Fraction(0),
+        )
+    return out
+
+
+def run_off(
+    still: npt.NDArray,
+    rises: npt.NDArray,
+    logs: "tuple[bool, ...] | None" = None,
+) -> "npt.NDArray | None":
+    """Which coefficients (``True`` for each) run off along a direction
+    that leaves every row of ``still`` where it is, moves none of ``rises``
+    down and moves one up, proven in exact arithmetic; ``None`` where none
+    is proven, which says nothing.
+
+    Both have a column per coefficient, of fractions. A column of ``logs``
+    is the log of the numbers given.
+
+    Examples
+    --------
+    Two groups on one count: some of the first failed, none of the second.
+    The second's coefficient runs off to minus infinity.
+
+    >>> from fractions import Fraction
+    >>> import numpy as np
+    >>> from surpyval.univariate.trials_maximum import run_off
+    >>> one, none = Fraction(1), Fraction(0)
+    >>> run_off(
+    ...     np.array([[one, none]], dtype=object),
+    ...     np.array([[-one, -one]], dtype=object),
+    ... ).tolist()
+    [False, True]
+    """
+    from surpyval.utils.no_maximum_proof import (
+        Model,
+        raising_direction,
+        rows_of,
+    )
+
+    if len(rises) == 0:
+        return None
+    fixed = _distinct(still)
+    exact = np.vstack([fixed, _distinct(rises)])
+    held = np.arange(len(exact)) < len(fixed)
+    values = exact.astype(float)
+    if logs is not None and any(logs):
+        at = np.flatnonzero(logs)
+        values[:, at] = np.log(values[:, at])
+    # A row held still is an exact failure to that module, and one that may
+    # not move down a unit found failed.
+    rows = rows_of(
+        np.where(held, 1.0, 0.0),
+        np.ones(len(exact)),
+        values,
+        exact_Z=exact,
+        logs=logs,
+    )
+    return raising_direction(
+        Model(constant=False, spread=False), rows, spread=False
+    )
+
+
+def turned(
+    rows: npt.NDArray, logs: "tuple[bool, ...] | None" = None
+) -> npt.NDArray:
+    """``rows`` of :func:`run_off` with their signs turned (a log's, by
+    one over its number): those that may not move up, as rows that may not
+    move down."""
+    out = -rows
+    for j in np.flatnonzero(logs or ()):
+        out[:, j] = 1 / rows[:, j]
+    return out
+
+
+def _distinct(rows: npt.NDArray) -> npt.NDArray:
+    """Each row once."""
+    seen = dict.fromkeys(map(tuple, rows.tolist()))
+    out = np.empty((len(seen), rows.shape[1]), dtype=object)
+    for r, row in enumerate(seen):
+        out[r] = row
+    return out

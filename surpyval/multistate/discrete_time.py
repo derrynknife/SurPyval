@@ -82,6 +82,11 @@ from surpyval.univariate.discrete_time_parts import (
     profile_ends,
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    combined_maximum,
+)
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import (
     accepts_surpyval_data,
@@ -169,15 +174,13 @@ class _Fits:
     resample, with no unit in it), and what they reached."""
 
     def __init__(self, fits: list[Fit | None]) -> None:
-        from surpyval.utils.no_maximum import combined_maximum
-
         self.fits = fits
         known = [f for f in fits if f is not None]
         self.maximum = combined_maximum(f.maximum for f in known)
         #: Whether what has no finite maximum is at its limit: only
         #: transitions not made in the resample, their chance 0.
         self.at_limit = self.maximum == "no finite maximum" and all(
-            f.at_limit or f.maximum == "verified" for f in known
+            f.at_limit or f.maximum in PASSED_CHECKS for f in known
         )
 
 
@@ -275,6 +278,13 @@ class DiscreteTimeMultiState(CountModelMixin):
     aliased : numpy.ndarray
         The covariate columns whose coefficient the data do not determine
         for some transition.
+    maximum : str
+        The worst of the states' fits (:attr:`models`): ``"verified"``
+        where each is proven to be the maximum of its likelihood, whose
+        product the model's is.
+    maximum_gap : float or None
+        The most the log-likelihood can be below its maximum; ``None``
+        where there is no proof.
     start, last : float
         The earliest entry, the default start ``s`` of a prediction, and
         the last count a unit was seen on.
@@ -372,7 +382,9 @@ class DiscreteTimeMultiState(CountModelMixin):
         self._bs = np.concatenate([models[a]._bs for a in self._from])
         self._cov_s = block_diagonal([models[a]._cov_s for a in self._from])
         self.aliased = np.flatnonzero(np.isnan(self.betas).any(axis=0))
-        self.maximum = self._fits.maximum
+        self.maximum = combined_maximum(m.maximum for m in models.values())
+        gaps = [m.maximum_gap for m in models.values()]
+        self.maximum_gap = None if None in gaps else float(sum(gaps))
         self._log_likelihood = float(
             sum(models[a].log_likelihood for a in self._from)
         )
@@ -518,7 +530,7 @@ class DiscreteTimeMultiState(CountModelMixin):
         np.add.at(made, tm.matrix[data.g[moved], data.h[moved]], data.n[moved])
         if np.any(made == 0):
             none = [tm.transitions[h] for h in np.flatnonzero(made == 0)]
-            raise ValueError(
+            raise NoFiniteMaximumError(
                 f"The transitions {none!r} have no events, so their chance "
                 "on every count is estimated as 0, the edge of its range, "
                 "with no coefficient to estimate: leave them out of "
@@ -555,7 +567,7 @@ class DiscreteTimeMultiState(CountModelMixin):
                         "surpyval.CompetingRisks gives the incidences",
                         "surpyval.MultiState gives the probabilities",
                     )
-                    raise ValueError(said + text) from err
+                    raise type(err)(said + text) from err
             for w in caught:
                 if not str(w.message).startswith("Covariate column(s)"):
                     warnings.warn(

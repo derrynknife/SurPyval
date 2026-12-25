@@ -20,6 +20,7 @@ from surpyval.multistate import (
     MultiState,
     TransitionMatrix,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 STATES = ("w", "d", "f")
 TM = TransitionMatrix(
@@ -674,8 +675,8 @@ def test_a_separated_move_is_refused_by_name(data):
     out = (data["state"] == "d") & (data["e"] == "f") & (data["Z"][:, 0] < 1)
     e = np.where(out, None, data["e"])
     with pytest.raises(
-        ValueError,
-        match=r"out of state 'd'.*cause\(s\) 'f' run.*\.MultiState gives",
+        NoFiniteMaximumError,
+        match=r"out of state 'd'.*'z0' of cause 'f' run.*\.MultiState gives",
     ):
         DiscreteTimeMultiState.fit(**{**data, "e": e}, baseline="constant")
 

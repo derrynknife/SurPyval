@@ -19,6 +19,7 @@ from surpyval import (
     DiscreteTimeCompetingRisks,
     DiscreteTimeRegression,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 LINKS = ("cloglog", "logit")
 BASELINES = ("free", "constant", "log")
@@ -546,7 +547,10 @@ def test_a_separated_cause_is_refused_by_name(link, baseline):
     d = {**DATA, "e": DATA["e"].copy()}
     gone = (d["Z"][:, 0] == 1) & (d["e"] == "b")
     d["e"][gone] = None
-    with pytest.raises(ValueError, match=r"cause\(s\) 'b' run to infinity"):
+    with pytest.raises(
+        NoFiniteMaximumError,
+        match="coefficient.s. 'coef_0' of cause 'b' run to infinity",
+    ):
         _fit(link, baseline, d)
     # (it is of the cause alone: without it the others are fitted)
     d["e"][d["e"] == "b"] = None
@@ -556,7 +560,9 @@ def test_a_separated_cause_is_refused_by_name(link, baseline):
 def test_a_log_baseline_can_separate_a_cause():
     x = [1, 1, 2, 3, 3, 4, 5, 5]
     e = ["b", "b", "a", "a", None, "a", None, "a"]
-    with pytest.raises(ValueError, match="'b' run to infinity"):
+    with pytest.raises(
+        NoFiniteMaximumError, match="'gamma' .* of cause 'b' run to infinity"
+    ):
         DiscreteTimeCompetingRisks.fit(x, None, e, baseline="log")
     with pytest.raises(ValueError, match="more than one count"):
         DiscreteTimeCompetingRisks.fit(

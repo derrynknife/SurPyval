@@ -427,7 +427,8 @@ class HazardIdentitiesMixin:
 # - PH, H(x | Z) = exp(beta'Z) H0(x): H0 at Z = 0 is exp(-s) times H0 at
 #   the centre -- a scale change for Weibull, Rayleigh and Exponential, a
 #   change of rate for Gompertz, a location shift for Gumbel (H0 =
-#   exp((x - mu) / sigma)).
+#   exp((x - mu) / sigma)). DiscreteWeibull (H0 = -x^beta log q) and
+#   Geometric (H0 = -x log(1 - p)) are the same on whole counts.
 # - AFT, H(x | Z) = H0(exp(beta'Z) x): time at Z = 0 is time at the
 #   centre scaled by exp(s), so any scale family maps (a scale parameter
 #   times exp(s), a rate times exp(-s), a log-time location plus s, and
@@ -471,6 +472,14 @@ def _rate_down(p: Any, s: Any) -> list:
     return [p[0] * np.exp(-s)]
 
 
+def _survives_count_1(p: Any, s: Any) -> list:
+    return [np.exp(np.exp(-s) * np.log(p[0])), *p[1:]]
+
+
+def _fails_on_a_count(p: Any, s: Any) -> list:
+    return [-np.expm1(np.exp(-s) * np.log1p(-p[0]))]
+
+
 def _first_scale_up(p: Any, s: Any) -> list:
     return [p[0] * np.exp(s), *p[1:]]
 
@@ -482,6 +491,8 @@ def _both_scale_up(p: Any, s: Any) -> list:
 ORIGIN_MAPS: "dict[tuple[str, str], tuple[tuple[int, ...], Callable]]" = {
     (PROPORTIONAL_HAZARD, "Weibull"): ((0,), _ph_weibull),
     (PROPORTIONAL_HAZARD, "Exponential"): ((0,), _rate_down),
+    (PROPORTIONAL_HAZARD, "DiscreteWeibull"): ((0,), _survives_count_1),
+    (PROPORTIONAL_HAZARD, "Geometric"): ((0,), _fails_on_a_count),
     (PROPORTIONAL_HAZARD, "Rayleigh"): (
         (0,),
         lambda p, s: [p[0] * np.exp(s / 2.0)],

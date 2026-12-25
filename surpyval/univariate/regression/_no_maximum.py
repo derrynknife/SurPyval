@@ -75,6 +75,13 @@ _GATHER = (
     "GeneralizedF",
 )
 
+#: The baselines on whole counts that are the ranges, one count wide, of a
+#: continuous regression, and that regression's baseline.
+_ON_COUNTS = {
+    (PROPORTIONAL_HAZARD, "DiscreteWeibull"): "Weibull",
+    (PROPORTIONAL_HAZARD, "Geometric"): "Exponential",
+}
+
 #: The baselines whose log age has a log-concave density: an accelerated
 #: failure time model's ``z``. (A proportional hazards or odds model's is a
 #: Gumbel or a logistic, whatever the baseline.)
@@ -118,13 +125,22 @@ class Answer(NamedTuple):
 # -- the refusal --------------------------------------------------------------
 
 
-def read_rows(data: Any, Z: npt.NDArray, support: Any, **exact: Any) -> Rows:
+def read_rows(
+    data: Any,
+    Z: npt.NDArray,
+    support: Any,
+    counts: bool = False,
+    **exact: Any,
+) -> Rows:
     """The :class:`~surpyval.utils.no_maximum_proof.Rows` of ``data`` with
     the covariates ``Z`` (and what ``rows_of`` takes of their ``exact``
-    values)."""
+    values). Of whole ``counts``, a failure is between the one before and
+    its own."""
     size = len(data.c)
     low, high = np.full(size, -np.inf), np.full(size, np.inf)
     low[data.mask_o] = high[data.mask_o] = data.x_o
+    if counts:
+        low[data.mask_o] -= 1.0
     low[data.mask_r] = data.x_r
     high[data.mask_l] = data.x_l
     low[data.mask_i], high[data.mask_i] = data.x_il, data.x_ir
@@ -219,16 +235,21 @@ def refuse_no_maximum(
             ACCELERATED_FAILURE_TIME,
         )
         or not per_column
-        or getattr(fitter.dist, "discrete", False)
     ):
         return Answer()
     name = canonical_name(fitter.dist) or ""
+    counts = bool(getattr(fitter.dist, "discrete", False))
+    shown = name
+    if counts:
+        # A failure on count k is one between k - 1 and k of a life with the
+        # same survival at the counts
+        name = _ON_COUNTS.get((kind, name), "")
     names = sorted(pmap, key=pmap.__getitem__)
     free = [j for j in range(Z.shape[1]) if names[j] not in fixed]
     Zf = Z[:, free]
     if origin is not None:
         Zf = Zf - origin[free]
-    rows = read_rows(data, Zf, fitter.dist.support)
+    rows = read_rows(data, Zf, fitter.dist.support, counts=counts)
     if not rows.exact.size:
         return Answer()
     model = _model_of(kind, name, fitter, fixed, rows)
@@ -236,14 +257,14 @@ def refuse_no_maximum(
         answer = truncated_answer(rows, model, (kind, name))
         if answer is not None:
             if not answer:
-                raise NoFiniteMaximumError(_message([], name, rows, "law"))
+                raise NoFiniteMaximumError(_message([], shown, rows, "law"))
             return Answer()
     if (
         name in _GATHER
         and not any(key in fixed for key in fitter.param_map)
         and one_age(rows)
     ):
-        raise NoFiniteMaximumError(_message([], name, rows, "one age"))
+        raise NoFiniteMaximumError(_message([], shown, rows, "one age"))
     if (
         kind == ACCELERATED_FAILURE_TIME
         and np.isneginf(rows.start)
@@ -253,8 +274,9 @@ def refuse_no_maximum(
         # of ``z`` is right for every unit
         return Answer()
     proof = prove(rows, model)
-    _refuse(proof, [names[j] for j in free], name, rows)
+    _refuse(proof, [names[j] for j in free], shown, rows)
     once = not (rows.windows or np.any(rows.has_low & rows.has_high))
+    once = once and not counts
     return Answer(
         proof.exists,
         proof.exists and once and model.link is not None,
@@ -586,7 +608,14 @@ def baseline_start(
         high = np.where(np.isfinite(high), high, low)
         x = 0.5 * (low + high)
     size = float(np.max(np.abs(x))) or 1.0
-    x = np.where(x != 0, x, 1e-3 * size) if np.all(x >= 0) else x
-    step = 0.2 * np.where(x != 0, np.abs(x), size)
-    ages = np.concatenate([x, x, x - step, x + step])
+    if getattr(dist, "discrete", False):
+        # (whole counts, one of them either side at least)
+        first = float(dist.support[0]) + 1.0
+        x = np.maximum(np.round(x), first)
+        step = np.maximum(np.round(0.2 * x), 1.0)
+        ages = np.concatenate([x, x, np.maximum(x - step, first), x + step])
+    else:
+        x = np.where(x != 0, x, 1e-3 * size) if np.all(x >= 0) else x
+        step = 0.2 * np.where(x != 0, np.abs(x), size)
+        ages = np.concatenate([x, x, x - step, x + step])
     return fit(SurpyvalData(ages, None, None, None, group_and_sort=True))

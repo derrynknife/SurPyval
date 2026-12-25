@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -77,7 +78,21 @@ from surpyval.univariate.discrete_time_tvc import (
     unit_rows,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.trials_maximum import (
+    Outcomes,
+    exact_columns,
+    is_proven,
+    run_off,
+    separation,
+    shortfall,
+    state,
+    trial_curvature,
+    trial_sharpness,
+    turned,
+    warn_state,
+)
 from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -245,6 +260,54 @@ class _Design:
         out[inside] = self.fixed[ki[inside]]
         return out
 
+    def shortfall(self, link: str, bs: npt.NDArray) -> "float | None":
+        """The most the log-likelihood can be above its value at ``bs``
+        (:func:`~surpyval.univariate.trials_maximum.shortfall`). A count
+        that is not estimated is at its limit already, and adds nothing."""
+        y, m, X = self.y, self.m, self.X
+        eta = X @ bs
+        with np.errstate(all="ignore"):
+            score, _ = score_and_information(y, m, X, link, eta)
+            W = trial_curvature(y, m, link, eta)
+        return shortfall(
+            score,
+            X.T @ (W[:, None] * X),
+            lambda S: np.linalg.norm(X @ S, axis=1),
+            lambda by: trial_sharpness(y, link, eta, by),
+            m,
+        )
+
+    def run_off(self) -> "npt.NDArray | None":
+        """The columns of ``Z`` whose coefficients run to infinity, by proof
+        (none of them where it is a log baseline's slope that does):
+        :mod:`~surpyval.univariate.trials_maximum`. ``None`` where nothing
+        is proven to."""
+        survived, failed = self.y < self.m, self.y > 0
+        if not survived.any():
+            # (one hazard for every count, and no survival: it is 1)
+            return np.zeros(0, dtype=int)
+        found = separation(
+            Outcomes(
+                self.k if self.baseline == "free" else 0.0 * self.k,
+                self.Zr,
+                np.ones((self.k.size, 2), dtype=bool),
+                np.column_stack([survived, failed]),
+                [np.arange(self.kept.size)],
+            )
+        )
+        if found is not None:
+            return self.kept[found[0]]
+        if self.baseline != "log":
+            return None
+        # With a log baseline its slope may run off too
+        whole = np.vectorize(Fraction, otypes=[object])
+        base = whole(np.column_stack([np.ones(self.k.size), self.k]))
+        rows = np.hstack([base, exact_columns(self.Zr)])
+        logs = (False, True) + (False,) * self.kept.size
+        rises = np.vstack([rows[~survived], turned(rows[~failed], logs)])
+        moved = run_off(rows[survived & failed], rises, logs)
+        return None if moved is None else self.kept[moved[2:]]
+
     def T(self) -> npt.NDArray:
         """``b = T bs``: the user's coefficients from the fit's own."""
         p = self.mean.size
@@ -319,8 +382,7 @@ class _Curve:
         self.d = design
         self.link = link
         self.bs = np.asarray(bs, dtype=float)
-        #: What the fit reached (a bootstrap refit may have no finite
-        #: maximum).
+        #: What a bootstrap refit reached: it may have no finite maximum.
         self.maximum = "verified"
         #: Whether its hazards are at the limit itself, 0 or 1 at every
         #: count, and not near it: no unit failed, or a free baseline has
@@ -627,15 +689,17 @@ def _solve(
     baseline: str,
     kept: npt.NDArray,
     strict: bool,
+    names: list[str] | None = None,
 ) -> tuple[_Design, npt.NDArray, bool]:
     """The design and the maximising coefficients (the fit's own
     coordinates). ``strict`` refuses a likelihood with no finite maximum,
-    as a fit does; a bootstrap refit keeps it at its limits (with no
-    failure at all, a hazard of 0: an intercept of ``-inf``)."""
+    naming the columns of ``Z`` by ``names``; a bootstrap refit keeps it at
+    its limits (with no failure at all, a hazard of 0: an intercept of
+    ``-inf``)."""
     design = _Design(x, c, n, tl, Z, baseline, kept)
     if design.failures == 0:
         if strict:
-            raise ValueError(_no_failures(design))
+            raise NoFiniteMaximumError(_no_failures(design))
         bs = np.zeros(design.X.shape[1])
         if baseline != "free":
             # (a free baseline's counts are each at their limit already)
@@ -643,7 +707,7 @@ def _solve(
         return design, bs, False
     if design.y.size == 0:
         if strict:
-            raise ValueError(
+            raise NoFiniteMaximumError(
                 "Every count with a failure saw every unit at risk fail, "
                 "so the free baseline's hazard is 1 there whatever the "
                 "covariates and the data say nothing of their effect. Fit "
@@ -651,25 +715,45 @@ def _solve(
                 "baseline='constant' or 'log'."
             )
         return design, np.zeros(design.X.shape[1]), False
-    open_ = _separated(design.y, design.m, design.X)
-    if open_ and strict:
-        raise ValueError(
-            "The discrete-time regression has no finite maximum: the "
-            "covariates separate the units that failed from those that "
-            "survived at the counts they shared, so some hazards run to 0 "
-            "or 1 and their coefficients to infinity. Merge the covariate "
-            "levels that have no failures with others, or leave the "
-            "separating covariate out (surpyval.KaplanMeier fits the "
-            "curve without covariates)."
-        )
     bs, _, converged = fit_glm(design.y, design.m, design.X, link)
-    if strict and not converged:
+    if is_proven(design.shortfall(link, bs)):
+        return design, bs, True
+    if not strict:
+        open_ = _separated(design.y, design.m, design.X)
+        return design, bs, converged and not open_
+    moved = design.run_off()
+    if moved is not None:
+        raise NoFiniteMaximumError(_separated_by(moved, names))
+    if not converged and not _separated(design.y, design.m, design.X):
         raise ValueError(
             f"The discrete-time regression did not converge in {_MAX_ITER} "
             "Fisher scoring steps. Check the covariates for values far "
             "from the rest, or rescale them."
         )
-    return design, bs, converged and not open_
+    return design, bs, True
+
+
+def _separated_by(moved: npt.NDArray, names: list[str] | None) -> str:
+    """The refusal of data on which the coefficients of the columns
+    ``moved`` of ``Z`` run off."""
+    ran = [repr(names[j]) if names else f"'coef_{j}'" for j in moved.tolist()]
+    if not ran:
+        return (
+            "The discrete-time regression has no finite maximum: the "
+            "baseline runs to infinity, as every unit failed on its first "
+            "count at risk, or (a log baseline's slope 'gamma') the "
+            "failures are all on the first counts or all on the last. Use "
+            "baseline='free', or surpyval.KaplanMeier."
+        )
+    return (
+        "The discrete-time regression has no finite maximum: the "
+        f"covariate(s) {', '.join(ran)} separate the units that failed from "
+        "those that survived at the counts they shared, so some hazards run "
+        "to 0 or 1 and their coefficients to infinity. Merge the covariate "
+        "levels that have no failures with others, or leave the "
+        "separating covariate out (surpyval.KaplanMeier fits the "
+        "curve without covariates)."
+    )
 
 
 def _no_failures(design: _Design) -> str:
@@ -688,21 +772,45 @@ def _undetermined(
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
+    baseline: str,
 ) -> npt.NDArray:
-    """The columns of ``Z`` the person-period rows do not determine."""
+    """The columns of ``Z`` that the trials do not determine once the
+    baseline is taken out: with a free one, those that are constant (or a
+    combination of the others) among the units at risk on each count whose
+    hazard is estimated."""
     from surpyval.univariate.regression._aliasing import (
         aliased_columns,
         constant_columns,
     )
 
-    k = Z.shape[1]
-    if k == 0:
+    if Z.shape[1] == 0:
         return np.zeros(0, int)
-    idx, _, _ = _person_period(x, c, n, tl)
-    Zr = Z[idx] if idx.size else Z
-    centred = Zr - Zr.mean(axis=0)
-    gram = centred.T @ centred
-    return aliased_columns(gram, Zr.shape[0], constant_columns(Zr))
+    design = _Design(x, c, n, tl, Z, baseline, np.arange(Z.shape[1]))
+    if design.failures == 0 or design.k.size == 0:
+        # (a fit refuses these; a refit's covariates are read over all of
+        # its trials)
+        idx, _, _ = _person_period(x, c, n, tl)
+        rows = Z[idx] if idx.size else Z
+        centred = rows - rows.mean(axis=0)
+        return aliased_columns(
+            centred.T @ centred, rows.shape[0], constant_columns(rows)
+        )
+    rows, B = design.Zr, design.B(design.k)
+    groups = design.k if baseline == "free" else None
+    flat = constant_columns(rows, groups)
+    centred = rows - rows.mean(axis=0)
+    if baseline == "free":
+        at = design.col[design.k.astype(int)]
+        size = np.bincount(at, minlength=design.q)
+        for j in range(rows.shape[1]):
+            total = np.bincount(at, weights=centred[:, j], minlength=design.q)
+            centred[:, j] -= (total / size)[at]
+    elif baseline == "log":
+        centred = centred - B @ np.linalg.lstsq(B, centred, rcond=None)[0]
+    spread = np.sum((rows - rows.mean(axis=0)) ** 2, axis=0)
+    return aliased_columns(
+        centred.T @ centred, rows.shape[0], flat, spread=spread
+    )
 
 
 def _aliased(
@@ -711,10 +819,11 @@ def _aliased(
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
+    baseline: str,
     names: list[str] | None,
 ) -> npt.NDArray:
     """:func:`_undetermined`, with one warning naming the columns."""
-    aliased = _undetermined(Z, x, c, n, tl)
+    aliased = _undetermined(Z, x, c, n, tl, baseline)
     if aliased.size:
         shown = ", ".join(
             f"{j} ({names[j]!r})" if names else str(j)
@@ -1024,8 +1133,12 @@ class DiscreteTimeRegressionModel(CountModelMixin):
         The maximised log-likelihood (the Bernoulli trials', with no
         constant: the survival likelihood of the lives).
     maximum : str
-        ``"verified"``: the score is zero to its tolerance (a fit with no
-        finite maximum is refused).
+        ``"verified"``: proven to be the maximum. (The likelihood is concave,
+        and data on which it has no finite maximum are refused.)
+        ``"not proven"`` where the rounding is too coarse for the proof.
+    maximum_gap : float or None
+        The most the log-likelihood can be below its maximum, at most
+        0.000001; ``None`` where there is no proof.
     is_tvc : bool
         Whether the model was fitted to covariates that change over the
         counts (:meth:`DiscreteTimeRegression.fit_tvc`). ``sf_tvc``,
@@ -1119,14 +1232,22 @@ class DiscreteTimeRegressionModel(CountModelMixin):
             alpha[est] = params[: d.q]
             self.alpha = alpha
         self._log_likelihood = _log_likelihood(d.y, d.m, link, d.X @ self._bs)
-        self.maximum = "verified"
-        _, info = score_and_information(d.y, d.m, d.X, link, d.X @ self._bs)
+        score, info = score_and_information(
+            d.y, d.m, d.X, link, d.X @ self._bs
+        )
         p = d.X.shape[1]
         try:
             cov_s = np.linalg.inv(info)
         except np.linalg.LinAlgError:
             cov_s = np.full((p, p), np.nan)
         self._cov_s = cov_s
+        self.maximum_gap = d.shortfall(link, self._bs)
+        self.maximum = state(
+            self.maximum_gap,
+            score,
+            cov_s,
+            lambda: _separated(d.y, d.m, d.X),
+        )
 
     # -- the parameters ---------------------------------------------------
 
@@ -1793,7 +1914,9 @@ class DiscreteTimeRegressionModel(CountModelMixin):
             )
             kept = self._kept
             if on_curve:
-                kept = np.delete(kept, _undetermined(Z[:, kept], x, c, n, tl))
+                kept = np.delete(
+                    kept, _undetermined(Z[:, kept], x, c, n, tl, self.baseline)
+                )
             design, bs, ok = _solve(
                 x,
                 c,
@@ -2339,16 +2462,18 @@ def _fitted(
     rows of a ``fit_tvc``)."""
     if x.size == 0:
         raise ValueError("Every row has a count weight n of 0.")
-    aliased = _aliased(Z, x, c, n, tl, names)
+    aliased = _aliased(Z, x, c, n, tl, baseline, names)
     kept = np.setdiff1d(np.arange(Z.shape[1]), aliased)
-    design, bs, _ = _solve(x, c, n, tl, Z, link, baseline, kept, strict=True)
+    design, bs, _ = _solve(x, c, n, tl, Z, link, baseline, kept, True, names)
     b = design.T() @ bs
     params = np.full(design.q + Z.shape[1], np.nan)
     params[: design.q] = b[: design.q]
     params[design.q + kept] = b[design.q :]
-    return DiscreteTimeRegressionModel(
+    model = DiscreteTimeRegressionModel(
         link, baseline, params, x, c, n, tl, Z, names, i
     )
+    warn_state(model.maximum, "The discrete-time regression")
+    return model
 
 
 @refuses_fit_bayes(
@@ -2455,10 +2580,11 @@ class DiscreteTimeRegression_(DiscreteTVCFitMixin):
 
         Raises
         ------
-        ValueError
-            When the likelihood has no finite maximum (no failures, or
-            covariates that separate the units that failed from those that
-            survived), naming what to use instead.
+        NoFiniteMaximumError
+            (A ``ValueError``.) When it is proven that the likelihood has no
+            finite maximum (no failures, or covariates that separate the
+            units that failed from those that survived), naming the
+            covariates and what to use instead.
 
         Notes
         -----

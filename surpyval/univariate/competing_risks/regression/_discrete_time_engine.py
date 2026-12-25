@@ -31,6 +31,7 @@ baseline held at 0.
 from __future__ import annotations
 
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -47,16 +48,23 @@ from surpyval.univariate.discrete_time_parts import (
     row_log_likelihood,
     row_products,
 )
+from surpyval.univariate.trials_maximum import (
+    Outcomes,
+    causes_sharpness,
+    exact_columns,
+    failed_cloglog,
+    is_proven,
+    run_off,
+    separation,
+    shortfall,
+    turned,
+)
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 __all__: list[str] = []
 
 # A cumulative hazard past which its survival underflows.
 _GONE = 745.0
-# The information a trial has about the least determined direction of the
-# coefficients (in the fit's own, scaled, coordinates) above which a point
-# where the score is 0 is the maximum: with none finite, it falls to 0
-# with the score.
-_DETERMINED = 1e-8
 # The counts a log baseline's incidence is summed over for its limit, and
 # the survival left at which the sum is that limit.
 _LAST_COUNT = 2**20
@@ -77,6 +85,13 @@ def remembered(f: Callable[[npt.NDArray], Any]) -> Callable:
         return kept[key]
 
     return value
+
+
+def _one_less_phi(s: npt.NDArray) -> npt.NDArray:
+    """``1 - s / (exp(s) - 1)``, with its digits where ``s`` is small."""
+    small = s < 1e-4
+    with np.errstate(over="ignore", invalid="ignore"):
+        return np.where(small, s / 2.0 - s**2 / 12.0, 1.0 - s / np.expm1(s))
 
 
 def split(eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
@@ -185,6 +200,7 @@ class Design:
             many = self.on.sum(axis=1)
             told = (many > np.where(self.certain, 1, 0))[at]
         self.k, self.Y, self.m = k[told], Y[told], m[told]
+        self.Zr = Zr[told]
         self.y = self.Y.sum(axis=1)
         self.sure = self.certain[self.k.astype(int)]
         Zr = Zr[told]
@@ -384,14 +400,23 @@ class Design:
         p = np.where(self.sure, 1.0, np.exp(log_p))
         s = np.where(self.sure, 0.0, ratio * (self.y - self.m * p))
         W = np.where(self.sure, 0.0, self.m * weight)
-        mp = self.m * p
         score = np.zeros(self.size)
+        for i, (X, at) in enumerate(zip(self.X, self.at)):
+            own = share[:, i]
+            score[at] = X.T @ (self.Y[:, i] - self.y * own + s * own)
+        return score, self._information(share, self.m * p, W)
+
+    def _information(
+        self, share: npt.NDArray, mp: npt.NDArray, W: npt.NDArray
+    ) -> npt.NDArray:
+        """The sum over the rows of ``W`` times the outer product of the
+        total predictor's slope in the coefficients, and ``mp`` times the
+        covariance of the causes' over their shares."""
         info = np.zeros((self.size, self.size))
         for i, (Xi, ai) in enumerate(zip(self.X, self.at)):
             pi = share[:, i]
             # (1 - pi is taken from the others, 0 with one cause)
             rest = np.delete(share, i, axis=1).sum(axis=1)
-            score[ai] = Xi.T @ (self.Y[:, i] - self.y * pi + s * pi)
             info[ai, ai] = Xi.T @ (
                 (mp * pi * rest + W * pi * pi)[:, None] * Xi
             )
@@ -400,7 +425,107 @@ class Design:
                 block = Xi.T @ (cross[:, None] * self.X[j])
                 info[ai, self.at[j]] = block
                 info[self.at[j], ai] = block.T
-        return score, info
+        return info
+
+    def shortfall(self, link: str, bs: npt.NDArray) -> "float | None":
+        """The most the log-likelihood can be above its value at ``bs``
+        (:func:`~surpyval.univariate.trials_maximum.shortfall`).
+
+        Its second derivative is not minus the expected one of
+        :meth:`fisher` under the complementary log-log link. A row is a
+        linear term plus ``G(u)``, with ``G' = -m p`` and ``G'' = -m p (1 -
+        p)`` for the logit, and ``G' = y (phi - 1) - (m - y) s`` and
+        ``G'' = -y phi A - (m - y) s`` for the other (``failed_cloglog``);
+        on a count every unit failed on, ``G = -y u``."""
+        with np.errstate(all="ignore"):
+            score, _ = self.fisher(bs, link)
+            u, share = split(self._eta(bs))
+            if link == "logit":
+                log_p, log_q, _, _ = link_pieces(link, u)
+                slope = self.m * np.exp(log_p)
+                bend = slope * np.exp(log_q)
+            else:
+                grow = np.exp(np.clip(u, -700.0, 700.0))
+                _, falls = failed_cloglog(u)
+                alive = (self.m - self.y) * grow
+                slope = self.y * _one_less_phi(grow) + alive
+                bend = self.y * falls + alive
+            slope = np.where(self.sure, self.y, slope)
+            bend = np.where(self.sure, 0.0, bend)
+            information = self._information(share, slope, bend)
+
+        def moves(S: npt.NDArray) -> npt.NDArray:
+            each = [
+                np.linalg.norm(X @ S[at], axis=1)
+                for X, at in zip(self.X, self.at)
+            ]
+            return np.max(each, axis=0)
+
+        return shortfall(
+            score,
+            information,
+            moves,
+            lambda by: causes_sharpness(link, u, by, self.C),
+            self.m,
+        )
+
+    def run_off(self) -> "list[npt.NDArray] | None":
+        """The columns of ``Z`` whose coefficients run to infinity for each
+        cause, by proof, -1 for the slope of its log baseline (and none
+        where every unit failed on its first count):
+        :mod:`~surpyval.univariate.trials_maximum`. ``None`` where nothing
+        is proven to."""
+        can = np.column_stack([~self.sure, ~self.off])
+        seen = np.column_stack([self.m - self.y > 0, self.Y > 0]) & can
+        free = self.baseline == "free"
+        if not free and not seen[:, 0].any():
+            # (one hazard for every count, and no survival: it is 1)
+            return [own[:0] for own in self.kept]
+        rows = Outcomes(
+            self.k if free else 0.0 * self.k, self.Zr, can, seen, self.kept
+        )
+        found = separation(rows)
+        if found is not None or self.baseline != "log":
+            return found
+        # With log baselines a slope may run off too. The columns are each
+        # cause's 1, log k and covariates.
+        whole = np.vectorize(Fraction, otypes=[object])
+        base = whole(np.column_stack([np.ones(self.k.size), self.k]))
+        Z = exact_columns(self.Zr)
+        blocks, logs = [], []
+        for j, own in enumerate(self.kept):
+            if self.q[j]:
+                blocks.append((j + 1, np.hstack([base, Z[:, own]])))
+                logs += [False, True] + [False] * own.size
+        still, rises = [], []
+        for o in range(self.C + 1):
+            for p in range(self.C + 1):
+                here = seen[:, o] & can[:, p]
+                if o == p or not here.any():
+                    continue
+                parts = []
+                for cause, block in blocks:
+                    part = np.full(block.shape, Fraction(0), dtype=object)
+                    part[:, 1] = Fraction(1)  # (its log is 0)
+                    lift = (False, True) + (False,) * (block.shape[1] - 2)
+                    if cause == o:
+                        part = block
+                    elif cause == p:
+                        part = turned(block, lift)
+                    parts.append(part)
+                gap = np.hstack(parts)
+                still.append(gap[here & seen[:, p]])
+                rises.append(gap[here & ~seen[:, p]])
+        moved = run_off(np.vstack(still), np.vstack(rises), tuple(logs))
+        if moved is None:
+            return None
+        out, start = [], 0
+        for j, own in enumerate(self.kept):
+            end = start + (2 + own.size if self.q[j] else 0)
+            slope = np.flatnonzero(moved[start + 1 : min(start + 2, end)])
+            out.append(np.r_[slope - 1, own[moved[start + 2 : end]]])
+            start = end
+        return out
 
     def separated(self) -> npt.NDArray:
         """The causes whose coefficients run to infinity: those a direction
@@ -471,8 +596,9 @@ class Design:
     def maximise(self, link: str) -> tuple[npt.NDArray, str]:
         """The maximising coefficients by Fisher scoring, halving a step
         that does not raise the likelihood, and what was reached:
-        ``"verified"``, ``"no finite maximum"`` (the coefficients then as
-        far as the search ran) or ``"unverified"``."""
+        ``"verified"`` (:meth:`shortfall`), ``"no finite maximum"`` (the
+        coefficients then as far as the search ran), ``"not proven"`` or
+        ``"unverified"``."""
         bs = self.start()
         if self.size == 0:
             return bs, "verified"
@@ -499,14 +625,11 @@ class Design:
             else:
                 break
             bs, ll = trial, at
-        if settled:
-            _, info = self.fisher(bs, link)
-            least = float(np.linalg.eigvalsh(info)[0])
-            if least > _DETERMINED * max(self.m.sum(), 1.0):
-                return bs, "verified"
+        if settled and is_proven(self.shortfall(link, bs)):
+            return bs, "verified"
         if self.separated().size:
             return bs, "no finite maximum"
-        return bs, "verified" if settled else "unverified"
+        return bs, "not proven" if settled else "unverified"
 
 
 def _solve(info: npt.NDArray, score: npt.NDArray) -> npt.NDArray:
@@ -544,7 +667,7 @@ class Fit:
         absent = bool(np.any(design.failures == 0))
         #: What the refit reached: a cause with no failure in it has no
         #: finite maximum, and its hazard, 0, is at that limit.
-        self.at_limit = absent and maximum == "verified"
+        self.at_limit = absent and maximum in PASSED_CHECKS
         self.maximum = "no finite maximum" if absent else maximum
 
     # -- one count at a time ----------------------------------------------
