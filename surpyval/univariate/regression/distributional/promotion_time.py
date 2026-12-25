@@ -41,8 +41,8 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
-    _log1mexp,
-    _raw,
+    log1mexp,
+    unboxed,
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
@@ -144,11 +144,11 @@ class PromotionTimeDistribution:
         F0 = self._F0(onp.where(opens, low, high), lat)
         d = theta * np.exp(alone)
         # (log(1 - exp(-d)) is log d where d is next to 0, or underflows)
-        small = _raw(d) < 1e-20
+        small = unboxed(d) < 1e-20
         inside = np.where(
             small,
             np.log(theta) + alone,
-            _log1mexp(np.where(small, 1.0, d)),
+            log1mexp(np.where(small, 1.0, d)),
         )
         return inside - theta * np.where(opens, F0, 0.0)
 
