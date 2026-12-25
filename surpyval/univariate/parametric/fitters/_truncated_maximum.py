@@ -903,14 +903,14 @@ def runs_off(dist: Any, limit: Limit) -> tuple[int, ...]:
     return (0, 1) if (falls if limit.side > 0 else rises) else (0,)
 
 
-def likelihood_at(dist: Any, data: Any, params: npt.ArrayLike) -> float | None:
+def likelihood_at(dist: Any, data: Any, params: npt.ArrayLike) -> float:
     """The log-likelihood of truncated ``data`` at the ``params`` of
-    ``dist``, by :func:`log_likelihood_of`; ``None`` where :func:`best_limit`
-    is."""
+    ``dist``, by :func:`log_likelihood_of`; nan where :func:`best_limit` is
+    ``None``."""
     behind = _law_behind(dist)
     rows = truncated_rows(dist, data) if behind else None
     if rows is None:
-        return None
+        return np.nan
     place, spread = place_and_spread(dist, params)
     if not (np.isfinite(place) and 0 < spread < np.inf):
         return -np.inf
