@@ -752,28 +752,56 @@ _NAMED: tuple[Group, ...] = (
         job_timeout=50,
     ),
     # The default bounds people read most, every replicate on every core
-    # (process_pool), so without xdist. On four local cores (25 December
-    # 2026, from a few replicates): the everyday curves 4 minutes and the
-    # degradation processes 2; every function of twelve regressions 21;
-    # the credible intervals of functions 16. A runner's core is 2.5 to 4
-    # times slower.
+    # (process_pool), so without xdist. Minutes on four local cores (25
+    # December 2026; a runner's core is 2.5 to 4 times slower): the
+    # everyday curves about 10 and the degradation processes 3; the
+    # credible intervals of functions 19; every function of twelve
+    # regressions 29.
     Group(
         "everyday-bounds",
         (
             _c("test_coverage_everyday_curves.py"),
             _c("test_coverage_degradation_processes.py"),
-            _c("test_coverage_credible_functions.py"),
         ),
         workers="0",
-        test_timeout=3600,
-        job_timeout=130,
+        job_timeout=75,
+    ),
+    Group(
+        "credible-functions",
+        (_c("test_coverage_credible_functions.py"),),
+        workers="0",
+        job_timeout=120,
     ),
     Group(
         "regression-functions",
         (_c("test_coverage_regression_functions.py"),),
         workers="0",
         test_timeout=3600,
-        job_timeout=130,
+        job_timeout=175,
+    ),
+    # The additive hazards likelihood-ratio bounds, from a few replicates
+    # on one local core: 80 core-minutes for the Gompertz baseline and 90
+    # for the others, so 20 to 25 minutes each on four, and up to four
+    # times that on a runner.
+    Group(
+        "additive-hazards-lr-gompertz",
+        tuple(
+            _c(
+                "test_coverage_additive_hazards_lr.py::"
+                f"test_an_effect_that_adds_hazard[Gompertz-{n}]"
+            )
+            for n in (200, 40)
+        ),
+        workers="0",
+        test_timeout=6000,
+        job_timeout=150,
+    ),
+    Group(
+        "additive-hazards-lr",
+        (_c("test_coverage_additive_hazards_lr.py"),),
+        workers="0",
+        test_timeout=6000,
+        job_timeout=150,
     ),
     # The other studies new in 0.30: 66 minutes on two workers in one
     # group, of which a joint model's spread at 0 33 minutes and the

@@ -53,6 +53,7 @@ from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/life_models.py",
     "surpyval/univariate/parametric/distributions/",
     "surpyval/univariate/regression/",
 )

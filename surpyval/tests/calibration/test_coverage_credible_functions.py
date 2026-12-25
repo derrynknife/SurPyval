@@ -70,6 +70,7 @@ from surpyval.univariate.competing_risks import ParametricCompetingRisks
 #: the release run (.github/calibration_plan.py).
 MODULES = (
     "surpyval/bayes/",
+    "surpyval/diagnostics/",
     "surpyval/recurrent/",
     "surpyval/univariate/competing_risks/",
     "surpyval/univariate/parametric/",
