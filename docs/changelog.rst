@@ -1154,6 +1154,15 @@ v0.36 (unreleased)
   mode's shape is large. With shapes of 50 and 1.5 a mode was given 0.14 for 0.33. The
   chance of failing at all was right. Where a mode's shape is above 4, ``cif`` and its
   bounds now take about ten times as long.
+- **Joint models with failure modes: if you have used** ``cif(x, mode)`` **of a running
+  item, compute it again.** In 0.30 to 0.35 the chance of failing by each mode could be
+  badly wrong, in most cases without a warning, where one mode's shape is above about 5 and
+  another's is lower: with shapes of 50 and 1.5 a mode was given 0.001 for 0.374. The fits,
+  the survival and the chance of failing at all were right. The chances are now right to
+  about 1e-4 for ordinary fits; where the marker acts very strongly on the hazard (by 3 or
+  more on its log for one standard deviation between items) they can still be off by up to
+  0.03 at late ages. Where a mode's shape is above 4, ``cif`` and its bounds take about ten
+  times as long.
 - **Joint models with a lag, a window on the exposure or a spline:** the likelihood could be
   too high, by up to 0.1 and in rare fits without end, where the lag or knot is past half
   of an item's life. The integral over age is now split on both sides of it, at no cost in
