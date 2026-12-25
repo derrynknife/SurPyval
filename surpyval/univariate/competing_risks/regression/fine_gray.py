@@ -102,6 +102,7 @@ from surpyval.univariate.competing_risks.labels import (
 from surpyval.univariate.information_criteria import InformationCriteriaMixin
 from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.regression._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     dataframe_covariates,
@@ -827,7 +828,12 @@ def _search_coefficients(
             _information_at_zero(Z[part.rows], n[part.rows], part.sets)
             for part in fitted
         ),
-        Z.shape[0],
+        Rows(
+            Z_raw[rows],
+            np.repeat(
+                np.arange(len(fitted)), [part.rows.size for part in fitted]
+            ),
+        ),
         constant_columns(Z_raw),
         n_events * (n @ Z**2) / n.sum(),
     )
@@ -3198,6 +3204,115 @@ class FineGrayModel(
         result = out.reshape(x_arr.shape + out.shape[1:])
         return result[()] if result.ndim == 0 else result
 
+    def _resampling(self) -> Resampling:
+        """The case bootstrap: the units (or the clusters) drawn with
+        replacement, and the model refitted to each resample."""
+        data = self._fit_data
+        assert data is not None
+        counts = np.asarray(data["n"], dtype=int)
+        cause = "event"
+        e = np.full(counts.size, None, dtype=object)
+        e[np.asarray(data["is_competing"], dtype=bool)] = "other"
+        e[np.asarray(data["is_event"], dtype=bool)] = cause
+        Z_rows = np.asarray(data["Z"], dtype=float)
+        strata_censoring = self.strata_censoring or "within"
+
+        def refit(resample: Resample) -> FineGrayModel:
+            n_new = resample.counts
+            return _bootstrap_refit(
+                data, Z_rows, e, cause, n_new, n_new > 0, strata_censoring
+            )
+
+        return Resampling(counts, refit, units=data.get("cluster"))
+
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on one coefficient, by its ``name`` in
+        :attr:`parameter_names`: the log ratio of the subdistribution
+        hazards for one unit more of its covariate (its exponential is the
+        ratio, ``exp`` of the bounds that ratio's).
+
+        - ``method="wald"`` (the default): the estimate and a normal
+          quantile of its robust standard error, as :meth:`summary` gives
+          them (Fine and Gray 1999).
+        - ``"bootstrap"`` and ``"bca"``: the percentile and BCa intervals
+          of the refits' coefficients, the units (or the clusters)
+          resampled.
+
+        There is no likelihood-ratio bound: the units that failed of
+        another cause stay in the risk sets with weights estimated from the
+        censoring, so the partial likelihood is not one, and its ratio has
+        no chi-squared law.
+
+        Returns
+        -------
+        numpy array
+            ``[lower, upper]``, or the one bound, ``[value]``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import FineGray
+        >>> rng = np.random.default_rng(1)
+        >>> Z = rng.binomial(1, 0.5, 200).astype(float)
+        >>> a = rng.exponential(1.0, 200) * np.exp(-0.7 * Z)
+        >>> b = rng.exponential(1.5, 200)
+        >>> e = np.where(a < b, "a", "b")
+        >>> model = FineGray.fit(np.minimum(a, b), Z[:, None], e, event="a")
+        >>> model.param_cb("coef_0").round(3)
+        array([0.062, 0.724])
+        """
+        from surpyval.univariate.regression.proportional_hazards._coefficient_bounds import (  # noqa: E501
+            pseudo_likelihood_bound,
+        )
+        from surpyval.utils.validation import (
+            BOUNDS,
+            check_alpha_ci,
+            check_option,
+        )
+
+        self._refuse_if_penalised()
+        gone = (
+            "it needs the data the model was fitted to, which a model "
+            "restored by from_dict does not keep",
+            "method='wald' (the default), or refit the model to its data",
+        )
+        restored = self._fit_data is None
+        method = check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("wald",) if restored else ("wald", "bootstrap", "bca"),
+            lr=(
+                "the units that failed of another cause stay in the risk "
+                "sets with estimated weights, so the partial likelihood is "
+                "not one, and its ratio has no chi-squared law",
+                "method='wald' (the default), whose covariance is the "
+                "robust one",
+            ),
+            **({"bootstrap": gone, "bca": gone} if restored else {}),
+        )
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        return pseudo_likelihood_bound(
+            self,
+            name,
+            alpha_ci,
+            bound,
+            method,
+            n_boot,
+            random_state,
+            self._resampling,
+        )
+
     def _bootstrap_cif(
         self,
         x: npt.NDArray,
@@ -3223,7 +3338,6 @@ class FineGrayModel(
                 "Bound the unpenalised fit, or resample and refit with "
                 "fit(..., penalizer=...) yourself."
             )
-        data = self._fit_data
         rows = named_covariates(Z, self.feature_names)
         code = None
         if self.is_stratified:
@@ -3234,26 +3348,12 @@ class FineGrayModel(
                 for i, label in enumerate(self.strata_labels)
                 if _same_label(label, stratum)
             )
-        counts = np.asarray(data["n"], dtype=int)
-        cause = "event"
-        e = np.full(counts.size, None, dtype=object)
-        e[np.asarray(data["is_competing"], dtype=bool)] = "other"
-        e[np.asarray(data["is_event"], dtype=bool)] = cause
-        Z_rows = np.asarray(data["Z"], dtype=float)
-        strata_censoring = self.strata_censoring or "within"
-
-        def refit(resample: Resample) -> FineGrayModel:
-            n_new = resample.counts
-            return _bootstrap_refit(
-                data, Z_rows, e, cause, n_new, n_new > 0, strata_censoring
-            )
 
         def cif(refit: FineGrayModel) -> npt.NDArray:
             stratum = None if code is None else _code_of(refit, code)
             return np.ravel(refit.cif(x.ravel(), rows, stratum=stratum))
 
-        rs = Resampling(counts, refit, units=data.get("cluster"))
-        fits = bootstrap_draws(rs, cif, n_boot, random_state)
+        fits = bootstrap_draws(self._resampling(), cif, n_boot, random_state)
         fits.warn(
             advice="the bounds are from the refits that succeeded; treat "
             "them as rough, or use more data"

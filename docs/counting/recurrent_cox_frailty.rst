@@ -11,8 +11,7 @@ SurPyval`.
 
 A covariate that separates the items with events from those without (a group
 in which nothing happened) has no finite coefficient, whatever the frailty.
-Such data are refused, naming the covariate; ``AndersenGill`` fits them with a
-warning.
+Such data are refused, naming the covariate.
 
 The fitter
 ----------

@@ -147,6 +147,11 @@ def cumulative_hazard_se(
     return np.where(np.isnan(t + log_risk), np.nan, se)
 
 
+#: An estimate this many of its standard errors above 0, or fewer, is at 0:
+#: what is left is rounding.
+_AT_0 = 1e-10
+
+
 def survival_bounds(
     H: npt.NDArray,
     se: npt.NDArray,
@@ -158,15 +163,21 @@ def survival_bounds(
     ``survfit`` ``conf.type``: ``"log"`` (``log S +- z se``, the upper
     survival bound at most 1), ``"log-log"`` (``log H +- z se / H``) or
     ``"plain"`` (``S +- z S se``, inside [0, 1]). Where ``se`` is 0 both
-    are ``H``, as in R."""
+    are ``H``, as in R.
+
+    An additive model's estimate can fall below 0, and its prediction is then
+    0 with a standard error. ``log H`` has no bound there: the ``"log-log"``
+    bounds are those of ``"log"``, 0 and ``z se``. (They were both 0, or 0 and
+    infinity where rounding left ``H`` just above 0.)"""
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if bound_type == "log":
             lo = np.maximum(H - z * se, 0.0)
             hi = H + z * se
         elif bound_type == "log-log":
             ratio = np.where(H > 0, se / H, 0.0)
-            lo = H * np.exp(-z * ratio)
-            hi = H * np.exp(z * ratio)
+            at_0 = H <= _AT_0 * se
+            lo = np.where(at_0, 0.0, H * np.exp(-z * ratio))
+            hi = np.where(at_0, z * se, H * np.exp(z * ratio))
         else:  # plain
             S = np.exp(-H)
             S_hi = np.minimum(S + z * S * se, 1.0)

@@ -9,6 +9,10 @@ from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
 from scipy.special import gammaln
 
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_exp,
+    mp_log_value,
+)
 from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -470,18 +474,19 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         from surpyval._likelihood_ratio.precision import mpmath
 
         log_r = mpmath.log(x) - mpmath.log(alpha)
-        return (
+        return mp_log_value(
             mpmath.log(beta)
             - mpmath.log(alpha)
             + (beta - 1) * log_r
-            - mpmath.exp(beta * log_r)
+            - mp_exp(beta * log_r)
         )
 
     @staticmethod
     def _mp_log_sf(x: Any, alpha: Any, beta: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
-        return -mpmath.exp(beta * (mpmath.log(x) - mpmath.log(alpha)))
+        z = mp_exp(beta * (mpmath.log(x) - mpmath.log(alpha)))
+        return mp_log_value(-z)
 
     @classmethod
     def _mp_log_ff(cls, x: Any, alpha: Any, beta: Any) -> Any:

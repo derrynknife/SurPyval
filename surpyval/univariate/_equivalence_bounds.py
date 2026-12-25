@@ -37,6 +37,13 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling, at_limit
+from surpyval._function_bounds import (
+    Source,
+    function_bounds,
+    life_scale,
+    over_refits,
+    past_a_mean,
+)
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
@@ -369,4 +376,57 @@ def boot_life_band(
         bound,
         n_boot,
         random_state,
+    )
+
+
+# -- the mean life --------------------------------------------------------
+
+
+def mean_life_band(
+    model: EquivalenceModel,
+    rate: npt.NDArray,
+    method: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    Z: Any = None,
+) -> npt.NDArray:
+    """``mean_cb_at_usage``: the mean combined life over ``1 + k rate`` and
+    the covariates' pace, by each method (:mod:`surpyval._function_bounds`);
+    an infinite mean is an ordinary point of its scale but for the Wald
+    bound's."""
+    dist = model.dist
+    last, z = model._k_at, model._rows(Z, rate.size)
+
+    def mean(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
+        # (a coefficient that a refit can't tell is nan, and so is a mean
+        # that needs it)
+        used = np.where(z[at] != 0, z[at] * phi[last + 1 :], 0.0)
+        pace = (1.0 + phi[last] * rate[at]) * np.exp(np.sum(used, axis=1))
+        return float(dist.mean(*phi[:last])) / pace
+
+    def past(phi: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
+        if phi[last] == np.inf:  # (a mean of 0: a refit whose k ran off)
+            return np.zeros(at.size)
+        far = past_a_mean(lambda t: dist.Hf(t, *phi[:last]))
+        return np.full(at.size, far)
+
+    return function_bounds(
+        Source(
+            model._estimated(),
+            model._estimated_covariance,
+            lambda: region(model),
+            over_refits(lambda: refit_bounds(model), _params),
+        ),
+        mean,
+        rate.size,
+        life_scale(method, 0.0, float(np.ravel(model._base.qf(0.5))[0])),
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        [f"rate {r:g}" for r in rate],
+        past,
     )

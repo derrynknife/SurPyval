@@ -293,7 +293,7 @@ def group_transform(
         Zg = Z[:, columns]
         centred = (Zg - w @ Zg / w.sum()) / scale[columns]
         C = (w[:, None] * centred).T @ centred / w.sum()
-        bad = aliased_columns(C, Z.shape[0], constant_columns(Zg))
+        bad = aliased_columns(C, Zg, constant_columns(Zg))
         if bad.size:
             raise ValueError(
                 "The columns of the group {!r} of `penalty_groups` are not "

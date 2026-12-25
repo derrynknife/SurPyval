@@ -65,13 +65,17 @@ from surpyval.serialisation import SerialisableMixin
 from surpyval.utils.dataframe import fit_from_columns, float_columns
 from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import (
     NO_LIKELIHOOD,
     check_alpha_ci,
     check_bound_method,
 )
 from surpyval.utils.warnings import caller_stacklevel
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_other_letters,
+)
 
 __all__ = ["Dabrowska", "BivariateNonParametric"]
 
@@ -1249,6 +1253,7 @@ class Dabrowska:
     """
 
     @classmethod
+    @refuses_other_letters()
     def fit_from_df(
         cls,
         df: Any,
@@ -1280,6 +1285,11 @@ class Dabrowska:
         return fit_from_columns(cls, locals(), read={"x_cols": float_columns})
 
     @classmethod
+    @refuses_other_letters()
+    @refuses_surpyval_data_with(
+        "Dabrowska.fit takes one time for each row and series: give arrays "
+        "x and c of shape (rows, 2), not a SurpyvalData."
+    )
     def fit(
         cls,
         x: Any,

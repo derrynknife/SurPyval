@@ -137,7 +137,7 @@ def test_incidences_add_up(counts, others):
 
 
 def test_a_time_beside_two_counts():
-    # (the two counts' own incidences leave out their ties: #1781)
+    # (the two counts' hazards add at a count: #1781)
     model = _model(
         g=sp.Geometric.from_params([0.004]),
         p=sp.Poisson.from_params([400.0]),
@@ -145,8 +145,18 @@ def test_a_time_beside_two_counts():
     )
     f, _ = _weibull(300.0, 2.0)
 
+    # the survival of the two counts together at each count, from 0 on: the
+    # units left times one less the sum of the two hazards
+    x = np.arange(0.0, 4000.0)
+    poisson = stats.poisson(400.0)
+    before = poisson.sf(x - 1)
+    hazard = np.where(before > 0, poisson.pmf(x) / before, 1.0)
+    together = np.cumprod(
+        np.clip(1.0 - np.where(x > 0, 0.004, 0.0) - hazard, 0.0, 1.0)
+    )
+
     def counted(k):
-        return 0.996**k * stats.poisson(400.0).sf(k)
+        return together[k.astype(int)]
 
     for t in (0.5, 77.7, 390.2, 2000.0):
         np.testing.assert_allclose(
@@ -187,9 +197,8 @@ def test_the_mean_life(p):
     two = _model(
         a=sp.Geometric.from_params([p]), b=sp.Geometric.from_params([p / 2])
     )
-    np.testing.assert_allclose(
-        two.mean(), 1.0 / (1.0 - (1.0 - p) * (1.0 - p / 2)), rtol=1e-12
-    )
+    # (their hazards add at a count: #1781)
+    np.testing.assert_allclose(two.mean(), 1.0 / (p + p / 2), rtol=1e-12)
     scale = 0.8 / p
     model = _model(
         g=sp.Geometric.from_params([p]), w=sp.Weibull.from_params([scale, 2.0])
@@ -218,7 +227,7 @@ def test_quantiles_are_where_the_chance_is_reached():
     assert np.all(model.ff(q * (1 - 1e-9)) <= p * (1 + 1e-9))
     two = _model(a=GEOMETRIC, b=sp.Geometric.from_params([0.2]))
     q = np.asarray(two.qf(p))
-    np.testing.assert_array_equal(q, np.ceil(np.log1p(-p) / np.log(0.56)))
+    np.testing.assert_array_equal(q, np.ceil(np.log1p(-p) / np.log(0.5)))
 
 
 def test_the_sum_stops_short_of_too_many_counts(monkeypatch):

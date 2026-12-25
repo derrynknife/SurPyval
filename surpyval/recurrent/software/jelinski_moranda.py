@@ -63,7 +63,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
-from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 #: The whole numbers of faults past which a profile is read from its
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
@@ -213,12 +213,22 @@ def _from_data(
             + ", which it has no place for. To fit without them, use "
             + "data.without("
             + ", ".join(repr(name) for _, name in held)
-            + ")."
+            + "). "
+            + " ".join(
+                who_takes(letter, "recurrent")
+                for letter, has in (
+                    ("Z", data.Z is not None),
+                    ("e", data.e is not None),
+                    ("tl", bool(np.isfinite(data.tl).any())),
+                    ("tr", bool(np.isfinite(data.tr).any())),
+                )
+                if has
+            )
         )
     x = np.asarray(data.x, dtype=float)
     if x.ndim != 1 or np.any(np.asarray(data.n) != 1):
         raise ValueError(
-            "The Jelinski-Moranda model takes each failure's time: the "
+            f"The {model} model takes each failure's time: the "
             "SurpyvalData has interval rows or counts above 1. For "
             "failures counted in periods fit GoelOkumoto."
         )
@@ -228,6 +238,13 @@ def _from_data(
 def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
     """Read one campaign: ``(statistics, failure times, end of test)``."""
     values = numeric_array(x, "x")
+    if values.ndim == 2 and values.shape[1] == 2:
+        raise ValueError(
+            "x holds pairs [left, right], failures counted in periods "
+            "(c = 2), and this model takes each failure's own time. Fit "
+            "GoelOkumoto to them, or another intensity model such as "
+            "CrowAMSAA."
+        )
     if values.ndim != 1 or values.size == 0:
         raise ValueError(
             "x must be one campaign's failure times (or, with gaps=True, "
@@ -1709,6 +1726,60 @@ class JelinskiMorandaModel(SerialisableMixin):
         return self._wald(
             self.phi * left, [self.phi, left], 0.0, alpha_ci, bound, what
         )
+
+    def next_failure_sf_cb(
+        self,
+        x: ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_sf`, the chance of a
+        further ``x`` without a failure: ``exp(-r x)`` at the bounds ``r``
+        of :meth:`current_rate_cb` (by any method), the sides swapped, as
+        the chance falls where the rate rises. The upper bound is 1 where
+        no fault left is inside the bounds.
+
+        Two-sided bounds put ``[lower, upper]`` on the last axis.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> model = JelinskiMoranda.fit(x)
+        >>> model.next_failure_sf_cb([5.0, 20.0], bound="lower").round(3)
+        array([0.478, 0.052])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_method(method, "next_failure_sf_cb")
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        ahead = np.asarray(x, dtype=float)
+        self.next_failure_sf(ahead)  # (refuses a time before now)
+        swapped = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        what = ("next_failure_sf_cb", "the chance of no further failure")
+        if method == "wald":
+            rate = self._sided_array(
+                self._rate_wald(alpha_ci, swapped, what), swapped
+            )
+        else:
+            rate = self.current_rate_cb(
+                alpha_ci,
+                swapped,
+                method,
+                n_boot=n_boot,
+                random_state=random_state,
+            )
+        ends = np.atleast_1d(np.asarray(rate, dtype=float))[::-1]
+        with np.errstate(invalid="ignore"):
+            out = np.exp(-ends * ahead[..., None])
+        # (at x = 0 nothing has had time to fail)
+        out = np.where(ahead[..., None] == 0, 1.0, out)
+        return out if bound == "two-sided" else out[..., 0]
 
     def mtbf_cb(
         self,

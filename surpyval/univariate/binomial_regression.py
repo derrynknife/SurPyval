@@ -1330,6 +1330,9 @@ class BinomialRegression_:
 
     name = "BinomialRegression"
 
+    #: ``w`` is an argument of the fits only to be refused
+    _refuses_weights = True
+
     def __repr__(self) -> str:
         return "BinomialRegression: failures out of demands with covariates"
 
@@ -1496,7 +1499,7 @@ def _fit(
     if k:
         centred = Z - Z.mean(axis=0)
         gram = centred.T @ centred
-        aliased = aliased_columns(gram, y.size, constant_columns(Z))
+        aliased = aliased_columns(gram, Z, constant_columns(Z))
         if aliased.size:
             shown = ", ".join(
                 f"{j} ({names[j]!r})" if names else str(j)

@@ -8,6 +8,10 @@ from scipy.optimize import brentq
 from scipy.special import ndtri
 
 from surpyval.univariate import parametric as para
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_beyond,
+    mp_log_value,
+)
 from surpyval.univariate.parametric.fitters.closed_form import (
     is_uncensored_and_untruncated,
     weighted_mean_and_std,
@@ -29,6 +33,22 @@ def _log_pos(x: Numeric) -> Boxable:
     """``log(x)`` for x > 0, and 0 (a stand-in the caller replaces) at and
     below 0."""
     return np.log(positive_or_one(x))
+
+
+def _mp_log_half_erfc(w: Any) -> Any:
+    """``log(erfc(w) / 2)`` at 50 digits. mpmath's ``erfc`` fails where
+    ``w**2`` passes the largest double (an ``OverflowError``, a
+    ``MemoryError`` further out); past a ``w`` of ``2**500`` the first term
+    of its expansion, ``e^(-w^2) / (w sqrt(pi))``, is exact to 1e-300."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    if mpmath.isfinite(w) and mpmath.mag(w) > 500:
+        if w < 0:
+            return mpmath.mpf(0)
+        if mp_beyond(w * w):
+            return mpmath.ninf
+        return -w * w - mpmath.log(w) - mpmath.log(mpmath.pi) / 2 - mpmath.ln2
+    return mpmath.log(mpmath.erfc(w) / 2)
 
 
 class LogNormal_(OptimisedFitMixin, ParametricFitter):
@@ -531,7 +551,7 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         from surpyval._likelihood_ratio.precision import mpmath
 
         z = (mpmath.log(x) - mu) / sigma
-        return (
+        return mp_log_value(
             -mpmath.log(x)
             - mpmath.log(sigma)
             - mpmath.log(2 * mpmath.pi) / 2
@@ -543,14 +563,14 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         from surpyval._likelihood_ratio.precision import mpmath
 
         z = (mpmath.log(x) - mu) / sigma
-        return mpmath.log(mpmath.erfc(-z / mpmath.sqrt(2)) / 2)
+        return _mp_log_half_erfc(-z / mpmath.sqrt(2))
 
     @staticmethod
     def _mp_log_sf(x: Any, mu: Any, sigma: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
         z = (mpmath.log(x) - mu) / sigma
-        return mpmath.log(mpmath.erfc(z / mpmath.sqrt(2)) / 2)
+        return _mp_log_half_erfc(z / mpmath.sqrt(2))
 
     def log_ff(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         return on_support(x, norm.logcdf(_log_pos(x), mu, sigma), -np.inf)

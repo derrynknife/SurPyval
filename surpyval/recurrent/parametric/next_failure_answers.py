@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike
 from scipy.integrate import quad
+from scipy.optimize import minimize
 from scipy.special import exp1, gamma, gammaincc
 from scipy.stats import norm
 
@@ -35,12 +36,41 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 #: Below this the scaled upper incomplete gamma is worked out from
 #: scipy's regularised one (exact to its rounding there); at and above it
 #: by its continued fraction, which never overflows.
 _DIRECT = 30.0
+
+
+def upper_gamma_fraction(s: float, u: float) -> float:
+    """:math:`e^u u^{-s} \\Gamma(s, u)` by the continued fraction of
+    :math:`\\Gamma(s, u)` (modified Lentz), for a ``u`` of 30 or more or
+    far past ``s``. It is of the order of :math:`1 / u` where
+    :math:`u^s`, its other factor, can pass the largest double."""
+    tiny = 1e-300
+    b = u + 1.0 - s
+    c = 1.0 / tiny
+    d = 1.0 / b
+    h = d
+    for k in range(1, 400):
+        an = -k * (k - s)
+        b += 2.0
+        d = an * d + b
+        d = tiny if abs(d) < tiny else d
+        c = b + an / c
+        c = tiny if abs(c) < tiny else c
+        d = 1.0 / d
+        step = d * c
+        h *= step
+        if abs(step - 1.0) < 1e-16:
+            break
+    return h
 
 
 def scaled_upper_gamma(s: float, u: ArrayLike) -> np.ndarray:
@@ -73,25 +103,7 @@ def scaled_upper_gamma(s: float, u: ArrayLike) -> np.ndarray:
             else:
                 flat[i] = np.exp(value) * gammaincc(s, value) * gamma(s)
             continue
-        # The continued fraction (modified Lentz) of e^u u^-s Gamma(s, u)
-        tiny = 1e-300
-        b = value + 1.0 - s
-        c = 1.0 / tiny
-        d = 1.0 / b
-        h = d
-        for k in range(1, 400):
-            an = -k * (k - s)
-            b += 2.0
-            d = an * d + b
-            d = tiny if abs(d) < tiny else d
-            c = b + an / c
-            c = tiny if abs(c) < tiny else c
-            d = 1.0 / d
-            step = d * c
-            h *= step
-            if abs(step - 1.0) < 1e-16:
-                break
-        flat[i] = np.exp(s * np.log(value)) * h
+        flat[i] = np.exp(s * np.log(value)) * upper_gamma_fraction(s, value)
     return out
 
 
@@ -194,6 +206,17 @@ _STEPS = 60
 _HALVINGS = 64
 
 
+def _whitened(covariance: np.ndarray) -> np.ndarray:
+    """A matrix ``L`` such that ``theta + L z`` steps about one standard
+    error for a ``z`` of length 1: the identity where the covariance gives
+    none."""
+    try:
+        values, vectors = np.linalg.eigh(np.linalg.pinv(covariance))
+    except np.linalg.LinAlgError:
+        return np.eye(len(covariance))
+    return vectors / np.sqrt(np.maximum(values, 1e-10))
+
+
 class NextFailureAnswersMixin:
     """The mean time to each unit's next failure, and its chance of none."""
 
@@ -203,6 +226,7 @@ class NextFailureAnswersMixin:
     _ages: Callable
     _next_gaps: Callable
     covariance: Callable
+    _neg_ll: Callable
     _check_inference: Callable
     _check_has_data: Callable
     _bound_kind: Callable
@@ -311,6 +335,14 @@ class NextFailureAnswersMixin:
         shape above 0.05 does that.) A count ahead that grows more slowly,
         like a logarithm, may have no mean at all, and is refused."""
 
+        # A model that knows the whole integral gives it (the spline, whose
+        # tail is a power law's); at parameters of no process, where a
+        # bound's search can step, there is none
+        whole = getattr(self.dist, "_mean_ahead", None)
+        if whole is not None:
+            value = whole(now, params)
+            return float("nan") if value is None else float(value)
+
         def ahead(x: float) -> float:
             with np.errstate(all="ignore"):
                 return float(
@@ -350,13 +382,6 @@ class NextFailureAnswersMixin:
                 "failure may not exist; use next_failure_qf for its "
                 "quantiles.".format(self.dist.name, now)
             )
-        # A model that can take the whole integral at once does (the
-        # spline: thousands of times a likelihood-ratio search asks)
-        rule = getattr(self.dist, "_survival_integral", None)
-        if rule is not None:
-            value = rule(now, end, params)
-            if value is not None:
-                return float(value)
         value, _ = quad(
             lambda x: np.exp(-ahead(x)),
             0.0,
@@ -584,6 +609,177 @@ class NextFailureAnswersMixin:
             # (exp(-s / time) of 1 is a time of inf)
             return np.where(cb >= 1.0, np.inf, -s / np.log(cb))
 
+    def _lr_of_finite_time(
+        self, time: Callable, at: np.ndarray, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """:meth:`_lr_of_time` for a time that is finite at every parameter
+        but can be 1e20 times its estimate or more in the region (a
+        ``SplineNHPP``'s mean, as its last slope nears 0).
+
+        The search of :meth:`_lr_of_time` stops short of an end that lies
+        along the splines that stop rising somewhere, the region's other
+        edge, and where its function is flat to a double. So each end is
+        then searched for again (:meth:`_along_the_edge`), and is the
+        further of the two: every time the second reports is one it found
+        at parameters in the region."""
+        k = np.asarray(at, dtype=int)
+        with collecting_warnings() as said:
+            found = np.asarray(
+                self._lr_of_time(
+                    time,
+                    np.asarray(time(at, self._mle), dtype=float),
+                    at,
+                    alpha_ci,
+                    bound,
+                ),
+                dtype=float,
+            )
+        sides = ("lower", "upper") if bound == "two-sided" else (bound,)
+        ends = found.reshape(k.size, len(sides))
+        # (an underflow of the first search, not a time)
+        ends = np.where(ends > 0, ends, np.nan)
+        alpha, _ = bound_signs(alpha_ci, bound)
+        highest = self._neg_ll(self._mle) + 0.5 * norm.ppf(1.0 - alpha) ** 2
+        short = np.zeros(ends.shape, dtype=bool)
+        for row, i in enumerate(k):
+
+            def one(params: np.ndarray, i: int = int(i)) -> float:
+                return float(time(np.array([i]), params)[0])
+
+            for col, side in enumerate(sides):
+                up = side == "upper"
+                other = self._along_the_edge(one, highest, up)
+                old = ends[row, col]
+                pick = np.fmax if up else np.fmin
+                ends[row, col] = pick(old, other)
+                # did the first search stop short, or find nothing?
+                short[row, col] = not np.isclose(
+                    ends[row, col], old, rtol=1e-3, atol=0.0
+                )
+        # the first search's warnings, but not of an end that the second
+        # has taken further
+        for w in said:
+            text = str(w.message)
+            told = "not confirmed" in text or "could not be found" in text
+            if told and short.any() and not np.isnan(ends).any():
+                continue
+            warnings.warn(
+                w.message, w.category, stacklevel=caller_stacklevel()
+            )
+        return ends if bound == "two-sided" else ends[:, 0]
+
+    def _along_the_edge(
+        self, time: Callable, highest: float, upper: bool
+    ) -> float:
+        """The greatest (``upper``) or least ``time(params)`` found over the
+        parameters whose negative log-likelihood is at most ``highest`` and
+        whose spline rises: a constrained search (SLSQP) from the estimate
+        and from four places about it, in steps of about a standard error.
+        A step onto a spline that falls is drawn back towards the estimate
+        until it rises, so the search can run along that edge. ``nan`` if
+        no point of the region has a time above 0."""
+        dist: Any = self.dist
+        rows = dist._slope_rows()
+        steps = _whitened(np.asarray(self.covariance(), dtype=float))
+        slopes = rows @ self._mle
+        scale = time(self._mle)
+        sign = 1.0 if upper else -1.0
+        size = len(self._mle)
+        best = [-np.inf]
+        where = [np.zeros(size)]
+
+        def draw_back(z: np.ndarray, rows: np.ndarray) -> np.ndarray:
+            """``z`` drawn towards 0 until the slope at each of ``rows``
+            is 1e-10 of its value at the estimate or more."""
+            there = rows @ self._mle
+            now = rows @ (self._mle + steps @ z)
+            low = now < 1e-10 * there
+            if not low.any():
+                return z
+            share = (1.0 - 1e-10) * there[low] / (there - now)[low]
+            return z * float(np.min(share))
+
+        def pull(z: np.ndarray) -> np.ndarray:
+            z = draw_back(z, rows)
+            # the lowest slope can lie between the times of ``rows``
+            for _ in range(20):
+                lowest, t = dist._lowest_slope(self._mle + steps @ z)
+                if lowest > 0:
+                    break
+                z = draw_back(z, dist._slope_rows(np.array([np.log(t)])))
+            return z
+
+        def rise(z: np.ndarray) -> float:
+            with np.errstate(all="ignore"):
+                value = self._neg_ll(self._mle + steps @ pull(z))
+            return highest - value if np.isfinite(value) else -1e6
+
+        def reached(z: np.ndarray) -> float:
+            """The time's log, towards the end searched; keeps the
+            furthest in the region."""
+            params = self._mle + steps @ pull(z)
+            with np.errstate(all="ignore"):
+                value = time(params)
+                if not value > 0:
+                    return -800.0
+                reach = sign * float(np.log(value))
+                if reach > best[0] and self._neg_ll(params) <= highest:
+                    best[0], where[0] = reach, pull(z)
+            return min(reach, 800.0)
+
+        # Two objectives of one order, so of one end. The time's log
+        # climbs well where the time is of the data's size. Where it is
+        # 1e10 times that, as the last slope nears 0, the log is far too
+        # steep: -1 / L of L = log(1 + time / estimate) is then nearly
+        # linear in that slope (below L = 1 it joins log L - 1)
+        def by_log(z: np.ndarray) -> float:
+            return -reached(z)
+
+        def by_flat(z: np.ndarray) -> float:
+            value = float(np.exp(sign * reached(z)))
+            with np.errstate(all="ignore"):
+                big = float(np.log1p(value / scale))
+                climbed = np.log(big) - 1.0 if big <= 1.0 else -1.0 / big
+            return -sign * float(max(climbed, -800.0))
+
+        conditions = [
+            {"type": "ineq", "fun": rise},
+            {
+                "type": "ineq",
+                "fun": lambda z: rows @ (self._mle + steps @ z) / slopes,
+                "jac": lambda z: rows @ steps / slopes[:, None],
+            },
+        ]
+        directions = np.random.default_rng(0).standard_normal((4, size))
+        starts = [np.zeros(size)]
+        starts += [0.8 * u / np.linalg.norm(u) for u in directions]
+
+        def climb(toward: Callable, z: np.ndarray) -> None:
+            with ignoring_warnings():
+                minimize(
+                    toward,
+                    z,
+                    method="SLSQP",
+                    constraints=conditions,
+                    options={"ftol": 1e-10, "maxiter": 200},
+                )
+
+        for z in starts:
+            for _ in range(40):
+                z = pull(z)
+                if rise(z) >= 0:
+                    break
+                z = 0.7 * z
+            climb(by_log, z)
+        # and on from the furthest point, while that goes further
+        for _ in range(10):
+            before = best[0]
+            climb(by_flat, where[0])
+            climb(by_log, where[0])
+            if not best[0] > before + 1e-5:
+                break
+        return float(np.exp(sign * best[0])) if best[0] > -np.inf else np.nan
+
     def next_failure_qf_cb(
         self,
         p: ArrayLike,
@@ -800,6 +996,8 @@ class NextFailureAnswersMixin:
             return self._next_mean(now[np.asarray(k, dtype=int)], params)
 
         if method == "lr":
+            if hasattr(self.dist, "_mean_ahead"):
+                return self._lr_of_finite_time(mean, at, alpha_ci, bound)
             centre = self._next_mean(now, self._mle)
             scale = np.where(np.isfinite(centre), centre, 1.0)
             if not np.isfinite(centre).all():

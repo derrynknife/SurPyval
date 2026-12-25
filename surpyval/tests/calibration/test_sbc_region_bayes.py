@@ -76,10 +76,11 @@ from surpyval.tests.calibration._montecarlo import (
 #: the release run (.github/calibration_plan.py).
 MODULES = (
     "surpyval/bayes/",
+    "surpyval/multistate/_panel_likelihood.py",
+    "surpyval/multistate/_parameter_cb.py",
     "surpyval/multistate/panel_bayes.py",
     "surpyval/multistate/parametric.py",
     "surpyval/multistate/parametric_panel.py",
-    "surpyval/multistate/_panel_likelihood.py",
     "surpyval/recurrent/software/",
     "surpyval/univariate/parametric/distributions/exponential.py",
     "surpyval/univariate/parametric/distributions/lognormal.py",

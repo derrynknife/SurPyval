@@ -41,6 +41,7 @@ from surpyval.utils.weights import (
 )
 
 from .._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     fit_columns,
@@ -57,6 +58,7 @@ from .._fit_skeleton import (
     covariate_center,
     drop_nonfinite_covariates,
     finish_by_slopes,
+    finished,
     finite_start,
     free_baseline,
     free_coefficients,
@@ -110,7 +112,8 @@ def _search(
     0), so the answer depended on the path: 1e-4 apart in the parameters
     for one fit with and without an aliased column, once ``c`` was
     searched on its log scale (#634); along such a ridge 1e-10 nats is
-    1e-4 in the parameters."""
+    1e-4 in the parameters. It is then held to the figure of the other
+    regressions (``gain_tol``)."""
     res1 = minimize(fun, x0, method="Nelder-Mead", options={"maxiter": 1000})
     res2 = minimize(fun, res1.x, method="TNC")
     res, verified = verify_or_polish(
@@ -122,12 +125,12 @@ def _search(
             ignoring_warnings(message="Output seems independent"),
         ):
             derivatives = search_derivatives(fun, res.x)
-        if derivatives is not None:
-            res, _ = newton_finish(
+        if derivatives is not None and np.all(np.isfinite(derivatives[0])):
+            res, _, verified = finished(
                 fun, res, derivatives, n_obs, (), floor, one_sided, fine=0.0
             )
-            if not np.all(np.isfinite(derivatives[0])):
-                res = _polish(fun, res, n_obs, floor, one_sided)
+        elif derivatives is not None:
+            res, verified = _polish(fun, res, n_obs, floor, one_sided)
     return res, verified
 
 
@@ -141,7 +144,7 @@ def _polish(
     n_obs: float,
     floor: float | npt.ArrayLike,
     one_sided: tuple[int, ...],
-) -> OptimizeResult:
+) -> tuple[OptimizeResult, bool]:
     """Newton's method on a verified answer ``res`` whose Hessian autograd
     gives as nan, so that :func:`newton_finish` could not take it on: the
     Hessian is then the central difference of the gradient (autograd's,
@@ -155,16 +158,22 @@ def _polish(
     times), the steps stop when the gain Newton's method predicts is
     within the rounding of ``fun``, and the answer is kept only where it
     is still verified (``is_verified``, as for ``newton_finish``); so an
-    answer already at the maximum is returned unchanged."""
+    answer already at the maximum is returned unchanged. With it, whether
+    it is within ``gain_tol`` of the maximum, as ``finished`` says."""
     from autograd import grad as ag_grad
 
-    from .._fit_skeleton import is_verified
+    from .._fit_skeleton import FINISH_FROM, gain_tol, is_verified, rounding_of
 
     gradient = ag_grad(fun)
     x = np.array(res.x, dtype=float)
     f = float(res.fun)
-    eps = float(np.finfo(float).eps)
     steps = 0
+
+    def verified(res: OptimizeResult, within: float) -> bool:
+        x = np.asarray(res.x, dtype=float)
+        at = (_difference_hessian(gradient, x), np.asarray(gradient(x)))
+        return is_verified(x, at, n_obs, (), floor, one_sided, within)
+
     with (
         np.errstate(all="ignore"),
         ignoring_warnings(message="Output seems independent"),
@@ -179,7 +188,7 @@ def _polish(
             except np.linalg.LinAlgError:
                 break
             gain = -0.5 * float(g @ step)
-            if not gain > 64.0 * eps * max(1.0, abs(f)):
+            if not gain > rounding_of(f):
                 break
             moved = None
             t = 1.0
@@ -194,14 +203,12 @@ def _polish(
                 break
             x, f = moved
             steps += 1
-        if not steps:
-            return res
-        at = (_difference_hessian(gradient, x), np.asarray(gradient(x)))
-        if not is_verified(x, at, n_obs, (), floor, one_sided):
-            return res
-    out = copy.copy(res)
-    out.x, out.fun = x, f
-    return out
+        if steps:
+            out = copy.copy(res)
+            out.x, out.fun = x, f
+            if verified(out, FINISH_FROM):
+                res = out
+        return res, verified(res, gain_tol(float(res.fun)))
 
 
 def _difference_hessian(
@@ -225,7 +232,9 @@ class _LevelFitUnusable(ValueError):
     """The distribution fitted at one stress level is no start."""
 
 
-def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
+def _level_params(
+    dist: Any, level_data: SurpyvalData, life_of: Callable[[Any], Any]
+) -> npt.NDArray:
     """The parameters of ``dist`` fitted to the rows at one stress level,
     for the fit's default start, or an exception where that fit is no
     start (the caller then starts from the level's mean time).
@@ -233,7 +242,8 @@ def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
     The fit is refused where it reaches no verified maximum, where numpy
     meets a floating-point error (an overflow, a division by zero, an
     invalid value) it would otherwise warn of, where its parameters are
-    not finite, and where weights leave the level fewer effective units
+    not finite or its life (``life_of`` its parameters) is infinite or 0,
+    and where weights leave the level fewer effective units
     than :data:`~surpyval.utils.weights.SMALL_EFFECTIVE_SIZE`. These are
     the cases in which the fit used to warn, and every warning was turned
     into an error with ``warnings.filterwarnings("error")``. That filter
@@ -263,6 +273,14 @@ def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
         raise _LevelFitUnusable(f"the level's fit is {model.maximum!r}")
     if not np.all(np.isfinite(params)):
         raise _LevelFitUnusable("the level's parameters are not finite")
+    # The level's own law can be verified at a life past the largest double,
+    # or below the smallest (a LogNormal's mu of 896, on lives seen only
+    # between two ages): its parameters are finite, and no life model starts
+    # from that life.
+    with np.errstate(all="ignore"):
+        life = life_of(params)
+    if not np.isfinite(life) or life == 0:
+        raise _LevelFitUnusable("the level's life overflows")
     return params
 
 
@@ -666,7 +684,11 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         else:
             constant = np.all(T == 0, axis=0)
         gram = T.T @ (n[:, None] * T)
-        aliased = free[aliased_columns(gram, T.shape[0], constant)]
+        aliased = free[
+            aliased_columns(
+                gram, Rows(terms[:, free], intercept=bool(intercept)), constant
+            )
+        ]
         if aliased.size == 0:
             return ()
         # A life model linear in the stresses themselves (GeneralLinear)
@@ -966,7 +988,15 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             for s in np.unique(data.Z, axis=0):
                 mask = (data.Z == s).all(axis=1)
                 try:
-                    params_at_Z.append(_level_params(self.dist, data[mask]))
+                    params_at_Z.append(
+                        _level_params(
+                            self.dist,
+                            data[mask],
+                            lambda p: self.inverse_param_transform(
+                                p[life_parameter_idx]
+                            ),
+                        )
+                    )
                 except Exception:
                     # The mean time at the level is a life: its life
                     # parameter is that life on the parameter's scale

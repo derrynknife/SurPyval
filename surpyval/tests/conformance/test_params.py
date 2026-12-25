@@ -59,7 +59,6 @@ _WITH_PARAMS = [
         "CauseSpecificNHPP",
         "CauseSpecificPanelCountMCF",
         "DegradationModel",
-        "DestructiveDegradationModel",
         "InducedFailureDistribution",
     }
     and hasattr(fitted(case), "params")

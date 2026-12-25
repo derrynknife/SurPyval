@@ -12,6 +12,11 @@ from autograd.scipy.special import gammaln as agammaln
 from autograd.tracer import getval, isbox
 from scipy.special import digamma, gammainccinv, gammaincinv
 
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_beyond,
+    mp_exp,
+    mp_log_value,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -339,6 +344,49 @@ def _polish_large_shape(y: Any, alpha: Any, p: Any, lower: Any) -> Any:
         yt = onp.where(onp.isfinite(step), yt - step, yt)
     y_arr[todo] = yt
     return y_arr if y_arr.ndim else float(y_arr)
+
+
+#: The bits by which ``y`` or ``alpha`` outgrows the other for the first
+#: term of a tail to hold to 50 digits (``_mp_log_tail``).
+_MP_APART = 200
+
+
+def _mp_log_tail(alpha: Any, y: Any, upper: bool) -> Any:
+    """The log of the regularised incomplete gamma ``Q(alpha, y)``
+    (``upper``) or ``P(alpha, y)`` at 50 digits. Where ``y`` or ``alpha``
+    is too large or small for mpmath (``mp_beyond``), from the first term
+    of the small tail; ``nan``, which the check reads as not proven, where
+    neither term holds or mpmath's sum does not converge."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    alpha, y = mpmath.mpf(alpha), mpmath.mpf(y)
+    tiny_alpha = mp_beyond(1 / alpha)
+    if not (mp_beyond(alpha) or mp_beyond(y) or tiny_alpha):
+        span = (0, y) if not upper else (y, mpmath.inf)
+        try:
+            return mpmath.log(mpmath.gammainc(alpha, *span, regularized=True))
+        except mpmath.NoConvergence:
+            return mpmath.nan
+    a_bits = mpmath.mag(alpha)
+    y_bits = mpmath.mag(y)
+    if y_bits - max(a_bits, 0) > _MP_APART:
+        # Q = y^(alpha - 1) e^-y / Gamma(alpha), and P is 1
+        small = (alpha - 1) * mpmath.log(y) - y - mpmath.loggamma(alpha)
+        small_is_upper = True
+    elif a_bits - max(y_bits, 0) > _MP_APART:
+        # P = y^alpha e^-y / Gamma(alpha + 1), and Q is 1
+        small = alpha * mpmath.log(y) - y - mpmath.loggamma(alpha + 1)
+        small_is_upper = False
+    elif tiny_alpha:
+        # Q = alpha E1(y), and P is what is left
+        small = mpmath.log(alpha) + mpmath.log(mpmath.gammainc(0, y))
+        small_is_upper = True
+    else:
+        return mpmath.nan
+    small = mp_log_value(small)
+    if upper == small_is_upper:
+        return small
+    return mpmath.log1p(-mp_exp(small))
 
 
 class Gamma_(OptimisedFitMixin, ParametricFitter):
@@ -937,7 +985,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
     def _mp_log_df(x: Any, alpha: Any, beta: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
-        return (
+        return mp_log_value(
             alpha * mpmath.log(beta)
             - mpmath.loggamma(alpha)
             + (alpha - 1) * mpmath.log(x)
@@ -946,19 +994,11 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
 
     @staticmethod
     def _mp_log_ff(x: Any, alpha: Any, beta: Any) -> Any:
-        from surpyval._likelihood_ratio.precision import mpmath
-
-        return mpmath.log(
-            mpmath.gammainc(alpha, 0, beta * x, regularized=True)
-        )
+        return _mp_log_tail(alpha, beta * x, upper=False)
 
     @staticmethod
     def _mp_log_sf(x: Any, alpha: Any, beta: Any) -> Any:
-        from surpyval._likelihood_ratio.precision import mpmath
-
-        return mpmath.log(
-            mpmath.gammainc(alpha, beta * x, mpmath.inf, regularized=True)
-        )
+        return _mp_log_tail(alpha, beta * x, upper=True)
 
     def log_ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         return agammaincln(alpha, beta * x)

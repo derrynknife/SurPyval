@@ -258,13 +258,13 @@ def test_lin_ying_matches_glmnet_on_the_quadratic(setting):
 def test_lin_ying_ridge_is_its_closed_form():
     # (A / (N tau s s') + lambda I) v = b / (N s), beta = v / (s tau)
     from surpyval.univariate.regression.additive_hazards.additive_hazards import (  # noqa: E501
-        _estimating_equations,
         _validate,
+        estimating_equations,
     )
 
     x, Z, c = _rossi()
     model = AdditiveHazards.fit(x, Z, c=c, penalizer=0.3)
-    sums = _estimating_equations(*_validate(x, Z, c, None))
+    sums = estimating_equations(*_validate(x, Z, c, None))
     s, tau, N = model.penalty.scale, model.time_scale, x.size
     assert tau == pytest.approx(x.mean())
     Q = sums.A / (tau * np.outer(s, s)) / N

@@ -1051,7 +1051,8 @@ def test_fit_bayes_refuses_the_new_rows_by_name(how):
         "data": (
             sp.SurpyvalData(x, c, tl=tl, Z=data["Z"]),
             {"groups": rest["groups"]},
-            "delayed entry",
+            "By maximum likelihood, WeibullFrailty.fit(data) takes left "
+            "truncation (tl).",
         ),
     }
     if how == "frame":
@@ -1060,7 +1061,10 @@ def test_fit_bayes_refuses_the_new_rows_by_name(how):
             fitter.fit_bayes_from_df(frame, "x", "g", c_col="c")
         return
     x, options, what = calls[how]
-    with pytest.raises(ValueError, match="fit_bayes does not take") as info:
+    refused = (
+        r"fit_bayes does not take|^This Bayesian fit \(fit_bayes\) takes no"
+    )
+    with pytest.raises(ValueError, match=refused) as info:
         fitter.fit_bayes(x, **options)
     assert what in str(info.value)
 
