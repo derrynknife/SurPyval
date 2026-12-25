@@ -459,4 +459,3 @@ def test_a_step_to_a_noise_past_any_double_is_no_error():
     far[layout.P + layout.n_shifts + layout.n_spread] = 400.0
     assert evaluated(far, (None, None))[0] == np.inf
     assert np.isfinite(evaluated(u, (None, None))[0])
-'''
