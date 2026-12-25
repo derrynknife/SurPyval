@@ -2521,11 +2521,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         LogLogistic's upper bound on its scale was left open at 15.17 where
         the region ends at 18.53.
 
-        It goes no further than the shared walk does (``_lr_far_test``):
-        where another parameter has run off no crossing can be shown. A
+        It goes no further than where the likelihood is rounding
+        (``_lr_is_rounding``): no crossing can be shown there. A
         zero-inflated LogNormal's ``sigma`` of 2e7 goes with a ``mu`` of
-        -5e14, at which the likelihood is rounding, and most of a minute
-        went on a root in that, which was not kept."""
+        -5e14, and most of a minute went on a root in that, which was not
+        kept. (That another parameter has run off is no reason to stop: a
+        Weibull's ``alpha`` of 3e13 has all its digits.)"""
         coords, _ = self._lr_coords()
         coord: _LRCoord = coords[idx]
         nll_hat = self._lr_reference_nll()
@@ -2533,13 +2534,14 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if not 2.0 * (at_fit - nll_hat) < crit:
             return value  # the level leaves the fit out: no way out from it
         path = _LRPath()
-        far = self._lr_far_test(idx, coord, path)
 
         def deviance(w: float) -> float:
             at = coord.from_u(w)
             nll = self._profile_neg_ll(idx, at, path=path)
             dev = float(2.0 * (nll - nll_hat))
             if onp.isfinite(dev) and path.w:
+                if self._lr_is_rounding(idx, path):
+                    return onp.nan
                 low = self._lr_lower_branch(idx, at, dev, path.u[-1])
                 if low is not None:
                     path.add(w, *low[1])
@@ -2558,12 +2560,6 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 dev = deviance(ahead)
                 if not onp.isfinite(dev):
                     return value
-                if far is not None and far(ahead):
-                    if dev < crit:
-                        return value
-                    # (the crossing can be before the others ran off)
-                    step /= 4.0
-                    continue
                 if dev >= crit:
                     break
                 w, step = ahead, 1.5 * step
@@ -2575,7 +2571,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                     *sorted((w, ahead)),
                     xtol=1e-9,
                 )
-            except ValueError:  # (an end solved again, on the other fit)
+            except (
+                ValueError
+            ):  # (an end solved again on the other fit, or nan)
                 return value
             if abs(deviance(root) - crit) > _LR_RESOLVED:
                 return value
@@ -2593,6 +2591,28 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self.__dict__.setdefault("_lr_sides", {})[key] = found
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return found
+
+    def _lr_is_rounding(self, idx: int, path: _LRPath) -> bool:
+        """Whether the likelihood at the last point of ``path``, a profile
+        of parameter ``idx``, is rounding: a few units in the last place of
+        one of the distribution's own parameters move the deviance by more
+        than a crossing is solved to."""
+        coords, _ = self._lr_coords()
+        free = [
+            j for j in range(len(coords)) if j != idx and j not in self._held
+        ]
+        theta = onp.array(self.params, dtype=float)
+        theta[idx] = coords[idx].from_u(path.w[-1])
+        theta[free] = [coords[j].from_u(v) for j, v in zip(free, path.u[-1])]
+        here = float(self._lr_neg_ll(theta))
+        for j in self._core_idx:
+            for units in (-4.0, 4.0):
+                moved = theta.copy()
+                moved[j] += units * onp.spacing(abs(theta[j]))
+                by = 2.0 * abs(float(self._lr_neg_ll(moved)) - here)
+                if not by <= _LR_RESOLVED:
+                    return True
+        return False
 
     def _lr_refit_by_size(self, idx: int, path: _LRPath) -> float:
         """The negative log-likelihood at the last point of ``path``, a
