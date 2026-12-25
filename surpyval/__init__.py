@@ -96,6 +96,7 @@ from surpyval.univariate.parametric import (
     Normal,
     Parametric,
     Poisson,
+    PromotionTime,
     Rayleigh,
     RoystonParmar,
     Uniform,
@@ -475,6 +476,7 @@ __all__ = [
     "Normal",
     "Parametric",
     "Poisson",
+    "PromotionTime",
     "Rayleigh",
     "RoystonParmar",
     "Uniform",
@@ -755,6 +757,7 @@ _MOVED = {
         (
             "DiscretizedFitter",
             "LikelihoodContourPlot",
+            "PromotionTimeFitter",
             "RoystonParmarModel",
         ),
         "surpyval.univariate.parametric",

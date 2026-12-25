@@ -399,6 +399,18 @@ def _univariate():
             slow=REFIT_PROPERTIES,
         )
     )
+    out.append(
+        continuous(
+            "PromotionTime(Weibull)",
+            fitter=sp.PromotionTime(sp.Weibull),
+            data=lfp_data,
+            fitters=(
+                "surpyval.PromotionTime",
+                "surpyval.univariate.parametric.PromotionTimeFitter",
+            ),
+            slow=REFIT_PROPERTIES,
+        )
+    )
     # discrete
     out.append(discrete("Poisson"))
     for name in ("Geometric", "NegativeBinomial", "DiscreteWeibull"):
