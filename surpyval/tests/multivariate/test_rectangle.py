@@ -12,6 +12,8 @@ reference (a randomised quasi-Monte Carlo rule, accurate to about 1e-7
 at the settings used).
 """
 
+import itertools
+
 import numpy as np
 import pytest
 from scipy.integrate import simpson
@@ -583,3 +585,43 @@ def test_issue_2043_the_series_order_does_not_matter(nu):
             lo[:, order], hi[:, order], corr[np.ix_(order, order)], nu
         )
         np.testing.assert_allclose(other, first, rtol=1e-8)
+
+
+# -- a t rectangle far out ---------------------------------------------------
+#: ``(lo, hi, rho, nu, probability)``: integrals at 30 digits (mpmath) of the
+#: first coordinate's density by the other's chance given it.
+FAR_T = [
+    # the second limit's own tail is below the rounding of 1
+    ([1e5, -np.inf], [np.inf, 1000.0], 0.5, 14.0, 2.4495693769e-65),
+    # a narrow interval past a limit it is correlated with
+    (
+        [-82.47666289, 574.70490641],
+        [np.inf, 575.24343683],
+        -0.79309708,
+        11.13,
+        2.2735849566e-31,
+    ),
+]
+
+
+@pytest.mark.parametrize("lo, hi, rho, nu, exact", FAR_T)
+def test_a_t_rectangle_far_out_keeps_its_digits(lo, hi, rho, nu, exact):
+    corr = np.array([[1.0, rho], [rho, 1.0]])
+    for turn in ([0, 1], [1, 0]):
+        found = rectangle([np.array(lo)[turn]], [np.array(hi)[turn]], corr, nu)
+        assert found[0] == pytest.approx(exact, rel=1e-8)
+
+
+def test_three_t_coordinates_far_out_whatever_their_order():
+    """A coordinate 1e4 out among others, integrated over: where another
+    is, the mass falls between the rule's nodes."""
+    corr = np.array([[1.0, 0.95, -0.4], [0.95, 1.0, -0.3], [-0.4, -0.3, 1.0]])
+    lo = np.array([-np.inf, 1e4, 2e3])
+    hi = np.array([9.8e3, 1.1e4, np.inf])
+    values = []
+    for turn in itertools.permutations(range(3)):
+        turn = list(turn)
+        out = rectangle([lo[turn]], [hi[turn]], corr[np.ix_(turn, turn)], 6.0)
+        values.append(out[0])
+    assert 0 < values[0] < 1e-20
+    np.testing.assert_allclose(values, values[0], rtol=1e-8)

@@ -155,8 +155,13 @@ def _orthant2(
             if refine and small.any():
                 value[small] = _normal_orthant(a[small], b[small], rho)
     elif refine or max(onp.abs(a).max(), onp.abs(b).max()) > 1e100:
+        # (the further limit itself, not its probability, which rounds to 1
+        # where the limit still cuts off most of a mass as far out)
+        near, further = onp.minimum(a, b), onp.maximum(a, b)
         value = onp.asarray(
-            StudentT._ordered_cdf(stdtr(nu, a), stdtr(nu, b), rho, nu),
+            StudentT._cdf_to(
+                stdtr(nu, near), stdtr(nu, further), further, rho, nu
+            ),
             dtype=float,
         )
     else:
@@ -189,6 +194,8 @@ def _rect2(
     """The mass of each row's rectangle (``lo``, ``hi`` of shape ``(m,
     2)``) under a standard bivariate normal or t with correlation
     ``rho`` (``refine`` as for :func:`_orthant2`)."""
+    if refine and nu is not None:
+        return _small_rect2_t(lo, hi, rho, nu)
     s, v1, v2 = _lower_tail(lo, hi)
     sign = s[:, 0] * s[:, 1]
     out = onp.zeros(lo.shape[0])
@@ -205,6 +212,87 @@ def _rect2(
             + _orthant2(a2, b2, r, nu, refine)
         )
     return onp.clip(out, 0.0, 1.0)
+
+
+def _small_rect2_t(lo: Any, hi: Any, rho: float, nu: float) -> Any:
+    """:func:`_rect2` for a bivariate t, to its own size however small it
+    is: the integral, over the less likely of the two coordinates on its
+    probability scale, of the other's chance given it, split where that
+    one's conditional median passes a limit. Every term is positive. The
+    four orthants it replaces are differences: a mass far out, or of a
+    narrow interval beside a strong correlation, was their rounding (and a
+    limit whose own tail is below 1e-16 was no limit)."""
+    out = onp.zeros(lo.shape[0])
+    chance = _rect1(lo, hi, nu)
+    second = chance[:, 1] < chance[:, 0]
+    x0 = onp.where(second, lo[:, 1], lo[:, 0])
+    x1 = onp.where(second, hi[:, 1], hi[:, 0])
+    y0 = onp.where(second, lo[:, 0], lo[:, 1])
+    y1 = onp.where(second, hi[:, 0], hi[:, 1])
+    rows = onp.flatnonzero((x1 > x0) & (y1 > y0))
+    # (in blocks, to bound the memory of rows x nodes)
+    for start in range(0, rows.size, 4096):
+        at = rows[start : start + 4096]
+        out[at] = _over_the_first_t(x0[at], x1[at], y0[at], y1[at], rho, nu)
+    return out
+
+
+def _over_the_first_t(
+    x0: Any, x1: Any, y0: Any, y1: Any, rho: float, nu: float
+) -> Any:
+    """``P(x0 < X <= x1, y0 < Y <= y1)`` of a bivariate t, integrated over
+    ``X``."""
+    s, top, bottom = _lower_tail(x0, x1)
+    r = s * rho
+    with onp.errstate(divide="ignore", invalid="ignore"):
+        kinks = onp.stack([y0 / r, y1 / r, onp.zeros_like(y0)], axis=1)
+    kinks = onp.where(onp.isfinite(kinks), kinks, bottom[:, None])
+    kinks = onp.clip(kinks, bottom[:, None], top[:, None])
+    edges = onp.sort(
+        onp.concatenate([bottom[:, None], kinks, top[:, None]], axis=1), axis=1
+    )
+    e, ec = _cdf(edges, nu), _cdf(-edges, nu)
+    one_less = float(onp.sqrt(_one_minus_square(rho)))
+    total = onp.zeros(x0.size)
+    for p in range(edges.shape[1] - 1):
+        a, b = e[:, p], e[:, p + 1]
+        width = onp.where(a > 0.5, ec[:, p] - ec[:, p + 1], b - a)
+        act = width > 0
+        if not act.any():
+            continue
+        wd = width[act, None]
+        w = onp.clip(a[act, None] + wd * _Z[None, :], 1e-300, None)
+        wc = onp.clip(ec[act, p + 1][:, None] + wd * _ZC[None, :], 1e-300, 1)
+        x = _quantile(w, wc, nu)
+        size = onp.hypot(x, onp.sqrt(nu)) / onp.sqrt(nu + 1.0) * one_less
+        toward = r[act, None] * x
+        with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            given = _rect1(
+                (y0[act, None] - toward) / size,
+                (y1[act, None] - toward) / size,
+                nu + 1.0,
+            )
+        total[act] += width[act] * (onp.nan_to_num(given, nan=0.0) @ _W)
+    return total
+
+
+def _least_likely_first(lo: Any, hi: Any, corr: Any, nu: float) -> Any:
+    """:func:`_rect3` of a t, refined, with each row's least likely
+    coordinate the one integrated over: over another, the whole of a mass
+    far out lies between two of the rule's nodes."""
+    first = onp.argmin(_rect1(lo, hi, nu), axis=1)
+    out = onp.empty(lo.shape[0])
+    for k in onp.unique(first):
+        rows = first == k
+        turn = [k, *(j for j in range(3) if j != k)]
+        out[rows] = _rect3(
+            lo[onp.ix_(rows, turn)],
+            hi[onp.ix_(rows, turn)],
+            corr[onp.ix_(turn, turn)],
+            nu,
+            True,
+        )
+    return out
 
 
 def _one_minus_square(r: Any) -> Any:
@@ -495,7 +583,13 @@ def rectangle(
         )
     elif k == 3:
         out = _refining(
-            lambda a, b, refine: _rect3(a, b, corr, nu, refine), lo, hi
+            lambda a, b, refine: (
+                _least_likely_first(a, b, corr, nu)
+                if refine and nu is not None
+                else _rect3(a, b, corr, nu, refine)
+            ),
+            lo,
+            hi,
         )
     else:
         out = _rect_lattice(lo, hi, corr, nu, order)
