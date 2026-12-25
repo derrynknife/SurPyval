@@ -2544,7 +2544,10 @@ class Parametric(
         Returns
         -------
         numpy.ndarray
-            The covariance matrix.
+            The covariance matrix. The variance of a ``Bernoulli``,
+            ``FixedEventProbability`` or ``Binomial`` probability is
+            ``nan`` where every outcome is the same: ``param_cb("p")``
+            has its exact bounds.
 
         Raises
         ------
@@ -2579,8 +2582,11 @@ class Parametric(
             raise self._no_covariance_error()
         else:
             cov = self._covariance
-        checks.refuse_unusable(cov)
-        checks.warn_of_the_fit(self)
+        # (a probability's comes from its counts, and is nan on purpose
+        # where every outcome is the same)
+        if self._event_counts is None:
+            checks.refuse_unusable(cov)
+            checks.warn_of_the_fit(self)
         return cov
 
     def log_likelihood_at(
