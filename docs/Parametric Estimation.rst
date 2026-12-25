@@ -882,7 +882,10 @@ worth knowing what they are, because they explain the warnings you may see.
    whose offset runs down towards :math:`-\infty` (its shape making up for
    it) is heading for its family's limit there -- a Normal for the
    LogNormal and the Gamma, the smallest extreme value distribution
-   (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic --
+   (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, and
+   for the GeneralizedGamma and the GeneralizedF the law of the log of a
+   GeneralizedGamma, on the times themselves (the log-gamma law, a Normal at
+   :math:`Q = 0`) --
    and the likelihood may approach the limit's only as
    :math:`1 / |\gamma|`, never flat on the way; there the limit fitting the
    data at least as well as the point reached takes the place of
@@ -925,11 +928,14 @@ worth knowing what they are, because they explain the warnings you may see.
    with a limit of the family above it. Two families are known to do so,
    and their fits are compared with that limit: an ExpoWeibull with the
    power law it tends to as :math:`\beta` grows and :math:`\mu` falls to 0
-   (:doc:`univariate/expo_weibull`), and a GeneralizedF with an asymmetric
-   Laplace of the log time (:doc:`univariate/generalized_f`). Where the
-   limit is the more likely, the fit warns and names it, and the estimates
-   are those of the peak. The ExpoWeibull's warning is "A local maximum", and
-   ``maximum`` is ``'local maximum'``; the GeneralizedF, whose ``sigma`` and
+   (:doc:`univariate/expo_weibull`), a GeneralizedF with an asymmetric
+   Laplace of the log time (:doc:`univariate/generalized_f`). With an
+   offset, a GeneralizedGamma and a GeneralizedF are compared with the
+   log-gamma law above. Where the limit is the more likely, the fit warns and
+   names it, and the estimates are those of the peak. The warning of the
+   ExpoWeibull, and of an offset fit below the log-gamma law, is "A local
+   maximum", and ``maximum`` is ``'local maximum'``; the GeneralizedF without
+   an offset, whose ``sigma`` and
    ``P`` mean nothing there, warns "No finite maximum".
 
    An offset running onto the first failure where the density at its
