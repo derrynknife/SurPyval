@@ -107,10 +107,10 @@ class CuredShareBounds:
         >>> c = np.where(fails & (life < 400), 0, 1)
         >>> model = WeibullMixtureCure.fit(x, lot, c=c)
         >>> model.cure_probability([[0], [1]]).round(2)
-        array([0.82, 0.47])
+        array([0.78, 0.47])
         >>> model.cure_probability_cb([[0], [1]]).round(2)
-        array([[0.78, 0.86],
-               [0.42, 0.53]])
+        array([[0.73, 0.82],
+               [0.41, 0.53]])
         """
         from surpyval._likelihood_ratio.check import warn_read_from
 

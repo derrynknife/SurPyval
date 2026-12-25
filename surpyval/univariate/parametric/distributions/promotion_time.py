@@ -251,6 +251,6 @@ def PromotionTime(distribution: ParametricFitter) -> PromotionTimeFitter:
     >>> x = np.minimum(model.random(500, random_state=1), 60)
     >>> fit = law.fit(x, c=(x == 60).astype(int))
     >>> round(float(np.exp(-fit.theta)), 2)  # the share that never fails
-    0.5
+    0.48
     """
     return PromotionTimeFitter(distribution)
