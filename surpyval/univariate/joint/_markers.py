@@ -39,6 +39,7 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from ._likelihood import (
     JointArrays,
+    Layout,
     Model,
     _path_params,
     lifetime_functions,
@@ -333,11 +334,17 @@ def survival_start(
     cause's from that fit of its own failures, the other causes'
     censored (an item found failed by another cause as still running
     when last seen working), and a parameter the causes share at its
-    mean over them. ``plain``: the lifetimes' own Weibull instead, with no
-    covariate and no marker."""
+    mean over them. ``plain``: the lifetimes' own Weibull regression
+    instead, with no effect of the marker (:func:`_lifetimes_alone`)."""
     layout = model.layout
+
+    def fitted(model: Model, arrays: JointArrays) -> dict:
+        if plain:
+            return _lifetimes_alone(model.layout, arrays, theta)
+        return _plug_in_fit(model, arrays, theta)[0]
+
     if layout.n_causes == 1:
-        return _plug_in_fit(model, arrays, theta, plain)[0]
+        return fitted(model, arrays)
     single = Model(
         replace(
             layout,
@@ -363,7 +370,7 @@ def survival_start(
         # found failed by another cause before it was ever seen working:
         # nothing about this cause
         own = JointArrays(**fields).take(~(other & (arrays.T <= 0)))
-        found.append(_plug_in_fit(single, own, theta, plain)[0])
+        found.append(fitted(single, own))
     out = dict(found[0])
     out["log_alpha"] = np.array([float(th["log_alpha"]) for th in found])
     log_beta = np.log([float(th["beta"]) for th in found])
@@ -423,16 +430,125 @@ def survival_stage(
     return out, cov, None
 
 
-def _plug_in_fit(
-    model: Model, arrays: JointArrays, theta: dict, plain: bool = False
-) -> tuple:
+#: The most steps of :func:`_lifetimes_alone`, and what its last one gains
+#: in the log-likelihood.
+_ALONE_STEPS = 200
+_ALONE_TOL = 1e-10
+
+
+def _lifetimes_alone(layout: Layout, arrays: JointArrays, theta: dict) -> dict:
+    """``theta`` with the survival part of the Weibull regression of the
+    lifetimes on the hazard's covariates, with no effect of the marker: the
+    joint likelihood with ``zeta`` at 0 has its maximum there.
+
+    ``log H(t) = k (log t - m) + a + g z`` is linear in ``k``, ``a`` and
+    ``g``, and the log-likelihood of exact, censored and interval-censored
+    lifetimes is concave in them. So Newton's steps go to its maximum from
+    anywhere, however large the shape ``k``: they double it at most. (In
+    ``log alpha`` and ``log beta`` a search stalls on the way to a shape of
+    1,000.)"""
+    X = arrays.Z[:, layout.hazard]
+    interval, late = np.isfinite(arrays.U), np.isfinite(arrays.Rt)
+    entered = arrays.L > 0
+    last = np.where(interval, arrays.U, arrays.T)
+    seen = last > 0
+    middle = float(np.average(np.log(last[seen]), weights=arrays.w[seen]))
+
+    def log_age(t: npt.NDArray) -> npt.NDArray:
+        # (far below any where there is none)
+        some = np.isfinite(t) & (t > 0)
+        return np.where(some, np.log(np.where(some, t, 1.0)) - middle, -1e6)
+
+    # each age's row of (k, a, g), whose product with them is log H there
+    rows = [
+        np.column_stack([log_age(t), np.ones(len(X)), X])
+        for t in (arrays.T, arrays.U, arrays.L, arrays.Rt)
+    ]
+    at_T, at_U, at_L, at_R = rows
+    w = arrays.w
+    died = w * arrays.d
+
+    def parts(v: npt.NDArray) -> tuple:
+        """The negative log-likelihood at ``v``, its gradient and Hessian."""
+        H_T, H_U, H_L, H_R = (
+            np.exp(np.minimum(row @ v, _LARGEST_LOG)) for row in rows
+        )
+        value = np.sum(w * (H_T - np.where(entered, H_L, 0.0)))
+        value -= np.sum(died * (np.log(v[0]) + at_T @ v))
+        grad = -(at_T.T @ died)
+        grad[0] -= np.sum(died) / v[0]
+        curve = np.zeros((v.size, v.size))
+        curve[0, 0] = np.sum(died) / v[0] ** 2
+
+        def add(share: npt.NDArray, row: npt.NDArray) -> None:
+            grad[:] += row.T @ share
+            curve[:] += (row * share[:, None]).T @ row
+
+        add(w * H_T, at_T)
+        add(np.where(entered, -w * H_L, 0.0), at_L)
+        # the chance of failing between two ages, of an item found failed,
+        # and of one that is there because it failed by the second
+        for some, sign, lo, hi, first, last in (
+            (interval, 1.0, at_T, at_U, H_T, H_U),
+            (late, -1.0, at_L, at_R, np.where(entered, H_L, 0.0), H_R),
+        ):
+            if some.any():
+                between = np.where(some, last - first, 1.0)
+                value -= sign * np.sum(
+                    np.where(some, w * np.log(-np.expm1(-between)), 0.0)
+                )
+                slope = np.where(some, sign * w / np.expm1(between), 0.0)
+                add(-slope * last, hi)
+                add(slope * first, lo)
+                change = last[:, None] * hi - first[:, None] * lo
+                bend = -slope / np.expm1(-between)
+                curve += (change * bend[:, None]).T @ change
+        return value, grad, curve
+
+    v = np.zeros(2 + X.shape[1])
+    v[0] = 1.0
+    with np.errstate(all="ignore"):
+        value, grad, curve = parts(v)
+        for _ in range(_ALONE_STEPS):
+            if not np.all(np.isfinite(curve)):
+                break
+            # (each eigenvalue by its size: with truncated items the likelihood
+            # may curve up)
+            own = 1.0 / np.sqrt(np.maximum(np.abs(np.diag(curve)), 1e-300))
+            each, ways = np.linalg.eigh(curve * np.outer(own, own))
+            each = np.maximum(np.abs(each), 1e-15)
+            step = -own * (ways @ ((ways.T @ (own * grad)) / each))
+            to_gain, size, gained = -float(grad @ step), 1.0, 0.0
+            while size > 1e-10 and not gained > 0:
+                at = v + size * step
+                if at[0] > 0:
+                    ahead = parts(at)
+                    if ahead[0] <= value - 1e-4 * size * to_gain:
+                        gained = value - ahead[0]
+                        v, (value, grad, curve) = at, ahead
+                size /= 2
+            if not gained > _ALONE_TOL:
+                break
+    beta = float(v[0])
+    gamma = np.zeros(layout.p)
+    # (an accelerated model's covariates act on the age)
+    gamma[layout.hazard] = v[2:] / (beta if layout.survival == "AFT" else 1.0)
+    return dict(
+        theta,
+        log_alpha=middle - float(v[1]) / beta,
+        beta=beta,
+        gamma=gamma,
+        zeta=np.zeros(layout.n_links),
+    )
+
+
+def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     """The survival part fitted with each item's predicted path plugged
     in: ``(theta, objective, v, scales, finite)``: the search's objective
     (the negative log-likelihood a unit of weight) and its answer ``v``
     (``log alpha``, ``log beta``, the hazard's coefficients, then the
     effects divided by ``scales``), and whether that answer was finite and
-    in range (else ``v`` is the search's start). ``plain``: with no search,
-    its start."""
+    in range (else ``v`` is the search's start)."""
     from surpyval import Weibull
 
     # (this search places no nodes, where the split is chosen: enough of it
@@ -562,7 +678,6 @@ def _plug_in_fit(
             v0,
             jac=True,
             method="BFGS",
-            options={"maxiter": 0} if plain else None,
         )
     # (a marker that explains the lifetimes by itself can take the shape
     # towards 0 and alpha with it, past the smallest number there is)

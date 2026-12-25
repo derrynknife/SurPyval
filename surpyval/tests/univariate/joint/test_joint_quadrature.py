@@ -11,6 +11,7 @@ here.
 import json
 import warnings
 from dataclasses import replace
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -18,7 +19,7 @@ from autograd import grad
 from autograd.scipy.special import logsumexp
 
 import surpyval as sp
-from surpyval.tests.univariate.joint._few_items import few_items
+from surpyval.tests.univariate.joint._few_items import few_items, one_law_items
 from surpyval.tests.univariate.joint.test_joint_steep import by_hand
 from surpyval.univariate.joint import _likelihood as lk
 from surpyval.univariate.joint.joint_ph import (
@@ -40,6 +41,27 @@ def _exact(shape, q):
     with mp.workdps(40):
         value = mp.hyp1f1(mp.mpf(shape), mp.mpf(shape) + 1, mp.mpf(q))
         return float(mp.log(value))
+
+
+def likelihood_by_hand(model, data, theta=None):
+    """The log-likelihood of a fit of items failed or running, by a likelihood
+    that knows nothing of the package's: at its parameters, or at the internal
+    ones ``theta``."""
+    lik, _, u = likelihood_parts(model, **data)
+    records = [
+        (
+            np.array(list(m)),
+            np.array(list(m.values())),
+            np.asarray(z) - model._zbar,
+            life,
+            life if c == 0 else np.inf,
+        )
+        for m, z, life, c in zip(
+            data["markers"], data["Z"], data["x"], data["c"], strict=True
+        )
+    ]
+    theta = lik.layout.unpack(u) if theta is None else theta
+    return by_hand(records, theta, lik.layout.survival, lik.centre).sum()
 
 
 def _by_the_rule(shape, q, finer):
@@ -260,6 +282,7 @@ def test_a_likelihood_that_is_not_known_is_not_verified(monkeypatch):
     # cumulative hazard: too much for a fit to be called verified
     data = few_items(6)
     assert sp.WeibullJointPH.fit(**data).maximum in PASSED_CHECKS
+    monkeypatch.setattr(lk, "SHAPES", ((np.inf, 0),))
     monkeypatch.setattr(lk, "FINER", (0,))
     monkeypatch.setattr(lk, "AGE_LOST", 1.0)
     with pytest.warns(UserWarning, match="known no better than to 0.0"):
@@ -409,43 +432,34 @@ def test_a_peak_that_every_point_misses_is_not_agreed_on(
 def test_failures_close_to_one_law_end_at_a_likelihood_that_is_true(k, was):
     # Failures within a thousandth of one Weibull law: the fits ended at
     # shapes of 3e4, at the log-likelihoods ``was`` where it was -1e8 and less
-    r = np.random.default_rng([31, k])
-    z = np.repeat([0.0, 1.0], 5)
-    x = np.where(z == 1, 5.0, 3.0) * (1 + 1e-3 * r.normal(size=10))
-    c = np.zeros(10, dtype=int)
-    c[[4, 9]] = 1
-    x[[4, 9]] *= 0.7
-    markers = []
-    for v in x:
-        level, slope = r.normal(0, 0.3), r.normal(0.5, 0.2)
-        markers.append(
-            {
-                round(float(a), 3): float(
-                    1 + level + slope * a + r.normal(0, 0.1)
-                )
-                for a in np.linspace(0, v, 6, endpoint=False)
-            }
-        )
-    model = sp.WeibullJointPH.fit(x=x, c=c, Z=z[:, None], markers=markers)
+    data = one_law_items(k, 1e-3)
+    model = sp.WeibullJointPH.fit(**data)
     assert model.maximum in PASSED_CHECKS
     given = dict(zip(model.parameter_names, model.params, strict=True))
     assert 1500 < given["beta"] < 3000
-    lik, _, u = likelihood_parts(
-        model, x=x, c=c, Z=z[:, None], markers=markers
-    )
-    records = [
-        (
-            np.array(list(m)),
-            np.array(list(m.values())),
-            np.array([cov]) - model._zbar,
-            life,
-            life if failed else np.inf,
-        )
-        for m, cov, life, failed in zip(markers, z, x, c == 0, strict=True)
-    ]
-    true = by_hand(records, lik.layout.unpack(u), "PH", lik.centre).sum()
+    true = likelihood_by_hand(model, data)
     assert model.log_likelihood == pytest.approx(true, abs=1e-3)
     assert true < was - 40
+
+
+@pytest.mark.parametrize("rise", [0, 1, 30, -30])
+@pytest.mark.parametrize("shape", [21_000, 60_000, 10**6, 10**8])
+def test_a_shape_past_every_age_has_its_mass_given(shape, rise):
+    # int_0^1 shape s^(shape - 1) e^(rise (s - 1)) ds: with 1 - s a beta
+    # variable, the sum of (-rise)^k / ((shape + 1) ... (shape + k))
+    term, true = Fraction(1), Fraction(0)
+    for k in range(1, 9):
+        true += term
+        term *= Fraction(-rise, shape + k)
+    got = [_by_the_rule(shape, rise, finer) - rise for finer in (3, 4, 5)]
+    errors = np.abs(np.array(got) - float(np.log1p(float(true - 1))))
+    # nothing with no rise; else as far as the ages next to the end are from
+    # it, and less by a finer split
+    assert np.all(errors < 1e-3 * 0.1 ** np.arange(3) * abs(rise) + 1e-9)
+    # (the points alone give nothing at a shape of 1e6)
+    rule = lk.age_rule(np.zeros(1), np.ones(1), (), 4)
+    alone = logsumexp(rule.logw[0] + (shape - 1) * np.log(rule.ages[0]))
+    assert (alone + np.log(shape) < -1.0) == (shape >= 10**6)
 
 
 def test_a_step_to_a_noise_past_any_double_is_no_error():

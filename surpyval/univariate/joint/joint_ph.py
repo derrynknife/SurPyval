@@ -2471,22 +2471,15 @@ def _fit(
                 u, value, cov_u, maximum = _from_the_lifetimes(
                     model, arrays, theta
                 )
-        kept_warnings = list(first_warnings)
-        # a spread at 0, or a correlation at +-1, held on its edge
         fit_model, (u, value, cov_u, maximum), kept_warnings, path_u = (
-            _on_an_edge(
-                model, arrays, (u, value, cov_u, maximum), kept_warnings
+            _followed_up(
+                model,
+                arrays,
+                refs,
+                (u, value, cov_u, maximum),
+                list(first_warnings),
+                steep_end,
             )
-        )
-        (u, value, cov_u, maximum), kept_warnings = _towards_an_end(
-            fit_model,
-            arrays,
-            (u, value, cov_u, maximum),
-            kept_warnings,
-            steep_end,
-        )
-        (u, value, cov_u, maximum), kept_warnings = _with_an_alpha(
-            fit_model, arrays, refs, (u, value, cov_u, maximum), kept_warnings
         )
         if maximum in PASSED_CHECKS:
             # an edge of the spreads that is not held is not certified
@@ -3428,20 +3421,79 @@ def _resolved_spreads(
     return np.maximum(_RESOLVED_TO_VALUE * value, by_reach)
 
 
+#: The shape of the lifetimes' own regression above which they are nearly on
+#: one Weibull law: the joint likelihood then has a peak at such a shape,
+#: narrow in ``alpha`` and the covariates' coefficients, that a search from
+#: anywhere else passes by. (Of 45 fits of such data that ended unverified
+#: most had stopped below the regression alone, by up to 69.)
+_NEARLY_ONE_LAW = 200.0
+
+
+def _nearly_one_law(alone: dict) -> bool:
+    """Whether the lifetimes are nearly on one Weibull law, by their own
+    regression ``alone`` (:data:`_NEARLY_ONE_LAW`)."""
+    return bool(np.max(alone["beta"]) > _NEARLY_ONE_LAW)
+
+
 def _from_the_lifetimes(
     model: Model, arrays: JointArrays, theta: dict
 ) -> tuple:
     """:func:`_maximise`'s answer from the marker part ``theta`` and the
-    lifetimes given each item's likely path (:func:`survival_start`); or,
-    where the likelihood is not known there, from their own Weibull with no
-    effect of anything. (On a few items whose marker nearly tells their
-    failures apart the first runs off, to a shape of 1e10, and the search
-    stayed there, at a log-likelihood of -11,000.)"""
-    try:
-        return _maximise(model, arrays, survival_start(model, arrays, theta))
-    except _NoStart:
-        start = survival_start(model, arrays, theta, plain=True)
-        return _maximise(model, arrays, start)
+    lifetimes given each item's likely path (:func:`survival_start`); or from
+    their own Weibull regression, with no effect of the marker, where they are
+    nearly on one law, or the likelihood is not known at the first. (On a few
+    items whose marker nearly tells their failures apart that one runs off, to
+    a shape of 1e10, and the search stayed there, at a log-likelihood of
+    -11,000.)"""
+    alone = survival_start(model, arrays, theta, plain=True)
+    nearly = _nearly_one_law(alone)
+    for by_itself in (nearly, not nearly):
+        start = alone if by_itself else survival_start(model, arrays, theta)
+        try:
+            return _maximise(model, arrays, start)
+        except _NoStart as none:
+            reason = none
+    raise reason
+
+
+def _followed_up(
+    model: Model,
+    arrays: JointArrays,
+    refs: tuple,
+    answer: tuple,
+    kept: list,
+    steep_end: bool,
+) -> tuple:
+    """The first search's ``answer`` with its warnings ``kept``, followed up
+    as :func:`_on_an_edge` does and gives it; and, where it still has not
+    passed the checks, once more from the lifetimes' own Weibull regression
+    with the path parameters found (which is a joint model too, with no effect
+    of the marker, so a fit is no lower), and towards the ends of the
+    parameters (:func:`_towards_an_end`).
+
+    Where the lifetimes are nearly on one law it is left as it is: it is from
+    that regression already, and the ends took minutes, to find nothing above
+    its peak."""
+    # a spread at 0, or a correlation at +-1, held on its edge
+    fit_model, answer, kept, path_u = _on_an_edge(model, arrays, answer, kept)
+    if answer[3] not in PASSED_CHECKS:
+        theta = _theta_of(fit_model.layout, answer[0])
+        alone = survival_start(fit_model, arrays, theta, plain=True)
+        if _nearly_one_law(alone):
+            return fit_model, answer, kept, path_u
+        start, before = fit_model.layout.pack(alone), answer
+        answer, kept = _better(fit_model, arrays, start, answer, kept)
+        if (
+            answer is not before
+            and fit_model is model
+            and answer[3] not in PASSED_CHECKS
+        ):
+            fit_model, answer, kept, path_u = _on_an_edge(
+                model, arrays, answer, kept
+            )
+    answer, kept = _towards_an_end(fit_model, arrays, answer, kept, steep_end)
+    answer, kept = _with_an_alpha(fit_model, arrays, refs, answer, kept)
+    return fit_model, answer, kept, path_u
 
 
 def _run_off(layout: Layout, u: npt.NDArray) -> bool:
@@ -3676,8 +3728,9 @@ def _better(
     kept: list,
 ) -> tuple:
     """``(answer, warnings)`` of the search from ``u``, or those given where
-    its likelihood is no higher. ``u`` is where another search ended: one that
-    is not at a maximum after a few rounds does not get there."""
+    its likelihood is no higher. ``u`` is where another search ended, or the
+    lifetimes' own regression: one that is not at a maximum after a few rounds
+    does not get there."""
     theta = _theta_of(model.layout, u)
     got = _maximised(model, arrays, theta, _LAST_ROUNDS)
     if got is not None and got[0][1] <= answer[1]:
@@ -3719,8 +3772,8 @@ def _towards_no_shape(
         at,
         -found[-1],
         "the joint log-likelihood rises as the Weibull's shape beta goes "
-        f"to 0, to {limit:.7g} in that limit; the highest found at any "
-        f"shape is {max(found[-1], -least):.7g}. In the limit an item "
+        f"to 0, to {limit:.4f} in that limit; the highest found at any "
+        f"shape is {max(found[-1], -least):.4f}. In the limit an item "
         "fails when its marker reaches a level of its own, whatever its "
         "age, and no Weibull joint model does that",
         f"The parameters reported are those at beta = {shapes[-1]:.3g}, "
@@ -3848,8 +3901,8 @@ def _steep_limit(
     return _no_maximum_at(
         u,
         value,
-        f"the joint log-likelihood rises {what[0]}, to {-limit[1]:.7g} in "
-        f"that limit; the highest found away from it is {away:.7g}. In the "
+        f"the joint log-likelihood rises {what[0]}, to {-limit[1]:.4f} in "
+        f"that limit; the highest found away from it is {away:.4f}. In the "
         f"limit an item fails exactly when {what[1]}, and no Weibull joint "
         "model does that",
         "The parameters reported are those at beta = "
@@ -4262,10 +4315,18 @@ def _runaway_hazard_coefficients(
     )
 
     positions = layout.hazard_positions()
+    unit = np.ones(np.size(u))
+    if derivatives is not None and np.all(np.isfinite(derivatives[0])):
+        # (the test is the same in any units but for rounding. At a shape of
+        # 2e5 the curvature in log alpha is 1e21 times that in the direction
+        # it is about, and a maximum was said to run off)
+        H, grad = derivatives
+        unit = _equilibration(H)
+        derivatives = H * np.outer(unit, unit), grad * unit
     with ignoring_warnings(), np.errstate(all="ignore"):
         found = runaway_coefficients(
-            lambda v: objective(v, placed),
-            u,
+            lambda v: objective(v * unit, placed),
+            u / unit,
             [pos for pos, _ in positions],
             derivatives=derivatives,
         )
@@ -4279,7 +4340,8 @@ def _check_maximum(
     ``placed``, given the Hessian ``info`` there: the likelihood and its
     gradient, the inverse Hessian
     (``None`` where it is not positive definite), whether it is, and
-    whether the gradient is zero in standard errors (below ``_GTOL``).
+    whether the gradient is zero in standard errors (below ``_GTOL``), or
+    Newton's step is.
     The Hessian is judged and inverted in each parameter's own scale: a
     slope a second has a curvature 1e7 squared times one an hour's."""
     with np.errstate(all="ignore"):
@@ -4301,7 +4363,12 @@ def _check_maximum(
     flat = False
     if cov_u is not None and np.all(np.isfinite(grad)):
         sd = np.sqrt(np.abs(np.diag(cov_u)))
-        flat = bool(np.max(np.abs(grad) * sd) < _GTOL)
+        # (or no more than that to go, all of it together: at a shape of 1e5
+        # a gradient is all but in the direction that the data fix)
+        flat = bool(
+            np.max(np.abs(grad) * sd) < _GTOL
+            or 0 <= grad @ cov_u @ grad < _GTOL**2
+        )
     return value, grad, cov_u, positive, flat
 
 

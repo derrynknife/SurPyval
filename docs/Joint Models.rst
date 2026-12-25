@@ -119,9 +119,10 @@ many as bring the log-likelihood within 1e-6. Where it cannot be known so
 well the search does not go, and a fit that ends next to there says so and
 is ``"unverified"``. (Two splits are compared by the likelihood and by the
 log of the cumulative hazard, as both can miss a hazard that is all in a
-thousandth of a life, and agree. Failure ages all within a thousandth of each
-other lead a search there, to shapes in the thousands. Such a fit can take a
-minute or two.) That is the integral over age. The grid over the path
+thousandth of a life, and agree. Failure ages within a thousandth of what the
+covariates and one Weibull law give have their maximum there, at shapes in the
+thousands and more. Above a shape of 20,000 each piece's part of the Weibull
+hazard is given and not summed.) That is the integral over age. The grid over the path
 parameters is looked at too, against one of two points fewer a parameter,
 but only a change of more than 0.1 in an item's log-likelihood turns a
 search away. So the log-likelihood of a fit that passes its checks can be
@@ -134,7 +135,11 @@ own ``fit``; items with too few readings for it are left out of this
 step), the spread of those fits about the covariates' means, and a
 survival fit with each item's predicted path plugged in -- a two-stage
 estimate, which is biased (`A quick first look: the two-stage fit`_
-returns it as a model of its own). The covariance is the inverse
+returns it as a model of its own). Where the lifetimes' own Weibull
+regression, with no effect of the marker, has a shape above 200, the
+failures are nearly on one law, and the fit starts from that regression: the
+likelihood has a peak there too narrow to be found from elsewhere. A fit
+that does not pass its checks is searched for once more from it. The covariance is the inverse
 of the Hessian of the negative log-likelihood, by autograd.
 
 An item found failed at an inspection is known only to have failed between

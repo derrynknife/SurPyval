@@ -624,6 +624,10 @@ GRID_LOST = 0.1
 
 #: The log weight, less its own, of an age that counts for nothing.
 _NOTHING = -1000.0
+#: The shape of a Weibull hazard above which its mass over each piece is
+#: given and not summed (:meth:`AgeRule.shift`). Up to it the finest split
+#: that a likelihood may take (:data:`SPLITS`) sums it within 1e-9.
+STEEP = 2e4
 
 
 @dataclass(frozen=True)
@@ -638,10 +642,11 @@ class AgeRule:
     a: npt.NDArray
     b: npt.NDArray
 
-    def shift(self, beta: Any) -> Any:
+    def shift(self, beta: Any, alive: bool = False) -> Any:
         """What to add to ``logw`` for an ``f`` with a Weibull hazard's
-        ``s^(beta - 1)`` in it, ``(N, A)``: 0, ``(1, 1)``, for a shape of 1
-        or more.
+        ``s^(beta - 1)`` in it, ``(N, A)``: 0, ``(1, 1)``, for a shape from 1
+        to :data:`STEEP`, and for a larger one too where ``f`` has the
+        survival in it as well (``alive``).
 
         Below 1 that is steeper at age 0 than the points follow: they held
         94% of the mass at a shape of 0.1 and 23% at 0.01, too little always,
@@ -650,8 +655,14 @@ class AgeRule:
         a^beta) / beta``. Its first age gets what the others leave of it, or
         the first that they leave any for, and those before it nothing: they
         are all next to the piece's start. The rule is then exact for a
-        hazard in proportion to ``s^(beta - 1)`` whatever the shape."""
-        if not getval(beta) < 1:
+        hazard in proportion to ``s^(beta - 1)`` whatever the shape.
+
+        A shape above :data:`STEEP` has its mass so close to a piece's end
+        that few of its ages see any, or none. Each piece's ages then get the
+        piece's mass between them, in the proportions they have: as exact,
+        with what else is in the hazard taken at the ages next to the end."""
+        steep = not alive and getval(beta) > STEEP
+        if not (getval(beta) < 1 or steep):
             return np.zeros((1, 1))
         n, pieces = self.a.shape
         live = self.b > self.a
@@ -664,6 +675,11 @@ class AgeRule:
         log_s = np.log(np.where(live[..., None], self.ages.reshape(size), 1.0))
         logw = np.where(live[..., None], self.logw.reshape(size), 0.0)
         own = logw + (beta - 1.0) * log_s
+        if steep:
+            more = mass - logsumexp(own, axis=2)
+            out = anp.where(live, more, 0.0)[..., None]
+            out = anp.broadcast_to(out, (n, pieces, log_s.shape[2]))
+            return anp.reshape(out, self.ages.shape)
         # each age's part of the mass, and that of the ages after it
         part = anp.exp(own - mass[:, :, None])
         after = anp.cumsum(part[:, :, ::-1], axis=2)[:, :, ::-1] - part
@@ -2056,7 +2072,7 @@ def log_each_cause_fails_between(
     found = anp.stack(
         [
             logsumexp(
-                (logw + rule.shift(th["beta"]))[:, None, :]
+                (logw + rule.shift(th["beta"], alive=True))[:, None, :]
                 + log_hazard(th, path, sub_params, sub, rule.ages, centre)
                 - H_to,
                 axis=-1,
@@ -2117,7 +2133,8 @@ def log_cause_fails_between(
         own = (sub.e == k).astype(float)[:, None, None]
         own_h = log_hazard(th, path, sub_params, sub, rule.ages, centre)
         log_h = log_h + own * own_h
-        log_h = log_h + own * rule.shift(th["beta"])[:, None, :]
+        shift = rule.shift(th["beta"], alive=True)
+        log_h = log_h + own * shift[:, None, :]
     found = logsumexp(logw[:, None, :] + log_h - H_to, axis=-1)
     # back among the items (by index: a chance of 0 has a log of -inf)
     place_ = np.zeros(len(arrays.w), dtype=int)
