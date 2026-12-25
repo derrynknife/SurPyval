@@ -131,6 +131,12 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
+A life is observed at its failure, at its last sighting and at an inspection.
+The end of its window is not such a time: where it entered (``tl``), or 0, and
+where it would have left (``tr``) only the cumulative hazard is kept from below
+0. So "failed before :math:`x`" gives one fit, whether it is written as a
+left-censored life, as one with ``tl=0``, or as the interval :math:`(0, x]`.
+
 **A fit that prints "Maximum: local".** Many additive hazards models print
 this::
 
