@@ -25,6 +25,7 @@ from surpyval.recurrent.renewal.renewal_model import (
     conditional_gaps,
     discount_weight_derivatives,
     event_positions,
+    hazard_gained,
     rows_by_position,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
@@ -290,13 +291,7 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
         """
         interarrival = data.get_interarrival_times()
         virtual_ages = ARAVirtualAges(data.x, data.i, model.m)(model.rho)
-        x_new = interarrival + virtual_ages
-        # H(0) = 0 exactly, but some distributions take log(0) on the way.
-        with np.errstate(divide="ignore"):
-            return np.asarray(
-                model.model.Hf(x_new) - model.model.Hf(virtual_ages),
-                dtype=float,
-            )
+        return hazard_gained(model.model, virtual_ages, interarrival)
 
     def _refit(self, model: Any, data: Any) -> Any:
         """Refit this model family on ``data`` with the same lifetime

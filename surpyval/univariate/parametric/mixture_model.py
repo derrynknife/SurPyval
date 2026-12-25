@@ -93,6 +93,10 @@ _NO_HIGHEST_POINT = (
     "\n                      nothing is wrong with your data."
 )
 
+#: Past this cumulative hazard the rounding of ``H`` itself shows in the
+#: components' shares of the survivors (``_component_hazards``).
+_DEEP_HAZARD = 1e6
+
 #: The values of ``MixtureModel.fit``'s ``em`` option.
 EM_METHODS = ("plain", "squarem")
 
@@ -2256,6 +2260,11 @@ class MixtureModel(
                 return H, None
             h_i = _stack([dist.hf(x, *row) for row in self.params], n)
             share = w * onp.exp(H - H_i)
+            deep = H > _DEEP_HAZARD
+            if deep.any():
+                # (H is good to a part in 1e16 of itself: the shares are
+                # out by that much of H, unless they are made to add to 1)
+                share[:, deep] /= onp.sum(share[:, deep], axis=0)
             h = onp.sum(onp.where(share > 0, share * h_i, 0.0), axis=0)
             h = onp.where(onp.isnan(H), onp.nan, h)
         return H, h
