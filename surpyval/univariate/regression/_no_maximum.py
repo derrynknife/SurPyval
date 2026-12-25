@@ -470,12 +470,11 @@ def refuse_unlimited_rate(
         closes=np.full(1, np.inf),
         Z=np.asarray(origin, dtype=float).reshape(1, -1),
     )
-    every = Rows(
-        *(
-            np.concatenate([a, b]) if isinstance(a, np.ndarray) else a
-            for a, b in zip(rows, rate)
-        )
-    )
+    parts: list[Any] = [
+        np.concatenate([a, b]) if isinstance(a, np.ndarray) else a
+        for a, b in zip(rows, rate)
+    ]
+    every = Rows(*parts)
     proof = prove(
         every._replace(exact=every.has_low), Model(constant, spread=False)
     )

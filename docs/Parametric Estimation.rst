@@ -1329,6 +1329,12 @@ as for ten.
    * - ``AcceleratedLife`` of any of these with any other life model, at as many
        different stresses as it has parameters
      - As above
+   * - ``RoystonParmar`` on any scale, ``RoystonParmarPH``,
+       ``RoystonParmarPO``, where the fitted spline rises everywhere
+     - Any censoring; on the hazard scale with ``df=1`` (a Weibull), also
+       failures and right censored rows with left truncation
+   * - ``ExponentialAH``, where the rate and every row's hazard are above 0
+     - Any censoring and truncation
    * - ``CoxPH``, with any ties, strata, late entry and weights, and the
        models that are Cox fits underneath (``AndersenGill``,
        ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,

@@ -398,3 +398,34 @@ def test_a_best_rate_of_0_is_said_with_what_to_do():
     assert m.maximum == "unverified"
     about = surv.ExponentialAH.fit(x, Z, center=True)
     assert about.maximum == "verified" and about.neg_ll() < m.neg_ll() - 10
+
+
+def test_late_entry_leaves_a_spline_a_peak_below_a_better_curve():
+    """So no coordinates make its likelihood concave: one inner knot, five
+    units that all entered late, and two rising splines."""
+    lives, entries = (
+        "0.36 0.64 0.79 1.24 1.84",
+        "0.278 0.207 0.678 0.386 1.6",
+    )
+    rows = [
+        (mp.mpf(x), mp.mpf(x), c, [], mp.mpf(entry))
+        for x, entry, c in zip(lives.split(), entries.split(), [0, 0, 0, 0, 1])
+    ]
+    knots = [mp.log(mp.mpf(v)) for v in ("0.36", "0.7", "1.24")]
+
+    def value(gamma):
+        return float(spline_likelihood("hazard", knots, rows, gamma, []))
+
+    with mp.workdps(30):
+        peak = np.array([1.15456564, 2.15864283, 1.0303081])
+        rng = np.random.default_rng(0)
+        ways = rng.normal(size=(60, 3))
+        ways /= np.linalg.norm(ways, axis=1)[:, None]
+        here = value(peak)
+        assert all(value(peak + 0.05 * way) < here - 1e-4 for way in ways)
+        scale = np.exp(-12.0)
+        better = [12.0, 0.698551 * scale, -1.933253 * scale]
+        assert value(better) > here + 0.05
+    for gamma in (peak, better):
+        slope = spline(np.exp(np.linspace(-3, 2, 2001)), knots, gamma, np)[1]
+        assert min(slope) > 0

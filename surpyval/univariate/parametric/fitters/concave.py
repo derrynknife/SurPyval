@@ -712,7 +712,11 @@ def spline_coordinates(
     fit.
 
     *Late entry* adds :math:`-\log(1 - G(\eta))` at the entry, which is
-    convex, and nothing is known to make up for it: no proof. The one
+    convex, and no coordinates make up for it: with an inner knot the
+    likelihood can have a peak and be higher elsewhere. On the hazard scale,
+    failures at 0.36, 0.64, 0.79 and 1.24 and a unit running at 1.84, that
+    entered at 0.278, 0.207, 0.678, 0.386 and 1.6, give one with the knots
+    0.36, 0.7 and 1.24, and another rising spline 0.059 above it. The one
     exception is a spline with no inner knot on the hazard scale, a
     Weibull: its log hazard per unit of log age is :math:`\log \gamma_1 +
     \eta`, linear once :math:`\log \gamma_1` goes into the first

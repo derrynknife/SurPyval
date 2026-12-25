@@ -2639,6 +2639,12 @@ Accelerated life models are checked too, with the life model's terms in place of
 the covariates. Failures at one stress alone say nothing of how life changes with
 stress, so they are refused, and the error names the life model's parameter.
 
+``ExponentialAH`` adds each covariate's effect to a constant hazard. A group in
+which nothing failed has a best answer there: a hazard of 0. The fit warns that
+it ended on that boundary. A group in which every unit was found failed, and none
+is known to have been running at any age, has none, as any higher hazard explains
+it better, and is refused.
+
 The frailty, distributional, cure and zero-inflated regressions refuse a group
 that separates in the same way, where no unit's window is truncated. So do the
 joint models, the excess hazard model and the accelerated failure time fits with
