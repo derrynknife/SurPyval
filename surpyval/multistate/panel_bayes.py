@@ -108,6 +108,7 @@ class PanelTarget(RegionTarget):
     tag = "panel_multistate"
     unit_name = "unit"
     laplace_only = True
+    grid_words = "method='grid' (some minutes)"
 
     def __init__(self, mle: Any) -> None:
         from surpyval.multistate._bounds import likelihood_region, run_off

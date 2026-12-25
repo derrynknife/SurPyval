@@ -191,6 +191,40 @@ in :doc:`Bayesian Fitting with SurPyval`.
 .. autoclass:: surpyval.multistate.bayes.BayesianMultiStateRegression
    :members:
 
+Of states seen only at visits (panel data), where every transition's
+parameters share one posterior:
+
+.. automethod:: surpyval.multistate.ParametricPanelMultiState.fit_bayes
+   :no-index:
+
+.. autoclass:: surpyval.multistate.panel_bayes.BayesianPanelMultiState
+   :members:
+   :inherited-members:
+
+.. automethod:: surpyval.multistate.ParametricPanelMultiStateRegression.fit_bayes
+   :no-index:
+
+.. autoclass:: surpyval.multistate.panel_bayes.BayesianPanelMultiStateRegression
+   :members:
+   :inherited-members:
+
+Software reliability growth
+---------------------------
+
+.. autoclass:: surpyval.recurrent.software.bayes.BayesianJelinskiMoranda
+   :members:
+   :inherited-members:
+
+.. autoclass:: surpyval.recurrent.software.bayes.BayesianLittlewoodVerrall
+   :members:
+   :inherited-members:
+
+A target from a fitted model's likelihood region
+------------------------------------------------
+
+.. autoclass:: surpyval.bayes.region.RegionTarget
+   :members:
+
 Comparing fits
 --------------
 

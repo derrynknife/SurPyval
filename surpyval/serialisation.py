@@ -102,6 +102,8 @@ _TAGGED_MODELS: dict[str, str] = {
     "BayesianRecurrence": "surpyval.recurrent.bayes",
     "BayesianProportionalIntensity": "surpyval.recurrent.bayes",
     "BayesianCauseSpecific": "surpyval.recurrent.bayes",
+    "BayesianJelinskiMoranda": "surpyval.recurrent.software.bayes",
+    "BayesianLittlewoodVerrall": "surpyval.recurrent.software.bayes",
     "BayesianRenewal": "surpyval.recurrent.renewal.bayes",
     "BayesianProcessModel": "surpyval.degradation.bayes",
     "BayesianCompetingRisks": (

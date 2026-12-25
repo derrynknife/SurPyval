@@ -307,6 +307,8 @@ def _parameters(model):
         "BayesianProportionalIntensity",
         "BayesianRenewal",
         "BayesianCox",
+        "BayesianJelinskiMoranda",
+        "BayesianLittlewoodVerrall",
     ):
         # the posterior medians of the process's parameters (then of the
         # coefficients; a Cox fit's coefficients), each in its target's
@@ -688,8 +690,18 @@ def _estimate(case, spec, fname, event):
         elif spec.method == "param_cri":
             # (one cause's parameter, by its name: its posterior median)
             event, name = args
+            if not hasattr(model, "models"):
+                # (one posterior over every transition's parameters)
+                s, own, _ = model.target.parts[event]
+                out.append(model.params[s.start + own.index(name)])
+                continue
             fit = model.models[event]
             out.append(fit.params[fit.parameter_names.index(name)])
+        elif spec.method in ("remaining_faults_cri", "current_rate_cri"):
+            out.append(getattr(model, spec.method.removesuffix("_cri"))())
+        elif spec.method == "quantile_cri":
+            # (a software model's time to the next failure)
+            out.append(model.next_failure_qf(*args))
         else:
             # (a regression's mean_cb is at the covariates of its query)
             out.append(model.mean(*args))
@@ -4013,6 +4025,9 @@ CONVENTIONS = {
                 "BayesianProportionalIntensity": "cif",
                 "BayesianCauseSpecific": "cif",
                 "BayesianCompetingRisksRegression": "cif",
+                # and one campaign's, on the next failure
+                "BayesianJelinskiMoranda": "next_failure_sf",
+                "BayesianLittlewoodVerrall": "next_failure_sf",
             },
             # bound_check checks a bound on a parameter unless it is asked
             # for a function's (#2004)

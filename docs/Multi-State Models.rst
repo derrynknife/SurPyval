@@ -1283,6 +1283,30 @@ adaptive quadrature and, where no state can be passed unseen, against
 visits recover the Weibull shapes, with bounds at their nominal
 coverage (``surpyval/tests/calibration/test_coverage_multistate_panel_parametric.py``).
 
+Few units, or a belief: a Bayesian fit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With few units, or a move seen only once or twice, the confidence bounds
+above are rough (a fit warns below 15 observed moves). Where something is
+known beforehand, ``ParametricPanelMultiState.fit_bayes`` (and the
+regression's) combines it with the visits and gives credible intervals:
+``occupancy_cri``, ``length_of_stay_cri`` and ``param_cri``. Each
+transition's distribution needs a prior on each of its parameters, one
+set for every transition or a set each:
+
+.. code-block:: python
+
+    import surpyval as sp
+
+    model = ParametricPanelMultiState.fit_bayes(
+        x, s, i, transitions=tm,
+        priors={"alpha": sp.prior.between(1, 50),
+                "beta": sp.prior.between(0.5, 4)})
+    model.occupancy_cri(2.0, "ill")
+
+See "States seen only at visits" in :doc:`Bayesian Fitting with SurPyval`,
+which says why the priors are needed and when a fit is refused.
+
 A way back on the reset clock
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

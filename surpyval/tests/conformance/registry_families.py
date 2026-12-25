@@ -477,6 +477,20 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
             "surpyval.multistate.bayes.BayesianMultiStateRegression",
         )
     },
+    **{
+        _path: (
+            "a posterior, not a maximum: the Laplace engine's checks "
+            "against the exact posterior, or the grid's of its own "
+            "accuracy, take the place of a verified maximum"
+        )
+        for _path in (
+            "surpyval.multistate.panel_bayes.BayesianPanelMultiState",
+            "surpyval.multistate.panel_bayes"
+            ".BayesianPanelMultiStateRegression",
+            "surpyval.recurrent.software.bayes.BayesianJelinskiMoranda",
+            "surpyval.recurrent.software.bayes.BayesianLittlewoodVerrall",
+        )
+    },
     "surpyval.recurrent.renewal.bayes.BayesianRenewal": (
         "a posterior, not a maximum: the grid sliced along the repair "
         "parameter checks its own accuracy in place of a verified maximum"

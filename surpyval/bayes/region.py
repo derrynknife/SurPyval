@@ -27,9 +27,10 @@ fails both, and no fit is made.
 
 **Refusals.** Beyond three free parameters (or where the likelihood is
 too slow for the grid) the posterior is the Laplace approximation, its
-draws always reweighted by the exact posterior. Where the check of that
-(the Pareto k of the weights) says that the reweighting cannot be
-trusted, there is no interval: the fit is refused, saying what to do.
+draws always reweighted by the exact posterior, and drawn a second time
+from heavier tails. Where the weights are too uneven (their Pareto k is
+above 0.7), or the two sets of draws disagree, there is no interval: the
+fit is refused, saying what to do.
 """
 
 from __future__ import annotations
@@ -139,6 +140,8 @@ class RegionTarget(Target):
     laplace_draws = 2048
     strict = True
     drop_weightless = True
+    #: The exact engine, as a refusal names it.
+    grid_words = "method='grid'"
 
     def __init__(
         self,
@@ -235,6 +238,13 @@ class RegionTarget(Target):
                 "same parameters, so no Bayesian fit is made from it."
             )
 
+    def __reduce__(self) -> tuple:
+        # (a region is closures over the fit, which do not pickle: the
+        # target is rebuilt, as from a saved fit)
+        from surpyval.bayes.target import target_from_dict
+
+        return target_from_dict, (self.to_dict(),)
+
     # -- the likelihood ------------------------------------------------------
     def neg_ll(self, theta: npt.NDArray) -> float:
         with np.errstate(all="ignore"):
@@ -300,16 +310,14 @@ class RegionTarget(Target):
         refusals."""
         return f"priors={{{name!r}: surpyval.prior.between(low, high)}}"
 
-    def poor_message(self, pareto_k: float) -> str:
+    def poor_message(self, why: str) -> str:
         """Why a fit whose Laplace check failed gives no interval, and
         what to do."""
-        from surpyval.bayes.engines.laplace import K_BAD
-
         free = [n for n in self.names if n not in self.fixed]
         if len(free) <= 3:
             use = (
-                "Use method='grid', which computes the posterior exactly "
-                "for up to three free parameters"
+                f"Use {self.grid_words}, which computes the posterior "
+                "exactly for up to three free parameters"
             )
         else:
             use = (
@@ -320,10 +328,10 @@ class RegionTarget(Target):
                 "fit a simpler model"
             )
         return (
-            f"No credible interval can be trusted for this {self.family} "
-            "fit: the posterior is too far from normal for the Laplace "
+            f"No credible interval can be trusted for this {self.family}: "
+            "the posterior is too far from normal for the Laplace "
             "approximation, even with its draws reweighted by the exact "
-            f"posterior (Pareto k {pareto_k:.2f}, above {K_BAD}). {use}; or "
+            f"posterior ({why}). {use}; or "
             "add data."
         )
 

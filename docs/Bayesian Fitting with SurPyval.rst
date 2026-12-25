@@ -1741,6 +1741,132 @@ regressions evaluated at the covariates, and the multi-state
 probabilities from 1,000. A model of one cause, or of two states, is the
 regression's own Bayesian fit.
 
+States seen only at visits
+--------------------------
+
+Often nobody sees the moment a machine wears out: it is sound at one
+inspection and worn at the next. The chance of what was seen between two
+inspections then depends on every move the machine could have made in
+between, seen or not, so the transitions can no longer be fitted one at a
+time. ``ParametricPanelMultiState.fit_bayes`` (and
+``ParametricPanelMultiStateRegression.fit_bayes``, with covariates) puts
+one posterior on all the transitions' parameters together, with the same
+likelihood ``fit`` maximises.
+
+.. jupyter-execute::
+
+    from surpyval.multistate import ParametricPanelMultiState
+
+    # five machines, seen at a few inspections each
+    visits = dict(
+        x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3, 0, 2, 4],
+        s=["ok", "ok", "worn", "failed", "ok", "worn", "worn", "ok",
+           "worn", "failed", "ok", "ok", "worn", "ok", "ok", "worn"],
+        i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5],
+        transitions=[("ok", "worn"), ("worn", "failed")],
+    )
+    panel = ParametricPanelMultiState.fit_bayes(
+        **visits, dist=sp.Exponential,
+        priors={("ok", "worn"): {"failure_rate": sp.prior.between(0.1, 2)},
+                ("worn", "failed"): {
+                    "failure_rate": sp.prior.between(0.05, 1)}})
+    print(panel.param_cri(("ok", "worn"), "failure_rate").round(2))
+    print(round(panel.occupancy(2.0, "worn"), 2),
+          panel.occupancy_cri(2.0, "worn").round(2))
+
+**Say something about every parameter.** Inspections can leave a rate
+open at both ends. If nothing seen needs a move, a rate of zero explains
+the data as well as any other. If a machine can be repaired, wearing out
+and being repaired many times between two inspections looks the same as
+doing each once, so rates however high explain the data too. Without a
+prior such a rate has no credible interval, whatever the data. So every
+parameter needs a prior here, and a fit without one is refused, naming
+the parameter, saying why and showing what to write. The one exception is
+the rate of an ``Exponential`` transition where the data provably settle
+it: some machine was seen in the state at two inspections running, the
+state cannot be come back to, something seen needs the move, and every
+row is a plain visit. A regression's coefficients have their usual
+default, :math:`\mathrm{Normal}(0, 2.5 / \mathrm{sd})`.
+
+A maximum-likelihood rate of 0 (a move never needed) is no obstacle: with
+a prior on that rate the posterior is the prior, pulled down by the time
+machines spent in the state without making the move.
+
+Two software reliability models
+-------------------------------
+
+A single test campaign says little about how many faults a program has.
+The ``JelinskiMoranda`` model's best estimate of the number often has an
+upper bound of infinity, and where failures do not slow down it has no
+estimate at all. But something is usually known: the size of the program,
+or the faults found in the last release. Stated as a prior, it gives a
+finite answer:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import JelinskiMoranda, LittlewoodVerrall
+
+    days = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+    print("faults left, 95% confidence:",
+          JelinskiMoranda.fit(days).remaining_faults_cb())
+    jm = JelinskiMoranda.fit_bayes(
+        days, priors={"N": sp.prior.between(12, 40)})
+    print("faults left, 95% credible:  ", jm.remaining_faults_cri())
+    print("none left, probability:", jm.remaining_faults_cdf(0).round(3))
+    print("20 more days with no failure:",
+          jm.next_failure_sf(20.0).round(2), jm.cri(20.0).round(2))
+
+The number of faults is a whole number, and is treated as one: the
+posterior is a sum over 12, 13, 14, ... faults with the rate integrated
+at each, so there is no approximation to check. ``N`` **must have a
+prior**, on any data. As ``N`` grows and each fault's rate falls, the
+model turns into a steady failure rate, which every data set allows, so
+without a prior a million faults would be as likely as twenty. The rate
+``phi`` may be left out: it is then flat on its log.
+
+``LittlewoodVerrall`` supposes instead that each fix may help or harm,
+the failure rate being drawn afresh each time from a gamma distribution
+with shape ``alpha``, which **must have a prior** too, for the same
+reason: as it grows the model turns into one whose rates have no scatter,
+which every data set allows. The rates' relative spread from one fix to
+the next is ``1 / sqrt(alpha)``, so a spread believed to be between 30%
+and 100% is an ``alpha`` between 1 and 11:
+
+.. jupyter-execute::
+
+    gaps = LittlewoodVerrall.from_params([3.0, 10.0, 2.0]).random(
+        40, random_state=1)
+    lv = LittlewoodVerrall.fit_bayes(
+        gaps, gaps=True, priors={"alpha": sp.prior.between(1, 11)})
+    print(lv.param_cri("alpha").round(1))
+    print(lv.next_failure_sf(10.0).round(2), lv.cri(10.0).round(2))
+
+``beta0`` and ``beta1`` may be left out. They are then flat on their ratio
+to ``alpha``, which is the typical time between failures, and not on their
+own scale. The difference matters: a prior flat on ``beta0`` and
+``beta1`` themselves favours a large ``alpha``, in proportion to its
+square, whatever is said about ``alpha`` itself.
+
+**When there is no interval.** The panel models with two parameters or
+more, and ``LittlewoodVerrall`` with ``method="laplace"``, use the Laplace
+approximation with its draws always reweighted by the exact posterior.
+These posteriors can be very skewed, so the fit is checked twice, and
+*refused* rather than warned about:
+
+- a Pareto k above 0.7 is refused, as reweighting cannot be trusted;
+- the posterior is then drawn a second time from a distribution with
+  heavier tails (a Student t with 5 degrees of freedom, placed where the
+  first draws put the posterior). If the two sets of draws put any
+  parameter's 2.5%, 50% or 97.5% point further apart than 10% of its 95%
+  interval's width, the fit is refused.
+
+The second check is there because k alone misses cases. In 201 simulated
+Littlewood-Verrall campaigns compared with the exact grid, 20 of the 189
+fits with a k below 0.7 had a limit more than half a posterior standard
+deviation off. The second set of draws caught 18 of those, and flagged no
+fit that was within a quarter. A refusal says what to do: use the exact
+grid (up to three free parameters), or say more in the priors.
+
 Which families have a Bayesian fit
 ----------------------------------
 
@@ -1824,8 +1950,15 @@ what to use.
      - Refuse, naming ``ParametricCompetingRisksRegression.fit_bayes``.
    * - ``MultiStateProportionalHazards``
      - Refuses, naming ``ParametricMultiStateRegression.fit_bayes``.
-   * - The parametric panel multi-state models
-     - Refuse (states seen only at visits), naming ``fit``.
+   * - ``ParametricPanelMultiState`` and its regression
+     - The grid for one free parameter, Laplace beyond, always reweighted
+       and checked twice; refused without the priors it needs, and where
+       a check fails.
+   * - ``JelinskiMoranda``
+     - Exact: a sum over the whole numbers of faults. ``N`` needs a prior.
+   * - ``LittlewoodVerrall``
+     - The grid (Laplace on request, checked twice). ``alpha`` needs a
+       prior.
    * - The copulas and ``Vine``
      - Refuse (margins fitted first and held, a two-stage
        pseudo-likelihood), naming ``fit`` and each margin's own

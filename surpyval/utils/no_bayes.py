@@ -10,7 +10,9 @@ failure, an estimating equation that is not a likelihood) has no
 likelihoods integrate random effects for every unit. Random effects
 integrated out are not in themselves a reason: the parametric frailty
 regressions, whose frailties are integrated out as ``fit`` integrates
-them, have a ``fit_bayes`` (:mod:`surpyval.bayes.frailty`).
+them, have a ``fit_bayes`` (:mod:`surpyval.bayes.frailty`). A model that
+holds its likelihood region can be given one from that
+(:class:`surpyval.bayes.region.RegionTarget`).
 
 Asking a family that has none for its ``fit_bayes`` is refused with a
 ``ValueError`` that names the family, says why, and says what to use

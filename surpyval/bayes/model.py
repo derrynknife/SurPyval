@@ -3035,6 +3035,8 @@ def _what_the_prior_did(model: BayesianParametric, alpha_ci: float) -> list:
 
 def _how_computed(model: Any) -> str:
     d = model.diagnostics
+    if d.get("how"):
+        return str(d["how"])
     if model.method == "conjugate":
         return f"Computed exactly in closed form ({d.get('case', '')})."
     if model.method == "grid":
@@ -3064,8 +3066,14 @@ def _how_computed(model: Any) -> str:
             f"{how}; checked against the exact posterior: Pareto k "
             f"{float(k):.2f} (below 0.5 good, above 0.7 poor), and "
             f"reweighting moves {d.get('shift_at')} by "
-            f"{float(d.get('shift', 0.0)):.1%} of its interval's width: "
-            f"{d.get('approximation')}."
+            f"{float(d.get('shift', 0.0)):.1%} of its interval's width"
+            + (
+                "; a second set of draws, from heavier tails, agrees to "
+                f"{float(d['draws_apart']):.1%}"
+                if "draws_apart" in d
+                else ""
+            )
+            + f": {d.get('approximation')}."
         )
     return f"From {d.get('draws', len(model.posterior.weights))} draws."
 

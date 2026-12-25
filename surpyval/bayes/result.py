@@ -266,6 +266,12 @@ def fit_target(
         return finish_result(model, bound, started)
 
     target.check_flat(bound)
+    if method == "grid":
+        own = target.own_grid(bound)
+        if own is not None:
+            post, diag = own
+            model = cls._from_target(target, post, bound.spec, defaults, diag)
+            return finish_result(model, bound, started)
     log_post = log_posterior(target, bound)
     starts = []
     theta = target.start()
@@ -338,8 +344,8 @@ def fit_target(
                 importance=importance or target.strict,
                 draws=target.laplace_draws,
             )
-            if target.strict and not approx.importance:
-                raise ValueError(target.poor_message(float(approx.pareto_k)))
+            if target.strict:
+                approx = _checked_twice(target, work, approx, where)
         else:
             grid = run_grid(
                 work,
@@ -373,6 +379,9 @@ def fit_target(
         diag = dict(laplace_diagnostics(approx, where, importance))
         diag["free_parameters"] = list(bound.free_names)
         diag.update(outside)
+        if target.strict:
+            diag["second_pareto_k"] = float(approx.second_k)
+            diag["draws_apart"] = float(approx.apart)
         diag.update(_working_normal(approx, rp))
         diag["mode"] = phi_mode(
             bound, log_post, to_phi(approx.mode), rp, phi_scales
@@ -415,6 +424,34 @@ def fit_target(
     if method == "laplace":
         warn_laplace(model.diagnostics)
     return model
+
+
+def _checked_twice(target: Any, work: Any, approx: Any, where: Any) -> Any:
+    """A ``strict`` target's Laplace result, drawn a second time from
+    heavier tails (:func:`~surpyval.bayes.engines.laplace.second_draws`),
+    or its refusal where a Pareto k is above ``K_BAD`` or the two sets
+    of draws are further apart than ``SHIFT``."""
+    from surpyval.bayes.engines.laplace import K_BAD, SHIFT, second_draws
+
+    def too_heavy(k: float) -> str:
+        return f"the Pareto k of its draws' weights is {k:.2f}, above {K_BAD}"
+
+    if not approx.importance:
+        raise ValueError(target.poor_message(too_heavy(approx.pareto_k)))
+    approx = second_draws(work, approx)
+    if not approx.second_k <= K_BAD:
+        raise ValueError(target.poor_message(too_heavy(approx.second_k)))
+    if approx.apart > SHIFT:
+        j, pct = approx.apart_at.split(":")
+        raise ValueError(
+            target.poor_message(
+                "two sets of draws, the second with heavier tails, put "
+                f"{where.free_names[int(j)]}'s {pct}% point "
+                f"{approx.apart:.0%} of its 95% interval's width apart, "
+                f"above {SHIFT:.0%}"
+            )
+        )
+    return approx
 
 
 def _peak_gradient(target: Any, bound: BoundPriors) -> Any | None:

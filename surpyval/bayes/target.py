@@ -62,6 +62,7 @@ def _load_families() -> None:
     import surpyval.multistate.panel_bayes  # noqa: F401
     import surpyval.recurrent.bayes  # noqa: F401
     import surpyval.recurrent.renewal.bayes  # noqa: F401
+    import surpyval.recurrent.software.bayes  # noqa: F401
 
 
 def target_for_model(model: Any) -> Any | None:
@@ -211,9 +212,10 @@ class Target:
     #: their number in ``diagnostics["outside_model"]``.
     drop_weightless = False
     #: Whether the Laplace engine's draws are always reweighted by the
-    #: exact posterior, and the fit refused (:meth:`poor_message`) where
-    #: its check says that they cannot be (a Pareto k above ``K_BAD``),
-    #: in place of a warning.
+    #: exact posterior and checked against a second set with heavier
+    #: tails, and the fit refused (:meth:`poor_message`) where a check
+    #: fails (a Pareto k above ``K_BAD``, the two sets further apart than
+    #: ``SHIFT``), in place of a warning.
     strict = False
 
     # -- the likelihood (family) -------------------------------------------
@@ -330,13 +332,19 @@ class Target:
         free parameters."""
         return self.default_method
 
-    def poor_message(self, pareto_k: float) -> str:
-        """What a ``strict`` target's fit is refused with where the
-        Laplace approximation's check failed."""
+    def own_grid(self, bound: Any) -> tuple | None:
+        """The exact posterior on a grid of the family's own, as
+        ``(Posterior, diagnostics)``, where the shared lattice does not
+        fit it (a parameter that is a whole number), else ``None``."""
+        return None
+
+    def poor_message(self, why: str) -> str:
+        """What a ``strict`` target's fit is refused with where a check of
+        its Laplace approximation failed: ``why``, as a clause."""
         return (
             f"The Laplace approximation cannot be trusted for this "
-            f"{self.family} fit: Pareto k {pareto_k:.2f}. Give the "
-            "parameters informative priors, or fix some."
+            f"{self.family} fit: {why}. Give the parameters informative "
+            "priors, or fix some."
         )
 
     def at_edge(self, name: str, value: float) -> bool | None:

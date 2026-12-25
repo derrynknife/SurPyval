@@ -307,8 +307,23 @@ def test_a_rate_at_0_is_fitted_with_a_prior():
     with pytest.raises(ValueError, match="hazard of a -> c runs to 0"):
         ParametricPanelMultiState.fit_bayes(**visits)
     prior = sp.Gamma.from_params([1.5, 20.0])
+    # the other two rates may be flat, but nine gaps leave the posterior so
+    # skewed that the draws from heavier tails disagree (against 40,000
+    # draws of another sampler, the interval refused has a limit 0.57
+    # posterior standard deviations off, at a Pareto k of 0.66)
+    with pytest.raises(ValueError, match="two sets of draws") as err:
+        ParametricPanelMultiState.fit_bayes(
+            **visits, priors={("a", "c"): {"failure_rate": prior}}
+        )
+    assert "method='grid' (some minutes)" in str(err.value)
+    others = {"failure_rate": between(0.1, 2)}
     model = ParametricPanelMultiState.fit_bayes(
-        **visits, priors={("a", "c"): {"failure_rate": prior}}
+        **visits,
+        priors={
+            ("a", "b"): others,
+            ("b", "c"): others,
+            ("a", "c"): {"failure_rate": prior},
+        },
     )
     assert model.mle.maximum == "no finite maximum"
     lo, hi = model.param_cri(("a", "c"), "failure_rate")

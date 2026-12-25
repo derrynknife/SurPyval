@@ -751,6 +751,15 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         job_timeout=50,
     ),
+    # The Bayesian fits made from a likelihood region (the panel
+    # multi-state models' and the software reliability models').
+    Group(
+        "new-bayes-region",
+        (_c("test_sbc_region_bayes.py"),),
+        workers="2",
+        test_timeout=3000,
+        job_timeout=75,
+    ),
     # The other studies new in 0.30: 66 minutes on two workers in one
     # group, of which a joint model's spread at 0 33 minutes and the
     # copulas of several series' recovery 20 and 17, so three groups.

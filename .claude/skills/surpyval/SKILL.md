@@ -418,6 +418,11 @@ br.param_cri("coef_0"); br.sf(5, [[1.0]]); br.quantile_cri(0.1, [[1.0]])
 # defaults reproduce CoxPH.fit's partial likelihood (Efron ties; tie_method="breslow"); held after the last time
 bc = sp.CoxPH.fit_bayes(x, Z, c, priors={"coef_0": sp.Normal.from_params([0.5, 0.2])})
 bc.hazard_ratios(); bc.cri(5, [[1.0]]); bc.baseline()   # strata=, tl=, breakpoints=, baseline_prior=
+# States seen at visits, and one-campaign software models: a prior on every (JM: N, LV: alpha)
+# parameter the data cannot settle is required; a poor posterior approximation is refused
+jm = sp.recurrent.JelinskiMoranda.fit_bayes(
+    [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99], priors={"N": sp.prior.between(12, 40)})
+jm.remaining_faults_cri(); jm.next_failure_sf(20)
 b.loo(); b.waic()   # compare Bayesian fits: sp.bayes.compare({"a": b, ...}), not aic
 
 # Distributional regression: covariates on every parameter (shape too)
