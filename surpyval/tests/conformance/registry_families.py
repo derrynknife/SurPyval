@@ -347,6 +347,7 @@ NOT_DIFFERENTIATED = {
             "CrowAMSAA",
             "Duane",
             "CoxLewis",
+            "SplineNHPP",
             "GoelOkumoto",
             "YamadaDelayedS",
             "InflectionS",

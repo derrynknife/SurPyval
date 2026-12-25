@@ -306,10 +306,10 @@ class SplineNHPP(NHPPFitter):
             f"This forecast goes to age {beyond:.6g}, past the last knot of "
             f"the spline, {end:.6g} (the last failure, unless the knots were "
             "given). From there on the model is a power law whose shape is "
-            "the spline's slope at that knot, which the last few failures decide: "
-            "the data say little about whether the trend goes on so, and the "
-            "interval does not allow for it. Compare it with CrowAMSAA's "
-            "forecast, and forecast a short way ahead.",
+            "the spline's slope at that knot, which the last few failures "
+            "decide: the data say little about whether the trend goes on so, "
+            "and the interval does not allow for it. Compare it with "
+            "CrowAMSAA's forecast, and forecast a short way ahead.",
             stacklevel=caller_stacklevel(),
         )
 
@@ -366,7 +366,8 @@ class SplineNHPP(NHPPFitter):
         x = onp.asarray(x, dtype=float)
         started = x > 0
         u = onp.log(onp.where(started, x, 1.0))
-        return np.where(started, np.exp(self._sum(u, params, 0)), 0.0)
+        none = onp.where(onp.isnan(x), onp.nan, 0.0)
+        return np.where(started, np.exp(self._sum(u, params, 0)), none)
 
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:
         if not self._rises(params):

@@ -552,6 +552,7 @@ surpyval.recurrent.RecurrentCoxFrailty
 surpyval.recurrent.RenewalModel
 surpyval.recurrent.RenewalRegressionModel
 surpyval.recurrent.SharedFrailtyModel
+surpyval.recurrent.SplineNHPP
 surpyval.recurrent.SteinProjection
 surpyval.recurrent.TerminalMCF
 surpyval.recurrent.TrendTestResult
