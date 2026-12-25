@@ -248,6 +248,54 @@ def _support_guarded(
     return guarded
 
 
+# What a distribution on counts has between two of them: ``df``, ``hf`` and
+# ``log_df`` are those of no failure, and the others hold (``None``) their
+# value at the count below.
+_BETWEEN_COUNTS: dict[str, float | None] = {
+    "sf": None,
+    "ff": None,
+    "Hf": None,
+    "log_sf": None,
+    "log_ff": None,
+    "df": 0.0,
+    "hf": 0.0,
+    "log_df": -np.inf,
+}
+
+
+def _held_between_counts(
+    fn: Callable[..., Any], between: float | None
+) -> Callable[..., Any]:
+    """Wrap the function of a distribution on counts so that between two
+    whole counts it is what it is there: nothing fails between them, so
+    ``sf(2.5)`` is ``sf(2)`` and ``df(2.5)`` is 0 (``between``; ``None``
+    for a function that holds its value at the count below).
+
+    The formulas are those of a whole count, and most run on smoothly
+    between two: a Geometric's ``sf(0.5)`` was 0.84 where every unit still
+    runs, and a continuous cause competing with it had 17% too few
+    failures. The count below is ``floor``'s, so ``2.9999999999999996`` is
+    2, and an age below 0 is below the first count. Whole counts take the
+    unwrapped path untouched."""
+
+    @functools.wraps(fn)
+    def held(self: ParametricFitter, x: Any, *params: Any) -> Any:
+        # (a floor has no derivative: nothing differentiates a count)
+        if isinstance(x, ArrayBox):
+            return fn(self, x, *params)
+        below = onp.floor(x)
+        whole = below == x
+        if onp.all(whole):
+            return fn(self, x, *params)
+        out = fn(self, below, *params)
+        if between is not None:
+            out = np.where(whole, out, between)
+        return out[()] if isinstance(out, np.ndarray) else out
+
+    held._held_between_counts = True  # type: ignore[attr-defined]
+    return held
+
+
 # Python's own numbers, as a query is given
 _NUMBERS = (int, float)
 
@@ -649,6 +697,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     # validation and callers branch on the trait.
     discrete: bool = False
 
+    # Whether that mass is on the whole counts of a time, between which the
+    # functions hold steady (``_held_between_counts``).
+    _on_counts: bool = False
+
     #: The ``repr``: ``Weibull: parametric fitter`` (#614).
     fitter_kind = "parametric fitter"
 
@@ -695,8 +747,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         # Every continuous distribution's own sf, ff, df, hf, Hf and log
         # functions are guarded outside its support (see
-        # ``_support_guarded``). The discrete ones guard their integer
-        # supports themselves, as their docstrings describe.
+        # ``_support_guarded``). The discrete ones guard the ends of their
+        # integer supports themselves, as their docstrings describe, and
+        # hold steady between two counts (``_held_between_counts``).
         super().__init_subclass__(**kwargs)
         # Innermost, surpyval's own formulas run on plain numpy where
         # nothing is being differentiated (``_untraced_plain``).
@@ -712,6 +765,13 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 fn = cls.__dict__.get(name)
                 if callable(fn) and not getattr(fn, "_support_guarded", False):
                     setattr(cls, name, _support_guarded(fn, below, above))
+        elif cls._on_counts:
+            for name, between in _BETWEEN_COUNTS.items():
+                fn = cls.__dict__.get(name)
+                if callable(fn) and not getattr(
+                    fn, "_held_between_counts", False
+                ):
+                    setattr(cls, name, _held_between_counts(fn, between))
         # Then every distribution's functions take lists and NaNs (see
         # ``_array_inputs``), outermost, so the guard sees an array.
         for name in _QUERY_FUNCTIONS:
