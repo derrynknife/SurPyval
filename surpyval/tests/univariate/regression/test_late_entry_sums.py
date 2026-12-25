@@ -106,7 +106,7 @@ def test_a_fit_reaches_its_maximum_whatever_the_risks_still_to_enter(seed):
     )
     short = _shortfall(weighted.beta[0], x, z, tl, died, w)
     assert weighted.maximum == "verified"
-    assert short <= weighted.maximum_gap + 1e-15
+    assert short <= weighted.maximum_gap
     fine_gray = _quietly(
         lambda: FineGray.fit(
             x, z[:, None], np.full(x.size, "a"), event="a", tl=tl

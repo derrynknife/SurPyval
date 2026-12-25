@@ -150,7 +150,7 @@ def test_a_case_cohort_fit_is_proven(method, monkeypatch):
                     )
                 )
             fitted, highest = _highest(terms, model.beta)
-            assert highest - fitted <= model.maximum_gap + 1e-15
+            assert highest - fitted <= model.maximum_gap
         # (it is pickled, not saved as a dict: a dict has no place for the
         # design)
         assert pickle.loads(pickle.dumps(model)).maximum_gap == (
@@ -239,7 +239,7 @@ def test_a_fine_gray_fit_is_proven(name):
                             )
                         )
             fitted, highest = _highest(terms, model.beta)
-            assert highest - fitted <= model.maximum_gap + 1e-15
+            assert highest - fitted <= model.maximum_gap
         kept = from_dict(model.to_dict())
         assert (kept.maximum, kept.maximum_gap) == (
             "verified",
