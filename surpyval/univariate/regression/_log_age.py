@@ -51,6 +51,15 @@ _SCALE: dict[str, Any] = {
 }
 
 
+def _scale_of(name: str, params: Any) -> Any:
+    """The scale that the distribution called ``name`` divides the age by, as
+    numpy's numbers: ``inf`` where the rate a search ran to is exactly 0,
+    which one over a plain ``float`` raises on."""
+    values = [onp.asarray(unboxed(p), dtype=float) for p in params]
+    with onp.errstate(all="ignore"):
+        return onp.asarray(_SCALE[name](values), dtype=float)
+
+
 def _is_far(*factors: Any) -> bool:
     """Whether any of ``factors`` is above ``_FAR`` or below one over it."""
     for factor in factors:
@@ -72,7 +81,7 @@ def takes_logs(dist: Any, dist_params: Any) -> bool:
         return False
     if dist.name not in _SCALE:
         return True
-    scale = unboxed(_SCALE[dist.name](dist_params))
+    scale = _scale_of(dist.name, dist_params)
     return bool(1.0 / _LARGEST < scale < _LARGEST)
 
 
@@ -110,7 +119,7 @@ def in_range(name: str, age: Any, factors: Any, params: Any) -> npt.NDArray:
         age = onp.asarray(age, dtype=float)
         seen = [onp.asarray(f, dtype=float) for f in factors] + [age]
         if name in _SCALE:
-            scale = onp.asarray(_SCALE[name](params), dtype=float)
+            scale = _scale_of(name, params)
             seen += [scale, age / scale]
             if name in ("Weibull", "LogLogistic", "ExpoWeibull"):
                 seen.append(onp.asarray(params[1], dtype=float) / scale)
