@@ -1203,6 +1203,16 @@ v0.36 (unreleased)
   accelerated life fit ended at a log-likelihood of -1714.7 where the maximum is -22.2. Such
   a chance is now taken from the distribution's own logarithm. Where that is not known the
   fit says ``"unverified"``.
+- **Simulated counts under strong Kijima II repairs.** With ``q`` above 1 the virtual age
+  soon dwarfs the time between failures, and the simulation lost those times to rounding.
+  ``mcf(method="simulation")`` and ``method="corrected"``, the simulations and the
+  next-failure functions of ``GeneralizedRenewal`` could be far out, or ``nan``, with a
+  warning that events pile up where they do not: with a constant hazard of 1 and ``q = 2``,
+  65.3 events by time 50 instead of 50.
+- A simulated history whose next event cannot be calculated ends there with a warning that
+  says so, and the expected count after it is ``nan``.
+- ``MixtureModel.hf`` far into the tail (a cumulative hazard past about 1e16) lost the
+  components' shares to rounding, and could be half of what it is.
 
 v0.35 (24 December 2026)
 ------------------------
