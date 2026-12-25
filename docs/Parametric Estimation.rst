@@ -928,7 +928,7 @@ worth knowing what they are, because they explain the warnings you may see.
    with a limit of the family above it. Two families are known to do so,
    and their fits are compared with that limit: an ExpoWeibull with the
    power law it tends to as :math:`\beta` grows and :math:`\mu` falls to 0
-   (:doc:`univariate/expo_weibull`), a GeneralizedF with an asymmetric
+   (:doc:`univariate/expo_weibull`), and a GeneralizedF with an asymmetric
    Laplace of the log time (:doc:`univariate/generalized_f`). With an
    offset, a GeneralizedGamma and a GeneralizedF are compared with the
    log-gamma law above. Where the limit is the more likely, the fit warns and
