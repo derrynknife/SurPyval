@@ -11,13 +11,4 @@ that take the coefficients are the process's functions at given parameters.
 With no interior knots it is :doc:`Crow-AMSAA <crow_amsaa>`.
 
 .. autoclass:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP
-   :no-members:
-
-   .. automethod:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP.fit
-   .. automethod:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP.fit_from_df
-   .. automethod:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP.compare
-   .. automethod:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP.from_params
-   .. automethod:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP.cif
-   .. automethod:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP.iif
-   .. automethod:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP.log_iif
-   .. automethod:: surpyval.recurrent.parametric.spline_nhpp.SplineNHPP.inv_cif
+   :members: fit, fit_from_df, compare, from_params, cif, iif, log_iif, inv_cif
