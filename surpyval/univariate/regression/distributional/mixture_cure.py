@@ -351,8 +351,8 @@ class MixtureCureFitter(DistributionalFitter):
         held: dict,
         params: npt.NDArray,
         Z: npt.NDArray,
-    ) -> None:
-        _ways_out.refuse_short_follow_up(self, data, held, params, Z)
+    ) -> bool:
+        return _ways_out.refuse_short_follow_up(self, data, held, params, Z)
 
     def _concave(self, data: SurpyvalData, held: dict) -> Any:
         return _concave.cure(self, data, held, mixture=True)

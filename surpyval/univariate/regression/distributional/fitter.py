@@ -55,6 +55,7 @@ from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.linalg import fixed_order_dot
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    NoFiniteMaximumError,
     estimates_only_active,
     reached,
 )
@@ -324,11 +325,13 @@ class DistributionalFitter(
         held: dict,
         params: npt.NDArray,
         Z: npt.NDArray,
-    ) -> None:
+    ) -> bool:
         """Refuse data proven to have no maximum by a proof that starts from
         the free ``params`` at which the search ended. ``Z`` are the
         covariates as given (those of ``data`` are measured from their
-        means)."""
+        means). Where nothing is refused, whether the proof found a tie:
+        whether there is a maximum is then a matter of rounding."""
+        return False
 
     def _say_verdict(self, verdict: Any, values: dict) -> None:
         """The one warning of a search that did not end at a verified
@@ -891,9 +894,9 @@ class DistributionalFitter(
                         baseline=baseline,
                     ),
                 )
-            if refuse and verdict.gap is None:
-                at = np.asarray(space.to_natural(verdict.res.x), dtype=float)
-                bound._refuse_after_search(data_c, held, at[free], Z_data)
+            verdict = _refuse_or_tie(
+                bound, verdict, data_c, held, space, Z_data, refuse
+            )
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
             verdict = verdict._replace(
@@ -1944,6 +1947,33 @@ def _prove(
             res.x, res.fun, res.success = x, float(fun(x)), True
             derivatives = search_derivatives(fun, x)
     return SearchVerdict(res, "verified", derivatives, [], (), proof.short_by)
+
+
+def _refuse_or_tie(
+    bound: DistributionalFitter,
+    verdict: Any,
+    data: SurpyvalData,
+    held: dict,
+    space: _SearchSpace,
+    Z: npt.NDArray,
+    refuse: bool,
+) -> Any:
+    """``verdict``, once data proven to have no maximum are refused (if
+    ``refuse``). Where the proof finds a tie, a rise that the search saw is
+    within its rounding, and does not say that there is no maximum."""
+    if verdict.gap is not None or (estimates_only_active() and not refuse):
+        return verdict
+    at = np.asarray(space.to_natural(verdict.res.x), dtype=float)
+    free = np.array(space.free, dtype=int)
+    try:
+        tie = bound._refuse_after_search(data, held, at[free], Z)
+    except NoFiniteMaximumError:
+        if refuse:
+            raise
+        return verdict
+    if not (tie and verdict.no_maximum):
+        return verdict
+    return SearchVerdict(verdict.res, reached(True), verdict.derivatives, [])
 
 
 def _profile_walk(

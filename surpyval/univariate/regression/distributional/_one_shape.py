@@ -506,12 +506,14 @@ class Problem:
 
     # -- the multipliers ----------------------------------------------------
 
-    def multipliers(self, low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
+    def multipliers(
+        self, low: npt.NDArray, high: npt.NDArray, clear: float = _CLEAR
+    ) -> npt.NDArray:
         """Which lives (columns) are likelier with no cured share than with
         any, at every shape of each range (rows), whatever the others'
-        parameters."""
+        parameters: those whose multiplier is above ``clear`` per unit."""
         if not self.mixture:
-            first = self._multiplier_of_theta(low, high)
+            first = self._multiplier_of_theta(low, high, clear)
             return np.repeat(first[:, None], self.lives, axis=1)
         middle, half = 0.5 * (low + high), 0.5 * (high - low)
         out = np.ones((len(low), self.lives), dtype=bool)
@@ -534,11 +536,11 @@ class Problem:
                 if not of.any():
                     continue
                 m = float(self.d[at][of].sum()) - odds[:, of] @ run[at][of]
-                out[:, g] &= m > _CLEAR * float(n[of].sum())
+                out[:, g] &= m > clear * float(n[of].sum())
         return out
 
     def _multiplier_of_theta(
-        self, low: npt.NDArray, high: npt.NDArray
+        self, low: npt.NDArray, high: npt.NDArray, clear: float
     ) -> npt.NDArray:
         """For promotion time: ``sum(d w) - sum(n H w) / 2`` above 0, with
         ``H`` the cumulative hazards of the best proportional hazards fit at
@@ -574,7 +576,7 @@ class Problem:
                 up = nH * np.exp(2.0 * turn + R * far) * W[i]
                 down = self.d * np.exp(-turn) * W[i]
                 m = down.sum() - 0.5 * up.sum()
-                out[i] = m > _CLEAR * (down.sum() + up.sum())
+                out[i] = m > clear * (down.sum() + up.sum())
         return out
 
 
@@ -679,6 +681,19 @@ def no_maximum(problem: Problem) -> "npt.NDArray | None":
     edges = np.geomspace(far[0], far[1], 40)
     lives = [_never_with(problem, g, edges, ll) for g in range(problem.lives)]
     return np.array(lives) if any(lives) else None
+
+
+def tied(problem: Problem) -> bool:
+    """Whether, at the best shape, some life is as likely with no cured share
+    as with a small one, to rounding, and none clearly likelier: whether there
+    is a maximum is then a matter of the last digits."""
+    best = _highest(problem)
+    if best is None:
+        return False
+    b = np.array([best[0]])
+    if problem.multipliers(b, b).any():
+        return False
+    return bool(problem.multipliers(b, b, -_CLEAR).any())
 
 
 def _never_with(

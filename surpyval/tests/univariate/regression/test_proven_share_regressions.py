@@ -211,14 +211,69 @@ def _cured_share_rule(end):
 @pytest.mark.parametrize("off", [-1e-6, -1e-9, 0.0, 1e-9, 1e-6])
 def test_next_to_the_edge_of_the_rule_nothing_is_refused(off):
     """Within rounding of a tie, on either side of it, the fit goes through,
-    with nothing said to be proven."""
+    with nothing said to be proven, nor that there is no maximum: on one
+    side of the tie there is one."""
     end = brentq(_cured_share_rule, 6, 25, xtol=1e-14) + off
     x, c = _exponential_sample(end)
+    none = np.zeros((8, 0))
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        m = sp.ExponentialMixtureCure.fit(x, np.zeros((8, 0)), c=c)
-    assert m.maximum != "verified"
+        warnings.simplefilter("error")
+        m = sp.ExponentialMixtureCure.fit(x, none, c=c)
+        with fit_anyway():
+            anyway = sp.ExponentialMixtureCure.fit(x, none, c=c)
+    assert m.maximum == anyway.maximum == "not proven"
     assert m.maximum_gap is None
+
+
+def _plain_rule(law, x, c):
+    """The running units' F / S at the best plain fit, less the failures."""
+    plain = getattr(sp, law).fit(x, c)
+    running = x[c == 1]
+    odds = plain.ff(running) / plain.sf(running)
+    return float(odds.sum()) - float(np.sum(c == 0))
+
+
+@pytest.mark.parametrize("law", LAWS)
+def test_a_tie_is_not_proven_for_each_latency(law):
+    x, c, none = _short()
+
+    def at(end):
+        return np.where(c == 1, end, x)
+
+    end = brentq(lambda e: _plain_rule(law, at(e), c), 12, 30, xtol=1e-13)
+    fitter = sp.MixtureCure(getattr(sp, law))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for off in (-1e-8, 0.0, 1e-8, 1e-6):
+            m = fitter.fit(at(end * (1 + off)), none, c=c)
+            assert m.maximum == "not proven"
+        assert fitter.fit(at(end * 1.001), none, c=c).maximum == "verified"
+    with pytest.raises(NoFiniteMaximumError, match="too short"):
+        fitter.fit(at(end * 0.999), none, c=c)
+
+
+def test_a_tie_of_a_promotion_time_cure_is_not_proven():
+    """The limit is the plain Exponential: the rule is ``sum(H x) / 2``
+    against the failures' ages."""
+    x, c, none = _short()
+
+    def at(end):
+        return np.where(c == 1, end, x)
+
+    def rule(end):
+        x = at(end)
+        return 14 / x.sum() * (x @ x) / 2 - x[c == 0].sum()
+
+    end = brentq(rule, 12, 30, xtol=1e-14)
+    fit = sp.ExponentialPromotionTimeCure.fit
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for off in (-1e-8, 0.0, 1e-8):
+            m = fit(at(end * (1 + off)), none, c=c)
+            assert m.maximum == "not proven"
+        assert fit(at(end * 1.001), none, c=c).maximum == "verified"
+    with pytest.raises(NoFiniteMaximumError, match="too short"):
+        fit(at(end * 0.999), none, c=c)
 
 
 def test_clear_of_the_edge_each_side_is_proven():

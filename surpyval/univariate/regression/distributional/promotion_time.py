@@ -294,8 +294,8 @@ class PromotionTimeCureFitter(DistributionalFitter):
 
     def _refuse_after_search(
         self, data: Any, held: dict, params: npt.NDArray, Z: npt.NDArray
-    ) -> None:
-        _ways_out.refuse_short_follow_up(self, data, held, params, None)
+    ) -> bool:
+        return _ways_out.refuse_short_follow_up(self, data, held, params, None)
 
     @staticmethod
     def _check_distribution(distribution: Any) -> None:

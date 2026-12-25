@@ -221,28 +221,31 @@ def refuse_short_follow_up(
     held: dict,
     params: npt.NDArray,
     Z: "npt.NDArray | None",
-) -> None:
+) -> bool:
     """Refuse data of a cure model proven to fit best without a cured share,
     in every group or in some. ``params`` are the free parameters where the
     search ended: only a start. ``Z`` are the covariates of a mixture as given,
-    to name the groups by; ``None`` for promotion time."""
+    to name the groups by; ``None`` for promotion time. Where nothing is
+    refused, whether that is for a tie: whether the likelihood rises towards
+    no cured share is then a matter of rounding."""
     layout = layout_of(bound, onp.asarray(data.Z, dtype=float), held)
     kinds = kinds_of_data(data, bound.latency.support)
     if layout is None or not kinds <= {"exact", "right"}:
-        return
+        return False
     shapes = _one_shape.shapes_of(bound, data, held, Z is not None)
     if shapes is not None:
         lives = _one_shape.no_maximum(shapes.problem)
         if lives is None:
-            return
+            return _one_shape.tied(shapes.problem)
         if Z is None:
             _raise_short_theta(bound.latency.name, "a Weibull")
         else:
             _raise_short(bound, Z, shapes.of, lives[shapes.life])
     if Z is not None:
-        _short_mixture(bound, data, layout, params, Z)
-    elif not layout.life.size and bound.links[-1] == "log":
-        _short_promotion_time(bound, data, layout)
+        return _short_mixture(bound, data, layout, params, Z)
+    if not layout.life.size and bound.links[-1] == "log":
+        return _short_promotion_time(bound, data, layout)
+    return False
 
 
 def _newton(neg_ll: Any, at: npt.NDArray, size: float) -> "npt.NDArray | None":
@@ -284,19 +287,19 @@ def _short_mixture(
     layout: Any,
     params: npt.NDArray,
     Z: npt.NDArray,
-) -> None:
+) -> bool:
     family = family_of(bound.latency)
     share = groups_of(layout.Z_share)
     if family not in ("Exponential_", "Gamma_", "LogNormal_") or share is None:
-        return
+        return False
     lives = layout.Z_life
     if family != "LogNormal_":
         if groups_of(lives) is None:
-            return
+            return False
     # each group of the share has one life
     for g in range(len(share.rows)):
         if onp.ptp(lives[share.of == g], axis=0).any():
-            return
+            return False
     x = onp.asarray(data.x, dtype=float)
     n = onp.asarray(data._likelihood_counts(), dtype=float)
     failed, of, G = onp.asarray(data.mask_o), share.of, len(share.rows)
@@ -308,7 +311,7 @@ def _short_mixture(
         coefs = onp.r_[eta, params[layout.share]]
         p = onp.asarray(_links.inverse(bound.links[-1], share.rows @ coefs))
     if not onp.all(onp.isfinite(p)):
-        return
+        return False
     lead = onp.log(params[scale]) if log_life else params[scale]
     life = onp.r_[lead, params[layout.life]]
     shape = onp.log(onp.delete(params[:k], scale))
@@ -322,7 +325,7 @@ def _short_mixture(
 
     for _ in range(G + 1):
         if not at_one.any():
-            return
+            return False
         free = onp.flatnonzero(~at_one)
         inside = onp.isin(of, free)
         place = onp.searchsorted(free, onp.where(inside, of, 0))
@@ -348,7 +351,7 @@ def _short_mixture(
         with onp.errstate(all="ignore"):
             v = _newton(neg_ll, onp.r_[life, shape, e], float(n.sum()))
             if v is None:
-                return
+                return False
             odds = onp.expm1(-bound.latency.log_sf(x, *latency(v)))
         taken = onp.where(failed, n, -n * onp.where(failed, 0.0, odds))
         slopes = onp.bincount(of, weights=taken, minlength=G)
@@ -363,11 +366,12 @@ def _short_mixture(
         if onp.any(slopes[at_one] > clear[at_one]) and not down.any():
             _raise_short(bound, Z, share.of, at_one)
         if not onp.any(slopes[down] < -clear[down]):
-            return
+            return not onp.any(slopes[at_one] > clear[at_one])
         worst = int(onp.argmin(onp.where(at_one, slopes / clear, onp.inf)))
         at_one = at_one.copy()
         at_one[worst] = False
         p[worst] = 0.9
+    return False
 
 
 def _raise_short(
@@ -408,12 +412,12 @@ def _group(bound: Any, row: npt.NDArray) -> str:
     return ", ".join(f"{names[j]} = {v}" for j, v in zip(columns, values))
 
 
-def _short_promotion_time(bound: Any, data: Any, layout: Any) -> None:
+def _short_promotion_time(bound: Any, data: Any, layout: Any) -> bool:
     """The limit is a proportional hazards regression of a Weibull (of an
     Exponential), as ``theta`` grows and the latency's scale with it."""
     family = family_of(bound.latency)
     if family not in ("Exponential_", "Gamma_", "LogNormal_"):
-        return
+        return False
     x = onp.asarray(data.x, dtype=float)
     n = onp.asarray(data._likelihood_counts(), dtype=float)
     failed, X = onp.asarray(data.mask_o), layout.Z_share
@@ -437,7 +441,7 @@ def _short_promotion_time(bound: Any, data: Any, layout: Any) -> None:
     with onp.errstate(all="ignore"):
         v = _newton(neg_ll, start, float(n.sum()))
         if v is None:
-            return
+            return False
         b = 1.0 if fixed else float(onp.exp(v[c]))
         H = n * onp.exp(X @ v[:c] + b * y)
     if family == "LogNormal_":
@@ -447,7 +451,7 @@ def _short_promotion_time(bound: Any, data: Any, layout: Any) -> None:
     up, down = float(H @ run), float((n * failed) @ fell)
     # (the limit is beaten where ``up`` is the larger)
     if not down - up > _CLEAR * (up + down):
-        return
+        return down - up >= -_CLEAR * (up + down)
     limit = "an Exponential" if fixed else "a Weibull"
     _raise_short_theta(bound.latency.name, limit)
 

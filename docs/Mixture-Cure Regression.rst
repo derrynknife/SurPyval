@@ -553,8 +553,9 @@ Known limits
   LogLogistic, with late entry, with left or interval censored units, or
   with a covariate that is a number, the fit can only warn.
 - In the same cases ``model.maximum`` is ``"not proven"`` at best.
-- Next to the edge of the rule above, within rounding, the fit goes through
-  and nothing is said to be proven.
+- Next to the edge of the rule above, within rounding, whether there is a best
+  fit cannot be told: the fit goes through, with a cured share near 0, and
+  ``model.maximum`` is ``"not proven"``.
 
 What is not built
 -----------------
