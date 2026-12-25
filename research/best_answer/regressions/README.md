@@ -4,9 +4,8 @@ What to build from this, and what not yet: `guide.md`.
 
 ## Part 1: units that joined late (exact failures and running units)
 
-**Status:** a full written argument. A second reader checked sections 0 to 3 step
-by step, with code of their own, and found no error. Section 4 is newer and not
-yet read by anyone else. It covers
+**Status:** a full written argument. A second reader checked every section step
+by step, with code of their own, and found no error. It covers
 WeibullAFT, WeibullPH, GumbelPH and LogNormalAFT, and the accelerated life
 models with the same likelihood (Weibull or LogNormal with a log-linear life,
 Normal or Gumbel with a linear one). No window ends (`tr`), and no row is left
@@ -303,7 +302,8 @@ series of `h`, with `u = 1/v`: `1 - N = 2u^2 - 18u^4 + ...`,
 
 1. `N > 0`: `N = -g'/g^2`, and `-g'` is a variance.
 2. `N < 1`: where `N = 1`, `N' = 2/M > 0`.
-3. `N' > 0`: where `N' = 0`, `N'' = -2 N (1 - N) < 0`. So `0 < e < N`.
+3. `N' > 0`: where `N' = 0`, and only there (`M^2 = N (1 + N)/(1 - N)`), `N'' = -2 N (1 - N) < 0`. So
+   `0 < e < N`.
 4. `e > N/2`: where `e = N/2`, `M (e - N/2). = -N (3 N^2 - 2 N + 1)/(4 (1 - N^2)) < 0`.
 5. `e > N^2`: where `e = N^2`, `e. = 0` and `(N^2). > 0`. So `e` rises, and
    `K.. = 2 N. - e. < 2 N.`.
@@ -390,7 +390,7 @@ with `p' > 0` and one with `p' < 0`: the maximum lies between them.
 The seeds and counts in `jobs.txt` were fixed before the run. The likelihood
 agrees with mpmath to 3e-15 on 300 random cases, `b` down to 1e-4 and `c` up to
 1e4. On 2,183 values of `B`, with 0 to 3 covariates, the floor and the ceiling
-are within 7e-12 of each other, relatively (`test_b.py`). Both are in ordinary
+are within 4e-14 of each other, relatively (`test_b.py`). Both are in ordinary
 floating point.
 
 780 samples of 3 to 10 units: 60 without a covariate, 360 with one, 360 with two;
@@ -443,7 +443,8 @@ A random test can show an error. It proves nothing.
 - `guide.md`: which parts to build into the package, and `cost.py`: what they cost.
 - Part 4: `seen.py`, `test_seen.py`, `jobs_seen.txt`, `tally.py`, `rises.py` and
   `example_corrections.py`.
-- `scale.py`: the same samples in other units and from other origins.
+- `scale.py`: the same samples in other units and from other origins. `ties.py`: samples next to a tie, and next to a
+  mix.
 
 ### Using it
 
@@ -455,10 +456,11 @@ A random test can show an error. It proves nothing.
 
 ## Part 2: found-failed and interval rows as well
 
-**Status:** a written argument. A second reader redid every step, with code of
-their own, and found it right; two points they asked for are in the text now, and
-the case marked "from the second reader" is theirs. The section on rising convex
-hazards was read later. At least one failure is exact, and no window ends.
+**Status:** a written argument. A second reader redid every step, with code of their
+own, and found it right; two points they asked for are in the text now, and the case
+marked "from the second reader" is theirs. The section on rising convex hazards was read
+later, and so were the repairs of its numbers. At least one failure is exact, and no
+window ends.
 
 A row now says that the unit failed after `s` and by `e`, and was first watched
 at `l <= s`. `s = e` is an exact failure, `e` infinite a running unit, and `s = l`
@@ -612,9 +614,18 @@ there's a maximum, for ages in a small unit or far from 0. Now the ages are put 
 `K` is below 0 by more than that everywhere but at `M`. Within the margin nothing is
 claimed. The slope tests of parts 1, 2, 4 and 5 go by the same rule.
 
+*Near a tie* (from the second reader, `ties.py`). Two things made the slope less exact
+than the margin of 1e-10 allows. The search for the best `k` compared values of `L`,
+whose rounding hides the last steps, and stopped with the rate up to 2e-9 off. It takes
+those steps in full now, and the rate is right to 1e-15 or so. And a very short stretch,
+1e-8 of the whole width, say, makes the slope less exact by itself. The margin now grows
+with 1e-15 over the shortest stretch. One made-up sample had got a wrong "maximum" that
+way; it's "compare" now.
+
 With an exact failure `K` can't be 0 throughout. Without one it can, and then laws of
-the family may have the value `B` itself. If all failures share one stretch
-`(s, e)`, a whole curve of laws does. Otherwise it isn't told.
+the family may have the value `B` itself. (In numbers that's "0 to within rounding". So
+near a tie the verdict "many" isn't proven.) If all failures share one stretch `(s, e)`,
+a whole curve of laws does. Otherwise it isn't told.
 
 With exact failures and running units only, section 3 of part 1 is stronger: there
 `K(m) <= 0` is enough.
@@ -632,9 +643,9 @@ that failed at 61 (`example_ranges.py`). `B` = -35.5822 for both families.
 
 ### Checks
 
-The likelihood agrees with mpmath to 6e-9 or better, `b` down to 1e-9 and `c` up
-to 1e9, and its slopes to 1e-11 on milder cases (`test_ranges_b.py`). On data without these rows `B` is
-that of part 1 (564 cases). Seeds and counts are in `jobs_ranges.txt`, fixed
+The likelihood agrees with mpmath to 6e-9 or better, `b` down to 1e-9 and `c` up to 1e9,
+and its slopes to 1e-11 on milder cases (`test_ranges_b.py`). On data without these rows
+`B` is that of part 1 (564 cases). Seeds and counts are in `jobs_ranges.txt`, fixed
 before the run.
 
 600 samples of 3 to 10 rows: 120 without a covariate, 240 with one, 240 with two;
@@ -671,10 +682,10 @@ have hidden or faked one:
 
 ## Part 3: LogisticPO with late entry
 
-**Status:** a written argument, not yet read by anyone else, for exact failures
-and running units. It holds for LogLogisticAFT too, with `y` the log age. The
-numbers are computed in `logistic.py`, in ball arithmetic: every bound holds with
-its rounding.
+**Status:** a written argument, for exact failures and running units. A second reader
+redid it, and tested the program with a likelihood of their own, and found no fault. It
+holds for LogLogisticAFT too, with `y` the log age. The numbers are computed in
+`logistic.py`, in ball arithmetic: every bound holds with its rounding.
 
 **Why it differs.** The logistic's hazard `h(z) = 1/(1 + exp(-z))` goes to 1, not
 to infinity. So a unit with `x'c` running to plus infinity keeps the hazard `b`,
@@ -732,8 +743,9 @@ the `0` units have covariates that fix `rho` up to its length.
   ones on it or on its `-` side. If the failures from new have covariates that
   fix all of `c`, no pattern is left, and there's a maximum.
 
-**When the data decide.** Take the best pattern, `rho` and its best `(b, c0)`. Far
-out, a `+` unit brings `exp(-x'c)` times
+**When the data decide.** Take the best pattern, `rho` and its best `(b, c0)`, if that
+`c0` is finite. (If the `0` units do best with `c0` at infinity, their own far terms
+come in as well, and this doesn't tell.) Far out, a `+` unit brings `exp(-x'c)` times
 
     exp(-b l) - (1 + d) exp(-b y)        d = 1 failed, 0 running
 
@@ -769,7 +781,8 @@ least one):
 - `u <= -V`: with a failure in the group, below any number for a large enough `V`.
   With running units only, at most `F log b - b T`, the pattern with these units at `-`.
 
-So `B` has a floor and a ceiling 1e-7 apart. A fit above the ceiling proves that there
+So `B` has a floor and a ceiling 1e-7 apart, or somewhat more where the limit of 60,000 boxes comes
+first (the ceiling holds all the same). A fit above the ceiling proves that there
 is a maximum. With one covariate that takes a median of 0.1 to 0.7 seconds a sample.
 With more covariates the boxes have more sides, and the far ends are patterns of their
 own; that isn't written.
@@ -821,12 +834,12 @@ that. It's put right (`up()`), and the 920 samples gave the same table again.
 
 ## Part 4: no exact failure
 
-**Status:** a written argument. A second reader redid it and found one step wrong,
-"When it rises from there", and three wrong answers in the code. All are put right
-below, and `example_corrections.py` has their examples. The corrected step hasn't been
-read again. Every unit was found failed between `s` and `e`, or was still running at `s`. Late entry or from new. No
-window ends. Rows, `w = s - l`, `E = e - s` and `mix` are as in part 2, without its
-condition on exact failures.
+**Status:** a written argument. A second reader redid it and found one step wrong, "When
+it rises from there", and three wrong answers in the code. All are put right below, and
+`example_corrections.py` has their examples. They have read the repairs since and found
+them right. Every unit was found failed between `s` and `e`, or was still running at
+`s`. Late entry or from new. No window ends. Rows, `w = s - l`, `E = e - s` and `mix`
+are as in part 2, without its condition on exact failures.
 
 ### Result
 
@@ -1010,7 +1023,8 @@ in `jobs_seen.txt`, fixed before the run.
 
 ## Part 5: windows that end, LogNormal, every unit an exact failure
 
-**Status:** a written argument, not yet read by anyone else. It covers
+**Status:** a written argument. A second reader redid it and found it right, both ways, and one
+fault in the code, put right below and not read again. It covers
 LogNormalAFT, and a Normal life that is linear in its covariates, with any
 covariates and any windows `(l, r]`, open at either end or not. Every unit failed at a
 known time. That's the usual case for `tr`: units that hadn't failed by then
@@ -1082,7 +1096,17 @@ window. Nothing disagreed.
 | none, a mix | 3 | `L` rises along it from every start |
 
 A search at `b` = 1e-4 gave `B` to 4e-7. The likelihood agrees with mpmath to 2e-11,
-`b` from 1e-5 to 10.
+`b` from 1e-5 to 10. The second reader tried 9,033 samples with a solver of
+their own: no verdict differs, and in 348 of them that solver stopped too early to judge.
+
+**A mix has to be checked after the programme.** A linear programme lets a condition be
+broken by 1e-7 or so. Ages of 1, 1 + 1e-8, 2 and 2, the last two in another group, came
+out as a mix, "none", though they have a maximum at a spread of 3.5e-9 (from the second
+reader). Now the direction is put back into its conditions, on scaled columns with its
+largest entry 1. Where one is broken by more than 1e-12 the programme runs again with
+that condition 100,000 times as strict. If that doesn't clear it, the function says that
+it can't tell. Parts 2, 4 and 6 use the same function (`cone()` in `ranges.py`). In the
+package its exact arithmetic does this better.
 
 ## Part 6: windows that end, Weibull and Gumbel, exact failures
 
@@ -1174,8 +1198,8 @@ So there are
 it whose window has no end, nothing is left, and there's a maximum. (`b = 0` needs a unit from
 new to run and to have `-`, so a facet.) With no window that ends, that's part 1's rule.
 
-**When the data decide.** Take a pattern's best `(b, c0)` and its ray `rho`. At `c0 + t rho` a `-` unit
-adds to its limit
+**When the data decide.** Take a pattern's best `(b, c0)` and its ray `rho`. At `c0 + t
+rho` a `-` unit adds to its limit
 
     exp(x'c0 + log b + t x'rho) [I(l, r)/2 - I(l, y)]      failed      (running: -I(l, y))
 
@@ -1207,36 +1231,38 @@ is a search in one number. In ball arithmetic:
   of `M` below `B`. (iii) On a strip `0 <= b <= q`, every unit late: `L` falls in `b` wherever it
   could reach `B`, so it's below its value at `b = 0`.
 
-*Ceilings.* On a box of `(b, k)`: `k + b y - exp(k) I(l, y)` is concave, so it's below its tangent plane
-at the middle. `t = k + log I(l, r)` is convex, so it's above its tangent plane `t0`.
-`-log(1 - exp(-exp(t)))` falls and is convex in `t`, so it's below its value at `t0`, and that's below
-its chord over the range of `t0` on the box. The sum is linear. *Outside:* `b` large by step 2, `b` small
-with a failure from new by `log b`; `k` large by one unit's `k - exp(k) (y - l)`; `k` small by
-`exp(k)` times half the sum of `I(l, r)` above the limit, or, if a failure has no end, by `k` itself.
+*Ceilings.* On a box of `(b, k)`: `k + b y - exp(k) I(l, y)` is concave, so it's below
+its tangent plane at the middle. `t = k + log I(l, r)` is convex, so it's above its
+tangent plane `t0`. `-log(1 - exp(-exp(t)))` falls and is convex in `t`, so it's below
+its value at `t0`, and that's below its chord over the range of `t0` on the box. The sum
+is linear. *Outside:* `b` large by step 2, `b` small with a failure from new by `log b`;
+`k` large by one unit's `k - exp(k) (y - l)`; `k` small by `exp(k)` times half the sum
+of `I(l, r)` above the limit, or, if a failure has no end, by `k` itself.
 
 The same boxes, over a facet's `(b, k)` with the tangents of the `-` units added, give `limits()`.
 
-**`D < 0` at the best limit law proves nothing alone.** Four units failed at 9, 15, 20 and 24 and would
-only be known of by 37; two are still running at 17 and 22; all from new
-(`example_weibull_windows.py`, in 50 digits). The best limit law has `b` = 1.1888, `B` = -3.308072, and `D` is
-below 0 there. The highest `L` for a given shape is 0.27 below `B` at shape 2. But at shape
-3.6105 and scale 21.672 `L` is -3.255922, above `B`: a maximum. That's why the strips have to
-cover every `b`.
+**`D < 0` at the best limit law proves nothing alone.** Four units failed at 9, 15, 20
+and 24 and would only be known of by 37; two are still running at 17 and 22; all from
+new (`example_weibull_windows.py`, in 50 digits). The best limit law has `b` = 1.1888,
+`B` = -3.308072, and `D` is below 0 there. The highest `L` for a given shape is 0.27
+below `B` at shape 2. But at shape 3.6105 and scale 21.672 `L` is -3.255922, above `B`:
+a maximum. That's why the strips have to cover every `b`.
 
-**A ceiling for any covariates that way.** A regression is the model with every different row of covariates as
-a group, kept to a subspace. Each of its ways out is one of that model's. So `groups()` with each row
-as a group gives a ceiling for the regression's `B`: a fit above it proves a maximum. That's of use
-for factors, not for a covariate that differs at every unit (then there's a mix).
+**A ceiling for any covariates that way.** A regression is the model with every
+different row of covariates as a group, kept to a subspace. Each of its ways out is one
+of that model's. So `groups()` with each row as a group gives a ceiling for the
+regression's `B`: a fit above it proves a maximum. That's of use for factors, not for a
+covariate that differs at every unit (then there's a mix).
 
 ### Checks
 
-Seeds and counts are in `jobs_weibull_windows.txt` and `jobs_certify.txt`, fixed before the run and never
-changed. Samples of 3 to 24 units: windows that end or don't, late entry or from new, right truncation at
-one common age, up to 70% still running.
+Seeds and counts are in `jobs_weibull_windows.txt` and `jobs_certify.txt`, fixed before
+the run and never changed. Samples of 3 to 24 units: windows that end or don't, late
+entry or from new, right truncation at one common age, up to 70% still running.
 
-*Against another method.* `highest_peak/certify_laws.py` covers the whole plane for a Weibull without
-covariates in another way, and was written by another session. On 640 samples
-(`check_against_certify.py`):
+*Against another method.* `highest_peak/certify_laws.py` covers the whole plane for a
+Weibull without covariates in another way, and was written by another session. On 640
+samples (`check_against_certify.py`):
 
 | `groups()` | the certificate | samples |
 |---|---|---|
@@ -1254,17 +1280,18 @@ covariates in another way, and was written by another session. On 640 samples
 | 3 groups | 100 | 14 | 44 | 42 | 0 |
 | 4 groups | 45 | 1 | 11 | 33 | 0 |
 
-Nothing disagreed and nothing was left open. The search never came above `B` where the verdict was
-"none". Its own `B` was at most 2e-5 below the floor, never above a ceiling, and where the verdict is
-"none", which gives no ceiling, never 0.001 above the floor. The median time was 0.01 to 1.3 seconds, the longest 30.
+Nothing disagreed and nothing was left open. The search never came above `B` where the
+verdict was "none". Its own `B` was at most 2e-5 below the floor, never above a ceiling,
+and where the verdict is "none", which gives no ceiling, never 0.001 above the floor.
+The median time was 0.01 to 1.3 seconds, the longest 30.
 
 | | samples | no way out | above the ceiling of `B` | none found | a mix |
 |---|---|---|---|---|---|
 | one covariate, `limits()` | 120 | 15 | 54 | 45 | 6 |
 
-The floor and the ceiling were at most 9e-6 apart (1e-7 unless 40,000 boxes ran out). A search far out
-came no higher than 2e-5 above the ceiling (it stops at `b` = 1e-5, not at 0), and no lower than
-5e-6 below the floor.
+The floor and the ceiling were at most 9e-6 apart (1e-7 unless 40,000 boxes ran out). A
+search far out came no higher than 2e-5 above the ceiling (it stops at `b` = 1e-5, not
+at 0), and no lower than 5e-6 below the floor.
 
 **Faults of the scripts found on the way.** The seeds that showed them were kept and run again, with
 fresh ones beside them. None gave a wrong verdict.

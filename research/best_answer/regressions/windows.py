@@ -51,7 +51,7 @@ def verdict(D):
     """('none' | 'maximum' | 'compare', B, why)"""
     if np.linalg.matrix_rank(D.X) < D.X.shape[1]: raise ValueError("aliased covariates")
     if mix(D): return "none", inf, "a mix"
-    f = np.r_[D.y, D.l[np.isfinite(D.l)], D.r[np.isfinite(D.r)]]; m, W = f.min(), f.max()-f.min(); margin = max(1e-10, 1e-13*np.abs(f).max()/W); D = Seen((D.y-m)/W, (D.l-m)/W, (D.r-m)/W, D.X)      # ages on [0, 1]
+    f = np.r_[D.y, D.l[np.isfinite(D.l)], D.r[np.isfinite(D.r)]]; m, W = f.min(), f.max()-f.min(); margin = max(1e-10, 1e-13*np.abs(f).max()/W)+1e-15*W/min((D.r-D.l).min(), W); D = Seen((D.y-m)/W, (D.l-m)/W, (D.r-m)/W, D.X)      # ages on [0, 1]
     B, k = edge(D); B = B-len(D.y)*np.log(W)
     if B == -inf: return "maximum", B, "no edge"
     v, m, m2, _ = tilt(D, D.X@k); s = (m2-D.y**2).sum()/2; near = margin*(m2.sum()+(D.y**2).sum())

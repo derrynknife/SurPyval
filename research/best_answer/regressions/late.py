@@ -19,11 +19,12 @@ class Data:
         s.d = np.asarray(d, bool); s.y = np.asarray(y, float); s.l = np.asarray(l, float); s.X = np.asarray(X, float)
         s.new = np.isneginf(s.l); s.D = np.where(s.new, inf, s.y-s.l); assert np.all(s.D > 0) and s.d.any()
     def unit(s):
-        """the same units with their ages on [0, 1]: (data, margin, what to add to L). margin: the rounding of the ages as they came, on that scale"""
+        """the same units with their ages on [0, 1]: (data, margin, what to add to L). margin: the rounding of the ages as they came, on that scale, and what
+        a very short stretch does to the slope"""
         v = np.r_[s.y, s.l[~s.new]]; m, W = v.min(), v.max()-v.min()
         if not W > 0: return s, 1e-9, 0.
-        rough = getattr(s, "rough", None); rough = 4*2.3e-16*np.abs(v).max()/W if rough is None else rough
-        return Data(s.d, (s.y-m)/W, (s.l-m)/W, s.X), max(1e-10, 100*rough), -s.d.sum()*np.log(W)
+        rough = getattr(s, "rough", None); rough = 4*2.3e-16*np.abs(v).max()/W if rough is None else rough; short = s.D[~s.new].min()/W if not s.new.all() else 1.
+        return Data(s.d, (s.y-m)/W, (s.l-m)/W, s.X), max(1e-10, 100*rough)+1e-15/short, -s.d.sum()*np.log(W)
 
 # ---------- the likelihood, accurate far out: large exponents cancel in algebra, not in numbers
 def logS(z): return np.where(z > 0, -z*z/2+np.log(erfcx(np.maximum(z, 0)/R2)/2), log_ndtr(-z))
@@ -58,18 +59,34 @@ def mix(D, tol=1e-11):
 
 # ---------- B
 def _newton(f, k, steps=200):
-    v, g, H = f(k)
+    """to the top of a concave f (value, slope, second slope). Near it the gain that a step promises is lost in the rounding of f's values: the last steps are
+    taken in full, without comparing values, for as long as that gain falls"""
+    v, g, H = f(k); best = None
     for _ in range(steps):
         s = np.linalg.solve(-H+1e-14*np.trace(-H)*np.eye(len(k)), g); dec = g@s
-        if not dec > 1e-26: break
+        if not dec > 0: break
+        if dec < 1e-11*(1+abs(v)):
+            if best is not None and not dec < best[0]: return best[1]
+            best = dec, k; n = f(k+s)
+            if not np.isfinite(n[0]): break
+            k = k+s; v, g, H = n; continue
         t = 1.
         while True:
             n = f(k+t*s)
             if n[0] >= v+t*dec/10: break
             t /= 2
             if t < 1e-14: return k
-        k = k+t*s; v, g, H = n
+        k = k+t*s; v, g, H = n; best = None
     return k
+def pulls(Z, need, most):
+    """weights 0 <= x <= most with sum x_i Z_i = need, as near as can be: lsq_linear stops about 1e-8 short where one is exactly 0 or at its most"""
+    x = lsq_linear(Z.T, need, bounds=(0, most), tol=1e-15).x; best = x, np.abs(need-Z.T@x).max(); size = np.abs(need).max()+1e-300
+    for cut in (1e-5, 1e-7, 1e-9):
+        lo = x < cut*size; hi = ~lo & (x > most-cut*size); on = ~lo & ~hi; y = np.where(hi, most, 0.)
+        if on.any(): y[on] = np.linalg.lstsq(Z[on].T, need-Z.T@y, rcond=None)[0]
+        left = np.abs(need-Z.T@y).max()
+        if (y >= 0).all() and (y <= most).all() and left < best[1]: best = y, left
+    return best[0]
 def flat_cloglog(D):
     """max over k of sum_F x'k - sum exp(x'k)(y - l): (low, high, k)"""
     X, w = D.X, D.D
@@ -121,7 +138,7 @@ def flat_probit(D):
         # sum_F a_i x_i = sum_F (y_i - l_i) x_i + sum lam_i x_i gives B <= -sum_F (1 + log a_i)
         lam = np.where(R & (u > 0), D.D, 0.); a = 1/u[F]; need = X[F].T@(a-D.D[F])-X[~F].T@lam[~F]
         if z.any():
-            o = lsq_linear(X[z].T, need, bounds=(0, np.where(N[z], 1e30, np.maximum(w[z], 1e-300))), tol=1e-15); lam[z] = o.x; need = need-X[z].T@o.x
+            lam[z] = pulls(X[z], need, np.where(N[z], 1e30, np.maximum(w[z], 1e-300))); need = need-X[z].T@lam[z]
         W = a**2; st = W*(X[F]@np.linalg.lstsq((X[F].T*W)@X[F], -need, rcond=None)[0]); a = a+st; left = np.abs(-need-X[F].T@st).max()
         high = -(1+np.log(a)).sum() if (a > 0).all() and left < 1e-9 else inf; low = Q(k1 if not z.any() else k1)
         if best is None or high-low < best[1]-best[0]: best = (low, high, k1, z, lam)
