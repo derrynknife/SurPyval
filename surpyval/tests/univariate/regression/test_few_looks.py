@@ -179,3 +179,46 @@ def test_a_last_share_larger_by_a_hair():
     assert m.params[1] == pytest.approx(
         np.log(np.log(40001) / np.log(2)) / np.log(5 / 3), rel=0.01
     )
+
+
+def _by_covariate(looks):
+    """``(x, c, Z)`` of looks ``(covariate, age, failed, units)``."""
+    x = np.concatenate([np.full(m, age) for _, age, _, m in looks])
+    c = np.concatenate([[-1] * f + [1] * (m - f) for *_, f, m in looks])
+    Z = np.concatenate([np.full((m, 1), z) for z, _, _, m in looks])
+    return x, c, Z
+
+
+@pytest.mark.parametrize(
+    "held", [{"alpha": 5.95}, {"beta": 1.4}, {"lfp_p": 0.8}]
+)
+@pytest.mark.parametrize("at", [(1.18, 1.03), (11.8, 11.65)])
+def test_a_held_parameter_and_a_covariate_far_from_0(held, at):
+    """With a parameter held the covariates are not centred: coefficients of
+    a size for their spread took every start tens away, and the fit said
+    that there was no finite maximum."""
+    looks = [(at[0], 2.6, 13, 37), (at[0], 14.1, 7, 9), (at[1], 14.7, 1, 15)]
+    x, c, Z = _by_covariate(looks)
+    fitter = sp.MixtureCure(sp.LogLogistic)
+    covariates = {"lfp_p": [0], "alpha": [0], "beta": [0]}
+    with pytest.raises(NoFiniteMaximumError, match="No single best fit"):
+        fitter.fit(x, Z, c=c, covariates=covariates, fixed=held)
+
+
+def test_the_one_best_fit_with_a_parameter_held_far_from_0():
+    looks = [(60.0, 1.2, 7, 38), (60.0, 1.5, 6, 30), (60.0, 4.2, 4, 19)]
+    looks += [(61.0, 1.5, 6, 16), (61.0, 4.2, 11, 28)]
+    x, c, Z = _by_covariate(looks)
+    w = np.repeat([1.86, 0.46, 2.83, 2.37, 2.39], [m for *_, m in looks])
+    m = sp.MixtureCure(sp.Weibull).fit(
+        x,
+        Z,
+        c=c,
+        w=w,
+        covariates={"lfp_p": [0], "alpha": [0], "beta": [0]},
+        fixed={"beta": 0.64},
+    )
+    assert m.maximum == "verified"
+    for z, age, failed, units in looks:
+        at = float(np.ravel(m.ff(age, np.array([[z]])))[0])
+        assert at == pytest.approx(failed / units, abs=1e-6)

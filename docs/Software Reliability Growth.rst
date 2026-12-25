@@ -510,6 +510,9 @@ ratio's bounds:
           jm.remaining_faults_cb(alpha_ci=0.2))
     print("failures a day now:", round(jm.current_rate(), 4),
           jm.current_rate_cb(alpha_ci=0.2).round(4))
+    print("chance of 10 more days without a failure:",
+          jm.next_failure_sf(10.0).round(3),
+          jm.next_failure_sf_cb(10.0, alpha_ci=0.2).round(3))
     print("95% bounds on the number of faults:", jm.param_cb("N"))
 
 .. jupyter-execute::
@@ -527,6 +530,11 @@ Goel-Okumoto, data that show no growth have no estimate at all, and the
 fit is refused, saying why. Its ``aic()`` compares with that of the
 other models fitted to the same failure times, and it can be one of the
 models given to ``compare_predictions``.
+
+If something is known of the number of faults beforehand,
+``JelinskiMoranda.fit_bayes`` takes it as a prior on ``N`` and gives a
+finite credible interval for the faults left, on any data; see "Two
+software reliability models" in :doc:`Bayesian Fitting with SurPyval`.
 
 Before testing starts: defects by phase
 ---------------------------------------
@@ -611,12 +619,37 @@ is hard to pin down: ``param_cb("alpha")`` gives its likelihood-ratio
 bounds, whose upper end is often ``inf``. ``beta0`` and ``beta1`` have
 likelihood-ratio bounds too (``method="lr"``; their default is the
 delta method), which run to an infinite end on the side ``psi`` grows
-towards where ``alpha``'s upper end is ``inf``. If the times between failures
-are no more scattered than a model with exact rates would make them,
+towards where ``alpha``'s upper end is ``inf``.
+
+The interval above is the model's own: how much the rate varies, with the
+parameters taken as known. That they are estimated is what the confidence
+bounds add: ``next_failure_sf_cb``, ``next_failure_qf_cb`` (a median, or
+any other quantile, of the time to the next failure), ``current_rate_cb`` and
+``mtbf_cb``, by the likelihood ratio (the default), the delta method or
+campaigns simulated from the fit. The upper bound on the mean is ``inf`` where
+the data allow an ``alpha`` of 1 or less:
+
+.. jupyter-execute::
+
+    print("chance of 30 more days without a failure:",
+          lv.next_failure_sf_cb(30.0, alpha_ci=0.1).round(3))
+    print("median days to the next failure:",
+          round(lv.next_failure_qf(0.5), 1),
+          lv.next_failure_qf_cb(0.5, alpha_ci=0.1).round(1))
+    print("failures a day now:", round(lv.current_rate(), 4),
+          lv.current_rate_cb(alpha_ci=0.1).round(4))
+
+If the times between failures are no more scattered than a model with exact rates would make them,
 ``alpha`` has no estimate at all and the fit is refused, naming the
 simpler models to use. ``LittlewoodVerrall`` can be given to
 ``compare_predictions`` with the others, which is the fair way to judge
 whether its extra caution earns its keep on your data.
+
+``LittlewoodVerrall.fit_bayes`` takes a prior on ``alpha`` (how much the
+rate varies from fix to fix) and carries the uncertainty of the
+parameters into its predictions of the next failure, which ``fit`` does
+not; it answers where ``alpha`` has no estimate too. See "Two software
+reliability models" in :doc:`Bayesian Fitting with SurPyval`.
 
 **Likelihood-ratio bounds at extreme levels.** Every likelihood-ratio bound
 is checked after its search, and warns where it is not confirmed as the

@@ -1226,7 +1226,10 @@ worth knowing what they are, because they explain the warnings you may see.
    :math:`\sum(y^2-y_l^2)/(2\sum(y-y_l))` over all the units, the middle of the
    time watched. A law whose hazard is constant in :math:`y` then explains the
    data better than any member of the family, all of which tend to it as they
-   spread out. (And a failure exactly at its own right truncation can raise the
+   spread out. Where the mean is above it there is a maximum, and no fit says
+   otherwise, but where it is only just above, the maximum is far out and
+   hardly higher than that law, and a fit that stops short of it warns that its
+   parameters can be far from the best. (And a failure exactly at its own right truncation can raise the
    likelihood of some families without end, a GumbelLEV, a GeneralizedGamma or
    a Uniform among them: such data are refused too.) Units all seen through
    one window (one ``tl``, or none, and one ``tr``, or none) and looked at
@@ -1302,11 +1305,14 @@ gives the proof:
   search can have stopped at a lower peak.
 
 The most that the fit can be short by is ``model.maximum_gap``, at most
-:math:`10^{-6}`. A fit that is short by :math:`d` has each estimate within about
-:math:`\sqrt{2d}` standard errors of the best one, here 0.0014, whatever the
-sample size. The planes are placed by their slopes alone, never by subtracting
-one log-likelihood from another, so the proof is as sharp for a billion units
-as for ten.
+:math:`10^{-6}`. A fit that is short by :math:`d` has each estimate within
+about :math:`\sqrt{2d}` standard errors of the best one, here 0.0014, whatever
+the sample size. For a fit with weights ``w`` the :math:`10^{-6}` is asked with
+the weights scaled to a mean of 1, so that their size does not decide the word,
+and ``maximum_gap`` is in the units of ``neg_ll()``, which has the weights as
+given: at most :math:`10^{-6}` times their mean. The planes are placed by their
+slopes alone, never by subtracting one log-likelihood from another, so the
+proof is as sharp for a billion units as for ten.
 
 .. jupyter-execute::
 
@@ -1403,6 +1409,9 @@ as for ten.
    * - ``FineGray``, with strata, late entry and weights, and
        ``CoxPH.fit_case_cohort`` with any of its methods
      - Any that they take
+   * - ``GhoshLin``, with the weights of the units that had the terminal
+       event held as estimated
+     - Any that it takes
    * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
      - Any that they take
    * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and

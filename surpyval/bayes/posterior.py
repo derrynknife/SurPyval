@@ -73,6 +73,7 @@ class Posterior:
         exact: dict | None = None,
         shape: tuple | None = None,
         normal: dict | None = None,
+        whole: list[str] | None = None,
     ) -> None:
         self.parameter_names = list(parameter_names)
         self.free_names = list(free_names)
@@ -92,6 +93,10 @@ class Posterior:
         #: parameter's quantiles are the normal's own, exactly, and
         #: ``draws`` draws from it afresh.
         self.normal = normal
+        #: The parameters that are whole numbers (a number of faults): a
+        #: quantile of one is a whole number, the smallest whose
+        #: cumulative probability reaches the level.
+        self.whole = list(whole or [])
         #: log density of the free parameters (natural scale), set by the
         #: model where it is known exactly (grid and conjugate).
         self.log_density_fn: Callable[[npt.NDArray], npt.NDArray] | None
@@ -132,6 +137,12 @@ class Posterior:
         col = self.points[:, self._col(name)]
         if name not in self.free_names:
             return np.full(q.shape, col[0])
+        if name in self.whole:
+            order = np.argsort(col, kind="stable")
+            cdf = np.cumsum(self.weights[order])
+            # (a level reached to rounding is reached)
+            at = np.searchsorted(cdf, q - 1e-12, side="left")
+            return col[order][np.minimum(at, len(col) - 1)]
         plain = self._plain_normal()
         if plain is not None and self.transforms is not None:
             j = self.free_names.index(name)
@@ -444,6 +455,7 @@ class Posterior:
             "exact": self.exact,
             "shape": None if self.shape is None else list(self.shape),
             "normal": self.normal,
+            **({"whole": self.whole} if self.whole else {}),
         }
 
     @classmethod
@@ -464,4 +476,5 @@ class Posterior:
             exact=d.get("exact"),
             shape=d.get("shape"),
             normal=d.get("normal"),
+            whole=d.get("whole"),
         )

@@ -70,6 +70,7 @@ from surpyval.recurrent.parametric.nhpp_fitter import (
     nhpp_log_likelihood,
 )
 from surpyval.univariate.parametric.royston_parmar import (
+    FallingCurveError,
     check_knots,
     place_knots,
 )
@@ -104,6 +105,14 @@ _FEWER = (
     "the power law of CrowAMSAA"
 )
 
+
+#: The Gauss-Legendre rule of ``_survival_integral``, on [0, 1]; the
+#: expected failures ahead at which it cuts its range; and the longest
+#: piece, on the log of the time
+_NODES, _WEIGHTS = onp.polynomial.legendre.leggauss(20)
+_NODES, _WEIGHTS = 0.5 * (_NODES + 1.0), 0.5 * _WEIGHTS
+_CUTS = onp.array([0.25, 1.0, 3.0, 7.0, 12.0, 20.0, 30.0, 45.0])
+_PIECE = 1.0
 
 #: The shapes of the power laws, and how far from the limit the splines, that
 #: a search with late entry also starts from (``_other_starts``).
@@ -318,6 +327,8 @@ class SplineNHPP(NHPPFitter):
 
     def _place(self, knots: npt.NDArray) -> None:
         self.knots = knots
+        #: ``_lowest_slope``'s last answer, and the coefficients it was of
+        self._slope_kept: "tuple | None" = None
         self._last = float(knots[-1])
         # The basis and its slope at the last knot: a line from there on
         self._end = natural_cubic_basis(knots[-1:], knots)[0]
@@ -422,6 +433,12 @@ class SplineNHPP(NHPPFitter):
         constant beyond them."""
         knots = self._placed()
         gamma = onp.array([float(getval(p)) for p in params])
+        # (every cif asks, and a search of the mean to the next failure
+        # asks it some dozens of times at one set of coefficients)
+        key = gamma.tobytes()
+        kept = self._slope_kept
+        if kept is not None and kept[0] == key:
+            return kept[1]
         q0, qm, q1 = (basis @ gamma for basis in self._slopes)
         a, b = 2.0 * (q0 + q1 - 2.0 * qm), 4.0 * qm - 3.0 * q0 - q1
         with onp.errstate(all="ignore"):
@@ -429,10 +446,13 @@ class SplineNHPP(NHPPFitter):
             t = onp.where((t > 0) & (t < 1), t, 0.0)
         values = onp.concatenate([q0 + t * (b + a * t), q1[-1:]])
         if not onp.all(onp.isfinite(values)):
-            return -onp.inf, float(onp.exp(knots[0]))
-        k = int(onp.argmin(values))
-        at = onp.r_[knots[:-1] + t * onp.diff(knots), knots[-1]][k]
-        return float(values[k]), float(onp.exp(at))
+            found = -onp.inf, float(onp.exp(knots[0]))
+        else:
+            k = int(onp.argmin(values))
+            at = onp.r_[knots[:-1] + t * onp.diff(knots), knots[-1]][k]
+            found = float(values[k]), float(onp.exp(at))
+        self._slope_kept = key, found
+        return found
 
     def _rises(self, params: Any) -> bool:
         return self._lowest_slope(params)[0] > 0
@@ -513,6 +533,57 @@ class SplineNHPP(NHPPFitter):
         with onp.errstate(over="ignore"):
             return onp.exp(out)
 
+    def _survival_integral(
+        self, now: float, end: float, params: Any
+    ) -> "float | None":
+        """The integral of :math:`\\exp(-[\\Lambda(a + x) - \\Lambda(a)])`
+        over ``x`` from 0 to ``end`` (``a`` the age ``now``), by one
+        Gauss-Legendre rule evaluated at all its points in one call of the
+        spline; ``None`` at parameters of no process.
+
+        It is taken on the log of the time, ``v``, where the spline is a
+        cubic between knots (a line outside them) and an integrand with a
+        power-law start is smooth: :math:`t = a e^v`, or :math:`t = e^v`
+        for a unit of age 0. The range is cut at the knots, where the
+        cubic changes, and where the expected failures ahead pass each of
+        :data:`_CUTS`, and no piece is longer than :data:`_PIECE`. Below
+        :math:`e^{-40}` of the first cut the integrand is taken as
+        constant: that stretch is 4e-18 of the integral at most."""
+        if not self._rises(params):
+            return None
+        params = [float(p) for p in params]
+        base = float(self._cif(now, *params))
+        with onp.errstate(all="ignore"):
+            levels = self.inv_cif(base + _CUTS, *params) - now
+            knots = onp.exp(self._placed()) - now
+        cuts = onp.r_[levels, knots, end]
+        cuts = onp.unique(cuts[(cuts > 0) & (cuts <= end)])
+        shift = now if now > 0 else 1.0
+        # (v of a time x ahead: log(1 + x / a), or log x at age 0)
+        ends = onp.log1p(cuts / now) if now > 0 else onp.log(cuts)
+        low = ends[0] - 40.0
+        if now > 0:
+            low = max(low, 0.0)
+        edges = onp.r_[low, ends]
+        widths = onp.diff(edges)
+        parts = onp.maximum(onp.ceil(widths / _PIECE).astype(int), 1)
+        step = onp.repeat(widths / parts, parts)
+        first = onp.repeat(edges[:-1], parts)
+        which = onp.arange(parts.sum()) - onp.repeat(
+            onp.cumsum(parts) - parts, parts
+        )
+        v = (first + which * step)[:, None] + step[:, None] * _NODES
+        if now > 0:
+            x, dx = now * onp.expm1(v), now * onp.exp(v)
+            below = now * onp.expm1(low)
+        else:
+            x = dx = shift * onp.exp(v)
+            below = onp.exp(low)
+        with onp.errstate(all="ignore"):
+            values = onp.exp(-(self._cif(now + x, *params) - base)) * dx
+            start = onp.exp(-(self._cif(now + below, *params) - base))
+        return float(below * start + onp.sum(step * (values @ _WEIGHTS)))
+
     # -- the fit -----------------------------------------------------------
 
     def _said_to_fall(self, params: Any) -> str:
@@ -549,10 +620,10 @@ class SplineNHPP(NHPPFitter):
         if passed or lowest > _AT_THE_EDGE * mean:
             return False
         if run_offs_are_kept():
-            raise ValueError(
+            raise FallingCurveError(
                 "the best spline is at the edge of those that rise"
             )
-        raise ValueError(
+        raise FallingCurveError(
             "The best spline for these data is on the edge of those that are "
             f"a cumulative intensity: {self._said_to_fall(params)}. "
             f"{_FEWER.format(max(self.n_knots - 1, 0))}."
@@ -570,7 +641,7 @@ class SplineNHPP(NHPPFitter):
         if not onp.all(onp.isfinite(values)):
             raise ValueError(f"params must be finite; got {values.tolist()}.")
         if not self._rises(values):
-            raise ValueError(
+            raise FallingCurveError(
                 "These coefficients are not a cumulative intensity: "
                 f"{self._said_to_fall(values)}. Leave this draw out (and "
                 "count it); if many draws are left out, the spline has more "
@@ -713,18 +784,20 @@ class SplineNHPP(NHPPFitter):
             starts.append(given)
         starts += self._other_starts(data)
         best = units * _best(both, curved, [v / units for v in starts])
-        if not self._rises(best) and run_offs_are_kept():
-            # (one text for all of a bootstrap's refits, which it counts)
-            raise ValueError(
+        if not self._rises(best):
+            # (the rule and the error of the Royston-Parmar fits, whose
+            # splines have the same slope)
+            error = FallingCurveError(
+                # (one text for all of a bootstrap's refits, which it counts)
                 "the best spline falls somewhere, so it is no cumulative "
                 "intensity"
-            )
-        if not self._rises(best):
-            raise ValueError(
-                "The best spline for these data is not a cumulative "
+                if run_offs_are_kept()
+                else "The best spline for these data is not a cumulative "
                 f"intensity: {self._said_to_fall(best)}. "
                 f"{_FEWER.format(max(self.n_knots - 1, 0))}."
             )
+            error.neg_ll = float(both(best / units)[0])
+            raise error
         off = self._runs_off(data, -float(both(best / units)[0]))
         with quiet_maximum_warnings():
             model = super()._fitted(data, how, best, searched=True)

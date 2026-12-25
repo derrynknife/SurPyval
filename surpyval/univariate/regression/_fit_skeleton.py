@@ -70,6 +70,7 @@ from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.weights import as_weighted
 
 from ._aliasing import (
     aliased_columns,
@@ -638,6 +639,11 @@ def _pairs(names: "tuple[str, ...]", values: npt.ArrayLike) -> str:
     )
 
 
+class BaselineAtOriginError(ValueError):
+    """A fit's baseline at covariates of 0 is past the largest number there
+    is, although the fit at the covariates' means is a good one."""
+
+
 def baseline_at_origin_error(
     what: str,
     center: npt.ArrayLike,
@@ -891,7 +897,7 @@ class Centring:
             )
             if not (runaway or baseline):
                 if verified:
-                    raise ValueError(f"{where} {_CENTER_HINT}")
+                    raise BaselineAtOriginError(f"{where} {_CENTER_HINT}")
                 raise ValueError(
                     "The maximum-likelihood search did not reach a verified "
                     "maximum, and the data may have none. Where it stopped "
@@ -1535,8 +1541,7 @@ def mark_weighted(model: Any, data: SurpyvalData) -> None:
     # The search used the weights scaled to sum to the units
     # (``likelihood_weights``); the value is reported with the weights
     # as given, as R's ``survreg`` reports it.
-    n_arr = np.asarray(data.n, dtype=float)
-    model._neg_ll = model._neg_ll * float(np.sum(n_arr * data.w) / n_arr.sum())
+    model._neg_ll = as_weighted(model._neg_ll, data.n, data.w)
 
 
 def optimise_ph(
@@ -2997,6 +3002,7 @@ def _say_higher_peak(
     if found is None:
         return
     at, gain = found
+    gain = as_weighted(gain, data.n, data.w)
     with np.errstate(all="ignore"):
         values = np.asarray(natural(at), dtype=float)
         if centring is not None and centring.maps_back:
@@ -3161,7 +3167,7 @@ def fit_log_linear(
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
-    model.maximum_gap = verdict.gap
+    model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
     _say_higher_peak(
         model,
         fitter,

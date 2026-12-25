@@ -86,7 +86,10 @@ v0.36 (unreleased)
     covariates. ``mcf``, ``count`` and the forecasts take an item's covariates.
   - ``TerminalMCF`` and ``GhoshLin``: the mean number of events where a death or a
     retirement ends the history, and its regression. ``mcf_diff`` compares two
-    ``TerminalMCF`` fits.
+    ``TerminalMCF`` fits, by default with a permutation test that moves whole units
+    (events, terminal event and follow-up together) between the groups. With 5 to 20 units
+    a group that are the same it rejected 2.6 to 5.4% at 5%, where the chi-squared test
+    (``method="chi2"``) rejected 11 to 13% with 5 units and 7 to 8% with 10.
   - ``RecurrentCoxFrailty``: ``AndersenGill`` with a frailty for each item or cluster.
   - ``CauseSpecificFrailty``: several types of event on an item, tied by one frailty.
   - ``frailty="gamma", nested=True`` with ``cluster=`` on the repairable-system models: each
@@ -134,6 +137,77 @@ v0.36 (unreleased)
   ``q`` is uniform from -0.5 to 1. The expected number of failures is infinite
   where the posterior gives any weight to ``q < 0``, so ``mcf`` then gives
   ``inf`` with a warning, and ``count`` how likely that is.
+- **Bayesian fits of five more models** (#1785), each with ``fit_bayes`` and
+  ``fit_bayes_from_df``:
+
+  - ``DegradationAnalysis``: a posterior over a fleet of degradation paths, each unit on
+    a line of its own, for the ``linear``, ``logarithmic`` and ``lloyd-lipow`` paths.
+    ``predict_rul`` gives a unit's remaining life, and ``sf``, ``ff``, ``qf``, ``cri``
+    and ``quantile_cri`` the fleet's lives, all with the uncertainty of the fleet's own
+    mean and spread. In 600 simulated fleets of 5 units its 95% interval for a remaining
+    life held the truth 93.7% of the time, where that of ``DegradationAnalysis.fit``
+    held it 77.5%; with 20 units, 95.3% and 94.3%. Priors go on the paths' mean, spreads,
+    correlation and noise, or come from an earlier fleet (``prior.from_model``). It has
+    no mean life, as a unit that never degrades never fails, and paths that are not
+    linear in their parameters are refused by name.
+  - ``ParametricPanelMultiState`` and ``ParametricPanelMultiStateRegression``: one
+    posterior over every transition's parameters for states seen only at visits, with
+    ``occupancy_cri``, ``length_of_stay_cri``, ``param_cri``, ``waic`` and ``loo``. Every
+    baseline parameter needs a proper prior, except the rate of an Exponential
+    transition where the posterior is proven proper without one. A fit without a needed
+    prior is refused, with the parameter's name and a prior to give.
+  - ``JelinskiMoranda``: the exact posterior, a sum over the whole numbers of faults. It
+    gives a finite interval for the faults left on any data, those with no growth among
+    them. ``N`` needs a proper prior.
+  - ``LittlewoodVerrall``: its predictions of the next failure carry the uncertainty of
+    the parameters, and it answers where ``alpha`` has no estimate. ``alpha`` needs a
+    proper prior.
+- ``surpyval.bayes.region.RegionTarget``: a Bayesian target made from the likelihood
+  region a fitted model holds, with priors on the parameters reported.
+- **Confidence bounds that were missing (#1602).** By Wald, the likelihood ratio, the
+  bootstrap and BCa unless a line says otherwise. Each kind that a model does not have
+  is refused with the reason and what to use instead.
+
+  - ``CoxPH``: ``param_cb`` on a coefficient (its likelihood ratio is the partial
+    likelihood's; after Firth's fit, the penalised one) and ``quantile_cb``. A quantile
+    here, as on every step curve below, has no likelihood-ratio bound and no BCa interval.
+    Case-cohort and nested case-control fits have both by Wald alone.
+  - The parametric frailty regressions (``WeibullFrailty`` and the others): ``cb``,
+    ``quantile_cb``, ``cs_cb``, and ``kendall_tau_cb`` on the dependence in a group.
+  - ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression``:
+    ``quantile_cb`` and ``mean_cb`` on the time of the first failure from any cause, and
+    ``iif_cb`` on the rate at which one cause's failures come.
+  - The parametric multi-state models: ``param_cb`` on a transition's parameter.
+  - ``MixtureModel``: ``mean_cb`` and ``cs_cb``. ``RoystonParmar``: ``quantile_cb``,
+    ``mean_cb`` and ``param_cb``. ``WeibullEquivalence`` and the others:
+    ``at_usage(rate).mean_cb()``.
+  - ``WienerProcess`` and ``GammaProcess``: ``quantile_cb`` and ``mean_cb`` on the time to
+    the threshold. ``DestructiveDegradation``: these and ``param_cb``, whose ``sigma`` has
+    no bootstrap (it held the truth in 69 of 100 samples of 20, for a claimed 90).
+    ``DegradationAnalysis`` and the joint models: ``quantile_cb``, by the kinds that
+    their ``cb`` has.
+  - ``LittlewoodVerrall``: ``next_failure_sf_cb``, ``next_failure_qf_cb``,
+    ``next_failure_mean_cb``, ``current_rate_cb`` and ``mtbf_cb``.
+    ``JelinskiMoranda`` and the renewal models (``GeneralizedRenewal``,
+    ``GeneralizedOneRenewal``, ``ARA``, ``ARI``, and with covariates, the
+    ``ProportionalIntensity`` ones): ``next_failure_sf_cb`` and ``next_failure_qf_cb``.
+  - ``FineGray`` and the Cox models of recurrent events: ``param_cb``, by the robust
+    variance, or by resampling whole units.
+  - ``CoxAalen``: ``quantile_cb``, by Wald or the bootstrap.
+  - Regressions that had bounds on their coefficients alone now have ``cb`` on the curves
+    they predict and ``quantile_cb``: ``AdditiveHazards`` (Lin and Ying) by Wald and the
+    bootstrap, with ``param_cb``; ``ProportionalOdds``, ``BuckleyJames``, ``RankAFT``,
+    ``CoxFrailty`` and ``CoxMixedEffects`` by the bootstrap; and
+    ``CompetingRisksProportionalHazards``, with ``param_cb`` and, for a cause's incidence,
+    ``cb(x, Z, event, on="cif")``. ``CoxFrailty`` has ``kendall_tau_cb`` too.
+  - ``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington``: ``cs_cb(method="lr")``,
+    the empirical likelihood ratio.
+
+- **How well the new bounds hold**, simulated at 90%: in 85 to 95 of 100 samples, but for
+  four. On ``DestructiveDegradation``'s ``sigma`` with 20 specimens, the Wald bound held in
+  83 and the likelihood ratio in 85 (both come closer with more). By the bootstrap, the B10
+  life held in 84, for that model with 20 specimens and for ``WeibullFrailty`` with 30
+  groups of 4; the likelihood ratio held in 89 and 88 there.
 
 **Changed.**
 
@@ -573,6 +647,8 @@ v0.36 (unreleased)
   The result of ``count`` has the chance of it, ``infinite``, and the mean
   without it, ``finite_mean``. Simulated histories were cut short there, and
   counted as finite.
+- ``SplineNHPP`` raises ``FallingCurveError``, as ``RoystonParmar`` does, for a spline that
+  falls. It is a ``ValueError``, as before.
 
 **Fixed.**
 
@@ -1050,7 +1126,9 @@ v0.36 (unreleased)
 - **Fine-Gray and case-cohort fits say when they are proven.** ``FineGray``, with strata,
   weights and late entry, and ``CoxPH.fit_case_cohort`` with any of its methods are
   ``"verified"`` with a ``maximum_gap``, by the proof of ``CoxPH``. Estimates are
-  unchanged. Penalised fits are ``"not proven"`` as before.
+  unchanged. Penalised fits are ``"not proven"`` as before. ``GhoshLin`` is
+  ``"verified"`` too: no other coefficients solve its equation, with the weights of the
+  units that had the terminal event held as estimated.
 - An ``AcceleratedLife`` fit no longer warns of its starting fit's maximum ("No finite
   maximum") where its own answer is fine, and a weighted fit with few effective units
   gives that warning once, not twice.
@@ -1238,6 +1316,10 @@ v0.36 (unreleased)
   Self-Prentice's estimate, does not exist: the standard errors are ``nan``, and a warning
   names ``barlow`` and ``lin-ying``.
 - ``maximum_gap`` is never smaller than the rounding of the log-likelihood.
+- **The ``maximum_gap`` of a fit with weights** ``w`` is in the units of ``neg_ll()``, which
+  has the weights as given: at most 0.000001 times their mean. Whether a fit is
+  ``"verified"`` does not depend on the size of the weights: all of them times 100 gives the
+  same word.
 - **Cure and zero-inflated regressions are proven, or refused.** ``model.maximum`` can be
   ``"verified"`` for the promotion-time cure, mixture cure and zero-inflated regressions,
   with a ``model.maximum_gap``; "Proof of the maximum" in Parametric Estimation lists the
@@ -1350,6 +1432,69 @@ v0.36 (unreleased)
   pairs of a grid laid over the lives, and keeps a higher maximum where it finds
   one: in 3 of 192 random truncated mixtures, by 0.74, 1.04 and 6.50 in
   log-likelihood, and lower in none (#2043). The other fits are unchanged.
+- **Joint models with late entry** (``left_truncation``): the fit could search for minutes
+  and stop, ``"unverified"``, well short of the maximum. In 60 simulated fleets of 150 units
+  14 took over 100 seconds, and 5 of those stopped short; all 60 now take 5 seconds at most
+  and reach it.
+- **A fit could say "No finite maximum" of data that have one.** Where every unit entered
+  late and the failures came only just later than at a constant rate (for a ``Weibull`` and a
+  ``LogNormal``, one that falls as one over the age), ``Normal``, ``LogNormal``, ``Gumbel``
+  and ``Weibull`` said so. They now say ``"not proven"`` or ``"unverified"``, with a warning:
+  there is a maximum, but the likelihood is nearly level on the way to it, so the parameters
+  can be far from the best. The warning says what to do.
+- **A Bayesian regression with covariates so far from 0 that no number holds the baseline
+  there** (a covariate near 1000, say) is fitted, with every prediction, where it was
+  refused. A warning says so. The baseline's parameters that move with the covariates'
+  origin are reported at the covariates' means (``param_cri("alpha_at_means")``,
+  ``model.center``), and their intervals at 0 refuse and say why.
+- The state occupation probabilities of the Bayesian multi-state models, and their credible
+  intervals, are 8 to 12 times faster on the forward clock.
+- **The two-stage joint estimate** (``how="two-stage"``) **takes failure modes** (``e=``),
+  each fitted by itself given the predicted paths. It refuses what ties the modes together
+  (failures found in an interval or before an age, unknown modes, right truncation,
+  ``shared=``): use ``how="MLE"`` there.
+- The two-stage joint estimate's second stage no longer stops short of the peak where few
+  items failed. A fit that warned so before can move slightly.
+- A bootstrap bound on a degradation process (``WienerProcess``, ``GammaProcess``) warns
+  with fewer than 10 units to resample: a 90% interval held the truth in 69 to 80 of 100
+  samples of 4 units, and in 79 to 83 of 8. The bounds do not change.
+- A BCa interval that is not offered says why: its jackknife is not built for that model,
+  or, for the quantile of a step curve, does not work there.
+- ``WienerProcess`` models' ``cb(method="lr")`` stopped with a ``ZeroDivisionError``
+  on some small samples (3 in 100 calls on random data of 2 to 5 units; 0.35 did so too).
+  The bounds that it did give do not change.
+- The Cox models of recurrent events (``AndersenGill``, ``PrenticeWilliamsPeterson``,
+  ``WeiLinWeissfeld``) lost every robust standard error, and with them the intervals and
+  p-values of ``summary()``, where one covariate column could not be estimated (constant,
+  or a combination of others). Only that column's are ``nan`` now, as documented.
+- **AalenAdditive and CoxAalen: fit again if a covariate is far from 0 or has very large or
+  small units.** With a date in days, a year beside its square, values such as 10,000 to
+  10,005, or sizes about 1e8 or 1e-8, ``AalenAdditive`` stopped at time 0, warned that the
+  units at risk "cannot separate the additive covariates", and predicted ``nan`` everywhere.
+  The warning was false. ``CoxAalen`` refused such an additive covariate, and with such a
+  multiplicative one its predictions could be ``nan`` with nothing said. Both now give the
+  fit that they give for the covariate in any other units.
+- **AalenAdditive: also fit again if you coded groups by z-scores.** Once every unit of one
+  group had left, the fit should have stopped. In 13 of 40 samples of 3,000 units it went
+  on, by 8 to hundreds of events, and the curves after that time have no meaning. Groups
+  coded 0 and 1 were right.
+- ``CoxAalen.cb``: the Wald band changes a little where the estimated cumulative hazard
+  falls. It depended there on the origin of the covariates.
+- ``CoxAalen``: the cumulative coefficients are those of a unit with covariates of 0. Where
+  these are so far from 0 that no float holds them, they are ``nan``, and a warning says what
+  to do.
+- ``CoxPH``: Schoenfeld residuals and the test of proportional hazards are right where units
+  that enter late have hazard ratios of e^16 and more.
+- **Competing-risks causes that fail at the same instant lose no failures (#1781).** In
+  ``ParametricCompetingRisks``, two causes with an ``f0``, two causes on counts, or two
+  ``ExactEventTime`` at one time now have their discrete hazards added there: a cause's own
+  fit counts a unit that another cause failed at that age as at risk and not failed. The
+  incidences now add to ``ff``. With ``f0`` of 0.2 and 0.3, ``ff(0)`` is 0.5; it was 0.44,
+  with incidences that added to 0.38. ``Geometric(0.3)`` with ``Geometric(0.2)`` has a mean
+  of 2; it was 2.27. Where the hazards add to more than 1, every unit left fails there,
+  split in proportion to them, with a warning if more than 1% of units get that far. Causes
+  whose ``f0`` add to more than 1 are refused. Models whose causes share no instant are
+  unchanged.
 
 v0.35 (24 December 2026)
 ------------------------

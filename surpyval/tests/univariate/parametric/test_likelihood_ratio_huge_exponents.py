@@ -1,0 +1,175 @@
+"""The families' functions at 50 digits (``_mp_log_df``, ``_mp_log_sf``,
+``_mp_log_ff``) where an argument is too large for mpmath to compute with.
+
+A Weibull interval fit with a flat ridge sent ``cb(method="lr")`` out to a
+``beta`` at which ``exp(-(x / alpha) ** beta)`` asked mpmath for more
+digits than memory holds (a ``MemoryError``). Past ``2 ** MP_MOST_BITS``
+the families give the limit; below it they compute as before.
+"""
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval._likelihood_ratio import precision
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    MP_MOST_BITS,
+    mp_exp,
+)
+
+pytestmark = [
+    pytest.mark.skipif(
+        not precision.available(),
+        reason="mpmath is not installed (pip install surpyval[precision])",
+    ),
+    # each of these took all the memory, or did not return
+    pytest.mark.timeout(60),
+]
+
+
+@pytest.fixture
+def mp():
+    import mpmath
+
+    with mpmath.workdps(precision.DIGITS):
+        yield mpmath
+
+
+def test_the_bound_of_a_fit_on_a_flat_ridge():
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Weibull.fit(xl=[1, 3], xr=[3, 5], tl=[0.001, -np.inf])
+    lower, upper = model.cb([3.0], method="lr")[0]
+    # As beta grows each row's probability is the share p below 3, and
+    # 1 - p: the deviance -2 log(4 p (1 - p)) is chi-squared's 3.8415
+    p = (1 - np.sqrt(1 - np.exp(-3.841458820694124 / 2))) / 2
+    assert lower == pytest.approx(p, rel=1e-6)
+    assert upper == pytest.approx(1 - p, rel=1e-6)
+
+
+def test_exp_is_mpmaths_up_to_the_limit_and_the_limit_past_it(mp):
+    for v in ["-1e500", "-800", "-1e-60", "0", "3.5", "1000"]:
+        assert mp_exp(mp.mpf(v)) == mp.exp(mp.mpf(v))
+    huge = mp.mpf(2) ** (MP_MOST_BITS + 1)
+    assert mp_exp(huge) == mp.inf
+    assert mp_exp(-huge) == 0
+
+
+@pytest.mark.parametrize("name", ["Weibull", "ExpoWeibull"])
+def test_a_power_of_x_over_alpha_past_the_limit(mp, name):
+    family = getattr(sp, name)
+    # z = (x / alpha) ** beta = e ** 1e12
+    params = [mp.mpf(1), mp.mpf(10) ** 12]
+    params += [mp.mpf(2)] if name == "ExpoWeibull" else []
+    x = mp.e
+    assert family._mp_log_sf(x, *params) == mp.ninf
+    assert family._mp_log_df(x, *params) == mp.ninf
+    assert family._mp_log_ff(x, *params) == 0
+    # and z = e ** -1e1000, where F is 0 to any precision
+    params[1] = mp.mpf(10) ** 1000
+    assert family._mp_log_ff(1 / mp.e, *params) == mp.ninf
+    assert family._mp_log_sf(1 / mp.e, *params) == 0
+
+
+def test_lognormal_with_a_vanishing_sigma(mp):
+    mu, sigma = mp.mpf(0), mp.exp(-(mp.mpf(10) ** 12))
+    assert sp.LogNormal._mp_log_sf(mp.e, mu, sigma) == mp.ninf
+    assert sp.LogNormal._mp_log_df(mp.e, mu, sigma) == mp.ninf
+    assert sp.LogNormal._mp_log_ff(mp.e, mu, sigma) == 0
+    assert sp.LogNormal._mp_log_ff(1 / mp.e, mu, sigma) == mp.ninf
+    # past where mpmath's erfc fails (z = 1e200), log S is -z^2 / 2
+    sigma = mp.mpf(10) ** -200
+    log_s = sp.LogNormal._mp_log_sf(mp.e, mu, sigma)
+    assert mp.almosteq(log_s, -(sigma**-2) / 2, rel_eps=mp.mpf(10) ** -45)
+
+
+def test_gamma_with_a_huge_or_vanishing_parameter(mp):
+    two, huge = mp.mpf(2), mp.exp(mp.mpf(10) ** 12)
+    # beta x huge
+    assert sp.Gamma._mp_log_ff(two, two, huge) == 0
+    assert sp.Gamma._mp_log_sf(two, two, huge) == mp.ninf
+    assert sp.Gamma._mp_log_df(two, two, huge) == mp.ninf
+    # alpha huge
+    assert sp.Gamma._mp_log_ff(two, huge, two) == mp.ninf
+    assert sp.Gamma._mp_log_sf(two, huge, two) == 0
+    # alpha vanishing: S is alpha E1(beta x), and F is 1 - S
+    for x in [two, mp.mpf(10) ** 100]:
+        log_s = sp.Gamma._mp_log_sf(x, 1 / huge, two)
+        want = -(mp.mpf(10) ** 12) + mp.log(mp.e1(2 * x))
+        assert mp.almosteq(log_s, want, rel_eps=mp.mpf(10) ** -45)
+        assert -mp.mpf(10) ** -100 < sp.Gamma._mp_log_ff(x, 1 / huge, two) <= 0
+
+
+def test_negative_binomial_with_a_huge_r(mp):
+    x, half = mp.mpf(3), mp.mpf("0.5")
+    huge = mp.exp(mp.mpf(10) ** 12)
+    assert sp.NegativeBinomial._mp_log_sf(x, huge, half) == 0
+    assert sp.NegativeBinomial._mp_log_ff(x, huge, half) == mp.ninf
+    assert sp.NegativeBinomial._mp_log_df(x, huge, half) == mp.ninf
+    # p rounds to 1: every failure is at 1
+    assert sp.NegativeBinomial._mp_log_ff(x, huge, mp.mpf(1)) == 0
+    assert sp.NegativeBinomial._mp_log_sf(x, huge, mp.mpf(1)) == mp.ninf
+    # just past the limit, where mpmath can still sum the tail
+    r, p = mp.mpf(2) ** (MP_MOST_BITS + 1), 1 - mp.mpf(10) ** -40
+    got = sp.NegativeBinomial._mp_log_ff(x, r, p)
+    want = mp.log(mp.betainc(r, x, 0, p, regularized=True))
+    assert mp.isfinite(got)
+    assert mp.almosteq(got, want, rel_eps=mp.mpf(10) ** -45)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_generalized_f_with_a_vanishing_sigma(mp, sign):
+    family = sp.GeneralizedF
+    x = mp.exp(sign)
+    # Q = 0 and P = 1 are the log-logistic's shapes (1, 1)
+    mu, q, p = mp.mpf(0), mp.mpf(0), mp.mpf(1)
+    sigma = mp.exp(-(mp.mpf(10) ** 12))
+    small, other = family._mp_log_sf, family._mp_log_ff
+    if sign < 0:
+        small, other = other, small
+    assert small(x, mu, sigma, q, p) == mp.ninf
+    assert other(x, mu, sigma, q, p) == 0
+    assert family._mp_log_df(x, mu, sigma, q, p) == mp.ninf
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_generalized_f_first_term_is_mpmaths_tail(mp, sign):
+    # |Q| = 1e20 makes the far tail's shape about 1e-40, so its log stays
+    # finite just past the limit, where mpmath can still sum the tail
+    mu, q, p = mp.mpf(0), -sign * mp.mpf(10) ** 20, mp.mpf(1)
+    x = mp.exp(sign)
+    sigma = mp.mpf(10) ** -590
+    with mp.extradps(100):
+        delta, s1, s2, z = sp.GeneralizedF._mp_parts(x, mu, sigma, q, p)
+        v = z + mp.log(s1) - mp.log(s2)
+        assert mp.mag(v) > MP_MOST_BITS
+        small = s2 if sign > 0 else s1
+        other = s1 if sign > 0 else s2
+        t = mp.exp(-abs(v))
+        want = mp.log(mp.betainc(small, other, 0, t, regularized=True))
+    tail = (
+        sp.GeneralizedF._mp_log_sf if sign > 0 else sp.GeneralizedF._mp_log_ff
+    )
+    got = tail(x, mu, sigma, q, p)
+    assert mp.isfinite(got)
+    assert mp.almosteq(got, want, rel_eps=mp.mpf(10) ** -40)
+
+
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("Weibull", ["1", "1e12"]),
+        ("ExpoWeibull", ["1", "1e12", "2"]),
+        ("LogNormal", ["0", "1e-999999999999"]),
+        ("Gamma", ["2", "1e999999999999"]),
+        ("NegativeBinomial", ["1e999999999999", "0.5"]),
+        ("GeneralizedF", ["0", "1e-999999999999", "0", "1"]),
+    ],
+)
+def test_the_likelihood_of_every_kind_of_row_returns(mp, name, params):
+    # exact, both censorings, an interval and a truncated row: the
+    # differences of logs the likelihood takes stay computable
+    data = sp.SurpyvalData(
+        x=[2, 3, 4, [5, 6], 7], c=[0, 1, -1, 2, 0], tl=[1, 0, 0, 1, 2]
+    )
+    neg_ll = precision.parametric_neg_ll(getattr(sp, name), data)
+    assert neg_ll([mp.mpf(v) for v in params]) > mp.mpf(10) ** 6

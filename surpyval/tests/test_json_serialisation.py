@@ -893,6 +893,9 @@ def _build(name):
             )
         ),
         "bayesian_frailty": _bayesian_frailty,
+        "bayesian_degradation": lambda: surpyval.DegradationAnalysis.fit_bayes(
+            *_process_data(4), threshold=15.0
+        ),
         "bayesian_process": lambda: GammaProcess.fit_bayes(
             *_process_data(1, monotone=True), threshold=15.0
         ),
@@ -924,6 +927,38 @@ def _build(name):
         "bayesian_multistate_regression": lambda: (
             surpyval.multistate.ParametricMultiStateRegression.fit_bayes(
                 **{**ms_data(True), "model": surpyval.ExponentialPH}
+            )
+        ),
+        "bayesian_multistate_panel": lambda: (
+            ParametricPanelMultiState.fit_bayes(
+                **panel_data(),
+                dist=surpyval.Exponential,
+                priors={"failure_rate": surpyval.prior.between(0.1, 1.0)},
+            )
+        ),
+        "bayesian_multistate_panel_regression": lambda: (
+            ParametricPanelMultiStateRegression.fit_bayes(
+                **panel_data(True),
+                model=surpyval.ExponentialPH,
+                priors={
+                    "failure_rate": surpyval.prior.between(0.1, 1.0),
+                    "z0": surpyval.prior.between(-1.0, 1.0),
+                },
+            )
+        ),
+        "bayesian_jelinski_moranda": lambda: (
+            surpyval.JelinskiMoranda.fit_bayes(
+                [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99],
+                priors={"N": surpyval.prior.between(12, 40)},
+            )
+        ),
+        "bayesian_littlewood_verrall": lambda: (
+            surpyval.LittlewoodVerrall.fit_bayes(
+                surpyval.LittlewoodVerrall.from_params(
+                    [3.0, 10.0, 2.0]
+                ).random(40, random_state=1),
+                gaps=True,
+                priors={"alpha": surpyval.prior.between(1, 11)},
             )
         ),
     }
@@ -1048,12 +1083,17 @@ CASES = [
     "bayesian_zero_inflated",
     "bayesian_royston_parmar",
     "bayesian_frailty",
+    "bayesian_degradation",
     "bayesian_process",
     "bayesian_competing_risks",
     "bayesian_multistate",
     "bayesian_competing_risks_joint",
     "bayesian_competing_risks_regression",
     "bayesian_multistate_regression",
+    "bayesian_multistate_panel",
+    "bayesian_multistate_panel_regression",
+    "bayesian_jelinski_moranda",
+    "bayesian_littlewood_verrall",
 ]
 
 

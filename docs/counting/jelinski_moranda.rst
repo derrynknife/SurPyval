@@ -14,10 +14,19 @@ the data do not limit the number of faults. Data that show no
 reliability growth have no finite estimate at all, and ``fit`` refuses
 them, saying what was seen and what to fit instead.
 
+``fit_bayes`` takes what is believed of the number of faults as a prior
+and gives credible intervals that are finite on any data, those with no
+growth among them. ``N`` must have a proper prior: without one every
+number of faults, however large, stays as likely, and the fit is refused.
+See "Two software reliability models" in
+:doc:`/Bayesian Fitting with SurPyval`.
+
 .. autodata:: surpyval.recurrent.software.jelinski_moranda.JelinskiMoranda
    :no-value:
 
    .. automethod:: surpyval.recurrent.software.jelinski_moranda.JelinskiMoranda.fit
+   .. automethod:: surpyval.recurrent.software.jelinski_moranda.JelinskiMoranda.fit_bayes
+   .. automethod:: surpyval.recurrent.software.jelinski_moranda.JelinskiMoranda.fit_bayes_from_df
    .. automethod:: surpyval.recurrent.software.jelinski_moranda.JelinskiMoranda.from_params
 
 .. autoclass:: surpyval.recurrent.software.jelinski_moranda.JelinskiMorandaModel
