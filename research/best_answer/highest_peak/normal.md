@@ -21,7 +21,12 @@ A *limit law* is what `z = a*y + b` tends to at an edge of the half-plane:
 | falls, rises | `b -> +-inf`, `h = a b` fixed, `a -> 0` | the exponential's, `e^(-h y)` cut to each window |
 
 with `shares(u, v) = u log(u/(u+v)) + v log(v/(u+v))`. `B` is the highest of
-these. The likelihood gets as near to `B` as you like, so
+these. Under an exponential law each share is concave in `h`: its second
+derivative is `Var[y | range] - Var[y | window]`, and the variance of such a law
+cut to a stretch depends on its length only and grows with it. So there is one
+best rate each way, and the first peak in `h` is the highest.
+
+The likelihood gets as near to `B` as you like, so
 
 - a member with `L > B` or `= B`, and nothing above `L + 1e-6`: a best answer
   exists, and no other is better by more than that (`highest`);
@@ -42,6 +47,22 @@ below 0 and `none` follows at once.
 side or the other of some age: their shares are at most `shares(u, v)`, and any
 other row's at most 0. Add up over the windows. If that sum is `B`, and some row
 is left that every member gives a share below 0, no member reaches `B`.
+
+**One window for all that touch** (`common`). Ranges that end at `c` (`u` units,
+range `(p, c]`, window `(l, r]`) and ranges that start there (`v` units). A share
+`P(l, c]/P(l, r]` only rises when `l` goes down, as `(x - e)/(y - e) <= x/y` for
+`e >= 0`, `x <= y`, and when `r` comes down to an age not below `c`. The mirror
+image holds for the others. So if some `(l*, r*]` has `l* <= l`, `r* <= r` for
+all of the first kind and `l <= l*`, `r <= r*` for all of the second, then every
+share is at most the one in that window, and
+
+    L <= u log(P(l*, c]/P(l*, r*]) + v log(P(c, r*]/P(l*, r*]) <= shares(u, v).
+
+Nothing beats `B`, and nothing reaches it if any of the steps is strict or
+another row is there. If none is (two ranges that fill one window), every split
+of it is some member's: the best answer exists, and there is a whole curve of
+them. This is the everyday case of one truncation age for all, two intervals
+and nothing else.
 
 ## 2. The charts
 
@@ -140,9 +161,12 @@ windows, from the flat law to `(h, k) = (a b, a^2)`,
 within `e^(+-d)` of a flat one, `d = (|h| + k)` times the width, so a variance of
 `y` is within `e^(+-d)` of `width^2/12`. The slope of `f` is in `a [b, b + a]`.
 So `L - flat <= a S1(b) + a^2 S2(b)`, and rows with one open side add their
-hazard times the distance to `S1`, all of it downwards. `S1 <= 0` with `S2 < 0`,
-or `S1 + a0 S2 < 0`, settles the column `a <= a0` over a cell of `b`, strictly.
-The corner of T is done the same way with `k <= h^2/Z^2`.
+hazard times the distance to `S1`, all of it downwards. `S1 = 0` with `S2 < 0`,
+or `S1 < 0` with `S1 + a0 S2 < 0`, settles the column `a <= a0` over a cell of
+`b`, strictly; so does `a0 max(S1, 0) + a0^2 max(S2, 0)` less than what the cell's
+`b` costs, if units seen from no age on and to no age give the flat law a best `b`.
+The corner of T is done the same way with `k <= h^2/Z^2`; there units still
+running take `h (p - l)` off `h c1`.
 
 ## 6. Ranges that only touch (`Touch`)
 
@@ -161,7 +185,8 @@ window has in the limit (1, `G(s)` or `S(s)`):
 
 `L - T` is at most gains less losses. *For all `a >= a0` at once*: pick one loss
 `e(d)`. A product of gains `e(d1) e(d2)..` over it falls with `a` as soon as
-`sum d_i hz(z_i) >= d hz(z)`. By `z < hz(z) < z + 0.8` that is a condition linear
+`sum d_i hz(z_i) >= d hz(z)`. By `z < hz(z) < z + 0.8` (`z >= 0`; here all are at
+least 1) that is a condition linear
 in `a`: it holds from `a0` on if it holds at `a0` and `sum d_i^2 >= d^2`. So if
 the gains add up to less than that loss at `a0`, `L < T(s) <= B` for all
 `a >= a0` (`under`).
@@ -174,7 +199,8 @@ that gain counts as a square, and the next loss beats it.
 
 *Away from `s*`* the gains need only be less than `B - T(s)`, and they fall with
 `a`. *If the gains win*, `L > B` at some member far out, by as little as 1e-20:
-a best answer exists. It is shown by one such member (`above`).
+a best answer exists. It is shown by one such member (`above`), at `s*` or a
+Newton step from it.
 
 ## 7. Beyond `a = A` (`cells`)
 
@@ -197,9 +223,11 @@ image. `D = min(m1 - q, r - q)`.
 
 *For all `a >= A`*: (7) grows like `2 log a` at most, the one before it like
 `log a`; the losses above fall like `a^2` or `a`. The sum of the slopes at `A`
-settles it. *The cell out to `m = inf`*: (7) grows with `m` like `log m`, each
-loss falls at `a^2 D`; it does not rise if `A sum n D >= ` the number of failures
-at their own ends. *An octave* `A <= a <= 2A` uses gains at `2A`, losses at `A`,
+settles it. *The cell out to `m = inf`*: (7) grows with `m` like `log m`. A
+range with the bound in `a^2` falls at `a^2 D`, a failure with the first bound at
+`a^2 D/2`, and the bound `-lam a D` does not change with `m`. So the sum does not
+rise if `A sum n D' >= ` the number of failures at their own ends, `D'` being `D`,
+`D/2` or 0 for these. *An octave* `A <= a <= 2A` uses gains at `2A`, losses at `A`,
 and inequality (7) of `notes.md`; it brings `A` down again.
 
 With ranges that touch, modes within half the nearest distance of `c` are left
@@ -238,12 +266,36 @@ the rate of the best exponential law), and a wrong hint can only make it fail.
   `highest`, the exponential laws of every rate are shown to lie under the best
   member too, by cells in `h` alone, and the flat and one-age laws one by one.
 
-*What it costs*: with 3 to 8 rows about a second a sample, about ten times what
-`normal.py` takes; with 3 to 40 units about 5 seconds. Most of it is the error function. Interval
-arithmetic is the honest way here, not an allowance: the strict statements have
-no margin an allowance could be taken from.
+*What it costs*: about half a second for 2 to 8 rows and 1.3 for 3 to 40 units
+(medians; section 10), some two to five times what `normal.py` takes. Most of it is the
+error function. Interval arithmetic is the honest way here, not an allowance: the
+strict statements have no margin an allowance could be taken from.
 
-## 10. What is shown, and what is not
+## 10. A table
+
+Samples of `samples.py` with numbers from 10,001 on, fixed before any of them was
+looked at, Normal and LogNormal (`table.py`): `ordinary` 10001 to 10352, `small`
+and `odd` 10001 to 13500. All in ball arithmetic. Four of them were open at first; each
+showed a kind of its own (a tie at the corner of the flat law; ranges that fit one
+window; one window filled by two ranges; counts that the flat law meets), and has an
+argument above now. The table is the run after that.
+
+| | ordinary (3 to 40 units) | small (2 to 5 rows) | hard (3 to 8 rows of every kind) |
+|---|---|---|---|
+| samples | 100 | 1,000 | 1,000 |
+| settled at once, without a box | 0 | 356 | 113 |
+| of these: no upper limit | 0 | 173 | 48 |
+| settled by ceilings | 100 | 643 | 887 |
+| **open** | **0** | **0** | **0** |
+| a best answer exists | 97 | 460 | 769 |
+| nothing reaches the limit law | 3 | 366 | 183 |
+| boxes, median and 99% | 1,054 and 3,886 | 1,126 and 9,759 | 1,175 and 6,568 |
+| seconds, median, 99%, most | 1.3, 8.2, 8.3 | 0.4, 5.5, 13 | 0.4, 4.2, 13 |
+
+(One `small` sample says nothing at all: its unit's range fills its window.) In one
+sample the best answer lies far out, above the limit law by next to nothing.
+
+## 11. What is shown, and what is not
 
 - *Closed*: ranges that only touch; a failure exactly at its own window's end;
   "nothing reaches `B`", strictly; rounding.

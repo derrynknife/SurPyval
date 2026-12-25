@@ -235,15 +235,22 @@ class Touch:
             out.append(t.s+sg*k*w)
         return tuple(out) if out[0]<t.s<out[1] else None
     def above(t):
-        """A member above B, far out, if there is one there."""
+        """A member above B, far out, if there is one there: near s*, one Newton step along s, as the gain can be of second order."""
         import mpmath as mp
-        with mp.workdps(500):
-            B=sum(k*mp.log(mp.mpf(float(k))/mp.mpf(float(t.u+t.v))) for k in(t.u,t.v)); s=t.s
-            for d in(3,4,6,8,12,16,24,40):
-                a=d/t.d; b=s-a*t.c; z=lambda y:(mp.mpf(a)*mp.mpf(float(y))+mp.mpf(b)) if np.isfinite(y) else mp.mpf(np.sign(y))*mp.inf; m=lambda u,v:mp.ncdf(-z(u))-mp.ncdf(-z(v)) if z(u)>0 else mp.ncdf(z(v))-mp.ncdf(z(u)); v=mp.mpf(0)
-                for p,q,l,r,n in zip(t.P.p,t.P.q,t.P.l,t.P.r,t.P.n): v+=float(n)*mp.log(m(p,q)/m(l,r))
-                # (s* in 16 digits: T(s) is B less 1e-32 or so)
-                if v>B: return a,b
+        for d in(3,4,6,8,12,16,24,40):
+            with mp.workdps(60+d*d):
+                u,v=mp.mpf(float(t.u)),mp.mpf(float(t.v)); B=u*mp.log(u/(u+v))+v*mp.log(v/(u+v)); G=lambda z:mp.erfc(-z/mp.sqrt(2))/2; g=lambda z:mp.exp(-z*z/2)/mp.sqrt(2*mp.pi); at=mp.mpf(t.s)
+                for _ in range(8): at-=(G(at)-u/(u+v))/g(at)
+                hz=lambda z:g(z)/G(z); c=u*hz(at)*(hz(at)+at)+v*hz(-at)*(hz(-at)-at); a=mp.mpf(float(d/t.d))
+                for step in(0,1):
+                    b=at-a*mp.mpf(float(t.c)); L=D=mp.mpf(0)
+                    for p,q,l,r,n in zip(t.P.p,t.P.q,t.P.l,t.P.r,t.P.n):
+                        for x,y,sg in((p,q,1),(l,r,-1)):
+                            lo=a*mp.mpf(float(x))+b if np.isfinite(x) else None; hi=a*mp.mpf(float(y))+b if np.isfinite(y) else None
+                            m=(G(-lo) if lo is not None else 1)-(G(-hi) if hi is not None else 0) if lo is not None and lo>0 else (G(hi) if hi is not None else 1)-(G(lo) if lo is not None else 0)
+                            L+=sg*float(n)*mp.log(m); D+=sg*float(n)*((g(hi) if hi is not None else 0)-(g(lo) if lo is not None else 0))/m
+                    if L>B: return float(a),float(b)
+                    at=at+D/c
     def ends(t,A,near):
         """For a>=A, m within d/2 of c and s outside near=(s1, s2): a ceiling."""
         with np.errstate(all="ignore"): return max(t.T(near[0]),t.T(near[1]))-(t.u+t.v)*np.log(1-2*np.exp(log_ndtr(-A*t.d/2)))
@@ -256,6 +263,12 @@ def counted(P):
         if P.ex[j].any(): return inf,False
         cuts=[(shares(n[q<=t].sum(),n[p>=t].sum()),bool(((q>t)&(p<t)).any()),t) for t in np.concatenate([p,q]) if np.isfinite(t)]; b=min(cuts); S+=min(b[0],0.); rest|=b[1] or b[0]>=0
     return S,rest
+def common(P,c):
+    """Ranges that touch at c, seen as if all in one window: does that raise every share? None if they do not all fit one, else whether some
+    member falls short of the best split for certain."""
+    E=(P.q==c)&(P.q<P.r); T=(P.p==c)&(P.p>P.l); lo,hi=P.l[T].max(),P.r[T].max()
+    if lo>P.l[E].min() or hi>P.r[E].min(): return None
+    return bool((~(E|T)).any() or (P.p[E]!=lo).any() or (P.l[E]!=lo).any() or (P.r[E]!=hi).any() or (P.q[T]!=hi).any() or (P.r[T]!=hi).any() or (P.l[T]!=lo).any())
 class Flat:
     """The flat laws: (a, b) with a -> 0. The likelihood there is the best one's plus a S1 + a^2 S2, less what b is away from the best b."""
     def __init__(f,P):
@@ -263,6 +276,7 @@ class Flat:
         f.w=(q-p,r-l); f.V=((q-p)**2/12,(r-l)**2/12); f.c1=float((N*((l+r)-(p+q))/2).sum()); f.c2=float((N*((l*l+l*r+r*r)-(p*p+p*q+q*q))/6).sum())
         if abs(f.c1)<1e-13*N.sum(): f.c1=0.
         both=np.isinf(P.l)&np.isinf(P.r); f.u,f.v=P.n[both&np.isfinite(P.q)].sum(),P.n[both&np.isfinite(P.p)].sum(); f.b=float(ndtri(f.u/(f.u+f.v))) if f.u+f.v else 0.
+        run=np.isfinite(P.l)&np.isinf(P.r); f.run=float((P.n*np.where(run,P.p-np.where(run,P.l,0),0.))[run].sum())
         one=~cl&~both; up=one&np.isfinite(P.l); f.up=float((P.n*np.where(up,P.p-np.where(up,P.l,0),0.))[up].sum()); dn=one&np.isfinite(P.r); f.dn=float((P.n[dn]*(P.r-P.q)[dn]).sum())
         f.pp,f.qq=float((P.n*np.where(np.isfinite(P.p),P.p,0))[both&np.isfinite(P.p)].sum()),float((P.n*np.where(np.isfinite(P.q),P.q,0))[both&np.isfinite(P.q)].sum())
     def curve(f,lo,hi,h,k):
@@ -270,7 +284,6 @@ class Flat:
         d=lambda w:np.exp((abs(h)+k)*w); return float((f.n*(hi**2*d(f.w[0])*f.V[0]-lo**2/d(f.w[1])*f.V[1])).sum())/2
     def column(f,a0,Z,m=120):
         """0<a<=a0, |b|<=Z+a0: under the flat law all over?"""
-        if f.u*f.v==0 and f.u+f.v: return False
         lamS=lambda b:float(np.exp(-b*b/2-.9189385332046727-log_ndtr(-b))); e=np.linspace(-Z-a0,Z+a0,m+1); T=lambda b:f.u*log_ndtr(b)+f.v*log_ndtr(-b)
         for b1,b2 in zip(e[:-1],e[1:]):
             lo,hi=(0. if b1<=0<=b2 else min(abs(b1),abs(b2))),max(abs(b1),abs(b2)); S2=f.c2+f.curve(max(lo-a0,0),hi+a0,hi*a0,a0*a0)
@@ -280,7 +293,7 @@ class Flat:
     def corner(f,Z,h0):
         """b>=Z, 0<h=ab<=h0. (A row with no lower limit has at most 0 there, and at most log S(Z)/G(Z) if it was seen alive.)"""
         if f.v and not f.v*(log_ndtr(-Z)-log_ndtr(Z))<shares(f.u,f.v): return False
-        z=h0/Z**2; return f.c1<=0 and max(f.c2,0)/Z**2+f.curve(max(1-z,0),1+z,h0,h0*z)<0
+        first=f.c1-f.run; first=0. if abs(first)<1e-13*f.P.n.sum() else first; z=h0/Z**2; return first<=0 and max(f.c2,0)/Z**2+f.curve(max(1-z,0),1+z,h0,h0*z)<0
 # ---- the whole half-plane ------------------------------------------------------------------------------------------------
 def value(P,a,b,Z=6.):
     """L at (a, b), one or many, by the formula that keeps its digits: far out in a tail, through chart T's."""
@@ -316,6 +329,8 @@ def decide(P,start=None,tol=1e-6,Z=6.,budget=400_000,at=None):
     # every row is a probability, and less than 1 for every member
     if B>-1e-12 and not P.ex.any(): return "none",0.,None,0,info
     S,rest=counted(P)
+    lo,hi=P.p[P.p>P.l].max(initial=-inf),P.q[P.q<P.r].min(initial=inf); short=common(P,lo) if lo==hi else None
+    if short is not None: info["common"]=True; return ("none" if short else "highest"),shares(P.n[(P.q==lo)&(P.q<P.r)].sum(),P.n[(P.p==lo)&(P.p>P.l)].sum()),None,0,info
     if rest and S<=B+1e-12*max(1,abs(B)): info["counted"]=True; return "none",B,None,0,info     # B is S: only the limit has every share at its best
     if start is None: start,at=first(P)
     M=P.mirrored(); best=[start,at]; count=[0,0]; lo,hi=P.p[P.p>P.l].max(initial=-inf),P.q[P.q<P.r].min(initial=inf); t=Touch(P,lo) if lo==hi else None; reached=t.above() if t and t.B>B-1e-9 else None

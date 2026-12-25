@@ -41,13 +41,15 @@ class Data:
         at={v:i for i,v in enumerate(ages)}; at[-INF],at[INF]=-1,M; s.rows=[tuple(at[v] for v in w[:4])+w[4:] for w in raw]; s.ages=ages
         y=[arb(v).log() if log else arb(v) for v in ages]; w=y[-1]-y[0]; s.t=[zero]+[(v-y[0])/w for v in y[1:-1]]+[one]; s.N=sum(w[4] for w in raw); s.off=-w.log()*sum(w[4] for w in raw if w[5])-(sum((arb(w[0]).log()*w[4] for w in raw if w[5]),zero) if log else 0)
     def mirrored(s):
-        o=object.__new__(Data); o.M=M=s.M; f=lambda i:M-1-i; o.t=[1-v for v in s.t[::-1]]; o.t[0],o.t[-1]=zero,one; o.rows=[(f(q),f(p),f(r),f(l),n,e) for p,q,l,r,n,e in s.rows]; o.N=s.N; return o
-    def balanced(s):
-        """c1 of section 5: 0 exactly, or a ball."""
+        o=object.__new__(Data); o.M=M=s.M; f=lambda i:M-1-i; o.t=[1-v for v in s.t[::-1]]; o.t[0],o.t[-1]=zero,one; o.rows=[(f(q),f(p),f(r),f(l),n,e) for p,q,l,r,n,e in s.rows]; o.N=s.N
+        o.log=s.log; o.ages=[1/Fraction(v) if s.log else -Fraction(v) for v in s.ages[::-1]]; return o
+    def balanced(s,run=False):
+        """c1 of section 5 (with run: less what the units still running lose), 0 exactly, or a ball."""
         k=[0]*s.M
         for p,q,l,r,n,e in s.rows:
             if l>=0 and r<s.M:
                 for i,m in((l,n),(r,n),(p,-n),(q,-n)): k[i]+=m
+            elif run and l>=0 and q==s.M: k[p]-=2*n; k[l]+=2*n
         if not any(k): return 0
         if not s.log and sum(Fraction(a)*m for a,m in zip(s.ages,k))==0: return 0
         if s.log and max(map(abs,k))<200:                              # a sum of logs is 0 if the product is 1
@@ -216,6 +218,11 @@ class Touch:
             for k in far(p,q): o.terms.setdefault(k,[]).append((n,kind(p,q)))
             for k in f: o.terms.setdefault(k,[]).append((-n,kind(l,r)))
             if kind(p,q)!=kind(l,r): o.open.append((f,n)); o.square+=[((x,y),arb(n)) for x in f for y in f]
+    def common(o):
+        """Section 1: do all that touch at c fit one window? None if not, else whether every member falls short of the best split."""
+        c=o.c; E=[w for w in o.s.rows if w[1]==c<w[3]]; T=[w for w in o.s.rows if w[0]==c>w[2]]; lo,hi=max(w[2] for w in T),max(w[3] for w in T)
+        if any(w[2]<lo or w[3]<hi for w in E): return None
+        return len(E)+len(T)<len(o.s.rows) or any(w[:4]!=(lo,c,lo,hi) for w in E) or any(w[:4]!=(c,hi,lo,hi) for w in T)
     def dist(o,i): return abs(o.s.t[i]-o.s.t[o.c]) if 0<=i<o.s.M else None
     def farther(o,i,j):
         """Is the age i at least as far from c as j, exactly?"""
@@ -281,10 +288,16 @@ class Touch:
         """For a >= A, the mode within d/2 of c, and s outside near (None: anywhere)."""
         return (top(o.T(near[0]),o.T(near[1])) if near else o.B)-(o.u+o.v)*(1-2*G_(-A*o.d/2)).log()
     def above(o):
+        """A member above B, far out: at s*, or one Newton step from it, as the gain can be of second order."""
         try:
             for k in(3,4,6,8,12,16,24,40):
-                ctx.prec=PREC+6*k*k; D=Data(*o.s.source); t=Touch(D,o.c); a=arb(float(k/float(o.d))); b=arb(o.mid)-a*D.t[o.c]
-                if D.L(a,b)>t.B: return float(a),float(b),k
+                ctx.prec=PREC+6*k*k; D=Data(*o.s.source); t=Touch(D,o.c); a=arb(float(k/float(o.d))); s=arb(o.mid); p=arb(o.u)/(o.u+o.v)
+                for _ in range(12): s=(s-(G_(s)-p)/g_(s)).mid()
+                c=o.u*hz(-s)*(hz(-s)+s)+o.v*hz(s)*(hz(s)-s)
+                for _ in(0,1):
+                    b=(s-a*D.t[o.c]).mid(); v=D.at(a,b)
+                    if sum((x[0]*w[4] for x,w in zip(v,D.rows)),zero)>t.B: return float(a),float(b),k
+                    s=(s+sum((x[2]*w[4] for x,w in zip(v,D.rows)),zero)/c).mid()
         finally: ctx.prec=PREC
 # ---- a flat law with no slope: section 5 ---------------------------------------------------------------------------------
 class Flat:
@@ -297,8 +310,7 @@ class Flat:
         for p,q,l,r,n,e in f.closed: w,v=(zero if e else t[q]-t[p]),t[r]-t[l]; u=u+n*(sq(hi*w)*((h+k)*w).exp()-sq(lo*v)*(-(h+k)*v).exp())/24
         return u
     def column(f,a0,m=128):
-        if not f.u*f.v and f.u+f.v: return False
-        A=arb(a0); w=(2*Z+2*A)/m; T=lambda b:f.u*G_(b).log()+f.v*G_(-b).log(); B=shares(f.u,f.v); share=arb(f.u)/(f.u+f.v) if f.u+f.v else None
+        A=arb(a0); w=(2*Z+2*A)/m; T=lambda b:(f.u*G_(b).log() if f.u else 0)+(f.v*G_(-b).log() if f.v else 0); B=shares(f.u,f.v); share=arb(f.u)/(f.u+f.v) if f.u+f.v else None
         for i in range(m):
             b1=-Z-A+i*w; b2=b1+w; lo,hi=(zero if 2*i<m<2*i+2 or m in(2*i,2*i+2) else low(abs(b1),abs(b2))),top(abs(b1),abs(b2)); S2=f.c2+f.curve(lo-A,hi+A,hi*A,A*A)
             open_=-f.up*hz(b1)-f.dn*hz(-b2-A)+f.qq*hz(-b1); flat=isinstance(f.c1,int) and not (f.qq>0) and not (f.up>0 or f.dn>0); S1=(zero if isinstance(f.c1,int) else top(b1*f.c1,b2*f.c1))+open_
@@ -308,7 +320,7 @@ class Flat:
     def corner(f,h0):
         h0=arb(h0)
         if f.v and not f.v*(G_(arb(-Z))/G_(arb(Z))).log()<shares(f.u,f.v): return False
-        z=h0/Z**2; return (isinstance(f.c1,int) or f.c1<0) and top(f.c2,zero)/Z**2+f.curve(1-z,1+z,h0,h0*z)<0
+        c=f.s.balanced(True); z=h0/Z**2; return (isinstance(c,int) or c<0) and top(f.c2,zero)/Z**2+f.curve(1-z,1+z,h0,h0*z)<0
 def counted(s,law):
     """Section 1's counts: is their ceiling B itself, exactly, with a row to spare? law: ('one age', u, v), or ('falls', the data as they
     are or mirrored, the rate)."""
@@ -341,6 +353,7 @@ def certify(family,x,c,n,tl,tr,tol=1e-6,budget=60_000,hint=None):
     P=problem(family,x,c,n,tl,tr); word,_,at,_,why=hint or normal.decide(P); info["hint"]=word
     if word.startswith("open") or word=="none by tol": return "open: no hint, "+word,None,info
     m=s.mirrored(); s.ownends=m.ownends=any(w[5] and (w[0]==w[2] or w[1]==w[3]) for w in s.rows); touch=Touch(s,lo) if lo==hi else None; c1=s.balanced(); m_c1=-c1 if not isinstance(c1,int) else 0
+    if touch and touch.common() is not None: return ("none" if touch.common() else "highest"),touch.B,dict(info,common=True)
     # the limit laws: values that L gets as near to as you like
     laws=[]
     if touch: laws.append(("one age",touch.B))
